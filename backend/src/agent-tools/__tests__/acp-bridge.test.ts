@@ -5,7 +5,7 @@ import { join } from 'path';
 import { PassThrough } from 'stream';
 import type { ChildProcess } from 'child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AcpBridge } from '../acp/bridge';
+import { AcpBridge, stderrSummary } from '../acp/bridge';
 import { parseBridgeArgs } from '../acp/translate';
 import { getHarnessSessionsPath } from '../../core/features/harness-sessions';
 import { USER_DECLINED_PREFIX } from '../../shared';
@@ -432,5 +432,34 @@ describe('AcpBridge', () => {
     const text = assistantText(events);
     expect(text).toContain('could not be started (`fake-agent acp`): command not found');
     expect(text).toContain('Settings → Connection');
+  });
+});
+
+describe('stderrSummary', () => {
+  it('keeps the error Node printed, not the stack frames and version after it', () => {
+    const stderr = [
+      'node:internal/modules/run_main:123',
+      '    triggerUncaughtException(',
+      '    ^',
+      "Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\\dsh\\packages\\boot\\app-boot\\lib\\index.js' imported from C:\\dsh\\apps\\cli\\src\\profile-boot.ts",
+      '    at finalizeResolution (node:internal/modules/esm/resolve:274:11)',
+      '    at async node:internal/modules/esm/loader:647:26',
+      '    at async runCli (file:///C:/dsh/apps/cli/src/bin.ts:33:30)',
+      '    at async file:///C:/dsh/apps/cli/src/bin.ts:77:3 {',
+      "  code: 'ERR_MODULE_NOT_FOUND',",
+      '}',
+      '',
+      'Node.js v24.22.0',
+    ].join('\r\n');
+
+    expect(stderrSummary(stderr)).toBe([
+      "Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'C:\\dsh\\packages\\boot\\app-boot\\lib\\index.js' imported from C:\\dsh\\apps\\cli\\src\\profile-boot.ts",
+      "  code: 'ERR_MODULE_NOT_FOUND',",
+      '}',
+    ].join('\n'));
+  });
+
+  it('keeps the last lines when there is no error line', () => {
+    expect(stderrSummary('starting\nlistening\nbye\n')).toBe('starting\nlistening\nbye');
   });
 });

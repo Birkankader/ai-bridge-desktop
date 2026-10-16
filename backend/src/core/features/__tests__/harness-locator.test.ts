@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { pathToFileURL } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { harnessNode, locateHarness, managedHarnessDir } from '../harness-locator';
 
 /** Writes an installed package the way npm lays it out: package.json plus its bin file. */
@@ -34,25 +34,45 @@ describe('harness locator', () => {
     expect(located).toEqual({ command: [harnessNode(), entry, '--profile', 'acp'], source: 'managed', location: entry });
   });
 
-  it('runs a deepseek-harness source checkout the way `pnpm dsh` does', async () => {
+  /** A deepseek-harness checkout with tsx installed; `api` adds tsx's `./esm/api` export. */
+  function writeCheckout(api: boolean): { repo: string; tsx: string } {
     const repo = join(home, 'deepseek-harness');
     mkdirSync(join(repo, 'apps', 'cli', 'src'), { recursive: true });
     writeFileSync(join(repo, 'apps', 'cli', 'src', 'bin.ts'), '');
     const tsx = join(repo, 'node_modules', 'tsx');
-    mkdirSync(join(tsx, 'dist', 'esm'), { recursive: true });
-    writeFileSync(join(tsx, 'package.json'), JSON.stringify({ name: 'tsx', exports: { './esm': './dist/esm/index.mjs' } }));
+    mkdirSync(join(tsx, 'dist', 'esm', 'api'), { recursive: true });
+    const exports = { './esm': './dist/esm/index.mjs', ...(api ? { './esm/api': { import: { default: './dist/esm/api/index.mjs' } } } : {}) };
+    writeFileSync(join(tsx, 'package.json'), JSON.stringify({ name: 'tsx', exports }));
     writeFileSync(join(tsx, 'dist', 'esm', 'index.mjs'), '');
+    if (api) writeFileSync(join(tsx, 'dist', 'esm', 'api', 'index.mjs'), '');
+    return { repo, tsx };
+  }
+
+  it('runs a deepseek-harness source checkout like `pnpm dsh`, with the checkout\'s tsconfig', async () => {
+    const { repo, tsx } = writeCheckout(true);
 
     const { located } = await locateHarness('deepseek', repo, { home, env: noEnv });
 
-    expect(located).toEqual({
-      command: [
-        harnessNode(), '--import', pathToFileURL(join(tsx, 'dist', 'esm', 'index.mjs')).href,
-        join(repo, 'apps', 'cli', 'src', 'bin.ts'), '--profile', 'acp',
-      ],
-      source: 'setting',
-      location: repo,
-    });
+    const [node, flag, loaderUrl, ...rest] = located!.command;
+    expect([node, flag, ...rest]).toEqual([harnessNode(), '--import', join(repo, 'apps', 'cli', 'src', 'bin.ts'), '--profile', 'acp']);
+    expect(located).toMatchObject({ source: 'setting', location: repo });
+    // The project is the working directory, so tsx is told where the checkout's tsconfig is.
+    const loader = fileURLToPath(loaderUrl);
+    expect(loader.startsWith(join(managedHarnessDir('deepseek', home), 'source'))).toBe(true);
+    const text = readFileSync(loader, 'utf8');
+    expect(text).toContain(`import { register } from ${JSON.stringify(pathToFileURL(join(tsx, 'dist', 'esm', 'api', 'index.mjs')).href)};`);
+    expect(text).toContain(`register({ tsconfig: ${JSON.stringify(join(repo, 'tsconfig.json'))} });`);
+
+    const again = await locateHarness('deepseek', repo, { home, env: noEnv });
+    expect(again.located!.command).toEqual(located!.command);
+  });
+
+  it('falls back to tsx/esm when the checkout\'s tsx has no register API', async () => {
+    const { repo, tsx } = writeCheckout(false);
+
+    const { located } = await locateHarness('deepseek', repo, { home, env: noEnv });
+
+    expect(located!.command.slice(0, 3)).toEqual([harnessNode(), '--import', pathToFileURL(join(tsx, 'dist', 'esm', 'index.mjs')).href]);
   });
 
   it('accepts an npm install folder and runs a native bin directly', async () => {

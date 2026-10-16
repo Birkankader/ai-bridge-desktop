@@ -1,6 +1,7 @@
-import { closeSync, existsSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'fs';
 import { mkdir, writeFile } from 'fs/promises';
 import { execFile } from 'child_process';
+import { createHash } from 'crypto';
 import { homedir } from 'os';
 import { dirname, extname, join, resolve } from 'path';
 import { pathToFileURL } from 'url';
@@ -129,11 +130,12 @@ function exportTarget(value: unknown): string | null {
   return null;
 }
 
-function tsxLoader(root: string): string | null {
+/** A file the checkout's tsx package exports (`./esm`, `./esm/api`), when it is on disk. */
+function tsxExport(root: string, subpath: string, fallback: string): string | null {
   const dir = join(root, 'node_modules', 'tsx');
   try {
     const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { exports?: Record<string, unknown> };
-    const file = join(dir, exportTarget(pkg.exports?.['./esm']) ?? 'dist/esm/index.mjs');
+    const file = join(dir, exportTarget(pkg.exports?.[subpath]) ?? fallback);
     return existsSync(file) ? file : null;
   } catch {
     return null;
@@ -141,16 +143,48 @@ function tsxLoader(root: string): string | null {
 }
 
 /**
- * A deepseek-harness checkout, run the way its root `pnpm dsh` script does
- * (`node --import tsx/esm apps/cli/src/bin.ts`). The loader is passed as a file
- * URL so it resolves from the project directory the harness runs in, and the
- * project stays the invoking directory, as with an installed `dsh`.
+ * The --import module that starts tsx for a checkout. `pnpm dsh` runs in the
+ * checkout, where tsx reads its tsconfig, and that tsconfig's `paths` send each
+ * @deepseek-ai/* import to the package's TypeScript source, so nothing has to
+ * be built. The chat starts dsh in the user's project instead (dsh works in the
+ * directory it starts in), where tsx would find no such tsconfig and fall back
+ * to the packages' unbuilt `lib/` files. So this module registers tsx with the
+ * checkout's tsconfig. Not TSX_TSCONFIG_PATH: dsh passes its environment on to
+ * the shell commands it runs, where the user's own tsx scripts would pick it up.
+ * Threads and processes dsh starts with its own execArgv load this module too.
  */
-function sourceCheckoutCommand(root: string, harness: AcpHarnessId): string[] | null {
+function sourceLoader(root: string, api: string, home: string | undefined): string {
+  const tsconfig = join(root, 'tsconfig.json');
+  const text =
+    '// Written by AI Bridge: runs this deepseek-harness checkout like `pnpm dsh` does.\n' +
+    `// Checkout: ${root}\n` +
+    `import { register } from ${JSON.stringify(pathToFileURL(api).href)};\n` +
+    `register({ tsconfig: ${JSON.stringify(tsconfig)} });\n`;
+  const name = createHash('sha256').update(root).digest('hex').slice(0, 12);
+  const file = join(managedHarnessDir('deepseek', home), 'source', `${name}.mjs`);
+  let current: string | null = null;
+  try { current = readFileSync(file, 'utf8'); } catch { /* not written yet */ }
+  if (current !== text) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  return file;
+}
+
+/**
+ * A deepseek-harness checkout, run the way its root `pnpm dsh` script does
+ * (`node --import tsx/esm apps/cli/src/bin.ts`), with the checkout's tsconfig
+ * (see sourceLoader). Loaders are passed as file URLs so they resolve from the
+ * project directory the harness runs in, and the project stays the invoking
+ * directory, as with an installed `dsh`.
+ */
+function sourceCheckoutCommand(root: string, harness: AcpHarnessId, home: string | undefined): string[] | null {
   if (harness !== 'deepseek') return null;
   const entry = join(root, 'apps', 'cli', 'src', 'bin.ts');
-  const loader = tsxLoader(root);
-  if (!existsSync(entry) || !loader) return null;
+  if (!existsSync(entry)) return null;
+  const api = tsxExport(root, './esm/api', 'dist/esm/api/index.mjs');
+  const loader = api ? sourceLoader(root, api, home) : tsxExport(root, './esm', 'dist/esm/index.mjs');
+  if (!loader) return null;
   return [harnessNode(), '--import', pathToFileURL(loader).href, entry, ...acpArgs(harness)];
 }
 
@@ -169,12 +203,12 @@ function expandHome(path: string): string {
   return path === '~' || path.startsWith('~/') || path.startsWith('~\\') ? join(homedir(), path.slice(1)) : path;
 }
 
-function fromSetting(harness: AcpHarnessId, configured: string): LocatedHarness | { error: string } {
+function fromSetting(harness: AcpHarnessId, configured: string, home: string | undefined): LocatedHarness | { error: string } {
   const path = resolve(expandHome(configured.trim()));
   if (!existsSync(path)) return { error: `${path} does not exist.` };
   if (!statSync(path).isDirectory()) return { command: runFile(path, acpArgs(harness)), source: 'setting', location: path };
 
-  const source = sourceCheckoutCommand(path, harness);
+  const source = sourceCheckoutCommand(path, harness, home);
   if (source) return { command: source, source: 'setting', location: path };
   const entry = packageEntry(path, executableName(harness)) ?? packageUnder(path, harness);
   if (entry) return { command: runFile(entry, acpArgs(harness)), source: 'setting', location: entry };
@@ -218,7 +252,7 @@ export async function locateHarness(
 ): Promise<HarnessLookup> {
   let settingError: string | undefined;
   if (typeof configured === 'string' && configured.trim()) {
-    const fromSettings = fromSetting(harness, configured);
+    const fromSettings = fromSetting(harness, configured, options.home);
     if ('command' in fromSettings) return { located: fromSettings };
     settingError = fromSettings.error;
   }

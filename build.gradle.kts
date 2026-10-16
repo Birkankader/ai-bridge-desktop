@@ -192,6 +192,11 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.3 (2026-10-16)</h3>
+            <ul>
+                <li>DeepSeek Harness from a source checkout (Location set to the deepseek-harness folder) now starts in your project the same way pnpm dsh does in the checkout, without building it first. Before, it stopped with exit code 1 because its packages were looked up as built files.</li>
+                <li>When a harness stops, the chat shows the error it printed instead of only the last lines of its stack trace.</li>
+            </ul>
             <h3>0.2 (2026-10-16)</h3>
             <ul>
                 <li>Commits the agent makes no longer get a Co-Authored-By trailer. If your own Claude settings set attribution or includeCoAuthoredBy, that choice still applies.</li>

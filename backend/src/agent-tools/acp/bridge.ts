@@ -213,12 +213,12 @@ export class AcpBridge {
       'enter where it lives there, or switch the harness back to Claude Code.';
   }
 
-  /** Why the agent stopped, from its exit code and the end of its stderr. */
+  /** Why the agent stopped, from its exit code and the error in its stderr. */
   private exitMessage(code: number | null, signal: NodeJS.Signals | null): string {
-    const detail = this.agentStderr.trim().split('\n').slice(-5).join('\n');
+    const detail = stderrSummary(this.agentStderr);
     // A missing command's text comes from the shell in the console's code page
     // (localized, and mis-decoded on a Turkish Windows), so the exit code decides.
-    if (isCommandNotFound(code, detail)) return this.notFoundMessage('command not found');
+    if (isCommandNotFound(code, this.agentStderr)) return this.notFoundMessage('command not found');
     return `${this.label} stopped with exit code ${signal ?? code}${detail ? `:\n${detail}` : ''}`;
   }
 
@@ -239,13 +239,13 @@ export class AcpBridge {
   private onAgentExit(code: number | null, signal: NodeJS.Signals | null): void {
     this.peer?.close(new Error(`${this.label} exited (${signal ?? code}).`));
     if (this.shuttingDown) return;
-    const detail = this.agentStderr.trim().split('\n').slice(-5).join('\n');
+    const detail = stderrSummary(this.agentStderr);
     // A stopped agent cannot continue the conversation; the backend respawns us
     // on the next message. Exiting non-zero during a turn surfaces the reason.
     const failed = this.turnRunning || code !== 0;
     if (failed) {
       const command = this.options.agentCommand.join(' ');
-      this.log(isCommandNotFound(code, detail)
+      this.log(isCommandNotFound(code, this.agentStderr)
         ? this.notFoundMessage('command not found')
         : `${this.label} (\`${command}\`) exited with ${signal ?? code}${detail ? `:\n${detail}` : ''}`);
     }
@@ -1040,6 +1040,23 @@ function liveFields(entry: Record<string, unknown>): Record<string, unknown> {
 export function isCommandNotFound(code: number | null, stderr: string): boolean {
   return code === 9009 || code === 127 ||
     /is not recognized as an internal or external command|command not found|ENOENT/i.test(stderr);
+}
+
+/**
+ * The part of a stopped agent's stderr that says why. Node prints the error,
+ * then its stack frames, any error properties and `Node.js vX`, so the end of
+ * stderr is mostly frames; keep the last error line and what follows it,
+ * without the frames.
+ */
+export function stderrSummary(stderr: string, max = 6): string {
+  const lines = stderr.split(/\r?\n/)
+    .map(line => line.trimEnd())
+    .filter(line => line.trim() && !/^\s*at\s/.test(line) && !/^Node\.js v\d/.test(line.trim()));
+  let start = -1;
+  for (let i = lines.length - 1; i >= 0 && start < 0; i--) {
+    if (/\b\w*(Error|Exception)\b/.test(lines[i])) start = i;
+  }
+  return (start >= 0 ? lines.slice(start, start + max) : lines.slice(-max)).join('\n');
 }
 
 function describe(error: unknown): string {
