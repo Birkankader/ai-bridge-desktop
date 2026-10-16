@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/doctor.sh — `acme doctor`: diagnose environment (node, PATH, cache,
+# commands/doctor.sh — `ai-bridge doctor`: diagnose environment (node, PATH, cache,
 # port, stray backend trees).
 #
 # Requires runtime.sh (runtime_list_cached), port/* (port_status,
@@ -24,7 +24,7 @@ cmd_doctor() {
   fi
 
   case ":$PATH:" in
-    *":$ACME_ROOT/bin:"*) printf '%s\n' "$(t doctor_path_ok)" ;;
+    *":$AI_BRIDGE_ROOT/bin:"*) printf '%s\n' "$(t doctor_path_ok)" ;;
     *)                    printf '%s\n' "$(t doctor_path_missing)" ;;
   esac
 
@@ -45,7 +45,7 @@ cmd_doctor() {
   esac
 
   # Hint: how many backend.mjs trees are alive right now. Two or more often
-  # means a stale process the user forgot — nudge them toward `acme list`.
+  # means a stale process the user forgot — nudge them toward `ai-bridge list`.
   local backend_count
   backend_count=$(list_backend_roots 2>/dev/null | grep -c . || true)
   if (( backend_count >= 2 )); then

@@ -3,7 +3,7 @@ import { mkdir, stat, readdir, unlink, rename } from 'fs/promises';
 import { join } from 'path';
 import { homedir } from 'os';
 
-const DEFAULT_LOG_DIR = join(homedir(), '.claude-code-for-acme', 'logs');
+const DEFAULT_LOG_DIR = join(homedir(), '.ai-bridge', 'logs');
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const MAX_TOTAL_SIZE = 2 * 1024 * 1024 * 1024; // 2GB
 

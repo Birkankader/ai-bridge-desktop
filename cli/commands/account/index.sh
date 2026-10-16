@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/account/index.sh — `acme account`: manage saved Claude accounts from the
+# commands/account/index.sh — `ai-bridge account`: manage saved Claude accounts from the
 # terminal (list / use / current / save / rm). Thin bash wrapper — ALL credential
 # logic lives in the Node helper account-cli.mjs, which reuses the same
 # account-manager the GUI uses (CLAUDE.md: Node is the only backend).

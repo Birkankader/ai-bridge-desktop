@@ -1,7 +1,7 @@
 # AI Bridge
 
 Developer and publisher of this independent distribution: **Birkan Kader**.
-Copyright (c) 2026 Birkan Kader for the Acme modifications.
+Copyright (c) 2026 Birkan Kader for the AI Bridge modifications.
 Pre-existing source authors retain their original copyrights.
 
 This is a modified local distribution, prepared on 2026-09-08 from
@@ -11,16 +11,14 @@ Original authorship, copyright notices and the GNU Affero General Public License
 version 3 are retained; see `LICENSE` and the upstream source headers.
 
 The UI and JetBrains descriptor display name is AI Bridge.
-This distribution was previously named Claude Code for Acme. Its existing
-plugin ID, implementation namespace and settings paths remain stable.
 
-Acme modifications and release preparation: 2026-09-08, Birkan Kader.
+AI Bridge modifications and release preparation: 2026-09-08, Birkan Kader.
 This software is distributed under GNU AGPL v3 without warranty.
 
 The corresponding modified source is supplied alongside the plugin. Keep this
 notice, LICENSE, and the matching source available when sharing the distribution.
-This release uses its own plugin ID, `com.birkankader.claude-code-for-acme`,
-namespace and settings directory. It installs independently of upstream versions
+This release uses its own plugin ID, `com.birkankader.ai-bridge`,
+namespace and settings directory (`~/.ai-bridge`). It installs independently of upstream versions
 and does not automatically migrate or remove their data. No upstream sponsor,
 telemetry, announcement or plugin-update service is used.
 
@@ -38,4 +36,4 @@ bash ./scripts/build.sh dist
 ```
 
 The build requires no private upstream build keys. A fresh build fetches the
-declared IntelliJ SDK and JetBrains Runtime. Current release validation is recorded in `RELEASE_0.1_TR.md`.
+declared IntelliJ SDK and JetBrains Runtime. Current release validation is recorded in `AI_BRIDGE_0.1_TR.md`.

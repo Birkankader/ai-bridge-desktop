@@ -2,7 +2,7 @@ import type { ThemeRegistration } from 'shiki';
 
 /** Shared by chat code cards and the review editor; the existing themes stay intact. */
 export const MODERN_TECHNICAL_SYNTAX: ThemeRegistration = {
-  name: 'acme-modern-technical',
+  name: 'ai-bridge-modern-technical',
   displayName: 'Modern Technical',
   type: 'dark',
   colors: {

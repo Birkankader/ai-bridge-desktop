@@ -26,7 +26,7 @@ export class ControlRequestSlashCommand extends SlashCommand {
 
   constructor(command: ControlRequestCommand) {
     super();
-    this.id = `acme-${command.name}`;
+    this.id = `ai-bridge-${command.name}`;
     this.label = `/${command.name}`;
     this.description = command.description;
     this.commandInfo = command;

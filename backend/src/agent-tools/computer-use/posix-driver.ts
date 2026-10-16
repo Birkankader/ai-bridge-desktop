@@ -19,7 +19,7 @@ function run(command: string, args: string[], input?: string): Promise<string> {
 }
 
 function withTempDir<T>(work: (dir: string) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), 'acme-cu-'));
+  const dir = mkdtempSync(join(tmpdir(), 'ai-bridge-cu-'));
   return work(dir).finally(() => rmSync(dir, { recursive: true, force: true }));
 }
 

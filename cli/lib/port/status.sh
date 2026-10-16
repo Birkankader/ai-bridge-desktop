@@ -6,8 +6,8 @@
 # Returns 0 + version on stdout if we can parse the response as ours.
 get_backend_version_via_port() {
   local body
-  body=$(curl -fsS --max-time 2 "http://127.0.0.1:${ACME_PORT}/version" 2>/dev/null) || return 1
-  local identity='"appId"[[:space:]]*:[[:space:]]*"com\.birkankader\.claude-code-for-acme"'
+  body=$(curl -fsS --max-time 2 "http://127.0.0.1:${AI_BRIDGE_PORT}/version" 2>/dev/null) || return 1
+  local identity='"appId"[[:space:]]*:[[:space:]]*"com\.birkankader\.ai-bridge"'
   [[ "$body" =~ $identity ]] || return 1
   parse_backend_version "$body"
 }

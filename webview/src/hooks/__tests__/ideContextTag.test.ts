@@ -284,7 +284,7 @@ describe('injectIdeContext — respectGitignore', () => {
 
 describe('explicit selected-code question', () => {
   it('sends the exact snapshot with an unambiguous question association and round-trips the chip', () => {
-    const selection = { ...withSelection, isExplicit: true, selectedText: '  // Acme\r\n  unsaved();\r\n' };
+    const selection = { ...withSelection, isExplicit: true, selectedText: '  // Köprü\r\n  unsaved();\r\n' };
     const result = injectIdeContext({ content: 'Why does this fail?', selection, includeSelection: true, lastInjected: null });
     expect(result.content).toContain(selection.selectedText);
     expect(result.content).toContain("The user's question refers to this selected code.");

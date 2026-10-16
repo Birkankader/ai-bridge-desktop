@@ -119,9 +119,9 @@ describe('startParentWatchdog', () => {
     expect(onDeath).not.toHaveBeenCalled();
   });
 
-  // ── ACME_HOST_PID: seeing past a version-manager shim (issue #308) ────────
+  // ── AI_BRIDGE_HOST_PID: seeing past a version-manager shim (issue #308) ────────
 
-  it('watches the host pid handed over in ACME_HOST_PID, not our own parent', () => {
+  it('watches the host pid handed over in AI_BRIDGE_HOST_PID, not our own parent', () => {
     // `IDE -> volta shim -> node`, and this watchdog runs in node. The IDE is gone but the
     // shim (our ppid) is alive, so watching the ppid would report a healthy parent forever.
     const onDeath = vi.fn();
@@ -309,16 +309,16 @@ describe('startParentWatchdog', () => {
 });
 
 describe('resolveWatchedPid', () => {
-  it('prefers ACME_HOST_PID over the process ppid', () => {
-    expect(resolveWatchedPid({ ACME_HOST_PID: '4242' }, () => 100)).toBe(4242);
+  it('prefers AI_BRIDGE_HOST_PID over the process ppid', () => {
+    expect(resolveWatchedPid({ AI_BRIDGE_HOST_PID: '4242' }, () => 100)).toBe(4242);
   });
 
-  it('falls back to the ppid when ACME_HOST_PID is absent', () => {
+  it('falls back to the ppid when AI_BRIDGE_HOST_PID is absent', () => {
     expect(resolveWatchedPid({}, () => 100)).toBe(100);
   });
 
   it.each(['', 'not-a-pid', '0', '-5'])('falls back to the ppid for %o', (value) => {
-    expect(resolveWatchedPid({ ACME_HOST_PID: value }, () => 100)).toBe(100);
+    expect(resolveWatchedPid({ AI_BRIDGE_HOST_PID: value }, () => 100)).toBe(100);
   });
 });
 

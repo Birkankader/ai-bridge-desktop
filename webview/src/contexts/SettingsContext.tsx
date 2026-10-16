@@ -42,7 +42,7 @@ interface SettingsResponse {
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
-const STORAGE_KEY = 'acme-settings';
+const STORAGE_KEY = 'ai-bridge-settings';
 
 /** Read settings from localStorage. Used as react-query placeholderData so the
  * UI paints last-known settings instantly (no flash) while the bridge load runs. */
@@ -221,7 +221,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   }, [settings]);
 
   // Apply IDE theme sync to <html> element (issue #267). Toggles the
-  // `ide-theme-sync` class, which is what makes the `--acme-ide-*` variables
+  // `ide-theme-sync` class, which is what makes the `--ai-bridge-ide-*` variables
   // Kotlin injects actually take effect (see index.css).
   //
   // This is what THEME=SYSTEM means in JetBrains mode, where the dropdown labels
@@ -234,7 +234,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   // JetBrains only: in browser mode no colors are injected, so SYSTEM keeps
   // meaning "System (OS)" — follow prefers-color-scheme for light/dark and stay
   // on our own palette. The `.dark` toggle above runs independently either way,
-  // so `--acme-ide-*` misses fall back to the light or dark value that matches
+  // so `--ai-bridge-ide-*` misses fall back to the light or dark value that matches
   // the resolved theme.
   useEffect(() => {
     const apply = () => {
@@ -330,7 +330,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         });
         console.warn('Failed to save setting:', error);
         if (options?.throwOnError) throw error;
-        toast.error(i18n.t('acme:errors.saveSettings'));
+        toast.error(i18n.t('aibridge:errors.saveSettings'));
       }
     },
     [applyOptimistic, isConnected, send, workingDirectory, queryClient],
@@ -350,7 +350,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       queryClient.invalidateQueries({ queryKey: [MessageType.GET_SETTINGS] });
     } catch (error) {
       console.warn('Failed to reset setting to global:', error);
-      toast.error(i18n.t('acme:errors.saveSettings'));
+      toast.error(i18n.t('aibridge:errors.saveSettings'));
     }
   }, [isConnected, send, workingDirectory, queryClient]);
 

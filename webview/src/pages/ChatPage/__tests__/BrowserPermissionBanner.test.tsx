@@ -46,7 +46,7 @@ function uninstallNotificationMock() {
 // localStorage helpers
 // ---------------------------------------------------------------------------
 
-const DISMISS_KEY = 'acme:permission-dismissed:notifications';
+const DISMISS_KEY = 'aibridge:permission-dismissed:notifications';
 
 beforeEach(() => {
   try {

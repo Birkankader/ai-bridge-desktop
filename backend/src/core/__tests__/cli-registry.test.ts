@@ -3,7 +3,7 @@ import { spawn, execFileSync, type ChildProcess } from 'child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 
-// The registry lives under homedir()/.claude-code-for-acme — point homedir at a scratch
+// The registry lives under homedir()/.ai-bridge — point homedir at a scratch
 // dir so tests never touch the real user registry.
 let fakeHome: string;
 vi.mock('os', async (importOriginal) => {
@@ -26,7 +26,7 @@ import {
 // out to `ps` and kills are real group signals — mocks cannot prove either.
 const isPosix = process.platform !== 'win32';
 
-const registryDir = () => join(fakeHome, '.claude-code-for-acme', 'cli-registry');
+const registryDir = () => join(fakeHome, '.ai-bridge', 'cli-registry');
 const entryPath = (pid: number) => join(registryDir(), `${pid}.json`);
 
 function pidAlive(pid: number): boolean {

@@ -43,7 +43,7 @@ export function harnessLaunch(harness: AcpHarnessId, claudeArgs: readonly string
   const env: Record<string, string> = {};
   for (let i = 0; i < claudeArgs.length; i++) {
     if (claudeArgs[i] === '--model' && i + 1 < claudeArgs.length) {
-      env.ACME_HARNESS_MODEL = claudeArgs[i + 1];
+      env.AI_BRIDGE_HARNESS_MODEL = claudeArgs[i + 1];
       i++;
       continue;
     }

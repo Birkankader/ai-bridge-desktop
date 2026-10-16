@@ -14,16 +14,16 @@
 # An inherited wrapper (including an older extracted copy) can lead back here.
 # Limit this source chain and hide its previous hook while invoking it, so an
 # older wrapper cannot recursively source itself or propagate the cycle to Bash.
-if [ "${ACME_BASH_ENV_ACTIVE:-}" = 1 ]; then
+if [ "${AI_BRIDGE_BASH_ENV_ACTIVE:-}" = 1 ]; then
   return 0
 fi
-ACME_BASH_ENV_ACTIVE=1
-ACME_BASH_ENV_PREVIOUS=${ACME_PREV_BASH_ENV:-}
-ACME_PREV_BASH_ENV=
-if [ -n "$ACME_BASH_ENV_PREVIOUS" ] && [ -f "$ACME_BASH_ENV_PREVIOUS" ]; then
-  . "$ACME_BASH_ENV_PREVIOUS"
+AI_BRIDGE_BASH_ENV_ACTIVE=1
+AI_BRIDGE_BASH_ENV_PREVIOUS=${AI_BRIDGE_PREV_BASH_ENV:-}
+AI_BRIDGE_PREV_BASH_ENV=
+if [ -n "$AI_BRIDGE_BASH_ENV_PREVIOUS" ] && [ -f "$AI_BRIDGE_BASH_ENV_PREVIOUS" ]; then
+  . "$AI_BRIDGE_BASH_ENV_PREVIOUS"
 fi
-ACME_PREV_BASH_ENV=$ACME_BASH_ENV_PREVIOUS
-unset ACME_BASH_ENV_PREVIOUS ACME_BASH_ENV_ACTIVE
+AI_BRIDGE_PREV_BASH_ENV=$AI_BRIDGE_BASH_ENV_PREVIOUS
+unset AI_BRIDGE_BASH_ENV_PREVIOUS AI_BRIDGE_BASH_ENV_ACTIVE
 
 chcp.com 65001 > /dev/null 2>&1

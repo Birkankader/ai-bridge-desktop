@@ -8,7 +8,7 @@ import type { ScheduledMessage } from '../../shared';
 /**
  * Persistence for scheduled-message reservations (the "send later" engine).
  *
- *   ~/.claude-code-for-acme/scheduled-messages.json
+ *   ~/.ai-bridge/scheduled-messages.json
  *     — a map keyed by sessionId to that session's reservation array:
  *       { [sessionId: string]: ScheduledMessage[] }
  *
@@ -25,7 +25,7 @@ import type { ScheduledMessage } from '../../shared';
 export type ScheduledMessagesFile = Record<string, ScheduledMessage[]>;
 
 function baseDir(): string {
-  return join(homedir(), '.claude-code-for-acme');
+  return join(homedir(), '.ai-bridge');
 }
 function storePath(): string {
   return join(baseDir(), 'scheduled-messages.json');

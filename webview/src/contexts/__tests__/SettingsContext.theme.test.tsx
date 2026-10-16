@@ -96,7 +96,7 @@ function setIdeTheme(value: 'dark' | 'light' | null) {
 // (SettingsProvider loads from localStorage immediately on mount).
 // ---------------------------------------------------------------------------
 
-const STORAGE_KEY = 'acme-settings';
+const STORAGE_KEY = 'ai-bridge-settings';
 
 function seedTheme(theme: ThemeMode) {
   try {

@@ -309,7 +309,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     let draft: string | null = null;
     try {
       draft = session.currentSessionId
-        ? localStorage.getItem(`acme:draft:${session.currentSessionId}`)
+        ? localStorage.getItem(`aibridge:draft:${session.currentSessionId}`)
         : null;
     } catch {
       // localStorage may be unavailable in some environments (e.g., tests)

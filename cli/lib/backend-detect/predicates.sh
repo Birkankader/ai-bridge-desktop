@@ -2,9 +2,9 @@
 # backend-detect/predicates.sh — command-shape predicates that recognize a
 # backend invocation. Sourced by backend-detect/index.sh.
 
-: "${ACME_BACKEND_MARKER:=backend.mjs}"
+: "${AI_BRIDGE_BACKEND_MARKER:=backend.mjs}"
 # Dev entry: the TypeScript source the backend boots from under tsx/--watch.
-: "${ACME_DEV_ENTRY:=server.ts}"
+: "${AI_BRIDGE_DEV_ENTRY:=server.ts}"
 
 # 0 if the executable (first token) of <command> is node / nodejs / a path
 # ending in node. Shared by the prod and dev candidate predicates so they apply
@@ -50,20 +50,20 @@ _cmd_has_entry_token() {
 _is_backend_command() {
   local entry
   entry=$(_node_entry_path "$1") || return 1
-  [[ "${entry##*/}" == "$ACME_BACKEND_MARKER" ]] || return 1
+  [[ "${entry##*/}" == "$AI_BRIDGE_BACKEND_MARKER" ]] || return 1
   case "$entry" in
     */../*|*/./*) return 1 ;;
-    */.claude-code-for-acme/runtimes/*/backend.mjs|*/plugins/claude-code-for-acme/*/backend/backend.mjs) return 0 ;;
+    */.ai-bridge/runtimes/*/backend.mjs|*/plugins/ai-bridge/*/backend/backend.mjs) return 0 ;;
   esac
-  if [[ -n "${ACME_HOME:-}" && "$entry" == "$ACME_HOME"/runtimes/*/backend.mjs ]]; then return 0; fi
-  [[ -n "${ACME_PROJECT_ROOT:-}" && "$entry" == "$ACME_PROJECT_ROOT/backend/dist/backend.mjs" ]]
+  if [[ -n "${AI_BRIDGE_HOME:-}" && "$entry" == "$AI_BRIDGE_HOME"/runtimes/*/backend.mjs ]]; then return 0; fi
+  [[ -n "${AI_BRIDGE_PROJECT_ROOT:-}" && "$entry" == "$AI_BRIDGE_PROJECT_ROOT/backend/dist/backend.mjs" ]]
 }
 
 # Relative/unscoped dev entries must instead prove their appId over HTTP.
 _is_dev_server_command() {
   local entry
   entry=$(_node_entry_path "$1") || return 1
-  [[ -n "${ACME_PROJECT_ROOT:-}" && "$entry" == "$ACME_PROJECT_ROOT/backend/src/server.ts" ]]
+  [[ -n "${AI_BRIDGE_PROJECT_ROOT:-}" && "$entry" == "$AI_BRIDGE_PROJECT_ROOT/backend/src/server.ts" ]]
 }
 
 # Promote only actual watcher/package-manager executables. A script argument
@@ -75,7 +75,7 @@ _is_dev_runner_command() {
     entry=$(_node_entry_path "$cmd") || return 1
     prefix=${cmd%%"$entry"*}
     case "${entry##*/}" in
-      "$ACME_DEV_ENTRY"|"$ACME_BACKEND_MARKER")
+      "$AI_BRIDGE_DEV_ENTRY"|"$AI_BRIDGE_BACKEND_MARKER")
         case " $prefix " in *" --watch "*|*" --watch="*) return 0 ;; esac ;;
     esac
     exe=$entry

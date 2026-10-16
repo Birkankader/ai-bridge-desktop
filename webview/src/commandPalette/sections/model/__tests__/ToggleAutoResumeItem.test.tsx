@@ -50,7 +50,7 @@ function EffectivePreference() {
 }
 
 const savedKey = (project = '/project-a', id = 'session-a') =>
-  `acme:auto-resume:${JSON.stringify([project, id])}`;
+  `aibridge:auto-resume:${JSON.stringify([project, id])}`;
 
 beforeEach(() => {
   sessionId = 'session-a';

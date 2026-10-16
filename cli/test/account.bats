@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Tests for cli/commands/account/* — `acme account` bash wrapper.
+# Tests for cli/commands/account/* — `ai-bridge account` bash wrapper.
 # The Node helper (account-cli.mjs) is mocked via a PATH-injected fake `node`;
 # these tests cover dispatch, helper-path resolution, TSV rendering, the
 # exit-code→message contract, and the rm confirmation — NOT the helper itself.
@@ -8,19 +8,19 @@ load 'helpers/common'
 
 setup() {
   isolate_env
-  export ACME_HOME="$BATS_TEST_TMPDIR/acme-home"
-  export ACME_LANG=en
-  # Source acme (BASH_SOURCE != $0 guard skips dispatch) to pull cmd_account +
+  export AI_BRIDGE_HOME="$BATS_TEST_TMPDIR/ai-bridge-home"
+  export AI_BRIDGE_LANG=en
+  # Source ai-bridge (BASH_SOURCE != $0 guard skips dispatch) to pull cmd_account +
   # its siblings, lib/runtime.sh, and i18n out for unit testing.
-  # shellcheck source=../bin/acme
-  source "$CLI_BIN/acme"
+  # shellcheck source=../bin/ai-bridge
+  source "$CLI_BIN/ai-bridge"
   load_locale en
 }
 
 # Create a cached runtime that looks valid (backend.mjs + account-cli.mjs + webview)
 # so _account_helper_path resolves to its account-cli.mjs.
 _fake_runtime() {
-  local v=${1:-0.15.0} dir="$ACME_HOME/runtimes/${1:-0.15.0}"
+  local v=${1:-0.15.0} dir="$AI_BRIDGE_HOME/runtimes/${1:-0.15.0}"
   mkdir -p "$dir/webview"
   : > "$dir/backend.mjs"
   : > "$dir/account-cli.mjs"
@@ -33,7 +33,7 @@ _fake_runtime() {
   _fake_runtime 0.15.0
   run _account_helper_path
   [ "$status" -eq 0 ]
-  [ "$output" = "$ACME_HOME/runtimes/0.15.0/account-cli.mjs" ]
+  [ "$output" = "$AI_BRIDGE_HOME/runtimes/0.15.0/account-cli.mjs" ]
 }
 
 @test "_account_helper_path: fails when no runtime is cached" {
@@ -46,7 +46,7 @@ _fake_runtime() {
 @test "cmd_account -h: prints account help" {
   run cmd_account -h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme account"* ]]
+  [[ "$output" == *"ai-bridge account"* ]]
   [[ "$output" == *"use <who>"* ]]
 }
 
@@ -80,9 +80,9 @@ _fake_runtime() {
 
 @test "cmd_account list: helper missing → err message, nonzero" {
   # Runtime without account-cli.mjs → not listed as cached → helper not found.
-  mkdir -p "$ACME_HOME/runtimes/0.15.0/webview"
-  : > "$ACME_HOME/runtimes/0.15.0/backend.mjs"
-  : > "$ACME_HOME/runtimes/0.15.0/webview/index.html"
+  mkdir -p "$AI_BRIDGE_HOME/runtimes/0.15.0/webview"
+  : > "$AI_BRIDGE_HOME/runtimes/0.15.0/backend.mjs"
+  : > "$AI_BRIDGE_HOME/runtimes/0.15.0/webview/index.html"
   mock_cmd_with_logic node 'exit 0'
   run cmd_account list
   [ "$status" -ne 0 ]
@@ -148,7 +148,7 @@ _fake_runtime() {
   _fake_runtime
   # node mock that would FAIL the test if invoked (records a marker).
   mock_cmd_with_logic node 'touch "'"$BATS_TEST_TMPDIR"'/node-called"; exit 0'
-  run bash -c "source '$CLI_BIN/acme'; load_locale en; printf 'n\n' | cmd_account rm b@x.com"
+  run bash -c "source '$CLI_BIN/ai-bridge'; load_locale en; printf 'n\n' | cmd_account rm b@x.com"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Aborted"* ]]
   [ ! -f "$BATS_TEST_TMPDIR/node-called" ]
@@ -157,7 +157,7 @@ _fake_runtime() {
 @test "cmd_account rm: 'y' confirms and prints removed email" {
   _fake_runtime
   mock_cmd_with_logic node 'printf "b@x.com\n"; exit 0'
-  run bash -c "source '$CLI_BIN/acme'; load_locale en; printf 'y\n' | cmd_account rm b@x.com"
+  run bash -c "source '$CLI_BIN/ai-bridge'; load_locale en; printf 'y\n' | cmd_account rm b@x.com"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Removed b@x.com"* ]]
 }
@@ -165,19 +165,19 @@ _fake_runtime() {
 # ─── dispatcher routing ───────────────────────────────────────
 
 @test "dispatcher: routes 'account -h' to cmd_account help" {
-  run env ACME_LANG=en bash "$CLI_BIN/acme" account -h
+  run env AI_BRIDGE_LANG=en bash "$CLI_BIN/ai-bridge" account -h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme account"* ]]
+  [[ "$output" == *"ai-bridge account"* ]]
 }
 
 @test "dispatcher: 'acct' is an alias for account" {
-  run env ACME_LANG=en bash "$CLI_BIN/acme" acct -h
+  run env AI_BRIDGE_LANG=en bash "$CLI_BIN/ai-bridge" acct -h
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme account"* ]]
+  [[ "$output" == *"ai-bridge account"* ]]
 }
 
 @test "dispatcher: help lists the account command" {
-  run env ACME_LANG=en bash "$CLI_BIN/acme" help
+  run env AI_BRIDGE_LANG=en bash "$CLI_BIN/ai-bridge" help
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme account"* ]]
+  [[ "$output" == *"ai-bridge account"* ]]
 }

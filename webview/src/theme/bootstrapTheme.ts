@@ -57,7 +57,7 @@ export function resolveBootstrapTheme(
  *
  * Unlike theme, direction has no Kotlin-injected URL hint — its only source of
  * truth is the `uiDirection` setting persisted by SettingsContext to
- * localStorage (key `acme-settings`, see STORAGE_KEY there). The inline
+ * localStorage (key `ai-bridge-settings`, see STORAGE_KEY there). The inline
  * <script> in webview/index.html reads that localStorage entry directly (it
  * cannot import a module before the bundle loads) and replicates this
  * resolution logic verbatim. Keep the two in sync.
@@ -66,7 +66,7 @@ export type BootstrapDirection = 'ltr' | 'rtl';
 
 /**
  * @param storedUiDirection value of the `uiDirection` field read from the
- * `acme-settings` localStorage entry (or undefined/null when absent
+ * `ai-bridge-settings` localStorage entry (or undefined/null when absent
  * or unparsable).
  */
 export function resolveBootstrapDirection(
@@ -81,14 +81,14 @@ export function resolveBootstrapDirection(
  * Unlike theme/direction, `uiLanguage` is owned by ClaudeSettingsContext,
  * which has no localStorage cache of its own — the only persisted source
  * before the bridge connects is the dedicated cache I18nLocaleSync writes on
- * every sync (key `acme-ui-language`, see UI_LANGUAGE_STORAGE_KEY in
+ * every sync (key `ai-bridge-ui-language`, see UI_LANGUAGE_STORAGE_KEY in
  * i18n/I18nLocaleSync.tsx). The inline <script> in webview/index.html reads
  * that same localStorage entry directly (it cannot import a module before the
  * bundle loads) and replicates the uiLanguage → BCP-47 locale mapping
  * verbatim. Keep i18n/languageMap.ts (LANGUAGE_TO_LOCALE, the single source of
  * truth), this function, and the inline script in sync.
  *
- * @param storedUiLanguage value of the `acme-ui-language` localStorage
+ * @param storedUiLanguage value of the `ai-bridge-ui-language` localStorage
  * entry (or undefined/null when absent).
  */
 export function resolveBootstrapLang(storedUiLanguage: string | null | undefined): string {

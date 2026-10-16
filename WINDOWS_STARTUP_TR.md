@@ -15,7 +15,7 @@ Odak/ağ dönüşünde katalog yenilemesini engelleyen seçenekler açıkça sab
 
 ## Süre günlükleri
 
-IDE günlüğünde `Backend startup: phase=... elapsedMs=...` satırları dispatch, node-discovery, resource-readiness, process-launch, backend-readiness ve port-ready-total aşamalarını gösterir. `Chat startup` satırları indexing-wait ve browser-acquire sürelerini gösterir. Kullanıcı dizinindeki `.claude-code-for-acme/logs/server.log` backend günlüğü `phase=orphan-sweep` ve `[loadCliConfig] probe finished` ile tarama ve CLI initialize süresini ayırır. Eklenen süre günlükleri kimlik bilgisi veya süreç komut satırı içermez.
+IDE günlüğünde `Backend startup: phase=... elapsedMs=...` satırları dispatch, node-discovery, resource-readiness, process-launch, backend-readiness ve port-ready-total aşamalarını gösterir. `Chat startup` satırları indexing-wait ve browser-acquire sürelerini gösterir. Kullanıcı dizinindeki `.ai-bridge/logs/server.log` backend günlüğü `phase=orphan-sweep` ve `[loadCliConfig] probe finished` ile tarama ve CLI initialize süresini ayırır. Eklenen süre günlükleri kimlik bilgisi veya süreç komut satırı içermez.
 
 İlk panel halen IDE indekslemesinin bitmesini bekler (`runWhenSmart`). Bu davranış değiştirilmedi; yeni ölçüm bu beklemeyi CLI yavaşlığından ayırmayı sağlar. WSL içindeki Linux backend POSIX sürecini kullanır; Windows'a özgü taskkill/CIM değişiklikleri native Windows backend içindir.
 
@@ -31,9 +31,9 @@ IDE günlüğünde `Backend startup: phase=... elapsedMs=...` satırları dispat
 
 Üretim ZIP'i başarıyla derlendi. Plugin Verifier, IC 242.26775.15 ve IU 262.8117.19 üzerinde **Compatible** sonucu verdi. Önceden mevcut iki `FileEditorManager.requestOpenFile` experimental API uyarısı devam eder; IC kontrolünde bulunmayan optional JCEF modülü kapsam dışıdır. Statik IDE uyumluluk kontrolü gerçek Windows açılış testi değildir.
 
-ZIP CRC, plugin ID/ad/yayıncı/sürüm, gömülü lisanslar, eski servis adreslerinin bulunmaması ve backend dosyasının derlenen çıktıyla birebir eşleşmesi doğrulandı. Paket kimliği `com.birkankader.claude-code-for-acme`, yayıncı Birkan Kader ve sürüm 0.1'dir. Yeni bundleRevision: `8e2a3d2b04b1ecdfa8e573541a756257876776faa1da05fe219a8ba118eff4a6`.
+ZIP CRC, plugin ID/ad/yayıncı/sürüm, gömülü lisanslar, eski servis adreslerinin bulunmaması ve backend dosyasının derlenen çıktıyla birebir eşleşmesi doğrulandı. Paket kimliği `com.birkankader.ai-bridge`, yayıncı Birkan Kader ve sürüm 0.1'dir. Yeni bundleRevision: `8e2a3d2b04b1ecdfa8e573541a756257876776faa1da05fe219a8ba118eff4a6`.
 
-Kurulum dosyası: `output/Claude-Code-for-Acme-0.1.zip`. Eşleşen kaynak: `output/Claude-Code-for-Acme-0.1-Source.zip`. SHA-256 değerleri `output/ACME_0.1_SHA256SUMS.txt` içindedir.
+Kurulum dosyası: `output/AI-Bridge-0.1.zip`. Eşleşen kaynak: `output/AI-Bridge-0.1-Source.zip`. SHA-256 değerleri `output/AI_BRIDGE_0.1_SHA256SUMS.txt` içindedir.
 
 Test günlükleri çalışma klasörünün yanındaki `validation/windows-startup-verification` dizinindedir. Windows CIM/taskkill/where komutları birim testlerinde simüle edilir. Kotlin için resolver, sınırlandırılmış süreç çalıştırma ve lifecycle testleri çalıştırıldı. Gerçek Windows gerektiren mevcut testler macOS üzerinde atlandı.
 

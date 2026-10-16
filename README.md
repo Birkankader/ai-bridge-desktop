@@ -2,7 +2,7 @@
 
 Claude Code'u JetBrains IDE'nizde kullanın. Kod tabanını keşfedin, değişiklikleri planlayın ve önerilen düzenlemeleri IDE içinde inceleyin. Sohbetleri, kod bağlamını ve görevlerinizi aynı çalışma alanından yönetin.
 
-Geliştirici ve yayıncı: **Birkan Kader**. Sürüm: **0.34**.
+Geliştirici ve yayıncı: **Birkan Kader**. Sürüm: **0.1**.
 
 Ürün açıklaması: [Türkçe](docs/marketplaces/jetbrains/tr.md) · [English](docs/marketplaces/jetbrains/en.md).
 
@@ -18,13 +18,13 @@ Geliştirici ve yayıncı: **Birkan Kader**. Sürüm: **0.34**.
 
 ## Kurulum
 
-JetBrains **Settings / Preferences → Plugins → dişli → Manage Plugin Repositories…** üzerinden `https://birkankader.com/plugins/acme/updatePlugins.xml` adresini bir kez ekleyin. Eklentiyi bu depodan kurabilir veya mevcut eklenti kurulumunu **Update** ile güncelleyebilirsiniz. **Update Plugins Automatically** açıksa güncellemeler otomatik indirilip sonraki IDE yeniden başlatmasında uygulanır.
+JetBrains **Settings / Preferences → Plugins → dişli → Manage Plugin Repositories…** üzerinden `https://birkankader.com/plugins/ai-bridge/updatePlugins.xml` adresini bir kez ekleyin. Eklentiyi bu depodan kurabilir veya mevcut eklenti kurulumunu **Update** ile güncelleyebilirsiniz. **Update Plugins Automatically** açıksa güncellemeler otomatik indirilip sonraki IDE yeniden başlatmasında uygulanır.
 
-Diskten kurulum için [güncelleme deposundaki](https://birkankader.com/plugins/acme/release.json) `pluginFile` alanında belirtilen ZIP'i indirin ve **Install Plugin from Disk…** ile seçin. ZIP'i açmayın. Türkçe için eklenti içindeki **Settings → General → Language → Türkçe** seçin.
+Diskten kurulum için [güncelleme deposundaki](https://birkankader.com/plugins/ai-bridge/release.json) `pluginFile` alanında belirtilen ZIP'i indirin ve **Install Plugin from Disk…** ile seçin. ZIP'i açmayın. Türkçe için eklenti içindeki **Settings → General → Language → Türkçe** seçin.
 
-Paket ve arayüz adı **AI Bridge**. Plugin ID `com.birkankader.claude-code-for-acme` olarak korunur; önceki Claude Code for Acme kurulumları aynı eklenti olarak güncellenir.
+Paket ve arayüz adı **AI Bridge**, plugin ID `com.birkankader.ai-bridge`. AI Bridge 0.1 yeni bir eklenti olarak kurulur ve sürüm numaraları 0.1'den yeniden başlar. 0.39 ve önceki derlemeler farklı bir plugin ID kullandığı için yerinde güncellenmez: AI Bridge 0.1'i kurduktan sonra eski eklentiyi kaldırın.
 
-Özel ayarlar `~/.claude-code-for-acme` ve proje içindeki `.claude-code-for-acme` altında saklanır. Claude'un kendi hesap ve konuşma kayıtları kullanılmaya devam eder. Claude sağlayıcısının giriş ve kullanım koşulları geçerlidir.
+Özel ayarlar `~/.ai-bridge` ve proje içindeki `.ai-bridge` altında saklanır. İlk açılışta önceki kurulumun ayarları, kayıtlı hesapları, harness sohbetleri, proje ayarları ve sohbet adları buraya bir kez kopyalanır; eski dosyalara dokunulmaz. Claude'un kendi hesap ve konuşma kayıtları kullanılmaya devam eder. Claude sağlayıcısının giriş ve kullanım koşulları geçerlidir.
 
 Güncellemeler aynı plugin ID ile özel depodan dağıtılır. Yeni sürüm yayınlama komutu ve kurulum ayrıntıları: [dağıtım rehberi](distribution/README_TR.md).
 

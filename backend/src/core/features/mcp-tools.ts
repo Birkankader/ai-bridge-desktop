@@ -173,7 +173,7 @@ async function connectAndListTools(
   if (!transport) return [];
 
   const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
-  const client = new Client({ name: 'claude-code-for-acme', version: '1.0.0' });
+  const client = new Client({ name: 'ai-bridge', version: '1.0.0' });
   try {
     await withTimeout(client.connect(transport), TOOLS_TIMEOUT_MS, 'MCP connect');
     const result = await withTimeout(client.listTools(), TOOLS_TIMEOUT_MS, 'MCP tools/list');

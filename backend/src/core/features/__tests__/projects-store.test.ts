@@ -9,7 +9,7 @@ import { join } from 'path';
 const home = mkdtempSync(join(tmpdir(), 'ccg-projects-store-'));
 vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('os')>();
-  return { ...actual, homedir: () => process.env.ACME_TEST_HOME ?? actual.homedir() };
+  return { ...actual, homedir: () => process.env.AI_BRIDGE_TEST_HOME ?? actual.homedir() };
 });
 
 import {
@@ -21,10 +21,10 @@ import {
   setProjectMeta,
 } from '../projects-store';
 
-const storeFile = join(home, '.claude-code-for-acme', 'projects.json');
+const storeFile = join(home, '.ai-bridge', 'projects.json');
 
 function writeStore(contents: string): void {
-  mkdirSync(join(home, '.claude-code-for-acme'), { recursive: true });
+  mkdirSync(join(home, '.ai-bridge'), { recursive: true });
   writeFileSync(storeFile, contents);
 }
 
@@ -38,12 +38,12 @@ function storedMeta(): unknown {
 
 describe('projects-store', () => {
   beforeEach(() => {
-    process.env.ACME_TEST_HOME = home;
-    rmSync(join(home, '.claude-code-for-acme'), { recursive: true, force: true });
+    process.env.AI_BRIDGE_TEST_HOME = home;
+    rmSync(join(home, '.ai-bridge'), { recursive: true, force: true });
   });
 
   afterEach(() => {
-    delete process.env.ACME_TEST_HOME;
+    delete process.env.AI_BRIDGE_TEST_HOME;
   });
 
   describe('readFavoritePaths', () => {

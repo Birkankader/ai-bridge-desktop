@@ -28,7 +28,7 @@
           window.matchMedia &&
           window.matchMedia('(prefers-color-scheme: dark)').matches;
         var stored;
-        try { stored = JSON.parse(localStorage.getItem('acme-settings') || 'null'); }
+        try { stored = JSON.parse(localStorage.getItem('ai-bridge-settings') || 'null'); }
         catch (e) { /* Unavailable cache: use the host hint. */ }
         var savedTheme = stored && stored.theme;
         var explicitThemes = ['light', 'dark', 'modern-technical'];
@@ -43,9 +43,9 @@
 
         // UI mirroring: no Kotlin-injected hint exists for this, so the only
         // source of truth is the persisted `uiDirection` setting in the
-        // SettingsContext localStorage cache (key 'acme-settings').
+        // SettingsContext localStorage cache (key 'ai-bridge-settings').
         try {
-          stored = JSON.parse(localStorage.getItem('acme-settings') || 'null');
+          stored = JSON.parse(localStorage.getItem('ai-bridge-settings') || 'null');
           var uiDirection = stored && stored.uiDirection;
           if (uiDirection === 'rtl') {
             document.documentElement.setAttribute('dir', 'rtl');
@@ -57,13 +57,13 @@
         // <html lang> (a11y correctness): uiLanguage is owned by
         // ClaudeSettingsContext, which has no localStorage cache of its own —
         // I18nLocaleSync.tsx writes a dedicated cache (key
-        // 'acme-ui-language') on every sync for this exact purpose.
+        // 'ai-bridge-ui-language') on every sync for this exact purpose.
         // This map is a verbatim copy of LANGUAGE_TO_LOCALE in
         // webview/src/i18n/languageMap.ts (this script cannot import a module
         // before the bundle loads) — keep both, and resolveBootstrapLang in
         // bootstrapTheme.ts, in sync.
         try {
-          var uiLanguage = localStorage.getItem('acme-ui-language');
+          var uiLanguage = localStorage.getItem('ai-bridge-ui-language');
           var languageToLocale = {
             english: 'en',
             turkish: 'tr',

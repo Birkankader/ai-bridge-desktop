@@ -4,7 +4,7 @@
 
 # Guess where a backend root came from based on its parent's command.
 #   ide        — parent looks like a JVM / JetBrains IDE
-#   standalone — parent is the acme launcher or a bash shell
+#   standalone — parent is the ai-bridge launcher or a bash shell
 #   unknown    — anything else
 role_for_root() {
   local pid=$1
@@ -21,7 +21,7 @@ role_for_root() {
   case "$lc" in
     *jbr*|*idea*|*intellij*|*jetbrains*|*/java\ *|*/java|*"java -"*|*pycharm*|*webstorm*|*goland*|*rider*|*clion*|*phpstorm*|*rubymine*|*datagrip*)
       printf 'ide' ;;
-    *acme*|*bash*|*zsh*|*"/sh "*|*"/sh"|*sh\ -c*)
+    *ai-bridge*|*bash*|*zsh*|*"/sh "*|*"/sh"|*sh\ -c*)
       printf 'standalone' ;;
     *)
       printf 'unknown' ;;

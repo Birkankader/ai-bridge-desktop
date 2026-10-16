@@ -152,7 +152,7 @@ export class LogForwarder {
     const wsUrl = `${protocol}//${window.location.host}/logs`;
 
     // The /logs control channel requires the same per-launch auth token, carried
-    // as the `acme-auth` subprotocol. The token may only be available after the
+    // as the `ai-bridge-auth` subprotocol. The token may only be available after the
     // async pairing exchange, so resolve it first — and never construct a socket
     // with an empty token ('' subprotocol is invalid and throws).
     void ensureAuthTokenReady().then((token) => {

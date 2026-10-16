@@ -34,7 +34,7 @@ export class SettingsFileWatcher {
    */
   startGlobalWatchers(): void {
     const claudeDir = getClaudeConfigDir();
-    const appDir = join(homedir(), '.claude-code-for-acme');
+    const appDir = join(homedir(), '.ai-bridge');
 
     this.watchDir(claudeDir, 'settings.json', async () => {
       const result = await readMergedClaudeSettings();
@@ -63,7 +63,7 @@ export class SettingsFileWatcher {
     if (refCount > 1) return; // Already watching
 
     const claudeDir = join(projectPath, '.claude');
-    const appDir = join(projectPath, '.claude-code-for-acme');
+    const appDir = join(projectPath, '.ai-bridge');
 
     this.watchDir(claudeDir, 'settings.json', async () => {
       const result = await readMergedClaudeSettings(projectPath);
@@ -90,7 +90,7 @@ export class SettingsFileWatcher {
     if (refCount <= 0) {
       this.projectRefCounts.delete(projectPath);
       const claudeDir = join(projectPath, '.claude');
-      const appDir = join(projectPath, '.claude-code-for-acme');
+      const appDir = join(projectPath, '.ai-bridge');
       this.unwatchDir(claudeDir);
       this.unwatchDir(appDir);
     } else {

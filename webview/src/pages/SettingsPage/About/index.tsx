@@ -53,18 +53,18 @@ export function AboutSettings({ versionOnly = false }: { versionOnly?: boolean }
 
       {!versionOnly && <>
       <SettingSection title={APP_NAME}>
-        <SettingRow label={t('acme:independence.owner')}>
+        <SettingRow label={t('aibridge:independence.owner')}>
           <span className="text-sm text-text-secondary">{APP_OWNER}</span>
         </SettingRow>
-        <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('acme:independence.description')}</p>
+        <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('aibridge:independence.description')}</p>
       </SettingSection>
-      <SettingSection title={t('acme:independence.helpTitle')}>
-        <p className="py-4 text-sm leading-relaxed text-text-secondary">{t('acme:independence.help')}</p>
-        <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('acme:independence.installInstructions')}</p>
+      <SettingSection title={t('aibridge:independence.helpTitle')}>
+        <p className="py-4 text-sm leading-relaxed text-text-secondary">{t('aibridge:independence.help')}</p>
+        <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('aibridge:independence.installInstructions')}</p>
       </SettingSection>
-      <SettingSection title={t('acme:independence.creditsTitle')}>
-        <p className="py-4 text-sm leading-relaxed text-text-secondary">{t('acme:independence.credits')}</p>
-        <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('acme:independence.providerCredit')}</p>
+      <SettingSection title={t('aibridge:independence.creditsTitle')}>
+        <p className="py-4 text-sm leading-relaxed text-text-secondary">{t('aibridge:independence.credits')}</p>
+        <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('aibridge:independence.providerCredit')}</p>
       </SettingSection>
       </>}
     </div>

@@ -18,13 +18,13 @@ import { HARNESS_ACP_COMMANDS, isAcpHarness } from '../shared';
 
 function harnessCommand(harness: keyof typeof HARNESS_ACP_COMMANDS): readonly string[] {
   // An override for a harness installed off PATH, as a JSON array (`["C:/tools/opencode.exe","acp"]`).
-  const override = process.env.ACME_HARNESS_COMMAND;
+  const override = process.env.AI_BRIDGE_HARNESS_COMMAND;
   if (override) {
     try {
       const parsed = JSON.parse(override) as unknown;
       if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(p => typeof p === 'string')) return parsed as string[];
     } catch {
-      process.stderr.write('[acp-bridge] ignoring malformed ACME_HARNESS_COMMAND\n');
+      process.stderr.write('[acp-bridge] ignoring malformed AI_BRIDGE_HARNESS_COMMAND\n');
     }
   }
   return HARNESS_ACP_COMMANDS[harness];
@@ -35,13 +35,13 @@ function harnessCommand(harness: keyof typeof HARNESS_ACP_COMMANDS): readonly st
  * `McpServer` (stdio) shape. Today that is only the computer-use server.
  */
 function sessionMcpServers(): unknown[] {
-  const raw = process.env.ACME_COMPUTER_USE_MCP;
+  const raw = process.env.AI_BRIDGE_COMPUTER_USE_MCP;
   if (!raw) return [];
   try {
     const server = JSON.parse(raw) as { name: string; command: string; args: string[] };
     return [{ name: server.name, command: server.command, args: server.args, env: [] }];
   } catch {
-    process.stderr.write('[acp-bridge] ignoring malformed ACME_COMPUTER_USE_MCP\n');
+    process.stderr.write('[acp-bridge] ignoring malformed AI_BRIDGE_COMPUTER_USE_MCP\n');
     return [];
   }
 }

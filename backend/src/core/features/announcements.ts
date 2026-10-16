@@ -146,7 +146,7 @@ const cache = new Map<string, CacheEntry>();
 
 /**
  * Fetches the current locale's announcement list from the remote delivery endpoint
- * (`ACME_ANNOUNCE_URL`), short-TTL cached per locale+pluginVersion. Returns an empty
+ * (`AI_BRIDGE_ANNOUNCE_URL`), short-TTL cached per locale+pluginVersion. Returns an empty
  * list (never throws) when the user turned announcements off (profile.json
  * `announcementsEnabled`), the URL is unset, the request fails, or the response
  * doesn't validate. The request carries ONLY `locale` and `pluginVersion` — no

@@ -2,7 +2,7 @@ import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
 
 export function ReleasesSettings() {
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   return <div className="max-w-2xl">
     <h2 className="mb-6 text-xl font-semibold text-text-primary">{t('independence.updatesTitle')}</h2>
     <SettingSection title={t('independence.installTitle')}>

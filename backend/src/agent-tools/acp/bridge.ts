@@ -185,7 +185,7 @@ export class AcpBridge {
     const initialized = this.peer.request<Record<string, unknown>>('initialize', {
       protocolVersion: PROTOCOL_VERSION,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: 'acme', title: 'AI Bridge', version: BRIDGE_VERSION },
+      clientInfo: { name: 'ai-bridge', title: 'AI Bridge', version: BRIDGE_VERSION },
     });
     const result = await Promise.race([initialized, spawnFailed]);
     this.agentInfo = (result.agentInfo as Record<string, unknown>) ?? {};

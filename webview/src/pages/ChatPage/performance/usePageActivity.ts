@@ -1,11 +1,11 @@
 import { useDeferredValue, useSyncExternalStore } from 'react';
 
 /** Sent by the JCEF holder's native showing/load listeners; browser tabs use Page Visibility. */
-export const PANEL_VISIBILITY_EVENT = 'acme-panel-visibility';
+export const PANEL_VISIBILITY_EVENT = 'ai-bridge-panel-visibility';
 
 export function isPageActive(): boolean {
   return !document.hidden
-    && (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__ !== false;
+    && (window as Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean }).__AI_BRIDGE_PANEL_VISIBLE__ !== false;
 }
 
 const listeners = new Set<() => void>();

@@ -37,10 +37,10 @@ const common = {
     // The esbuild bundle (backend.mjs) is by definition the shipped, production
     // artifact — dev runs `src/server.ts` through tsx (`pnpm dev`) and never the
     // bundle. Bake NODE_ENV=production so isDev()/isProd() are reliable at
-    // runtime even though the launchers (Kotlin spawn, acme foreground.sh) clear
+    // runtime even though the launchers (Kotlin spawn, ai-bridge foreground.sh) clear
     // or omit NODE_ENV. This is what lets the per-launch auth token default to a
     // RANDOM secret in production (never the shared dev token) when
-    // ACME_AUTH_TOKEN is somehow unset — see backend/src/config/environment.ts.
+    // AI_BRIDGE_AUTH_TOKEN is somehow unset — see backend/src/config/environment.ts.
     'process.env.NODE_ENV': JSON.stringify('production'),
     // Keys defined in the root .env, injected at build time — never committed
     // as source constants.
@@ -55,8 +55,8 @@ const common = {
       // to resolve from a root other than this file) would otherwise collide with
       // this declaration and kill the bundle with "Identifier 'createRequire' has
       // already been declared" before it prints its PORT line.
-      `import { createRequire as __acmeCreateRequire } from 'node:module';`,
-      `const require = __acmeCreateRequire(import.meta.url);`,
+      `import { createRequire as __aiBridgeCreateRequire } from 'node:module';`,
+      `const require = __aiBridgeCreateRequire(import.meta.url);`,
       // Web Streams globals (TransformStream/Readable/Writable) are only guaranteed
       // on the global scope in newer Node runtimes; older or non-standard nodes that
       // the plugin may end up launching expose them only on `node:stream/web`. The
@@ -64,10 +64,10 @@ const common = {
       // TransformStream` is evaluated at module load — a missing global there kills
       // the backend before it can even print its PORT line (#159). Pull them from
       // the module and fill any gap so the bundle loads on any Node >= 16.5.
-      `import { TransformStream as __acmeTransformStream, ReadableStream as __acmeReadableStream, WritableStream as __acmeWritableStream } from 'node:stream/web';`,
-      `globalThis.TransformStream ??= __acmeTransformStream;`,
-      `globalThis.ReadableStream ??= __acmeReadableStream;`,
-      `globalThis.WritableStream ??= __acmeWritableStream;`,
+      `import { TransformStream as __aiBridgeTransformStream, ReadableStream as __aiBridgeReadableStream, WritableStream as __aiBridgeWritableStream } from 'node:stream/web';`,
+      `globalThis.TransformStream ??= __aiBridgeTransformStream;`,
+      `globalThis.ReadableStream ??= __aiBridgeReadableStream;`,
+      `globalThis.WritableStream ??= __aiBridgeWritableStream;`,
     ].join('\n'),
   },
 };
@@ -77,7 +77,7 @@ const common = {
 await build({ ...common, entryPoints: ['src/server.ts'], outfile: 'dist/backend.mjs' });
 
 // Terminal account-switch helper, shipped beside backend.mjs in the standalone
-// runtime and invoked by `acme account …`.
+// runtime and invoked by `ai-bridge account …`.
 await build({ ...common, entryPoints: ['src/cli/account.ts'], outfile: 'dist/account-cli.mjs' });
 
 // Helper processes started beside the chat: the ACP bridge that runs OpenCode /

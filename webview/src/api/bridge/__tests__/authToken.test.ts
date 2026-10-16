@@ -14,7 +14,7 @@ import {
 } from '../authToken';
 
 // The dev-only shared default mirrored from backend DEV_INSECURE_AUTH_TOKEN.
-const DEV_INSECURE_AUTH_TOKEN = 'acme-dev-insecure-token';
+const DEV_INSECURE_AUTH_TOKEN = 'ai-bridge-dev-insecure-token';
 
 function setUrl(url: string): void {
   window.history.replaceState({}, '', url);
@@ -33,17 +33,17 @@ describe('authToken', () => {
     setUrl('/');
   });
 
-  it('attaches the resolved token as the ["acme-auth", token] subprotocol array', () => {
-    window.localStorage.setItem('acme-auth-token', 'secret123');
+  it('attaches the resolved token as the ["ai-bridge-auth", token] subprotocol array', () => {
+    window.localStorage.setItem('ai-bridge-auth-token', 'secret123');
     expect(authSubprotocols()).toEqual([AUTH_SUBPROTOCOL, 'secret123']);
-    expect(AUTH_SUBPROTOCOL).toBe('acme-auth');
+    expect(AUTH_SUBPROTOCOL).toBe('ai-bridge-auth');
   });
 
   it('caches the token so it is only resolved once', () => {
-    window.localStorage.setItem('acme-auth-token', 'first');
+    window.localStorage.setItem('ai-bridge-auth-token', 'first');
     expect(getAuthToken()).toBe('first');
     // Even if storage changes later, the cached value is reused.
-    window.localStorage.setItem('acme-auth-token', 'second');
+    window.localStorage.setItem('ai-bridge-auth-token', 'second');
     expect(getAuthToken()).toBe('first');
   });
 
@@ -58,7 +58,7 @@ describe('authToken', () => {
     expect(getAuthToken()).toBe('');
     expect(authSubprotocols()).toEqual([AUTH_SUBPROTOCOL]);
     // Nothing was persisted from the URL either.
-    expect(window.localStorage.getItem('acme-auth-token')).toBeNull();
+    expect(window.localStorage.getItem('ai-bridge-auth-token')).toBeNull();
   });
 
   describe('dev fallback (import.meta.env.DEV)', () => {
@@ -68,8 +68,8 @@ describe('authToken', () => {
       expect(getAuthToken()).toBe(DEV_INSECURE_AUTH_TOKEN);
     });
 
-    it('prefers VITE_ACME_DEV_TOKEN over the shared default in dev', () => {
-      vi.stubEnv('VITE_ACME_DEV_TOKEN', 'my-dev-token');
+    it('prefers VITE_AI_BRIDGE_DEV_TOKEN over the shared default in dev', () => {
+      vi.stubEnv('VITE_AI_BRIDGE_DEV_TOKEN', 'my-dev-token');
       _resetAuthTokenCache();
       expect(getAuthToken()).toBe('my-dev-token');
     });
@@ -120,13 +120,13 @@ describe('authToken', () => {
       // In dev getAuthToken resolves the dev token, but nothing is stored until
       // persistValidatedToken() is called on a successful WS open.
       expect(getAuthToken()).toBe(DEV_INSECURE_AUTH_TOKEN);
-      expect(window.localStorage.getItem('acme-auth-token')).toBeNull();
+      expect(window.localStorage.getItem('ai-bridge-auth-token')).toBeNull();
     });
 
     it('persistValidatedToken() stores the resolved token (called on WS open)', () => {
       expect(getAuthToken()).toBe(DEV_INSECURE_AUTH_TOKEN);
       persistValidatedToken();
-      expect(window.localStorage.getItem('acme-auth-token')).toBe(DEV_INSECURE_AUTH_TOKEN);
+      expect(window.localStorage.getItem('ai-bridge-auth-token')).toBe(DEV_INSECURE_AUTH_TOKEN);
     });
 
     it('recovers a validated token from localStorage after a reload (prod, no dev fallback)', () => {
@@ -134,14 +134,14 @@ describe('authToken', () => {
       // single-use pairing code already consumed, but a previously-validated
       // token survived in localStorage.
       vi.stubEnv('DEV', false);
-      window.localStorage.setItem('acme-auth-token', 'survived');
+      window.localStorage.setItem('ai-bridge-auth-token', 'survived');
       setUrl('/panel');
       expect(getAuthToken()).toBe('survived');
     });
 
     it('a validated localStorage token takes precedence over the dev fallback', () => {
       // localStorage is precedence (1); the dev fallback is (2).
-      window.localStorage.setItem('acme-auth-token', 'stored');
+      window.localStorage.setItem('ai-bridge-auth-token', 'stored');
       expect(getAuthToken()).toBe('stored');
     });
   });
@@ -199,7 +199,7 @@ describe('authToken', () => {
       // The launcher embeds `?pair=<code>` for the LOCAL webview too. With an
       // empty localStorage and a production build, ensureAuthTokenReady must
       // redeem the code and return the token (no ?token= shortcut exists).
-      expect(window.localStorage.getItem('acme-auth-token')).toBeNull();
+      expect(window.localStorage.getItem('ai-bridge-auth-token')).toBeNull();
       setUrl('/?pair=local-first-load');
       const fetchFn = mockFetchOnce(() => jsonResponse(200, { token: 'local-token' }));
 
@@ -262,7 +262,7 @@ describe('authToken', () => {
     });
 
     it('a validated localStorage token wins over any ?pair= (no pairing round-trip)', async () => {
-      window.localStorage.setItem('acme-auth-token', 'stored-token');
+      window.localStorage.setItem('ai-bridge-auth-token', 'stored-token');
       setUrl('/?pair=ignored');
       const fetchFn = mockFetchOnce(() => jsonResponse(200, { token: 'should-not-be-used' }));
 
@@ -277,7 +277,7 @@ describe('authToken', () => {
       // tab) opens with the SAME, now-spent initial ?pair= code in its URL. It
       // must reuse the shared token and NEVER re-redeem the consumed code —
       // re-redeeming would 401 and surface the "403 · Forbidden" block screen.
-      window.localStorage.setItem('acme-auth-token', 'host-token');
+      window.localStorage.setItem('ai-bridge-auth-token', 'host-token');
       setUrl('/?pair=already-consumed');
       const fetchFn = mockFetchOnce(() => jsonResponse(401, { error: 'invalid' }));
 
@@ -311,9 +311,9 @@ describe('authToken', () => {
         const pending = ensureAuthTokenReady();
 
         // The winning panel finishes its handshake and persists what it got.
-        window.localStorage.setItem('acme-auth-token', 'winner-token');
+        window.localStorage.setItem('ai-bridge-auth-token', 'winner-token');
         window.dispatchEvent(
-          new StorageEvent('storage', { key: 'acme-auth-token', newValue: 'winner-token' }),
+          new StorageEvent('storage', { key: 'ai-bridge-auth-token', newValue: 'winner-token' }),
         );
 
         await expect(pending).resolves.toBe('winner-token');
@@ -326,9 +326,9 @@ describe('authToken', () => {
         const fetchFn = mockFetchOnce(() => jsonResponse(401, { error: 'invalid' }));
 
         const pending = ensureAuthTokenReady();
-        window.localStorage.setItem('acme-auth-token', 'winner-token');
+        window.localStorage.setItem('ai-bridge-auth-token', 'winner-token');
         window.dispatchEvent(
-          new StorageEvent('storage', { key: 'acme-auth-token', newValue: 'winner-token' }),
+          new StorageEvent('storage', { key: 'ai-bridge-auth-token', newValue: 'winner-token' }),
         );
         await pending;
 
@@ -360,7 +360,7 @@ describe('authToken', () => {
           setUrl('/?pair=sharedcode');
           mockFetchOnce(() => jsonResponse(401, { error: 'invalid' }));
           // The sibling won before this panel even POSTed.
-          window.localStorage.setItem('acme-auth-token', 'already-there');
+          window.localStorage.setItem('ai-bridge-auth-token', 'already-there');
 
           await expect(ensureAuthTokenReady()).resolves.toBe('already-there');
         } finally {

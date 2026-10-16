@@ -18,7 +18,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
-public static class AcmeInput {
+public static class AiBridgeInput {
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
   [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
   [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
@@ -70,8 +70,8 @@ public static class AcmeInput {
 const LOOP = String.raw`
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
-Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $env:ACME_CU_INTEROP
-[void][AcmeInput]::SetProcessDPIAware()
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $env:AI_BRIDGE_CU_INTEROP
+[void][AiBridgeInput]::SetProcessDPIAware()
 [Console]::Out.WriteLine('{"ready":true}')
 while ($true) {
   $line = [Console]::In.ReadLine()
@@ -80,13 +80,13 @@ while ($true) {
   $r = @{ id = $c.id }
   try {
     switch ($c.op) {
-      'size' { $r.width = [AcmeInput]::GetSystemMetrics(0); $r.height = [AcmeInput]::GetSystemMetrics(1) }
-      'capture' { $r.data = [AcmeInput]::Capture([int]$c.width, [int]$c.height) }
-      'cursor' { $p = New-Object AcmeInput+POINT; [void][AcmeInput]::GetCursorPos([ref]$p); $r.x = $p.X; $r.y = $p.Y }
-      'move' { [void][AcmeInput]::SetCursorPos([int]$c.x, [int]$c.y) }
-      'mouse' { [AcmeInput]::Mouse([uint32]$c.flags, [int]$c.data) }
-      'key' { [AcmeInput]::Key([uint16]$c.vk, [bool]$c.up, [bool]$c.extended) }
-      'text' { [AcmeInput]::Text([string]$c.text) }
+      'size' { $r.width = [AiBridgeInput]::GetSystemMetrics(0); $r.height = [AiBridgeInput]::GetSystemMetrics(1) }
+      'capture' { $r.data = [AiBridgeInput]::Capture([int]$c.width, [int]$c.height) }
+      'cursor' { $p = New-Object AiBridgeInput+POINT; [void][AiBridgeInput]::GetCursorPos([ref]$p); $r.x = $p.X; $r.y = $p.Y }
+      'move' { [void][AiBridgeInput]::SetCursorPos([int]$c.x, [int]$c.y) }
+      'mouse' { [AiBridgeInput]::Mouse([uint32]$c.flags, [int]$c.data) }
+      'key' { [AiBridgeInput]::Key([uint16]$c.vk, [bool]$c.up, [bool]$c.extended) }
+      'text' { [AiBridgeInput]::Text([string]$c.text) }
     }
   } catch { $r.error = $_.Exception.Message }
   [Console]::Out.WriteLine(($r | ConvertTo-Json -Compress))
@@ -126,7 +126,7 @@ export class WindowsDriver implements Driver {
     this.ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
-      env: { ...process.env, ACME_CU_INTEROP: INTEROP },
+      env: { ...process.env, AI_BRIDGE_CU_INTEROP: INTEROP },
     });
     const decoder = new StringDecoder('utf8');
     let buffer = '';

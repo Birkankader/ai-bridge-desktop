@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/stop/index.sh — `acme stop`: terminate the backend process tree.
+# commands/stop/index.sh — `ai-bridge stop`: terminate the backend process tree.
 # Entry/barrel: defines cmd_stop (+ help) and sources its siblings (arg parsing,
 # tree termination, kill helpers, per-mode handlers).
 #

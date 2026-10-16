@@ -1,24 +1,24 @@
-# Claude Code for Acme 0.31.1 — bağımsız dağıtım
+# AI Bridge 0.31.1 — bağımsız dağıtım
 
 Eklenti geliştiricisi ve yayıncısı **Birkan Kader**. 8 Eylül 2026.
 
 ## Ayrılan kimlikler
 
-- Plugin ID: `com.birkankader.claude-code-for-acme`.
-- Kotlin namespace: `com.birkankader.acme`.
-- JetBrains paket adı: `Claude Code for Acme`; arayüz adı: `Claude Code for Acme`. Paket adındaki ASCII tercihi JetBrains Plugin Verifier'ın karakter kısıtı içindir.
-- Derleme/ZIP kökü: `claude-code-for-acme`.
-- Yerel veri ve proje ayarları: `.claude-code-for-acme`.
-- Native sekmeler, action/toolwindow/VFS/editor-state/widget kayıtları, çıkarılan dosyalar, WebSocket kimlik doğrulaması ve uygulamaya özel ortam değişkenleri Acme alanına taşındı.
+- Plugin ID: `com.birkankader.ai-bridge`.
+- Kotlin namespace: `com.birkankader.aibridge`.
+- JetBrains paket adı: `AI Bridge`; arayüz adı: `AI Bridge`. Paket adındaki ASCII tercihi JetBrains Plugin Verifier'ın karakter kısıtı içindir.
+- Derleme/ZIP kökü: `ai-bridge`.
+- Yerel veri ve proje ayarları: `.ai-bridge`.
+- Native sekmeler, action/toolwindow/VFS/editor-state/widget kayıtları, çıkarılan dosyalar, WebSocket kimlik doğrulaması ve uygulamaya özel ortam değişkenleri AI Bridge alanına taşındı.
 - Kaynak depo, eski uzak depoyu yalnızca `upstream` adıyla tutar. Yeni GitHub veya Marketplace kaydı oluşturulmadı; sahibin e-posta/web adresi uydurulmadı.
 
 ## Bağlantılar ve arayüz
 
-Swttch sponsorluk/ödeme, telemetri, duyuru ve eklenti güncelleme servisleri kaldırıldı. Hakkında ekranı Birkan Kader'i gösterir; yardım ve gizlilik açıklamaları yereldir. Güncellemeler aynı bağımsız kimliğe sahip yeni Acme ZIP'iyle diskten yapılır.
+Swttch sponsorluk/ödeme, telemetri, duyuru ve eklenti güncelleme servisleri kaldırıldı. Hakkında ekranı Birkan Kader'i gösterir; yardım ve gizlilik açıklamaları yereldir. Güncellemeler aynı bağımsız kimliğe sahip yeni AI Bridge ZIP'iyle diskten yapılır.
 
-Swttch'e ait yardımcı paket artık kurulmaz veya güncellenmez. Buna bağlı sesli yazma ve uzak kullanım limiti servisleri bağımsız sürümde kullanılabilir gösterilmez. Resmi Claude hesabı/giriş, Claude CLI güncellemesi, yerel konuşma kullanım raporları, sohbet ve Acme'in önceki yerel geliştirmeleri korunur. Kullanıcıya sahte sponsor durumu, oturum veya kullanım değeri verilmez. Otomatik devam, Claude’un bildirdiği sıfırlama zamanına 30 saniye ekleyerek normal `continue` isteği planlar; dış kota servisi kullanmaz. Sağlayıcı yeniden limit yanıtı verebilir. İptal/düzenleme ve erken tetiklenme yarışları önlenir; bağlantı koptuğunda onaylanmamış rezervasyonların yeniden teslim edilebildiği mevcut davranış korunur, tam bir kez gönderim garantisi verilmez.
+Swttch'e ait yardımcı paket artık kurulmaz veya güncellenmez. Buna bağlı sesli yazma ve uzak kullanım limiti servisleri bağımsız sürümde kullanılabilir gösterilmez. Resmi Claude hesabı/giriş, Claude CLI güncellemesi, yerel konuşma kullanım raporları, sohbet ve AI Bridge'in önceki yerel geliştirmeleri korunur. Kullanıcıya sahte sponsor durumu, oturum veya kullanım değeri verilmez. Otomatik devam, Claude’un bildirdiği sıfırlama zamanına 30 saniye ekleyerek normal `continue` isteği planlar; dış kota servisi kullanmaz. Sağlayıcı yeniden limit yanıtı verebilir. İptal/düzenleme ve erken tetiklenme yarışları önlenir; bağlantı koptuğunda onaylanmamış rezervasyonların yeniden teslim edilebildiği mevcut davranış korunur, tam bir kez gönderim garantisi verilmez.
 
-İsteğe bağlı tarayıcı başlatıcısı da `acme` adı, ayrı veri dizini ve 19846 varsayılan portunu kullanır. Hazır bir uzak sürüm deposu tanımlı değildir; açıkça bir Acme deposu yapılandırılmadıkça yükleyici/güncelleme komutları ağ isteği yapmaz. Bu çalışmada CLI kurulumu yapılmaz.
+İsteğe bağlı tarayıcı başlatıcısı da `ai-bridge` adı, ayrı veri dizini ve 19846 varsayılan portunu kullanır. Hazır bir uzak sürüm deposu tanımlı değildir; açıkça bir AI Bridge deposu yapılandırılmadıkça yükleyici/güncelleme komutları ağ isteği yapmaz. Bu çalışmada CLI kurulumu yapılmaz.
 
 ## Mevcut kurulum ve veriler
 
@@ -36,7 +36,7 @@ Swttch'e ait yardımcı paket artık kurulmaz veya güncellenmez. Buna bağlı s
 - Gerçek tarayıcıda yerel backend ile Hakkında/gizlilik/sürüm ekranları, Birkan Kader ve 0.31.1 bilgileri, 4 mesajlık Claude JSONL fixture ve **+ ile yeni sekme** kontrol edildi. Eski özel ayar dosyasının SHA-256 değeri değişmedi. Gerçek sağlayıcı girişi/model çağrısı yapılmadı.
 - JetBrains Plugin Verifier: **IC 2024.2.6 (`242.26775.15`) ve IU 2026.2 EAP (`262.8117.19`) uyumlu**. İki IDE'de de mevcut `requestOpenFile` çağrıları için 2 deneysel API uyarısı kaldı; bunlar gelecekte platform değişirse tekrar kontrol edilmelidir. IC paketinde opsiyonel JCEF bağımlılığı çözümlenmediği için bu sonuç JCEF'nin gerçek IDE içindeki çalışmasını kanıtlamaz.
 
-Gerçek IDE'de CPU/RAM karşılaştırması veya kullanıcı IDE'sine kurulum bu ayrımın parçası değildir. Önceki performans çalışmasının ölçüm sınırları ACME_RESULTS_TR.md içinde açıklanır.
+Gerçek IDE'de CPU/RAM karşılaştırması veya kullanıcı IDE'sine kurulum bu ayrımın parçası değildir. Önceki performans çalışmasının ölçüm sınırları AI_BRIDGE_RESULTS_TR.md içinde açıklanır.
 
 ## Lisans ve kaynak
 

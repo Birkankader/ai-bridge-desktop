@@ -9,14 +9,14 @@ const wrapper = fileURLToPath(new URL('../win-bash-env.sh', import.meta.url));
 let fixture: string;
 
 describe.skipIf(process.platform === 'win32')('shipped Bash environment source chain (bounded real Bash)', () => {
-  beforeEach(() => { fixture = mkdtempSync(join(tmpdir(), 'acme-bash-source-')); });
+  beforeEach(() => { fixture = mkdtempSync(join(tmpdir(), 'ai-bridge-bash-source-')); });
   afterEach(() => { rmSync(fixture, { recursive: true, force: true }); });
 
   function source(previous: string, repeat = false) {
     const env = { ...process.env };
     delete env.BASH_ENV;
-    delete env.ACME_PREV_BASH_ENV;
-    delete env.ACME_BASH_ENV_ACTIVE;
+    delete env.AI_BRIDGE_PREV_BASH_ENV;
+    delete env.AI_BRIDGE_BASH_ENV_ACTIVE;
     const command = `
 source_depth=0
 function .() {
@@ -29,10 +29,10 @@ codepage_calls=0
 original_calls=0
 legacy_calls=0
 function chcp.com() { codepage_calls=$((codepage_calls + 1)); }
-export ACME_PREV_BASH_ENV="$2"
+export AI_BRIDGE_PREV_BASH_ENV="$2"
 . "$1"
 ${repeat ? '. "$1"' : ''}
-printf 'codepage=%s original=%s legacy=%s previous=%s\\n' "$codepage_calls" "$original_calls" "$legacy_calls" "$ACME_PREV_BASH_ENV"
+printf 'codepage=%s original=%s legacy=%s previous=%s\\n' "$codepage_calls" "$original_calls" "$legacy_calls" "$AI_BRIDGE_PREV_BASH_ENV"
 `;
     return execFileSync('/bin/bash', ['--noprofile', '--norc', '-c', command, 'source-probe', wrapper, previous], {
       env, encoding: 'utf8', timeout: 1000, maxBuffer: 4096, stdio: ['ignore', 'pipe', 'pipe'],
@@ -45,7 +45,7 @@ printf 'codepage=%s original=%s legacy=%s previous=%s\\n' "$codepage_calls" "$or
 
   it('prevents an older wrapper from sourcing itself through the inherited previous-hook variable', () => {
     const old = join(fixture, 'old-wrapper.sh');
-    writeFileSync(old, 'if [ -n "$ACME_PREV_BASH_ENV" ]; then . "$ACME_PREV_BASH_ENV"; fi\nlegacy_calls=$((legacy_calls + 1))\n');
+    writeFileSync(old, 'if [ -n "$AI_BRIDGE_PREV_BASH_ENV" ]; then . "$AI_BRIDGE_PREV_BASH_ENV"; fi\nlegacy_calls=$((legacy_calls + 1))\n');
     expect(source(old)).toContain(`codepage=1 original=0 legacy=1 previous=${old}`);
   });
 

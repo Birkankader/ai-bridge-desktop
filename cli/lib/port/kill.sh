@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Terminate only verified Acme listeners, never reclaim other applications.
+# Terminate only verified AI Bridge listeners, never reclaim other applications.
 _kill_pid() { kill "$@"; }
 
 # Verify all holders before sending any signal. Retain their original commands

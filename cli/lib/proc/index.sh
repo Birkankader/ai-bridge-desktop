@@ -17,7 +17,7 @@
 #   _ps_raw                  wraps `ps -axo pid=,ppid=,command=`
 #   _pid_alive               wraps a liveness probe (`kill -0`)
 
-: "${ACME_PORT:=19846}"
+: "${AI_BRIDGE_PORT:=19846}"
 
 # ─── external seams ──────────────────────────────────────────────
 

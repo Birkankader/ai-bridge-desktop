@@ -33,7 +33,7 @@ function renderedBox(container: HTMLElement): Element | null {
  * the wrapper holds the `ref` the visibility check reads `textContent` from, and
  * dropping it would freeze the verdict at the first render, so an entry whose
  * content arrives later could never come back. The wrapper also carries the
- * `data-acme-would-be-empty` trail that keeps "how often would this have been an
+ * `data-ai-bridge-would-be-empty` trail that keeps "how often would this have been an
  * empty bubble?" answerable in production.
  *
  * What matters to the user is that nothing is painted, which is what this checks.
@@ -264,7 +264,7 @@ describe('UserMessageRenderer — the hidden bubble leaves a trail', () => {
         message={userMessage([{ type: 'tool_result', tool_use_id: 'toolu_abc', content: '' }])}
       />,
     );
-    const marked = container.querySelector('[data-acme-would-be-empty="toolu_abc"]');
+    const marked = container.querySelector('[data-ai-bridge-would-be-empty="toolu_abc"]');
     expect(marked).not.toBeNull();
     expect((marked as HTMLElement).style.display).toBe('none');
   });

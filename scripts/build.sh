@@ -41,7 +41,7 @@ export BUILD_ENV
 # Build-time injection is OPT-IN via a leading underscore: only keys named
 # `_FOO` are collected into BUILD_INJECT_KEYS and baked into the backend bundle
 # (esbuild replaces `process.env._FOO` with the literal value). Plain keys stay
-# runtime-only. The webview (vite) filters by its own prefix (VITE_/ACME_PUBLIC_).
+# runtime-only. The webview (vite) filters by its own prefix (VITE_/AI_BRIDGE_PUBLIC_).
 export BUILD_INJECT_KEYS=""
 
 # Load a single .env file: export each KEY=VALUE line (skipping comments/blanks)
@@ -77,7 +77,7 @@ load_env_file() {
         ;;
     esac
     # Export every key regardless: vite (loadEnv) reads its prefixed vars
-    # (VITE_/ACME_PUBLIC_) from process.env, so the webview build needs them too.
+    # (VITE_/AI_BRIDGE_PUBLIC_) from process.env, so the webview build needs them too.
     if [[ -z "${!key:-}" ]]; then
       export "$key=$val"
     fi
@@ -116,15 +116,15 @@ WebView (webview/):
   wv-test-cov    pnpm test:coverage (coverage report)
   wv-test-ui     pnpm test:ui (browser dashboard)
 
-CLI / acme (cli/):
+CLI / ai-bridge (cli/):
   cli-test       Run bats test suite (passes extra args to bats)
-  standalone-tgz Create dist/claude-code-for-acme-standalone-v<ver>.tgz
+  standalone-tgz Create dist/ai-bridge-standalone-v<ver>.tgz
                    (backend + webview for Standalone mode; requires be-build + wv-build)
-  acme-cli-tgz    Create dist/acme-cli-v<ver>.tar.gz from cli/{bin,lib,commands,locales,uninstall.sh}
+  ai-bridge-cli-tgz    Create dist/ai-bridge-cli-v<ver>.tar.gz from cli/{bin,lib,commands,locales,uninstall.sh}
 
 Plugin (Gradle):
   build          gradlew build
-  run-ide        gradlew runIde (ACME_DEV_MODE=true)
+  run-ide        gradlew runIde (AI_BRIDGE_DEV_MODE=true)
                    PLATFORM_VERSION=<ver> overrides IDE version
                    PLATFORM_TYPE=<IC|RD> picks the IDE product (default IC)
                    e.g. PLATFORM_VERSION=2026.1.2 ./scripts/build.sh run-ide
@@ -192,7 +192,7 @@ case "${1:-}" in
   wv-test-cov)    pnpm -C "$ROOT/webview" test:coverage ;;
   wv-test-ui)     pnpm -C "$ROOT/webview" test:ui ;;
 
-  # --- CLI / acme packaging ---
+  # --- CLI / ai-bridge packaging ---
   cli-test)
     bash "$ROOT/cli/run-tests.sh" "${@:2}"
     ;;
@@ -224,19 +224,19 @@ case "${1:-}" in
     cp "$ROOT/backend/dist/win-job-wrapper.ps1" "$stage/"
     cp "$ROOT/backend/dist/win-bash-env.sh" "$stage/"
     cp -R "$ROOT/webview/dist/." "$stage/webview/"
-    out="$ROOT/dist/claude-code-for-acme-standalone-v$version.tgz"
+    out="$ROOT/dist/ai-bridge-standalone-v$version.tgz"
     tar -czf "$out" -C "$stage" account-cli.mjs agent-tools.mjs backend.mjs win-job-wrapper.ps1 win-bash-env.sh webview
     rm -rf "$stage"
     echo "Created: $out"
     ;;
-  acme-cli-tgz)
+  ai-bridge-cli-tgz)
     version=$(grep -E '"version"' "$ROOT/backend/package.json" | head -1 \
               | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
     if [[ -z "$version" ]]; then
       echo "Could not read version from backend/package.json" >&2; exit 1
     fi
     mkdir -p "$ROOT/dist"
-    stage="$ROOT/dist/.stage-acme-cli-v$version"
+    stage="$ROOT/dist/.stage-ai-bridge-cli-v$version"
     rm -rf "$stage"
     mkdir -p "$stage"
     cp -R "$ROOT/cli/bin" "$stage/"
@@ -244,8 +244,8 @@ case "${1:-}" in
     cp -R "$ROOT/cli/commands" "$stage/"
     cp -R "$ROOT/cli/locales" "$stage/"
     cp "$ROOT/cli/uninstall.sh" "$stage/"
-    chmod +x "$stage/bin/acme" "$stage/uninstall.sh"
-    out="$ROOT/dist/acme-cli-v$version.tar.gz"
+    chmod +x "$stage/bin/ai-bridge" "$stage/uninstall.sh"
+    out="$ROOT/dist/ai-bridge-cli-v$version.tar.gz"
     tar -czf "$out" -C "$stage" .
     rm -rf "$stage"
     echo "Created: $out"
@@ -268,9 +268,9 @@ case "${1:-}" in
   run-ide)
     if [[ -n "${PLATFORM_VERSION:-}" ]]; then
       echo "=== runIde on IntelliJ ${PLATFORM_VERSION} ==="
-      ACME_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde "-PplatformVersion=${PLATFORM_VERSION}"
+      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde "-PplatformVersion=${PLATFORM_VERSION}"
     else
-      ACME_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde
+      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde
     fi
     ;;
   run-ide-installed)
@@ -293,7 +293,7 @@ case "${1:-}" in
     sandbox="$ROOT/build/idea-installed-sandbox/IU-${PLATFORM_VERSION}"
     mkdir -p "$sandbox/config" "$sandbox/system" "$sandbox/plugins" "$sandbox/log"
     echo "=== Installing $(basename "$plugin_zip") into 2026 sandbox ==="
-    rm -rf "$sandbox/plugins"/claude-code-for-acme 2>/dev/null || true
+    rm -rf "$sandbox/plugins"/ai-bridge 2>/dev/null || true
     unzip -q -o "$plugin_zip" -d "$sandbox/plugins"
 
     # macOS rejects launching IntelliJ binaries that aren't inside a proper .app
@@ -345,7 +345,7 @@ for entry in subprocess.check_output(['git', '-C', str(root), 'ls-files', '--sta
         continue
     nested = subprocess.check_output(['git', '-C', str(directory), 'ls-files', '-z']).decode().split('\0')
     paths.extend(f'{submodule}/{name}' for name in nested if name)
-output = root / 'dist' / f'claude-code-for-acme-{version}-source.zip'
+output = root / 'dist' / f'ai-bridge-{version}-source.zip'
 output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
     for name in sorted(set(paths)):
@@ -387,9 +387,9 @@ PY
     echo "=== RunIde ==="
     if [[ -n "${PLATFORM_VERSION:-}" ]]; then
       echo "    on IntelliJ ${PLATFORM_VERSION}"
-      ACME_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde "-PplatformVersion=${PLATFORM_VERSION}"
+      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde "-PplatformVersion=${PLATFORM_VERSION}"
     else
-      ACME_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde
+      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde
     fi
     ;;
   clear-cache)

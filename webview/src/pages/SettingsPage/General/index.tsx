@@ -143,13 +143,13 @@ export function GeneralSettings() {
 
         <ChatPaginationRow />
         <SettingRow
-          label={t('acme:performance.title')}
-          description={t('acme:performance.description')}
+          label={t('aibridge:performance.title')}
+          description={t('aibridge:performance.description')}
           isOverridden={isOverridden(SettingKey.LOW_RESOURCE_MODE)}
         >
           <ToggleSwitch checked={scopeSettings[SettingKey.LOW_RESOURCE_MODE] ?? true}
             onChange={checked => updateSetting(SettingKey.LOW_RESOURCE_MODE, checked)}
-            ariaLabel={t('acme:performance.title')} />
+            ariaLabel={t('aibridge:performance.title')} />
         </SettingRow>
 
       </SettingSection>

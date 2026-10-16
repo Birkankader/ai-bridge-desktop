@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SITE="${1:-}"
 MODE="${2:---prepare}"
-RELEASE_PATH="public/plugins/acme"
+RELEASE_PATH="public/plugins/ai-bridge"
 
 # Gradle needs JDK 21. macOS does not register the JDKs bundled with JetBrains
 # IDEs; use an existing one when JAVA_HOME was not explicitly configured.
@@ -55,8 +55,8 @@ bash "$ROOT/scripts/build.sh" verify-plugin
 bash "$ROOT/scripts/build.sh" source-zip
 version="$(python3 -c 'import pathlib,re,sys; print(re.search(r"^pluginVersion=(.+)$", pathlib.Path(sys.argv[1]).read_text(), re.M).group(1))' "$ROOT/gradle.properties")"
 python3 "$ROOT/distribution/plugin_repository.py" \
-  --plugin "$ROOT/build/distributions/claude-code-for-acme-$version.zip" \
-  --source "$ROOT/dist/claude-code-for-acme-$version-source.zip" \
+  --plugin "$ROOT/build/distributions/ai-bridge-$version.zip" \
+  --source "$ROOT/dist/ai-bridge-$version-source.zip" \
   --output "$SITE/$RELEASE_PATH"
 
 if [[ "$MODE" == "--publish" ]]; then
@@ -65,7 +65,7 @@ if [[ "$MODE" == "--publish" ]]; then
     echo 'Release files already match; nothing to publish.'
     exit 0
   fi
-  git -C "$SITE" commit --only -m "Publish Acme plugin $version" -- "$RELEASE_PATH"
+  git -C "$SITE" commit --only -m "Publish AI Bridge plugin $version" -- "$RELEASE_PATH"
   git -C "$SITE" push origin HEAD:main
   echo 'Pushed release files. Netlify will build the complete site with its existing functions and environment.'
   echo 'Check the Netlify deploy result before announcing the release.'

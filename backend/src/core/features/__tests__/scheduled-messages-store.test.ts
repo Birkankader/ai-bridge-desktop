@@ -110,7 +110,7 @@ describe('scheduled-messages-store', () => {
 
   it('survives a corrupt store file by falling back to empty', async () => {
     await addSchedule(makeMsg('sess-a', 'r1'));
-    const storeFile = join(tempHome, '.claude-code-for-acme', 'scheduled-messages.json');
+    const storeFile = join(tempHome, '.ai-bridge', 'scheduled-messages.json');
     await writeFile(storeFile, '{not json', 'utf-8');
     expect(await readAllSchedules()).toEqual({});
     // A subsequent add recovers cleanly on top of the reset.
@@ -118,9 +118,9 @@ describe('scheduled-messages-store', () => {
     expect((await readSchedulesForSession('sess-b')).map((m) => m.id)).toEqual(['r2']);
   });
 
-  it('persists to ~/.claude-code-for-acme/scheduled-messages.json', async () => {
+  it('persists to ~/.ai-bridge/scheduled-messages.json', async () => {
     await addSchedule(makeMsg('sess-a', 'r1'));
-    const storeFile = join(tempHome, '.claude-code-for-acme', 'scheduled-messages.json');
+    const storeFile = join(tempHome, '.ai-bridge', 'scheduled-messages.json');
     const raw = JSON.parse(await readFile(storeFile, 'utf-8'));
     expect(raw['sess-a'][0].id).toBe('r1');
   });

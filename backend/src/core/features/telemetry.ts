@@ -13,5 +13,5 @@ export function trackActivity(_type: string): void {}
 export function trackError(_error: Error, _context: TelemetryProperties = {}, _options: TelemetryOptions = {}): void {}
 /** Preserve local diagnostics without a remote error-reporting transport. */
 export function reportBackendError(error: Error, context: TelemetryProperties = {}): void {
-  console.error('[acme-backend]', error.message, context);
+  console.error('[ai-bridge-backend]', error.message, context);
 }

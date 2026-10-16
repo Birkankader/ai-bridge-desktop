@@ -11,7 +11,7 @@ interface InputModeTagProps {
 
 export function InputModeTag({ mode, onClick }: InputModeTagProps) {
   const config = INPUT_MODES[mode];
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   const label = t(`modes.${mode}.label`, { defaultValue: config.label });
 
   return (

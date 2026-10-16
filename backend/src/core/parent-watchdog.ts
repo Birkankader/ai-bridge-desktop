@@ -60,7 +60,7 @@ export function isParentDead(initialPpid: number, deps: Pick<ParentWatchdogDeps,
 }
 
 /**
- * The pid this backend should actually watch: the host named in `ACME_HOST_PID`, falling back
+ * The pid this backend should actually watch: the host named in `AI_BRIDGE_HOST_PID`, falling back
  * to our own parent.
  *
  * Watching `process.ppid` is wrong whenever the host launches node through a version-manager
@@ -70,7 +70,7 @@ export function isParentDead(initialPpid: number, deps: Pick<ParentWatchdogDeps,
  * healthy and the watchdog never fires. Observed with Volta: the IDE was gone, the shim sat at
  * ppid 1, and both processes were still running a minute later.
  *
- * The host knows its own pid, so it passes it in `ACME_HOST_PID` and we watch that instead.
+ * The host knows its own pid, so it passes it in `AI_BRIDGE_HOST_PID` and we watch that instead.
  * Then the number of shim layers in between stops mattering. Absent or unparseable → fall back
  * to the old behaviour, which is still correct when nothing sits in the middle.
  */
@@ -78,7 +78,7 @@ export function resolveWatchedPid(
   env: NodeJS.ProcessEnv = process.env,
   getPpid: () => number = () => process.ppid,
 ): number {
-  const declared = Number.parseInt(env.ACME_HOST_PID ?? '', 10);
+  const declared = Number.parseInt(env.AI_BRIDGE_HOST_PID ?? '', 10);
   if (Number.isFinite(declared) && declared > 0) return declared;
   return getPpid();
 }

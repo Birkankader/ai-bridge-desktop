@@ -15,7 +15,7 @@ import { readWindowsProcessSnapshot, windowsSessionProcessIds, terminateWindowsT
  * before `--resume` (two CLIs appending to one session JSONL branch its history
  * and emit false task verdicts).
  *
- * Layout: one JSON file per CLI pid under ~/.claude-code-for-acme/cli-registry/.
+ * Layout: one JSON file per CLI pid under ~/.ai-bridge/cli-registry/.
  * Per-entry files avoid read-modify-write races between concurrently running
  * backends (JetBrains mode legitimately runs one backend per project).
  *
@@ -50,7 +50,7 @@ export interface CliRegistryEntry {
 }
 
 function registryDir(): string {
-  return join(homedir(), '.claude-code-for-acme', 'cli-registry');
+  return join(homedir(), '.ai-bridge', 'cli-registry');
 }
 
 /**

@@ -387,7 +387,7 @@ describe('explicit editor snapshots', () => {
   const snapshot = {
     absolutePath: '/work/src/file.ts', relativePath: 'src/file.ts',
     startLine: 10, endLine: 11, workingDir: '/work',
-    selectedText: '  const unsaved = "Acme";\r\n  return unsaved;\r\n',
+    selectedText: '  const unsaved = "Köprü";\r\n  return unsaved;\r\n',
   };
 
   it('attaches exact unsaved code while preserving the question and path tokens', () => {

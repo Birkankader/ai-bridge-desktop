@@ -69,7 +69,7 @@ describe('CommandPalettePanel click-outside', () => {
     expect(screen.getAllByText(/AI Bridge v0.0.0/)).toHaveLength(2);
     expect(screen.getAllByText('Claude Code v2.0.0')).toHaveLength(2);
     expect(screen.queryByRole('link')).toBeNull();
-    fireEvent.click(screen.getAllByRole('button', { name: 'acme:independence.helpTitle' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'aibridge:independence.helpTitle' })[0]);
     expect(onClose).toHaveBeenCalledOnce();
     expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_ABOUT);
   });

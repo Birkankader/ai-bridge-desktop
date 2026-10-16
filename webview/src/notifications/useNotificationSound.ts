@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SOUND_OFF, type SoundSelection } from './types';
 
-export const NOTIFICATION_SOUND_STORAGE_KEY = 'acme:notification-sound';
+export const NOTIFICATION_SOUND_STORAGE_KEY = 'aibridge:notification-sound';
 
 /**
  * Legacy stored value from Phase 1 that asked the browser to use the OS

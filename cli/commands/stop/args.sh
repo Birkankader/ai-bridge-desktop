@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# commands/stop/args.sh — pure argument parsing for `acme stop`.
+# commands/stop/args.sh — pure argument parsing for `ai-bridge stop`.
 # Sourced by commands/stop/index.sh.
 
 # Echoes shell assignments the caller `eval`s:
 #   STOP_MODE=port|pid|all  STOP_TARGET=<pid|port>  STOP_FORCE=0|1
 #   STOP_TREE=0|1  STOP_HELP=0|1  (STOP_ERROR=... + nonzero on bad input)
 parse_stop_args() {
-  local mode=port target=$ACME_PORT force=0 tree=1 help=0
+  local mode=port target=$AI_BRIDGE_PORT force=0 tree=1 help=0
 
   while (( $# > 0 )); do
     case "$1" in

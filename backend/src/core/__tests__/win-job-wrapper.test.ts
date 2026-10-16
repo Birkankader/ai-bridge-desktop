@@ -18,12 +18,12 @@ const CACHED = /^CcgJobNative-[0-9a-f]{16}\.dll$/;
 /**
  * Production runs Windows PowerShell 5.1 (win-job.ts spawns powershell.exe), so on
  * Windows that is what runs here. Elsewhere PowerShell 7's `pwsh` runs the same cache
- * logic, with Roslyn standing in for csc.exe; ACME_TEST_PWSH names a binary that is
+ * logic, with Roslyn standing in for csc.exe; AI_BRIDGE_TEST_PWSH names a binary that is
  * not on PATH. With neither, the suites that need one skip.
  */
 function findPowerShell(): string | null {
-  const candidates = process.env.ACME_TEST_PWSH
-    ? [process.env.ACME_TEST_PWSH]
+  const candidates = process.env.AI_BRIDGE_TEST_PWSH
+    ? [process.env.AI_BRIDGE_TEST_PWSH]
     : process.platform === 'win32' ? ['powershell.exe'] : ['pwsh'];
   for (const candidate of candidates) {
     const probe = spawnSync(candidate, ['-NoProfile', '-NonInteractive', '-Command', 'exit 0'],
@@ -265,15 +265,15 @@ describe.skipIf(!powershell || process.platform === 'win32')('win-job-wrapper.ps
     { env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, ...env } }));
 
   it('passes stdout and the exit code through untouched when the job cannot be created', async () => {
-    const env = { ACME_JOB_CMDLINE: 'printf ccg-job-ok; exit 7', ACME_JOB_CACHE_DIR: join(root, 'cache') };
+    const env = { AI_BRIDGE_JOB_CMDLINE: 'printf ccg-job-ok; exit 7', AI_BRIDGE_JOB_CACHE_DIR: join(root, 'cache') };
     expect(await run(env)).toEqual({ code: 7, stdout: 'ccg-job-ok', stderr: '' });
     expect(readdirSync(join(root, 'cache'))).toEqual([expect.stringMatching(CACHED)]);
     expect(await run(env)).toEqual({ code: 7, stdout: 'ccg-job-ok', stderr: '' });
   });
 
-  it('refuses to start without ACME_JOB_CMDLINE, on stderr only', async () => {
-    const result = await run({ ACME_JOB_CMDLINE: '', ACME_JOB_CACHE_DIR: join(root, 'cache') });
-    expect(result).toEqual({ code: 210, stdout: '', stderr: expect.stringContaining('ACME_JOB_CMDLINE not set') });
+  it('refuses to start without AI_BRIDGE_JOB_CMDLINE, on stderr only', async () => {
+    const result = await run({ AI_BRIDGE_JOB_CMDLINE: '', AI_BRIDGE_JOB_CACHE_DIR: join(root, 'cache') });
+    expect(result).toEqual({ code: 210, stdout: '', stderr: expect.stringContaining('AI_BRIDGE_JOB_CMDLINE not set') });
   });
 });
 
@@ -314,10 +314,10 @@ describe.skipIf(process.platform !== 'win32')('win-job-wrapper.ps1 under Windows
 
   function launch(cmdline: string | undefined, cache: string | undefined): ChildProcess {
     const env: NodeJS.ProcessEnv = { ...process.env };
-    delete env.ACME_JOB_CMDLINE;
-    delete env.ACME_JOB_CACHE_DIR;
-    if (cmdline !== undefined) env.ACME_JOB_CMDLINE = cmdline;
-    if (cache !== undefined) env.ACME_JOB_CACHE_DIR = cache;
+    delete env.AI_BRIDGE_JOB_CMDLINE;
+    delete env.AI_BRIDGE_JOB_CACHE_DIR;
+    if (cmdline !== undefined) env.AI_BRIDGE_JOB_CMDLINE = cmdline;
+    if (cache !== undefined) env.AI_BRIDGE_JOB_CACHE_DIR = cache;
     const proc = spawn('powershell.exe',
       ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wrapper, 'ccg-test-session'],
       { env, windowsHide: true });
@@ -369,11 +369,11 @@ describe.skipIf(process.platform !== 'win32')('win-job-wrapper.ps1 under Windows
       .toEqual({ code: 7, stdout: 'ccg-job-ok\r\n', stderr: '' });
   }, 120_000);
 
-  it('refuses to start without ACME_JOB_CMDLINE', async () => {
+  it('refuses to start without AI_BRIDGE_JOB_CMDLINE', async () => {
     const result = await collect(launch(undefined, cacheDir()));
     expect(result.code).toBe(210);
     expect(result.stdout).toBe('');
-    expect(result.stderr).toContain('ACME_JOB_CMDLINE not set');
+    expect(result.stderr).toContain('AI_BRIDGE_JOB_CMDLINE not set');
   }, 120_000);
 
   it('kills the CLI tree with the wrapper from a cold cache and from the build it published', async () => {
@@ -409,7 +409,7 @@ describe.skipIf(process.platform !== 'win32')('win-job-wrapper.ps1 under Windows
       const proc = spawnWin32JobCli('exit', ['5'], 'ccg-test-session', { env: process.env, windowsHide: true });
       wrappers.push(proc);
       expect(await collect(proc)).toEqual({ code: 5, stdout: '', stderr: '' });
-      expect(readdirSync(join(root, '.claude-code-for-acme', 'win-job-cache')))
+      expect(readdirSync(join(root, '.ai-bridge', 'win-job-cache')))
         .toEqual([expect.stringMatching(CACHED)]);
     } finally {
       if (profile === undefined) delete process.env.USERPROFILE;

@@ -20,7 +20,7 @@ import { appendFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 
-const DEFAULT_LOG_DIR = join(homedir(), '.claude-code-for-acme', 'logs');
+const DEFAULT_LOG_DIR = join(homedir(), '.ai-bridge', 'logs');
 const JOURNAL_FILENAME = 'lifecycle.log';
 
 /** Values rendered as `key=value` after the event name. `undefined` entries are dropped. */

@@ -1,6 +1,6 @@
 # Claude Code Workspace 0.35 — bağlantı kopmalarında otomatik devam
 
-5 Ekim 2026. Önceki sürüm: 0.34 (canlı feed'de "Claude Code for Acme"). Plugin kimliği `com.birkankader.claude-code-for-acme` değişmedi; ayarlar (`~/.claude-code-for-acme`) ve Claude konuşmaları olduğu gibi kalır, güncelleme yerinde uygulanır.
+5 Ekim 2026. Önceki sürüm: 0.34 (canlı feed'de "AI Bridge"). Plugin kimliği `com.birkankader.ai-bridge` değişmedi; ayarlar (`~/.ai-bridge`) ve Claude konuşmaları olduğu gibi kalır, güncelleme yerinde uygulanır.
 
 ## 1. "The socket connection was closed unexpectedly" hatası
 
@@ -62,7 +62,7 @@ Bulunan ve düzeltilen gizli hata: yeni bir oturumun CLI'ı ilk mesajdan önce y
 
 - Gradle `verifyPlugin`, 2026.2 EAP snapshot'ı JetBrains deposundan artık çözümleyemediği için durdu; aynı 6 IDE'lik matris Plugin Verifier 1.410 CLI ile yerel kopyalara karşı çalıştırıldı (`run-plugin-verifier.sh`, raporlar `plugin-verifier/`). Bu sırada Gradle, IU 2026.1 dağıtımını (~1,5 GB) indirdi.
 - Yayınlanan dosyalar, denetlenen dosyaların aynısıdır (yeniden derlenmedi): `check_release.py` yerel 17/17, sitenin feed birleştirici testi 3/3.
-- **Canlı:** web sitesi commit `0d52153` ("Publish Acme plugin 0.35"). Netlify yayınından sonra `check_release.py --live` 10/10: birleşik feed ve eski `/plugins/acme/updatePlugins.xml` adresi 0.35'i listeliyor, canlı plugin/kaynak ZIP SHA-256 değerleri yereldekiyle aynı, 0.34 arşivi değişmeden iniyor, Arcade Machine 0.4.4 ve Haftanın Seyirliği 0.3.2 yerinde.
+- **Canlı:** web sitesi commit `0d52153` ("Publish AI Bridge plugin 0.35"). Netlify yayınından sonra `check_release.py --live` 10/10: birleşik feed ve eski `/plugins/ai-bridge/updatePlugins.xml` adresi 0.35'i listeliyor, canlı plugin/kaynak ZIP SHA-256 değerleri yereldekiyle aynı, 0.34 arşivi değişmeden iniyor, Arcade Machine 0.4.4 ve Haftanın Seyirliği 0.3.2 yerinde.
 
 ## Kurulum
 

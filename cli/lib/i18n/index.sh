@@ -11,7 +11,7 @@
 #
 # Public API:
 #   detect_locale         → prints 2-letter locale code (e.g. "en", "de")
-#   load_locale <lang>    → sources locale files, sets ACME_ACTIVE_LOCALE
+#   load_locale <lang>    → sources locale files, sets AI_BRIDGE_ACTIVE_LOCALE
 #   t <key> [args...]     → prints localized message with printf substitution
 #
 # Fallback policy:
@@ -20,15 +20,15 @@
 #   3. Print "<<key>>" sentinel (development aid)
 
 # Active locale set by load_locale. Empty means t() will auto-load.
-ACME_ACTIVE_LOCALE=""
+AI_BRIDGE_ACTIVE_LOCALE=""
 
 # Space-padded list of already-sourced locales (avoids double-source).
 # Padding lets us match with ' xx ' to avoid prefix collisions.
-ACME_LOADED_LOCALES=" "
+AI_BRIDGE_LOADED_LOCALES=" "
 
 _i18n_locales_dir() {
-  if [[ -n "${ACME_LOCALES_DIR:-}" ]]; then
-    printf '%s' "$ACME_LOCALES_DIR"
+  if [[ -n "${AI_BRIDGE_LOCALES_DIR:-}" ]]; then
+    printf '%s' "$AI_BRIDGE_LOCALES_DIR"
     return
   fi
   local self_dir
@@ -37,8 +37,8 @@ _i18n_locales_dir() {
 }
 
 detect_locale() {
-  if [[ -n "${ACME_LANG:-}" ]]; then
-    printf '%s' "$ACME_LANG"
+  if [[ -n "${AI_BRIDGE_LANG:-}" ]]; then
+    printf '%s' "$AI_BRIDGE_LANG"
     return 0
   fi
 
@@ -66,28 +66,28 @@ load_locale() {
   locales_dir="$(_i18n_locales_dir)"
 
   # Always load en first as fallback baseline (once).
-  if [[ "$ACME_LOADED_LOCALES" != *" en "* ]]; then
+  if [[ "$AI_BRIDGE_LOADED_LOCALES" != *" en "* ]]; then
     if [[ -r "$locales_dir/en.sh" ]]; then
       # shellcheck disable=SC1090
       source "$locales_dir/en.sh"
     fi
-    ACME_LOADED_LOCALES="$ACME_LOADED_LOCALES""en "
+    AI_BRIDGE_LOADED_LOCALES="$AI_BRIDGE_LOADED_LOCALES""en "
   fi
 
   # Load requested locale if different and exists (once).
-  if [[ "$requested" != "en" && "$ACME_LOADED_LOCALES" != *" $requested "* ]]; then
+  if [[ "$requested" != "en" && "$AI_BRIDGE_LOADED_LOCALES" != *" $requested "* ]]; then
     if [[ -r "$locales_dir/$requested.sh" ]]; then
       # shellcheck disable=SC1090
       source "$locales_dir/$requested.sh"
     fi
-    ACME_LOADED_LOCALES="$ACME_LOADED_LOCALES""$requested "
+    AI_BRIDGE_LOADED_LOCALES="$AI_BRIDGE_LOADED_LOCALES""$requested "
   fi
 
   # Active locale: requested if available, else en fallback.
   if [[ "$requested" == "en" || -r "$locales_dir/$requested.sh" ]]; then
-    ACME_ACTIVE_LOCALE="$requested"
+    AI_BRIDGE_ACTIVE_LOCALE="$requested"
   else
-    ACME_ACTIVE_LOCALE="en"
+    AI_BRIDGE_ACTIVE_LOCALE="en"
   fi
   return 0
 }

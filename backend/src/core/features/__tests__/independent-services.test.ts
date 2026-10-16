@@ -13,7 +13,7 @@ describe('no upstream service transport', () => {
     const network = vi.fn(); vi.stubGlobal('fetch', network);
     vi.stubEnv('CCG_WWW_API_BASE', 'https://upstream.invalid/api');
     vi.stubEnv('_CCG_RYBBIT_API_KEY', 'old-secret');
-    vi.stubEnv('ACME_ANNOUNCE_URL', 'https://upstream.invalid/announcements');
+    vi.stubEnv('AI_BRIDGE_ANNOUNCE_URL', 'https://upstream.invalid/announcements');
     expect(await license.verifyLicenseRemote('old-key')).toMatchObject({ valid: false, status: 'unsupported' });
     expect(await license.findSponsorByInstall('install')).toBeNull();
     await license.reportActivation('old-key');

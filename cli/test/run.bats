@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Tests for cli/commands/run/args.sh — pure -b/--bind parsing for `acme run`.
+# Tests for cli/commands/run/args.sh — pure -b/--bind parsing for `ai-bridge run`.
 
 load 'helpers/common'
 

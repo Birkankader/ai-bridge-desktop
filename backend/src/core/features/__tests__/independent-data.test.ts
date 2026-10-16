@@ -6,13 +6,13 @@ import { tmpdir } from 'os';
 const state = vi.hoisted(() => ({ home: '' }));
 vi.mock('os', async (original) => ({ ...await original<typeof import('os')>(), homedir: () => state.home }));
 
-describe('Acme private data isolation', () => {
-  beforeEach(async () => { vi.resetModules(); state.home = await mkdtemp(join(tmpdir(), 'acme-data-')); });
+describe('AI Bridge private data isolation', () => {
+  beforeEach(async () => { vi.resetModules(); state.home = await mkdtemp(join(tmpdir(), 'ai-bridge-data-')); });
   afterEach(async () => { vi.unstubAllEnvs(); await rm(state.home, { recursive: true, force: true }); });
 
   it('uses fresh private settings, pins and account registry while leaving upstream and Claude data byte-for-byte unchanged', async () => {
     const old = join(state.home, '.claude-code-gui');
-    const fresh = join(state.home, '.claude-code-for-acme');
+    const fresh = join(state.home, '.ai-bridge');
     const official = join(state.home, '.claude');
     const project = join(state.home, 'project');
     await Promise.all([mkdir(old), mkdir(official), mkdir(join(project, '.claude-code-gui'), { recursive: true })]);
@@ -35,12 +35,12 @@ describe('Acme private data isolation', () => {
     expect(await pins.readFavoritePaths()).toEqual([]);
     expect((await accounts.readRegistry()).accounts).toEqual({});
     await settings.saveSettingToFile('fontSize', 16);
-    await pins.setProjectFavorite('/acme-project', true);
+    await pins.setProjectFavorite('/ai-bridge-project', true);
     await accounts.writeRegistry({ current: null, accounts: {}, accountPools: [], accountOrder: [] });
     const localProfile = await profile.ensureProfile();
     expect(localProfile.telemetryConsent.status).toBe('denied'); expect(localProfile.announcementsEnabled).toBe(false);
     expect(await readFile(join(fresh, 'settings.js'), 'utf8')).toContain('16');
-    expect(JSON.parse(await readFile(join(fresh, 'projects.json'), 'utf8')).favoritePaths).toEqual(['/acme-project']);
+    expect(JSON.parse(await readFile(join(fresh, 'projects.json'), 'utf8')).favoritePaths).toEqual(['/ai-bridge-project']);
     expect(await readFile(join(fresh, 'accounts.json'), 'utf8')).toContain('accounts');
     expect(getClaudeConfigDir()).toBe(official);
     for (const [path, contents] of protectedFiles) expect(await readFile(path, 'utf8')).toBe(contents);

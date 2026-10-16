@@ -16,7 +16,7 @@ describe('sortOrderStorage', () => {
   });
 
   it('falls back to recent for a value it does not recognize', () => {
-    localStorage.setItem('acme:project-selector:sort-order', 'alphabetical');
+    localStorage.setItem('aibridge:project-selector:sort-order', 'alphabetical');
     expect(readSortOrder()).toBe('recent');
   });
 });

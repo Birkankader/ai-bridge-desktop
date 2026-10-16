@@ -12,15 +12,15 @@ import { readWindowsProcessSnapshot, terminateWindowsTree } from '../windows-pro
 const originalPlatform = process.platform;
 let rows: { ProcessId: number; CommandLine: string | null }[];
 let alive: Set<number>;
-const pathFor = (pid: number) => join(state.home, '.claude-code-for-acme/cli-registry', `${pid}.json`);
+const pathFor = (pid: number) => join(state.home, '.ai-bridge/cli-registry', `${pid}.json`);
 function entry(pid: number, ownerPid = 9000): CliRegistryEntry {
   return { pid, sessionId: `session-${pid}`, workingDir: 'C:\\project', startedAt: '', owner: { pid: ownerPid, argv1: 'backend.mjs' }, mcpContainers: [`container-${pid}`] };
 }
 function persist(record: CliRegistryEntry) { writeFileSync(pathFor(record.pid), JSON.stringify(record)); }
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
-  state.home = mkdtempSync(join(tmpdir(), 'acme-windows-sweep-'));
-  mkdirSync(join(state.home, '.claude-code-for-acme/cli-registry'), { recursive: true });
+  state.home = mkdtempSync(join(tmpdir(), 'ai-bridge-windows-sweep-'));
+  mkdirSync(join(state.home, '.ai-bridge/cli-registry'), { recursive: true });
   rows = [];
   alive = new Set();
   vi.spyOn(process, 'kill').mockImplementation((pid) => {

@@ -4,7 +4,7 @@
 
 **Scheduled messages** is a Slack-style "send later" for your chat. Write a message now, pick when it should go out, and at that moment the GUI sends it for you — exactly as if you'd typed it and pressed send yourself. Reservations are bound to the session you make them in, and you can list, edit, and cancel them any time.
 
-> **Available to everyone in Claude Code for Acme.** Scheduling and auto-resume do not require sponsorship. Claude authentication and usage limits still apply. Screenshots below are from the upstream version.
+> **Available to everyone in AI Bridge.** Scheduling and auto-resume do not require sponsorship. Claude authentication and usage limits still apply. Screenshots below are from the upstream version.
 
 ## Creating a scheduled message
 

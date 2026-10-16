@@ -40,7 +40,7 @@ export function parseBridgeArgs(argv: readonly string[], env: NodeJS.ProcessEnv 
   }
   // Model ids such as DeepSeek Harness's `["provider","model"]` cannot survive a
   // Windows command line, so the backend hands them over in the environment.
-  if (env.ACME_HARNESS_MODEL) args.model = env.ACME_HARNESS_MODEL;
+  if (env.AI_BRIDGE_HARNESS_MODEL) args.model = env.AI_BRIDGE_HARNESS_MODEL;
   return args;
 }
 

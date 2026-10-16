@@ -7,12 +7,12 @@
 #   remove_path_block <rc>                → strips marker block (idempotent)
 #
 # Marker block format (zsh/bash compatible):
-#   # claude-code-for-acme (acme) ↓ DO NOT EDIT
+#   # ai-bridge (ai-bridge) ↓ DO NOT EDIT
 #   export PATH="<path>:$PATH"
-#   # claude-code-for-acme (acme) ↑
+#   # ai-bridge (ai-bridge) ↑
 
-ACME_PATH_MARKER_BEGIN="# claude-code-for-acme (acme) ↓ DO NOT EDIT"
-ACME_PATH_MARKER_END="# claude-code-for-acme (acme) ↑"
+AI_BRIDGE_PATH_MARKER_BEGIN="# ai-bridge (ai-bridge) ↓ DO NOT EDIT"
+AI_BRIDGE_PATH_MARKER_END="# ai-bridge (ai-bridge) ↑"
 
 detect_shell_rc() {
   local shell_name=""
@@ -36,15 +36,15 @@ add_to_path_idempotent() {
   mkdir -p "$(dirname "$rc_file")"
   touch "$rc_file"
 
-  if grep -qF "$ACME_PATH_MARKER_BEGIN" "$rc_file" 2>/dev/null; then
+  if grep -qF "$AI_BRIDGE_PATH_MARKER_BEGIN" "$rc_file" 2>/dev/null; then
     printf 'exists'
     return 0
   fi
 
   {
-    printf '\n%s\n' "$ACME_PATH_MARKER_BEGIN"
+    printf '\n%s\n' "$AI_BRIDGE_PATH_MARKER_BEGIN"
     printf 'export PATH="%s:$PATH"\n' "$path_to_add"
-    printf '%s\n' "$ACME_PATH_MARKER_END"
+    printf '%s\n' "$AI_BRIDGE_PATH_MARKER_END"
   } >> "$rc_file"
   printf 'added'
   return 0
@@ -56,13 +56,13 @@ remove_path_block() {
   local rc_file=$1
   [[ -f "$rc_file" ]] || return 0
 
-  if ! grep -qF "$ACME_PATH_MARKER_BEGIN" "$rc_file" 2>/dev/null; then
+  if ! grep -qF "$AI_BRIDGE_PATH_MARKER_BEGIN" "$rc_file" 2>/dev/null; then
     return 0
   fi
 
   local tmp
   tmp=$(mktemp)
-  awk -v begin="$ACME_PATH_MARKER_BEGIN" -v end="$ACME_PATH_MARKER_END" '
+  awk -v begin="$AI_BRIDGE_PATH_MARKER_BEGIN" -v end="$AI_BRIDGE_PATH_MARKER_END" '
     $0 == begin { skip=1; next }
     $0 == end   { skip=0; next }
     !skip       { print }

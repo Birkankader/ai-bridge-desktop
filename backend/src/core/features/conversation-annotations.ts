@@ -20,7 +20,7 @@ function annotationKey(value: ConversationTarget): string {
 
 /** User annotations are kept separately; Claude JSONL is never rewritten. */
 export class ConversationAnnotationStore {
-  constructor(private readonly path = join(homedir(), '.claude-code-for-acme', 'conversation-annotations.json')) {}
+  constructor(private readonly path = join(homedir(), '.ai-bridge', 'conversation-annotations.json')) {}
 
   async list(options: { workingDir?: string; sessionId?: string; messageUuid?: string; offset?: number; limit?: number } = {}): Promise<ConversationAnnotationPage> {
     let data: Record<string, unknown>;

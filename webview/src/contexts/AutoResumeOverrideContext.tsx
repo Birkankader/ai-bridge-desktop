@@ -25,7 +25,7 @@ interface Props {
 }
 
 function storageKey(workingDirectory: string | null, sessionId: string): string {
-  return `acme:auto-resume:${JSON.stringify([workingDirectory, sessionId])}`;
+  return `aibridge:auto-resume:${JSON.stringify([workingDirectory, sessionId])}`;
 }
 
 function readOverride(key: string): boolean | undefined {

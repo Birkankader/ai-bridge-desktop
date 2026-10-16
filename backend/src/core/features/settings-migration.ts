@@ -9,7 +9,7 @@ import { DiffSurface } from '../../shared';
  *
  *   in the schema  → native Claude settings (`~/.claude/settings.json`), so the
  *                    CLI actually reads it and the GUI is just an editor for it
- *   not in it      → our app settings (`~/.claude-code-for-acme/settings.js`), so we
+ *   not in it      → our app settings (`~/.ai-bridge/settings.js`), so we
  *                    never pollute the native file with keys the CLI ignores
  *
  * Earlier versions got several keys wrong in BOTH directions, so this module

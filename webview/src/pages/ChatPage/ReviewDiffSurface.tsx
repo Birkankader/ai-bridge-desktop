@@ -13,7 +13,7 @@ import type { HunkDecisions } from '../DiffPage/useHunkDecisions';
 import { useResolvedDiff } from '../DiffPage/useResolvedDiff';
 import { changeBlocksOf, blockAnchorLine } from '../DiffPage/changeBlocks';
 
-registerCustomTheme('acme-modern-technical', async () => MODERN_TECHNICAL_SYNTAX);
+registerCustomTheme('ai-bridge-modern-technical', async () => MODERN_TECHNICAL_SYNTAX);
 
 /** What a hunk's annotation carries: which hunk its control decides. */
 interface HunkAnnotation {
@@ -185,7 +185,7 @@ export default function ReviewDiffSurface({
       diffStyle: (wide ? 'split' : 'unified') as 'split' | 'unified',
       themeType: (isDark ? 'dark' : 'light') as 'dark' | 'light',
       theme: theme === ThemeMode.MODERN_TECHNICAL
-        ? { dark: 'acme-modern-technical', light: 'pierre-light' }
+        ? { dark: 'ai-bridge-modern-technical', light: 'pierre-light' }
         : undefined,
     }),
     [wide, isDark, theme],

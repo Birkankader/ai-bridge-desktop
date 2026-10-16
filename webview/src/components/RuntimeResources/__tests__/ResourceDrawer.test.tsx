@@ -22,7 +22,7 @@ describe('ResourceDrawer', () => {
   beforeEach(() => {
     vi.useFakeTimers(); vi.clearAllMocks(); mocks.send.mockResolvedValue(snapshot);
     vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
-    (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__ = true;
+    (window as Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean }).__AI_BRIDGE_PANEL_VISIBLE__ = true;
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
   const flush = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
@@ -50,13 +50,13 @@ describe('ResourceDrawer', () => {
     const view = render(<ResourceDrawer onClose={vi.fn()} />); await flush();
     expect(mocks.send).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Connected chat views').textContent).toBe('Connected chat views 3');
-    (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__ = false;
+    (window as Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean }).__AI_BRIDGE_PANEL_VISIBLE__ = false;
     fireEvent(window, new Event(PANEL_VISIBILITY_EVENT));
     expect(document.hidden).toBe(false);
     expect(unsubscribe).toHaveBeenCalledOnce();
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(mocks.send).toHaveBeenCalledTimes(1);
-    (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__ = true;
+    (window as Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean }).__AI_BRIDGE_PANEL_VISIBLE__ = true;
     fireEvent(window, new Event(PANEL_VISIBILITY_EVENT)); await flush();
     expect(mocks.send).toHaveBeenCalledTimes(2);
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });

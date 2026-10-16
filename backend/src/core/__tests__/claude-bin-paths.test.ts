@@ -34,9 +34,9 @@ describe('candidateBinDirs', () => {
     );
   });
 
-  it('includes the cloudflared auto-install location (~/.claude-code-for-acme/bin)', () => {
+  it('includes the cloudflared auto-install location (~/.ai-bridge/bin)', () => {
     const dirs = candidateBinDirs({ HOME: home }, 'darwin');
-    expect(dirs).toContain(join(home, '.claude-code-for-acme', 'bin'));
+    expect(dirs).toContain(join(home, '.ai-bridge', 'bin'));
   });
 
   it('does not include unix-only dirs on Windows', () => {

@@ -45,13 +45,13 @@ describe('buildMcpEnvSource', () => {
   });
 
   it('lets a user-scope settings.json override process.env', async () => {
-    process.env.ACME_TEST_ONE = 'from-process';
+    process.env.AI_BRIDGE_TEST_ONE = 'from-process';
     try {
-      writeJson(join(configDir, 'settings.json'), { env: { ACME_TEST_ONE: 'from-settings' } });
+      writeJson(join(configDir, 'settings.json'), { env: { AI_BRIDGE_TEST_ONE: 'from-settings' } });
       const env = await buildMcpEnvSource();
-      expect(env.ACME_TEST_ONE).toBe('from-settings');
+      expect(env.AI_BRIDGE_TEST_ONE).toBe('from-settings');
     } finally {
-      delete process.env.ACME_TEST_ONE;
+      delete process.env.AI_BRIDGE_TEST_ONE;
     }
   });
 

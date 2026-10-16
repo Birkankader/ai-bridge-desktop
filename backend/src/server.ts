@@ -9,6 +9,7 @@ import { tunnelPairing } from './core/features/tunnel-pairing';
 import { restoreSleepGuardState } from './core/features/sleep-guard';
 import { registerAutoResumeHook } from './core/features/auto-resume';
 import { resetLegacyAutoResumeDefault } from './core/features/settings-migration';
+import { importLegacyDataDir } from './core/features/legacy-data';
 import { isJetBrainsMode, serverPort, serverHost, webviewDir } from './config/environment';
 import { parseResolveDiffParams, resolveDiffReview } from './core/features/resolveDiff';
 import { refreshReviewAgainstDisk } from './core/features/refreshReview';
@@ -99,6 +100,9 @@ async function main() {
   // stale versions at extraction time (issue #149). Deleting on exit here would let an
   // old generation remove the dir a new one is actively serving → blank `Not found`.
 
+  // 0. Bring over the previous installation's data before the logger creates ~/.ai-bridge.
+  importLegacyDataDir();
+
   // 1. Initialize the logger immediately (so bootstrap logs are written to the file too)
   const logger = initLogger();
   await logger.init();
@@ -110,7 +114,7 @@ async function main() {
   const journal = createLifecycleJournal();
   const watchedHostPid = resolveWatchedPid();
 
-  // Acme starts without upstream account discovery, analytics or migration of
+  // AI Bridge starts without upstream account discovery, analytics or migration of
   // the user's Claude configuration. Plugin preferences are read lazily.
 
   // The top-level (process-global) half of the backend error boundary. Errors raised outside
@@ -408,11 +412,11 @@ async function main() {
 
   // Seed the launcher-provided INITIAL LOCAL pairing code. The launcher (Kotlin
   // plugin / ccg CLI) owns the stable auth token and, on each launch, mints a
-  // single-use pairing code that it (a) passes here via ACME_INITIAL_PAIR_CODE and
+  // single-use pairing code that it (a) passes here via AI_BRIDGE_INITIAL_PAIR_CODE and
   // (b) embeds as `?pair=` in the local webview URL. Seeding it lets the local
   // webview redeem it at /pair for the token on first load — the token is thus
   // NEVER placed in any URL. Guarded on presence; the code value is NEVER logged.
-  const initialPairCode = process.env.ACME_INITIAL_PAIR_CODE?.trim();
+  const initialPairCode = process.env.AI_BRIDGE_INITIAL_PAIR_CODE?.trim();
   if (initialPairCode) {
     tunnelPairing.seedCode(initialPairCode);
     console.error('[node-backend]', 'Seeded initial local pairing code');

@@ -60,13 +60,13 @@ export const StreamingIndicator: React.FC<StreamingIndicatorProps> = ({
     const motion = !active ? undefined : lowResource ? 'steps' : 'smooth';
 
     return (
-        <div className="acme-thinking group pt-2 pb-4 ps-[22px] pe-3" role="status" aria-label={text}>
+        <div className="ai-bridge-thinking group pt-2 pb-4 ps-[22px] pe-3" role="status" aria-label={text}>
             <div className="flex items-start gap-3">
                 <span aria-hidden="true" className="text-accent-primary mt-[3px] text-[0.8461rem] leading-none select-none w-3 text-center shrink-0">
                     {animateGlyph ? ICON_FRAMES[frameIdx] : STATIC_GLYPH}
                 </span>
                 <div className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-2 gap-y-0.5" aria-hidden="true">
-                    <span className="acme-thinking__label text-text-secondary text-base" data-motion={motion}>
+                    <span className="ai-bridge-thinking__label text-text-secondary text-base" data-motion={motion}>
                         {text}…
                     </span>
                     {(detail || elapsed) && (

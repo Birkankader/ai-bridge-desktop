@@ -6,7 +6,7 @@ When you hit your Claude usage or session limit, Claude Code posts a limit notic
 
 Under the hood it builds on the generic [Scheduled Messages](../018-scheduled_messages/en.md) engine: when a limit is detected, it schedules a "continue" message for the reset time, plus a 30-second safety margin. The backend then delivers a normal retry; it does not query an external usage service or claim that quota is available.
 
-> **Available to everyone in Claude Code for Acme.** Scheduling and auto-resume do not require sponsorship. Claude authentication and usage limits still apply. Screenshots below are from the upstream version.
+> **Available to everyone in AI Bridge.** Scheduling and auto-resume do not require sponsorship. Claude authentication and usage limits still apply. Screenshots below are from the upstream version.
 
 ## The limit banner
 
@@ -33,7 +33,7 @@ The default lives in **Settings → General → "Auto-resume on usage limit"**. 
 
 ![Settings → General showing the "Auto-resume on usage limit" toggle with its Sponsor (S) badge](./assets/settings-toggle.png)
 
-*Settings → General in the upstream screenshot. Claude Code for Acme removes the Sponsor badge; the toggle is available to everyone.*
+*Settings → General in the upstream screenshot. AI Bridge removes the Sponsor badge; the toggle is available to everyone.*
 
 This toggle sets the **default that every new session inherits**.
 

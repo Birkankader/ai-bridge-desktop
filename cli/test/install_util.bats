@@ -46,21 +46,21 @@ setup() {
 
 @test "add_to_path_idempotent: first call adds marker block + line" {
   local rc="$HOME/.zshrc"
-  run add_to_path_idempotent "$rc" "$HOME/.claude-code-for-acme/bin"
+  run add_to_path_idempotent "$rc" "$HOME/.ai-bridge/bin"
   [ "$status" -eq 0 ]
   [ "$output" = "added" ]
-  grep -qF 'claude-code-for-acme (acme)' "$rc"
+  grep -qF 'ai-bridge (ai-bridge)' "$rc"
   grep -qF 'export PATH="' "$rc"
-  grep -qF "$HOME/.claude-code-for-acme/bin" "$rc"
+  grep -qF "$HOME/.ai-bridge/bin" "$rc"
 }
 
 @test "add_to_path_idempotent: second call skips (status=exists, file unchanged)" {
   local rc="$HOME/.zshrc"
-  add_to_path_idempotent "$rc" "$HOME/.claude-code-for-acme/bin"
+  add_to_path_idempotent "$rc" "$HOME/.ai-bridge/bin"
   local before
   before=$(cat "$rc")
 
-  run add_to_path_idempotent "$rc" "$HOME/.claude-code-for-acme/bin"
+  run add_to_path_idempotent "$rc" "$HOME/.ai-bridge/bin"
   [ "$status" -eq 0 ]
   [ "$output" = "exists" ]
 
@@ -72,14 +72,14 @@ setup() {
 @test "add_to_path_idempotent: creates rc file if missing" {
   local rc="$HOME/.zshrc"
   [ ! -f "$rc" ]
-  run add_to_path_idempotent "$rc" "$HOME/.claude-code-for-acme/bin"
+  run add_to_path_idempotent "$rc" "$HOME/.ai-bridge/bin"
   [ "$status" -eq 0 ]
   [ -f "$rc" ]
 }
 
 @test "add_to_path_idempotent: creates parent dirs for nested rc (fish-style)" {
   local rc="$HOME/.config/fish/config.fish"
-  run add_to_path_idempotent "$rc" "$HOME/.claude-code-for-acme/bin"
+  run add_to_path_idempotent "$rc" "$HOME/.ai-bridge/bin"
   [ "$status" -eq 0 ]
   [ -f "$rc" ]
 }
@@ -89,7 +89,7 @@ setup() {
   printf '%s\n' "alias ll='ls -la'" > "$rc"
   printf '%s\n' "export EDITOR=vim" >> "$rc"
 
-  add_to_path_idempotent "$rc" "$HOME/.claude-code-for-acme/bin"
+  add_to_path_idempotent "$rc" "$HOME/.ai-bridge/bin"
 
   grep -qF "alias ll='ls -la'" "$rc"
   grep -qF 'export EDITOR=vim' "$rc"
@@ -100,7 +100,7 @@ setup() {
 @test "remove_path_block: removes marker block, leaves other content" {
   local rc="$HOME/.zshrc"
   printf '%s\n' "alias ll='ls -la'" > "$rc"
-  add_to_path_idempotent "$rc" "$HOME/.claude-code-for-acme/bin"
+  add_to_path_idempotent "$rc" "$HOME/.ai-bridge/bin"
   printf '%s\n' "export EDITOR=vim" >> "$rc"
 
   run remove_path_block "$rc"
@@ -108,7 +108,7 @@ setup() {
 
   grep -qF "alias ll='ls -la'" "$rc"
   grep -qF 'export EDITOR=vim' "$rc"
-  ! grep -qF 'claude-code-for-acme' "$rc"
+  ! grep -qF 'ai-bridge' "$rc"
 }
 
 @test "remove_path_block: no-op when block absent" {

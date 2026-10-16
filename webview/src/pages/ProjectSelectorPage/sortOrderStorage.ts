@@ -1,6 +1,6 @@
 export type ProjectSortOrder = 'recent' | 'created';
 
-const STORAGE_KEY = 'acme:project-selector:sort-order';
+const STORAGE_KEY = 'aibridge:project-selector:sort-order';
 
 /**
  * The user's chosen sort order, kept in localStorage rather than the backend

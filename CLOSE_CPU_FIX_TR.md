@@ -44,6 +44,6 @@ Kurulum ZIP SHA-256: `04b23afa41d8f342f573db069da15f38881d37587cb9cec1632fc91ee4
 
 Paket içerik sürümü (`bundleRevision`): `ae2d7f3d42f48c240b5228c68adfdb149309fbc54e358a60a16af2a68afc08b7`. Sürüm/yayıncı: **0.1 / Birkan Kader**. Aynı sürüm yeniden kurulduğunda backend/arayüz önbelleği yeni içerik özetiyle ayrılır.
 
-Kurulum: IntelliJ'de **Settings → Plugins → dişli → Install Plugin from Disk…** yolundan güncel `Claude-Code-for-Acme-0.1.zip` seçilip IDE yeniden başlatılır. Eşleşen kaynak kod `Claude-Code-for-Acme-0.1-Source.zip` içindedir.
+Kurulum: IntelliJ'de **Settings → Plugins → dişli → Install Plugin from Disk…** yolundan güncel `AI-Bridge-0.1.zip` seçilip IDE yeniden başlatılır. Eşleşen kaynak kod `AI-Bridge-0.1-Source.zip` içindedir.
 
 Önceki bağlam/mesaj paketi `../output/archive/0.1-context-prompt/` altında korundu. Loglar `../validation/close-lifecycle/`, native ve hedefli Windows kontrolleri ayrıca `../validation/` altında bulunur. IDE'ye kurulum veya Marketplace yayını yapılmadı.

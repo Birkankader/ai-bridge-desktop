@@ -24,7 +24,7 @@ is_our_backend() {
 }
 
 # Echo the durable backend root that owns <pid> — the root whose tree (root +
-# descendants) contains it. Used by `acme stop <pid>` so that stopping an inner
+# descendants) contains it. Used by `ai-bridge stop <pid>` so that stopping an inner
 # process (e.g. the dev server.ts under --watch) terminates the promoted root
 # instead of a leaf the supervisor would respawn. If no backend tree owns the
 # pid, echoes the pid unchanged (caller falls back to single-process handling).

@@ -32,7 +32,7 @@ vi.mock('../WorkingDirContext', () => ({
   }),
 }));
 
-const STORAGE_KEY = 'acme-settings';
+const STORAGE_KEY = 'ai-bridge-settings';
 
 function renderWithSoftWrap(softWrap?: boolean) {
   if (softWrap !== undefined) {

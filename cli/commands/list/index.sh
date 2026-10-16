@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/list/index.sh — `acme list`: show the backend process tree.
+# commands/list/index.sh — `ai-bridge list`: show the backend process tree.
 # Entry/barrel: defines cmd_list (+ arg parsing + help) and sources its
 # rendering sibling (format_process_tree).
 #
@@ -10,7 +10,7 @@ _list_dir="$(dirname "${BASH_SOURCE[0]}")"
 source "$_list_dir/format.sh"
 unset _list_dir
 
-# Pure parser for `acme list` args. Echoes `LIST_HELP=0|1` (+ `LIST_ERROR=...`
+# Pure parser for `ai-bridge list` args. Echoes `LIST_HELP=0|1` (+ `LIST_ERROR=...`
 # on bad input). Kept tiny and pure so it is unit-testable.
 parse_list_args() {
   local help=0

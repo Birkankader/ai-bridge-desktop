@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/run/decide-action.sh — pure decision logic for `acme run`.
+# commands/run/decide-action.sh — pure decision logic for `ai-bridge run`.
 # Sourced by commands/run/index.sh.
 
 # decide_action <port_status> <current_ver> <latest_ver>

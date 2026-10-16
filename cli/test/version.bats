@@ -5,7 +5,7 @@ load 'helpers/common'
 
 setup() {
   isolate_env
-  export ACME_RELEASE_REPO=example/acme-test-fixture
+  export AI_BRIDGE_RELEASE_REPO=example/ai-bridge-test-fixture
   # shellcheck source=../lib/version.sh
   source "$CLI_LIB/version.sh"
 }
@@ -107,8 +107,8 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "fetch_latest_release_tag: respects ACME_RELEASE_REPO override" {
-  export ACME_RELEASE_REPO="someone/forked-repo"
+@test "fetch_latest_release_tag: respects AI_BRIDGE_RELEASE_REPO override" {
+  export AI_BRIDGE_RELEASE_REPO="someone/forked-repo"
   mock_cmd_with_logic curl '
     # Record the URL separately from the JSON response
     for arg in "$@"; do

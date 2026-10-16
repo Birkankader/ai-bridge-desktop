@@ -5,10 +5,10 @@ load 'helpers/common'
 
 setup() {
   isolate_env
-  export ACME_PROJECT_ROOT=/acme-project
+  export AI_BRIDGE_PROJECT_ROOT=/ai-bridge-project
   mock_cmd_with_logic curl 'exit 7'
   # i18n provides t() used by format_process_tree.
-  export ACME_LOCALES_DIR="$CLI_LOCALES"
+  export AI_BRIDGE_LOCALES_DIR="$CLI_LOCALES"
   # shellcheck source=../lib/i18n/index.sh
   source "$CLI_LIB/i18n/index.sh"
   load_locale en
@@ -37,11 +37,11 @@ setup() {
 # Tree under test:
 #   1     0  /sbin/launchd
 #   500   1  /Applications/IntelliJ.app/.../bin/java -idea ...   (IDE JVM)
-#   600   500  node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs           (IDE backend root)
+#   600   500  node /cache/plugins/ai-bridge/0.17/backend/backend.mjs           (IDE backend root)
 #   610   600  claude --some-flag                                (descendant)
 #   620   610  bash -c 'some tool'                               (grandchild)
-#   700   1    /bin/bash /usr/local/bin/acme run                  (standalone launcher)
-#   710   700  node /home/u/.claude-code-for-acme/.../backend.mjs     (standalone backend root)
+#   700   1    /bin/bash /usr/local/bin/ai-bridge run                  (standalone launcher)
+#   710   700  node /home/u/.ai-bridge/.../backend.mjs     (standalone backend root)
 #   720   710  node mcp-server.js                                (descendant)
 #   999   620  <defunct>                                         (zombie)
 mock_ps_tree() {
@@ -49,11 +49,11 @@ mock_ps_tree() {
 cat <<TREE
     1     0 /sbin/launchd
   500     1 /Applications/IntelliJ.app/Contents/jbr/bin/java -idea.platform
-  600   500 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs --port 19846
+  600   500 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs --port 19846
   610   600 claude --print
   620   610 bash -c some-tool
-  700     1 /bin/bash /usr/local/bin/acme run
-  710   700 node /home/u/.claude-code-for-acme/runtimes/0.17/backend.mjs
+  700     1 /bin/bash /usr/local/bin/ai-bridge run
+  710   700 node /home/u/.ai-bridge/runtimes/0.17/backend.mjs
   720   710 node mcp-server.js
   999   620 (claude) <defunct>
 TREE
@@ -68,7 +68,7 @@ TREE
   [ "$status" -eq 0 ]
   # Spot-check a couple of rows are present and tab-normalized.
   [[ "${lines[0]}" == $'1\t0\t/sbin/launchd' ]]
-  [[ "$output" == *$'600\t500\tnode /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs --port 19846'* ]]
+  [[ "$output" == *$'600\t500\tnode /cache/plugins/ai-bridge/0.17/backend/backend.mjs --port 19846'* ]]
 }
 
 @test "ps_snapshot: returns nonzero when ps fails" {
@@ -139,7 +139,7 @@ cat <<TREE
   300     1 grep -i backend.mjs
   301     1 /bin/zsh -c eval ... ps | grep backend.mjs ...
   302     1 vim notes-about-backend.mjs.txt
-  303     1 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs
+  303     1 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs
 TREE
 '
   local snap
@@ -159,8 +159,8 @@ TREE
   mock_cmd_with_logic ps '
 cat <<TREE
     1     0 /sbin/launchd
-  900     1 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs
-  901   900 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs
+  900     1 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs
+  901   900 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs
 TREE
 '
   local snap
@@ -218,7 +218,7 @@ TREE
   [ "$output" = "ide" ]
 }
 
-@test "role_for_root: standalone when parent is acme/bash launcher" {
+@test "role_for_root: standalone when parent is ai-bridge/bash launcher" {
   local snap
   snap=$(mock_ps_tree; ps_snapshot)
   run role_for_root 710 "$snap"
@@ -231,7 +231,7 @@ TREE
 cat <<TREE
     1     0 /sbin/launchd
   800     1 /some/weird/supervisor
-  810   800 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs
+  810   800 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs
 TREE
 '
   local snap
@@ -339,7 +339,7 @@ esac
 @test "port_for_tree: discovers an arbitrary dev port (9999) on a deep descendant" {
   # Defect 1 core: the dev server (10703) is a deep descendant of 48110 and
   # listens on 9999, NOT 19846. The tree must surface 9999 without any
-  # ACME_PORT override.
+  # AI_BRIDGE_PORT override.
   local snap
   snap=$(mock_ps_dev_tree; ps_snapshot)
   mock_lsof_listen
@@ -358,7 +358,7 @@ esac
 }
 
 @test "port_for_tree: port filter — echoes the requested port only when held" {
-  # bin/acme stop --port passes an explicit port: act as a filter, not discovery.
+  # bin/ai-bridge stop --port passes an explicit port: act as a filter, not discovery.
   local snap
   snap=$(mock_ps_tree; ps_snapshot)
   mock_lsof_listen
@@ -400,7 +400,7 @@ cat <<TREE
 TREE
 '
   mock_cmd_with_logic lsof 'exit 1'
-  export ACME_LANG=en
+  export AI_BRIDGE_LANG=en
   load_locale en
   run format_process_tree
   [ "$status" -eq 0 ]
@@ -481,8 +481,8 @@ TREE
 #   96529  1      /bin/zsh                                          (user shell)
 #   48110  96529  node /opt/homebrew/bin/pnpm -C backend dev        (pnpm dev — TRUE root)
 #   48112  48110  node /opt/homebrew/bin/pnpm -C backend dev        (pnpm worker)
-#   48142  48112  node --import tsx/esm --watch /acme-project/backend/src/server.ts       (watch supervisor)
-#   10703  48142  node --import tsx/esm /acme-project/backend/src/server.ts               (actual server, listens)
+#   48142  48112  node --import tsx/esm --watch /ai-bridge-project/backend/src/server.ts       (watch supervisor)
+#   10703  48142  node --import tsx/esm /ai-bridge-project/backend/src/server.ts               (actual server, listens)
 #
 # Killing only 10703 lets 48142 (--watch) respawn it instantly; the tree must
 # be rooted at 48110 (pnpm dev) so termination is durable.
@@ -493,8 +493,8 @@ cat <<TREE
 96529     1 /bin/zsh -il
 48110 96529 node /opt/homebrew/bin/pnpm -C backend dev
 48112 48110 node /opt/homebrew/bin/pnpm -C backend dev
-48142 48112 node --import tsx/esm --watch /acme-project/backend/src/server.ts
-10703 48142 node --import tsx/esm /acme-project/backend/src/server.ts
+48142 48112 node --import tsx/esm --watch /ai-bridge-project/backend/src/server.ts
+10703 48142 node --import tsx/esm /ai-bridge-project/backend/src/server.ts
 TREE
 '
 }
@@ -502,17 +502,17 @@ TREE
 # ─── _is_dev_server_command: node executing src/server.ts ─────────
 
 @test "_is_dev_server_command: true when node runs src/server.ts as entry" {
-  run _is_dev_server_command "node --import tsx/esm /acme-project/backend/src/server.ts"
+  run _is_dev_server_command "node --import tsx/esm /ai-bridge-project/backend/src/server.ts"
   [ "$status" -eq 0 ]
 }
 
 @test "_is_dev_server_command: true when node runs a --watch server.ts entry" {
-  run _is_dev_server_command "node --import tsx/esm --watch /acme-project/backend/src/server.ts"
+  run _is_dev_server_command "node --import tsx/esm --watch /ai-bridge-project/backend/src/server.ts"
   [ "$status" -eq 0 ]
 }
 
 @test "_is_dev_server_command: true for an absolute server.ts path" {
-  run _is_dev_server_command "node --import tsx/esm /acme-project/backend/src/server.ts"
+  run _is_dev_server_command "node --import tsx/esm /ai-bridge-project/backend/src/server.ts"
   [ "$status" -eq 0 ]
 }
 
@@ -526,7 +526,7 @@ TREE
 }
 
 @test "_is_dev_server_command: false for a plain backend.mjs (prod) command" {
-  run _is_dev_server_command "node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs"
+  run _is_dev_server_command "node /cache/plugins/ai-bridge/0.17/backend/backend.mjs"
   [ "$status" -ne 0 ]
 }
 
@@ -538,7 +538,7 @@ TREE
 }
 
 @test "_is_dev_runner_command: true for a --watch supervisor" {
-  run _is_dev_runner_command "node --import tsx/esm --watch /acme-project/backend/src/server.ts"
+  run _is_dev_runner_command "node --import tsx/esm --watch /ai-bridge-project/backend/src/server.ts"
   [ "$status" -eq 0 ]
 }
 
@@ -552,7 +552,7 @@ TREE
 }
 
 @test "_is_dev_runner_command: false for a plain server.ts (no watcher/runner)" {
-  run _is_dev_runner_command "node --import tsx/esm /acme-project/backend/src/server.ts"
+  run _is_dev_runner_command "node --import tsx/esm /ai-bridge-project/backend/src/server.ts"
   [ "$status" -ne 0 ]
 }
 
@@ -578,7 +578,7 @@ TREE
 cat <<TREE
     1     0 /sbin/launchd
   700     1 grep -rn server.ts
-  701     1 node --import tsx/esm /acme-project/backend/src/server.ts
+  701     1 node --import tsx/esm /ai-bridge-project/backend/src/server.ts
 TREE
 '
   local snap
@@ -593,8 +593,8 @@ TREE
   mock_cmd_with_logic ps '
 cat <<TREE
     1     0 /sbin/launchd
-  900     1 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs
-  901   900 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs
+  900     1 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs
+  901   900 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs
 TREE
 '
   local snap
@@ -736,7 +736,7 @@ TREE
   snap=$(mock_ps_dev_tree; ps_snapshot)
   mock_lsof_listen
   # /version answers our signature only when probed on 9999.
-  get_backend_version_via_port() { [[ "$ACME_PORT" == "9999" ]] && { printf '0.17.1'; return 0; }; return 1; }
+  get_backend_version_via_port() { [[ "$AI_BRIDGE_PORT" == "9999" ]] && { printf '0.17.1'; return 0; }; return 1; }
   run confirm_root_via_port 48110 "$snap"
   [ "$status" -eq 0 ]
   [ "$output" = "confirmed" ]
@@ -747,17 +747,17 @@ TREE
 @test "format_process_tree: dev tree shows the pnpm-dev root, a [dev] label and its port" {
   mock_ps_dev_tree
   # The server child (10703) listens on 9999 — discovered via pid→port, NO
-  # ACME_PORT override. This is the defect-1 live scenario.
+  # AI_BRIDGE_PORT override. This is the defect-1 live scenario.
   mock_lsof_listen
   # Confirmation probe succeeds when hitting the discovered port (9999).
-  get_backend_version_via_port() { [[ "$ACME_PORT" == "9999" ]] && { printf '0.17.1'; return 0; }; return 1; }
+  get_backend_version_via_port() { [[ "$AI_BRIDGE_PORT" == "9999" ]] && { printf '0.17.1'; return 0; }; return 1; }
   run format_process_tree
   [ "$status" -eq 0 ]
   # Promoted root pid and its full chain are visible.
   [[ "$output" == *"48110"* ]]
   [[ "$output" == *"10703"* ]]
   [[ "$output" == *"48142"* ]]
-  # dev label and the actual port surface — without any ACME_PORT override.
+  # dev label and the actual port surface — without any AI_BRIDGE_PORT override.
   [[ "$output" == *"dev"* ]]
   [[ "$output" == *"9999"* ]]
   # The discovered port is confirmed (our /version signature on 9999).
@@ -772,7 +772,7 @@ TREE
 @test "format_process_tree: nests each generation one indent level deeper" {
   mock_ps_dev_tree
   mock_lsof_listen
-  get_backend_version_via_port() { [[ "$ACME_PORT" == "9999" ]] && { printf '0.17.1'; return 0; }; return 1; }
+  get_backend_version_via_port() { [[ "$AI_BRIDGE_PORT" == "9999" ]] && { printf '0.17.1'; return 0; }; return 1; }
   run format_process_tree
   [ "$status" -eq 0 ]
 
@@ -804,7 +804,7 @@ TREE
   mock_cmd_with_logic ps '
 cat <<TREE
     1     0 /sbin/launchd
-  900     1 node /cache/plugins/claude-code-for-acme/0.17/backend/backend.mjs
+  900     1 node /cache/plugins/ai-bridge/0.17/backend/backend.mjs
   901   900 node child-a.js
   902   900 node child-b.js
   903   901 node grandchild-c.js

@@ -1,8 +1,9 @@
 import { mkdir, readFile } from 'fs/promises';
 import { join } from 'path';
 import { updateJsonFile } from './atomic-json';
+import { adoptLegacySessionTitles } from './legacy-data';
 
-const OVERRIDES_FILE = '.claude-code-for-acme-session-titles.json';
+const OVERRIDES_FILE = '.ai-bridge-session-titles.json';
 
 type TitleOverrides = Record<string, string>;
 
@@ -10,9 +11,16 @@ function getOverridesFile(sessionsPath: string): string {
   return join(sessionsPath, OVERRIDES_FILE);
 }
 
+/** The overrides file, after taking over titles saved by the previous installation. */
+async function overridesFile(sessionsPath: string): Promise<string> {
+  const file = getOverridesFile(sessionsPath);
+  await adoptLegacySessionTitles(sessionsPath, file);
+  return file;
+}
+
 export async function readSessionTitleOverrides(sessionsPath: string): Promise<TitleOverrides> {
   try {
-    const raw = await readFile(getOverridesFile(sessionsPath), 'utf-8');
+    const raw = await readFile(await overridesFile(sessionsPath), 'utf-8');
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     return Object.fromEntries(
@@ -36,7 +44,7 @@ export async function writeSessionTitleOverride(
   title: string,
 ): Promise<void> {
   await mkdir(sessionsPath, { recursive: true });
-  await updateJsonFile(getOverridesFile(sessionsPath), (current) => {
+  await updateJsonFile(await overridesFile(sessionsPath), (current) => {
     current[sessionId] = title;
     return current;
   });
@@ -46,7 +54,7 @@ export async function removeSessionTitleOverride(
   sessionsPath: string,
   sessionId: string,
 ): Promise<void> {
-  await updateJsonFile(getOverridesFile(sessionsPath), (current) => {
+  await updateJsonFile(await overridesFile(sessionsPath), (current) => {
     if (!(sessionId in current)) return null;
     delete current[sessionId];
     return current;

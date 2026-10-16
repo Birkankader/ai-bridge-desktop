@@ -23,7 +23,7 @@ vi.mock('../WorkingDirContext', () => ({
 }));
 
 function renderWith(settings: Record<string, unknown>) {
-  localStorage.setItem('acme-settings', JSON.stringify(settings));
+  localStorage.setItem('ai-bridge-settings', JSON.stringify(settings));
   return render(
     <QueryClientProvider client={createTestQueryClient()}>
       <SettingsProvider><div /></SettingsProvider>

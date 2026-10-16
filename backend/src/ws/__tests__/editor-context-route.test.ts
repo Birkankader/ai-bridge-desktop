@@ -190,7 +190,7 @@ describe('selected editor text transport', () => {
     if (!coldStart) cm.addConnection(ws);
     const payload = {
       absolutePath: '/work/src/a.kt', relativePath: 'src/a.kt', startLine: 2, endLine: 3,
-      workingDir: '/work', selectedText: '  // Acme\r\n  val unsaved = "✓"\r\n',
+      workingDir: '/work', selectedText: '  // Köprü\r\n  val unsaved = "✓"\r\n',
     };
     expect(handleEditorContextRequest(cm, JSON.stringify(payload)).status).toBe(200);
     if (coldStart) cm.addConnection(ws);

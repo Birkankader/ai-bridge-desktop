@@ -26,7 +26,7 @@ describe('parseBridgeArgs', () => {
   });
 
   it('takes the model from the environment, where Windows cannot mangle it', () => {
-    expect(parseBridgeArgs(['--session-id', 's'], { ACME_HARNESS_MODEL: '["p","m"]' }).model).toBe('["p","m"]');
+    expect(parseBridgeArgs(['--session-id', 's'], { AI_BRIDGE_HARNESS_MODEL: '["p","m"]' }).model).toBe('["p","m"]');
   });
 });
 

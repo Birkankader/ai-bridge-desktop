@@ -19,7 +19,7 @@ isolate_env() {
   # Mocks take precedence; keep system PATH as fallback for grep, sed, etc.
   export PATH="$MOCK_BIN:$PATH"
   # Reset locale-related env to avoid host leakage into tests.
-  unset ACME_LANG LC_ALL LC_MESSAGES LANG
+  unset AI_BRIDGE_LANG LC_ALL LC_MESSAGES LANG
 }
 
 # Create a fake executable at $MOCK_BIN/<name> that prints $stdout and exits $code.

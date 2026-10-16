@@ -22,12 +22,12 @@ setup() {
   export ENV_LOG="$BATS_TEST_TMPDIR/node-env.log"
   export OPENSSL_MARKER="$BATS_TEST_TMPDIR/openssl-called"
 
-  # Mock node: record its argv and the ACME_HMAC_SECRET env, then delegate to the
+  # Mock node: record its argv and the AI_BRIDGE_HMAC_SECRET env, then delegate to the
   # real node so the derived token is a genuine HMAC.
   cat > "$MOCK_BIN/node" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >> "$ARGV_LOG"
-printf 'ACME_HMAC_SECRET=%s\n' "\${ACME_HMAC_SECRET:-<unset>}" >> "$ENV_LOG"
+printf 'AI_BRIDGE_HMAC_SECRET=%s\n' "\${AI_BRIDGE_HMAC_SECRET:-<unset>}" >> "$ENV_LOG"
 exec "$REAL_NODE" "\$@"
 EOF
   chmod +x "$MOCK_BIN/node"
@@ -45,33 +45,33 @@ EOF
   source "$CLI_LIB/browser.sh"
 }
 
-@test "_acme_derive_token passes the secret via env, never on argv" {
+@test "_ai_bridge_derive_token passes the secret via env, never on argv" {
   local secret="s3cr3t-master-key-abc123"
-  run _acme_derive_token "$secret"
+  run _ai_bridge_derive_token "$secret"
   [ "$status" -eq 0 ]
 
   # The secret must appear in the env log...
-  grep -q "ACME_HMAC_SECRET=$secret" "$ENV_LOG"
+  grep -q "AI_BRIDGE_HMAC_SECRET=$secret" "$ENV_LOG"
   # ...but never anywhere on the argv.
   ! grep -q "$secret" "$ARGV_LOG"
 }
 
-@test "_acme_derive_token does not invoke openssl (avoids -hmac argv leak)" {
-  run _acme_derive_token "another-secret"
+@test "_ai_bridge_derive_token does not invoke openssl (avoids -hmac argv leak)" {
+  run _ai_bridge_derive_token "another-secret"
   [ "$status" -eq 0 ]
   # openssl leaks the HMAC key on argv, so the fix must not call it here.
   [ ! -f "$OPENSSL_MARKER" ]
 }
 
-@test "_acme_derive_token emits a 64-char lowercase hex token" {
-  run _acme_derive_token "some-secret"
+@test "_ai_bridge_derive_token emits a 64-char lowercase hex token" {
+  run _ai_bridge_derive_token "some-secret"
   [ "$status" -eq 0 ]
   [[ "$output" =~ ^[0-9a-f]{64}$ ]]
 }
 
-@test "_acme_derive_token is deterministic for a given secret" {
-  run _acme_derive_token "stable-secret"
+@test "_ai_bridge_derive_token is deterministic for a given secret" {
+  run _ai_bridge_derive_token "stable-secret"
   local first="$output"
-  run _acme_derive_token "stable-secret"
+  run _ai_bridge_derive_token "stable-secret"
   [ "$output" = "$first" ]
 }

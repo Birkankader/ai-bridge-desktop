@@ -21,7 +21,7 @@ import { DEFAULT_HARNESS, isHarnessId, type HarnessId, type AcpHarnessId } from 
  * is edited or imitated in its own directory.
  */
 export function getHarnessSessionsRoot(): string {
-  return join(homedir(), '.claude-code-for-acme', 'harness-sessions');
+  return join(homedir(), '.ai-bridge', 'harness-sessions');
 }
 
 /** The per-project directory, named exactly as the Claude projects directory is. */

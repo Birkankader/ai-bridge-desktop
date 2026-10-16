@@ -1,6 +1,6 @@
 # Windows IntelliJ — ilk mesaj donması incelemesi
 
-9 Eylül 2026. Kullanıcı bildirimi: Yeni sohbet açıp “selam” gönderince IntelliJ IDEA ve bilgisayar aşırı yavaşlıyor. Kullanıcının bildirdiği sürüm IntelliJ IDEA 2026.1; CPU göstergesinde Claude Code for Acme için %88 yük görülüyor. Aynı proje/işlem terminalde sorun çıkarmıyor. Kullanıcı önceki Windows başlangıç paketini henüz denememişti.
+9 Eylül 2026. Kullanıcı bildirimi: Yeni sohbet açıp “selam” gönderince IntelliJ IDEA ve bilgisayar aşırı yavaşlıyor. Kullanıcının bildirdiği sürüm IntelliJ IDEA 2026.1; CPU göstergesinde AI Bridge için %88 yük görülüyor. Aynı proje/işlem terminalde sorun çıkarmıyor. Kullanıcı önceki Windows başlangıç paketini henüz denememişti.
 
 **Kullanıcının Windows donmasının kesin nedeni ve bu paketin donmayı giderdiği henüz doğrulanmadı.** Bu çalışma eklentiye özgü, kod ve kontrollü testlerle doğrulanan yükleri azaltır. Gerçek Windows/JCEF çalıştırması veya kullanıcının CPU/RAM kaydı alınmadı.
 
@@ -37,10 +37,10 @@ Yeni çizim planlayıcısı 10.000 eşzamanlı istek, tek bekleyen iş, hız sı
 
 ZIP CRC, paket kimliği/adı/yayıncısı/sürümü, gömülü lisanslar ve derlenen backend ile byte eşleşmesi doğrulandı. Yeni bundleRevision: `dad13b50ae41b268415a6647aeebe158a35aca27dea72728c263511a2a77c928`. Bu değer önceki 0.1 paketinden farklıdır; aynı sürüm numarasına rağmen yeni backend/arayüz kaynakları kullanılır.
 
-Kurulum: `output/Claude-Code-for-Acme-0.1.zip`. Eşleşen kaynak: `output/Claude-Code-for-Acme-0.1-Source.zip`. SHA-256 değerleri `output/ACME_0.1_SHA256SUMS.txt` içindedir. Eski başlangıç paketi `output/archive/0.1-windows-startup` altında korunur. Diskten kurulumdan sonra IntelliJ'i yeniden başlatın.
+Kurulum: `output/AI-Bridge-0.1.zip`. Eşleşen kaynak: `output/AI-Bridge-0.1-Source.zip`. SHA-256 değerleri `output/AI_BRIDGE_0.1_SHA256SUMS.txt` içindedir. Eski başlangıç paketi `output/archive/0.1-windows-startup` altında korunur. Diskten kurulumdan sonra IntelliJ'i yeniden başlatın.
 
 ## Windows'ta kalan doğrulama
 
 Terminalde sorun olmaması eklentinin JCEF/çizim, tanı trafiği veya Windows süreç sarmalayıcısını öncelikli kılar; tek başına hangisinin sorumlu olduğunu kanıtlamaz. IntelliJ IDEA 2026.1 ve eklenti adı altında %88 CPU kullanıcı tarafından bildirildi. Bunun hangi alt süreç veya iş parçacığına ait olduğu ve RAM dağılımı henüz ölçülmedi. Antivirüs, Git Bash/PowerShell ve JCEF'nin gerçek maliyeti bu Mac'te ölçülemez. Paket kullanıcı IDE'sine kurulmadı ve Marketplace'e yayımlanmadı.
 
-Süre günlükleri: önceki pakette eklenen `Backend startup`, `Chat startup`, `phase=orphan-sweep` ve `[loadCliConfig] probe finished`. Backend günlüğü kullanıcı dizinindeki `.claude-code-for-acme/logs/server.log` dosyasındadır. Doğrulama çıktıları çalışma klasörü yanındaki `validation/windows-first-send-verification` ve `validation/windows-send-freeze` dizinlerindedir.
+Süre günlükleri: önceki pakette eklenen `Backend startup`, `Chat startup`, `phase=orphan-sweep` ve `[loadCliConfig] probe finished`. Backend günlüğü kullanıcı dizinindeki `.ai-bridge/logs/server.log` dosyasındadır. Doğrulama çıktıları çalışma klasörü yanındaki `validation/windows-first-send-verification` ve `validation/windows-send-freeze` dizinlerindedir.

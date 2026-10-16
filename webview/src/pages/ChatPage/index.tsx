@@ -220,7 +220,7 @@ function ChatPageContent() {
 
         // 1. Initial scroll positioning (instant)
         if (!isInitialScrollDoneRef.current && msgs.length > 0 && el.scrollHeight > 0) {
-          const key = `acme:scroll:${sid}`;
+          const key = `aibridge:scroll:${sid}`;
           const cached = localStorage.getItem(key);
           if (cached) {
             const top = Number(cached);
@@ -319,7 +319,7 @@ function ChatPageContent() {
     if (currentSessionId) {
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
-        localStorage.setItem(`acme:scroll:${currentSessionId}`, String(el.scrollTop));
+        localStorage.setItem(`aibridge:scroll:${currentSessionId}`, String(el.scrollTop));
       }, 300);
     }
 

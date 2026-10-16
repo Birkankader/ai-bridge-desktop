@@ -104,7 +104,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
       setRequests(prev => prev.filter(r => r.sessionId !== req.sessionId || r.controlRequestId !== id));
       return sessionRef.current === req.sessionId;
     } catch {
-      update({ status: undefined, error: i18n.t('acme:errors.permissionResponse') });
+      update({ status: undefined, error: i18n.t('aibridge:errors.permissionResponse') });
       return false;
     } finally {
       sending.current.delete(key);

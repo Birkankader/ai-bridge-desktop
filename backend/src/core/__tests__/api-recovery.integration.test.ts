@@ -134,7 +134,7 @@ describe('API recovery through task admission and CLI stdin', () => {
     for (const launch of launches.slice(1)) {
       const settingsArg = launch.args[launch.args.indexOf('--settings') + 1];
       expect(settingsArg).not.toContain('{');
-      const settingsFile = launch.options?.env?.ACME_CLI_SETTINGS_FILE || settingsArg;
+      const settingsFile = launch.options?.env?.AI_BRIDGE_CLI_SETTINGS_FILE || settingsArg;
       expect(JSON.parse(await readFile(settingsFile, 'utf8')).env).toMatchObject({
         CLAUDE_CODE_MAX_OUTPUT_TOKENS: '12600', CLAUDE_CODE_AUTO_COMPACT_WINDOW: '126000',
       });

@@ -5,21 +5,21 @@
 
 # Exit code the backend uses to request a respawn.
 # Must match RESTART_EXIT_CODE in backend/src/config/environment.ts.
-readonly _ACME_RESTART_EXIT_CODE=75
+readonly _AI_BRIDGE_RESTART_EXIT_CODE=75
 
 # Minimum seconds between successive restarts (crash-loop guard).
-readonly _ACME_RESTART_MIN_INTERVAL=2
+readonly _AI_BRIDGE_RESTART_MIN_INTERVAL=2
 
 # _spawn_one_iteration <cache_dir> <first_run> <bind> <auth_token> <pair_code>
 #   Spawns node backend.mjs once. Blocks until node exits.
 #   Outputs log lines (including PORT:n handshake) to stdout.
 #   Browser is opened only when first_run=1.
-#   <bind> (default loopback) is passed to node as ACME_BIND (bind address).
+#   <bind> (default loopback) is passed to node as AI_BRIDGE_BIND (bind address).
 #   <auth_token> is the STABLE control-channel token: exported to node as
-#     ACME_AUTH_TOKEN. Derived from the persisted secret, so it is identical across
-#     respawns AND across separate `acme run` invocations. NEVER placed in a URL.
+#     AI_BRIDGE_AUTH_TOKEN. Derived from the persisted secret, so it is identical across
+#     respawns AND across separate `ai-bridge run` invocations. NEVER placed in a URL.
 #   <pair_code> is the fresh single-use pairing code: exported to node as
-#     ACME_INITIAL_PAIR_CODE (the backend seeds its pairing store with it) and
+#     AI_BRIDGE_INITIAL_PAIR_CODE (the backend seeds its pairing store with it) and
 #     appended to the browser URL as ?pair=<code>. The webview redeems it once for
 #     the token. Reused across respawns within one launch (the already-open webview
 #     already holds the token and reconnects with it).
@@ -37,18 +37,18 @@ _spawn_one_iteration() {
 
   # Unique fifo path. Pre-clean any stale leftover with the same name.
   local fifo
-  fifo="${TMPDIR:-/tmp}/acme-port-$$-$RANDOM"
+  fifo="${TMPDIR:-/tmp}/ai-bridge-port-$$-$RANDOM"
   rm -f "$fifo"
   mkfifo "$fifo"
 
   # Start node directly (no wrapping subshell) so $! is node's actual PID.
   # </dev/null detaches stdin: the backend cannot swallow Ctrl+C as 0x03.
-  # PORT/ACME_BIND select the backend's listen port/host (default 19846/loopback).
-  # ACME_AUTH_TOKEN is the stable control-channel token the backend requires on
+  # PORT/AI_BRIDGE_BIND select the backend's listen port/host (default 19846/loopback).
+  # AI_BRIDGE_AUTH_TOKEN is the stable control-channel token the backend requires on
   # /ws, /rpc, /logs and the /internal routes (backend authToken picks it up).
-  # ACME_INITIAL_PAIR_CODE seeds the backend's pairing store so the webview can
+  # AI_BRIDGE_INITIAL_PAIR_CODE seeds the backend's pairing store so the webview can
   # redeem the `?pair=` code for the token on first load.
-  PORT="${ACME_PORT:-19846}" ACME_BIND="$bind" ACME_AUTH_TOKEN="$auth_token" ACME_INITIAL_PAIR_CODE="$pair_code" WEBVIEW_DIR="$webview" node "$backend" </dev/null >"$fifo" 2>&1 &
+  PORT="${AI_BRIDGE_PORT:-19846}" AI_BRIDGE_BIND="$bind" AI_BRIDGE_AUTH_TOKEN="$auth_token" AI_BRIDGE_INITIAL_PAIR_CODE="$pair_code" WEBVIEW_DIR="$webview" node "$backend" </dev/null >"$fifo" 2>&1 &
   local pid=$!
 
   # Background reader: forward log lines, detect PORT:n, print URL + open browser.
@@ -59,7 +59,7 @@ _spawn_one_iteration() {
         local port=${line#PORT:}
         port=${port%%[![:digit:]]*}
         port_seen=1
-        local url="${cwd_url/localhost:${ACME_PORT:-19846}/localhost:$port}"
+        local url="${cwd_url/localhost:${AI_BRIDGE_PORT:-19846}/localhost:$port}"
         printf '%s\n' "$(t backend_started "$port")"
         if (( first_run )); then
           printf '%s\n' "$(t opening_browser "$url")"
@@ -96,7 +96,7 @@ _spawn_one_iteration() {
 # browser, then pass through stdout/stderr until node exits.
 # On exit code 75 (RESTART_EXIT_CODE), respawn (without reopening the browser).
 # A crash-loop guard aborts if restarts happen too quickly.
-# <bind> (default loopback) is forwarded to each spawn iteration as ACME_BIND.
+# <bind> (default loopback) is forwarded to each spawn iteration as AI_BRIDGE_BIND.
 _spawn_backend_and_open_browser() {
   local cache_dir=$1
   local bind=${2:-127.0.0.1}
@@ -104,13 +104,13 @@ _spawn_backend_and_open_browser() {
   local last_start rc
 
   # STABLE auth token derived from the persisted secret — identical across respawns
-  # AND across separate `acme run` invocations. Plus a FRESH single-use pairing code
+  # AND across separate `ai-bridge run` invocations. Plus a FRESH single-use pairing code
   # for THIS launch, reused across respawns (exit 75): the already-open webview has
   # already redeemed it for the token and reconnects with the token, so the seeded
   # code only matters for the initial first_run browser load.
   local auth_token pair_code
-  auth_token=$(_acme_auth_token)
-  pair_code=$(_acme_new_pair_code)
+  auth_token=$(_ai_bridge_auth_token)
+  pair_code=$(_ai_bridge_new_pair_code)
 
   while true; do
     last_start=$(date +%s)
@@ -119,7 +119,7 @@ _spawn_backend_and_open_browser() {
     # Capture exit code without triggering set -e on nonzero returns.
     _spawn_one_iteration "$cache_dir" "$first_run" "$bind" "$auth_token" "$pair_code" || rc=$?
 
-    if [[ "$rc" -ne "$_ACME_RESTART_EXIT_CODE" ]]; then
+    if [[ "$rc" -ne "$_AI_BRIDGE_RESTART_EXIT_CODE" ]]; then
       # Normal exit or unrelated error — propagate the exit code.
       return $rc
     fi
@@ -128,7 +128,7 @@ _spawn_backend_and_open_browser() {
     local now elapsed
     now=$(date +%s)
     elapsed=$(( now - last_start ))
-    if [[ "$elapsed" -lt "$_ACME_RESTART_MIN_INTERVAL" ]]; then
+    if [[ "$elapsed" -lt "$_AI_BRIDGE_RESTART_MIN_INTERVAL" ]]; then
       printf '%s\n' "$(t err_restart_loop)" >&2
       return 1
     fi

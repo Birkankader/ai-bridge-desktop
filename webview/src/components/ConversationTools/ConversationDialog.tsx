@@ -4,7 +4,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 
 export function ConversationDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;

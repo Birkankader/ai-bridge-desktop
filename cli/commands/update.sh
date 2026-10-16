@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/update.sh — `acme update`: force-refresh the runtime to the latest
+# commands/update.sh — `ai-bridge update`: force-refresh the runtime to the latest
 # release (graceful kill of any running backend, wipe cache, re-download, spawn).
 #
 # Requires version.sh (fetch_latest_release_tag), port/* (graceful_kill_port),
@@ -22,7 +22,7 @@ cmd_update() {
   }
   latest_ver=${latest_tag#v}
   if ! graceful_kill_port; then
-    printf '%s\n' "$(t stop_foreign_port "$ACME_PORT")" >&2
+    printf '%s\n' "$(t stop_foreign_port "$AI_BRIDGE_PORT")" >&2
     return 1
   fi
 

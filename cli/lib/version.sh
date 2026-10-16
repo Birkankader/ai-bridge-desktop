@@ -7,10 +7,10 @@
 #   parse_backend_version <json> → echoes version string, exit 1 if missing
 #   fetch_latest_release_tag    → echoes tag (e.g. "v0.15.0"), exit 1 on failure
 #
-# Release lookups require an explicitly configured ACME_RELEASE_REPO.
+# Release lookups require an explicitly configured AI_BRIDGE_RELEASE_REPO.
 
 # No default repository: independent builds never fetch upstream releases.
-: "${ACME_RELEASE_REPO:=}"
+: "${AI_BRIDGE_RELEASE_REPO:=}"
 
 # Compare two semver strings. Strips leading 'v' if present.
 # Pads shorter to longer with 0s for component-wise comparison.
@@ -69,8 +69,8 @@ parse_backend_version() {
 # Returns the tag_name (e.g. "v0.15.0") on stdout.
 # Exits non-zero on network failure or malformed response.
 fetch_latest_release_tag() {
-  [[ -n "${ACME_RELEASE_REPO:-}" ]] || return 1
-  local url="https://api.github.com/repos/${ACME_RELEASE_REPO}/releases/latest"
+  [[ -n "${AI_BRIDGE_RELEASE_REPO:-}" ]] || return 1
+  local url="https://api.github.com/repos/${AI_BRIDGE_RELEASE_REPO}/releases/latest"
   local body
 
   body=$(curl -fsSL --max-time 10 "$url" 2>/dev/null) || return 1

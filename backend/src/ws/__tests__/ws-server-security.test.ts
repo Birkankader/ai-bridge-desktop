@@ -100,11 +100,11 @@ describe('ws-server security', () => {
       expect(extractAuthToken('')).toBeUndefined();
     });
 
-    it('extracts the token paired with the acme-auth marker (with space)', () => {
+    it('extracts the token paired with the ai-bridge-auth marker (with space)', () => {
       expect(extractAuthToken(`${AUTH_SUBPROTOCOL}, my-secret-token`)).toBe('my-secret-token');
     });
 
-    it('extracts the token paired with the acme-auth marker (no space)', () => {
+    it('extracts the token paired with the ai-bridge-auth marker (no space)', () => {
       expect(extractAuthToken(`${AUTH_SUBPROTOCOL},my-secret-token`)).toBe('my-secret-token');
     });
 

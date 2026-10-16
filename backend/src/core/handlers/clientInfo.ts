@@ -5,7 +5,7 @@ import { setBrowserClient } from '../features/telemetry';
 
 /**
  * Stores the navigator.userAgent the webview (browser) reports on connect as the telemetry client identifier.
- * Only meaningful in standalone (browser) mode — in JetBrains mode the ACME_CLIENT_INFO env takes precedence.
+ * Only meaningful in standalone (browser) mode — in JetBrains mode the AI_BRIDGE_CLIENT_INFO env takes precedence.
  */
 export function clientInfoHandler(
   _connectionId: string,

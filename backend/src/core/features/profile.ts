@@ -6,11 +6,11 @@ import { randomUUID } from 'crypto';
 import { atomicWriteFile } from './atomic-json';
 
 // ─── User profile (global, telemetry-independent) ────────────────────────────
-// `~/.claude-code-for-acme/profile.json` holds a per-install pseudonymous uuid and the
+// `~/.ai-bridge/profile.json` holds a per-install pseudonymous uuid and the
 // telemetry consent decision. The uuid is created for EVERY user regardless of
 // consent; nothing is transmitted unless consent status is ACCEPTED.
 
-const PROFILE_DIR = join(homedir(), '.claude-code-for-acme');
+const PROFILE_DIR = join(homedir(), '.ai-bridge');
 const PROFILE_FILE = join(PROFILE_DIR, 'profile.json');
 
 /** Telemetry consent status. PENDING = the user has neither accepted nor declined yet. */

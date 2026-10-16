@@ -108,7 +108,7 @@ describe('document connection lifecycle', () => {
     act(() => { for (const socket of Socket.instances) socket.open(); });
     const control = Socket.instances.find(socket => socket.url.includes('/ws?'))!;
     act(() => {
-      window.dispatchEvent(new Event('acme-panel-visibility'));
+      window.dispatchEvent(new Event('ai-bridge-panel-visibility'));
       pageHide(true);
     });
     expect(view.result.current.isConnected).toBe(true);

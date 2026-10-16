@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# commands/run/args.sh — pure argument parsing for `acme run`.
+# commands/run/args.sh — pure argument parsing for `ai-bridge run`.
 # Sourced by commands/run/index.sh. No side effects, no i18n — parsing only, so
 # it stays unit-testable (cli/CLAUDE.md: decompose orchestration into small
 # pure functions). The bind address flows through spawn/* into the backend as
-# the ACME_BIND env var (see backend/src/config/environment.ts::serverHost).
+# the AI_BRIDGE_BIND env var (see backend/src/config/environment.ts::serverHost).
 
 # _run_bind_default — the loopback address used when -b/--bind is absent.
 _run_bind_default() { printf '127.0.0.1'; }
 
 # _parse_run_bind <args...>
-#   Extract the -b/--bind <addr> value from `acme run` arguments.
+#   Extract the -b/--bind <addr> value from `ai-bridge run` arguments.
 #   Accepts:  `-b addr` | `--bind addr` | `-b=addr` | `--bind=addr`.
 #   Echoes the address (default 127.0.0.1 when the flag is absent).
 #   Returns 1 when -b/--bind is given without a value.
@@ -50,10 +50,10 @@ _port_is_valid() {
 }
 
 # _parse_run_port <args...>
-#   Extract the -p/--port <n> value from `acme run` arguments.
+#   Extract the -p/--port <n> value from `ai-bridge run` arguments.
 #   Accepts:  `-p n` | `--port n` | `-p=n` | `--port=n`.
 #   Echoes the port when specified, or nothing when absent (the caller then
-#   keeps the current ACME_PORT, default 19846 — port/* + browser derive from it).
+#   keeps the current AI_BRIDGE_PORT, default 19846 — port/* + browser derive from it).
 #   Returns 1 when -p/--port is given without a value, 2 when the value is not a
 #   valid port (1..65535).
 _parse_run_port() {

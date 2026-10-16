@@ -179,7 +179,7 @@ body:
 
         1. **Plugin front log** — open the command palette, run **"Copy plugin front log"**, and
            paste it here. It's recorded from startup, so it's there even if you weren't watching.
-        2. **Backend log** — `~/.claude-code-for-acme/logs/server.log`.
+        2. **Backend log** — `~/.ai-bridge/logs/server.log`.
            Best for anything involving the CLI, sessions, or an unresponsive plugin.
         3. **IDE log** — `Help > Show Log in Explorer/Finder`.
            Best for crashes, freezes, and Java stack traces.

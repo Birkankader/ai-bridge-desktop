@@ -3,8 +3,8 @@ load 'helpers/common'
 
 setup() {
   isolate_env
-  source "$CLI_BIN/acme"
-  export ACME_LANG=en
+  source "$CLI_BIN/ai-bridge"
+  export AI_BRIDGE_LANG=en
   load_locale en
   mock_cmd_with_logic curl 'exit 7'
   mock_cmd_with_logic lsof 'exit 1'
@@ -20,10 +20,10 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "backend identity recognizes isolated installed Acme runtime paths" {
-  run _is_backend_command 'node /cache/plugins/claude-code-for-acme/0.31.1/backend/backend.mjs'
+@test "backend identity recognizes isolated installed AI Bridge runtime paths" {
+  run _is_backend_command 'node /cache/plugins/ai-bridge/0.31.1/backend/backend.mjs'
   [ "$status" -eq 0 ]
-  run _is_backend_command 'node /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs'
+  run _is_backend_command 'node /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs'
   [ "$status" -eq 0 ]
 }
 
@@ -34,7 +34,7 @@ setup() {
   curl() { printf '%s' '{"version":"0.31.1","appId":"com.github.yhk1038.claude-code-gui"}'; }
   run get_backend_version_via_port
   [ "$status" -ne 0 ]
-  curl() { printf '%s' '{"version":"0.31.1","appId":"com.birkankader.claude-code-for-acme"}'; }
+  curl() { printf '%s' '{"version":"0.31.1","appId":"com.birkankader.ai-bridge"}'; }
   run get_backend_version_via_port
   [ "$status" -eq 0 ]
   [ "$output" = '0.31.1' ]
@@ -48,7 +48,7 @@ setup() {
   [ ! -e "$BATS_TEST_TMPDIR/signals" ]
 }
 
-@test "explicit foreign PID cannot be killed by acme stop force" {
+@test "explicit foreign PID cannot be killed by ai-bridge stop force" {
   ps_snapshot() { printf '901\t1\tnode /another-app/backend.mjs\n'; }
   run cmd_stop 901 --force <<< 'y'
   [ "$status" -ne 0 ]
@@ -73,17 +73,17 @@ setup() {
 }
 
 @test "entry arguments and traversal cannot impersonate an owned runtime" {
-  run _is_backend_command 'node /another-app/app.js /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs'
+  run _is_backend_command 'node /another-app/app.js /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs'
   [ "$status" -ne 0 ]
-  run _is_backend_command 'node /home/u/.claude-code-for-acme/runtimes/../../other/backend.mjs'
+  run _is_backend_command 'node /home/u/.ai-bridge/runtimes/../../other/backend.mjs'
   [ "$status" -ne 0 ]
-  run _is_backend_command 'node -e code /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs'
+  run _is_backend_command 'node -e code /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs'
   [ "$status" -ne 0 ]
 }
 
 @test "custom configured CLI home is an explicit owned runtime scope" {
-  export ACME_HOME="$BATS_TEST_TMPDIR/custom-home"
-  run _is_backend_command "node $ACME_HOME/runtimes/0.31.1/backend.mjs"
+  export AI_BRIDGE_HOME="$BATS_TEST_TMPDIR/custom-home"
+  run _is_backend_command "node $AI_BRIDGE_HOME/runtimes/0.31.1/backend.mjs"
   [ "$status" -eq 0 ]
 }
 
@@ -93,14 +93,14 @@ setup() {
   curl() { printf '%s' '{"version":"0.31.1"}'; }
   run list_backend_roots
   [ -z "$output" ]
-  curl() { printf '%s' '{"version":"0.31.1","appId":"com.birkankader.claude-code-for-acme"}'; }
+  curl() { printf '%s' '{"version":"0.31.1","appId":"com.birkankader.ai-bridge"}'; }
   run list_backend_roots
   [ "$output" = 901 ]
 }
 
 @test "reclamation never escalates to a new listener replacing our process" {
   ps_snapshot() {
-    printf '901\t1\tnode /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs\n'
+    printf '901\t1\tnode /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs\n'
     printf '902\t1\tnode /home/u/.claude-code-gui/runtimes/0.30.1/backend.mjs\n'
   }
   find_pids_on_port() {
@@ -116,7 +116,7 @@ setup() {
     if [[ -e "$BATS_TEST_TMPDIR/signals" ]]; then
       printf '901\t1\tnode /another-app/backend.mjs\n'
     else
-      printf '901\t1\tnode /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs\n'
+      printf '901\t1\tnode /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs\n'
     fi
   }
   find_pids_on_port() { printf '901\n'; }
@@ -127,7 +127,7 @@ setup() {
 
 @test "mixed owned and foreign listeners are rejected before any signal" {
   ps_snapshot() {
-    printf '901\t1\tnode /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs\n'
+    printf '901\t1\tnode /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs\n'
     printf '902\t1\tnode /another-app/backend.mjs\n'
   }
   find_pids_on_port() { printf '901\n902\n'; }
@@ -162,7 +162,7 @@ setup() {
 }
 
 @test "an unconfigured release repository makes no network requests" {
-  export ACME_RELEASE_REPO=''
+  export AI_BRIDGE_RELEASE_REPO=''
   curl() { touch "$BATS_TEST_TMPDIR/network"; return 1; }
   run fetch_latest_release_tag
   [ "$status" -ne 0 ]
@@ -175,13 +175,13 @@ setup() {
   export XDG_CONFIG_HOME="$BATS_TEST_TMPDIR/shared-config"
   mkdir -p "$XDG_CONFIG_HOME"
   printf 'other-application-secret' > "$XDG_CONFIG_HOME/auth-secret"
-  run _acme_auth_secret_file
-  [ "$output" = "$HOME/.claude-code-for-acme/auth-secret" ]
+  run _ai_bridge_auth_secret_file
+  [ "$output" = "$HOME/.ai-bridge/auth-secret" ]
   [ "$(cat "$XDG_CONFIG_HOME/auth-secret")" = other-application-secret ]
 }
 
 @test "run uses a locally cached runtime without a release repository or network" {
-  export ACME_RELEASE_REPO=''
+  export AI_BRIDGE_RELEASE_REPO=''
   port_status() { printf free; }
   get_backend_version_via_port() { return 1; }
   curl() { touch "$BATS_TEST_TMPDIR/network"; return 1; }

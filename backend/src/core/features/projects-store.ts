@@ -6,7 +6,7 @@ import { readJsonForUpdate, updateJsonFile } from './atomic-json';
 /**
  * Per-user state about projects, kept apart from the projects themselves.
  *
- *   ~/.claude-code-for-acme/projects.json
+ *   ~/.ai-bridge/projects.json
  *     { "favoritePaths": ["/Users/me/app"] }
  *
  * The project list itself is derived from `~/.claude/projects` and belongs to
@@ -42,7 +42,7 @@ export interface ProjectsStore {
 }
 
 function storePath(): string {
-  return join(homedir(), '.claude-code-for-acme', 'projects.json');
+  return join(homedir(), '.ai-bridge', 'projects.json');
 }
 
 /**

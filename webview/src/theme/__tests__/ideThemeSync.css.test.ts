@@ -40,12 +40,12 @@ describe('IDE theme sync — stylesheet structure (issue #267)', () => {
     const declarations = body
       .split('\n')
       .map(l => l.trim())
-      .filter(l => l.startsWith('--') && l.includes('var(--acme-ide-'));
+      .filter(l => l.startsWith('--') && l.includes('var(--ai-bridge-ide-'));
 
     expect(declarations.length).toBeGreaterThan(0);
     for (const line of declarations) {
       // Every fallback must be another var(), i.e. the per-palette --own-* alias.
-      const fallback = line.slice(line.indexOf('var(--acme-ide-'));
+      const fallback = line.slice(line.indexOf('var(--ai-bridge-ide-'));
       expect(fallback, `hard-coded fallback in: ${line}`).toContain('var(--own-');
       // Guard the specific shape that broke: `, <r> <g> <b>)` or `, #hex)`.
       expect(line, `numeric literal fallback in: ${line}`).not.toMatch(/,\s*\d+\s+\d+\s+\d+\s*\)/);

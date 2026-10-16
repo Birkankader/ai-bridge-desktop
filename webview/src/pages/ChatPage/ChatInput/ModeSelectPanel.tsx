@@ -50,8 +50,8 @@ export function ModeSelectPanel(props: Props) {
               <ModeIcon mode={m} className="w-5 h-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[0.9rem] font-medium text-text-primary">{t(`acme:modes.${m}.label`, { defaultValue: config.label })}</div>
-              <div className="text-[0.8rem] text-text-tertiary">{t(`acme:modes.${m}.description`, { defaultValue: config.description })}</div>
+              <div className="text-[0.9rem] font-medium text-text-primary">{t(`aibridge:modes.${m}.label`, { defaultValue: config.label })}</div>
+              <div className="text-[0.8rem] text-text-tertiary">{t(`aibridge:modes.${m}.description`, { defaultValue: config.description })}</div>
             </div>
             {selected && <CheckIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-text-secondary" />}
           </button>

@@ -1739,7 +1739,7 @@ describe('useChatStream', () => {
           type: 'control_response',
           response: {
             subtype: 'success',
-            request_id: 'acme-cmd-reload_plugins-abc',
+            request_id: 'ai-bridge-cmd-reload_plugins-abc',
             response: { plugins: [{ name: 'omc' }], error_count: 0 },
           },
         });
@@ -1761,7 +1761,7 @@ describe('useChatStream', () => {
           type: 'control_response',
           response: {
             subtype: 'success',
-            request_id: 'acme-cmd-reload_plugins-abc',
+            request_id: 'ai-bridge-cmd-reload_plugins-abc',
             response: { plugins: [{ name: 'omc' }], error_count: 0 },
           },
         });

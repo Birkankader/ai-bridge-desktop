@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # runtime.sh — manage cached Standalone-mode runtimes under
-# $ACME_HOME/runtimes/<version>/. Each cache holds the backend.mjs + webview
-# pair that acme spawns in Standalone mode.
+# $AI_BRIDGE_HOME/runtimes/<version>/. Each cache holds the backend.mjs + webview
+# pair that ai-bridge spawns in Standalone mode.
 #
 # Public API:
 #   runtime_cache_dir <version>   → echoes absolute cache path
 #   runtime_is_cached <version>   → 0 if valid runtime present, else 1
 #   runtime_list_cached           → echoes one version per line (semver-sorted)
 #   runtime_asset_url <version>   → echoes GitHub release download URL for
-#                                    claude-code-for-acme-standalone-v<ver>.tgz
+#                                    ai-bridge-standalone-v<ver>.tgz
 #   runtime_download <version>    → fetches + extracts (or cleans up on failure)
 #
-# ACME_HOME defaults to ~/.claude-code-for-acme; ACME_RELEASE_REPO has no default; downloads require explicit configuration.
+# AI_BRIDGE_HOME defaults to ~/.ai-bridge; AI_BRIDGE_RELEASE_REPO has no default; downloads require explicit configuration.
 
-: "${ACME_HOME:=$HOME/.claude-code-for-acme}"
-: "${ACME_RELEASE_REPO:=}"
+: "${AI_BRIDGE_HOME:=$HOME/.ai-bridge}"
+: "${AI_BRIDGE_RELEASE_REPO:=}"
 
 # Strip leading 'v' from a version string.
 _strip_v() {
@@ -25,7 +25,7 @@ _strip_v() {
 runtime_cache_dir() {
   local v
   v=$(_strip_v "$1")
-  printf '%s' "$ACME_HOME/runtimes/$v"
+  printf '%s' "$AI_BRIDGE_HOME/runtimes/$v"
 }
 
 runtime_is_cached() {
@@ -33,12 +33,12 @@ runtime_is_cached() {
   v=$(_strip_v "$1")
   dir=$(runtime_cache_dir "$v")
   # account-cli.mjs (added alongside backend.mjs) is required so a runtime cached
-  # before the account feature shipped re-downloads instead of failing `acme account`.
+  # before the account feature shipped re-downloads instead of failing `ai-bridge account`.
   [[ -f "$dir/backend.mjs" && -f "$dir/account-cli.mjs" && -d "$dir/webview" ]]
 }
 
 runtime_list_cached() {
-  local base="$ACME_HOME/runtimes"
+  local base="$AI_BRIDGE_HOME/runtimes"
   [[ -d "$base" ]] || return 0
 
   local entry name
@@ -50,16 +50,16 @@ runtime_list_cached() {
       printf '%s\n' "$name"
     fi
   # Semver-aware sort (-V), so callers that take the last line as "newest"
-  # (e.g. `acme account`'s helper lookup) get 0.10.0 after 0.9.0, not before it.
+  # (e.g. `ai-bridge account`'s helper lookup) get 0.10.0 after 0.9.0, not before it.
   done | sort -V
 }
 
 runtime_asset_url() {
-  [[ -n "${ACME_RELEASE_REPO:-}" ]] || return 1
+  [[ -n "${AI_BRIDGE_RELEASE_REPO:-}" ]] || return 1
   local v
   v=$(_strip_v "$1")
-  printf 'https://github.com/%s/releases/download/v%s/claude-code-for-acme-standalone-v%s.tgz' \
-    "$ACME_RELEASE_REPO" "$v" "$v"
+  printf 'https://github.com/%s/releases/download/v%s/ai-bridge-standalone-v%s.tgz' \
+    "$AI_BRIDGE_RELEASE_REPO" "$v" "$v"
 }
 
 # Download + extract. Cleans up the cache directory if either step fails,

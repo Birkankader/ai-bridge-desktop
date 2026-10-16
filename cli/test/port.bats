@@ -14,8 +14,8 @@ setup() {
   source "$CLI_LIB/proc/index.sh"
   source "$CLI_LIB/backend-detect/index.sh"
   ps_snapshot() {
-    printf '88888\t1\tnode /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs\n'
-    printf '99999\t1\tnode /home/u/.claude-code-for-acme/runtimes/0.31.1/backend.mjs\n'
+    printf '88888\t1\tnode /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs\n'
+    printf '99999\t1\tnode /home/u/.ai-bridge/runtimes/0.31.1/backend.mjs\n'
   }
   # shellcheck source=../lib/port/index.sh
   source "$CLI_LIB/port/index.sh"
@@ -34,7 +34,7 @@ setup() {
 @test "port_status: ours when /version returns valid JSON" {
   mock_cmd_with_logic curl '
     case "$*" in
-      *127.0.0.1:19846/version*) printf "%s" "{\"version\":\"0.15.0\",\"appId\":\"com.birkankader.claude-code-for-acme\"}" ;;
+      *127.0.0.1:19846/version*) printf "%s" "{\"version\":\"0.15.0\",\"appId\":\"com.birkankader.ai-bridge\"}" ;;
       *) exit 1 ;;
     esac
   '
@@ -70,7 +70,7 @@ setup() {
 @test "get_backend_version_via_port: returns version on success" {
   mock_cmd_with_logic curl '
     case "$*" in
-      *127.0.0.1:19846/version*) printf "%s" "{\"version\":\"0.15.0\",\"appId\":\"com.birkankader.claude-code-for-acme\"}" ;;
+      *127.0.0.1:19846/version*) printf "%s" "{\"version\":\"0.15.0\",\"appId\":\"com.birkankader.ai-bridge\"}" ;;
       *) exit 1 ;;
     esac
   '

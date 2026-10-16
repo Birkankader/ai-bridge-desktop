@@ -63,13 +63,13 @@ describe('scoped settings persistence errors with real providers', () => {
 it.each(['backend rejection', 'disconnected'])('does not persist a failed normal setting change: %s', async kind => {
   if (kind === 'disconnected') {
     mocks.connected = false;
-    localStorage.setItem('acme-settings', JSON.stringify(DEFAULT_SETTINGS));
+    localStorage.setItem('ai-bridge-settings', JSON.stringify(DEFAULT_SETTINGS));
   }
   setup();
   await waitFor(() => expect(app.isLoading).toBe(false));
-  const saved = localStorage.getItem('acme-settings');
+  const saved = localStorage.getItem('ai-bridge-settings');
   if (kind === 'disconnected') mocks.connected = false;
   await act(async () => { await app.updateSetting(SettingKey.CONTEXT_WARNING_TOKENS, 12345); });
   expect(app.settings[SettingKey.CONTEXT_WARNING_TOKENS]).toBe(32000);
-  expect(localStorage.getItem('acme-settings')).toBe(saved);
+  expect(localStorage.getItem('ai-bridge-settings')).toBe(saved);
 });

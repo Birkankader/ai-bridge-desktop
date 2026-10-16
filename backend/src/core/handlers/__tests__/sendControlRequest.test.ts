@@ -41,7 +41,7 @@ describe('sendControlRequestHandler', () => {
 
     await sendControlRequestHandler(
       'conn-1',
-      message({ requestId: 'acme-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
+      message({ requestId: 'ai-bridge-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
       connections,
       mockBridge,
     );
@@ -50,7 +50,7 @@ describe('sendControlRequestHandler', () => {
     const written = JSON.parse((write.mock.calls[0][0] as string).trim());
     expect(written).toEqual({
       type: 'control_request',
-      request_id: 'acme-cmd-reload_plugins-1',
+      request_id: 'ai-bridge-cmd-reload_plugins-1',
       request: { subtype: 'reload_plugins' },
     });
   });
@@ -63,7 +63,7 @@ describe('sendControlRequestHandler', () => {
     await sendControlRequestHandler(
       'conn-1',
       message({
-        requestId: 'acme-cmd-side_question-1',
+        requestId: 'ai-bridge-cmd-side_question-1',
         request: { subtype: 'side_question', question: 'why?' },
       }),
       connections,
@@ -79,7 +79,7 @@ describe('sendControlRequestHandler', () => {
 
     await sendControlRequestHandler(
       'conn-1',
-      message({ requestId: 'acme-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
+      message({ requestId: 'ai-bridge-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
       connections,
       mockBridge,
     );
@@ -97,7 +97,7 @@ describe('sendControlRequestHandler', () => {
 
     await sendControlRequestHandler(
       'conn-1',
-      message({ requestId: 'acme-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
+      message({ requestId: 'ai-bridge-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
       connections,
       mockBridge,
     );
@@ -118,7 +118,7 @@ describe('sendControlRequestHandler', () => {
     await sendControlRequestHandler(
       'conn-1',
       message({
-        requestId: 'acme-cmd-reload_plugins-1',
+        requestId: 'ai-bridge-cmd-reload_plugins-1',
         request: { subtype: 'reload_plugins' },
         sessionId: 'new-session',
         workingDir: '/tmp/project',
@@ -142,7 +142,7 @@ describe('sendControlRequestHandler', () => {
 
     await sendControlRequestHandler(
       'conn-1',
-      message({ requestId: 'acme-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
+      message({ requestId: 'ai-bridge-cmd-reload_plugins-1', request: { subtype: 'reload_plugins' } }),
       connections,
       mockBridge,
     );
@@ -157,7 +157,7 @@ describe('sendControlRequestHandler', () => {
   it('acks with sent:false when the payload is incomplete', async () => {
     const { connections, write } = createMockConnections();
 
-    await sendControlRequestHandler('conn-1', message({ requestId: 'acme-cmd-x-1' }), connections, mockBridge);
+    await sendControlRequestHandler('conn-1', message({ requestId: 'ai-bridge-cmd-x-1' }), connections, mockBridge);
 
     expect(write).not.toHaveBeenCalled();
     expect(connections.sendTo).toHaveBeenCalledWith('conn-1', MessageType.ACK, {

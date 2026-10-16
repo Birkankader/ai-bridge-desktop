@@ -3,8 +3,8 @@ import { homedir } from 'os';
 import { join } from 'path';
 import { agentToolsLaunch } from '../harness-launch';
 
-/** The name the computer-use tools appear under (`mcp__acme-computer-use__screenshot`). */
-export const COMPUTER_USE_MCP_NAME = 'acme-computer-use';
+/** The name the computer-use tools appear under (`mcp__ai-bridge-computer-use__screenshot`). */
+export const COMPUTER_USE_MCP_NAME = 'ai-bridge-computer-use';
 
 /** The stdio command that serves computer use (agent-tools.mjs computer-use-mcp). */
 export function computerUseServer(): { command: string; args: string[] } {
@@ -21,7 +21,7 @@ export function computerUseServer(): { command: string; args: string[] } {
  * line, and the file is only rewritten when its content changes.
  */
 export async function computerUseMcpArgs(): Promise<string[]> {
-  const dir = join(homedir(), '.claude-code-for-acme', 'mcp');
+  const dir = join(homedir(), '.ai-bridge', 'mcp');
   const file = join(dir, 'computer-use.json');
   const content = JSON.stringify({ mcpServers: { [COMPUTER_USE_MCP_NAME]: { type: 'stdio', ...computerUseServer() } } }, null, 2);
   const current = await readFile(file, 'utf8').catch(() => null);
@@ -35,5 +35,5 @@ export async function computerUseMcpArgs(): Promise<string[]> {
 
 /** The env that tells the ACP bridge to hand the same server to a harness session. */
 export function computerUseBridgeEnv(): Record<string, string> {
-  return { ACME_COMPUTER_USE_MCP: JSON.stringify({ name: COMPUTER_USE_MCP_NAME, ...computerUseServer() }) };
+  return { AI_BRIDGE_COMPUTER_USE_MCP: JSON.stringify({ name: COMPUTER_USE_MCP_NAME, ...computerUseServer() }) };
 }

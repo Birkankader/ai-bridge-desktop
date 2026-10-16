@@ -3,7 +3,7 @@ import { UsageReportSection } from '@/components/AccountUsageModal/UsageReportSe
 import { CcbNotInstalledNotice } from './CcbNotInstalledNotice';
 
 export function UsageSettings() {
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   return <div>
     <h2 className="mb-6 text-xl font-semibold text-text-primary">{t('independence.providerUsage')}</h2>
     <CcbNotInstalledNotice />

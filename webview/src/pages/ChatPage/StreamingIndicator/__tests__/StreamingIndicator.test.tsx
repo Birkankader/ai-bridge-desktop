@@ -5,16 +5,16 @@ import { StreamingIndicator } from '..';
 import { RecoveryIndicator } from '../RecoveryIndicator';
 import { PANEL_VISIBILITY_EVENT } from '../../performance/usePageActivity';
 
-type PanelWindow = Window & { __ACME_PANEL_VISIBLE__?: boolean };
+type PanelWindow = Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean };
 
 function setPanelVisible(visible: boolean | undefined) {
   act(() => {
-    (window as PanelWindow).__ACME_PANEL_VISIBLE__ = visible;
+    (window as PanelWindow).__AI_BRIDGE_PANEL_VISIBLE__ = visible;
     window.dispatchEvent(new Event(PANEL_VISIBILITY_EVENT));
   });
 }
 
-const label = (container: HTMLElement) => container.querySelector('.acme-thinking__label');
+const label = (container: HTMLElement) => container.querySelector('.ai-bridge-thinking__label');
 
 describe('StreamingIndicator', () => {
   beforeEach(async () => {

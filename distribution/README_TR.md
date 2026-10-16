@@ -1,8 +1,8 @@
 # AI Bridge güncelleme dağıtımı
 
-Güncelleme deposu: `https://birkankader.com/plugins/acme/updatePlugins.xml`.
-İlk canlı sürüm: `0.3`.
-Güncel sürüm: `0.35`; bağlantı kopmalarında otomatik devam, "Düşünüyor" göstergesi ve yazarken CLI ön ısıtması içerir.
+Güncelleme deposu: `https://birkankader.com/plugins/ai-bridge/updatePlugins.xml`.
+Güncel sürüm: `0.1`. AI Bridge bu sürümle kendi plugin ID'sine (`com.birkankader.ai-bridge`) geçti ve sürüm numaraları 0.1'den yeniden başladı.
+0.39 ve önceki derlemeler başka bir plugin ID kullandığından bu depodan yerinde güncellenmez; kullanıcılar AI Bridge'i kurup eski eklentiyi kaldırmalıdır.
 
 ## Kullanıcının bir kez yapacağı ayar
 
@@ -29,7 +29,7 @@ bir sürüm numarası almalıdır; yalnızca ZIP'in adını değiştirmek yeterl
 # Derle, Plugin Verifier çalıştır, kaynak ZIP'ini ve güncelleme deposunu hazırla.
 bash ./scripts/build.sh release-site /absolute/path/to/personel-website
 
-# Aynı işlemleri yap; yalnızca public/plugins/acme değişikliklerini commit edip
+# Aynı işlemleri yap; yalnızca public/plugins/ai-bridge değişikliklerini commit edip
 # sitenin main dalına gönder. Mevcut Netlify Git bağlantısı yayını başlatır.
 bash ./scripts/build.sh release-site /absolute/path/to/personel-website --publish
 ```
@@ -57,8 +57,9 @@ kullanın.
 bash ./scripts/build.sh update-repo-test
 ```
 
-`0.34` veya daha eski bir sürüm kullananlar depoyu ekledikten sonra `0.35`
-güncellemesini alabilir. Her yayın için farklı ve artan bir sürüm numarası verin.
+Her yayın için farklı ve artan bir sürüm numarası verin. Eski plugin ID'li
+0.39 ve önceki sürümlerin dosyaları sitede `public/plugins/` altındaki kendi
+klasörlerinde değişmeden kalır; eski depo adresi de birleşik listeyi sunmaya devam eder.
 
 Belgeler: [JetBrains özel depo](https://plugins.jetbrains.com/docs/intellij/custom-plugin-repository.html),
 [IntelliJ güncellemeleri](https://www.jetbrains.com/help/idea/managing-plugins.html#update-plugins-automatically).

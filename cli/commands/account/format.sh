@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# commands/account/format.sh — the five `acme account` subcommands. Each calls the
+# commands/account/format.sh — the five `ai-bridge account` subcommands. Each calls the
 # Node helper (_account_run_helper) and renders its TAB-separated output through
 # i18n. Sourced by account/index.sh. Requires run-helper.sh, i18n.sh.
 
-# acme account list — saved accounts, active one marked.
+# ai-bridge account list — saved accounts, active one marked.
 _account_list() {
   local rc=0
   _account_run_helper list || rc=$?
@@ -20,7 +20,7 @@ _account_list() {
   done <<< "$_ACCOUNT_OUT"
 }
 
-# acme account current — the live account's email.
+# ai-bridge account current — the live account's email.
 _account_current() {
   local rc=0
   _account_run_helper current || rc=$?
@@ -31,7 +31,7 @@ _account_current() {
   printf '%s\n' "$(t account_current "$email")"
 }
 
-# acme account use <token> — switch the live account to a saved one.
+# ai-bridge account use <token> — switch the live account to a saved one.
 _account_use() {
   local token=${1:-}
   if [[ -z "$token" ]]; then printf '%s\n' "$(t err_account_need_token)" >&2; return 1; fi
@@ -42,7 +42,7 @@ _account_use() {
   _account_keychain_note
 }
 
-# acme account save — capture the currently logged-in account into the registry.
+# ai-bridge account save — capture the currently logged-in account into the registry.
 _account_save() {
   local rc=0
   _account_run_helper save || rc=$?
@@ -51,7 +51,7 @@ _account_save() {
   _account_keychain_note
 }
 
-# acme account rm <token> — delete a saved account (confirm first, like stop).
+# ai-bridge account rm <token> — delete a saved account (confirm first, like stop).
 _account_rm() {
   local token=${1:-}
   if [[ -z "$token" ]]; then printf '%s\n' "$(t err_account_need_token)" >&2; return 1; fi

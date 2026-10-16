@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/run/index.sh — `acme run` (default): port check → version compare →
+# commands/run/index.sh — `ai-bridge run` (default): port check → version compare →
 # spawn backend → open browser. Entry/barrel: defines cmd_run and sources its
 # decision-logic sibling.
 #
@@ -18,7 +18,7 @@ cmd_run_help() {
   printf '%b\n' "$(t help_run_body)"
 }
 
-# Default `acme run` — orchestration. May spawn a long-lived foreground process.
+# Default `ai-bridge run` — orchestration. May spawn a long-lived foreground process.
 cmd_run() {
   case "${1:-}" in
     -h|--help) cmd_run_help; return 0 ;;
@@ -30,7 +30,7 @@ cmd_run() {
     1) printf '%s\n' "$(t err_port_missing_value)" >&2; return 1 ;;
     2) printf '%s\n' "$(t err_port_invalid)" >&2; return 1 ;;
   esac
-  [[ -n "$port" ]] && ACME_PORT=$port
+  [[ -n "$port" ]] && AI_BRIDGE_PORT=$port
 
   local bind
   if ! bind=$(_parse_run_bind "$@"); then
@@ -78,7 +78,7 @@ cmd_run() {
       case "${answer:-N}" in
         y|Y|yes|YES)
           if ! graceful_kill_port; then
-            printf '%s\n' "$(t stop_foreign_port "$ACME_PORT")" >&2
+            printf '%s\n' "$(t stop_foreign_port "$AI_BRIDGE_PORT")" >&2
             return 1
           fi
           printf '%s\n' "$(t update_killed_old "$latest_ver")"

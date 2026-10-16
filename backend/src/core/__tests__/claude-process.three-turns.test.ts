@@ -97,7 +97,7 @@ describe('three prompt delivery and process lifecycle', () => {
     (await written(0)).complete();
     const event = {
       type: 'assistant', session_id: session, unknown_future_field: { label: 'çığ 🧭' },
-      message: { content: [{ type: 'text', text: 'Üçüncü yanıt: Acme 🧭' }] },
+      message: { content: [{ type: 'text', text: 'Üçüncü yanıt: Köprü 🧭' }] },
     };
     const bytes = Buffer.from(JSON.stringify(event) + '\n');
     for (const byte of bytes) launches[0].stdout.emit('data', Buffer.from([byte]));

@@ -8,7 +8,7 @@ import {
   removeSessionTitleOverride,
 } from '../sessionTitleOverrides';
 
-const OVERRIDES_FILE = '.claude-code-for-acme-session-titles.json';
+const OVERRIDES_FILE = '.ai-bridge-session-titles.json';
 
 describe('sessionTitleOverrides', () => {
   let sessionsPath: string;

@@ -16,7 +16,7 @@ source "$_spawn_dir/foreground.sh"
 unset _spawn_dir
 
 # Ensure the given runtime version is on disk, then spawn it (foreground).
-# <bind> defaults to loopback; a non-loopback value is passed to node as ACME_BIND.
+# <bind> defaults to loopback; a non-loopback value is passed to node as AI_BRIDGE_BIND.
 _ensure_runtime_and_spawn() {
   local version=$1
   local bind=${2:-127.0.0.1}

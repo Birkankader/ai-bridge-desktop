@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# install.sh — bootstrap installer for the acme CLI.
+# install.sh — bootstrap installer for the ai-bridge CLI.
 #
 # This independent launcher has no configured release repository.
 # Build local artifacts using scripts/build.sh. A publisher may explicitly set
-# ACME_RELEASE_REPO to their own repository after publishing matching assets.
+# AI_BRIDGE_RELEASE_REPO to their own repository after publishing matching assets.
 
 set -euo pipefail
 
-ACME_HOME="${ACME_HOME:-$HOME/.claude-code-for-acme}"
-ACME_RELEASE_REPO="${ACME_RELEASE_REPO:-}"
-if [[ -z "$ACME_RELEASE_REPO" ]]; then
-  printf '%s\n' 'No Acme release repository is configured. Use the supplied local build artifacts.' >&2
+AI_BRIDGE_HOME="${AI_BRIDGE_HOME:-$HOME/.ai-bridge}"
+AI_BRIDGE_RELEASE_REPO="${AI_BRIDGE_RELEASE_REPO:-}"
+if [[ -z "$AI_BRIDGE_RELEASE_REPO" ]]; then
+  printf '%s\n' 'No AI Bridge release repository is configured. Use the supplied local build artifacts.' >&2
   exit 1
 fi
 
@@ -26,13 +26,13 @@ for cmd in curl tar; do
   fi
 done
 
-# ─── 2. resolve latest version (or honor ACME_VERSION override) ───
+# ─── 2. resolve latest version (or honor AI_BRIDGE_VERSION override) ───
 
-if [[ -n "${ACME_VERSION:-}" ]]; then
-  version="${ACME_VERSION#v}"
+if [[ -n "${AI_BRIDGE_VERSION:-}" ]]; then
+  version="${AI_BRIDGE_VERSION#v}"
 else
-  say "Looking up latest release from $ACME_RELEASE_REPO..."
-  api_url="https://api.github.com/repos/${ACME_RELEASE_REPO}/releases/latest"
+  say "Looking up latest release from $AI_BRIDGE_RELEASE_REPO..."
+  api_url="https://api.github.com/repos/${AI_BRIDGE_RELEASE_REPO}/releases/latest"
   api_body=$(curl -fsSL --max-time 10 "$api_url" 2>/dev/null) || {
     err "Could not fetch latest release. Network problem?"
     exit 1
@@ -46,12 +46,12 @@ else
   fi
 fi
 
-say "Installing claude-code-for-acme (acme) v${version}..."
+say "Installing ai-bridge (ai-bridge) v${version}..."
 
 # ─── 3. confirm overwrite if already installed ─────────────────
 
-if [[ -f "$ACME_HOME/.acme-version" ]]; then
-  existing=$(cat "$ACME_HOME/.acme-version" 2>/dev/null || printf 'unknown')
+if [[ -f "$AI_BRIDGE_HOME/.ai-bridge-version" ]]; then
+  existing=$(cat "$AI_BRIDGE_HOME/.ai-bridge-version" 2>/dev/null || printf 'unknown')
   printf 'Existing installation v%s detected. Overwrite? (Y/n): ' "$existing"
   # `curl | bash` makes stdin a pipe (not a TTY), so [[ -t 0 ]] is false even
   # when a human is at the keyboard. Read from /dev/tty so the prompt is
@@ -70,33 +70,33 @@ fi
 
 # ─── 4. download + extract ─────────────────────────────────────
 
-mkdir -p "$ACME_HOME"
-asset_url="https://github.com/${ACME_RELEASE_REPO}/releases/download/v${version}/acme-cli-v${version}.tar.gz"
+mkdir -p "$AI_BRIDGE_HOME"
+asset_url="https://github.com/${AI_BRIDGE_RELEASE_REPO}/releases/download/v${version}/ai-bridge-cli-v${version}.tar.gz"
 say "Downloading $asset_url..."
 
 if ! (
   set -o pipefail
-  curl -fsSL --max-time 60 "$asset_url" | tar -xz -C "$ACME_HOME"
+  curl -fsSL --max-time 60 "$asset_url" | tar -xz -C "$AI_BRIDGE_HOME"
 ); then
   err "Download or extraction failed."
-  err "Check that the release v${version} has the asset 'acme-cli-v${version}.tar.gz' attached."
+  err "Check that the release v${version} has the asset 'ai-bridge-cli-v${version}.tar.gz' attached."
   exit 1
 fi
 
-# Sanity: the bin/acme must exist after extraction
-if [[ ! -x "$ACME_HOME/bin/acme" ]]; then
-  err "Extraction completed but $ACME_HOME/bin/acme is missing or not executable."
+# Sanity: the bin/ai-bridge must exist after extraction
+if [[ ! -x "$AI_BRIDGE_HOME/bin/ai-bridge" ]]; then
+  err "Extraction completed but $AI_BRIDGE_HOME/bin/ai-bridge is missing or not executable."
   exit 1
 fi
 
 # Stamp version
-printf '%s\n' "$version" > "$ACME_HOME/.acme-version"
+printf '%s\n' "$version" > "$AI_BRIDGE_HOME/.ai-bridge-version"
 
 # ─── 5. PATH integration via install_util.sh ─────────────────
 
 # install_util.sh was just extracted; source it for the helpers
 # shellcheck source=lib/install_util.sh
-source "$ACME_HOME/lib/install_util.sh"
+source "$AI_BRIDGE_HOME/lib/install_util.sh"
 
 shell_info=$(detect_shell_rc)
 shell_type="${shell_info%%|*}"
@@ -104,28 +104,28 @@ rc_file="${shell_info##*|}"
 
 case "$shell_type" in
   zsh|bash)
-    result=$(add_to_path_idempotent "$rc_file" "$ACME_HOME/bin")
+    result=$(add_to_path_idempotent "$rc_file" "$AI_BRIDGE_HOME/bin")
     if [[ "$result" = "added" ]]; then
-      say "✔ Added $ACME_HOME/bin to PATH via $rc_file"
+      say "✔ Added $AI_BRIDGE_HOME/bin to PATH via $rc_file"
     else
       say "ℹ PATH entry already present in $rc_file"
     fi
     say ""
     say "✔ Installation complete. Open a new terminal or run:"
     say "    source $rc_file"
-    say "Then run: acme"
+    say "Then run: ai-bridge"
     ;;
   fish)
     say "ℹ Fish shell detected. Please run:"
-    say "    fish_add_path $ACME_HOME/bin"
+    say "    fish_add_path $AI_BRIDGE_HOME/bin"
     say ""
-    say "✔ Installation complete. Then run: acme"
+    say "✔ Installation complete. Then run: ai-bridge"
     ;;
   *)
     say "⚠ Could not auto-detect your shell."
     say "  Please add the following to your shell's startup file:"
-    say "    export PATH=\"$ACME_HOME/bin:\$PATH\""
+    say "    export PATH=\"$AI_BRIDGE_HOME/bin:\$PATH\""
     say ""
-    say "✔ Installation complete. Then run: acme"
+    say "✔ Installation complete. Then run: ai-bridge"
     ;;
 esac

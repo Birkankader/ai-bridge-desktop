@@ -5,9 +5,9 @@ load 'helpers/common'
 
 setup() {
   isolate_env
-  export ACME_RELEASE_REPO=example/acme-test-fixture
-  # ACME_HOME isolates runtime cache to tmpdir
-  export ACME_HOME="$BATS_TEST_TMPDIR/acme-home"
+  export AI_BRIDGE_RELEASE_REPO=example/ai-bridge-test-fixture
+  # AI_BRIDGE_HOME isolates runtime cache to tmpdir
+  export AI_BRIDGE_HOME="$BATS_TEST_TMPDIR/ai-bridge-home"
   # shellcheck source=../lib/runtime.sh
   source "$CLI_LIB/runtime.sh"
 }
@@ -27,15 +27,15 @@ make_fake_runtime_tgz() {
 
 # ─── runtime_cache_dir ────────────────────────────────────────
 
-@test "runtime_cache_dir: builds path under ACME_HOME/runtimes/<ver>" {
+@test "runtime_cache_dir: builds path under AI_BRIDGE_HOME/runtimes/<ver>" {
   run runtime_cache_dir "0.15.0"
   [ "$status" -eq 0 ]
-  [ "$output" = "$ACME_HOME/runtimes/0.15.0" ]
+  [ "$output" = "$AI_BRIDGE_HOME/runtimes/0.15.0" ]
 }
 
 @test "runtime_cache_dir: strips leading 'v' from version" {
   run runtime_cache_dir "v0.15.0"
-  [ "$output" = "$ACME_HOME/runtimes/0.15.0" ]
+  [ "$output" = "$AI_BRIDGE_HOME/runtimes/0.15.0" ]
 }
 
 # ─── runtime_is_cached ────────────────────────────────────────
@@ -46,24 +46,24 @@ make_fake_runtime_tgz() {
 }
 
 @test "runtime_is_cached: false when only directory exists (no backend.mjs)" {
-  mkdir -p "$ACME_HOME/runtimes/0.15.0"
+  mkdir -p "$AI_BRIDGE_HOME/runtimes/0.15.0"
   run runtime_is_cached "0.15.0"
   [ "$status" -ne 0 ]
 }
 
 @test "runtime_is_cached: false when account-cli.mjs missing (pre-feature cache)" {
-  mkdir -p "$ACME_HOME/runtimes/0.15.0/webview"
-  printf 'fake\n' > "$ACME_HOME/runtimes/0.15.0/backend.mjs"
-  printf 'fake\n' > "$ACME_HOME/runtimes/0.15.0/webview/index.html"
+  mkdir -p "$AI_BRIDGE_HOME/runtimes/0.15.0/webview"
+  printf 'fake\n' > "$AI_BRIDGE_HOME/runtimes/0.15.0/backend.mjs"
+  printf 'fake\n' > "$AI_BRIDGE_HOME/runtimes/0.15.0/webview/index.html"
   run runtime_is_cached "0.15.0"
   [ "$status" -ne 0 ]
 }
 
 @test "runtime_is_cached: true when backend.mjs, account-cli.mjs and webview/ all exist" {
-  mkdir -p "$ACME_HOME/runtimes/0.15.0/webview"
-  printf 'fake\n' > "$ACME_HOME/runtimes/0.15.0/backend.mjs"
-  printf 'fake\n' > "$ACME_HOME/runtimes/0.15.0/account-cli.mjs"
-  printf 'fake\n' > "$ACME_HOME/runtimes/0.15.0/webview/index.html"
+  mkdir -p "$AI_BRIDGE_HOME/runtimes/0.15.0/webview"
+  printf 'fake\n' > "$AI_BRIDGE_HOME/runtimes/0.15.0/backend.mjs"
+  printf 'fake\n' > "$AI_BRIDGE_HOME/runtimes/0.15.0/account-cli.mjs"
+  printf 'fake\n' > "$AI_BRIDGE_HOME/runtimes/0.15.0/webview/index.html"
   run runtime_is_cached "0.15.0"
   [ "$status" -eq 0 ]
 }
@@ -77,14 +77,14 @@ make_fake_runtime_tgz() {
 }
 
 @test "runtime_list_cached: lists cached version directories" {
-  mkdir -p "$ACME_HOME/runtimes/0.14.2/webview"
-  printf '.' > "$ACME_HOME/runtimes/0.14.2/backend.mjs"
-  printf '.' > "$ACME_HOME/runtimes/0.14.2/account-cli.mjs"
-  printf '.' > "$ACME_HOME/runtimes/0.14.2/webview/index.html"
-  mkdir -p "$ACME_HOME/runtimes/0.15.0/webview"
-  printf '.' > "$ACME_HOME/runtimes/0.15.0/backend.mjs"
-  printf '.' > "$ACME_HOME/runtimes/0.15.0/account-cli.mjs"
-  printf '.' > "$ACME_HOME/runtimes/0.15.0/webview/index.html"
+  mkdir -p "$AI_BRIDGE_HOME/runtimes/0.14.2/webview"
+  printf '.' > "$AI_BRIDGE_HOME/runtimes/0.14.2/backend.mjs"
+  printf '.' > "$AI_BRIDGE_HOME/runtimes/0.14.2/account-cli.mjs"
+  printf '.' > "$AI_BRIDGE_HOME/runtimes/0.14.2/webview/index.html"
+  mkdir -p "$AI_BRIDGE_HOME/runtimes/0.15.0/webview"
+  printf '.' > "$AI_BRIDGE_HOME/runtimes/0.15.0/backend.mjs"
+  printf '.' > "$AI_BRIDGE_HOME/runtimes/0.15.0/account-cli.mjs"
+  printf '.' > "$AI_BRIDGE_HOME/runtimes/0.15.0/webview/index.html"
 
   run runtime_list_cached
   [ "$status" -eq 0 ]
@@ -94,10 +94,10 @@ make_fake_runtime_tgz() {
 
 @test "runtime_list_cached: sorts by semver, not lexicographically (0.10.0 after 0.9.0)" {
   for v in 0.9.0 0.10.0 0.2.0; do
-    mkdir -p "$ACME_HOME/runtimes/$v/webview"
-    printf '.' > "$ACME_HOME/runtimes/$v/backend.mjs"
-    printf '.' > "$ACME_HOME/runtimes/$v/account-cli.mjs"
-    printf '.' > "$ACME_HOME/runtimes/$v/webview/index.html"
+    mkdir -p "$AI_BRIDGE_HOME/runtimes/$v/webview"
+    printf '.' > "$AI_BRIDGE_HOME/runtimes/$v/backend.mjs"
+    printf '.' > "$AI_BRIDGE_HOME/runtimes/$v/account-cli.mjs"
+    printf '.' > "$AI_BRIDGE_HOME/runtimes/$v/webview/index.html"
   done
 
   run runtime_list_cached
@@ -118,13 +118,13 @@ make_fake_runtime_tgz() {
   [[ "$output" == *".tgz"* ]]
 }
 
-@test "runtime_asset_url: uses claude-code-for-acme-standalone-v<ver>.tgz exactly" {
+@test "runtime_asset_url: uses ai-bridge-standalone-v<ver>.tgz exactly" {
   run runtime_asset_url "0.15.0"
-  [[ "$output" == *"/claude-code-for-acme-standalone-v0.15.0.tgz" ]]
+  [[ "$output" == *"/ai-bridge-standalone-v0.15.0.tgz" ]]
 }
 
-@test "runtime_asset_url: respects ACME_RELEASE_REPO override" {
-  export ACME_RELEASE_REPO="someone/forked"
+@test "runtime_asset_url: respects AI_BRIDGE_RELEASE_REPO override" {
+  export AI_BRIDGE_RELEASE_REPO="someone/forked"
   run runtime_asset_url "1.0.0"
   [[ "$output" == *"someone/forked"* ]]
 }
@@ -144,9 +144,9 @@ EOF
 
   run runtime_download "0.15.0"
   [ "$status" -eq 0 ]
-  [ -f "$ACME_HOME/runtimes/0.15.0/backend.mjs" ]
-  [ -f "$ACME_HOME/runtimes/0.15.0/account-cli.mjs" ]
-  [ -f "$ACME_HOME/runtimes/0.15.0/webview/index.html" ]
+  [ -f "$AI_BRIDGE_HOME/runtimes/0.15.0/backend.mjs" ]
+  [ -f "$AI_BRIDGE_HOME/runtimes/0.15.0/account-cli.mjs" ]
+  [ -f "$AI_BRIDGE_HOME/runtimes/0.15.0/webview/index.html" ]
 
   run runtime_is_cached "0.15.0"
   [ "$status" -eq 0 ]
@@ -157,6 +157,6 @@ EOF
 
   run runtime_download "0.15.0"
   [ "$status" -ne 0 ]
-  [ ! -d "$ACME_HOME/runtimes/0.15.0" ] || \
-    [ -z "$(ls -A "$ACME_HOME/runtimes/0.15.0" 2>/dev/null)" ]
+  [ ! -d "$AI_BRIDGE_HOME/runtimes/0.15.0" ] || \
+    [ -z "$(ls -A "$AI_BRIDGE_HOME/runtimes/0.15.0" 2>/dev/null)" ]
 }

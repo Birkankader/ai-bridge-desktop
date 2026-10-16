@@ -1,10 +1,10 @@
 # Java denetimlerini yeniden başlatan sekme olayı — 0.1
 
-9 Eylül 2026. Kullanıcının Windows IntelliJ IDEA 261.22158.277 CPU profili ve “Acme açılış/kapanışında Java analizi tekrar çalışıyor” geri bildirimi üzerine eklentinin gönderdiği IDE olayları izlendi. **Java denetimleri açık kalır; inspection profili, dosya analiz seviyesi veya Power Save Mode değiştirilmez.**
+9 Eylül 2026. Kullanıcının Windows IntelliJ IDEA 261.22158.277 CPU profili ve “AI Bridge açılış/kapanışında Java analizi tekrar çalışıyor” geri bildirimi üzerine eklentinin gönderdiği IDE olayları izlendi. **Java denetimleri açık kalır; inspection profili, dosya analiz seviyesi veya Power Save Mode değiştirilmez.**
 
 ## Doğrulanan tetikleyici
 
-Acme bir sohbet sekmesinin görünen adını değiştirmek için `VirtualFileManager.notifyPropertyChanged(..., PROP_NAME, ...)` çağırıyordu. Bu, yalnız etiket değişikliği yerine genel bir VFS dosya adı değişikliği olayı oluşturuyor.
+AI Bridge bir sohbet sekmesinin görünen adını değiştirmek için `VirtualFileManager.notifyPropertyChanged(..., PROP_NAME, ...)` çağırıyordu. Bu, yalnız etiket değişikliği yerine genel bir VFS dosya adı değişikliği olayı oluşturuyor.
 
 IDEA'nın tam 261.22158.277 kaynak kodunda zincir:
 
@@ -21,7 +21,7 @@ ClaudeCodeVirtualFile.setDisplayName
 
 `DaemonListeners` yeniden başlatmayı sanal dosyanın geçerliliği veya PSI karşılığı kontrol edilmeden önce yapıyor. Bu nedenle sohbetin gerçek bir `.java` dosyası olmaması koruma sağlamıyor. Olay uygulama düzeyinden alt proje mesaj kanallarına yayılıyor. [VFS yayıncısı](https://github.com/JetBrains/intellij-community/blob/idea/261.22158.277/platform/core-impl/src/com/intellij/openapi/vfs/impl/VirtualFileManagerImpl.java), [analiz dinleyicisi](https://github.com/JetBrains/intellij-community/blob/idea/261.22158.277/platform/lang-impl/src/com/intellij/codeInsight/daemon/impl/DaemonListeners.java#L307), [tüm dosyaları yeniden işaretleme](https://github.com/JetBrains/intellij-community/blob/idea/261.22158.277/platform/lang-impl/src/com/intellij/codeInsight/daemon/impl/DaemonCodeAnalyzerImpl.java#L629).
 
-**Gönderim öncesi somut olay:** Yerel sekmenin başlangıç adı `Claude Code for Acme`, arayüzün yeni sohbet için verdiği `document.title` ise `Acme`. Arayüz ilk kez yüklenirken bu iki ad arasındaki geçiş tek başına VFS olayını çıkarıyor; kullanıcı mesaj göndermemiş olabilir.
+**Gönderim öncesi somut olay:** Yerel sekmenin başlangıç adı `AI Bridge`, arayüzün yeni sohbet için verdiği `document.title` ise `AI Bridge`. Arayüz ilk kez yüklenirken bu iki ad arasındaki geçiş tek başına VFS olayını çıkarıyor; kullanıcı mesaj göndermemiş olabilir.
 
 **Kapatma ile ilişki:** Eski VFS bildirimi `invokeLater` ile kuyruğa giriyordu. Sohbet sanal dosyasının `isValid()` değeri her zaman `true` olduğundan, sekme kapanmış olsa bile önceden kuyruğa girmiş başlık olayı çalışıp kalan Java dosyalarının analizini yeniden başlatabiliyordu.
 
@@ -50,18 +50,18 @@ Bu değişiklik yalnız Kotlin tarafına ve sürüm belgelerine aittir. Backend/
 
 Üretim `dist` paketi oluşturuldu. JetBrains Plugin Verifier hem **IC-242.26775.15** hem **IU-262.8117.19** için **Compatible** sonucu verdi. İki mevcut `requestOpenFile` deneysel API kullanımı uyarısı devam eder; yeni başlık API'si için uyumsuzluk yok. Bu statik uyumluluk kontrolü, kullanıcının Windows IDEA 261 oturumunda performans ölçümü değildir. Tam 261 sürümündeki tetikleyici ve sunum API'si ayrıca JetBrains kaynak kodundan doğrulandı.
 
-Eski kod üzerinde iki başlık regresyon testi başarısız oldu: gerçek başlık değişikliği ve restore başlığından varsayılan ada dönüş genel VFS servisine erişiyordu. Yeni testler başlangıçtaki gerçek `Claude Code for Acme → Acme` geçişini, yinelenen bildirimleri, kırpılmış adları, kapalı projeyi ve sekme adresinin korunmasını kapsar. Bu regresyon testleri kendi başına Windows CPU ölçümü değildir.
+Eski kod üzerinde iki başlık regresyon testi başarısız oldu: gerçek başlık değişikliği ve restore başlığından varsayılan ada dönüş genel VFS servisine erişiyordu. Yeni testler başlangıçtaki gerçek `AI Bridge → AI Bridge` geçişini, yinelenen bildirimleri, kırpılmış adları, kapalı projeyi ve sekme adresinin korunmasını kapsar. Bu regresyon testleri kendi başına Windows CPU ölçümü değildir.
 
 ## Paket
 
-- Kurulum: `../output/Claude-Code-for-Acme-0.1.zip` — 8,711,536 bayt.
+- Kurulum: `../output/AI-Bridge-0.1.zip` — 8,711,536 bayt.
 - SHA-256: `ed28a19336d0d94b0c4adaf5f5b6dd47f1eee657ca0af5bdb1ec0ad682c073f7`.
-- Eşleşen kaynak: `../output/Claude-Code-for-Acme-0.1-Source.zip`; kaynak ZIP özeti `../output/ACME_0.1_SHA256SUMS.txt` içinde bulunur.
-- Plugin ID `com.birkankader.claude-code-for-acme`, sürüm `0.1`, geliştirici/yayıncı `Birkan Kader`.
+- Eşleşen kaynak: `../output/AI-Bridge-0.1-Source.zip`; kaynak ZIP özeti `../output/AI_BRIDGE_0.1_SHA256SUMS.txt` içinde bulunur.
+- Plugin ID `com.birkankader.ai-bridge`, sürüm `0.1`, geliştirici/yayıncı `Birkan Kader`.
 - Paket içindeki derlenmiş `ClaudeCodeVirtualFile` sınıfında `notifyPropertyChanged` yok; `ChatTabPresentation` sınıfında `updateFilePresentation` çağrısı var. Sürüm notları da yeni düzeltmeyi içeriyor.
 - Backend/WebView `bundleRevision`: `8cc3430d387f010ffad30f01ceac49cb07a8ac3879fb97dbf6386c05c3a54083`. Yalnız yerel Kotlin kodu değiştiği için önceki paketle aynı; kurulum ZIP'inin SHA-256 değeri değişti.
 - ZIP bütünlüğü, paket kimliği, lisans/bildirimler, derlenmiş sınıflar ve backend/arayüz dosyalarının çalışma alanıyla eşleşmesi doğrulandı.
 
-**Windows kontrolü:** Bu ZIP'i yeniden kurup IntelliJ'i yeniden başlatın. Java dosyalarını açık ve denetimleri mevcut seviyelerinde tutarak Acme açma, mesaj göndermeden yazma ve Acme kapatma akışını karşılaştırın. Kaynak düzeyinde doğrulanan yeniden analiz tetikleyicisi kaldırıldı; gerçek makinedeki CPU düşüşü bu turda ölçülmedi.
+**Windows kontrolü:** Bu ZIP'i yeniden kurup IntelliJ'i yeniden başlatın. Java dosyalarını açık ve denetimleri mevcut seviyelerinde tutarak AI Bridge açma, mesaj göndermeden yazma ve AI Bridge kapatma akışını karşılaştırın. Kaynak düzeyinde doğrulanan yeniden analiz tetikleyicisi kaldırıldı; gerçek makinedeki CPU düşüşü bu turda ölçülmedi.
 
 Önceki paket `../output/archive/0.1-performance-rescan/` altında korundu. Kaynak/kanıt ve test kayıtları `../validation/inspection-trigger-fix/` altındadır. Kullanıcının IDE'sine kurulum veya Marketplace yayını yapılmadı.

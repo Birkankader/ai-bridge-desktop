@@ -123,7 +123,7 @@ export class WebSocketConnector implements Connector {
     const wsUrl = `${protocol}//${window.location.host}/ws?env=${env}${panelParam}`;
     console.log('[WebSocketConnector] Connecting to:', wsUrl);
 
-    // Carry the per-launch auth token as the `acme-auth` subprotocol so the
+    // Carry the per-launch auth token as the `ai-bridge-auth` subprotocol so the
     // backend's upgrade handler accepts the control channel (Phase 1 requires it).
     const ws = new WebSocket(wsUrl, authSubprotocols());
     this.ws = ws;
@@ -141,7 +141,7 @@ export class WebSocketConnector implements Connector {
       persistValidatedToken();
       this.notifyConnectionChange(true);
       // Tell the backend the browser UA so telemetry can identify the client (meaningful in standalone mode).
-      // Harmless in JetBrains mode, where the ACME_CLIENT_INFO env takes precedence.
+      // Harmless in JetBrains mode, where the AI_BRIDGE_CLIENT_INFO env takes precedence.
       try {
         ws.send(JSON.stringify({ type: MessageType.CLIENT_INFO, payload: { userAgent: navigator.userAgent } }));
       } catch {

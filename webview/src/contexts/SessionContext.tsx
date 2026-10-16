@@ -477,7 +477,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       }
     } catch (error) {
       console.error('[SessionContext] Failed to delete session:', error);
-      toast.error(i18n.t('acme:errors.deleteSession'));
+      toast.error(i18n.t('aibridge:errors.deleteSession'));
     }
   }, [currentSessionId, api.sessions, navigateToNewSession, workingDirectory, sessions]);
 
@@ -493,7 +493,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
         : s));
     } catch (error) {
       console.error('[SessionContext] Failed to rename session:', error);
-      toast.error(i18n.t('acme:errors.renameSession'));
+      toast.error(i18n.t('aibridge:errors.renameSession'));
     }
   }, [api.sessions, workingDirectory, sessions]);
 

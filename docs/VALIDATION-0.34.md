@@ -1,4 +1,4 @@
-# Claude Code for Acme 0.34: IDEA 2023 compatibility
+# AI Bridge 0.34: IDEA 2023 compatibility
 
 Validated on 2026-09-24. Minimum supported IDE is IDEA 2023.1 (build 231).
 Compilation uses the 2023.1 SDK; distributed classes target Java 17.

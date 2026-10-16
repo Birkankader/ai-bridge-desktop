@@ -58,7 +58,7 @@ const loadLanguage = (language: BundledLanguage): Promise<void> => {
 const tokenize = (core: Highlighter, options: HighlightOptions): HighlightResult => {
     const result = core.codeToTokens(options.code, {
         lang: options.language,
-        themes: { light: THEMES[0], dark: THEMES[1], modern: 'acme-modern-technical' },
+        themes: { light: THEMES[0], dark: THEMES[1], modern: 'ai-bridge-modern-technical' },
     });
     return { tokens: result.tokens, fg: result.fg, bg: result.bg };
 };

@@ -3,6 +3,7 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { atomicWriteFile, updateJsonFile } from './atomic-json';
+import { adoptLegacyProjectSettings } from './legacy-data';
 import { validTaskTemplates } from '../../shared/task-template';
 import { isReasoningEffort } from './reasoning-effort';
 import {
@@ -15,7 +16,7 @@ import {
 
 // ─── Settings helpers ────────────────────────────────────────────────────────
 
-const SETTINGS_FILE = join(homedir(), '.claude-code-for-acme', 'settings.js');
+const SETTINGS_FILE = join(homedir(), '.ai-bridge', 'settings.js');
 
 // ─── Scope policy: project-local by default ──────────────────────────────────
 //
@@ -237,7 +238,7 @@ export async function readSettingsFile(): Promise<Record<string, unknown>> {
   try {
     if (!existsSync(SETTINGS_FILE)) {
       // Create with defaults
-      await mkdir(join(homedir(), '.claude-code-for-acme'), { recursive: true });
+      await mkdir(join(homedir(), '.ai-bridge'), { recursive: true });
       await atomicWriteFile(SETTINGS_FILE, generateSettingsContent(DEFAULT_SETTINGS));
       return { ...DEFAULT_SETTINGS };
     }
@@ -531,10 +532,11 @@ function asEnvRecord(value: unknown): Record<string, string> {
 
 /**
  * Read project-level app settings.
- * Project settings use JSON format: {projectPath}/.claude-code-for-acme/settings.json
+ * Project settings use JSON format: {projectPath}/.ai-bridge/settings.json
  */
 export async function readProjectSettings(projectPath: string): Promise<Record<string, unknown>> {
-  const filePath = join(projectPath, '.claude-code-for-acme', 'settings.json');
+  const filePath = join(projectPath, '.ai-bridge', 'settings.json');
+  await adoptLegacyProjectSettings(projectPath);
   try {
     if (!existsSync(filePath)) return {};
     const raw = await readFile(filePath, 'utf-8');
@@ -604,7 +606,7 @@ export async function saveEnvVarToScope(
 
 /**
  * Save a setting to the specified scope.
- * For project scope, saves to {projectPath}/.claude-code-for-acme/settings.json
+ * For project scope, saves to {projectPath}/.ai-bridge/settings.json
  *
  * At project scope, `value === null` removes the key rather than storing a null —
  * the same convention {@link saveEnvVarToScope} uses for env vars. That is what
@@ -630,8 +632,9 @@ export async function saveSettingToScope(
     }
 
     try {
-      const filePath = join(projectPath, '.claude-code-for-acme', 'settings.json');
-      await mkdir(join(projectPath, '.claude-code-for-acme'), { recursive: true });
+      const filePath = join(projectPath, '.ai-bridge', 'settings.json');
+      await adoptLegacyProjectSettings(projectPath);
+      await mkdir(join(projectPath, '.ai-bridge'), { recursive: true });
       // "start fresh" on a parse failure used to be the behaviour here, and that
       // is exactly what wipes a file: the one key being saved becomes the whole
       // file (issue #386). updateJsonFile aborts on a file it cannot read.
@@ -680,7 +683,7 @@ async function doSaveSettingToFile(key: string, value: unknown): Promise<SaveRes
   try {
     const current = await readSettingsFile();
     current[key] = value;
-    await mkdir(join(homedir(), '.claude-code-for-acme'), { recursive: true });
+    await mkdir(join(homedir(), '.ai-bridge'), { recursive: true });
     await atomicWriteFile(SETTINGS_FILE, generateSettingsContent(current));
     return { status: 'ok' };
   } catch (err) {

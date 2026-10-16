@@ -1,10 +1,10 @@
-# Claude Code for Acme 0.1
+# AI Bridge 0.1
 
 Geliştirici/yayıncı: **Birkan Kader**. Güncellenme tarihi: 9 Eylül 2026.
 
-Acme; kalıcı yeni sekme düğmesi, Türkçe arayüz, düşük kaynak modu, görev/CPU/RAM paneli, arama, yer imleri, karar notları, görev şablonları, bağlam önizlemesi, zamanlanmış mesajlar ve otomatik devam içerir.
+AI Bridge; kalıcı yeni sekme düğmesi, Türkçe arayüz, düşük kaynak modu, görev/CPU/RAM paneli, arama, yer imleri, karar notları, görev şablonları, bağlam önizlemesi, zamanlanmış mesajlar ve otomatik devam içerir.
 
-Model menüsündeki **Düşünme düzeyi** seçimi, modelin desteklediği seviyeleri gösterir. **Otomatik** seçeneği Claude'un varsayılanlarını kullanır. Tercih Acme'in kendi proje ayarlarında saklanır ve açık yanıtı kesmeden sonraki mesajda uygulanır. Ayrıntılar ve doğrulama sınırları [EFFORT_VERIFICATION_TR.md](EFFORT_VERIFICATION_TR.md) içindedir.
+Model menüsündeki **Düşünme düzeyi** seçimi, modelin desteklediği seviyeleri gösterir. **Otomatik** seçeneği Claude'un varsayılanlarını kullanır. Tercih AI Bridge'in kendi proje ayarlarında saklanır ve açık yanıtı kesmeden sonraki mesajda uygulanır. Ayrıntılar ve doğrulama sınırları [EFFORT_VERIFICATION_TR.md](EFFORT_VERIFICATION_TR.md) içindedir.
 
 **Limit sonrası otomatik devam** düğmesi artık ilk mesajdan önce de kullanılabilir. Seçim yeni sohbeti takip eder ve mevcut sohbet için yeniden yüklemede korunur. Kapatma bekleyen otomatik devamı iptal eder; başarısız gönderim rezervasyonu silmez. Ayrıntılar [AUTO_RESUME_FIX_TR.md](AUTO_RESUME_FIX_TR.md) içindedir.
 
@@ -20,10 +20,10 @@ Model menüsündeki **Düşünme düzeyi** seçimi, modelin desteklediği seviye
 
 **Java analizini yeniden başlatan eklenti olayı:** Sohbet başlığı değişirken genel VFS dosya adı değişikliği bildirimi gönderiliyordu. IDEA 2026.1 bu olay üzerine tüm dosyaların analizini yeniden başlatıyordu; ilk arayüz yüklemesindeki başlık değişikliği de bu yolu çalıştırıyordu. Artık yalnız ilgili sekmenin sunumu yenilenir. Kapanmış veya taşınmış panellere ait eski bildirimler düşürülür. Java denetimleri ve analiz seviyeleri değiştirilmez. Kaynak düzeyindeki kanıt ve yeni paketin doğrulaması [INSPECTION_TRIGGER_FIX_TR.md](INSPECTION_TRIGGER_FIX_TR.md) içindedir.
 
-Plugin ID: `com.birkankader.claude-code-for-acme`. JetBrains paket adı karakter kısıtı nedeniyle **Claude Code for Acme**, arayüz adı **Claude Code for Acme**. Sürüm tüm bileşenlerde **0.1** olarak korunur.
+Plugin ID: `com.birkankader.ai-bridge`. JetBrains paket adı karakter kısıtı nedeniyle **AI Bridge**, arayüz adı **AI Bridge**. Sürüm tüm bileşenlerde **0.1** olarak korunur.
 
 Aynı sürümle güncellenmiş paket yeniden yüklendiğinde eski backend/arayüz dosyalarının kullanılmasını önlemek için kaynak önbelleği paket içeriğinin özetiyle ayrılır. Başka bir IDE'nin kullanabileceği eski önbellek dizinleri otomatik silinmez.
 
-Ürün ekranları ve sürüm notları Acme'e odaklanır. Devralınan kodun lisansı ve telif/kaynak bildirimleri `LICENSE` ve `COMMUNITY_NOTICE.md` içinde korunur; kaynak kodun sıfırdan yazıldığı iddia edilmez. Eşleşen kaynak ZIP kurulum ZIP'iyle birlikte sunulur.
+Ürün ekranları ve sürüm notları AI Bridge'e odaklanır. Devralınan kodun lisansı ve telif/kaynak bildirimleri `LICENSE` ve `COMMUNITY_NOTICE.md` içinde korunur; kaynak kodun sıfırdan yazıldığı iddia edilmez. Eşleşen kaynak ZIP kurulum ZIP'iyle birlikte sunulur.
 
 Güncel test, üretim paketi ve IDE uyumluluk sonuçları [sekme olayı düzeltme raporunda](INSPECTION_TRIGGER_FIX_TR.md) kaydedilir. Kullanıcının IDE'sine kurulum veya Marketplace yayını yapılmadı.

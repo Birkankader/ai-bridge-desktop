@@ -38,7 +38,7 @@ export function jobWrapperPath(): string {
  * the first chat start on a machine pays for csc.exe (see win-job-wrapper.ps1).
  */
 export function jobCacheDir(): string {
-  return join(homedir(), '.claude-code-for-acme', 'win-job-cache');
+  return join(homedir(), '.ai-bridge', 'win-job-cache');
 }
 
 /**
@@ -66,7 +66,7 @@ export function spawnWin32JobCli(
     {
       ...options,
       shell: false,
-      env: { ...options.env, ACME_JOB_CMDLINE: cmdline, ACME_JOB_CACHE_DIR: jobCacheDir() },
+      env: { ...options.env, AI_BRIDGE_JOB_CMDLINE: cmdline, AI_BRIDGE_JOB_CACHE_DIR: jobCacheDir() },
     },
   );
 }
@@ -91,7 +91,7 @@ export function toMsysPath(win32Path: string): string {
  *
  * Returns nothing off win32, or when the script is missing — a missing script must never
  * break chat, it only lets the garbling back in. Any BASH_ENV the user already set is
- * carried in ACME_PREV_BASH_ENV so the script can source it instead of silently dropping it.
+ * carried in AI_BRIDGE_PREV_BASH_ENV so the script can source it instead of silently dropping it.
  */
 export function utf8BashEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   if (process.platform !== 'win32') return {};
@@ -103,9 +103,9 @@ export function utf8BashEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   // The IDE can inherit an environment produced by an earlier plugin child.
   // Reapplying this adapter must retain the user's original hook, never make
   // the wrapper source itself on every non-interactive Bash startup.
-  const previous = isCurrent(env.BASH_ENV) ? env.ACME_PREV_BASH_ENV : env.BASH_ENV;
+  const previous = isCurrent(env.BASH_ENV) ? env.AI_BRIDGE_PREV_BASH_ENV : env.BASH_ENV;
   return {
-    ACME_PREV_BASH_ENV: previous && !isCurrent(previous) ? previous : undefined,
+    AI_BRIDGE_PREV_BASH_ENV: previous && !isCurrent(previous) ? previous : undefined,
     BASH_ENV: current,
   };
 }

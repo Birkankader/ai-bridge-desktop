@@ -113,7 +113,7 @@ export function ApprovalPanel(props: Props) {
         </div>
 
         {error && <p role="alert" className="px-3 pb-2 text-sm text-state-error-fg">{error}</p>}
-        {busy && <p role="status" className="px-3 pb-2 text-sm text-text-secondary">{t('acme:conversationTools.saving')}</p>}
+        {busy && <p role="status" className="px-3 pb-2 text-sm text-text-secondary">{t('aibridge:conversationTools.saving')}</p>}
         {preview && <div className="px-2 pb-2">{preview}</div>}
 
         {/* Option list */}

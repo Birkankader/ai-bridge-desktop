@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/uninstall.sh — `acme uninstall`: hand off to the uninstall script.
+# commands/uninstall.sh — `ai-bridge uninstall`: hand off to the uninstall script.
 
 cmd_uninstall_help() {
   printf '%s\n\n' "$(t help_uninstall_header)"
@@ -11,7 +11,7 @@ cmd_uninstall() {
     -h|--help) cmd_uninstall_help; return 0 ;;
   esac
 
-  local script="$ACME_ROOT/uninstall.sh"
+  local script="$AI_BRIDGE_ROOT/uninstall.sh"
   if [[ -x "$script" ]]; then
     exec "$script"
   else

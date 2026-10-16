@@ -8,7 +8,7 @@ interface ControlRequestSender {
 }
 
 /** Prefix for the request ids we mint, to tell our cancels apart from CLI traffic. */
-export const CANCEL_TASK_REQUEST_PREFIX = 'acme-stop-task-';
+export const CANCEL_TASK_REQUEST_PREFIX = 'ai-bridge-stop-task-';
 
 /**
  * Ask the model to stop a task, wrapped so the chat does not show it.

@@ -3,7 +3,7 @@
 // Central acquisition of the per-launch control-channel auth token.
 //
 // The Node backend requires this token on every /ws, /rpc, /logs upgrade,
-// carried in the Sec-WebSocket-Protocol header as `['acme-auth', <token>]`
+// carried in the Sec-WebSocket-Protocol header as `['ai-bridge-auth', <token>]`
 // (RFC 6455 — the only header a browser WebSocket can attach at handshake).
 // This module is the SINGLE place the webview resolves that token, so every
 // backend connection attaches the same value.
@@ -33,7 +33,7 @@
 //      (validate-then-store) so a wrong/stale token never sticks and poisons a
 //      tab into an endless 401 reconnect loop. An attacker never had a valid
 //      token to store here, so this does not weaken the gate.
-//   2. Dev fallback (Vite dev only, import.meta.env.DEV): the VITE_ACME_DEV_TOKEN
+//   2. Dev fallback (Vite dev only, import.meta.env.DEV): the VITE_AI_BRIDGE_DEV_TOKEN
 //      env, else a hard-coded shared DEV-ONLY default that matches the backend's
 //      DEV_INSECURE_AUTH_TOKEN so `bb`/`ww` work with zero manual env.
 //   3. Otherwise '' synchronously — the production path. The `?pair=<code>`
@@ -50,7 +50,7 @@
  * The subprotocol marker paired with the token. Mirrors the backend's
  * AUTH_SUBPROTOCOL in backend/src/ws/ws-server.ts.
  */
-export const AUTH_SUBPROTOCOL = 'acme-auth';
+export const AUTH_SUBPROTOCOL = 'ai-bridge-auth';
 
 /**
  * Dev-only, INSECURE-by-design shared default. Mirrors the backend's
@@ -58,12 +58,12 @@ export const AUTH_SUBPROTOCOL = 'acme-auth';
  * Vite dev (import.meta.env.DEV) so local backend+webview dev servers pair up
  * without any manual env. Never used in a production build.
  */
-const DEV_INSECURE_AUTH_TOKEN = 'acme-dev-insecure-token';
+const DEV_INSECURE_AUTH_TOKEN = 'ai-bridge-dev-insecure-token';
 
 // localStorage key under which the validated token is persisted so it is shared
 // across same-origin JCEF panels and survives a reload (after the single-use
 // `?pair=` code has been stripped/consumed).
-const TOKEN_STORAGE_KEY = 'acme-auth-token';
+const TOKEN_STORAGE_KEY = 'ai-bridge-auth-token';
 
 // In-memory module singleton. Resolved once, then reused for every connection.
 let cachedToken: string | null = null;
@@ -252,7 +252,7 @@ function resolveToken(): string {
   //    RCE. Over a remote host we fall through to the pairing path so even a dev
   //    build must redeem a `?pair=` code — matching production behavior.
   if (import.meta.env.DEV && isLoopbackHost()) {
-    const envToken = import.meta.env.VITE_ACME_DEV_TOKEN as string | undefined;
+    const envToken = import.meta.env.VITE_AI_BRIDGE_DEV_TOKEN as string | undefined;
     return envToken && envToken.length > 0 ? envToken : DEV_INSECURE_AUTH_TOKEN;
   }
 
@@ -399,10 +399,10 @@ export function persistValidatedToken(): void {
 }
 
 /**
- * The subprotocol array for a backend WebSocket. `['acme-auth', <token>]` when a
- * token is known, or just `['acme-auth']` when it is not — an EMPTY subprotocol
+ * The subprotocol array for a backend WebSocket. `['ai-bridge-auth', <token>]` when a
+ * token is known, or just `['ai-bridge-auth']` when it is not — an EMPTY subprotocol
  * string is invalid and makes `new WebSocket()` throw, so the token element is
- * omitted rather than passed as ''. The backend rejects a tokenless `acme-auth`
+ * omitted rather than passed as ''. The backend rejects a tokenless `ai-bridge-auth`
  * with 401 (never a crash). Connectors await ensureAuthTokenReady() first so a
  * paired token is normally already in place.
  */

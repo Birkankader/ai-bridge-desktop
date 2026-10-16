@@ -15,7 +15,7 @@ import { createDriver, fitInside, MODIFIERS, parseKeyCombo, type Driver, type Mo
  * Coordinates in and out are in the pixels of the last screenshot the model
  * received (scaled to fit 1280×800); the server converts them to the screen's.
  */
-export const COMPUTER_USE_SERVER_NAME = 'acme-computer-use';
+export const COMPUTER_USE_SERVER_NAME = 'ai-bridge-computer-use';
 
 const MAX_WIDTH = 1280;
 const MAX_HEIGHT = 800;

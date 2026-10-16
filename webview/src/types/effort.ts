@@ -8,7 +8,7 @@
  * values (e.g. `xhigh`, `max`) and per-model differences are respected.
  *
  * `auto` is a plugin-side sentinel meaning "use the CLI default" — it is
- * stored as `reasoningEffort: 'auto'` in Acme settings, leaving the CLI's
+ * stored as `reasoningEffort: 'auto'` in AI Bridge settings, leaving the CLI's
  * provider-configured default in control. It is NOT a
  * slider step: matching the Cursor extension, the levels are exactly the
  * model's `supportedEffortLevels` (low/medium/high/xhigh/max), and `auto` is

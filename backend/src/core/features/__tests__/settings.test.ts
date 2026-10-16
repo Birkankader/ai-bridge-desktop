@@ -949,8 +949,8 @@ export default {
       mockExistsSync.mockReturnValue(true);
     });
 
-    // global lives in ~/.claude-code-for-acme/settings.js, project in
-    // <proj>/.claude-code-for-acme/settings.json — route the mock by file extension.
+    // global lives in ~/.ai-bridge/settings.js, project in
+    // <proj>/.ai-bridge/settings.json — route the mock by file extension.
     function mockGlobalAndProjectEnv(globalEnv: unknown, projectEnv: unknown) {
       mockReadFile.mockImplementation((async (p: string) => {
         if (String(p).endsWith('.js')) {

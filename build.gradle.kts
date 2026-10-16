@@ -165,7 +165,7 @@ kover {
 
 intellijPlatform {
     pluginConfiguration {
-        id = "com.birkankader.claude-code-for-acme"
+        id = "com.birkankader.ai-bridge"
         // Keep the plugin listing and application display name consistent.
         name = "AI Bridge"
         version = project.version.toString()
@@ -192,87 +192,15 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
-            <h3>0.39 - AI Bridge (2026-10-09)</h3>
+            <h3>0.1 - AI Bridge (2026-10-16)</h3>
             <ul>
-                <li>Text in past messages can be selected again: a press in the conversation no longer moves focus to the message box, and right-clicking or copying a selection no longer makes the view jump.</li>
-                <li>Right-click opens the plugin's own menu instead of the browser's (Back, Reload, View Source): copy or quote a selection into your reply, copy a code block or a whole message, and cut, copy, paste or select all in the message box. Shift+right-click still opens the browser menu.</li>
-                <li>Simpler message box toolbar: one Commands button opens commands and settings (typing / still works) and keeps your draft; the quick requests moved into it; the mode button shows it opens a list; minimize sits on the box's edge; context usage is always shown and no longer compacts on click (use /compact).</li>
-                <li>The command panel follows the UI language.</li>
-            </ul>
-            <h3>0.38 - AI Bridge (2026-10-08)</h3>
-            <ul>
-                <li>Auto-resume on limit is on again for installs that started on version 0.3 or earlier, where the old default had stored it as off. If you turn it off afterwards, it stays off.</li>
-            </ul>
-            <h3>0.37 - AI Bridge (2026-10-08)</h3>
-            <ul>
-                <li>Your messages stand apart from the replies: they take a tint of your color (the theme accent by default), the "You" label matches it, and each new turn starts with a thin line.</li>
-                <li>Message dots: a column of dots at the edge of the chat, one per message you sent. Click a dot to jump to that message; the dot of the message you are reading is highlighted.</li>
-                <li>Settings → Appearance: choose the color of your messages and of the dots, or turn the dots off.</li>
-            </ul>
-            <h3>0.36 - AI Bridge (2026-10-05)</h3>
-            <ul>
-                <li>The plugin is now called AI Bridge and has a new logo. Its ID, settings and conversations are unchanged, so it updates in place.</li>
-                <li>Windows: new chats start faster because the process guard is compiled once and reused instead of being rebuilt for every chat.</li>
-            </ul>
-            <h3>0.35 - Claude Code Workspace (2026-10-05)</h3>
-            <ul>
-                <li>The plugin is now called Claude Code Workspace. Its ID, settings and conversations are unchanged, so it updates in place.</li>
-                <li>Dropped connections ("The socket connection was closed unexpectedly", reset or stalled streams) and temporary server errors are retried automatically with growing delays, and the reply continues where it stopped.</li>
-                <li>A retry shows as one compact line with a countdown instead of an error message; the provider's full text is one click away.</li>
-                <li>When retries run out, a small banner confirms the conversation is kept and continues it on request.</li>
-                <li>A blinking "Thinking" indicator with the elapsed time replaces the random status words.</li>
-                <li>Claude starts in the background while you type, so the first message of a chat no longer waits for the CLI to launch.</li>
-                <li>The message box stays usable after errors; error banners have clear titles and can be dismissed.</li>
-                <li>Code review fixes: Escape closes menus without stopping the task, a rejected message keeps its text and attachments, permission and plan questions stay with their chat until answered, older chats open directly, delete and rename use the right project, failed settings saves are reported, the Stop button stays visible while typing and the mode menu fits narrow panels.</li>
-            </ul>
-            <h3>0.34 - Claude Code for Acme (2026-09-24)</h3>
-            <ul><li>Support IntelliJ IDEA 2023.1 and newer with Java 17 compatible plugin classes.</li></ul>
-            <h3>0.33 - Claude Code for Acme (2026-09-17)</h3>
-            <ul>
-                <li>Queue multiple messages while a task is running and keep the active task uninterrupted.</li>
-                <li>Reorder queued messages or merge selected messages with their attachments.</li>
-                <li>Review the compact queue above the composer and restore it when reopening a chat.</li>
-            </ul>
-            <h3>0.31 - Claude Code for Acme (2026-09-15)</h3>
-            <ul>
-                <li>Auto-resume on usage limit is enabled by default for new or unset preferences.</li>
-                <li>Saved global, project and session choices remain unchanged, including explicit opt-outs.</li>
-                <li>Automatic resume waits for the initial settings load before acting on its default.</li>
-            </ul>
-            <h3>0.3 - Claude Code for Acme (2026-09-14)</h3>
-            <ul>
-                <li>Plugin updates are available through the custom repository at https://birkankader.com/plugins/acme/updatePlugins.xml.</li>
-                <li>Add the repository once in IDE plugin settings to receive future updates without manually installing ZIP files.</li>
-                <li>Each release includes a matching source archive and SHA-256 checksums.</li>
-            </ul>
-            <h3>0.2 - Claude Code for Acme (2026-09-11)</h3>
-            <ul>
-                <li>Automatic recovery from API errors and model-aware context budgets with compact and continue.</li>
-                <li>New messages preserve the active task; only the latest pending message is sent after it finishes.</li>
-                <li>Session settings use a JSON file to preserve valid settings through Windows CLI launchers.</li>
-            </ul>
-            <h3>0.1 - Claude Code for Acme (2026-09-09)</h3>
-            <p>Developer and publisher: Birkan Kader.</p>
-            <ul>
-                <li>Chat tabs with a permanent new-tab button and Turkish interface.</li>
-                <li>Low resource mode, task controls and local resource metrics.</li>
-                <li>Conversation search, bookmarks, decision notes and task templates.</li>
-                <li>Context preview, scheduled messages and automatic resume.</li>
-                <li>Model-specific reasoning effort, applied reliably on the next message.</li>
-                <li>Correct context usage percentages and draft estimates that distinguish file references from later file reads.</li>
-                <li>Rapid prompts share one new conversation; failed sends preserve editor context on retry and report CLI write failures.</li>
-                <li>Closed tabs retain process ownership until exit; Windows cleanup uses at most two asynchronous commands.</li>
-                <li>IDE exit requests backend cleanup over RPC; disposed processes and WebView connections cannot restart.</li>
-                <li>Helper CLI commands participate in shutdown; cancelled MCP probes retain their slots until bounded process cleanup finishes.</li>
-                <li>Session switching and reconnects restore history; disconnected sends show errors without simulated responses.</li>
-                <li>Project-owned selection delivery and background retry avoid duplicate work and blocking cleanup on the UI thread.</li>
-                <li>Incremental CLI output decoding preserves split UTF-8 characters and avoids repeatedly scanning long incomplete lines.</li>
-                <li>Chat titles refresh tab presentation without VFS rename events, preserving Java inspection settings.</li>
-                <li>Moved tabs transfer native callbacks to their current panel; closed panels discard queued notifications on the UI thread.</li>
-                <li>MCP discovery runs only when its panel opens, with two concurrent detail probes at most.</li>
-                <li>Bounded IntelliJ repaint scheduling and stream diagnostics; duplicate session starts and Bash hook recursion guarded.</li>
-                <li>Fewer duplicate CLI initialization processes, non-blocking Windows metadata cleanup and startup timings.</li>
-                <li>Auto-resume toggle works before the first message; pending resumes survive failed sends and reconnects.</li>
+                <li>AI Bridge is now its own plugin (ID com.birkankader.ai-bridge) and its versions start again at 0.1. Builds up to 0.39 used a different ID and do not update to it: install AI Bridge from https://birkankader.com/plugins/ai-bridge/updatePlugins.xml, then uninstall the previous build so the two do not run side by side.</li>
+                <li>On first start, settings, saved accounts, harness conversations, project settings and custom chat titles are copied from the previous build. Its own files are left untouched.</li>
+                <li>New: choose OpenCode or DeepSeek Harness as the agent for new chats (Settings, Model, Agent harness). Both run through their official ACP command and are installed separately.</li>
+                <li>Experimental: computer use (Settings, General), off by default. The agent gets screenshot, mouse and keyboard tools from a local MCP server; in the default mode every action asks for permission.</li>
+                <li>The panel no longer looks blurry or pixelated after switching tabs, restoring a minimized window or moving it to a display with a different scale.</li>
+                <li>Windows: Bash tool output uses UTF-8 in IDE installs as well, so non-ASCII characters are no longer garbled.</li>
+                <li>Interface languages: Korean, Chinese and Japanese were removed; nine languages remain.</li>
             </ul>
         """.trimIndent()
     }
@@ -307,17 +235,17 @@ tasks {
     }
 
     // Enable dev mode for runIde (uses Vite dev server if available)
-    // Can be disabled via: ACME_DEV_MODE=false ./gradlew runIde
-    // Simulate JCEF-unavailable runtime via: ACME_SIMULATE_NO_JCEF=true ./gradlew runIde
+    // Can be disabled via: AI_BRIDGE_DEV_MODE=false ./gradlew runIde
+    // Simulate JCEF-unavailable runtime via: AI_BRIDGE_SIMULATE_NO_JCEF=true ./gradlew runIde
     named<org.jetbrains.intellij.platform.gradle.tasks.RunIdeTask>("runIde") {
         jvmArgumentProviders += CommandLineArgumentProvider {
             listOf(
-                "-Dacme.dev.mode=${System.getenv("ACME_DEV_MODE") ?: "true"}",
-                "-Dacme.simulate.no.jcef=${System.getenv("ACME_SIMULATE_NO_JCEF") ?: "false"}",
+                "-Daibridge.dev.mode=${System.getenv("AI_BRIDGE_DEV_MODE") ?: "true"}",
+                "-Daibridge.simulate.no.jcef=${System.getenv("AI_BRIDGE_SIMULATE_NO_JCEF") ?: "false"}",
                 // Pin the project root so NodeProcessManager.findPluginProjectRoot() can
                 // resolve webview/dist directly instead of falling back to the JAR-extracted
                 // temp directory (which serves stale assets after a wv-build).
-                "-Dacme.project.root=${projectDir.absolutePath}",
+                "-Daibridge.project.root=${projectDir.absolutePath}",
                 // Disable IDE's dynamic plugin reload in the sandbox. Every runIde
                 // re-runs prepareSandbox which bumps plugin jar mtimes; the IDE then
                 // tries to unload+reload the plugin mid-session and silently fails

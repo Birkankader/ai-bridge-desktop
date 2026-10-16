@@ -53,7 +53,7 @@ export function ChatInputStateProvider(props: Props) {
       draftInitializedRef.current = true;
       return;
     }
-    const key = `acme:draft:${session.currentSessionId}`;
+    const key = `aibridge:draft:${session.currentSessionId}`;
     try {
       if (input) {
         localStorage.setItem(key, input);

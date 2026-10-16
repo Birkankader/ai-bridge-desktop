@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# commands/version.sh — `acme version`: show installed acme, cached runtimes, and
+# commands/version.sh — `ai-bridge version`: show installed ai-bridge, cached runtimes, and
 # the running backend version.
 #
 # Requires runtime.sh (runtime_list_cached), port/* (get_backend_version_via_port),
-# i18n.sh. Reads ACME_ROOT/.acme-version for the installed cli version.
+# i18n.sh. Reads AI_BRIDGE_ROOT/.ai-bridge-version for the installed cli version.
 
 # Returns the installed cli version (or "dev" when not stamped).
-acme_self_version() {
-  if [[ -f "$ACME_ROOT/.acme-version" ]]; then
-    cat "$ACME_ROOT/.acme-version"
+ai_bridge_self_version() {
+  if [[ -f "$AI_BRIDGE_ROOT/.ai-bridge-version" ]]; then
+    cat "$AI_BRIDGE_ROOT/.ai-bridge-version"
   else
     printf 'dev'
   fi
@@ -24,7 +24,7 @@ cmd_version() {
     -h|--help) cmd_version_help; return 0 ;;
   esac
 
-  printf '%s\n' "$(t version_acme "$(acme_self_version)")"
+  printf '%s\n' "$(t version_ai_bridge "$(ai_bridge_self_version)")"
 
   local cached
   cached=$(runtime_list_cached | paste -sd ', ' -)

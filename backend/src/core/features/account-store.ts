@@ -8,9 +8,9 @@ import { AccountPoolStrategy, type AccountPool, type StoredAccount } from '../..
 /**
  * Persistence for saved Claude accounts (the multi-account registry).
  *
- *   ~/.claude-code-for-acme/accounts.json        — metadata registry (which accounts
+ *   ~/.ai-bridge/accounts.json        — metadata registry (which accounts
  *                                              exist, which one was last active)
- *   ~/.claude-code-for-acme/accounts/<id>.json   — per-account credential snapshot
+ *   ~/.ai-bridge/accounts/<id>.json   — per-account credential snapshot
  *                                              (raw OAuth blob + oauthAccount), 0600
  *
  * The credential blob is a live OAuth token; snapshot files are written 0600 and
@@ -46,7 +46,7 @@ const ACCOUNT_ID_PATTERN = /^acc-[a-f0-9-]+$/;
 const ACCOUNT_POOL_ID_PATTERN = /^pool-[a-f0-9-]+$/;
 
 function baseDir(): string {
-  return join(homedir(), '.claude-code-for-acme');
+  return join(homedir(), '.ai-bridge');
 }
 function registryPath(): string {
   return join(baseDir(), 'accounts.json');

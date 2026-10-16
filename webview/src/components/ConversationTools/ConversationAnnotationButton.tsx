@@ -10,7 +10,7 @@ export const CONVERSATION_ANNOTATIONS_CHANGED = 'conversation-annotations-change
 
 export function ConversationAnnotationEditor({ target, onClose }: { target: ConversationTarget; onClose: () => void }) {
   const { send } = useBridgeContext();
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   const { workingDir, sessionId, messageUuid } = target;
   const targetKey = JSON.stringify([workingDir, sessionId, messageUuid]);
   const targetRef = useRef(targetKey);
@@ -66,7 +66,7 @@ export function ConversationAnnotationEditor({ target, onClose }: { target: Conv
 /** Lazy per-message editor: no file reads or network requests just to render a message. */
 export function ConversationAnnotationButton({ sessionId, messageUuid }: { sessionId: string; messageUuid: string }) {
   const { workingDirectory } = useSessionContext();
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   if (!workingDirectory) return null;

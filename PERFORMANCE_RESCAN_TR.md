@@ -61,13 +61,13 @@ Odaklı JS test sayıları tam paketlerin alt kümesidir; toplam başarı sayıs
 
 ## Paket
 
-Kurulum ZIP: `Claude-Code-for-Acme-0.1.zip`; 8,707,146 bayt.
+Kurulum ZIP: `AI-Bridge-0.1.zip`; 8,707,146 bayt.
 
 SHA-256: `20af3f6b513db11e769d7d1d7e63f627aa58111a1b7fad5143c6d06cec583e66`.
 
 Paket içerik sürümü (`bundleRevision`): `8cc3430d387f010ffad30f01ceac49cb07a8ac3879fb97dbf6386c05c3a54083`.
 
-Paket kimliği/adı/yayıncısı **com.birkankader.claude-code-for-acme / Claude Code for Acme / Birkan Kader**, sürüm **0.1** olarak kontrol edildi. ZIP CRC, gömülü backend/arayüz dosyalarının üretim çıktılarıyla birebir eşleşmesi ve içerik özeti doğrulandı. Lisans ve topluluk bildirimi korunuyor. Eşleşen kaynak ZIP ayrıca üretilir ve çalışma ağacına karşı dosya bazında doğrulanır; iki ZIP'in özetleri `../output/ACME_0.1_SHA256SUMS.txt` içindedir.
+Paket kimliği/adı/yayıncısı **com.birkankader.ai-bridge / AI Bridge / Birkan Kader**, sürüm **0.1** olarak kontrol edildi. ZIP CRC, gömülü backend/arayüz dosyalarının üretim çıktılarıyla birebir eşleşmesi ve içerik özeti doğrulandı. Lisans ve topluluk bildirimi korunuyor. Eşleşen kaynak ZIP ayrıca üretilir ve çalışma ağacına karşı dosya bazında doğrulanır; iki ZIP'in özetleri `../output/AI_BRIDGE_0.1_SHA256SUMS.txt` içindedir.
 
 Plugin Verifier iki hedefte uyumluluk hatası vermedi. Önceden mevcut iki deneysel `FileEditorManager.requestOpenFile` kullanımı için uyarı sürüyor. Bu statik kontrol, Windows IntelliJ IDEA 2026.1'de CPU sorununun giderildiğini kanıtlamaz.
 

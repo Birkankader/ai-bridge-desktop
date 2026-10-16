@@ -67,7 +67,7 @@ describe('resolveBootstrapDirection', () => {
 });
 
 // resolveBootstrapLang mirrors the inline <script>'s uiLanguage → BCP-47
-// locale mapping (index.html reads the 'acme-ui-language' localStorage
+// locale mapping (index.html reads the 'ai-bridge-ui-language' localStorage
 // entry written by I18nLocaleSync). It delegates to i18n/languageMap.ts's
 // toLocale (the single source of truth for the mapping table).
 describe('resolveBootstrapLang', () => {

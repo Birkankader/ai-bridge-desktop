@@ -13,11 +13,11 @@ vi.mock('../observeMessageViewport', () => ({
 
 let measure: ResizeObserverCallback;
 let hidden = false;
-const native = window as Window & { __ACME_PANEL_VISIBLE__?: boolean };
+const native = window as Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean };
 
 beforeEach(() => {
   hidden = false;
-  delete native.__ACME_PANEL_VISIBLE__;
+  delete native.__AI_BRIDGE_PANEL_VISIBLE__;
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
   vi.stubGlobal('ResizeObserver', class {
     constructor(callback: ResizeObserverCallback) { measure = callback; }
@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  delete native.__ACME_PANEL_VISIBLE__;
+  delete native.__AI_BRIDGE_PANEL_VISIBLE__;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -56,13 +56,13 @@ describe('MessageViewport', () => {
   it('suspends on real native tab hiding even when document.hidden stays false', () => {
     const view = render(<MessageViewport enabled><span>old</span></MessageViewport>);
     act(() => {
-      native.__ACME_PANEL_VISIBLE__ = false;
+      native.__AI_BRIDGE_PANEL_VISIBLE__ = false;
       window.dispatchEvent(new Event(PANEL_VISIBILITY_EVENT));
     });
     view.rerender(<MessageViewport enabled><span>arrived in background</span></MessageViewport>);
     expect(screen.queryByText('arrived in background')).toBeNull();
     act(() => {
-      native.__ACME_PANEL_VISIBLE__ = true;
+      native.__AI_BRIDGE_PANEL_VISIBLE__ = true;
       window.dispatchEvent(new Event(PANEL_VISIBILITY_EVENT));
     });
     expect(screen.getByText('arrived in background')).toBeInTheDocument();

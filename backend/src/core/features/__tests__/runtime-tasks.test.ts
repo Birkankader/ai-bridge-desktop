@@ -14,9 +14,9 @@ describe('backend-scoped task settings', () => {
 
   it('keeps two project backends independent and restores each limit after restart', async () => {
     state.home = await mkdtemp(join(tmpdir(), 'runtime-task-settings-'));
-    vi.stubEnv('ACME_RUNTIME_SCOPE', '/projects/a');
+    vi.stubEnv('AI_BRIDGE_RUNTIME_SCOPE', '/projects/a');
     const a = connection(); const first = runtimeTasks(a); await first.ready;
-    vi.stubEnv('ACME_RUNTIME_SCOPE', '/projects/b');
+    vi.stubEnv('AI_BRIDGE_RUNTIME_SCOPE', '/projects/b');
     const b = connection(); const second = runtimeTasks(b); await second.ready;
     // A keeps its startup scope even though the process env has since changed.
     await Promise.all([setTaskConcurrency(a, 1), setTaskConcurrency(b, 4)]);
@@ -24,9 +24,9 @@ describe('backend-scoped task settings', () => {
     expect(second.limiter.snapshot().limit).toBe(4);
     expect(first.settingsFile).not.toBe(second.settingsFile);
     expect(JSON.parse(await readFile(first.settingsFile, 'utf8'))).toEqual({ limit: 1 });
-    vi.stubEnv('ACME_RUNTIME_SCOPE', '/projects/a');
+    vi.stubEnv('AI_BRIDGE_RUNTIME_SCOPE', '/projects/a');
     const restartedA = runtimeTasks(connection()); await restartedA.ready;
-    vi.stubEnv('ACME_RUNTIME_SCOPE', '/projects/b');
+    vi.stubEnv('AI_BRIDGE_RUNTIME_SCOPE', '/projects/b');
     const restartedB = runtimeTasks(connection()); await restartedB.ready;
     expect(restartedA.limiter.snapshot().limit).toBe(1);
     expect(restartedB.limiter.snapshot().limit).toBe(4);

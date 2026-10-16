@@ -84,10 +84,10 @@ export function validateOrigin(
 // ── Control channel token authentication ───────────────────
 // RFC 6455 WebSocket has no built-in authentication. The token is carried in
 // Sec-WebSocket-Protocol (subprotocol), the only header a browser WebSocket can attach to
-// the handshake. Clients connect with `new WebSocket(url, ['acme-auth', token])`, so the
-// header becomes a comma-separated list of the form `acme-auth, <token>`. A query string
+// the handshake. Clients connect with `new WebSocket(url, ['ai-bridge-auth', token])`, so the
+// header becomes a comma-separated list of the form `ai-bridge-auth, <token>`. A query string
 // (`?token=`) is not used because it can leak via logs, history and Referer (standard hardening).
-export const AUTH_SUBPROTOCOL = 'acme-auth';
+export const AUTH_SUBPROTOCOL = 'ai-bridge-auth';
 
 // /internal/* HTTP POST pushes (editor context/selection) are loopback-only, but as defense
 // in depth they require the same token. A custom header is used — to avoid confusion with
@@ -97,12 +97,12 @@ export const AUTH_SUBPROTOCOL = 'acme-auth';
 // token), NOT a CSRF token. It is a secret credential that authenticates the
 // caller — treat it as such (never log it, compare it constant-time). Do not
 // mistake it for a CSRF/double-submit cookie token or handle it more loosely.
-export const HTTP_AUTH_HEADER = 'x-acme-token';
+export const HTTP_AUTH_HEADER = 'x-ai-bridge-token';
 
 // Header that carries the pairing code for POST /pair (alternative: JSON body { code }). The
 // remote device has no token yet (chicken-and-egg), so this endpoint is reachable without one;
 // the pairing code itself is the credential. Node normalizes header names to lowercase.
-export const PAIR_CODE_HEADER = 'x-acme-pair-code';
+export const PAIR_CODE_HEADER = 'x-ai-bridge-pair-code';
 
 /** Constant-time token compare that never throws on length mismatch. */
 function timingSafeTokenEqual(provided: string | undefined, expected: string): boolean {
@@ -118,8 +118,8 @@ function timingSafeTokenEqual(provided: string | undefined, expected: string): b
 /**
  * Extract the auth token from a Sec-WebSocket-Protocol header value.
  *
- * The header is a comma-separated list; a valid request pairs the `acme-auth`
- * marker with the secret token, e.g. `"acme-auth, <token>"`. Returns the token
+ * The header is a comma-separated list; a valid request pairs the `ai-bridge-auth`
+ * marker with the secret token, e.g. `"ai-bridge-auth, <token>"`. Returns the token
  * paired with the marker, or undefined when the marker or token is absent.
  */
 export function extractAuthToken(protocolHeader: string | undefined): string | undefined {
@@ -146,7 +146,7 @@ export function validateAuthToken(
 
 /**
  * handleProtocols for the ws WebSocketServers: always negotiate back the
- * `acme-auth` marker (never the secret token), so the browser's
+ * `ai-bridge-auth` marker (never the secret token), so the browser's
  * WebSocket.protocol resolves cleanly and the token is never reflected in the
  * handshake response. The token itself was already validated in the upgrade
  * handler before handleUpgrade runs.
@@ -291,7 +291,7 @@ export function startWebSocketServer(
     const allowSameOrigin = isNonLoopbackBind(host);
 
     // wss and connections are created only once. handleProtocols always pins the negotiated
-    // subprotocol to the `acme-auth` marker — so even if a client sends them in a different
+    // subprotocol to the `ai-bridge-auth` marker — so even if a client sends them in a different
     // order, the secret token is never reflected in the handshake response.
     const wss = new WebSocketServer({ noServer: true, handleProtocols: selectAuthSubprotocol });
     const rpcWss = new WebSocketServer({ noServer: true, handleProtocols: selectAuthSubprotocol });
@@ -417,7 +417,7 @@ export function startWebSocketServer(
         }
 
         // /internal/* are loopback-only IDE→backend mutation pushes. Defense-in-depth:
-        // require the per-launch token via the `x-acme-token` HTTP header (Bearer-style
+        // require the per-launch token via the `x-ai-bridge-token` HTTP header (Bearer-style
         // custom header — chosen over Authorization to avoid clashing with Claude's own
         // auth and proxy rewrites). Missing/invalid → 401. Static file serving and
         // /version stay unauthenticated (webview bootstrap must load before it has a token).
@@ -532,10 +532,10 @@ export function startWebSocketServer(
       }
 
       // Token validation — shared by /ws, /rpc and /logs. Compares, in constant time, the token
-      // paired with the `acme-auth` marker in the Sec-WebSocket-Protocol header. Missing/mismatched
+      // paired with the `ai-bridge-auth` marker in the Sec-WebSocket-Protocol header. Missing/mismatched
       // → 401 and the socket is closed. The token value is never logged (only success/failure).
       // TODO(phase 2): normal UX is restored only once the webview connection builder attaches
-      //   this token via `new WebSocket(url, ['acme-auth', token])`. CLI/Kotlin propagate the token via env.
+      //   this token via `new WebSocket(url, ['ai-bridge-auth', token])`. CLI/Kotlin propagate the token via env.
       const protocolHeader = request.headers['sec-websocket-protocol'];
       if (!validateAuthToken(protocolHeader, authToken)) {
         console.error('[node-backend]', 'WebSocket connection rejected: missing or invalid auth token');

@@ -1,6 +1,6 @@
 # API hatalarında otomatik devam ve bağlam bütçesi
 
-Acme, kullanıcı mesajı için yürütülen görev sona ererken gerçek bir API hatası
+AI Bridge, kullanıcı mesajı için yürütülen görev sona ererken gerçek bir API hatası
 tespit ederse aynı oturumda sınırlı bir kurtarma akışı çalıştırır:
 
 1. Bekle ve `continue` gönder. Süreç kapanmışsa aynı oturum `--resume` ile açılır.

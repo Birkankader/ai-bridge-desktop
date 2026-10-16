@@ -16,8 +16,8 @@
 # closes and the kernel tears down the ENTIRE tree - the MSYS orphans included.
 #
 # Contract with the backend (claude.ts / win-job.ts):
-#   - $env:ACME_JOB_CMDLINE holds the exact `cmd /d /s /c` command line to run.
-#   - $env:ACME_JOB_CACHE_DIR (optional) is where the compiled Job Object interop
+#   - $env:AI_BRIDGE_JOB_CMDLINE holds the exact `cmd /d /s /c` command line to run.
+#   - $env:AI_BRIDGE_JOB_CACHE_DIR (optional) is where the compiled Job Object interop
 #     is kept between launches. Without it every launch compiles it in memory.
 #   - argv[0] (if present) is the sessionId, carried ONLY so the on-disk registry's
 #     sessionId-keyed orphan sweep can find and kill THIS wrapper. The wrapper
@@ -31,7 +31,7 @@ $ErrorActionPreference = 'Stop'
 
 # Add-Type compiles this with csc.exe: seconds per launch, plus an antivirus scan of
 # the output, before the CLI even starts. So the compiled assembly is kept in
-# ACME_JOB_CACHE_DIR under a name derived from this exact source text.
+# AI_BRIDGE_JOB_CACHE_DIR under a name derived from this exact source text.
 $CcgJobNativeSource = @'
 using System;
 using System.Runtime.InteropServices;
@@ -128,9 +128,9 @@ function Get-CcgNativeType([string]$Source, [string]$TypeName, [string]$CacheDir
   return $null
 }
 
-$cmdline = $env:ACME_JOB_CMDLINE
+$cmdline = $env:AI_BRIDGE_JOB_CMDLINE
 if ([string]::IsNullOrEmpty($cmdline)) {
-  [Console]::Error.WriteLine('[ccg-job] ACME_JOB_CMDLINE not set')
+  [Console]::Error.WriteLine('[ccg-job] AI_BRIDGE_JOB_CMDLINE not set')
   exit 210
 }
 
@@ -138,7 +138,7 @@ if ([string]::IsNullOrEmpty($cmdline)) {
 # CLI (degrading to the pre-job behavior) rather than break chat - a missing job
 # only reopens the orphan gap, it never blocks the user.
 $job = [IntPtr]::Zero
-$native = Get-CcgNativeType -Source $CcgJobNativeSource -TypeName 'CcgJobNative' -CacheDir $env:ACME_JOB_CACHE_DIR
+$native = Get-CcgNativeType -Source $CcgJobNativeSource -TypeName 'CcgJobNative' -CacheDir $env:AI_BRIDGE_JOB_CACHE_DIR
 if ($null -eq $native) {
   [Console]::Error.WriteLine('[ccg-job] Job Object interop unavailable; running without the orphan guard')
 } else {

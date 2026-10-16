@@ -3,10 +3,10 @@
 #
 # Public API:
 #   _urlencode <string>         → percent-encoded string (pure bash)
-#   _webview_url <cwd> [pair]   → http://localhost:<ACME_PORT>/?workingDir=<cwd>[&pair=<code>]
+#   _webview_url <cwd> [pair]   → http://localhost:<AI_BRIDGE_PORT>/?workingDir=<cwd>[&pair=<code>]
 #   _open_browser <url>         → open the URL via open/xdg-open/start
-#   _acme_auth_token             → stable token derived from the persisted secret (HMAC)
-#   _acme_new_pair_code          → fresh single-use pairing code (URL-safe base64)
+#   _ai_bridge_auth_token             → stable token derived from the persisted secret (HMAC)
+#   _ai_bridge_new_pair_code          → fresh single-use pairing code (URL-safe base64)
 
 # Percent-encode a string for use in URL query parameters.
 # Pure bash (no python/perl), handles spaces, non-ASCII (UTF-8), &, =, etc.
@@ -24,19 +24,19 @@ _urlencode() {
   printf '%s' "$out"
 }
 
-# Build the WebView URL for a given working directory. Port comes from ACME_PORT
-# (default 19846) so `acme run -p <n>` opens the browser on the chosen port.
+# Build the WebView URL for a given working directory. Port comes from AI_BRIDGE_PORT
+# (default 19846) so `ai-bridge run -p <n>` opens the browser on the chosen port.
 #
 # The optional second arg is a single-use PAIRING CODE. When non-empty it is
 # appended as `&pair=<code>` so the webview can read it once at startup and redeem
 # it (POST /pair) for the auth token — the token itself is NEVER placed in a URL.
-# The webview then attaches the redeemed token as the `acme-auth` subprotocol on
+# The webview then attaches the redeemed token as the `ai-bridge-auth` subprotocol on
 # its /ws, /rpc, /logs connections.
 _webview_url() {
   local cwd=$1
   local pair=${2:-}
   local url
-  url=$(printf 'http://localhost:%s/?workingDir=%s' "${ACME_PORT:-19846}" "$(_urlencode "$cwd")")
+  url=$(printf 'http://localhost:%s/?workingDir=%s' "${AI_BRIDGE_PORT:-19846}" "$(_urlencode "$cwd")")
   if [[ -n "$pair" ]]; then
     url="${url}&pair=$(_urlencode "$pair")"
   fi
@@ -46,26 +46,26 @@ _webview_url() {
 # ── Control-channel auth: STABLE token via a persisted secret ────────────────
 # The Node backend requires an auth token on every /ws, /rpc, /logs upgrade (and
 # the /internal routes). The LAUNCHER owns this token and it must be STABLE across
-# separate `acme run` invocations, so the backend can restart (frequent) without
+# separate `ai-bridge run` invocations, so the backend can restart (frequent) without
 # stranding a webview. We persist a random SECRET (0600) and DERIVE the token as
-# HMAC-SHA256(secret, "acme-auth") — the token itself never touches disk. The
+# HMAC-SHA256(secret, "ai-bridge-auth") — the token itself never touches disk. The
 # secret is stored as lowercase hex so it is shell-safe and byte-for-byte
-# compatible with the JetBrains plugin's derivation (same ~/.claude-code-for-acme path).
+# compatible with the JetBrains plugin's derivation (same ~/.ai-bridge path).
 
 # Mirror the native plugin exactly; a shared XDG root must never share secrets.
-_acme_config_dir() {
-  printf '%s' "$HOME/.claude-code-for-acme"
+_ai_bridge_config_dir() {
+  printf '%s' "$HOME/.ai-bridge"
 }
 
 # Path to the persisted secret file (0600).
-_acme_auth_secret_file() {
-  printf '%s/auth-secret' "$(_acme_config_dir)"
+_ai_bridge_auth_secret_file() {
+  printf '%s/auth-secret' "$(_ai_bridge_config_dir)"
 }
 
 # Generate a random 64-char hex secret. Prefer openssl; fall back to node's crypto
 # (node is required to run the backend anyway), then to /dev/urandom via od. All
 # three are available across macOS/Linux/WSL, so no bashism/GNU-ism is assumed.
-_acme_generate_secret_hex() {
+_ai_bridge_generate_secret_hex() {
   if command -v openssl >/dev/null 2>&1; then
     openssl rand -hex 32
   elif command -v node >/dev/null 2>&1; then
@@ -78,9 +78,9 @@ _acme_generate_secret_hex() {
 # Read the persisted secret, or create it (0600) on first use, and print it.
 # Stable across launches. Trims surrounding whitespace/newlines on read so a file
 # written by either launcher round-trips cleanly.
-_acme_read_or_create_secret() {
+_ai_bridge_read_or_create_secret() {
   local file secret dir
-  file=$(_acme_auth_secret_file)
+  file=$(_ai_bridge_auth_secret_file)
   if [[ -f "$file" ]]; then
     secret=$(tr -d ' \t\r\n' < "$file" 2>/dev/null || printf '')
     if [[ -n "$secret" ]]; then
@@ -88,8 +88,8 @@ _acme_read_or_create_secret() {
       return 0
     fi
   fi
-  secret=$(_acme_generate_secret_hex)
-  dir=$(_acme_config_dir)
+  secret=$(_ai_bridge_generate_secret_hex)
+  dir=$(_ai_bridge_config_dir)
   mkdir -p "$dir" 2>/dev/null || true
   # Restrict to the owner (0600). The umask change is confined to the subshell so
   # it never leaks into the caller's file-creation mask.
@@ -98,36 +98,36 @@ _acme_read_or_create_secret() {
   printf '%s' "$secret"
 }
 
-# Derive the stable auth token: HMAC-SHA256(secret, "acme-auth") as lowercase hex.
-# The secret is passed to node ONLY via env (ACME_HMAC_SECRET), never as an argv
+# Derive the stable auth token: HMAC-SHA256(secret, "ai-bridge-auth") as lowercase hex.
+# The secret is passed to node ONLY via env (AI_BRIDGE_HMAC_SECRET), never as an argv
 # token: on a multi-user host, argv is world-readable via `ps` / /proc/<pid>/cmdline,
 # so `openssl dgst -hmac "$secret"` would leak the persistent master secret and let
 # another local user recompute the token — defeating the 0600 on the secret file.
 # `/proc/<pid>/environ` is owner-only, so env is safe. openssl has no argv-free way
 # to pass an HMAC key, so we do not use it here; node is always present because the
 # very next step spawns the backend with it.
-_acme_derive_token() {
+_ai_bridge_derive_token() {
   local secret=$1
   if command -v node >/dev/null 2>&1; then
-    ACME_HMAC_SECRET="$secret" node -e 'process.stdout.write(require("crypto").createHmac("sha256", process.env.ACME_HMAC_SECRET).update("acme-auth").digest("hex"))'
+    AI_BRIDGE_HMAC_SECRET="$secret" node -e 'process.stdout.write(require("crypto").createHmac("sha256", process.env.AI_BRIDGE_HMAC_SECRET).update("ai-bridge-auth").digest("hex"))'
   else
     printf ''
   fi
 }
 
 # Print the STABLE control-channel auth token for this user. Idempotent across
-# launches (derived from the persisted secret), so a later `acme run` that finds
+# launches (derived from the persisted secret), so a later `ai-bridge run` that finds
 # the backend already running derives the same token the backend was spawned with.
-_acme_auth_token() {
+_ai_bridge_auth_token() {
   local secret
-  secret=$(_acme_read_or_create_secret)
-  _acme_derive_token "$secret"
+  secret=$(_ai_bridge_read_or_create_secret)
+  _ai_bridge_derive_token "$secret"
 }
 
 # Generate a FRESH single-use pairing code (URL-safe base64, ~32 chars from 24
-# random bytes). One per launch: seeded into node via ACME_INITIAL_PAIR_CODE and
+# random bytes). One per launch: seeded into node via AI_BRIDGE_INITIAL_PAIR_CODE and
 # embedded as `?pair=` in the browser URL so the webview redeems it for the token.
-_acme_new_pair_code() {
+_ai_bridge_new_pair_code() {
   if command -v openssl >/dev/null 2>&1; then
     # base64 → URL-safe (+/→-_), strip padding.
     openssl rand -base64 24 | tr '+/' '-_' | tr -d '='

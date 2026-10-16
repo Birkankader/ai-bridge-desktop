@@ -59,7 +59,7 @@ describe('settings key parity (webview ↔ backend)', () => {
 
   it('documents every accepted key in COMMENT_MAP', () => {
     // The settings file is written with these comments; a key without one ships
-    // an undocumented entry into the user's ~/.claude-code-for-acme/settings.json.
+    // an undocumented entry into the user's ~/.ai-bridge/settings.json.
     const src = readFileSync(backendSettings, 'utf-8');
     const block = /const COMMENT_MAP[^{]*\{([\s\S]*?)\n\};/.exec(src);
     if (!block) throw new Error('COMMENT_MAP not found in backend settings.ts');

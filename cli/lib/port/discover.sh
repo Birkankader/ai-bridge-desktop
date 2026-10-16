@@ -2,7 +2,7 @@
 # port/discover.sh — find which PIDs listen on a port (reverse: port → pids).
 # Sourced by port/index.sh.
 
-# Return first PID listening on ACME_PORT (or nonzero if none).
+# Return first PID listening on AI_BRIDGE_PORT (or nonzero if none).
 # Uses lsof on unix; falls back to netstat on systems without lsof.
 find_pid_on_port() {
   local pids
@@ -10,12 +10,12 @@ find_pid_on_port() {
   printf '%s' "${pids%%$'\n'*}"
 }
 
-# Return EVERY PID listening on <port> (default ACME_PORT), one per line.
+# Return EVERY PID listening on <port> (default AI_BRIDGE_PORT), one per line.
 # Unlike find_pid_on_port (kept for callers that want just one), this surfaces
 # all holders — a single backend can have multiple listening fds, and stale
 # foreign processes may coexist. Returns nonzero (and prints nothing) if none.
 find_pids_on_port() {
-  local port=${1:-$ACME_PORT}
+  local port=${1:-$AI_BRIDGE_PORT}
   local raw
   if command -v lsof >/dev/null 2>&1; then
     raw=$(lsof -nP -tiTCP:"${port}" -sTCP:LISTEN 2>/dev/null) || return 1

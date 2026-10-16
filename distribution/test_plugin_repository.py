@@ -14,13 +14,13 @@ class RepositoryTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.output = self.root / "site" / "public" / "plugins" / "acme"
+        self.output = self.root / "site" / "public" / "plugins" / "ai-bridge"
         self.plugin, self.source = self.archives("0.9")
 
     def archives(self, version, plugin_id=PLUGIN_ID, source_version=None, payload="first"):
         descriptor = f"""<idea-plugin><id>{plugin_id}</id><version>{version}</version>
         <name>AI Bridge</name><idea-version since-build="242"/>
-        <description>Acme &amp; tools</description><change-notes>Changes</change-notes>
+        <description>AI Bridge &amp; tools</description><change-notes>Changes</change-notes>
         <depends>com.intellij.modules.platform</depends>
         <depends optional="true">com.intellij.modules.jcef</depends></idea-plugin>"""
         jar_bytes = io.BytesIO()
@@ -29,7 +29,7 @@ class RepositoryTests(unittest.TestCase):
             jar.writestr("payload", payload)
         plugin = self.root / f"plugin-{version}.zip"
         with zipfile.ZipFile(plugin, "w") as archive:
-            archive.writestr("acme/lib/acme.jar", jar_bytes.getvalue())
+            archive.writestr("ai-bridge/lib/aibridge.jar", jar_bytes.getvalue())
         source = self.root / f"source-{version}.zip"
         with zipfile.ZipFile(source, "w") as archive:
             archive.writestr("ai-bridge-source/gradle.properties",
@@ -70,7 +70,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_wrong_plugin_is_rejected_before_writing(self):
         plugin, source = self.archives("1.0", plugin_id="other.plugin")
-        with self.assertRaisesRegex(ValueError, "Acme plugin descriptor"):
+        with self.assertRaisesRegex(ValueError, "AI Bridge plugin descriptor"):
             prepare(plugin, source, self.output)
         self.assertFalse(self.output.exists())
 

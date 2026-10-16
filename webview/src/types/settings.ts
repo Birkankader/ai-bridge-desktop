@@ -85,7 +85,7 @@ export enum SettingKey {
 
   // ── GUI-only keys migrated out of the native ~/.claude/settings.json ────────
   // (not part of Claude Code's official settings schema; see backend
-  //  settings-migration.ts). They now live in ~/.claude-code-for-acme/settings.js.
+  //  settings-migration.ts). They now live in ~/.ai-bridge/settings.js.
 
   // GUI interface display language (e.g. 'korean'); null → English. This is our
   // own i18n, unrelated to Claude's response language (a native key).

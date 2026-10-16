@@ -25,7 +25,7 @@ export interface UseEffortReturn {
   enableUltracode: () => void;
 }
 
-/** CLI-advertised effort choices, saved privately by Acme for the next message. */
+/** CLI-advertised effort choices, saved privately by AI Bridge for the next message. */
 export function useEffort(): UseEffortReturn {
   const claude = useClaudeSettings();
   const app = useSettings();

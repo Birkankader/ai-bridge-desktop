@@ -14,7 +14,7 @@ import {
   type OpenSettingsOverlayDetail,
 } from '../openSettingsAt';
 
-const SETTINGS_STORAGE_KEY = 'acme-settings';
+const SETTINGS_STORAGE_KEY = 'ai-bridge-settings';
 
 /** Capture the overlay request the utility emits for in-app navigation. */
 function listenForOverlay(): { detail: () => OpenSettingsOverlayDetail | null; stop: () => void } {

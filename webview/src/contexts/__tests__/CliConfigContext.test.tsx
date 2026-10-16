@@ -8,7 +8,7 @@ import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 let isConnected = true;
-let workingDirectory: string | null = 'C:\\Projects\\Acme';
+let workingDirectory: string | null = 'C:\\Projects\\AI Bridge';
 
 vi.mock('@/hooks/useBridge', () => ({
   useBridge: () => ({ isConnected, send }),
@@ -64,7 +64,7 @@ describe('CliConfigProvider startup and explicit refresh', () => {
     client = createTestQueryClient();
     send.mockReset();
     isConnected = true;
-    workingDirectory = 'C:\\Projects\\Acme';
+    workingDirectory = 'C:\\Projects\\AI Bridge';
     send.mockResolvedValue({ controlResponse: config('initial') });
   });
 

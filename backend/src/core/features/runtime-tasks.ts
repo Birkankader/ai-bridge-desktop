@@ -10,9 +10,9 @@ import { TaskLimiter } from './task-limiter';
 const settingsPath = () => {
   // Native launchers pass the owning project, since their cwd is the extracted
   // backend directory. Standalone instances use their launch directory.
-  const scope = process.env.ACME_RUNTIME_SCOPE || process.cwd();
+  const scope = process.env.AI_BRIDGE_RUNTIME_SCOPE || process.cwd();
   const key = createHash('sha256').update(scope).digest('hex');
-  return join(homedir(), '.claude-code-for-acme', 'task-limits', `${key}.json`);
+  return join(homedir(), '.ai-bridge', 'task-limits', `${key}.json`);
 };
 const managers = new WeakMap<ConnectionManager, { limiter: TaskLimiter; ready: Promise<void>; settingsFile: string }>();
 

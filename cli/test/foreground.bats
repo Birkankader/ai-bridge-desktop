@@ -9,9 +9,9 @@ load 'helpers/common'
 
 setup() {
   isolate_env
-  export ACME_LANG=en
+  export AI_BRIDGE_LANG=en
 
-  # Source dependencies in the order bin/acme loads them.
+  # Source dependencies in the order bin/ai-bridge loads them.
   # shellcheck source=../lib/i18n/index.sh
   source "$CLI_LIB/i18n/index.sh"
   load_locale en
@@ -21,8 +21,8 @@ setup() {
   source "$CLI_LIB/browser.sh"
   # Auth derivation has separate coverage. Fake Node here models only backend
   # starts; it must not consume a restart iteration for the HMAC helper.
-  _acme_auth_token() { printf 'test-auth-token'; }
-  _acme_new_pair_code() { printf 'test-pair-code'; }
+  _ai_bridge_auth_token() { printf 'test-auth-token'; }
+  _ai_bridge_new_pair_code() { printf 'test-pair-code'; }
 
   # port/ provides _kill_pid (used inside trap).
   # shellcheck source=../lib/port/index.sh
@@ -201,8 +201,8 @@ EOF
     source '$CLI_LIB/i18n/index.sh'
     load_locale en
     source '$CLI_LIB/browser.sh'
-    _acme_auth_token() { printf 'test-auth-token'; }
-    _acme_new_pair_code() { printf 'test-pair-code'; }
+    _ai_bridge_auth_token() { printf 'test-auth-token'; }
+    _ai_bridge_new_pair_code() { printf 'test-pair-code'; }
     source '$CLI_LIB/port/index.sh'
     source '$CLI_LIB/spawn/foreground.sh'
     _open_browser() { :; }

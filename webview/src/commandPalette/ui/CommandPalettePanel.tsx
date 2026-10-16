@@ -127,7 +127,7 @@ export const CommandPalettePanel: React.FC<CommandPalettePanelProps> = ({
             </button>
 
             <button type="button" className="text-text-tertiary underline hover:text-text-secondary" onClick={() => { onClose(); void openSettingsAt(Route.SETTINGS_ABOUT); }}>
-              {t('acme:independence.helpTitle')}
+              {t('aibridge:independence.helpTitle')}
             </button>
           </div>
 
@@ -140,7 +140,7 @@ export const CommandPalettePanel: React.FC<CommandPalettePanelProps> = ({
         <div className=" text-[0.7rem] hidden xs:flex items-center justify-between px-3 pt-2 pb-3 -mt-2.5">
           <div className="flex items-center gap-3">
             <button type="button" className="text-text-tertiary underline hover:text-text-secondary" onClick={() => { onClose(); void openSettingsAt(Route.SETTINGS_ABOUT); }}>
-              {t('acme:independence.helpTitle')}
+              {t('aibridge:independence.helpTitle')}
             </button>
           </div>
           <div className="text-text-secondary/80">

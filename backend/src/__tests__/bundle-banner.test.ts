@@ -15,7 +15,7 @@ import { join } from 'node:path';
  * imported `createRequire`, which the banner also declared.
  *
  * Hence the convention this test enforces: every banner import is aliased under
- * a `__acme` prefix, which no source module can collide with.
+ * a `__aiBridge` prefix, which no source module can collide with.
  */
 describe('esbuild banner', () => {
   const banner = readFileSync(
@@ -32,8 +32,8 @@ describe('esbuild banner', () => {
     expect(bannerImports.length).toBeGreaterThan(0);
   });
 
-  it.each(bannerImports)('aliases `%s` under the __acme prefix', (spec) => {
+  it.each(bannerImports)('aliases `%s` under the __aiBridge prefix', (spec) => {
     const localName = spec.includes(' as ') ? spec.split(' as ')[1].trim() : spec;
-    expect(localName).toMatch(/^__acme/);
+    expect(localName).toMatch(/^__aiBridge/);
   });
 });

@@ -18,7 +18,7 @@
 # Requires version.sh (parse_backend_version) and proc/* (collect_descendants)
 # sourced first.
 
-: "${ACME_PORT:=19846}"
+: "${AI_BRIDGE_PORT:=19846}"
 
 _port_dir="$(dirname "${BASH_SOURCE[0]}")"
 # shellcheck source=./status.sh

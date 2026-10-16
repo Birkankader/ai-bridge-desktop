@@ -14,7 +14,7 @@ interface ControlRequestSender {
  * Prefix for the request ids we mint, so the webview can tell a control_response
  * to one of our slash commands apart from the CLI's own control traffic.
  */
-export const CONTROL_REQUEST_COMMAND_PREFIX = 'acme-cmd-';
+export const CONTROL_REQUEST_COMMAND_PREFIX = 'ai-bridge-cmd-';
 
 /** Whether a control_response request_id belongs to a command we dispatched. */
 export function isControlRequestCommandId(requestId: unknown): requestId is string {

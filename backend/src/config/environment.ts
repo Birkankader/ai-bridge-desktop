@@ -11,14 +11,14 @@ export const isProd = () => process.env.NODE_ENV === 'production';
 // Injected by the launcher (JetBrains = Kotlin spawn, standalone = ccg). These keys
 // do not go in .env — prefixing them with `_` bakes them into the build and defeats runtime injection.
 export const isJetBrainsMode = process.env.JETBRAINS_MODE === 'true';
-export const ccgClientInfo = process.env.ACME_CLIENT_INFO ?? '';
+export const ccgClientInfo = process.env.AI_BRIDGE_CLIENT_INFO ?? '';
 
 // ── Dev/measurement only: disable idle shutdown ─────────
 // A backend started directly in standalone mode (`pnpm dev`) is terminated by idle
 // shutdown when the client briefly disconnects, and unlike the launchers (JetBrains/ccg)
 // nothing respawns it, so it just dies. This dev-only switch keeps the backend alive
 // during repeated browser measurements. It does not affect the shipped path (unset = existing behavior).
-export const disableIdleShutdown = process.env.ACME_DISABLE_IDLE_SHUTDOWN === 'true';
+export const disableIdleShutdown = process.env.AI_BRIDGE_DISABLE_IDLE_SHUTDOWN === 'true';
 
 // ── Server settings ────────────────────────────────────
 const DEFAULT_PORT = 19846;
@@ -26,13 +26,13 @@ export const serverPort = parseInt(process.env.PORT ?? String(DEFAULT_PORT), 10)
 
 // ── Server bind host ───────────────────────────────────
 // Defaults to loopback (127.0.0.1) — not exposed to the external network. If the launcher
-// (ccg `run -b <addr>` / JetBrains / another wrapper) injects an address via the ACME_BIND
+// (ccg `run -b <addr>` / JetBrains / another wrapper) injects an address via the AI_BRIDGE_BIND
 // environment variable, the server binds to that address. A common name like `HOST` (as with
-// PORT) could collide with unrelated shell variables, so the ACME_* prefix convention is used.
+// PORT) could collide with unrelated shell variables, so the AI_BRIDGE_* prefix convention is used.
 // A non-loopback bind means LAN exposure, so in that case ws-server also relaxes strict
 // same-origin (ws-server.ts::startWebSocketServer).
 const DEFAULT_HOST = '127.0.0.1';
-export const serverHost = process.env.ACME_BIND?.trim() || DEFAULT_HOST;
+export const serverHost = process.env.AI_BRIDGE_BIND?.trim() || DEFAULT_HOST;
 
 // ── Control channel auth token ─────────────────────────
 // Auth token that authenticates the /ws · /rpc · /logs control channels and /internal/* pushes.
@@ -41,25 +41,25 @@ export const serverHost = process.env.ACME_BIND?.trim() || DEFAULT_HOST;
 //
 // Ownership (important): the token is now a **STABLE per-machine token owned by the launcher
 // (Kotlin plugin / ccg CLI)**. The launcher derives a stable token from a secret it persists
-// on disk (→ HMAC derivation) and injects it into the backend via the ACME_AUTH_TOKEN env.
+// on disk (→ HMAC derivation) and injects it into the backend via the AI_BRIDGE_AUTH_TOKEN env.
 // The backend only consumes that value as-is; it never reads or creates the secret on disk
 // (the on-disk secret logic belongs to the launcher). In production (JetBrains/ccg) the
-// launcher always injects ACME_AUTH_TOKEN, so the randomBytes branch below is only a safety
+// launcher always injects AI_BRIDGE_AUTH_TOKEN, so the randomBytes branch below is only a safety
 // fallback for when no bootstrap provided a token. Like serverHost, it is a constant evaluated
 // once at module load, so the same value is used for the whole process lifetime.
 // Caution: never write this value to the logs.
 //
 // Dev convenience (without a footgun): in local Vite development there is no bootstrap
-// (Kotlin/foreground.sh), so ACME_AUTH_TOKEN is not injected. In that case, for dev only,
+// (Kotlin/foreground.sh), so AI_BRIDGE_AUTH_TOKEN is not injected. In that case, for dev only,
 // a fixed dev token is used as the default so it pairs with the webview (which uses the same
-// constant when import.meta.env.VITE_ACME_DEV_TOKEN is unset). This fixed value is an
+// constant when import.meta.env.VITE_AI_BRIDGE_DEV_TOKEN is unset). This fixed value is an
 // intentionally insecure dev-only value; it is never used in production (no dev signal), which
 // falls back to a random token. The dev signal is isDev() (NODE_ENV), and esbuild bakes
 // NODE_ENV='production' into the shipped bundle (backend.mjs), so isDev() is reliably false in
 // production (see backend/esbuild.mjs). The webview connection builder attaches this token in
-// the Sec-WebSocket-Protocol header (`['acme-auth', token]`).
-const DEV_INSECURE_AUTH_TOKEN = 'acme-dev-insecure-token';
-export const authToken = process.env.ACME_AUTH_TOKEN?.trim()
+// the Sec-WebSocket-Protocol header (`['ai-bridge-auth', token]`).
+const DEV_INSECURE_AUTH_TOKEN = 'ai-bridge-dev-insecure-token';
+export const authToken = process.env.AI_BRIDGE_AUTH_TOKEN?.trim()
   || (isDev() ? DEV_INSECURE_AUTH_TOKEN : randomBytes(32).toString('hex'));
 
 // ── Restart signal ─────────────────────────────────────

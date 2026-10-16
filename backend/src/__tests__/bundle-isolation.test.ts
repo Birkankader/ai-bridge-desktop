@@ -27,8 +27,8 @@ afterEach(async () => {
 
 describe.skipIf(!existsSync(bundle))('built backend isolation', () => {
   it('boots offline without upstream calls or data migration and keeps provider auth truthful', async () => {
-    fixture = await mkdtemp(join(tmpdir(), 'acme-bundle-isolation-'));
-    const current = join(fixture, '.claude-code-for-acme');
+    fixture = await mkdtemp(join(tmpdir(), 'ai-bridge-bundle-isolation-'));
+    const current = join(fixture, '.ai-bridge');
     const previous = join(fixture, '.claude-code-gui');
     const official = join(fixture, '.claude');
     const project = join(fixture, 'project');
@@ -48,15 +48,15 @@ describe.skipIf(!existsSync(bundle))('built backend isolation', () => {
     await writeFile(preload, `import os from 'node:os';
 import { syncBuiltinESMExports } from 'node:module';
 import { appendFileSync } from 'node:fs';
-os.homedir = () => process.env.ACME_FIXTURE_HOME;
+os.homedir = () => process.env.AI_BRIDGE_FIXTURE_HOME;
 syncBuiltinESMExports();
-globalThis.fetch = (target) => { appendFileSync(process.env.ACME_NETWORK_AUDIT, String(target) + '\\n'); return Promise.reject(new Error('External network forbidden in fixture')); };
+globalThis.fetch = (target) => { appendFileSync(process.env.AI_BRIDGE_NETWORK_AUDIT, String(target) + '\\n'); return Promise.reject(new Error('External network forbidden in fixture')); };
 `);
     let stderr = '';
     const proc = spawn(process.execPath, ['--import', pathToFileURL(preload).href, bundle], {
       cwd: project,
-      env: { ...process.env, ACME_FIXTURE_HOME: fixture, ACME_NETWORK_AUDIT: networkLog,
-        ACME_AUTH_TOKEN: 'fixture-isolated-token', ACME_RUNTIME_SCOPE: project, ACME_DISABLE_IDLE_SHUTDOWN: 'true',
+      env: { ...process.env, AI_BRIDGE_FIXTURE_HOME: fixture, AI_BRIDGE_NETWORK_AUDIT: networkLog,
+        AI_BRIDGE_AUTH_TOKEN: 'fixture-isolated-token', AI_BRIDGE_RUNTIME_SCOPE: project, AI_BRIDGE_DISABLE_IDLE_SHUTDOWN: 'true',
         CLAUDE_CONFIG_DIR: official, JETBRAINS_MODE: 'false', PORT: '0', NODE_ENV: 'production',
         CCG_WWW_API_BASE: 'https://upstream.invalid/api', CCG_ANNOUNCE_URL: 'https://upstream.invalid/announcements' },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -74,8 +74,8 @@ globalThis.fetch = (target) => { appendFileSync(process.env.ACME_NETWORK_AUDIT, 
       });
     });
     const health = await fetch(`http://127.0.0.1:${port}/version`).then((response) => response.json());
-    expect(health).toMatchObject({ appId: 'com.birkankader.claude-code-for-acme', appName: 'AI Bridge', vendor: 'Birkan Kader' });
-    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, ['acme-auth', 'fixture-isolated-token']);
+    expect(health).toMatchObject({ appId: 'com.birkankader.ai-bridge', appName: 'AI Bridge', vendor: 'Birkan Kader' });
+    socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, ['ai-bridge-auth', 'fixture-isolated-token']);
     await new Promise<void>((resolve, reject) => { socket!.once('open', resolve); socket!.once('error', reject); });
     let sequence = 0;
     const request = (type: string) => new Promise<Record<string, unknown>>((resolve, reject) => {

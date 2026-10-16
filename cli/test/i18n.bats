@@ -11,8 +11,8 @@ setup() {
 
 # ─── detect_locale ────────────────────────────────────────────
 
-@test "detect_locale: ACME_LANG takes precedence over LANG" {
-  export ACME_LANG=de
+@test "detect_locale: AI_BRIDGE_LANG takes precedence over LANG" {
+  export AI_BRIDGE_LANG=de
   export LANG=en_US.UTF-8
   run detect_locale
   [ "$status" -eq 0 ]
@@ -53,7 +53,7 @@ setup() {
 
 @test "load_locale: en sets active locale to en" {
   load_locale en
-  [ "$ACME_ACTIVE_LOCALE" = "en" ]
+  [ "$AI_BRIDGE_ACTIVE_LOCALE" = "en" ]
   # English keyword present
   run t caution_marketplace
   [[ "$output" == *"JetBrains"* ]]
@@ -62,7 +62,7 @@ setup() {
 @test "load_locale: removed ko locale falls back to en" {
   # The Korean catalog was removed; a ko_KR system locale must still work.
   load_locale ko
-  [ "$ACME_ACTIVE_LOCALE" = "en" ]
+  [ "$AI_BRIDGE_ACTIVE_LOCALE" = "en" ]
   run t caution_marketplace
   [[ "$output" == *"JetBrains"* ]]
 }
@@ -71,7 +71,7 @@ setup() {
   run load_locale zz
   [ "$status" -eq 0 ]
   load_locale zz
-  [ "$ACME_ACTIVE_LOCALE" = "en" ]
+  [ "$AI_BRIDGE_ACTIVE_LOCALE" = "en" ]
   run t caution_marketplace
   [[ "$output" == *"JetBrains"* ]]
 }
@@ -79,7 +79,7 @@ setup() {
 # ─── t() function ─────────────────────────────────────────────
 
 @test "t: returns english message when locale=en" {
-  export ACME_LANG=en
+  export AI_BRIDGE_LANG=en
   load_locale "$(detect_locale)"
   run t running_already "0.15.0"
   [ "$status" -eq 0 ]
@@ -97,7 +97,7 @@ setup() {
 }
 
 @test "t: prints sentinel for missing key (development aid)" {
-  export ACME_LANG=en
+  export AI_BRIDGE_LANG=en
   load_locale "$(detect_locale)"
   run t this_key_does_not_exist
   [ "$status" -eq 0 ]
@@ -105,7 +105,7 @@ setup() {
 }
 
 @test "t: substitutes multiple args via printf" {
-  export ACME_LANG=en
+  export AI_BRIDGE_LANG=en
   load_locale "$(detect_locale)"
   run t update_prompt "0.15.0" "0.14.2"
   [ "$status" -eq 0 ]
@@ -115,7 +115,7 @@ setup() {
 
 @test "t: locale defaulting works without explicit load_locale call" {
   # Even if no locale was loaded, t() should print something (en fallback)
-  export ACME_LANG=en
+  export AI_BRIDGE_LANG=en
   run t running_already "1.0.0"
   [ "$status" -eq 0 ]
   [ -n "$output" ]

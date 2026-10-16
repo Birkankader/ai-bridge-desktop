@@ -1,1 +1,1 @@
-rootProject.name = "claude-code-for-acme"
+rootProject.name = "ai-bridge"

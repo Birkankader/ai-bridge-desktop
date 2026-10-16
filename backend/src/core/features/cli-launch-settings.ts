@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 
-const SETTINGS_PATH_ENV = 'ACME_CLI_SETTINGS_FILE';
+const SETTINGS_PATH_ENV = 'AI_BRIDGE_CLI_SETTINGS_FILE';
 
 /** Windows chat launches pass through cmd.exe, which consumes inline JSON's
  * quotes. Keep the JSON in a private file and pass only its path. Expanding a
  * quoted environment variable also keeps spaces/metacharacters in TEMP out of
  * the command string assembled by the Job Object wrapper and shell fallback. */
 export async function createCliLaunchSettings(env: Record<string, string>, platform = process.platform) {
-  const directory = await mkdtemp(join(tmpdir(), 'acme-cli-settings-'));
+  const directory = await mkdtemp(join(tmpdir(), 'ai-bridge-cli-settings-'));
   const file = join(directory, 'settings.json');
   const cleanup = () => rm(directory, { recursive: true, force: true });
   try {

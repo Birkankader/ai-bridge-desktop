@@ -36,7 +36,7 @@ function getLocalBinPath(): string {
   // A stable, writable, per-user location (NOT process.cwd(), which for an
   // IDE-spawned backend is unpredictable and may be read-only). This dir is
   // also registered in candidateBinDirs so an installed binary is found later.
-  return resolve(homedir(), '.claude-code-for-acme', 'bin', getLocalBinName());
+  return resolve(homedir(), '.ai-bridge', 'bin', getLocalBinName());
 }
 
 function getDownloadUrl(): string | null {

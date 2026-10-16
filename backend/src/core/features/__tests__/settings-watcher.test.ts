@@ -32,12 +32,12 @@ describe('settings watcher scope and lifetime', () => {
   it('tags project merged snapshots while global updates remain unscoped for each client to refetch', async () => {
     watcher.startGlobalWatchers();
     watcher.registerProject('/project-a');
-    calls.watchers.find((w) => w.dir === '/project-a/.claude-code-for-acme')!.callback('change', 'settings.json');
+    calls.watchers.find((w) => w.dir === '/project-a/.ai-bridge')!.callback('change', 'settings.json');
     await vi.advanceTimersByTimeAsync(300);
     expect(notify).toHaveBeenLastCalledWith(MessageType.SETTINGS_CHANGED, {
       workingDir: '/project-a', settings: { reasoningEffort: 'high' }, overrides: ['reasoningEffort'],
     });
-    calls.watchers.find((w) => w.dir === '/test-home/.claude-code-for-acme')!.callback('change', 'settings.js');
+    calls.watchers.find((w) => w.dir === '/test-home/.ai-bridge')!.callback('change', 'settings.js');
     await vi.advanceTimersByTimeAsync(300);
     expect(notify).toHaveBeenLastCalledWith(MessageType.SETTINGS_CHANGED, {
       settings: { reasoningEffort: 'low' }, overrides: [],

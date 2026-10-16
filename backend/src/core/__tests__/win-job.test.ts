@@ -72,20 +72,20 @@ describe('spawnWin32JobCli', () => {
   it('hands the wrapper the CLI command line and the interop cache in the data dir', () => {
     spawnWin32JobCli('claude', ['-p', '--verbose'], sessionId, { env: { PATH: 'C:\\bin' } });
     const { env } = lastSpawn().options;
-    expect(env?.ACME_JOB_CMDLINE).toBe('claude -p --verbose');
-    expect(env?.ACME_JOB_CACHE_DIR).toBe(join(homedir(), '.claude-code-for-acme', 'win-job-cache'));
-    expect(env?.ACME_JOB_CACHE_DIR).toBe(jobCacheDir());
+    expect(env?.AI_BRIDGE_JOB_CMDLINE).toBe('claude -p --verbose');
+    expect(env?.AI_BRIDGE_JOB_CACHE_DIR).toBe(join(homedir(), '.ai-bridge', 'win-job-cache'));
+    expect(env?.AI_BRIDGE_JOB_CACHE_DIR).toBe(jobCacheDir());
     expect(env?.PATH).toBe('C:\\bin');
   });
 
   it('does not let an inherited wrapper environment redirect this launch', () => {
     // A backend started from inside a chat's Bash tool inherits that chat's values.
     spawnWin32JobCli('claude', ['-p'], sessionId, {
-      env: { ACME_JOB_CMDLINE: 'other', ACME_JOB_CACHE_DIR: 'C:\\elsewhere' },
+      env: { AI_BRIDGE_JOB_CMDLINE: 'other', AI_BRIDGE_JOB_CACHE_DIR: 'C:\\elsewhere' },
     });
     const { env } = lastSpawn().options;
-    expect(env?.ACME_JOB_CMDLINE).toBe('claude -p');
-    expect(env?.ACME_JOB_CACHE_DIR).toBe(jobCacheDir());
+    expect(env?.AI_BRIDGE_JOB_CMDLINE).toBe('claude -p');
+    expect(env?.AI_BRIDGE_JOB_CACHE_DIR).toBe(jobCacheDir());
   });
 
   it('falls back to the plain shell spawn when the wrapper asset is missing', () => {
@@ -97,7 +97,7 @@ describe('spawnWin32JobCli', () => {
     expect(command).toBe('claude');
     expect(args).toEqual(['-p']);
     expect(options.shell).toBe(true);
-    expect(options.env?.ACME_JOB_CACHE_DIR).toBeUndefined();
+    expect(options.env?.AI_BRIDGE_JOB_CACHE_DIR).toBeUndefined();
   });
 });
 
@@ -150,13 +150,13 @@ describe('utf8BashEnv', () => {
   it('carries an existing BASH_ENV aside so the script can source it back', () => {
     setPlatform('win32');
     const result = utf8BashEnv({ BASH_ENV: '/home/me/.bashenv' });
-    expect(result.ACME_PREV_BASH_ENV).toBe('/home/me/.bashenv');
+    expect(result.AI_BRIDGE_PREV_BASH_ENV).toBe('/home/me/.bashenv');
     expect(result.BASH_ENV).toContain('win-bash-env.sh');
   });
 
-  it('clears ACME_PREV_BASH_ENV when the user had no BASH_ENV', () => {
+  it('clears AI_BRIDGE_PREV_BASH_ENV when the user had no BASH_ENV', () => {
     setPlatform('win32');
-    expect(utf8BashEnv({}).ACME_PREV_BASH_ENV).toBeUndefined();
+    expect(utf8BashEnv({}).AI_BRIDGE_PREV_BASH_ENV).toBeUndefined();
   });
 
   it('preserves the original user hook when adapting an already-adapted environment', () => {
@@ -164,7 +164,7 @@ describe('utf8BashEnv', () => {
     const first = utf8BashEnv({ BASH_ENV: '/home/me/.bashenv' });
     const second = utf8BashEnv(first);
     expect(second).toEqual(first);
-    expect(second.ACME_PREV_BASH_ENV).not.toBe(second.BASH_ENV);
+    expect(second.AI_BRIDGE_PREV_BASH_ENV).not.toBe(second.BASH_ENV);
   });
 
   it('never points the previous hook at this wrapper even after repeated adaptation', () => {
@@ -172,18 +172,18 @@ describe('utf8BashEnv', () => {
     const first = utf8BashEnv({});
     const second = utf8BashEnv(first);
     expect(second.BASH_ENV).toBe(first.BASH_ENV);
-    expect(second.ACME_PREV_BASH_ENV).toBeUndefined();
-    expect(utf8BashEnv({ ...first, ACME_PREV_BASH_ENV: first.BASH_ENV }).ACME_PREV_BASH_ENV).toBeUndefined();
+    expect(second.AI_BRIDGE_PREV_BASH_ENV).toBeUndefined();
+    expect(utf8BashEnv({ ...first, AI_BRIDGE_PREV_BASH_ENV: first.BASH_ENV }).AI_BRIDGE_PREV_BASH_ENV).toBeUndefined();
   });
 
   it('recognizes native and MSYS spellings of the same Windows wrapper', () => {
     setPlatform('win32');
     const result = utf8BashEnv({
       BASH_ENV: 'C:\\Users\\me\\ccg\\win-bash-env.sh',
-      ACME_PREV_BASH_ENV: '/home/me/.bashenv',
+      AI_BRIDGE_PREV_BASH_ENV: '/home/me/.bashenv',
     });
-    expect(result.ACME_PREV_BASH_ENV).toBe('/home/me/.bashenv');
-    expect(utf8BashEnv({ BASH_ENV: result.BASH_ENV?.toUpperCase() }).ACME_PREV_BASH_ENV).toBeUndefined();
+    expect(result.AI_BRIDGE_PREV_BASH_ENV).toBe('/home/me/.bashenv');
+    expect(utf8BashEnv({ BASH_ENV: result.BASH_ENV?.toUpperCase() }).AI_BRIDGE_PREV_BASH_ENV).toBeUndefined();
   });
 
   it('does nothing off win32, where console codepages do not exist', () => {

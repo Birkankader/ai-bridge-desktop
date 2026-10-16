@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  delete (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__;
+  delete (window as Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean }).__AI_BRIDGE_PANEL_VISIBLE__;
   vi.restoreAllMocks();
   vi.useRealTimers();
 });

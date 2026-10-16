@@ -8,7 +8,7 @@ import { ConversationDialog } from './ConversationDialog';
 import { CONVERSATION_ANNOTATIONS_CHANGED, ConversationAnnotationEditor } from './ConversationAnnotationButton';
 
 export function ConversationToolsPanel({ onClose }: { onClose: () => void }) {
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   const { send } = useBridgeContext();
   const { workingDirectory, navigateToSession } = useSessionContext();
   const [tab, setTab] = useState<'search' | 'bookmarks'>('search');

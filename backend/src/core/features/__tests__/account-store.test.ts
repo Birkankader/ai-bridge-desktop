@@ -96,7 +96,7 @@ describe('account-store', () => {
 
     // Owner-only is asked for on every platform: the file is created with the
     // mode and the mode is reapplied to the destination after the rename.
-    const snapshotPath = join(tempHome, '.claude-code-for-acme', 'accounts', `${id}.json`);
+    const snapshotPath = join(tempHome, '.ai-bridge', 'accounts', `${id}.json`);
     expect(vi.mocked(writeFile)).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(String),
@@ -216,7 +216,7 @@ describe('account-store', () => {
     // Write a valid entry, then clobber the file with junk.
     const id = newAccountId();
     await upsertAccount(meta(id, 'a@x.com'));
-    const registryFile = join(tempHome, '.claude-code-for-acme', 'accounts.json');
+    const registryFile = join(tempHome, '.ai-bridge', 'accounts.json');
     await writeRegistry({ current: null, accounts: {} } as AccountsRegistry);
     await (await import('fs/promises')).writeFile(registryFile, '{not json', 'utf-8');
     expect(await readRegistry()).toEqual({ current: null, accounts: {}, accountPools: [], accountOrder: [] });

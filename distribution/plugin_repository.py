@@ -13,8 +13,8 @@ import zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PLUGIN_ID = "com.birkankader.claude-code-for-acme"
-BASE_URL = "https://birkankader.com/plugins/acme"
+PLUGIN_ID = "com.birkankader.ai-bridge"
+BASE_URL = "https://birkankader.com/plugins/ai-bridge"
 
 
 def version_key(version):
@@ -41,7 +41,7 @@ def descriptor(plugin_zip):
                 if "META-INF/plugin.xml" in jar.namelist():
                     matches.append(ET.fromstring(jar.read("META-INF/plugin.xml")))
     if len(matches) != 1 or matches[0].findtext("id") != PLUGIN_ID:
-        raise ValueError("Expected exactly one Acme plugin descriptor in the ZIP.")
+        raise ValueError("Expected exactly one AI Bridge plugin descriptor in the ZIP.")
     result = matches[0]
     version_key(result.findtext("version", ""))
     compatibility = result.find("idea-version")
@@ -67,13 +67,13 @@ def prepare(plugin_zip, source_zip, output, base_url=BASE_URL):
             raise ValueError("Source archive version does not match the plugin ZIP.")
 
     plugin_hash, source_hash = sha256(plugin_zip), sha256(source_zip)
-    plugin_name = f"claude-code-for-acme-{version}-{plugin_hash[:12]}.zip"
-    source_name = f"claude-code-for-acme-{version}-source-{source_hash[:12]}.zip"
+    plugin_name = f"ai-bridge-{version}-{plugin_hash[:12]}.zip"
+    source_name = f"ai-bridge-{version}-source-{source_hash[:12]}.zip"
     feed_path = output / "updatePlugins.xml"
     if feed_path.exists():
         previous = ET.parse(feed_path).getroot().find("plugin")
         if previous is None or previous.get("id") != PLUGIN_ID:
-            raise ValueError("Existing update feed does not belong to Acme.")
+            raise ValueError("Existing update feed does not belong to AI Bridge.")
         old_key, new_key = version_key(previous.get("version", "")), version_key(version)
         if new_key < old_key:
             raise ValueError("Refusing to replace the feed with an older version.")
@@ -110,7 +110,7 @@ def prepare(plugin_zip, source_zip, output, base_url=BASE_URL):
     output.mkdir(parents=True, exist_ok=True)
     # Publish complete archives before changing the feed. Keep earlier archives
     # available for IDEs which have already downloaded the previous feed.
-    with tempfile.TemporaryDirectory(prefix=".acme-release-", dir=output.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix=".ai-bridge-release-", dir=output.parent) as temp:
         stage = Path(temp)
         shutil.copyfile(plugin_zip, stage / plugin_name)
         shutil.copyfile(source_zip, stage / source_name)

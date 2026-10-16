@@ -60,16 +60,16 @@ describe('startup probe sharing', () => {
     const sendTo = vi.fn();
     const request = getCliConfigHandler('connection', {
       type: MessageType.GET_CLI_CONFIG,
-      payload: { workingDir: 'C:\\Projects\\Acme', refresh: true },
+      payload: { workingDir: 'C:\\Projects\\Köprü', refresh: true },
       timestamp: 0,
       requestId: 'request',
     }, { sendTo } as unknown as ConnectionManager, {} as Bridge);
-    expect(Claude.applyConfigDir).toHaveBeenCalledWith('C:\\Projects\\Acme');
+    expect(Claude.applyConfigDir).toHaveBeenCalledWith('C:\\Projects\\Köprü');
     expect(loadCliConfig).not.toHaveBeenCalled();
     finishProjection();
     await request;
     // The catalogue follows the harness new chats will run on.
-    expect(loadCliConfig).toHaveBeenCalledWith('C:\\Projects\\Acme', { refresh: true, harness: 'opencode' });
+    expect(loadCliConfig).toHaveBeenCalledWith('C:\\Projects\\Köprü', { refresh: true, harness: 'opencode' });
     expect(sendTo).toHaveBeenCalledWith('connection', MessageType.ACK, {
       requestId: 'request', status: 'ok', controlResponse: null,
     });

@@ -10,8 +10,8 @@ import type { Bridge } from '../../bridge/bridge-interface';
 
 // End-to-end auth tests: boot a REAL server on an ephemeral port and drive it
 // with real WebSocket / HTTP clients. The token is carried in the standard
-// Sec-WebSocket-Protocol header (`new WebSocket(url, ['acme-auth', token])`) for
-// WS, and in the `x-acme-token` header for /internal/* HTTP POSTs. Origin is
+// Sec-WebSocket-Protocol header (`new WebSocket(url, ['ai-bridge-auth', token])`) for
+// WS, and in the `x-ai-bridge-token` header for /internal/* HTTP POSTs. Origin is
 // always set to an allowed value so these tests isolate the TOKEN gate from the
 // (unchanged) Origin gate.
 
@@ -110,7 +110,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
       }
     });
 
-    it('accepts with the correct token and negotiates acme-auth (never the token)', async () => {
+    it('accepts with the correct token and negotiates ai-bridge-auth (never the token)', async () => {
       const result = await tryWsConnect(port, path, [AUTH_SUBPROTOCOL, authToken]);
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -123,7 +123,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
   describe('/internal/editor-context HTTP POST', () => {
     const body = JSON.stringify({ absolutePath: '/a/b.ts', relativePath: 'b.ts' });
 
-    it('rejects with 401 when the x-acme-token header is missing', async () => {
+    it('rejects with 401 when the x-ai-bridge-token header is missing', async () => {
       const res = await fetch(`http://127.0.0.1:${port}/internal/editor-context`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -135,7 +135,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
     it('rejects with 401 when the token is wrong', async () => {
       const res = await fetch(`http://127.0.0.1:${port}/internal/editor-context`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-acme-token': WRONG_TOKEN },
+        headers: { 'Content-Type': 'application/json', 'x-ai-bridge-token': WRONG_TOKEN },
         body,
       });
       expect(res.status).toBe(401);
@@ -144,7 +144,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
     it('processes the request with the correct token', async () => {
       const res = await fetch(`http://127.0.0.1:${port}/internal/editor-context`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-acme-token': authToken },
+        headers: { 'Content-Type': 'application/json', 'x-ai-bridge-token': authToken },
         body,
       });
       expect(res.status).toBe(200);
@@ -166,7 +166,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
     it('processes the request with the correct token', async () => {
       const res = await fetch(`http://127.0.0.1:${port}/internal/ide-selection`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-acme-token': authToken },
+        headers: { 'Content-Type': 'application/json', 'x-ai-bridge-token': authToken },
         body,
       });
       expect(res.status).toBe(200);
@@ -220,7 +220,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
       expect(res.status).toBe(200);
       const json = (await res.json()) as { version: unknown };
       expect(json).toHaveProperty('version');
-      expect(json).toMatchObject({ appId: 'com.birkankader.claude-code-for-acme', appName: 'AI Bridge', vendor: 'Birkan Kader' });
+      expect(json).toMatchObject({ appId: 'com.birkankader.ai-bridge', appName: 'AI Bridge', vendor: 'Birkan Kader' });
     });
   });
 
@@ -241,11 +241,11 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
       expect(json.token).toBe(authToken);
     });
 
-    it('accepts the code via the x-acme-pair-code header', async () => {
+    it('accepts the code via the x-ai-bridge-pair-code header', async () => {
       const code = tunnelPairing.issueCode();
       const res = await fetch(`http://127.0.0.1:${port}/pair`, {
         method: 'POST',
-        headers: { 'x-acme-pair-code': code },
+        headers: { 'x-ai-bridge-pair-code': code },
       });
       expect(res.status).toBe(200);
       const json = (await res.json()) as { token: unknown };

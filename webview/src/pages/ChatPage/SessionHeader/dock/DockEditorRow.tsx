@@ -81,7 +81,7 @@ export function DockEditorRow(props: Props) {
         type="button"
         disabled={alwaysVisible}
         onClick={() => onToggleVisible(item.id)}
-        title={alwaysVisible ? t('acme:alwaysVisible') : t(isVisible ? 'sessionHeader.dock.hideFromDock' : 'sessionHeader.dock.showInDock')}
+        title={alwaysVisible ? t('aibridge:alwaysVisible') : t(isVisible ? 'sessionHeader.dock.hideFromDock' : 'sessionHeader.dock.showInDock')}
         className={`ps-1 pe-2 py-1.5 ${
           isVisible ? 'text-text-primary' : 'text-text-tertiary/60 hover:text-text-primary'
         } transition-colors`}

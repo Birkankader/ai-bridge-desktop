@@ -8,7 +8,7 @@ const backendPort = process.env.BACKEND_PORT ?? '19846';
 // import.meta.env. An unprefixed value (e.g. a backend secret in the root .env)
 // is never read here, so it can never reach the webview bundle. Prefix presence
 // = browser exposure.
-const ENV_PREFIX = ['VITE_', 'ACME_PUBLIC_'];
+const ENV_PREFIX = ['VITE_', 'AI_BRIDGE_PUBLIC_'];
 
 export default defineConfig(({ mode }) => {
   // build.sh exports BUILD_ENV and loads the root .env into process.env; loadEnv

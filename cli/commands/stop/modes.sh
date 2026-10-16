@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# commands/stop/modes.sh — the three `acme stop` modes (all / port / pid).
+# commands/stop/modes.sh — the three `ai-bridge stop` modes (all / port / pid).
 # Sourced by commands/stop/index.sh. The STOP_* variables are globals produced
 # by parse_stop_args + eval'd in cmd_stop.
 

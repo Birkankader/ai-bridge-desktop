@@ -77,7 +77,7 @@ backend/coverage/
 !.claude/skills/pr-checklist/
 !.claude/skills/add-locale/
 .claude-code-gui/
-.claude-code-for-acme/
+.ai-bridge/
 .omc/
 .taskmaster/
 

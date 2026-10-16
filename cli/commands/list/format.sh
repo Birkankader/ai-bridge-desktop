@@ -33,7 +33,7 @@ _format_children() {
   done <<< "$(_children_of "$parent" "$snap")"
 }
 
-# Render the backend roots and their descendant trees for `acme list`.
+# Render the backend roots and their descendant trees for `ai-bridge list`.
 format_process_tree() {
   local snap
   snap=$(_snap_or_capture "${1:-}")

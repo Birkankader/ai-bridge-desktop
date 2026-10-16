@@ -3,7 +3,7 @@
  *
  * Structure:
  * 1. .claude/settings.json (project - not yet implemented)
- * 2. ~/.claude-code-for-acme/settings.js (app)
+ * 2. ~/.ai-bridge/settings.js (app)
  * 3. ~/.claude/settings.json (user)
  *
  * Priority: #1 > #2 > #3 (later will merge)

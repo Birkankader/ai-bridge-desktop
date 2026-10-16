@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextBudget } from '../context-budget';
 
-const state = vi.hoisted(() => ({ home: `/tmp/acme-context-${Date.now()}-${Math.random().toString(36).slice(2)}` }));
+const state = vi.hoisted(() => ({ home: `/tmp/ai-bridge-context-${Date.now()}-${Math.random().toString(36).slice(2)}` }));
 vi.mock('node:os', async original => ({ ...await original<typeof import('node:os')>(), homedir: () => state.home }));
 vi.mock('../getProjectSessionsPath', () => ({ getProjectSessionsPath: async () => join(state.home, 'sessions') }));
 const error = "API Error:400 This model's maximum context length is 126000 tokens. Your prompt contains at least 101011 input tokens.";
@@ -14,7 +14,7 @@ describe('context limits across restarts', () => {
   it('persists only numeric model limits under hashed scope, and isolates models and gateways', async () => {
     const budget = new ContextBudget(settings, {}, 'custom-model');
     budget.learnError(error);
-    const cacheDir = join(state.home, '.claude-code-for-acme', 'context-limits');
+    const cacheDir = join(state.home, '.ai-bridge', 'context-limits');
     let raw = '';
     await vi.waitFor(async () => {
       const files = (await readdir(cacheDir)).filter(name => name.endsWith('.json'));
@@ -54,7 +54,7 @@ describe('context limits across restarts', () => {
     expect(budget.shouldCompact()).toBe(true);
     expect(await readFile(file, 'utf8')).toBe(transcript);
     // Wait for the learned limit's asynchronous atomic write before fixture cleanup.
-    await vi.waitFor(async () => expect((await readdir(join(state.home, '.claude-code-for-acme', 'context-limits'))).some(f => f.endsWith('.json'))).toBe(true));
+    await vi.waitFor(async () => expect((await readdir(join(state.home, '.ai-bridge', 'context-limits'))).some(f => f.endsWith('.json'))).toBe(true));
   });
 
   it('does not reuse pre-compact token counts or treat model output capability as a reservation', async () => {

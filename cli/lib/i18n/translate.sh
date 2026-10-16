@@ -6,15 +6,15 @@ t() {
   shift
 
   # Auto-load on first call if caller forgot.
-  if [[ -z "$ACME_ACTIVE_LOCALE" ]]; then
+  if [[ -z "$AI_BRIDGE_ACTIVE_LOCALE" ]]; then
     load_locale "$(detect_locale)"
   fi
 
-  local var="MSG_${ACME_ACTIVE_LOCALE}_${key}"
+  local var="MSG_${AI_BRIDGE_ACTIVE_LOCALE}_${key}"
   local template="${!var:-}"
 
   # Fallback to en
-  if [[ -z "$template" && "$ACME_ACTIVE_LOCALE" != "en" ]]; then
+  if [[ -z "$template" && "$AI_BRIDGE_ACTIVE_LOCALE" != "en" ]]; then
     var="MSG_en_${key}"
     template="${!var:-}"
   fi

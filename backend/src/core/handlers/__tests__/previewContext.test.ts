@@ -11,12 +11,12 @@ afterEach(async () => { if (directory) await rm(directory, { recursive: true, fo
 
 describe('context preview', () => {
   it('reports bytes, deduplicates explicit files and leaves folders/missing files unknown', async () => {
-    directory = await mkdtemp(join(tmpdir(), 'acme-context-'));
-    await writeFile(join(directory, 'test.txt'), 'Acme');
+    directory = await mkdtemp(join(tmpdir(), 'ai-bridge-context-'));
+    await writeFile(join(directory, 'test.txt'), 'Köprü');
     await mkdir(join(directory, 'folder'));
     const result = await previewContext(['test.txt', 'test.txt', 'folder', 'missing'], directory);
     expect(result).toEqual([
-      { path: 'test.txt', bytes: 6, estimatedTokens: 2, kind: 'file' },
+      { path: 'test.txt', bytes: 7, estimatedTokens: 2, kind: 'file' },
       { path: 'folder', bytes: null, estimatedTokens: null, kind: 'folder' },
       { path: 'missing', bytes: null, estimatedTokens: null, kind: 'unavailable' },
     ]);
@@ -27,7 +27,7 @@ describe('context preview', () => {
     await expect(previewContext([null], '/')).rejects.toThrow();
   });
   it('estimates UTF-8 bytes rather than assuming all characters are ASCII', () => {
-    expect(estimateTextTokens('Acme')).toBe(2);
+    expect(estimateTextTokens('Köprü')).toBe(2);
     expect(estimateTextTokens('')).toBe(0);
   });
 });

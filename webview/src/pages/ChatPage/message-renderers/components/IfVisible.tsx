@@ -41,10 +41,10 @@ interface IfVisibleProps {
  * occurred" — including on a reporter's machine, where the console is all we
  * get. See `ccgLogs` for the same reasoning applied to logs.
  *
- *   document.querySelectorAll('[data-acme-would-be-empty]')   where, in the DOM
+ *   document.querySelectorAll('[data-ai-bridge-would-be-empty]')   where, in the DOM
  *   window.ccgEmptyBubbles                                   how many, and which ids
  */
-const WOULD_BE_EMPTY_ATTR = 'data-acme-would-be-empty';
+const WOULD_BE_EMPTY_ATTR = 'data-ai-bridge-would-be-empty';
 
 interface EmptyBubbleTrail {
   count: number;

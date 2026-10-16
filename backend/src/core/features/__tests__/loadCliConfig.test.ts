@@ -170,10 +170,10 @@ describe('loadCliConfig', () => {
       const prefix = '{"type":"system","subtype":"hook_started"}\n';
       for (let i = 0; i < 100; i++) proc.stdout!.emit('data', Buffer.from(prefix));
       // 2-byte (ş, é) and 3-byte (€) UTF-8 characters, fed one byte at a time.
-      const response = Buffer.from(controlResponse('Acme café €'));
+      const response = Buffer.from(controlResponse('Köprü café €'));
       for (let i = 0; i < response.length; i++) proc.stdout!.emit('data', response.subarray(i, i + 1));
       const result = await pending;
-      expect(result?.response.response.commands[0].name).toBe('Acme café €');
+      expect(result?.response.response.commands[0].name).toBe('Köprü café €');
       expect(parse).toHaveBeenCalledTimes(101);
       expect(Claude.killTreeNonBlocking).toHaveBeenCalledTimes(1);
     });

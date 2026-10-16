@@ -21,8 +21,8 @@ describe('CLI settings file transport', () => {
       expect(settings.args[0]).toBe('--settings');
       expect(settings.args[1]).not.toContain('{');
       if (platform === 'win32') {
-        expect(buildWin32CmdLine('claude', settings.args)).toBe('claude --settings "%ACME_CLI_SETTINGS_FILE%"');
-        expect(settings.env.ACME_CLI_SETTINGS_FILE).toBe(settings.file);
+        expect(buildWin32CmdLine('claude', settings.args)).toBe('claude --settings "%AI_BRIDGE_CLI_SETTINGS_FILE%"');
+        expect(settings.env.AI_BRIDGE_CLI_SETTINGS_FILE).toBe(settings.file);
       } else {
         expect(settings.args[1]).toBe(settings.file);
         expect(settings.env).toEqual({});
@@ -63,7 +63,7 @@ describe('CLI settings file transport', () => {
   });
 
   it.runIf(process.platform === 'win32').each(['native', 'cmd'])('passes spaces, Unicode and percent characters through real cmd.exe (%s launcher)', async launcher => {
-    const directory = await mkdtemp(join(tmpdir(), 'acme settings ç & %PATH%-'));
+    const directory = await mkdtemp(join(tmpdir(), 'ai-bridge settings ç & %PATH%-'));
     cleanups.push(() => rm(directory, { recursive: true, force: true }));
     const settings = await createCliLaunchSettings(budget, 'win32');
     cleanups.push(settings.cleanup);
@@ -72,12 +72,12 @@ describe('CLI settings file transport', () => {
     const reader = join(directory, 'reader.cjs');
     await writeFile(reader, 'const fs = require("fs"); process.stdout.write(fs.readFileSync(process.argv[process.argv.indexOf("--settings") + 1], "utf8"));');
     const shim = join(directory, 'reader.cmd');
-    await writeFile(shim, `@"${process.execPath}" "%ACME_TEST_READER%" %*\r\n`);
-    const command = launcher === 'native' ? '"%ACME_TEST_NODE%"' : '"%ACME_TEST_SHIM%"';
-    const args = launcher === 'native' ? ['"%ACME_TEST_READER%"', ...settings.args] : settings.args;
+    await writeFile(shim, `@"${process.execPath}" "%AI_BRIDGE_TEST_READER%" %*\r\n`);
+    const command = launcher === 'native' ? '"%AI_BRIDGE_TEST_NODE%"' : '"%AI_BRIDGE_TEST_SHIM%"';
+    const args = launcher === 'native' ? ['"%AI_BRIDGE_TEST_READER%"', ...settings.args] : settings.args;
     const { stdout } = await promisify(execFile)(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c', `"${buildWin32CmdLine(command, args)}"`], {
       windowsVerbatimArguments: true,
-      env: { ...process.env, ACME_CLI_SETTINGS_FILE: file, ACME_TEST_NODE: process.execPath, ACME_TEST_READER: reader, ACME_TEST_SHIM: shim },
+      env: { ...process.env, AI_BRIDGE_CLI_SETTINGS_FILE: file, AI_BRIDGE_TEST_NODE: process.execPath, AI_BRIDGE_TEST_READER: reader, AI_BRIDGE_TEST_SHIM: shim },
     });
     expect(JSON.parse(stdout)).toEqual({ env: budget });
   });

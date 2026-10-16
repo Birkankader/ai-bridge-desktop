@@ -1,4 +1,4 @@
-/** Acme preferences; unlike Claude's persisted schema, a launch can use max. */
+/** AI Bridge preferences; unlike Claude's persisted schema, a launch can use max. */
 export const REASONING_EFFORTS = ['auto', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 export type ReasoningEffort = typeof REASONING_EFFORTS[number];
 

@@ -14,7 +14,7 @@ import { ensureClaudeProcess, restartClaudeSessionProcess } from '../claude-proc
 import { Claude } from '../claude';
 
 const state = vi.hoisted(() => ({
-  home: `/tmp/acme-reasoning-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  home: `/tmp/ai-bridge-reasoning-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   manager: null as unknown,
 }));
 vi.mock('os', async (original) => ({ ...await original<typeof import('os')>(), homedir: () => state.home }));
@@ -107,7 +107,7 @@ describe('saved reasoning preference → admitted Claude process', () => {
   it('keeps explicit project auto under global high, and null restores the global preference', async () => {
     await save('high', 'global');
     await save('auto');
-    const privateFile = join(project, '.claude-code-for-acme', 'settings.json');
+    const privateFile = join(project, '.ai-bridge', 'settings.json');
     expect(JSON.parse(await readFile(privateFile, 'utf8')).reasoningEffort).toBe('auto');
     expect((await readMergedSettings(project)).settings.reasoningEffort).toBe('auto');
     expect(connections.broadcastToAll).toHaveBeenLastCalledWith(MessageType.SETTINGS_CHANGED,
@@ -209,7 +209,7 @@ describe('saved reasoning preference → admitted Claude process', () => {
 
   it('rejects invalid preferences without rewriting files or reporting a successful save', async () => {
     await save('high');
-    const file = join(project, '.claude-code-for-acme', 'settings.json');
+    const file = join(project, '.ai-bridge', 'settings.json');
     const original = await readFile(file, 'utf8');
     await save('super-max');
     expect(connections.sendTo).toHaveBeenLastCalledWith('client', MessageType.ACK,

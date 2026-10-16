@@ -1,6 +1,6 @@
 # Geri bildirim düzeltmeleri, OpenCode / DeepSeek Harness ve computer use
 
-16 Ekim 2026. Temel: 0.39 kaynağı. Sürüm numarası değiştirilmedi. Ayarlar (`~/.claude-code-for-acme`) ve mevcut Claude konuşmaları olduğu gibi kalır.
+16 Ekim 2026. Temel: 0.39 kaynağı. Sürüm numarası değiştirilmedi. Ayarlar (`~/.ai-bridge`) ve mevcut Claude konuşmaları olduğu gibi kalır.
 
 Bu not beş isteği kapsıyor:
 - yavaşlık / düşünme düzeyi,
@@ -59,11 +59,11 @@ Eklenti açık bir seçimde hem `--effort` bayrağını hem de aynı değerli `C
   - Ayarlardaki "Varsayılan model" satırı ve "seçimi varsayılana eşitle" davranışı yalnız Claude Code'da geçerlidir; harness seçiliyken gizlenir, model sohbet başına seçilir.
   - OpenCode son kullanılan modeli kendisi hatırlar.
 - **İzinler (OpenCode).** Eklenti `OPENCODE_CONFIG_CONTENT` (OpenCode'un belgelenmiş satır içi yapılandırması) ile varsayılan olarak her aracı `ask` yapar. Yalnız okuma araçları serbesttir: `read`, `glob`, `grep`, `list`, `todoread`, `todowrite`. Böylece dosya yazma ve komut çalıştırma eklentinin izin kartından geçer. Kullanıcının kendi `OPENCODE_CONFIG_CONTENT` içindeki `permission` ayarları önceliklidir.
-- **Kayıtlar.** Harness sohbetlerinin dökümleri `~/.claude-code-for-acme/harness-sessions/` altında, Claude'un JSONL biçiminde tutulur. Sohbet geçmişi, yeniden açma, adlandırma ve silme bu sayede aynı kodla çalışır.
+- **Kayıtlar.** Harness sohbetlerinin dökümleri `~/.ai-bridge/harness-sessions/` altında, Claude'un JSONL biçiminde tutulur. Sohbet geçmişi, yeniden açma, adlandırma ve silme bu sayede aynı kodla çalışır.
 - **Kurulum.** Araçlar kullanıcının kendisi tarafından kurulur. Bulunamazsa ekranda kurulum komutu gösterilir:
   - `npm install -g @opencode/cli`
   - `npm install -g @deepseek-ai/dsh`
-  - PATH dışındaki bir kurulum için `ACME_HARNESS_COMMAND` (JSON dizi) kullanılabilir.
+  - PATH dışındaki bir kurulum için `AI_BRIDGE_HARNESS_COMMAND` (JSON dizi) kullanılabilir.
 - **Windows.** npm araçları `.cmd` olarak kurduğu için başlatma kabuk üzerinden, Node 24'ün kabul ettiği tek satır biçiminde yapılır.
 
 **Harness sohbetlerinde olmayanlar (açık mesajla reddedilir):**
@@ -81,8 +81,8 @@ Bu sırada bulunan eski bir hata da düzeltildi: Windows'ta Bash aracının çı
 **Nerede.** Ayarlar → Genel → **Computer use (experimental)**. Varsayılan kapalı. Açılıp kapatılması sonraki mesajda uygulanır; sohbet `--resume` ile yeni süreçte devam eder.
 
 **Nasıl çalışıyor.**
-- Eklenti, ekranı ve fare/klavyeyi süren yerel bir **MCP sunucusu** (`acme-computer-use`, stdio) içerir.
-- Claude'a CLI'ın belgelenmiş `--mcp-config` bayrağıyla verilir. Yapılandırma `~/.claude-code-for-acme/mcp/computer-use.json` dosyasına yazılır; kullanıcının kendi MCP ayarlarına dokunulmaz.
+- Eklenti, ekranı ve fare/klavyeyi süren yerel bir **MCP sunucusu** (`ai-bridge-computer-use`, stdio) içerir.
+- Claude'a CLI'ın belgelenmiş `--mcp-config` bayrağıyla verilir. Yapılandırma `~/.ai-bridge/mcp/computer-use.json` dosyasına yazılır; kullanıcının kendi MCP ayarlarına dokunulmaz.
 - OpenCode ve DeepSeek Harness'a aynı sunucu ACP oturumunun `mcpServers` alanıyla verilir.
 
 **Araçlar (13).** Hepsi ekran görüntüsünün piksel koordinatlarıyla çalışır:

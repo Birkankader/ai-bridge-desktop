@@ -5,7 +5,7 @@ import { useTranslation } from '@/i18n';
 const Panel = lazy(() => import('./ConversationToolsPanel').then((module) => ({ default: module.ConversationToolsPanel })));
 
 export function ConversationToolsButton() {
-  const { t } = useTranslation('acme');
+  const { t } = useTranslation('aibridge');
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   return <>

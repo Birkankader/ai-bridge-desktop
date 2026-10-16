@@ -1,16 +1,16 @@
-# Düşünme düzeyi — Claude Code for Acme 0.1
+# Düşünme düzeyi — AI Bridge 0.1
 
 ## Kullanım
 
 Mesaj kutusundaki **model adına** tıklayın; model menüsündeki **Düşünme düzeyi** bölümünden seçim yapın. Yalnızca seçili modelin CLI tarafından bildirilen seviyeleri gösterilir. Türkçe etiketler: Düşük, Orta, Yüksek, Çok yüksek ve En yüksek (`max`). Her modelin tüm seviyeleri desteklemesi beklenmez.
 
-**Otomatik**, Claude'un ayarlarında/ortamında tanımlanan varsayılanları kullanır. Seçim mevcut proje için kaydedilir; proje yoksa genel Acme ayarı kullanılır. Seviye değişiklikleri **sonraki mesajda uygulanır**, devam eden yanıtı kesmez. Kayıt başarısızsa kontrol hata gösterir.
+**Otomatik**, Claude'un ayarlarında/ortamında tanımlanan varsayılanları kullanır. Seçim mevcut proje için kaydedilir; proje yoksa genel AI Bridge ayarı kullanılır. Seviye değişiklikleri **sonraki mesajda uygulanır**, devam eden yanıtı kesmez. Kayıt başarısızsa kontrol hata gösterir.
 
 ## Düzeltilen aktarım
 
 Önceki kontrol `effortLevel` değerini Claude ayar dosyasına yazıyordu. Kurulu Claude Code 2.1.220, `max` değerini `--effort` bayrağında kabul ederken kalıcı `effortLevel` şemasında kabul etmiyor. Ayrıca açık CLI sürecinin düşünme değeri bu dosya değişikliğinden sonra yenilenmiyordu.
 
-Acme tercihi artık kendi `reasoningEffort` ayarında tutulur. Açık bir seviye seçilirse CLI'ye `--effort` ve aynı değerde çocuk süreç ortam değişkeni iletilir. Bu, devralınan `CLAUDE_CODE_EFFORT_LEVEL` değerinin kullanıcı seçimini gölgelemesini önler. Otomatikte bu özel geçersiz kılma kaldırılır.
+AI Bridge tercihi artık kendi `reasoningEffort` ayarında tutulur. Açık bir seviye seçilirse CLI'ye `--effort` ve aynı değerde çocuk süreç ortam değişkeni iletilir. Bu, devralınan `CLAUDE_CODE_EFFORT_LEVEL` değerinin kullanıcı seçimini gölgelemesini önler. Otomatikte bu özel geçersiz kılma kaldırılır.
 
 Sonraki mesaj sırasında uygulanacak ayar değişmişse mevcut sohbet `--resume` ile yeni CLI sürecinde devam eder; aynı ayarda süreç yeniden kullanılır. Görev şablonları da aynı tercihi kullanır. Proje ayarı bildirimleri başka projenin görünen düzeyini değiştirmemelidir.
 

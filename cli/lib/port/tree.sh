@@ -58,9 +58,9 @@ confirm_root_via_port() {
     return 0
   fi
 
-  # The tree holds the port — does it speak our /version? ACME_PORT scopes the
+  # The tree holds the port — does it speak our /version? AI_BRIDGE_PORT scopes the
   # probe target for get_backend_version_via_port.
-  if ACME_PORT="$held" get_backend_version_via_port >/dev/null 2>&1; then
+  if AI_BRIDGE_PORT="$held" get_backend_version_via_port >/dev/null 2>&1; then
     printf 'confirmed'
   else
     printf 'unconfirmed'

@@ -88,10 +88,10 @@ _has_backend_ancestor() {
 }
 
 # Shared entry names alone never grant ownership. This fallback supports
-# relative dev launches only after the process tree proves its Acme appId.
+# relative dev launches only after the process tree proves its AI Bridge appId.
 _entry_has_http_identity() {
   local pid=$1 cmd=$2 snap=$3
-  if _cmd_has_entry_token "$cmd" "$ACME_BACKEND_MARKER" || _cmd_has_entry_token "$cmd" "$ACME_DEV_ENTRY"; then
+  if _cmd_has_entry_token "$cmd" "$AI_BRIDGE_BACKEND_MARKER" || _cmd_has_entry_token "$cmd" "$AI_BRIDGE_DEV_ENTRY"; then
     [[ "$(confirm_root_via_port "$pid" "$snap")" == confirmed ]]
     return $?
   fi

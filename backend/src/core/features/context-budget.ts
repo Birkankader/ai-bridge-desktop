@@ -59,7 +59,7 @@ export class ContextBudget {
       this.env.CLAUDE_CODE_USE_BEDROCK ?? '', this.env.CLAUDE_CODE_USE_VERTEX ?? '',
       this.env.ANTHROPIC_DEFAULT_OPUS_MODEL ?? '', this.env.ANTHROPIC_DEFAULT_SONNET_MODEL ?? '',
     ])).digest('hex');
-    this.cacheFile = join(homedir(), '.claude-code-for-acme', 'context-limits', `${scope}.json`);
+    this.cacheFile = join(homedir(), '.ai-bridge', 'context-limits', `${scope}.json`);
     this.configurationKey = createHash('sha256').update(JSON.stringify([
       scope, this.configuredWindow, this.configuredOutput, this.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW,
       this.env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE, this.env.ANTHROPIC_MODEL, settings.model,
