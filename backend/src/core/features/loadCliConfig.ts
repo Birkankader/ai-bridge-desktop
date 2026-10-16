@@ -2,6 +2,7 @@ import { StringDecoder } from 'string_decoder';
 import { performance } from 'perf_hooks';
 import { Claude } from '../claude';
 import { harnessLaunch } from '../harness-launch';
+import { harnessCommandEnv } from './harness-locator';
 import { isAcpHarness, type HarnessId } from '../../shared';
 
 export interface SlashCommandInfo {
@@ -162,7 +163,7 @@ async function loadCliConfigInternal(workingDir: string, harness: HarnessId = 'c
     ? await Claude.spawnAuthedWith(launch.command, launch.args, workingDir, {
       cwd: workingDir,
       stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...env, ...launch.env },
+      env: { ...env, ...launch.env, ...await harnessCommandEnv(harness, workingDir) },
     })
     : await Claude.spawnAuthed(args, workingDir, {
       cwd: workingDir,

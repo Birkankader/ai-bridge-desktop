@@ -80,7 +80,7 @@
       "queueMessage": "Kuyruğa bir mesaj ekle...",
       "focusHint": "Claude'a odaklanmak veya odağı kaldırmak için ⌘ Esc"
     },
-    "ariaLabel": "Claude'a mesaj yaz",
+    "ariaLabel": "{{agent}}'a mesaj yaz",
     "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor.",
     "dictation": {
       "tapOrHold": "Kaydetmek için tıklayın veya basılı tutun",
@@ -497,7 +497,7 @@
     "dismiss": "Kapat"
   },
   "suggestedCommands": {
-    "placeholder": "Claude’a sor veya komutlar için / yaz…",
+    "placeholder": "{{agent}}’a sor veya komutlar için / yaz…",
     "welcome": "Görevini anlat, bir dosya ekle veya aşağıdan Komutlar'ı aç.",
     "explain": "Seçili kodun nasıl çalıştığını ve önemli tasarım kararlarını açıkla.",
     "refactor": "Seçili kodu davranışını koruyarak sadeleştir. Yaptığın değişiklikleri açıkla.",

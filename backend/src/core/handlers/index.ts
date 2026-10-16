@@ -125,6 +125,8 @@ import { getTunnelPrereqsHandler } from './getTunnelPrereqs';
 import { issueTunnelPairingHandler } from './issueTunnelPairing';
 import { issueLocalPairingHandler } from './issueLocalPairing';
 import { installCloudflaredHandler } from './installCloudflared';
+import { getHarnessStatusHandler } from './getHarnessStatus';
+import { installHarnessHandler } from './installHarness';
 import { sleepGuardEnableHandler } from './sleepGuardEnable';
 import { sleepGuardDisableHandler } from './sleepGuardDisable';
 import { listProjectFilesHandler } from './listProjectFiles';
@@ -541,6 +543,12 @@ export async function handleMessage(
       break;
     case MessageType.INSTALL_CLOUDFLARED:
       await installCloudflaredHandler(connectionId, message, connections, bridge);
+      break;
+    case MessageType.GET_HARNESS_STATUS:
+      await getHarnessStatusHandler(connectionId, message, connections, bridge);
+      break;
+    case MessageType.INSTALL_HARNESS:
+      await installHarnessHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.SLEEP_GUARD_ENABLE:
       await sleepGuardEnableHandler(connectionId, message, connections, bridge);

@@ -239,6 +239,12 @@ export enum MessageType {
   UNINSTALL_CCB = 'UNINSTALL_CCB',
   /** Platform-correct ccb install command + shells for the not-installed notice. inbound webview→backend */
   GET_CCB_INSTALL_HINT = 'GET_CCB_INSTALL_HINT',
+  /** Install state of every agent harness (Claude Code, OpenCode, DeepSeek Harness) for the Connection page. inbound webview→backend */
+  GET_HARNESS_STATUS = 'GET_HARNESS_STATUS',
+  /** Install an ACP harness's npm package into ~/.ai-bridge/harnesses after the user clicked Install. ACKs at once; the outcome follows as HARNESS_INSTALL_STATUS. inbound webview→backend */
+  INSTALL_HARNESS = 'INSTALL_HARNESS',
+  /** Outcome of INSTALL_HARNESS: { harness, status: 'installed' | 'failed', error? }. outbound backend→webview */
+  HARNESS_INSTALL_STATUS = 'HARNESS_INSTALL_STATUS',
 
   // ───────────────────────────────────────────────────────────────────────
   // Voice input (dictation)

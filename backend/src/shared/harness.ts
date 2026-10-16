@@ -41,3 +41,37 @@ export const HARNESS_INSTALL_HINTS: Record<AcpHarnessId, string> = {
   opencode: 'npm install -g @opencode/cli',
   deepseek: 'npm install -g @deepseek-ai/dsh',
 };
+
+/**
+ * The npm package each harness ships as, built by its project from its GitHub
+ * repository. AI Bridge installs this into its own data directory when the
+ * harness is missing; it is also what the install hints above name.
+ */
+export const HARNESS_NPM_PACKAGES: Record<AcpHarnessId, string> = {
+  opencode: '@opencode/cli',
+  deepseek: '@deepseek-ai/dsh',
+};
+
+/**
+ * Where a harness was found:
+ * - `setting`: the location the user entered in Settings (`harnessPaths`)
+ * - `env`: the `AI_BRIDGE_HARNESS_COMMAND` environment override
+ * - `managed`: the copy AI Bridge installed under `~/.ai-bridge/harnesses`
+ * - `path`: the command on PATH, as a terminal would run it
+ */
+export type HarnessSource = 'setting' | 'env' | 'managed' | 'path';
+
+/** One row of the Connection page's harness list (GET_HARNESS_STATUS). */
+export interface HarnessStatus {
+  harness: HarnessId;
+  installed: boolean;
+  source?: HarnessSource;
+  /** The executable, script or source folder that runs. */
+  location?: string;
+  /** First line of `<command> --version`. */
+  version?: string;
+  /** Why a configured location or the version probe failed. */
+  error?: string;
+  /** AI Bridge can install it with one click (HARNESS_NPM_PACKAGES). */
+  installable: boolean;
+}

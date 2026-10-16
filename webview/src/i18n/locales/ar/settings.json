@@ -505,7 +505,7 @@
     "connectionAction": "Connection settings"
   },
   "connection": {
-    "title": "API connection",
+    "title": "Claude Code API connection",
     "description": "Edit your Windows user environment variables.",
     "showToken": "Show token",
     "hideToken": "Hide token",
@@ -533,6 +533,35 @@
       "timeout": "The connection timed out. Check the URL and network.",
       "tlsError": "The server certificate could not be verified.",
       "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
+    }
+  },
+  "harnesses": {
+    "title": "بيئات تشغيل الوكلاء",
+    "description": "ما يمكنه تشغيل المحادثات هنا. تستخدم المحادثات الجديدة البيئة المستخدمة حاليًا، وتحتفظ كل محادثة ببيئتها.",
+    "refresh": "تحقق مجددًا",
+    "checking": "جارٍ التحقق…",
+    "loadError": "تعذر التحقق من بيئات التشغيل. حاول مرة أخرى.",
+    "inUse": "قيد الاستخدام",
+    "ready": "جاهز",
+    "readyVersion": "جاهز · {{version}}",
+    "notFound": "غير موجود",
+    "install": "تثبيت",
+    "update": "تحديث",
+    "installing": "جارٍ التثبيت… قد يستغرق ذلك بضع دقائق.",
+    "installNote": "يثبّت {{package}}، المبني من مستودع GitHub الخاص بالمشروع، في مجلد AI Bridge الخاص.",
+    "installFailed": "فشل التثبيت: {{error}}",
+    "claudeConnection": "اتصال Claude Code (API، MCP)",
+    "source": {
+      "setting": "الموقع الذي أدخلته",
+      "env": "AI_BRIDGE_HARNESS_COMMAND",
+      "managed": "ثبّته AI Bridge",
+      "path": "PATH"
+    },
+    "location": {
+      "label": "الموقع",
+      "placeholder": "فارغ = البحث تلقائيًا",
+      "hint": "ملف تنفيذي أو مجلد تثبيت npm.",
+      "sourceHint": "ملف تنفيذي أو مجلد تثبيت npm أو نسخة مصدرية من deepseek-harness (تعمل مثل pnpm dsh)."
     }
   }
 }

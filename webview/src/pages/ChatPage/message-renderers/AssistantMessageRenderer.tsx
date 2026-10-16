@@ -10,6 +10,7 @@ import { mergeAdjacentTextBlocks } from './mergeAdjacentTextBlocks';
 import {ThinkingStreamingMessage} from "@/pages/ChatPage/ThinkingStreamingMessage.tsx";
 import { parseContextUsage } from '@/utils/parseContextUsage';
 import { ContextUsageCard } from './components/ContextUsageCard';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 
 interface AssistantMessageRendererProps {
   message: LoadedMessageDto;
@@ -19,6 +20,7 @@ interface AssistantMessageRendererProps {
 export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> = ({
   message,
 }) => {
+  const harness = useChatHarness();
   const content = message.message?.content;
   // Merge adjacent text blocks so a single logical block streamed as multiple
   // text blocks renders as one markdown document (issue #155). Non-text blocks
@@ -58,7 +60,7 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
 
   return (
       <div className="workbench-assistant-message">
-        {hasContent && <div className="workbench-message-author"><span className="workbench-author-dot" aria-hidden="true" />Claude</div>}
+        {hasContent && <div className="workbench-message-author"><span className="workbench-author-dot" aria-hidden="true" />{agentName(harness)}</div>}
         {hasContent ? (
             <>
               {typeof content === 'string' ? (

@@ -398,4 +398,39 @@ describe('AcpBridge', () => {
     const lines = readFileSync(join(dir, 'sess-g.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
     expect(lines.at(-1)).toMatchObject({ type: 'user', parentUuid: 'u-1' });
   });
+
+  /** An agent that writes [stderr], closes its output and exits with [code] instead of answering initialize. */
+  const dyingAgent = (code: number, stderr = ''): Record<string, Handler> => ({
+    initialize: (_params, agent) => {
+      if (stderr) agent.stderr.write(stderr);
+      agent.fromAgent.end();
+      setTimeout(() => (agent.process as unknown as EventEmitter).emit('exit', code, null), 20);
+      return new Promise(() => {});
+    },
+  });
+  const assistantText = (events: Array<Record<string, unknown>>) => events
+    .filter(e => e.type === 'assistant')
+    .map(e => (e.message as { content: Array<{ text?: string }> }).content.map(c => c.text ?? '').join(''))
+    .join('\n');
+
+  it('reports the exit code and stderr of an agent that dies while starting', async () => {
+    const { send, waitFor, events } = startBridge(dyingAgent(1, 'Error: Cannot find module tsx/esm\n'), ['--session-id', 'sess-d']);
+    send(userMessage('selam'));
+    await waitFor(e => e.type === 'result');
+    const text = assistantText(events);
+    expect(text).toContain('could not open a session');
+    expect(text).toContain('stopped with exit code 1');
+    expect(text).toContain('Cannot find module tsx/esm');
+    expect(text).not.toContain('closed its output');
+  });
+
+  it('points to installing the harness when the shell cannot find it', async () => {
+    // cmd.exe's own "is not recognized" text is localized; the exit code is what counts.
+    const { send, waitFor, events } = startBridge(dyingAgent(9009, "'fake-agent' iç ya da dış komut olarak tanınmıyor.\n"), ['--session-id', 'sess-n']);
+    send(userMessage('selam'));
+    await waitFor(e => e.type === 'result');
+    const text = assistantText(events);
+    expect(text).toContain('could not be started (`fake-agent acp`): command not found');
+    expect(text).toContain('Settings → Connection');
+  });
 });

@@ -80,7 +80,7 @@
       "queueMessage": "Add a message to the queue...",
       "focusHint": "⌘ Esc to focus or unfocus Claude"
     },
-    "ariaLabel": "Message Claude",
+    "ariaLabel": "Message {{agent}}",
     "autoModeFallback": "Auto mode isn't available here — using the default permission mode instead.",
     "dictation": {
       "tapOrHold": "Tap or hold to record",
@@ -497,7 +497,7 @@
     "dismiss": "Dismiss"
   },
   "suggestedCommands": {
-    "placeholder": "Ask Claude or type / for commands…",
+    "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file, or open Commands below.",
     "explain": "Explain how the selected code works and the important decisions behind it.",
     "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",

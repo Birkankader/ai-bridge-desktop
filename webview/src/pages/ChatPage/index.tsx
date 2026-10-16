@@ -28,6 +28,7 @@ import { usePendingPermissions } from '../../hooks/usePendingPermissions';
 import { usePendingPlanApproval } from '../../hooks/usePendingPlanApproval';
 import { useNotificationSound } from '@/notifications';
 import { useSettings } from '@/contexts/SettingsContext';
+import { ChatHarnessContext, resolveChatHarness } from '@/hooks/useChatHarness';
 import { SettingKey } from '@/types/settings';
 import { clampAutoScrollThreshold, nextAutoFollow, shouldShowScrollToBottom, AUTO_SCROLL_THRESHOLD_DEFAULT, AUTO_SCROLL_BOTTOM_EPS } from '@/utils/autoScroll';
 import { useApi } from '../../contexts/ApiContext';
@@ -91,6 +92,7 @@ function ChatPageContent() {
   const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
   const { selection: soundSelection } = useNotificationSound();
   const { settings } = useSettings();
+  const harness = resolveChatHarness(currentSession, settings[SettingKey.HARNESS]);
   const autoScrollThreshold = clampAutoScrollThreshold(
     settings[SettingKey.AUTO_SCROLL_THRESHOLD] ?? AUTO_SCROLL_THRESHOLD_DEFAULT,
   );
@@ -366,6 +368,7 @@ function ChatPageContent() {
   }, [textareaRef, focusInput]);
 
   return (
+    <ChatHarnessContext.Provider value={harness}>
     <div className="flex flex-col w-full h-full bg-surface-base text-text-primary fixed start-0 top-0" onMouseDown={handleContainerMouseDown}>
       {/* The transcript starts below the fixed toolbar. */}
       <div className="fixed w-full top-0 bg-surface-base z-30" style={{ height: CHAT_HEADER_HEIGHT }}>
@@ -451,5 +454,6 @@ function ChatPageContent() {
       )}
 
     </div>
+    </ChatHarnessContext.Provider>
   );
 }

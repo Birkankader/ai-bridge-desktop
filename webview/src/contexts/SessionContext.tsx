@@ -15,7 +15,7 @@ import { toTitle } from '../mappers/sessionTransformer';
 import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir } from '../router/routes';
 import { InputMode, getAvailableModes, resolveConfiguredInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
 import {isJetBrains} from "@/config/environment.ts";
-import { MessageType } from '@/shared';
+import { MessageType, isAcpHarness } from '@/shared';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
 import { requestMessageNavigation } from '@/pages/ChatPage/performance/messageNavigation';
@@ -503,6 +503,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
     handoff?: SessionHandoff,
   ) => {
     const now = new Date();
+    // The backend starts a new session on the configured harness, and the
+    // listing marks only third-party harness sessions the same way.
+    const harness = settingsContext?.settings[SettingKey.HARNESS];
     const newSession = Object.assign(new SessionMetaDto(), {
       id: sessionId,
       title: toTitle(firstPrompt),
@@ -510,6 +513,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       updatedAt: now,
       messageCount: 0,
       isSidechain: false,
+      ...(isAcpHarness(harness) ? { harness } : {}),
     });
     newlyCreatedSessionIds.current.add(sessionId);
     setSessions(prev => [newSession, ...prev]);
@@ -519,7 +523,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
     skipNextModeReset.current = true;
     // URL change is the SSOT — navigating IS the session creation
     navigateToSession(sessionId, undefined, handoff);
-  }, [navigateToSession]);
+  }, [navigateToSession, settingsContext]);
 
   const isNewlyCreatedSession = useCallback((sessionId: string) => {
     return newlyCreatedSessionIds.current.has(sessionId);

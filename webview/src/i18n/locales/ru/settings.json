@@ -505,7 +505,7 @@
     "connectionAction": "Connection settings"
   },
   "connection": {
-    "title": "API connection",
+    "title": "Claude Code API connection",
     "description": "Edit your Windows user environment variables.",
     "showToken": "Show token",
     "hideToken": "Hide token",
@@ -533,6 +533,35 @@
       "timeout": "The connection timed out. Check the URL and network.",
       "tlsError": "The server certificate could not be verified.",
       "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
+    }
+  },
+  "harnesses": {
+    "title": "Среды агентов",
+    "description": "Что может вести чаты здесь. Новые чаты используют активную среду; каждый чат сохраняет свою.",
+    "refresh": "Проверить снова",
+    "checking": "Проверка…",
+    "loadError": "Не удалось проверить среды. Попробуйте ещё раз.",
+    "inUse": "Используется",
+    "ready": "Готово",
+    "readyVersion": "Готово · {{version}}",
+    "notFound": "Не найдено",
+    "install": "Установить",
+    "update": "Обновить",
+    "installing": "Установка… это может занять несколько минут.",
+    "installNote": "Устанавливает {{package}}, собранный из GitHub-репозитория проекта, в собственную папку AI Bridge.",
+    "installFailed": "Не удалось установить: {{error}}",
+    "claudeConnection": "Подключение Claude Code (API, MCP)",
+    "source": {
+      "setting": "Ваш путь",
+      "env": "AI_BRIDGE_HARNESS_COMMAND",
+      "managed": "Установлено AI Bridge",
+      "path": "PATH"
+    },
+    "location": {
+      "label": "Расположение",
+      "placeholder": "Пусто = найти автоматически",
+      "hint": "Исполняемый файл или папка установки npm.",
+      "sourceHint": "Исполняемый файл, папка установки npm или исходники deepseek-harness (запуск как pnpm dsh)."
     }
   }
 }

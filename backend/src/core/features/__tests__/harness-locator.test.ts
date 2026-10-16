@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import { pathToFileURL } from 'url';
+import { harnessNode, locateHarness, managedHarnessDir } from '../harness-locator';
+
+/** Writes an installed package the way npm lays it out: package.json plus its bin file. */
+function writePackage(dir: string, name: string, command: string, bin: string, content = '#!/usr/bin/env node\n'): string {
+  mkdirSync(join(dir, bin, '..'), { recursive: true });
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, bin: { [command]: bin } }));
+  writeFileSync(join(dir, bin), content);
+  return join(dir, bin);
+}
+
+describe('harness locator', () => {
+  let home: string;
+  const noEnv: NodeJS.ProcessEnv = {};
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'ai-bridge-harness-'));
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('runs the copy AI Bridge installed, with its own node, before looking at PATH', async () => {
+    const pkg = join(managedHarnessDir('deepseek', home), 'node_modules', '@deepseek-ai', 'dsh');
+    const entry = writePackage(pkg, '@deepseek-ai/dsh', 'dsh', 'lib/bin.js');
+
+    const { located } = await locateHarness('deepseek', null, { home, env: noEnv });
+
+    expect(located).toEqual({ command: [harnessNode(), entry, '--profile', 'acp'], source: 'managed', location: entry });
+  });
+
+  it('runs a deepseek-harness source checkout the way `pnpm dsh` does', async () => {
+    const repo = join(home, 'deepseek-harness');
+    mkdirSync(join(repo, 'apps', 'cli', 'src'), { recursive: true });
+    writeFileSync(join(repo, 'apps', 'cli', 'src', 'bin.ts'), '');
+    const tsx = join(repo, 'node_modules', 'tsx');
+    mkdirSync(join(tsx, 'dist', 'esm'), { recursive: true });
+    writeFileSync(join(tsx, 'package.json'), JSON.stringify({ name: 'tsx', exports: { './esm': './dist/esm/index.mjs' } }));
+    writeFileSync(join(tsx, 'dist', 'esm', 'index.mjs'), '');
+
+    const { located } = await locateHarness('deepseek', repo, { home, env: noEnv });
+
+    expect(located).toEqual({
+      command: [
+        harnessNode(), '--import', pathToFileURL(join(tsx, 'dist', 'esm', 'index.mjs')).href,
+        join(repo, 'apps', 'cli', 'src', 'bin.ts'), '--profile', 'acp',
+      ],
+      source: 'setting',
+      location: repo,
+    });
+  });
+
+  it('accepts an npm install folder and runs a native bin directly', async () => {
+    const prefix = join(home, 'tools');
+    const entry = writePackage(join(prefix, 'node_modules', '@opencode', 'cli'), '@opencode/cli', 'opencode', 'bin/opencode.exe', 'MZ');
+
+    const { located } = await locateHarness('opencode', prefix, { home, env: noEnv });
+
+    expect(located).toEqual({ command: [entry, 'acp'], source: 'setting', location: entry });
+  });
+
+  it('reports a location that does not exist and still finds the harness elsewhere', async () => {
+    const pkg = join(managedHarnessDir('deepseek', home), 'node_modules', '@deepseek-ai', 'dsh');
+    writePackage(pkg, '@deepseek-ai/dsh', 'dsh', 'lib/bin.js');
+    const missing = join(home, 'nowhere');
+
+    const { located, settingError } = await locateHarness('deepseek', missing, { home, env: noEnv });
+
+    expect(settingError).toBe(`${missing} does not exist.`);
+    expect(located?.source).toBe('managed');
+  });
+
+  it('prefers the AI_BRIDGE_HARNESS_COMMAND override over AI Bridge\'s copy', async () => {
+    writePackage(join(managedHarnessDir('deepseek', home), 'node_modules', '@deepseek-ai', 'dsh'), '@deepseek-ai/dsh', 'dsh', 'lib/bin.js');
+
+    const { located } = await locateHarness('deepseek', null, {
+      home,
+      env: { AI_BRIDGE_HARNESS_COMMAND: JSON.stringify(['C:/tools/dsh.exe', '--profile', 'acp']) },
+    });
+
+    expect(located).toEqual({ command: ['C:/tools/dsh.exe', '--profile', 'acp'], source: 'env', location: 'C:/tools/dsh.exe --profile acp' });
+  });
+
+  it('runs scripts on this backend\'s node only when it is new enough for dsh', () => {
+    expect(harnessNode('24.1.0', '/opt/node')).toBe('/opt/node');
+    expect(harnessNode('22.19.0', '/opt/node')).toBe('/opt/node');
+    expect(harnessNode('22.12.0', '/opt/node')).toBe('node');
+    expect(harnessNode('20.18.1', '/opt/node')).toBe('node');
+  });
+});

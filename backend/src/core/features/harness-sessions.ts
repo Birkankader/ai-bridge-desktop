@@ -1,7 +1,7 @@
 import { existsSync } from 'fs';
-import { readFile } from 'fs/promises';
+import { open, readFile } from 'fs/promises';
 import { homedir } from 'os';
-import { join } from 'path';
+import { join, sep } from 'path';
 import { getProjectSessionsPath, normalizeProjectPath } from './getProjectSessionsPath';
 import { isWslUncPath, toWslPath } from '../wsl-path';
 import { DEFAULT_HARNESS, isHarnessId, type HarnessId, type AcpHarnessId } from '../../shared';
@@ -62,6 +62,35 @@ export function parseHarnessMeta(text: string): HarnessSessionMeta | null {
     }
   }
   return meta;
+}
+
+/** How much of a transcript's head is read for its harness; the meta entry is its first line. */
+const META_HEAD_BYTES = 16 * 1024;
+
+/**
+ * The harness a transcript in the harness tree was recorded on, read from its
+ * head only, so listing a page of sessions does not read whole transcripts.
+ * A transcript without a meta entry counts as OpenCode, as in resolveSessionFile.
+ */
+export async function readHarnessOfTranscript(file: string): Promise<AcpHarnessId> {
+  try {
+    const handle = await open(file, 'r');
+    try {
+      const buffer = Buffer.alloc(META_HEAD_BYTES);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      return parseHarnessMeta(buffer.subarray(0, bytesRead).toString('utf8'))?.harness ?? 'opencode';
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    return 'opencode';
+  }
+}
+
+/** True for a sessions directory inside the harness tree rather than Claude's. */
+export function isHarnessSessionsPath(sessionsPath: string): boolean {
+  const root = getHarnessSessionsRoot();
+  return sessionsPath === root || sessionsPath.startsWith(root + sep);
 }
 
 export async function readHarnessMeta(file: string): Promise<HarnessSessionMeta | null> {

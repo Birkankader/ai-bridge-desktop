@@ -1,7 +1,7 @@
 import { AUTO_SCROLL_THRESHOLD_DEFAULT } from '@/utils/autoScroll';
 import type { TaskTemplate } from '@/shared/task-template';
 import { ZOOM_DEFAULT } from '@/utils/zoom';
-import { DiffSurface, BrowserDiffPresentation, type HarnessId } from '@/shared';
+import { DiffSurface, BrowserDiffPresentation, type AcpHarnessId, type HarnessId } from '@/shared';
 
 /**
  * Chat message line-height (unitless multiplier). Matches the CSS default in
@@ -23,6 +23,8 @@ export enum SettingKey {
   REASONING_EFFORT = 'reasoningEffort',
   // Agent runtime for new chats (Claude Code CLI, or an ACP harness).
   HARNESS = 'harness',
+  // Where each ACP harness runs from when it is not on PATH (executable, npm folder or source checkout).
+  HARNESS_PATHS = 'harnessPaths',
   // Experimental local computer-use MCP server.
   COMPUTER_USE = 'computerUse',
 
@@ -336,6 +338,7 @@ export type ReasoningEffort = 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'ma
 export interface SettingsState {
   [SettingKey.REASONING_EFFORT]: ReasoningEffort;
   [SettingKey.HARNESS]: HarnessId;
+  [SettingKey.HARNESS_PATHS]: Partial<Record<AcpHarnessId, string | null>>;
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.CLI_PATH]: string | null;
   [SettingKey.NODE_PATH]: string | null;
@@ -381,6 +384,7 @@ export interface SettingsState {
 export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.REASONING_EFFORT]: 'auto',
   [SettingKey.HARNESS]: 'claude',
+  [SettingKey.HARNESS_PATHS]: {},
   [SettingKey.COMPUTER_USE]: false,
   [SettingKey.CLI_PATH]: null,
   [SettingKey.NODE_PATH]: null,

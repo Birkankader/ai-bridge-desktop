@@ -48,6 +48,7 @@ import { InputBanner } from '../InputBanner';
 import { getCaretOffset, setCaretOffset, CaretDirection } from '@/utils/domSelection';
 import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { Tooltip } from '@/components/Tooltip';
 import { INSERT_INTO_COMPOSER_EVENT, appendToDraft, type InsertIntoComposerDetail } from './composerEvents';
 
@@ -61,6 +62,7 @@ interface NativeDropEntry {
 
 export function ChatInput() {
   const { t } = useTranslation('chat');
+  const agent = agentName(useChatHarness());
   const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer } = useChatInputFocus();
   const labels = useComposerLabels();
   const composerId = useId();
@@ -791,9 +793,9 @@ export function ChatInput() {
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             onPaste={handleRichPaste}
-            placeholder={isActive ? t('chatInput.placeholder.queueMessage') : t('suggestedCommands.placeholder')}
+            placeholder={isActive ? t('chatInput.placeholder.queueMessage') : t('suggestedCommands.placeholder', { agent })}
             disabled={disabled}
-            ariaLabel={t('chatInput.ariaLabel')}
+            ariaLabel={t('chatInput.ariaLabel', { agent })}
             highlightTokens={pathTokens}
           />
         </div>

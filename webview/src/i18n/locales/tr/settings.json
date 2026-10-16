@@ -509,7 +509,7 @@
     "connectionAction": "Bağlantı ayarları"
   },
   "connection": {
-    "title": "API bağlantısı",
+    "title": "Claude Code API bağlantısı",
     "description": "Windows kullanıcı ortam değişkenlerini düzenleyin.",
     "showToken": "Tokenı göster",
     "hideToken": "Tokenı gizle",
@@ -537,6 +537,35 @@
       "timeout": "Bağlantı zaman aşımına uğradı. URL ve ağı kontrol edin.",
       "tlsError": "Sunucu sertifikası doğrulanamadı.",
       "unreachable": "API adresine ulaşılamadı. URL, ağ ve proxy ayarlarını kontrol edin."
+    }
+  },
+  "harnesses": {
+    "title": "Ajan altyapıları",
+    "description": "Burada sohbet çalıştırabilecek ajanlar. Yeni sohbetler kullanımdakini kullanır; her sohbet kendi altyapısını korur.",
+    "refresh": "Yeniden denetle",
+    "checking": "Denetleniyor…",
+    "loadError": "Altyapılar denetlenemedi. Yeniden deneyin.",
+    "inUse": "Kullanımda",
+    "ready": "Hazır",
+    "readyVersion": "Hazır · {{version}}",
+    "notFound": "Bulunamadı",
+    "install": "Kur",
+    "update": "Güncelle",
+    "installing": "Kuruluyor… bu birkaç dakika sürebilir.",
+    "installNote": "{{package}} paketini (projenin GitHub deposundan derlenir) AI Bridge'in kendi klasörüne kurar.",
+    "installFailed": "Kurulum başarısız: {{error}}",
+    "claudeConnection": "Claude Code bağlantısı (API, MCP)",
+    "source": {
+      "setting": "Girdiğiniz konum",
+      "env": "AI_BRIDGE_HARNESS_COMMAND",
+      "managed": "AI Bridge kurdu",
+      "path": "PATH"
+    },
+    "location": {
+      "label": "Konum",
+      "placeholder": "Boş = otomatik bul",
+      "hint": "Çalıştırılabilir bir dosya veya bir npm kurulum klasörü.",
+      "sourceHint": "Çalıştırılabilir bir dosya, bir npm kurulum klasörü veya deepseek-harness kaynak klasörü (pnpm dsh gibi çalıştırılır)."
     }
   }
 }

@@ -80,7 +80,7 @@
       "queueMessage": "Encolar otro mensaje...",
       "focusHint": "⌘ Esc para enfocar o quitar el foco de Claude"
     },
-    "ariaLabel": "Mensaje para Claude",
+    "ariaLabel": "Mensaje para {{agent}}",
     "autoModeFallback": "El modo automático no está disponible aquí — se usará el modo de permisos predeterminado.",
     "dictation": {
       "tapOrHold": "Pulsa o mantén para grabar",
@@ -459,7 +459,7 @@
     "allowAllEdits": "Permitir todas las ediciones"
   },
   "suggestedCommands": {
-    "placeholder": "Ask Claude or type / for commands…",
+    "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
     "explain": "Explain how the selected code works and the important decisions behind it.",
     "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",

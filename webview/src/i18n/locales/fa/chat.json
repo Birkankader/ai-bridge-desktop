@@ -80,7 +80,7 @@
       "queueMessage": "پیام دیگری در صف قرار دهید...",
       "focusHint": "⌘ Esc برای فوکوس یا خروج از فوکوس روی Claude"
     },
-    "ariaLabel": "پیام به Claude",
+    "ariaLabel": "پیام به {{agent}}",
     "autoModeFallback": "حالت خودکار اینجا در دسترس نیست — به‌جای آن از حالت مجوز پیش‌فرض استفاده می‌شود.",
     "dictation": {
       "tapOrHold": "برای ضبط ضربه بزنید یا نگه دارید",
@@ -459,7 +459,7 @@
     "allowAllEdits": "اجازه همه ویرایش‌ها"
   },
   "suggestedCommands": {
-    "placeholder": "Ask Claude or type / for commands…",
+    "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
     "explain": "Explain how the selected code works and the important decisions behind it.",
     "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",

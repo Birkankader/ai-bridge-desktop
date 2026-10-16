@@ -9,11 +9,13 @@ import { useDocumentTitle } from '@/hooks';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useNotificationSound } from '@/notifications';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 
 export function SessionHeader() {
   const { currentSession, currentSessionId } = useSessionContext();
   const { isStreaming, error } = useChatStreamContext();
   const { selection } = useNotificationSound();
+  const harness = useChatHarness();
   useDocumentTitle(currentSession?.title || null, currentSessionId === null, isStreaming, selection, error);
 
   return (
@@ -21,7 +23,7 @@ export function SessionHeader() {
       <div className="workbench-session-toolbar">
         <div className="workbench-session-identity">
           <WorkbenchMark />
-          <span className="workbench-session-name">Claude</span>
+          <span className="workbench-session-name">{agentName(harness)}</span>
           <ModelTag />
         </div>
         <div className="flex items-center gap-1 shrink-0">

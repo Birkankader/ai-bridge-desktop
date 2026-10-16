@@ -3,7 +3,8 @@ import { existsSync } from 'fs';
 import { join } from 'path';
 import { extractSessionInfo, scanTail, type SessionInfo } from './extractSessionInfo';
 import { getProjectSessionsPath } from './getProjectSessionsPath';
-import { getHarnessSessionsPath } from './harness-sessions';
+import { getHarnessSessionsPath, isHarnessSessionsPath, readHarnessOfTranscript } from './harness-sessions';
+import type { AcpHarnessId } from '../../shared';
 import { readSessionTitleOverrides } from './sessionTitleOverrides';
 
 /**
@@ -12,7 +13,12 @@ import { readSessionTitleOverrides } from './sessionTitleOverrides';
  * once nested listings merge several — every row carries it either way, so a
  * caller never has to work out which request produced which row.
  */
-export type SessionListEntry = SessionInfo & { sessionId: string; sessionDir: string };
+export type SessionListEntry = SessionInfo & {
+  sessionId: string;
+  sessionDir: string;
+  /** Set for a conversation that runs on a third-party harness; absent for Claude Code. */
+  harness?: AcpHarnessId;
+};
 
 /**
  * One page of sessions, newest first.
@@ -187,7 +193,8 @@ export async function resolvePage(
     const infos = await mapWithLimit(batch, READ_CONCURRENCY, async (key) => {
       try {
         const info = await extractSessionInfo(key.fullPath);
-        return { key, info };
+        const harness = isHarnessSessionsPath(key.sessionsPath) ? await readHarnessOfTranscript(key.fullPath) : undefined;
+        return { key, info, harness };
       } catch (err) {
         console.error('[node-backend]', 'Failed to parse session file:', key.sessionId, err);
         return null;
@@ -209,6 +216,7 @@ export async function resolvePage(
         sessionDir: resolved.key.sessionDir,
         ...resolved.info,
         ...(override ? { title: override } : {}),
+        ...(resolved.harness ? { harness: resolved.harness } : {}),
       });
     }
   }

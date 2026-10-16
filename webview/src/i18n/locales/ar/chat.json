@@ -80,7 +80,7 @@
       "queueMessage": "إضافة رسالة أخرى إلى القائمة...",
       "focusHint": "⌘ Esc للتركيز على Claude أو إلغاء التركيز"
     },
-    "ariaLabel": "مراسلة Claude",
+    "ariaLabel": "مراسلة {{agent}}",
     "autoModeFallback": "الوضع التلقائي غير متاح هنا — سيُستخدم وضع الأذونات الافتراضي بدلًا منه.",
     "dictation": {
       "tapOrHold": "اضغط أو اضغط مع الاستمرار للتسجيل",
@@ -471,7 +471,7 @@
     "allowAllEdits": "السماح بجميع التعديلات"
   },
   "suggestedCommands": {
-    "placeholder": "Ask Claude or type / for commands…",
+    "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
     "explain": "Explain how the selected code works and the important decisions behind it.",
     "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",

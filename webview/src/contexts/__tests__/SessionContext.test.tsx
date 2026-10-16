@@ -177,6 +177,27 @@ describe('SessionContext', () => {
     });
   });
 
+  it.each([
+    ['deepseek', 'deepseek'],
+    ['claude', undefined],
+  ])('addNewSession marks a chat started on the %s harness the way the listing does', async (configured, expected) => {
+    mockSettings = { settings: { harness: configured }, isLoading: false };
+    let capturedCtx: ReturnType<typeof useSessionContext> | null = null;
+
+    render(
+      <SessionProvider>
+        <TestConsumer onMount={(ctx) => { capturedCtx = ctx; }} />
+      </SessionProvider>
+    );
+
+    act(() => {
+      capturedCtx?.addNewSession('new-session-1', 'selam');
+    });
+
+    await waitFor(() => expect(capturedCtx?.sessions[0]?.id).toBe('new-session-1'));
+    expect(capturedCtx!.sessions[0].harness).toBe(expected);
+  });
+
   // The "include nested sessions" setting decides WHICH directories are listed,
   // so listing before it arrives spends a whole scan producing a list that is
   // discarded when the real value lands. Measured on this project: the wasted

@@ -11,6 +11,7 @@ import {
   BrowserDiffPresentation,
   DIFF_SURFACES,
   BROWSER_DIFF_PRESENTATIONS,
+  isAcpHarness,
   isHarnessId,
 } from '../../shared';
 
@@ -85,6 +86,8 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   reasoningEffort: 'auto',
   // Agent runtime for new chats. Existing chats keep the one they started on.
   harness: 'claude',
+  // Where each ACP harness lives when it is not on PATH (null = find it).
+  harnessPaths: {},
   // Experimental local computer-use MCP server (screenshots, mouse, keyboard).
   computerUse: false,
   taskTemplates: [],
@@ -151,6 +154,7 @@ const COMMENT_MAP: Record<string, string> = {
   autoResumeDefaultReset: 'Internal: true once a stored pre-0.31 autoResumeOnLimit=false has been reset to true. Do not edit.',
   reasoningEffort: 'Claude reasoning effort on the next message: auto, low, medium, high, xhigh or max. Auto follows provider settings.',
   harness: 'Agent runtime for new chats: claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on.',
+  harnessPaths: 'Where to run each harness from, e.g. { deepseek: "C:/src/deepseek-harness" }: an executable, an npm install folder, or a deepseek-harness source checkout (run like "pnpm dsh"). Unset = the copy AI Bridge installed, then PATH.',
   computerUse: 'Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. Off by default.',
   lowResourceMode: 'Pause hidden chat rendering and offscreen message updates; running tasks continue.',
   taskTemplates: 'Saved project task templates: prompt, model, effort and explicit file references (maximum 50).',
@@ -446,6 +450,14 @@ function validateSetting(key: string, value: unknown): string | null {
     case 'harness':
       if (value !== null && !isHarnessId(value)) return 'harness must be claude, opencode or deepseek';
       break;
+    case 'harnessPaths': {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'harnessPaths must be an object';
+      for (const [id, path] of Object.entries(value as Record<string, unknown>)) {
+        if (!isAcpHarness(id)) return `harnessPaths: unknown harness ${id} (opencode or deepseek)`;
+        if (path !== null && typeof path !== 'string') return `harnessPaths.${id} must be a string or null`;
+      }
+      break;
+    }
     case 'taskTemplates':
       if (!validTaskTemplates(value)) return 'Invalid task templates (maximum 50 templates)';
       break;

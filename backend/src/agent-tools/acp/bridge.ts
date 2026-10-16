@@ -118,6 +118,9 @@ export class AcpBridge {
   private readonly pendingPermissions = new Map<string, PendingPermission>();
   private usage: { used?: number; size?: number; cost?: number } = {};
   private agentStderr = '';
+  /** Set when the agent's stdout ended, which is how a dying agent first shows. */
+  private agentOutputClosed = false;
+  private agentExit: Promise<{ code: number | null; signal: NodeJS.Signals | null }> = new Promise(() => {});
   private shuttingDown = false;
   private readonly ready: Promise<void>;
   private stdinChain: Promise<void> = Promise.resolve();
@@ -170,10 +173,16 @@ export class AcpBridge {
       this.agentStderr = (this.agentStderr + text).slice(-8000);
       process.stderr.write(text);
     });
+    let spawnError: Error | null = null;
     const spawnFailed = new Promise<never>((_, reject) => {
-      agent.once('error', (error) => reject(new Error(this.notFoundMessage(error.message))));
+      agent.once('error', (error) => {
+        spawnError = new Error(this.notFoundMessage(error.message));
+        reject(spawnError);
+      });
     });
+    this.agentExit = new Promise((resolve) => agent.once('exit', (code, signal) => resolve({ code, signal })));
     agent.on('exit', (code, signal) => this.onAgentExit(code, signal));
+    agent.stdout?.once('end', () => { this.agentOutputClosed = true; });
     this.peer = new JsonRpcPeer(
       agent.stdout!,
       agent.stdin!,
@@ -187,7 +196,12 @@ export class AcpBridge {
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
       clientInfo: { name: 'ai-bridge', title: 'AI Bridge', version: BRIDGE_VERSION },
     });
-    const result = await Promise.race([initialized, spawnFailed]);
+    let result: Record<string, unknown>;
+    try {
+      result = await Promise.race([initialized, spawnFailed]);
+    } catch (error) {
+      throw spawnError ?? await this.explainAgentFailure(error);
+    }
     this.agentInfo = (result.agentInfo as Record<string, unknown>) ?? {};
     this.agentCaps = (result.agentCapabilities as Record<string, unknown>) ?? {};
   }
@@ -195,7 +209,31 @@ export class AcpBridge {
   private notFoundMessage(detail: string): string {
     const command = this.options.agentCommand.join(' ');
     return `${this.label} could not be started (\`${command}\`): ${detail}. ` +
-      `Install it with \`${HARNESS_INSTALL_HINTS[this.options.harness]}\`, or switch the harness back to Claude Code in Settings.`;
+      `Install it from Settings → Connection (or run \`${HARNESS_INSTALL_HINTS[this.options.harness]}\`), ` +
+      'enter where it lives there, or switch the harness back to Claude Code.';
+  }
+
+  /** Why the agent stopped, from its exit code and the end of its stderr. */
+  private exitMessage(code: number | null, signal: NodeJS.Signals | null): string {
+    const detail = this.agentStderr.trim().split('\n').slice(-5).join('\n');
+    // A missing command's text comes from the shell in the console's code page
+    // (localized, and mis-decoded on a Turkish Windows), so the exit code decides.
+    if (isCommandNotFound(code, detail)) return this.notFoundMessage('command not found');
+    return `${this.label} stopped with exit code ${signal ?? code}${detail ? `:\n${detail}` : ''}`;
+  }
+
+  /**
+   * The reason to report when a request to the agent failed. A dying agent
+   * closes its output before it exits, so the JSON-RPC error alone ("The agent
+   * closed its output.") says nothing; once that has happened, wait briefly for
+   * the exit and report its code and stderr instead.
+   */
+  private async explainAgentFailure(error: unknown): Promise<Error> {
+    const original = error instanceof Error ? error : new Error(describe(error));
+    const exited = typeof this.agent?.exitCode === 'number' || typeof this.agent?.signalCode === 'string';
+    if (!this.agentOutputClosed && !exited) return original;
+    const exit = await Promise.race([this.agentExit, delay(2000).then(() => null)]);
+    return exit ? new Error(this.exitMessage(exit.code, exit.signal)) : original;
   }
 
   private onAgentExit(code: number | null, signal: NodeJS.Signals | null): void {
@@ -207,9 +245,8 @@ export class AcpBridge {
     const failed = this.turnRunning || code !== 0;
     if (failed) {
       const command = this.options.agentCommand.join(' ');
-      const notFound = /not recognized|not found|ENOENT/i.test(detail);
-      this.log(notFound
-        ? this.notFoundMessage(detail || 'command not found')
+      this.log(isCommandNotFound(code, detail)
+        ? this.notFoundMessage('command not found')
         : `${this.label} (\`${command}\`) exited with ${signal ?? code}${detail ? `:\n${detail}` : ''}`);
     }
     // Let a turn in flight write its error result before leaving.
@@ -555,7 +592,7 @@ export class AcpBridge {
     } catch (error) {
       this.queue.splice(0);
       this.turn = turn;
-      this.emitError(`${this.label} could not open a session: ${describe(error)}`);
+      this.emitError(`${this.label} could not open a session: ${describe(await this.explainAgentFailure(error))}`);
       this.emitResult(turn, 'error', true, {});
       this.turn = null;
       return;
@@ -994,6 +1031,15 @@ function chunkText(content: unknown): string {
 
 function liveFields(entry: Record<string, unknown>): Record<string, unknown> {
   return { uuid: entry.uuid, timestamp: entry.timestamp };
+}
+
+/**
+ * cmd.exe exits 9009 for an unknown command and a POSIX shell 127; the text
+ * check covers shells that say so in English.
+ */
+export function isCommandNotFound(code: number | null, stderr: string): boolean {
+  return code === 9009 || code === 127 ||
+    /is not recognized as an internal or external command|command not found|ENOENT/i.test(stderr);
 }
 
 function describe(error: unknown): string {

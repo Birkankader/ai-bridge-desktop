@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 import { SessionHeader } from '../SessionHeader/index';
+import { ChatHarnessContext } from '@/hooks/useChatHarness';
 import { SessionMetaDto } from '../../../dto';
 import type { SessionState } from '../../../types';
 import { Route } from '@/router';
@@ -177,6 +178,18 @@ beforeEach(() => {
 });
 
 describe('SessionHeader', () => {
+  it('names the harness the chat runs on in the top-left, Claude by default', () => {
+    const { container, unmount } = render(<SessionHeader />, { wrapper: queryWrapper });
+    expect(container.querySelector('.workbench-session-name')).toHaveTextContent(/^Claude$/);
+    unmount();
+
+    const { container: deepseek } = render(
+      <ChatHarnessContext.Provider value="deepseek"><SessionHeader /></ChatHarnessContext.Provider>,
+      { wrapper: queryWrapper },
+    );
+    expect(deepseek.querySelector('.workbench-session-name')).toHaveTextContent('DeepSeek Harness');
+  });
+
   it('opens/closes the dropdown when the dropdown toggle button is clicked', async () => {
     const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: queryWrapper });

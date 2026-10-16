@@ -509,7 +509,7 @@
     "connectionAction": "Connection settings"
   },
   "connection": {
-    "title": "API connection",
+    "title": "Claude Code API connection",
     "description": "Edit your Windows user environment variables.",
     "showToken": "Show token",
     "hideToken": "Hide token",
@@ -537,6 +537,35 @@
       "timeout": "The connection timed out. Check the URL and network.",
       "tlsError": "The server certificate could not be verified.",
       "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
+    }
+  },
+  "harnesses": {
+    "title": "Agent-Harnesses",
+    "description": "Was hier Chats ausführen kann. Neue Chats nutzen den aktiven; ein Chat behält seinen eigenen.",
+    "refresh": "Erneut prüfen",
+    "checking": "Wird geprüft…",
+    "loadError": "Die Harnesses konnten nicht geprüft werden. Erneut versuchen.",
+    "inUse": "Aktiv",
+    "ready": "Bereit",
+    "readyVersion": "Bereit · {{version}}",
+    "notFound": "Nicht gefunden",
+    "install": "Installieren",
+    "update": "Aktualisieren",
+    "installing": "Wird installiert… das kann einige Minuten dauern.",
+    "installNote": "Installiert {{package}}, gebaut aus dem GitHub-Repository des Projekts, in den eigenen Ordner von AI Bridge.",
+    "installFailed": "Installation fehlgeschlagen: {{error}}",
+    "claudeConnection": "Claude Code-Verbindung (API, MCP)",
+    "source": {
+      "setting": "Ihr Pfad",
+      "env": "AI_BRIDGE_HARNESS_COMMAND",
+      "managed": "Von AI Bridge installiert",
+      "path": "PATH"
+    },
+    "location": {
+      "label": "Pfad",
+      "placeholder": "Leer = automatisch finden",
+      "hint": "Eine ausführbare Datei oder ein npm-Installationsordner.",
+      "sourceHint": "Eine ausführbare Datei, ein npm-Installationsordner oder ein deepseek-harness-Quellordner (läuft wie pnpm dsh)."
     }
   }
 }

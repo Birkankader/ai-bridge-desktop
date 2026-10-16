@@ -23,10 +23,11 @@ import { CliDiagnostics } from './cli-diagnostics';
 import { CliJsonlReader } from './cli-jsonl-reader';
 import { ContextBudget } from './features/context-budget';
 import { ApiRecovery, type RecoveryPrompt } from './features/api-recovery';
-import { spawnWithCliLaunchSettings } from './features/cli-launch-settings';
+import { commitAttribution, spawnWithCliLaunchSettings } from './features/cli-launch-settings';
 import { resolveSessionHarness } from './features/harness-sessions';
 import { harnessLaunch } from './harness-launch';
 import { computerUseBridgeEnv, computerUseMcpArgs } from './features/computer-use-launch';
+import { harnessCommandEnv } from './features/harness-locator';
 import { isAcpHarness, type HarnessId } from '../shared';
 
 const sessionRecovery = new WeakMap<object, { recovery: ApiRecovery; taskId?: string; requestedModel?: string }>();
@@ -597,7 +598,7 @@ async function ensureClaudeProcessInternal(
   // spawnAuthed strips inherited OAuth tokens (e.g. from Claude Desktop spawning the IDE) so
   // the CLI falls through to its refreshable keychain auth. Centralized in Claude so chat and
   // `auth status` strip identically; user-pinned / ANTHROPIC_API_KEY env is preserved there.
-  const proc = await spawnWithCliLaunchSettings(contextEnv, async (launchSettings) => {
+  const proc = await spawnWithCliLaunchSettings({ env: contextEnv, ...commitAttribution(claudeSettings) }, async (launchSettings) => {
     const args = [...buildClaudeArgs(sessionFlag, targetSessionId, inputMode, resolvedModel),
       ...launchSettings.args, ...reasoning.args];
     if (isAcpHarness(harness)) {
@@ -609,7 +610,13 @@ async function ensureClaudeProcessInternal(
         cwd: workingDir,
         stdio: ['pipe', 'pipe', 'pipe'],
         detached: process.platform !== 'win32',
-        env: { ...launchSettings.env, ...launch.env, ...(computerUse ? computerUseBridgeEnv() : {}) },
+        env: {
+          ...launchSettings.env,
+          ...launch.env,
+          // The harness program found for this project (setting, AI Bridge's copy, PATH).
+          ...await harnessCommandEnv(harness, workingDir),
+          ...(computerUse ? computerUseBridgeEnv() : {}),
+        },
       }, targetSessionId);
     }
     if (computerUse) args.push(...await computerUseMcpArgs());
