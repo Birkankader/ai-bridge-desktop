@@ -192,6 +192,14 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.2 (2026-10-16)</h3>
+            <ul>
+                <li>Commits the agent makes no longer get a Co-Authored-By trailer. If your own Claude settings set attribution or includeCoAuthoredBy, that choice still applies.</li>
+                <li>Settings, Connection lists every agent harness (Claude Code, OpenCode, DeepSeek Harness) with its status, version and location. A missing harness installs with one click, and each one takes a Location: an executable, an npm install folder or a deepseek-harness source checkout.</li>
+                <li>A harness that is not on PATH is still found: AI Bridge checks its Location, then its own install, then PATH.</li>
+                <li>When a harness cannot start, the chat says why (command not found, or the exit code and error output) instead of "The agent closed its output".</li>
+                <li>The chat header, message author and input placeholder show the harness the chat runs on instead of always "Claude".</li>
+            </ul>
             <h3>0.1 - AI Bridge (2026-10-16)</h3>
             <ul>
                 <li>AI Bridge is now its own plugin (ID com.birkankader.ai-bridge) and its versions start again at 0.1. Builds up to 0.39 used a different ID and do not update to it: install AI Bridge from https://birkankader.com/plugins/ai-bridge/updatePlugins.xml, then uninstall the previous build so the two do not run side by side.</li>
