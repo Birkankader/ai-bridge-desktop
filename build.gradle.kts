@@ -192,6 +192,10 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.4 (2026-10-16)</h3>
+            <ul>
+                <li>DeepSeek Harness uses the model providers you set up in dsh (a custom model API with its own URL and models, a DeepSeek endpoint, the default model). dsh saves them in the profile you ran, such as web, and AI Bridge runs the acp profile, so chats used to start on deepseek-official and failed with "no API key for provider route deepseek-official". AI Bridge now passes those settings to dsh with --patch and starts chats on your default model. Your dsh files are not changed.</li>
+            </ul>
             <h3>0.3 (2026-10-16)</h3>
             <ul>
                 <li>DeepSeek Harness from a source checkout (Location set to the deepseek-harness folder) now starts in your project the same way pnpm dsh does in the checkout, without building it first. Before, it stopped with exit code 1 because its packages were looked up as built files.</li>

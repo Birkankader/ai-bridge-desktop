@@ -7,6 +7,7 @@ import { dirname, extname, join, resolve } from 'path';
 import { pathToFileURL } from 'url';
 import { Command } from '../command';
 import { readMergedSettings } from './settings';
+import { dshProviderPatch } from './dsh-provider-patch';
 import {
   HARNESS_ACP_COMMANDS,
   HARNESS_LABELS,
@@ -281,11 +282,28 @@ export async function configuredHarnessPath(harness: AcpHarnessId, workingDir: s
  * Empty when it was not found (the bridge then reports it missing with the
  * install hint) or when the user's own AI_BRIDGE_HARNESS_COMMAND already does.
  */
-export async function harnessCommandEnv(harness: string, workingDir: string): Promise<Record<string, string>> {
+export async function harnessCommandEnv(harness: string, workingDir: string, options: { home?: string; env?: NodeJS.ProcessEnv } = {}): Promise<Record<string, string>> {
   if (!isAcpHarness(harness)) return {};
-  const { located } = await locateHarness(harness, await configuredHarnessPath(harness, workingDir));
+  const { located } = await locateHarness(harness, await configuredHarnessPath(harness, workingDir), options);
   if (!located || located.source === 'env') return {};
-  return { AI_BRIDGE_HARNESS_COMMAND: JSON.stringify(located.command) };
+  return { AI_BRIDGE_HARNESS_COMMAND: JSON.stringify(harness === 'deepseek' ? withDshProviders(located.command, options) : located.command) };
+}
+
+/**
+ * [command] with the user's dsh providers layered in (see dsh-provider-patch):
+ * `--patch` is a launcher flag, so it goes before the app's `--profile acp`.
+ */
+export function withDshProviders(command: string[], options: { home?: string; env?: NodeJS.ProcessEnv }): string[] {
+  const tail = acpArgs('deepseek');
+  const at = command.length - tail.length;
+  if (at < 0 || !tail.every((arg, i) => command[at + i] === arg)) return command;
+  let patch: ReturnType<typeof dshProviderPatch>;
+  try {
+    patch = dshProviderPatch(join(managedHarnessDir('deepseek', options.home), 'patches'), options);
+  } catch {
+    return command; // An unreadable dsh setup must not block the chat; dsh reports what it misses.
+  }
+  return patch ? [...command.slice(0, at), '--patch', patch.file, ...tail] : command;
 }
 
 function execFileText(file: string, args: string[], options: { cwd?: string; timeout: number; maxBuffer?: number }): Promise<{ stdout: string; stderr: string }> {

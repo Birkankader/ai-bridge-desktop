@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
-import { harnessNode, locateHarness, managedHarnessDir } from '../harness-locator';
+import { harnessNode, locateHarness, managedHarnessDir, withDshProviders } from '../harness-locator';
 
 /** Writes an installed package the way npm lays it out: package.json plus its bin file. */
 function writePackage(dir: string, name: string, command: string, bin: string, content = '#!/usr/bin/env node\n'): string {
@@ -104,6 +104,20 @@ describe('harness locator', () => {
     });
 
     expect(located).toEqual({ command: ['C:/tools/dsh.exe', '--profile', 'acp'], source: 'env', location: 'C:/tools/dsh.exe --profile acp' });
+  });
+
+  it('hands dsh the user\'s providers with --patch, before the app\'s --profile acp', () => {
+    const profile = join(home, '.dsh', 'profiles', 'web');
+    mkdirSync(profile, { recursive: true });
+    writeFileSync(join(profile, 'cordis.patch.yml'), '- id: agent-default-model\n  config:\n    provider: deepseek-official\n    model: deepseek-v4-pro\n');
+    const command = ['node', 'bin.ts', '--profile', 'acp'];
+
+    const patched = withDshProviders(command, { home, env: {} });
+
+    expect(patched.slice(0, 3)).toEqual(['node', 'bin.ts', '--patch']);
+    expect(patched.slice(4)).toEqual(['--profile', 'acp']);
+    expect(patched[3].startsWith(join(managedHarnessDir('deepseek', home), 'patches'))).toBe(true);
+    expect(withDshProviders(command, { home: join(home, 'empty'), env: {} })).toEqual(command);
   });
 
   it('runs scripts on this backend\'s node only when it is new enough for dsh', () => {
