@@ -1,0 +1,20 @@
+{
+  "sessionComplete": {
+    "body": "پاسخ کامل شد"
+  },
+  "streamError": {
+    "body": "پاسخ ناموفق بود"
+  },
+  "awaitingPermission": {
+    "body": "درخواست مجوز"
+  },
+  "awaitingPlanApproval": {
+    "body": "برنامه آماده بررسی است"
+  },
+  "awaitingUserInput": {
+    "body": "در انتظار پاسخ شما"
+  },
+  "autoResumeCountdown": {
+    "body": "کار زمان‌بندی‌شده تا ۳۰ ثانیه دیگر از سر گرفته می‌شود."
+  }
+}

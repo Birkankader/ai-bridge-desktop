@@ -1,0 +1,15 @@
+<svg width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <linearGradient id="aiBridgeBg" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+            <stop offset="0" stop-color="#6A5CFF"/>
+            <stop offset="1" stop-color="#14B8A6"/>
+        </linearGradient>
+    </defs>
+    <rect width="40" height="40" rx="9" fill="url(#aiBridgeBg)"/>
+    <path d="M8 15.6V27M16.3 15.6V27M23.7 15.6V27M32 15.6V27" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+    <path d="M4 21L12.6 9Q20 26 27.4 9L36 21" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="11" y="7.5" width="3.2" height="25" rx="1.6" fill="#FFFFFF"/>
+    <rect x="25.8" y="7.5" width="3.2" height="25" rx="1.6" fill="#FFFFFF"/>
+    <path d="M4 27h32" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    <path d="M20 6.4l.95 2.75 2.75.95-2.75.95L20 13.8l-.95-2.75-2.75-.95 2.75-.95z" fill="#FFFFFF"/>
+</svg>

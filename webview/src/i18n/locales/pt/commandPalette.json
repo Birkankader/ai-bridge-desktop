@@ -1,0 +1,99 @@
+{
+  "sections": {
+    "context": "Contexto",
+    "quickRequests": "Pedidos rápidos",
+    "model": "Modelo",
+    "customize": "Personalizar",
+    "slashCommands": "Comandos de Barra",
+    "settings": "Configurações",
+    "support": "Suporte"
+  },
+  "context": {
+    "attachFile": "Anexar arquivo...",
+    "mentionFile": "Mencionar arquivo deste projeto...",
+    "clearConversation": "Limpar conversa",
+    "resumeConversation": "Retomar conversa",
+    "showBackgroundTasks": "Fluxo de trabalho: Mostrar tarefas em segundo plano",
+    "scheduleSend": "Agendar uma mensagem..."
+  },
+  "scheduleSend": {
+    "title": "Agendar uma mensagem",
+    "editTitle": "Editar mensagem agendada",
+    "sponsorTooltip": "Um recurso para patrocinadores",
+    "close": "Fechar",
+    "messageLabel": "Mensagem",
+    "messagePlaceholder": "Mensagem para enviar mais tarde",
+    "whenLabel": "Quando",
+    "customLabel": "Data e hora personalizadas",
+    "submit": "Agendar",
+    "updateSubmit": "Salvar",
+    "scheduledToast": "Mensagem agendada",
+    "updatedToast": "Agendamento atualizado",
+    "presets": {
+      "in5min": "Em 5 min",
+      "in30min": "Em 30 min",
+      "in1hour": "Em 1 hora",
+      "tomorrowMorning": "Amanhã 9h",
+      "afterDuration": "Após um período...",
+      "custom": "Personalizado"
+    },
+    "duration": {
+      "days": "dias",
+      "hours": "h",
+      "minutes": "min",
+      "seconds": "s"
+    }
+  },
+  "model": {
+    "switchModel": "Trocar modelo...",
+    "effort": "Esforço",
+    "thinking": "Pensamento",
+    "accountUsage": "Conta e uso...",
+    "toggleFastMode": "Alternar modo rápido",
+    "effortUnsupportedReason": "Este modelo não suporta níveis de esforço",
+    "fastModeUnsupportedReason": "O modo rápido só está disponível em modelos Opus",
+    "toggleAutoResume": "Alternar retomada automática no limite",
+    "autoResumeSponsorOnlyReason": "A retomada automática no limite está disponível apenas para patrocinadores"
+  },
+  "customize": {
+    "outputStyles": "Estilos de saída",
+    "agents": "Agentes",
+    "hooks": "Hooks",
+    "memory": "Memória",
+    "permissions": "Permissões",
+    "mcpServers": "Servidores MCP",
+    "managePlugins": "Gerenciar plugins",
+    "openInTerminal": "Abrir Claude no Terminal"
+  },
+  "settings": {
+    "switchAccount": "Trocar conta",
+    "generalConfig": "Configuração geral..."
+  },
+  "support": {
+    "copyFrontLog": "Copiar o log do front-end do plugin",
+    "copyFrontLogDone": "Log do front-end copiado ({{count}} linhas)",
+    "copyFrontLogFailed": "Nenhum log do front-end para copiar",
+    "viewHelpDocs": "Ver documentação de ajuda",
+    "restartPlugin": "Reiniciar plugin",
+    "restartConfirm": {
+      "title": "Reiniciar plugin?",
+      "message": "O trabalho em andamento será interrompido.",
+      "confirmLabel": "Reiniciar"
+    }
+  },
+  "slashCommands": {
+    "clearDescription": "Limpar conversa",
+    "usageDescription": "Conta e uso"
+  },
+  "panel": {
+    "reportProblem": "Reportar um problema",
+    "refreshVersion": "Atualizar versão",
+    "comingSoon": "Em breve"
+  },
+  "quickRequests": {
+    "explain": "Explicar o código",
+    "refactor": "Simplificar o código",
+    "test": "Escrever testes",
+    "fix": "Encontrar e corrigir problemas"
+  }
+}

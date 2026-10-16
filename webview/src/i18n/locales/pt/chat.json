@@ -1,0 +1,518 @@
+{
+  "fileOpenFailed": "Não foi possível abrir {{path}}",
+  "inputBanner": {
+    "close": "Fechar"
+  },
+  "connectionLost": {
+    "offline": "Sem conexão com a internet. Aguardando a rede{{dots}}",
+    "reconnecting": "Backend desconectado. Reconectando{{dots}}"
+  },
+  "updateBanner": {
+    "released": "v{{version}} lançada!",
+    "restartRequired": "Reinicialização do IDE necessária",
+    "update": "Atualizar",
+    "skip": "Pular"
+  },
+  "browserPermission": {
+    "enableFromSettings": "Ativar nas configurações do navegador",
+    "allow": "Permitir",
+    "dismiss": "Dispensar"
+  },
+  "streamError": {
+    "authDiagnosis": {
+      "title": "Há chaves de API definidas no env de ~/.claude/settings.json:",
+      "hint": "Essas chaves podem estar expiradas ou inválidas. Verifique e depois remova ou renove-as."
+    },
+    "sessionConflict": {
+      "message": "Erro: Esta sessão já está em uso.",
+      "reclaiming": "Reivindicando...",
+      "reclaim": "Reivindicar Sessão"
+    }
+  },
+  "chatInput": {
+    "actionButtons": {
+      "attachFile": "Anexar arquivo",
+      "stopGenerating": "Parar geração",
+      "sendMessage": "Enviar mensagem"
+    },
+    "attachMenu": {
+      "image": "Imagem",
+      "file": "Arquivo",
+      "folder": "Pasta"
+    },
+    "attachmentPreview": {
+      "fullSize": "Tamanho completo"
+    },
+    "attachments": {
+      "errors": {
+        "unsupportedType": "Tipo de arquivo não suportado: {{type}}",
+        "tooLarge": "Arquivo muito grande: {{size}}MB (máx. {{max}}MB)"
+      }
+    },
+    "contextWindow": {
+      "remaining": "{{percent}}% de contexto restante até a compactação automática.",
+      "tokensUsed": "{{tokens}} tokens usados",
+      "used": "{{percent}}% usado",
+      "compactHint": "Digite /compact para compactar agora."
+    },
+    "dragOverlay": {
+      "dropHere": "Solte arquivos ou pastas aqui"
+    },
+    "ideSelectionTag": {
+      "including": "Incluindo {{path}} na próxima mensagem — clique para excluir",
+      "excluding": "Excluindo {{path}} — clique para incluir"
+    },
+    "mentionDropdown": {
+      "searching": "Pesquisando...",
+      "noMatchingFiles": "Nenhum arquivo correspondente",
+      "closeAriaLabel": "Fechar menu de menções"
+    },
+    "modeSelectPanel": {
+      "modes": "Modos",
+      "toSwitch": "para trocar",
+      "effort": "Esforço"
+    },
+    "modelTag": {
+      "switchModel": "Trocar modelo ({{hint}})",
+      "setModelNotification": "Modelo definido como {{model}}"
+    },
+    "placeholder": {
+      "queueMessage": "Enfileirar outra mensagem...",
+      "focusHint": "⌘ Esc para focar ou desfocar o Claude"
+    },
+    "ariaLabel": "Mensagem para o Claude",
+    "autoModeFallback": "O modo automático não está disponível aqui — usando o modo de permissão padrão.",
+    "dictation": {
+      "tapOrHold": "Toque ou mantenha para gravar",
+      "stop": "Parar gravação",
+      "error": "Erro de ditado: {{message}}",
+      "micDenied": "Microfone bloqueado — permita que o IDE o use nas configurações de privacidade do sistema",
+      "micDeniedBrowser": "Microfone bloqueado — permita pelo cadeado na barra de endereço e recarregue",
+      "noMic": "Nenhum microfone encontrado",
+      "kitMissing": "Voice input is unavailable in this independent edition.",
+      "notLoggedIn": "A entrada de voz precisa de uma conta Claude com sessão iniciada. Uma chave de API sozinha não consegue acessar o ditado.",
+      "install": "Instalar",
+      "installing": "A instalar…"
+    }
+  },
+  "sessionHeader": {
+    "dock": {
+      "overflowTitle": "Mais",
+      "dragHint": "Arraste para reordenar",
+      "items": {
+        "tokenBattery": "Claude usage report",
+        "settings": "Configurações"
+      },
+      "active": "Ativo",
+      "hideFromDock": "Remover da barra",
+      "showInDock": "Adicionar à barra"
+    },
+    "newTab": {
+      "title": "Abrir Nova Aba"
+    },
+    "backgroundTasks": {
+      "title": "Tarefas em segundo plano"
+    },
+    "tokenBattery": {
+      "setupTitle": "Clique para configurar o rastreamento de uso",
+      "setupLabel": "Configurar"
+    },
+    "tunnel": {
+      "title": "Túnel Remoto (Não oficial)"
+    },
+    "accountSwitcher": {
+      "title": "Contas",
+      "noSavedAccounts": "Nenhuma conta salva.",
+      "addAccount": "Adicionar conta",
+      "manageAccounts": "Gerenciar contas",
+      "switchedTo": "Trocado para {{account}}",
+      "switchFailed": "Falha ao trocar",
+      "fallbackAccountLabel": "conta",
+      "relativeTime": {
+        "daysAgo": "há {{count}}d",
+        "hoursAgo": "há {{count}}h",
+        "minutesAgo": "há {{count}}min",
+        "justNow": "agora mesmo"
+      }
+    },
+    "sessionDropdown": {
+      "pastConversations": "Conversas Anteriores",
+      "newChat": "Novo Chat",
+      "noMatchingSessions": "Nenhuma sessão correspondente",
+      "noSessionsYet": "Ainda não há sessões",
+      "wslHostMismatch": "Este projeto está no WSL. Abra-o pelo seu shell do WSL (execute `ccg`) para ver as conversas anteriores."
+    },
+    "workingDir": {
+      "switchDisabledTitle": "Não é possível trocar o diretório de trabalho enquanto uma sessão está ativa",
+      "switchTitle": "Trocar diretório de trabalho",
+      "draftBadge": "Rascunho",
+      "draftBadgeTitle": "Escolhido via Adicionar novo — torna-se um diretório de trabalho permanente ao iniciar uma sessão aqui.",
+      "ideRootTitle": "Raiz do projeto do IDE",
+      "loading": "Carregando…",
+      "noWorkingDirectoriesFound": "Nenhum diretório de trabalho encontrado",
+      "browseAll": "Procurar todos…",
+      "addNew": "+ Adicionar novo",
+      "collapseSubtree": "Recolher {{name}}",
+      "expandSubtree": "Expandir {{name}}",
+      "refreshTitle": "Atualizar a lista",
+      "includeNested": "Incluir subprojetos"
+    }
+  },
+  "acceptPlan": {
+    "title": "Aceitar este plano?",
+    "subtitle": "Selecione texto na pré-visualização para adicionar comentários",
+    "textareaPlaceholder": "Diga ao Claude o que fazer em vez disso",
+    "options": {
+      "autoAccept": "Sim, e aceitar automaticamente",
+      "manualApprove": "Sim, e aprovar as edições manualmente",
+      "keepPlanning": "Não, continuar planejando"
+    }
+  },
+  "promptPanel": {
+    "collapse": "Recolher",
+    "expand": "Expandir"
+  },
+  "approvalPanel": {
+    "defaultTextareaPlaceholder": "Diga ao Claude o que fazer em vez disso",
+    "escToCancel": "Esc para cancelar"
+  },
+  "askUserQuestion": {
+    "escToCancel": "Esc para cancelar",
+    "submit": "Enviar respostas",
+    "next": "Próximo",
+    "other": "Outro",
+    "otherPlaceholder": "Digite sua resposta..."
+  },
+  "backgroundTasks": {
+    "title": "Tarefas em segundo plano",
+    "close": "Fechar",
+    "empty": "Ainda não há fluxos de trabalho em segundo plano.",
+    "running": "Em execução",
+    "finishedCount": "Concluídos {{count}}",
+    "clear": "Limpar",
+    "dismiss": "Dispensar",
+    "cancelRunning": "Cancelar esta tarefa",
+    "stopAll": {
+      "title": "Parar as tarefas em segundo plano?",
+      "message": "Ainda há {{count}} tarefa(s) em segundo plano em execução. Parar todas?",
+      "confirm": "Parar todas"
+    },
+    "workflowLabel": "Fluxo de trabalho",
+    "bashLabel": "Bash",
+    "agentLabel": "Agente",
+    "agentsCount": "{{count}} agentes",
+    "agentsCount_one": "{{count}} agente",
+    "agentsCount_other": "{{count}} agentes",
+    "tokensLabel": "{{tokens}} tokens",
+    "phasesLabel": "Fases",
+    "tableHeader": {
+      "agent": "Agente",
+      "tokens": "Tokens",
+      "tools": "Ferramentas",
+      "time": "Tempo"
+    },
+    "transcriptModal": {
+      "title": "{{name}}",
+      "noAgents": "Ainda não há agentes.",
+      "loading": "Carregando transcrição…",
+      "empty": "Ainda não há mensagens.",
+      "error": "Falha ao carregar a transcrição.",
+      "truncated": "Mostrando as {{count}} entradas mais recentes.",
+      "starting": "Iniciando tarefa…",
+      "updating": "Atualizando…",
+      "jumpToBottom": "Ir para o final",
+      "copyCommand": "Copiar comando",
+      "resize": "Arraste para redimensionar"
+    }
+  },
+  "scheduledMessages": {
+    "title": "Mensagens agendadas",
+    "close": "Fechar",
+    "empty": "Nenhuma mensagem agendada.",
+    "edit": "Editar",
+    "cancel": "Cancelar",
+    "relative": {
+      "soon": "agora",
+      "day": "em {{count}} d",
+      "hour": "em {{count}} h",
+      "minute": "em {{count}} min",
+      "second": "em {{count}} s"
+    }
+  },
+  "modelSwitch": {
+    "selectModel": "Selecione um modelo",
+    "loadingModels": "Carregando modelos…",
+    "setModelTo": "Definir modelo como {{model}}"
+  },
+  "permissionBanner": {
+    "textareaPlaceholder": "Diga ao Claude o que fazer em vez disso",
+    "workflowNotice": "Fluxos de trabalho dinâmicos executam muitos subagentes em paralelo e podem consumir boa parte do seu limite de uso. Pare-os a qualquer momento no painel de tarefas.",
+    "yes": "Sim",
+    "no": "Não",
+    "allowMcpTool": "Permitir {{tool}}?",
+    "editWithFile": "Fazer esta edição em {{file}}?",
+    "editNoFile": "Fazer esta edição?",
+    "writeWithFile": "Escrever em {{file}}?",
+    "writeNoFile": "Escrever este arquivo?",
+    "deleteWithFile": "Excluir {{file}}?",
+    "deleteNoFile": "Excluir este arquivo?",
+    "runCommand": "Executar este comando?",
+    "readWithFile": "Ler {{file}}?",
+    "readNoFile": "Ler este arquivo?",
+    "editNotebookWithFile": "Editar o notebook {{file}}?",
+    "editNotebookNoFile": "Editar este notebook?",
+    "allowWorkflow": "Permitir que o Claude execute um fluxo de trabalho {{name}}?",
+    "allowTool": "Permitir {{tool}}?",
+    "sessionLabel": {
+      "edit": "Sim, permitir todas as edições nesta sessão",
+      "bash": "Sim, permitir todos os comandos nesta sessão",
+      "delete": "Sim, permitir todas as exclusões nesta sessão",
+      "read": "Sim, permitir todas as leituras nesta sessão",
+      "workflow": "Sim, permitir todos os fluxos de trabalho nesta sessão",
+      "mcp": "Sim, permitir todo(a) {{scope}} nesta sessão",
+      "default": "Sim, permitir todo(a) {{tool}} nesta sessão"
+    }
+  },
+  "loginCta": {
+    "signed": "Conectado",
+    "reSign": "Reconectar"
+  },
+  "authError": {
+    "banner": "Você não está conectado ao Claude Code.",
+    "login": "Entrar"
+  },
+  "diffCard": {
+    "operation": {
+      "create": "Criar",
+      "modify": "Modificar",
+      "delete": "Excluir"
+    },
+    "status": {
+      "pending": "Pendente",
+      "applied": "Aplicado",
+      "rejected": "Rejeitado"
+    },
+    "collapse": "Recolher",
+    "expand": "Expandir",
+    "openInIdeTitle": "Abrir no visualizador de diferenças do IDE",
+    "opening": "Abrindo...",
+    "openInIde": "Abrir no IDE",
+    "applying": "Aplicando...",
+    "apply": "Aplicar",
+    "reject": "Rejeitar"
+  },
+  "diffList": {
+    "noChanges": "Nenhuma alteração de arquivo",
+    "noChangesHint": "As alterações aparecerão aqui quando disponíveis",
+    "pendingCount": "alterações pendentes",
+    "pendingCount_one": "alteração pendente",
+    "pendingCount_other": "alterações pendentes",
+    "applyingAll": "Aplicando tudo...",
+    "applyAll": "Aplicar tudo",
+    "rejectAll": "Rejeitar tudo"
+  },
+  "diffViewer": {
+    "noDiff": "Nenhuma diferença disponível",
+    "unknownError": "Erro desconhecido",
+    "parseError": "Falha ao analisar a diferença: {{message}}"
+  },
+  "toolCard": {
+    "status": {
+      "pending": "Aprovação Pendente",
+      "approved": "Aprovado",
+      "denied": "Negado",
+      "executing": "Executando",
+      "completed": "Concluído",
+      "failed": "Falhou"
+    },
+    "toolId": "ID da ferramenta: {{id}}...",
+    "inputParameters": "Parâmetros de Entrada",
+    "result": "Resultado",
+    "error": "Erro",
+    "approve": "Aprovar",
+    "deny": "Negar"
+  },
+  "emptyState": {
+    "initialHint": "O que fazer primeiro? Pergunte sobre este código ou podemos começar a escrever.",
+    "hints": {
+      "todoStart": "// TODO: Tudo. Vamos começar.",
+      "readyToCodeLine1": "Pronto para codar?",
+      "readyToCodeLine2": "Vamos escrever algo que valha a pena implantar.",
+      "pickModel": "Digite /model para escolher a ferramenta certa para a tarefa.",
+      "claudeMdInstructions": "Crie um arquivo CLAUDE.md com instruções que o Claude lerá sempre.",
+      "claudeMdRemember": "Cansado de se repetir? Diga ao Claude para lembrar o que você disse usando o CLAUDE.md.",
+      "approveEditsPrefix": "Pressione",
+      "approveEditsSuffix": "para aprovar automaticamente as edições de código",
+      "highlightChatPrefix": "Selecione qualquer texto e pressione",
+      "highlightChatSuffix": "para conversar sobre ele",
+      "mcpManagePrefix": "Digite",
+      "mcpManageSuffix": "para adicionar, remover e gerenciar servidores MCP aqui mesmo.",
+      "planningModePrefix": "Use o modo de planejamento para discutir grandes mudanças antes de um commit. Pressione",
+      "planningModeSuffix": "para alternar entre os modos.",
+      "rightPlace": "Você veio ao lugar certo!"
+    }
+  },
+  "streamingIndicator": {
+    "thinking": "Pensando",
+    "elapsedSeconds": "{{seconds}} s",
+    "elapsedMinutes": "{{minutes}} min {{seconds}} s"
+  },
+  "thinking": {
+    "thoughtFor": "Pensou por {{seconds}}s",
+    "thinkingEllipsis": "Pensando...",
+    "thinking": "Pensando"
+  },
+  "chatMessageArea": {
+    "loadingWorkingDirectory": "Carregando diretório de trabalho...",
+    "loadingEarlierMessages": "Carregando mensagens anteriores…",
+    "loadOlderMessages": "Carregar mensagens mais antigas",
+    "jumpToMessage": "Ir para esta mensagem"
+  },
+  "sendActions": {
+    "collapseReply": "Recolher resposta",
+    "collapsedReply": "Resposta recolhida",
+    "collapsedReplyCount": "{{count}} respostas recolhidas",
+    "collapsedReplyCount_one": "{{count}} resposta recolhida",
+    "collapsedReplyCount_other": "{{count}} respostas recolhidas",
+    "expandReply": "Expandir resposta",
+    "forkAndRewind": "Bifurcar a conversa e retroceder o código",
+    "forkConversation": "Bifurcar a conversa a partir daqui",
+    "forkDone": "Bifurcado para uma nova sessão",
+    "forkFailed": "Não foi possível bifurcar a conversa",
+    "menuLabel": "Ações da mensagem",
+    "rewindCode": "Retroceder o código até aqui",
+    "rewindDone": "Código restaurado para este ponto",
+    "rewindFailed": "Não foi possível retroceder o código"
+  },
+  "chatPage": {
+    "scrollToBottom": "Rolar até o final"
+  },
+  "contextUsage": {
+    "heading": "Uso de contexto",
+    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
+    "categoryHeading": "Uso estimado por categoria",
+    "viewToggle": {
+      "showOriginal": "Mostrar resposta original",
+      "tooltip": "Alternar entre a visualização reconstruída e a saída original da CLI"
+    }
+  },
+  "autoResume": {
+    "schedule": "Agendar retomada",
+    "cancel": "Cancelar reserva",
+    "resumeNow": "Retomar agora",
+    "countdown": "({{seconds}}s)",
+    "status": {
+      "retrying": "Aguardando a redefinição da cota…",
+      "proceeding": "Retomando…"
+    },
+    "accountPool": {
+      "switching": "Trocando de conta ({{seconds}} s)",
+      "continuing": "Continuando com a próxima conta…",
+      "failed": "Falha ao trocar de conta",
+      "timedOut": "A verificação da troca de conta expirou. Envie a mensagem novamente em instantes.",
+      "failedWithReason": "Verificação da troca de conta interrompida: {{reason}}"
+    },
+    "error": {
+      "network": "Erro de conexão de rede",
+      "timeout": "Tempo esgotado",
+      "auth": "Erro de autenticação",
+      "generic": "Falha na retomada automática"
+    },
+    "scheduledToast": "Retomada automática agendada",
+    "canceledToast": "Retomada automática cancelada",
+    "scheduled": "Retomada automática agendada"
+  },
+  "reviewDiff": {
+    "loading": "Carregando a alteração…",
+    "apply": "Aplicar",
+    "reject": "Rejeitar"
+  },
+  "diffPage": {
+    "workingCopy": "Cópia de trabalho",
+    "proposal": "Proposta de Claude",
+    "confirm": "Confirmar",
+    "cancel": "Cancelar",
+    "close": "Fechar",
+    "unavailable": {
+      "title": "Esta solicitação já foi respondida.",
+      "description": "Ela pode ter sido respondida no chat ou ter expirado quando a sessão terminou. Não há mais nada para revisar aqui."
+    },
+    "hunk": {
+      "accept": "Accept",
+      "deny": "Deny",
+      "reset": "Reset",
+      "back": "Back",
+      "resetHint": "Descartar suas edições aqui e restaurar a proposta do Claude",
+      "backHint": "Reabrir esta seção mantendo suas edições",
+      "remaining": "{{count}} restante(s) para revisar",
+      "selectAll": "Select all"
+    },
+    "baseChanged": {
+      "conflict": "Este ficheiro mudou no disco, nas mesmas linhas da alteração que manteve. Atualize para ver o ficheiro atual e decidir de novo.",
+      "held": "Aprovação retida.",
+      "noLongerApplies": "O ficheiro mudou demasiado para esta edição continuar a encaixar. O Claude precisa de o ver de novo — peça a alteração mais uma vez.",
+      "outside": "Este ficheiro mudou no disco enquanto o revia. Atualize para rever com base no ficheiro atual.",
+      "refresh": "Atualizar",
+      "refreshing": "A atualizar…",
+      "unreadable": "Este ficheiro já não pode ser lido, por isso não há nada a que aplicar a alteração."
+    },
+    "allowAllEdits": "Permitir todas as edições"
+  },
+  "suggestedCommands": {
+    "placeholder": "Ask Claude or type / for commands…",
+    "welcome": "Describe your task, attach a file or choose a command below.",
+    "explain": "Explain how the selected code works and the important decisions behind it.",
+    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
+    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
+    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
+  },
+  "codeSelection": {
+    "code": "Selected code",
+    "file": "Open file",
+    "attached": "Attached to your question · fixed selection",
+    "automatic": "Shared with your question · follows the IDE",
+    "excluded": "Excluded from your question",
+    "remove": "Remove {{kind}} from your question",
+    "include": "Include {{kind}} in your question",
+    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+  },
+  "apiRecovery": {
+    "waiting": {
+      "network": "Conexão perdida — continuando automaticamente em {{seconds}} s",
+      "server": "O Claude está temporariamente indisponível — continuando automaticamente em {{seconds}} s",
+      "rate": "Limite de solicitações atingido — continuando automaticamente em {{seconds}} s",
+      "generic": "Erro temporário — continuando automaticamente em {{seconds}} s"
+    },
+    "compacting": "Compactando a conversa",
+    "continuing": "Continuando de onde parou",
+    "attempt": "tentativa {{attempt}}/{{max}}",
+    "resumed": "Retomado de onde a resposta foi interrompida",
+    "stopped": {
+      "network": "O problema de conexão persiste; as novas tentativas automáticas foram interrompidas.",
+      "server": "O Claude continua indisponível; as novas tentativas automáticas foram interrompidas.",
+      "rate": "O limite de solicitações persiste; as novas tentativas automáticas foram interrompidas.",
+      "context": "A recuperação automática foi interrompida."
+    },
+    "stoppedHint": "Sua conversa foi preservada. Continue de onde parou quando a conexão voltar.",
+    "resumeNow": "Continuar de onde parou"
+  },
+  "apiError": {
+    "network": "Conexão interrompida (erro de rede temporário)",
+    "server": "O Claude ficou temporariamente indisponível",
+    "rate": "Limite de solicitações atingido",
+    "context": "A conversa excedeu o limite de contexto do modelo",
+    "attempts": "{{count}} tentativas",
+    "showDetails": "Detalhes",
+    "hideDetails": "Ocultar"
+  },
+  "serviceError": {
+    "cliExit": "O Claude CLI foi encerrado inesperadamente",
+    "spawn": "Não foi possível iniciar o Claude CLI",
+    "dismiss": "Fechar"
+  },
+  "messageNavigator": {
+    "label": "Minhas mensagens",
+    "item": "Mensagem {{index}}: {{preview}}",
+    "attachmentOnly": "Anexo"
+  }
+}

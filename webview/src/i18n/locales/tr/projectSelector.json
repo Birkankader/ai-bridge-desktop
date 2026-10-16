@@ -1,0 +1,46 @@
+{
+  "loading": "Projeler yükleniyor…",
+  "searchPlaceholder": "Projelerde ara",
+  "empty": "Kullanılabilir proje yok",
+  "noMatches": "Eşleşen proje yok",
+  "addProject": "Proje Ekle",
+  "addFavorite": "Üste sabitle",
+  "removeFavorite": "Sabitlemeyi kaldır",
+  "descriptionIconLabel": "Açıklamayı göster",
+  "sortOrder": {
+    "label": "Sıralama",
+    "recent": "Son etkinlik",
+    "created": "Oluşturulma"
+  },
+  "menu": {
+    "label": "Diğer işlemler",
+    "editProject": "Projeyi düzenle",
+    "copyPath": "Yolu kopyala",
+    "delete": "Sil"
+  },
+  "editDialog": {
+    "title": "Projeyi düzenle",
+    "nameLabel": "Görünen ad",
+    "nameHint": "Gerçek klasör adını kullanmak için boş bırakın.",
+    "descriptionLabel": "Açıklama",
+    "descriptionPlaceholder": "Bu proje hakkında not ekleyin (isteğe bağlı)",
+    "cancel": "Vazgeç",
+    "save": "Kaydet"
+  },
+  "editDone": "Proje güncellendi",
+  "editFailed": "Proje güncellenemedi",
+  "deleteConfirm": {
+    "title": "Projeyi sil",
+    "message": "\"{{name}}\" projesinin ~/.claude/projects altındaki oturum kayıtları silinecek. Bu işlem geri alınamaz.",
+    "confirmLabel": "Sil"
+  },
+  "deleteDone": "Proje silindi",
+  "deleteFailed": "Proje silinemedi",
+  "retry": "Yeniden dene",
+  "sessionCount": "{{count}} oturum",
+  "sessionCount_one": "{{count}} oturum",
+  "sessionCount_other": "{{count}} oturum",
+  "errors": {
+    "loadFailed": "Projeler yüklenemedi"
+  }
+}

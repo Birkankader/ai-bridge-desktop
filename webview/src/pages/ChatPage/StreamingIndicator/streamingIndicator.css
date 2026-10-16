@@ -1,0 +1,21 @@
+/* The label pulses while Claude works. Opacity runs on the compositor, so the
+   smooth pulse costs no layout. Low resource mode blinks in two steps instead:
+   an off-screen (OSR) JCEF panel then repaints twice per cycle, not every frame. */
+@keyframes acme-thinking-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.acme-thinking__label[data-motion='smooth'] {
+  animation: acme-thinking-pulse 1.6s ease-in-out infinite;
+}
+
+.acme-thinking__label[data-motion='steps'] {
+  animation: acme-thinking-pulse 1.6s steps(2, jump-none) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acme-thinking__label[data-motion] {
+    animation: none;
+  }
+}

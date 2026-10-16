@@ -1,0 +1,892 @@
+import { useCallback, useEffect, useRef, useId, KeyboardEvent, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
+import { AdjustmentsHorizontalIcon, ChevronUpIcon, MinusIcon, PencilSquareIcon } from '@heroicons/react/20/solid';
+import { useComposerLabels } from './composerLabels';
+import { CommandPalettePanel } from '@/commandPalette/ui/CommandPalettePanel';
+import { useCommandPalette } from '@/commandPalette/hooks/useCommandPalette';
+import { INPUT_MODES } from '../../../types/chatInput';
+import { InputModeTag } from './InputModeTag';
+import { ModeSelectPanel } from './ModeSelectPanel';
+import { ScheduleSendPopover } from './ScheduleSendPopover';
+import { ActionButtons } from './ActionButtons';
+import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
+import { useChatInputFocus } from '../../../contexts/ChatInputFocusContext';
+import { useInputHistory } from './hooks/useInputHistory';
+import { useSessionContext } from '@/contexts/SessionContext';
+import { useChatStreamContext } from '@/contexts/ChatStreamContext';
+import { useChatInputState } from '@/contexts/ChatInputStateContext';
+import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
+import { EscapeStreak } from './hooks/escapeStreak';
+import { useBridgeContext } from '@/contexts/BridgeContext';
+import { SessionState } from '@/types';
+import { useAttachments } from './hooks/useAttachments';
+import { clipboardCarriesImage } from './clipboardCarriesImage';
+import { AttachmentPreview } from './AttachmentPreview';
+import { IdeSelectionTag } from './IdeSelectionTag';
+import { useIdeSelectionContext } from '@/contexts/IdeSelectionContext';
+import { ContextWindowTag } from './ContextWindowTag';
+import { DragOverlay } from './DragOverlay';
+import { AttachMenu } from './AttachMenu';
+import { ModelSwitchOverlay, SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
+import { EFFORT_CYCLE_EVENT } from '@/commandPalette/sections/model/EffortItem';
+import { THINKING_TOGGLE_EVENT } from '@/commandPalette/sections/model/ThinkingItem';
+import { OPEN_SESSION_DROPDOWN_EVENT, OPEN_SCHEDULE_SEND_EVENT } from '@/commandPalette/sections/context/items';
+import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
+import { useSettings } from '@/contexts/SettingsContext';
+import { useEffort } from '@/hooks/useEffort';
+import { useMention } from './hooks/useMention';
+import { useEditorContext } from '@/hooks/useEditorContext';
+import { MentionDropdown } from './MentionDropdown';
+import { isMobile } from '@/config/environment';
+import { shouldSubmitOnEnter } from './shouldSubmitOnEnter';
+import { isComposerLocked } from './composerLock';
+import { arrowRecallsHistory } from './caretAtEdge';
+import { basename } from './basename';
+import { RichInput } from './RichInput';
+import { useIMEComposition } from './RichInput/useIMEComposition';
+import { insertNewlineAtCursor } from './RichInput/insertNewlineAtCursor';
+import { InputBanner } from '../InputBanner';
+import { getCaretOffset, setCaretOffset, CaretDirection } from '@/utils/domSelection';
+import { MessageType } from '@/shared';
+import { useTranslation } from '@/i18n';
+import { Tooltip } from '@/components/Tooltip';
+import { INSERT_INTO_COMPOSER_EVENT, appendToDraft, type InsertIntoComposerDetail } from './composerEvents';
+
+/** How long a draft must sit before Claude is started for it. */
+const PREWARM_AFTER_TYPING_MS = 400;
+
+interface NativeDropEntry {
+  path: string;
+  type: 'file' | 'folder';
+}
+
+export function ChatInput() {
+  const { t } = useTranslation('chat');
+  const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer } = useChatInputFocus();
+  const labels = useComposerLabels();
+  const composerId = useId();
+  const { currentSessionId, sessionState, workingDirectory, inputMode: mode, cycleInputMode: cycleMode, setInputMode, availableModes, autoFallbackNotice, dismissAutoFallback } = useSessionContext();
+  const chatStream = useChatStreamContext();
+  const { handleSubmit: onSubmit, isStreaming, isBusy, stop: onStop } = chatStream;
+  const { input: value, setInput: onChange } = useChatInputState();
+  const inputHistory = useInputHistory({ workingDirectory, sessionId: currentSessionId });
+  const { pushToHistory, navigateUp, navigateDown, resetHistory } = inputHistory;
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const { confirmDialog, confirm } = useConfirmDialog();
+
+  const bridge = useBridgeContext();
+  const { subscribe } = bridge;
+  const [isFocused, setIsFocused] = useState(false);
+  const paletteWasOpenRef = useRef(false);
+  // Known path tokens (e.g. `src/file.ts#L10-L25`) inserted via Alt+K /
+  // EDITOR_CONTEXT, highlighted as chips in the composer. Reset on submit and
+  // session switch (where `value` returns to '').
+  const [pathTokens, setPathTokens] = useState<string[]>([]);
+
+  const {
+    attachments,
+    addImageAttachment,
+    addFileAttachment,
+    addFolderAttachment,
+    removeAttachment,
+    clearAttachments,
+    error: attachmentError,
+    isDragOver,
+    handlePaste,
+    handleDrop,
+    setIsDragOver,
+  } = useAttachments();
+
+  // Keep the editor mounted when folded, preserving native undo, draft and
+  // attachments. New external input (Alt+K, file drop, command) reveals it.
+  const previousDraft = useRef({ value, attachments: attachments.length });
+  useEffect(() => {
+    if ((value !== previousDraft.current.value && value.trim()) || attachments.length > previousDraft.current.attachments || isDragOver) {
+      setCollapsed(false);
+    }
+    previousDraft.current = { value, attachments: attachments.length };
+  }, [value, attachments.length, isDragOver, setCollapsed]);
+
+  const {
+    settings: claudeSettings,
+    updateSetting: updateClaudeSetting,
+  } = useClaudeSettings();
+  // useCtrlEnterToSend + focusInputOnEditorContext migrated to the app settings.
+  const { settings: appSettings } = useSettings();
+  const { cycle: cycleEffort, isSaving: isEffortSaving, error: effortError } = useEffort();
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [showModelSwitch, setShowModelSwitch] = useState(false);
+  const [modelSwitchQuery, setModelSwitchQuery] = useState<string | null>(null);
+  const [showModePanel, setShowModePanel] = useState(false);
+  const modePanelRef = useRef<HTMLDivElement>(null);
+  const [showSchedulePopover, setShowSchedulePopover] = useState(false);
+
+  useEffect(() => {
+    if (showAttachMenu || showModelSwitch || showModePanel || showSchedulePopover) setCollapsed(false);
+  }, [showAttachMenu, showModelSwitch, showModePanel, showSchedulePopover, setCollapsed]);
+
+  // Mode select panel: closes on outside click / Esc.
+  useEffect(() => {
+    if (!showModePanel) return;
+    const onDocClick = (e: globalThis.MouseEvent) => {
+      if (modePanelRef.current && !modePanelRef.current.contains(e.target as Node)) {
+        setShowModePanel(false);
+      }
+    };
+    const onEsc = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowModePanel(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [showModePanel]);
+
+  // Native (IDE/Swing) drag-and-drop bridge: Kotlin → Node backend → IPC NATIVE_DROP_ENTRIES.
+  // Currently unused (CefDragHandler forwards drops to the page as HTML5 events instead),
+  // but kept as a fallback path for sources that don't surface paths in dataTransfer.
+  useEffect(() => {
+    return subscribe(MessageType.NATIVE_DROP_ENTRIES, (message) => {
+      const entries = (message.payload?.entries as NativeDropEntry[] | undefined) ?? [];
+      for (const entry of entries) {
+        if (!entry.path) continue;
+        if (entry.type === 'folder') {
+          addFolderAttachment(entry.path, basename(entry.path));
+        } else {
+          addFileAttachment(entry.path, basename(entry.path));
+        }
+      }
+    });
+  }, [subscribe, addFileAttachment, addFolderAttachment]);
+
+  // Catch native file drops anywhere in the JCEF surface, not just the chat input box.
+  // The Kotlin CefDragHandler returns false so CEF forwards the drag as HTML5 events;
+  // without window-level dragover/drop preventDefault, CEF's default action navigates
+  // the tab to `file://...` (which the popup blocker rewrites to about:blank#blocked).
+  // On drop we also fire NATIVE_DROP_FLUSH so the backend releases the OS paths that
+  // CefDragHandler stashed at drag-enter — the page's dataTransfer can't carry them.
+  useEffect(() => {
+    const isFileDrag = (e: DragEvent) =>
+      !!e.dataTransfer && (
+        e.dataTransfer.types.includes('Files') ||
+        e.dataTransfer.types.includes('text/uri-list')
+      );
+    const handleWindowDragOver = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      // Always reflect drag state on the composer chrome, even when the user hovers
+      // over the message list or another non-input region of the panel.
+      setIsDragOver(true);
+    };
+    const handleWindowDragLeave = (e: DragEvent) => {
+      // dragleave fires when leaving any child element too; relatedTarget=null is
+      // the OS signal for the cursor actually leaving the window.
+      if (!e.relatedTarget) setIsDragOver(false);
+    };
+    const handleWindowDrop = (e: DragEvent) => {
+      if (!isFileDrag(e)) return;
+      e.preventDefault();
+      setIsDragOver(false);
+      // Image drops are handled here; file/folder paths are released by NATIVE_DROP_FLUSH.
+      handleDrop(e as unknown as ReactDragEvent);
+      void bridge.send(MessageType.NATIVE_DROP_FLUSH, {});
+    };
+    window.addEventListener('dragover', handleWindowDragOver);
+    window.addEventListener('dragleave', handleWindowDragLeave);
+    window.addEventListener('drop', handleWindowDrop);
+    return () => {
+      window.removeEventListener('dragover', handleWindowDragOver);
+      window.removeEventListener('dragleave', handleWindowDragLeave);
+      window.removeEventListener('drop', handleWindowDrop);
+    };
+  }, [handleDrop, bridge, setIsDragOver]);
+
+  // Hook up the command palette "Attach file..." item
+  useEffect(() => {
+    const handleAttachFromPalette = () => {
+      setShowAttachMenu(true);
+    };
+    window.addEventListener('command-palette:attach-files', handleAttachFromPalette);
+    return () => window.removeEventListener('command-palette:attach-files', handleAttachFromPalette);
+  }, []);
+
+  // Hook up the command palette "Schedule a message" item: opens the scheduled-send popover.
+  // Anyone can open it; the sponsor gate applies when the popover is submitted.
+  useEffect(() => {
+    const handleOpenSchedule = () => setShowSchedulePopover(true);
+    window.addEventListener(OPEN_SCHEDULE_SEND_EVENT, handleOpenSchedule);
+    return () => window.removeEventListener(OPEN_SCHEDULE_SEND_EVENT, handleOpenSchedule);
+  }, []);
+
+  // Hook up the command palette "Resume conversation" item: clears the `/resume` text from the input.
+  // (Opening and focusing the dropdown is handled by SessionDropdown, which listens to the same event.)
+  useEffect(() => {
+    const handleResumeFromPalette = () => onChange('');
+    window.addEventListener(OPEN_SESSION_DROPDOWN_EVENT, handleResumeFromPalette);
+    return () => window.removeEventListener(OPEN_SESSION_DROPDOWN_EVENT, handleResumeFromPalette);
+  }, [onChange]);
+
+  // Hook up the command palette "Switch model..." item + the "/model [name]" slash command.
+  // "/model sonnet" carries the name in detail.query so the overlay switches immediately.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const query = (e as CustomEvent<{ query?: string }>).detail?.query;
+      setModelSwitchQuery(typeof query === 'string' ? query : null);
+      setShowModelSwitch(true);
+    };
+    window.addEventListener(SWITCH_MODEL_EVENT, handler);
+    return () => window.removeEventListener(SWITCH_MODEL_EVENT, handler);
+  }, []);
+
+  // Hook up the command palette "Effort" item: cycles the level on click
+  useEffect(() => {
+    const handler = () => cycleEffort();
+    window.addEventListener(EFFORT_CYCLE_EVENT, handler);
+    return () => window.removeEventListener(EFFORT_CYCLE_EVENT, handler);
+  }, [cycleEffort]);
+
+  // Hook up the command palette "Thinking" item: toggles on label click
+  useEffect(() => {
+    const handler = () => {
+      const current = claudeSettings.alwaysThinkingEnabled ?? true;
+      void updateClaudeSetting('alwaysThinkingEnabled', !current);
+    };
+    window.addEventListener(THINKING_TOGGLE_EVENT, handler);
+    return () => window.removeEventListener(THINKING_TOGGLE_EVENT, handler);
+  }, [claudeSettings.alwaysThinkingEnabled, updateClaudeSetting]);
+
+  const disabled = isComposerLocked(sessionState, chatStream.error, workingDirectory);
+
+  const modeConfig = INPUT_MODES[mode];
+
+  // IME composition truth (ref-only) shared between this keydown handler and the
+  // RichInput editor. Under JCEF the native `isComposing` flag is unreliable.
+  const ime = useIMEComposition();
+
+  const palette = useCommandPalette({
+    onChange,
+    textareaRef,
+    // A command picked mid-input is completed into the text rather than run
+    // (issue #244), so put the caret back after the inserted name — the user is
+    // still writing the sentence it belongs to.
+    onCompleteInline: (_value, caretOffset) => {
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) setCaretOffset(el, caretOffset);
+      });
+    },
+  });
+  // Read through a ref inside onInsertMention: that callback outlives any single
+  // render, and palette is recreated each one.
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
+
+  const mention = useMention({
+    workingDirectory,
+    value,
+    onChange,
+    inputRef: textareaRef,
+    // @-mention selection inserts an inline path token (same chip set as Alt+K
+    // editor-context inserts), then restores the caret just past the token.
+    onInsertMention: (token, caretOffset, nextValue) => {
+      setPathTokens(prev => (prev.includes(token) ? prev : [...prev, token]));
+      // Picking a file settles the mention, so hand the shared slot back: a
+      // "/command @file " line is a command again once the token is in
+      // (issue #236). Without this the panel stays gone until the next keypress.
+      paletteRef.current?.detectSlashCommand(nextValue, caretOffset);
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) setCaretOffset(el, caretOffset);
+      });
+    },
+  });
+
+  // Editor actions attach selected code without changing the question.
+  // File-only payloads still insert a path reference at the composer caret.
+  // shouldFocus is controlled by the focusInputOnEditorContext user setting (default true).
+  const { attachSelection } = useIdeSelectionContext();
+  useEditorContext({
+    onAttachSelection: selection => {
+      attachSelection(selection);
+      if (appSettings.focusInputOnEditorContext ?? true) focusComposer();
+    },
+    value,
+    onChange,
+    textareaRef,
+    currentWorkingDir: workingDirectory ?? '',
+    shouldFocus: appSettings.focusInputOnEditorContext ?? true,
+    onInsertToken: (token) =>
+      setPathTokens(prev => (prev.includes(token) ? prev : [...prev, token])),
+  });
+
+  // Text handed over from outside the composer (context menu quote, palette
+  // quick requests) goes after the draft, never over it.
+  useEffect(() => {
+    const handleInsert = (event: Event) => {
+      const text = (event as CustomEvent<InsertIntoComposerDetail>).detail?.text;
+      if (!text) return;
+      // Deferred past the palette's clean-up, which clears a typed "/query"
+      // after its item has run.
+      setTimeout(() => {
+        const next = appendToDraft(valueRef.current, text);
+        onChange(next);
+        resetHistory();
+        setCollapsed(false);
+        requestAnimationFrame(() => {
+          const el = textareaRef.current;
+          if (!el) return;
+          el.focus();
+          setCaretOffset(el, next.length);
+        });
+      }, 0);
+    };
+    window.addEventListener(INSERT_INTO_COMPOSER_EVENT, handleInsert);
+    return () => window.removeEventListener(INSERT_INTO_COMPOSER_EVENT, handleInsert);
+  }, [onChange, resetHistory, setCollapsed, textareaRef]);
+
+  // Hook up the command palette "Mention file..." item
+  useEffect(() => {
+    const handleMentionFromPalette = () => {
+      // Defer to the next tick so that the palette closes before we insert @
+      setTimeout(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+
+        // The palette opens from a button too, over a draft that must survive.
+        const draft = valueRef.current;
+        const next = draft && !/\s$/.test(draft) ? `${draft} @` : `${draft}@`;
+        onChange(next);
+        mention.detectMention(next, next.length);
+
+        requestAnimationFrame(() => {
+          el.focus();
+          setCaretOffset(el, next.length);
+        });
+      }, 0);
+    };
+    window.addEventListener('command-palette:mention-file', handleMentionFromPalette);
+    return () => window.removeEventListener('command-palette:mention-file', handleMentionFromPalette);
+  }, [onChange, mention, textareaRef]);
+
+  // Focus on session change or when input becomes enabled
+  useEffect(() => {
+    if (!disabled) {
+      const timer = setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [currentSessionId, disabled, textareaRef]);
+
+  // Focus textarea when window/document gains focus.
+  // Only restore focus when nothing else is already focused (activeElement is
+  // body). The left session panel runs in a separate JCEF window; switching
+  // between the two fires window 'focus' here repeatedly, and unconditionally
+  // grabbing focus would let the editor tab keep stealing it back from the
+  // panel — a focus ping-pong. Guarding on document.body keeps the
+  // "return-to-IDE restores the input" intent without the tug-of-war.
+  useEffect(() => {
+    const handleFocus = () => {
+      if (document.activeElement === document.body) {
+        textareaRef.current?.focus();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleFocus();
+      }
+    };
+
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [textareaRef]);
+
+  // Reset ChatInput local state when the session changes
+  const prevChatInputSessionRef = useRef(currentSessionId);
+  useEffect(() => {
+    const prev = prevChatInputSessionRef.current;
+    prevChatInputSessionRef.current = currentSessionId;
+    if (prev !== null && prev !== currentSessionId) {
+      clearAttachments();
+      setPathTokens([]);
+      // The prompt history resets itself on the session change — it owns its own
+      // fetch for the new session, so nothing to clear here.
+      // A new session shows the consent banner again (if it is still unanswered).
+    }
+  }, [currentSessionId, clearAttachments]);
+
+  const isActive = isBusy || isStreaming
+    || sessionState === SessionState.WaitingPermission
+    || sessionState === SessionState.HasDiff;
+
+  // Once a draft has settled, start Claude for this chat so the send does not
+  // wait for the CLI to boot. A running turn already has its CLI.
+  const hasDraft = value.trim().length > 0;
+  const { prewarm } = chatStream;
+  useEffect(() => {
+    if (!hasDraft || isActive || disabled) return;
+    const timer = setTimeout(prewarm, PREWARM_AFTER_TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [hasDraft, isActive, disabled, prewarm, currentSessionId]);
+
+  const isInterruptible = isActive;
+
+  // Counts the Escapes that follow an interrupt (issue #330). A ref, not state:
+  // it must survive re-renders without causing any, and the keydown effect reads
+  // it directly.
+  const escapeStreak = useRef(new EscapeStreak());
+  const { cancelAllRunning, runningCount } = useBackgroundTaskActions();
+
+  // Escape ×3 on an idle chat offers to stop the background tasks the interrupt
+  // left running. Nothing running means nothing to ask about, so the gesture
+  // stays silent rather than opening a dialog with no subject.
+  const confirmStopBackgroundTasks = useCallback(async () => {
+    if (runningCount === 0) return;
+    const ok = await confirm({
+      title: t('backgroundTasks.stopAll.title'),
+      message: t('backgroundTasks.stopAll.message', { count: runningCount }),
+      confirmLabel: t('backgroundTasks.stopAll.confirm'),
+      variant: 'danger',
+    });
+    if (ok) cancelAllRunning();
+  }, [runningCount, confirm, cancelAllRunning, t]);
+
+  // ESC key: interrupt streaming or active state. Suppressed while the
+  // schedule-send popover is open — there Escape closes the popover instead of
+  // interrupting the stream (the popover owns its own Escape handler).
+  //
+  // Escape also carries a second gesture: three more presses on an already-idle
+  // chat ask about stopping the background tasks the interrupt deliberately left
+  // running (issue #330). EscapeStreak owns that rule; see its note on why a
+  // four-tap run is interrupt + three.
+  useEffect(() => {
+    const handleEscKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // The open surface owns Escape, regardless of listener registration order.
+      if (showAttachMenu) {
+        e.preventDefault();
+        setShowAttachMenu(false);
+        return;
+      }
+      if (showSchedulePopover || showModePanel || showModelSwitch
+        || document.querySelector('[data-escape-layer], [role="dialog"], [aria-modal="true"]')) return;
+
+      if (isInterruptible) {
+        e.preventDefault();
+        escapeStreak.current.press(true);
+        onStop();
+        // Re-focus textarea after interrupt
+        setTimeout(() => textareaRef.current?.focus(), 50);
+        return;
+      }
+
+      // Idle chat. Only take over the key once the streak completes, so a lone
+      // Escape still reaches whatever else listens for it.
+      if (escapeStreak.current.press(false)) {
+        e.preventDefault();
+        void confirmStopBackgroundTasks();
+      }
+    };
+
+    window.addEventListener('keydown', handleEscKey);
+    return () => window.removeEventListener('keydown', handleEscKey);
+  }, [isInterruptible, onStop, textareaRef, showAttachMenu, showSchedulePopover, showModePanel, showModelSwitch, confirmStopBackgroundTasks]);
+
+  // The prompt history is no longer built from the loaded transcript. It cannot
+  // be: pagination hands the webview the newest 50 *entries*, and entries are
+  // dominated by tool_result plumbing, so a resumed session's typed prompts are
+  // almost entirely outside what `messages` holds. useInputHistory asks the
+  // backend, which has the whole active chain, instead.
+
+  // Abandon history navigation once the composer is empty again, so the next Up
+  // starts from the most recent prompt rather than resuming mid-walk.
+  useEffect(() => {
+    if (value === '') resetHistory();
+  }, [value, resetHistory]);
+
+  const handleRichChange = useCallback((newValue: string) => {
+    onChange(newValue);
+    // The caret decides which of the two dropdowns owns the slot above the
+    // composer, so resolve it before either detector runs (issue #236).
+    const caret = textareaRef.current ? getCaretOffset(textareaRef.current) : newValue.length;
+    palette.detectSlashCommand(newValue, caret);
+    mention.detectMention(newValue, caret);
+  }, [onChange, palette, mention, textareaRef]);
+
+  const submittingRef = useRef(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitDraft = useCallback(async () => {
+    if (submittingRef.current || disabled || isEffortSaving) return;
+    if (!value.trim() && attachments.length === 0) return;
+    submittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const accepted = await onSubmit(undefined, mode, attachments.length ? attachments : undefined);
+      if (accepted === false) return;
+      pushToHistory(value);
+      // Remove only what this send accepted; preserve attachments added meanwhile.
+      attachments.forEach(attachment => removeAttachment(attachment.id));
+      setPathTokens(current => current.filter(token => !pathTokens.includes(token)));
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  }, [disabled, isEffortSaving, value, attachments, mode, onSubmit, pushToHistory, removeAttachment, pathTokens]);
+
+  const handleKeyDown = useCallback((e: KeyboardEvent<HTMLDivElement>) => {
+    // Feed the IME truth: keyCode 229 means the IME is still processing this
+    // keystroke, so mark composition active before any Enter decision runs.
+    ime.noteKeyDown(e.nativeEvent.keyCode);
+
+    // The dictation toggle is not handled here. useGlobalShortcut intercepts it first in
+    // the window's capture phase, so it works wherever the focus is.
+
+    // Shift+Tab: switch mode
+    if (e.shiftKey && e.key === 'Tab') {
+      e.preventDefault();
+      cycleMode();
+      return;
+    }
+
+    // Cmd+Arrow is not handled here. useCaretBoundaryKeys claims it at the
+    // window in the capture phase, for every text field in the app at once —
+    // including this one, and including the history navigation below, which
+    // reads a bare ArrowUp and must not see a Cmd+ArrowUp meaning "go to the
+    // top of the text".
+
+    // Mention interaction (must precede slash command handling)
+    if (mention.isActive && mention.handleKeyDown(e)) return;
+
+    // Slash command interaction
+    if (palette.handleSlashKeyDown(e, value)) return;
+
+    // Enter: submit or newline depending on useCtrlEnterToSend setting.
+    // IME composition and mobile guards always apply to the submit path.
+    // Enter is double-detected (key OR keyCode 13) because non-English layouts
+    // under JCEF can surface it with a non-"Enter" key string (issue #215).
+    const isEnterKey = e.key === 'Enter' || e.nativeEvent.keyCode === 13;
+    if (isEnterKey) {
+      // Combine our composition truth with the native flag: either being set
+      // means "in composition", since JCEF's native flag alone is unreliable.
+      const isIMEComposing = ime.isComposing() || e.nativeEvent.isComposing;
+      const willSubmit = shouldSubmitOnEnter(
+        {
+          key: e.key,
+          keyCode: e.nativeEvent.keyCode,
+          shiftKey: e.shiftKey,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          isComposing: isIMEComposing,
+          isMobile: isMobile(),
+        },
+        appSettings.useCtrlEnterToSend ?? false,
+      );
+      if (willSubmit) {
+        e.preventDefault();
+        if (!disabled && !isEffortSaving && (value.trim() || attachments.length > 0)) {
+          void submitDraft();
+        }
+        return;
+      }
+      // Not a submit. Insert a newline explicitly (issue #215): under JCEF a
+      // plain Enter in a non-English layout is otherwise swallowed as an IME
+      // commit and no line break appears. While composing we do NOT touch it —
+      // the composition confirmation owns that keystroke.
+      if (!isIMEComposing) {
+        e.preventDefault();
+        insertNewlineAtCursor();
+        const text = e.currentTarget.textContent ?? '';
+        handleRichChange(text);
+      }
+      return;
+    } else if (e.key === 'ArrowUp' && !palette.showSlashCommands) {
+      // Moving comes first, and the history only gets the key once the caret has
+      // nowhere left to go: Up walks up the visual rows, then from the top row to
+      // the very first character, and only the press after that — one the
+      // composer would not act on at all — recalls the previous prompt.
+      //
+      // This used to scan the text for "\n" instead, which is the mistake
+      // utils/domSelection warns about: a soft-wrapped prompt is one run of text
+      // with no newline in it, so every visual row read as "the first line" and
+      // Up jumped to the previous prompt mid-paragraph.
+      if (!arrowRecallsHistory(e, e.currentTarget, CaretDirection.Backward)) return;
+
+      const historyValue = navigateUp(value);
+      if (historyValue === null) return;
+      e.preventDefault();
+      onChange(historyValue);
+      // Land on the character the walk continues from, so holding Up keeps
+      // moving through prompts instead of re-crossing the one just recalled.
+      requestAnimationFrame(() => {
+        const target = textareaRef.current;
+        if (target) setCaretOffset(target, 0);
+      });
+    } else if (e.key === 'ArrowDown' && !palette.showSlashCommands) {
+      // The mirror of Up: the last character, not the last row.
+      if (!arrowRecallsHistory(e, e.currentTarget, CaretDirection.Forward)) return;
+
+      const historyValue = navigateDown();
+      if (historyValue === null) return;
+      e.preventDefault();
+      onChange(historyValue);
+      requestAnimationFrame(() => {
+        const target = textareaRef.current;
+        if (target) setCaretOffset(target, historyValue.length);
+      });
+    }
+  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, clearAttachments, mode, appSettings.useCtrlEnterToSend, ime, handleRichChange, textareaRef]);
+
+  // Wrap the attachment paste handler so images keep their dedicated path while
+  // text goes through the browser's own editing pipeline.
+  //
+  // Text is deliberately NOT intercepted (issue #286). Cancelling the paste and
+  // writing the result through onChange used to strip formatting and keep
+  // `value` authoritative, but it also meant the browser never recorded the
+  // edit, so Cmd/Ctrl+Z could not undo a paste while text typed afterwards
+  // undid normally. The editor is `contentEditable="plaintext-only"`, which
+  // already drops rich markup on paste, so letting the default run costs us
+  // nothing on formatting and restores undo. The resulting `input` event feeds
+  // handleRichChange, which keeps `value` in sync and runs both detectors.
+  const handleRichPaste = useCallback((e: ReactClipboardEvent<HTMLDivElement>) => {
+    if (clipboardCarriesImage(e.clipboardData)) {
+      // Delegate image handling (it calls preventDefault internally).
+      handlePaste(e);
+      return;
+    }
+
+    // Text falls through untouched: the default paste inserts it, records the
+    // undo entry, and fires `input`, which handleRichChange picks up.
+  }, [handlePaste]);
+
+  const hasValue = !!value.trim() || attachments.length > 0;
+
+  return (
+    <div className="workbench-composer-wrap max-w-[44rem] mx-auto px-4" data-collapsed={isCollapsed}>
+      {isCollapsed && <div className="workbench-composer-collapsed">
+        <button type="button" className="flex flex-1 min-w-0 items-center gap-2 text-start"
+          aria-expanded={false} aria-controls={composerId} onClick={focusComposer}>
+          <PencilSquareIcon className="w-4 h-4 shrink-0" />
+          <span>{labels.open}</span>
+          {hasValue && <span className="text-text-tertiary text-xs truncate">{labels.draft}</span>}
+          <ChevronUpIcon className="w-4 h-4 ms-auto shrink-0" />
+        </button>
+        {isActive && <button type="button" className="workbench-composer-control text-state-error-fg"
+          title={t('chatInput.actionButtons.stopGenerating')} onClick={onStop}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" /></svg>
+        </button>}
+      </div>}
+      <div id={composerId} hidden={isCollapsed}>
+      {/* Auto mode downgrade notice: auto was requested but the CLI doesn't support it here, so the default mode was applied */}
+      {autoFallbackNotice && (
+        <InputBanner
+          message={t('chatInput.autoModeFallback')}
+          onClose={dismissAutoFallback}
+        />
+      )}
+      {/* Main input container — drag/drop is handled across the whole panel by a window-level listener. */}
+      <div
+        className={`
+          workbench-composer relative rounded-lg border bg-surface-raised
+          transition-colors duration-150
+          ${isDragOver ? 'border-border-focus bg-accent-primary/5' : isFocused ? `${modeConfig.borderColorFocused} outline outline-4 ${modeConfig.outline}` : modeConfig.borderColor}
+        `}
+      >
+        {/* Mention dropdown. Shares this slot with the slash command panel;
+            the panel yields whenever the caret is in an @token (issue #236),
+            so the two never render at once. */}
+        {mention.isActive && (
+          <div className="absolute bottom-full start-0 w-full z-20">
+            <MentionDropdown
+              results={mention.results}
+              selectedIndex={mention.selectedIndex}
+              isLoading={mention.isLoading}
+              onSelect={mention.selectResult}
+              onClose={mention.close}
+            />
+          </div>
+        )}
+
+        {/* Slash command panel. Yields the shared slot to an active mention so
+            the two can never stack — matching the keydown order above, where
+            mention handling also runs first. detectSlashCommand already closes
+            the panel on caret-in-@token; this also covers the paths that open
+            it without a caret (e.g. the "/" toolbar button). */}
+        {palette.showSlashCommands && !mention.isActive && (
+          <div className="absolute bottom-full start-0 w-full z-20">
+            <CommandPalettePanel
+              sections={palette.filteredSections}
+              selectedSectionIndex={palette.selectedSectionIndex}
+              selectedItemIndex={palette.selectedItemIndex}
+              filterQuery={palette.filterQuery}
+              onItemClick={palette.selectItem}
+              onItemExecute={palette.handlePanelItemExecute}
+              onClose={palette.closePanel}
+            />
+          </div>
+        )}
+
+        {/* Model switch panel */}
+        {showModelSwitch && (
+          <ModelSwitchOverlay
+            placement="header"
+            autoSelectQuery={modelSwitchQuery}
+            onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); }}
+          />
+        )}
+
+        {/* Schedule-send popover (from the Context section). Floats above the
+            composer; pre-filled from the current draft. Closing it returns focus
+            to the composer (the popover took focus for its message box). */}
+        {showSchedulePopover && (
+          <div className="absolute bottom-full start-0 w-full z-30 mb-2">
+            <ScheduleSendPopover
+              onClose={() => {
+                setShowSchedulePopover(false);
+                // Defer past unmount so focus lands on the composer, not a
+                // node being torn down (matches the mode-panel restore pattern).
+                setTimeout(() => textareaRef.current?.focus(), 0);
+              }}
+            />
+          </div>
+        )}
+
+        {/* Drag-over overlay */}
+        <DragOverlay visible={isDragOver} />
+
+        {/* Minimize, on the box's own top edge like a tool window's hide
+            button, so it cannot be mistaken for a menu in the toolbar below. */}
+        <Tooltip content={labels.collapse} placement="top">
+          <button type="button" className="workbench-composer-minimize" aria-label={labels.collapse}
+            aria-expanded={true} aria-controls={composerId} onClick={() => {
+              textareaRef.current?.blur();
+              setShowAttachMenu(false);
+              setShowModePanel(false);
+              palette.closePanel();
+              setCollapsed(true);
+            }}><MinusIcon className="w-3.5 h-3.5" /></button>
+        </Tooltip>
+
+        {/* Composer area. The mic button overlaps the input's top-right corner,
+            so this is the relative positioning anchor. */}
+        <IdeSelectionTag />
+        <div className="relative py-1">
+          <RichInput
+            ref={textareaRef}
+            ime={ime}
+            value={value}
+            onChange={handleRichChange}
+            onKeyDown={handleKeyDown}
+            onFocus={() => setIsFocused(true)}
+            onBlur={() => setIsFocused(false)}
+            onPaste={handleRichPaste}
+            placeholder={isActive ? t('chatInput.placeholder.queueMessage') : t('suggestedCommands.placeholder')}
+            disabled={disabled}
+            ariaLabel={t('chatInput.ariaLabel')}
+            highlightTokens={pathTokens}
+          />
+        </div>
+
+        {/* Attachment preview. Automatic API recovery reports in the transcript, where the reply continues. */}
+        <AttachmentPreview
+          attachments={attachments}
+          onRemove={removeAttachment}
+        />
+
+        {/* Error message */}
+        {attachmentError && (
+          <div className="px-3 pb-1.5 text-xs text-state-error-fg">
+            {attachmentError}
+          </div>
+        )}
+
+        {isEffortSaving && <p role="status" className="px-3 pb-1 text-xs text-text-tertiary">{t('common:effortControl.saving')}</p>}
+        {effortError && <p role="alert" className="px-3 pb-1 text-xs text-state-error-fg">{effortError}</p>}
+        {/* Divider */}
+        <div className="border-t border-border-subtle" />
+
+        {/* Bottom bar: mode tag + file tags + action buttons */}
+        <div className="workbench-composer-toolbar flex items-center justify-between px-[5px] py-[3px]">
+          {/* Left: mode tag + file tags.
+              min-w-0 must allow shrinking so that, when narrow, the tags are
+              truncated with an ellipsis instead of wrapping (issue #217). */}
+          <div className="flex items-center gap-0.5 xs:gap-1 min-w-0">
+            {/* Anchor to the composer so narrow desktop panels also constrain the menu. */}
+            <div className="flex items-center" ref={modePanelRef}>
+              {showModePanel && (
+                <div className="absolute bottom-full start-0 z-30 mb-2 w-[320px] max-w-full">
+                  <ModeSelectPanel
+                    modes={availableModes}
+                    currentMode={mode}
+                    onSelect={(m) => { setInputMode(m); setShowModePanel(false); }}
+                  />
+                </div>
+              )}
+              <InputModeTag mode={mode} onClick={() => setShowModePanel((v) => !v)} />
+            </div>
+            <ContextWindowTag />
+            {/* IDE context tag: shows the currently open file/selection and toggles whether it is included */}
+          </div>
+
+          {/* Right: model tag + action buttons + attach dropdown menu.
+              The model tag truncates when narrow (min-w-0); the action buttons must
+              always stay whole, so shrink-0 protects them (issue #217). */}
+          <div className="flex items-center gap-0.5 xs:gap-1 min-w-0">
+            {/* The one way into commands and settings; typing "/" opens the same
+                panel. The panel closes itself on any press outside it, this
+                button included, so a press that found it open only closes it. */}
+            <Tooltip content={labels.commandsHint} placement="top">
+              <button type="button" className="workbench-composer-command" aria-label={labels.commands}
+                aria-haspopup="menu" aria-expanded={palette.showSlashCommands}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  paletteWasOpenRef.current = palette.showSlashCommands;
+                }}
+                onClick={() => {
+                  if (!paletteWasOpenRef.current) palette.handleSlashButtonClick();
+                  paletteWasOpenRef.current = false;
+                }}>
+                <AdjustmentsHorizontalIcon className="w-4 h-4 shrink-0" />
+                <span className="max-xs:hidden">{labels.commands}</span>
+              </button>
+            </Tooltip>
+            <div className="relative shrink-0">
+            <AttachMenu
+              addImageAttachment={addImageAttachment}
+              addFileAttachment={addFileAttachment}
+              addFolderAttachment={addFolderAttachment}
+              isOpen={showAttachMenu}
+              onClose={() => setShowAttachMenu(false)}
+            />
+            <ActionButtons
+              mode={mode}
+              isActive={isActive}
+              disabled={disabled || isEffortSaving || isSubmitting}
+              hasValue={hasValue}
+              onAttach={() => setShowAttachMenu(prev => !prev)}
+              onSubmit={() => { void submitDraft(); }}
+              onStop={onStop}
+            />
+          </div>
+          </div>
+        </div>
+      </div>
+      </div>
+      {/* A question shown only once, on the first mic click. It sits at the top of the
+          render tree because it is drawn through a Portal, so its position doesn't affect
+          layout, and inside the input it would vanish when the composer conditionally unmounts. */}
+      {confirmDialog}
+    </div>
+  );
+}

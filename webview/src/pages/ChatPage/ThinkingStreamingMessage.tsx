@@ -1,0 +1,87 @@
+import React, {useEffect, useRef, useState} from 'react';
+import './streaming.css';
+import {ToolWrapper} from "@/pages/ChatPage/message-renderers/ToolRenderers/common";
+import {useChatStreamContext} from '../../contexts/ChatStreamContext';
+import {formatThinkingTokens} from '../../utils/formatThinkingTokens';
+import {useTranslation} from '@/i18n';
+import {useAnimatedThinkingTokens} from '../../hooks/useAnimatedThinkingTokens';
+import {useWorkingDirOrNull} from '@/contexts/WorkingDirContext';
+import {MessageMarkdown} from './performance/MessageMarkdown';
+import {CodeBlockWrapControls} from '@/pages/ChatPage/message-renderers/components/CodeBlockWrapControls';
+
+interface ThinkingStreamingMessageProps {
+    thinking: string;
+    isStreaming: boolean;
+    /** Live cumulative thinking-token estimate (shown only while actively thinking). */
+    estimatedTokens?: number;
+    /** Wall-clock duration (ms); its presence means the block is done thinking. */
+    durationMillis?: number;
+    className?: string;
+    message?: import('../../types').LoadedMessageDto;
+}
+
+export const ThinkingStreamingMessage: React.FC<ThinkingStreamingMessageProps> = ({
+    thinking,
+    isStreaming,
+    estimatedTokens,
+    durationMillis,
+    className = '',
+    message,
+}) => {
+    const { t } = useTranslation('chat');
+    const [shouldAnimate, setShouldAnimate] = useState(isStreaming);
+    const markdownRef = useRef<HTMLDivElement>(null);
+    const { isThinkingExpanded, toggleThinkingExpanded } = useChatStreamContext();
+    // Null-safe: reasoning blocks may render without a WorkingDirProvider. Used to
+    // resolve relative file-link URLs; absolute links work regardless.
+    const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
+
+    // The block is "still thinking" until its duration is stamped at content_block_stop.
+    const isThinking = durationMillis === undefined && isStreaming;
+    const label = durationMillis !== undefined
+        ? t('thinking.thoughtFor', { seconds: Math.round(durationMillis / 1000) })
+        : isThinking
+            ? t('thinking.thinkingEllipsis')
+            : t('thinking.thinking');
+    // Live token count is only meaningful while actively thinking. The CLI emits
+    // the estimate in coarse steps; animate it toward each target so the count
+    // scrolls smoothly (matching the Claude Code extension) instead of jumping.
+    const animatedTokens = useAnimatedThinkingTokens(isThinking ? estimatedTokens : undefined);
+    const tokenText = formatThinkingTokens(animatedTokens);
+
+    // Handle streaming animation
+    useEffect(() => {
+        if (isStreaming) {
+            setShouldAnimate(true);
+        } else {
+            // Keep animation for a short period after streaming ends
+            const timer = setTimeout(() => setShouldAnimate(false), 300);
+            return () => clearTimeout(timer);
+        }
+    }, [isStreaming]);
+
+    return (
+        <ToolWrapper message={message} className="!mt-0">
+            <div className={`workbench-thinking text-text-primary/40 streaming-message ${className}`}>
+                <div>
+                    <button type="button" className="mb-0.5 cursor-pointer" aria-expanded={isThinkingExpanded} onClick={toggleThinkingExpanded}>
+                        <div className="italic text-text-primary/50 flex items-center gap-1">
+                            {label}
+                            {tokenText && (
+                                <span className="not-italic tabular-nums opacity-80">· {tokenText}</span>
+                            )}
+                        </div>
+                    </button>
+
+                    <div
+                        ref={markdownRef}
+                        className={`${isThinkingExpanded ? "" : "hidden"} thinking-message markdown-content ${shouldAnimate ? 'streaming-animate' : ''}`}>
+                        <MessageMarkdown content={thinking} isStreaming={isStreaming} workingDirectory={workingDirectory} />
+                        <CodeBlockWrapControls containerRef={markdownRef} content={thinking} />
+                    </div>
+                </div>
+
+            </div>
+        </ToolWrapper>
+    );
+};

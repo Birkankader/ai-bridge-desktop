@@ -1,0 +1,119 @@
+{
+  "performance": {
+    "title": "Düşük kaynak modu",
+    "description": "Gizli sohbetlerin çizimini duraklatır, ekran dışı yerleşim hesaplarını azaltır. Taslaklar, kaydırma konumu ve çalışan görevler korunur."
+  },
+  "templates": {
+    "title": "Görev şablonları",
+    "description": "Talimatı, modeli, düşünme seviyesini ve dosya başvurularını bu proje için kaydedin. Yüklenen şablon düzenlenebilir taslak olarak açılır.",
+    "name": "Şablon adı",
+    "save": "Taslağı kaydet",
+    "empty": "Bu projede kayıtlı şablon yok.",
+    "delete": "Sil",
+    "deleteNamed": "{{name}} şablonunu sil",
+    "preview": "Şablon taslağını düzenle",
+    "replaceDraft": "Mevcut taslağın yerine yükle",
+    "loadDraft": "Taslak olarak yükle",
+    "currentModel": "Mevcut model",
+    "fileCount_one": "{{count}} dosya başvurusu",
+    "fileCount_other": "{{count}} dosya başvurusu",
+    "images": "Görseller şablonda saklanmaz. Gerektiğinde yeniden ekleyin.",
+    "invalid": "Ad en fazla 100, talimat 100.000 karakter olabilir. En fazla 50 şablon ve şablon başına 50 dosya kaydedilebilir."
+  },
+  "context": {
+    "title": "Bağlam önizlemesi",
+    "description": "Taslak, metni ve dosya yollarını gönderir. Dosya içerikleri ancak Claude sonradan okursa bağlama eklenir.",
+    "promptTokens": "Yazdığınız talimat: ~{{count}} token",
+    "loading": "Dosya boyutları kontrol ediliyor…",
+    "image": "Görsel · token miktarı değişir",
+    "unknown": "Boyut bilinmiyor",
+    "remove": "Çıkar",
+    "removeNamed": "{{name}} ekini çıkar",
+    "editor": "Editör bağlamını ekle",
+    "total": "Taslak metni tahmini: ~{{count}} token",
+    "large": "Uyarı eşiğiniz aşıldı",
+    "unknownHint": "Bu tahmin mevcut sohbet kullanımını göstermez. Görseller, sohbet geçmişi, sistem talimatları ve Claude’un sonradan okuyacağı içerikler dahil değildir. Daha önce gönderilmiş seçili kod tekrar eklenmezse miktar daha düşük olabilir.",
+    "threshold": "Uyarı eşiği (token)",
+    "saveThreshold": "Eşiği kaydet",
+    "readIfNeeded": "Tamamı okunursa ~{{count}} token"
+  },
+  "conversationTools": {
+    "title": "Konuşmalarda ve yer imlerinde ara",
+    "close": "Kapat",
+    "annotation": "Yer imi ve karar notu",
+    "bookmark": "Bu mesaja yer imi ekle",
+    "note": "Karar notu",
+    "noteHint": "Konuşmadan ayrı kaydedilir. Kaldırmak için her iki alanı da boş bırakın.",
+    "loading": "Yükleniyor…",
+    "saving": "Kaydediliyor…",
+    "save": "Kaydet",
+    "search": "Tam metin araması",
+    "bookmarks": "Yer imleri ve notlar",
+    "allProjects": "Bu Claude profilindeki tüm projeler",
+    "query": "Mesajlarda, komutlarda ve çıktılarda ara",
+    "cancel": "İptal",
+    "find": "Ara",
+    "searchHint": "Büyük/küçük harf ayrımı olmadan tam ifadeyi arar. Konuşma metinleri, araç komutları ve çıktılar yalnızca arama yaptığınızda taranır.",
+    "progress": "{{scanned}} konuşma tarandı · Şimdiye kadar {{total}} konuşma keşfedildi",
+    "noResults": "Eşleşen konuşma metni bulunamadı.",
+    "skipped": "Okunamayan veya boyut sınırını aşan {{count}} kayıt atlandı.",
+    "scopeLimit": "Arama kaynak sınırına ulaşıldı. Proje kapsamını daraltın; çok büyük konuşmaların sonuçları eksik olabilir.",
+    "nextResults": "Sonraki sonuçlar",
+    "savedMessage": "Yer imi eklenen mesaj",
+    "editNote": "Yer imini veya notu düzenle",
+    "noBookmarks": "Henüz kayıtlı mesaj yok. Mesajın yanındaki yer imi düğmesini kullanın.",
+    "previous": "Önceki"
+  },
+  "modes": {
+    "plan": {
+      "label": "Plan modu",
+      "description": "Claude kodu inceler ve düzenlemeden önce bir plan sunar."
+    },
+    "auto": {
+      "label": "Otomatik mod",
+      "description": "Claude her görev için uygun izin modunu otomatik seçer."
+    },
+    "bypass": {
+      "label": "İzinleri atla",
+      "description": "Claude, riskli olabilecek komutları çalıştırmadan önce onay istemez."
+    },
+    "ask_before_edit": {
+      "label": "Düzenlemeden önce sor",
+      "description": "Claude her düzenlemeden önce onayınızı ister."
+    },
+    "auto_edit": {
+      "label": "Otomatik düzenle",
+      "description": "Claude seçili metni veya dosyanın tamamını düzenler."
+    }
+  },
+  "alwaysVisible": "Sohbet sekmelerinin yanında her zaman görünür",
+  "independence": {
+    "owner": "Sahibi ve geliştiricisi",
+    "description": "AI Bridge, Claude Code ile JetBrains IDE içinde çalışmanızı sağlayan bağımsız bir geliştirme alanıdır. Kod bağlamını paylaşın, değişiklikleri inceleyin ve görevlerinizi aynı çalışma alanından yönetin.",
+    "helpTitle": "Yerel yardım",
+    "help": "Hesap ayarlarından Claude hesabınızı veya yapılandırdığınız sağlayıcıyı bağlayın, projenizi seçip mesaj gönderin. Arama ile geçmiş mesajları bulun; yer imleri ve karar notları kaydedin. Kaynaklar bölümü çalışan görevleri ve eşzamanlı görev sınırını gösterir. Düşük kaynak modu gizli görünümleri duraklatırken arka uç görevleri devam eder.",
+    "privacyTitle": "Gizlilik",
+    "localDataTitle": "Bu cihazdaki veriler",
+    "localData": "AI Bridge; ayarları, taslakları, yer imlerini, notları ve yerel tanılama kayıtlarını bu cihazda saklar. Claude kendi kimlik bilgilerini ve konuşma dosyalarını ayrı yönetir. Tanılama kayıtları ancak siz dışa aktardığınızda veya kopyaladığınızda paylaşılır.",
+    "networkTitle": "Bağlantılar",
+    "network": "Mesajlar, seçtiğiniz dosyalar ve araç istekleri yapılandırdığınız Claude hesabına veya diğer sağlayıcıya gönderilir. Sağlayıcı girişi, model istekleri, MCP sunucuları ve isteğe bağlı tünel bağlantıları kendi hizmetlerini kullanır. Bu hizmetlerin veri politikaları geçerlidir.",
+    "noTelemetry": "AI Bridge; ürün telemetrisi, hata raporu, duyuru, sponsor bilgisi veya ödeme isteğini özgün projeye göndermez. Çevrimiçi AI Bridge hesabı veya otomatik eklenti güncelleme hizmeti bulunmaz.",
+    "updatesTitle": "Kurulum ve güncellemeler",
+    "installTitle": "Diskten kurulum",
+    "installInstructions": "JetBrains IDE’nizde Ayarlar → Eklentiler → dişli menüsü → Diskten Eklenti Yükle yolunu açın. AI Bridge eklenti ZIP dosyasını seçin ve istendiğinde IDE’yi yeniden başlatın.",
+    "manualUpdates": "Güncellemek için aynı menüden yeni AI Bridge ZIP dosyasını yükleyin. Eklenti güncellemeleri yerel olarak yapılır. Hakkında bölümündeki ayrı Claude Code sürüm denetimi, resmi Claude CLI aracını günceller.",
+    "voiceTitle": "Sesli giriş",
+    "voiceUnavailable": "Önceki yardımcı paket dahil edilmediğinden bu bağımsız sürümde sesli giriş kullanılamaz. Mesaj alanında işletim sisteminizin dikte özelliğini kullanabilirsiniz. Claude’un terminaldeki ses ayarları değiştirilmez.",
+    "usageUnavailable": "Önceki yardımcı pakete bağlı kullanım göstergeleri kullanılamaz. Resmi Claude kullanım raporunu aşağıdan açabilirsiniz; kullanım sınırlarını sağlayıcınız belirler.",
+    "providerUsage": "Claude kullanım raporu",
+    "creditsTitle": "Lisans",
+    "credits": "AI Bridge, GNU AGPL v3 lisansıyla ve herhangi bir garanti olmadan sunulur. Lisans ve kaynak bildirimleri dağıtımla birlikte sağlanır.",
+    "providerCredit": "Claude ve Claude Code, Anthropic ürünleridir. AI Bridge bağımsız geliştirilir; resmi bir Anthropic veya JetBrains ürünü değildir."
+  },
+  "errors": {
+    "saveSettings": "Ayarlar kaydedilemedi. Önceki ayarlarınız korundu. Yeniden deneyin.",
+    "deleteSession": "Sohbet silinemedi. Yeniden deneyin.",
+    "renameSession": "Sohbetin adı değiştirilemedi. Yeniden deneyin.",
+    "permissionResponse": "Yanıtınız gönderilemedi. İstek hâlâ bekliyor; yeniden deneyin."
+  }
+}

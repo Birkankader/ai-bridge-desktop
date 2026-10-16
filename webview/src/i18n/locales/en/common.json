@@ -1,0 +1,249 @@
+{
+  "confirmDialog": {
+    "confirm": "Confirm",
+    "cancel": "Cancel",
+    "close": "Close"
+  },
+  "renameTabDialog": {
+    "title": "Rename tab",
+    "placeholder": "Name this tab",
+    "hint": "Leave it empty to go back to using the conversation title."
+  },
+  "zoomIndicator": {
+    "label": "Zoom level",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "reset": "Reset"
+  },
+  "pairing": {
+    "title": "Pairing expired",
+    "expiredDetail": "This one-time link has expired or was already used. Rescan the QR code from the host to link this device again.",
+    "lockedDetail": "Too many attempts. Wait a moment, then rescan a fresh QR code from the host.",
+    "networkDetail": "Couldn’t reach the host to complete pairing. Check your connection, then rescan the QR code from the host."
+  },
+  "forbidden": {
+    "title": "403 · Forbidden",
+    "detail": "This device isn’t paired. Open the Remote Control panel on the host and scan its QR code to connect."
+  },
+  "contextChip": {
+    "removeContext": "Remove context"
+  },
+  "announcementCard": {
+    "close": "Close"
+  },
+  "errorBoundary": {
+    "somethingWentWrong": "Something went wrong.",
+    "retry": "Retry"
+  },
+  "effortSlider": {
+    "tooltip": "Click or drag to set effort level",
+    "tooltipUltracode": "Click or drag to set effort level (top step = ultracode)"
+  },
+  "accountUsage": {
+    "title": "Account & Usage",
+    "accountSection": "Account",
+    "authMethod": "Auth method",
+    "email": "Email",
+    "plan": "Plan"
+  },
+  "usageSection": {
+    "title": "Usage",
+    "updated": "Updated {{time}}",
+    "refresh": "Refresh",
+    "session5hr": "Session (5hr)",
+    "weekly7day": "Weekly (7 day)",
+    "weeklySonnet": "Weekly Sonnet",
+    "weeklyOpus": "Weekly Opus"
+  },
+  "usageReport": {
+    "title": "Contributing to usage",
+    "refresh": "Refresh",
+    "empty": "No usage breakdown available.",
+    "requests": "{{value}} requests",
+    "sessions": "{{value}} sessions",
+    "request": "{{value}} request",
+    "session": "{{value}} session",
+    "percentOfUsage": "% of usage"
+  },
+  "mcpModal": {
+    "title": "MCP servers",
+    "refreshServers": "Refresh MCP servers",
+    "browseRegistry": "Browse MCP registry",
+    "addServer": "Add MCP server",
+    "checkingHealth": "Checking MCP server health…",
+    "serverNotFound": "Server not found.",
+    "learnMore": "Learn more about MCP",
+    "editReplaceSingle": "Editing replaces a single server — paste exactly one server config.",
+    "saved": "Saved {{name}}",
+    "added": "Added {{name}}",
+    "addFailed": "{{failed}}/{{total}} server(s) failed to add:",
+    "form": {
+      "editTitle": "Edit MCP Server",
+      "addTitle": "Add MCP Server",
+      "back": "Back",
+      "nameLabel": "Name",
+      "nameHint": "Optional — only used when your JSON has no “mcpServers” wrapper",
+      "namePlaceholder": "my-server",
+      "scopeLabel": "Scope",
+      "scopeUser": "User (all projects)",
+      "scopeProject": "Project (.mcp.json)",
+      "scopeLocal": "Local (this project only)",
+      "configLabel": "Configuration (JSON)",
+      "configHint": "Paste an mcpServers config or a single server config",
+      "cancel": "Cancel",
+      "saving": "Saving",
+      "adding": "Adding",
+      "save": "Save",
+      "addButton": "Add server"
+    },
+    "marketplace": {
+      "back": "Back",
+      "searchPlaceholder": "Search the MCP registry…",
+      "searchPrompt": "Search the official MCP registry to find and install servers.",
+      "searching": "Searching…",
+      "noServers": "No servers found.",
+      "openRepo": "Open {{url}}",
+      "needsInputs": "Needs {{count}} inputs: {{inputs}}",
+      "needsInputs_one": "Needs {{count}} input: {{inputs}}",
+      "needsInputs_other": "Needs {{count}} inputs: {{inputs}}",
+      "configureAdd": "Configure & add",
+      "noInstallInfo": "No install info available",
+      "add": "Add"
+    },
+    "list": {
+      "noServersConfigured": "No MCP servers configured.",
+      "addOne": "Add one",
+      "scope": {
+        "project": "Project",
+        "local": "Local",
+        "user": "User",
+        "claudeai": "claude.ai",
+        "managed": "Managed",
+        "enterprise": "Enterprise"
+      }
+    },
+    "detail": {
+      "backToList": "Back to list",
+      "edit": "Edit",
+      "type": "Type: {{value}}",
+      "authenticate": "Authenticate",
+      "reconnect": "Reconnect",
+      "reconnecting": "Reconnecting",
+      "clearAuth": "Clear authentication",
+      "enable": "Enable",
+      "disable": "Disable",
+      "loadingTools": "Loading tools…",
+      "loadToolsError": "Couldn't load tools",
+      "missingVars": "Missing environment variables: {{vars}}",
+      "viewTools": "View tools ({{count}})",
+      "readOnly": "read-only",
+      "destructive": "destructive",
+      "removeConfirm": "Remove \"{{name}}\"?",
+      "remove": "Remove",
+      "cancel": "Cancel",
+      "removeServer": "Remove server"
+    },
+    "status": {
+      "connected": "Connected",
+      "failed": "Failed",
+      "needsAuth": "Needs Auth",
+      "connecting": "Connecting…",
+      "disabled": "Disabled"
+    }
+  },
+  "tunnelModal": {
+    "title": "Remote Tunnel",
+    "remoteTunnelUnofficial": "Remote Tunnel (Unofficial)",
+    "exposeVia": "Expose via cloudflared",
+    "installingCloudflared": "Installing cloudflared…",
+    "connecting": "Connecting…",
+    "typicalTime": "Typically ~1 min (install: ~3 min)",
+    "preventSleep": "Prevent Sleep",
+    "keepAwake": "Keep awake while tunnel is active",
+    "pairingHint": "Scan to link a device. The QR carries a one-time code that expires shortly — regenerate it if it stops working.",
+    "regeneratePairing": "Regenerate code"
+  },
+  "tunnelStatusNotice": {
+    "tryAgain": "Try again",
+    "installGuide": "Install guide",
+    "copyCommand": "Copy command",
+    "installConsent": "cloudflared isn’t installed. Install it now and enable the tunnel? This downloads cloudflared (about 3 minutes the first time).",
+    "installAndEnable": "Install & enable",
+    "cancel": "Cancel",
+    "notInstalledWarning": "cloudflared isn’t installed yet. Turning the tunnel on will ask to download it (about 3 minutes the first time).",
+    "errors": {
+      "cloudflaredMissing": {
+        "title": "Couldn’t install cloudflared",
+        "detail": "The tunnel needs cloudflared, and it couldn’t be installed automatically. Install it manually, then try again."
+      },
+      "timeout": {
+        "title": "Tunnel connection timed out",
+        "detail": "Couldn’t reach the Cloudflare tunnel server in time. Check your network or firewall — some regions restrict access to Cloudflare."
+      },
+      "exited": {
+        "title": "cloudflared stopped unexpectedly",
+        "detail": "The tunnel process exited before it was ready. Please try again."
+      },
+      "unknown": {
+        "title": "Couldn’t start the tunnel",
+        "detail": "An unexpected error occurred. Please try again."
+      }
+    }
+  },
+  "sessionList": {
+    "searchPlaceholder": "Search sessions...",
+    "loadingSessions": "Loading sessions...",
+    "refreshSessions": "Refresh sessions",
+    "renameSession": "Rename session",
+    "deleteSession": "Delete session",
+    "groups": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "pastWeek": "Past week",
+      "pastMonth": "Past month",
+      "pastYear": "Past year"
+    },
+    "relativeTime": {
+      "now": "now",
+      "years": "{{n}}y",
+      "months": "{{n}}mo",
+      "days": "{{n}}d",
+      "hours": "{{n}}h",
+      "minutes": "{{n}}m"
+    }
+  },
+  "sponsorGated": {
+    "message": "This is a feature for our sponsors",
+    "learnMore": "Learn more"
+  },
+  "effortLevels": {
+    "auto": "Auto",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "xhigh": "Extra high",
+    "max": "Max",
+    "ultracode": "Ultracode · xhigh + workflows"
+  },
+  "effortControl": {
+    "label": "Thinking level",
+    "projectHint": "Applies to this project from the next message.",
+    "globalHint": "Applies as the default for new messages.",
+    "unsupported": "The selected model does not advertise available thinking levels.",
+    "saving": "Saving…",
+    "saveFailed": "Could not save the thinking level. Try again."
+  },
+  "contextMenu": {
+    "label": "Actions",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "quoteSelection": "Quote in reply",
+    "copyCode": "Copy code block",
+    "copyMessage": "Copy message",
+    "selectMessage": "Select message",
+    "copied": "Copied",
+    "pasteUnavailable": "Could not read the clipboard. Paste with {{shortcut}}."
+  }
+}

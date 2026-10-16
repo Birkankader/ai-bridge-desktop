@@ -1,0 +1,538 @@
+{
+  "layout": {
+    "title": "Настройки",
+    "back": "Назад",
+    "toggleMenu": "Переключить меню",
+    "close": "Закрыть"
+  },
+  "nav": {
+    "general": "Чат",
+    "appearance": "Внешний вид",
+    "model": "Модель",
+    "permissions": "Разрешения",
+    "privacy": "Конфиденциальность",
+    "cli": "Подключение",
+    "browser": "Браузер",
+    "ide": "IDE",
+    "account": "Аккаунт и пулы",
+    "usage": "Использование",
+    "tunnel": "Туннель",
+    "releases": "Installation and updates",
+    "about": "О программе"
+  },
+  "scope": {
+    "global": "Настройки пользователя (глобальные)",
+    "globalShort": "Пользователь (глобально)",
+    "project": "Настройки проекта (локальные)",
+    "projectShort": "Проект (локально)",
+    "projectDisabledTooltip": "Откройте проект, чтобы использовать настройки проекта"
+  },
+  "general": {
+    "language": {
+      "label": "Язык",
+      "description": "Предпочитаемый язык ответов Claude",
+      "notSet": "Не задано (использовать глобальное значение)",
+      "placeholder": "Английский"
+    },
+    "uiLanguage": {
+      "label": "Язык интерфейса",
+      "description": "Язык интерфейса приложения, независимый от языка ответов Claude."
+    },
+    "voice": {
+      "title": "Голосовой ввод",
+      "enabled": {
+        "label": "Голосовой ввод",
+        "description": "Если выключить, кнопка микрофона скрывается и сочетание клавиш не работает. Та же настройка, что и /voice в CLI."
+      },
+      "speechLanguage": {
+        "label": "Язык речи",
+        "description": "Язык, на котором вы говорите при голосовом вводе.",
+        "follow": "Следовать настройке Claude ({{language}})",
+        "unsupported": "{{language}} (пока не распознаётся)",
+        "fallbackWarning": "Этот язык пока не распознаётся, поэтому речь расшифровывается как английская.",
+        "search": "Поиск языка",
+        "noMatch": "Нет подходящего языка",
+        "differsTitle": "Отличие от официального поведения",
+        "differsBody": "Claude Code берёт язык диктовки из настройки «Язык». Это расширение сначала использует «Язык речи», поэтому распознаёт выбранный здесь язык. Если оставить режим следования, применяется настройка «Язык», как в Claude Code."
+      },
+      "silenceTimeout": {
+        "label": "Время ожидания",
+        "description": "Секунды тишины до остановки записи, не более {{max}}."
+      },
+      "shortcut": {
+        "label": "Сочетание клавиш",
+        "description": "Клавиша, запускающая и останавливающая запись. Нажмите, чтобы задать другую комбинацию.",
+        "recording": "Нажмите клавишу…",
+        "needsModifier": "Удерживайте также Ctrl, Alt или Cmd."
+      },
+      "login": {
+        "required": "Голосовой ввод требует входа в аккаунт Claude. Только по API-ключу диктовка недоступна."
+      }
+    },
+    "uiDirection": {
+      "label": "Включить RTL(Right-to-left)"
+    },
+    "useCtrlEnterToSend": {
+      "label": "Отправлять по {{modifier}}+Enter",
+      "description": "Если включено, для отправки запроса используется Ctrl/Cmd+Enter вместо просто Enter. Это позволяет создавать новые строки клавишей Enter."
+    },
+    "respectGitignore": {
+      "label": "Учитывать .gitignore для контекста редактора",
+      "description": "Если включено, содержимое файлов, попадающих под .gitignore, исключается из контекста редактора — отправляется только путь к файлу."
+    },
+    "fileCheckpointing": {
+      "label": "Контрольные точки файлов",
+      "description": "Сохраняет снимок файлов до того, как Claude их изменит, чтобы откат кода мог их восстановить."
+    },
+    "hostMode": {
+      "label": "Предпочитаемое расположение",
+      "description": "Где Claude открывается по умолчанию.",
+      "sidebar": "Боковая панель",
+      "panel": "Панель"
+    },
+    "openSettings": {
+      "label": "Открывать настройки как",
+      "description": "Показывать настройки как оверлей или в новой вкладке.",
+      "overlay": "Оверлей",
+      "newTab": "Новая вкладка"
+    },
+    "chatPagination": {
+      "label": "Постраничная загрузка истории чата",
+      "description": "Загружать более старые сообщения при прокрутке. При отключении вся переписка загружается сразу."
+    },
+    "configDir": {
+      "description": "Домашний каталог для конфигурации Claude. Аналог переменной окружения CLAUDE_CONFIG_DIR.",
+      "placeholder": "По умолчанию (~/.claude)",
+      "active": "Активно: {{value}}",
+      "projectUnavailable": "Откройте проект, чтобы задать значение для проекта."
+    },
+    "fileSuggestion": {
+      "description": "Пользовательская команда, формирующая индекс файлов @. То же, что параметр fileSuggestion в settings.json.",
+      "placeholder": "напр.: git ls-files --recurse-submodules"
+    },
+    "autoResumeOnLimit": {
+      "label": "Автовозобновление при лимите использования",
+      "description": "При достижении лимита сессии возобновление произойдёт автоматически после сброса лимита. Это значение по умолчанию для новых сессий; каждую сессию можно переключать отдельно."
+    },
+    "computerUse": {
+      "label": "Управление компьютером (экспериментально)",
+      "description": "Позволяет агенту видеть экран и использовать мышь и клавиатуру в пределах его настроек разрешений."
+    }
+  },
+  "diffView": {
+    "sectionTitle": "Просмотр диффа",
+    "autoOpen": {
+      "label": "Открывать дифф автоматически",
+      "description": "Открывает предложенную правку сразу при запросе разрешения. Если выключить, появится только запрос на подтверждение, а дифф откроется по клику на имя файла в нём."
+    },
+    "surface": {
+      "label": "Где просматривать правки",
+      "description": "Где открывается предложенная правка файла, чтобы вы могли посмотреть её перед решением.",
+      "noIde": "Встроенный просмотрщик, так как приложение запущено без IDE. Запустите его из IDE, чтобы использовать встроенный просмотрщик диффов IDE.",
+      "ide": "Просмотрщик диффов IDE",
+      "builtIn": "Встроенный просмотрщик диффов"
+    },
+    "presentation": {
+      "label": "Открывать встроенный просмотрщик как",
+      "description": "Как открывается встроенный просмотрщик диффов. В IDE наложение возможно, только если чат находится в панели.",
+      "builtInOnly": "Применяется, когда правки просматриваются во встроенном просмотрщике.",
+      "newTab": "Новая вкладка",
+      "overlay": "Оверлей",
+      "sidebarOnlyNewTab": "Боковая панель слишком узкая, чтобы читать дифф поверх неё, поэтому он открывается вкладкой редактора. Перенесите чат в панель, чтобы выбрать."
+    }
+  },
+  "appearance": {
+    "title": "Внешний вид",
+    "theme": {
+      "colorTheme": {
+        "label": "Цветовая тема",
+        "description": "Выберите цветовую тему интерфейса",
+        "notSet": "Не задано (использовать глобальное значение)",
+        "systemIde": "Системная (IDE)",
+        "systemOs": "Системная (ОС)",
+        "light": "Светлая",
+        "dark": "Тёмная"
+      },
+      "fontSize": {
+        "label": "Размер шрифта",
+        "description": "Базовый размер шрифта интерфейса",
+        "notSetPlaceholder": "Не задано"
+      },
+      "lineSpacing": {
+        "label": "Межстрочный интервал",
+        "description": "Высота строки текста сообщений чата",
+        "notSetPlaceholder": "Не задано"
+      }
+    },
+    "softWrap": {
+      "label": "Перенос строк",
+      "description": "Переносить длинные строки в диффах и выводе инструментов вместо горизонтальной прокрутки."
+    },
+    "scrolling": {
+      "sectionTitle": "Прокрутка",
+      "autoScrollThreshold": {
+        "label": "Расстояние возобновления автопрокрутки",
+        "description": "Если прокрутить вверх дальше этого числа пикселей от низа, автопрокрутка приостанавливается, чтобы вы могли спокойно читать. Она возобновляется, как только вы вернётесь в пределы этого расстояния. Чем меньше значение, тем ближе нужно вернуться, чтобы снова включить автопрокрутку. По умолчанию {{value}}.",
+        "notSetPlaceholder": "Не задано"
+      }
+    },
+    "messageNavigator": {
+      "label": "Точки сообщений",
+      "description": "Точки у края чата ведут к каждому вашему сообщению."
+    },
+    "messageColors": {
+      "userMessage": {
+        "label": "Цвет моих сообщений",
+        "description": "Цвет ваших сообщений в чате."
+      },
+      "navigator": {
+        "label": "Цвет точек",
+        "description": "Цвет точек сообщений."
+      },
+      "themeAccent": "Тема",
+      "sameAsMessages": "Так же",
+      "hexLabel": "{{label}} (hex)"
+    }
+  },
+  "advanced": {
+    "title": "Дополнительно",
+    "debugging": {
+      "sectionTitle": "Отладка",
+      "debugMode": {
+        "label": "Режим отладки",
+        "description": "Включить отладочные логи и диагностику",
+        "notSet": "Не задано (использовать глобальное значение)"
+      },
+      "logLevel": {
+        "label": "Уровень логирования",
+        "description": "Минимальный уровень логов для отображения",
+        "notSet": "Не задано (использовать глобальное значение)",
+        "debug": "Отладка",
+        "info": "Информация",
+        "warning": "Предупреждение",
+        "error": "Ошибка"
+      }
+    }
+  },
+  "privacy": {
+    "title": "Конфиденциальность",
+    "privacyPolicyLink": "Политика конфиденциальности"
+  },
+  "account": {
+    "heading": "Аккаунт и пулы",
+    "addAccount": "Добавить аккаунт",
+    "actionFailed": "Действие не выполнено",
+    "loading": "Загрузка аккаунтов…",
+    "empty": "Сохранённых аккаунтов пока нет.",
+    "plan": "План",
+    "authMethod": "Способ авторизации",
+    "lastAccess": "Последний доступ",
+    "inUse": "Используется",
+    "switch": "Переключить",
+    "removeAccount": "Удалить аккаунт",
+    "pool": {
+      "sectionTitle": "Пулы аккаунтов",
+      "accountsSectionTitle": "Аккаунты",
+      "defaultName": "Пул аккаунтов {{value}}",
+      "ordered": "По порядку",
+      "poolCount": "Пулов: {{count}}",
+      "accountCount": "Аккаунтов: {{count}}",
+      "empty": "Пулов пока нет. Перетащите один аккаунт на другой, чтобы создать пул.",
+      "noStandaloneAccounts": "Все аккаунты распределены по пулам.",
+      "switchOrder": "Порядок автоматического переключения",
+      "dragAccount": "Перетащите, чтобы сгруппировать или изменить порядок",
+      "dropToGroup": "Отпустите, чтобы сгруппировать",
+      "next": "Следующий",
+      "removeFromPool": "Убрать из пула",
+      "delete": "Удалить пул",
+      "nudge": {
+        "title": "Продолжайте, когда аккаунт упирается в лимит",
+        "description": "Объедините аккаунты в пул, и лимит перестанет обрывать разговор: следующий аккаунт пула подхватит его, и ответ продолжится.",
+        "howTo": "Чтобы создать пул, перетащите аккаунт на середину другого и задержите на мгновение.",
+        "learnMore": "Подробнее"
+      },
+      "switchOrderHint": "Когда аккаунт исчерпан, следующий в этом порядке подхватывает автоматически.",
+      "reorderHint": "Перетащите, чтобы изменить порядок.",
+      "cardTitle": "Пул аккаунтов #{{index}} настроен"
+    },
+    "lastActive": {
+      "today": "Сегодня",
+      "yesterday": "Вчера",
+      "daysAgo": "{{value}} дн. назад",
+      "hoursAgo": "{{value}} ч. назад",
+      "minutesAgo": "{{value}} мин. назад",
+      "justNow": "только что"
+    }
+  },
+  "permissions": {
+    "heading": "Разрешения",
+    "notSet": "Не задано (использовать глобальное значение)",
+    "bypassMode": {
+      "sectionTitle": "Режим обхода",
+      "label": "Отключить режим обхода",
+      "description": "Запретить активацию режима обхода разрешений"
+    },
+    "defaultMode": {
+      "sectionTitle": "Режим ввода по умолчанию",
+      "label": "Режим ввода по умолчанию",
+      "description": "Начальный режим разрешений при открытии новой сессии"
+    }
+  },
+  "about": {
+    "heading": "О программе",
+    "versionInfo": {
+      "title": "Информация о версии",
+      "pluginVersion": "Версия плагина",
+      "cliVersion": "Версия {{appName}}",
+      "ide": "IDE / Браузер",
+      "os": "ОС",
+      "notDetected": "не обнаружено",
+      "refreshVersion": "Обновить версию",
+      "refresh": "Обновить"
+    },
+    "cliUpdate": {
+      "upToDate": "Установлена последняя версия",
+      "confirmTitle": "Обновить Claude Code",
+      "confirmMessage": "Обновление заменит CLI Claude Code и может прервать выполняющиеся сессии. Продолжить?",
+      "update": "Обновить",
+      "updating": "Обновление…",
+      "channel": {
+        "stable": "Стабильная",
+        "latest": "Последняя"
+      },
+      "updateSuccess": "Claude Code обновлён до v{{value}}",
+      "updateFailed": "Не удалось обновить"
+    }
+  },
+  "browser": {
+    "notifications": {
+      "title": "Уведомления",
+      "sound": {
+        "label": "Звук",
+        "ariaLabel": "Звук уведомления",
+        "off": "Выкл.",
+        "description": "Звук, воспроизводимый при показе уведомления рабочего стола. Выбор звука один раз проигрывает его для предпросмотра.",
+        "loadingDescription": "Загрузка системных звуков...",
+        "emptyDescription": "Системные звуки не найдены. Выберите «Выкл.», чтобы отключить звук уведомлений.",
+        "errorDescription": "Не удалось загрузить системные звуки: {{error}}"
+      }
+    },
+    "permissions": {
+      "title": "Разрешения",
+      "revokeHint": "Чтобы отозвать, измените это в настройках браузера.",
+      "deniedHint": "Включите в настройках браузера",
+      "granted": "Предоставлено",
+      "denied": "Отклонено",
+      "request": "Запросить"
+    }
+  },
+  "tunnel": {
+    "connection": {
+      "title": "Подключение",
+      "enable": {
+        "label": "Удалённый туннель (неофициально)",
+        "description": "Открыть доступ к локальному серверу через cloudflared для удалённого подключения. Аккаунт не требуется. Если cloudflared не установлен, будет предложено установить его сначала."
+      },
+      "installingProgress": "Установка cloudflared… ({{seconds}} с)",
+      "establishingProgress": "Установка туннельного соединения… ({{seconds}} с)",
+      "estimatedTime": "Обычно это занимает ~1 мин (если требуется установка — около 3 мин).",
+      "pairingHint": "Отсканируйте, чтобы подключить устройство. QR-код содержит одноразовый код, который скоро истечёт. Создайте новый, если он перестал работать.",
+      "regeneratePairing": "Создать новый код"
+    },
+    "sleepPrevention": {
+      "title": "Предотвращение спящего режима",
+      "label": "Не давать уснуть",
+      "description": "Не давать компьютеру перейти в спящий режим, пока туннель активен, даже с закрытой крышкой."
+    }
+  },
+  "cli": {
+    "openFilesWith": {
+      "title": "Открывать файлы в",
+      "label": "Открывать файлы в",
+      "description": "Какая программа открывает ссылку на файл при клике в чате.",
+      "jetbrainsDescription": "Файлы открываются в подключённой IDE.",
+      "jetbrainsFallback": "Подключённая IDE",
+      "systemDefault": "Системная по умолчанию",
+      "configureCustom": "Настроить пользовательский редактор…",
+      "pathPlaceholder": "Путь к исполняемому файлу",
+      "choose": "Выбрать…",
+      "detecting": "Определение…"
+    },
+    "terminal": {
+      "title": "Терминал",
+      "app": {
+        "label": "Приложение терминала",
+        "description": "Приложение терминала, используемое при выполнении команды «Open Claude in Terminal»",
+        "jetbrainsDescription": "Всегда используется встроенный терминал JetBrains IDE.",
+        "jetbrainsValue": "Встроенный терминал JetBrains",
+        "detecting": "Определение терминалов...",
+        "systemDefault": "Системный по умолчанию",
+        "defaultSuffix": "{{label}} (по умолчанию)",
+        "custom": "Свой...",
+        "customPlaceholder": "например, Kitty"
+      }
+    },
+    "model": {
+      "title": "Модель",
+      "label": "Модель по умолчанию",
+      "description": "Модель по умолчанию для новых сессий",
+      "defaultRecommended": "По умолчанию (рекомендуется)",
+      "syncToDefault": {
+        "label": "Синхронизировать смену модели с настройкой по умолчанию",
+        "description": "При смене модели также обновлять модель по умолчанию CLI, чтобы новые сессии использовали её — так же, как работает /model в CLI. Если выключено, изменение применяется только к текущей сессии"
+      }
+    },
+    "harness": {
+      "label": "Среда агента (harness)",
+      "description": "Агент, который выполняет новые чаты; для OpenCode и DeepSeek Harness нужен их собственный установленный CLI.",
+      "externalNote": "{{harness}} запускается со своей моделью по умолчанию; её можно сменить для чата в списке моделей."
+    },
+    "path": {
+      "title": "Claude CLI",
+      "label": "Путь к CLI",
+      "description": "Путь к исполняемому файлу Claude CLI (оставьте пустым для автоопределения)",
+      "placeholder": "Автоопределение"
+    },
+    "nodePath": {
+      "title": "Node.js",
+      "label": "Путь к Node",
+      "description": "Путь к исполняемому файлу Node.js, запускающему бэкенд (оставьте пустым для автоопределения). Применяется после перезапуска.",
+      "placeholder": "Автоопределение"
+    }
+  },
+  "releases": {
+    "title": "Релизы",
+    "restartRequired": "Требуется перезапуск IDE",
+    "updateButton": "Обновить до v{{version}}",
+    "current": "Текущая",
+    "noNotes": "Нет заметок о релизе",
+    "empty": "Релизы не найдены.",
+    "unknownDate": "Дата неизвестна",
+    "refresh": "Обновить"
+  },
+  "usage": {
+    "title": "Использование",
+    "learnMore": "Подробнее об ограничениях использования",
+    "lastUpdated": "Последнее обновление: {{time}}",
+    "refresh": "Обновить",
+    "relativeTime": {
+      "justNow": "Только что",
+      "oneMinuteAgo": "1 мин. назад",
+      "minutesAgo": "{{count}} мин. назад",
+      "oneHourAgo": "1 ч. назад",
+      "hoursAgo": "{{count}} ч. назад"
+    },
+    "account": {
+      "active": "Активно",
+      "errorPrefix": "Использование недоступно: {{error}}",
+      "currentSession": "Текущая сессия (5 ч)",
+      "weeklyLimits": "Недельные лимиты",
+      "allModels": "Все модели",
+      "sonnetOnly": "Только Sonnet",
+      "opusOnly": "Только Opus"
+    },
+    "meter": {
+      "resetsSoon": "Скоро сброс",
+      "resetsOnDay": "Сброс {{day}} {{period}} {{time}}",
+      "resetsInHours": "Сброс через {{hours}} ч {{minutes}} мин",
+      "resetsInMinutes": "Сброс через {{minutes}} мин",
+      "am": "AM",
+      "pm": "PM",
+      "days": {
+        "sun": "Вс",
+        "mon": "Пн",
+        "tue": "Вт",
+        "wed": "Ср",
+        "thu": "Чт",
+        "fri": "Пт",
+        "sat": "Сб"
+      }
+    },
+    "notInstalled": {
+      "title": "Требуется зависимость",
+      "description": "Из-за политики маркетплейса эта функция не может быть встроена. Она публикуется как отдельная библиотека, которую нужно установить самостоятельно.",
+      "installVia": "Установите её глобально через npm:",
+      "copy": "Копировать",
+      "copied": "Скопировано",
+      "copyFailed": "Не удалось скопировать",
+      "retryHint": "После установки нажмите «Повторить» ниже — перезапуск IDE не требуется.",
+      "checking": "Проверка...",
+      "retry": "Повторить",
+      "reload": "Обновить",
+      "pasteIn": "Вставьте в {{shells}}",
+      "or": "или",
+      "install": "Установить",
+      "installing": "Установка…",
+      "installed": "Установлено",
+      "installFailed": "Ошибка установки"
+    },
+    "errors": {
+      "unknown": "Неизвестная ошибка"
+    }
+  },
+  "badges": {
+    "claudeNative": "Нативная настройка Claude Code",
+    "claudeNativeLabel": "К",
+    "projectOverride": "Настройки проекта переопределяют это значение. Изменение здесь ни на что не влияет",
+    "projectOverrideLabel": "П",
+    "openDocs": "Открыть документацию"
+  },
+  "ide": {
+    "sectionTitle": "Интеграция с IDE",
+    "attachEditorContext": {
+      "label": "Прикреплять файл из редактора по умолчанию",
+      "description": "Каждый сеанс начинается с прикреплённого открытого файла или выделения. Если выключить, чип всё равно отображается, но изначально выключен — нажмите на него, чтобы прикрепить файл в этом сеансе."
+    },
+    "focusInputOnEditorContext": {
+      "label": "Фокус на поле ввода чата после прикрепления пути к файлу",
+      "description": "Когда вы нажимаете Alt+K в редакторе, фокус переходит в поле ввода чата после вставки пути к файлу."
+    },
+    "devTools": {
+      "label": "Инструменты разработчика",
+      "description": "Откройте DevTools встроенного браузера для чата в отдельном окне. Для этого нет сочетания клавиш — открывайте отсюда.",
+      "unavailable": "Доступно при запуске внутри IDE. В браузере используйте DevTools своего браузера.",
+      "action": "Открыть"
+    }
+  },
+  "office": {
+    "messages": "Messages",
+    "chatDetails": "More chat settings",
+    "editorDetails": "Editor context",
+    "appearanceDetails": "Layout and scrolling",
+    "connectionDetails": "CLI paths and diagnostics",
+    "aboutDetails": "About, installation and privacy",
+    "connectionDescription": "Claude CLI uses the environment variables inherited from your IDE and the configured settings. No account sign-in is required. If an API request fails, check the credentials and endpoint in that environment; a detected CLI version alone does not verify API access.",
+    "connectionAction": "Connection settings"
+  },
+  "connection": {
+    "title": "API connection",
+    "description": "Edit your Windows user environment variables.",
+    "showToken": "Show token",
+    "hideToken": "Hide token",
+    "loading": "Reading User Env.…",
+    "loadError": "User Env. could not be read. Reopen this page to retry.",
+    "windowsOnly": "Windows user environment variables can only be edited on a Windows backend.",
+    "autoSave": "Saved when you leave a field. Used by new Claude processes.",
+    "saving": "Saving to User Env.…",
+    "saved": "Saved to User Env. Used by new Claude processes.",
+    "saveError": "Could not save. Leave the field again to retry.",
+    "testing": "Testing…",
+    "result": {
+      "connected": "Connected. The API accepted this token and model.",
+      "invalidUrl": "Enter the gateway base URL, starting with http:// or https://.",
+      "missingToken": "Enter ANTHROPIC_AUTH_TOKEN.",
+      "missingModel": "Enter ANTHROPIC_MODEL.",
+      "unauthorized": "The token was not accepted.",
+      "forbidden": "Access denied. Check token permissions.",
+      "notFound": "The API path or model was not found. Check the base URL and model.",
+      "modelError": "The request or model was rejected. Check the model name.",
+      "rateLimited": "The API rate limit was reached. Try again later.",
+      "serverError": "The API returned a server error.",
+      "redirect": "The URL redirects elsewhere. Enter the direct API base URL.",
+      "unexpectedResponse": "The response is not an Anthropic Messages API response. Check the URL.",
+      "timeout": "The connection timed out. Check the URL and network.",
+      "tlsError": "The server certificate could not be verified.",
+      "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
+    }
+  }
+}

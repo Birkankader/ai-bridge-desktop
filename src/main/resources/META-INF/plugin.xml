@@ -1,0 +1,217 @@
+<idea-plugin>
+    <id>com.birkankader.claude-code-for-acme</id>
+    <name>AI Bridge</name>
+    <vendor>Birkan Kader</vendor>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>org.jetbrains.plugins.terminal</depends>
+    <depends optional="true" config-file="acme-jcef.xml">com.intellij.modules.jcef</depends>
+
+    <resource-bundle>messages.AcmeBundle</resource-bundle>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <!-- Tick boxes beside each changed hunk in a review diff, so a proposed
+             edit can be kept in part (#109). Inert for every other diff: it does
+             nothing unless the request carries our HunkSelection. -->
+        <diff.DiffExtension
+            implementation="com.birkankader.acme.services.HunkGutterExtension"/>
+
+        <!-- Sidebar button: opens an editor tab (EDITOR_TAB mode) or hosts chat
+             content tabs directly (TOOL_WINDOW mode). canCloseContents enables the
+             per-tab close button used in TOOL_WINDOW mode. -->
+        <toolWindow
+            id="Acme.Chat"
+            anchor="right"
+            icon="/icons/claudeCode.svg"
+            canCloseContents="true"
+            factoryClass="com.birkankader.acme.toolwindow.ClaudeCodeToolWindowFactory"/>
+
+        <!-- Left sidebar panel that hosts the session list -->
+        <toolWindow
+            id="Acme.Sessions"
+            anchor="left"
+            icon="/icons/claudeSessions.svg"
+            factoryClass="com.birkankader.acme.toolwindow.ClaudeSessionsToolWindowFactory"/>
+
+        <!-- Virtual file system backing chat tabs. The `key` is the URL protocol:
+             the platform persists an open tab by URL and revives it on restart by
+             looking the file system up under this key. Without it our tabs had the
+             unregistered `mock` protocol of LightVirtualFile and were dropped from
+             the restored layout, losing their editor splitter (issue #302). -->
+        <virtualFileSystem
+            key="acme-chat"
+            implementationClass="com.birkankader.acme.editor.ClaudeCodeFileSystem"/>
+
+        <!-- Editor Tab -->
+        <fileEditorProvider
+            implementation="com.birkankader.acme.editor.ClaudeCodeEditorProvider"/>
+
+        <!-- Tab label. Claims the chat tab's title before the platform's
+             unique-name pass can reach it: two untitled tabs share the name
+             "Claude Code", and that pass disambiguates by path — which for us is
+             the tab's UUID, so pressing "+" relabelled both tabs with a UUID. -->
+        <editorTabTitleProvider implementation="com.birkankader.acme.editor.ClaudeCodeEditorTabTitleProvider"/>
+
+        <!-- Project service for session management -->
+        <projectService
+            serviceImplementation="com.birkankader.acme.services.ClaudeSessionService"/>
+
+        <!-- Application service for Node.js backend process management (singleton per computer) -->
+        <applicationService
+            serviceImplementation="com.birkankader.acme.services.NodeBackendService"/>
+
+        <!-- Application service for CLI management -->
+        <applicationService
+            serviceImplementation="com.birkankader.acme.services.ClaudeCliService"/>
+
+        <!-- Settings/Preferences -->
+        <applicationConfigurable
+            parentId="tools"
+            instance="com.birkankader.acme.settings.ClaudeCodeSettingsConfigurable"
+            id="com.birkankader.acme.settings"
+            displayName="AI Bridge"/>
+
+        <!-- File-based settings manager -->
+        <applicationService
+            serviceImplementation="com.birkankader.acme.settings.SettingsManager"/>
+
+        <!-- Project service for editor tab state persistence -->
+        <projectService
+            serviceImplementation="com.birkankader.acme.services.EditorTabStateService"/>
+
+        <!-- Project service hosting chat sessions in the tool window (TOOL_WINDOW mode) -->
+        <projectService
+            serviceImplementation="com.birkankader.acme.hosting.ToolWindowHost"/>
+
+        <!-- Project service for JCEF browser pooling (tab move/split preservation) -->
+        <projectService
+            serviceImplementation="com.birkankader.acme.services.ClaudeCodeBrowserService"/>
+
+        <!-- Restore persisted chat sessions into the current host on project open -->
+        <postStartupActivity
+            implementation="com.birkankader.acme.startup.ChatHostRestoreActivity"/>
+
+        <!-- Register passive auto-selection listeners (tab switch + text selection)
+             that push the active file/selection to /internal/ide-selection -->
+        <postStartupActivity
+            implementation="com.birkankader.acme.startup.IdeSelectionActivity"/>
+
+        <!-- Re-assert the keep-alive gate on project (re)open: a backend that outlived
+             an earlier close of this project (live browser clients) had its gate
+             clamped down; reopening the project means the IDE owns it again.
+             Also force-instantiates BackendProjectCloseService so its dispose()
+             clamp fires on project close. -->
+        <postStartupActivity
+            implementation="com.birkankader.acme.startup.BackendProjectOpenListener"/>
+
+        <!-- Per-project keep-alive clamp: a project-level Disposable service whose
+             dispose() (fired by the platform on project close/plugin unload) releases
+             the backend's keep-alive gate so its backend cannot outlive the window
+             forever. Stable replacement for the former experimental
+             project-close listener. -->
+        <projectService
+            serviceImplementation="com.birkankader.acme.startup.BackendProjectCloseService"/>
+
+        <!-- WebView resource server -->
+        <httpRequestHandler
+            implementation="com.birkankader.acme.toolwindow.WebViewRequestHandler"/>
+
+        <!-- Notification group for JCEF runtime unavailability warning -->
+        <notificationGroup
+            id="claude-code-for-acme.jcef-runtime"
+            displayType="STICKY_BALLOON"
+            displayName="JCEF Runtime"/>
+
+        <!-- Tab icon badge for unread streaming completions -->
+        <fileIconPatcher
+            implementation="com.birkankader.acme.editor.ClaudeCodeFileIconPatcher"/>
+
+        <!-- Backend liveness dot + status card in the status bar -->
+        <statusBarWidgetFactory
+            id="Acme.BackendStatus"
+            implementation="com.birkankader.acme.statusbar.BackendStatusBarWidgetFactory"/>
+    </extensions>
+
+    <!-- Prewarm version-scoped resource extraction at app frame creation (issue #149) -->
+    <applicationListeners>
+        <listener
+            class="com.birkankader.acme.startup.ResourceExtractionPrewarmActivity"
+            topic="com.intellij.ide.AppLifecycleListener"/>
+        <!-- Tell a pending review when the file it is about changes on disk,
+             so an approval is never stated against content that is gone (#359) -->
+        <listener
+            class="com.birkankader.acme.editor.FileSaveNotifier"
+            topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+    </applicationListeners>
+
+    <!-- Clean up session state only on real tab close (not on tab move/split) -->
+    <projectListeners>
+        <listener
+            class="com.birkankader.acme.editor.ClaudeCodeEditorManagerListener"
+            topic="com.intellij.openapi.fileEditor.FileEditorManagerListener"/>
+    </projectListeners>
+
+    <actions>
+        <!-- Action to open Claude Code panel -->
+        <action
+            id="Acme.Open"
+            class="com.birkankader.acme.actions.OpenClaudeCodeAction"
+            text="Open AI Bridge"
+            description="Open Claude Code chat panel"
+            icon="AllIcons.Actions.Execute">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl shift C"/>
+        </action>
+
+        <!-- New Tab action (only when Claude Code editor is focused) -->
+        <action
+            id="Acme.NewTab"
+            class="com.birkankader.acme.actions.NewClaudeCodeTabAction"
+            text="New AI Bridge Tab"
+            description="Open a new Claude Code editor tab">
+            <keyboard-shortcut keymap="$default" first-keystroke="meta N"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl N"/>
+        </action>
+
+        <!-- Open Settings action (only when Claude Code editor is focused) -->
+        <action
+            id="Acme.OpenSettings"
+            class="com.birkankader.acme.actions.OpenClaudeCodeSettingsAction"
+            text="Open AI Bridge Settings"
+            description="Open Claude Code settings in a new editor tab"/>
+
+        <!-- Send current file path (and selected line range) to the Claude Code chat input -->
+        <action
+            id="Acme.SendSelection"
+            class="com.birkankader.acme.actions.SendSelectionToClaudeAction"
+            text="Send to AI Bridge"
+            description="Attach selected code to your question, or add the current file when nothing is selected">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="alt K"/>
+        </action>
+
+        <!-- Rename a chat tab by hand, so its label stops following the
+             conversation title (issue #301). One action per host mode, because
+             a tool window tab and an editor tab are reached through different
+             context menus. ToolWindowContextMenu is the group that exists across
+             the whole supported platform range. -->
+        <action
+            id="Acme.RenameToolWindowTab"
+            class="com.birkankader.acme.hosting.RenameChatTabAction"
+            text="Rename Session..."
+            description="Give this chat tab a name of your own">
+            <add-to-group group-id="ToolWindowContextMenu" anchor="last"/>
+        </action>
+
+        <!-- The same entry for EDITOR_TAB mode, which is the default. The two
+             menus are separate groups and hand over the clicked tab differently,
+             so each needs its own action; both end in the same request. -->
+        <action
+            id="Acme.RenameEditorTab"
+            class="com.birkankader.acme.hosting.RenameChatEditorTabAction"
+            text="Rename Session..."
+            description="Give this chat tab a name of your own">
+            <add-to-group group-id="EditorTabPopupMenu" anchor="first"/>
+        </action>
+    </actions>
+</idea-plugin>

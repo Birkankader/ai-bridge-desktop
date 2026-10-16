@@ -1,0 +1,518 @@
+{
+  "fileOpenFailed": "{{path}} باز نشد",
+  "inputBanner": {
+    "close": "بستن"
+  },
+  "connectionLost": {
+    "offline": "اتصال اینترنت وجود ندارد. در انتظار شبکه{{dots}}",
+    "reconnecting": "بک‌اند قطع شد. در حال اتصال مجدد{{dots}}"
+  },
+  "updateBanner": {
+    "released": "نسخه v{{version}} منتشر شد!",
+    "restartRequired": "راه‌اندازی مجدد IDE لازم است",
+    "update": "به‌روزرسانی",
+    "skip": "رد کردن"
+  },
+  "browserPermission": {
+    "enableFromSettings": "از تنظیمات مرورگر فعال کنید",
+    "allow": "اجازه دادن",
+    "dismiss": "بستن"
+  },
+  "streamError": {
+    "authDiagnosis": {
+      "title": "کلیدهای API در env فایل ~/.claude/settings.json تنظیم شده‌اند:",
+      "hint": "ممکن است این کلیدها منقضی یا نامعتبر باشند. بررسی کنید و سپس آن‌ها را حذف یا تمدید کنید."
+    },
+    "sessionConflict": {
+      "message": "خطا: این نشست هم‌اکنون در حال استفاده است.",
+      "reclaiming": "در حال بازپس‌گیری...",
+      "reclaim": "بازپس‌گیری نشست"
+    }
+  },
+  "chatInput": {
+    "actionButtons": {
+      "attachFile": "پیوست فایل",
+      "stopGenerating": "توقف تولید",
+      "sendMessage": "ارسال پیام"
+    },
+    "attachMenu": {
+      "image": "تصویر",
+      "file": "فایل",
+      "folder": "پوشه"
+    },
+    "attachmentPreview": {
+      "fullSize": "اندازه کامل"
+    },
+    "attachments": {
+      "errors": {
+        "unsupportedType": "نوع فایل پشتیبانی نمی‌شود: {{type}}",
+        "tooLarge": "فایل بیش از حد بزرگ است: {{size}}MB (حداکثر {{max}}MB)"
+      }
+    },
+    "contextWindow": {
+      "remaining": "{{percent}}٪ از زمینه تا فشرده‌سازی خودکار باقی مانده است.",
+      "tokensUsed": "{{tokens}} توکن استفاده شده",
+      "used": "{{percent}}٪ استفاده شده",
+      "compactHint": "برای فشرده‌سازی اکنون /compact را بنویسید."
+    },
+    "dragOverlay": {
+      "dropHere": "فایل‌ها یا پوشه‌ها را اینجا رها کنید"
+    },
+    "ideSelectionTag": {
+      "including": "افزودن {{path}} به پیام بعدی — برای حذف کلیک کنید",
+      "excluding": "حذف {{path}} — برای افزودن کلیک کنید"
+    },
+    "mentionDropdown": {
+      "searching": "در حال جستجو...",
+      "noMatchingFiles": "هیچ فایل مطابقی یافت نشد",
+      "closeAriaLabel": "بستن منوی اشاره"
+    },
+    "modeSelectPanel": {
+      "modes": "حالت‌ها",
+      "toSwitch": "برای تغییر",
+      "effort": "تلاش"
+    },
+    "modelTag": {
+      "switchModel": "تغییر مدل ({{hint}})",
+      "setModelNotification": "مدل روی {{model}} تنظیم شد"
+    },
+    "placeholder": {
+      "queueMessage": "پیام دیگری در صف قرار دهید...",
+      "focusHint": "⌘ Esc برای فوکوس یا خروج از فوکوس روی Claude"
+    },
+    "ariaLabel": "پیام به Claude",
+    "autoModeFallback": "حالت خودکار اینجا در دسترس نیست — به‌جای آن از حالت مجوز پیش‌فرض استفاده می‌شود.",
+    "dictation": {
+      "tapOrHold": "برای ضبط ضربه بزنید یا نگه دارید",
+      "stop": "توقف ضبط",
+      "error": "خطای دیکته: {{message}}",
+      "micDenied": "میکروفون مسدود است — در تنظیمات حریم خصوصی سیستم به IDE اجازه دهید",
+      "micDeniedBrowser": "میکروفون مسدود است — از آیکن قفل در نوار آدرس اجازه دهید و صفحه را دوباره بارگذاری کنید",
+      "noMic": "میکروفونی یافت نشد",
+      "kitMissing": "Voice input is unavailable in this independent edition.",
+      "notLoggedIn": "ورودی صوتی به ورود به حساب Claude نیاز دارد. کلید API به‌تنهایی به دیکته دسترسی ندارد.",
+      "install": "نصب",
+      "installing": "در حال نصب…"
+    }
+  },
+  "sessionHeader": {
+    "dock": {
+      "overflowTitle": "بیشتر",
+      "dragHint": "برای جابه‌جایی بکشید",
+      "items": {
+        "tokenBattery": "Claude usage report",
+        "settings": "تنظیمات"
+      },
+      "active": "فعال",
+      "hideFromDock": "حذف از نوار",
+      "showInDock": "افزودن به نوار"
+    },
+    "newTab": {
+      "title": "باز کردن تب جدید"
+    },
+    "backgroundTasks": {
+      "title": "کارهای پس‌زمینه"
+    },
+    "tokenBattery": {
+      "setupTitle": "برای راه‌اندازی پیگیری مصرف کلیک کنید",
+      "setupLabel": "راه‌اندازی"
+    },
+    "tunnel": {
+      "title": "تونل ریموت (غیررسمی)"
+    },
+    "accountSwitcher": {
+      "title": "حساب‌های کاربری",
+      "noSavedAccounts": "هیچ حساب ذخیره‌شده‌ای وجود ندارد.",
+      "addAccount": "افزودن حساب",
+      "manageAccounts": "مدیریت حساب‌ها",
+      "switchedTo": "به {{account}} تغییر یافت",
+      "switchFailed": "تغییر ناموفق بود",
+      "fallbackAccountLabel": "حساب",
+      "relativeTime": {
+        "daysAgo": "{{count}} روز پیش",
+        "hoursAgo": "{{count}} ساعت پیش",
+        "minutesAgo": "{{count}} دقیقه پیش",
+        "justNow": "همین الان"
+      }
+    },
+    "sessionDropdown": {
+      "pastConversations": "گفتگوهای گذشته",
+      "newChat": "گفتگوی جدید",
+      "noMatchingSessions": "هیچ نشست مطابقی یافت نشد",
+      "noSessionsYet": "هنوز نشستی وجود ندارد",
+      "wslHostMismatch": "این پروژه در WSL است. آن را از پوسته WSL باز کنید (`ccg` را اجرا کنید) تا گفتگوهای گذشته را ببینید."
+    },
+    "workingDir": {
+      "switchDisabledTitle": "در حین فعال بودن یک نشست، نمی‌توان دایرکتوری کاری را تغییر داد",
+      "switchTitle": "تغییر دایرکتوری کاری",
+      "draftBadge": "پیش‌نویس",
+      "draftBadgeTitle": "از طریق «افزودن جدید» انتخاب شده — با شروع یک نشست اینجا، به دایرکتوری کاری دائمی تبدیل می‌شود.",
+      "ideRootTitle": "ریشه پروژه IDE",
+      "loading": "در حال بارگذاری…",
+      "noWorkingDirectoriesFound": "هیچ دایرکتوری کاری یافت نشد",
+      "browseAll": "مرور همه…",
+      "addNew": "+ افزودن جدید",
+      "collapseSubtree": "جمع کردن {{name}}",
+      "expandSubtree": "باز کردن {{name}}",
+      "refreshTitle": "تازه‌سازی فهرست",
+      "includeNested": "شامل زیرپروژه‌ها"
+    }
+  },
+  "acceptPlan": {
+    "title": "این برنامه پذیرفته شود؟",
+    "subtitle": "برای افزودن نظر، متنی را در پیش‌نمایش انتخاب کنید",
+    "textareaPlaceholder": "به Claude بگویید به‌جای آن چه کاری انجام دهد",
+    "options": {
+      "autoAccept": "بله، و به‌طور خودکار پذیرفته شود",
+      "manualApprove": "بله، و ویرایش‌ها را دستی تأیید کن",
+      "keepPlanning": "خیر، همچنان در حال برنامه‌ریزی بمان"
+    }
+  },
+  "promptPanel": {
+    "collapse": "جمع کردن",
+    "expand": "باز کردن"
+  },
+  "approvalPanel": {
+    "defaultTextareaPlaceholder": "به Claude بگویید به‌جای آن چه کاری انجام دهد",
+    "escToCancel": "Esc برای لغو"
+  },
+  "askUserQuestion": {
+    "escToCancel": "Esc برای لغو",
+    "submit": "ارسال پاسخ‌ها",
+    "next": "بعدی",
+    "other": "سایر",
+    "otherPlaceholder": "پاسخ خود را بنویسید..."
+  },
+  "backgroundTasks": {
+    "title": "کارهای پس‌زمینه",
+    "close": "بستن",
+    "empty": "هنوز جریان کاری پس‌زمینه‌ای وجود ندارد.",
+    "running": "در حال اجرا",
+    "finishedCount": "{{count}} پایان‌یافته",
+    "clear": "پاک کردن",
+    "dismiss": "نادیده گرفتن",
+    "cancelRunning": "لغو این وظیفه",
+    "stopAll": {
+      "title": "توقف وظایف پس‌زمینه؟",
+      "message": "{{count}} وظیفه پس‌زمینه هنوز در حال اجراست. همه را متوقف می‌کنید؟",
+      "confirm": "توقف همه"
+    },
+    "workflowLabel": "جریان کاری",
+    "bashLabel": "Bash",
+    "agentLabel": "ایجنت",
+    "agentsCount": "{{count}} ایجنت",
+    "agentsCount_one": "{{count}} ایجنت",
+    "agentsCount_other": "{{count}} ایجنت",
+    "tokensLabel": "{{tokens}} توکن",
+    "phasesLabel": "مراحل",
+    "tableHeader": {
+      "agent": "ایجنت",
+      "tokens": "توکن‌ها",
+      "tools": "ابزارها",
+      "time": "زمان"
+    },
+    "transcriptModal": {
+      "title": "{{name}}",
+      "noAgents": "هنوز ایجنتی وجود ندارد.",
+      "loading": "در حال بارگذاری رونوشت…",
+      "empty": "هنوز پیامی وجود ندارد.",
+      "error": "بارگذاری رونوشت ناموفق بود.",
+      "truncated": "نمایش {{count}} مورد اخیر.",
+      "starting": "در حال شروع وظیفه…",
+      "updating": "در حال به‌روزرسانی…",
+      "jumpToBottom": "پرش به پایین",
+      "copyCommand": "کپی دستور",
+      "resize": "برای تغییر اندازه بکشید"
+    }
+  },
+  "scheduledMessages": {
+    "title": "پیام‌های زمان‌بندی‌شده",
+    "close": "بستن",
+    "empty": "پیام زمان‌بندی‌شده‌ای وجود ندارد.",
+    "edit": "ویرایش",
+    "cancel": "لغو",
+    "relative": {
+      "soon": "به‌زودی",
+      "day": "{{count}} روز دیگر",
+      "hour": "{{count}} ساعت دیگر",
+      "minute": "{{count}} دقیقه دیگر",
+      "second": "{{count}} ثانیه دیگر"
+    }
+  },
+  "modelSwitch": {
+    "selectModel": "یک مدل انتخاب کنید",
+    "loadingModels": "در حال بارگذاری مدل‌ها…",
+    "setModelTo": "مدل روی {{model}} تنظیم شد"
+  },
+  "permissionBanner": {
+    "textareaPlaceholder": "به Claude بگویید به‌جای آن چه کاری انجام دهد",
+    "workflowNotice": "جریان‌های کاری پویا چندین زیرایجنت را به‌طور موازی اجرا می‌کنند و ممکن است بخش زیادی از سقف مصرف شما را استفاده کنند. هر زمان از پنل کارها می‌توانید آن‌ها را متوقف کنید.",
+    "yes": "بله",
+    "no": "خیر",
+    "allowMcpTool": "{{tool}} اجازه داده شود؟",
+    "editWithFile": "این ویرایش روی {{file}} اعمال شود؟",
+    "editNoFile": "این ویرایش اعمال شود؟",
+    "writeWithFile": "در {{file}} نوشته شود؟",
+    "writeNoFile": "این فایل نوشته شود؟",
+    "deleteWithFile": "{{file}} حذف شود؟",
+    "deleteNoFile": "این فایل حذف شود؟",
+    "runCommand": "این دستور اجرا شود؟",
+    "readWithFile": "{{file}} خوانده شود؟",
+    "readNoFile": "این فایل خوانده شود؟",
+    "editNotebookWithFile": "دفترچه {{file}} ویرایش شود؟",
+    "editNotebookNoFile": "این دفترچه ویرایش شود؟",
+    "allowWorkflow": "به Claude اجازه اجرای جریان کاری {{name}} داده شود؟",
+    "allowTool": "{{tool}} اجازه داده شود؟",
+    "sessionLabel": {
+      "edit": "بله، همه ویرایش‌ها در این نشست مجاز باشند",
+      "bash": "بله، همه دستورها در این نشست مجاز باشند",
+      "delete": "بله، همه حذف‌ها در این نشست مجاز باشند",
+      "read": "بله، همه خواندن‌ها در این نشست مجاز باشند",
+      "workflow": "بله، همه جریان‌های کاری در این نشست مجاز باشند",
+      "mcp": "بله، همه {{scope}} در این نشست مجاز باشند",
+      "default": "بله، همه {{tool}} در این نشست مجاز باشند"
+    }
+  },
+  "loginCta": {
+    "signed": "وارد شده",
+    "reSign": "ورود مجدد"
+  },
+  "authError": {
+    "banner": "به Claude Code وارد نشده‌اید.",
+    "login": "ورود"
+  },
+  "diffCard": {
+    "operation": {
+      "create": "ایجاد",
+      "modify": "تغییر",
+      "delete": "حذف"
+    },
+    "status": {
+      "pending": "در انتظار",
+      "applied": "اعمال شد",
+      "rejected": "رد شد"
+    },
+    "collapse": "جمع کردن",
+    "expand": "باز کردن",
+    "openInIdeTitle": "باز کردن در نمایشگر تفاوت IDE",
+    "opening": "در حال باز کردن...",
+    "openInIde": "باز کردن در IDE",
+    "applying": "در حال اعمال...",
+    "apply": "اعمال",
+    "reject": "رد کردن"
+  },
+  "diffList": {
+    "noChanges": "بدون تغییر در فایل‌ها",
+    "noChangesHint": "تغییرات در صورت وجود، اینجا نمایش داده می‌شوند",
+    "pendingCount": "تغییر در انتظار",
+    "pendingCount_one": "تغییر در انتظار",
+    "pendingCount_other": "تغییر در انتظار",
+    "applyingAll": "در حال اعمال همه...",
+    "applyAll": "اعمال همه",
+    "rejectAll": "رد کردن همه"
+  },
+  "diffViewer": {
+    "noDiff": "هیچ تفاوتی در دسترس نیست",
+    "unknownError": "خطای ناشناخته",
+    "parseError": "تجزیه تفاوت ناموفق بود: {{message}}"
+  },
+  "toolCard": {
+    "status": {
+      "pending": "در انتظار تأیید",
+      "approved": "تأیید شد",
+      "denied": "رد شد",
+      "executing": "در حال اجرا",
+      "completed": "تکمیل شد",
+      "failed": "ناموفق"
+    },
+    "toolId": "شناسه ابزار: {{id}}...",
+    "inputParameters": "پارامترهای ورودی",
+    "result": "نتیجه",
+    "error": "خطا",
+    "approve": "تأیید",
+    "deny": "رد"
+  },
+  "emptyState": {
+    "initialHint": "اول چه کاری انجام دهیم؟ درباره این کدبیس بپرسید یا می‌توانیم نوشتن کد را شروع کنیم.",
+    "hints": {
+      "todoStart": "// TODO: همه‌چیز. بیایید شروع کنیم.",
+      "readyToCodeLine1": "آماده کدنویسی هستید؟",
+      "readyToCodeLine2": "بیایید چیزی بنویسیم که ارزش استقرار داشته باشد.",
+      "pickModel": "برای انتخاب ابزار مناسب برای کار، /model را تایپ کنید.",
+      "claudeMdInstructions": "یک فایل CLAUDE.md برای دستورالعمل‌هایی بسازید که Claude هر بار می‌خواند.",
+      "claudeMdRemember": "از تکرار خسته شده‌اید؟ به Claude بگویید آنچه گفته‌اید را با CLAUDE.md به خاطر بسپارد.",
+      "approveEditsPrefix": "برای تأیید خودکار ویرایش‌های کد،",
+      "approveEditsSuffix": "را فشار دهید",
+      "highlightChatPrefix": "هر متنی را هایلایت کنید و",
+      "highlightChatSuffix": "را فشار دهید تا درباره آن گفتگو کنید",
+      "mcpManagePrefix": "برای افزودن، حذف و مدیریت سرورهای MCP همین‌جا،",
+      "mcpManageSuffix": "را تایپ کنید.",
+      "planningModePrefix": "از حالت برنامه‌ریزی برای گفتگو درباره تغییرات بزرگ پیش از کامیت استفاده کنید. برای چرخش بین حالت‌ها،",
+      "planningModeSuffix": "را فشار دهید.",
+      "rightPlace": "دقیقاً به جای درستی آمده‌اید!"
+    }
+  },
+  "streamingIndicator": {
+    "thinking": "در حال فکر کردن",
+    "elapsedSeconds": "{{seconds}} ثانیه",
+    "elapsedMinutes": "{{minutes}} دقیقه {{seconds}} ثانیه"
+  },
+  "thinking": {
+    "thoughtFor": "{{seconds}} ثانیه فکر کرد",
+    "thinkingEllipsis": "در حال فکر کردن...",
+    "thinking": "در حال فکر کردن"
+  },
+  "chatMessageArea": {
+    "loadingWorkingDirectory": "در حال بارگذاری دایرکتوری کاری...",
+    "loadingEarlierMessages": "در حال بارگذاری پیام‌های قبلی…",
+    "loadOlderMessages": "بارگذاری پیام‌های قدیمی‌تر",
+    "jumpToMessage": "رفتن به این پیام"
+  },
+  "sendActions": {
+    "collapseReply": "جمع کردن پاسخ",
+    "collapsedReply": "پاسخ جمع شده است",
+    "collapsedReplyCount": "{{count}} پاسخ جمع شده است",
+    "collapsedReplyCount_one": "{{count}} پاسخ جمع شده است",
+    "collapsedReplyCount_other": "{{count}} پاسخ جمع شده است",
+    "expandReply": "باز کردن پاسخ",
+    "forkAndRewind": "انشعاب گفت‌وگو و بازگرداندن کد",
+    "forkConversation": "انشعاب گفت‌وگو از اینجا",
+    "forkDone": "به یک نشست تازه منشعب شد",
+    "forkFailed": "انشعاب گفت‌وگو ممکن نشد",
+    "menuLabel": "عملیات پیام",
+    "rewindCode": "بازگرداندن کد تا اینجا",
+    "rewindDone": "کد به این نقطه بازگردانده شد",
+    "rewindFailed": "بازگرداندن کد ممکن نشد"
+  },
+  "chatPage": {
+    "scrollToBottom": "پیمایش به پایین"
+  },
+  "contextUsage": {
+    "heading": "استفاده از بافت",
+    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
+    "categoryHeading": "مصرف تخمینی بر اساس دسته",
+    "viewToggle": {
+      "showOriginal": "نمایش پاسخ اصلی",
+      "tooltip": "جابجایی بین نمای بازسازی‌شده و خروجی خام CLI"
+    }
+  },
+  "autoResume": {
+    "schedule": "زمان‌بندی از‌سرگیری",
+    "cancel": "لغو رزرو",
+    "resumeNow": "اکنون از سر بگیر",
+    "countdown": "({{seconds}} ثانیه)",
+    "status": {
+      "retrying": "در انتظار بازنشانی سهمیه…",
+      "proceeding": "در حال از‌سرگیری…"
+    },
+    "accountPool": {
+      "switching": "در حال تغییر حساب ({{seconds}} ثانیه)",
+      "continuing": "ادامه با حساب بعدی…",
+      "failed": "تغییر حساب ناموفق بود",
+      "timedOut": "زمان بررسی تغییر حساب به پایان رسید. کمی بعد پیام را دوباره ارسال کنید.",
+      "failedWithReason": "بررسی تغییر حساب متوقف شد: {{reason}}"
+    },
+    "error": {
+      "network": "خطای اتصال شبکه",
+      "timeout": "زمان به پایان رسید",
+      "auth": "خطای احراز هویت",
+      "generic": "از‌سرگیری خودکار ناموفق بود"
+    },
+    "scheduledToast": "از‌سرگیری خودکار زمان‌بندی شد",
+    "canceledToast": "از‌سرگیری خودکار لغو شد",
+    "scheduled": "از‌سرگیری خودکار زمان‌بندی شد"
+  },
+  "reviewDiff": {
+    "loading": "در حال بارگذاری تغییر…",
+    "apply": "اعمال",
+    "reject": "رد کردن"
+  },
+  "diffPage": {
+    "workingCopy": "نسخه کاری",
+    "proposal": "پیشنهاد Claude",
+    "confirm": "تأیید",
+    "cancel": "لغو",
+    "close": "بستن",
+    "unavailable": {
+      "title": "به این درخواست قبلاً پاسخ داده شده است.",
+      "description": "ممکن است از گفتگو به آن پاسخ داده شده باشد، یا با پایان نشست منقضی شده باشد. دیگر چیزی برای بررسی اینجا باقی نمانده است."
+    },
+    "hunk": {
+      "accept": "Accept",
+      "deny": "Deny",
+      "reset": "Reset",
+      "back": "Back",
+      "resetHint": "ویرایش‌های شما در اینجا دور ریخته می‌شود و پیشنهاد Claude بازگردانده می‌شود",
+      "backHint": "این بخش دوباره باز می‌شود و ویرایش‌های شما حفظ می‌ماند",
+      "remaining": "{{count}} مورد برای بررسی باقی مانده",
+      "selectAll": "Select all"
+    },
+    "baseChanged": {
+      "conflict": "این فایل روی دیسک تغییر کرد، در همان خط‌هایی که نگه داشتید. به‌روزرسانی کنید تا فایل فعلی را ببینید و دوباره تصمیم بگیرید.",
+      "held": "تأیید نگه داشته شد.",
+      "noLongerApplies": "فایل آن‌قدر تغییر کرده که این ویرایش دیگر جا نمی‌افتد. Claude باید دوباره آن را بخواند — یک‌بار دیگر تغییر را درخواست کنید.",
+      "outside": "این فایل هنگام بررسی شما روی دیسک تغییر کرد. برای بررسی بر اساس فایل فعلی، به‌روزرسانی کنید.",
+      "refresh": "به‌روزرسانی",
+      "refreshing": "در حال به‌روزرسانی…",
+      "unreadable": "این فایل دیگر خوانده نمی‌شود، بنابراین چیزی برای اعمال تغییر وجود ندارد."
+    },
+    "allowAllEdits": "اجازه همه ویرایش‌ها"
+  },
+  "suggestedCommands": {
+    "placeholder": "Ask Claude or type / for commands…",
+    "welcome": "Describe your task, attach a file or choose a command below.",
+    "explain": "Explain how the selected code works and the important decisions behind it.",
+    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
+    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
+    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
+  },
+  "codeSelection": {
+    "code": "Selected code",
+    "file": "Open file",
+    "attached": "Attached to your question · fixed selection",
+    "automatic": "Shared with your question · follows the IDE",
+    "excluded": "Excluded from your question",
+    "remove": "Remove {{kind}} from your question",
+    "include": "Include {{kind}} in your question",
+    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+  },
+  "apiRecovery": {
+    "waiting": {
+      "network": "اتصال قطع شد — ادامه خودکار تا {{seconds}} ثانیه دیگر",
+      "server": "Claude موقتاً در دسترس نیست — ادامه خودکار تا {{seconds}} ثانیه دیگر",
+      "rate": "به سقف درخواست‌ها رسیدید — ادامه خودکار تا {{seconds}} ثانیه دیگر",
+      "generic": "خطای موقت — ادامه خودکار تا {{seconds}} ثانیه دیگر"
+    },
+    "compacting": "در حال فشرده‌سازی گفتگو",
+    "continuing": "در حال ادامه از جایی که متوقف شد",
+    "attempt": "تلاش {{attempt}}/{{max}}",
+    "resumed": "پاسخ از جایی که قطع شده بود ادامه یافت",
+    "stopped": {
+      "network": "مشکل اتصال همچنان پابرجاست؛ تلاش‌های خودکار متوقف شد.",
+      "server": "Claude همچنان در دسترس نیست؛ تلاش‌های خودکار متوقف شد.",
+      "rate": "سقف درخواست‌ها همچنان برقرار است؛ تلاش‌های خودکار متوقف شد.",
+      "context": "بازیابی خودکار متوقف شد."
+    },
+    "stoppedHint": "گفتگوی شما حفظ شده است. پس از برقراری اتصال، از جایی که متوقف شد ادامه دهید.",
+    "resumeNow": "ادامه از جایی که متوقف شد"
+  },
+  "apiError": {
+    "network": "اتصال قطع شد (خطای موقت شبکه)",
+    "server": "Claude موقتاً در دسترس نبود",
+    "rate": "به سقف درخواست‌ها رسیدید",
+    "context": "گفتگو از سقف زمینه مدل فراتر رفت",
+    "attempts": "{{count}} تلاش",
+    "showDetails": "جزئیات",
+    "hideDetails": "پنهان کردن"
+  },
+  "serviceError": {
+    "cliExit": "Claude CLI به‌طور غیرمنتظره بسته شد",
+    "spawn": "Claude CLI راه‌اندازی نشد",
+    "dismiss": "بستن"
+  },
+  "messageNavigator": {
+    "label": "پیام‌های من",
+    "item": "پیام {{index}}: {{preview}}",
+    "attachmentOnly": "پیوست"
+  }
+}

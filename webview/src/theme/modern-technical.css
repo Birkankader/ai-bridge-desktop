@@ -1,0 +1,59 @@
+/* Stitch / Modern Technical. Opt-in palette; existing palettes stay in index.css. */
+html.modern-technical {
+  color-scheme: dark;
+  --surface-base-rgb: 17 20 22;
+  --surface-raised-rgb: 26 28 31;
+  --surface-overlay-rgb: 30 32 35;
+  --surface-sunken-rgb: 12 14 17;
+  --surface-hover-rgb: 40 42 45;
+  --surface-pressed-rgb: 51 53 56;
+  --surface-tooltip-rgb: 55 57 60;
+
+  --text-primary-rgb: 226 226 230;
+  --text-secondary-rgb: 219 193 185;
+  --text-tertiary-rgb: 163 140 133;
+  --text-disabled-rgb: 109 99 95;
+  --text-inverse-rgb: 84 20 0;
+  --text-link-rgb: 157 204 242;
+  --text-on-tooltip-rgb: 226 226 230;
+
+  --border-subtle-rgb: 40 42 45;
+  --border-default-rgb: 51 53 56;
+  --border-strong-rgb: 85 67 61;
+  --border-focus-rgb: 255 181 158;
+  --border-divider-rgb: 40 42 45;
+
+  --accent-primary-rgb: 217 119 87;
+  --accent-primary-hover-rgb: 255 181 158;
+  --accent-primary-pressed-rgb: 194 101 71;
+  --accent-primary-fg-rgb: 36 17 10;
+  --accent-primary-subtle: rgb(217 119 87 / 12%);
+  --accent-claude-rgb: 217 119 87;
+  --accent-claude-hover-rgb: 255 181 158;
+
+  --state-success-bg: rgb(157 204 242 / 10%);
+  --state-success-fg-rgb: 157 204 242;
+  --state-success-border: rgb(157 204 242 / 28%);
+  --state-warning-bg: rgb(255 183 130 / 10%);
+  --state-warning-fg-rgb: 255 183 130;
+  --state-warning-border: rgb(255 183 130 / 28%);
+  --state-error-bg: rgb(255 180 171 / 10%);
+  --state-error-fg-rgb: 255 180 171;
+  --state-error-border: rgb(255 180 171 / 28%);
+  --state-info-bg: rgb(157 204 242 / 10%);
+  --state-info-fg-rgb: 157 204 242;
+  --state-info-border: rgb(157 204 242 / 28%);
+  --state-pending-bg: rgb(255 183 130 / 10%);
+  --state-pending-fg-rgb: 255 183 130;
+  --state-pending-border: rgb(255 183 130 / 28%);
+
+  --md-inline-code-bg: var(--surface-sunken);
+  --md-inline-code-fg: #ffb59e;
+  --md-code-block-bg: var(--surface-sunken);
+  --md-code-copy-btn-bg: var(--surface-hover);
+  --md-code-copy-btn-bg-hover: var(--surface-pressed);
+  --md-code-copy-btn-fg: var(--text-secondary);
+  --md-blockquote-bg: var(--surface-overlay);
+  --md-table-border: var(--border-default);
+  --tool-label-fg: var(--text-tertiary);
+}

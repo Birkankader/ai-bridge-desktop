@@ -1,0 +1,119 @@
+{
+  "performance": {
+    "title": "Low resource mode",
+    "description": "Pause hidden chat rendering and skip offscreen layout. Drafts, scroll position and running tasks are preserved."
+  },
+  "templates": {
+    "title": "Task templates",
+    "description": "Save this prompt, model, effort and file references for this project. Loading opens an editable draft.",
+    "name": "Template name",
+    "save": "Save current draft",
+    "empty": "No saved templates in this project.",
+    "delete": "Delete",
+    "deleteNamed": "Delete {{name}}",
+    "preview": "Edit template draft",
+    "replaceDraft": "Replace current draft",
+    "loadDraft": "Load as draft",
+    "currentModel": "Current model",
+    "fileCount_one": "{{count}} file reference",
+    "fileCount_other": "{{count}} file references",
+    "images": "Images are not stored in templates. Add them again when needed.",
+    "invalid": "Use a name up to 100 characters, a prompt up to 100,000 characters and at most 50 file references. Maximum 50 templates."
+  },
+  "context": {
+    "title": "Context preview",
+    "description": "The draft sends text and file paths. File contents are added only if Claude reads them later.",
+    "promptTokens": "Typed prompt: ~{{count}} tokens",
+    "loading": "Checking file sizes…",
+    "image": "Image · tokens vary",
+    "unknown": "Size unknown",
+    "remove": "Remove",
+    "removeNamed": "Remove {{name}}",
+    "editor": "Include editor context",
+    "total": "Estimated draft text: ~{{count}} tokens",
+    "large": "Above your warning threshold",
+    "unknownHint": "This estimate is not current conversation usage. Images, conversation history, system instructions and content Claude reads later are excluded. The amount may be lower when previously sent selected code is not repeated.",
+    "threshold": "Warn above (tokens)",
+    "saveThreshold": "Save threshold",
+    "readIfNeeded": "~{{count}} tokens if read in full"
+  },
+  "conversationTools": {
+    "title": "Search conversations and bookmarks",
+    "close": "Close",
+    "annotation": "Bookmark and decision note",
+    "bookmark": "Bookmark this message",
+    "note": "Decision note",
+    "noteHint": "Saved separately from the conversation. Leave both fields empty to remove it.",
+    "loading": "Loading…",
+    "saving": "Saving…",
+    "save": "Save",
+    "search": "Full-text search",
+    "bookmarks": "Bookmarks and notes",
+    "allProjects": "All projects in this Claude profile",
+    "query": "Search messages, commands and outputs",
+    "cancel": "Cancel",
+    "find": "Search",
+    "searchHint": "Exact phrase, ignoring case. Searches conversation text, tool commands and outputs on demand.",
+    "progress": "{{scanned}} conversations scanned · {{total}} discovered so far",
+    "noResults": "No matching conversation text.",
+    "skipped": "{{count}} unreadable or oversized entries were skipped.",
+    "scopeLimit": "Search resource limit reached. Narrow the project scope; very large conversations may be incomplete.",
+    "nextResults": "Next results",
+    "savedMessage": "Bookmarked message",
+    "editNote": "Edit bookmark or note",
+    "noBookmarks": "No saved messages yet. Use the bookmark action beside a message.",
+    "previous": "Previous"
+  },
+  "modes": {
+    "plan": {
+      "label": "Plan mode",
+      "description": "Claude will explore the code and present a plan before editing"
+    },
+    "auto": {
+      "label": "Auto mode",
+      "description": "Claude will automatically choose the best permission mode for each task"
+    },
+    "bypass": {
+      "label": "Bypass permissions",
+      "description": "Claude will not ask for approval before running potentially dangerous commands"
+    },
+    "ask_before_edit": {
+      "label": "Ask before edits",
+      "description": "Claude will ask for approval before making each edit"
+    },
+    "auto_edit": {
+      "label": "Edit automatically",
+      "description": "Claude will edit your selected text or the whole file"
+    }
+  },
+  "alwaysVisible": "Always visible beside the conversation tabs",
+  "independence": {
+    "owner": "Owner and developer",
+    "description": "AI Bridge brings Claude Code into your JetBrains IDE. Share code context, review proposed changes and organize development tasks in one workspace.",
+    "helpTitle": "Local help",
+    "help": "Connect your Claude account or configured provider in Account settings, choose a project and send a message. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
+    "privacyTitle": "Privacy",
+    "localDataTitle": "Data on this device",
+    "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
+    "networkTitle": "Connections",
+    "network": "Messages, selected files and tool requests are sent to the Claude or other provider you configure. Provider authentication, model requests, MCP servers and optional tunnel connections use their respective services. Their data policies apply.",
+    "noTelemetry": "AI Bridge does not send product telemetry, error reports, announcements, sponsor details or payment requests to the original project. There is no hosted AI Bridge account or automatic plugin update service.",
+    "updatesTitle": "Installation and updates",
+    "installTitle": "Install from disk",
+    "installInstructions": "In your JetBrains IDE, open Settings → Plugins → the gear menu → Install Plugin from Disk. Select the AI Bridge plugin ZIP, then restart the IDE when prompted.",
+    "manualUpdates": "Install a new AI Bridge ZIP through the same menu to update. Plugin updates are handled locally. The separate Claude Code version control in About updates the official Claude CLI.",
+    "voiceTitle": "Voice input",
+    "voiceUnavailable": "Voice input is unavailable in this independent edition because its previous helper package is not included. You can use your operating system’s dictation in the message field. Claude’s own terminal voice settings are unchanged.",
+    "usageUnavailable": "The former helper-based usage meters are unavailable. The official Claude usage report remains available below; usage limits are controlled by your provider.",
+    "providerUsage": "Claude usage report",
+    "creditsTitle": "License",
+    "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
+    "providerCredit": "Claude and Claude Code are products of Anthropic. AI Bridge is independently maintained and is not an official Anthropic or JetBrains product."
+  },
+  "errors": {
+    "saveSettings": "No se pudieron guardar los ajustes. Se conservaron los ajustes anteriores. Vuelve a intentarlo.",
+    "deleteSession": "No se pudo eliminar la conversación. Vuelve a intentarlo.",
+    "renameSession": "No se pudo cambiar el nombre de la conversación. Vuelve a intentarlo.",
+    "permissionResponse": "No se pudo enviar tu respuesta. La solicitud sigue pendiente; vuelve a intentarlo."
+  }
+}

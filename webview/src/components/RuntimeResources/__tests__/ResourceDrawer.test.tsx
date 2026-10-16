@@ -1,0 +1,82 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ResourceDrawer from '../ResourceDrawer';
+import { MessageType, type RuntimeResources } from '@/shared';
+import { PANEL_VISIBILITY_EVENT } from '@/pages/ChatPage/performance/usePageActivity';
+
+const mocks = vi.hoisted(() => ({ send: vi.fn(), subscribe: vi.fn(() => () => {}) }));
+vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ ...mocks, isConnected: true }) }));
+vi.mock('../labels', () => ({ useRuntimeLabels: () => ({
+  title: 'Resources & tasks', close: 'Close', backend: 'Backend', cli: 'Claude processes', cpu: 'CPU', memory: 'Memory',
+  limit: 'Concurrent tasks', limitHint: 'Limit hint', active: 'Active', queued: 'Queued', running: 'Running', starting: 'Starting', stopping: 'Stopping',
+  cancel: 'Cancel', stop: 'Stop', empty: 'No tasks', noCli: 'No processes', sampling: 'Sampling help', local: 'Local measurement', updated: 'Updated', loading: 'Loading',
+  process: 'Process', disconnected: 'Connection unavailable', connectedViews: 'Connected chat views',
+}) }));
+
+const snapshot: RuntimeResources = {
+  sampledAt: 1_000, limit: 2, tasks: [], cli: [], connectedViews: 3,
+  backend: { pid: 10, cpuPercent: null, rssBytes: 64 * 1024 ** 2, processCount: 1 },
+};
+
+describe('ResourceDrawer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers(); vi.clearAllMocks(); mocks.send.mockResolvedValue(snapshot);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__ = true;
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  const flush = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(0); }); };
+
+  it('samples only while mounted and visible and stops on close', async () => {
+    const view = render(<ResourceDrawer onClose={vi.fn()} />);
+    await flush();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('64 MB')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    view.unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('pauses native-hidden JCEF panels even when the document stays visible and resumes on showing', async () => {
+    const unsubscribe = vi.fn();
+    mocks.subscribe.mockReturnValue(unsubscribe);
+    const view = render(<ResourceDrawer onClose={vi.fn()} />); await flush();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Connected chat views').textContent).toBe('Connected chat views 3');
+    (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__ = false;
+    fireEvent(window, new Event(PANEL_VISIBILITY_EVENT));
+    expect(document.hidden).toBe(false);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    (window as Window & { __ACME_PANEL_VISIBLE__?: boolean }).__ACME_PANEL_VISIBLE__ = true;
+    fireEvent(window, new Event(PANEL_VISIBILITY_EVENT)); await flush();
+    expect(mocks.send).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(mocks.send).toHaveBeenCalledTimes(3);
+    view.unmount();
+  });
+
+  it('saves the concurrency setting and cancels an actual queued task id', async () => {
+    mocks.send.mockResolvedValue({ ...snapshot, tasks: [{ id: 'q1', sessionId: 'session', workingDir: '/project', state: 'queued', createdAt: 0 }] });
+    render(<ResourceDrawer onClose={vi.fn()} />); await flush();
+    fireEvent.change(screen.getByLabelText('Concurrent tasks'), { target: { value: '1' } }); await flush();
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.SET_TASK_CONCURRENCY, { limit: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); await flush();
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.CANCEL_QUEUED_TASK, { taskId: 'q1' });
+  });
+
+  it('closes with Escape and traps focus inside the drawer', async () => {
+    const close = vi.fn();
+    render(<ResourceDrawer onClose={close} />); await flush();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.keyDown(window, { key: 'Escape' }); expect(close).toHaveBeenCalledOnce();
+  });
+});

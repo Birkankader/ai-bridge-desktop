@@ -1,0 +1,99 @@
+{
+  "sections": {
+    "context": "السياق",
+    "quickRequests": "طلبات سريعة",
+    "model": "النموذج",
+    "customize": "التخصيص",
+    "slashCommands": "أوامر الشرطة المائلة",
+    "settings": "الإعدادات",
+    "support": "الدعم"
+  },
+  "context": {
+    "attachFile": "إرفاق ملف...",
+    "mentionFile": "الإشارة إلى ملف من هذا المشروع...",
+    "clearConversation": "مسح المحادثة",
+    "resumeConversation": "استئناف المحادثة",
+    "showBackgroundTasks": "مهمة سير العمل: عرض المهام الخلفية",
+    "scheduleSend": "جدولة رسالة..."
+  },
+  "scheduleSend": {
+    "title": "جدولة رسالة",
+    "editTitle": "تعديل الرسالة المجدولة",
+    "sponsorTooltip": "ميزة للداعمين",
+    "close": "إغلاق",
+    "messageLabel": "الرسالة",
+    "messagePlaceholder": "رسالة لإرسالها لاحقًا",
+    "whenLabel": "متى",
+    "customLabel": "تاريخ ووقت مخصّصان",
+    "submit": "جدولة",
+    "updateSubmit": "حفظ",
+    "scheduledToast": "تمت جدولة الرسالة",
+    "updatedToast": "تم تحديث الجدولة",
+    "presets": {
+      "in5min": "بعد 5 دقائق",
+      "in30min": "بعد 30 دقيقة",
+      "in1hour": "بعد ساعة",
+      "tomorrowMorning": "غدًا 9 صباحًا",
+      "afterDuration": "بعد مدة...",
+      "custom": "مخصّص"
+    },
+    "duration": {
+      "days": "أيام",
+      "hours": "ساعات",
+      "minutes": "دقائق",
+      "seconds": "ثوانٍ"
+    }
+  },
+  "model": {
+    "switchModel": "تبديل النموذج...",
+    "effort": "الجهد",
+    "thinking": "التفكير",
+    "accountUsage": "الحساب والاستخدام...",
+    "toggleFastMode": "تبديل الوضع السريع",
+    "effortUnsupportedReason": "هذا النموذج لا يدعم مستويات الجهد",
+    "fastModeUnsupportedReason": "الوضع السريع متاح فقط في نماذج Opus",
+    "toggleAutoResume": "تبديل الاستئناف التلقائي عند الحد",
+    "autoResumeSponsorOnlyReason": "الاستئناف التلقائي عند الحد متاح للرعاة فقط"
+  },
+  "customize": {
+    "outputStyles": "أنماط الإخراج",
+    "agents": "الوكلاء",
+    "hooks": "الخطافات",
+    "memory": "الذاكرة",
+    "permissions": "الأذونات",
+    "mcpServers": "خوادم MCP",
+    "managePlugins": "إدارة الإضافات",
+    "openInTerminal": "فتح Claude في الطرفية"
+  },
+  "settings": {
+    "switchAccount": "تبديل الحساب",
+    "generalConfig": "الإعدادات العامة..."
+  },
+  "support": {
+    "copyFrontLog": "نسخ سجل واجهة الإضافة",
+    "copyFrontLogDone": "تم نسخ سجل الواجهة ({{count}} سطر)",
+    "copyFrontLogFailed": "لا يوجد سجل واجهة لنسخه",
+    "viewHelpDocs": "عرض وثائق المساعدة",
+    "restartPlugin": "إعادة تشغيل الإضافة",
+    "restartConfirm": {
+      "title": "إعادة تشغيل الإضافة؟",
+      "message": "سيتم مقاطعة العمل الجاري.",
+      "confirmLabel": "إعادة التشغيل"
+    }
+  },
+  "slashCommands": {
+    "clearDescription": "مسح المحادثة",
+    "usageDescription": "الحساب والاستخدام"
+  },
+  "panel": {
+    "reportProblem": "الإبلاغ عن مشكلة",
+    "refreshVersion": "تحديث الإصدار",
+    "comingSoon": "قريبًا"
+  },
+  "quickRequests": {
+    "explain": "شرح الشيفرة",
+    "refactor": "تبسيط الشيفرة",
+    "test": "كتابة اختبارات",
+    "fix": "إيجاد المشكلات وإصلاحها"
+  }
+}

@@ -1,0 +1,542 @@
+{
+  "layout": {
+    "title": "Configuración",
+    "back": "Atrás",
+    "toggleMenu": "Alternar menú",
+    "close": "Cerrar"
+  },
+  "nav": {
+    "general": "Chat",
+    "appearance": "Apariencia",
+    "model": "Modelo",
+    "permissions": "Permisos",
+    "privacy": "Privacidad",
+    "cli": "Conexión",
+    "browser": "Navegador",
+    "ide": "IDE",
+    "account": "Cuenta y grupos",
+    "usage": "Uso",
+    "tunnel": "Túnel",
+    "releases": "Installation and updates",
+    "about": "Acerca de"
+  },
+  "scope": {
+    "global": "Configuración de usuario (Global)",
+    "globalShort": "Usuario (Global)",
+    "project": "Configuración del proyecto (Local)",
+    "projectShort": "Proyecto (Local)",
+    "projectDisabledTooltip": "Abre un proyecto para usar la configuración del proyecto"
+  },
+  "general": {
+    "language": {
+      "label": "Idioma",
+      "description": "Idioma de respuesta preferido de Claude",
+      "notSet": "Sin definir (usar global)",
+      "placeholder": "Inglés"
+    },
+    "uiLanguage": {
+      "label": "Idioma de la interfaz",
+      "description": "Idioma de la interfaz de la aplicación, independiente del idioma de respuesta de Claude."
+    },
+    "voice": {
+      "title": "Entrada de voz",
+      "enabled": {
+        "label": "Entrada de voz",
+        "description": "Al desactivarla se oculta el botón del micrófono y el atajo deja de funcionar. Es el mismo ajuste que /voice en la CLI."
+      },
+      "speechLanguage": {
+        "label": "Idioma hablado",
+        "description": "El idioma en el que hablas al usar la entrada de voz.",
+        "follow": "Seguir la configuración de Claude ({{language}})",
+        "unsupported": "{{language}} (aún no se reconoce)",
+        "fallbackWarning": "Este idioma aún no se reconoce, por lo que se transcribe como inglés.",
+        "search": "Buscar idiomas",
+        "noMatch": "Ningún idioma coincide",
+        "differsTitle": "Diferencia con el comportamiento oficial",
+        "differsBody": "Claude Code toma el idioma de dictado del ajuste «Idioma». Este complemento usa primero «Idioma hablado», así que transcribe en el idioma que elijas aquí. Si lo dejas en seguir, aplica el ajuste «Idioma», igual que Claude Code."
+      },
+      "silenceTimeout": {
+        "label": "Tiempo de espera",
+        "description": "Segundos de silencio antes de detener la grabación, hasta {{max}}."
+      },
+      "shortcut": {
+        "label": "Atajo",
+        "description": "La tecla que inicia y detiene la grabación. Púlsala para asignar otra combinación.",
+        "recording": "Pulsa una tecla…",
+        "needsModifier": "Mantén también Ctrl, Alt o Cmd."
+      },
+      "login": {
+        "required": "La entrada de voz necesita una cuenta de Claude con la sesión iniciada. Una clave de API por sí sola no puede acceder al dictado."
+      }
+    },
+    "uiDirection": {
+      "label": "Activar RTL(Right-to-left)"
+    },
+    "useCtrlEnterToSend": {
+      "label": "Usar {{modifier}}+Enter para enviar",
+      "description": "Cuando está activado, usa Ctrl/Cmd+Enter para enviar mensajes en lugar de solo Enter. Esto permite usar Enter para crear nuevas líneas."
+    },
+    "respectGitignore": {
+      "label": "Respetar .gitignore en el contexto del editor",
+      "description": "Cuando está activado, el contenido de los archivos excluidos por .gitignore no se incluye en el contexto del editor — solo se envía la ruta del archivo."
+    },
+    "fileCheckpointing": {
+      "label": "Puntos de control de archivos",
+      "description": "Guarda una instantánea de los archivos antes de que Claude los edite, para que el retroceso de código pueda restaurarlos."
+    },
+    "hostMode": {
+      "label": "Ubicación preferida",
+      "description": "Dónde se abre Claude de forma predeterminada.",
+      "sidebar": "Barra lateral",
+      "panel": "Panel"
+    },
+    "openSettings": {
+      "label": "Abrir Configuración como",
+      "description": "Mostrar Configuración como superposición o en una nueva pestaña.",
+      "overlay": "Superposición",
+      "newTab": "Nueva pestaña"
+    },
+    "chatPagination": {
+      "label": "Paginar historial de chat",
+      "description": "Carga mensajes antiguos a medida que te desplazas. Desactivado carga toda la conversación de una vez."
+    },
+    "configDir": {
+      "description": "Directorio base para la configuración de Claude. Igual que la variable de entorno CLAUDE_CONFIG_DIR.",
+      "placeholder": "Predeterminado (~/.claude)",
+      "active": "Activo: {{value}}",
+      "projectUnavailable": "Abre un proyecto para definir un valor de proyecto."
+    },
+    "fileSuggestion": {
+      "description": "Comando personalizado que crea el índice de archivos @. Igual que el ajuste fileSuggestion en settings.json.",
+      "placeholder": "p. ej., git ls-files --recurse-submodules"
+    },
+    "autoResumeOnLimit": {
+      "label": "Reanudación automática al alcanzar el límite de uso",
+      "description": "Cuando alcances el límite de sesión, se reanudará automáticamente una vez que se reinicie el límite. Es el valor predeterminado para las sesiones nuevas; cada sesión puede cambiarlo."
+    },
+    "computerUse": {
+      "label": "Uso del ordenador (experimental)",
+      "description": "Permite al agente ver la pantalla y usar el ratón y el teclado, dentro de su configuración de permisos."
+    }
+  },
+  "diffView": {
+    "sectionTitle": "Vista de diferencias",
+    "autoOpen": {
+      "label": "Abrir la diferencia automáticamente",
+      "description": "Abre el cambio propuesto en cuanto se pide el permiso. Si lo desactivas, solo aparece el aviso de aprobación y la diferencia se abre al hacer clic en el nombre del archivo."
+    },
+    "surface": {
+      "label": "Revisar los cambios en",
+      "description": "Dónde se abre un cambio propuesto de archivo para que lo veas mientras decides.",
+      "noIde": "El visor integrado, ya que ningún IDE aloja esta aplicación. Iníciala desde tu IDE para usar el visor de diferencias del propio IDE.",
+      "ide": "Visor de diferencias del IDE",
+      "builtIn": "Visor de diferencias integrado"
+    },
+    "presentation": {
+      "label": "Abrir el visor integrado como",
+      "description": "Cómo se abre el visor de diferencias integrado. En un IDE, la superposición requiere que el chat esté en un panel.",
+      "builtInOnly": "Se aplica cuando los cambios se revisan en el visor integrado.",
+      "newTab": "Nueva pestaña",
+      "overlay": "Superposición",
+      "sidebarOnlyNewTab": "Una barra lateral es demasiado estrecha para revisar un diff encima, así que se abre como pestaña del editor. Mueve el chat a un panel para elegir."
+    }
+  },
+  "appearance": {
+    "title": "Apariencia",
+    "theme": {
+      "colorTheme": {
+        "label": "Tema de color",
+        "description": "Elige el tema de color para la interfaz",
+        "notSet": "Sin definir (usar global)",
+        "systemIde": "Sistema (IDE)",
+        "systemOs": "Sistema (SO)",
+        "light": "Claro",
+        "dark": "Oscuro"
+      },
+      "fontSize": {
+        "label": "Tamaño de fuente",
+        "description": "Tamaño de fuente base para la interfaz",
+        "notSetPlaceholder": "Sin definir"
+      },
+      "lineSpacing": {
+        "label": "Interlineado",
+        "description": "Altura de línea del texto de los mensajes del chat",
+        "notSetPlaceholder": "Sin definir"
+      }
+    },
+    "softWrap": {
+      "label": "Ajuste de línea",
+      "description": "Plegar las líneas largas de los diffs y salidas de herramientas en vez de desplazarse en horizontal."
+    },
+    "scrolling": {
+      "sectionTitle": "Desplazamiento",
+      "autoScrollThreshold": {
+        "label": "Distancia de reanudación del autodesplazamiento",
+        "description": "Si te desplazas más allá de esta cantidad de píxeles desde el final, el autodesplazamiento se pausa para que puedas leer con libertad. Se reanuda en cuanto vuelves a esa distancia. Un valor menor significa que debes acercarte más para reactivarlo. Predeterminado {{value}}.",
+        "notSetPlaceholder": "Sin definir"
+      }
+    },
+    "messageNavigator": {
+      "label": "Puntos de mensajes",
+      "description": "Los puntos en el borde del chat llevan a cada uno de tus mensajes."
+    },
+    "messageColors": {
+      "userMessage": {
+        "label": "Color de mis mensajes",
+        "description": "Color de tus propios mensajes en el chat."
+      },
+      "navigator": {
+        "label": "Color de los puntos",
+        "description": "Color de los puntos de mensajes."
+      },
+      "themeAccent": "Tema",
+      "sameAsMessages": "Igual",
+      "hexLabel": "{{label}} (hex)"
+    }
+  },
+  "advanced": {
+    "title": "Avanzado",
+    "debugging": {
+      "sectionTitle": "Depuración",
+      "debugMode": {
+        "label": "Modo de depuración",
+        "description": "Activar registro de depuración y diagnósticos",
+        "notSet": "Sin definir (usar global)"
+      },
+      "logLevel": {
+        "label": "Nivel de registro",
+        "description": "Nivel mínimo de registro a mostrar",
+        "notSet": "Sin definir (usar global)",
+        "debug": "Depuración",
+        "info": "Información",
+        "warning": "Advertencia",
+        "error": "Error"
+      }
+    }
+  },
+  "privacy": {
+    "title": "Privacidad",
+    "privacyPolicyLink": "Política de privacidad"
+  },
+  "account": {
+    "heading": "Cuenta y grupos",
+    "addAccount": "Agregar cuenta",
+    "actionFailed": "La acción falló",
+    "loading": "Cargando cuentas…",
+    "empty": "Aún no hay cuentas guardadas.",
+    "plan": "Plan",
+    "authMethod": "Método de autenticación",
+    "lastAccess": "Último acceso",
+    "inUse": "En uso",
+    "switch": "Cambiar",
+    "removeAccount": "Eliminar cuenta",
+    "pool": {
+      "sectionTitle": "Grupos de cuentas",
+      "accountsSectionTitle": "Cuentas",
+      "defaultName": "Grupo de cuentas {{value}}",
+      "ordered": "En orden",
+      "poolCount": "{{count}} grupos",
+      "poolCount_one": "{{count}} grupo",
+      "poolCount_other": "{{count}} grupos",
+      "accountCount": "{{count}} cuentas",
+      "accountCount_one": "{{count}} cuenta",
+      "accountCount_other": "{{count}} cuentas",
+      "empty": "Aún no hay grupos. Arrastra una cuenta sobre otra para crear un grupo.",
+      "noStandaloneAccounts": "Todas las cuentas están asignadas a grupos.",
+      "switchOrder": "Orden de cambio automático",
+      "dragAccount": "Arrastra para agrupar o reordenar",
+      "dropToGroup": "Suelta para agrupar",
+      "next": "Siguiente",
+      "removeFromPool": "Quitar del grupo",
+      "delete": "Eliminar grupo",
+      "nudge": {
+        "title": "Sigue cuando una cuenta llega a su límite",
+        "description": "Agrupa cuentas en un grupo y el límite de uso deja de cortar la conversación: la siguiente cuenta del grupo toma el relevo y la respuesta continúa.",
+        "howTo": "Para crear uno, arrastra una cuenta al centro de otra y mantenla un momento.",
+        "learnMore": "Más información"
+      },
+      "switchOrderHint": "Cuando una cuenta se agota, la siguiente de esta lista toma el relevo automáticamente.",
+      "reorderHint": "Arrastra para cambiar el orden.",
+      "cardTitle": "Grupo de cuentas #{{index}} configurado"
+    },
+    "lastActive": {
+      "today": "Hoy",
+      "yesterday": "Ayer",
+      "daysAgo": "hace {{value}}d",
+      "hoursAgo": "hace {{value}}h",
+      "minutesAgo": "hace {{value}}m",
+      "justNow": "justo ahora"
+    }
+  },
+  "permissions": {
+    "heading": "Permisos",
+    "notSet": "Sin definir (usar global)",
+    "bypassMode": {
+      "sectionTitle": "Modo de omisión",
+      "label": "Desactivar modo de omisión",
+      "description": "Evita que se active el modo de omisión de permisos"
+    },
+    "defaultMode": {
+      "sectionTitle": "Modo de entrada predeterminado",
+      "label": "Modo de entrada predeterminado",
+      "description": "Modo de permisos inicial al abrir una nueva sesión"
+    }
+  },
+  "about": {
+    "heading": "Acerca de",
+    "versionInfo": {
+      "title": "Información de versión",
+      "pluginVersion": "Versión del plugin",
+      "cliVersion": "Versión de {{appName}}",
+      "ide": "IDE / Navegador",
+      "os": "Sistema operativo",
+      "notDetected": "no detectada",
+      "refreshVersion": "Actualizar versión",
+      "refresh": "Actualizar"
+    },
+    "cliUpdate": {
+      "upToDate": "Actualizado",
+      "confirmTitle": "Actualizar Claude Code",
+      "confirmMessage": "Actualizar reemplaza el CLI de Claude Code y puede interrumpir las sesiones en curso. ¿Continuar?",
+      "update": "Actualizar",
+      "updating": "Actualizando…",
+      "channel": {
+        "stable": "Estable",
+        "latest": "Más reciente"
+      },
+      "updateSuccess": "Claude Code v{{value}} actualizado",
+      "updateFailed": "La actualización falló"
+    }
+  },
+  "browser": {
+    "notifications": {
+      "title": "Notificaciones",
+      "sound": {
+        "label": "Sonido",
+        "ariaLabel": "Sonido de notificación",
+        "off": "Desactivado",
+        "description": "Sonido que se reproduce cuando aparece una notificación de escritorio. Al seleccionar un sonido se escucha una vista previa una sola vez.",
+        "loadingDescription": "Cargando sonidos del sistema...",
+        "emptyDescription": "No se detectaron sonidos del sistema. Selecciona Desactivado para silenciar las notificaciones.",
+        "errorDescription": "No se pudieron cargar los sonidos del sistema: {{error}}"
+      }
+    },
+    "permissions": {
+      "title": "Permisos",
+      "revokeHint": "Para revocarlo, cámbialo en la configuración de tu navegador.",
+      "deniedHint": "Actívalo desde la configuración del navegador",
+      "granted": "Concedido",
+      "denied": "Denegado",
+      "request": "Solicitar"
+    }
+  },
+  "tunnel": {
+    "connection": {
+      "title": "Conexión",
+      "enable": {
+        "label": "Túnel remoto (no oficial)",
+        "description": "Expone tu servidor local mediante cloudflared para acceso remoto. No requiere cuenta. Si cloudflared no está instalado, se te pedirá instalarlo primero."
+      },
+      "installingProgress": "Instalando cloudflared… ({{seconds}}s)",
+      "establishingProgress": "Estableciendo conexión de túnel… ({{seconds}}s)",
+      "estimatedTime": "Esto suele tardar ~1 min (si se requiere instalación, toma unos 3 min).",
+      "pairingHint": "Escanea para vincular un dispositivo. El QR contiene un código de un solo uso que caduca pronto. Vuelve a generarlo si deja de funcionar.",
+      "regeneratePairing": "Volver a generar el código"
+    },
+    "sleepPrevention": {
+      "title": "Prevención de suspensión",
+      "label": "Evitar suspensión",
+      "description": "Mantiene tu equipo activo mientras el túnel está en uso, incluso con la tapa cerrada."
+    }
+  },
+  "cli": {
+    "openFilesWith": {
+      "title": "Abrir archivos con",
+      "label": "Abrir archivos con",
+      "description": "Qué programa abre una referencia de archivo al hacer clic en el chat.",
+      "jetbrainsDescription": "Los archivos se abren en tu IDE conectado.",
+      "jetbrainsFallback": "IDE conectado",
+      "systemDefault": "Predeterminado del sistema",
+      "configureCustom": "Configurar editor personalizado…",
+      "pathPlaceholder": "Ruta al ejecutable",
+      "choose": "Elegir…",
+      "detecting": "Detectando…"
+    },
+    "terminal": {
+      "title": "Terminal",
+      "app": {
+        "label": "Aplicación de terminal",
+        "description": "Aplicación de terminal usada al ejecutar 'Abrir Claude en terminal'",
+        "jetbrainsDescription": "Siempre se usa la terminal integrada del IDE de JetBrains.",
+        "jetbrainsValue": "Terminal integrada de JetBrains",
+        "detecting": "Detectando terminales...",
+        "systemDefault": "Predeterminada del sistema",
+        "defaultSuffix": "{{label}} (Predeterminada)",
+        "custom": "Personalizada...",
+        "customPlaceholder": "p. ej., Kitty"
+      }
+    },
+    "model": {
+      "title": "Modelo",
+      "label": "Modelo predeterminado",
+      "description": "Modelo predeterminado para nuevas sesiones",
+      "defaultRecommended": "Predeterminado (recomendado)",
+      "syncToDefault": {
+        "label": "Sincronizar los cambios de modelo con el valor predeterminado",
+        "description": "Al cambiar de modelo, también actualiza el modelo predeterminado de la CLI para que las nuevas sesiones sigan usándolo — igual que /model en la CLI. Desactivado, el cambio solo se aplica a la sesión actual"
+      }
+    },
+    "harness": {
+      "label": "Harness del agente",
+      "description": "El agente que ejecuta los chats nuevos; OpenCode y DeepSeek Harness necesitan su propia CLI instalada.",
+      "externalNote": "{{harness}} empieza con su propio modelo predeterminado; se cambia por chat en el selector de modelos."
+    },
+    "path": {
+      "title": "Claude CLI",
+      "label": "Ruta del CLI",
+      "description": "Ruta al ejecutable de Claude CLI (déjalo vacío para detección automática)",
+      "placeholder": "Detección automática"
+    },
+    "nodePath": {
+      "title": "Node.js",
+      "label": "Ruta de Node",
+      "description": "Ruta al ejecutable de Node.js que ejecuta el backend (déjalo vacío para detección automática). Surte efecto tras reiniciar.",
+      "placeholder": "Detección automática"
+    }
+  },
+  "releases": {
+    "title": "Versiones",
+    "restartRequired": "Se requiere reiniciar el IDE",
+    "updateButton": "Actualizar a v{{version}}",
+    "current": "Actual",
+    "noNotes": "Sin notas de versión",
+    "empty": "No se encontraron versiones.",
+    "unknownDate": "Fecha desconocida",
+    "refresh": "Actualizar"
+  },
+  "usage": {
+    "title": "Uso",
+    "learnMore": "Más información sobre los límites de uso",
+    "lastUpdated": "Última actualización: {{time}}",
+    "refresh": "Actualizar",
+    "relativeTime": {
+      "justNow": "Justo ahora",
+      "oneMinuteAgo": "hace 1m",
+      "minutesAgo": "hace {{count}}m",
+      "oneHourAgo": "hace 1h",
+      "hoursAgo": "hace {{count}}h"
+    },
+    "account": {
+      "active": "Activa",
+      "errorPrefix": "Uso no disponible: {{error}}",
+      "currentSession": "Sesión actual (5h)",
+      "weeklyLimits": "Límites semanales",
+      "allModels": "Todos los modelos",
+      "sonnetOnly": "Solo Sonnet",
+      "opusOnly": "Solo Opus"
+    },
+    "meter": {
+      "resetsSoon": "Se reinicia pronto",
+      "resetsOnDay": "Se reinicia el {{day}} {{period}} {{time}}",
+      "resetsInHours": "Se reinicia en {{hours}}h {{minutes}}m",
+      "resetsInMinutes": "Se reinicia en {{minutes}}m",
+      "am": "AM",
+      "pm": "PM",
+      "days": {
+        "sun": "Dom",
+        "mon": "Lun",
+        "tue": "Mar",
+        "wed": "Mié",
+        "thu": "Jue",
+        "fri": "Vie",
+        "sat": "Sáb"
+      }
+    },
+    "notInstalled": {
+      "title": "Una dependencia necesaria",
+      "description": "Debido a la política del marketplace, esta función no puede incluirse en el paquete. Se publica como una biblioteca independiente que debes instalar tú mismo.",
+      "installVia": "Instálala globalmente con npm:",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "Error al copiar",
+      "retryHint": "Después de instalarla, haz clic en Reintentar abajo — no se necesita reiniciar el IDE.",
+      "checking": "Comprobando...",
+      "retry": "Reintentar",
+      "reload": "Recargar",
+      "pasteIn": "Pegar en {{shells}}",
+      "or": "o",
+      "install": "Instalar",
+      "installing": "Instalando…",
+      "installed": "Instalado",
+      "installFailed": "Error de instalación"
+    },
+    "errors": {
+      "unknown": "Error desconocido"
+    }
+  },
+  "badges": {
+    "claudeNative": "Configuración nativa de Claude Code",
+    "claudeNativeLabel": "C",
+    "projectOverride": "El proyecto sobrescribe este valor. Cambiarlo aquí no tiene efecto",
+    "projectOverrideLabel": "Y",
+    "openDocs": "Abrir documentación"
+  },
+  "ide": {
+    "sectionTitle": "Integración con el IDE",
+    "attachEditorContext": {
+      "label": "Adjuntar el archivo del editor por defecto",
+      "description": "Cada sesión empieza con el archivo abierto o la selección adjuntos. Si lo desactivas, la etiqueta sigue apareciendo pero empieza apagada: pulsa sobre ella para adjuntar en esa sesión."
+    },
+    "focusInputOnEditorContext": {
+      "label": "Enfocar el chat tras adjuntar una ruta de archivo",
+      "description": "Al presionar Alt+K en el editor, mueve el foco al campo de chat después de insertar la ruta del archivo."
+    },
+    "devTools": {
+      "label": "Herramientas de desarrollo",
+      "description": "Abre las DevTools del navegador integrado para el chat, en una ventana aparte. No hay atajo de teclado para esto — ábrelas desde aquí.",
+      "unavailable": "Disponible al ejecutarse dentro de un IDE. En un navegador, usa las propias herramientas de desarrollo de tu navegador.",
+      "action": "Abrir"
+    }
+  },
+  "office": {
+    "messages": "Messages",
+    "chatDetails": "More chat settings",
+    "editorDetails": "Editor context",
+    "appearanceDetails": "Layout and scrolling",
+    "connectionDetails": "CLI paths and diagnostics",
+    "aboutDetails": "About, installation and privacy",
+    "connectionDescription": "Claude CLI uses the environment variables inherited from your IDE and the configured settings. No account sign-in is required. If an API request fails, check the credentials and endpoint in that environment; a detected CLI version alone does not verify API access.",
+    "connectionAction": "Connection settings"
+  },
+  "connection": {
+    "title": "API connection",
+    "description": "Edit your Windows user environment variables.",
+    "showToken": "Show token",
+    "hideToken": "Hide token",
+    "loading": "Reading User Env.…",
+    "loadError": "User Env. could not be read. Reopen this page to retry.",
+    "windowsOnly": "Windows user environment variables can only be edited on a Windows backend.",
+    "autoSave": "Saved when you leave a field. Used by new Claude processes.",
+    "saving": "Saving to User Env.…",
+    "saved": "Saved to User Env. Used by new Claude processes.",
+    "saveError": "Could not save. Leave the field again to retry.",
+    "testing": "Testing…",
+    "result": {
+      "connected": "Connected. The API accepted this token and model.",
+      "invalidUrl": "Enter the gateway base URL, starting with http:// or https://.",
+      "missingToken": "Enter ANTHROPIC_AUTH_TOKEN.",
+      "missingModel": "Enter ANTHROPIC_MODEL.",
+      "unauthorized": "The token was not accepted.",
+      "forbidden": "Access denied. Check token permissions.",
+      "notFound": "The API path or model was not found. Check the base URL and model.",
+      "modelError": "The request or model was rejected. Check the model name.",
+      "rateLimited": "The API rate limit was reached. Try again later.",
+      "serverError": "The API returned a server error.",
+      "redirect": "The URL redirects elsewhere. Enter the direct API base URL.",
+      "unexpectedResponse": "The response is not an Anthropic Messages API response. Check the URL.",
+      "timeout": "The connection timed out. Check the URL and network.",
+      "tlsError": "The server certificate could not be verified.",
+      "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
+    }
+  }
+}

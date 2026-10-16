@@ -1,0 +1,102 @@
+import { build } from 'esbuild';
+import { readFileSync, copyFileSync } from 'fs';
+
+const pkg = JSON.parse(readFileSync('package.json', 'utf-8'));
+
+// ─── Build-time env injection ───────────────────────────────────────────────
+// Build-time injection is opt-in via a leading underscore: only root-.env keys
+// named `_FOO` are baked into the bundle. scripts/build.sh (and the gradle
+// buildNodeBackend task) collect those `_`-prefixed key names into
+// BUILD_INJECT_KEYS, so esbuild replaces `process.env._FOO` with the literal
+// value. Plain keys stay runtime-only; nothing unrelated (PATH etc.) is swept in.
+const injectKeys = (process.env.BUILD_INJECT_KEYS ?? '')
+  .split(/\s+/)
+  .filter(Boolean);
+
+const injectedDefine = Object.fromEntries(
+  injectKeys.map((key) => [
+    `process.env.${key}`,
+    JSON.stringify(process.env[key] ?? ''),
+  ]),
+);
+
+// Shared esbuild options. Both the WebSocket server and the standalone account
+// CLI are bundled with the SAME platform/format/banner so the account helper —
+// which imports the same account-manager code (keychain via child_process under
+// ESM needs the createRequire shim) — runs identically to the backend.
+const common = {
+  bundle: true,
+  platform: 'node',
+  target: 'node18',
+  format: 'esm',
+  sourcemap: true,
+  minify: false,
+  external: [],
+  define: {
+    '__PLUGIN_VERSION__': JSON.stringify(pkg.version),
+    // The esbuild bundle (backend.mjs) is by definition the shipped, production
+    // artifact — dev runs `src/server.ts` through tsx (`pnpm dev`) and never the
+    // bundle. Bake NODE_ENV=production so isDev()/isProd() are reliable at
+    // runtime even though the launchers (Kotlin spawn, acme foreground.sh) clear
+    // or omit NODE_ENV. This is what lets the per-launch auth token default to a
+    // RANDOM secret in production (never the shared dev token) when
+    // ACME_AUTH_TOKEN is somehow unset — see backend/src/config/environment.ts.
+    'process.env.NODE_ENV': JSON.stringify('production'),
+    // Keys defined in the root .env, injected at build time — never committed
+    // as source constants.
+    ...injectedDefine,
+  },
+  banner: {
+    // Prepended verbatim to the top of every bundle, so these run before any
+    // bundled module body (including the MCP SDK → eventsource-parser code below).
+    js: [
+      // Aliased, like the stream globals below: a bundled module that imports
+      // `createRequire` under its own name (backend/src/core/extend-kit.ts does,
+      // to resolve from a root other than this file) would otherwise collide with
+      // this declaration and kill the bundle with "Identifier 'createRequire' has
+      // already been declared" before it prints its PORT line.
+      `import { createRequire as __acmeCreateRequire } from 'node:module';`,
+      `const require = __acmeCreateRequire(import.meta.url);`,
+      // Web Streams globals (TransformStream/Readable/Writable) are only guaranteed
+      // on the global scope in newer Node runtimes; older or non-standard nodes that
+      // the plugin may end up launching expose them only on `node:stream/web`. The
+      // bundled MCP SDK pulls in eventsource-parser, whose `class extends
+      // TransformStream` is evaluated at module load — a missing global there kills
+      // the backend before it can even print its PORT line (#159). Pull them from
+      // the module and fill any gap so the bundle loads on any Node >= 16.5.
+      `import { TransformStream as __acmeTransformStream, ReadableStream as __acmeReadableStream, WritableStream as __acmeWritableStream } from 'node:stream/web';`,
+      `globalThis.TransformStream ??= __acmeTransformStream;`,
+      `globalThis.ReadableStream ??= __acmeReadableStream;`,
+      `globalThis.WritableStream ??= __acmeWritableStream;`,
+    ].join('\n'),
+  },
+};
+
+// Main backend (WebSocket server). Name stays `backend.mjs` — cli/lib/runtime.sh
+// keys the runtime cache off it.
+await build({ ...common, entryPoints: ['src/server.ts'], outfile: 'dist/backend.mjs' });
+
+// Terminal account-switch helper, shipped beside backend.mjs in the standalone
+// runtime and invoked by `acme account …`.
+await build({ ...common, entryPoints: ['src/cli/account.ts'], outfile: 'dist/account-cli.mjs' });
+
+// Helper processes started beside the chat: the ACP bridge that runs OpenCode /
+// DeepSeek Harness in the CLI's place, and the computer-use MCP server. The
+// backend resolves it next to backend.mjs (core/harness-launch.ts), so every
+// distributable carries it beside the bundle like the win32 assets below.
+await build({ ...common, entryPoints: ['src/agent-tools/main.ts'], outfile: 'dist/agent-tools.mjs' });
+
+// Ship the win32 Job Object wrapper next to the bundle. It's a runtime asset (not
+// JS to bundle): win-job.ts resolves it via `new URL('./win-job-wrapper.ps1',
+// import.meta.url)`, i.e. beside backend.mjs. Both distributables (plugin
+// syncResources, standalone tgz) copy it from dist/ alongside backend.mjs.
+copyFileSync('src/core/win-job-wrapper.ps1', 'dist/win-job-wrapper.ps1');
+
+// Same deal for the BASH_ENV script the CLI's bash sources on every non-interactive
+// start (win-job.ts `utf8BashEnv`). It is what keeps CJK console output from reaching
+// the chat as U+FFFD, and utf8BashEnv stays SILENT when the file is absent — so a
+// distributable that forgets to carry it degrades invisibly. Keep all three copy
+// sites (here, gradle syncResources, standalone tgz) in step.
+copyFileSync('src/core/win-bash-env.sh', 'dist/win-bash-env.sh');
+
+console.log('Backend bundled successfully');

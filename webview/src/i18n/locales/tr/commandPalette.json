@@ -1,0 +1,99 @@
+{
+  "sections": {
+    "context": "Bağlam",
+    "quickRequests": "Hızlı istekler",
+    "model": "Model",
+    "customize": "Özelleştir",
+    "slashCommands": "Eğik Çizgi Komutları",
+    "settings": "Ayarlar",
+    "support": "Destek"
+  },
+  "context": {
+    "attachFile": "Dosya ekle…",
+    "mentionFile": "Bu projeden dosya seç…",
+    "clearConversation": "Konuşmayı temizle",
+    "resumeConversation": "Konuşmaya devam et",
+    "showBackgroundTasks": "İş akışı: Arka plan görevlerini göster",
+    "scheduleSend": "Mesaj planla…"
+  },
+  "scheduleSend": {
+    "title": "Mesaj planla",
+    "editTitle": "Planlanmış mesajı düzenle",
+    "sponsorTooltip": "Sponsorlar için bir özellik",
+    "close": "Kapat",
+    "messageLabel": "Mesaj",
+    "messagePlaceholder": "Daha sonra gönderilecek mesaj",
+    "whenLabel": "Zaman",
+    "customLabel": "Özel tarih ve saat",
+    "submit": "Planla",
+    "updateSubmit": "Kaydet",
+    "scheduledToast": "Mesaj planlandı",
+    "updatedToast": "Planlanan mesaj güncellendi",
+    "presets": {
+      "in5min": "5 dakika sonra",
+      "in30min": "30 dakika sonra",
+      "in1hour": "1 saat sonra",
+      "tomorrowMorning": "Yarın 09.00",
+      "afterDuration": "Belirli bir süre sonra…",
+      "custom": "Özel"
+    },
+    "duration": {
+      "days": "gün",
+      "hours": "saat",
+      "minutes": "dk",
+      "seconds": "sn"
+    }
+  },
+  "model": {
+    "switchModel": "Model değiştir…",
+    "effort": "Akıl yürütme düzeyi",
+    "thinking": "Düşünme",
+    "accountUsage": "Hesap ve kullanım…",
+    "toggleFastMode": "Hızlı modu aç/kapat",
+    "effortUnsupportedReason": "Bu model akıl yürütme düzeylerini desteklemiyor",
+    "fastModeUnsupportedReason": "Hızlı mod yalnızca Opus modellerinde kullanılabilir",
+    "toggleAutoResume": "Limit sonrası otomatik devamı aç/kapat",
+    "autoResumeSponsorOnlyReason": "Limit sonrası otomatik devam yalnızca sponsorlara açıktır"
+  },
+  "customize": {
+    "outputStyles": "Yanıt biçimleri",
+    "agents": "Ajanlar",
+    "hooks": "Kancalar",
+    "memory": "Bellek",
+    "permissions": "İzinler",
+    "mcpServers": "MCP Sunucuları",
+    "managePlugins": "Eklentileri yönet",
+    "openInTerminal": "Claude'u Terminalde Aç"
+  },
+  "settings": {
+    "switchAccount": "Hesap değiştir",
+    "generalConfig": "Genel ayarlar…"
+  },
+  "support": {
+    "copyFrontLog": "Eklenti arayüz günlüğünü kopyala",
+    "copyFrontLogDone": "Arayüz günlüğü kopyalandı ({{count}} satır)",
+    "copyFrontLogFailed": "Kopyalanacak arayüz günlüğü yok",
+    "viewHelpDocs": "Yardım belgelerini aç",
+    "restartPlugin": "Eklentiyi yeniden başlat",
+    "restartConfirm": {
+      "title": "Eklenti yeniden başlatılsın mı?",
+      "message": "Devam eden çalışmalar kesilecek.",
+      "confirmLabel": "Yeniden başlat"
+    }
+  },
+  "slashCommands": {
+    "clearDescription": "Konuşmayı temizle",
+    "usageDescription": "Hesap ve kullanım"
+  },
+  "panel": {
+    "reportProblem": "Sorun bildir",
+    "refreshVersion": "Sürümü yenile",
+    "comingSoon": "Yakında"
+  },
+  "quickRequests": {
+    "explain": "Kodu açıkla",
+    "refactor": "Kodu sadeleştir",
+    "test": "Test yaz",
+    "fix": "Sorunları bul ve düzelt"
+  }
+}

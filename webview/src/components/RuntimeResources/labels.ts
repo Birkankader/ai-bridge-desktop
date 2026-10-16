@@ -1,0 +1,34 @@
+import { useTranslation } from '@/i18n';
+
+const en = {
+  title: 'Resources & tasks', close: 'Close', backend: 'Backend', cli: 'Claude processes', cpu: 'CPU', memory: 'Memory',
+  limit: 'Concurrent tasks', limitHint: 'Applies to all sessions in this backend. Running turns finish when you lower the limit.',
+  active: 'Active', queued: 'Queued', starting: 'Starting', running: 'Running', stopping: 'Stopping', completed: 'Completed', cancelled: 'Cancelled', failed: 'Failed',
+  cancel: 'Cancel', stop: 'Stop', empty: 'No active or queued tasks.', noCli: 'No Claude processes are running.',
+  sampling: 'CPU needs two samples. 100% means one CPU core. Memory includes CLI child processes.',
+  local: 'Measured locally while this panel is visible.', updated: 'Updated', loading: 'Loading resources…',
+  process: 'Process', disconnected: 'Connection unavailable', connectedViews: 'Connected chat views',
+  queuedHint: 'Waiting for a free task slot', startingHint: 'Starting Claude', cancelledHint: 'Queued task cancelled',
+  queue: 'Queued messages', select: 'Select message', merge: 'Merge selected messages',
+  moveUp: 'Move up', moveDown: 'Move down', drag: 'Drag to reorder', actions: 'Message actions',
+  expand: 'Expand queue', collapse: 'Collapse queue',
+  steer: 'Send now', steerHint: 'Claude reads this at the next available step, without stopping the current action.', delivering: 'Delivering…', queuedAttachment: 'Message with attachment',
+};
+const tr: typeof en = {
+  title: 'Kaynaklar ve görevler', close: 'Kapat', backend: 'Arka uç', cli: 'Claude işlemleri', cpu: 'CPU', memory: 'Bellek',
+  limit: 'Eşzamanlı görev', limitHint: 'Bu arka uçtaki tüm oturumlara uygulanır. Sınırı düşürmek çalışan görevleri durdurmaz.',
+  active: 'Etkin', queued: 'Sırada', starting: 'Başlatılıyor', running: 'Çalışıyor', stopping: 'Durduruluyor', completed: 'Tamamlandı', cancelled: 'İptal edildi', failed: 'Başarısız',
+  cancel: 'İptal et', stop: 'Durdur', empty: 'Etkin veya sırada görev yok.', noCli: 'Çalışan Claude işlemi yok.',
+  sampling: 'CPU için iki ölçüm gerekir. %100 bir CPU çekirdeğidir. Bellek Claude alt işlemlerini içerir.',
+  local: 'Yalnızca bu panel görünürken yerel olarak ölçülür.', updated: 'Güncelleme', loading: 'Kaynaklar yükleniyor…',
+  process: 'İşlem', disconnected: 'Bağlantı yok', connectedViews: 'Bağlı sohbet görünümleri',
+  queuedHint: 'Boş görev yeri bekleniyor', startingHint: 'Claude başlatılıyor', cancelledHint: 'Sıradaki görev iptal edildi',
+  queue: 'Bekleyen mesajlar', select: 'Mesajı seç', merge: 'Seçili mesajları birleştir',
+  moveUp: 'Yukarı taşı', moveDown: 'Aşağı taşı', drag: 'Sıralamak için sürükle', actions: 'Mesaj işlemleri',
+  expand: 'Kuyruğu aç', collapse: 'Kuyruğu daralt',
+  steer: 'Şimdi ilet', steerHint: 'Çalışan adımı durdurmadan, mesajı Claude’un sonraki uygun adımına iletir.', delivering: 'İletiliyor…', queuedAttachment: 'Ekli mesaj',
+};
+export function useRuntimeLabels() {
+  const { i18n } = useTranslation();
+  return i18n.language?.startsWith('tr') ? tr : en;
+}

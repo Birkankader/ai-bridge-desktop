@@ -1,0 +1,538 @@
+{
+  "layout": {
+    "title": "الإعدادات",
+    "back": "رجوع",
+    "toggleMenu": "تبديل القائمة",
+    "close": "إغلاق"
+  },
+  "nav": {
+    "general": "المحادثة",
+    "appearance": "المظهر",
+    "model": "النموذج",
+    "permissions": "الأذونات",
+    "privacy": "الخصوصية",
+    "cli": "الاتصال",
+    "browser": "المتصفح",
+    "ide": "IDE",
+    "account": "الحساب والمجموعات",
+    "usage": "الاستخدام",
+    "tunnel": "النفق",
+    "releases": "Installation and updates",
+    "about": "حول"
+  },
+  "scope": {
+    "global": "إعدادات المستخدم (عام)",
+    "globalShort": "المستخدم (عام)",
+    "project": "إعدادات المشروع (محلي)",
+    "projectShort": "المشروع (محلي)",
+    "projectDisabledTooltip": "افتح مشروعًا لاستخدام إعدادات المشروع"
+  },
+  "general": {
+    "language": {
+      "label": "اللغة",
+      "description": "اللغة المفضّلة لردود Claude",
+      "notSet": "غير معيّنة (استخدام الإعداد العام)",
+      "placeholder": "الإنجليزية"
+    },
+    "uiLanguage": {
+      "label": "لغة الواجهة",
+      "description": "لغة واجهة التطبيق، بغض النظر عن لغة ردود Claude."
+    },
+    "voice": {
+      "title": "الإدخال الصوتي",
+      "enabled": {
+        "label": "الإدخال الصوتي",
+        "description": "عند الإيقاف يختفي زر الميكروفون ويتوقف الاختصار. هو نفسه إعداد /voice في الطرفية."
+      },
+      "speechLanguage": {
+        "label": "لغة التحدث",
+        "description": "اللغة التي تتحدث بها عند استخدام الإدخال الصوتي.",
+        "follow": "اتّباع إعداد Claude ({{language}})",
+        "unsupported": "{{language}} (غير معروفة بعد)",
+        "fallbackWarning": "هذه اللغة غير معروفة بعد، لذلك يُكتب الكلام بالإنجليزية.",
+        "search": "البحث عن لغة",
+        "noMatch": "لا توجد لغة مطابقة",
+        "differsTitle": "الاختلاف عن السلوك الرسمي",
+        "differsBody": "يحدد Claude Code لغة الإملاء من إعداد «اللغة». يستخدم هذا الملحق «لغة التحدث» أولاً، لذا يفرّغ الكلام باللغة التي تختارها هنا. وإذا تركته على المتابعة، فسيتبع إعداد «اللغة» تمامًا مثل Claude Code."
+      },
+      "silenceTimeout": {
+        "label": "وقت الانتظار",
+        "description": "ثواني الصمت قبل إيقاف التسجيل، بحد أقصى {{max}}."
+      },
+      "shortcut": {
+        "label": "اختصار",
+        "description": "المفتاح الذي يبدأ التسجيل ويوقفه. اضغط لتعيين تركيبة جديدة.",
+        "recording": "اضغط مفتاحًا…",
+        "needsModifier": "اضغط مع ذلك Ctrl أو Alt أو Cmd."
+      },
+      "login": {
+        "required": "يتطلب الإدخال الصوتي تسجيل الدخول إلى حساب Claude. مفتاح API وحده لا يمكنه الوصول إلى الإملاء."
+      }
+    },
+    "uiDirection": {
+      "label": "تفعيل الاتجاه من اليمين إلى اليسار (RTL)"
+    },
+    "useCtrlEnterToSend": {
+      "label": "استخدام {{modifier}}+Enter للإرسال",
+      "description": "عند التفعيل، استخدم Ctrl/Cmd+Enter لإرسال الطلبات بدلًا من Enter فقط. يتيح هذا استخدام Enter لإنشاء أسطر جديدة."
+    },
+    "respectGitignore": {
+      "label": "احترام .gitignore في سياق المحرر",
+      "description": "عند التفعيل، تُستبعد محتويات الملفات المدرجة في .gitignore من سياق المحرر — يُرسل مسار الملف فقط."
+    },
+    "fileCheckpointing": {
+      "label": "نقاط تفتيش الملفات",
+      "description": "يتم حفظ نسخة من الملفات قبل أن يعدّلها Claude، حتى يتمكن التراجع عن الكود من استعادتها."
+    },
+    "hostMode": {
+      "label": "الموقع المفضّل",
+      "description": "أين يُفتح Claude افتراضيًا.",
+      "sidebar": "الشريط الجانبي",
+      "panel": "اللوحة"
+    },
+    "openSettings": {
+      "label": "فتح الإعدادات كـ",
+      "description": "عرض الإعدادات كطبقة علوية أو في تبويب جديد.",
+      "overlay": "طبقة علوية",
+      "newTab": "تبويب جديد"
+    },
+    "chatPagination": {
+      "label": "تقسيم سجل المحادثة إلى صفحات",
+      "description": "تحميل الرسائل الأقدم أثناء التمرير. الإيقاف يحمّل المحادثة بأكملها دفعة واحدة."
+    },
+    "configDir": {
+      "description": "الدليل الرئيسي لإعدادات Claude. مماثل لمتغيّر البيئة CLAUDE_CONFIG_DIR.",
+      "placeholder": "الافتراضي (~/.claude)",
+      "active": "نشط: {{value}}",
+      "projectUnavailable": "افتح مشروعًا لتعيين قيمة خاصة بالمشروع."
+    },
+    "fileSuggestion": {
+      "description": "أمر مخصّص يبني فهرس ملفات @. مطابق لإعداد fileSuggestion في settings.json.",
+      "placeholder": "مثال: git ls-files --recurse-submodules"
+    },
+    "autoResumeOnLimit": {
+      "label": "الاستئناف التلقائي عند حد الاستخدام",
+      "description": "عند بلوغ حد الجلسة، يُستأنف تلقائيًا بعد إعادة تعيين الحد. هذا هو الإعداد الافتراضي للجلسات الجديدة؛ ويمكن لكل جلسة تبديله."
+    },
+    "computerUse": {
+      "label": "استخدام الحاسوب (تجريبي)",
+      "description": "يتيح للوكيل رؤية الشاشة واستخدام الفأرة ولوحة المفاتيح ضمن إعدادات الأذونات الخاصة به."
+    }
+  },
+  "diffView": {
+    "sectionTitle": "عارض الفروق",
+    "autoOpen": {
+      "label": "فتح الفروق تلقائيًا",
+      "description": "يفتح التعديل المقترح بمجرد طلب الإذن. عند إيقافه يظهر طلب الموافقة وحده، ويُفتح عارض الفروق عند النقر على اسم الملف فيه."
+    },
+    "surface": {
+      "label": "مراجعة التعديلات في",
+      "description": "أين يُفتح التعديل المقترح على الملف لتتمكن من رؤيته قبل أن تقرّر.",
+      "noIde": "العارض المدمج، لأن هذا التطبيق لا يعمل داخل IDE. شغّله من الـ IDE لاستخدام عارض الفروق الخاص بالـ IDE.",
+      "ide": "عارض الفروق في الـ IDE",
+      "builtIn": "عارض الفروق المدمج"
+    },
+    "presentation": {
+      "label": "فتح العارض المدمج كـ",
+      "description": "كيف يُفتح عارض الفروق المدمج. داخل الـ IDE تتطلب الطبقة العائمة أن تكون المحادثة في اللوحة.",
+      "builtInOnly": "ينطبق عند مراجعة التعديلات في العارض المدمج.",
+      "newTab": "تبويب جديد",
+      "overlay": "طبقة علوية",
+      "sidebarOnlyNewTab": "الشريط الجانبي أضيق من أن تُراجَع الفروق فوقه، لذا يُفتح كتبويب محرر. انقل المحادثة إلى اللوحة لتتمكن من الاختيار."
+    }
+  },
+  "appearance": {
+    "title": "المظهر",
+    "theme": {
+      "colorTheme": {
+        "label": "سمة الألوان",
+        "description": "اختر سمة الألوان للواجهة",
+        "notSet": "غير معيّنة (استخدام الإعداد العام)",
+        "systemIde": "النظام (IDE)",
+        "systemOs": "النظام (نظام التشغيل)",
+        "light": "فاتحة",
+        "dark": "داكنة"
+      },
+      "fontSize": {
+        "label": "حجم الخط",
+        "description": "حجم الخط الأساسي للواجهة",
+        "notSetPlaceholder": "غير معيّن"
+      },
+      "lineSpacing": {
+        "label": "تباعد الأسطر",
+        "description": "ارتفاع سطر نص رسائل المحادثة",
+        "notSetPlaceholder": "غير معيّن"
+      }
+    },
+    "softWrap": {
+      "label": "التفاف النص",
+      "description": "طيّ الأسطر الطويلة في الفروق ومخرجات الأدوات بدلاً من التمرير الأفقي."
+    },
+    "scrolling": {
+      "sectionTitle": "التمرير",
+      "autoScrollThreshold": {
+        "label": "مسافة استئناف التمرير التلقائي",
+        "description": "التمرير للأعلى إلى ما يتجاوز هذا العدد من البكسلات من الأسفل يوقف التمرير التلقائي مؤقتًا لتتمكن من القراءة بحرية. ويُستأنف بمجرد عودتك ضمن هذه المسافة. كلما كانت القيمة أصغر، وجب العودة أقرب لإعادة التفعيل. الافتراضي {{value}}.",
+        "notSetPlaceholder": "غير معيّن"
+      }
+    },
+    "messageNavigator": {
+      "label": "نقاط الرسائل",
+      "description": "تنقلك النقاط على حافة المحادثة إلى كل رسالة من رسائلك."
+    },
+    "messageColors": {
+      "userMessage": {
+        "label": "لون رسائلي",
+        "description": "لون رسائلك في المحادثة."
+      },
+      "navigator": {
+        "label": "لون النقاط",
+        "description": "لون نقاط الرسائل."
+      },
+      "themeAccent": "السمة",
+      "sameAsMessages": "نفسه",
+      "hexLabel": "{{label}} (hex)"
+    }
+  },
+  "advanced": {
+    "title": "متقدّم",
+    "debugging": {
+      "sectionTitle": "تصحيح الأخطاء",
+      "debugMode": {
+        "label": "وضع التصحيح",
+        "description": "تفعيل تسجيل التصحيح والتشخيصات",
+        "notSet": "غير معيّن (استخدام الإعداد العام)"
+      },
+      "logLevel": {
+        "label": "مستوى السجل",
+        "description": "الحد الأدنى لمستوى السجل المراد عرضه",
+        "notSet": "غير معيّن (استخدام الإعداد العام)",
+        "debug": "تصحيح",
+        "info": "معلومات",
+        "warning": "تحذير",
+        "error": "خطأ"
+      }
+    }
+  },
+  "privacy": {
+    "title": "الخصوصية",
+    "privacyPolicyLink": "سياسة الخصوصية"
+  },
+  "account": {
+    "heading": "الحساب والمجموعات",
+    "addAccount": "إضافة حساب",
+    "actionFailed": "فشل الإجراء",
+    "loading": "جارٍ تحميل الحسابات…",
+    "empty": "لا توجد حسابات محفوظة بعد.",
+    "plan": "الخطة",
+    "authMethod": "طريقة المصادقة",
+    "lastAccess": "آخر وصول",
+    "inUse": "قيد الاستخدام",
+    "switch": "تبديل",
+    "removeAccount": "إزالة الحساب",
+    "pool": {
+      "sectionTitle": "مجموعات الحسابات",
+      "accountsSectionTitle": "الحسابات",
+      "defaultName": "مجموعة الحسابات {{value}}",
+      "ordered": "بالترتيب",
+      "poolCount": "المجموعات: {{count}}",
+      "accountCount": "الحسابات: {{count}}",
+      "empty": "لا توجد مجموعات بعد. اسحب حسابًا فوق حساب آخر لإنشاء مجموعة.",
+      "noStandaloneAccounts": "جميع الحسابات مضافة إلى مجموعات.",
+      "switchOrder": "ترتيب التبديل التلقائي",
+      "dragAccount": "اسحب للتجميع أو إعادة الترتيب",
+      "dropToGroup": "أفلت هنا للتجميع",
+      "next": "التالي",
+      "removeFromPool": "إزالة من المجموعة",
+      "delete": "حذف المجموعة",
+      "nudge": {
+        "title": "تابع العمل عند بلوغ الحساب حده",
+        "description": "اجمع الحسابات في مجموعة، فلا يعود بلوغ الحد نهايةً للمحادثة: يتولى الحساب التالي في المجموعة ويستمر الرد.",
+        "howTo": "لإنشاء مجموعة، اسحب حسابًا إلى منتصف حساب آخر وانتظر لحظة.",
+        "learnMore": "اعرف المزيد"
+      },
+      "switchOrderHint": "عند نفاد رصيد حساب، يتولى الحساب التالي في هذا الترتيب تلقائيًا.",
+      "reorderHint": "اسحب لتغيير الترتيب.",
+      "cardTitle": "تم إعداد مجموعة الحسابات #{{index}}"
+    },
+    "lastActive": {
+      "today": "اليوم",
+      "yesterday": "أمس",
+      "daysAgo": "منذ {{value}} يوم",
+      "hoursAgo": "منذ {{value}} ساعة",
+      "minutesAgo": "منذ {{value}} دقيقة",
+      "justNow": "الآن"
+    }
+  },
+  "permissions": {
+    "heading": "الأذونات",
+    "notSet": "غير معيّن (استخدام الإعداد العام)",
+    "bypassMode": {
+      "sectionTitle": "وضع التجاوز",
+      "label": "تعطيل وضع التجاوز",
+      "description": "منع تفعيل وضع تجاوز الأذونات"
+    },
+    "defaultMode": {
+      "sectionTitle": "وضع الإدخال الافتراضي",
+      "label": "وضع الإدخال الافتراضي",
+      "description": "وضع الأذونات الأولي عند فتح جلسة جديدة"
+    }
+  },
+  "about": {
+    "heading": "حول",
+    "versionInfo": {
+      "title": "معلومات الإصدار",
+      "pluginVersion": "إصدار الإضافة",
+      "cliVersion": "إصدار {{appName}}",
+      "ide": "IDE / المتصفح",
+      "os": "نظام التشغيل",
+      "notDetected": "لم يُكتشف",
+      "refreshVersion": "تحديث الإصدار",
+      "refresh": "تحديث"
+    },
+    "cliUpdate": {
+      "upToDate": "محدَّث",
+      "confirmTitle": "تحديث Claude Code",
+      "confirmMessage": "يستبدل التحديث الـ CLI الخاص بـ Claude Code وقد يقاطع الجلسات الجارية. المتابعة؟",
+      "update": "تحديث",
+      "updating": "جارٍ التحديث…",
+      "channel": {
+        "stable": "مستقر",
+        "latest": "الأحدث"
+      },
+      "updateSuccess": "تم تحديث Claude Code v{{value}}",
+      "updateFailed": "فشل التحديث"
+    }
+  },
+  "browser": {
+    "notifications": {
+      "title": "الإشعارات",
+      "sound": {
+        "label": "الصوت",
+        "ariaLabel": "صوت الإشعار",
+        "off": "إيقاف",
+        "description": "الصوت الذي يُشغَّل عند إطلاق إشعار سطح المكتب. اختيار صوت يعاينه مرة واحدة.",
+        "loadingDescription": "جارٍ تحميل أصوات النظام...",
+        "emptyDescription": "لم يتم اكتشاف أصوات نظام. اختر إيقاف لكتم الإشعارات.",
+        "errorDescription": "تعذّر تحميل أصوات النظام: {{error}}"
+      }
+    },
+    "permissions": {
+      "title": "الأذونات",
+      "revokeHint": "للإلغاء، غيّر ذلك في إعدادات متصفحك.",
+      "deniedHint": "التفعيل من إعدادات المتصفح",
+      "granted": "ممنوح",
+      "denied": "مرفوض",
+      "request": "طلب"
+    }
+  },
+  "tunnel": {
+    "connection": {
+      "title": "الاتصال",
+      "enable": {
+        "label": "النفق البعيد (غير رسمي)",
+        "description": "كشف خادمك المحلي عبر cloudflared للوصول عن بُعد. لا حاجة لحساب. إذا لم يكن cloudflared مثبّتًا، سيُطلب منك تثبيته أولًا."
+      },
+      "installingProgress": "جارٍ تثبيت cloudflared… ({{seconds}} ثانية)",
+      "establishingProgress": "جارٍ إنشاء اتصال النفق… ({{seconds}} ثانية)",
+      "estimatedTime": "يستغرق هذا عادةً حوالي دقيقة واحدة (إذا كان التثبيت مطلوبًا، فيستغرق حوالي 3 دقائق.)",
+      "pairingHint": "امسح الرمز لربط جهاز. يحمل رمز الاستجابة السريعة رمزًا لمرة واحدة تنتهي صلاحيته قريبًا، فأعد إنشاءه إذا توقف عن العمل.",
+      "regeneratePairing": "إعادة إنشاء الرمز"
+    },
+    "sleepPrevention": {
+      "title": "منع السكون",
+      "label": "منع السكون",
+      "description": "إبقاء جهازك مستيقظًا أثناء تفعيل النفق، حتى مع إغلاق الغطاء."
+    }
+  },
+  "cli": {
+    "openFilesWith": {
+      "title": "فتح الملفات باستخدام",
+      "label": "فتح الملفات باستخدام",
+      "description": "البرنامج الذي يفتح مرجع ملف يُنقر عليه في المحادثة.",
+      "jetbrainsDescription": "تُفتح الملفات في IDE المتصل.",
+      "jetbrainsFallback": "IDE المتصل",
+      "systemDefault": "افتراضي النظام",
+      "configureCustom": "تكوين محرر مخصص…",
+      "pathPlaceholder": "مسار الملف التنفيذي",
+      "choose": "اختيار…",
+      "detecting": "جارٍ الاكتشاف…"
+    },
+    "terminal": {
+      "title": "الطرفية",
+      "app": {
+        "label": "تطبيق الطرفية",
+        "description": "تطبيق الطرفية المُستخدم عند تشغيل 'فتح Claude في الطرفية'",
+        "jetbrainsDescription": "تُستخدم دائمًا الطرفية المدمجة في IDE الخاص بـ JetBrains.",
+        "jetbrainsValue": "الطرفية المدمجة في JetBrains",
+        "detecting": "جارٍ اكتشاف الطرفيات...",
+        "systemDefault": "افتراضي النظام",
+        "defaultSuffix": "{{label}} (افتراضي)",
+        "custom": "مخصص...",
+        "customPlaceholder": "مثال: Kitty"
+      }
+    },
+    "model": {
+      "title": "النموذج",
+      "label": "النموذج الافتراضي",
+      "description": "النموذج الافتراضي للجلسات الجديدة",
+      "defaultRecommended": "الافتراضي (موصى به)",
+      "syncToDefault": {
+        "label": "مزامنة تغييرات النموذج مع الإعداد الافتراضي",
+        "description": "عند تبديل النموذج، يتم أيضًا تحديث النموذج الافتراضي لواجهة سطر الأوامر بحيث تستمر الجلسات الجديدة في استخدامه — مطابقًا لعمل /model في واجهة سطر الأوامر. عند الإيقاف يقتصر التغيير على الجلسة الحالية فقط"
+      }
+    },
+    "harness": {
+      "label": "بيئة تشغيل الوكيل (harness)",
+      "description": "الوكيل الذي يشغّل المحادثات الجديدة؛ يحتاج OpenCode وDeepSeek Harness إلى تثبيت واجهة سطر الأوامر الخاصة بكل منهما.",
+      "externalNote": "يبدأ {{harness}} بنموذجه الافتراضي؛ ويمكن تغييره لكل محادثة من منتقي النماذج."
+    },
+    "path": {
+      "title": "Claude CLI",
+      "label": "مسار CLI",
+      "description": "مسار الملف التنفيذي لـ Claude CLI (اتركه فارغًا للاكتشاف التلقائي)",
+      "placeholder": "اكتشاف تلقائي"
+    },
+    "nodePath": {
+      "title": "Node.js",
+      "label": "مسار Node",
+      "description": "مسار الملف التنفيذي لـ Node.js الذي يشغّل الخلفية (اتركه فارغًا للاكتشاف التلقائي). يسري المفعول بعد إعادة التشغيل.",
+      "placeholder": "اكتشاف تلقائي"
+    }
+  },
+  "releases": {
+    "title": "الإصدارات",
+    "restartRequired": "يلزم إعادة تشغيل IDE",
+    "updateButton": "التحديث إلى v{{version}}",
+    "current": "الحالي",
+    "noNotes": "لا توجد ملاحظات إصدار",
+    "empty": "لم يتم العثور على إصدارات.",
+    "unknownDate": "تاريخ غير معروف",
+    "refresh": "تحديث"
+  },
+  "usage": {
+    "title": "الاستخدام",
+    "learnMore": "معرفة المزيد عن حدود الاستخدام",
+    "lastUpdated": "آخر تحديث: {{time}}",
+    "refresh": "تحديث",
+    "relativeTime": {
+      "justNow": "الآن",
+      "oneMinuteAgo": "منذ دقيقة",
+      "minutesAgo": "منذ {{count}} دقيقة",
+      "oneHourAgo": "منذ ساعة",
+      "hoursAgo": "منذ {{count}} ساعة"
+    },
+    "account": {
+      "active": "نشط",
+      "errorPrefix": "الاستخدام غير متاح: {{error}}",
+      "currentSession": "الجلسة الحالية (5 ساعات)",
+      "weeklyLimits": "الحدود الأسبوعية",
+      "allModels": "جميع النماذج",
+      "sonnetOnly": "Sonnet فقط",
+      "opusOnly": "Opus فقط"
+    },
+    "meter": {
+      "resetsSoon": "يُعاد التعيين قريبًا",
+      "resetsOnDay": "يُعاد التعيين {{day}} الساعة {{time}} {{period}}",
+      "resetsInHours": "يُعاد التعيين خلال {{hours}} ساعة و{{minutes}} دقيقة",
+      "resetsInMinutes": "يُعاد التعيين خلال {{minutes}} دقيقة",
+      "am": "ص",
+      "pm": "م",
+      "days": {
+        "sun": "الأحد",
+        "mon": "الاثنين",
+        "tue": "الثلاثاء",
+        "wed": "الأربعاء",
+        "thu": "الخميس",
+        "fri": "الجمعة",
+        "sat": "السبت"
+      }
+    },
+    "notInstalled": {
+      "title": "تبعية مطلوبة",
+      "description": "بسبب سياسة المتجر، لا يمكن تضمين هذه الميزة داخليًا. تُنشر كمكتبة منفصلة يجب عليك تثبيتها بنفسك.",
+      "installVia": "ثبّتها عالميًا عبر npm:",
+      "copy": "نسخ",
+      "copied": "تم النسخ",
+      "copyFailed": "فشل النسخ",
+      "retryHint": "بعد التثبيت، انقر على إعادة المحاولة أدناه — لا حاجة لإعادة تشغيل IDE.",
+      "checking": "جارٍ التحقق...",
+      "retry": "إعادة المحاولة",
+      "reload": "إعادة التحميل",
+      "pasteIn": "الصق في {{shells}}",
+      "or": "أو",
+      "install": "تثبيت",
+      "installing": "جارٍ التثبيت…",
+      "installed": "تم التثبيت",
+      "installFailed": "فشل التثبيت"
+    },
+    "errors": {
+      "unknown": "خطأ غير معروف"
+    }
+  },
+  "badges": {
+    "claudeNative": "إعداد Claude Code الأصلي",
+    "claudeNativeLabel": "ك",
+    "projectOverride": "إعدادات المشروع تتجاوز هذه القيمة. تغييرها هنا لا يؤثر في شيء",
+    "projectOverrideLabel": "م",
+    "openDocs": "فتح المستندات"
+  },
+  "ide": {
+    "sectionTitle": "التكامل مع بيئة التطوير",
+    "attachEditorContext": {
+      "label": "إرفاق ملف المحرر افتراضيًا",
+      "description": "تبدأ كل جلسة والملف المفتوح أو التحديد مُرفَق. عند إيقاف هذا الخيار تظل الشارة ظاهرة لكنها تبدأ مُعطَّلة — انقر عليها لإرفاق الملف في تلك الجلسة."
+    },
+    "focusInputOnEditorContext": {
+      "label": "التركيز على إدخال المحادثة بعد إرفاق مسار الملف",
+      "description": "عند الضغط على Alt+K في المحرر، انقل التركيز إلى إدخال المحادثة بعد إدراج مسار الملف."
+    },
+    "devTools": {
+      "label": "أدوات المطورين",
+      "description": "افتح DevTools الخاصة بالمتصفح المدمج للمحادثة، في نافذة منفصلة. لا يوجد اختصار لوحة مفاتيح لهذا — افتحها من هنا.",
+      "unavailable": "متاح عند التشغيل داخل بيئة تطوير. في المتصفح، استخدم أدوات DevTools الخاصة بمتصفحك.",
+      "action": "فتح"
+    }
+  },
+  "office": {
+    "messages": "Messages",
+    "chatDetails": "More chat settings",
+    "editorDetails": "Editor context",
+    "appearanceDetails": "Layout and scrolling",
+    "connectionDetails": "CLI paths and diagnostics",
+    "aboutDetails": "About, installation and privacy",
+    "connectionDescription": "Claude CLI uses the environment variables inherited from your IDE and the configured settings. No account sign-in is required. If an API request fails, check the credentials and endpoint in that environment; a detected CLI version alone does not verify API access.",
+    "connectionAction": "Connection settings"
+  },
+  "connection": {
+    "title": "API connection",
+    "description": "Edit your Windows user environment variables.",
+    "showToken": "Show token",
+    "hideToken": "Hide token",
+    "loading": "Reading User Env.…",
+    "loadError": "User Env. could not be read. Reopen this page to retry.",
+    "windowsOnly": "Windows user environment variables can only be edited on a Windows backend.",
+    "autoSave": "Saved when you leave a field. Used by new Claude processes.",
+    "saving": "Saving to User Env.…",
+    "saved": "Saved to User Env. Used by new Claude processes.",
+    "saveError": "Could not save. Leave the field again to retry.",
+    "testing": "Testing…",
+    "result": {
+      "connected": "Connected. The API accepted this token and model.",
+      "invalidUrl": "Enter the gateway base URL, starting with http:// or https://.",
+      "missingToken": "Enter ANTHROPIC_AUTH_TOKEN.",
+      "missingModel": "Enter ANTHROPIC_MODEL.",
+      "unauthorized": "The token was not accepted.",
+      "forbidden": "Access denied. Check token permissions.",
+      "notFound": "The API path or model was not found. Check the base URL and model.",
+      "modelError": "The request or model was rejected. Check the model name.",
+      "rateLimited": "The API rate limit was reached. Try again later.",
+      "serverError": "The API returned a server error.",
+      "redirect": "The URL redirects elsewhere. Enter the direct API base URL.",
+      "unexpectedResponse": "The response is not an Anthropic Messages API response. Check the URL.",
+      "timeout": "The connection timed out. Check the URL and network.",
+      "tlsError": "The server certificate could not be verified.",
+      "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
+    }
+  }
+}

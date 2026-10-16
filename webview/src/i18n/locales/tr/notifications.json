@@ -1,0 +1,20 @@
+{
+  "sessionComplete": {
+    "body": "Yanıt tamamlandı"
+  },
+  "streamError": {
+    "body": "Yanıt başarısız oldu"
+  },
+  "awaitingPermission": {
+    "body": "İzin isteniyor"
+  },
+  "awaitingPlanApproval": {
+    "body": "Plan incelemeye hazır"
+  },
+  "awaitingUserInput": {
+    "body": "Yanıtınız bekleniyor"
+  },
+  "autoResumeCountdown": {
+    "body": "Planlanmış görev 30 saniye sonra devam edecek."
+  }
+}

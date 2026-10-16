@@ -1,0 +1,450 @@
+.thinking-message {
+  color: var(--ide-text-secondary) !important;
+}
+
+.streaming-message {
+  position: relative;
+  font-family: var(--ide-font-ui);
+  color: var(--ide-fg);
+  line-height: var(--chat-line-height, 1.6);
+}
+
+.markdown-content {
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.streaming-animate {
+  animation: fadeIn 0.2s ease-in;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.incomplete-indicator {
+  display: inline-block;
+  margin-left: 2px;
+}
+
+.cursor-blink {
+  animation: blink 1s step-end infinite;
+  color: var(--ide-accent);
+}
+
+@keyframes blink {
+  0%, 50% {
+    opacity: 1;
+  }
+  51%, 100% {
+    opacity: 0;
+  }
+}
+
+.streaming-indicator {
+  position: absolute;
+  bottom: -20px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  opacity: 0.6;
+}
+
+.dot-pulse {
+  position: relative;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--ide-accent);
+  animation: dotPulse 1.5s ease-in-out infinite;
+}
+
+.dot-pulse::before,
+.dot-pulse::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--ide-accent);
+  animation: dotPulse 1.5s ease-in-out infinite;
+}
+
+.dot-pulse::before {
+  left: -10px;
+  animation-delay: -0.3s;
+}
+
+.dot-pulse::after {
+  left: 10px;
+  animation-delay: 0.3s;
+}
+
+@keyframes dotPulse {
+  0%, 80%, 100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ============================================
+   Streamdown Custom Styles
+   ============================================ */
+
+/* Headings */
+[data-streamdown="heading-1"] {
+  font-size: 1.7em;
+  font-weight: 600;
+  margin: 1em 0 0.5em;
+  color: var(--ide-fg);
+  border-bottom: 1px solid var(--ide-border);
+  padding-bottom: 0.25em;
+}
+
+[data-streamdown="heading-2"] {
+  font-size: 1.5em;
+  font-weight: 600;
+  padding: 0.8em 0 0.4em;
+}
+
+[data-streamdown="heading-3"] {
+  font-size: 1.2em !important;
+  font-weight: 600;
+  padding: 0.5em 0;
+}
+
+[data-streamdown="heading-4"],
+[data-streamdown="heading-5"],
+[data-streamdown="heading-6"] {
+  font-size: 1em;
+  font-weight: 600;
+  padding: 0.5em 0 0.25em;
+}
+
+/* Paragraph spacing (visual gap between paragraphs) */
+[data-streamdown="paragraph"] {
+  padding: 0.5em 0;
+}
+
+/* Body text line spacing.
+   Streamdown 2.x renders paragraphs as a bare <p> with no data-streamdown
+   attribute, and the container's line-height is NOT inherited past
+   Streamdown's wrapper — so line spacing must be applied directly to the
+   text-bearing elements rather than relying on `.streaming-message`.
+   Lists have their own rule below; code blocks and inline code keep their
+   fixed spacing and are intentionally excluded. `:where()` keeps the
+   specificity at 0 so element-specific rules still win. */
+.markdown-content :where(p, h1, h2, h3, h4, h5, h6, blockquote, td, th) {
+  line-height: var(--chat-line-height, 1.6);
+}
+
+/* Strong */
+[data-streamdown="strong"] {
+  font-weight: 600;
+}
+
+/* Link */
+[data-streamdown="link"] {
+  color: var(--ide-accent);
+  text-decoration: none;
+}
+
+[data-streamdown="link"]:hover {
+  text-decoration: underline;
+}
+
+/* Inline code */
+[data-streamdown="inline-code"] {
+  border-radius: 3px !important;
+  padding: 0.15em 0.4em !important;
+  font-size: 0.9em !important;
+  font-weight: 500;
+  line-height: 1 !important;
+}
+
+[data-streamdown="inline-code"] {
+  background: var(--md-inline-code-bg) !important;
+  color: var(--md-inline-code-fg) !important;
+  font-family: var(--ide-font-code) !important;
+}
+
+/* Code block */
+[data-streamdown="code-block"] {
+  position: relative;
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 0.75em 0;
+  border: none;
+}
+
+/* Float copy/download buttons in top-right corner; language label is hidden below */
+[data-streamdown="code-block-header"] {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25em;
+  background: transparent;
+  padding: 0.35em 0.5em;
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+}
+
+/* Hide the language label span (keep buttons visible) */
+[data-streamdown="code-block-header"] > span.font-mono.lowercase {
+  display: none;
+}
+
+/* The backdrop stays ours (IDE-themed), not the Shiki theme's. Shiki reports
+   its own page colour and Streamdown writes it inline on this <pre>, so
+   `!important` is what keeps the block visually continuous with the IDE
+   instead of flipping to the theme's white/near-black. Token colours are
+   untouched — only the backdrop is overridden. */
+[data-streamdown="code-block-body"] {
+  padding: 0.85em !important;
+  font-family: var(--ide-font-code);
+  font-size: 13px !important;
+  line-height: 1.5;
+  overflow-x: auto;
+  background: var(--md-code-block-bg) !important;
+  border: none !important;
+}
+
+/* Soft wrap (#179) reaches the diff and tool blocks through `.soft-wrap` on
+   <html>, but those rules select `.monospace-block` / `.diff-body-line`, and a
+   fenced block in an assistant message is neither — Streamdown renders its own
+   <pre>, so the setting left markdown code blocks scrolling sideways.
+
+   `break-all` matches the other blocks: this is JSON, paths and code, which run
+   for long stretches with no space to break at.
+
+   Each line is a <span class="block"> carrying its line number in a `::before`
+   of `w-6 mr-4` (1.5rem + 1rem). Wrapping a line without accounting for that
+   marker would run the continuation underneath the numbers; the hanging indent
+   holds it in the code column, where the eye expects it. */
+.soft-wrap [data-streamdown="code-block-body"] {
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-x: hidden;
+}
+
+.soft-wrap [data-streamdown="code-block-body"] > code > span {
+  padding-left: 2.5rem;
+  text-indent: -2.5rem;
+}
+
+/* Per-block override (#179 follow-up) — see the note in index.css. Last wins:
+   this class and `.soft-wrap` both sit on an ancestor and weigh the same. */
+.soft-wrap-off [data-streamdown="code-block-body"] {
+  white-space: pre;
+  word-break: normal;
+  overflow-x: auto;
+}
+
+.soft-wrap-off [data-streamdown="code-block-body"] > code > span {
+  padding-left: 0;
+  text-indent: 0;
+}
+
+/* Shiki token spans. Colour is deliberately NOT set here: the highlighter
+   (webview/src/utils/codePlugin.ts) writes each token's colour inline, and an
+   `!important` rule at this level would repaint every token in one flat colour
+   — which is exactly what issue #282 reported. Only metrics are set.
+   Tokens stay transparent so the block backdrop above shows through; without
+   this, per-token background chips break the block into the striped look
+   reported in issue #124. */
+[data-streamdown="code-block-body"] > code > span > span {
+  font-size: 0.9em !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+/* Dark-theme token colours.
+   Shiki's dual-theme output puts the light colour in `color` and the dark one
+   in a `--shiki-dark` custom property on the same span. Streamdown ships a
+   `dark:text-(--shiki-dark)!` class to swap them, but that is Tailwind v4
+   syntax and this webview is on Tailwind v3 — and the class lives inside
+   node_modules, which the v3 content scanner never reads. So the class emits
+   nothing and dark mode would keep the light-theme colours. Applying the
+   variable ourselves is what makes the swap actually happen. */
+.dark [data-streamdown="code-block-body"] > code > span > span {
+  color: var(--shiki-dark, inherit) !important;
+}
+
+[data-streamdown="code-block-copy-button"] {
+  background: var(--md-code-copy-btn-bg);
+  border: none;
+  color: var(--md-code-copy-btn-fg);
+  border-radius: 4px;
+  padding: 0.3em 0.6em;
+  cursor: pointer;
+  font-size: 0.8em;
+  transition: all 0.15s ease;
+  opacity: 0;
+}
+
+[data-streamdown="code-block-copy-button"]:hover {
+  background: var(--md-code-copy-btn-bg-hover);
+  opacity: 1;
+}
+
+/* Hide download button (not needed) */
+[data-streamdown="code-block-download-button"] {
+  display: none;
+}
+
+/* Copy button icon size — 14px equivalent in rem */
+[data-streamdown="code-block-copy-button"] svg {
+  width: 0.875rem !important;
+  height: 0.875rem !important;
+}
+
+/* Reveal copy button only when hovering the message bubble (ToolWrapper .group) */
+.group:hover [data-streamdown="code-block-copy-button"] {
+  opacity: 1;
+}
+
+/* Blockquote */
+[data-streamdown="blockquote"] {
+  border-left: 3px solid var(--ide-accent);
+  padding: 0.5em 1em;
+  margin: 0.5em 0;
+  background: var(--md-blockquote-bg);
+  color: var(--ide-text-secondary, #71717a);
+}
+
+/* Collapse the outer spacing of the first and last block inside a quote (#379).
+   Every block-level child in here carries spacing of its own: a heading gets
+   Streamdown's `mt-6 mb-2` on top of our heading padding, lists and paragraphs
+   get padding. Padding never collapses against the quote's own padding, and
+   that padding also stops the children's margins from collapsing out, so a
+   quote opening with `#### heading` stacked 7px of quote padding, 21px of
+   heading margin and 7.9px of heading padding into a 38.9px gap above the
+   first line - the extra top padding reported in #379. GitHub's markdown
+   styles zero these same two edges; the quote's own padding is what sets the
+   inset.
+
+   A nested quote is excluded. Unlike a heading or a list, it draws a box of
+   its own - its own background and its own left rule - so zeroing its outer
+   margin lands that box flush against the enclosing quote's padding edge and
+   against whatever block follows. It keeps its margin and stays inset on both
+   sides. */
+[data-streamdown="blockquote"] > :first-child:not([data-streamdown="blockquote"]) {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+[data-streamdown="blockquote"] > :last-child:not([data-streamdown="blockquote"]) {
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+/* Lists */
+[data-streamdown="ordered-list"] {
+  list-style-type: decimal;
+  padding-top: 0.5em;
+  padding-left: 1.5em;
+  margin: 0.5em 0;
+}
+
+[data-streamdown="unordered-list"] {
+  list-style-type: disc;
+  padding: 0.7em 0 0.7em 1.5em;
+}
+
+[data-streamdown="list-item"] {
+  margin: 0;
+  padding: 0 0 0.25em;
+  line-height: var(--chat-line-height, 1.6);
+}
+
+[data-streamdown="list-item"] > p {
+  display: inline;
+}
+
+/* Table */
+[data-streamdown="table-wrapper"] {
+  padding: 0.5em 0;
+  overflow-x: auto;
+}
+
+[data-streamdown="table"] {
+  width: 100%;
+  border-collapse: collapse;
+  /* background: transparent; */
+  /* font-size: 12px !important; */
+}
+
+[data-streamdown="table-header"] {
+  /* background: transparent; */
+}
+
+[data-streamdown="table-header-cell"],
+[data-streamdown="table-cell"] {
+  padding: 0.25em 0.4em !important;
+  font-size: inherit !important;
+  border: 1px solid var(--md-table-border);
+}
+
+[data-streamdown="table-header-cell"] {
+  text-align: center !important;
+  font-weight: 600;
+}
+
+/* Horizontal rule */
+[data-streamdown="horizontal-rule"] {
+  border: none;
+  border-top: 1.5px solid var(--ide-border);
+  position: relative;
+  top: .5em;
+  padding-bottom: 1em;
+}
+
+/* Image */
+[data-streamdown="image"] {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+/* ============================================
+   RTL exception: code, terminal-like text, and math must always render
+   LTR, regardless of the surrounding UI mirroring direction (`dir="rtl"`
+   on <html>). Mixing Persian/Arabic identifiers or comments into code
+   should not flip punctuation/indentation ordering.
+
+   `direction: ltr` fixes block flow + default text-align (`start`
+   resolves against the element's own direction, not the ancestor's).
+   `unicode-bidi: isolate` establishes a bidi boundary so embedded
+   RTL runs don't reorder relative to surrounding RTL prose — this is
+   the CSS-only equivalent of an HTML `dir="ltr"` attribute and is
+   especially important for `inline-code`, which sits inline inside
+   RTL paragraph text.
+   ============================================ */
+[data-streamdown="code-block"],
+[data-streamdown="code-block-header"],
+[data-streamdown="code-block-body"],
+[data-streamdown="code-block-body"] code,
+[data-streamdown="inline-code"] {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+/* KaTeX: force LTR direction only — `text-align` is intentionally left
+   untouched so block equations (`.katex-display`) keep their centered
+   layout; that centering is unrelated to the bidi/RTL bug. */
+.katex,
+.katex-display {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

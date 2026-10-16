@@ -1,0 +1,218 @@
+{
+  "messageAuthor": "Sen",
+  "tool": {
+    "in": "GİRDİ",
+    "out": "ÇIKTI",
+    "softWrap": { "wrap": "Uzun satırları kaydır", "unwrap": "Satır kaydırmayı kapat" }
+  },
+  "message": { "copyMessage": "Mesajı kopyala", "retry": "Yeniden dene", "unknownTool": "bilinmiyor" },
+  "interrupted": { "default": "kesildi", "toolInterrupted": "Araç kesildi" },
+  "peerAgentMessage": { "title": "Başka bir ajandan mesaj" },
+  "sendMessage": { "to": "Alıcı: {{to}}" },
+  "attachments": { "imageAlt": "Görsel {{index}}", "fullSizeAlt": "Tam boyut" },
+  "edit": { "modified": "Değiştirildi" },
+  "write": { "lineCount": "{{count}} satır" },
+  "glob": {
+    "pattern": "örüntü: \"{{pattern}}\"",
+    "foundFiles": "{{count}} dosya bulundu",
+    "foundFiles_one": "{{count}} dosya bulundu",
+    "foundFiles_other": "{{count}} dosya bulundu"
+  },
+  "grep": { "inPath": "({{path}} içinde)", "globPattern": "(glob: {{glob}})" },
+  "webFetch": { "fetchedFrom": "Alındığı kaynak" },
+  "todoWrite": { "title": "Yapılacakları güncelle" },
+  "notebookEdit": {
+    "title": "Not defteri hücresini düzenle",
+    "noContent": "[İçerik yok]",
+    "status": { "inserted": "Eklendi", "replaced": "Değiştirildi", "deleted": "Silindi", "success": "Başarılı" }
+  },
+  "skill": { "fallback": "Yetenek", "expandLabel": "yetenek" },
+  "askUserQuestion": { "ask": "SORU", "out": "YANIT" },
+  "exitPlanMode": {
+    "title": "Claude'un planı",
+    "planModeTitle": "Planlama modu",
+    "approved": "Kullanıcı planı onayladı",
+    "stayedInPlanMode": "Planlama modunda kalındı",
+    "feedbackLabel": "YANIT:"
+  },
+  "task": {
+    "common": { "in": "GİRDİ", "out": "ÇIKTI", "form": "FORM", "taskPrefix": "görev:" },
+    "create": { "what": "İŞ" },
+    "update": {
+      "status": "DURUM",
+      "subject": "KONU",
+      "desc": "AÇIKLAMA",
+      "owner": "SORUMLU",
+      "blocks": "ENGELLEDİĞİ",
+      "blockedBy": "ENGELLEYEN"
+    },
+    "output": {
+      "type": "tür",
+      "status": "durum",
+      "retrieval": "alma işlemi",
+      "copied": "Kopyalandı",
+      "retrievalCompleted": "tamamlandı",
+      "retrievalTimedOut": "zaman aşımına uğradı",
+      "retrievalError": "hata"
+    },
+    "stop": { "command": "komut" }
+  },
+  "workflow": {
+    "agentsMeta": "{{count}} ajan",
+    "tokensMeta": "{{value}} token",
+    "phaseSuffix": " ({{count}} aşama)",
+    "phaseSuffix_one": " ({{count}} aşama)",
+    "phaseSuffix_other": " ({{count}} aşama)",
+    "taskIdDetail": "Görev kimliği: {{taskId}}",
+    "runningInBackground": "Arka planda çalışıyor…",
+    "agentsUsageLabel": "ajan {{count}}",
+    "tokensUsageLabel": "token {{value}}",
+    "toolsUsageLabel": "araç {{count}}"
+  },
+  "scheduleWakeup": { "wakeIn": "{{delay}} sonra", "stopped": "döngü durdu", "noop": "değişiklik yok" },
+  "reportFindings": {
+    "title": "Kod incelemesi",
+    "none": "Bulgu yok",
+    "count": "{{count}} bulgu",
+    "count_one": "{{count}} bulgu",
+    "count_other": "{{count}} bulgu",
+    "outcome": { "fixed": "düzeltildi", "skipped": "atlandı", "no_change_needed": "değişiklik gerekmiyor" },
+    "failureScenario": "→ {{scenario}}"
+  },
+  "cron": {
+    "recurring": "tekrarlanan",
+    "oneShot": "tek seferlik",
+    "durable": "kalıcı",
+    "sessionOnly": "yalnızca bu oturum",
+    "id": "kimlik {{id}}"
+  },
+  "worktree": {
+    "enterName": "yeni çalışma ağacı {{name}}",
+    "enterPath": "mevcut {{path}}",
+    "enterGenerated": "yeni çalışma ağacı (otomatik adlandırıldı)",
+    "keep": "koru",
+    "remove": "kaldır",
+    "discardChanges": "değişiklikleri at"
+  },
+  "mcpResource": { "allServers": "tüm sunucular" },
+  "sendUserMessage": {
+    "proactive": "kendiliğinden",
+    "attachments": "{{count}} ek",
+    "attachments_one": "{{count}} ek",
+    "attachments_other": "{{count}} ek"
+  },
+  "mcp": { "common": { "out": "ÇIKTI" } },
+  "filesystem": {
+    "common": { "in": "GİRDİ", "out": "ÇIKTI" },
+    "editFile": { "dryRun": "(deneme çalıştırması)" },
+    "readMultipleFiles": { "fileCount": "{{count}} dosya" }
+  },
+  "gmail": {
+    "common": { "unknownSender": "(bilinmeyen gönderici)" },
+    "action": {
+      "addLabelsToThread": "Yazışmaya {{count}} etiket ekle",
+      "removeLabelsFromThread": "Yazışmadan {{count}} etiket kaldır",
+      "addLabelsToMessage": "Mesaja {{count}} etiket ekle",
+      "removeLabelsFromMessage": "Mesajdan {{count}} etiket kaldır",
+      "createLabel": "Etiket oluştur",
+      "createLabelNamed": "Etiket oluştur: {{name}}",
+      "updateLabel": "Etiketi güncelle",
+      "updateLabelNamed": "Etiketi güncelle: {{name}}",
+      "deleteLabel": "Etiketi sil",
+      "moveToTrash": "{{target}} öğesini çöp kutusuna taşı",
+      "markAsSpam": "{{target}} öğesini spam olarak işaretle",
+      "applySensitiveLabel": "{{target}} öğesine hassas içerik etiketi uygula",
+      "targetMessage": "mesaj",
+      "targetThread": "yazışma"
+    },
+    "createDraft": { "description": "Taslak oluşturuldu", "to": "Alıcı", "cc": "Bilgi", "bcc": "Gizli" },
+    "listDrafts": { "count": "{{count}} taslak" },
+    "listLabels": { "count": "{{count}} etiket", "unnamed": "(adsız)" },
+    "searchThreads": { "resultsFound": "{{count}} sonuç bulundu" }
+  },
+  "jetbrains": {
+    "common": {
+      "in": "GİRDİ",
+      "out": "ÇIKTI",
+      "exitCode": "çıkış {{code}}",
+      "projectRoot": "proje kökü",
+      "scopeIn": "kapsam",
+      "currentProject": "mevcut proje",
+      "differentProject": "farklı proje",
+      "applied": "uygulandı",
+      "notApplied": "uygulanmadı",
+      "declined": "reddedildi",
+      "declinedNote": "Bu aracı reddettiniz.",
+      "unrecognizedInputTitle": "Tanınmayan girdi; izin vermeden önce inceleyin",
+      "unexpectedType": "(beklenmeyen tür)",
+      "debuggerStatus": { "paused": "duraklatıldı", "running": "çalışıyor", "stopped": "durdu", "timeout": "zaman aşımı" }
+    },
+    "action": {
+      "debuggerAction": "Hata ayıklayıcı: {{action}}",
+      "line": "satır {{line}}",
+      "patchOp": { "add": "ekle", "delete": "sil", "update": "güncelle" }
+    },
+    "breakpoint": {
+      "logpoint": "günlük noktası",
+      "suspend": "duraklat: {{policy}}",
+      "breakpointsMuted": "kesme noktaları devre dışı",
+      "breakpointsUnmuted": "kesme noktaları etkin",
+      "temporary": "geçici",
+      "disabled": "devre dışı",
+      "logMessage": "günlük mesajı",
+      "logStack": "çağrı yığınını kaydet",
+      "id": "kimlik {{id}}",
+      "owner": "sorumlu: {{owner}}",
+      "conditionLabel": "koşul",
+      "logLabel": "günlük"
+    },
+    "createNewFile": {
+      "overwritesExisting": "mevcut dosyanın üzerine yazar",
+      "lineCount": "{{count}} satır",
+      "lineCount_one": "{{count}} satır",
+      "lineCount_other": "{{count}} satır"
+    },
+    "executeTerminalCommand": {
+      "executionModeTooltip": "Kullanıcının varsayılan kabuğunda veya doğrudan işlem olarak çalıştır",
+      "shell": "kabuk",
+      "direct": "doğrudan"
+    },
+    "getRunConfigurations": { "none": "Çalıştırma yapılandırması yok" },
+    "gitStatus": {
+      "includeIgnored": "yok sayılanlar dahil",
+      "includeUntracked": "izlenmeyenler dahil",
+      "changeCount": "{{count}} değişiklik",
+      "changeCount_one": "{{count}} değişiklik",
+      "changeCount_other": "{{count}} değişiklik",
+      "clean": "Çalışma ağacı temiz",
+      "status": {
+        "untracked": "izlenmiyor",
+        "modified": "değiştirildi",
+        "added": "eklendi",
+        "deleted": "silindi",
+        "renamed": "yeniden adlandırıldı",
+        "copied": "kopyalandı",
+        "conflict": "çakışma",
+        "changed": "değişti"
+      }
+    },
+    "openFiles": { "none": "Açık dosya yok", "active": "etkin" },
+    "problems": {
+      "errorsOnly": "yalnızca hatalar",
+      "buildSucceeded": "Derleme başarılı",
+      "none": "Sorun yok",
+      "count": "{{count}} sorun",
+      "count_one": "{{count}} sorun",
+      "count_other": "{{count}} sorun",
+      "infoSeverity": "bilgi"
+    },
+    "projectList": { "none": "Yok" },
+    "replaceText": { "all": "tümü", "caseSensitive": "büyük/küçük harfe duyarlı", "old": "eski", "new": "yeni" },
+    "search": {
+      "matchCount": "eşleşme",
+      "matchCount_one": "eşleşme",
+      "matchCount_other": "eşleşme",
+      "word": { "pattern": "örüntü", "text": "metin", "regex": "düzenli ifade", "glob": "glob", "name": "ad", "symbol": "sembol", "query": "sorgu" }
+    }
+  }
+}

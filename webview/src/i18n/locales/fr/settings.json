@@ -1,0 +1,542 @@
+{
+  "layout": {
+    "title": "Paramètres",
+    "back": "Retour",
+    "toggleMenu": "Afficher/masquer le menu",
+    "close": "Fermer"
+  },
+  "nav": {
+    "general": "Discussion",
+    "appearance": "Apparence",
+    "model": "Modèle",
+    "permissions": "Autorisations",
+    "privacy": "Confidentialité",
+    "cli": "Connexion",
+    "browser": "Navigateur",
+    "ide": "IDE",
+    "account": "Compte et groupes",
+    "usage": "Utilisation",
+    "tunnel": "Tunnel",
+    "releases": "Installation and updates",
+    "about": "À propos"
+  },
+  "scope": {
+    "global": "Paramètres utilisateur (Global)",
+    "globalShort": "Utilisateur (Global)",
+    "project": "Paramètres du projet (Local)",
+    "projectShort": "Projet (Local)",
+    "projectDisabledTooltip": "Ouvrez un projet pour utiliser les paramètres du projet"
+  },
+  "general": {
+    "language": {
+      "label": "Langue",
+      "description": "Langue de réponse préférée de Claude",
+      "notSet": "Non défini (utiliser le paramètre global)",
+      "placeholder": "Anglais"
+    },
+    "uiLanguage": {
+      "label": "Langue de l'interface",
+      "description": "Langue de l'interface de l'application, indépendante de la langue de réponse de Claude."
+    },
+    "voice": {
+      "title": "Saisie vocale",
+      "enabled": {
+        "label": "Saisie vocale",
+        "description": "Désactivée, le bouton du micro disparaît et le raccourci ne fonctionne plus. Même réglage que /voice dans la CLI."
+      },
+      "speechLanguage": {
+        "label": "Langue parlée",
+        "description": "La langue dans laquelle vous parlez lors de la saisie vocale.",
+        "follow": "Suivre le réglage de Claude ({{language}})",
+        "unsupported": "{{language}} (pas encore reconnu)",
+        "fallbackWarning": "Cette langue n'est pas encore reconnue : la parole est transcrite en anglais.",
+        "search": "Rechercher une langue",
+        "noMatch": "Aucune langue correspondante",
+        "differsTitle": "Différence avec le comportement officiel",
+        "differsBody": "Claude Code choisit la langue de dictée d'après le paramètre « Langue ». Cette extension utilise d'abord « Langue parlée », donc la langue choisie ici est celle qui est reconnue. Laissée sur « suivre », elle applique le paramètre « Langue », comme Claude Code."
+      },
+      "silenceTimeout": {
+        "label": "Temps d'attente",
+        "description": "Secondes de silence avant l'arrêt de l'enregistrement, jusqu'à {{max}}."
+      },
+      "shortcut": {
+        "label": "Raccourci",
+        "description": "La touche qui démarre et arrête l'enregistrement. Appuyez pour définir une autre combinaison.",
+        "recording": "Appuyez sur une touche…",
+        "needsModifier": "Maintenez aussi Ctrl, Alt ou Cmd."
+      },
+      "login": {
+        "required": "La saisie vocale nécessite un compte Claude connecté. Une clé API seule ne permet pas d’accéder à la dictée."
+      }
+    },
+    "uiDirection": {
+      "label": "Activer RTL(Right-to-left)"
+    },
+    "useCtrlEnterToSend": {
+      "label": "Utiliser {{modifier}}+Entrée pour envoyer",
+      "description": "Lorsque cette option est activée, utilisez Ctrl/Cmd+Entrée pour envoyer les invites au lieu de simplement Entrée. Cela permet à Entrée de créer de nouvelles lignes."
+    },
+    "respectGitignore": {
+      "label": "Respecter .gitignore pour le contexte de l'éditeur",
+      "description": "Lorsque activé, le contenu des fichiers ignorés par .gitignore est exclu du contexte de l'éditeur — seul le chemin du fichier est envoyé."
+    },
+    "fileCheckpointing": {
+      "label": "Points de restauration des fichiers",
+      "description": "Enregistre un instantané des fichiers avant que Claude ne les modifie, afin que le retour en arrière du code puisse les restaurer."
+    },
+    "hostMode": {
+      "label": "Emplacement préféré",
+      "description": "Où Claude s'ouvre par défaut.",
+      "sidebar": "Barre latérale",
+      "panel": "Panneau"
+    },
+    "openSettings": {
+      "label": "Ouvrir les paramètres en tant que",
+      "description": "Afficher les paramètres en superposition ou dans un nouvel onglet.",
+      "overlay": "Superposition",
+      "newTab": "Nouvel onglet"
+    },
+    "chatPagination": {
+      "label": "Paginer l'historique des conversations",
+      "description": "Charger les anciens messages au fur et à mesure du défilement. Désactivé charge toute la conversation en une seule fois."
+    },
+    "configDir": {
+      "description": "Répertoire personnel pour la configuration de Claude. Identique à la variable d'environnement CLAUDE_CONFIG_DIR.",
+      "placeholder": "Par défaut (~/.claude)",
+      "active": "Actif : {{value}}",
+      "projectUnavailable": "Ouvrez un projet pour définir une valeur de projet."
+    },
+    "fileSuggestion": {
+      "description": "Commande personnalisée qui construit l'index de fichiers @. Identique au paramètre fileSuggestion dans settings.json.",
+      "placeholder": "ex. : git ls-files --recurse-submodules"
+    },
+    "autoResumeOnLimit": {
+      "label": "Reprise automatique à la limite d'utilisation",
+      "description": "Lorsque vous atteignez la limite de session, la reprise s'effectue automatiquement une fois le quota réinitialisé. C'est la valeur par défaut pour les nouvelles sessions ; chaque session peut toujours la modifier."
+    },
+    "computerUse": {
+      "label": "Utilisation de l'ordinateur (expérimental)",
+      "description": "Permet à l'agent de voir l'écran et d'utiliser la souris et le clavier, dans la limite de ses autorisations."
+    }
+  },
+  "diffView": {
+    "sectionTitle": "Affichage des diffs",
+    "autoOpen": {
+      "label": "Ouvrir le diff automatiquement",
+      "description": "Ouvre la modification proposée dès que l'autorisation est demandée. Désactivé, seule l'invite d'approbation s'affiche et le diff s'ouvre en cliquant sur le nom du fichier qu'elle contient."
+    },
+    "surface": {
+      "label": "Examiner les modifications dans",
+      "description": "L'endroit où s'ouvre une modification de fichier proposée, pour que vous la voyiez avant de décider.",
+      "noIde": "L'outil de diff intégré, car aucun IDE n'héberge cette application. Démarrez-la depuis votre IDE pour utiliser l'outil de diff de l'IDE.",
+      "ide": "Outil de diff de l'IDE",
+      "builtIn": "Outil de diff intégré"
+    },
+    "presentation": {
+      "label": "Ouvrir l'outil intégré en tant que",
+      "description": "Comment l'outil de diff intégré s'ouvre. Dans un IDE, la superposition nécessite que le chat soit dans un panneau.",
+      "builtInOnly": "S'applique lorsque les modifications sont examinées dans l'outil de diff intégré.",
+      "newTab": "Nouvel onglet",
+      "overlay": "Superposition",
+      "sidebarOnlyNewTab": "Une barre latérale est trop étroite pour relire un diff par-dessus, il s'ouvre donc dans un onglet d'éditeur. Déplacez le chat dans un panneau pour choisir."
+    }
+  },
+  "appearance": {
+    "title": "Apparence",
+    "theme": {
+      "colorTheme": {
+        "label": "Thème de couleur",
+        "description": "Choisissez le thème de couleur de l'interface",
+        "notSet": "Non défini (utiliser le paramètre global)",
+        "systemIde": "Système (IDE)",
+        "systemOs": "Système (OS)",
+        "light": "Clair",
+        "dark": "Sombre"
+      },
+      "fontSize": {
+        "label": "Taille de police",
+        "description": "Taille de police de base pour l'interface",
+        "notSetPlaceholder": "Non défini"
+      },
+      "lineSpacing": {
+        "label": "Interligne",
+        "description": "Hauteur de ligne du texte des messages",
+        "notSetPlaceholder": "Non défini"
+      }
+    },
+    "softWrap": {
+      "label": "Retour à la ligne",
+      "description": "Replier les longues lignes des diffs et sorties d'outils au lieu de défiler latéralement."
+    },
+    "scrolling": {
+      "sectionTitle": "Défilement",
+      "autoScrollThreshold": {
+        "label": "Distance de reprise du défilement automatique",
+        "description": "Si vous faites défiler au-delà de ce nombre de pixels depuis le bas, le défilement automatique se met en pause afin que vous puissiez lire librement. Il reprend dès que vous revenez dans cette distance. Plus la valeur est petite, plus vous devez revenir près du bas pour réactiver. Par défaut {{value}}.",
+        "notSetPlaceholder": "Non défini"
+      }
+    },
+    "messageNavigator": {
+      "label": "Points de messages",
+      "description": "Les points au bord du chat mènent à chacun de vos messages."
+    },
+    "messageColors": {
+      "userMessage": {
+        "label": "Couleur de mes messages",
+        "description": "Couleur de vos propres messages dans le chat."
+      },
+      "navigator": {
+        "label": "Couleur des points",
+        "description": "Couleur des points de messages."
+      },
+      "themeAccent": "Thème",
+      "sameAsMessages": "Identique",
+      "hexLabel": "{{label}} (hex)"
+    }
+  },
+  "advanced": {
+    "title": "Avancé",
+    "debugging": {
+      "sectionTitle": "Débogage",
+      "debugMode": {
+        "label": "Mode débogage",
+        "description": "Activer la journalisation de débogage et les diagnostics",
+        "notSet": "Non défini (utiliser le paramètre global)"
+      },
+      "logLevel": {
+        "label": "Niveau de journalisation",
+        "description": "Niveau de journalisation minimum à afficher",
+        "notSet": "Non défini (utiliser le paramètre global)",
+        "debug": "Débogage",
+        "info": "Info",
+        "warning": "Avertissement",
+        "error": "Erreur"
+      }
+    }
+  },
+  "privacy": {
+    "title": "Confidentialité",
+    "privacyPolicyLink": "Politique de confidentialité"
+  },
+  "account": {
+    "heading": "Compte et groupes",
+    "addAccount": "Ajouter un compte",
+    "actionFailed": "Échec de l'action",
+    "loading": "Chargement des comptes…",
+    "empty": "Aucun compte enregistré pour le moment.",
+    "plan": "Forfait",
+    "authMethod": "Méthode d'authentification",
+    "lastAccess": "Dernier accès",
+    "inUse": "En cours d'utilisation",
+    "switch": "Changer",
+    "removeAccount": "Supprimer le compte",
+    "pool": {
+      "sectionTitle": "Groupes de comptes",
+      "accountsSectionTitle": "Comptes",
+      "defaultName": "Groupe de comptes {{value}}",
+      "ordered": "Dans l'ordre",
+      "poolCount": "{{count}} groupes",
+      "poolCount_one": "{{count}} groupe",
+      "poolCount_other": "{{count}} groupes",
+      "accountCount": "{{count}} comptes",
+      "accountCount_one": "{{count}} compte",
+      "accountCount_other": "{{count}} comptes",
+      "empty": "Aucun groupe pour le moment. Faites glisser un compte sur un autre pour créer un groupe.",
+      "noStandaloneAccounts": "Tous les comptes sont affectés à un groupe.",
+      "switchOrder": "Ordre de changement automatique",
+      "dragAccount": "Faire glisser pour grouper ou réorganiser",
+      "dropToGroup": "Déposer pour grouper",
+      "next": "Suivant",
+      "removeFromPool": "Retirer du groupe",
+      "delete": "Supprimer le groupe",
+      "nudge": {
+        "title": "Continuer quand un compte atteint sa limite",
+        "description": "Regroupez des comptes et une limite d'usage n'arrête plus la conversation : le compte suivant du groupe prend le relais et la réponse se poursuit.",
+        "howTo": "Pour en créer un, faites glisser un compte au centre d'un autre et maintenez un instant.",
+        "learnMore": "En savoir plus"
+      },
+      "switchOrderHint": "Quand un compte est épuisé, le suivant dans cet ordre prend le relais automatiquement.",
+      "reorderHint": "Faites glisser pour changer l'ordre.",
+      "cardTitle": "Groupe de comptes #{{index}} configuré"
+    },
+    "lastActive": {
+      "today": "Aujourd'hui",
+      "yesterday": "Hier",
+      "daysAgo": "il y a {{value}} j",
+      "hoursAgo": "il y a {{value}} h",
+      "minutesAgo": "il y a {{value}} min",
+      "justNow": "à l'instant"
+    }
+  },
+  "permissions": {
+    "heading": "Autorisations",
+    "notSet": "Non défini (utiliser le paramètre global)",
+    "bypassMode": {
+      "sectionTitle": "Mode contournement",
+      "label": "Désactiver le mode contournement",
+      "description": "Empêche l'activation du mode de contournement des autorisations"
+    },
+    "defaultMode": {
+      "sectionTitle": "Mode de saisie par défaut",
+      "label": "Mode de saisie par défaut",
+      "description": "Mode d'autorisation initial lors de l'ouverture d'une nouvelle session"
+    }
+  },
+  "about": {
+    "heading": "À propos",
+    "versionInfo": {
+      "title": "Informations de version",
+      "pluginVersion": "Version du plugin",
+      "cliVersion": "Version de {{appName}}",
+      "ide": "IDE / Navigateur",
+      "os": "Système d'exploitation",
+      "notDetected": "non détecté",
+      "refreshVersion": "Actualiser la version",
+      "refresh": "Actualiser"
+    },
+    "cliUpdate": {
+      "upToDate": "À jour",
+      "confirmTitle": "Mettre à jour Claude Code",
+      "confirmMessage": "La mise à jour remplace le CLI de Claude Code et peut interrompre les sessions en cours. Continuer ?",
+      "update": "Mettre à jour",
+      "updating": "Mise à jour…",
+      "channel": {
+        "stable": "Stable",
+        "latest": "Dernière version"
+      },
+      "updateSuccess": "Claude Code v{{value}} mis à jour",
+      "updateFailed": "Échec de la mise à jour"
+    }
+  },
+  "browser": {
+    "notifications": {
+      "title": "Notifications",
+      "sound": {
+        "label": "Son",
+        "ariaLabel": "Son de notification",
+        "off": "Désactivé",
+        "description": "Son joué lorsqu'une notification de bureau se déclenche. Sélectionner un son le prévisualise une fois.",
+        "loadingDescription": "Chargement des sons système...",
+        "emptyDescription": "Aucun son système détecté. Sélectionnez Désactivé pour couper les notifications.",
+        "errorDescription": "Impossible de charger les sons système : {{error}}"
+      }
+    },
+    "permissions": {
+      "title": "Autorisations",
+      "revokeHint": "Pour révoquer, modifiez les paramètres de votre navigateur.",
+      "deniedHint": "Activer depuis les paramètres du navigateur",
+      "granted": "Accordée",
+      "denied": "Refusée",
+      "request": "Demander"
+    }
+  },
+  "tunnel": {
+    "connection": {
+      "title": "Connexion",
+      "enable": {
+        "label": "Tunnel distant (non officiel)",
+        "description": "Exposez votre serveur local via cloudflared pour un accès à distance. Aucun compte requis. Si cloudflared n'est pas installé, il vous sera demandé de l'installer d'abord."
+      },
+      "installingProgress": "Installation de cloudflared… ({{seconds}} s)",
+      "establishingProgress": "Établissement de la connexion du tunnel… ({{seconds}} s)",
+      "estimatedTime": "Cela prend généralement ~1 min (si une installation est requise, environ 3 min).",
+      "pairingHint": "Scannez pour appairer un appareil. Le QR contient un code à usage unique qui expire rapidement. Régénérez-le s'il cesse de fonctionner.",
+      "regeneratePairing": "Régénérer le code"
+    },
+    "sleepPrevention": {
+      "title": "Prévention de la mise en veille",
+      "label": "Empêcher la mise en veille",
+      "description": "Garde votre machine éveillée tant que le tunnel est actif, même avec le capot fermé."
+    }
+  },
+  "cli": {
+    "openFilesWith": {
+      "title": "Ouvrir les fichiers avec",
+      "label": "Ouvrir les fichiers avec",
+      "description": "Le programme qui ouvre une référence de fichier cliquée dans le chat.",
+      "jetbrainsDescription": "Les fichiers s'ouvrent dans votre IDE connecté.",
+      "jetbrainsFallback": "IDE connecté",
+      "systemDefault": "Par défaut du système",
+      "configureCustom": "Configurer un éditeur personnalisé…",
+      "pathPlaceholder": "Chemin vers l'exécutable",
+      "choose": "Choisir…",
+      "detecting": "Détection…"
+    },
+    "terminal": {
+      "title": "Terminal",
+      "app": {
+        "label": "Application de terminal",
+        "description": "Application de terminal utilisée lors de l'exécution de « Ouvrir Claude dans le terminal »",
+        "jetbrainsDescription": "Le terminal intégré de l'IDE JetBrains est toujours utilisé.",
+        "jetbrainsValue": "Terminal intégré JetBrains",
+        "detecting": "Détection des terminaux...",
+        "systemDefault": "Par défaut du système",
+        "defaultSuffix": "{{label}} (Par défaut)",
+        "custom": "Personnalisé...",
+        "customPlaceholder": "ex. Kitty"
+      }
+    },
+    "model": {
+      "title": "Modèle",
+      "label": "Modèle par défaut",
+      "description": "Modèle par défaut pour les nouvelles sessions",
+      "defaultRecommended": "Par défaut (recommandé)",
+      "syncToDefault": {
+        "label": "Synchroniser les changements de modèle avec le réglage par défaut",
+        "description": "Lors du changement de modèle, met aussi à jour le modèle par défaut du CLI afin que les nouvelles sessions continuent de l'utiliser — comme le fait /model dans le CLI. Désactivé, le changement ne s'applique qu'à la session actuelle"
+      }
+    },
+    "harness": {
+      "label": "Harness de l'agent",
+      "description": "L'agent qui exécute les nouveaux chats ; OpenCode et DeepSeek Harness nécessitent leur propre CLI installée.",
+      "externalNote": "{{harness}} démarre avec son propre modèle par défaut ; modifiable par chat dans le sélecteur de modèle."
+    },
+    "path": {
+      "title": "Claude CLI",
+      "label": "Chemin du CLI",
+      "description": "Chemin vers l'exécutable Claude CLI (laisser vide pour la détection automatique)",
+      "placeholder": "Détection automatique"
+    },
+    "nodePath": {
+      "title": "Node.js",
+      "label": "Chemin Node",
+      "description": "Chemin vers l'exécutable Node.js qui exécute le backend (laisser vide pour la détection automatique). Prend effet après redémarrage.",
+      "placeholder": "Détection automatique"
+    }
+  },
+  "releases": {
+    "title": "Versions",
+    "restartRequired": "Redémarrage de l'IDE requis",
+    "updateButton": "Mettre à jour vers v{{version}}",
+    "current": "Actuelle",
+    "noNotes": "Aucune note de version",
+    "empty": "Aucune version trouvée.",
+    "unknownDate": "Date inconnue",
+    "refresh": "Actualiser"
+  },
+  "usage": {
+    "title": "Utilisation",
+    "learnMore": "En savoir plus sur les limites d'utilisation",
+    "lastUpdated": "Dernière mise à jour : {{time}}",
+    "refresh": "Actualiser",
+    "relativeTime": {
+      "justNow": "À l'instant",
+      "oneMinuteAgo": "il y a 1 min",
+      "minutesAgo": "il y a {{count}} min",
+      "oneHourAgo": "il y a 1 h",
+      "hoursAgo": "il y a {{count}} h"
+    },
+    "account": {
+      "active": "Actif",
+      "errorPrefix": "Utilisation indisponible : {{error}}",
+      "currentSession": "Session actuelle (5 h)",
+      "weeklyLimits": "Limites hebdomadaires",
+      "allModels": "Tous les modèles",
+      "sonnetOnly": "Sonnet uniquement",
+      "opusOnly": "Opus uniquement"
+    },
+    "meter": {
+      "resetsSoon": "Réinitialisation bientôt",
+      "resetsOnDay": "Réinitialisation {{day}} {{period}} {{time}}",
+      "resetsInHours": "Réinitialisation dans {{hours}} h {{minutes}} min",
+      "resetsInMinutes": "Réinitialisation dans {{minutes}} min",
+      "am": "AM",
+      "pm": "PM",
+      "days": {
+        "sun": "Dim",
+        "mon": "Lun",
+        "tue": "Mar",
+        "wed": "Mer",
+        "thu": "Jeu",
+        "fri": "Ven",
+        "sat": "Sam"
+      }
+    },
+    "notInstalled": {
+      "title": "Une dépendance requise",
+      "description": "En raison de la politique de la marketplace, cette fonctionnalité ne peut pas être intégrée. Elle est publiée sous forme de bibliothèque distincte que vous devez installer vous-même.",
+      "installVia": "Installez-la globalement via npm :",
+      "copy": "Copier",
+      "copied": "Copié",
+      "copyFailed": "Échec de la copie",
+      "retryHint": "Après l'installation, cliquez sur Réessayer ci-dessous — aucun redémarrage de l'IDE n'est nécessaire.",
+      "checking": "Vérification...",
+      "retry": "Réessayer",
+      "reload": "Recharger",
+      "pasteIn": "Coller dans {{shells}}",
+      "or": "ou",
+      "install": "Installer",
+      "installing": "Installation…",
+      "installed": "Installé",
+      "installFailed": "Échec de l'installation"
+    },
+    "errors": {
+      "unknown": "Erreur inconnue"
+    }
+  },
+  "badges": {
+    "claudeNative": "Paramètre natif de Claude Code",
+    "claudeNativeLabel": "C",
+    "projectOverride": "Le projet remplace cette valeur. La modifier ici n'a aucun effet",
+    "projectOverrideLabel": "P",
+    "openDocs": "Ouvrir la doc"
+  },
+  "ide": {
+    "sectionTitle": "Intégration à l'IDE",
+    "attachEditorContext": {
+      "label": "Joindre le fichier de l'éditeur par défaut",
+      "description": "Chaque session démarre avec le fichier ouvert ou la sélection en pièce jointe. Si vous désactivez cette option, la puce reste affichée mais démarre désactivée : cliquez dessus pour joindre le fichier le temps de la session."
+    },
+    "focusInputOnEditorContext": {
+      "label": "Focaliser la saisie de chat après l'ajout d'un chemin de fichier",
+      "description": "Lorsque vous appuyez sur Alt+K dans l'éditeur, déplace le focus vers la saisie de chat après l'insertion du chemin de fichier."
+    },
+    "devTools": {
+      "label": "Outils de développement",
+      "description": "Ouvre les DevTools du navigateur intégré pour le chat, dans une fenêtre séparée. Il n'existe pas de raccourci clavier pour cela — ouvrez-les depuis ici.",
+      "unavailable": "Disponible lors de l'exécution dans un IDE. Dans un navigateur, utilisez les outils de développement propres à votre navigateur.",
+      "action": "Ouvrir"
+    }
+  },
+  "office": {
+    "messages": "Messages",
+    "chatDetails": "More chat settings",
+    "editorDetails": "Editor context",
+    "appearanceDetails": "Layout and scrolling",
+    "connectionDetails": "CLI paths and diagnostics",
+    "aboutDetails": "About, installation and privacy",
+    "connectionDescription": "Claude CLI uses the environment variables inherited from your IDE and the configured settings. No account sign-in is required. If an API request fails, check the credentials and endpoint in that environment; a detected CLI version alone does not verify API access.",
+    "connectionAction": "Connection settings"
+  },
+  "connection": {
+    "title": "API connection",
+    "description": "Edit your Windows user environment variables.",
+    "showToken": "Show token",
+    "hideToken": "Hide token",
+    "loading": "Reading User Env.…",
+    "loadError": "User Env. could not be read. Reopen this page to retry.",
+    "windowsOnly": "Windows user environment variables can only be edited on a Windows backend.",
+    "autoSave": "Saved when you leave a field. Used by new Claude processes.",
+    "saving": "Saving to User Env.…",
+    "saved": "Saved to User Env. Used by new Claude processes.",
+    "saveError": "Could not save. Leave the field again to retry.",
+    "testing": "Testing…",
+    "result": {
+      "connected": "Connected. The API accepted this token and model.",
+      "invalidUrl": "Enter the gateway base URL, starting with http:// or https://.",
+      "missingToken": "Enter ANTHROPIC_AUTH_TOKEN.",
+      "missingModel": "Enter ANTHROPIC_MODEL.",
+      "unauthorized": "The token was not accepted.",
+      "forbidden": "Access denied. Check token permissions.",
+      "notFound": "The API path or model was not found. Check the base URL and model.",
+      "modelError": "The request or model was rejected. Check the model name.",
+      "rateLimited": "The API rate limit was reached. Try again later.",
+      "serverError": "The API returned a server error.",
+      "redirect": "The URL redirects elsewhere. Enter the direct API base URL.",
+      "unexpectedResponse": "The response is not an Anthropic Messages API response. Check the URL.",
+      "timeout": "The connection timed out. Check the URL and network.",
+      "tlsError": "The server certificate could not be verified.",
+      "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
+    }
+  }
+}

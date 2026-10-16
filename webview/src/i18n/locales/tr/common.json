@@ -1,0 +1,249 @@
+{
+  "confirmDialog": {
+    "confirm": "Onayla",
+    "cancel": "Vazgeç",
+    "close": "Kapat"
+  },
+  "renameTabDialog": {
+    "title": "Sekmeyi yeniden adlandır",
+    "placeholder": "Sekmeye ad ver",
+    "hint": "Konuşma başlığını kullanmaya dönmek için boş bırakın."
+  },
+  "zoomIndicator": {
+    "label": "Yakınlaştırma düzeyi",
+    "zoomOut": "Uzaklaştır",
+    "zoomIn": "Yakınlaştır",
+    "reset": "Sıfırla"
+  },
+  "pairing": {
+    "title": "Eşleştirmenin süresi doldu",
+    "expiredDetail": "Bu tek kullanımlık bağlantının süresi doldu veya bağlantı zaten kullanıldı. Bu cihazı yeniden bağlamak için ana bilgisayardaki QR kodunu tekrar tarayın.",
+    "lockedDetail": "Çok fazla deneme yapıldı. Biraz bekleyin, ardından ana bilgisayarda yeni bir QR kodu oluşturup tarayın.",
+    "networkDetail": "Eşleştirmeyi tamamlamak için ana bilgisayara ulaşılamadı. Bağlantınızı kontrol edin ve QR kodunu tekrar tarayın."
+  },
+  "forbidden": {
+    "title": "403 · Erişim engellendi",
+    "detail": "Bu cihaz eşleştirilmemiş. Bağlanmak için ana bilgisayardaki Uzaktan Kontrol panelini açın ve QR kodunu tarayın."
+  },
+  "contextChip": {
+    "removeContext": "Bağlamı kaldır"
+  },
+  "announcementCard": {
+    "close": "Kapat"
+  },
+  "errorBoundary": {
+    "somethingWentWrong": "Bir sorun oluştu.",
+    "retry": "Yeniden dene"
+  },
+  "effortSlider": {
+    "tooltip": "Akıl yürütme düzeyini ayarlamak için tıklayın veya sürükleyin",
+    "tooltipUltracode": "Akıl yürütme düzeyini ayarlamak için tıklayın veya sürükleyin (en üst düzey = ultracode)"
+  },
+  "accountUsage": {
+    "title": "Hesap ve Kullanım",
+    "accountSection": "Hesap",
+    "authMethod": "Kimlik doğrulama yöntemi",
+    "email": "E-posta",
+    "plan": "Plan"
+  },
+  "usageSection": {
+    "title": "Kullanım",
+    "updated": "Güncellendi: {{time}}",
+    "refresh": "Yenile",
+    "session5hr": "Oturum (5 saat)",
+    "weekly7day": "Haftalık (7 gün)",
+    "weeklySonnet": "Haftalık Sonnet",
+    "weeklyOpus": "Haftalık Opus"
+  },
+  "usageReport": {
+    "title": "Kullanım dağılımı",
+    "refresh": "Yenile",
+    "empty": "Kullanım dağılımı bulunamadı.",
+    "requests": "{{value}} istek",
+    "sessions": "{{value}} oturum",
+    "request": "{{value}} istek",
+    "session": "{{value}} oturum",
+    "percentOfUsage": "Kullanım yüzdesi"
+  },
+  "mcpModal": {
+    "title": "MCP sunucuları",
+    "refreshServers": "MCP sunucularını yenile",
+    "browseRegistry": "MCP kataloğunu incele",
+    "addServer": "MCP sunucusu ekle",
+    "checkingHealth": "MCP sunucularının durumu kontrol ediliyor…",
+    "serverNotFound": "Sunucu bulunamadı.",
+    "learnMore": "MCP hakkında bilgi al",
+    "editReplaceSingle": "Düzenleme tek bir sunucuyu değiştirir. Yalnızca bir sunucunun yapılandırmasını yapıştırın.",
+    "saved": "{{name}} kaydedildi",
+    "added": "{{name}} eklendi",
+    "addFailed": "{{total}} sunucudan {{failed}} tanesi eklenemedi:",
+    "form": {
+      "editTitle": "MCP Sunucusunu Düzenle",
+      "addTitle": "MCP Sunucusu Ekle",
+      "back": "Geri",
+      "nameLabel": "Ad",
+      "nameHint": "İsteğe bağlıdır. Yalnızca JSON içinde “mcpServers” alanı yoksa kullanılır.",
+      "namePlaceholder": "sunucum",
+      "scopeLabel": "Kapsam",
+      "scopeUser": "Kullanıcı (tüm projeler)",
+      "scopeProject": "Proje (.mcp.json)",
+      "scopeLocal": "Yerel (yalnızca bu proje)",
+      "configLabel": "Yapılandırma (JSON)",
+      "configHint": "Bir mcpServers yapılandırması veya tek sunucu yapılandırması yapıştırın",
+      "cancel": "Vazgeç",
+      "saving": "Kaydediliyor",
+      "adding": "Ekleniyor",
+      "save": "Kaydet",
+      "addButton": "Sunucu ekle"
+    },
+    "marketplace": {
+      "back": "Geri",
+      "searchPlaceholder": "MCP kataloğunda ara…",
+      "searchPrompt": "Sunucu bulup kurmak için resmî MCP kataloğunda arayın.",
+      "searching": "Aranıyor…",
+      "noServers": "Sunucu bulunamadı.",
+      "openRepo": "{{url}} adresini aç",
+      "needsInputs": "{{count}} alan gerekli: {{inputs}}",
+      "needsInputs_one": "{{count}} alan gerekli: {{inputs}}",
+      "needsInputs_other": "{{count}} alan gerekli: {{inputs}}",
+      "configureAdd": "Yapılandır ve ekle",
+      "noInstallInfo": "Kurulum bilgisi bulunamadı",
+      "add": "Ekle"
+    },
+    "list": {
+      "noServersConfigured": "Yapılandırılmış MCP sunucusu yok.",
+      "addOne": "Sunucu ekle",
+      "scope": {
+        "project": "Proje",
+        "local": "Yerel",
+        "user": "Kullanıcı",
+        "claudeai": "claude.ai",
+        "managed": "Yönetilen",
+        "enterprise": "Kurumsal"
+      }
+    },
+    "detail": {
+      "backToList": "Listeye dön",
+      "edit": "Düzenle",
+      "type": "Tür: {{value}}",
+      "authenticate": "Kimlik doğrula",
+      "reconnect": "Yeniden bağlan",
+      "reconnecting": "Yeniden bağlanılıyor",
+      "clearAuth": "Kimlik doğrulamayı temizle",
+      "enable": "Etkinleştir",
+      "disable": "Devre dışı bırak",
+      "loadingTools": "Araçlar yükleniyor…",
+      "loadToolsError": "Araçlar yüklenemedi",
+      "missingVars": "Eksik ortam değişkenleri: {{vars}}",
+      "viewTools": "Araçları görüntüle ({{count}})",
+      "readOnly": "salt okunur",
+      "destructive": "veri değiştiren",
+      "removeConfirm": "\"{{name}}\" kaldırılsın mı?",
+      "remove": "Kaldır",
+      "cancel": "Vazgeç",
+      "removeServer": "Sunucuyu kaldır"
+    },
+    "status": {
+      "connected": "Bağlandı",
+      "failed": "Başarısız",
+      "needsAuth": "Kimlik doğrulama gerekli",
+      "connecting": "Bağlanılıyor…",
+      "disabled": "Devre dışı"
+    }
+  },
+  "tunnelModal": {
+    "title": "Uzak Erişim Tüneli",
+    "remoteTunnelUnofficial": "Uzak Erişim Tüneli (Resmî değil)",
+    "exposeVia": "cloudflared ile erişime aç",
+    "installingCloudflared": "cloudflared kuruluyor…",
+    "connecting": "Bağlanılıyor…",
+    "typicalTime": "Genellikle yaklaşık 1 dakika (kurulum: yaklaşık 3 dakika)",
+    "preventSleep": "Uykuya Geçmeyi Önle",
+    "keepAwake": "Tünel açıkken bilgisayarı uyanık tut",
+    "pairingHint": "Bir cihazı bağlamak için tarayın. QR kodu kısa sürede sona eren tek kullanımlık bir kod içerir; çalışmazsa yenisini oluşturun.",
+    "regeneratePairing": "Yeni kod oluştur"
+  },
+  "tunnelStatusNotice": {
+    "tryAgain": "Yeniden dene",
+    "installGuide": "Kurulum kılavuzu",
+    "copyCommand": "Komutu kopyala",
+    "installConsent": "cloudflared kurulu değil. Şimdi kurulup tünel etkinleştirilsin mi? cloudflared indirilecek (ilk kurulum yaklaşık 3 dakika sürer).",
+    "installAndEnable": "Kur ve etkinleştir",
+    "cancel": "Vazgeç",
+    "notInstalledWarning": "cloudflared henüz kurulu değil. Tüneli açtığınızda indirme onayı istenir (ilk kurulum yaklaşık 3 dakika sürer).",
+    "errors": {
+      "cloudflaredMissing": {
+        "title": "cloudflared kurulamadı",
+        "detail": "Tünel için gerekli cloudflared otomatik olarak kurulamadı. Elle kurun ve tekrar deneyin."
+      },
+      "timeout": {
+        "title": "Tünel bağlantısı zaman aşımına uğradı",
+        "detail": "Cloudflare tünel sunucusuna zamanında ulaşılamadı. Ağınızı veya güvenlik duvarınızı kontrol edin. Bazı bölgeler Cloudflare erişimini kısıtlar."
+      },
+      "exited": {
+        "title": "cloudflared beklenmedik şekilde durdu",
+        "detail": "Tünel işlemi hazır olmadan kapandı. Lütfen tekrar deneyin."
+      },
+      "unknown": {
+        "title": "Tünel başlatılamadı",
+        "detail": "Beklenmedik bir hata oluştu. Lütfen tekrar deneyin."
+      }
+    }
+  },
+  "sessionList": {
+    "searchPlaceholder": "Oturumlarda ara…",
+    "loadingSessions": "Oturumlar yükleniyor…",
+    "refreshSessions": "Oturumları yenile",
+    "renameSession": "Oturumu yeniden adlandır",
+    "deleteSession": "Oturumu sil",
+    "groups": {
+      "today": "Bugün",
+      "yesterday": "Dün",
+      "pastWeek": "Son hafta",
+      "pastMonth": "Son ay",
+      "pastYear": "Son yıl"
+    },
+    "relativeTime": {
+      "now": "şimdi",
+      "years": "{{n}} yıl",
+      "months": "{{n}} ay",
+      "days": "{{n}} gün",
+      "hours": "{{n}} sa",
+      "minutes": "{{n}} dk"
+    }
+  },
+  "sponsorGated": {
+    "message": "Sponsorlarımız için bir özellik",
+    "learnMore": "Bilgi al"
+  },
+  "effortLevels": {
+    "auto": "Otomatik",
+    "low": "Düşük",
+    "medium": "Orta",
+    "high": "Yüksek",
+    "xhigh": "Çok yüksek",
+    "max": "En yüksek",
+    "ultracode": "Ultracode · çok yüksek + iş akışları"
+  },
+  "effortControl": {
+    "label": "Düşünme düzeyi",
+    "projectHint": "Bu projede, bir sonraki mesajdan itibaren uygulanır.",
+    "globalHint": "Yeni mesajlarda varsayılan düzey olarak uygulanır.",
+    "unsupported": "Seçili model kullanılabilir düşünme düzeyleri bildirmiyor.",
+    "saving": "Kaydediliyor…",
+    "saveFailed": "Düşünme düzeyi kaydedilemedi. Tekrar deneyin."
+  },
+  "contextMenu": {
+    "label": "İşlemler",
+    "cut": "Kes",
+    "copy": "Kopyala",
+    "paste": "Yapıştır",
+    "selectAll": "Tümünü seç",
+    "quoteSelection": "Yanıtta alıntıla",
+    "copyCode": "Kod bloğunu kopyala",
+    "copyMessage": "Mesajı kopyala",
+    "selectMessage": "Mesajı seç",
+    "copied": "Kopyalandı",
+    "pasteUnavailable": "Pano okunamadı. {{shortcut}} ile yapıştırın."
+  }
+}

@@ -1,0 +1,59 @@
+import { ROUTE_META, ICON_COMPONENTS, SETTINGS_SUB_ROUTES, settingsGroupForRoute } from '@/router/routes';
+import { useRouter } from '@/router';
+import { useTranslation } from '@/i18n';
+
+interface SettingsSidebarProps {
+  /** On mobile the sidebar renders as a slide-in drawer instead of an inline column. */
+  isDrawer?: boolean;
+  /** Drawer open state (only meaningful when isDrawer). */
+  open?: boolean;
+  /** Called after a nav item is chosen, so the drawer can close itself on mobile. */
+  onNavigate?: () => void;
+}
+
+export function SettingsSidebar({ isDrawer = false, open = false, onNavigate }: SettingsSidebarProps) {
+  const { route, navigate } = useRouter();
+  const { t } = useTranslation('settings');
+
+  return (
+    <nav
+      className={`workbench-settings-nav ${isDrawer ? 'workbench-settings-drawer' : ''} w-48 flex-shrink-0 border-e border-border-default py-4 bg-surface-base ${
+        isDrawer
+          ? `absolute start-0 top-0 bottom-0 z-20 transition-transform duration-200 ${
+              open ? 'translate-x-0' : '-translate-x-full rtl:translate-x-full'
+            }`
+          : ''
+      }`}
+    >
+      <ul className="space-y-1 px-2">
+        {SETTINGS_SUB_ROUTES.map((subRoute) => {
+          const meta = ROUTE_META[subRoute];
+          const Icon = meta.icon ? ICON_COMPONENTS[meta.icon] : null;
+          // Section labels live in ROUTE_META (also consumed outside React), so we
+          // translate at the render site: the route key's last segment maps to a
+          // `nav.*` key in the settings namespace (e.g. 'settings/general' → nav.general).
+          const navLabel = t(`nav.${subRoute.replace('settings/', '')}`);
+          const isActive = settingsGroupForRoute(route) === subRoute;
+
+          return (
+            <li key={subRoute}>
+              <button
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => { navigate(subRoute); onNavigate?.(); }}
+                className={`
+                  w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors
+                  ${isActive
+                    ? 'bg-surface-overlay text-text-primary'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-surface-hover'}
+                `}
+              >
+                {Icon && <Icon className="w-4 h-4" />}
+                <span>{navLabel}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}

@@ -1,0 +1,148 @@
+import React, { useState, useCallback, useMemo } from 'react';
+import { Attachment, ImageAttachment, FileAttachment, FolderAttachment, ATTACHMENT_LIMITS } from '../../../../types';
+import { useTranslation } from '@/i18n';
+
+export interface UseAttachmentsReturn {
+  attachments: Attachment[];
+  addImageAttachment: (file: File) => Promise<void>;
+  addFileAttachment: (absolutePath: string, fileName: string, size?: number) => void;
+  addFolderAttachment: (absolutePath: string, folderName: string) => void;
+  removeAttachment: (id: string) => void;
+  clearAttachments: () => void;
+  error: string | null;
+  isDragOver: boolean;
+  setIsDragOver: (v: boolean) => void;
+  handlePaste: (e: React.ClipboardEvent<HTMLElement>) => void;
+  handleDrop: (e: React.DragEvent) => void;
+}
+
+export function useAttachments(): UseAttachmentsReturn {
+  const { t } = useTranslation('chat');
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
+
+  const addImageAttachment = useCallback(async (file: File) => {
+    // Clear previous error
+    setError(null);
+
+    // Validate MIME type
+    if (!ATTACHMENT_LIMITS.ALLOWED_IMAGE_MIME_TYPES.includes(file.type as (typeof ATTACHMENT_LIMITS.ALLOWED_IMAGE_MIME_TYPES)[number])) {
+      setError(t('chatInput.attachments.errors.unsupportedType', { type: file.type || 'unknown' }));
+      setTimeout(() => setError(null), 3000);
+      return;
+    }
+
+    // Validate file size
+    if (file.size > ATTACHMENT_LIMITS.MAX_FILE_SIZE) {
+      const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+      const maxMB = ATTACHMENT_LIMITS.MAX_FILE_SIZE / (1024 * 1024);
+      setError(t('chatInput.attachments.errors.tooLarge', { size: sizeMB, max: maxMB }));
+      setTimeout(() => setError(null), 3000);
+      return;
+    }
+
+    // Read file as base64
+    const base64 = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result as string;
+        // Strip "data:image/png;base64," prefix
+        const base64Data = dataUrl.split(',')[1];
+        resolve(base64Data);
+      };
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+
+    const attachment = new ImageAttachment({
+      fileName: file.name || 'image.png',
+      mimeType: file.type,
+      base64,
+      size: file.size,
+    });
+
+    setAttachments((prev) => [...prev, attachment]);
+  }, []);
+
+  const addFileAttachment = useCallback((absolutePath: string, fileName: string, size?: number) => {
+    const attachment = new FileAttachment({ fileName, absolutePath, size });
+    setAttachments((prev) => {
+      if (prev.some((att) => att instanceof FileAttachment && att.absolutePath === attachment.absolutePath)) {
+        return prev;
+      }
+      return [...prev, attachment];
+    });
+  }, []);
+
+  const addFolderAttachment = useCallback((absolutePath: string, folderName: string) => {
+    const attachment = new FolderAttachment({ folderName, absolutePath });
+    setAttachments((prev) => {
+      if (prev.some((att) => att instanceof FolderAttachment && att.absolutePath === attachment.absolutePath)) {
+        return prev;
+      }
+      return [...prev, attachment];
+    });
+  }, []);
+
+  const removeAttachment = useCallback((id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  const clearAttachments = useCallback(() => {
+    setAttachments([]);
+    setError(null);
+  }, []);
+
+  const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    const imageFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) imageFiles.push(file);
+      }
+    }
+
+    if (imageFiles.length === 0) return; // Text paste keeps the default behavior
+
+    e.preventDefault(); // Block the default behavior only when there are images
+    for (const file of imageFiles) {
+      await addImageAttachment(file);
+    }
+  }, [addImageAttachment]);
+
+  const handleDrop = useCallback(async (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragOver(false);
+
+    // Only handle images here. Native file/folder paths are routed through the
+    // NATIVE_DROP_FLUSH RPC (Kotlin CefDragHandler → backend stash → IPC), which
+    // gives canonical OS paths. Reading them off `dataTransfer` here causes
+    // duplicates: IDE project-tree drops put the user-project path in text/plain
+    // *and* deliver a sandbox-mirror path via CefDragHandler — two different
+    // strings for the same file, so the dedup guard can't collapse them.
+    const files = e.dataTransfer.files;
+    for (const file of Array.from(files)) {
+      if (file.type.startsWith('image/')) {
+        await addImageAttachment(file);
+      }
+    }
+  }, [addImageAttachment, setIsDragOver]);
+
+  return useMemo(() => ({
+    attachments,
+    addImageAttachment,
+    addFileAttachment,
+    addFolderAttachment,
+    removeAttachment,
+    clearAttachments,
+    error,
+    isDragOver,
+    setIsDragOver,
+    handlePaste,
+    handleDrop,
+  }), [attachments, addImageAttachment, addFileAttachment, addFolderAttachment, removeAttachment, clearAttachments, error, isDragOver, setIsDragOver, handlePaste, handleDrop]);
+}

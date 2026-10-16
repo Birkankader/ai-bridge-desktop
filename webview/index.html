@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en" translate="no" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+    <meta name="google" content="notranslate" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Boot title is intentionally blank: JCEF onTitleChange fires with this value
+         before React mounts, and Kotlin's isNotBlank guard will skip it automatically.
+         This removes the dual-meaning of "Claude Code" (boot placeholder vs. legitimate
+         reset-session title) so the real APP_NAME can be set explicitly by useDocumentTitle. -->
+    <title></title>
+    <!--
+      FOUC guard: runs before the CSS bundle and React mount so a new JCEF tab
+      paints the correct surface color and layout direction immediately instead
+      of flashing white / re-flowing after mount. Mirrors
+      webview/src/theme/bootstrapTheme.ts (resolveBootstrapTheme,
+      resolveBootstrapDirection, resolveBootstrapLang) — keep all three in
+      sync. The background colors MUST match --surface-base in src/index.css
+      (light :root #FFFFFF, dark .dark #1A1A1A). Setting
+      documentElement.style/attributes here is intentional (not a React
+      component).
+    -->
+    <script>
+      (function () {
+        var param = new URLSearchParams(location.search).get('theme');
+        var prefersDark =
+          window.matchMedia &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var stored;
+        try { stored = JSON.parse(localStorage.getItem('acme-settings') || 'null'); }
+        catch (e) { /* Unavailable cache: use the host hint. */ }
+        var savedTheme = stored && stored.theme;
+        var explicitThemes = ['light', 'dark', 'modern-technical'];
+        var resolved = explicitThemes.indexOf(savedTheme) !== -1 ? savedTheme
+          : explicitThemes.indexOf(param) !== -1 ? param
+          : prefersDark ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', resolved !== 'light');
+        document.documentElement.classList.toggle('modern-technical', resolved === 'modern-technical');
+        // Direct colors: CSS tokens are not available before the bundle loads.
+        document.documentElement.style.backgroundColor = resolved === 'modern-technical'
+          ? '#111416' : resolved === 'dark' ? '#1A1A1A' : '#FFFFFF';
+
+        // UI mirroring: no Kotlin-injected hint exists for this, so the only
+        // source of truth is the persisted `uiDirection` setting in the
+        // SettingsContext localStorage cache (key 'acme-settings').
+        try {
+          stored = JSON.parse(localStorage.getItem('acme-settings') || 'null');
+          var uiDirection = stored && stored.uiDirection;
+          if (uiDirection === 'rtl') {
+            document.documentElement.setAttribute('dir', 'rtl');
+          }
+        } catch (e) {
+          /* localStorage unavailable or unparsable: keep static dir="ltr" */
+        }
+
+        // <html lang> (a11y correctness): uiLanguage is owned by
+        // ClaudeSettingsContext, which has no localStorage cache of its own —
+        // I18nLocaleSync.tsx writes a dedicated cache (key
+        // 'acme-ui-language') on every sync for this exact purpose.
+        // This map is a verbatim copy of LANGUAGE_TO_LOCALE in
+        // webview/src/i18n/languageMap.ts (this script cannot import a module
+        // before the bundle loads) — keep both, and resolveBootstrapLang in
+        // bootstrapTheme.ts, in sync.
+        try {
+          var uiLanguage = localStorage.getItem('acme-ui-language');
+          var languageToLocale = {
+            english: 'en',
+            turkish: 'tr',
+            spanish: 'es',
+            french: 'fr',
+            german: 'de',
+            portuguese: 'pt',
+            russian: 'ru',
+            persian: 'fa',
+            arabic: 'ar',
+          };
+          var locale = (uiLanguage && languageToLocale[uiLanguage]) || 'en';
+          document.documentElement.setAttribute('lang', locale);
+        } catch (e) {
+          /* localStorage unavailable or unparsable: keep static lang="en" */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

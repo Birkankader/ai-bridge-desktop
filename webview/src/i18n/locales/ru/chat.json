@@ -1,0 +1,524 @@
+{
+  "fileOpenFailed": "Не удалось открыть {{path}}",
+  "inputBanner": {
+    "close": "Закрыть"
+  },
+  "connectionLost": {
+    "offline": "Нет подключения к интернету. Ожидание сети{{dots}}",
+    "reconnecting": "Бэкенд отключён. Переподключение{{dots}}"
+  },
+  "updateBanner": {
+    "released": "Вышла версия v{{version}}!",
+    "restartRequired": "Требуется перезапуск IDE",
+    "update": "Обновить",
+    "skip": "Пропустить"
+  },
+  "browserPermission": {
+    "enableFromSettings": "Включить в настройках браузера",
+    "allow": "Разрешить",
+    "dismiss": "Закрыть"
+  },
+  "streamError": {
+    "authDiagnosis": {
+      "title": "Ключи API заданы в env файла ~/.claude/settings.json:",
+      "hint": "Эти ключи могут быть просрочены или недействительны. Проверьте их, затем удалите или обновите."
+    },
+    "sessionConflict": {
+      "message": "Ошибка: эта сессия уже используется.",
+      "reclaiming": "Восстановление...",
+      "reclaim": "Восстановить сессию"
+    }
+  },
+  "chatInput": {
+    "actionButtons": {
+      "attachFile": "Прикрепить файл",
+      "stopGenerating": "Остановить генерацию",
+      "sendMessage": "Отправить сообщение"
+    },
+    "attachMenu": {
+      "image": "Изображение",
+      "file": "Файл",
+      "folder": "Папка"
+    },
+    "attachmentPreview": {
+      "fullSize": "Полный размер"
+    },
+    "attachments": {
+      "errors": {
+        "unsupportedType": "Неподдерживаемый тип файла: {{type}}",
+        "tooLarge": "Файл слишком большой: {{size}} МБ (макс. {{max}} МБ)"
+      }
+    },
+    "contextWindow": {
+      "remaining": "Осталось {{percent}}% контекста до авто-сжатия.",
+      "tokensUsed": "Использовано токенов: {{tokens}}",
+      "used": "Использовано {{percent}}%",
+      "compactHint": "Введите /compact, чтобы сжать сейчас."
+    },
+    "dragOverlay": {
+      "dropHere": "Перетащите файлы или папки сюда"
+    },
+    "ideSelectionTag": {
+      "including": "{{path}} будет включён в следующее сообщение — нажмите, чтобы исключить",
+      "excluding": "{{path}} исключён — нажмите, чтобы включить"
+    },
+    "mentionDropdown": {
+      "searching": "Поиск...",
+      "noMatchingFiles": "Нет подходящих файлов",
+      "closeAriaLabel": "Закрыть выпадающий список упоминаний"
+    },
+    "modeSelectPanel": {
+      "modes": "Режимы",
+      "toSwitch": "переключить",
+      "effort": "Усилия"
+    },
+    "modelTag": {
+      "switchModel": "Сменить модель ({{hint}})",
+      "setModelNotification": "Модель изменена на {{model}}"
+    },
+    "placeholder": {
+      "queueMessage": "Добавить ещё одно сообщение в очередь...",
+      "focusHint": "⌘ Esc, чтобы навести или снять фокус с Claude"
+    },
+    "ariaLabel": "Сообщение для Claude",
+    "autoModeFallback": "Автоматический режим здесь недоступен — используется режим разрешений по умолчанию.",
+    "dictation": {
+      "tapOrHold": "Нажмите или удерживайте для записи",
+      "stop": "Остановить запись",
+      "error": "Ошибка диктовки: {{message}}",
+      "micDenied": "Микрофон заблокирован — разрешите IDE использовать его в настройках конфиденциальности системы",
+      "micDeniedBrowser": "Микрофон заблокирован — разрешите его через замок в адресной строке и обновите страницу",
+      "noMic": "Микрофон не найден",
+      "kitMissing": "Voice input is unavailable in this independent edition.",
+      "notLoggedIn": "Голосовой ввод требует входа в аккаунт Claude. Только по API-ключу диктовка недоступна.",
+      "install": "Установить",
+      "installing": "Установка…"
+    }
+  },
+  "sessionHeader": {
+    "dock": {
+      "overflowTitle": "Ещё",
+      "dragHint": "Перетащите, чтобы изменить порядок",
+      "items": {
+        "tokenBattery": "Claude usage report",
+        "settings": "Настройки"
+      },
+      "active": "Активно",
+      "hideFromDock": "Убрать с панели",
+      "showInDock": "Добавить на панель"
+    },
+    "newTab": {
+      "title": "Открыть новую вкладку"
+    },
+    "backgroundTasks": {
+      "title": "Фоновые задачи"
+    },
+    "tokenBattery": {
+      "setupTitle": "Нажмите, чтобы настроить отслеживание использования",
+      "setupLabel": "Настроить"
+    },
+    "tunnel": {
+      "title": "Удалённый туннель (неофициальный)"
+    },
+    "accountSwitcher": {
+      "title": "Аккаунты",
+      "noSavedAccounts": "Нет сохранённых аккаунтов.",
+      "addAccount": "Добавить аккаунт",
+      "manageAccounts": "Управление аккаунтами",
+      "switchedTo": "Выполнено переключение на {{account}}",
+      "switchFailed": "Не удалось переключиться",
+      "fallbackAccountLabel": "аккаунт",
+      "relativeTime": {
+        "daysAgo": "{{count}} дн назад",
+        "hoursAgo": "{{count}} ч назад",
+        "minutesAgo": "{{count}} мин назад",
+        "justNow": "только что"
+      }
+    },
+    "sessionDropdown": {
+      "pastConversations": "Прошлые разговоры",
+      "newChat": "Новый чат",
+      "noMatchingSessions": "Нет подходящих сессий",
+      "noSessionsYet": "Пока нет сессий",
+      "wslHostMismatch": "Этот проект находится в WSL. Откройте его из оболочки WSL (выполните `ccg`), чтобы увидеть прошлые беседы."
+    },
+    "workingDir": {
+      "switchDisabledTitle": "Нельзя сменить рабочий каталог, пока сессия активна",
+      "switchTitle": "Сменить рабочий каталог",
+      "draftBadge": "Черновик",
+      "draftBadgeTitle": "Выбран через «Добавить новый» — станет постоянным рабочим каталогом после начала сессии здесь.",
+      "ideRootTitle": "Корень проекта IDE",
+      "loading": "Загрузка…",
+      "noWorkingDirectoriesFound": "Рабочие каталоги не найдены",
+      "browseAll": "Просмотреть все…",
+      "addNew": "+ Добавить новый",
+      "collapseSubtree": "Свернуть {{name}}",
+      "expandSubtree": "Развернуть {{name}}",
+      "refreshTitle": "Обновить список",
+      "includeNested": "Включая вложенные"
+    }
+  },
+  "acceptPlan": {
+    "title": "Принять этот план?",
+    "subtitle": "Выделите текст в предпросмотре, чтобы добавить комментарии",
+    "textareaPlaceholder": "Скажите Claude, что делать вместо этого",
+    "options": {
+      "autoAccept": "Да, и авто-принятие",
+      "manualApprove": "Да, и ручное одобрение правок",
+      "keepPlanning": "Нет, продолжить планирование"
+    }
+  },
+  "promptPanel": {
+    "collapse": "Свернуть",
+    "expand": "Развернуть"
+  },
+  "approvalPanel": {
+    "defaultTextareaPlaceholder": "Скажите Claude, что делать вместо этого",
+    "escToCancel": "Esc для отмены"
+  },
+  "askUserQuestion": {
+    "escToCancel": "Esc для отмены",
+    "submit": "Отправить ответы",
+    "next": "Далее",
+    "other": "Другое",
+    "otherPlaceholder": "Введите свой ответ..."
+  },
+  "backgroundTasks": {
+    "title": "Фоновые задачи",
+    "close": "Закрыть",
+    "empty": "Пока нет фоновых рабочих процессов.",
+    "running": "Выполняется",
+    "finishedCount": "Завершено: {{count}}",
+    "clear": "Очистить",
+    "dismiss": "Скрыть",
+    "cancelRunning": "Отменить эту задачу",
+    "stopAll": {
+      "title": "Остановить фоновые задачи?",
+      "message": "Ещё выполняется фоновых задач: {{count}}. Остановить все?",
+      "confirm": "Остановить все"
+    },
+    "workflowLabel": "Рабочий процесс",
+    "bashLabel": "Bash",
+    "agentLabel": "Агент",
+    "agentsCount": "{{count}} агентов",
+    "agentsCount_one": "{{count}} агент",
+    "agentsCount_few": "{{count}} агента",
+    "agentsCount_many": "{{count}} агентов",
+    "agentsCount_other": "{{count}} агента",
+    "tokensLabel": "{{tokens}} токенов",
+    "phasesLabel": "Этапы",
+    "tableHeader": {
+      "agent": "Агент",
+      "tokens": "Токены",
+      "tools": "Инструменты",
+      "time": "Время"
+    },
+    "transcriptModal": {
+      "title": "{{name}}",
+      "noAgents": "Пока нет агентов.",
+      "loading": "Загрузка стенограммы…",
+      "empty": "Пока нет сообщений.",
+      "error": "Не удалось загрузить стенограмму.",
+      "truncated": "Показаны последние {{count}} записей.",
+      "starting": "Запуск задачи…",
+      "updating": "Обновление…",
+      "jumpToBottom": "Перейти вниз",
+      "copyCommand": "Копировать команду",
+      "resize": "Перетащите, чтобы изменить размер"
+    }
+  },
+  "scheduledMessages": {
+    "title": "Запланированные сообщения",
+    "close": "Закрыть",
+    "empty": "Нет запланированных сообщений.",
+    "edit": "Изменить",
+    "cancel": "Отменить",
+    "relative": {
+      "soon": "скоро",
+      "day": "через {{count}} дн.",
+      "hour": "через {{count}} ч",
+      "minute": "через {{count}} мин",
+      "second": "через {{count}} с"
+    }
+  },
+  "modelSwitch": {
+    "selectModel": "Выберите модель",
+    "loadingModels": "Загрузка моделей…",
+    "setModelTo": "Модель изменена на {{model}}"
+  },
+  "permissionBanner": {
+    "textareaPlaceholder": "Скажите Claude, что делать вместо этого",
+    "workflowNotice": "Динамические рабочие процессы запускают множество субагентов параллельно и могут значительно расходовать лимит использования. Их можно остановить в любой момент на панели задач.",
+    "yes": "Да",
+    "no": "Нет",
+    "allowMcpTool": "Разрешить {{tool}}?",
+    "editWithFile": "Внести это изменение в {{file}}?",
+    "editNoFile": "Внести это изменение?",
+    "writeWithFile": "Записать в {{file}}?",
+    "writeNoFile": "Записать этот файл?",
+    "deleteWithFile": "Удалить {{file}}?",
+    "deleteNoFile": "Удалить этот файл?",
+    "runCommand": "Выполнить эту команду?",
+    "readWithFile": "Прочитать {{file}}?",
+    "readNoFile": "Прочитать этот файл?",
+    "editNotebookWithFile": "Изменить ноутбук {{file}}?",
+    "editNotebookNoFile": "Изменить этот ноутбук?",
+    "allowWorkflow": "Разрешить Claude запустить рабочий процесс {{name}}?",
+    "allowTool": "Разрешить {{tool}}?",
+    "sessionLabel": {
+      "edit": "Да, разрешить все правки в этой сессии",
+      "bash": "Да, разрешить все команды в этой сессии",
+      "delete": "Да, разрешить все удаления в этой сессии",
+      "read": "Да, разрешить все чтения в этой сессии",
+      "workflow": "Да, разрешить все рабочие процессы в этой сессии",
+      "mcp": "Да, разрешить все {{scope}} в этой сессии",
+      "default": "Да, разрешить все {{tool}} в этой сессии"
+    }
+  },
+  "loginCta": {
+    "signed": "Вход выполнен",
+    "reSign": "Войти заново"
+  },
+  "authError": {
+    "banner": "Вы не вошли в Claude Code.",
+    "login": "Войти"
+  },
+  "diffCard": {
+    "operation": {
+      "create": "Создать",
+      "modify": "Изменить",
+      "delete": "Удалить"
+    },
+    "status": {
+      "pending": "Ожидает",
+      "applied": "Применено",
+      "rejected": "Отклонено"
+    },
+    "collapse": "Свернуть",
+    "expand": "Развернуть",
+    "openInIdeTitle": "Открыть в просмотрщике diff IDE",
+    "opening": "Открытие...",
+    "openInIde": "Открыть в IDE",
+    "applying": "Применение...",
+    "apply": "Применить",
+    "reject": "Отклонить"
+  },
+  "diffList": {
+    "noChanges": "Нет изменений файлов",
+    "noChangesHint": "Изменения появятся здесь, когда будут доступны",
+    "pendingCount": "ожидающих изменений",
+    "pendingCount_one": "ожидающее изменение",
+    "pendingCount_few": "ожидающих изменения",
+    "pendingCount_many": "ожидающих изменений",
+    "pendingCount_other": "ожидающего изменения",
+    "applyingAll": "Применение всех...",
+    "applyAll": "Применить все",
+    "rejectAll": "Отклонить все"
+  },
+  "diffViewer": {
+    "noDiff": "Diff недоступен",
+    "unknownError": "Неизвестная ошибка",
+    "parseError": "Не удалось разобрать diff: {{message}}"
+  },
+  "toolCard": {
+    "status": {
+      "pending": "Ожидает одобрения",
+      "approved": "Одобрено",
+      "denied": "Отклонено",
+      "executing": "Выполняется",
+      "completed": "Завершено",
+      "failed": "Ошибка"
+    },
+    "toolId": "ID инструмента: {{id}}...",
+    "inputParameters": "Входные параметры",
+    "result": "Результат",
+    "error": "Ошибка",
+    "approve": "Одобрить",
+    "deny": "Отклонить"
+  },
+  "emptyState": {
+    "initialHint": "С чего начать? Спросите об этой кодовой базе, или мы можем начать писать код.",
+    "hints": {
+      "todoStart": "// TODO: Всё. Начнём.",
+      "readyToCodeLine1": "Готовы писать код?",
+      "readyToCodeLine2": "Напишем что-то, что стоит развернуть в продакшене.",
+      "pickModel": "Введите /model, чтобы выбрать подходящий инструмент для задачи.",
+      "claudeMdInstructions": "Создайте файл CLAUDE.md с инструкциями, которые Claude будет читать каждый раз.",
+      "claudeMdRemember": "Устали повторяться? Попросите Claude запомнить сказанное с помощью CLAUDE.md.",
+      "approveEditsPrefix": "Нажмите",
+      "approveEditsSuffix": "чтобы автоматически одобрять правки кода",
+      "highlightChatPrefix": "Выделите любой текст и нажмите",
+      "highlightChatSuffix": "чтобы обсудить его",
+      "mcpManagePrefix": "Введите",
+      "mcpManageSuffix": "чтобы добавлять, удалять и управлять MCP-серверами прямо здесь.",
+      "planningModePrefix": "Используйте режим планирования, чтобы обсудить крупные изменения перед коммитом. Нажмите",
+      "planningModeSuffix": "чтобы переключаться между режимами.",
+      "rightPlace": "Вы попали точно по адресу!"
+    }
+  },
+  "streamingIndicator": {
+    "thinking": "Думает",
+    "elapsedSeconds": "{{seconds}} с",
+    "elapsedMinutes": "{{minutes}} мин {{seconds}} с"
+  },
+  "thinking": {
+    "thoughtFor": "Думал {{seconds}} сек",
+    "thinkingEllipsis": "Думает...",
+    "thinking": "Думает"
+  },
+  "chatMessageArea": {
+    "loadingWorkingDirectory": "Загрузка рабочего каталога...",
+    "loadingEarlierMessages": "Загрузка более ранних сообщений…",
+    "loadOlderMessages": "Загрузить более старые сообщения",
+    "jumpToMessage": "Перейти к этому сообщению"
+  },
+  "sendActions": {
+    "collapseReply": "Свернуть ответ",
+    "collapsedReply": "Ответ свёрнут",
+    "collapsedReplyCount": "{{count}} ответов свёрнуто",
+    "collapsedReplyCount_few": "{{count}} ответа свёрнуто",
+    "collapsedReplyCount_many": "{{count}} ответов свёрнуто",
+    "collapsedReplyCount_one": "{{count}} ответ свёрнут",
+    "collapsedReplyCount_other": "{{count}} ответа свёрнуто",
+    "expandReply": "Развернуть ответ",
+    "forkAndRewind": "Ответвить разговор и откатить код",
+    "forkConversation": "Ответвить разговор отсюда",
+    "forkDone": "Создано ответвление в новой сессии",
+    "forkFailed": "Не удалось ответвить разговор",
+    "menuLabel": "Действия с сообщением",
+    "rewindCode": "Откатить код до этого места",
+    "rewindDone": "Код восстановлен до этого момента",
+    "rewindFailed": "Не удалось откатить код"
+  },
+  "chatPage": {
+    "scrollToBottom": "Прокрутить вниз"
+  },
+  "contextUsage": {
+    "heading": "Использование контекста",
+    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
+    "categoryHeading": "Оценка использования по категориям",
+    "viewToggle": {
+      "showOriginal": "Показать исходный ответ",
+      "tooltip": "Переключение между реконструированным видом и исходным выводом CLI"
+    }
+  },
+  "autoResume": {
+    "schedule": "Запланировать возобновление",
+    "cancel": "Отменить резервирование",
+    "resumeNow": "Возобновить сейчас",
+    "countdown": "({{seconds}} с)",
+    "status": {
+      "retrying": "Ожидание сброса лимита…",
+      "proceeding": "Возобновление…"
+    },
+    "accountPool": {
+      "switching": "Переключение аккаунта ({{seconds}} с)",
+      "continuing": "Продолжаем со следующим аккаунтом…",
+      "failed": "Не удалось переключить аккаунт",
+      "timedOut": "Время проверки переключения аккаунта истекло. Вскоре отправьте сообщение ещё раз.",
+      "failedWithReason": "Проверка переключения аккаунта остановлена: {{reason}}"
+    },
+    "error": {
+      "network": "Ошибка сетевого подключения",
+      "timeout": "Время ожидания истекло",
+      "auth": "Ошибка аутентификации",
+      "generic": "Не удалось выполнить автовозобновление"
+    },
+    "scheduledToast": "Автовозобновление запланировано",
+    "canceledToast": "Автовозобновление отменено",
+    "scheduled": "Автовозобновление запланировано"
+  },
+  "reviewDiff": {
+    "loading": "Загрузка изменения…",
+    "apply": "Применить",
+    "reject": "Отклонить"
+  },
+  "diffPage": {
+    "workingCopy": "Рабочая копия",
+    "proposal": "Предложение Claude",
+    "confirm": "Подтвердить",
+    "cancel": "Отмена",
+    "close": "Закрыть",
+    "unavailable": {
+      "title": "На этот запрос уже дан ответ.",
+      "description": "Возможно, на него ответили из чата, или он истёк при завершении сессии. Здесь больше нечего просматривать."
+    },
+    "hunk": {
+      "accept": "Accept",
+      "deny": "Deny",
+      "reset": "Reset",
+      "back": "Back",
+      "resetHint": "Отменить ваши правки здесь и вернуть предложение Claude",
+      "backHint": "Снова открыть этот фрагмент, сохранив ваши правки",
+      "remaining": "Осталось просмотреть: {{count}}",
+      "selectAll": "Select all"
+    },
+    "baseChanged": {
+      "conflict": "Этот файл изменился на диске, в тех же строках, что и принятое вами изменение. Обновите, чтобы увидеть текущий файл и решить снова.",
+      "held": "Подтверждение приостановлено.",
+      "noLongerApplies": "Файл изменился слишком сильно, и эта правка больше не подходит. Claude нужно прочитать его заново — запросите изменение ещё раз.",
+      "outside": "Этот файл изменился на диске, пока вы его просматривали. Обновите, чтобы просмотреть текущую версию файла.",
+      "refresh": "Обновить",
+      "refreshing": "Обновление…",
+      "unreadable": "Этот файл больше не читается, поэтому применять изменение не к чему."
+    },
+    "allowAllEdits": "Разрешить все изменения"
+  },
+  "suggestedCommands": {
+    "placeholder": "Ask Claude or type / for commands…",
+    "welcome": "Describe your task, attach a file or choose a command below.",
+    "explain": "Explain how the selected code works and the important decisions behind it.",
+    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
+    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
+    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
+  },
+  "codeSelection": {
+    "code": "Selected code",
+    "file": "Open file",
+    "attached": "Attached to your question · fixed selection",
+    "automatic": "Shared with your question · follows the IDE",
+    "excluded": "Excluded from your question",
+    "remove": "Remove {{kind}} from your question",
+    "include": "Include {{kind}} in your question",
+    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+  },
+  "apiRecovery": {
+    "waiting": {
+      "network": "Соединение потеряно — автоматическое продолжение через {{seconds}} с",
+      "server": "Claude временно недоступен — автоматическое продолжение через {{seconds}} с",
+      "rate": "Достигнут лимит запросов — автоматическое продолжение через {{seconds}} с",
+      "generic": "Временная ошибка — автоматическое продолжение через {{seconds}} с"
+    },
+    "compacting": "Сжатие контекста беседы",
+    "continuing": "Продолжение с места остановки",
+    "attempt": "попытка {{attempt}}/{{max}}",
+    "resumed": "Ответ продолжен с места прерывания",
+    "stopped": {
+      "network": "Проблема с соединением сохраняется; автоматические повторы остановлены.",
+      "server": "Claude по-прежнему недоступен; автоматические повторы остановлены.",
+      "rate": "Лимит запросов всё ещё действует; автоматические повторы остановлены.",
+      "context": "Автоматическое восстановление остановлено."
+    },
+    "stoppedHint": "Беседа сохранена. Продолжите с места остановки, когда соединение восстановится.",
+    "resumeNow": "Продолжить с места остановки"
+  },
+  "apiError": {
+    "network": "Соединение прервано (временная сетевая ошибка)",
+    "server": "Claude был временно недоступен",
+    "rate": "Достигнут лимит запросов",
+    "context": "Беседа превысила лимит контекста модели",
+    "attempts": "попыток: {{count}}",
+    "showDetails": "Подробнее",
+    "hideDetails": "Скрыть"
+  },
+  "serviceError": {
+    "cliExit": "Claude CLI неожиданно завершил работу",
+    "spawn": "Не удалось запустить Claude CLI",
+    "dismiss": "Закрыть"
+  },
+  "messageNavigator": {
+    "label": "Мои сообщения",
+    "item": "Сообщение {{index}}: {{preview}}",
+    "attachmentOnly": "Вложение"
+  }
+}

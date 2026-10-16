@@ -1,0 +1,522 @@
+{
+  "fileOpenFailed": "{{path}} açılamadı",
+  "inputBanner": {
+    "close": "Kapat"
+  },
+  "connectionLost": {
+    "offline": "İnternet bağlantısı yok. Ağ bekleniyor{{dots}}",
+    "reconnecting": "Arka uç bağlantısı kesildi. Yeniden bağlanılıyor{{dots}}"
+  },
+  "updateBanner": {
+    "released": "v{{version}} yayımlandı!",
+    "restartRequired": "IDE'nin yeniden başlatılması gerekiyor",
+    "update": "Güncelle",
+    "skip": "Atla"
+  },
+  "browserPermission": {
+    "enableFromSettings": "Tarayıcı ayarlarından etkinleştir",
+    "allow": "İzin ver",
+    "dismiss": "Kapat"
+  },
+  "streamError": {
+    "authDiagnosis": {
+      "title": "~/.claude/settings.json dosyasının env bölümünde API anahtarları tanımlı:",
+      "hint": "Bu anahtarların süresi dolmuş veya anahtarlar geçersiz olabilir. Kontrol edip kaldırın ya da yenileyin."
+    },
+    "sessionConflict": {
+      "message": "Hata: Bu oturum zaten kullanılıyor.",
+      "reclaiming": "Oturum geri alınıyor...",
+      "reclaim": "Oturumu geri al"
+    }
+  },
+  "chatInput": {
+    "actionButtons": {
+      "attachFile": "Dosya ekle",
+      "stopGenerating": "Yanıtı durdur",
+      "sendMessage": "Mesaj gönder"
+    },
+    "attachMenu": {
+      "image": "Görsel",
+      "file": "Dosya",
+      "folder": "Klasör"
+    },
+    "attachmentPreview": {
+      "fullSize": "Tam boyut"
+    },
+    "attachments": {
+      "errors": {
+        "unsupportedType": "Desteklenmeyen dosya türü: {{type}}",
+        "tooLarge": "Dosya çok büyük: {{size}} MB (en fazla {{max}} MB)"
+      }
+    },
+    "contextWindow": {
+      "remaining": "Otomatik özetlemeye kadar bağlamın %{{percent}} kadarı kullanılabilir.",
+      "tokensUsed": "{{tokens}} token kullanıldı",
+      "used": "%{{percent}} kullanıldı",
+      "compactHint": "Şimdi özetlemek için /compact yazın."
+    },
+    "dragOverlay": {
+      "dropHere": "Dosya veya klasörleri buraya bırakın"
+    },
+    "ideSelectionTag": {
+      "including": "{{path}} sonraki mesaja eklenecek; çıkarmak için tıklayın",
+      "excluding": "{{path}} eklenmeyecek; eklemek için tıklayın"
+    },
+    "mentionDropdown": {
+      "searching": "Aranıyor...",
+      "noMatchingFiles": "Eşleşen dosya yok",
+      "closeAriaLabel": "Dosya seçme listesini kapat"
+    },
+    "modeSelectPanel": {
+      "modes": "Modlar",
+      "toSwitch": "ile değiştirin",
+      "effort": "Düşünme düzeyi"
+    },
+    "modelTag": {
+      "switchModel": "Modeli değiştir ({{hint}})",
+      "setModelNotification": "Model {{model}} olarak ayarlandı"
+    },
+    "placeholder": {
+      "queueMessage": "Kuyruğa bir mesaj ekle...",
+      "focusHint": "Claude'a odaklanmak veya odağı kaldırmak için ⌘ Esc"
+    },
+    "ariaLabel": "Claude'a mesaj yaz",
+    "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor.",
+    "dictation": {
+      "tapOrHold": "Kaydetmek için tıklayın veya basılı tutun",
+      "stop": "Kaydı durdur",
+      "error": "Sesli yazma hatası: {{message}}",
+      "micDenied": "Mikrofon engellendi. Sisteminizin gizlilik ayarlarından IDE'ye mikrofon izni verin",
+      "micDeniedBrowser": "Mikrofon engellendi. Adres çubuğundaki kilit simgesinden izin verip sayfayı yeniden yükleyin",
+      "noMic": "Mikrofon bulunamadı",
+      "kitMissing": "Bu bağımsız sürümde sesli giriş kullanılamaz.",
+      "notLoggedIn": "Sesli giriş için bir Claude hesabında oturum açmanız gerekiyor. Yalnızca API anahtarıyla sesli yazma kullanılamaz.",
+      "install": "Yükle",
+      "installing": "Yükleniyor…"
+    }
+  },
+  "sessionHeader": {
+    "dock": {
+      "overflowTitle": "Diğer",
+      "dragHint": "Sıralamak için sürükleyin",
+      "items": {
+        "tokenBattery": "Claude kullanım raporu",
+        "settings": "Ayarlar"
+      },
+      "active": "Etkin",
+      "hideFromDock": "Araç çubuğundan kaldır",
+      "showInDock": "Araç çubuğuna ekle"
+    },
+    "newTab": {
+      "title": "Yeni sekme aç"
+    },
+    "backgroundTasks": {
+      "title": "Arka plan görevleri"
+    },
+    "tokenBattery": {
+      "setupTitle": "Kullanım takibini ayarlamak için tıklayın",
+      "setupLabel": "Kurulum"
+    },
+    "tunnel": {
+      "title": "Uzaktan erişim tüneli (resmî değil)"
+    },
+    "accountSwitcher": {
+      "title": "Hesaplar",
+      "noSavedAccounts": "Kayıtlı hesap yok.",
+      "addAccount": "Hesap ekle",
+      "manageAccounts": "Hesapları yönet",
+      "switchedTo": "{{account}} hesabına geçildi",
+      "switchFailed": "Hesap değiştirilemedi",
+      "fallbackAccountLabel": "hesap",
+      "relativeTime": {
+        "daysAgo": "{{count}} gün önce",
+        "hoursAgo": "{{count}} saat önce",
+        "minutesAgo": "{{count}} dk önce",
+        "justNow": "az önce"
+      }
+    },
+    "sessionDropdown": {
+      "pastConversations": "Önceki konuşmalar",
+      "newChat": "Yeni konuşma",
+      "noMatchingSessions": "Eşleşen oturum yok",
+      "noSessionsYet": "Henüz oturum yok",
+      "wslHostMismatch": "Bu proje WSL içinde. Önceki konuşmaları görmek için WSL kabuğunuzdan açın (`ccg` komutunu çalıştırın)."
+    },
+    "workingDir": {
+      "switchDisabledTitle": "Etkin oturum varken çalışma dizini değiştirilemez",
+      "switchTitle": "Çalışma dizinini değiştir",
+      "draftBadge": "Taslak",
+      "draftBadgeTitle": "Yeni ekle ile seçildi. Burada oturum başlattığınızda kalıcı çalışma dizini olur.",
+      "ideRootTitle": "IDE proje kökü",
+      "loading": "Yükleniyor…",
+      "noWorkingDirectoriesFound": "Çalışma dizini bulunamadı",
+      "browseAll": "Tümüne göz at…",
+      "addNew": "+ Yeni ekle",
+      "collapseSubtree": "{{name}} altını daralt",
+      "expandSubtree": "{{name}} altını genişlet",
+      "refreshTitle": "Listeyi yenile",
+      "includeNested": "Alt dizinleri dahil et"
+    }
+  },
+  "acceptPlan": {
+    "title": "Bu plan kabul edilsin mi?",
+    "subtitle": "Yorum eklemek için önizlemede metin seçin",
+    "textareaPlaceholder": "Claude'un bunun yerine ne yapması gerektiğini yazın",
+    "options": {
+      "autoAccept": "Evet, düzenlemeleri otomatik kabul et",
+      "manualApprove": "Evet, düzenlemeleri tek tek onaylayacağım",
+      "keepPlanning": "Hayır, planlamaya devam et"
+    }
+  },
+  "promptPanel": {
+    "collapse": "Daralt",
+    "expand": "Genişlet"
+  },
+  "approvalPanel": {
+    "defaultTextareaPlaceholder": "Claude'un bunun yerine ne yapması gerektiğini yazın",
+    "escToCancel": "İptal etmek için Esc"
+  },
+  "askUserQuestion": {
+    "escToCancel": "İptal etmek için Esc",
+    "submit": "Yanıtları gönder",
+    "next": "Sonraki",
+    "other": "Diğer",
+    "otherPlaceholder": "Yanıtınızı yazın..."
+  },
+  "backgroundTasks": {
+    "title": "Arka plan görevleri",
+    "close": "Kapat",
+    "empty": "Henüz arka plan iş akışı yok.",
+    "running": "Çalışıyor",
+    "finishedCount": "{{count}} tamamlandı",
+    "clear": "Temizle",
+    "dismiss": "Kaldır",
+    "cancelRunning": "Bu görevi iptal et",
+    "stopAll": {
+      "title": "Arka plan görevleri durdurulsun mu?",
+      "message": "{{count}} arka plan görevi hâlâ çalışıyor. Hepsi durdurulsun mu?",
+      "confirm": "Hepsini durdur"
+    },
+    "workflowLabel": "İş akışı",
+    "bashLabel": "Bash",
+    "agentLabel": "Ajan",
+    "agentsCount": "{{count}} ajan",
+    "agentsCount_one": "{{count}} ajan",
+    "agentsCount_other": "{{count}} ajan",
+    "tokensLabel": "{{tokens}} token",
+    "phasesLabel": "Aşamalar",
+    "tableHeader": {
+      "agent": "Ajan",
+      "tokens": "Token",
+      "tools": "Araçlar",
+      "time": "Süre"
+    },
+    "transcriptModal": {
+      "title": "{{name}}",
+      "noAgents": "Henüz ajan yok.",
+      "loading": "Konuşma kaydı yükleniyor…",
+      "empty": "Henüz mesaj yok.",
+      "error": "Konuşma kaydı yüklenemedi.",
+      "truncated": "Son {{count}} kayıt gösteriliyor.",
+      "starting": "Görev başlatılıyor…",
+      "updating": "Güncelleniyor…",
+      "jumpToBottom": "En alta git",
+      "copyCommand": "Komutu kopyala",
+      "resize": "Boyutlandırmak için sürükleyin"
+    }
+  },
+  "scheduledMessages": {
+    "title": "Zamanlanmış mesajlar",
+    "close": "Kapat",
+    "empty": "Zamanlanmış mesaj yok.",
+    "edit": "Düzenle",
+    "cancel": "İptal et",
+    "relative": {
+      "soon": "zamanı geldi",
+      "day_one": "{{count}} gün sonra",
+      "day_other": "{{count}} gün sonra",
+      "hour_one": "{{count}} saat sonra",
+      "hour_other": "{{count}} saat sonra",
+      "minute_one": "{{count}} dk sonra",
+      "minute_other": "{{count}} dk sonra",
+      "second_one": "{{count}} sn sonra",
+      "second_other": "{{count}} sn sonra"
+    }
+  },
+  "modelSwitch": {
+    "selectModel": "Model seçin",
+    "loadingModels": "Modeller yükleniyor…",
+    "setModelTo": "Model {{model}} olarak ayarlandı"
+  },
+  "permissionBanner": {
+    "textareaPlaceholder": "Claude'un bunun yerine ne yapması gerektiğini yazın",
+    "workflowNotice": "Dinamik iş akışları birçok alt ajanı aynı anda çalıştırır ve kullanım kotanızın büyük kısmını tüketebilir. Görevler panelinden istediğiniz zaman durdurabilirsiniz.",
+    "yes": "Evet",
+    "no": "Hayır",
+    "allowMcpTool": "{{tool}} aracına izin verilsin mi?",
+    "editWithFile": "{{file}} dosyasında bu düzenleme yapılsın mı?",
+    "editNoFile": "Bu düzenleme yapılsın mı?",
+    "writeWithFile": "{{file}} dosyasına yazılsın mı?",
+    "writeNoFile": "Bu dosya yazılsın mı?",
+    "deleteWithFile": "{{file}} silinsin mi?",
+    "deleteNoFile": "Bu dosya silinsin mi?",
+    "runCommand": "Bu komut çalıştırılsın mı?",
+    "readWithFile": "{{file}} okunsun mu?",
+    "readNoFile": "Bu dosya okunsun mu?",
+    "editNotebookWithFile": "{{file}} not defteri düzenlensin mi?",
+    "editNotebookNoFile": "Bu not defteri düzenlensin mi?",
+    "allowWorkflow": "Claude'un {{name}} iş akışını çalıştırmasına izin verilsin mi?",
+    "allowTool": "{{tool}} aracına izin verilsin mi?",
+    "sessionLabel": {
+      "edit": "Evet, bu oturumdaki tüm düzenlemelere izin ver",
+      "bash": "Evet, bu oturumdaki tüm komutlara izin ver",
+      "delete": "Evet, bu oturumdaki tüm silmelere izin ver",
+      "read": "Evet, bu oturumdaki tüm okumalara izin ver",
+      "workflow": "Evet, bu oturumdaki tüm iş akışlarına izin ver",
+      "mcp": "Evet, bu oturumda tüm {{scope}} işlemlerine izin ver",
+      "default": "Evet, bu oturumda tüm {{tool}} işlemlerine izin ver"
+    }
+  },
+  "loginCta": {
+    "signed": "Giriş yapıldı",
+    "reSign": "Yeniden giriş yap"
+  },
+  "authError": {
+    "banner": "Claude Code oturumunuz kapalı.",
+    "login": "Giriş yap"
+  },
+  "diffCard": {
+    "operation": {
+      "create": "Oluştur",
+      "modify": "Değiştir",
+      "delete": "Sil"
+    },
+    "status": {
+      "pending": "Bekliyor",
+      "applied": "Uygulandı",
+      "rejected": "Reddedildi"
+    },
+    "collapse": "Daralt",
+    "expand": "Genişlet",
+    "openInIdeTitle": "IDE fark görüntüleyicisinde aç",
+    "opening": "Açılıyor...",
+    "openInIde": "IDE'de aç",
+    "applying": "Uygulanıyor...",
+    "apply": "Uygula",
+    "reject": "Reddet"
+  },
+  "diffList": {
+    "noChanges": "Dosya değişikliği yok",
+    "noChangesHint": "Değişiklikler hazır olduğunda burada görünecek",
+    "pendingCount": "bekleyen değişiklik",
+    "pendingCount_one": "bekleyen değişiklik",
+    "pendingCount_other": "bekleyen değişiklik",
+    "applyingAll": "Tümü uygulanıyor...",
+    "applyAll": "Tümünü uygula",
+    "rejectAll": "Tümünü reddet"
+  },
+  "diffViewer": {
+    "noDiff": "Gösterilecek fark yok",
+    "unknownError": "Bilinmeyen hata",
+    "parseError": "Fark ayrıştırılamadı: {{message}}"
+  },
+  "toolCard": {
+    "status": {
+      "pending": "Onay bekliyor",
+      "approved": "Onaylandı",
+      "denied": "Reddedildi",
+      "executing": "Çalıştırılıyor",
+      "completed": "Tamamlandı",
+      "failed": "Başarısız"
+    },
+    "toolId": "Araç kimliği: {{id}}...",
+    "inputParameters": "Girdi parametreleri",
+    "result": "Sonuç",
+    "error": "Hata",
+    "approve": "Onayla",
+    "deny": "Reddet"
+  },
+  "emptyState": {
+    "initialHint": "Önce ne yapalım? Bu kod tabanı hakkında soru sorabilir veya kod yazmaya başlayabiliriz.",
+    "hints": {
+      "todoStart": "// TODO: Her şey. Başlayalım.",
+      "readyToCodeLine1": "Kod yazmaya hazır mısınız?",
+      "readyToCodeLine2": "Yayımlamaya değer bir şey yazalım.",
+      "pickModel": "İşe uygun modeli seçmek için /model yazın.",
+      "claudeMdInstructions": "Claude'un her seferinde okuyacağı talimatlar için bir CLAUDE.md dosyası oluşturun.",
+      "claudeMdRemember": "Kendinizi tekrarlamaktan yoruldunuz mu? Claude'dan söylediklerinizi CLAUDE.md ile hatırlamasını isteyin.",
+      "approveEditsPrefix": "Kod düzenlemelerini otomatik onaylamak için",
+      "approveEditsSuffix": "tuşlarına basın",
+      "highlightChatPrefix": "Bir metin hakkında konuşmak için onu seçip",
+      "highlightChatSuffix": "tuşlarına basın",
+      "mcpManagePrefix": "MCP sunucularını buradan eklemek, kaldırmak ve yönetmek için",
+      "mcpManageSuffix": "yazın.",
+      "planningModePrefix": "Büyük değişiklikleri uygulamadan önce planlama modunda değerlendirin. Mod değiştirmek için",
+      "planningModeSuffix": "tuşlarına basın.",
+      "rightPlace": "Tam doğru yerdesiniz!"
+    }
+  },
+  "streamingIndicator": {
+    "thinking": "Düşünüyor",
+    "elapsedSeconds": "{{seconds}} sn",
+    "elapsedMinutes": "{{minutes}} dk {{seconds}} sn"
+  },
+  "thinking": {
+    "thoughtFor": "{{seconds}} sn düşündü",
+    "thinkingEllipsis": "Düşünüyor...",
+    "thinking": "Düşünce"
+  },
+  "chatMessageArea": {
+    "loadingWorkingDirectory": "Çalışma dizini yükleniyor...",
+    "loadingEarlierMessages": "Önceki mesajlar yükleniyor…",
+    "loadOlderMessages": "Önceki mesajları yükle",
+    "jumpToMessage": "Bu mesaja git"
+  },
+  "sendActions": {
+    "collapseReply": "Yanıtı daralt",
+    "collapsedReply": "Yanıt daraltıldı",
+    "collapsedReplyCount": "{{count}} yanıt daraltıldı",
+    "collapsedReplyCount_one": "{{count}} yanıt daraltıldı",
+    "collapsedReplyCount_other": "{{count}} yanıt daraltıldı",
+    "expandReply": "Yanıtı genişlet",
+    "forkAndRewind": "Konuşmayı dallandır ve kodu geri al",
+    "forkConversation": "Konuşmayı buradan dallandır",
+    "forkDone": "Yeni bir oturuma dallandırıldı",
+    "forkFailed": "Konuşma dallandırılamadı",
+    "menuLabel": "Mesaj işlemleri",
+    "rewindCode": "Kodu bu noktaya geri al",
+    "rewindDone": "Kod bu noktaya geri alındı",
+    "rewindFailed": "Kod geri alınamadı"
+  },
+  "chatPage": {
+    "scrollToBottom": "En alta git"
+  },
+  "contextUsage": {
+    "heading": "Bağlam kullanımı",
+    "tokensSummary": "{{used}}/{{total}} token (%{{percent}})",
+    "categoryHeading": "Kategoriye göre tahmini kullanım",
+    "viewToggle": {
+      "showOriginal": "Özgün yanıtı göster",
+      "tooltip": "Düzenlenmiş görünüm ile ham CLI çıktısı arasında geçiş yap"
+    }
+  },
+  "autoResume": {
+    "schedule": "Devam etmeyi zamanla",
+    "cancel": "Zamanlamayı iptal et",
+    "resumeNow": "Şimdi devam et",
+    "countdown": "({{seconds}} sn)",
+    "status": {
+      "retrying": "Kota yenilenmesi bekleniyor…",
+      "proceeding": "Devam ediliyor…"
+    },
+    "accountPool": {
+      "switching": "Hesap değiştiriliyor ({{seconds}} sn)",
+      "continuing": "Sonraki hesapla devam ediliyor…",
+      "failed": "Hesap değiştirilemedi",
+      "timedOut": "Hesap değiştirme zaman aşımına uğradı. Kısa süre sonra yeniden mesaj gönderin.",
+      "failedWithReason": "Hesap değiştirme durdu: {{reason}}"
+    },
+    "error": {
+      "network": "Ağ bağlantısı hatası",
+      "timeout": "Zaman aşımına uğradı",
+      "auth": "Kimlik doğrulama hatası",
+      "generic": "Otomatik devam edilemedi"
+    },
+    "scheduledToast": "Otomatik devam etme zamanlandı",
+    "canceledToast": "Otomatik devam etme iptal edildi",
+    "scheduled": "Otomatik devam etme zamanlandı"
+  },
+  "reviewDiff": {
+    "loading": "Değişiklik yükleniyor…",
+    "apply": "Uygula",
+    "reject": "Reddet"
+  },
+  "diffPage": {
+    "workingCopy": "Çalışma kopyası",
+    "proposal": "Claude önerisi",
+    "confirm": "Onayla",
+    "cancel": "İptal et",
+    "close": "Kapat",
+    "unavailable": {
+      "title": "Bu istek zaten yanıtlandı.",
+      "description": "Konuşma içinden yanıtlanmış veya oturum sona erdiğinde süresi dolmuş olabilir. Burada incelenecek bir şey kalmadı."
+    },
+    "hunk": {
+      "accept": "Kabul et",
+      "deny": "Reddet",
+      "reset": "Sıfırla",
+      "back": "Geri",
+      "resetHint": "Buradaki düzenlemelerinizi atıp Claude'un önerisine dönün",
+      "backHint": "Düzenlemelerinizi koruyarak bu değişiklik bloğunu yeniden açın",
+      "remaining": "İncelenecek {{count}} blok kaldı",
+      "selectAll": "Tümünü seç"
+    },
+    "baseChanged": {
+      "conflict": "Bu dosyada, koruduğunuz değişiklikle aynı satırlar diskte değişti. Güncel dosyayı görmek ve yeniden karar vermek için yenileyin.",
+      "held": "Onay bekletiliyor.",
+      "noLongerApplies": "Dosya, bu düzenlemenin uygulanamayacağı kadar değişti. Claude'un yeniden incelemesi gerekiyor; değişikliği tekrar isteyin.",
+      "outside": "Siz incelerken dosya diskte değişti. Güncel dosya üzerinden incelemek için yenileyin.",
+      "refresh": "Yenile",
+      "refreshing": "Yenileniyor…",
+      "unreadable": "Bu dosya artık okunamıyor; değişikliğin uygulanabileceği bir içerik yok."
+    },
+    "allowAllEdits": "Tüm düzenlemelere izin ver"
+  },
+  "apiRecovery": {
+    "waiting": {
+      "network": "Bağlantı koptu — {{seconds}} sn içinde otomatik olarak devam edilecek",
+      "server": "Claude geçici olarak yanıt vermiyor — {{seconds}} sn içinde otomatik olarak devam edilecek",
+      "rate": "İstek sınırına ulaşıldı — {{seconds}} sn içinde otomatik olarak devam edilecek",
+      "generic": "Geçici bir hata oluştu — {{seconds}} sn içinde otomatik olarak devam edilecek"
+    },
+    "compacting": "Konuşma bağlamı özetleniyor",
+    "continuing": "Kaldığı yerden devam ediliyor",
+    "attempt": "deneme {{attempt}}/{{max}}",
+    "resumed": "Yanıt kesildiği yerden sürdürüldü",
+    "stopped": {
+      "network": "Bağlantı sorunu sürüyor; otomatik denemeler durduruldu.",
+      "server": "Claude hâlâ yanıt vermiyor; otomatik denemeler durduruldu.",
+      "rate": "İstek sınırı sürüyor; otomatik denemeler durduruldu.",
+      "context": "Otomatik kurtarma durduruldu."
+    },
+    "stoppedHint": "Konuşmanız korunuyor. Bağlantı düzelince kaldığı yerden devam edebilirsiniz.",
+    "resumeNow": "Kaldığı yerden devam et"
+  },
+  "apiError": {
+    "network": "Bağlantı kesildi (geçici ağ hatası)",
+    "server": "Claude geçici olarak yanıt veremedi",
+    "rate": "İstek sınırına ulaşıldı",
+    "context": "Konuşma, modelin bağlam sınırını aştı",
+    "attempts": "{{count}} deneme",
+    "showDetails": "Ayrıntılar",
+    "hideDetails": "Gizle"
+  },
+  "serviceError": {
+    "cliExit": "Claude CLI beklenmedik şekilde kapandı",
+    "spawn": "Claude CLI başlatılamadı",
+    "dismiss": "Kapat"
+  },
+  "suggestedCommands": {
+    "placeholder": "Claude’a sor veya komutlar için / yaz…",
+    "welcome": "Görevini anlat, bir dosya ekle veya aşağıdan Komutlar'ı aç.",
+    "explain": "Seçili kodun nasıl çalıştığını ve önemli tasarım kararlarını açıkla.",
+    "refactor": "Seçili kodu davranışını koruyarak sadeleştir. Yaptığın değişiklikleri açıkla.",
+    "test": "Seçili kod için projenin mevcut test altyapısını kullanarak anlamlı testler ekle.",
+    "fix": "Seçili koddaki sorunları bul ve düzelt. Nedenini açıkla ve düzeltmeyi doğrula."
+  },
+  "codeSelection": {
+    "code": "Seçili kod",
+    "file": "Açık dosya",
+    "attached": "Soruna bağlı · sabit seçim",
+    "automatic": "Soruyla paylaşılır · IDE seçimini takip eder",
+    "excluded": "Soruna eklenmeyecek",
+    "remove": "{{kind}} ekini çıkar",
+    "include": "{{kind}} ekini dahil et",
+    "hint": "Kod seç → sağ tık → Send to AI Bridge. Kısayol: Alt+K."
+  },
+  "messageNavigator": {
+    "label": "Mesajlarım",
+    "item": "Mesaj {{index}}: {{preview}}",
+    "attachmentOnly": "Ek"
+  }
+}

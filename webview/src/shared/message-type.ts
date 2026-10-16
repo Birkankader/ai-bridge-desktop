@@ -1,0 +1,698 @@
+/**
+ * MessageType — the single source of truth for every IPC message `type` that
+ * travels over the WebSocket bridge between the webview and the Node.js backend.
+ *
+ * Use `MessageType.X` instead of bare string literals everywhere a message
+ * `type` is produced or consumed (`bridge.request`, `send`, `subscribe`,
+ * `waitFor`, backend routing `switch`, `connections.sendTo`, ...). The member
+ * name equals its string value so a value reads identically to the wire format
+ * and stays greppable.
+ *
+ * Naming rule (CLAUDE.md "consistent naming"): one action → one word across all
+ * layers. The backend handler, the webview call site, and this enum all share
+ * the same token.
+ *
+ * NOTE: This file is mirrored 1:1 in `backend/src/shared/message-type.ts`.
+ * Any edit here MUST be copied there (see `shared/CLAUDE.md`).
+ */
+export enum MessageType {
+  API_RECOVERY_STATUS = 'API_RECOVERY_STATUS',
+  CONTEXT_BUDGET = 'CONTEXT_BUDGET',
+  // ───────────────────────────────────────────────────────────────────────
+  // Inbound — webview → backend (request/response via ACK, or fire-and-forget)
+  // ───────────────────────────────────────────────────────────────────────
+
+  // -- Chat session lifecycle & messaging --
+  /** Send a user prompt to the Claude CLI for the active session. */
+  SEND_MESSAGE = 'SEND_MESSAGE',
+  GET_RUNTIME_RESOURCES = 'GET_RUNTIME_RESOURCES',
+  GET_RUNTIME_TASKS = 'GET_RUNTIME_TASKS',
+  SET_TASK_CONCURRENCY = 'SET_TASK_CONCURRENCY',
+  STEER_QUEUED_TASK = 'STEER_QUEUED_TASK',
+  REORDER_QUEUED_TASKS = 'REORDER_QUEUED_TASKS',
+  MERGE_QUEUED_TASKS = 'MERGE_QUEUED_TASKS',
+  CANCEL_QUEUED_TASK = 'CANCEL_QUEUED_TASK',
+  STOP_RUNTIME_TASK = 'STOP_RUNTIME_TASK',
+  TASK_QUEUE_CHANGED = 'TASK_QUEUE_CHANGED',
+  /** Interrupt the in-flight generation (assistant turn) without ending the session. */
+  STOP_GENERATION = 'STOP_GENERATION',
+  /** Stop and tear down the CLI process backing a session. */
+  STOP_SESSION = 'STOP_SESSION',
+  /** Spawn/start the Claude CLI process for a session. */
+  START_SESSION = 'START_SESSION',
+  /**
+   * Best-effort start of a session's CLI while the composer holds a draft, so the
+   * next send skips the startup. Quiet: failures surface on the send instead.
+   */
+  PREWARM_SESSION = 'PREWARM_SESSION',
+  /** Switch the active session the backend streams to this connection. */
+  SESSION_CHANGE = 'SESSION_CHANGE',
+  /** Reply to a tool-permission/tool-use request raised by the CLI. */
+  TOOL_RESPONSE = 'TOOL_RESPONSE',
+  /** Run a slash command the CLI refuses over stream-json (`/reload-plugins`,
+   *  `/btw`) by issuing the equivalent `control_request` on the session's stdin.
+   *  The CLI's `control_response` comes back through CLI_EVENT, matched on the
+   *  request_id sent here. inbound webview→backend */
+  SEND_CONTROL_REQUEST = 'SEND_CONTROL_REQUEST',
+  /** Re-attach this connection to an already-running session (e.g. after reconnect). */
+  RECLAIM_SESSION = 'RECLAIM_SESSION',
+
+  // -- Scheduled messages ("send later" engine, session-scoped) --
+  /** Create a scheduled message reservation for a session. inbound webview→backend */
+  SCHEDULE_MESSAGE = 'SCHEDULE_MESSAGE',
+  /** Cancel a scheduled message reservation by id. inbound webview→backend */
+  CANCEL_SCHEDULED_MESSAGE = 'CANCEL_SCHEDULED_MESSAGE',
+  /** Edit a scheduled message reservation in place (message and/or sendAt) by id. inbound webview→backend */
+  UPDATE_SCHEDULED_MESSAGE = 'UPDATE_SCHEDULED_MESSAGE',
+  /** List the scheduled message reservations for a session. inbound webview→backend */
+  GET_SCHEDULED_MESSAGES = 'GET_SCHEDULED_MESSAGES',
+  /**
+   * One-way notification after a scheduled SEND_MESSAGE admission. Success
+   * removes the reservation. `{ delivered: false }` releases its recipient
+   * claim while retaining the reservation for a later attach/edit. A lost
+   * notification leaves it available for redelivery. inbound webview→backend
+   */
+  SCHEDULED_MESSAGE_DELIVERED = 'SCHEDULED_MESSAGE_DELIVERED',
+
+  // -- Sessions CRUD --
+  /** Create a new session (optionally in a given working directory). */
+  CREATE_SESSION = 'CREATE_SESSION',
+  /** List all known sessions (optionally scoped to a working directory). */
+  GET_SESSIONS = 'GET_SESSIONS',
+  /** Load the full message history (JSONL) of one session. */
+  LOAD_SESSION = 'LOAD_SESSION',
+  /** Load older messages before a specific message cursor (paging). */
+  LOAD_OLDER_MESSAGES = 'LOAD_OLDER_MESSAGES',
+  /**
+   * Load the prompts the user typed in one session, newest page first, for the
+   * composer's up/down-arrow history. Optional `beforeUuid` cursor pages further
+   * back exactly like LOAD_OLDER_MESSAGES does for the transcript.
+   *
+   * Separate from LOAD_SESSION because the transcript page the webview holds is
+   * a poor source for this: a page is 50 *entries*, and entries are dominated by
+   * tool_result plumbing, so a session's typed prompts are mostly outside it.
+   * inbound webview→backend
+   */
+  LOAD_PROMPT_HISTORY = 'LOAD_PROMPT_HISTORY',
+  /** Delete a session and its on-disk history. */
+  DELETE_SESSION = 'DELETE_SESSION',
+  /** Rename a session's title. */
+  RENAME_SESSION = 'RENAME_SESSION',
+  /**
+   * Tells the webview the uuid the CLI recorded for the send whose turn just
+   * ended, and whether the code can be rewound to it (issue #356).
+   *
+   * The CLI never echoes user messages back, so until this arrives the webview
+   * only has the id it minted itself, which no CLI command accepts. Sent once
+   * per turn on `result`. outbound backend→webview
+   */
+  SEND_RECORDED = 'SEND_RECORDED',
+  /**
+   * Restore the files a send edited back to their state at that send, using the
+   * CLI's own file checkpoints (issue #356). Standalone: it changes files on
+   * disk and does not continue the conversation. inbound webview→backend
+   */
+  REWIND_CODE = 'REWIND_CODE',
+  /**
+   * Create a branch of a session up to a given send, and answer with the new
+   * session id (issue #356). The branch exists on disk by the time this answers,
+   * so the webview can open it straight away. inbound webview→backend
+   */
+  FORK_SESSION = 'FORK_SESSION',
+
+  // -- Workflow agent transcripts (Background tasks detail modal) --
+  /** Load one workflow agent's full transcript (agent-<id>.jsonl under transcriptDir). inbound webview→backend */
+  GET_AGENT_TRANSCRIPT = 'GET_AGENT_TRANSCRIPT',
+  /** Subscribe to a background Bash task's raw output log (task_type 'local_bash', which has no agents) — the backend watches the file and pushes BACKGROUND_TASK_OUTPUT_CHANGED on every change, sending the current content immediately on subscribe. inbound webview→backend */
+  WATCH_BACKGROUND_TASK_OUTPUT = 'WATCH_BACKGROUND_TASK_OUTPUT',
+  /** Unsubscribe from a background Bash task's output log (e.g. the detail modal closed). inbound webview→backend */
+  UNWATCH_BACKGROUND_TASK_OUTPUT = 'UNWATCH_BACKGROUND_TASK_OUTPUT',
+  /** A watched background Bash task's output log changed on disk — carries the full current text. outbound backend→webview */
+  BACKGROUND_TASK_OUTPUT_CHANGED = 'BACKGROUND_TASK_OUTPUT_CHANGED',
+
+  // -- IDE settings (terminal/theme/etc., ~/.claude GUI settings) --
+  /** Read merged or scope-specific GUI settings. */
+  GET_SETTINGS = 'GET_SETTINGS',
+  PREVIEW_CONTEXT = 'PREVIEW_CONTEXT',
+  /** Persist a single GUI setting at a given scope (global/project). */
+  SAVE_SETTINGS = 'SAVE_SETTINGS',
+
+  // -- Claude Code settings (~/.claude/settings.json) --
+  /** Read merged or scope-specific Claude Code settings. */
+  GET_WINDOWS_USER_ENV = 'GET_WINDOWS_USER_ENV',
+  SAVE_WINDOWS_USER_ENV = 'SAVE_WINDOWS_USER_ENV',
+  TEST_CONNECTION = 'TEST_CONNECTION',
+  GET_CLAUDE_SETTINGS = 'GET_CLAUDE_SETTINGS',
+  /** Persist a single Claude Code setting at a given scope. */
+  SAVE_CLAUDE_SETTINGS = 'SAVE_CLAUDE_SETTINGS',
+  /** Read the effective CLAUDE_CONFIG_DIR: active value, per-scope plugin settings, and the value inherited from the environment at startup. inbound webview→backend */
+  GET_CLAUDE_CONFIG_DIR = 'GET_CLAUDE_CONFIG_DIR',
+  /** Persist CLAUDE_CONFIG_DIR into the plugin settings `env` map at a scope (global/project) and re-apply it. inbound webview→backend */
+  SAVE_CLAUDE_CONFIG_DIR = 'SAVE_CLAUDE_CONFIG_DIR',
+  /** Set the active model for the session/CLI. */
+  SET_MODEL = 'SET_MODEL',
+  /** Ask a LIVE CLI to switch its permission mode right now, so a mode picked
+   *  while Claude is already working takes effect for the rest of that turn
+   *  instead of only on the next spawn (#393). Best-effort: a CLI that is not
+   *  running, or that refuses, leaves the spawn-time `--permission-mode` path
+   *  to carry the change on the next message. inbound webview→backend */
+  SET_PERMISSION_MODE = 'SET_PERMISSION_MODE',
+  /** Probe whether the current account can select Fable via a real (cached)
+   *  `--model fable` call. Surfaces Fable in the picker when the per-account
+   *  catalog omits it but the model still works. inbound webview→backend */
+  PROBE_FABLE_AVAILABILITY = 'PROBE_FABLE_AVAILABILITY',
+  /** Read the CLI control configuration (slash commands, etc.). */
+  GET_CLI_CONFIG = 'GET_CLI_CONFIG',
+
+  // -- Telemetry consent --
+  /** Read the current telemetry consent state. */
+  GET_TELEMETRY_CONSENT = 'GET_TELEMETRY_CONSENT',
+  /** Persist the user's telemetry consent decision. */
+  SET_TELEMETRY_CONSENT = 'SET_TELEMETRY_CONSENT',
+
+  // -- Announcements --
+  /** Fetch the current locale's announcement list plus dismissedIds. Backend fetches (cached) from the remote delivery endpoint and returns the raw response. inbound webview→backend */
+  GET_ANNOUNCEMENTS = 'GET_ANNOUNCEMENTS',
+  /** Persist a `{ id }` dismissal to profile.json and return the updated dismissedIds. inbound webview→backend */
+  DISMISS_ANNOUNCEMENT = 'DISMISS_ANNOUNCEMENT',
+  /** Read whether the user has announcement delivery enabled (profile.json `announcementsEnabled`, default true). inbound webview→backend */
+  GET_ANNOUNCEMENTS_ENABLED = 'GET_ANNOUNCEMENTS_ENABLED',
+  /** Persist the announcements on/off toggle; when turned off, the backend stops fetching announcements entirely (no network request). inbound webview→backend */
+  SET_ANNOUNCEMENTS_ENABLED = 'SET_ANNOUNCEMENTS_ENABLED',
+
+  // -- Runner game (easter egg) --
+  /** Read the runner game's best score from profile.json (0 when never played). inbound webview→backend */
+  GET_RUNNER_BEST_SCORE = 'GET_RUNNER_BEST_SCORE',
+  /** Report a finished run's score; the backend keeps it only if it beats the stored best, and returns the current best either way. inbound webview→backend */
+  SET_RUNNER_BEST_SCORE = 'SET_RUNNER_BEST_SCORE',
+
+  // -- Community conversation search and user annotations --
+  SEARCH_CONVERSATIONS = 'SEARCH_CONVERSATIONS',
+  CANCEL_CONVERSATION_SEARCH = 'CANCEL_CONVERSATION_SEARCH',
+  GET_CONVERSATION_ANNOTATIONS = 'GET_CONVERSATION_ANNOTATIONS',
+  SAVE_CONVERSATION_ANNOTATION = 'SAVE_CONVERSATION_ANNOTATION',
+
+  // -- Sponsor / license --
+  /** Build the sponsorship (pricing) URL with the install id + account context prefilled, for the webview to open in the external browser. The install id stays backend-side (never exposed to the webview). inbound webview→backend */
+  GET_SPONSOR_URL = 'GET_SPONSOR_URL',
+  /** Read the current sponsor entitlement (derived from the locally stored license key). inbound webview→backend */
+  GET_SPONSOR_STATUS = 'GET_SPONSOR_STATUS',
+  /** Verify a sponsor license key against www; persists it locally on success. inbound webview→backend */
+  VERIFY_LICENSE = 'VERIFY_LICENSE',
+  /** Remove the stored sponsor license (turn sponsorship off on this install). inbound webview→backend */
+  DEACTIVATE_LICENSE = 'DEACTIVATE_LICENSE',
+  /** Poll www for a sponsor key minted for this install id and auto-activate it (copy/paste-free). inbound webview→backend */
+  CHECK_SPONSOR = 'CHECK_SPONSOR',
+  /** List the machines this sponsor license is active on. inbound webview→backend */
+  GET_SPONSOR_DEVICES = 'GET_SPONSOR_DEVICES',
+  /** Sign one machine out of this sponsor license (the key itself stays valid). inbound webview→backend */
+  REMOVE_SPONSOR_DEVICE = 'REMOVE_SPONSOR_DEVICE',
+  /** List the payments behind this sponsor license, each with its receipt link. inbound webview→backend */
+  GET_SPONSOR_INVOICES = 'GET_SPONSOR_INVOICES',
+  /** Cancel the recurring payment behind this sponsor license (ends billing, unlike clearing the key). inbound webview→backend */
+  CANCEL_SPONSOR_SUBSCRIPTION = 'CANCEL_SPONSOR_SUBSCRIPTION',
+
+  // -- Account / usage / version --
+  /** Read the signed-in Claude account info. */
+  GET_ACCOUNT = 'GET_ACCOUNT',
+  /** List the saved Claude accounts and which one is live now. inbound webview→backend */
+  GET_ACCOUNTS = 'GET_ACCOUNTS',
+  /** Capture the currently logged-in Claude account into the saved registry. inbound webview→backend */
+  SAVE_ACCOUNT = 'SAVE_ACCOUNT',
+  /** Switch the live CLI credentials to a saved account by id. inbound webview→backend */
+  SWITCH_ACCOUNT = 'SWITCH_ACCOUNT',
+  /** Verify the live account with an isolated, non-persistent CLI call. inbound webview→backend */
+  VERIFY_ACCOUNT_SWITCH = 'VERIFY_ACCOUNT_SWITCH',
+  /** Remove a saved account (snapshot + registry entry) by id. inbound webview→backend */
+  DELETE_ACCOUNT = 'DELETE_ACCOUNT',
+  /** Replace the saved Claude account pools. inbound webview→backend */
+  UPDATE_ACCOUNT_POOLS = 'UPDATE_ACCOUNT_POOLS',
+  /** Replace the order saved accounts are listed in. inbound webview→backend */
+  UPDATE_ACCOUNT_ORDER = 'UPDATE_ACCOUNT_ORDER',
+  /** Read usage/quota information. */
+  GET_USAGE = 'GET_USAGE',
+  /** Run `claude -p "/usage"` and return its raw report text for the usage modal. inbound webview→backend */
+  GET_USAGE_REPORT = 'GET_USAGE_REPORT',
+  /** Install the ccb CLI (npm i -g @swttch/extend-kit) that backs the usage panel. inbound webview→backend */
+  INSTALL_CCB = 'INSTALL_CCB',
+  /** Remove @swttch/extend-kit with the manager that installed it. inbound webview→backend */
+  UNINSTALL_CCB = 'UNINSTALL_CCB',
+  /** Platform-correct ccb install command + shells for the not-installed notice. inbound webview→backend */
+  GET_CCB_INSTALL_HINT = 'GET_CCB_INSTALL_HINT',
+
+  // ───────────────────────────────────────────────────────────────────────
+  // Voice input (dictation)
+  //
+  // The webview records; the backend holds the transcription socket, because
+  // reaching that service means sending the account's OAuth token and only the
+  // backend (through @swttch/extend-kit) is allowed to touch credentials.
+  // ───────────────────────────────────────────────────────────────────────
+  /** Open a transcription stream. inbound webview→backend */
+  START_DICTATION = 'START_DICTATION',
+  /** One chunk of recorded audio (base64 16-bit PCM). inbound webview→backend */
+  SEND_DICTATION_AUDIO = 'SEND_DICTATION_AUDIO',
+  /** Close the transcription stream and flush the last words. inbound webview→backend */
+  STOP_DICTATION = 'STOP_DICTATION',
+  /** Transcribed text as it arrives. payload: { text, isFinal }. outbound backend→webview */
+  DICTATION_TRANSCRIPT = 'DICTATION_TRANSCRIPT',
+  /** Dictation failed. payload: { message, fatal }. outbound backend→webview */
+  DICTATION_ERROR = 'DICTATION_ERROR',
+  /** Whether this machine can dictate at all (i.e. Claude Code is logged in). inbound webview→backend */
+  GET_DICTATION_AVAILABILITY = 'GET_DICTATION_AVAILABILITY',
+  /** Installed and latest @swttch/extend-kit versions, for the voice settings section. inbound webview→backend */
+  GET_EXTEND_KIT_INFO = 'GET_EXTEND_KIT_INFO',
+  /** Read whether the user has answered the one-time "use voice input?" question, and when. Resolves to accepted without asking when the kit is already installed. inbound webview→backend */
+  GET_VOICE_PROMPT = 'GET_VOICE_PROMPT',
+  /** Record that the one-time voice question was shown (`{ asked: true }`) or answered (`{ accepted }`). inbound webview→backend */
+  SET_VOICE_PROMPT = 'SET_VOICE_PROMPT',
+  /** Read usage/quota information for all accounts. */
+  GET_ALL_USAGE = 'GET_ALL_USAGE',
+  /** Read the plugin/backend version info. */
+  GET_VERSION = 'GET_VERSION',
+  /** Detect the CLI install method + query npm for available versions (stable/latest). inbound webview→backend */
+  GET_CLI_UPDATE_INFO = 'GET_CLI_UPDATE_INFO',
+  /** Run the install-method-specific update command for the Claude Code CLI. inbound webview→backend */
+  UPDATE_CLI = 'UPDATE_CLI',
+
+  // -- Authentication --
+  /** Begin the CLI login flow (produces a login URL). */
+  LOGIN = 'LOGIN',
+  /** Submit the OAuth code pasted back by the user. */
+  SUBMIT_LOGIN_CODE = 'SUBMIT_LOGIN_CODE',
+
+  // -- Diff review (request side) --
+  /** Open a proposed diff in the IDE diff viewer. */
+  OPEN_DIFF = 'OPEN_DIFF',
+  /** Accept a proposed diff (write changes to disk). */
+  APPLY_DIFF = 'APPLY_DIFF',
+  /** Reject a proposed diff (discard changes). */
+  REJECT_DIFF = 'REJECT_DIFF',
+  /**
+   * Close the review diff opened for a permission request, whichever way the
+   * user answered. Distinct from REJECT_DIFF: that one discards a change, this
+   * one only dismisses the preview of a question already answered.
+   */
+  CLOSE_DIFF = 'CLOSE_DIFF',
+  /**
+   * inbound webview→backend: fetch the stored preview for a pending permission
+   * request, so the webview can draw the review diff itself.
+   *
+   * The IDE reads the same preview through OPEN_DIFF; this is the door for
+   * hosts that have no IDE diff to open, where the review would otherwise be
+   * unavailable entirely.
+   */
+  GET_DIFF_PREVIEW = 'GET_DIFF_PREVIEW',
+  /**
+   * Node→Kotlin: open our own diff page in an editor tab, for a review the IDE's
+   * viewer is not drawing (the `diffSurface` setting names the built-in one).
+   *
+   * Distinct from OPEN_DIFF, which hands the change to the IDE's diff viewer and
+   * gets an answer back through its own controls. This one only opens a tab
+   * pointed at a WebView route; the page inside fetches the change itself with
+   * GET_DIFF_PREVIEW and answers with RESOLVE_DIFF, exactly as it does in a
+   * browser.
+   */
+  OPEN_DIFF_TAB = 'OPEN_DIFF_TAB',
+  /**
+   * Node→Kotlin: close the editor tab opened by OPEN_DIFF_TAB, once the request
+   * it was reviewing has been answered — from that page or anywhere else.
+   *
+   * Distinct from CLOSE_DIFF, which dismisses the IDE viewer's preview.
+   */
+  CLOSE_DIFF_TAB = 'CLOSE_DIFF_TAB',
+  /**
+   * Node↔Kotlin: the IDE reporting which hunks of a pending edit the user kept,
+   * so the backend can amend the tool call to just that subset (#109). Sent
+   * from the diff viewer's own controls; an empty selection means a refusal.
+   *
+   * The webview's own review diff answers through the same message.
+   */
+  RESOLVE_DIFF = 'RESOLVE_DIFF',
+  /**
+   * outbound backend→webview: a pending permission request was answered
+   * elsewhere (the IDE's diff review), so the chat prompt for it should close
+   * instead of asking a question that is already settled.
+   */
+  PERMISSION_RESOLVED = 'PERMISSION_RESOLVED',
+  /**
+   * Kotlin→Node: a file was saved in the IDE. Sent for every save; the backend
+   * decides whether it matters by checking it against the files currently under
+   * review.
+   *
+   * The IDE is the only host that can see a save as it happens, which is why
+   * this comes from Kotlin rather than a watcher of ours (#359).
+   */
+  FILE_SAVED = 'FILE_SAVED',
+  /**
+   * outbound backend→webview: the file a pending review is about has changed on
+   * disk since the review was built, so the proposal is now stated against
+   * content that no longer exists.
+   *
+   * Approving as-is would write the stale snapshot over whatever landed in the
+   * meantime, which is the data loss in #359. The review surface shows this and
+   * offers to rebuild against the current file.
+   *
+   * Sent to BOTH surfaces, because either may be the one drawing the review:
+   * broadcast to every webview connection, and handed to the bridge for a host
+   * drawing its own diff. Each ignores what is not theirs — the payload names
+   * the tool_use_id it belongs to.
+   */
+  REVIEW_BASE_CHANGED = 'REVIEW_BASE_CHANGED',
+  /**
+   * inbound webview→backend: rebuild a pending review against the file as it is
+   * on disk right now, keeping the reviewer's decisions.
+   *
+   * The answer carries a fresh preview, so the surface redraws from current
+   * content and an approval afterwards is stated against what is really there.
+   */
+  REFRESH_DIFF_PREVIEW = 'REFRESH_DIFF_PREVIEW',
+  /**
+   * Node→Kotlin: redraw the IDE's own diff for a review that has been rebuilt
+   * against the current file.
+   *
+   * Carries the rebuilt change rather than only an id, because the IDE's viewer
+   * is opened with contents — it has no store of its own to re-read. The
+   * webview's equivalent is REFRESH_DIFF_PREVIEW, which it asks for itself; the
+   * IDE is told, because the button that asked lives on its side (#359).
+   */
+  REDRAW_REVIEW = 'REDRAW_REVIEW',
+
+  // -- Editor / file / project navigation --
+  /** Open a file in an IDE editor tab. */
+  OPEN_FILE = 'OPEN_FILE',
+  /** Open a new Claude Code editor tab in the IDE. */
+  OPEN_NEW_TAB = 'OPEN_NEW_TAB',
+  /** Open a specific session (focus/route to it). */
+  OPEN_SESSION = 'OPEN_SESSION',
+  /** Open the settings screen. */
+  OPEN_SETTINGS = 'OPEN_SETTINGS',
+  /** Open a terminal at the working directory. */
+  OPEN_TERMINAL = 'OPEN_TERMINAL',
+  /**
+   * Open the IDE's embedded-browser DevTools for the chat webview, in its own
+   * window. JetBrains mode only — a browser has its own DevTools, so the browser
+   * bridge rejects this rather than pretending to honour it.
+   *
+   * Reachable ONLY from the settings screen. The plugin deliberately binds no
+   * key to it: F12 used to, which meant the chat swallowed the IDE's own F12
+   * shortcuts (Alt+F12 opens the Terminal tool window in WebStorm) with no way
+   * to turn it off — issue #333.
+   */
+  OPEN_DEV_TOOLS = 'OPEN_DEV_TOOLS',
+  /** Open a URL in the external browser. */
+  OPEN_URL = 'OPEN_URL',
+  /** Open the native folder-picker dialog. */
+  OPEN_FOLDER_DIALOG = 'OPEN_FOLDER_DIALOG',
+  /** List files under the project for autocomplete/mentions. */
+  LIST_PROJECT_FILES = 'LIST_PROJECT_FILES',
+  /** Native multi-file picker. */
+  PICK_FILES = 'PICK_FILES',
+  /** List recent/known projects. */
+  GET_PROJECTS = 'GET_PROJECTS',
+  /**
+   * Pin or unpin one project so it sorts to the top of the picker.
+   * inbound webview→backend; the updated path list comes back on the ACK.
+   */
+  SET_PROJECT_FAVORITE = 'SET_PROJECT_FAVORITE',
+  /**
+   * Delete a project's session records under ~/.claude/projects, including one
+   * whose working directory no longer exists on disk. inbound webview→backend.
+   */
+  DELETE_PROJECT = 'DELETE_PROJECT',
+  /**
+   * Set (or clear) a project's display alias and/or description, never
+   * touching the real folder or ~/.claude/projects. inbound webview→backend;
+   * the updated overlay comes back on the ACK.
+   */
+  SET_PROJECT_META = 'SET_PROJECT_META',
+  /** Read the current working directory the backend resolved. */
+  GET_WORKING_DIR = 'GET_WORKING_DIR',
+  /** Resolve the IDE project root containing the working directory. */
+  GET_IDE_ROOT = 'GET_IDE_ROOT',
+  /** Resolve the on-disk output path of a background task. */
+  FIND_BG_TASK_OUTPUT_PATH = 'FIND_BG_TASK_OUTPUT_PATH',
+
+  // -- Backend / process control --
+  /** Restart the Node.js backend process. */
+  RESTART_BACKEND = 'RESTART_BACKEND',
+
+  // -- Terminal / CLI & node path detection --
+  /** List terminal emulators available on the host. */
+  GET_AVAILABLE_TERMINALS = 'GET_AVAILABLE_TERMINALS',
+  /** inbound webview→backend: list code editors available on the host (for the "open files with" setting). */
+  GET_AVAILABLE_EDITORS = 'GET_AVAILABLE_EDITORS',
+  /** Detect the path to the `claude` CLI binary. */
+  GET_DETECTED_CLI_PATH = 'GET_DETECTED_CLI_PATH',
+  /** Detect the path to the `node` binary. */
+  GET_DETECTED_NODE_PATH = 'GET_DETECTED_NODE_PATH',
+
+  // -- MCP server management --
+  /** List all MCP servers with status, scope, and config. inbound webview→backend */
+  GET_MCP_SERVERS = 'GET_MCP_SERVERS',
+  /** Reconnect (restart) a named MCP server. inbound webview→backend */
+  RECONNECT_MCP_SERVER = 'RECONNECT_MCP_SERVER',
+  /** Trigger the OAuth/auth flow for a named MCP server. inbound webview→backend */
+  AUTHENTICATE_MCP_SERVER = 'AUTHENTICATE_MCP_SERVER',
+  /** Clear saved authentication for a named MCP server. inbound webview→backend */
+  CLEAR_MCP_SERVER_AUTH = 'CLEAR_MCP_SERVER_AUTH',
+  /** Enable or disable a named MCP server (edits disabledMcpServers in config). inbound webview→backend */
+  SET_MCP_SERVER_ENABLED = 'SET_MCP_SERVER_ENABLED',
+  /** Submit a manual OAuth callback URL after a failed redirect. inbound webview→backend */
+  SUBMIT_MCP_OAUTH_CALLBACK_URL = 'SUBMIT_MCP_OAUTH_CALLBACK_URL',
+  /** Add a new MCP server via `claude mcp add-json`. inbound webview→backend */
+  ADD_MCP_SERVER = 'ADD_MCP_SERVER',
+  /** Remove a named MCP server via `claude mcp remove`. inbound webview→backend */
+  REMOVE_MCP_SERVER = 'REMOVE_MCP_SERVER',
+  /** Search the official MCP registry for installable servers. inbound webview→backend */
+  SEARCH_MCP_REGISTRY = 'SEARCH_MCP_REGISTRY',
+  /** Fetch the tool list of one MCP server by connecting to it (MCP tools/list). inbound webview→backend */
+  GET_MCP_SERVER_TOOLS = 'GET_MCP_SERVER_TOOLS',
+
+  // -- Plugin updates --
+  /** Check for available plugin updates. */
+  GET_PLUGIN_UPDATES = 'GET_PLUGIN_UPDATES',
+  /** Trigger a plugin update. */
+  UPDATE_PLUGIN = 'UPDATE_PLUGIN',
+
+  // -- Remote-control tunnel (cloudflared) --
+  /** Start the remote-control tunnel. */
+  TUNNEL_START = 'TUNNEL_START',
+  /** Stop the remote-control tunnel. */
+  TUNNEL_STOP = 'TUNNEL_STOP',
+  /** Read the current tunnel status. */
+  GET_TUNNEL_STATUS = 'GET_TUNNEL_STATUS',
+  /** Read whether tunnel prerequisites (cloudflared, etc.) are satisfied. */
+  GET_TUNNEL_PREREQS = 'GET_TUNNEL_PREREQS',
+  /** Install the cloudflared binary. */
+  INSTALL_CLOUDFLARED = 'INSTALL_CLOUDFLARED',
+  /**
+   * inbound webview→backend. Issue a fresh single-use, short-lived pairing code
+   * for the running tunnel and return the QR pairing URL
+   * (`https://<sub>.trycloudflare.com/?pair=<code>`). Carries only the code —
+   * never the auth token. Re-callable to rotate an expired code.
+   */
+  ISSUE_TUNNEL_PAIRING = 'ISSUE_TUNNEL_PAIRING',
+  /**
+   * inbound webview→backend. Issue a fresh single-use pairing code for opening
+   * the current session in the SYSTEM BROWSER (a separate storage partition from
+   * JCEF, so it cannot reuse the JCEF token). Returns { code }; the webview builds
+   * the localhost `?pair=` URL itself. Carries only the code — never the auth
+   * token. Unlike ISSUE_TUNNEL_PAIRING this does NOT require a running tunnel.
+   */
+  ISSUE_LOCAL_PAIRING = 'ISSUE_LOCAL_PAIRING',
+
+  // -- Sleep guard (keep-awake) --
+  /** Enable the system sleep guard. */
+  SLEEP_GUARD_ENABLE = 'SLEEP_GUARD_ENABLE',
+  /** Disable the system sleep guard. */
+  SLEEP_GUARD_DISABLE = 'SLEEP_GUARD_DISABLE',
+
+  // -- System sounds --
+  /** List available system notification sounds. */
+  LIST_SYSTEM_SOUNDS = 'LIST_SYSTEM_SOUNDS',
+  /** Play a system notification sound. */
+  PLAY_SYSTEM_SOUND = 'PLAY_SYSTEM_SOUND',
+
+  // -- Native drag & drop --
+  /** Flush buffered native-drop entries for the active drag. */
+  NATIVE_DROP_FLUSH = 'NATIVE_DROP_FLUSH',
+
+  // -- Panel focus routing --
+  /** The webview reports its IDE panel (JCEF tab) gained window focus, carrying { panelId }, so the backend routes panel-scoped pushes (editor-context / ide-selection) to only the last-focused panel instead of every open Claude panel. inbound webview→backend */
+  PANEL_FOCUSED = 'PANEL_FOCUSED',
+
+  // -- Client diagnostics --
+  /** Report client (webview) environment info to the backend. */
+  CLIENT_INFO = 'CLIENT_INFO',
+  /** Report a client-side (webview) error to the backend. */
+  CLIENT_ERROR = 'CLIENT_ERROR',
+
+  // ───────────────────────────────────────────────────────────────────────
+  // Outbound — backend → webview (push events & request acknowledgements)
+  // ───────────────────────────────────────────────────────────────────────
+
+  // -- Protocol envelopes --
+  /** Successful response to a request, matched by `requestId`. */
+  ACK = 'ACK',
+  /** Error response to a request, matched by `requestId`. */
+  ERROR = 'ERROR',
+  /** Backend announces it is ready to accept requests. */
+  BRIDGE_READY = 'BRIDGE_READY',
+
+  // -- Streaming (Claude CLI process → webview) --
+  /** A streamed assistant turn has started. */
+  STREAM_START = 'STREAM_START',
+  /** A streamed assistant turn has ended. */
+  STREAM_END = 'STREAM_END',
+  /** Raw CLI stdout event envelope; the webview fans this out into the events below. */
+  CLI_EVENT = 'CLI_EVENT',
+  /** Session/assistant state transition (idle/streaming/waiting-permission/...). */
+  STATE_CHANGE = 'STATE_CHANGE',
+  /** A tool invocation began. */
+  TOOL_USE = 'TOOL_USE',
+  /** A tool invocation completed (with result). */
+  TOOL_COMPLETE = 'TOOL_COMPLETE',
+  /** Live progress of a background dynamic workflow; payload is a WorkflowTask. */
+  WORKFLOW_PROGRESS = 'WORKFLOW_PROGRESS',
+
+  // -- Diff push --
+  /** A diff is available to review. */
+  DIFF_AVAILABLE = 'DIFF_AVAILABLE',
+  /** A diff was proposed by a tool and awaits the user's decision. */
+  DIFF_PROPOSED = 'DIFF_PROPOSED',
+
+  // -- Session push --
+  /** Full session history payload in response to LOAD_SESSION. */
+  SESSION_LOADED = 'SESSION_LOADED',
+  /** The session list changed and clients should refresh. */
+  SESSIONS_UPDATED = 'SESSIONS_UPDATED',
+  /** A user message was broadcast to all connections viewing the session. */
+  USER_MESSAGE_BROADCAST = 'USER_MESSAGE_BROADCAST',
+  /** A session's scheduled-message reservations changed (created/cancelled/fired/failed); carries the session's current reservation list so clients refresh. outbound backend→webview */
+  SCHEDULED_MESSAGE_UPDATED = 'SCHEDULED_MESSAGE_UPDATED',
+  /** Live progress of an AUTO_RESUME reservation's pre-send quota poll; carries { sessionId, scheduleId, phase, attempt, nextCheckInMs?, error? } (phase = AutoResumeStatusPhase) so the webview can show "waiting for quota reset" / "gave up" status. outbound backend→webview */
+  AUTO_RESUME_STATUS = 'AUTO_RESUME_STATUS',
+  /**
+   * A due reservation should be delivered NOW by this ONE tab (the engine sends
+   * this to a single chosen connection, never a broadcast, so the message isn't
+   * sent multiple times). The tab runs the same send path a person does. Carries
+   * { id, sessionId, message, needsSessionSwitch } — when needsSessionSwitch, the
+   * tab first loads sessionId before sending. The tab ACKs with
+   * SCHEDULED_MESSAGE_DELIVERED once sent. outbound backend→webview (one connection)
+   */
+  DELIVER_SCHEDULED_MESSAGE = 'DELIVER_SCHEDULED_MESSAGE',
+
+  // -- Error / diagnosis push --
+  /** A backend service-level error occurred. */
+  SERVICE_ERROR = 'SERVICE_ERROR',
+  /** Failed to spawn the CLI process. */
+  SPAWN_ERROR = 'SPAWN_ERROR',
+  /** The CLI process exited with an error. */
+  CLI_EXIT_ERROR = 'CLI_EXIT_ERROR',
+  /** WSL host/path mismatch detected (Windows + WSL). */
+  WSL_HOST_MISMATCH = 'WSL_HOST_MISMATCH',
+  /** Structured diagnosis of an authentication failure. */
+  AUTH_ERROR_DIAGNOSIS = 'AUTH_ERROR_DIAGNOSIS',
+
+  // -- IDE / editor push --
+  /** The resolved IDE project root for the current working directory. */
+  IDE_ROOT = 'IDE_ROOT',
+  /** The IDE's current editor context (open file/selection). */
+  EDITOR_CONTEXT = 'EDITOR_CONTEXT',
+  /**
+   * outbound backend→webview. The IDE's active editor / selection changed and is
+   * pushed automatically (not via an explicit action) so the composer can show a
+   * toggleable context chip. Distinct from EDITOR_CONTEXT, which inserts an
+   * @mention into the input on an explicit "Add to Claude" (Alt+K) action.
+   */
+  IDE_SELECTION = 'IDE_SELECTION',
+  /** A folder was chosen in the native folder dialog. */
+  FOLDER_SELECTED = 'FOLDER_SELECTED',
+  /** Resolved entries from a native file/folder drop. */
+  NATIVE_DROP_ENTRIES = 'NATIVE_DROP_ENTRIES',
+  /**
+   * outbound backend→webview. The user picked "Rename Session..." on this tab's
+   * IDE context menu, and the webview should open its own rename prompt. The IDE
+   * action deliberately does no renaming itself: the platform's in-place popup is
+   * a Swing balloon, and over a JCEF browser it takes neither clicks nor
+   * keystrokes, so the tab's own UI has to ask instead (issue #301). Carries
+   * { currentName }, the label the tab is showing: once a tab has a name of its
+   * own the webview's document.title is still the conversation's, so only the
+   * IDE can say what the field should open on.
+   */
+  TAB_RENAME_REQUESTED = 'TAB_RENAME_REQUESTED',
+  /**
+   * The webview reports the name the user confirmed for this tab, carrying
+   * { name }. An empty name clears the manual name, returning the tab to
+   * following its conversation title. The IDE side owns the value: it is what
+   * persists to disk and what labels a restored tab before any webview has
+   * mounted. inbound webview→backend, then Node↔Kotlin
+   */
+  SET_TAB_NAME = 'SET_TAB_NAME',
+  /** The project list payload in response to GET_PROJECTS. */
+  PROJECTS_LIST = 'PROJECTS_LIST',
+
+  // -- Auth push --
+  /** The login URL became available during the LOGIN flow. */
+  LOGIN_URL_AVAILABLE = 'LOGIN_URL_AVAILABLE',
+  /** The saved-account registry or live account changed; clients should refetch GET_ACCOUNT and GET_ACCOUNTS. outbound backend→webview */
+  ACCOUNTS_CHANGED = 'ACCOUNTS_CHANGED',
+
+  // -- Tunnel push --
+  /** Tunnel status changed. */
+  TUNNEL_STATUS = 'TUNNEL_STATUS',
+  /** Progress/result of a cloudflared installation. */
+  CLOUDFLARED_INSTALL_STATUS = 'CLOUDFLARED_INSTALL_STATUS',
+
+  // -- Sleep guard push --
+  /** Sleep-guard state changed. */
+  SLEEP_GUARD_STATUS = 'SLEEP_GUARD_STATUS',
+
+  // -- Settings change push --
+  /** GUI settings changed on disk/externally; clients should refresh. */
+  SETTINGS_CHANGED = 'SETTINGS_CHANGED',
+  /** Claude Code settings changed on disk/externally; clients should refresh. */
+  CLAUDE_SETTINGS_CHANGED = 'CLAUDE_SETTINGS_CHANGED',
+
+  // ───────────────────────────────────────────────────────────────────────
+  // Node.js backend ↔ Kotlin (IDE-native JSON-RPC bridge channel)
+  //
+  // Dispatched between the backend and the KotlinBridge for IDE-only
+  // capabilities. The webview never sends these directly; many IDE actions
+  // (OPEN_FILE, APPLY_DIFF, CREATE_SESSION, ...) reuse the inbound members
+  // above as pass-through, so only the Kotlin-exclusive ones are listed here.
+  // ───────────────────────────────────────────────────────────────────────
+  /** Ask the IDE to refresh/sync the given file paths in its virtual file system. */
+  REFRESH_FILES = 'REFRESH_FILES',
+  /** Kotlin → backend notification registering the IDE project root paths. */
+  REGISTER_PROJECT_ROOTS = 'REGISTER_PROJECT_ROOTS',
+  /** Query the IDE whether a plugin restart is required (e.g. after an update). */
+  REQUIRES_RESTART = 'REQUIRES_RESTART',
+  /**
+   * Node → Kotlin notification carrying the current `hostMode` value
+   * (`editor-tab` | `tool-window`). The backend is the single source of truth for
+   * settings; on WSL2 the IDE-side JVM home and the Linux home diverge, so Kotlin
+   * cannot read the settings file reliably. The backend pushes this on RPC connect
+   * and whenever `hostMode` is saved, and Kotlin caches it for synchronous host
+   * routing. params: { hostMode: string }.
+   */
+  HOST_MODE_CHANGED = 'HOST_MODE_CHANGED',
+  /**
+   * Kotlin → Node notification toggling the idle-shutdown gate ("keep backend
+   * running"). Kotlin pushes the desired state on every RPC (re)connect
+   * and on user toggle; the backend's parent watchdog flips the gate back off
+   * when the IDE process dies. params: { enabled: boolean }.
+   */
+  SET_KEEP_ALIVE = 'SET_KEEP_ALIVE',
+  /** Native host → authenticated RPC: drain owned processes before IDE exit. */
+  SHUTDOWN_BACKEND = 'SHUTDOWN_BACKEND',
+
+  // ───────────────────────────────────────────────────────────────────────
+  // Logging channel (webview LogForwarder → backend log-ws)
+  //
+  // A dedicated WebSocket channel separate from the IPCMessage envelope, used
+  // to ship batched client-side log entries to the backend.
+  // ───────────────────────────────────────────────────────────────────────
+  /** A batch of forwarded client (webview) log entries. */
+  LOG_BATCH = 'LOG_BATCH',
+}

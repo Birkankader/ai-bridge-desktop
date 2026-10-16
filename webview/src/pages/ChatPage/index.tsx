@@ -1,0 +1,455 @@
+import { CHAT_HEADER_HEIGHT } from './layout';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
+import { ChevronDownIcon } from '@heroicons/react/20/solid';
+import { ChatInput } from './ChatInput';
+import { SessionHeader } from './SessionHeader';
+import { ChatMessageArea } from './ChatMessageArea';
+import { PermissionBanner } from './PermissionBanner';
+import { AskUserQuestionInputPanel } from './AskUserQuestionInputPanel';
+import { AcceptPlanPanel } from './AcceptPlanPanel';
+import { BannerArea } from './BannerArea';
+import { ConnectionLostBanner } from './ConnectionLostBanner';
+import { BrowserPermissionBanner } from './BrowserPermissionBanner';
+import { BackgroundTasksPanel } from './BackgroundTasksPanel';
+import { ScheduledMessagesPanel, ScheduledMessageEditOverlay } from './ScheduledMessagesPanel';
+import { McpModal } from '@/components/McpModal';
+import { DiffOverlay } from '../DiffPage/DiffOverlay';
+import { CHAT_FOOTER_ID } from './chatFooter';
+import { OPEN_MCP_MODAL_EVENT } from '@/commandPalette/sections/customize/items';
+import { MCP_SERVERS_QUERY_KEY } from '@/hooks/useMcpServers';
+import { useQueryClient } from '@tanstack/react-query';
+import { useChatInputFocus } from '../../contexts/ChatInputFocusContext';
+import { useChatStreamContext } from '../../contexts/ChatStreamContext';
+import { useScheduledDelivery } from '../../hooks/useScheduledDelivery/useScheduledDelivery';
+import { useSessionContext } from '../../contexts/SessionContext';
+import { useAwaitingNotifications } from '../../hooks';
+import { usePendingAskUserQuestion } from '../../hooks/usePendingAskUserQuestion';
+import { usePendingPermissions } from '../../hooks/usePendingPermissions';
+import { usePendingPlanApproval } from '../../hooks/usePendingPlanApproval';
+import { useNotificationSound } from '@/notifications';
+import { useSettings } from '@/contexts/SettingsContext';
+import { SettingKey } from '@/types/settings';
+import { clampAutoScrollThreshold, nextAutoFollow, shouldShowScrollToBottom, AUTO_SCROLL_THRESHOLD_DEFAULT, AUTO_SCROLL_BOTTOM_EPS } from '@/utils/autoScroll';
+import { useApi } from '../../contexts/ApiContext';
+import { createToolResultMerger } from './mergeToolResults';
+import { observeChatScroll } from './observeChatScroll';
+import { restoreQueuedMessages } from './restoreQueuedMessages';
+import { useRetainedSnapshot } from './performance/useRetainedSnapshot';
+import { useDeferredPageActivity } from './performance/usePageActivity';
+import { useLowResourceMode } from './performance/useLowResourceMode';
+import { QueueStatusBanner } from '@/components/RuntimeResources/QueueStatusBanner';
+import { isOlderPagePrepend, findNewestUserUuid } from './paging';
+import { useTranslation } from '@/i18n';
+import { AutoResumeProvider } from '@/contexts/AutoResumeContext';
+import { AccountSwitchErrorBanner } from './AccountSwitchErrorBanner';
+import { MessageNavigator } from './messageNavigator/MessageNavigator';
+import { isPlainTranscriptClick, pressedControl, pressedTranscript } from './composerFocusOnPress';
+
+export function ChatPage() {
+  return (
+    <AutoResumeProvider>
+      <ChatPageContent />
+    </AutoResumeProvider>
+  );
+}
+
+function ChatPageContent() {
+  const { t } = useTranslation('chat');
+  // ENV-based API access does not require a Claude account login.
+
+  // McpModal loads its servers on demand. Eager discovery boots extra CLI
+  // processes (and configured servers) while the user is sending a first chat.
+  const queryClient = useQueryClient();
+  const [mcpModalOpen, setMcpModalOpen] = useState(false);
+  // The review being shown over this screen, when the settings ask for an
+  // overlay rather than a tab. Null the rest of the time, which is every host
+  // that opens a window of its own — there the review is not this screen's to
+  // hold. Carries the tool call rather than the change: the page fetches that
+  // itself, exactly as it does in a tab.
+  const [diffOverlayToolUseId, setDiffOverlayToolUseId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handler = () => {
+      // Invalidate the cache when the modal opens, so it shows fresh state
+      void queryClient.invalidateQueries({ queryKey: MCP_SERVERS_QUERY_KEY });
+      setMcpModalOpen(true);
+    };
+    window.addEventListener(OPEN_MCP_MODAL_EVENT, handler);
+    return () => window.removeEventListener(OPEN_MCP_MODAL_EVENT, handler);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const api = useApi();
+  const { textareaRef, focus: focusInput } = useChatInputFocus();
+  const { currentSessionId, currentSession } = useSessionContext();
+  const { messages, isStreaming, hasMoreOlder, oldestLoadedUuid } = useChatStreamContext();
+  // Always on: receive due scheduled-message deliveries pushed to this tab and
+  // send them through the normal composer path (independent of any limit banner).
+  useScheduledDelivery();
+  const { pending: pendingUserAnswer, dismiss } = usePendingAskUserQuestion(messages, isStreaming);
+  const { pending: pendingPermission, approve: approvePermission, approveForSession, deny: denyPermission } = usePendingPermissions();
+  const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
+  const { selection: soundSelection } = useNotificationSound();
+  const { settings } = useSettings();
+  const autoScrollThreshold = clampAutoScrollThreshold(
+    settings[SettingKey.AUTO_SCROLL_THRESHOLD] ?? AUTO_SCROLL_THRESHOLD_DEFAULT,
+  );
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // Scroll position & page tracking refs
+  const isInitialScrollDoneRef = useRef(false);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isLoadingMoreRef = useRef(false);
+  const hasMoreOlderRef = useRef(false);
+  // Reactive mirror of isLoadingMoreRef so the "loading earlier" indicator updates
+  // immediately (the ref alone can't drive a re-render → the indicator lagged).
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+
+  // Refs for scroll anchoring during prepend paging
+  const prevScrollHeightRef = useRef(0);
+  const prevOldestUuidRef = useRef<string | null>(null);
+
+  // Read current state from coalesced scroll/layout measurements.
+  const messagesRef = useRef(messages);
+  const isStreamingRef = useRef(isStreaming);
+  const currentSessionIdRef = useRef(currentSessionId);
+  const hasMessagesRef = useRef(false);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+    isStreamingRef.current = isStreaming;
+    currentSessionIdRef.current = currentSessionId;
+    hasMessagesRef.current = messages.length > 0;
+  }, [messages, isStreaming, currentSessionId]);
+
+  // Auto-follow tracks user *intent*, not viewport position.
+  const autoFollowRef = useRef(true);
+  const prevScrollTopRef = useRef(0);
+  const lastScrollHeightRef = useRef(0);
+  const [showScrollButton, setShowScrollButton] = useState(false);
+  const scheduleScrollRef = useRef<(() => void) | null>(null);
+
+  // uuid of the newest user message we last re-armed auto-follow for, so a
+  // fresh send is detected even after the user scrolled auto-follow off.
+  const lastFollowedUserUuidRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    hasMoreOlderRef.current = hasMoreOlder;
+  }, [hasMoreOlder]);
+
+  // Clean up timers on unmount
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, []);
+
+  // Track session change
+  useEffect(() => {
+    isInitialScrollDoneRef.current = false;
+    autoFollowRef.current = true;
+    prevOldestUuidRef.current = null;
+    isLoadingMoreRef.current = false;
+    setIsLoadingMore(false);
+  }, [currentSessionId]);
+
+  // Re-arm auto-follow whenever a new user message is sent, even if the user had
+  // scrolled up and turned auto-follow off. Detected via the newest User-typed
+  // message's uuid changing (not "last array element is user" — a non-streaming
+  // send also appends an assistant placeholder after it). This effect only
+  // writes refs, so it never triggers an extra render.
+  useEffect(() => {
+    const uuid = findNewestUserUuid(messages);
+    if (uuid && uuid !== lastFollowedUserUuidRef.current) {
+      lastFollowedUserUuidRef.current = uuid;
+      autoFollowRef.current = true;
+    }
+  }, [messages]);
+
+  // restoreQueuedMessages runs first: it turns the CLI's queue bookkeeping back
+  // into the user messages it never wrote to the session file, so mergeToolResults
+  // sees the same shape it would for any other conversation.
+  const mergeToolResults = useMemo(() => createToolResultMerger(), [currentSessionId]);
+  const lowResource = useLowResourceMode();
+  const pageActive = useDeferredPageActivity();
+  const visibleMessages = useRetainedSnapshot(messages, lowResource && !pageActive, currentSessionId);
+  const mergedMessages = useMemo(
+    () => mergeToolResults(restoreQueuedMessages(visibleMessages)),
+    [visibleMessages, mergeToolResults],
+  );
+
+  // Scroll preservation on older-page prepend.
+  //
+  // Anchoring is keyed purely on oldestLoadedUuid changing to a different non-null
+  // value — i.e. an actual older-page prepend. Streaming deltas grow the newest
+  // messages and leave oldestLoadedUuid untouched, so they never enter the
+  // anchoring branch (a streaming delta doing so is what made the viewport jump).
+  // The loading guard is intentionally neither read nor cleared here; its lifecycle
+  // is owned by the loadOlder promise (see loadMore), so a mid-request streaming
+  // delta can no longer release it early.
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el || !currentSessionId) return;
+
+    const prepended = isOlderPagePrepend(prevOldestUuidRef.current, oldestLoadedUuid);
+    if (prepended) {
+      // Older messages were prepended, adjust scroll position to prevent jumping
+      const newScrollHeight = el.scrollHeight;
+      const heightDiff = newScrollHeight - prevScrollHeightRef.current;
+      el.scrollTop = prevScrollTopRef.current + heightDiff;
+
+      // Sync scroll baselines
+      prevScrollTopRef.current = el.scrollTop;
+      lastScrollHeightRef.current = el.scrollHeight;
+    }
+
+    prevScrollHeightRef.current = el.scrollHeight;
+    prevOldestUuidRef.current = oldestLoadedUuid;
+  }, [messages, oldestLoadedUuid, currentSessionId]);
+
+  // Scroll/layout events schedule at most one measurement per frame. An idle
+  // transcript needs no animation loop or repeated geometry/state reads.
+  useEffect(() => {
+    const element = scrollContainerRef.current;
+    if (!element) return;
+    const tick = () => {
+      const el = scrollContainerRef.current;
+      if (el) {
+        const msgs = messagesRef.current;
+        const sid = currentSessionIdRef.current;
+
+        // 1. Initial scroll positioning (instant)
+        if (!isInitialScrollDoneRef.current && msgs.length > 0 && el.scrollHeight > 0) {
+          const key = `acme:scroll:${sid}`;
+          const cached = localStorage.getItem(key);
+          if (cached) {
+            const top = Number(cached);
+            el.scrollTop = top;
+            localStorage.removeItem(key);
+            const cachedDist = el.scrollHeight - top - el.clientHeight;
+            autoFollowRef.current = cachedDist <= autoScrollThreshold;
+          } else {
+            // Default: instant scroll to bottom
+            el.scrollTop = el.scrollHeight;
+            autoFollowRef.current = true;
+          }
+          isInitialScrollDoneRef.current = true;
+          setShowScrollButton(false);
+          prevScrollTopRef.current = el.scrollTop;
+          lastScrollHeightRef.current = el.scrollHeight;
+        } else {
+          // 2. Normal auto-scroll follow
+          const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+          const delta = el.scrollTop - prevScrollTopRef.current;
+          const next = nextAutoFollow(autoFollowRef.current, delta, dist, autoScrollThreshold);
+          autoFollowRef.current = next;
+
+          const show = shouldShowScrollToBottom(next, hasMessagesRef.current, dist, autoScrollThreshold);
+          setShowScrollButton(prev => (prev === show ? prev : show));
+
+          const grew = el.scrollHeight !== lastScrollHeightRef.current;
+          if (next && grew && dist > AUTO_SCROLL_BOTTOM_EPS) {
+            // Smooth scroll during streaming, instant otherwise
+            el.scrollTo({ 
+              top: el.scrollHeight, 
+              behavior: isStreamingRef.current ? 'smooth' : 'auto' 
+            });
+          }
+          lastScrollHeightRef.current = el.scrollHeight;
+          prevScrollTopRef.current = el.scrollTop;
+        }
+      }
+    };
+    const observer = observeChatScroll(element, tick);
+    scheduleScrollRef.current = observer.schedule;
+    return () => {
+      scheduleScrollRef.current = null;
+      observer.dispose();
+    };
+  }, [autoScrollThreshold]);
+
+  // Content can change without resizing (for example a fresh send re-arms
+  // auto-follow). Run after the state/ref effects above have committed.
+  useEffect(() => {
+    scheduleScrollRef.current?.();
+  }, [messages, isStreaming, currentSessionId]);
+
+  const scrollToBottom = useCallback(() => {
+    const marker = document.getElementById('scroll-bottom-marker');
+    if (!marker) return;
+    marker.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
+  useAwaitingNotifications(currentSession?.title ?? null, soundSelection, {
+    pendingPermission: pendingPermission !== null,
+    pendingPlanApproval: pendingPlan !== null,
+    pendingUserAnswer: pendingUserAnswer !== null,
+  });
+
+  const loadMore = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el || !hasMoreOlderRef.current || !oldestLoadedUuid || isLoadingMoreRef.current || !currentSessionId) return;
+
+    isLoadingMoreRef.current = true;
+    setIsLoadingMore(true);
+    prevScrollHeightRef.current = el.scrollHeight;
+    prevScrollTopRef.current = el.scrollTop;
+
+    // The loading guard is closed by the request's own lifecycle, not a wall-clock
+    // guess: loadOlder resolves on the backend ACK (the handler sends SESSION_LOADED
+    // then ACK). The .finally() clears the guard for every outcome — a normal page,
+    // an empty page, an all-duplicate page, or an error — so paging can neither get
+    // permanently stuck nor fire a duplicate request with the same cursor while one
+    // is still in flight.
+    api.sessions.loadOlder(currentSessionId, oldestLoadedUuid)
+      .catch(err => {
+        console.error('[ChatPage] Failed to load older messages:', err);
+      })
+      .finally(() => {
+        isLoadingMoreRef.current = false;
+        setIsLoadingMore(false);
+      });
+  }, [currentSessionId, oldestLoadedUuid, api.sessions]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+
+    // 1. Debounced save scroll position to localStorage
+    if (currentSessionId) {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = setTimeout(() => {
+        localStorage.setItem(`acme:scroll:${currentSessionId}`, String(el.scrollTop));
+      }, 300);
+    }
+
+    // 2. Prefetch the next page ~one viewport BEFORE the top, so older messages
+    //    are already in place by the time the user scrolls up — smooth, no wall.
+    const prefetchMargin = Math.max(400, el.clientHeight);
+    if (el.scrollTop < prefetchMargin && hasMoreOlderRef.current && oldestLoadedUuid && !isLoadingMoreRef.current) {
+      loadMore();
+    }
+  }, [currentSessionId, oldestLoadedUuid, loadMore]);
+
+  // A click on an empty area moves focus to the textarea
+  // Checked on mousedown, so activeElement can be compared before focus moves
+  const handleContainerMouseDown = useCallback((e: React.MouseEvent) => {
+    // Only the primary button asks for the composer: a right-click opens the
+    // context menu for whatever is under it.
+    if (e.button !== 0) return;
+    if (pressedControl(e.nativeEvent)) return;
+    // The transcript answers on click instead — see handleTranscriptClick.
+    if (pressedTranscript(e.nativeEvent)) return;
+    // Reading the transcript must not reopen a deliberately collapsed composer.
+    if (textareaRef.current?.closest('[hidden]')) return;
+    if (document.activeElement === textareaRef.current) {
+      // Already focused: keep the browser from taking focus away
+      // e.preventDefault();
+      return;
+    }
+    e.preventDefault();
+    focusInput();
+  }, [textareaRef, focusInput]);
+
+  // A plain click in the transcript still lands the caret in the composer, but
+  // only once it is clear the press did not select anything.
+  const handleTranscriptClick = useCallback((e: React.MouseEvent) => {
+    if (!isPlainTranscriptClick(e.nativeEvent, document.getSelection())) return;
+    if (textareaRef.current?.closest('[hidden]')) return;
+    if (document.activeElement === textareaRef.current) return;
+    // A quick second press (a double-click) may follow and select a word;
+    // taking focus after it would drop that selection again.
+    requestAnimationFrame(() => {
+      if (document.getSelection()?.isCollapsed === false) return;
+      focusInput();
+    });
+  }, [textareaRef, focusInput]);
+
+  return (
+    <div className="flex flex-col w-full h-full bg-surface-base text-text-primary fixed start-0 top-0" onMouseDown={handleContainerMouseDown}>
+      {/* The transcript starts below the fixed toolbar. */}
+      <div className="fixed w-full top-0 bg-surface-base z-30" style={{ height: CHAT_HEADER_HEIGHT }}>
+        <SessionHeader />
+      </div>
+
+      <BannerArea>
+
+        <ConnectionLostBanner />
+        <BrowserPermissionBanner />
+        <AccountSwitchErrorBanner />
+
+      </BannerArea>
+
+      {/* Messages Area. The wrapper gives the navigator a box that does not scroll. */}
+      <div className="relative flex flex-col flex-1 min-h-0 w-full">
+      <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="workbench-transcript flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base z-0" style={{ paddingTop: CHAT_HEADER_HEIGHT }}>
+        <ChatMessageArea
+          isStreaming={isStreaming && !pendingUserAnswer && !pendingPlan && !pendingPermission}
+          mergedMessages={mergedMessages}
+          hasMore={hasMoreOlder}
+          isLoadingMore={isLoadingMore}
+          onLoadMore={loadMore}
+        />
+
+        <div id="scroll-bottom-marker" />
+      </div>
+      <MessageNavigator messages={mergedMessages} scrollContainerRef={scrollContainerRef} />
+      </div>
+
+        {/* Input Area */}
+        {/* Named so a collapsed review can sit clear of it: the review is drawn
+            in a portal and cannot see this from where it is, so it measures it.
+            See CHAT_FOOTER_ID. */}
+        <div id={CHAT_FOOTER_ID} className="relative shrink-0 w-full z-10 bg-surface-base">
+          {showScrollButton && (
+              <button
+                  onClick={scrollToBottom}
+                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-20 flex items-center gap-1.5 px-3 py-1.5 bg-surface-raised border border-border-default rounded-full shadow-md text-xs text-text-primary hover:bg-surface-hover transition-colors"
+              >
+                <ChevronDownIcon className="w-3.5 h-3.5" />
+                {t('chatPage.scrollToBottom')}
+              </button>
+          )}
+          <QueueStatusBanner key={currentSessionId} />
+          {pendingUserAnswer ? (
+              <AskUserQuestionInputPanel
+                  toolUse={pendingUserAnswer.toolUse}
+                  controlRequestId={pendingUserAnswer.controlRequestId}
+                  onDismiss={() => dismiss(pendingUserAnswer.toolUse.id)}
+              />
+          ) : pendingPlan ? (
+              <AcceptPlanPanel
+                  pending={pendingPlan}
+                  onApprove={approvePlan}
+                  onDeny={denyPlan}
+              />
+          ) : pendingPermission ? (
+              <PermissionBanner
+                  permission={pendingPermission}
+                  onApprove={() => approvePermission(pendingPermission.controlRequestId)}
+                  onApproveForSession={() => approveForSession(pendingPermission.controlRequestId)}
+                  onDeny={(reason) => denyPermission(pendingPermission.controlRequestId, reason)}
+                  onOpenDiffOverlay={setDiffOverlayToolUseId}
+              />
+          ) : (
+              <ChatInput />
+          )}
+        </div>
+
+      <BackgroundTasksPanel />
+      <ScheduledMessagesPanel />
+      <ScheduledMessageEditOverlay />
+      {mcpModalOpen && <McpModal onClose={() => setMcpModalOpen(false)} />}
+      {/* Only while its question is still open: a prompt that has been answered
+          — here, from the overlay itself, or anywhere else — takes the review
+          with it, the same way closing the tab does on the other surfaces. */}
+      {diffOverlayToolUseId && pendingPermission?.toolUseId === diffOverlayToolUseId && (
+        <DiffOverlay
+          toolUseId={diffOverlayToolUseId}
+          onClose={() => setDiffOverlayToolUseId(null)}
+        />
+      )}
+
+    </div>
+  );
+}

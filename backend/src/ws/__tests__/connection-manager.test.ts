@@ -1,0 +1,752 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ConnectionManager } from '../connection-manager';
+import { ClientEnv } from '../../shared';
+import { MessageType } from '../../shared';
+import { Claude } from '../../core/claude';
+
+// connection-manager delegates process kills to Claude.killTree (process-group
+// kill). Mock it here: unit tests use fake PIDs, and a real group
+// signal aimed at a fake PID could hit an unrelated live process group on the
+// test machine. Real-process coverage lives in kill-tree.integration.test.ts.
+vi.mock('../../core/claude', () => ({
+  Claude: { killTree: vi.fn(), killTreeNonBlocking: vi.fn(async () => {}) },
+}));
+
+function createMockWs(readyState = 1) {
+  return {
+    readyState,
+    send: vi.fn(),
+    close: vi.fn(),
+  } as unknown as import('ws').WebSocket;
+}
+
+describe('ConnectionManager', () => {
+  let cm: ConnectionManager;
+
+  beforeEach(() => {
+    cm = new ConnectionManager();
+    vi.useFakeTimers();
+  });
+
+  describe('subscribe / unsubscribe', () => {
+    it('should subscribe connection to session', () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+      cm.subscribe(connId, 'sess-1');
+
+      const client = cm.getClient(connId);
+      expect(client?.subscribedSessionId).toBe('sess-1');
+    });
+
+    it('should unsubscribe from previous session when subscribing to new one', () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+      cm.subscribe(connId, 'sess-1');
+      cm.subscribe(connId, 'sess-2');
+
+      const client = cm.getClient(connId);
+      expect(client?.subscribedSessionId).toBe('sess-2');
+    });
+
+    it('should be no-op when subscribing to same session', () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+      cm.subscribe(connId, 'sess-1');
+      cm.subscribe(connId, 'sess-1'); // no-op
+      expect(cm.getClient(connId)?.subscribedSessionId).toBe('sess-1');
+    });
+
+    it('should unsubscribe and set subscribedSessionId to null', () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+      cm.subscribe(connId, 'sess-1');
+      cm.unsubscribe(connId);
+      expect(cm.getClient(connId)?.subscribedSessionId).toBeNull();
+    });
+  });
+
+  describe('broadcastToSession', () => {
+    it('should send to all subscribers of a session', () => {
+      const ws1 = createMockWs();
+      const ws2 = createMockWs();
+      const conn1 = cm.addConnection(ws1);
+      const conn2 = cm.addConnection(ws2);
+      cm.subscribe(conn1, 'sess-1');
+      cm.subscribe(conn2, 'sess-1');
+
+      cm.broadcastToSession('sess-1', 'TEST_EVENT', { data: 'hello' });
+
+      expect(ws1.send).toHaveBeenCalled();
+      expect(ws2.send).toHaveBeenCalled();
+    });
+
+    it('should exclude specified connection', () => {
+      const ws1 = createMockWs();
+      const ws2 = createMockWs();
+      const conn1 = cm.addConnection(ws1);
+      const conn2 = cm.addConnection(ws2);
+      cm.subscribe(conn1, 'sess-1');
+      cm.subscribe(conn2, 'sess-1');
+
+      cm.broadcastToSession('sess-1', 'TEST_EVENT', {}, conn1);
+
+      expect(ws1.send).not.toHaveBeenCalled();
+      expect(ws2.send).toHaveBeenCalled();
+    });
+
+    it('should be no-op for non-existent session', () => {
+      cm.broadcastToSession('nonexistent', 'TEST_EVENT');
+      // No exception
+    });
+  });
+
+  describe('broadcastToAll', () => {
+    it('should send to all connections', () => {
+      const ws1 = createMockWs();
+      const ws2 = createMockWs();
+      cm.addConnection(ws1);
+      cm.addConnection(ws2);
+
+      cm.broadcastToAll('GLOBAL_EVENT', { data: 'all' });
+
+      expect(ws1.send).toHaveBeenCalled();
+      expect(ws2.send).toHaveBeenCalled();
+    });
+
+    it('should not send to closed connections', () => {
+      const wsOpen = createMockWs(1);
+      const wsClosed = createMockWs(3); // CLOSED
+      cm.addConnection(wsOpen);
+      cm.addConnection(wsClosed);
+
+      cm.broadcastToAll('EVENT');
+
+      expect(wsOpen.send).toHaveBeenCalled();
+      expect(wsClosed.send).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('shutdownAll', () => {
+    it('should kill all session processes and close all connections', () => {
+      const ws = createMockWs();
+      cm.addConnection(ws);
+      const mockProcess = { pid: 4242, kill: vi.fn() } as unknown as import('child_process').ChildProcess;
+      cm.setProcess('sess-1', mockProcess);
+
+      cm.shutdownAll();
+
+      expect(Claude.killTreeNonBlocking).toHaveBeenCalledWith(mockProcess, 'SIGTERM');
+      expect(ws.close).toHaveBeenCalled();
+    });
+  });
+
+  describe('session process management', () => {
+    it('should set and get process for session', () => {
+      const proc = { kill: vi.fn() } as unknown as import('child_process').ChildProcess;
+      cm.getOrCreateSession('sess-1');
+      cm.setProcess('sess-1', proc);
+      expect(cm.getProcess('sess-1')).toBe(proc);
+    });
+
+    it('should return null for non-existent session process', () => {
+      expect(cm.getProcess('nonexistent')).toBeNull();
+    });
+  });
+
+  // `--permission-mode` only applies when the CLI is spawned, so the mode a live
+  // process actually runs under has to be remembered to notice a later change (#172).
+  describe('session permission mode', () => {
+    it('should set and get the mode the live process was spawned with', () => {
+      const proc = { kill: vi.fn() } as unknown as import('child_process').ChildProcess;
+      cm.setProcess('sess-1', proc);
+      cm.setInputMode('sess-1', 'plan');
+      expect(cm.getInputMode('sess-1')).toBe('plan');
+    });
+
+    it('should return null for a session that never spawned a process', () => {
+      expect(cm.getInputMode('nonexistent')).toBeNull();
+    });
+
+    it('should clear the recorded mode when the process reference is cleared', () => {
+      const proc = { kill: vi.fn() } as unknown as import('child_process').ChildProcess;
+      cm.setProcess('sess-1', proc);
+      cm.setInputMode('sess-1', 'plan');
+
+      // The CLI exited — the mode described THAT process, so it must not linger and
+      // make the next spawn's mode look unchanged.
+      cm.setProcess('sess-1', null);
+
+      expect(cm.getInputMode('sess-1')).toBeNull();
+    });
+  });
+
+  describe('getConnectionCount', () => {
+    it('should return 0 when there are no connections', () => {
+      expect(cm.getConnectionCount()).toBe(0);
+    });
+
+    it('should reflect the number of active connections', () => {
+      cm.addConnection(createMockWs());
+      cm.addConnection(createMockWs());
+      expect(cm.getConnectionCount()).toBe(2);
+    });
+
+    it('should decrease when a connection is removed', () => {
+      const connId = cm.addConnection(createMockWs());
+      cm.addConnection(createMockWs());
+      cm.removeConnection(connId);
+      expect(cm.getConnectionCount()).toBe(1);
+    });
+  });
+
+  describe('getConnectionStats', () => {
+    it('classifies panelId connections as panels regardless of origin', () => {
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1', 'http://localhost:63412');
+      expect(cm.getConnectionStats()).toEqual({ total: 1, panels: 1, tunnels: 0, browsers: 0 });
+    });
+
+    it('classifies *.trycloudflare.com origins without panelId as tunnels', () => {
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'https://demo-tunnel.trycloudflare.com');
+      expect(cm.getConnectionStats()).toEqual({ total: 1, panels: 0, tunnels: 1, browsers: 0 });
+    });
+
+    it('classifies everything else as browsers (incl. missing origin)', () => {
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'http://127.0.0.1:63412');
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, null);
+      expect(cm.getConnectionStats()).toEqual({ total: 2, panels: 0, tunnels: 0, browsers: 2 });
+    });
+
+    it('counts a mixed set and tracks removals', () => {
+      const panel = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1', null);
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-2', null);
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'https://x.trycloudflare.com');
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'http://localhost:63412');
+      expect(cm.getConnectionStats()).toEqual({ total: 4, panels: 2, tunnels: 1, browsers: 1 });
+
+      cm.removeConnection(panel);
+      expect(cm.getConnectionStats()).toEqual({ total: 3, panels: 1, tunnels: 1, browsers: 1 });
+    });
+  });
+
+  describe('streaming flag / session counters', () => {
+    it('counts sessions and streaming sessions', () => {
+      cm.getOrCreateSession('sess-1');
+      cm.getOrCreateSession('sess-2');
+      expect(cm.getSessionCount()).toBe(2);
+      expect(cm.getStreamingSessionCount()).toBe(0);
+
+      cm.setStreaming('sess-1', true);
+      expect(cm.getStreamingSessionCount()).toBe(1);
+
+      cm.setStreaming('sess-1', false);
+      expect(cm.getStreamingSessionCount()).toBe(0);
+    });
+
+    it('ignores setStreaming for an unknown session', () => {
+      cm.setStreaming('nonexistent', true);
+      expect(cm.getStreamingSessionCount()).toBe(0);
+    });
+
+    it('clears the flag on STREAM_END broadcast (process death safety net)', () => {
+      const connId = cm.addConnection(createMockWs());
+      cm.subscribe(connId, 'sess-1');
+      cm.setStreaming('sess-1', true);
+      expect(cm.getStreamingSessionCount()).toBe(1);
+
+      cm.broadcastToSession('sess-1', MessageType.STREAM_END);
+      expect(cm.getStreamingSessionCount()).toBe(0);
+    });
+
+    it('does not clear the flag on other broadcasts', () => {
+      const connId = cm.addConnection(createMockWs());
+      cm.subscribe(connId, 'sess-1');
+      cm.setStreaming('sess-1', true);
+
+      cm.broadcastToSession('sess-1', MessageType.CLI_EVENT, { type: 'assistant' });
+      expect(cm.getStreamingSessionCount()).toBe(1);
+    });
+  });
+
+  describe('keep-alive gate (idle shutdown)', () => {
+    const IDLE_GRACE = 60_000;
+    let exitSpy: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+      exitSpy.mockClear();
+    });
+
+    afterEach(() => {
+      exitSpy.mockRestore();
+    });
+
+    it('should idle-shutdown 60s after the last connection leaves (baseline)', () => {
+      const connId = cm.addConnection(createMockWs());
+      cm.removeConnection(connId);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).toHaveBeenCalledWith(0);
+    });
+
+    it('should not schedule idle shutdown while keep-alive is enabled', () => {
+      cm.setKeepAlive(true);
+      const connId = cm.addConnection(createMockWs());
+      cm.removeConnection(connId);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should cancel an already-armed timer when keep-alive is enabled', () => {
+      const connId = cm.addConnection(createMockWs());
+      cm.removeConnection(connId); // arms the timer
+      cm.setKeepAlive(true);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should arm the timer on a false push with zero connections (prewarm-leak fix)', () => {
+      // Fresh manager, no /ws connection was ever added: removeConnection never
+      // fires, so without this push the backend would linger forever.
+      cm.setKeepAlive(false);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).toHaveBeenCalledWith(0);
+    });
+
+    it('should arm the timer when keep-alive is disabled at zero connections (keep-alive clamp)', () => {
+      cm.setKeepAlive(true);
+      cm.setKeepAlive(false);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).toHaveBeenCalledWith(0);
+    });
+
+    it('should not arm the timer when keep-alive is disabled with live connections', () => {
+      cm.addConnection(createMockWs());
+      cm.setKeepAlive(false);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should cancel the setKeepAlive(false)-armed timer when a connection arrives', () => {
+      cm.setKeepAlive(false); // arms (zero connections)
+      cm.addConnection(createMockWs());
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should report the gate state via isKeepAlive', () => {
+      expect(cm.isKeepAlive()).toBe(false);
+      cm.setKeepAlive(true);
+      expect(cm.isKeepAlive()).toBe(true);
+      cm.setKeepAlive(false);
+      expect(cm.isKeepAlive()).toBe(false);
+    });
+
+    it('should boot with the gate up when constructed for standalone mode', () => {
+      // ws-server passes !isJetBrainsMode: a standalone backend never arms the
+      // idle timer — the operator owns its lifetime (Ctrl+C graceful shutdown).
+      const standalone = new ConnectionManager(true);
+      expect(standalone.isKeepAlive()).toBe(true);
+
+      const connId = standalone.addConnection(createMockWs());
+      standalone.removeConnection(connId);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should keep the JetBrains boot default (gate down) with the no-arg constructor', () => {
+      const jetbrains = new ConnectionManager();
+      expect(jetbrains.isKeepAlive()).toBe(false);
+
+      const connId = jetbrains.addConnection(createMockWs());
+      jetbrains.removeConnection(connId);
+      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      expect(exitSpy).toHaveBeenCalledWith(0);
+    });
+  });
+
+  describe('pending editor context buffer', () => {
+    it('should return the stashed payload on consume', () => {
+      const payload = { absolutePath: '/abs/src/file.ts', relativePath: 'src/file.ts' };
+      cm.setPendingEditorContext(payload);
+      expect(cm.consumePendingEditorContext()).toEqual(payload);
+    });
+
+    it('should clear the buffer after a single consume', () => {
+      cm.setPendingEditorContext({ absolutePath: '/abs/a.ts', relativePath: 'a.ts' });
+      cm.consumePendingEditorContext();
+      expect(cm.consumePendingEditorContext()).toBeNull();
+    });
+
+    it('should return null when nothing was stashed', () => {
+      expect(cm.consumePendingEditorContext()).toBeNull();
+    });
+
+    it('should return null and clear after the 10s expiry window', () => {
+      cm.setPendingEditorContext({ absolutePath: '/abs/a.ts', relativePath: 'a.ts' });
+      vi.advanceTimersByTime(10_000 + 1);
+      expect(cm.consumePendingEditorContext()).toBeNull();
+    });
+
+    it('should still return the payload just before expiry', () => {
+      const payload = { absolutePath: '/abs/a.ts', relativePath: 'a.ts' };
+      cm.setPendingEditorContext(payload);
+      vi.advanceTimersByTime(9_999);
+      expect(cm.consumePendingEditorContext()).toEqual(payload);
+    });
+
+    it('should overwrite an earlier pending payload with the latest one', () => {
+      cm.setPendingEditorContext({ absolutePath: '/abs/old.ts', relativePath: 'old.ts' });
+      const latest = { absolutePath: '/abs/new.ts', relativePath: 'new.ts' };
+      cm.setPendingEditorContext(latest);
+      expect(cm.consumePendingEditorContext()).toEqual(latest);
+    });
+
+    it('should replay a stashed payload to a newly added connection as EDITOR_CONTEXT', () => {
+      const payload = { absolutePath: '/abs/src/file.ts', relativePath: 'src/file.ts', startLine: 10, endLine: 25 };
+      cm.setPendingEditorContext(payload);
+
+      const ws = createMockWs();
+      cm.addConnection(ws);
+
+      expect(ws.send).toHaveBeenCalledTimes(1);
+      const sent = JSON.parse((ws.send as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+      expect(sent.type).toBe(MessageType.EDITOR_CONTEXT);
+      expect(sent.payload).toEqual(payload);
+    });
+
+    it('should consume the buffer on replay so the next connection gets nothing', () => {
+      cm.setPendingEditorContext({ absolutePath: '/abs/a.ts', relativePath: 'a.ts' });
+      cm.addConnection(createMockWs());
+
+      const ws2 = createMockWs();
+      cm.addConnection(ws2);
+      expect(ws2.send).not.toHaveBeenCalled();
+    });
+
+    it('should not replay an expired buffer to a newly added connection', () => {
+      cm.setPendingEditorContext({ absolutePath: '/abs/a.ts', relativePath: 'a.ts' });
+      vi.advanceTimersByTime(10_000 + 1);
+
+      const ws = createMockWs();
+      cm.addConnection(ws);
+      expect(ws.send).not.toHaveBeenCalled();
+    });
+  });
+
+  // Unlike the one-shot editor-context buffer above, the ide-selection buffer is
+  // a persistent mirror of the currently-focused editor: it is peeked (not
+  // consumed) and replayed to EVERY new connection so a reopened tool window /
+  // reloaded webview restores the file context chip immediately.
+  describe('last IDE selection buffer', () => {
+    it('should return the stashed payload on get', () => {
+      const payload = { absolutePath: '/abs/src/file.ts', relativePath: 'src/file.ts' };
+      cm.setLastIdeSelection(payload);
+      expect(cm.getLastIdeSelection()).toEqual(payload);
+    });
+
+    it('should NOT clear the buffer after get (peek, persists)', () => {
+      const payload = { absolutePath: '/abs/a.ts', relativePath: 'a.ts' };
+      cm.setLastIdeSelection(payload);
+      cm.getLastIdeSelection();
+      expect(cm.getLastIdeSelection()).toEqual(payload);
+    });
+
+    it('should return null when nothing was stashed', () => {
+      expect(cm.getLastIdeSelection()).toBeNull();
+    });
+
+    it('should overwrite an earlier payload with the latest one', () => {
+      cm.setLastIdeSelection({ absolutePath: '/abs/old.ts', relativePath: 'old.ts' });
+      const latest = { absolutePath: '/abs/new.ts', relativePath: 'new.ts' };
+      cm.setLastIdeSelection(latest);
+      expect(cm.getLastIdeSelection()).toEqual(latest);
+    });
+
+    it('should replay a stashed payload to a newly added connection as IDE_SELECTION', () => {
+      const payload = {
+        absolutePath: '/abs/src/file.ts',
+        relativePath: 'src/file.ts',
+        startLine: 10,
+        endLine: 25,
+        selectedText: 'const x = 1;',
+        workingDir: '/abs',
+        isGitignored: false,
+      };
+      cm.setLastIdeSelection(payload);
+
+      const ws = createMockWs();
+      cm.addConnection(ws);
+
+      expect(ws.send).toHaveBeenCalledTimes(1);
+      const sent = JSON.parse((ws.send as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+      expect(sent.type).toBe(MessageType.IDE_SELECTION);
+      expect(sent.payload).toEqual(payload);
+    });
+
+    it('should replay to EVERY new connection (not consumed on first replay)', () => {
+      cm.setLastIdeSelection({ absolutePath: '/abs/a.ts', relativePath: 'a.ts' });
+
+      const ws1 = createMockWs();
+      cm.addConnection(ws1);
+      const ws2 = createMockWs();
+      cm.addConnection(ws2);
+
+      expect(ws1.send).toHaveBeenCalledTimes(1);
+      expect(ws2.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not replay anything to a new connection when nothing was stashed', () => {
+      const ws = createMockWs();
+      cm.addConnection(ws);
+      expect(ws.send).not.toHaveBeenCalled();
+    });
+  });
+
+  // Panel-scoped pushes (editor-context / ide-selection) route to the TOP of a
+  // focus-history STACK reported via PANEL_FOCUSED. Dead panels are pruned on push
+  // and on removeConnection, so the top is always live and the panel focused
+  // before a dead one resurfaces. getLastFocusedPanelId therefore requires a live
+  // connection for the id (a focus for a panel with no connection is pruned away).
+  describe('last focused panel routing', () => {
+    it('should round-trip setLastFocusedPanelId / getLastFocusedPanelId (live panel)', () => {
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+      cm.setLastFocusedPanelId('panel-1');
+      expect(cm.getLastFocusedPanelId()).toBe('panel-1');
+    });
+
+    it('should return null when no panel has reported focus yet', () => {
+      expect(cm.getLastFocusedPanelId()).toBeNull();
+    });
+
+    it('should surface the most-recently focused live panel (stack top)', () => {
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-2');
+      cm.setLastFocusedPanelId('panel-1');
+      cm.setLastFocusedPanelId('panel-2');
+      expect(cm.getLastFocusedPanelId()).toBe('panel-2');
+    });
+
+    it('surfaces the previously-focused live panel after the top panel dies', () => {
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+      const c2 = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-2');
+      cm.setLastFocusedPanelId('panel-1');
+      cm.setLastFocusedPanelId('panel-2'); // top = panel-2
+      cm.removeConnection(c2); // panel-2 dies → pruned
+      expect(cm.getLastFocusedPanelId()).toBe('panel-1'); // predecessor resurfaces
+    });
+
+    describe('getRevealTarget', () => {
+      it('returns jcef + panelId when the top focused panel is a JCEF connection', () => {
+        cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+        cm.setLastFocusedPanelId('panel-1');
+        expect(cm.getRevealTarget()).toEqual({ kind: 'jcef', panelId: 'panel-1' });
+      });
+
+      it('returns browser when the top focused panel is a browser connection', () => {
+        cm.addConnection(createMockWs(), ClientEnv.BROWSER, 'panel-b');
+        cm.setLastFocusedPanelId('panel-b');
+        expect(cm.getRevealTarget()).toEqual({ kind: 'browser' });
+      });
+
+      it('returns none when nothing is focused/live', () => {
+        expect(cm.getRevealTarget()).toEqual({ kind: 'none' });
+      });
+    });
+
+    it('should clear lastFocusedPanelId when the focused panel connection is removed', () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws, ClientEnv.BROWSER, 'panel-1');
+      cm.setLastFocusedPanelId('panel-1');
+
+      cm.removeConnection(connId);
+
+      expect(cm.getLastFocusedPanelId()).toBeNull();
+    });
+
+    it('should keep lastFocusedPanelId when a DIFFERENT panel connection is removed', () => {
+      const wsFocused = createMockWs();
+      cm.addConnection(wsFocused, ClientEnv.BROWSER, 'panel-1');
+      const wsOther = createMockWs();
+      const otherId = cm.addConnection(wsOther, ClientEnv.BROWSER, 'panel-2');
+      cm.setLastFocusedPanelId('panel-1');
+
+      cm.removeConnection(otherId);
+
+      expect(cm.getLastFocusedPanelId()).toBe('panel-1');
+    });
+
+    it('should send ONLY to the focused panel connection when it is live', () => {
+      const wsFocused = createMockWs();
+      cm.addConnection(wsFocused, ClientEnv.BROWSER, 'panel-1');
+      const wsOther = createMockWs();
+      cm.addConnection(wsOther, ClientEnv.BROWSER, 'panel-2');
+      cm.setLastFocusedPanelId('panel-1');
+
+      cm.routeToFocusedOrBroadcast('TEST_EVENT', { data: 'hi' });
+
+      expect(wsFocused.send).toHaveBeenCalledTimes(1);
+      expect(wsOther.send).not.toHaveBeenCalled();
+      const sent = JSON.parse((wsFocused.send as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+      expect(sent.type).toBe('TEST_EVENT');
+      expect(sent.payload).toEqual({ data: 'hi' });
+    });
+
+    it('should fall back to broadcast when no panel focus is known', () => {
+      const ws1 = createMockWs();
+      cm.addConnection(ws1, ClientEnv.BROWSER, 'panel-1');
+      const ws2 = createMockWs();
+      cm.addConnection(ws2, ClientEnv.BROWSER, 'panel-2');
+      // lastFocusedPanelId is null (cold start)
+
+      cm.routeToFocusedOrBroadcast('TEST_EVENT', { data: 'hi' });
+
+      expect(ws1.send).toHaveBeenCalledTimes(1);
+      expect(ws2.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('should fall back to broadcast when the focused panel has no live connection', () => {
+      const ws1 = createMockWs();
+      cm.addConnection(ws1, ClientEnv.BROWSER, 'panel-1');
+      const ws2 = createMockWs();
+      cm.addConnection(ws2, ClientEnv.BROWSER, 'panel-2');
+      // Focus points at a panel that never opened a connection (e.g. stale id).
+      cm.setLastFocusedPanelId('ghost-panel');
+
+      cm.routeToFocusedOrBroadcast('TEST_EVENT', { data: 'hi' });
+
+      expect(ws1.send).toHaveBeenCalledTimes(1);
+      expect(ws2.send).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('pickScheduledDeliveryTarget', () => {
+    it('1: delivers through a live tab already subscribed to the session (no switch)', () => {
+      const conn = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+      cm.subscribe(conn, 'sess-a');
+
+      const target = cm.pickScheduledDeliveryTarget('sess-a');
+      expect(target).toEqual({ connectionId: conn, needsSessionSwitch: false });
+    });
+
+    it('1: prefers the RESERVATION tab among several subscribers of the session', () => {
+      const other = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-other');
+      cm.subscribe(other, 'sess-a');
+      const own = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-own');
+      cm.subscribe(own, 'sess-a');
+
+      const target = cm.pickScheduledDeliveryTarget('sess-a', 'panel-own');
+      expect(target).toEqual({ connectionId: own, needsSessionSwitch: false });
+    });
+
+    it('2: the reservation tab is alive but on another session → switch it', () => {
+      const own = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-own');
+      cm.subscribe(own, 'sess-other'); // showing a different conversation
+
+      const target = cm.pickScheduledDeliveryTarget('sess-a', 'panel-own');
+      expect(target).toEqual({ connectionId: own, needsSessionSwitch: true });
+    });
+
+    it('3: reservation tab is gone → fall back to the most-recently-focused live tab (switch it)', () => {
+      const focused = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-focused');
+      cm.subscribe(focused, 'sess-other');
+      cm.setLastFocusedPanelId('panel-focused');
+
+      // Reservation's original tab 'panel-dead' never connected / already closed.
+      const target = cm.pickScheduledDeliveryTarget('sess-a', 'panel-dead');
+      expect(target).toEqual({ connectionId: focused, needsSessionSwitch: true });
+    });
+
+    it('4: no live tab at all → null (reservation kept for next attach)', () => {
+      expect(cm.pickScheduledDeliveryTarget('sess-a', 'panel-dead')).toBeNull();
+    });
+
+    it('a subscribed tab wins over the focused-but-unsubscribed fallback', () => {
+      const subscribed = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-sub');
+      cm.subscribe(subscribed, 'sess-a');
+      const focusedElsewhere = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-foc');
+      cm.subscribe(focusedElsewhere, 'sess-other');
+      cm.setLastFocusedPanelId('panel-foc');
+
+      // No reservation panelId → still picks the subscribed tab with no switch.
+      const target = cm.pickScheduledDeliveryTarget('sess-a');
+      expect(target).toEqual({ connectionId: subscribed, needsSessionSwitch: false });
+    });
+  });
+});
+
+describe('ConnectionManager — the session remembers its working directory', () => {
+  /*
+   * Whatever asks "which project is this session in?" reads it off the session
+   * record, and per-project settings are the main caller. It was never filled:
+   * getOrCreateSession only sets the directory when it CREATES the record, and
+   * plenty of callers reach it first with nothing to give — so the answer was
+   * always empty and only global settings were ever merged.
+   *
+   * Measured with `diffSurface: "ide"` set on a project: the backend logged
+   * `workingDir=(none)`, read the global `built-in`, and opened the wrong diff.
+   */
+  let cm: ConnectionManager;
+
+  beforeEach(() => {
+    cm = new ConnectionManager();
+  });
+
+  it('records the directory a subscribe supplies', () => {
+    const connId = cm.addConnection(createMockWs());
+
+    cm.subscribe(connId, 'sess-1', '/tmp/project');
+
+    expect(cm.getSession('sess-1')?.workingDir).toBe('/tmp/project');
+  });
+
+  it('fills in a directory on a session that was created without one', () => {
+    // The case that actually broke: something touches the session first with
+    // nothing to offer, and every later subscribe used to leave it empty.
+    const connId = cm.addConnection(createMockWs());
+
+    cm.getOrCreateSession('sess-early');
+    expect(cm.getSession('sess-early')?.workingDir).toBe('');
+
+    cm.subscribe(connId, 'sess-early', '/tmp/project');
+
+    expect(cm.getSession('sess-early')?.workingDir).toBe('/tmp/project');
+  });
+
+  it('leaves it empty when no subscribe has supplied one', () => {
+    const connId = cm.addConnection(createMockWs());
+
+    cm.subscribe(connId, 'sess-2');
+
+    expect(cm.getSession('sess-2')?.workingDir).toBe('');
+  });
+
+  it('does not let a later subscribe erase a directory already known', () => {
+    // Several calls subscribe to the same session and most have nothing to give;
+    // the one that knew must not be overwritten by one that does not.
+    const first = cm.addConnection(createMockWs());
+    const second = cm.addConnection(createMockWs());
+
+    cm.subscribe(first, 'sess-3', '/tmp/project');
+    cm.subscribe(second, 'sess-3');
+
+    expect(cm.getSession('sess-3')?.workingDir).toBe('/tmp/project');
+  });
+  it('retains unanswered raw CLI requests by session and clears them only on resolution or turn end', () => {
+    const ws = createMockWs(); const connection = cm.addConnection(ws);
+    cm.subscribe(connection, 'session-a');
+    const event = { type: 'control_request', request_id: 'ctrl-a', request: { subtype: 'can_use_tool', tool_name: 'Bash' } };
+    cm.broadcastToSession('session-a', MessageType.CLI_EVENT, event);
+    expect(cm.getSession('session-a')?.pendingControlRequests.get('ctrl-a')).toEqual(event);
+    const pushed = JSON.parse(vi.mocked(ws.send).mock.calls.at(-1)![0] as string);
+    expect(pushed.sessionId).toBe('session-a');
+    expect(pushed.payload).toEqual(event);
+    cm.subscribe(connection, 'session-b');
+    expect(cm.getSession('session-b')?.pendingControlRequests.size).toBe(0);
+    expect(cm.getSession('session-a')?.pendingControlRequests.size).toBe(1);
+    cm.broadcastToSession('session-a', MessageType.PERMISSION_RESOLVED, { controlRequestId: 'ctrl-a' });
+    expect(cm.getSession('session-a')?.pendingControlRequests.size).toBe(0);
+    cm.broadcastToSession('session-a', MessageType.CLI_EVENT, event);
+    cm.broadcastToSession('session-a', MessageType.STREAM_END);
+    expect(cm.getSession('session-a')?.pendingControlRequests.size).toBe(0);
+  });
+
+});

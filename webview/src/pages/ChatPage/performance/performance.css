@@ -1,0 +1,6 @@
+[data-message-uuid] { outline: none; }
+[data-message-highlight="true"] {
+  outline: 2px solid var(--accent-primary, #c18a69);
+  outline-offset: -2px;
+  border-radius: 4px;
+}

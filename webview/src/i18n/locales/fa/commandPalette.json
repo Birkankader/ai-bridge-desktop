@@ -1,0 +1,99 @@
+{
+  "sections": {
+    "context": "زمینه",
+    "quickRequests": "درخواست‌های سریع",
+    "model": "مدل",
+    "customize": "سفارشی‌سازی",
+    "slashCommands": "دستورهای اسلش",
+    "settings": "تنظیمات",
+    "support": "پشتیبانی"
+  },
+  "context": {
+    "attachFile": "پیوست فایل...",
+    "mentionFile": "اشاره به فایلی از این پروژه...",
+    "clearConversation": "پاک کردن گفتگو",
+    "resumeConversation": "ازسرگیری گفتگو",
+    "showBackgroundTasks": "جریان کاری: نمایش کارهای پس‌زمینه",
+    "scheduleSend": "زمان‌بندی پیام..."
+  },
+  "scheduleSend": {
+    "title": "زمان‌بندی پیام",
+    "editTitle": "ویرایش پیام زمان‌بندی‌شده",
+    "sponsorTooltip": "قابلیتی برای حامیان",
+    "close": "بستن",
+    "messageLabel": "پیام",
+    "messagePlaceholder": "پیامی برای ارسال بعداً",
+    "whenLabel": "چه زمانی",
+    "customLabel": "تاریخ و زمان دلخواه",
+    "submit": "زمان‌بندی",
+    "updateSubmit": "ذخیره",
+    "scheduledToast": "پیام زمان‌بندی شد",
+    "updatedToast": "زمان‌بندی به‌روزرسانی شد",
+    "presets": {
+      "in5min": "۵ دقیقه دیگر",
+      "in30min": "۳۰ دقیقه دیگر",
+      "in1hour": "۱ ساعت دیگر",
+      "tomorrowMorning": "فردا ۹ صبح",
+      "afterDuration": "پس از مدتی...",
+      "custom": "دلخواه"
+    },
+    "duration": {
+      "days": "روز",
+      "hours": "ساعت",
+      "minutes": "دقیقه",
+      "seconds": "ثانیه"
+    }
+  },
+  "model": {
+    "switchModel": "تغییر مدل...",
+    "effort": "تلاش",
+    "thinking": "تفکر",
+    "accountUsage": "حساب کاربری و مصرف...",
+    "toggleFastMode": "تغییر حالت سریع",
+    "effortUnsupportedReason": "این مدل از سطوح تلاش پشتیبانی نمی‌کند",
+    "fastModeUnsupportedReason": "حالت سریع فقط در مدل‌های Opus در دسترس است",
+    "toggleAutoResume": "تغییر از‌سرگیری خودکار هنگام محدودیت",
+    "autoResumeSponsorOnlyReason": "از‌سرگیری خودکار هنگام محدودیت فقط برای حامیان در دسترس است"
+  },
+  "customize": {
+    "outputStyles": "سبک‌های خروجی",
+    "agents": "ایجنت‌ها",
+    "hooks": "هوک‌ها",
+    "memory": "حافظه",
+    "permissions": "مجوزها",
+    "mcpServers": "سرورهای MCP",
+    "managePlugins": "مدیریت پلاگین‌ها",
+    "openInTerminal": "باز کردن Claude در ترمینال"
+  },
+  "settings": {
+    "switchAccount": "تغییر حساب",
+    "generalConfig": "پیکربندی عمومی..."
+  },
+  "support": {
+    "copyFrontLog": "کپی گزارش رابط کاربری پلاگین",
+    "copyFrontLogDone": "گزارش رابط کاربری کپی شد ({{count}} خط)",
+    "copyFrontLogFailed": "گزارش رابط کاربری برای کپی وجود ندارد",
+    "viewHelpDocs": "مشاهده مستندات راهنما",
+    "restartPlugin": "راه‌اندازی مجدد پلاگین",
+    "restartConfirm": {
+      "title": "پلاگین راه‌اندازی مجدد شود؟",
+      "message": "کارهای در حال انجام متوقف خواهند شد.",
+      "confirmLabel": "راه‌اندازی مجدد"
+    }
+  },
+  "slashCommands": {
+    "clearDescription": "پاک کردن گفتگو",
+    "usageDescription": "حساب کاربری و مصرف"
+  },
+  "panel": {
+    "reportProblem": "گزارش مشکل",
+    "refreshVersion": "تازه‌سازی نسخه",
+    "comingSoon": "به‌زودی"
+  },
+  "quickRequests": {
+    "explain": "توضیح کد",
+    "refactor": "ساده‌سازی کد",
+    "test": "نوشتن تست",
+    "fix": "یافتن و رفع مشکلات"
+  }
+}

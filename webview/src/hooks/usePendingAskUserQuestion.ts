@@ -1,0 +1,117 @@
+import { useMemo, useState, useCallback, useEffect } from 'react';
+import { LoadedMessageDto } from '@/types';
+import { LoadedMessageType, ToolUseBlockDto } from '@/dto';
+import { getBridgeClient } from '@/api/bridge/BridgeClient';
+import type { CliControlRequestEvent } from '@/types';
+import { MessageType } from '@/shared';
+
+interface AskUserQuestionOption {
+  label: string;
+  description: string;
+}
+
+interface AskUserQuestionItem {
+  question: string;
+  header: string;
+  options: Array<AskUserQuestionOption>;
+  multiSelect: boolean;
+}
+
+export interface PendingAskUserQuestion {
+  toolUse: ToolUseBlockDto & {
+    input: {
+      questions: Array<AskUserQuestionItem>;
+    };
+  };
+  message: LoadedMessageDto;
+  controlRequestId?: string;
+}
+
+export function usePendingAskUserQuestion(
+  messages: LoadedMessageDto[],
+  isStreaming: boolean
+): { pending: PendingAskUserQuestion | null; dismiss: (toolUseId: string) => void } {
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+
+  // Maps tool_use_id to the control_request's request_id (kept in state so useMemo is guaranteed to re-run)
+  const [controlRequestIds, setControlRequestIds] = useState<Map<string, string>>(new Map());
+
+  // Subscribe to control_request events from CLI_EVENT
+  useEffect(() => {
+    const bridge = getBridgeClient();
+    const unsubscribe = bridge.subscribe(MessageType.CLI_EVENT, (message) => {
+      const cliEvent = message.payload as CliControlRequestEvent | undefined;
+      if (cliEvent?.type !== 'control_request') return;
+
+      const request = cliEvent?.request;
+      if (request?.subtype === 'can_use_tool' && request?.tool_name === 'AskUserQuestion') {
+        const toolUseId = request.tool_use_id as string;
+        const requestId = cliEvent.request_id as string;
+        if (toolUseId && requestId) {
+          setControlRequestIds(prev => new Map(prev).set(toolUseId, requestId));
+        }
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const pending = useMemo(() => {
+    // Collect all tool_result IDs (these are answered)
+    const answeredToolIds = new Set<string>();
+    for (const msg of messages) {
+      if (msg.type === LoadedMessageType.User && Array.isArray(msg.message?.content)) {
+        for (const block of (msg.message.content as any[])) {
+          if (block.type === 'tool_result' && block.tool_use_id) {
+            answeredToolIds.add(block.tool_use_id);
+          }
+        }
+      }
+    }
+
+    // Find the last AskUserQuestion tool_use
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const msg = messages[i];
+      if (
+        msg.type === LoadedMessageType.Assistant &&
+        Array.isArray(msg.message?.content)
+      ) {
+        for (const block of (msg.message.content as any[])) {
+          if (
+            block.type === 'tool_use' &&
+            block.name === 'AskUserQuestion' &&
+            !answeredToolIds.has(block.id) &&
+            !dismissedIds.has(block.id) &&
+            // Validate questions are fully formed
+            Array.isArray(block.input?.questions) &&
+            block.input.questions.length > 0 &&
+            typeof block.input.questions[0].question === 'string'
+          ) {
+            const controlRequestId = controlRequestIds.get(block.id);
+            // If the control_request has arrived, show the panel regardless of streaming state
+            // Without a control_request, show it only after streaming finishes (fallback)
+            if (controlRequestId || (!isStreaming && !msg.isStreaming)) {
+              return {
+                toolUse: block,
+                message: msg,
+                controlRequestId,
+              } as PendingAskUserQuestion;
+            }
+          }
+        }
+      }
+    }
+
+    return null;
+  }, [messages, isStreaming, dismissedIds, controlRequestIds]);
+
+  const dismiss = useCallback((toolUseId: string) => {
+    setDismissedIds(prev => new Set(prev).add(toolUseId));
+    setControlRequestIds(prev => {
+      const next = new Map(prev);
+      next.delete(toolUseId);
+      return next;
+    });
+  }, []);
+
+  return { pending, dismiss };
+}

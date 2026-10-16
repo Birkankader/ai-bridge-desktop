@@ -1,0 +1,542 @@
+{
+  "layout": {
+    "title": "Ayarlar",
+    "back": "Geri",
+    "toggleMenu": "Menüyü aç/kapat",
+    "close": "Kapat"
+  },
+  "nav": {
+    "general": "Sohbet",
+    "appearance": "Görünüm",
+    "model": "Model",
+    "permissions": "İzinler",
+    "privacy": "Gizlilik",
+    "cli": "Bağlantı",
+    "browser": "Tarayıcı",
+    "ide": "IDE",
+    "account": "Hesaplar ve havuzlar",
+    "usage": "Kullanım",
+    "tunnel": "Tünel",
+    "releases": "Kurulum ve güncellemeler",
+    "about": "Hakkında"
+  },
+  "scope": {
+    "global": "Kullanıcı ayarları (genel)",
+    "globalShort": "Kullanıcı (genel)",
+    "project": "Proje ayarları (yerel)",
+    "projectShort": "Proje (yerel)",
+    "projectDisabledTooltip": "Proje ayarlarını kullanmak için bir proje açın"
+  },
+  "general": {
+    "language": {
+      "label": "Dil",
+      "description": "Claude'un yanıtlarında kullanmasını istediğiniz dil",
+      "notSet": "Belirtilmedi (genel ayarı kullan)",
+      "placeholder": "İngilizce"
+    },
+    "uiLanguage": {
+      "label": "Arayüz dili",
+      "description": "Uygulama arayüzünün dili. Claude'un yanıt dilinden bağımsızdır."
+    },
+    "voice": {
+      "title": "Sesli giriş",
+      "enabled": {
+        "label": "Sesli giriş",
+        "description": "Kapatıldığında mikrofon düğmesi gizlenir ve kısayol devre dışı kalır. CLI'daki /voice ile aynı ayardır."
+      },
+      "speechLanguage": {
+        "label": "Konuşma dili",
+        "description": "Sesli giriş sırasında konuştuğunuz dil.",
+        "follow": "Claude'un ayarını kullan ({{language}})",
+        "unsupported": "{{language}} (henüz tanınmıyor)",
+        "fallbackWarning": "Bu dil henüz tanınmıyor; konuşmalar İngilizce olarak yazıya dökülür.",
+        "search": "Dil ara",
+        "noMatch": "Eşleşen dil yok",
+        "differsTitle": "Resmî davranıştan farklıdır",
+        "differsBody": "Claude Code, dikte dilini Dil ayarından alır. Bu eklenti önce Konuşma dili ayarına bakar; burada seçtiğiniz dili dinler. Claude'un ayarını kullan seçeneğini bırakırsanız, Claude Code gibi Dil ayarını kullanır."
+      },
+      "silenceTimeout": {
+        "label": "Bekleme süresi",
+        "description": "Kaydın durması için beklenecek sessizlik süresi; en fazla {{max}} saniye."
+      },
+      "shortcut": {
+        "label": "Kısayol",
+        "description": "Kaydı başlatan ve durduran tuş. Yeni bir tuş birleşimi belirlemek için tıklayın.",
+        "recording": "Bir tuşa basın…",
+        "needsModifier": "Ctrl, Alt veya Cmd tuşunu da basılı tutun."
+      },
+      "login": {
+        "required": "Sesli giriş için bir Claude hesabında oturum açmanız gerekir. Tek başına API anahtarı dikteye erişemez."
+      }
+    },
+    "uiDirection": {
+      "label": "Sağdan sola yazımı etkinleştir (RTL)"
+    },
+    "useCtrlEnterToSend": {
+      "label": "Göndermek için {{modifier}}+Enter kullan",
+      "description": "Açıldığında istemleri yalnızca Enter yerine Ctrl/Cmd+Enter ile gönderirsiniz. Enter tuşu yeni satır ekler."
+    },
+    "respectGitignore": {
+      "label": "Editör bağlamında .gitignore kurallarını uygula",
+      "description": "Açıldığında .gitignore kapsamındaki dosyaların içeriği editör bağlamına eklenmez; yalnızca dosya yolu gönderilir."
+    },
+    "fileCheckpointing": {
+      "label": "Dosya kontrol noktaları",
+      "description": "Claude düzenlemeden önce dosyaların anlık görüntüsünü alır; böylece kodu geri sararak dosyaları geri yükleyebilirsiniz."
+    },
+    "hostMode": {
+      "label": "Tercih edilen konum",
+      "description": "Claude'un varsayılan olarak açılacağı yer.",
+      "sidebar": "Kenar çubuğu",
+      "panel": "Panel"
+    },
+    "openSettings": {
+      "label": "Ayarları açma biçimi",
+      "description": "Ayarları mevcut ekranın üzerinde veya yeni sekmede gösterir.",
+      "overlay": "Ekran üzerinde",
+      "newTab": "Yeni sekme"
+    },
+    "chatPagination": {
+      "label": "Sohbet geçmişini sayfalara böl",
+      "description": "Eski mesajları kaydırdıkça yükler. Kapatıldığında tüm konuşma tek seferde yüklenir."
+    },
+    "configDir": {
+      "description": "Claude ayarlarının ana klasörü. CLAUDE_CONFIG_DIR ortam değişkeniyle aynıdır.",
+      "placeholder": "Varsayılan (~/.claude)",
+      "active": "Etkin: {{value}}",
+      "projectUnavailable": "Projeye özel bir değer belirlemek için bir proje açın."
+    },
+    "fileSuggestion": {
+      "description": "@ dosya dizinini oluşturan özel komut. settings.json içindeki fileSuggestion ayarıyla aynıdır.",
+      "placeholder": "örn. git ls-files --recurse-submodules"
+    },
+    "autoResumeOnLimit": {
+      "label": "Kullanım sınırından sonra otomatik devam et",
+      "description": "Oturum sınırına ulaştığınızda, kota yenilenince otomatik devam eder. Yeni oturumlar için varsayılandır; her oturumda ayrıca açıp kapatabilirsiniz."
+    },
+    "computerUse": {
+      "label": "Bilgisayar kullanımı (deneysel)",
+      "description": "Ajanın, izin ayarları dahilinde ekranı görmesini ve fare ile klavyeyi kullanmasını sağlar."
+    }
+  },
+  "diffView": {
+    "sectionTitle": "Değişiklik görünümü",
+    "autoOpen": {
+      "label": "Değişiklik görünümünü otomatik aç",
+      "description": "İzin istendiğinde önerilen değişikliği açar. Kapatırsanız yalnızca onay istemi gösterilir; içindeki dosya adına tıklayarak değişiklik görünümünü açabilirsiniz."
+    },
+    "surface": {
+      "label": "Düzenlemeleri inceleme yeri",
+      "description": "Karar verirken görebilmeniz için önerilen dosya düzenlemesinin nerede açılacağı.",
+      "noIde": "Uygulama bir IDE içinde çalışmadığından yerleşik görüntüleyici kullanılır. IDE'nin değişiklik görüntüleyicisini kullanmak için uygulamayı IDE'nizden başlatın.",
+      "ide": "IDE değişiklik görüntüleyicisi",
+      "builtIn": "Yerleşik değişiklik görüntüleyicisi"
+    },
+    "presentation": {
+      "label": "Yerleşik görüntüleyiciyi açma biçimi",
+      "description": "Yerleşik değişiklik görüntüleyicisinin nasıl açılacağı. IDE içinde ekran üzerinde açılabilmesi için sohbetin bir panelde olması gerekir.",
+      "builtInOnly": "Düzenlemeler yerleşik görüntüleyicide incelendiğinde uygulanır.",
+      "newTab": "Yeni sekme",
+      "overlay": "Ekran üzerinde",
+      "sidebarOnlyNewTab": "Kenar çubuğu değişiklikleri üzerinde incelemek için fazla dardır; bu yüzden editör sekmesi açılır. Seçim yapabilmek için sohbeti bir panele taşıyın."
+    }
+  },
+  "appearance": {
+    "title": "Görünüm",
+    "theme": {
+      "colorTheme": {
+        "label": "Renk teması",
+        "description": "Arayüzün renk temasını seçin",
+        "notSet": "Belirtilmedi (genel ayarı kullan)",
+        "systemIde": "Sistem (IDE)",
+        "systemOs": "Sistem (işletim sistemi)",
+        "light": "Açık",
+        "dark": "Koyu"
+      },
+      "fontSize": {
+        "label": "Yazı boyutu",
+        "description": "Arayüzün temel yazı boyutu",
+        "notSetPlaceholder": "Belirtilmedi"
+      },
+      "lineSpacing": {
+        "label": "Satır aralığı",
+        "description": "Sohbet mesajlarındaki metnin satır yüksekliği",
+        "notSetPlaceholder": "Belirtilmedi"
+      }
+    },
+    "softWrap": {
+      "label": "Uzun satırları kaydır",
+      "description": "Değişikliklerde ve araç çıktılarında uzun satırları yatay kaydırma yerine alt satıra geçirir."
+    },
+    "scrolling": {
+      "sectionTitle": "Kaydırma",
+      "autoScrollThreshold": {
+        "label": "Otomatik kaydırmaya dönme mesafesi",
+        "description": "Ekranın altından bu piksel mesafesini aşınca rahatça okuyabilmeniz için otomatik kaydırma durur. Bu mesafeye geri geldiğinizde devam eder. Daha küçük bir değer, yeniden başlaması için alta daha fazla yaklaşmanızı gerektirir. Varsayılan: {{value}}.",
+        "notSetPlaceholder": "Belirtilmedi"
+      }
+    },
+    "messageNavigator": {
+      "label": "Mesaj yuvarlakları",
+      "description": "Sohbetin kenarındaki yuvarlaklar mesajlarına götürür."
+    },
+    "messageColors": {
+      "userMessage": {
+        "label": "Mesajlarımın rengi",
+        "description": "Sohbette kendi mesajlarının rengi."
+      },
+      "navigator": {
+        "label": "Yuvarlak rengi",
+        "description": "Mesaj yuvarlaklarının rengi."
+      },
+      "themeAccent": "Tema",
+      "sameAsMessages": "Aynı",
+      "hexLabel": "{{label}} (hex)"
+    }
+  },
+  "advanced": {
+    "title": "Gelişmiş",
+    "debugging": {
+      "sectionTitle": "Hata ayıklama",
+      "debugMode": {
+        "label": "Hata ayıklama modu",
+        "description": "Hata ayıklama günlüklerini ve tanı araçlarını etkinleştirir",
+        "notSet": "Belirtilmedi (genel ayarı kullan)"
+      },
+      "logLevel": {
+        "label": "Günlük düzeyi",
+        "description": "Gösterilecek en düşük günlük düzeyi",
+        "notSet": "Belirtilmedi (genel ayarı kullan)",
+        "debug": "Hata ayıklama",
+        "info": "Bilgi",
+        "warning": "Uyarı",
+        "error": "Hata"
+      }
+    }
+  },
+  "privacy": {
+    "title": "Gizlilik",
+    "privacyPolicyLink": "Gizlilik politikası"
+  },
+  "account": {
+    "heading": "Hesaplar ve havuzlar",
+    "addAccount": "Hesap ekle",
+    "actionFailed": "İşlem başarısız oldu",
+    "loading": "Hesaplar yükleniyor…",
+    "empty": "Henüz kayıtlı hesap yok.",
+    "plan": "Plan",
+    "authMethod": "Kimlik doğrulama yöntemi",
+    "lastAccess": "Son erişim",
+    "inUse": "Kullanımda",
+    "switch": "Geçiş yap",
+    "removeAccount": "Hesabı kaldır",
+    "pool": {
+      "sectionTitle": "Hesap havuzları",
+      "accountsSectionTitle": "Hesaplar",
+      "defaultName": "Hesap havuzu {{value}}",
+      "ordered": "Sıralı",
+      "poolCount": "{{count}} havuz",
+      "poolCount_one": "{{count}} havuz",
+      "poolCount_other": "{{count}} havuz",
+      "accountCount": "{{count}} hesap",
+      "accountCount_one": "{{count}} hesap",
+      "accountCount_other": "{{count}} hesap",
+      "empty": "Henüz havuz yok. Havuz oluşturmak için bir hesabı diğerinin üzerine sürükleyin.",
+      "noStandaloneAccounts": "Tüm hesaplar havuzlara atanmış.",
+      "switchOrder": "Otomatik geçiş sırası",
+      "dragAccount": "Gruplamak veya sıralamak için sürükleyin",
+      "dropToGroup": "Gruplamak için bırakın",
+      "next": "Sıradaki",
+      "removeFromPool": "Havuzdan çıkar",
+      "delete": "Havuzu sil",
+      "nudge": {
+        "title": "Bir hesap sınırına ulaştığında devam edin",
+        "description": "Hesapları bir havuzda gruplayın; kullanım sınırı konuşmayı bitirmesin. Havuzdaki sonraki hesap devralır ve yanıt devam eder.",
+        "howTo": "Havuz oluşturmak için bir hesabı diğerinin ortasına sürükleyip kısa bir süre bekleyin.",
+        "learnMore": "Daha fazla bilgi"
+      },
+      "switchOrderHint": "Bir hesabın kotası bittiğinde aşağıdaki sıradaki hesap otomatik devralır.",
+      "reorderHint": "Sıralamayı değiştirmek için sürükleyin.",
+      "cardTitle": "{{index}} numaralı hesap havuzu hazır"
+    },
+    "lastActive": {
+      "today": "Bugün",
+      "yesterday": "Dün",
+      "daysAgo": "{{value}} gün önce",
+      "hoursAgo": "{{value}} sa. önce",
+      "minutesAgo": "{{value}} dk. önce",
+      "justNow": "az önce"
+    }
+  },
+  "permissions": {
+    "heading": "İzinler",
+    "notSet": "Belirtilmedi (genel ayarı kullan)",
+    "bypassMode": {
+      "sectionTitle": "İzinleri atlama modu",
+      "label": "İzinleri atlama modunu devre dışı bırak",
+      "description": "İzinleri atlama modunun etkinleştirilmesini engeller"
+    },
+    "defaultMode": {
+      "sectionTitle": "Varsayılan giriş modu",
+      "label": "Varsayılan giriş modu",
+      "description": "Yeni oturum açılırken kullanılacak başlangıç izin modu"
+    }
+  },
+  "about": {
+    "heading": "Hakkında",
+    "versionInfo": {
+      "title": "Sürüm bilgileri",
+      "pluginVersion": "Eklenti sürümü",
+      "cliVersion": "{{appName}} sürümü",
+      "ide": "IDE / Tarayıcı",
+      "os": "İşletim sistemi",
+      "notDetected": "algılanamadı",
+      "refreshVersion": "Sürüm bilgisini yenile",
+      "refresh": "Yenile"
+    },
+    "cliUpdate": {
+      "upToDate": "Güncel",
+      "confirmTitle": "Claude Code'u güncelle",
+      "confirmMessage": "Güncelleme Claude Code CLI'ı değiştirir ve çalışan oturumları kesintiye uğratabilir. Devam edilsin mi?",
+      "update": "Güncelle",
+      "updating": "Güncelleniyor…",
+      "channel": {
+        "stable": "Kararlı",
+        "latest": "En yeni"
+      },
+      "updateSuccess": "Claude Code v{{value}} güncellendi",
+      "updateFailed": "Güncelleme başarısız oldu"
+    }
+  },
+  "browser": {
+    "notifications": {
+      "title": "Bildirimler",
+      "sound": {
+        "label": "Ses",
+        "ariaLabel": "Bildirim sesi",
+        "off": "Kapalı",
+        "description": "Masaüstü bildirimi geldiğinde çalınacak ses. Seçtiğiniz ses bir kez önizlenir.",
+        "loadingDescription": "Sistem sesleri yükleniyor…",
+        "emptyDescription": "Sistem sesi bulunamadı. Bildirimleri sessize almak için Kapalı'yı seçin.",
+        "errorDescription": "Sistem sesleri yüklenemedi: {{error}}"
+      }
+    },
+    "permissions": {
+      "title": "İzinler",
+      "revokeHint": "İzni geri almak için tarayıcı ayarlarınızı değiştirin.",
+      "deniedHint": "Tarayıcı ayarlarından etkinleştirin",
+      "granted": "İzin verildi",
+      "denied": "Reddedildi",
+      "request": "İzin iste"
+    }
+  },
+  "tunnel": {
+    "connection": {
+      "title": "Bağlantı",
+      "enable": {
+        "label": "Uzak tünel (gayriresmî)",
+        "description": "Uzak erişim için yerel sunucunuzu cloudflared aracılığıyla açar. Hesap gerekmez. cloudflared yüklü değilse önce yüklemeniz istenir."
+      },
+      "installingProgress": "cloudflared yükleniyor… ({{seconds}} sn.)",
+      "establishingProgress": "Tünel bağlantısı kuruluyor… ({{seconds}} sn.)",
+      "estimatedTime": "Genellikle yaklaşık 1 dakika sürer. Yükleme gerekiyorsa yaklaşık 3 dakika sürebilir.",
+      "pairingHint": "Cihaz bağlamak için tarayın. QR kodu kısa sürede geçerliliğini yitiren tek kullanımlık bir kod içerir; çalışmazsa yeniden oluşturun.",
+      "regeneratePairing": "Kodu yeniden oluştur"
+    },
+    "sleepPrevention": {
+      "title": "Uyku engelleme",
+      "label": "Uykuya geçmeyi engelle",
+      "description": "Tünel etkinken bilgisayarınızın kapağı kapalı olsa bile uyanık kalmasını sağlar."
+    }
+  },
+  "cli": {
+    "openFilesWith": {
+      "title": "Dosyaları açacak uygulama",
+      "label": "Dosyaları açacak uygulama",
+      "description": "Sohbette tıklanan dosya bağlantılarını hangi programın açacağı.",
+      "jetbrainsDescription": "Dosyalar bağlı IDE'nizde açılır.",
+      "jetbrainsFallback": "Bağlı IDE",
+      "systemDefault": "Sistem varsayılanı",
+      "configureCustom": "Özel editör ayarla…",
+      "pathPlaceholder": "Çalıştırılabilir dosyanın yolu",
+      "choose": "Seç…",
+      "detecting": "Algılanıyor…"
+    },
+    "terminal": {
+      "title": "Terminal",
+      "app": {
+        "label": "Terminal uygulaması",
+        "description": "Claude'u terminalde aç işlemi için kullanılacak terminal uygulaması",
+        "jetbrainsDescription": "Her zaman JetBrains IDE'nin yerleşik terminali kullanılır.",
+        "jetbrainsValue": "JetBrains yerleşik terminali",
+        "detecting": "Terminaller algılanıyor…",
+        "systemDefault": "Sistem varsayılanı",
+        "defaultSuffix": "{{label}} (Varsayılan)",
+        "custom": "Özel…",
+        "customPlaceholder": "örn. Kitty"
+      }
+    },
+    "model": {
+      "title": "Model",
+      "label": "Varsayılan model",
+      "description": "Yeni oturumlarda kullanılacak varsayılan model",
+      "defaultRecommended": "Varsayılan (önerilen)",
+      "syncToDefault": {
+        "label": "Model değişikliklerini varsayılana da uygula",
+        "description": "Model değiştirildiğinde CLI varsayılanını da günceller; yeni oturumlar aynı modeli kullanır. CLI'daki /model davranışıyla aynıdır. Kapatıldığında değişiklik yalnızca mevcut oturuma uygulanır."
+      }
+    },
+    "harness": {
+      "label": "Ajan altyapısı (harness)",
+      "description": "Yeni sohbetleri çalıştıran ajan; OpenCode ve DeepSeek Harness için kendi CLI'larının kurulu olması gerekir.",
+      "externalNote": "{{harness}} kendi varsayılan modeliyle başlar; sohbete göre model seçiciden değiştirilebilir."
+    },
+    "path": {
+      "title": "Claude CLI",
+      "label": "CLI yolu",
+      "description": "Claude CLI çalıştırılabilir dosyasının yolu (otomatik algılama için boş bırakın)",
+      "placeholder": "Otomatik algıla"
+    },
+    "nodePath": {
+      "title": "Node.js",
+      "label": "Node yolu",
+      "description": "Arka ucu çalıştıran Node.js dosyasının yolu (otomatik algılama için boş bırakın). Yeniden başlatıldıktan sonra uygulanır.",
+      "placeholder": "Otomatik algıla"
+    }
+  },
+  "releases": {
+    "title": "Sürümler",
+    "restartRequired": "IDE'nin yeniden başlatılması gerekiyor",
+    "updateButton": "v{{version}} sürümüne güncelle",
+    "current": "Mevcut",
+    "noNotes": "Sürüm notu yok",
+    "empty": "Sürüm bulunamadı.",
+    "unknownDate": "Tarih bilinmiyor",
+    "refresh": "Yenile"
+  },
+  "usage": {
+    "title": "Kullanım",
+    "learnMore": "Kullanım sınırları hakkında bilgi alın",
+    "lastUpdated": "Son güncelleme: {{time}}",
+    "refresh": "Yenile",
+    "relativeTime": {
+      "justNow": "Az önce",
+      "oneMinuteAgo": "1 dk. önce",
+      "minutesAgo": "{{count}} dk. önce",
+      "oneHourAgo": "1 sa. önce",
+      "hoursAgo": "{{count}} sa. önce"
+    },
+    "account": {
+      "active": "Etkin",
+      "errorPrefix": "Kullanım bilgisi alınamıyor: {{error}}",
+      "currentSession": "Mevcut oturum (5 sa.)",
+      "weeklyLimits": "Haftalık sınırlar",
+      "allModels": "Tüm modeller",
+      "sonnetOnly": "Yalnızca Sonnet",
+      "opusOnly": "Yalnızca Opus"
+    },
+    "meter": {
+      "resetsSoon": "Yakında yenilenir",
+      "resetsOnDay": "{{day}} {{period}} {{time}} tarihinde yenilenir",
+      "resetsInHours": "{{hours}} sa. {{minutes}} dk. sonra yenilenir",
+      "resetsInMinutes": "{{minutes}} dk. sonra yenilenir",
+      "am": "ÖÖ",
+      "pm": "ÖS",
+      "days": {
+        "sun": "Paz",
+        "mon": "Pzt",
+        "tue": "Sal",
+        "wed": "Çar",
+        "thu": "Per",
+        "fri": "Cum",
+        "sat": "Cmt"
+      }
+    },
+    "notInstalled": {
+      "title": "Gerekli bir bağımlılık",
+      "description": "Mağaza politikası nedeniyle bu özellik eklentiye dahil edilemiyor. Ayrı bir kitaplık olarak yayımlanır ve ayrıca yüklenmesi gerekir.",
+      "installVia": "npm ile genel olarak yükleyin:",
+      "copy": "Kopyala",
+      "copied": "Kopyalandı",
+      "copyFailed": "Kopyalanamadı",
+      "retryHint": "Yükledikten sonra aşağıdaki Yeniden dene düğmesine tıklayın. IDE'yi yeniden başlatmanız gerekmez.",
+      "checking": "Kontrol ediliyor…",
+      "retry": "Yeniden dene",
+      "reload": "Yeniden yükle",
+      "pasteIn": "{{shells}} içine yapıştırın",
+      "or": "veya",
+      "install": "Yükle",
+      "installing": "Yükleniyor…",
+      "installed": "Yüklendi",
+      "installFailed": "Yükleme başarısız oldu"
+    },
+    "errors": {
+      "unknown": "Bilinmeyen hata"
+    }
+  },
+  "badges": {
+    "claudeNative": "Claude Code'un yerleşik ayarı",
+    "claudeNativeLabel": "C",
+    "projectOverride": "Proje bu ayarı geçersiz kılıyor. Burada değiştirmek etkili olmaz",
+    "projectOverrideLabel": "P",
+    "openDocs": "Belgeleri aç"
+  },
+  "ide": {
+    "sectionTitle": "IDE entegrasyonu",
+    "attachEditorContext": {
+      "label": "Editördeki dosyayı varsayılan olarak ekle",
+      "description": "Her oturuma açık dosya veya seçimi ekleyerek başlar. Kapatırsanız bağlam etiketi görünmeye devam eder ancak kapalı başlar; o oturuma eklemek için etikete tıklayın."
+    },
+    "focusInputOnEditorContext": {
+      "label": "Dosya yolu eklendikten sonra sohbet girişine odaklan",
+      "description": "Editörde Alt+K tuşlarına bastığınızda, dosya yolunu ekledikten sonra odağı sohbet girişine taşır."
+    },
+    "devTools": {
+      "label": "Geliştirici araçları",
+      "description": "Sohbetin yerleşik tarayıcısına ait DevTools'u ayrı pencerede açar. Bunun için klavye kısayolu yoktur; buradan açabilirsiniz.",
+      "unavailable": "IDE içinde çalışırken kullanılabilir. Tarayıcıda, tarayıcınızın kendi geliştirici araçlarını kullanın.",
+      "action": "Aç"
+    }
+  },
+  "office": {
+    "messages": "Mesajlar",
+    "chatDetails": "Diğer sohbet ayarları",
+    "editorDetails": "Editör bağlamı",
+    "appearanceDetails": "Yerleşim ve kaydırma",
+    "connectionDetails": "CLI yolları ve tanılama",
+    "aboutDetails": "Hakkında, kurulum ve gizlilik",
+    "connectionDescription": "Claude CLI, IDE’den devraldığı ortam değişkenlerini ve yapılandırılmış ayarları kullanır. Hesap girişi gerekmez. API isteği başarısız olursa bu ortamdaki anahtarı ve sunucu adresini kontrol et. CLI sürümünün algılanması, API erişiminin doğrulandığı anlamına gelmez.",
+    "connectionAction": "Bağlantı ayarları"
+  },
+  "connection": {
+    "title": "API bağlantısı",
+    "description": "Windows kullanıcı ortam değişkenlerini düzenleyin.",
+    "showToken": "Tokenı göster",
+    "hideToken": "Tokenı gizle",
+    "loading": "User Env. okunuyor…",
+    "loadError": "User Env. okunamadı. Tekrar denemek için bu sayfayı yeniden açın.",
+    "windowsOnly": "Windows kullanıcı ortam değişkenleri yalnızca Windows üzerinde çalışan arka uçta düzenlenebilir.",
+    "autoSave": "Alandan çıkınca kaydedilir. Yeni Claude işlemlerinde kullanılır.",
+    "saving": "User Env. kaydediliyor…",
+    "saved": "User Env. kaydedildi. Yeni Claude işlemlerinde kullanılır.",
+    "saveError": "Kaydedilemedi. Tekrar denemek için alandan yeniden çıkın.",
+    "testing": "Test ediliyor…",
+    "result": {
+      "connected": "Bağlantı başarılı. API bu tokenı ve modeli kabul etti.",
+      "invalidUrl": "http:// veya https:// ile başlayan API temel adresini girin.",
+      "missingToken": "ANTHROPIC_AUTH_TOKEN alanını doldurun.",
+      "missingModel": "ANTHROPIC_MODEL alanını doldurun.",
+      "unauthorized": "Token kabul edilmedi.",
+      "forbidden": "Erişim reddedildi. Token yetkilerini kontrol edin.",
+      "notFound": "API yolu veya model bulunamadı. Temel URL ve modeli kontrol edin.",
+      "modelError": "İstek veya model kabul edilmedi. Model adını kontrol edin.",
+      "rateLimited": "API istek sınırına ulaşıldı. Daha sonra tekrar deneyin.",
+      "serverError": "API sunucu hatası döndürdü.",
+      "redirect": "Bu URL başka bir adrese yönlendiriyor. Doğrudan API temel adresini girin.",
+      "unexpectedResponse": "Yanıt Anthropic Messages API biçiminde değil. URL adresini kontrol edin.",
+      "timeout": "Bağlantı zaman aşımına uğradı. URL ve ağı kontrol edin.",
+      "tlsError": "Sunucu sertifikası doğrulanamadı.",
+      "unreachable": "API adresine ulaşılamadı. URL, ağ ve proxy ayarlarını kontrol edin."
+    }
+  }
+}

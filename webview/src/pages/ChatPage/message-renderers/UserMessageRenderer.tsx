@@ -1,0 +1,245 @@
+import React, { useMemo } from 'react';
+import { ContextType } from '@/types';
+import { LoadedMessageDto, getTextContent, isContentBlockArray } from '../../../types';
+import type { ImageBlockDto, ToolResultBlockDto } from '../../../dto/message/ContentBlockDto';
+import { ContentBlockType } from '../../../dto/message/ContentBlockDto';
+import { useCopyToClipboard } from './hooks/useCopyToClipboard';
+import { ContextPills } from './components/ContextPills';
+import { ImageAttachments } from './components/ImageAttachments';
+import { MessageActions } from './components/MessageActions';
+import { SendActionMenu } from './components/SendActionMenu';
+import { SendFoldToggle } from './components/SendFoldToggle';
+import { parseUserContent } from './utils/parseUserContent';
+import { tokenizeMessagePaths } from './utils/tokenizeMessagePaths';
+import { MessagePathChip } from './components/MessagePathChip';
+import { InterruptedMessageRenderer } from './InterruptedMessageRenderer';
+import { PeerAgentMessageRenderer } from './PeerAgentMessageRenderer';
+import { NotificationLine } from './NotificationMessageRenderer';
+import { MessageBox } from './components/MessageBox';
+import { IfVisible, hasVisibleGlyph } from './components/IfVisible';
+import { toolResultText } from './ToolRenderers/common/toolStatus';
+import { useCliConfig } from '@/contexts/CliConfigContext';
+import { modelChangeTarget } from '@/types/models';
+import type { ModelInfo } from '@/types/slashCommand';
+import { useTranslation } from '@/i18n';
+import { isAutoContinuePrompt } from '@/shared';
+import { ArrowPathIcon } from '@heroicons/react/20/solid';
+
+interface UserMessageRendererProps {
+  message: LoadedMessageDto;
+}
+
+const INTERRUPTED_TEXT = '[Request interrupted by user]';
+const INTERRUPTED_FOR_TOOL_USE_TEXT = '[Request interrupted by user for tool use]';
+
+export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ message }) => {
+  const { copied, copy } = useCopyToClipboard();
+  const { controlResponse } = useCliConfig();
+  const { t } = useTranslation('chatTools');
+  const parsedContent = parseUserContent(getTextContent(message));
+
+  // A peer Claude session's report, injected mid-turn — not something the
+  // user typed. Route it before any of the plain-text paths below, which
+  // would otherwise show its raw wrapped text verbatim (issue #383).
+  if (message.origin?.kind === 'peer') {
+    return <PeerAgentMessageRenderer message={message} />;
+  }
+
+  const imageBlocks = useMemo(() => {
+    const content = message.message?.content;
+    if (!isContentBlockArray(content)) return [];
+    return content.filter((b): b is ImageBlockDto => b.type === ContentBlockType.Image);
+  }, [message.message?.content]);
+
+  // Labels this entry in the hidden-bubble trail `IfVisible` keeps. A
+  // tool_result that reaches this renderer at all is one `mergeToolResults`
+  // could not fold into its tool card, so its tool_use_id is the thread back to
+  // what went missing — the identifier worth carrying when the bubble is
+  // dropped. Entries of other kinds have no such handle and are counted anonymously.
+  const debugId = useMemo(() => {
+    const content = message.message?.content;
+    if (!isContentBlockArray(content)) return undefined;
+    const block = content.find(b => b.type === ContentBlockType.ToolResult);
+    return block ? (block as ToolResultBlockDto).tool_use_id : undefined;
+  }, [message.message?.content]);
+
+  const handleCopy = () => {
+    copy(parsedContent.text);
+  };
+
+  const allContexts = [
+    // The composer owns the automatic open-file chip. Preserve selected code,
+    // explicit attachments, and all original IDE metadata in the CLI payload.
+    ...(parsedContent.contexts || []).filter(context => context.type !== ContextType.File),
+    ...(message.context || []),
+  ];
+
+  // A reply resumed after a temporary API failure: a notice, not a typed message.
+  if (isAutoContinuePrompt(parsedContent.text)) {
+    return <NotificationLine text={t('apiRecovery.resumed', { ns: 'chat' })}
+      leading={<ArrowPathIcon className="h-3.5 w-3.5" aria-hidden="true" />} />;
+  }
+
+  // Route interrupted messages to dedicated renderer
+  if (parsedContent.text.trim() === INTERRUPTED_TEXT) {
+    return <InterruptedMessageRenderer message={message} />;
+  }
+
+  // Route tool use interrupted messages with custom label
+  if (parsedContent.text.trim() === INTERRUPTED_FOR_TOOL_USE_TEXT) {
+    return <InterruptedMessageRenderer message={message} label={t('interrupted.toolInterrupted')} />;
+  }
+
+  // Skip rendering for local-command-caveat without text or command name
+  if (parsedContent.hasLocalCommandCaveat && !parsedContent.text && !parsedContent.commandName) {
+    return null;
+  }
+
+  // A model change (we trigger it via set_model) surfaces as a `/model` command
+  // output: live sends arrive as a local-command-stdout echo ("Set model to
+  // <id>"); reloads replay the same change wrapped as a `/model` command entry.
+  // Render BOTH as one centered notice with a friendly model label — never as a
+  // left-side bubble and never split into two — so it reads identically live
+  // and on reload.
+  if (parsedContent.hasLocalCommandStdout || parsedContent.commandName === 'model') {
+    const models: ModelInfo[] = controlResponse?.response?.response?.models ?? [];
+    const target = modelChangeTarget(parsedContent.text, models);
+    // Always render the echo at its correct chronological position, localized to
+    // the current locale (the CLI echo itself is English). The matching ephemeral
+    // local notification (added on model switch for instant feedback) hides
+    // itself once this echo exists — see NotificationMessageRenderer — so they
+    // converge to a single centered line at the right spot.
+    if (target) {
+      return <NotificationLine text={t('modelSwitch.setModelTo', { ns: 'chat', model: target.label })} />;
+    }
+    // A `/model` entry with no parseable model line carries no useful text —
+    // drop the redundant bubble rather than show an empty notice.
+    if (parsedContent.commandName === 'model') {
+      return null;
+    }
+  }
+
+  // Render command-name style messages.
+  //
+  // The leading `/` is decoration, so it cannot vouch for the entry: a name made
+  // only of invisible characters would render as a lone slash in a box, which
+  // `IfVisible` rightly counts as visible. Require the name itself to have a
+  // glyph, and let a nameless entry fall through to the paths below.
+  if (hasVisibleGlyph(parsedContent.commandName)) {
+    return (
+      <IfVisible extra={allContexts.length > 0 || imageBlocks.length > 0} debugId={debugId}>
+        <div className="workbench-user-send group py-2 px-4">
+          <div className="flex items-start gap-2">
+            {/* `relative` anchors the corner menu and the fold arrow to the bubble — see below. */}
+            <div className="relative min-w-0">
+              {/* Folds the reply below this send; see `SendFoldToggle`. */}
+              <SendFoldToggle />
+              <MessageBox>
+                <div className="text-text-primary/80 text-[1rem] leading-relaxed whitespace-pre-wrap break-words">
+                  <span className="text-text-primary/50">{'/'}</span>{parsedContent.commandName}
+                  {parsedContent.text && (
+                    <span className="text-text-primary/50">{' '}{parsedContent.text}</span>
+                  )}
+                </div>
+              </MessageBox>
+              {allContexts.length > 0 && <ContextPills context={allContexts} />}
+
+              {/* A slash command heads a section like any other send. */}
+              <SendActionMenu />
+            </div>
+            <MessageActions copied={copied} onCopy={handleCopy} />
+          </div>
+        </div>
+      </IfVisible>
+    );
+  }
+
+  // Nothing to show — render nothing rather than an empty bordered box.
+  //
+  // `MessageBox` always draws its border and background, so an entry whose
+  // displayable text is empty came out as a bare 18x9px pill (issue #232). The
+  // CLI streams such entries routinely: a `<system-reminder>` that
+  // `parseUserContent` strips down to nothing, an `<ide_opened_file>` lifted out
+  // into a context pill, or an empty content array. Several in a row read as a
+  // column of blank chips.
+  //
+  // A `tool_result` entry is kept for a different reason — `mergeToolResults`
+  // folds it into the tool card above, and when that merge cannot happen (the
+  // tool_use sits on a not-yet-loaded page) this entry is what keeps the tool's
+  // output reachable. Hiding it would drop that output silently, which
+  // `mergeToolResults` takes care to avoid. The mirror of the guard in
+  // `AssistantMessageRenderer`.
+  //
+  // What matters is the OUTPUT, not the mere presence of a tool_result block.
+  // `getTextContent` only collects text blocks, so it returns '' here; keeping
+  // the entry on `hasToolResult` alone drew a bordered box around that empty
+  // string — a bare 18x9px pill that showed nothing (issue #232, still present
+  // in v0.26.4). So read the result's own text and render THAT; an entry with no
+  // output protects nothing and is dropped like any other empty message.
+  const unmergedToolResultText = toolResultText(message).trim();
+
+  // Show the tool's output as plain preformatted text. This is the fallback path
+  // for a result whose tool card is not on screen, so it deliberately stays
+  // simple — the rich per-tool renderers need the tool_use that is missing here.
+  if (!parsedContent.text.trim() && unmergedToolResultText) {
+    return (
+      <IfVisible extra={allContexts.length > 0} debugId={debugId}>
+        <div className="group pt-2 pb-4 px-4 space-y-2.5">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0">
+              <MessageBox>
+                <div className="text-text-primary/80 text-[1rem] leading-[1.5] whitespace-pre-wrap break-words">
+                  {unmergedToolResultText}
+                </div>
+              </MessageBox>
+            </div>
+          </div>
+          {allContexts.length > 0 && <ContextPills context={allContexts} />}
+        </div>
+      </IfVisible>
+    );
+  }
+
+  return (
+    <IfVisible extra={imageBlocks.length > 0 || allContexts.length > 0} debugId={debugId}>
+      <div className="workbench-user-message workbench-user-send group pt-2 pb-4 px-4 space-y-2.5">
+        {hasVisibleGlyph(parsedContent.text) && <div className="workbench-message-author">{t('messageAuthor')}</div>}
+        <div className="workbench-user-row flex items-start">
+          {/*
+            `relative` so the menu can hang off the bubble's own top-right
+            corner, and the fold arrow off its start edge. Both are positioned
+            against THIS box, not the row: the row stretches the full width of
+            the transcript, and anchoring there would park the button at the far
+            right of the window instead of on the message (issue #356's
+            screenshot has it sitting on the corner).
+          */}
+          <div className="relative min-w-0">
+            {/* Folds the reply below this send; see `SendFoldToggle`. */}
+            <SendFoldToggle />
+            <MessageBox>
+              <div className="text-text-primary/80 text-[1rem] leading-[1.5] whitespace-pre-wrap break-words">
+                {tokenizeMessagePaths(parsedContent.text).map((seg, idx) =>
+                  seg.isPath ? (
+                    <MessagePathChip key={idx} token={seg.text} />
+                  ) : (
+                    <React.Fragment key={idx}>{seg.text}</React.Fragment>
+                  ),
+                )}
+              </div>
+            </MessageBox>
+
+            {/*<MessageActions copied={copied} onCopy={handleCopy} />*/}
+
+            <SendActionMenu />
+          </div>
+        </div>
+
+        {imageBlocks.length > 0 && (
+            <ImageAttachments images={imageBlocks} />
+        )}
+
+        {allContexts.length > 0 && <ContextPills context={allContexts} />}
+      </div>
+    </IfVisible>
+  );
+};
