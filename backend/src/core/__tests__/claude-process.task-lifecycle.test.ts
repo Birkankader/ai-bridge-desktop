@@ -57,7 +57,10 @@ describe('CLI result and close task admission', () => {
     const other = vi.fn(() => true);
     limiter.enqueue('other', '/other', other, vi.fn());
     await limiter.steerQueued(queued.id);
-    expect(JSON.parse(proc.stdin.write.mock.calls[1][0])).toMatchObject({ type: 'user', uuid: queued.id, message: { content: 'make it blue' } });
+    // No tool is running, so Send now interrupts the response first, in the same write.
+    const [interrupt, steer] = String(proc.stdin.write.mock.calls[1][0]).trimEnd().split('\n').map(line => JSON.parse(line));
+    expect(interrupt).toMatchObject({ type: 'control_request', request: { subtype: 'interrupt' } });
+    expect(steer).toMatchObject({ type: 'user', uuid: queued.id, message: { content: 'make it blue' } });
     const event = (data: Record<string, unknown>) => proc.stdout.emit('data', Buffer.from(JSON.stringify({ ...data, session_id: session }) + '\n'));
     if (late) {
       event({ type: 'result', is_error: false }); await flush();
@@ -69,6 +72,38 @@ describe('CLI result and close task admission', () => {
     event({ type: 'result', is_error: false }); await flush();
     expect(other).toHaveBeenCalledOnce();
     expect(proc.stdin.write).toHaveBeenCalledTimes(2);
+    proc.emit('close', 0); limiter.shutdown();
+  });
+
+  it('lets a running tool finish: Send now then waits for the CLI to hand the message over', async () => {
+    const limiter = new TaskLimiter(1); holder.manager = { limiter, ready: Promise.resolve() };
+    const connections = new ConnectionManager(true); const session = 'steer-tool';
+    connections.getOrCreateSession(session, '/project');
+    const proc = processFixture(12504);
+    vi.mocked(Claude.spawnAuthed).mockResolvedValueOnce(proc as unknown as ChildProcess);
+    limiter.enqueue(session, '/project', async () => {
+      await ensureClaudeProcess(connections, 'client', '/project', session, undefined, {} as Bridge);
+      return sendMessageToProcess(connections, session, 'original');
+    }, vi.fn());
+    await spawnReady(proc);
+    const event = (data: Record<string, unknown>) => proc.stdout.emit('data', Buffer.from(JSON.stringify({ ...data, session_id: session }) + '\n'));
+    const steerWith = async (text: string) => {
+      const queued = limiter.enqueueUser(session, '/project', () => true, vi.fn(), text, {
+        validate: () => {}, write: id => sendMessageToProcess(connections, session, text, undefined, false, id), accepted: vi.fn(),
+      });
+      await limiter.steerQueued(queued.id);
+      return String(proc.stdin.write.mock.calls.at(-1)![0]).trimEnd().split('\n').map(line => JSON.parse(line));
+    };
+
+    event({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name: 'Bash', input: {} }] } });
+    // A subagent's own tool calls do not count; only the main chain's.
+    event({ type: 'user', parent_tool_use_id: 'toolu_1', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1' }] } });
+    const during = await steerWith('while the tool runs');
+    expect(during.map(line => line.type)).toEqual(['user']);
+
+    event({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }] } });
+    const after = await steerWith('while it thinks again');
+    expect(after.map(line => line.type)).toEqual(['control_request', 'user']);
     proc.emit('close', 0); limiter.shutdown();
   });
 

@@ -12,7 +12,7 @@ const en = {
   queue: 'Queued messages', select: 'Select message', merge: 'Merge selected messages',
   moveUp: 'Move up', moveDown: 'Move down', drag: 'Drag to reorder', actions: 'Message actions',
   expand: 'Expand queue', collapse: 'Collapse queue',
-  steer: 'Send now', steerHint: 'Claude reads this at the next available step, without stopping the current action.', delivering: 'Delivering…', queuedAttachment: 'Message with attachment',
+  steer: 'Send now', steerHint: 'Claude stops the reply it is thinking or writing and reads this now. A running tool finishes first.', delivering: 'Delivering…', queuedAttachment: 'Message with attachment',
 };
 const tr: typeof en = {
   title: 'Kaynaklar ve görevler', close: 'Kapat', backend: 'Arka uç', cli: 'Claude işlemleri', cpu: 'CPU', memory: 'Bellek',
@@ -26,7 +26,7 @@ const tr: typeof en = {
   queue: 'Bekleyen mesajlar', select: 'Mesajı seç', merge: 'Seçili mesajları birleştir',
   moveUp: 'Yukarı taşı', moveDown: 'Aşağı taşı', drag: 'Sıralamak için sürükle', actions: 'Mesaj işlemleri',
   expand: 'Kuyruğu aç', collapse: 'Kuyruğu daralt',
-  steer: 'Şimdi ilet', steerHint: 'Çalışan adımı durdurmadan, mesajı Claude’un sonraki uygun adımına iletir.', delivering: 'İletiliyor…', queuedAttachment: 'Ekli mesaj',
+  steer: 'Şimdi ilet', steerHint: 'Claude düşündüğü ya da yazdığı cevabı bırakıp bunu hemen okur. Çalışan bir araç önce tamamlanır.', delivering: 'İletiliyor…', queuedAttachment: 'Ekli mesaj',
 };
 export function useRuntimeLabels() {
   const { i18n } = useTranslation();

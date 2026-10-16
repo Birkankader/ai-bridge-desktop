@@ -212,6 +212,40 @@ export function buildCheckpointingEnv(
 // Tracks whether a result event arrived (decides error propagation on an abnormal exit)
 const sessionsWithResult = new Set<string>();
 
+/**
+ * Main-chain tool calls the CLI has started and not yet answered, per session.
+ * The CLI hands a steering message to the model when the next step begins: as
+ * a tool returns. While a tool runs that is soon and the tool must not be
+ * killed; while none runs the model is thinking or writing, and the message
+ * would wait for that whole response. Send now then interrupts the response.
+ */
+const openToolUses = new Map<string, Set<string>>();
+
+/** Follows tool_use / tool_result pairs on the main chain; a turn's result closes them all. */
+export function trackToolUses(sessionId: string, event: Record<string, unknown>): void {
+  if (event.parent_tool_use_id || event.parentToolUseID) return;
+  if (event.type === 'result') {
+    openToolUses.delete(sessionId);
+    return;
+  }
+  if (event.isReplay === true || (event.type !== 'assistant' && event.type !== 'user')) return;
+  const content = (event.message as { content?: unknown } | undefined)?.content;
+  if (!Array.isArray(content)) return;
+  for (const block of content as Array<Record<string, unknown>>) {
+    if (event.type === 'assistant' && block?.type === 'tool_use' && typeof block.id === 'string') {
+      let open = openToolUses.get(sessionId);
+      if (!open) openToolUses.set(sessionId, open = new Set());
+      open.add(block.id);
+    } else if (event.type === 'user' && block?.type === 'tool_result' && typeof block.tool_use_id === 'string') {
+      openToolUses.get(sessionId)?.delete(block.tool_use_id);
+    }
+  }
+}
+
+export function hasOpenToolUse(sessionId: string): boolean {
+  return !!openToolUses.get(sessionId)?.size;
+}
+
 // Sessions whose CLI we are killing on purpose so the next message respawns it.
 // The exit is ours, not a failure, so the close handler must not surface it as an
 // error or as STREAM_END. Used for spawn-time setting changes and account changes.
@@ -780,6 +814,7 @@ async function ensureClaudeProcessInternal(
       if (!connections.getSession(targetSessionId)) {
         clearMessagesForSession(targetSessionId);
         sessionsWithResult.delete(targetSessionId);
+        openToolUses.delete(targetSessionId);
         workflowTracker?.stopSession(targetSessionId);
       }
       return;
@@ -845,6 +880,7 @@ async function ensureClaudeProcessInternal(
 
       // Clean up tracking
       sessionsWithResult.delete(targetSessionId);
+      openToolUses.delete(targetSessionId);
 
       // On a deliberate restart the session continues in the replacement process, so
       // neither of these applies: tearing down the workflow tracker would drop progress
@@ -982,7 +1018,15 @@ export async function sendMessageToProcess(
     messageContent = finalContent;
   }
 
+  // Send now, while the model is thinking or writing: interrupt that response
+  // first, in the same write. The CLI then goes on to the message waiting in
+  // stdin; an interrupt that finds the turn already over changes nothing. The
+  // other order could interrupt the turn this very message just started.
+  const interruptFirst = steeringMessageId && !hasOpenToolUse(sessionId)
+    ? JSON.stringify({ type: 'control_request', request_id: `steer-${steeringMessageId}`, request: { subtype: 'interrupt' } }) + '\n'
+    : '';
   const stdinMessage =
+    interruptFirst +
     JSON.stringify({
       type: 'user',
       ...(steeringMessageId ? { uuid: steeringMessageId } : {}),
@@ -1410,6 +1454,7 @@ function handleStreamEvent(
   const eventType = event.type as string;
   const recovery = getSessionRecovery(connections, targetSessionId)?.recovery;
   recovery?.observe(event);
+  trackToolUses(targetSessionId, event);
   if (eventType === 'user' && event.isReplay === true && typeof event.uuid === 'string') {
     runtimeTasks(connections).limiter.acceptSteering(targetSessionId, processId, event.uuid);
   }

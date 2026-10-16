@@ -342,6 +342,38 @@ describe('AcpBridge', () => {
     expect(events.find(e => e.type === 'result')!.result).toBe('second');
   });
 
+  it('delivers a steering message as soon as the running tool returns, not after the whole answer', async () => {
+    let prompts = 0;
+    let finishTool: () => void = () => {};
+    const { send, waitFor, events, agent } = startBridge({
+      'session/prompt': async (_params, a) => {
+        prompts++;
+        if (prompts === 1) {
+          a.update('ses_1', { sessionUpdate: 'tool_call', toolCallId: 'call-9', kind: 'execute', title: 'bash', status: 'in_progress', rawInput: { command: 'make' } });
+          await new Promise<void>(r => { finishTool = r; });
+          a.update('ses_1', { sessionUpdate: 'tool_call_update', toolCallId: 'call-9', status: 'completed', rawOutput: 'built' });
+          // The harness would go on answering; it stops once the bridge cancels.
+          for (let i = 0; i < 200 && !a.calls.some(c => c.method === 'session/cancel'); i++) await new Promise(r => setTimeout(r, 10));
+          return { stopReason: 'cancelled' };
+        }
+        a.update('ses_1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'steered' } });
+        return { stopReason: 'end_turn' };
+      },
+    }, ['--session-id', 'sess-s']);
+
+    send(userMessage('build it'));
+    await waitFor(e => e.type === 'assistant' && JSON.stringify(e.message).includes('"tool_use"'));
+    send(userMessage('also run the tests', 'steer-uuid'));
+    await new Promise(r => setTimeout(r, 30));
+    expect(agent.calls.some(c => c.method === 'session/cancel')).toBe(false);
+
+    finishTool();
+    await waitFor(e => e.type === 'result' && e.result === 'steered');
+    expect(agent.calls.some(c => c.method === 'session/cancel')).toBe(true);
+    expect(events.find(e => e.type === 'user' && e.isReplay === true)).toMatchObject({ uuid: 'steer-uuid' });
+    expect(agent.calls.filter(c => c.method === 'session/prompt')).toHaveLength(2);
+  });
+
   it('answers initialize with the model catalogue and drops the probe session', async () => {
     const { send, waitFor, agent } = startBridge({}, ['--no-session-persistence']);
     send({ type: 'control_request', request_id: 'config_init', request: { subtype: 'initialize' } });

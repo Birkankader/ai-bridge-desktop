@@ -838,7 +838,25 @@ export class AcpBridge {
     if (!state.emitted && toolCallReady(state.call)) this.emitToolUse(state);
     if (state.emitted && !state.resulted && (state.call.status === 'completed' || state.call.status === 'failed')) {
       this.emitToolResult(state, state.call.status === 'failed');
+      this.deliverSteeringAtBoundary();
     }
+  }
+
+  /**
+   * The CLI hands a steering message (Send now) to the model at the next step,
+   * as a tool returns. A harness takes input only between prompts, so once the
+   * turn's last running tool returns while one waits, the prompt is cancelled
+   * and the message goes next instead of after the whole answer. While no tool
+   * runs, the backend interrupts before writing the message.
+   */
+  private deliverSteeringAtBoundary(): void {
+    const turn = this.turn;
+    if (!turn || turn.cancelled || this.queue.length === 0 || !this.agentSessionId) return;
+    for (const state of turn.tools.values()) {
+      if (!state.resulted && state.call.status !== 'completed' && state.call.status !== 'failed') return;
+    }
+    turn.cancelled = true;
+    this.peer?.notify('session/cancel', { sessionId: this.agentSessionId });
   }
 
   private emitToolUse(state: ToolState): void {

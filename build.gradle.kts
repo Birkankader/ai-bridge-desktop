@@ -192,6 +192,11 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.5 (2026-10-16)</h3>
+            <ul>
+                <li>Send now on a queued message no longer waits for a long thinking block. While the model is thinking or writing, its reply is interrupted and your message runs at once. A running tool finishes first, and the message goes in as it returns.</li>
+                <li>DeepSeek Harness and OpenCode: Send now during a tool call delivers the message when that tool returns, instead of after the whole answer.</li>
+            </ul>
             <h3>0.4 (2026-10-16)</h3>
             <ul>
                 <li>DeepSeek Harness uses the model providers you set up in dsh (a custom model API with its own URL and models, a DeepSeek endpoint, the default model). dsh saves them in the profile you ran, such as web, and AI Bridge runs the acp profile, so chats used to start on deepseek-official and failed with "no API key for provider route deepseek-official". AI Bridge now passes those settings to dsh with --patch and starts chats on your default model. Your dsh files are not changed.</li>
