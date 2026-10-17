@@ -117,6 +117,11 @@
     "computerUse": {
       "label": "Utilisation de l'ordinateur (expérimental)",
       "description": "Permet à l'agent de voir l'écran et d'utiliser la souris et le clavier, dans la limite de ses autorisations."
+    },
+    "textOnlyModels": {
+      "label": "Modèles qui ne voient pas les images",
+      "description": "Les images envoyées à ces modèles partent en texte : le texte lu par OCR, la mise en page et les couleurs. * correspond à tout.",
+      "placeholder": "ex. glm-5.3-flash, glm-*"
     }
   },
   "diffView": {

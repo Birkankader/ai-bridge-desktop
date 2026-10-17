@@ -326,5 +326,9 @@
         "query": "query"
       }
     }
+  },
+  "imageSummary": {
+    "label": "{{file}} · sent as text",
+    "title": "The model can't see images, so this image was sent as a text description. Click to show it."
   }
 }

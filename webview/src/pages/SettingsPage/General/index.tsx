@@ -3,6 +3,7 @@ import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { ChatPaginationRow } from './ChatPaginationRow';
 import { FileSuggestionRow } from './FileSuggestionRow';
 import { ComputerUseRow } from './ComputerUseRow';
+import { TextOnlyModelsRow } from './TextOnlyModelsRow';
 import { SettingsDetails } from '../SettingsDetails';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
@@ -136,6 +137,8 @@ export function GeneralSettings() {
         </SettingRow>
 
         <ComputerUseRow />
+
+        <TextOnlyModelsRow />
 
         <FileSuggestionRow />
 

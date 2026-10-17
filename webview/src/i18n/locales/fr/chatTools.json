@@ -326,5 +326,9 @@
         "query": "requête"
       }
     }
+  },
+  "imageSummary": {
+    "label": "{{file}} · envoyée en texte",
+    "title": "Le modèle ne voit pas les images : cette image a été envoyée comme description textuelle. Cliquez pour l'afficher."
   }
 }

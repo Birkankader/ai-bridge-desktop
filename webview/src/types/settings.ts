@@ -27,6 +27,8 @@ export enum SettingKey {
   HARNESS_PATHS = 'harnessPaths',
   // Experimental local computer-use MCP server.
   COMPUTER_USE = 'computerUse',
+  // Models that do not read images; their images are sent as a text description.
+  TEXT_ONLY_MODELS = 'textOnlyModels',
 
   // Appearance. In JetBrains mode, THEME=SYSTEM ("System (IDE)") also re-points
   // the color tokens at the colors the IDE's applied theme resolves to, so the
@@ -340,6 +342,7 @@ export interface SettingsState {
   [SettingKey.HARNESS]: HarnessId;
   [SettingKey.HARNESS_PATHS]: Partial<Record<AcpHarnessId, string | null>>;
   [SettingKey.COMPUTER_USE]: boolean;
+  [SettingKey.TEXT_ONLY_MODELS]: string[];
   [SettingKey.CLI_PATH]: string | null;
   [SettingKey.NODE_PATH]: string | null;
   [SettingKey.THEME]: ThemeMode;
@@ -386,6 +389,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.HARNESS]: 'claude',
   [SettingKey.HARNESS_PATHS]: {},
   [SettingKey.COMPUTER_USE]: false,
+  [SettingKey.TEXT_ONLY_MODELS]: [],
   [SettingKey.CLI_PATH]: null,
   [SettingKey.NODE_PATH]: null,
   [SettingKey.THEME]: ThemeMode.SYSTEM,

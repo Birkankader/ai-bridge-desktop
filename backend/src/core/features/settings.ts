@@ -6,6 +6,7 @@ import { atomicWriteFile, updateJsonFile } from './atomic-json';
 import { adoptLegacyProjectSettings } from './legacy-data';
 import { validTaskTemplates } from '../../shared/task-template';
 import { isReasoningEffort } from './reasoning-effort';
+import { MAX_TEXT_ONLY_MODELS, validTextOnlyModels } from './text-only-models';
 import {
   DiffSurface,
   BrowserDiffPresentation,
@@ -90,6 +91,8 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   harnessPaths: {},
   // Experimental local computer-use MCP server (screenshots, mouse, keyboard).
   computerUse: false,
+  // Models that do not read images; their images go as a text description.
+  textOnlyModels: [],
   taskTemplates: [],
   contextWarningTokens: 32000,
   attachEditorContext: true,
@@ -156,6 +159,7 @@ const COMMENT_MAP: Record<string, string> = {
   harness: 'Agent runtime for new chats: claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on.',
   harnessPaths: 'Where to run each harness from, e.g. { deepseek: "C:/src/deepseek-harness" }: an executable, an npm install folder, or a deepseek-harness source checkout (run like "pnpm dsh"). Unset = the copy AI Bridge installed, then PATH.',
   computerUse: 'Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. Off by default.',
+  textOnlyModels: 'Models that do not read images, e.g. ["glm-5.3-flash"]. * matches anything ("glm-*", or "*" for every model). Images sent to these models, and computer-use screenshots, go as a text description (OCR text, layout, colors) instead of the image.',
   lowResourceMode: 'Pause hidden chat rendering and offscreen message updates; running tasks continue.',
   taskTemplates: 'Saved project task templates: prompt, model, effort and explicit file references (maximum 50).',
   contextWarningTokens: 'Approximate context warning threshold in tokens (1000–1000000).',
@@ -458,6 +462,9 @@ function validateSetting(key: string, value: unknown): string | null {
       }
       break;
     }
+    case 'textOnlyModels':
+      if (!validTextOnlyModels(value)) return `textOnlyModels must be a list of at most ${MAX_TEXT_ONLY_MODELS} model ids`;
+      break;
     case 'taskTemplates':
       if (!validTaskTemplates(value)) return 'Invalid task templates (maximum 50 templates)';
       break;

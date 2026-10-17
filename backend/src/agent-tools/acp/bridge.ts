@@ -26,6 +26,8 @@ import {
   type ConfigOption,
 } from './translate';
 import { buildUserDeclinedContent, HARNESS_INSTALL_HINTS, HARNESS_LABELS, type AcpHarnessId } from '../../shared';
+import { isTextOnlyModel } from '../../core/features/text-only-models';
+import { summarizeImages, type ImageAttachment } from '../../core/features/image-summary';
 
 /**
  * The ACP bridge: runs a harness that speaks the Agent Client Protocol and
@@ -51,6 +53,10 @@ export interface BridgeOptions {
   output: Writable;
   /** MCP servers handed to the harness session (ACP `McpServer[]`). */
   mcpServers?: unknown[];
+  /** The textOnlyModels setting: models whose images go as a text description. */
+  textOnlyModels?: unknown;
+  /** Test seam: describe images in text (image-summary.ts). */
+  describeImages?: (images: ImageAttachment[]) => Promise<string[]>;
   /** Test seam: start the agent process. */
   spawnAgent?: (command: string, args: string[], cwd: string) => ChildProcess;
   /** Test seam: called instead of process.exit. */
@@ -617,7 +623,7 @@ export class AcpBridge {
           permissionMode: this.reportedMode,
           ...(queued.uuid ? { uuid: queued.uuid } : {}),
         });
-        prompts.push(toAcpPrompt(queued.content, this.acceptsImages));
+        prompts.push(toAcpPrompt(await this.describeImagesForModel(queued.content), this.acceptsImages));
       }
       first = false;
       try {
@@ -650,6 +656,37 @@ export class AcpBridge {
     const isError = failure !== null || stopReason === 'refusal';
     this.emitResult(turn, failure ? 'error' : stopReason, isError, promptUsage);
     this.turn = null;
+  }
+
+  /**
+   * The backend already describes images for a text-only model it knows of, but
+   * before the first turn it may not know which model the harness runs. Here the
+   * model is certain, so any image still in a message for such a model becomes
+   * its description; the harness never sees an image block it would fail on.
+   */
+  private async describeImagesForModel(content: unknown): Promise<unknown> {
+    if (!Array.isArray(content) || !content.some(block => block?.type === 'image')) return content;
+    if (!isTextOnlyModel(this.options.textOnlyModels, [this.currentModel])) return content;
+    const blocks = content as Array<Record<string, unknown>>;
+    const images = blocks.flatMap((block) => {
+      const source = block.source as Record<string, unknown> | undefined;
+      return block.type === 'image' && source?.type === 'base64' && typeof source.data === 'string'
+        ? [{ fileName: 'image', mimeType: String(source.media_type ?? 'image/png'), base64: source.data }]
+        : [];
+    });
+    let summaries: string[] = [];
+    try {
+      summaries = await (this.options.describeImages ?? summarizeImages)(images);
+    } catch (error) {
+      this.log(`could not describe images: ${describe(error)}`);
+    }
+    let next = 0;
+    return blocks.map((block) => {
+      if (block.type !== 'image') return block;
+      const source = block.source as Record<string, unknown> | undefined;
+      const summary = source?.type === 'base64' ? summaries[next++] : undefined;
+      return { type: 'text', text: summary ?? '[An attached image was left out: the current model does not read images.]' };
+    });
   }
 
   private get acceptsImages(): boolean {

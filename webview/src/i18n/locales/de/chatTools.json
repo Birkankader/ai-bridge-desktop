@@ -326,5 +326,9 @@
         "query": "Abfrage"
       }
     }
+  },
+  "imageSummary": {
+    "label": "{{file}} · als Text gesendet",
+    "title": "Das Modell sieht keine Bilder, daher wurde dieses Bild als Textbeschreibung gesendet. Zum Anzeigen klicken."
   }
 }

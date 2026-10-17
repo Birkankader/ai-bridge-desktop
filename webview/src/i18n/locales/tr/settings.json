@@ -117,6 +117,11 @@
     "computerUse": {
       "label": "Bilgisayar kullanımı (deneysel)",
       "description": "Ajanın, izin ayarları dahilinde ekranı görmesini ve fare ile klavyeyi kullanmasını sağlar."
+    },
+    "textOnlyModels": {
+      "label": "Resim görmeyen modeller",
+      "description": "Bu modellere giden resimler metin olarak gider: OCR'ın okuduğu yazı, yerleşim ve renkler. * her şeyle eşleşir.",
+      "placeholder": "örn. glm-5.3-flash, glm-*"
     }
   },
   "diffView": {

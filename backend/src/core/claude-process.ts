@@ -27,10 +27,18 @@ import { commitAttribution, spawnWithCliLaunchSettings } from './features/cli-la
 import { resolveSessionHarness } from './features/harness-sessions';
 import { harnessLaunch } from './harness-launch';
 import { computerUseBridgeEnv, computerUseMcpArgs } from './features/computer-use-launch';
+import { isTextOnlyModel, validTextOnlyModels } from './features/text-only-models';
+import { imageBlocks } from './features/image-summary';
 import { harnessCommandEnv } from './features/harness-locator';
 import { isAcpHarness, type HarnessId } from '../shared';
 
-const sessionRecovery = new WeakMap<object, { recovery: ApiRecovery; taskId?: string; requestedModel?: string }>();
+const sessionRecovery = new WeakMap<object, {
+  recovery: ApiRecovery;
+  taskId?: string;
+  requestedModel?: string;
+  /** The textOnlyModels setting as of the last launch check; sends read it. */
+  textOnlyModels?: unknown;
+}>();
 const processContextEnv = new WeakMap<ChildProcess, string>();
 
 function getSessionRecovery(connections: ConnectionManager, sessionId: string) {
@@ -488,7 +496,6 @@ async function ensureClaudeProcessInternal(
   const reasoning = reasoningLaunch(appSettings.reasoningEffort, claudeSettings, process.env);
   const harness = await resolveSessionHarness(workingDir, targetSessionId, appSettings.harness);
   const computerUse = appSettings.computerUse === true;
-  const extrasFingerprint = JSON.stringify([computerUse]);
 
   const recoverySession = connections.getOrCreateSession(targetSessionId, workingDir);
   let recoveryState = sessionRecovery.get(recoverySession);
@@ -541,6 +548,19 @@ async function ensureClaudeProcessInternal(
     recoveryState.recovery.budget.setModel(model === 'default' ? configuredBudget.model : model);
     recoveryState.requestedModel = model;
   }
+  // A model that does not read images gets them as text: the images of each
+  // message (sendMessageToProcess) and the computer-use screenshots, for which
+  // the screenshot tool is started in its text mode.
+  recoveryState.textOnlyModels = appSettings.textOnlyModels;
+  const textOnly = isTextOnlyModel(appSettings.textOnlyModels, recoveryState.recovery.budget.modelNames());
+  // The ACP bridge gets the list too: before the first turn the harness's model
+  // may be unknown here, and the bridge describes what this side could not.
+  const textOnlyList = validTextOnlyModels(appSettings.textOnlyModels) && appSettings.textOnlyModels.length > 0
+    ? appSettings.textOnlyModels : null;
+  const extras: unknown[] = [computerUse];
+  if (computerUse && textOnly) extras.push('text-only');
+  if (isAcpHarness(harness) && textOnlyList) extras.push(textOnlyList);
+  const extrasFingerprint = JSON.stringify(extras);
   const contextEnv = recoveryState.recovery.budget.launchEnv();
   const contextFingerprint = JSON.stringify(contextEnv);
 
@@ -649,11 +669,12 @@ async function ensureClaudeProcessInternal(
           ...launch.env,
           // The harness program found for this project (setting, AI Bridge's copy, PATH).
           ...await harnessCommandEnv(harness, workingDir),
-          ...(computerUse ? computerUseBridgeEnv() : {}),
+          ...(computerUse ? computerUseBridgeEnv(textOnly) : {}),
+          ...(textOnlyList ? { AI_BRIDGE_TEXT_ONLY_MODELS: JSON.stringify(textOnlyList) } : {}),
         },
       }, targetSessionId);
     }
-    if (computerUse) args.push(...await computerUseMcpArgs());
+    if (computerUse) args.push(...await computerUseMcpArgs(textOnly));
     console.error('[node-backend]', `Command: ${Claude.command} ${args.join(' ')}`);
     return Claude.spawnAuthed(args, workingDir, {
       cwd: workingDir,
@@ -997,7 +1018,7 @@ export async function sendMessageToProcess(
   }
 
   // Only images become image blocks
-  const imageAtts = attachments?.filter(a => a.type === 'image') ?? [];
+  const imageAtts = (attachments ?? []).filter((a): a is Extract<typeof a, { type: 'image' }> => a.type === 'image');
 
   let messageContent: string | Array<Record<string, unknown>>;
   if (imageAtts.length > 0) {
@@ -1005,14 +1026,12 @@ export async function sendMessageToProcess(
     if (finalContent) {
       blocks.push({ type: 'text', text: finalContent });
     }
-    for (const att of imageAtts) {
-      if (att.type === 'image') {
-        blocks.push({
-          type: 'image',
-          source: { type: 'base64', media_type: att.mimeType, data: att.base64 },
-        });
-      }
-    }
+    // An image block would fail a text-only model's request, and every later one
+    // with it, since the image stays in the conversation. It gets a description.
+    const modelNames = recoveryState?.recovery.budget.modelNames() ?? [];
+    const asText = isTextOnlyModel(recoveryState?.textOnlyModels, modelNames);
+    if (asText) console.error('[node-backend]', `Describing ${imageAtts.length} image(s) as text for ${modelNames.join(' / ')}`);
+    blocks.push(...await imageBlocks(imageAtts, asText));
     messageContent = blocks;
   } else {
     messageContent = finalContent;

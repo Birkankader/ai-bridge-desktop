@@ -5,9 +5,10 @@
  *       Runs a third-party agent over ACP while speaking the Claude CLI's
  *       stream-json protocol on stdio (see acp/bridge.ts).
  *
- *   node agent-tools.mjs computer-use-mcp
+ *   node agent-tools.mjs computer-use-mcp [--text-screenshots]
  *       A stdio MCP server exposing screenshot / mouse / keyboard tools
- *       (see computer-use/server.ts).
+ *       (see computer-use/server.ts). --text-screenshots: for a model that
+ *       does not read images, screenshots come back as a text description.
  *
  * Kept out of backend.mjs because each runs as its own child process, under the
  * same supervision (job object, process group) as the CLI it stands beside.
@@ -46,6 +47,18 @@ function sessionMcpServers(): unknown[] {
   }
 }
 
+/** The textOnlyModels setting the backend passes along (a JSON list), or none. */
+function textOnlyModels(): unknown {
+  const raw = process.env.AI_BRIDGE_TEXT_ONLY_MODELS;
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    process.stderr.write('[acp-bridge] ignoring malformed AI_BRIDGE_TEXT_ONLY_MODELS\n');
+    return undefined;
+  }
+}
+
 async function main(): Promise<void> {
   const [tool, ...rest] = process.argv.slice(2);
   if (tool === 'acp-bridge') {
@@ -65,12 +78,13 @@ async function main(): Promise<void> {
       input: process.stdin,
       output: process.stdout,
       mcpServers: sessionMcpServers(),
+      textOnlyModels: textOnlyModels(),
     });
     return;
   }
   if (tool === 'computer-use-mcp') {
     const { runComputerUseServer } = await import('./computer-use/server');
-    await runComputerUseServer();
+    await runComputerUseServer({ textScreenshots: rest.includes('--text-screenshots') });
     return;
   }
   process.stderr.write('usage: agent-tools.mjs <acp-bridge|computer-use-mcp> [...]\n');

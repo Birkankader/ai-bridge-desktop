@@ -117,6 +117,11 @@
     "computerUse": {
       "label": "Computer use (experimental)",
       "description": "Lets the agent see your screen and use the mouse and keyboard, within its permission settings."
+    },
+    "textOnlyModels": {
+      "label": "Models that can't see images",
+      "description": "Images sent to these models go as text: the text OCR reads, the layout and the colors. * matches anything.",
+      "placeholder": "e.g. glm-5.3-flash, glm-*"
     }
   },
   "diffView": {

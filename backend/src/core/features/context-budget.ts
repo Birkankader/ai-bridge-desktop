@@ -114,6 +114,20 @@ export class ContextBudget {
     this.hasUsage = false;
   }
 
+  /**
+   * The model's id, plus the ids the env maps it to while it is 'default' or a
+   * family alias (ANTHROPIC_DEFAULT_SONNET_MODEL and so on). Before the CLI's
+   * first init names the real model, these are the only names a gateway's model
+   * goes by.
+   */
+  modelNames(): string[] {
+    const alias = /^(opus|sonnet|haiku)(?:\[.*\])?$/.exec(this.model)?.[1];
+    if (this.model !== 'default' && !alias) return [this.model];
+    const families = alias ? [alias] : ['opus', 'sonnet', 'haiku'];
+    const mapped = families.map(family => this.env[`ANTHROPIC_DEFAULT_${family.toUpperCase()}_MODEL`]);
+    return [this.model, ...mapped.filter((name): name is string => typeof name === 'string' && name.length > 0)];
+  }
+
   learnError(text: string): void {
     const limit = contextLimitFromError(text);
     if (!limit) return;

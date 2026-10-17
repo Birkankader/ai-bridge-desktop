@@ -326,5 +326,9 @@
         "query": "consulta"
       }
     }
+  },
+  "imageSummary": {
+    "label": "{{file}} · enviada como texto",
+    "title": "El modelo no ve imágenes, así que esta imagen se envió como descripción en texto. Haz clic para verla."
   }
 }

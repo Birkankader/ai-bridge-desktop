@@ -117,6 +117,11 @@
     "computerUse": {
       "label": "Uso del ordenador (experimental)",
       "description": "Permite al agente ver la pantalla y usar el ratón y el teclado, dentro de su configuración de permisos."
+    },
+    "textOnlyModels": {
+      "label": "Modelos que no ven imágenes",
+      "description": "Las imágenes para estos modelos se envían como texto: el texto que lee el OCR, el diseño y los colores. * coincide con todo.",
+      "placeholder": "p. ej. glm-5.3-flash, glm-*"
     }
   },
   "diffView": {

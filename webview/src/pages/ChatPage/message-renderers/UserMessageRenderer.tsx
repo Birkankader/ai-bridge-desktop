@@ -6,6 +6,7 @@ import { ContentBlockType } from '../../../dto/message/ContentBlockDto';
 import { useCopyToClipboard } from './hooks/useCopyToClipboard';
 import { ContextPills } from './components/ContextPills';
 import { ImageAttachments } from './components/ImageAttachments';
+import { ImageSummaries } from './components/ImageSummaries';
 import { MessageActions } from './components/MessageActions';
 import { SendActionMenu } from './components/SendActionMenu';
 import { SendFoldToggle } from './components/SendFoldToggle';
@@ -200,8 +201,10 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
     );
   }
 
+  const imageSummaries = parsedContent.imageSummaries ?? [];
+
   return (
-    <IfVisible extra={imageBlocks.length > 0 || allContexts.length > 0} debugId={debugId}>
+    <IfVisible extra={imageBlocks.length > 0 || imageSummaries.length > 0 || allContexts.length > 0} debugId={debugId}>
       <div className="workbench-user-message workbench-user-send group pt-2 pb-4 px-4 space-y-2.5">
         {hasVisibleGlyph(parsedContent.text) && <div className="workbench-message-author">{t('messageAuthor')}</div>}
         <div className="workbench-user-row flex items-start">
@@ -237,6 +240,8 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
         {imageBlocks.length > 0 && (
             <ImageAttachments images={imageBlocks} />
         )}
+
+        {imageSummaries.length > 0 && <ImageSummaries summaries={imageSummaries} />}
 
         {allContexts.length > 0 && <ContextPills context={allContexts} />}
       </div>

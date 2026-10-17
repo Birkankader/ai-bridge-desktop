@@ -5,7 +5,7 @@ import { join } from 'path';
 import { PassThrough } from 'stream';
 import type { ChildProcess } from 'child_process';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AcpBridge, stderrSummary } from '../acp/bridge';
+import { AcpBridge, stderrSummary, type BridgeOptions } from '../acp/bridge';
 import { parseBridgeArgs } from '../acp/translate';
 import { getHarnessSessionsPath } from '../../core/features/harness-sessions';
 import { USER_DECLINED_PREFIX } from '../../shared';
@@ -123,7 +123,7 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-function startBridge(handlers: Record<string, Handler>, argv: string[], cwd = join(home, 'project')) {
+function startBridge(handlers: Record<string, Handler>, argv: string[], cwd = join(home, 'project'), extra: Partial<BridgeOptions> = {}) {
   const agent = new FakeAgent({ ...BASE_HANDLERS, ...handlers });
   const input = new PassThrough();
   const output = new PassThrough();
@@ -148,6 +148,7 @@ function startBridge(handlers: Record<string, Handler>, argv: string[], cwd = jo
     output,
     spawnAgent: () => agent.process,
     exit: (code) => exits.push(code),
+    ...extra,
   });
   const send = (message: Record<string, unknown>) => input.write(JSON.stringify(message) + '\n');
   const waitFor = async (predicate: (e: Record<string, unknown>) => boolean, timeout = 3000) => {
@@ -204,6 +205,42 @@ describe('AcpBridge', () => {
     // Entries chain like Claude's transcript, and the live events carry the same uuids.
     expect(lines[2].parentUuid).toBe(lines[1].uuid);
     expect(lines[3].uuid).toBe(assistants[1].uuid);
+  });
+
+  it('describes the images for a text-only model instead of passing them on', async () => {
+    let prompt: unknown;
+    const described: string[] = [];
+    const { send, waitFor } = startBridge({
+      'session/prompt': async (params) => {
+        prompt = params.prompt;
+        return { stopReason: 'end_turn' };
+      },
+    }, ['--session-id', 'sess-img'], join(home, 'project'), {
+      textOnlyModels: ['free-*'],
+      describeImages: async (images) => images.map(image => { described.push(image.base64); return '<image-summary>described</image-summary>'; }),
+    });
+    send({ type: 'user', message: { role: 'user', content: [
+      { type: 'text', text: 'look' },
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'ZmFrZQ==' } },
+    ] } });
+    await waitFor(e => e.type === 'result');
+    expect(described).toEqual(['ZmFrZQ==']);
+    expect(prompt).toEqual([{ type: 'text', text: 'look' }, { type: 'text', text: '<image-summary>described</image-summary>' }]);
+  });
+
+  it('passes images on to a model that is not listed as text-only', async () => {
+    let prompt: unknown;
+    const { send, waitFor } = startBridge({
+      'session/prompt': async (params) => {
+        prompt = params.prompt;
+        return { stopReason: 'end_turn' };
+      },
+    }, ['--session-id', 'sess-img2'], join(home, 'project'), { textOnlyModels: ['glm-*'], describeImages: async () => { throw new Error('not called'); } });
+    send({ type: 'user', message: { role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'ZmFrZQ==' } },
+    ] } });
+    await waitFor(e => e.type === 'result');
+    expect(prompt).toEqual([{ type: 'image', mimeType: 'image/png', data: 'ZmFrZQ==' }]);
   });
 
   it('asks permission through can_use_tool and answers the agent with the chosen option', async () => {

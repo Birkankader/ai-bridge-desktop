@@ -214,5 +214,9 @@
       "matchCount_other": "eşleşme",
       "word": { "pattern": "örüntü", "text": "metin", "regex": "düzenli ifade", "glob": "glob", "name": "ad", "symbol": "sembol", "query": "sorgu" }
     }
+  },
+  "imageSummary": {
+    "label": "{{file}} · metin olarak gönderildi",
+    "title": "Model resim görmediği için bu resim metin açıklaması olarak gönderildi. Göstermek için tıklayın."
   }
 }

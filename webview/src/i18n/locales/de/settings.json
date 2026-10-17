@@ -117,6 +117,11 @@
     "computerUse": {
       "label": "Computernutzung (experimentell)",
       "description": "Lässt den Agenten im Rahmen seiner Berechtigungen den Bildschirm sehen sowie Maus und Tastatur bedienen."
+    },
+    "textOnlyModels": {
+      "label": "Modelle ohne Bildverständnis",
+      "description": "Bilder an diese Modelle gehen als Text: per OCR gelesener Text, Layout und Farben. * passt auf alles.",
+      "placeholder": "z. B. glm-5.3-flash, glm-*"
     }
   },
   "diffView": {

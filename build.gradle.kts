@@ -192,6 +192,13 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.6 (2026-10-17)</h3>
+            <ul>
+                <li>New setting: Models that can't see images (Settings → General). For a model listed there, such as glm-* or *, an attached image goes as a text description instead: the text on it, the layout of its shapes with their positions, shapes that are almost but not quite aligned, and its colors. A model without image support used to fail on the image, and every message after it failed too because the image stayed in the conversation.</li>
+                <li>The text is read with the OCR built into the operating system (Windows OCR, Vision on macOS, tesseract on Linux). Nothing is sent anywhere and no GPU is needed. On Windows, install the OCR language pack of your language for its letters to be read right.</li>
+                <li>The chat shows each description under the message, so you can see what the model got.</li>
+                <li>Computer use: for these models the screenshot tool answers with the same description of the screen, read from the screen's full resolution.</li>
+            </ul>
             <h3>0.5 (2026-10-16)</h3>
             <ul>
                 <li>Send now on a queued message no longer waits for a long thinking block. While the model is thinking or writing, its reply is interrupted and your message runs at once. A running tool finishes first, and the message goes in as it returns.</li>

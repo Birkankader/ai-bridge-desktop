@@ -90,4 +90,16 @@ describe('parseUserContent', () => {
 
     expect(result.hasLocalCommandStdout).toBe(false);
   });
+
+  it('lifts out <image-summary> blocks, the text an image went to a text-only model as', () => {
+    const summary = '<image-summary file="dialog.png" format="PNG" size="400x200">\nText (Fake OCR):\n- "Save" 1,2 3x4\n</image-summary>';
+    const result = parseUserContent(`Move the right button a little\n${summary}`);
+
+    expect(result.text).toBe('Move the right button a little');
+    expect(result.imageSummaries).toEqual([{ file: 'dialog.png', text: summary }]);
+  });
+
+  it('adds no imageSummaries key when there are none', () => {
+    expect(parseUserContent('plain')).not.toHaveProperty('imageSummaries');
+  });
 });

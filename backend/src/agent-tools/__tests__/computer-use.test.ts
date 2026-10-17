@@ -22,6 +22,20 @@ function fakeDriver() {
 }
 
 describe('ComputerUse', () => {
+  it('describes the screenshot in text for a model that does not read images', async () => {
+    const seen: unknown[] = [];
+    const cu = new ComputerUse(fakeDriver().driver, {
+      textScreenshots: true,
+      describeImages: async (images, options) => images.map(image => { seen.push([image.base64, options]); return '<image-summary>screen</image-summary>'; }),
+    });
+    const shot = await cu.call('screenshot', {});
+    // Read from the full 1920-wide screen, its positions scaled to the 1280-wide screenshot.
+    expect(seen).toEqual([['PNG', { scale: 1280 / 1920 }]]);
+    expect(shot.content).toHaveLength(1);
+    expect(shot.content[0]).toMatchObject({ type: 'text' });
+    expect(shot.content[0].text).toMatch(/^<image-summary>screen<\/image-summary>\nScreenshot 1280x800\./);
+  });
+
   it('scales screenshot coordinates to the screen and back', async () => {
     const { driver, log } = fakeDriver();
     const cu = new ComputerUse(driver);

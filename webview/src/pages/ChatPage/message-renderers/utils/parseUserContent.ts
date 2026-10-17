@@ -1,5 +1,13 @@
 import { Context, ContextType } from '../../../../types';
 
+/** An image sent as text to a model that cannot see images (backend image-summary.ts). */
+export interface ImageSummary {
+  /** The attached file's name. */
+  file: string;
+  /** The whole <image-summary> block, as the model received it. */
+  text: string;
+}
+
 /**
  * Parses system tags out of a user message to extract context, and returns the cleaned-up text
  *
@@ -19,6 +27,7 @@ import { Context, ContextType } from '../../../../types';
  * - <command-message>...</command-message>
  * - <command-args>...</command-args>
  * - <local-command-stdout> (only the tag is removed; the content is kept)
+ * - <image-summary file="...">...</image-summary> → imageSummaries (only when there are any)
  */
 export function parseUserContent(content: string): {
   text: string;
@@ -26,6 +35,7 @@ export function parseUserContent(content: string): {
   commandName?: string;
   hasLocalCommandCaveat?: boolean;
   hasLocalCommandStdout?: boolean;
+  imageSummaries?: ImageSummary[];
 } {
   const contexts: Context[] = [];
 
@@ -72,6 +82,14 @@ export function parseUserContent(content: string): {
   cleanText = cleanText.replace(/<command-args>[\s\S]*?<\/command-args>/g, '');
   cleanText = cleanText.replace(/<\/?local-command-stdout>/g, '');
 
+  // Step G2: lift out <image-summary> blocks, the text an image went as
+  const imageSummaryPattern = /<image-summary\b([^>]*)>[\s\S]*?<\/image-summary>/g;
+  const imageSummaries: ImageSummary[] = [];
+  while ((match = imageSummaryPattern.exec(content)) !== null) {
+    imageSummaries.push({ file: /\bfile="([^"]*)"/.exec(match[1])?.[1] || 'image', text: match[0] });
+  }
+  cleanText = cleanText.replace(imageSummaryPattern, '');
+
   // Step H: if a command was detected, remove the literal /commandName from the remaining text
   if (commandName) {
     cleanText = cleanText.replace(new RegExp(`^\\s*//?${commandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`, 'g'), '');
@@ -82,7 +100,10 @@ export function parseUserContent(content: string): {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  return { text: cleanText, contexts, commandName, hasLocalCommandCaveat, hasLocalCommandStdout };
+  return {
+    text: cleanText, contexts, commandName, hasLocalCommandCaveat, hasLocalCommandStdout,
+    ...(imageSummaries.length > 0 ? { imageSummaries } : {}),
+  };
 }
 
 /**

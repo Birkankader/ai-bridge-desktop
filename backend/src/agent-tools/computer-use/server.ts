@@ -2,6 +2,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { createDriver, fitInside, MODIFIERS, parseKeyCombo, type Driver, type MouseButton } from './driver';
+import { summarizeImages, type ImageAttachment, type SummaryOptions } from '../../core/features/image-summary';
 
 /**
  * Experimental computer use as a local stdio MCP server.
@@ -19,6 +20,12 @@ export const COMPUTER_USE_SERVER_NAME = 'ai-bridge-computer-use';
 
 const MAX_WIDTH = 1280;
 const MAX_HEIGHT = 800;
+/**
+ * The capture a text screenshot is described from (textScreenshots): the
+ * screen's own pixels up to 4K, since OCR misreads text that was scaled down.
+ */
+const TEXT_MAX_WIDTH = 3840;
+const TEXT_MAX_HEIGHT = 2400;
 const MAX_TEXT = 5000;
 
 type Args = Record<string, unknown>;
@@ -39,6 +46,9 @@ const clickSchema = {
     modifiers: { type: 'string', description: 'Keys held during the click, e.g. "ctrl" or "ctrl+shift".' },
   },
 };
+
+const SCREENSHOT_AS_TEXT = 'Capture the primary screen, scaled to fit 1280x800, and describe it in text: the text on it, ' +
+  'the shapes of the interface with their positions, and its colors. Every other tool takes coordinates in these pixels.';
 
 export const TOOLS = [
   {
@@ -106,9 +116,19 @@ function optionalPoint(args: Args): { x: number; y: number } | null {
 
 const text = (value: string) => ({ content: [{ type: 'text', text: value }] });
 
+export interface ComputerUseOptions {
+  /**
+   * For a model that does not read images (the textOnlyModels setting): the
+   * screenshot comes back as a text description of the screen instead of a PNG.
+   */
+  textScreenshots?: boolean;
+  /** Test seam: describe images in text (image-summary.ts). */
+  describeImages?: (images: ImageAttachment[], options?: SummaryOptions) => Promise<string[]>;
+}
+
 /** Runs one tool. Exported for tests with a fake driver. */
 export class ComputerUse {
-  constructor(private readonly driver: Driver) {}
+  constructor(private readonly driver: Driver, private readonly options: ComputerUseOptions = {}) {}
 
   /** Screenshot pixels → screen coordinates, against the current screen size. */
   private async toScreen(p: { x: number; y: number }): Promise<{ x: number; y: number }> {
@@ -148,6 +168,18 @@ export class ComputerUse {
   async call(name: string, args: Args): Promise<{ content: Array<Record<string, unknown>>; isError?: boolean }> {
     switch (name) {
       case 'screenshot': {
+        if (this.options.textScreenshots) {
+          // UI text in a screen scaled down to 1280 px is too small to read, so the
+          // description comes from a full-size capture, with its positions scaled
+          // to the screenshot pixels the other tools take.
+          const shot = fitInside(await this.driver.screenSize(), MAX_WIDTH, MAX_HEIGHT);
+          const sharp = await this.driver.screenshot(TEXT_MAX_WIDTH, TEXT_MAX_HEIGHT);
+          const [summary] = await (this.options.describeImages ?? summarizeImages)(
+            [{ fileName: 'screenshot.png', mimeType: 'image/png', base64: sharp.data }],
+            { scale: shot.width / sharp.width },
+          );
+          return text(`${summary}\nScreenshot ${shot.width}x${shot.height}. The positions above are in these pixels, which the other tools take too.`);
+        }
         const shot = await this.driver.screenshot(MAX_WIDTH, MAX_HEIGHT);
         return {
           content: [
@@ -215,11 +247,14 @@ export class ComputerUse {
   }
 }
 
-export async function runComputerUseServer(): Promise<void> {
+export async function runComputerUseServer(options: ComputerUseOptions = {}): Promise<void> {
   const driver = await createDriver();
-  const tools = new ComputerUse(driver);
+  const tools = new ComputerUse(driver, options);
   const server = new Server({ name: COMPUTER_USE_SERVER_NAME, version: '1.0.0' }, { capabilities: { tools: {} } });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
+  const listed = options.textScreenshots
+    ? TOOLS.map(tool => tool.name === 'screenshot' ? { ...tool, description: SCREENSHOT_AS_TEXT } : tool)
+    : TOOLS;
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listed }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     try {
       return await tools.call(request.params.name, (request.params.arguments ?? {}) as Args);
