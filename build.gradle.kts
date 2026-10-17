@@ -198,6 +198,7 @@ intellijPlatform {
                 <li>A shader tool draws a GLSL fragment shader (a Shadertoy mainImage, GLSL ES 3.00 or 1.00) on the CPU, so no GPU is needed, and reports compile errors with their lines, the output's value ranges, NaN and values outside 0–1, and the colors at chosen points. A shader that never finishes is stopped after 20 seconds.</li>
                 <li>For models that can't see images, screenshots and shader output come as the same text description as attached images.</li>
                 <li>Nothing is downloaded: the browser runs with a throwaway profile, which is removed afterwards.</li>
+                <li>Computer use on Windows: a window layout tool reads a desktop app's window as text, without a screenshot: each control with its type, name, state and position, neighbours that are almost but not quite aligned, controls that are cut off by their container, and controls that overlap. It reads WPF, WinForms, Win32 and other apps through UI Automation, and Swing apps through the Java Access Bridge (if it is off, run jabswitch -enable once). macOS and Linux are not supported yet.</li>
             </ul>
             <h3>0.6 (2026-10-17)</h3>
             <ul>
