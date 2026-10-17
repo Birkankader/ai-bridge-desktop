@@ -1,7 +1,8 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { createDriver, fitInside, MODIFIERS, parseKeyCombo, type Driver, type MouseButton } from './driver';
+import { createDriver, fitInside, MODIFIERS, parseKeyCombo, type Driver, type MouseButton, type WindowQuery } from './driver';
+import { formatWindowLayout, parseWindowTree, unsupportedMessage } from './window-layout';
 import { summarizeImages, type ImageAttachment, type SummaryOptions } from '../../core/features/image-summary';
 
 /**
@@ -27,6 +28,8 @@ const MAX_HEIGHT = 800;
 const TEXT_MAX_WIDTH = 3840;
 const TEXT_MAX_HEIGHT = 2400;
 const MAX_TEXT = 5000;
+/** How long window_layout walks a window's tree before answering with what it has. */
+const WINDOW_BUDGET_MS = 8000;
 
 type Args = Record<string, unknown>;
 
@@ -98,6 +101,20 @@ export const TOOLS = [
     inputSchema: { type: 'object', properties: { keys: { type: 'string' } }, required: ['keys'] },
   },
   {
+    name: 'window_layout',
+    description: 'Describe a desktop window\'s controls in text, from the tree the app shows to accessibility tools: each control with a ref, its type, name, ' +
+      'automation id, state and box in screenshot pixels, then the layout slips found (siblings a few pixels out of line, controls cut off by their container, overlaps). ' +
+      'Reads WPF, WinForms, JavaFX, Qt and Win32 apps, and Java Swing when the Java Access Bridge is on; the window may be behind others. ' +
+      'Games and other GPU-drawn windows (Unity, Unreal) show no controls; use the screenshot for those.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        window: { type: 'string', description: 'A part of the window\'s title, or its process id. Default: the window in front.' },
+        max_elements: { type: 'number', description: 'How many elements to list at most, 20-1000 (default 200).' },
+      },
+    },
+  },
+  {
     name: 'wait',
     description: 'Wait before the next action, e.g. for a window to open.',
     inputSchema: { type: 'object', properties: { seconds: { type: 'number', description: '0.1-30' } }, required: ['seconds'] },
@@ -115,6 +132,19 @@ function optionalPoint(args: Args): { x: number; y: number } | null {
 }
 
 const text = (value: string) => ({ content: [{ type: 'text', text: value }] });
+
+/** window_layout's arguments: a title part or a process id, and how many elements to list. */
+export function windowQuery(args: Args): WindowQuery {
+  const max = args.max_elements === undefined ? 200 : num(args.max_elements, 'max_elements');
+  if (max < 20 || max > 1000) throw new Error('max_elements must be a number from 20 to 1000');
+  const query: WindowQuery = { maxElements: Math.round(max), budgetMs: WINDOW_BUDGET_MS };
+  const window = typeof args.window === 'number' ? String(args.window) : args.window;
+  if (window === undefined || window === null || window === '') return query;
+  if (typeof window !== 'string' || !window.trim()) throw new Error('window must be a part of a window\'s title, or a process id');
+  if (/^\d+$/.test(window.trim())) query.pid = Number(window.trim());
+  else query.title = window.trim();
+  return query;
+}
 
 export interface ComputerUseOptions {
   /**
@@ -235,6 +265,13 @@ export class ComputerUse {
         if (typeof args.keys !== 'string' || !args.keys.trim()) throw new Error('keys must be a key name such as "enter" or "ctrl+c"');
         await this.driver.pressKeys(parseKeyCombo(args.keys));
         return text('Pressed.');
+      }
+      case 'window_layout': {
+        if (!this.driver.windowTree) return text(unsupportedMessage(process.platform));
+        const query = windowQuery(args);
+        const tree = parseWindowTree(await this.driver.windowTree(query));
+        const screen = await this.driver.screenSize();
+        return text(formatWindowLayout(tree, { query, screen, shot: fitInside(screen, MAX_WIDTH, MAX_HEIGHT) }));
       }
       case 'wait': {
         const seconds = Math.min(30, Math.max(0.1, num(args.seconds, 'seconds')));

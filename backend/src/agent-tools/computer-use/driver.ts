@@ -19,8 +19,23 @@ export interface ScreenSize {
   height: number;
 }
 
+/** The window window_layout reads: by a part of its title, by process id, or else the foreground one. */
+export interface WindowQuery {
+  title?: string;
+  pid?: number;
+  maxElements: number;
+  /** How long to walk the tree before stopping with what was read so far. */
+  budgetMs: number;
+}
+
 export interface Driver {
   screenSize(): Promise<ScreenSize>;
+  /**
+   * A window's UI tree as the platform's reader reports it, in screen
+   * coordinates (window-layout.ts checks and describes it). Absent on the
+   * platforms that have no reader yet.
+   */
+  windowTree?(query: WindowQuery): Promise<unknown>;
   /** A PNG of the primary screen, scaled to fit inside maxWidth × maxHeight. */
   screenshot(maxWidth: number, maxHeight: number): Promise<Screenshot>;
   cursorPosition(): Promise<{ x: number; y: number }>;

@@ -85,11 +85,22 @@ Bu sırada bulunan eski bir hata da düzeltildi: Windows'ta Bash aracının çı
 - Claude'a CLI'ın belgelenmiş `--mcp-config` bayrağıyla verilir. Yapılandırma `~/.ai-bridge/mcp/` altına, açık araçlara göre adlanan bir dosyaya yazılır (ör. `computer-use.json`; web araçları da açıksa `computer-use+web.json`, model resim görmüyorsa sonuna `-text` eklenir); kullanıcının kendi MCP ayarlarına dokunulmaz.
 - OpenCode ve DeepSeek Harness'a aynı sunucu ACP oturumunun `mcpServers` alanıyla verilir.
 
-**Araçlar (13).** Hepsi ekran görüntüsünün piksel koordinatlarıyla çalışır:
+**Araçlar (14).** Hepsi ekran görüntüsünün piksel koordinatlarıyla çalışır:
 - `screenshot`: birincil ekran, 1280×800'e sığacak şekilde ölçeklenir,
 - `cursor_position`, `mouse_move`,
 - `left_click`, `right_click`, `middle_click`, `double_click`, `triple_click`, `left_click_drag`,
-- `scroll`, `type`, `key`, `wait`.
+- `scroll`, `type`, `key`, `wait`,
+- `window_layout`: bir masaüstü penceresinin denetimlerini metin olarak verir (aşağıda).
+
+**`window_layout`: pencereyi metin olarak görmek.** Resim göremeyen bir model de "Cancel düğmesi OK'den 4 px aşağıda" diyebilsin diye, web araçlarının sayfalar için yaptığını masaüstü pencereleri için yapar.
+- Pencere başlığının bir parçasıyla, süreç kimliğiyle (pid) ya da varsayılan olarak öndeki pencere seçilir. Pencere başka pencerelerin arkasında olabilir.
+- Her denetim için ref (`w12`), tür, ad, otomasyon kimliği, durum (devre dışı, ekran dışı, odakta, işaretli) ve ekran görüntüsü pikselleriyle kutu verilir.
+- Ardından bulgular gelir: birkaç piksel kaymış kardeş denetimler (aynı türden olanlarda boy/en farkı da), kabının dışına taşan ya da kesilen denetimler, üst üste binen denetimler, ekranın dışına taşan pencere. Mesafeler 96 DPI pikselle (ölçekli ekranda ekran pikseli parantez içinde) verilir; WinForms, WPF, Swing ve Qt kodu genelde bu birimle yazılır.
+- Kutu geometrisi web araçlarıyla ortaktır (`agent-tools/layout/geometry.ts`).
+- **Windows:** UI Automation (UIAutomationClient), mevcut PowerShell sürücüsünde ilk kullanımda derlenir. WPF, WinForms, JavaFX, Qt ve Win32 doğrudan okunur.
+- **Java Swing/AWT:** UI Automation'a tek boş pencere olarak görünür; Java Access Bridge açıkken bile. Bu yüzden denetimler Oracle'ın belgelenmiş Java Access Bridge istemci API'siyle (`windowsaccessbridge-64.dll`, Java ile gelir) okunur. Köprü o uygulamada kapalıysa sonuç bunu söyler ve `jabswitch -enable` komutunu verir.
+- **Unity / Unreal:** Arayüzlerini GPU'da çizer, erişilebilirlik ağacı yoktur. Sonuç bunu söyler ve ekran görüntüsünün metin açıklamasına yönlendirir.
+- **macOS ve Linux:** Henüz desteklenmiyor (AX / AT-SPI sonra); araç bunu açıkça söyler.
 
 **Sürücüler.**
 - **Windows:** Tek bir uzun ömürlü PowerShell, user32 köprüsünü bir kez derler. Süreç DPI farkındadır, ölçekli ekranlarda koordinatlar doğrudur.
@@ -142,6 +153,8 @@ Bunları silmek o dillerin renklendirmesini bozar; bilinçli olarak bırakıldı
   - macOS ve Linux sürücüleri gerçek makinede denenmedi.
   - Yalnız birincil ekran desteklenir.
   - Wayland'de `grim` ile ekran görüntüsü alınabilir ama `xdotool` girdisi çalışmaz.
+  - `window_layout` bu makinede (3840×2160, %125) testin açtığı WinForms, WPF ve Swing pencerelerinde denendi; her birinde bilerek 4 px aşağı konan düğme bulundu. JavaFX ve Qt uygulamalarıyla denenmedi. Kullanıcının öndeki penceresi yalnız sayılarla doğrulandı, metni yazdırılmadı (`AI_BRIDGE_NATIVE_TESTS=1` ile çalışan `window-layout.native.test.ts`).
+  - Swing'de metin kutularının içeriği okunmaz; yalnız ad, rol ve durumlar gelir.
 - **Harness sohbetlerinde dallandırma ve dosya geri sarma yok** (bkz. bölüm 3).
 - **Önceden var olan 9 backend testi bu Windows makinesinde başarısız.**
   - İlgili kod orijinal 0.39 ile aynı ve Windows'a özgü ortam varsayımlarına dayanıyor: sembolik bağlantı izni, `chmod`, job-object sarmalayıcı, dosya izleyici zamanlaması.

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'child_process';
 import { StringDecoder } from 'string_decoder';
-import { MODIFIERS, type Driver, type MouseButton, type Screenshot, type ScreenSize } from './driver';
+import { MODIFIERS, type Driver, type MouseButton, type Screenshot, type ScreenSize, type WindowQuery } from './driver';
+import { WINDOW_TREE_SOURCE } from './win-tree';
 
 /**
  * Windows: one long-lived PowerShell that compiles a small user32 interop once
@@ -69,6 +70,9 @@ public static class AiBridgeInput {
 
 const LOOP = String.raw`
 $ErrorActionPreference = 'Stop'
+# Commands and replies are UTF-8 (window titles, typed text), not the console's code page.
+[Console]::InputEncoding = New-Object System.Text.UTF8Encoding $false
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition $env:AI_BRIDGE_CU_INTEROP
 [void][AiBridgeInput]::SetProcessDPIAware()
@@ -87,6 +91,15 @@ while ($true) {
       'mouse' { [AiBridgeInput]::Mouse([uint32]$c.flags, [int]$c.data) }
       'key' { [AiBridgeInput]::Key([uint16]$c.vk, [bool]$c.up, [bool]$c.extended) }
       'text' { [AiBridgeInput]::Text([string]$c.text) }
+      'tree' {
+        # Compiled on first use: most sessions never read a window's tree.
+        if (-not $treeReady) {
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, WindowsBase
+          Add-Type -ReferencedAssemblies UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition $env:AI_BRIDGE_CU_TREE
+          $treeReady = $true
+        }
+        $r.data = [AiBridgeTree]::Read([string]$c.title, [int]$c.pid, [int]$c.max, [int]$c.budget)
+      }
     }
   } catch { $r.error = $_.Exception.Message }
   [Console]::Out.WriteLine(($r | ConvertTo-Json -Compress))
@@ -126,7 +139,7 @@ export class WindowsDriver implements Driver {
     this.ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
-      env: { ...process.env, AI_BRIDGE_CU_INTEROP: INTEROP },
+      env: { ...process.env, AI_BRIDGE_CU_INTEROP: INTEROP, AI_BRIDGE_CU_TREE: WINDOW_TREE_SOURCE },
     });
     const decoder = new StringDecoder('utf8');
     let buffer = '';
@@ -178,6 +191,11 @@ export class WindowsDriver implements Driver {
     const target = fitInside(await this.screenSize(), maxWidth, maxHeight);
     const r = await this.call('capture', { width: target.width, height: target.height });
     return { data: String(r.data), ...target };
+  }
+
+  async windowTree(query: WindowQuery): Promise<unknown> {
+    const r = await this.call('tree', { title: query.title ?? '', pid: query.pid ?? 0, max: query.maxElements, budget: query.budgetMs });
+    return JSON.parse(String(r.data)) as unknown;
   }
 
   async cursorPosition(): Promise<{ x: number; y: number }> {

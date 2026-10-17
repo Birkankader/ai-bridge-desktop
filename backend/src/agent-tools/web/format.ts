@@ -1,4 +1,5 @@
 import { analyzePixels, decodeImage, formatAnalysis } from '../../core/features/image-summary';
+import { outsideBy, overlapSize, siblingPairs } from '../layout/geometry';
 import type { ConsoleEntry } from './browser';
 import type { LayoutNode, LayoutSnapshot, ShaderResult } from './page-scripts';
 
@@ -67,39 +68,25 @@ const LAYOUT_PROPS = ['margin', 'padding', 'border', 'font', 'line-height', 'ver
 /** Siblings side by side or stacked whose edges miss each other by up to 6 px, with the styles that differ. */
 export function elementNearMisses(nodes: LayoutNode[]): string[] {
   const out: string[] = [];
-  const off = (a: number, b: number) => { const d = Math.abs(a - b); return d >= 0.5 && d <= 6; };
-  const byParent = new Map<number, LayoutNode[]>();
-  for (const node of nodes) {
-    if (node.box[2] < 8 || node.box[3] < 8) continue;
-    byParent.set(node.parent, [...(byParent.get(node.parent) ?? []), node]);
-  }
-  for (const siblings of byParent.values()) {
-    for (let i = 0; i < siblings.length; i++) {
-      for (let j = i + 1; j < siblings.length; j++) {
-        const [ax, ay, aw, ah] = siblings[i].box, [bx, by, bw, bh] = siblings[j].box;
-        const rowOverlap = Math.min(ay + ah, by + bh) - Math.max(ay, by);
-        const colOverlap = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
-        const notes: string[] = [];
-        const sideBySide = rowOverlap >= Math.min(ah, bh) / 2 && colOverlap <= 0;
-        const stacked = colOverlap >= Math.min(aw, bw) / 2 && rowOverlap <= 0;
-        if (sideBySide) {
-          if (off(ay, by)) notes.push(`top ${num(ay)} vs ${num(by)}`);
-          if (off(ay + ah, by + bh)) notes.push(`bottom ${num(ay + ah)} vs ${num(by + bh)}`);
-          if (off(ah, bh)) notes.push(`height ${num(ah)} vs ${num(bh)}`);
-        }
-        if (stacked) {
-          if (off(ax, bx)) notes.push(`left ${num(ax)} vs ${num(bx)}`);
-          if (off(ax + aw, bx + bw)) notes.push(`right ${num(ax + aw)} vs ${num(bx + bw)}`);
-          if (off(aw, bw)) notes.push(`width ${num(aw)} vs ${num(bw)}`);
-        }
-        if (!notes.length) continue;
-        const a = siblings[i].css, b = siblings[j].css;
-        const differ = LAYOUT_PROPS.filter(prop => (a[prop] ?? '') !== (b[prop] ?? ''))
-          .map(prop => `${prop} ${a[prop] ?? '(none)'} vs ${b[prop] ?? '(none)'}`);
-        out.push(`${nodeName(siblings[i])} and ${nodeName(siblings[j])}: ${notes.join(', ')}${differ.length ? `; styles that differ: ${differ.join(', ')}` : ''}`);
-        if (out.length >= 12) return out;
-      }
+  const off = (d: number) => Math.abs(d) >= 0.5 && Math.abs(d) <= 6;
+  for (const pair of siblingPairs(nodes, node => node.box[2] >= 8 && node.box[3] >= 8)) {
+    const [ax, ay, aw, ah] = pair.a.box, [bx, by, bw, bh] = pair.b.box;
+    const notes: string[] = [];
+    if (pair.axis === 'row') {
+      if (off(pair.start)) notes.push(`top ${num(ay)} vs ${num(by)}`);
+      if (off(pair.end)) notes.push(`bottom ${num(ay + ah)} vs ${num(by + bh)}`);
+      if (off(pair.size)) notes.push(`height ${num(ah)} vs ${num(bh)}`);
+    } else {
+      if (off(pair.start)) notes.push(`left ${num(ax)} vs ${num(bx)}`);
+      if (off(pair.end)) notes.push(`right ${num(ax + aw)} vs ${num(bx + bw)}`);
+      if (off(pair.size)) notes.push(`width ${num(aw)} vs ${num(bw)}`);
     }
+    if (!notes.length) continue;
+    const a = pair.a.css, b = pair.b.css;
+    const differ = LAYOUT_PROPS.filter(prop => (a[prop] ?? '') !== (b[prop] ?? ''))
+      .map(prop => `${prop} ${a[prop] ?? '(none)'} vs ${b[prop] ?? '(none)'}`);
+    out.push(`${nodeName(pair.a)} and ${nodeName(pair.b)}: ${notes.join(', ')}${differ.length ? `; styles that differ: ${differ.join(', ')}` : ''}`);
+    if (out.length >= 12) break;
   }
   return out;
 }
@@ -119,9 +106,7 @@ export function layoutFindings(snapshot: LayoutSnapshot): string[] {
     const parent = nodes[node.parent];
     if (!parent || positioned(node) || /hidden|clip|auto|scroll/.test(parent.css.overflow ?? '')) continue;
     if (parent.tag === 'body' || parent.tag === 'html') continue;
-    const [x, y, w, h] = node.box, [px, py, pw, ph] = parent.box;
-    const sides = [['left', px - x], ['top', py - y], ['right', x + w - (px + pw)], ['bottom', y + h - (py + ph)]] as const;
-    const outside = sides.filter(([, d]) => d > 1).map(([side, d]) => `${num(Math.round(d * 10) / 10)} px on the ${side}`);
+    const outside = outsideBy(node.box, parent.box).filter(([, d]) => d > 1).map(([side, d]) => `${num(Math.round(d * 10) / 10)} px on the ${side}`);
     if (outside.length) out.push(`${nodeName(node)} sticks out of ${nodeName(parent)} by ${outside.join(', ')}`);
   }
   const byParent = new Map<number, LayoutNode[]>();
@@ -132,8 +117,7 @@ export function layoutFindings(snapshot: LayoutSnapshot): string[] {
       for (let j = i + 1; j < siblings.length && overlaps < 8; j++) {
         const a = siblings[i], b = siblings[j];
         if (!a.text && !b.text) continue;
-        const ix = Math.min(a.box[0] + a.box[2], b.box[0] + b.box[2]) - Math.max(a.box[0], b.box[0]);
-        const iy = Math.min(a.box[1] + a.box[3], b.box[1] + b.box[3]) - Math.max(a.box[1], b.box[1]);
+        const [ix, iy] = overlapSize(a.box, b.box);
         if (ix > 2 && iy > 2) {
           out.push(`${nodeName(a)} and ${nodeName(b)} overlap by ${num(Math.round(ix * 10) / 10)}x${num(Math.round(iy * 10) / 10)} px`);
           overlaps++;
