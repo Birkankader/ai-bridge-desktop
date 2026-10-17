@@ -383,6 +383,40 @@ export interface SummaryInput {
   texts: TextItem[];
 }
 
+/** The Layout, Almost aligned, Colors and Color grid lines of a description. */
+export function formatAnalysis(analysis: ImageAnalysis, format: string): string[] {
+  const out: string[] = [];
+  const { regions } = analysis;
+  if (regions.length === 0) out.push('Layout: no clear one-color shapes.');
+  else {
+    out.push('Layout (one-color shapes: area = filled, frame = border, line = divider; indented = inside the shape above; largest first):');
+    const children = new Map<number, number[]>();
+    regions.forEach((region, index) => children.set(region.parent, [...(children.get(region.parent) ?? []), index]));
+    const walk = (parent: number, depth: number) => {
+      for (const index of children.get(parent) ?? []) {
+        out.push(`${'  '.repeat(depth)}- ${describeRegion(regions[index])}`);
+        walk(index, depth + 1);
+      }
+    };
+    walk(-1, 0);
+    // Averaging a huge image down blurs edges by more than these misses.
+    const misses = analysis.factor === 1 ? nearMisses(regions, format === 'JPEG' ? 2 : 1) : [];
+    if (misses.length) {
+      out.push('', 'Almost aligned (shapes side by side whose edges differ by a few pixels, often a layout slip):');
+      for (const miss of misses) out.push(`- ${miss}`);
+    }
+  }
+  out.push('', analysis.palette.length
+    ? `Colors: ${analysis.palette.map(p => `${hex(p.color)} ${Math.round(p.share * 100)}%`).join(', ')}`
+    : 'Colors: no one color covers 1% of the image (a gradient or noise); see the grid.');
+  const { cols, rows, cellW, cellH, colors } = analysis.grid;
+  out.push('', `Color grid (${cols}x${rows} cells of about ${cellW}x${cellH} px, average color, rows top to bottom):`);
+  for (let row = 0; row < rows; row++) {
+    out.push(colors.slice(row * cols, (row + 1) * cols).map(c => hex(c).slice(1)).join(' '));
+  }
+  return out;
+}
+
 export function formatSummary(input: SummaryInput): string {
   const attr = (value: string) => value.replace(/["<>]/g, '_');
   const size = input.width && input.height ? ` size="${input.width}x${input.height}"` : '';
@@ -404,37 +438,8 @@ export function formatSummary(input: SummaryInput): string {
   }
   out.push('');
 
-  const analysis = input.analysis;
-  if (!analysis) {
-    out.push(`Layout and colors: not available (${input.analysisNote ?? 'the image could not be decoded'}).`);
-  } else {
-    const { regions } = analysis;
-    if (regions.length === 0) out.push('Layout: no clear one-color shapes.');
-    else {
-      out.push('Layout (one-color shapes: area = filled, frame = border, line = divider; indented = inside the shape above; largest first):');
-      const children = new Map<number, number[]>();
-      regions.forEach((region, index) => children.set(region.parent, [...(children.get(region.parent) ?? []), index]));
-      const walk = (parent: number, depth: number) => {
-        for (const index of children.get(parent) ?? []) {
-          out.push(`${'  '.repeat(depth)}- ${describeRegion(regions[index])}`);
-          walk(index, depth + 1);
-        }
-      };
-      walk(-1, 0);
-      // Averaging a huge image down blurs edges by more than these misses.
-      const misses = analysis.factor === 1 ? nearMisses(regions, input.format === 'JPEG' ? 2 : 1) : [];
-      if (misses.length) {
-        out.push('', 'Almost aligned (shapes side by side whose edges differ by a few pixels, often a layout slip):');
-        for (const miss of misses) out.push(`- ${miss}`);
-      }
-    }
-    out.push('', `Colors: ${analysis.palette.map(p => `${hex(p.color)} ${Math.round(p.share * 100)}%`).join(', ')}`);
-    const { cols, rows, cellW, cellH, colors } = analysis.grid;
-    out.push('', `Color grid (${cols}x${rows} cells of about ${cellW}x${cellH} px, average color, rows top to bottom):`);
-    for (let row = 0; row < rows; row++) {
-      out.push(colors.slice(row * cols, (row + 1) * cols).map(c => hex(c).slice(1)).join(' '));
-    }
-  }
+  if (!input.analysis) out.push(`Layout and colors: not available (${input.analysisNote ?? 'the image could not be decoded'}).`);
+  else out.push(...formatAnalysis(input.analysis, input.format));
   out.push('</image-summary>');
   return out.join('\n');
 }

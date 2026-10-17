@@ -118,6 +118,10 @@
       "label": "Computernutzung (experimentell)",
       "description": "Lässt den Agenten im Rahmen seiner Berechtigungen den Bildschirm sehen sowie Maus und Tastatur bedienen."
     },
+    "webTools": {
+      "label": "Webseiten- und Shader-Werkzeuge (experimentell)",
+      "description": "Lässt den Agenten im Rahmen seiner Berechtigungen Webseiten in einem fensterlosen Chrome oder Edge öffnen und prüfen sowie Shader zeichnen."
+    },
     "textOnlyModels": {
       "label": "Modelle ohne Bildverständnis",
       "description": "Bilder an diese Modelle gehen als Text: per OCR gelesener Text, Layout und Farben. * passt auf alles.",

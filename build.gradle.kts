@@ -192,6 +192,13 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.7 (2026-10-17)</h3>
+            <ul>
+                <li>New setting: Web page and shader tools (Settings → General, experimental, off by default). The agent can open a web page, a local file or your dev server in the Chrome or Edge already on your computer, headless, and gets its layout as text: the elements with their positions and styles, neighbours that are almost but not quite aligned with the styles that differ, text that is cut off, boxes that stick out of their parent, and the console's errors and warnings. It can also click, type, run a script on the page and take screenshots.</li>
+                <li>A shader tool draws a GLSL fragment shader (a Shadertoy mainImage, GLSL ES 3.00 or 1.00) on the CPU, so no GPU is needed, and reports compile errors with their lines, the output's value ranges, NaN and values outside 0–1, and the colors at chosen points. A shader that never finishes is stopped after 20 seconds.</li>
+                <li>For models that can't see images, screenshots and shader output come as the same text description as attached images.</li>
+                <li>Nothing is downloaded: the browser runs with a throwaway profile, which is removed afterwards.</li>
+            </ul>
             <h3>0.6 (2026-10-17)</h3>
             <ul>
                 <li>New setting: Models that can't see images (Settings → General). For a model listed there, such as glm-* or *, an attached image goes as a text description instead: the text on it, the layout of its shapes with their positions, shapes that are almost but not quite aligned, and its colors. A model without image support used to fail on the image, and every message after it failed too because the image stayed in the conversation.</li>

@@ -26,7 +26,7 @@ import { ApiRecovery, type RecoveryPrompt } from './features/api-recovery';
 import { commitAttribution, spawnWithCliLaunchSettings } from './features/cli-launch-settings';
 import { resolveSessionHarness } from './features/harness-sessions';
 import { harnessLaunch } from './harness-launch';
-import { computerUseBridgeEnv, computerUseMcpArgs } from './features/computer-use-launch';
+import { agentMcpArgs, agentMcpBridgeEnv } from './features/agent-mcp-launch';
 import { isTextOnlyModel, validTextOnlyModels } from './features/text-only-models';
 import { imageBlocks } from './features/image-summary';
 import { harnessCommandEnv } from './features/harness-locator';
@@ -264,8 +264,8 @@ const processReasoning = new WeakMap<ChildProcess, string>();
 // runtime no longer matches — the harness setting changed before its first
 // message — needs a new process, whatever else stayed the same.
 const processHarness = new WeakMap<ChildProcess, HarnessId>();
-// Launch-time extras that are ours rather than Claude's (the computer-use MCP
-// server), fingerprinted like reasoning so a change applies on the next message.
+// Launch-time extras that are ours rather than Claude's (the computer-use and
+// web MCP servers), fingerprinted like reasoning so a change applies on the next message.
 const processExtras = new WeakMap<ChildProcess, string>();
 
 // How long to wait for a CLI to exit on SIGTERM during a deliberate restart before
@@ -496,6 +496,7 @@ async function ensureClaudeProcessInternal(
   const reasoning = reasoningLaunch(appSettings.reasoningEffort, claudeSettings, process.env);
   const harness = await resolveSessionHarness(workingDir, targetSessionId, appSettings.harness);
   const computerUse = appSettings.computerUse === true;
+  const webTools = appSettings.webTools === true;
 
   const recoverySession = connections.getOrCreateSession(targetSessionId, workingDir);
   let recoveryState = sessionRecovery.get(recoverySession);
@@ -549,16 +550,16 @@ async function ensureClaudeProcessInternal(
     recoveryState.requestedModel = model;
   }
   // A model that does not read images gets them as text: the images of each
-  // message (sendMessageToProcess) and the computer-use screenshots, for which
-  // the screenshot tool is started in its text mode.
+  // message (sendMessageToProcess) and the screenshots and shader drawings of
+  // AI Bridge's MCP servers, which are started in their text mode.
   recoveryState.textOnlyModels = appSettings.textOnlyModels;
   const textOnly = isTextOnlyModel(appSettings.textOnlyModels, recoveryState.recovery.budget.modelNames());
   // The ACP bridge gets the list too: before the first turn the harness's model
   // may be unknown here, and the bridge describes what this side could not.
   const textOnlyList = validTextOnlyModels(appSettings.textOnlyModels) && appSettings.textOnlyModels.length > 0
     ? appSettings.textOnlyModels : null;
-  const extras: unknown[] = [computerUse];
-  if (computerUse && textOnly) extras.push('text-only');
+  const extras: unknown[] = [computerUse, webTools];
+  if ((computerUse || webTools) && textOnly) extras.push('text-only');
   if (isAcpHarness(harness) && textOnlyList) extras.push(textOnlyList);
   const extrasFingerprint = JSON.stringify(extras);
   const contextEnv = recoveryState.recovery.budget.launchEnv();
@@ -587,7 +588,7 @@ async function ensureClaudeProcessInternal(
       processReasoning.get(existingSession.process) !== reasoning.fingerprint;
     const contextChanged = applyReasoningChange && processContextEnv.get(existingSession.process) !== contextFingerprint;
     const harnessChanged = (processHarness.get(existingSession.process) ?? 'claude') !== harness;
-    const extrasChanged = applyReasoningChange && (processExtras.get(existingSession.process) ?? '[false]') !== extrasFingerprint;
+    const extrasChanged = applyReasoningChange && (processExtras.get(existingSession.process) ?? '[false,false]') !== extrasFingerprint;
     if (!needsRestartForMode(liveMode, inputMode) && !reasoningChanged && !contextChanged && !harnessChanged && !extrasChanged) {
       console.error(
         '[node-backend]',
@@ -669,12 +670,12 @@ async function ensureClaudeProcessInternal(
           ...launch.env,
           // The harness program found for this project (setting, AI Bridge's copy, PATH).
           ...await harnessCommandEnv(harness, workingDir),
-          ...(computerUse ? computerUseBridgeEnv(textOnly) : {}),
+          ...agentMcpBridgeEnv({ computerUse, webTools, textOnly }),
           ...(textOnlyList ? { AI_BRIDGE_TEXT_ONLY_MODELS: JSON.stringify(textOnlyList) } : {}),
         },
       }, targetSessionId);
     }
-    if (computerUse) args.push(...await computerUseMcpArgs(textOnly));
+    args.push(...await agentMcpArgs({ computerUse, webTools, textOnly }));
     console.error('[node-backend]', `Command: ${Claude.command} ${args.join(' ')}`);
     return Claude.spawnAuthed(args, workingDir, {
       cwd: workingDir,

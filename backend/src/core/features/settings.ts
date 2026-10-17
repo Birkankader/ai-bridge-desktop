@@ -91,6 +91,8 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   harnessPaths: {},
   // Experimental local computer-use MCP server (screenshots, mouse, keyboard).
   computerUse: false,
+  // Experimental web page and shader tools in a headless Chrome or Edge.
+  webTools: false,
   // Models that do not read images; their images go as a text description.
   textOnlyModels: [],
   taskTemplates: [],
@@ -159,6 +161,7 @@ const COMMENT_MAP: Record<string, string> = {
   harness: 'Agent runtime for new chats: claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on.',
   harnessPaths: 'Where to run each harness from, e.g. { deepseek: "C:/src/deepseek-harness" }: an executable, an npm install folder, or a deepseek-harness source checkout (run like "pnpm dsh"). Unset = the copy AI Bridge installed, then PATH.',
   computerUse: 'Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. Off by default.',
+  webTools: 'Experimental. true gives the agent web page and shader tools (open_page, page_layout, page_click, render_shader...) through a local MCP server. They run in a headless Chrome or Edge on this computer, drawing on the CPU. Off by default.',
   textOnlyModels: 'Models that do not read images, e.g. ["glm-5.3-flash"]. * matches anything ("glm-*", or "*" for every model). Images sent to these models, and computer-use screenshots, go as a text description (OCR text, layout, colors) instead of the image.',
   lowResourceMode: 'Pause hidden chat rendering and offscreen message updates; running tasks continue.',
   taskTemplates: 'Saved project task templates: prompt, model, effort and explicit file references (maximum 50).',
@@ -473,6 +476,7 @@ function validateSetting(key: string, value: unknown): string | null {
       break;
     case 'lowResourceMode':
     case 'computerUse':
+    case 'webTools':
     case 'useCtrlEnterToSend':
     case 'focusInputOnEditorContext':
     case 'autoResumeOnLimit':

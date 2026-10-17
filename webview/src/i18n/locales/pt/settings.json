@@ -118,6 +118,10 @@
       "label": "Uso do computador (experimental)",
       "description": "Permite que o agente veja a tela e use o mouse e o teclado, dentro das configurações de permissão."
     },
+    "webTools": {
+      "label": "Ferramentas de páginas web e shaders (experimental)",
+      "description": "Permite que o agente abra e verifique páginas web e desenhe shaders em um Chrome ou Edge sem janela, dentro das configurações de permissão."
+    },
     "textOnlyModels": {
       "label": "Modelos que não veem imagens",
       "description": "As imagens enviadas a esses modelos vão como texto: o texto lido por OCR, o layout e as cores. * corresponde a tudo.",

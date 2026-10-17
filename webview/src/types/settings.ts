@@ -27,6 +27,8 @@ export enum SettingKey {
   HARNESS_PATHS = 'harnessPaths',
   // Experimental local computer-use MCP server.
   COMPUTER_USE = 'computerUse',
+  // Experimental web page and shader tools MCP server.
+  WEB_TOOLS = 'webTools',
   // Models that do not read images; their images are sent as a text description.
   TEXT_ONLY_MODELS = 'textOnlyModels',
 
@@ -342,6 +344,7 @@ export interface SettingsState {
   [SettingKey.HARNESS]: HarnessId;
   [SettingKey.HARNESS_PATHS]: Partial<Record<AcpHarnessId, string | null>>;
   [SettingKey.COMPUTER_USE]: boolean;
+  [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
   [SettingKey.CLI_PATH]: string | null;
   [SettingKey.NODE_PATH]: string | null;
@@ -389,6 +392,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.HARNESS]: 'claude',
   [SettingKey.HARNESS_PATHS]: {},
   [SettingKey.COMPUTER_USE]: false,
+  [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
   [SettingKey.CLI_PATH]: null,
   [SettingKey.NODE_PATH]: null,

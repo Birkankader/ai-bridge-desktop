@@ -82,7 +82,7 @@ Bu sırada bulunan eski bir hata da düzeltildi: Windows'ta Bash aracının çı
 
 **Nasıl çalışıyor.**
 - Eklenti, ekranı ve fare/klavyeyi süren yerel bir **MCP sunucusu** (`ai-bridge-computer-use`, stdio) içerir.
-- Claude'a CLI'ın belgelenmiş `--mcp-config` bayrağıyla verilir. Yapılandırma `~/.ai-bridge/mcp/computer-use.json` dosyasına yazılır; kullanıcının kendi MCP ayarlarına dokunulmaz.
+- Claude'a CLI'ın belgelenmiş `--mcp-config` bayrağıyla verilir. Yapılandırma `~/.ai-bridge/mcp/` altına, açık araçlara göre adlanan bir dosyaya yazılır (ör. `computer-use.json`; web araçları da açıksa `computer-use+web.json`, model resim görmüyorsa sonuna `-text` eklenir); kullanıcının kendi MCP ayarlarına dokunulmaz.
 - OpenCode ve DeepSeek Harness'a aynı sunucu ACP oturumunun `mcpServers` alanıyla verilir.
 
 **Araçlar (13).** Hepsi ekran görüntüsünün piksel koordinatlarıyla çalışır:

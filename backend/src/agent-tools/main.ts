@@ -10,6 +10,10 @@
  *       (see computer-use/server.ts). --text-screenshots: for a model that
  *       does not read images, screenshots come back as a text description.
  *
+ *   node agent-tools.mjs web-mcp [--text-screenshots]
+ *       A stdio MCP server with web page and shader tools in a headless
+ *       Chrome or Edge (see web/server.ts). --text-screenshots as above.
+ *
  * Kept out of backend.mjs because each runs as its own child process, under the
  * same supervision (job object, process group) as the CLI it stands beside.
  */
@@ -33,16 +37,16 @@ function harnessCommand(harness: keyof typeof HARNESS_ACP_COMMANDS): readonly st
 
 /**
  * MCP servers the backend asks us to hand the harness session, in ACP's
- * `McpServer` (stdio) shape. Today that is only the computer-use server.
+ * `McpServer` (stdio) shape: AI Bridge's computer-use and web servers.
  */
 function sessionMcpServers(): unknown[] {
-  const raw = process.env.AI_BRIDGE_COMPUTER_USE_MCP;
+  const raw = process.env.AI_BRIDGE_MCP_SERVERS;
   if (!raw) return [];
   try {
-    const server = JSON.parse(raw) as { name: string; command: string; args: string[] };
-    return [{ name: server.name, command: server.command, args: server.args, env: [] }];
+    const servers = JSON.parse(raw) as Array<{ name: string; command: string; args: string[] }>;
+    return servers.map(server => ({ name: server.name, command: server.command, args: server.args, env: [] }));
   } catch {
-    process.stderr.write('[acp-bridge] ignoring malformed AI_BRIDGE_COMPUTER_USE_MCP\n');
+    process.stderr.write('[acp-bridge] ignoring malformed AI_BRIDGE_MCP_SERVERS\n');
     return [];
   }
 }
@@ -87,7 +91,12 @@ async function main(): Promise<void> {
     await runComputerUseServer({ textScreenshots: rest.includes('--text-screenshots') });
     return;
   }
-  process.stderr.write('usage: agent-tools.mjs <acp-bridge|computer-use-mcp> [...]\n');
+  if (tool === 'web-mcp') {
+    const { runWebServer } = await import('./web/server');
+    await runWebServer({ textScreenshots: rest.includes('--text-screenshots') });
+    return;
+  }
+  process.stderr.write('usage: agent-tools.mjs <acp-bridge|computer-use-mcp|web-mcp> [...]\n');
   process.exit(2);
 }
 
