@@ -71,6 +71,40 @@ describe('toClaudeTool', () => {
     expect(toClaudeTool({ toolCallId: '1', name: 'webfetch', kind: 'other', rawInput: { q: 1 } }, cwd))
       .toEqual({ name: 'webfetch', input: { q: 1 } });
   });
+
+  // DeepSeek Harness reports every call as kind `other`, titled with its tool name.
+  const dsh = (title: string, rawInput: Record<string, unknown>) =>
+    toClaudeTool({ toolCallId: '1', title, kind: 'other', status: 'in_progress', rawInput }, cwd);
+
+  it('recognises DeepSeek Harness tools by name when the kind is other', () => {
+    expect(dsh('read', { file_path: 'a.txt', offset: 10, limit: 5 }))
+      .toEqual({ name: 'Read', input: { file_path: join(cwd, 'a.txt'), offset: 10, limit: 5 } });
+    expect(dsh('grep', { pattern: 'foo', path: 'src', include: '*.ts' }))
+      .toEqual({ name: 'Grep', input: { pattern: 'foo', path: join(cwd, 'src'), glob: '*.ts' } });
+    expect(dsh('glob', { pattern: '**/*.ts' }))
+      .toEqual({ name: 'Glob', input: { pattern: '**/*.ts' } });
+    expect(dsh('edit', { file_path: 'b.ts', old_string: 'x', new_string: 'y' }))
+      .toEqual({ name: 'Edit', input: { file_path: join(cwd, 'b.ts'), old_string: 'x', new_string: 'y' } });
+    expect(dsh('write', { file_path: 'c.ts', content: 'new' }))
+      .toEqual({ name: 'Write', input: { file_path: join(cwd, 'c.ts'), content: 'new' } });
+    expect(dsh('bash', { command: 'ls', description: 'list' }))
+      .toEqual({ name: 'Bash', input: { command: 'ls', description: 'list' } });
+    expect(dsh('pwsh', { command: 'Get-ChildItem', description: 'list' }))
+      .toEqual({ name: 'PowerShell', input: { command: 'Get-ChildItem', description: 'list' } });
+    expect(dsh('web_fetch', { url: 'https://example.com' }))
+      .toEqual({ name: 'WebFetch', input: { url: 'https://example.com', prompt: '' } });
+  });
+
+  it('matches only exact tool names, and keeps a named tool without its arguments as is', () => {
+    expect(dsh('Read a.txt', { file_path: 'a.txt' }))
+      .toEqual({ name: 'Read a.txt', input: { file_path: 'a.txt' } });
+    expect(dsh('read', {})).toEqual({ name: 'read', input: {} });
+  });
+
+  it('lets a specific kind win over the tool name', () => {
+    expect(toClaudeTool({ toolCallId: '1', title: 'read', kind: 'execute', rawInput: { command: 'cat a' } }, cwd))
+      .toEqual({ name: 'Bash', input: { command: 'cat a' } });
+  });
 });
 
 describe('toolResultText', () => {

@@ -253,6 +253,30 @@ function callPath(call: AcpToolCall, cwd: string): string | undefined {
 }
 
 /**
+ * The ACP kind each harness tool name stands for. DeepSeek Harness reports
+ * every call as `other`, titled with its own tool name, so the name is all
+ * there is to go on. Exact names only: a descriptive title such as OpenCode's
+ * "Read a.txt" never matches.
+ */
+const KIND_BY_TOOL_NAME: Record<string, string> = {
+  read: 'read',
+  write: 'edit', edit: 'edit',
+  grep: 'search', glob: 'search',
+  bash: 'execute', pwsh: 'execute',
+  web_fetch: 'fetch',
+};
+
+function toolName(call: AcpToolCall): string {
+  return (call.name || call.title || '').trim().toLowerCase();
+}
+
+/** The call's kind, or the one its tool name stands for when the harness says only `other`. */
+function callKind(call: AcpToolCall): string | undefined {
+  if (call.kind && call.kind !== 'other') return call.kind;
+  return KIND_BY_TOOL_NAME[toolName(call)] ?? call.kind;
+}
+
+/**
  * Present an ACP tool call as the Claude tool it corresponds to, when the
  * correspondence is exact, so the chat draws its usual card (a Read, a Bash
  * command, an edit with its diff). Anything else keeps the harness's own tool
@@ -262,7 +286,7 @@ export function toClaudeTool(call: AcpToolCall, cwd: string): { name: string; in
   const raw = call.rawInput ?? {};
   const path = callPath(call, cwd);
   const own = { name: call.name || call.title || call.kind || 'tool', input: raw };
-  switch (call.kind) {
+  switch (callKind(call)) {
     case 'read':
       if (!path) return own;
       return {
@@ -295,7 +319,8 @@ export function toClaudeTool(call: AcpToolCall, cwd: string): { name: string; in
     case 'execute': {
       const command = str(raw.command) ?? str(raw.cmd);
       if (!command) return own;
-      return { name: 'Bash', input: { command, ...(str(raw.description) ? { description: raw.description } : {}) } };
+      const shell = toolName(call) === 'pwsh' ? 'PowerShell' : 'Bash';
+      return { name: shell, input: { command, ...(str(raw.description) ? { description: raw.description } : {}) } };
     }
     case 'search': {
       const pattern = str(raw.pattern) ?? str(raw.query);
