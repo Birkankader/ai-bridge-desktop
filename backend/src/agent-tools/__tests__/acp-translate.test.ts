@@ -1,7 +1,10 @@
 import { join, resolve } from 'path';
 import { describe, expect, it } from 'vitest';
+import { readApiFailure } from '../../core/features/api-recovery';
 import {
   harnessAgentEnv,
+  harnessApiError,
+  isCommandPrompt,
   parseBridgeArgs,
   pickEffortValue,
   pickModeValue,
@@ -165,5 +168,74 @@ describe('harnessAgentEnv', () => {
     expect(harnessAgentEnv('opencode', { OPENCODE_CONFIG_CONTENT: '{"permission":"allow"}' })).toEqual({});
     expect(harnessAgentEnv('opencode', { OPENCODE_CONFIG_CONTENT: 'not json' })).toEqual({});
     expect(harnessAgentEnv('deepseek', {})).toEqual({});
+  });
+});
+
+describe('harnessApiError', () => {
+  const dsh = (text: string) => harnessApiError({ code: -32603, message: `Internal error: turn failed: ${text}` }, 'DeepSeek Harness');
+  const opencode = (errorName: string, message: string) =>
+    harnessApiError({ code: -32603, message: `Internal error: ${message}`, data: { service: 'session', errorName } }, 'OpenCode');
+  /** What automatic recovery makes of the entry the bridge writes for [failure]. */
+  const recovered = (failure: NonNullable<ReturnType<typeof harnessApiError>>) => readApiFailure({
+    type: 'assistant', is_api_error_message: true, error: failure.error,
+    ...(failure.status ? { api_error_status: failure.status } : {}),
+    message: { content: [{ type: 'text', text: failure.text }] },
+  })?.kind;
+
+  it('reads the provider failure DeepSeek Harness names only in its message', () => {
+    for (const [text, kind] of [
+      ['Rate limit reached for requests', 'rate'],
+      ['DeepSeek Messages request failed (429)', 'rate'],
+      ['429 Too Many Requests', 'rate'],
+      ['DeepSeek Messages request failed (503)', 'server'],
+      ['The server is overloaded, please try again later.', 'server'],
+      ['fetch failed: read ECONNRESET', 'network'],
+      ["This model's maximum context length is 131072 tokens. However, you requested 140000 tokens.", 'context'],
+    ] as const) {
+      const failure = dsh(text);
+      expect(failure, text).toMatchObject({ kind });
+      expect(failure!.text).toBe(`API Error: DeepSeek Harness: Internal error: turn failed: ${text}`);
+      // The entry must mean the same to recovery as it does here.
+      expect(recovered(failure!), text).toBe(kind);
+    }
+    expect(dsh('DeepSeek Messages request failed (503)')).toMatchObject({ error: 'server_error', status: 503 });
+  });
+
+  it('reads the provider failure OpenCode names in data.errorName', () => {
+    for (const [name, kind] of [
+      ['provider.rate-limit', 'rate'], ['provider.transport', 'network'], ['provider.timeout', 'network'], ['provider.internal', 'server'],
+    ] as const) {
+      const failure = opencode(name, 'Provider request failed');
+      expect(failure, name).toMatchObject({ kind });
+      expect(recovered(failure!), name).toBe(kind);
+    }
+    expect(opencode('provider.transport', 'Provider request failed')!.text).toBe('API Error: Connection error. OpenCode: Internal error: Provider request failed');
+  });
+
+  it('never marks a rate limit as a Claude usage-limit notice', () => {
+    // A 429 status or the CLI's `rate_limit` code would offer to switch Claude accounts.
+    expect(dsh('429 Too Many Requests')).toEqual(expect.objectContaining({ error: 'rate_limit_error' }));
+    expect(dsh('429 Too Many Requests')).not.toHaveProperty('status');
+  });
+
+  it('leaves failures that waiting does not heal, and faults of the agent itself, to the user', () => {
+    for (const text of [
+      'Insufficient Balance', '429 You exceeded your current quota, please check your plan', '401 Unauthorized',
+      'invalid api key', 'assistant output delivery failed: boom', 'no API key for provider route deepseek-official',
+    ]) expect(dsh(text), text).toBeNull();
+    expect(opencode('provider.auth', 'Rate limit of the login service')).toBeNull();
+    expect(opencode('provider.quota', 'Monthly limit reached')).toBeNull();
+    expect(harnessApiError({ code: -32603, message: 'Internal error: prompt was not queued: busy' }, 'X')).toBeNull();
+  });
+});
+
+describe('isCommandPrompt', () => {
+  it('matches only the bare command', () => {
+    expect(isCommandPrompt('/compact', 'compact')).toBe(true);
+    expect(isCommandPrompt(' /compact\n', 'compact')).toBe(true);
+    expect(isCommandPrompt([{ type: 'text', text: '/compact' }], 'compact')).toBe(true);
+    expect(isCommandPrompt('/compact now', 'compact')).toBe(false);
+    expect(isCommandPrompt([{ type: 'text', text: '/compact' }, { type: 'text', text: 'x' }], 'compact')).toBe(false);
+    expect(isCommandPrompt('please /compact', 'compact')).toBe(false);
   });
 });

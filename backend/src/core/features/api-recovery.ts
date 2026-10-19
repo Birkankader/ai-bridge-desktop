@@ -1,5 +1,5 @@
 import { ContextBudget, estimatePromptTokens } from './context-budget';
-import { AUTO_CONTINUE_PROMPT, classifyApiFailure, type ApiFailureKind } from '../../shared';
+import { AUTO_CONTINUE_PROMPT, classifyApiFailure, isAcpHarness, type ApiFailureKind } from '../../shared';
 
 export type RecoveryPhase = 'waiting' | 'compacting' | 'continuing' | 'idle' | 'failed';
 export interface RecoveryStatus {
@@ -118,6 +118,12 @@ export class ApiRecovery {
   private attempt = 0;
   private transientAttempts: Partial<Record<TransientKind, number>> = {};
   private totalTransientAttempts = 0;
+  /**
+   * Whether `/compact` compacts this conversation. An ACP harness compacts its
+   * context by itself and takes `/compact` only when it offers that command;
+   * any other would get it as an ordinary message for the model.
+   */
+  private compactable = true;
   constructor(public budget: ContextBudget, private readonly deps: RecoveryDeps) {}
 
   begin(prompt: RecoveryPrompt): RecoveryPrompt {
@@ -138,7 +144,7 @@ export class ApiRecovery {
       this.active = false;
       throw new Error('This message may exceed the model context budget on its own. Shorten it or attach files by path.');
     }
-    if (this.budget.shouldCompact(estimate)) {
+    if (this.compactable && this.budget.shouldCompact(estimate)) {
       this.deferred = { ...prompt, echo: false };
       this.stage = 'compact';
       this.compacted = true;
@@ -151,6 +157,10 @@ export class ApiRecovery {
   observe(event: Record<string, unknown>): void {
     this.budget.observe(event);
     if (event.parent_tool_use_id || event.parentToolUseID) return;
+    if (event.type === 'system' && event.subtype === 'init') {
+      this.compactable = !isAcpHarness(event.harness) ||
+        (Array.isArray(event.slash_commands) && event.slash_commands.includes('compact'));
+    }
     if (event.type === 'system' && event.subtype === 'compact_boundary') this.compactConfirmed = true;
     const failure = readApiFailure(event);
     if (failure) { this.lastFailure = failure; this.budget.learnError(failure.text); }
@@ -189,15 +199,17 @@ export class ApiRecovery {
         this.schedule('resume', { content: 'continue' }, failure.retryMs);
         return true;
       }
-      if (this.stage === 'resume' && !this.compacted) {
+      if (this.stage === 'resume' && !this.compacted && this.compactable) {
         this.compacted = true;
         this.schedule('compact', { content: '/compact' }, Math.min(failure.retryMs * 2, 2147483647));
         return true;
       }
-      this.finishFailure('Automatic recovery stopped after resume and compaction attempts. The API error is still present.');
+      this.finishFailure(this.compactable
+        ? 'Automatic recovery stopped after resume and compaction attempts. The API error is still present.'
+        : 'Automatic recovery stopped after a resume attempt. The context is still full; the conversation is preserved.');
       return false;
     }
-    if (!this.manualCommand && !this.compacted && !this.compactConfirmed && this.budget.shouldCompact()) {
+    if (!this.manualCommand && this.compactable && !this.compacted && !this.compactConfirmed && this.budget.shouldCompact()) {
       this.compacted = true;
       this.schedule('compact', { content: '/compact' }, 0);
       return true;

@@ -6,6 +6,8 @@ import { JsonRpcPeer, METHOD_NOT_FOUND, RpcRequestError } from './json-rpc';
 import { HarnessTranscript } from './transcript';
 import {
   findOption,
+  harnessApiError,
+  isCommandPrompt,
   joinPrompts,
   mergeToolCall,
   normalizeMode,
@@ -24,6 +26,7 @@ import {
   type BridgeArgs,
   type ClaudeMode,
   type ConfigOption,
+  type HarnessApiError,
 } from './translate';
 import { buildUserDeclinedContent, HARNESS_INSTALL_HINTS, HARNESS_LABELS, type AcpHarnessId } from '../../shared';
 import { isTextOnlyModel } from '../../core/features/text-only-models';
@@ -592,7 +595,12 @@ export class AcpBridge {
     };
     let stopReason = 'end_turn';
     let failure: string | null = null;
+    let apiError: HarnessApiError | null = null;
     let promptUsage: Record<string, number> = {};
+    // A `/compact` the harness offers is confirmed as the CLI confirms its own,
+    // which is what automatic recovery waits for before it sends anything else.
+    let compacting = false;
+    const tokensBefore = this.usage.used ?? 0;
     try {
       await this.ensureSession();
     } catch (error) {
@@ -608,6 +616,10 @@ export class AcpBridge {
     let first = true;
     while (this.queue.length > 0) {
       const batch = this.queue.splice(0);
+      if (first) {
+        compacting = batch.length === 1 && isCommandPrompt(batch[0].content, 'compact') &&
+          this.commands.some(command => command.name === 'compact');
+      }
       const prompts: AcpContentBlock[][] = [];
       for (const queued of batch) {
         if (!first || queued.uuid) {
@@ -634,6 +646,7 @@ export class AcpBridge {
         promptUsage = (response?.usage as Record<string, number> | undefined) ?? {};
       } catch (error) {
         failure = describe(error);
+        if (error instanceof RpcRequestError) apiError = harnessApiError(error.error, this.label);
         break;
       }
       this.closeOpenBlock();
@@ -649,12 +662,16 @@ export class AcpBridge {
       });
       this.emit({ ...liveFields(entry), type: 'user', message: entry.message, session_id: this.sessionId, parent_tool_use_id: null });
     }
-    if (failure) {
+    if (apiError) {
+      this.emitApiError(apiError);
+    } else if (failure) {
       this.emitError(`${this.label}: ${failure}`);
       this.finishMessage('end_turn');
     }
+    const cancelled = turn.cancelled || stopReason === 'cancelled';
+    if (compacting && !failure && !cancelled) this.emitCompactBoundary(tokensBefore);
     const isError = failure !== null || stopReason === 'refusal';
-    this.emitResult(turn, failure ? 'error' : stopReason, isError, promptUsage);
+    this.emitResult(turn, failure ? 'error' : stopReason, isError, promptUsage, apiError?.text);
     this.turn = null;
   }
 
@@ -727,7 +744,9 @@ export class AcpBridge {
     });
   }
 
-  private emitResult(turn: TurnState, stopReason: string, isError: boolean, promptUsage: Record<string, number>): void {
+  private emitResult(
+    turn: TurnState, stopReason: string, isError: boolean, promptUsage: Record<string, number>, resultText = turn.lastText,
+  ): void {
     const model = this.currentModel;
     const inputTokens = promptUsage.inputTokens ?? 0;
     const outputTokens = promptUsage.outputTokens ?? 0;
@@ -740,7 +759,7 @@ export class AcpBridge {
       duration_ms: elapsed,
       duration_api_ms: elapsed,
       num_turns: Math.max(1, turn.numTurns),
-      result: turn.lastText,
+      result: resultText,
       stop_reason: stopReason,
       session_id: this.sessionId,
       total_cost_usd: this.usage.cost ?? 0,
@@ -773,6 +792,35 @@ export class AcpBridge {
     this.emitStream({ type: 'content_block_delta', index, delta: { type: 'text_delta', text } });
     this.emitAssistant({ type: 'text', text });
     this.emitStream({ type: 'content_block_stop', index });
+  }
+
+  /**
+   * A temporary provider failure, as the Claude CLI reports its own: a synthetic
+   * assistant entry with the error markers, unstreamed. Automatic recovery
+   * retries it and the chat folds it into a one-line notice.
+   */
+  private emitApiError(failure: HarnessApiError): void {
+    const message = {
+      id: randomUUID(), type: 'message', role: 'assistant', model: '<synthetic>',
+      content: [{ type: 'text', text: failure.text }], stop_reason: 'stop_sequence', stop_sequence: '',
+      usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+    };
+    const status = failure.status;
+    // The CLI writes the markers in camelCase to its transcript and in snake_case to stdout.
+    const entry = this.transcript.record({
+      type: 'assistant', message, isApiErrorMessage: true, error: failure.error, ...(status ? { apiErrorStatus: status } : {}),
+    });
+    this.emit({
+      ...liveFields(entry), type: 'assistant', message, parent_tool_use_id: null, session_id: this.sessionId,
+      is_api_error_message: true, error: failure.error, ...(status ? { api_error_status: status } : {}),
+    });
+  }
+
+  private emitCompactBoundary(preTokens: number): void {
+    this.emit({
+      type: 'system', subtype: 'compact_boundary', session_id: this.sessionId, uuid: randomUUID(),
+      compact_metadata: { trigger: 'manual', pre_tokens: preTokens },
+    });
   }
 
   // ─── Assistant content ───────────────────────────────────────────────────

@@ -4,13 +4,22 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { PassThrough } from 'stream';
 import type { ChildProcess } from 'child_process';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AcpBridge, stderrSummary, type BridgeOptions } from '../acp/bridge';
 import { parseBridgeArgs } from '../acp/translate';
 import { getHarnessSessionsPath } from '../../core/features/harness-sessions';
 import { USER_DECLINED_PREFIX } from '../../shared';
+import { ApiRecovery, readApiFailure } from '../../core/features/api-recovery';
+import { ContextBudget } from '../../core/features/context-budget';
 
 type Handler = (params: Record<string, unknown>, agent: FakeAgent) => unknown | Promise<unknown>;
+
+/** Thrown by a handler to answer with a JSON-RPC error, as an agent does when a turn fails. */
+class AgentError extends Error {
+  constructor(readonly rpc: { code: number; message: string; data?: unknown }) {
+    super(rpc.message);
+  }
+}
 
 /** An in-process ACP agent: answers requests with the given handlers and records every call. */
 class FakeAgent {
@@ -51,8 +60,13 @@ class FakeAgent {
       if (handler) await handler(params, this);
       return;
     }
-    const result = handler ? await handler(params, this) : {};
-    this.send({ jsonrpc: '2.0', id: message.id, result });
+    try {
+      const result = handler ? await handler(params, this) : {};
+      this.send({ jsonrpc: '2.0', id: message.id, result });
+    } catch (error) {
+      if (!(error instanceof AgentError)) throw error;
+      this.send({ jsonrpc: '2.0', id: message.id, error: error.rpc });
+    }
   }
 
   send(message: Record<string, unknown>): void {
@@ -501,6 +515,68 @@ describe('AcpBridge', () => {
     const text = assistantText(events);
     expect(text).toContain('could not be started (`fake-agent acp`): command not found');
     expect(text).toContain('Settings → Connection');
+  });
+
+  it('reports a provider failure as the CLI reports its API errors, so recovery retries it', async () => {
+    const message = 'Internal error: turn failed: Rate limit reached for requests';
+    const { send, waitFor, events, cwd } = startBridge({
+      'session/prompt': async (_params, agent) => {
+        agent.update('ses_1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Working on it' } });
+        throw new AgentError({ code: -32603, message });
+      },
+    }, ['--session-id', 'sess-r'], undefined, { harness: 'deepseek' });
+    send(userMessage('fix the bug'));
+    const result = await waitFor(e => e.type === 'result');
+    const text = `API Error: DeepSeek Harness: ${message}`;
+    expect(result).toMatchObject({ is_error: true, result: text });
+
+    const failure = events.find(e => e.type === 'assistant' && e.is_api_error_message === true)!;
+    expect(failure).toMatchObject({ error: 'rate_limit_error', message: { model: '<synthetic>', content: [{ type: 'text', text }] } });
+    // The reply streamed before the failure stays as it was.
+    expect(assistantText(events.filter(e => e !== failure))).toBe('Working on it');
+    expect(readApiFailure(failure)?.kind).toBe('rate');
+    // Automatic recovery reads the turn as the CLI's own rate limit and schedules a retry.
+    const status = vi.fn();
+    const recovery = new ApiRecovery(new ContextBudget({}, {}, 'custom'), { send: async () => {}, status, failed: vi.fn(), valid: () => true });
+    recovery.begin({ content: 'fix the bug' });
+    for (const event of events) recovery.observe(event);
+    expect(recovery.result(result)).toBe(true);
+    expect(status).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'waiting', kind: 'rate', attempt: 1 }));
+    recovery.cancel();
+
+    const lines = readFileSync(join(getHarnessSessionsPath(cwd), 'sess-r.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    expect(lines.at(-1)).toMatchObject({ type: 'assistant', isApiErrorMessage: true, error: 'rate_limit_error', uuid: failure.uuid });
+  });
+
+  it('keeps the plain wording of a failure that waiting does not heal', async () => {
+    const { send, waitFor, events } = startBridge({
+      'session/prompt': () => { throw new AgentError({ code: -32603, message: 'Internal error: Insufficient Balance' }); },
+    }, ['--session-id', 'sess-q']);
+    send(userMessage('hi'));
+    const result = await waitFor(e => e.type === 'result');
+    expect(events.some(e => e.is_api_error_message)).toBe(false);
+    expect(assistantText(events)).toBe('OpenCode: Internal error: Insufficient Balance');
+    expect(readApiFailure(result)).toBeNull();
+  });
+
+  it('confirms a /compact the harness offers with a compact boundary, and only that', async () => {
+    const commands = [{ name: 'compact', description: 'Compact the session' }];
+    for (const [offered, prompt, boundary] of [[true, '/compact', true], [false, '/compact', false], [true, 'compact this', false]] as const) {
+      const { send, waitFor, events } = startBridge({
+        'session/new': (_params, agent) => {
+          if (offered) setTimeout(() => agent.update('ses_1', { sessionUpdate: 'available_commands_update', availableCommands: commands }), 0);
+          return { sessionId: 'ses_1', configOptions: structuredClone(OPENCODE_CONFIG) };
+        },
+        'session/prompt': () => ({ stopReason: 'end_turn' }),
+      }, ['--session-id', `sess-c-${offered}-${boundary}`]);
+      send(userMessage('first'));
+      await waitFor(e => e.type === 'result');
+      send(userMessage(prompt));
+      await waitFor(e => e.type === 'result' && events.filter(r => r.type === 'result').length === 2);
+      expect(events.some(e => e.type === 'system' && e.subtype === 'compact_boundary'), `${offered} ${prompt}`).toBe(boundary);
+      const init = events.filter(e => e.type === 'system' && e.subtype === 'init').at(-1);
+      expect(init?.slash_commands).toEqual(offered ? ['compact'] : []);
+    }
   });
 });
 

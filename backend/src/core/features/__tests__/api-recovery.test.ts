@@ -301,6 +301,33 @@ describe('bounded automatic recovery', () => {
     await vi.runAllTimersAsync();
     expect(deps.send).toHaveBeenCalledWith({ ...prompt, echo: false });
   });
+  it('never sends /compact to a harness that does not offer it, which compacts its context by itself', async () => {
+    const { budget, recovery, finish, deps } = fixture();
+    recovery.observe({ type: 'system', subtype: 'init', harness: 'deepseek', slash_commands: [] });
+    budget.observe({ type: 'result', modelUsage: { custom: { contextWindow: 126000, maxOutputTokens: 32000 } } });
+    recovery.observe({ type: 'assistant', message: { usage: { input_tokens: 87000 } } });
+    expect(finish(result())).toBe(false);
+    expect(recovery.begin({ content: 'next' })).toEqual({ content: 'next' });
+    // A context failure is still resumed once; the harness may have compacted meanwhile.
+    recovery.observe(api(contextError));
+    expect(finish(result(true))).toBe(true);
+    await vi.runAllTimersAsync();
+    expect(deps.send).toHaveBeenLastCalledWith({ content: 'continue' });
+    recovery.observe(api(contextError));
+    expect(finish(result(true))).toBe(false);
+    await vi.runAllTimersAsync();
+    expect(deps.send).toHaveBeenCalledTimes(1);
+    expect(deps.failed.mock.calls[0][0]).toContain('context is still full');
+  });
+  it('compacts a harness that offers /compact like the CLI', async () => {
+    const { budget, recovery, finish, deps } = fixture();
+    recovery.observe({ type: 'system', subtype: 'init', harness: 'opencode', slash_commands: ['init', 'compact'] });
+    budget.observe({ type: 'result', modelUsage: { custom: { contextWindow: 126000, maxOutputTokens: 32000 } } });
+    recovery.observe({ type: 'assistant', message: { usage: { input_tokens: 87000 } } });
+    expect(finish(result())).toBe(true);
+    await vi.runAllTimersAsync();
+    expect(deps.send).toHaveBeenLastCalledWith({ content: '/compact' });
+  });
   it('rejects a single oversized message without dropping its content or silently sending it', () => {
     const { recovery, budget } = fixture();
     budget.learnError(contextError);

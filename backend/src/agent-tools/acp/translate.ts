@@ -1,4 +1,6 @@
 import { isAbsolute, resolve } from 'path';
+import { classifyApiFailure, type ApiFailureKind } from '../../shared';
+import type { RpcError } from './json-rpc';
 
 /**
  * Pure translation between the Agent Client Protocol and the Claude CLI's
@@ -418,6 +420,97 @@ export function joinPrompts(prompts: AcpContentBlock[][]): AcpContentBlock[] {
     out.push(...prompt);
   });
   return out;
+}
+
+/** True when [content] is the bare slash command [name] and nothing else. */
+export function isCommandPrompt(content: unknown, name: string): boolean {
+  const blocks = Array.isArray(content) ? content as Array<Record<string, unknown>> : null;
+  const text = typeof content === 'string' ? content
+    : blocks?.length === 1 && blocks[0]?.type === 'text' && typeof blocks[0].text === 'string' ? blocks[0].text : null;
+  return text?.trim() === `/${name}`;
+}
+
+// ─── Failed turns ────────────────────────────────────────────────────────────
+
+/** A failed turn, told the way the Claude CLI tells its own API errors. */
+export interface HarnessApiError {
+  kind: ApiFailureKind;
+  /** The error code of the CLI's synthetic API-error entry. */
+  error: string;
+  /** The HTTP status, when the harness named one that fits the failure. */
+  status?: number;
+  /** `API Error: …`, followed by the harness's own words. */
+  text: string;
+}
+
+/** OpenCode names the provider failure in its JSON-RPC error's `data.errorName`. */
+const ERROR_NAME_KINDS: Record<string, ApiFailureKind> = {
+  'provider.rate-limit': 'rate',
+  'provider.transport': 'network',
+  'provider.timeout': 'network',
+  'provider.internal': 'server',
+};
+const LASTING_ERROR_NAMES = new Set([
+  'provider.auth', 'provider.quota', 'provider.content-filter', 'provider.no-route', 'provider.unsupported-operation',
+]);
+/** Failures that waiting does not heal: an empty balance, a used-up quota, a refused key. */
+const LASTING_FAILURE = new RegExp([
+  String.raw`insufficient[\s_-]+(?:quota|balance|credits?)`,
+  String.raw`(?:quota|usage[\s_-]+limit)[\s_-]+(?:exceeded|exhausted|reached)`,
+  String.raw`exceed(?:ed|s)?[\s_-]+(?:(?:your|the)[\s_-]+)?(?:current[\s_-]+)?quota`,
+  String.raw`out[\s_-]+of[\s_-]+(?:credits?|budget)`,
+  String.raw`\b40[123]\b`, 'unauthori[sz]ed', String.raw`invalid[\s_-]+api[\s_-]+key`,
+].join('|'), 'i');
+const RATE_LIMIT = /\b429\b|rate[\s_-]?limit|too many requests/i;
+/** Statuses that mean the same whatever words surround them. */
+const STATUS = /\b(408|413|429|5\d\d)\b/;
+/**
+ * A rate limit carries the provider's own error type, not the CLI's
+ * `rate_limit` or a 429 status: those two mark a Claude usage-limit notice,
+ * which the chat offers to resume at its reset or by switching Claude accounts.
+ */
+const CODES: Record<ApiFailureKind, string> = {
+  rate: 'rate_limit_error', server: 'server_error', network: 'unknown', context: 'invalid_request',
+};
+const FITTING_STATUS: Record<ApiFailureKind, (status: number) => boolean> = {
+  rate: () => false,
+  server: status => status >= 500,
+  network: status => status === 408,
+  context: status => status === 413,
+};
+
+function failureKind(errorName: string | undefined, detail: string): ApiFailureKind | null {
+  if (errorName && ERROR_NAME_KINDS[errorName]) return ERROR_NAME_KINDS[errorName];
+  if (errorName && LASTING_ERROR_NAMES.has(errorName)) return null;
+  if (LASTING_FAILURE.test(detail)) return null;
+  if (RATE_LIMIT.test(detail)) return 'rate';
+  const status = Number(STATUS.exec(detail)?.[1]);
+  return classifyApiFailure(detail, undefined, Number.isFinite(status) ? status : undefined);
+}
+
+/**
+ * Read a harness's failed `session/prompt` as the API error the Claude CLI
+ * would have reported, so automatic recovery retries it and the chat shows it
+ * as a temporary failure. Null for every other failure — a refused key, an
+ * empty balance, an internal fault — which keeps its plain wording.
+ *
+ * Harnesses retry rate limits and dropped connections themselves first; this
+ * is what is left once they give up. OpenCode names the provider failure in
+ * `data.errorName`; DeepSeek Harness only in the message ("Internal error:
+ * turn failed: <the provider's text>").
+ */
+export function harnessApiError(rpc: RpcError, label: string): HarnessApiError | null {
+  const data = rpc.data && typeof rpc.data === 'object' ? rpc.data as Record<string, unknown> : {};
+  const errorName = typeof data.errorName === 'string' ? data.errorName : undefined;
+  const detail = [rpc.message, data.details, data.message].filter((v): v is string => typeof v === 'string' && v.length > 0).join('\n');
+  const kind = failureKind(errorName, detail);
+  if (!kind) return null;
+  const parsed = Number(STATUS.exec(detail)?.[1]);
+  const status = Number.isFinite(parsed) && FITTING_STATUS[kind](parsed) ? parsed : undefined;
+  // The chat reads the failure from the text as well; say what the code means
+  // when the harness's own words do not.
+  const lead = kind === 'network' && classifyApiFailure(detail) !== 'network' ? 'Connection error. ' : '';
+  return { kind, error: CODES[kind], ...(status ? { status } : {}), text: `API Error: ${lead}${label}: ${detail}` };
 }
 
 /** Deep equality for plain JSON values (key order insensitive). */

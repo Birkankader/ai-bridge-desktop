@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AUTO_CONTINUE_PROMPT } from '@/shared';
 import { LoadedMessageType } from '../../../dto/common';
-import type { LoadedMessageDto } from '../../../types';
+import { isLimitErrorMessage, type LoadedMessageDto } from '../../../types';
 import { foldApiRetries } from '../foldApiRetries';
 
 const SOCKET = 'API Error: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()';
@@ -35,6 +35,14 @@ describe('foldApiRetries', () => {
     expect(foldApiRetries(billing)).toBe(billing);
     const typed = [failure('e1'), user('t', 'continue please'), failure('e2')];
     expect(foldApiRetries(typed)).toBe(typed);
+  });
+
+  it("folds a harness's rate limits as temporary failures, not as Claude usage-limit notices", () => {
+    // The ACP bridge marks them with the provider's error type and no 429 status.
+    const rate = (uuid: string) => failure(uuid, 'API Error: DeepSeek Harness: Internal error: turn failed: Rate limit reached', { error: 'rate_limit_error' });
+    const messages = [rate('e1'), resume('r1'), rate('e2')];
+    expect(isLimitErrorMessage(messages[0])).toBe(false);
+    expect(shape(foldApiRetries(messages))).toEqual(['e2×2']);
   });
 
   it('never mutates the entries it folds', () => {
