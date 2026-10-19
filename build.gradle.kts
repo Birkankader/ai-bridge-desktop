@@ -20,6 +20,10 @@ plugins {
 group = "com.birkankader"
 version = providers.gradleProperty("pluginVersion").get()
 
+// Exec starts a program without a shell, so on Windows it finds only pnpm.exe.
+// npm, corepack and the pnpm installer put pnpm.cmd there instead.
+val pnpm = if (System.getProperty("os.name").startsWith("Windows")) "pnpm.cmd" else "pnpm"
+
 // ─── Build-time .env injection (mirrors scripts/build.sh) ────────────────────
 // The backend bundle (esbuild) bakes secrets from the root .env in at build
 // time. scripts/build.sh loads the .env and exports the keys when IT is the
@@ -192,6 +196,10 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.8 (2026-10-19)</h3>
+            <ul>
+                <li>DeepSeek Harness: read, grep, glob, edit, write, bash, PowerShell and web fetch calls show their usual cards (the file that was read, the matches, the diff, the command) instead of a bare "unknown" header. dsh reports every tool with the same generic kind, so AI Bridge now goes by the tool's name. The tools worked before too; only the card was missing. Chats recorded before 0.8 keep the old cards.</li>
+            </ul>
             <h3>0.7 (2026-10-17)</h3>
             <ul>
                 <li>New setting: Web page and shader tools (Settings → General, experimental, off by default). The agent can open a web page, a local file or your dev server in the Chrome or Edge already on your computer, headless, and gets its layout as text: the elements with their positions and styles, neighbours that are almost but not quite aligned with the styles that differ, text that is cut off, boxes that stick out of their parent, and the console's errors and warnings. It can also click, type, run a script on the page and take screenshots.</li>
@@ -252,10 +260,10 @@ intellijPlatform {
             ide("IC", "2023.3")
             ide("IC", "2024.2.6")
             ide("IU", "2026.1")
-            // 2026.2 EAP coverage — driving #50 (Allow IDE EAP versions). Forward-compat
-            // needs to hold before we drop untilBuild. IU EAP is published with the
-            // build-number-based "<build>-EAP-SNAPSHOT" suffix.
-            ide("IU", "262.8117.19-EAP-SNAPSHOT", false)
+            // The newest release line (#50: forward-compat must hold with no untilBuild).
+            // This was the 2026.2 EAP build; JetBrains removes EAP snapshots once the
+            // release ships, so it now checks the released 2026.2.3.
+            ide("IU", "2026.2.3")
         }
     }
 }
@@ -325,7 +333,7 @@ tasks {
         // (the pinned packageManager field forces a specific version). Without
         // it, the install aborts under Gradle with ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY.
         environment("CI", "true")
-        commandLine("pnpm", "install", "--frozen-lockfile")
+        commandLine(pnpm, "install", "--frozen-lockfile")
         inputs.files(file("webview/package.json"), file("webview/pnpm-lock.yaml"))
         outputs.dir(file("webview/node_modules"))
     }
@@ -335,7 +343,7 @@ tasks {
         dependsOn("syncVersions")
         workingDir = file("backend")
         environment("CI", "true")
-        commandLine("pnpm", "install")
+        commandLine(pnpm, "install")
         inputs.files(fileTree("backend").include("package.json"))
         outputs.dir(file("backend/node_modules"))
     }
@@ -344,7 +352,7 @@ tasks {
         description = "Build the WebView frontend (Vite)"
         dependsOn("pnpmInstallWebview")
         workingDir = file("webview")
-        commandLine("pnpm", "run", "build")
+        commandLine(pnpm, "run", "build")
         inputs.dir(file("webview/src"))
         inputs.files(file("webview/package.json"), file("webview/vite.config.ts"))
         outputs.dir(file("webview/dist"))
@@ -370,7 +378,7 @@ tasks {
         val injectedEnv = loadBuildEnv(rootDir)
         injectedEnv.forEach { (k, v) -> environment(k, v) }
         environment("BUILD_INJECT_KEYS", injectedEnv.keys.joinToString(" "))
-        commandLine("pnpm", "run", "build")
+        commandLine(pnpm, "run", "build")
         inputs.dir(file("backend/src"))
         inputs.files(file("backend/esbuild.mjs"), file("backend/package.json"))
         // A .env change must invalidate the bundle, otherwise a key change is
