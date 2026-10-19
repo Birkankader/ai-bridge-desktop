@@ -196,6 +196,11 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.9 (2026-10-19)</h3>
+            <ul>
+                <li>DeepSeek Harness and OpenCode: a rate limit, a dropped connection or a server error at the model provider no longer stops the chat. AI Bridge now recovers from it as it does for Claude Code: it waits, asks the agent to continue where it stopped, and shows one "retrying" line instead of the error. A missing balance, a used-up quota or a refused API key still stops the chat with the provider's message.</li>
+                <li>DeepSeek Harness: once a conversation filled three quarters of the context window, AI Bridge sent /compact, which DeepSeek Harness does not offer to other apps. The model got it as an ordinary message and the chat ended with "Automatic compaction did not complete". DeepSeek Harness compacts its context by itself, so AI Bridge now leaves that to it. OpenCode still compacts on /compact, and the next message now waits until it has finished.</li>
+            </ul>
             <h3>0.8 (2026-10-19)</h3>
             <ul>
                 <li>DeepSeek Harness: read, grep, glob, edit, write, bash, PowerShell and web fetch calls show their usual cards (the file that was read, the matches, the diff, the command) instead of a bare "unknown" header. dsh reports every tool with the same generic kind, so AI Bridge now goes by the tool's name. The tools worked before too; only the card was missing. Chats recorded before 0.8 keep the old cards.</li>
