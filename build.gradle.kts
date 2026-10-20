@@ -196,6 +196,11 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.10 (2026-10-20)</h3>
+            <ul>
+                <li>Claude Code: a reply that runs past the output token limit ("Claude's response exceeded the 8192 output token maximum") no longer stops the chat. AI Bridge compacts the conversation once and asks Claude to continue in smaller steps, up to three times per message. If the reply still does not fit, the chat says so and keeps the conversation.</li>
+                <li>With a custom ANTHROPIC_BASE_URL gateway, a CLAUDE_CODE_MAX_OUTPUT_TOKENS value you set yourself is now used as it is. AI Bridge used to lower it to 8192 (or to a tenth of the context window), which caused the error above. Without a value of your own, gateways still start at 8192.</li>
+            </ul>
             <h3>0.9 (2026-10-19)</h3>
             <ul>
                 <li>DeepSeek Harness and OpenCode: a rate limit, a dropped connection or a server error at the model provider no longer stops the chat. AI Bridge now recovers from it as it does for Claude Code: it waits, asks the agent to continue where it stopped, and shows one "retrying" line instead of the error. A missing balance, a used-up quota or a refused API key still stops the chat with the provider's message.</li>

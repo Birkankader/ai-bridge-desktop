@@ -1,7 +1,7 @@
 # AI Bridge güncelleme dağıtımı
 
 Güncelleme deposu: `https://birkankader.com/plugins/ai-bridge/updatePlugins.xml`.
-Güncel sürüm: `0.9`. AI Bridge 0.1 sürümüyle kendi plugin ID'sine (`com.birkankader.ai-bridge`) geçti ve sürüm numaraları 0.1'den yeniden başladı.
+Güncel sürüm: `0.10`. AI Bridge 0.1 sürümüyle kendi plugin ID'sine (`com.birkankader.ai-bridge`) geçti ve sürüm numaraları 0.1'den yeniden başladı.
 0.39 ve önceki derlemeler başka bir plugin ID kullandığından bu depodan yerinde güncellenmez; kullanıcılar AI Bridge'i kurup eski eklentiyi kaldırmalıdır.
 
 ## Kullanıcının bir kez yapacağı ayar
