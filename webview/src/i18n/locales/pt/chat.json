@@ -491,9 +491,11 @@
       "network": "O problema de conexão persiste; as novas tentativas automáticas foram interrompidas.",
       "server": "O Claude continua indisponível; as novas tentativas automáticas foram interrompidas.",
       "rate": "O limite de solicitações persiste; as novas tentativas automáticas foram interrompidas.",
-      "context": "A recuperação automática foi interrompida."
+      "context": "A recuperação automática foi interrompida.",
+      "output": "A resposta do Claude ainda excede o limite de tokens de saída; a recuperação automática foi interrompida."
     },
     "stoppedHint": "Sua conversa foi preservada. Continue de onde parou quando a conexão voltar.",
+    "stoppedHintOutput": "Sua conversa foi preservada. Peça ao Claude para trabalhar em etapas menores ou continue de onde parou.",
     "resumeNow": "Continuar de onde parou"
   },
   "apiError": {
@@ -501,6 +503,7 @@
     "server": "O Claude ficou temporariamente indisponível",
     "rate": "Limite de solicitações atingido",
     "context": "A conversa excedeu o limite de contexto do modelo",
+    "output": "A resposta do Claude excedeu o limite de tokens de saída",
     "attempts": "{{count}} tentativas",
     "showDetails": "Detalhes",
     "hideDetails": "Ocultar"

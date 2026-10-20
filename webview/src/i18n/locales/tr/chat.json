@@ -477,9 +477,11 @@
       "network": "Bağlantı sorunu sürüyor; otomatik denemeler durduruldu.",
       "server": "Claude hâlâ yanıt vermiyor; otomatik denemeler durduruldu.",
       "rate": "İstek sınırı sürüyor; otomatik denemeler durduruldu.",
-      "context": "Otomatik kurtarma durduruldu."
+      "context": "Otomatik kurtarma durduruldu.",
+      "output": "Claude'un yanıtı hâlâ çıktı token sınırını aşıyor; otomatik kurtarma durduruldu."
     },
     "stoppedHint": "Konuşmanız korunuyor. Bağlantı düzelince kaldığı yerden devam edebilirsiniz.",
+    "stoppedHintOutput": "Konuşmanız korunuyor. Claude'dan işi daha küçük adımlarla yapmasını isteyin ya da kaldığı yerden devam edin.",
     "resumeNow": "Kaldığı yerden devam et"
   },
   "apiError": {
@@ -487,6 +489,7 @@
     "server": "Claude geçici olarak yanıt veremedi",
     "rate": "İstek sınırına ulaşıldı",
     "context": "Konuşma, modelin bağlam sınırını aştı",
+    "output": "Claude'un yanıtı çıktı token sınırını aştı",
     "attempts": "{{count}} deneme",
     "showDetails": "Ayrıntılar",
     "hideDetails": "Gizle"

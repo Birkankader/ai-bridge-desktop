@@ -14,8 +14,10 @@
  *   with a longer backoff.
  * - `rate`: a 429 without a quota reset time. Retried after the provider's delay.
  * - `context`: the conversation no longer fits the model. Recovered by compaction.
+ * - `output`: one reply outgrew the output token limit, even after the CLI's
+ *   own resume attempts. Recovered by compaction and a resume in smaller steps.
  */
-export type ApiFailureKind = 'network' | 'server' | 'rate' | 'context';
+export type ApiFailureKind = 'network' | 'server' | 'rate' | 'context' | 'output';
 
 /**
  * The prompt sent to resume an interrupted turn, automatically by recovery or
@@ -30,8 +32,16 @@ export type ApiFailureKind = 'network' | 'server' | 'rate' | 'context';
 export const AUTO_CONTINUE_PROMPT =
   'Continue from where you left off. (The previous response was interrupted by a temporary connection or API error.)';
 
-/** Every text ever sent as {@link AUTO_CONTINUE_PROMPT}. */
-export const AUTO_CONTINUE_PROMPTS: readonly string[] = [AUTO_CONTINUE_PROMPT];
+/**
+ * The prompt that resumes a reply cut off by the output token limit. Splitting
+ * the remaining work is what lets the next reply fit, so it says so.
+ */
+export const OUTPUT_CONTINUE_PROMPT =
+  'Continue from where you left off. (The previous response was cut off because it exceeded the output token limit. ' +
+  'Work in smaller steps: split large files and long edits across several tool calls.)';
+
+/** Every text ever sent to resume an interrupted turn, by recovery or the error banner. */
+export const AUTO_CONTINUE_PROMPTS: readonly string[] = [AUTO_CONTINUE_PROMPT, OUTPUT_CONTINUE_PROMPT];
 
 export function isAutoContinuePrompt(text: string | null | undefined): boolean {
   return typeof text === 'string' && AUTO_CONTINUE_PROMPTS.includes(text.trim());
@@ -39,6 +49,13 @@ export function isAutoContinuePrompt(text: string | null | undefined): boolean {
 
 const CONTEXT_FAILURE =
   /maximum context|context.{0,30}(?:exceed|length|window|limit)|prompt.{0,20}too long|input.{0,20}too long|context_length_exceeded/i;
+
+/**
+ * The CLI's "Claude's response exceeded the N output token maximum". Its code,
+ * `max_output_tokens`, also marks "the model has reached its context window
+ * limit", which the context check claims first.
+ */
+const OUTPUT_FAILURE = /exceeded the [\d,]+ output token maximum/i;
 
 /**
  * Transport failures across CLI versions and runtimes: Bun's fetch ("The socket
@@ -92,6 +109,7 @@ const RATE_CODES = new Set(['rate_limit', 'rate_limit_error']);
 export function classifyApiFailure(text: string, code?: unknown, status?: number): ApiFailureKind | null {
   const knownStatus = typeof status === 'number' && Number.isFinite(status);
   if ((!knownStatus || status === 400 || status === 413) && CONTEXT_FAILURE.test(text)) return 'context';
+  if (!knownStatus && (code === 'max_output_tokens' || OUTPUT_FAILURE.test(text))) return 'output';
   if (knownStatus && status >= 500 && status <= 599) return 'server';
   if ((knownStatus && status === 429) || RATE_CODES.has(String(code))) return 'rate';
   if (knownStatus && status === 408) return 'network';

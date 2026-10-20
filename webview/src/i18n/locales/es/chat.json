@@ -491,9 +491,11 @@
       "network": "El problema de conexión persiste; se detuvieron los reintentos automáticos.",
       "server": "Claude sigue sin estar disponible; se detuvieron los reintentos automáticos.",
       "rate": "El límite de solicitudes persiste; se detuvieron los reintentos automáticos.",
-      "context": "La recuperación automática se detuvo."
+      "context": "La recuperación automática se detuvo.",
+      "output": "La respuesta de Claude sigue superando el límite de tokens de salida; la recuperación automática se detuvo."
     },
     "stoppedHint": "Tu conversación se conserva. Continúa donde se quedó cuando vuelva la conexión.",
+    "stoppedHintOutput": "Tu conversación se conserva. Pide a Claude que trabaje en pasos más pequeños o continúa donde se quedó.",
     "resumeNow": "Continuar donde se quedó"
   },
   "apiError": {
@@ -501,6 +503,7 @@
     "server": "Claude no estuvo disponible temporalmente",
     "rate": "Límite de solicitudes alcanzado",
     "context": "La conversación superó el límite de contexto del modelo",
+    "output": "La respuesta de Claude superó el límite de tokens de salida",
     "attempts": "{{count}} intentos",
     "showDetails": "Detalles",
     "hideDetails": "Ocultar"

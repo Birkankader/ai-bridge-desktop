@@ -1,5 +1,5 @@
 import { ContextBudget, estimatePromptTokens } from './context-budget';
-import { AUTO_CONTINUE_PROMPT, classifyApiFailure, isAcpHarness, type ApiFailureKind } from '../../shared';
+import { AUTO_CONTINUE_PROMPT, OUTPUT_CONTINUE_PROMPT, classifyApiFailure, isAcpHarness, type ApiFailureKind } from '../../shared';
 
 export type RecoveryPhase = 'waiting' | 'compacting' | 'continuing' | 'idle' | 'failed';
 export interface RecoveryStatus {
@@ -12,17 +12,24 @@ export interface RecoveryStatus {
   maxAttempts?: number;
 }
 export interface ApiFailure { kind: ApiFailureKind; retryMs: number; text: string }
-type TransientKind = Exclude<ApiFailureKind, 'context'>;
+type TransientKind = Exclude<ApiFailureKind, 'context' | 'output'>;
+const isTransient = (kind: ApiFailureKind): kind is TransientKind => kind !== 'context' && kind !== 'output';
 
 /** First retry delay per kind; transient kinds double from here on each attempt. */
-const BASE_RETRY_MS: Record<ApiFailureKind, number> = { network: 2000, server: 5000, rate: 60000, context: 2000 };
+const BASE_RETRY_MS: Record<ApiFailureKind, number> = { network: 2000, server: 5000, rate: 60000, context: 2000, output: 0 };
 /** Network drops (VPN, Wi-Fi, proxies closing idle sockets) usually heal within a couple of minutes. */
 export const MAX_TRANSIENT_ATTEMPTS: Record<TransientKind, number> = { network: 8, server: 6, rate: 4 };
 const MAX_RETRY_MS: Record<TransientKind, number> = { network: 30000, server: 60000, rate: 300000 };
+/**
+ * Output-limit recoveries per user message. Each failure already stands for
+ * the CLI's own resume attempts, so a reply that keeps outgrowing the limit
+ * after these needs the user to split the work.
+ */
+export const MAX_OUTPUT_ATTEMPTS = 3;
 
 /** Delay before transient attempt `attempt` (1-based), never earlier than the provider asked. */
 export function transientRetryDelay(failure: ApiFailure, attempt: number): number {
-  if (failure.kind === 'context') return failure.retryMs;
+  if (!isTransient(failure.kind)) return failure.retryMs;
   const base = BASE_RETRY_MS[failure.kind];
   // Rate limits wait as long as the provider says, without compounding it.
   const grown = failure.kind === 'rate' ? base : base * 2 ** Math.max(0, attempt - 1);
@@ -103,8 +110,10 @@ type Progress = Required<Pick<RecoveryStatus, 'kind' | 'attempt' | 'maxAttempts'
  * across resume → compact → continue, so queued user input cannot overtake it.
  *
  * Temporary failures (network, server, rate) are retried with growing delays
- * up to a per-kind limit, by asking Claude to continue where it stopped. Only a
- * context failure escalates to compaction, which rewrites the conversation. */
+ * up to a per-kind limit, by asking Claude to continue where it stopped. A
+ * context failure escalates to compaction, which rewrites the conversation. A
+ * reply cut off by the output limit is compacted at once, then resumed in
+ * smaller steps. */
 export class ApiRecovery {
   private timer?: ReturnType<typeof setTimeout>;
   private generation = 0;
@@ -118,6 +127,7 @@ export class ApiRecovery {
   private attempt = 0;
   private transientAttempts: Partial<Record<TransientKind, number>> = {};
   private totalTransientAttempts = 0;
+  private outputAttempts = 0;
   /**
    * Whether `/compact` compacts this conversation. An ACP harness compacts its
    * context by itself and takes `/compact` only when it offers that command;
@@ -136,6 +146,7 @@ export class ApiRecovery {
     this.attempt = 0;
     this.transientAttempts = {};
     this.totalTransientAttempts = 0;
+    this.outputAttempts = 0;
     this.manualCommand = prompt.content.trimStart().startsWith('/');
     if (this.manualCommand) return prompt;
     const estimate = estimatePromptTokens(prompt.content, prompt.attachments);
@@ -177,7 +188,7 @@ export class ApiRecovery {
     if (this.stage === 'compact') {
       // A dropped connection during compaction retries the compaction itself;
       // the user's held message stays deferred until it succeeds.
-      if (failed && failure && failure.kind !== 'context' && this.retryTransient(failure, 'compact', { content: '/compact' })) return true;
+      if (failed && failure && this.retryTransient(failure, 'compact', { content: '/compact' })) return true;
       if (failed || !this.compactConfirmed) {
         this.finishFailure('Automatic compaction did not complete. The conversation is preserved; retry /compact when the API is available.');
         return false;
@@ -189,6 +200,7 @@ export class ApiRecovery {
     }
     if (failed) {
       if (!failure || this.manualCommand) { this.cancel(); return false; }
+      if (failure.kind === 'output') return this.recoverOutput(failure);
       if (failure.kind !== 'context') {
         if (this.retryTransient(failure, 'resume', { content: AUTO_CONTINUE_PROMPT })) return true;
         const attempts = this.transientAttempts[failure.kind] ?? 0;
@@ -233,9 +245,31 @@ export class ApiRecovery {
     this.deps.status({ phase: 'failed', attempt: this.attempt, ...(kind ? { kind } : {}) });
     this.deps.failed(message, kind);
   }
+  /**
+   * Resume a reply the output limit cut off. The first time, compact first: a
+   * nearly full context also shrinks the output budget the CLI is started
+   * with, and once compaction frees room the CLI restarts with the larger
+   * budget before the reply continues.
+   */
+  private recoverOutput(failure: ApiFailure): boolean {
+    const attempt = ++this.outputAttempts;
+    if (attempt > MAX_OUTPUT_ATTEMPTS) {
+      this.finishFailure(`Automatic recovery stopped after ${MAX_OUTPUT_ATTEMPTS} attempts. Claude's reply still exceeds the output token limit; the conversation is preserved.`, 'output');
+      return false;
+    }
+    const progress = { kind: failure.kind, attempt, maxAttempts: MAX_OUTPUT_ATTEMPTS };
+    if (this.compactable && !this.compacted) {
+      this.compacted = true;
+      this.deferred = { content: OUTPUT_CONTINUE_PROMPT };
+      this.schedule('compact', { content: '/compact' }, failure.retryMs, progress);
+    } else {
+      this.schedule('resume', { content: OUTPUT_CONTINUE_PROMPT }, failure.retryMs, progress);
+    }
+    return true;
+  }
   /** Schedule the next attempt for a temporary failure, or return false once its budget is spent. */
   private retryTransient(failure: ApiFailure, stage: 'resume' | 'compact', prompt: RecoveryPrompt): boolean {
-    if (failure.kind === 'context') return false;
+    if (!isTransient(failure.kind)) return false;
     const maxAttempts = MAX_TRANSIENT_ATTEMPTS[failure.kind];
     const attempt = (this.transientAttempts[failure.kind] ?? 0) + 1;
     if (attempt > maxAttempts || this.totalTransientAttempts >= MAX_TOTAL_TRANSIENT_ATTEMPTS) return false;

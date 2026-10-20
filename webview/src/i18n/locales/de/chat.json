@@ -491,9 +491,11 @@
       "network": "Das Verbindungsproblem besteht weiterhin; automatische Wiederholungen wurden beendet.",
       "server": "Claude ist weiterhin nicht erreichbar; automatische Wiederholungen wurden beendet.",
       "rate": "Das Ratenlimit besteht weiterhin; automatische Wiederholungen wurden beendet.",
-      "context": "Die automatische Wiederherstellung wurde beendet."
+      "context": "Die automatische Wiederherstellung wurde beendet.",
+      "output": "Claudes Antwort überschreitet weiterhin das Limit für Ausgabe-Tokens; die automatische Wiederherstellung wurde beendet."
     },
     "stoppedHint": "Ihre Unterhaltung bleibt erhalten. Setzen Sie sie fort, sobald die Verbindung wieder steht.",
+    "stoppedHintOutput": "Ihre Unterhaltung bleibt erhalten. Bitten Sie Claude, in kleineren Schritten zu arbeiten, oder setzen Sie an der Stelle fort.",
     "resumeNow": "An der Stelle fortsetzen"
   },
   "apiError": {
@@ -501,6 +503,7 @@
     "server": "Claude war vorübergehend nicht erreichbar",
     "rate": "Ratenlimit erreicht",
     "context": "Die Unterhaltung hat das Kontextlimit des Modells überschritten",
+    "output": "Claudes Antwort hat das Limit für Ausgabe-Tokens überschritten",
     "attempts": "{{count}} Versuche",
     "showDetails": "Details",
     "hideDetails": "Ausblenden"

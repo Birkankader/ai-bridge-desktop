@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_CONTINUE_PROMPT } from '@/shared';
+import { AUTO_CONTINUE_PROMPT, OUTPUT_CONTINUE_PROMPT, classifyApiFailure } from '@/shared';
 import { LoadedMessageType } from '../../../dto/common';
 import { isLimitErrorMessage, type LoadedMessageDto } from '../../../types';
 import { foldApiRetries } from '../foldApiRetries';
+import { isAutoContinueMessage } from '../message-renderers/utils/autoContinue';
 
 const SOCKET = 'API Error: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()';
 const user = (uuid: string, text: string) => ({ type: LoadedMessageType.User, uuid, message: { role: 'user', content: text } } as unknown as LoadedMessageDto);
@@ -43,6 +44,15 @@ describe('foldApiRetries', () => {
     const messages = [rate('e1'), resume('r1'), rate('e2')];
     expect(isLimitErrorMessage(messages[0])).toBe(false);
     expect(shape(foldApiRetries(messages))).toEqual(['e2×2']);
+  });
+
+  it('keeps each output-limit failure, which recovery compacts rather than retries, and reads its resume as a notice', () => {
+    const OUTPUT = "API Error: Claude's response exceeded the 8192 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.";
+    const cut = (uuid: string) => failure(uuid, OUTPUT, { error: 'max_output_tokens' });
+    const messages = [cut('e1'), user('r1', OUTPUT_CONTINUE_PROMPT), cut('e2')];
+    expect(classifyApiFailure(OUTPUT, 'max_output_tokens')).toBe('output');
+    expect(isAutoContinueMessage(messages[1])).toBe(true);
+    expect(foldApiRetries(messages)).toBe(messages);
   });
 
   it('never mutates the entries it folds', () => {

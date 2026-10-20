@@ -477,9 +477,11 @@
       "network": "The connection problem persists; automatic retries stopped.",
       "server": "Claude is still unavailable; automatic retries stopped.",
       "rate": "The rate limit persists; automatic retries stopped.",
-      "context": "Automatic recovery stopped."
+      "context": "Automatic recovery stopped.",
+      "output": "Claude's reply still exceeds the output token limit; automatic recovery stopped."
     },
     "stoppedHint": "Your conversation is preserved. Continue where it left off once the connection is back.",
+    "stoppedHintOutput": "Your conversation is preserved. Ask Claude to work in smaller steps, or continue where it left off.",
     "resumeNow": "Continue where it left off"
   },
   "apiError": {
@@ -487,6 +489,7 @@
     "server": "Claude was temporarily unavailable",
     "rate": "Rate limit reached",
     "context": "The conversation exceeded the model's context limit",
+    "output": "Claude's reply exceeded the output token limit",
     "attempts": "{{count}} attempts",
     "showDetails": "Details",
     "hideDetails": "Hide"

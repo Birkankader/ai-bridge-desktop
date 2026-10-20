@@ -470,13 +470,14 @@ const STATUS = /\b(408|413|429|5\d\d)\b/;
  * which the chat offers to resume at its reset or by switching Claude accounts.
  */
 const CODES: Record<ApiFailureKind, string> = {
-  rate: 'rate_limit_error', server: 'server_error', network: 'unknown', context: 'invalid_request',
+  rate: 'rate_limit_error', server: 'server_error', network: 'unknown', context: 'invalid_request', output: 'max_output_tokens',
 };
 const FITTING_STATUS: Record<ApiFailureKind, (status: number) => boolean> = {
   rate: () => false,
   server: status => status >= 500,
   network: status => status === 408,
   context: status => status === 413,
+  output: () => false,
 };
 
 function failureKind(errorName: string | undefined, detail: string): ApiFailureKind | null {

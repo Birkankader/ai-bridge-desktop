@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiRecovery, MAX_TRANSIENT_ATTEMPTS, readApiFailure } from '../api-recovery';
+import { ApiRecovery, MAX_OUTPUT_ATTEMPTS, MAX_TRANSIENT_ATTEMPTS, readApiFailure } from '../api-recovery';
 import { ContextBudget, contextLimitFromError, estimatePromptTokens } from '../context-budget';
-import { AUTO_CONTINUE_PROMPT } from '../../../shared';
+import { AUTO_CONTINUE_PROMPT, OUTPUT_CONTINUE_PROMPT } from '../../../shared';
 
 vi.mock('../atomic-json', () => ({ updateJsonFile: vi.fn(async () => ({ status: 'ok' })) }));
 const contextError = "API Error:400 This model's maximum context length is 126000 tokens. However, you requested 32000 output tokens and your prompt contains at lease 101011 input tokens, for a total of at least 133011 tokens. Please reduce the length of the input prompt or the number of requested output tokens. (parameter=input_token, value=101011)";
+// What the CLI reports once its own resume attempts after a cut-off reply run out.
+const outputError = "API Error: Claude's response exceeded the 8192 output token maximum. To configure this behavior, set the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable.";
 const api = (text: string, extra = {}) => ({ type: 'assistant', is_api_error_message: true, message: { content: [{ type: 'text', text }] }, ...extra });
 const result = (is_error = false) => ({ type: 'result', is_error });
+const cutOff = () => api(outputError, { error: 'max_output_tokens' });
 
 describe('API failure recognition', () => {
   it('extracts the actual provider limit, not input tokens or requested total', () => {
@@ -56,6 +59,13 @@ describe('API failure recognition', () => {
     expect(readApiFailure({ type: 'result', subtype: 'error_max_turns', is_error: true,
       result: 'The dev server refused the connection (ECONNREFUSED); start it with npm run dev.' })).toBeNull();
   });
+  it('recognizes a reply cut off by the output token limit apart from a full context window', () => {
+    expect(readApiFailure(cutOff())).toMatchObject({ kind: 'output', retryMs: 0 });
+    expect(readApiFailure({ ...cutOff(), is_api_error_message: undefined, isApiErrorMessage: true })?.kind).toBe('output');
+    expect(contextLimitFromError(outputError)).toBeUndefined();
+    // The CLI marks a full context window with the same code.
+    expect(readApiFailure(api('API Error: The model has reached its context window limit.', { error: 'max_output_tokens' }))?.kind).toBe('context');
+  });
   it('classifies provider failures without a status and leaves trust errors to the user', () => {
     expect(readApiFailure(api('API Error: Server error mid-response. The response above may be incomplete.', { error: 'server_error' }))?.kind).toBe('server');
     expect(readApiFailure(api('API Error: Repeated 529 Overloaded errors', { error: 'unknown' }))?.kind).toBe('server');
@@ -89,6 +99,19 @@ describe('model context budget', () => {
     expect(budget.launchEnv()).toMatchObject({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100000', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '8192' });
     budget.observe({ type: 'result', modelUsage: { custom: { contextWindow: 1000000, maxOutputTokens: 128000 } } });
     expect(budget.launchEnv()).toMatchObject({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100000', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '8192', CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '75' });
+  });
+  it("keeps an output budget the user set over the gateway guard, bounded only by the room left", () => {
+    const gateway = { ANTHROPIC_BASE_URL: 'https://gateway.example', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000' };
+    expect(new ContextBudget({ env: gateway }, {}, 'custom').launchEnv()).toMatchObject({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '100000', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000' });
+    expect(new ContextBudget({}, gateway, 'custom').maxOutput).toBe(32000);
+    const known = new ContextBudget({ env: gateway }, {}, 'gateway-model');
+    known.learnError(contextError);
+    // 126000 - 101011 input - 8000 safety: a larger request would not fit the window.
+    expect(known.maxOutput).toBe(16989);
+    known.observe({ type: 'system', subtype: 'compact_boundary' });
+    expect(known.maxOutput).toBe(32000);
+    // Compaction comes earlier so the larger reply still fits.
+    expect(known.launchEnv()).toMatchObject({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: '126000', CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '68', CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000' });
   });
 
   it('does not restart a native CLI just because its model capability metadata arrived', () => {
@@ -233,6 +256,49 @@ describe('bounded automatic recovery', () => {
     expect(await fail(api('API Error:500 internal server error'))).toBe(false);
     expect(deps.failed.mock.calls[0][1]).toBe('server');
   });
+  it('compacts a reply cut off by the output limit at once, then resumes it in smaller steps', async () => {
+    const { recovery, deps, finish } = fixture();
+    recovery.observe(cutOff());
+    expect(finish(result(true))).toBe(true);
+    expect(deps.status).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'waiting', kind: 'output', attempt: 1, maxAttempts: MAX_OUTPUT_ATTEMPTS }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.send).toHaveBeenLastCalledWith({ content: '/compact' });
+    expect(deps.status).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'compacting', kind: 'output', attempt: 1 }));
+    recovery.observe({ type: 'system', subtype: 'compact_boundary' });
+    expect(finish(result())).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deps.send).toHaveBeenLastCalledWith({ content: OUTPUT_CONTINUE_PROMPT });
+    expect(finish(result())).toBe(false);
+    await vi.runAllTimersAsync();
+    expect(deps.send).toHaveBeenCalledTimes(2);
+    expect(deps.failed).not.toHaveBeenCalled();
+  });
+  it('resumes later output-limit failures without compacting again, then stops with its kind', async () => {
+    const { recovery, deps, finish } = fixture();
+    recovery.observe(cutOff());
+    finish(result(true));
+    await vi.runAllTimersAsync();
+    recovery.observe({ type: 'system', subtype: 'compact_boundary' });
+    finish(result());
+    await vi.runAllTimersAsync();
+    for (let attempt = 2; attempt <= MAX_OUTPUT_ATTEMPTS; attempt++) {
+      recovery.observe(cutOff());
+      expect(finish(result(true))).toBe(true);
+      expect(deps.status).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'waiting', kind: 'output', attempt }));
+      await vi.runAllTimersAsync();
+    }
+    expect(deps.send.mock.calls).toEqual([
+      [{ content: '/compact' }],
+      ...Array.from({ length: MAX_OUTPUT_ATTEMPTS }, () => [{ content: OUTPUT_CONTINUE_PROMPT }]),
+    ]);
+    recovery.observe(cutOff());
+    expect(finish(result(true))).toBe(false);
+    expect(deps.failed).toHaveBeenCalledOnce();
+    expect(deps.failed.mock.calls[0][1]).toBe('output');
+    expect(deps.status).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'failed', kind: 'output' }));
+    await vi.runAllTimersAsync();
+    expect(deps.send).toHaveBeenCalledTimes(MAX_OUTPUT_ATTEMPTS + 1);
+  });
   it('retries a compaction interrupted by a dropped connection without losing the held message', async () => {
     const { budget, recovery, finish, deps } = fixture();
     budget.observe({ type: 'result', modelUsage: { custom: { contextWindow: 126000 } } });
@@ -318,6 +384,14 @@ describe('bounded automatic recovery', () => {
     await vi.runAllTimersAsync();
     expect(deps.send).toHaveBeenCalledTimes(1);
     expect(deps.failed.mock.calls[0][0]).toContain('context is still full');
+  });
+  it('resumes a cut-off reply without /compact in a harness that does not offer it', async () => {
+    const { recovery, finish, deps } = fixture();
+    recovery.observe({ type: 'system', subtype: 'init', harness: 'deepseek', slash_commands: [] });
+    recovery.observe(cutOff());
+    expect(finish(result(true))).toBe(true);
+    await vi.runAllTimersAsync();
+    expect(deps.send.mock.calls).toEqual([[{ content: OUTPUT_CONTINUE_PROMPT }]]);
   });
   it('compacts a harness that offers /compact like the CLI', async () => {
     const { budget, recovery, finish, deps } = fixture();

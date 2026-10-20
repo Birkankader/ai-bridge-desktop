@@ -491,9 +491,11 @@
       "network": "Le problème de connexion persiste ; les nouvelles tentatives automatiques sont arrêtées.",
       "server": "Claude est toujours indisponible ; les nouvelles tentatives automatiques sont arrêtées.",
       "rate": "La limite de requêtes persiste ; les nouvelles tentatives automatiques sont arrêtées.",
-      "context": "La récupération automatique est arrêtée."
+      "context": "La récupération automatique est arrêtée.",
+      "output": "La réponse de Claude dépasse toujours la limite de tokens de sortie ; la récupération automatique est arrêtée."
     },
     "stoppedHint": "Votre conversation est conservée. Reprenez là où elle s'est arrêtée dès que la connexion revient.",
+    "stoppedHintOutput": "Votre conversation est conservée. Demandez à Claude de procéder par étapes plus petites, ou reprenez là où elle s'est arrêtée.",
     "resumeNow": "Reprendre là où elle s'est arrêtée"
   },
   "apiError": {
@@ -501,6 +503,7 @@
     "server": "Claude était temporairement indisponible",
     "rate": "Limite de requêtes atteinte",
     "context": "La conversation a dépassé la limite de contexte du modèle",
+    "output": "La réponse de Claude a dépassé la limite de tokens de sortie",
     "attempts": "{{count}} tentatives",
     "showDetails": "Détails",
     "hideDetails": "Masquer"

@@ -22,7 +22,7 @@ export const ApiRecoveryStoppedBanner = ({ error }: Props) => {
             <ExclamationTriangleIcon className="h-4 w-4 shrink-0 mt-px" aria-hidden="true" />
             <div className="min-w-0 flex-1">
                 <p className="font-medium">{t(`apiRecovery.stopped.${error.kind}`)}</p>
-                <p className="opacity-90">{t('apiRecovery.stoppedHint')}</p>
+                <p className="opacity-90">{t(error.kind === 'output' ? 'apiRecovery.stoppedHintOutput' : 'apiRecovery.stoppedHint')}</p>
             </div>
             <button type="button" onClick={continueReply} disabled={isBusy || isConnected === false}
                 className="shrink-0 inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium border border-state-warning-border hover:bg-state-warning-border/30 disabled:opacity-50 disabled:cursor-not-allowed">

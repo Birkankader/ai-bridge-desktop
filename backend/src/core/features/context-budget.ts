@@ -184,12 +184,15 @@ export class ContextBudget {
     // budget. Never turn a 128K capability into a 128K reservation by accident.
     const base = Math.min(this.configuredOutput ?? 32000, this.reportedOutput ?? Infinity);
     // Keep long generated answers from reserving most of a constrained gateway
-    // window. Respect an explicitly smaller output budget.
+    // window, unless the user set the output budget: the CLI tells them to
+    // raise CLAUDE_CODE_MAX_OUTPUT_TOKENS when a reply outgrows it, and doing
+    // so must work. Only the room left in a known window still bounds it.
     const constrained = this.gateway || this.configuredWindow || this.limits.has(this.modelKey());
     const headroom = this.window && this.hasUsage ? Math.max(1024, this.window - this.inputTokens - this.outputTokens - SAFETY_TOKENS) : Infinity;
     const unconfirmedGateway = this.gateway && !this.configuredWindow && !this.limits.has(this.modelKey());
-    return constrained
-      ? Math.min(base, this.window && !unconfirmedGateway ? Math.max(1024, Math.floor(this.window * 0.1)) : 8192, headroom) : base;
+    const guard = this.configuredOutput ? Infinity
+      : this.window && !unconfirmedGateway ? Math.max(1024, Math.floor(this.window * 0.1)) : 8192;
+    return constrained ? Math.min(base, guard, headroom) : base;
   }
   get compactAt(): number {
     return this.window ? Math.max(1, Math.min(Math.floor(this.window * COMPACT_PERCENT / 100), this.window - this.maxOutput - SAFETY_TOKENS)) : 0;
