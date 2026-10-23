@@ -4,7 +4,7 @@ import { MessageType } from '@/shared';
 import { QueueStatusBanner } from '../QueueStatusBanner';
 const mocks = vi.hoisted(() => ({ send: vi.fn(), state: {} as any }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send, isConnected: true }) }));
-vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => mocks.state }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => mocks.state, useChatStreamMessages: () => mocks.state.messages }));
 beforeEach(() => {
   vi.clearAllMocks(); mocks.send.mockResolvedValue({});
   mocks.state = {

@@ -19,7 +19,7 @@ import { OPEN_MCP_MODAL_EVENT } from '@/commandPalette/sections/customize/items'
 import { MCP_SERVERS_QUERY_KEY } from '@/hooks/useMcpServers';
 import { useQueryClient } from '@tanstack/react-query';
 import { useChatInputFocus } from '../../contexts/ChatInputFocusContext';
-import { useChatStreamContext } from '../../contexts/ChatStreamContext';
+import { useChatStreamContext, useChatStreamMessages } from '../../contexts/ChatStreamContext';
 import { useScheduledDelivery } from '../../hooks/useScheduledDelivery/useScheduledDelivery';
 import { useSessionContext } from '../../contexts/SessionContext';
 import { useAwaitingNotifications } from '../../hooks';
@@ -83,7 +83,8 @@ function ChatPageContent() {
   const api = useApi();
   const { textareaRef, focus: focusInput } = useChatInputFocus();
   const { currentSessionId, currentSession } = useSessionContext();
-  const { messages, isStreaming, hasMoreOlder, oldestLoadedUuid } = useChatStreamContext();
+  const { isStreaming, hasMoreOlder, oldestLoadedUuid } = useChatStreamContext();
+  const messages = useChatStreamMessages();
   // Always on: receive due scheduled-message deliveries pushed to this tab and
   // send them through the normal composer path (independent of any limit banner).
   useScheduledDelivery();
@@ -113,16 +114,14 @@ function ChatPageContent() {
 
   // Read current state from coalesced scroll/layout measurements.
   const messagesRef = useRef(messages);
-  const isStreamingRef = useRef(isStreaming);
   const currentSessionIdRef = useRef(currentSessionId);
   const hasMessagesRef = useRef(false);
 
   useEffect(() => {
     messagesRef.current = messages;
-    isStreamingRef.current = isStreaming;
     currentSessionIdRef.current = currentSessionId;
     hasMessagesRef.current = messages.length > 0;
-  }, [messages, isStreaming, currentSessionId]);
+  }, [messages, currentSessionId]);
 
   // Auto-follow tracks user *intent*, not viewport position.
   const autoFollowRef = useRef(true);
@@ -251,11 +250,10 @@ function ChatPageContent() {
 
           const grew = el.scrollHeight !== lastScrollHeightRef.current;
           if (next && grew && dist > AUTO_SCROLL_BOTTOM_EPS) {
-            // Smooth scroll during streaming, instant otherwise
-            el.scrollTo({ 
-              top: el.scrollHeight, 
-              behavior: isStreamingRef.current ? 'smooth' : 'auto' 
-            });
+            // Instant, streaming included. A smooth scroll restarts its animation on
+            // every growth, so the viewport never stops moving and every frame is a
+            // full repaint — in the IDE's off-screen browser, a full copy into Swing.
+            el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
           }
           lastScrollHeightRef.current = el.scrollHeight;
           prevScrollTopRef.current = el.scrollTop;

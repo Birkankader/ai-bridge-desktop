@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { act } from 'react';
 import React from 'react';
-import { ChatStreamProvider, useChatStreamContext } from '../contexts/ChatStreamContext';
+import { ChatStreamProvider, useChatStreamContext, useChatStreamMessages, useThinkingExpanded } from '../contexts/ChatStreamContext';
 import { ChatInputStateProvider, useChatInputState } from '../contexts/ChatInputStateContext';
 import { MessageType } from '@/shared';
 
@@ -103,10 +103,11 @@ function TestWrapper({ children }: { children: React.ReactNode }) {
 // Test component that uses ChatStreamContext
 function TestChatComponent() {
   const ctx = useChatStreamContext();
+  const messages = useChatStreamMessages();
   const { input, setInput } = useChatInputState();
   return (
     <div>
-      <div data-testid="messages-count">{ctx.messages.length}</div>
+      <div data-testid="messages-count">{messages.length}</div>
       <div data-testid="is-streaming">{String(ctx.isStreaming)}</div>
       <div data-testid="error">{ctx.error?.message || 'none'}</div>
       <div data-testid="streaming-id">{ctx.streamingMessageId || 'none'}</div>
@@ -130,7 +131,7 @@ function TestChatComponent() {
         Send with Mode
       </button>
       <div data-testid="messages">
-        {ctx.messages.map((m) => (
+        {messages.map((m) => (
           <div key={m.uuid} data-testid={`msg-${m.type}`}>
             {typeof m.message?.content === 'string'
               ? m.message.content
@@ -320,6 +321,55 @@ describe('chat streaming integration', () => {
     await waitFor(() => {
       expect(screen.getByTestId('msg-assistant')).toHaveTextContent('Hello world');
     });
+  });
+
+  it('stream deltas re-render message readers only, not every context consumer', async () => {
+    mockSession.currentSessionId = 'test-session';
+    const renders = { stream: 0, thinking: 0 };
+    function StreamConsumer() {
+      useChatStreamContext();
+      renders.stream++;
+      return null;
+    }
+    function ThinkingConsumer() {
+      useThinkingExpanded();
+      renders.thinking++;
+      return null;
+    }
+
+    render(
+      <TestWrapper>
+        <TestChatComponent />
+        <StreamConsumer />
+        <ThinkingConsumer />
+      </TestWrapper>
+    );
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('input'), { target: { value: 'Test' } });
+      fireEvent.click(screen.getByTestId('submit'));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('messages-count')).toHaveTextContent('2');
+    });
+    const delta = (text: string) => emitBridgeEvent(MessageType.CLI_EVENT, {
+      type: 'stream_event',
+      event: { type: 'content_block_delta', delta: { type: 'text_delta', text } },
+    });
+    // The first delta starts the stream, which consumers of the stream state do see.
+    await act(async () => { delta('0'); });
+    await waitFor(() => {
+      expect(screen.getByTestId('is-streaming')).toHaveTextContent('true');
+    });
+    const before = { ...renders };
+
+    for (let i = 1; i <= 10; i++) {
+      await act(async () => { delta(String(i)); });
+    }
+    await waitFor(() => {
+      expect(screen.getByTestId('msg-assistant')).toHaveTextContent('012345678910');
+    });
+    expect(renders).toEqual(before);
   });
 
   it('CLI_EVENT(result) received: isStreaming switches to false', async () => {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useChatStreamContext } from '../contexts/ChatStreamContext';
+import { useChatStreamContext, useChatStreamMessages } from '../contexts/ChatStreamContext';
 import { useChatInputState } from '../contexts/ChatInputStateContext';
 import { MessageRole, LoadedMessageType } from '../dto/common';
 import { InputModeValues } from '../types/chatInput';
@@ -9,8 +9,8 @@ import { InputModeValues } from '../types/chatInput';
  * using the new ChatStreamContext.
  */
 export const StreamingExample: React.FC = () => {
+  const messages = useChatStreamMessages();
   const {
-    messages,
     isStreaming,
     streamingMessageId,
     handleSubmit,

@@ -10,7 +10,7 @@ import {
 import { LoadedMessageType, getTextContent, isLimitErrorMessage, type LoadedMessageDto } from '@/types';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
-import { useChatStreamContext } from '@/contexts/ChatStreamContext';
+import { useChatStreamContext, useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { useAutoResumeOverride } from '@/contexts/AutoResumeOverrideContext';
@@ -123,7 +123,8 @@ function deriveLimit(messages: LoadedMessageDto[]): LimitState | null {
 export function useAutoResume(): UseAutoResumeResult {
   const { send, subscribe } = useBridgeContext();
   const { currentSessionId, inputMode, workingDirectory } = useSessionContext();
-  const { sendMessage, messages } = useChatStreamContext();
+  const { sendMessage } = useChatStreamContext();
+  const messages = useChatStreamMessages();
   const { settings, isLoading: settingsLoading } = useSettings();
   const { getOverride } = useAutoResumeOverride();
   const { accounts, accountPools, switchTo } = useAccounts();

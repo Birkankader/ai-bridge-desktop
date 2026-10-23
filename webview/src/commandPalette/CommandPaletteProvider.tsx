@@ -97,7 +97,9 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   // Services ref - always points to current React state
   const servicesRef = useRef<CommandPaletteServices>({
     chatStream: {
-      messages: chatStream.messages,
+      // A getter, so the palette reads the messages when a command runs instead of
+      // subscribing this provider to every streamed frame.
+      get messages() { return chatStream.getMessages(); },
       isStreaming: chatStream.isStreaming,
       input: chatInputState.input,
       setInput: chatInputState.setInput,
@@ -134,7 +136,9 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   // Update servicesRef on every render
   servicesRef.current = {
     chatStream: {
-      messages: chatStream.messages,
+      // A getter, so the palette reads the messages when a command runs instead of
+      // subscribing this provider to every streamed frame.
+      get messages() { return chatStream.getMessages(); },
       isStreaming: chatStream.isStreaming,
       input: chatInputState.input,
       setInput: chatInputState.setInput,

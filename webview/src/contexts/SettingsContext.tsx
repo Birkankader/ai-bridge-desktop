@@ -152,6 +152,16 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     );
   }, [settings]);
 
+  // Low resource mode (on unless turned off, as in useLowResourceMode) as a class
+  // on <html>, for the same reason: it steps every infinite pulse (index.css),
+  // and those pulses live in tool rows, workflow rows and the session header.
+  useEffect(() => {
+    document.documentElement.classList.toggle(
+      'low-resource',
+      settings[SettingKey.LOW_RESOURCE_MODE] !== false,
+    );
+  }, [settings]);
+
   // The user's bubble tint and the navigator dots, as channel variables on <html>
   // so CSS applies its own alpha. Unset (or malformed) removes the variable and
   // the CSS fallback follows the theme accent — see workbench.css.

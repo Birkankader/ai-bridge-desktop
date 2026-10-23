@@ -1,6 +1,6 @@
 import React, { type ReactNode } from 'react';
 import { LoadedMessageDto, LoadedMessageType, getTextContent } from '../../../types';
-import { useChatStreamContext } from '@/contexts/ChatStreamContext';
+import { useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { isModelChangeFor } from '@/types/models';
 import { parseUserContent } from './utils/parseUserContent';
@@ -21,7 +21,7 @@ export const NotificationLine: React.FC<{ text: string; leading?: ReactNode }> =
 );
 
 export const NotificationMessageRenderer: React.FC<NotificationMessageRendererProps> = ({ message }) => {
-  const { messages } = useChatStreamContext();
+  const messages = useChatStreamMessages();
   const { controlResponse } = useCliConfig();
   const text = message.summary;
   if (!text) return null;

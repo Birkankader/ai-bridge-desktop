@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useId, KeyboardEvent, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
+import { memo, useCallback, useEffect, useRef, useId, KeyboardEvent, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
 import { AdjustmentsHorizontalIcon, ChevronUpIcon, MinusIcon, PencilSquareIcon } from '@heroicons/react/20/solid';
 import { useComposerLabels } from './composerLabels';
 import { CommandPalettePanel } from '@/commandPalette/ui/CommandPalettePanel';
@@ -60,7 +60,9 @@ interface NativeDropEntry {
   type: 'file' | 'folder';
 }
 
-export function ChatInput() {
+// Memoized: it takes no props, and the chat page that renders it re-renders on
+// every streamed frame. Everything it shows comes from contexts and hooks.
+export const ChatInput = memo(function ChatInput() {
   const { t } = useTranslation('chat');
   const agent = agentName(useChatHarness());
   const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer } = useChatInputFocus();
@@ -891,4 +893,4 @@ export function ChatInput() {
       {confirmDialog}
     </div>
   );
-}
+});

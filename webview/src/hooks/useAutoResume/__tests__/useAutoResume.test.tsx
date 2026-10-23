@@ -105,7 +105,8 @@ vi.mock('@/contexts/SessionContext', () => ({
   }),
 }));
 vi.mock('@/contexts/ChatStreamContext', () => ({
-  useChatStreamContext: () => ({ sendMessage: sendMessageMock, messages: ctx.messages }),
+  useChatStreamContext: () => ({ sendMessage: sendMessageMock }),
+  useChatStreamMessages: () => ctx.messages,
 }));
 vi.mock('@/contexts/SettingsContext', () => ({
   useSettings: () => ({ settings: { autoResumeOnLimit: ctx.autoResumeOnLimit }, isLoading: ctx.settingsLoading, updateSetting: vi.fn() }),

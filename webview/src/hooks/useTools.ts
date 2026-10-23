@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ToolUse } from '../types';
 import { ToolUseStatus } from '../dto/common';
 
@@ -49,7 +49,9 @@ export function useTools(): UseToolsReturn {
     return toolUses.find(t => t.id === toolId);
   }, [toolUses]);
 
-  return {
+  // Memoized: ChatStreamContext carries this object, and a new one on every
+  // render would change that context on every streamed frame.
+  return useMemo(() => ({
     toolUses,
     addToolUse,
     approveToolUse,
@@ -57,5 +59,5 @@ export function useTools(): UseToolsReturn {
     updateToolUse,
     clearToolUses,
     getToolUseById,
-  };
+  }), [toolUses, addToolUse, approveToolUse, denyToolUse, updateToolUse, clearToolUses, getToolUseById]);
 }

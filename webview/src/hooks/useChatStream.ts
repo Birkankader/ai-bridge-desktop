@@ -608,8 +608,15 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
     });
   }, []);
 
-  // Retry
+  // Retry. Reads the messages and the bridge's send through refs: depending on
+  // them would make a new retry on every streamed frame, and ChatStreamContext
+  // passes it to every consumer.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const bridgeSendRef = useRef(bridge.send);
+  bridgeSendRef.current = bridge.send;
   const retry = useCallback((messageId: string) => {
+    const messages = messagesRef.current;
     const messageIndex = messages.findIndex(m => m.uuid === messageId);
     if (messageIndex === -1) return;
 
@@ -629,7 +636,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
       const content = getTextContent(userMessage);
       addUserMessage(content, userMessage.context);
       // Also send via bridge
-      bridge.send(MessageType.SEND_MESSAGE, {
+      bridgeSendRef.current(MessageType.SEND_MESSAGE, {
         content,
         context: userMessage.context || [],
       }).catch((err) => {
@@ -638,7 +645,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
         endStreaming();
       });
     }
-  }, [messages, addUserMessage, bridge, endStreaming]);
+  }, [addUserMessage, endStreaming]);
 
   // Stop
   const stop = useCallback(() => {

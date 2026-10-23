@@ -1,5 +1,6 @@
 import { MessageType } from '@/shared';
 import { authSubprotocols, ensureAuthTokenReady, isRemoteBlocked } from '../bridge/authToken';
+import { stringifyBounded } from './stringifyBounded';
 
 enum LogLevel {
   LOG = 'log',
@@ -33,6 +34,14 @@ const MAX_QUEUE_SIZE = 500;
  * budget so an individual diagnostic payload is still available in full.
  */
 const MAX_HISTORY_BYTES = 32 * 1024 * 1024;
+/**
+ * How much of one logged object (any argument that is not a string) is kept.
+ * The console itself still gets the whole object; only the forwarded and
+ * retained copy is cut. Serializing a whole transcript — what clicking a
+ * message logs — froze the page; a single message, even with a large tool
+ * result, fits.
+ */
+const MAX_ARG_CHARS = 256 * 1024;
 const FLUSH_INTERVAL_MS = 500;
 const RECONNECT_DELAY_MS = 2000;
 
@@ -193,7 +202,7 @@ export class LogForwarder {
           .map((a) => {
             if (typeof a === 'string') return a;
             try {
-              return JSON.stringify(a);
+              return stringifyBounded(a, MAX_ARG_CHARS);
             } catch {
               return String(a);
             }

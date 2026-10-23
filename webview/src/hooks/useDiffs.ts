@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { PendingDiff, DiffStatus } from '../types';
 
 interface UseDiffsReturn {
@@ -60,7 +60,9 @@ export function useDiffs(): UseDiffsReturn {
 
   const hasPendingDiffs = pendingDiffs.some(d => d.status === DiffStatus.Pending);
 
-  return {
+  // Memoized: ChatStreamContext carries this object, and a new one on every
+  // render would change that context on every streamed frame.
+  return useMemo(() => ({
     pendingDiffs,
     addDiff,
     applyDiff,
@@ -70,5 +72,5 @@ export function useDiffs(): UseDiffsReturn {
     clearDiffs,
     getDiffById,
     hasPendingDiffs,
-  };
+  }), [pendingDiffs, addDiff, applyDiff, rejectDiff, applyAll, rejectAll, clearDiffs, getDiffById, hasPendingDiffs]);
 }

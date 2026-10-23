@@ -128,8 +128,8 @@ describe('chat admission queue integration', () => {
     expect(result.current.pendingTask?.id).toBe('pending');
     expect(result.current.isBusy).toBe(true);
     expect(result.current.streamingMessageId).toBeNull();
-    expect(result.current.messages).toHaveLength(1);
-    expect(result.current.messages[0].deliveryState).toBe('queued');
+    expect(result.current.getMessages()).toHaveLength(1);
+    expect(result.current.getMessages()[0].deliveryState).toBe('queued');
     expect(result.current.apiRecoveryStatus?.phase).toBe('waiting');
   });
 
@@ -293,13 +293,13 @@ describe('chat admission queue integration', () => {
         return Promise.resolve({ status: 'error', error: 'Queue is full' });
       });
       await act(async () => { emit(MessageType.DELIVER_SCHEDULED_MESSAGE, { id: 'reservation', sessionId: 'scheduled-session', message: 'continue' }); });
-      const automaticUser = result.current.messages.find((message) => message.type === 'user')!;
+      const automaticUser = result.current.getMessages().find((message) => message.type === 'user')!;
       expect(origins[0].userUuid).toBe(automaticUser.uuid);
       expect(automaticUser).not.toHaveProperty('scheduledMessageId');
       expect(automaticUser).not.toHaveProperty('scheduleId');
       await act(async () => { await result.current.sendMessage('manual follow-up', InputModeValues.ASK_BEFORE_EDIT); });
       expect(origins).toHaveLength(1);
-      const userMessages = result.current.messages.filter((message) => message.type === 'user');
+      const userMessages = result.current.getMessages().filter((message) => message.type === 'user');
       const manualUser = userMessages[userMessages.length - 1];
       expect(manualUser.uuid).not.toBe(origins[0].userUuid);
       for (const [, payload] of mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE)) {

@@ -71,4 +71,17 @@ describe('LogForwarder history buffer', () => {
     forwarder.clearHistory();
     expect(forwarder.getHistoryText()).toBe('');
   });
+
+  it('keeps strings whole but cuts a logged object over the per-argument limit', () => {
+    const transcript = Array.from({ length: 5000 }, (_, i) => ({ uuid: `u-${i}`, text: 'm'.repeat(200) }));
+    const longLine = 's'.repeat(400 * 1024);
+    console.log(transcript[3], 3, transcript); // what clicking a message logs
+    console.log(longLine);
+
+    const [objectLine, stringLine] = forwarder.getHistoryText().split('\n');
+    expect(objectLine).toContain(`${JSON.stringify(transcript[3])} 3 [`);
+    expect(objectLine).toContain('…[truncated: over 262144 characters]');
+    expect(objectLine.length).toBeLessThan(300 * 1024);
+    expect(stringLine.endsWith(longLine)).toBe(true);
+  });
 });

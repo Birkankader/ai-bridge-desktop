@@ -1,7 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import './streaming.css';
 import {ToolWrapper} from "@/pages/ChatPage/message-renderers/ToolRenderers/common";
-import {useChatStreamContext} from '../../contexts/ChatStreamContext';
+import {useThinkingExpanded} from '../../contexts/ChatStreamContext';
 import {formatThinkingTokens} from '../../utils/formatThinkingTokens';
 import {useTranslation} from '@/i18n';
 import {useAnimatedThinkingTokens} from '../../hooks/useAnimatedThinkingTokens';
@@ -31,7 +31,7 @@ export const ThinkingStreamingMessage: React.FC<ThinkingStreamingMessageProps> =
     const { t } = useTranslation('chat');
     const [shouldAnimate, setShouldAnimate] = useState(isStreaming);
     const markdownRef = useRef<HTMLDivElement>(null);
-    const { isThinkingExpanded, toggleThinkingExpanded } = useChatStreamContext();
+    const { isThinkingExpanded, toggleThinkingExpanded } = useThinkingExpanded();
     // Null-safe: reasoning blocks may render without a WorkingDirProvider. Used to
     // resolve relative file-link URLs; absolute links work regardless.
     const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;

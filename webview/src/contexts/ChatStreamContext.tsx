@@ -46,9 +46,17 @@ interface SendMessagePayload {
   model?: string;
 }
 
+/**
+ * Everything the chat stream offers except the messages themselves and the
+ * thinking toggle, which have contexts of their own: `messages` changes on every
+ * streamed frame, and a component that only needs, say, `stop` or `error` must not
+ * re-render that often. Read the messages with {@link useChatStreamMessages}, or
+ * {@link ChatStreamContextType.getMessages} when only an action needs them.
+ */
 interface ChatStreamContextType {
+  /** The messages as of now, without subscribing to them. Stable. */
+  getMessages: () => LoadedMessageDto[];
   // From useChatStream
-  messages: LoadedMessageDto[];
   isStreaming: boolean;
   isQueued: boolean;
   isBusy: boolean;
@@ -87,10 +95,6 @@ interface ChatStreamContextType {
   tools: ReturnType<typeof useTools>;
   diffs: ReturnType<typeof useDiffs>;
 
-  // Thinking block global expand/collapse state
-  isThinkingExpanded: boolean;
-  toggleThinkingExpanded: () => void;
-
   // Session lifecycle
   systemInit: Record<string, unknown> | null;
   sessionModel: string | null;
@@ -107,12 +111,37 @@ interface ChatStreamContextType {
   setPaginationState: (hasMore: boolean, oldestUuid: string | null) => void;
 }
 
+/** Thinking block global expand/collapse state. */
+interface ThinkingExpandedContextType {
+  isThinkingExpanded: boolean;
+  toggleThinkingExpanded: () => void;
+}
+
 const ChatStreamContext = createContext<ChatStreamContextType | undefined>(undefined);
+const ChatStreamMessagesContext = createContext<LoadedMessageDto[] | undefined>(undefined);
+const ThinkingExpandedContext = createContext<ThinkingExpandedContextType | undefined>(undefined);
 
 export function useChatStreamContext() {
   const context = useContext(ChatStreamContext);
   if (!context) {
     throw new Error('useChatStreamContext must be used within a ChatStreamProvider');
+  }
+  return context;
+}
+
+/** The loaded messages. Re-renders on every streamed frame — subscribe only where they are shown. */
+export function useChatStreamMessages(): LoadedMessageDto[] {
+  const messages = useContext(ChatStreamMessagesContext);
+  if (!messages) {
+    throw new Error('useChatStreamMessages must be used within a ChatStreamProvider');
+  }
+  return messages;
+}
+
+export function useThinkingExpanded(): ThinkingExpandedContextType {
+  const context = useContext(ThinkingExpandedContext);
+  if (!context) {
+    throw new Error('useThinkingExpanded must be used within a ChatStreamProvider');
   }
   return context;
 }
@@ -227,6 +256,10 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       // ChatPanel changes the mode when the user chooses approve/reject in AcceptPlanPanel.
     },
   });
+
+  const messagesRef = useRef(chatStream.messages);
+  messagesRef.current = chatStream.messages;
+  const getMessages = useCallback(() => messagesRef.current, []);
 
   // Destructure stable callbacks out of chatStream so downstream useCallbacks
   // don't depend on the plain-object chatStream reference (new every render).
@@ -618,10 +651,13 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
   // Memoize contextValue so consumers don't re-render unless one of the
   // tracked dependencies actually changes. Input/setInput are no longer
-  // part of this context — they live in ChatInputStateContext.
+  // part of this context — they live in ChatInputStateContext. Every
+  // dependency must keep its identity while a reply streams (state, or a
+  // callback/memo that does not depend on the messages), or this value
+  // changes on every frame and so does every consumer.
   const contextValue: ChatStreamContextType = useMemo(() => ({
+    getMessages,
     // From useChatStream
-    messages: chatStream.messages,
     isStreaming: chatStream.isStreaming && !isQueued,
     isQueued,
     isBusy: chatStream.isStreaming || runtimeTask !== null,
@@ -656,10 +692,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     tools,
     diffs,
 
-    // Thinking block global expand/collapse state
-    isThinkingExpanded,
-    toggleThinkingExpanded,
-
     // Session lifecycle
     systemInit: chatStream.systemInit,
     sessionModel,
@@ -675,7 +707,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     oldestLoadedUuid,
     setPaginationState,
   }), [
-    chatStream.messages,
+    getMessages,
     chatStream.isStreaming,
     isQueued,
     runtimeTask,
@@ -704,8 +736,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     prewarm,
     tools,
     diffs,
-    isThinkingExpanded,
-    toggleThinkingExpanded,
     sessionModel,
     resetForSessionSwitch,
     hasMoreOlder,
@@ -713,9 +743,18 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     setPaginationState,
   ]);
 
+  const thinkingExpandedValue = useMemo(
+    () => ({ isThinkingExpanded, toggleThinkingExpanded }),
+    [isThinkingExpanded, toggleThinkingExpanded],
+  );
+
   return (
     <ChatStreamContext.Provider value={contextValue}>
-      {children}
+      <ChatStreamMessagesContext.Provider value={chatStream.messages}>
+        <ThinkingExpandedContext.Provider value={thinkingExpandedValue}>
+          {children}
+        </ThinkingExpandedContext.Provider>
+      </ChatStreamMessagesContext.Provider>
     </ChatStreamContext.Provider>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ArrowsPointingInIcon, Bars2Icon, BoltIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, EllipsisHorizontalIcon, QueueListIcon, XMarkIcon } from '@heroicons/react/20/solid';
-import { useChatStreamContext } from '@/contexts/ChatStreamContext';
+import { useChatStreamContext, useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, type RuntimeTask } from '@/shared';
 import { useRuntimeLabels } from './labels';
@@ -9,7 +9,8 @@ import { parseUserContent } from '@/pages/ChatPage/message-renderers/utils/parse
 import './queue.css';
 
 export function QueueStatusBanner() {
-  const { runtimeTask, pendingTasks, queuedMessages, messages, apiRecoveryStatus } = useChatStreamContext();
+  const { runtimeTask, pendingTasks, queuedMessages, apiRecoveryStatus } = useChatStreamContext();
+  const messages = useChatStreamMessages();
   const { send, isConnected } = useBridgeContext();
   const labels = useRuntimeLabels();
   const [failure, setFailure] = useState<string | null>(null);

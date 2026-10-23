@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useBridgeContext } from '@/contexts/BridgeContext';
-import { useChatStreamContext } from '@/contexts/ChatStreamContext';
+import { useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import type { UsageResponse, UsageErrorKind } from '@/types/usage';
 import { MessageType } from '@/shared';
@@ -21,7 +21,7 @@ export function useUsageData(): UseUsageDataReturn {
   const { t } = useTranslation('settings');
   const { send } = useBridgeContext();
   const queryClient = useQueryClient();
-  const { messages } = useChatStreamContext();
+  const messages = useChatStreamMessages();
   const { workingDirectory } = useWorkingDir();
   const usageQuery = useUsageQuery();
 

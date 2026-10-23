@@ -19,6 +19,7 @@ import com.birkankader.aibridge.toolwindow.realization.LoadingPhase
 import com.birkankader.aibridge.toolwindow.realization.PresentationRefreshListener
 import com.birkankader.aibridge.toolwindow.realization.RealizationGate
 import com.birkankader.aibridge.toolwindow.realization.RepaintNudgeScheduler
+import com.birkankader.aibridge.toolwindow.realization.SettledRequest
 import com.birkankader.aibridge.toolwindow.realization.repaintNudgeBridgeScript
 import com.intellij.ide.BrowserUtil
 import com.intellij.ide.dnd.DnDEvent
@@ -986,6 +987,9 @@ class ClaudeCodePanel(
      *
      * Page sends/scrolls, mouse motion and a low-frequency backup timer all
      * request a shared, coalesced EDT nudge, limited to four repaints per second.
+     * Sends, scrolls and mouse motion ask only once they pause (at most once a second
+     * while they keep going): each nudge is a full-frame copy into Swing, and a ghost
+     * needs one frame after the change, not four a second for as long as it lasts.
      *
      * Lifetime: timer + listener are owned by a child Disposable stored on the
      * [ClaudeCodeBrowserService.BrowserHolder], so they survive tab move/split and
@@ -1090,13 +1094,26 @@ class ClaudeCodePanel(
 
         // Plain AWT capture preserves the optional-JCEF classloading guard.
         val browserComponent: java.awt.Component = holder!!.browser.component
+        val settledMotion = SettledRequest(
+            scheduleDelay = { delayMs, action ->
+                val trailing = javax.swing.Timer(delayMs.toInt()) { action() }
+                trailing.isRepeats = false
+                trailing.start()
+                val cancel: () -> Unit = { trailing.stop() }
+                cancel
+            },
+            request = { nudges.request() },
+        )
         val motionListener = object : java.awt.event.MouseMotionAdapter() {
             override fun mouseMoved(e: java.awt.event.MouseEvent?) {
-                nudges.request()
+                settledMotion.activity()
             }
         }
         browserComponent.addMouseMotionListener(motionListener)
-        Disposer.register(parent, Disposable { browserComponent.removeMouseMotionListener(motionListener) })
+        Disposer.register(parent, Disposable {
+            browserComponent.removeMouseMotionListener(motionListener)
+            settledMotion.dispose()
+        })
 
         // Coming back into view: repaint at once, then again while CEF and the page
         // settle (the first frame after unhiding can still carry the old size, and
