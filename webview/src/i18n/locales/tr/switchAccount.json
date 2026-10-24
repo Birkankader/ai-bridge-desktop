@@ -3,7 +3,8 @@
   "intro": "Claude Code'u Claude aboneliğinizle veya Console hesabınız üzerinden API kullanımı kadar ödeme yaparak kullanabilirsiniz.",
   "loginPrompt": "Nasıl giriş yapmak istersiniz?",
   "errors": {
-    "loginFailed": "Giriş yapılamadı. Lütfen tekrar deneyin."
+    "loginFailed": "Giriş yapılamadı. Lütfen tekrar deneyin.",
+    "codeNotSent": "Bağlantı kesik olduğu için kod gönderilemedi. Yeniden bağlanmasını bekleyin, sonra tekrar gönderin."
   },
   "claudeAi": {
     "label": "Claude.ai Aboneliği",
@@ -32,5 +33,7 @@
     "description": "Claude giriş için tarayıcınızı açıyor. Otomatik açılmadıysa aşağıdaki düğmeyi kullanın.",
     "openButton": "Giriş sayfasını aç",
     "revealCode": "Tarayıcınızda kod mu göründü? Buraya girin"
-  }
+  },
+  "title": "Hesap değiştir",
+  "back": "Geri"
 }

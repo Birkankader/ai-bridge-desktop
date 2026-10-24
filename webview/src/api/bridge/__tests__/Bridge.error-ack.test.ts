@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bridge, DIALOG_REQUEST_TIMEOUT_MS, INSTALL_REQUEST_TIMEOUT_MS } from '../Bridge';
-import type { Connector, RawMessageHandler } from '../Connector';
+import { IDLE_RECONNECT_STATUS, type Connector, type RawMessageHandler } from '../Connector';
 import { MessageType } from '@/shared';
 vi.mock('../authToken', () => ({ ensureAuthTokenReady: () => new Promise(() => {}), authSubprotocols: () => [], isRemoteBlocked: () => false }));
 
@@ -15,6 +15,7 @@ beforeEach(() => {
     isConnected: true, connect: async () => {}, ensureReady: async () => {}, disconnect: () => {},
     send: message => { sent.push(message); }, onConnectionChange: () => () => {},
     onMessage: handler => { receive = handler; return () => {}; },
+    reconnectStatus: IDLE_RECONNECT_STATUS, onReconnectStatusChange: () => () => {}, retryNow: () => {},
   };
   bridge = new Bridge(connector);
 });

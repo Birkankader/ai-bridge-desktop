@@ -1,9 +1,9 @@
 import {useState} from "react";
 import {ToolUseBlockDto} from "@/types";
-import {getAdapter} from "@/adapters";
 import {useTranslation} from "@/i18n";
 import {useSessionContext} from "@/contexts/SessionContext";
 import {RendererProps, ToolHeader, ToolWrapper} from "./common";
+import {openFileWithFeedback} from "../utils/openFileWithFeedback";
 
 class GlobToolUseDto extends ToolUseBlockDto {
     caller: { type: 'direct' };
@@ -69,7 +69,7 @@ export function GlobRenderer(props: RendererProps) {
                                 <div
                                     key={filename}
                                     className="text-text-primary/50 hover:text-text-primary/80 cursor-pointer truncate leading-[20px]"
-                                    onClick={() => getAdapter().openFile(filename)}
+                                    onClick={() => openFileWithFeedback(filename)}
                                 >
                                     {stripCwd(filename)}
                                 </div>

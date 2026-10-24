@@ -3,7 +3,8 @@
   "intro": "Claude Code peut être utilisé avec votre abonnement Claude ou facturé selon l'utilisation de l'API via votre compte Console.",
   "loginPrompt": "Comment voulez-vous vous connecter ?",
   "errors": {
-    "loginFailed": "Échec de la connexion. Veuillez réessayer."
+    "loginFailed": "Échec de la connexion. Veuillez réessayer.",
+    "codeNotSent": "Le code n’a pas pu être envoyé, car la connexion est interrompue. Attendez qu’elle soit rétablie, puis envoyez-le à nouveau."
   },
   "claudeAi": {
     "label": "Abonnement Claude.ai",
@@ -32,5 +33,7 @@
     "description": "Claude ouvre votre navigateur pour vous connecter. S'il ne s'est pas ouvert automatiquement, utilisez le bouton ci-dessous.",
     "openButton": "Ouvrir la page de connexion",
     "revealCode": "Vous avez reçu un code dans votre navigateur ? Saisissez-le"
-  }
+  },
+  "title": "Changer de compte",
+  "back": "Retour"
 }

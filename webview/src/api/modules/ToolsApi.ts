@@ -4,6 +4,21 @@ import { MessageType, buildSessionPermissionUpdate, type Hunk, type AcceptedRang
 
 export interface PermissionResponse { status: 'resolved' | 'held' }
 
+/**
+ * The backend acknowledged a review answer with status `error`: it could not
+ * hand the decision to the CLI (the session is gone), so nobody has been told.
+ *
+ * Its own class, not a plain Error, because the caller words it differently
+ * from a request that failed outright. Both leave the review open; only this
+ * one says the request itself reached the backend.
+ */
+export class AnswerNotDeliveredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AnswerNotDeliveredError';
+  }
+}
+
 interface DiffAvailablePayload {
   toolUseId: string;
   filePath: string;
@@ -202,6 +217,11 @@ export class ToolsApi {
    * the same way. [editedContent] is the proposed side as the reviewer left it
    * and, when present, is what gets written (#305); omit it when they did not
    * edit, so an untouched review lets Claude's own call through.
+   *
+   * Rejects with {@link AnswerNotDeliveredError} when the backend acknowledged
+   * the request but could not deliver the decision to the CLI. `request`
+   * resolves such an ACK like any other, so without this check the caller would
+   * treat the review as settled.
    */
   async resolveDiff(params: {
     toolUseId: string;
@@ -212,7 +232,13 @@ export class ToolsApi {
     /** Install the session rule alongside this approval (#393). */
     allowAllEditsThisSession?: boolean;
   }): Promise<void> {
-    await this.bridge.request(MessageType.RESOLVE_DIFF, { ...params });
+    const response = await this.bridge.request<{ status?: string; error?: string } | undefined>(
+      MessageType.RESOLVE_DIFF,
+      { ...params },
+    );
+    if (response?.status === 'error') {
+      throw new AnswerNotDeliveredError(response.error || 'The answer could not be delivered');
+    }
   }
 
   /**

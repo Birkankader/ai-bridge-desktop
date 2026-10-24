@@ -3,6 +3,7 @@ import { groupSessionsByDate, GroupedSessions } from './utils';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { SessionMetaDto } from '@/dto';
+import { useTranslation } from '@/i18n';
 
 interface UseSessionListResult {
   sessions: SessionMetaDto[];
@@ -36,6 +37,7 @@ export function useSessionList(): UseSessionListResult {
     hasMoreSessions,
   } = useSessionContext();
   const { confirmDialog, confirm } = useConfirmDialog();
+  const { t } = useTranslation('common');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Searching filters what the client holds, so it can only be honest once the
@@ -77,16 +79,16 @@ export function useSessionList(): UseSessionListResult {
   const handleDeleteSession = useCallback(async (sessionId: string) => {
     const session = sessions.find(s => s.id === sessionId);
     const confirmed = await confirm({
-      title: 'Delete Session',
-      message: `Are you sure you want to delete "${session?.title ?? sessionId}"?`,
-      confirmLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('sessionList.deleteSession'),
+      message: t('sessionList.deleteConfirm.message', { title: session?.title ?? sessionId }),
+      confirmLabel: t('sessionList.deleteConfirm.confirm'),
+      cancelLabel: t('confirmDialog.cancel'),
       variant: 'danger',
     });
     if (confirmed) {
       await deleteSession(sessionId);
     }
-  }, [sessions, confirm, deleteSession]);
+  }, [sessions, confirm, deleteSession, t]);
 
   return {
     sessions,

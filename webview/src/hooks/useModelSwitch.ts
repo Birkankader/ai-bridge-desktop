@@ -1,4 +1,6 @@
 import { useCallback } from 'react';
+import toast from 'react-hot-toast';
+import { i18n } from '@/i18n';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useBridge } from '@/hooks/useBridge';
@@ -37,7 +39,15 @@ export function useModelSwitch(): (value: string) => Promise<void> {
       if (settings[SettingKey.SYNC_MODEL_TO_DEFAULT] && !isAcpHarness(settings[SettingKey.HARNESS])) {
         requests.push(updateClaudeSetting('model', value));
       }
-      await Promise.all(requests);
+      try {
+        await Promise.all(requests);
+      } catch (error) {
+        // Callers do their own local feedback afterwards and never expected a
+        // rejection, so the failure is reported here, once, instead of escaping
+        // from an `await` in a click handler.
+        console.error('[useModelSwitch] switch failed', error);
+        toast.error(i18n.t('aibridge:errors.switchModel'));
+      }
     },
     [setSessionModel, currentSessionId, send, settings, updateClaudeSetting],
   );

@@ -57,7 +57,13 @@ export function WorkingDirDropdown() {
       setIsLoading(false);
       unsubscribe();
     });
-    void send(MessageType.GET_PROJECTS, {});
+    send(MessageType.GET_PROJECTS, {}).catch((error) => {
+      // No PROJECTS_LIST will follow a request that failed, so stop the spinner
+      // here rather than leaving it up until the menu is closed.
+      console.warn('[WorkingDirDropdown] GET_PROJECTS failed', error);
+      if (!cancelled) setIsLoading(false);
+      unsubscribe();
+    });
     return () => {
       cancelled = true;
       unsubscribe();

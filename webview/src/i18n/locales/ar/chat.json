@@ -36,7 +36,9 @@
   },
   "connectionLost": {
     "offline": "لا يوجد اتصال بالإنترنت. جارٍ انتظار الشبكة{{dots}}",
-    "reconnecting": "انقطع الاتصال بالخلفية. جارٍ إعادة الاتصال{{dots}}"
+    "reconnecting": "انقطع الاتصال بالخلفية. جارٍ إعادة الاتصال{{dots}}",
+    "retryingIn": "انقطع الاتصال بالخلفية. المحاولة التالية خلال {{seconds}} ث",
+    "retryNow": "إعادة المحاولة الآن"
   },
   "updateBanner": {
     "released": "تم إصدار v{{version}}!",
@@ -437,6 +439,17 @@
     "viewToggle": {
       "showOriginal": "عرض الرد الأصلي",
       "tooltip": "التبديل بين العرض المُعاد بناؤه ومخرجات CLI الأصلية"
+    },
+    "sections": {
+      "mcpTools": "أدوات MCP",
+      "customAgents": "الوكلاء المخصصون",
+      "memoryFiles": "ملفات الذاكرة",
+      "skills": "المهارات",
+      "mcpSubtitle": "/mcp (يُحمَّل عند الطلب)"
+    },
+    "grid": {
+      "ariaLabel": "شبكة استخدام نافذة السياق",
+      "freeSpace": "مساحة فارغة"
     }
   },
   "autoResume": {
@@ -499,7 +512,9 @@
       "refreshing": "جارٍ التحديث…",
       "unreadable": "لم يعد بالإمكان قراءة هذا الملف، لذا لا يوجد ما يُطبَّق عليه التغيير."
     },
-    "allowAllEdits": "السماح بجميع التعديلات"
+    "allowAllEdits": "السماح بجميع التعديلات",
+    "resolveFailed": "تعذر إرسال قرارك. الطلب ما زال معلقًا؛ حاول مرة أخرى.",
+    "answerNotDelivered": "تعذر تسليم ردك إلى Claude. حاول مرة أخرى."
   },
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MessageType } from '@/shared';
 
-const { mockReturnHome, mockGoBack, mockRequest, mockRefetch, mockSubscribe, mockSendRaw, mockOpenUrl } = vi.hoisted(() => ({
+const { mockReturnHome, mockGoBack, mockRequest, mockRefetch, mockSubscribe, mockSendRaw, mockOpenUrl, mockToastError } = vi.hoisted(() => ({
   mockReturnHome: vi.fn(),
   mockGoBack: vi.fn(),
   mockRequest: vi.fn(),
@@ -10,7 +10,10 @@ const { mockReturnHome, mockGoBack, mockRequest, mockRefetch, mockSubscribe, moc
   mockSubscribe: vi.fn((_type: string, _handler: (m: unknown) => void) => () => {}),
   mockSendRaw: vi.fn(),
   mockOpenUrl: vi.fn(),
+  mockToastError: vi.fn(),
 }));
+
+vi.mock('react-hot-toast', () => ({ default: { error: mockToastError, success: vi.fn() } }));
 
 vi.mock('@/router', () => ({ useRouter: () => ({ goBack: mockGoBack }) }));
 vi.mock('@/hooks', () => ({ useLoginReturn: () => mockReturnHome }));
@@ -47,6 +50,9 @@ describe('SwitchAccountPage', () => {
     mockRequest.mockReset();
     mockRefetch.mockReset();
     mockSendRaw.mockReset();
+    // sendRaw reports whether the frame went out; connected unless a test says otherwise.
+    mockSendRaw.mockReturnValue(true);
+    mockToastError.mockReset();
     mockSubscribe.mockReset();
     mockOpenUrl.mockReset();
     // Default: subscribe is a no-op returning an unsubscribe fn.
@@ -70,6 +76,13 @@ describe('SwitchAccountPage', () => {
     expect(mockRefetch.mock.invocationCallOrder[0]).toBeLessThan(
       mockReturnHome.mock.invocationCallOrder[0],
     );
+  });
+
+  it('titles the page and its back button from the switchAccount catalog', () => {
+    render(<SwitchAccountPage />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Switch account' })).toBeInTheDocument();
+    expect(screen.getByTitle('Back')).toBeInTheDocument();
   });
 
   it('goes back (history.back) when the back button is clicked — not a fallback nav', () => {
@@ -158,5 +171,46 @@ describe('SwitchAccountPage', () => {
     // Only a user click opens it.
     fireEvent.click(openBtn);
     expect(mockOpenUrl).toHaveBeenCalledWith(url);
+  });
+
+  // sendRaw drops the frame while the socket is down. Without telling the user, the
+  // sign-in would sit on "waiting for a code" for the whole login timeout.
+  it('tells the user when the pasted code could not be sent because the connection is down', async () => {
+    const handlers = captureHandlers();
+    mockRequest.mockReturnValue(new Promise(() => {})); // keep login pending
+    mockSendRaw.mockReturnValue(false);
+
+    render(<SwitchAccountPage />);
+    fireEvent.click(screen.getByText('Claude.ai Subscription'));
+    await waitFor(() => expect(handlers[MessageType.LOGIN_URL_AVAILABLE]).toBeDefined());
+    act(() => {
+      handlers[MessageType.LOGIN_URL_AVAILABLE]({ type: MessageType.LOGIN_URL_AVAILABLE, payload: { url: 'https://claude.ai/oauth/authorize?a=1' } });
+    });
+    fireEvent.click(await screen.findByText('Received a code in your browser? Enter it'));
+    fireEvent.change(await screen.findByPlaceholderText('Paste code here'), { target: { value: 'my-code' } });
+    fireEvent.click(screen.getByText('Submit code'));
+
+    expect(mockSendRaw).toHaveBeenCalledOnce();
+    expect(mockToastError).toHaveBeenCalledExactlyOnceWith(
+      'The code could not be sent because the connection is down. Wait for it to reconnect, then submit again.',
+    );
+  });
+
+  it('does not show the not-sent error when the code went out', async () => {
+    const handlers = captureHandlers();
+    mockRequest.mockReturnValue(new Promise(() => {}));
+
+    render(<SwitchAccountPage />);
+    fireEvent.click(screen.getByText('Claude.ai Subscription'));
+    await waitFor(() => expect(handlers[MessageType.LOGIN_URL_AVAILABLE]).toBeDefined());
+    act(() => {
+      handlers[MessageType.LOGIN_URL_AVAILABLE]({ type: MessageType.LOGIN_URL_AVAILABLE, payload: { url: 'https://claude.ai/oauth/authorize?a=1' } });
+    });
+    fireEvent.click(await screen.findByText('Received a code in your browser? Enter it'));
+    fireEvent.change(await screen.findByPlaceholderText('Paste code here'), { target: { value: 'my-code' } });
+    fireEvent.click(screen.getByText('Submit code'));
+
+    expect(mockSendRaw).toHaveBeenCalledOnce();
+    expect(mockToastError).not.toHaveBeenCalled();
   });
 });

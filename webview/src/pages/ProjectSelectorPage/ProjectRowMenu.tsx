@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { ProjectMetaDialog } from './ProjectMetaDialog';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useTranslation } from '@/i18n';
+import { useCopyToClipboard } from '@/pages/ChatPage/message-renderers/hooks/useCopyToClipboard';
 
 interface Props {
   /** What the row currently shows — the alias if one is set, else the real name. Used in the delete confirmation, since that is what the user is looking at when they click it. */
@@ -31,6 +32,7 @@ export function ProjectRowMenu(props: Props) {
   const { confirmDialog, confirm } = useConfirmDialog();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const { copy } = useCopyToClipboard();
   const ref = useRef<HTMLDivElement>(null);
 
   // Close on outside click, matching every other menu in the app
@@ -53,7 +55,8 @@ export function ProjectRowMenu(props: Props) {
 
   const handleCopyPath = () => {
     setOpen(false);
-    void navigator.clipboard.writeText(path);
+    // Catches a rejected write and a missing navigator.clipboard alike.
+    void copy(path);
   };
 
   const handleDelete = async () => {

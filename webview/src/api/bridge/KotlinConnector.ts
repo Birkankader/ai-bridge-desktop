@@ -1,6 +1,13 @@
 // webview/src/api/bridge/KotlinConnector.ts
 
-import type { Connector, RawMessageHandler, ConnectionChangeHandler } from './Connector';
+import {
+  IDLE_RECONNECT_STATUS,
+  type Connector,
+  type RawMessageHandler,
+  type ConnectionChangeHandler,
+  type ReconnectStatus,
+  type ReconnectStatusHandler,
+} from './Connector';
 
 const CONNECT_TIMEOUT_MS = 30_000;
 
@@ -13,6 +20,15 @@ export class KotlinConnector implements Connector {
   get isConnected(): boolean {
     return this.connected;
   }
+
+  /** The Kotlin bridge has no socket to retry; status is always idle. */
+  readonly reconnectStatus: ReconnectStatus = IDLE_RECONNECT_STATUS;
+
+  onReconnectStatusChange(_handler: ReconnectStatusHandler): () => void {
+    return () => {};
+  }
+
+  retryNow(): void {}
 
   async connect(): Promise<void> {
     if (this.connected) return;

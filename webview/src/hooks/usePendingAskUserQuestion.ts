@@ -30,7 +30,12 @@ export interface PendingAskUserQuestion {
 export function usePendingAskUserQuestion(
   messages: LoadedMessageDto[],
   isStreaming: boolean
-): { pending: PendingAskUserQuestion | null; dismiss: (toolUseId: string) => void } {
+): {
+  pending: PendingAskUserQuestion | null;
+  dismiss: (toolUseId: string) => void;
+  /** Bring a dismissed question back (its answer never reached the backend), with the control request it was waiting on. */
+  restore: (toolUseId: string, controlRequestId?: string) => void;
+} {
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
 
   // Maps tool_use_id to the control_request's request_id (kept in state so useMemo is guaranteed to re-run)
@@ -113,5 +118,18 @@ export function usePendingAskUserQuestion(
     });
   }, []);
 
-  return { pending, dismiss };
+  const restore = useCallback((toolUseId: string, controlRequestId?: string) => {
+    setDismissedIds(prev => {
+      if (!prev.has(toolUseId)) return prev;
+      const next = new Set(prev);
+      next.delete(toolUseId);
+      return next;
+    });
+    // dismiss() forgot the control request; the restored panel must answer the same one.
+    if (controlRequestId) {
+      setControlRequestIds(prev => new Map(prev).set(toolUseId, controlRequestId));
+    }
+  }, []);
+
+  return { pending, dismiss, restore };
 }

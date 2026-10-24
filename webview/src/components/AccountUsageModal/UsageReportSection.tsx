@@ -20,6 +20,9 @@ export function UsageReportSection() {
     setIsRefreshing(true);
     try {
       await refresh();
+    } catch (error) {
+      // The report on screen stays as it was; the spinner stops below.
+      console.error('[UsageReportSection] refresh failed', error);
     } finally {
       setIsRefreshing(false);
     }

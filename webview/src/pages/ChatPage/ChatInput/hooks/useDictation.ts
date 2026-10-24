@@ -175,7 +175,8 @@ export function useDictation(getTarget: () => DictationTarget) {
       // The user typed while we were writing. Their edit wins — carrying on
       // would overwrite it on the next transcript.
       if (wasEditedExternally(anchor, target.value)) {
-        void send(MessageType.STOP_DICTATION, {});
+        // Best effort: the backend ends the dictation with the socket.
+        send(MessageType.STOP_DICTATION, {}).catch(() => {});
         finish();
         return;
       }
@@ -275,7 +276,8 @@ export function useDictation(getTarget: () => DictationTarget) {
     } catch (err) {
       // The microphone failed after the stream opened — close it so we do not
       // leave a socket running with nothing to transcribe.
-      void send(MessageType.STOP_DICTATION, {});
+      // Best effort: the backend ends the dictation with the socket.
+      send(MessageType.STOP_DICTATION, {}).catch(() => {});
       const kind = err instanceof MicrophoneError ? err.kind : MicrophoneErrorKind.Unknown;
       setError({
         message:
@@ -301,6 +303,10 @@ export function useDictation(getTarget: () => DictationTarget) {
     setState(DictationState.Finishing);
     try {
       await send(MessageType.STOP_DICTATION, {});
+    } catch (error) {
+      // The recording is already released and the state returns to Idle below;
+      // the backend ends the dictation with the socket.
+      console.warn('[useDictation] STOP_DICTATION failed', error);
     } finally {
       finish();
     }

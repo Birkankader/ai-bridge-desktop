@@ -6,6 +6,7 @@ import { Portal } from '@/components/Portal';
 import { TunnelStatusNotice } from '@/components/TunnelStatusNotice';
 import { useTunnelStatus } from '@/hooks';
 import { useTranslation } from '@/i18n';
+import { useCopyToClipboard } from '@/pages/ChatPage/message-renderers/hooks/useCopyToClipboard';
 
 interface Props {
   onClose: () => void;
@@ -35,18 +36,20 @@ export function TunnelModal(props: Props) {
     retryTunnel,
   } = useTunnelStatus();
 
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
   const [elapsedSec, setElapsedSec] = useState(0);
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Once the tunnel is up, request a fresh single-use pairing code so the QR
   // encodes `<tunnel>/?pair=<code>` (never the auth token). Re-issue happens via
   // the regenerate button when the short-lived code expires.
+  // A failed issue must not retry by itself — pairLoading flips back to false and
+  // would re-run this effect in a loop. "Try again" on the notice retries it.
   useEffect(() => {
-    if (tunnelEnabled && tunnelUrl && !pairUrl && !pairLoading) {
-      issuePairing();
+    if (tunnelEnabled && tunnelUrl && !pairUrl && !pairLoading && errorCode !== 'pairing-failed') {
+      void issuePairing();
     }
-  }, [tunnelEnabled, tunnelUrl, pairUrl, pairLoading, issuePairing]);
+  }, [tunnelEnabled, tunnelUrl, pairUrl, pairLoading, errorCode, issuePairing]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -76,10 +79,7 @@ export function TunnelModal(props: Props) {
 
   const handleCopy = () => {
     if (!pairUrl) return;
-    navigator.clipboard.writeText(pairUrl).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    void copy(pairUrl);
   };
 
   return (

@@ -36,7 +36,9 @@
   },
   "connectionLost": {
     "offline": "Нет подключения к интернету. Ожидание сети{{dots}}",
-    "reconnecting": "Бэкенд отключён. Переподключение{{dots}}"
+    "reconnecting": "Бэкенд отключён. Переподключение{{dots}}",
+    "retryingIn": "Бэкенд отключён. Следующая попытка через {{seconds}} с",
+    "retryNow": "Повторить сейчас"
   },
   "updateBanner": {
     "released": "Вышла версия v{{version}}!",
@@ -431,6 +433,17 @@
     "viewToggle": {
       "showOriginal": "Показать исходный ответ",
       "tooltip": "Переключение между реконструированным видом и исходным выводом CLI"
+    },
+    "sections": {
+      "mcpTools": "Инструменты MCP",
+      "customAgents": "Пользовательские агенты",
+      "memoryFiles": "Файлы памяти",
+      "skills": "Навыки",
+      "mcpSubtitle": "/mcp (загружается по требованию)"
+    },
+    "grid": {
+      "ariaLabel": "Сетка использования контекстного окна",
+      "freeSpace": "Свободное место"
     }
   },
   "autoResume": {
@@ -493,7 +506,9 @@
       "refreshing": "Обновление…",
       "unreadable": "Этот файл больше не читается, поэтому применять изменение не к чему."
     },
-    "allowAllEdits": "Разрешить все изменения"
+    "allowAllEdits": "Разрешить все изменения",
+    "resolveFailed": "Не удалось отправить ваше решение. Запрос всё ещё ожидает ответа; повторите попытку.",
+    "answerNotDelivered": "Не удалось доставить ваш ответ Claude. Повторите попытку."
   },
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",

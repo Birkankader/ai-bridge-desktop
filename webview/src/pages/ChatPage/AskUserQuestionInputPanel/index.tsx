@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, KeyboardEvent } from 'react';
+import toast from 'react-hot-toast';
+import { i18n } from '@/i18n';
 import { PendingAskUserQuestion } from '@/hooks/usePendingAskUserQuestion';
 import { useApi } from '@/contexts/ApiContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
@@ -13,14 +15,27 @@ import {
   useCollapsiblePanel,
 } from '../PromptPanelChrome';
 
+/**
+ * The answer never reached the backend. The panel is dismissed up front (the flow is
+ * unchanged), so the toast says Claude is still waiting and `onRestore` brings the
+ * panel back: the toast promises a retry, and without it nothing could be retried.
+ */
+function reportResponseFailure(error: unknown, onRestore?: () => void): void {
+  console.error('[AskUserQuestion] response failed', error);
+  toast.error(i18n.t('aibridge:errors.permissionResponse'));
+  onRestore?.();
+}
+
 interface Props {
   toolUse: PendingAskUserQuestion['toolUse'];
   controlRequestId?: string;
   onDismiss: () => void;
+  /** Show the question again after its answer could not be sent. */
+  onRestore?: () => void;
 }
 
 export const AskUserQuestionInputPanel = (props: Props) => {
-  const { toolUse, controlRequestId, onDismiss } = props;
+  const { toolUse, controlRequestId, onDismiss, onRestore } = props;
   const api = useApi();
   const { stop } = useChatStreamContext();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -36,11 +51,11 @@ export const AskUserQuestionInputPanel = (props: Props) => {
 
   const handleCancel = useCallback(() => {
     if (controlRequestId) {
-      api.tools.deny(toolUse.id, controlRequestId);
+      api.tools.deny(toolUse.id, controlRequestId).catch((error) => reportResponseFailure(error, onRestore));
     }
     stop();
     onDismiss();
-  }, [toolUse.id, controlRequestId, api, onDismiss, stop]);
+  }, [toolUse.id, controlRequestId, api, onDismiss, onRestore, stop]);
 
   // Esc: deny (capture phase)
   useEffect(() => {
@@ -71,10 +86,10 @@ export const AskUserQuestionInputPanel = (props: Props) => {
             questions: toolUse.input.questions,
             answers: form.buildAnswersRecord(),
           },
-        });
+        }).catch((error) => reportResponseFailure(error, onRestore));
       } else {
         // No control_request received (fallback): the original tool_result approach
-        api.tools.respond(toolUse.id, result);
+        api.tools.respond(toolUse.id, result).catch((error) => reportResponseFailure(error, onRestore));
       }
       onDismiss();
     }

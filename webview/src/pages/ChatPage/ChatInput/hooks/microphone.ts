@@ -173,7 +173,8 @@ export async function startMicrophone(handlers: MicrophoneHandlers): Promise<Mic
       // Stopping the tracks is what turns off the browser's recording indicator;
       // closing the context alone leaves it lit, which reads as "still listening".
       for (const track of stream.getTracks()) track.stop();
-      void context.close();
+      // close() rejects when the context is already closed.
+      void context.close().catch(() => {});
     },
   };
 }

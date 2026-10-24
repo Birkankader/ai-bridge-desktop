@@ -1,5 +1,8 @@
 import { ReactNode, useCallback, useEffect, useRef } from 'react';
 import { BrowserRouter } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { i18n } from '@/i18n';
+import { getBridge } from '@/api/bridge/Bridge';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { BridgeProvider, useBridgeContext } from './BridgeContext';
@@ -82,6 +85,10 @@ export function SessionLoader({ children }: { children: ReactNode }) {
   // re-load the session (toggle flip, or the setting resolving after a cold
   // deep-link where it briefly read the default before the bridge value arrived).
   const prevPaginationRef = useRef(chatPagination);
+  // Identifies the load whose outcome is still worth telling the user about. Every new load takes
+  // the next number and a disconnect advances it, so a request that was orphaned by a dropped
+  // socket (its ACK went to the dead one) cannot toast when it finally times out.
+  const loadSeqRef = useRef(0);
 
   // 1. Load session list on connect
   useEffect(() => {
@@ -96,6 +103,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isConnected) {
       prevConnectedRef.current = false;
+      loadSeqRef.current += 1;
       return;
     }
 
@@ -145,7 +153,22 @@ export function SessionLoader({ children }: { children: ReactNode }) {
       // navigation, and the API's copy is refreshed by a separate effect — so
       // the fallback can still hold the previous directory here and the lookup
       // misses, leaving the conversation blank.
-      api.sessions.load(currentSessionId, readWorkingDirFromUrl(), limit);
+      const loadedSessionId = currentSessionId;
+      const loadSeq = ++loadSeqRef.current;
+      api.sessions.load(loadedSessionId, readWorkingDirFromUrl(), limit).catch((error) => {
+        console.error('[SessionLoader] Failed to load session', loadedSessionId, error);
+        // A load cut by a disconnect re-runs on reconnect (isConnected is a dep of this effect),
+        // and a load for a session the user has left no longer matters. Only the failure of the
+        // load that is still current, on a live socket, is worth telling about: the request of a
+        // dropped socket can time out long after the reconnect has loaded the session fine.
+        if (
+          getBridge().isConnected
+          && loadSeqRef.current === loadSeq
+          && currentSessionIdRef.current === loadedSessionId
+        ) {
+          toast.error(i18n.t('aibridge:errors.loadSession'), { id: 'session-load-failed' });
+        }
+      });
     }
   }, [currentSessionId, workingDirectory, isConnected, chatPagination, resetForSessionSwitch, setSessionState, api.sessions, isNewlyCreatedSession]);
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useBridgeContext } from '@/contexts/BridgeContext';
+import { useReconnectStatus } from '@/hooks/useReconnectStatus';
 import { useTranslation } from '@/i18n';
 
 function useOnlineStatus() {
@@ -33,8 +34,11 @@ export function formatElapsed(ms: number): string {
 export function ConnectionLostBanner() {
   const { isConnected } = useBridgeContext();
   const isOnline = useOnlineStatus();
+  const { status, retryNow } = useReconnectStatus();
   const [dots, setDots] = useState('');
   const [elapsed, setElapsed] = useState(0);
+  // Drives the countdown. The 500 ms tick below keeps it fresh; a new schedule refreshes it at once.
+  const [now, setNow] = useState(() => Date.now());
   const { t } = useTranslation('chat');
 
   const showBanner = !isConnected || !isOnline;
@@ -48,6 +52,7 @@ export function ConnectionLostBanner() {
     const interval = setInterval(() => {
       setDots((prev) => (prev.length >= 3 ? '' : prev + '.'));
       setElapsed(Date.now() - lostAt);
+      setNow(Date.now());
     }, 500);
 
     return () => {
@@ -57,20 +62,42 @@ export function ConnectionLostBanner() {
     };
   }, [showBanner]);
 
+  // A new retry was just scheduled: do not count down from a clock that is up to 500 ms old.
+  useEffect(() => {
+    setNow(Date.now());
+  }, [status.nextAttemptAt]);
+
   if (!showBanner) return null;
 
-  const message = !isOnline
-    ? t('connectionLost.offline', { dots })
-    : t('connectionLost.reconnecting', { dots });
+  let message: string;
+  if (!isOnline) {
+    message = t('connectionLost.offline', { dots });
+  } else if (!isConnected && status.nextAttemptAt !== null && !status.connecting) {
+    // Never "0s": the attempt is still ahead of us until the status says it started.
+    const seconds = Math.max(1, Math.ceil((status.nextAttemptAt - now) / 1000));
+    message = t('connectionLost.retryingIn', { seconds });
+  } else {
+    message = t('connectionLost.reconnecting', { dots });
+  }
 
   return (
     <div className="w-full z-20 border-t border-b border-state-warning-border bg-state-warning-bg px-4 py-1.5 flex items-center gap-2">
-      <span className="text-state-warning-fg text-[0.8461rem]">
+      <span className="text-state-warning-fg text-[0.8461rem] tabular-nums">
         {message}
       </span>
       <span className="text-state-warning-fg text-[0.8461rem] opacity-70 tabular-nums" dir="ltr" data-testid="connection-lost-elapsed">
         {formatElapsed(elapsed)}
       </span>
+      {!isConnected && (
+        <button
+          type="button"
+          onClick={() => retryNow()}
+          disabled={status.connecting}
+          className="ms-auto underline text-state-warning-fg text-[0.8461rem] disabled:opacity-50"
+        >
+          {t('connectionLost.retryNow')}
+        </button>
+      )}
     </div>
   );
 }

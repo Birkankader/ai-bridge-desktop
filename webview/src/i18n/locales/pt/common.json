@@ -165,7 +165,8 @@
       "rejected": "Esse endereço não foi aceito. Cole o endereço completo da barra de endereços do navegador.",
       "terminalRequired": "O login pelo painel não está disponível aqui. Execute isto em um terminal:",
       "signedOut": "Logout feito em {{name}}.",
-      "signOutFailed": "Falha no logout: {{error}}"
+      "signOutFailed": "Falha no logout: {{error}}",
+      "interrupted": "O login foi interrompido porque a conexão com o AI Bridge foi perdida. Tente novamente."
     },
     "status": {
       "connected": "Conectado",
@@ -211,6 +212,22 @@
       "unknown": {
         "title": "Não foi possível iniciar o túnel",
         "detail": "Ocorreu um erro inesperado. Tente novamente."
+      },
+      "statusFailed": {
+        "title": "Não foi possível ler o status do túnel",
+        "detail": "O backend não respondeu. Verifique a conexão e tente novamente."
+      },
+      "stopFailed": {
+        "title": "Não foi possível parar o túnel",
+        "detail": "O túnel ainda pode estar em execução. Tente novamente."
+      },
+      "sleepFailed": {
+        "title": "Não foi possível alterar a prevenção de suspensão",
+        "detail": "A configuração não foi alterada. Tente novamente."
+      },
+      "pairingFailed": {
+        "title": "Não foi possível criar um código de pareamento",
+        "detail": "O código QR não pode ser exibido agora. Tente novamente."
       }
     }
   },
@@ -234,6 +251,10 @@
       "days": "{{n}}d",
       "hours": "{{n}}h",
       "minutes": "{{n}}min"
+    },
+    "deleteConfirm": {
+      "message": "Tem certeza de que deseja excluir \"{{title}}\"?",
+      "confirm": "Excluir"
     }
   },
   "sponsorGated": {

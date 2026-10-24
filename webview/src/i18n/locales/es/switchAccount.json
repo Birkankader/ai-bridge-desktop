@@ -3,7 +3,8 @@
   "intro": "Claude Code se puede usar con tu suscripción de Claude o facturarse según el uso de la API a través de tu cuenta de Console.",
   "loginPrompt": "¿Cómo quieres iniciar sesión?",
   "errors": {
-    "loginFailed": "Error al iniciar sesión. Inténtalo de nuevo."
+    "loginFailed": "Error al iniciar sesión. Inténtalo de nuevo.",
+    "codeNotSent": "No se pudo enviar el código porque no hay conexión. Espera a que se restablezca y vuelve a enviarlo."
   },
   "claudeAi": {
     "label": "Suscripción de Claude.ai",
@@ -32,5 +33,7 @@
     "description": "Claude está abriendo tu navegador para iniciar sesión. Si no se abrió automáticamente, usa el botón de abajo.",
     "openButton": "Abrir página de inicio de sesión",
     "revealCode": "¿Recibiste un código en tu navegador? Introdúcelo"
-  }
+  },
+  "title": "Cambiar de cuenta",
+  "back": "Atrás"
 }

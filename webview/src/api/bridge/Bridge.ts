@@ -1,6 +1,6 @@
 // webview/src/api/bridge/Bridge.ts
 
-import type { Connector, ConnectionChangeHandler } from './Connector';
+import type { Connector, ConnectionChangeHandler, ReconnectStatus, ReconnectStatusHandler } from './Connector';
 import { WebSocketConnector } from './WebSocketConnector';
 import { MessageType } from '@/shared';
 
@@ -91,6 +91,21 @@ export class Bridge {
     return this.lastErrorValue;
   }
 
+  /** Where the automatic reconnect stands. A stable object until something changes. */
+  get reconnectStatus(): ReconnectStatus {
+    return this.connector.reconnectStatus;
+  }
+
+  /** Register a reconnect-status change callback. Returns: an unsubscribe function. */
+  onReconnectStatusChange(handler: ReconnectStatusHandler): () => void {
+    return this.connector.onReconnectStatusChange(handler);
+  }
+
+  /** Reconnect now instead of waiting out the backoff. No-op while connected or already connecting. */
+  retryNow(): void {
+    this.connector.retryNow();
+  }
+
   /**
    * Request-response pattern. Generates a requestId + matches ACK/ERROR + 30-second timeout.
    *
@@ -169,11 +184,20 @@ export class Bridge {
   }
 
   /**
-   * Fire-and-forget send. Sends the message without a requestId.
-   * Used by JetBrainsAdapter for CREATE_SESSION, OPEN_SETTINGS, etc.
+   * Fire-and-forget send without a requestId. Returns false (never throws) when the
+   * connection is down or the socket refused the frame; the message is dropped.
+   * Callers that must not lose it check the result.
    */
-  sendRaw(message: IPCMessage): void {
-    this.connector.send(message);
+  sendRaw(message: IPCMessage): boolean {
+    if (!this.connector.isConnected) return false;
+    try {
+      this.connector.send(message);
+      return true;
+    } catch (error) {
+      this.lastErrorValue = error instanceof Error ? error : new Error(String(error));
+      console.warn('[Bridge] sendRaw failed:', message.type, error);
+      return false;
+    }
   }
 
   /**
@@ -292,7 +316,7 @@ export function getBridge(): Bridge {
     bridgeInstance = new Bridge(connector);
 
     // Start connecting (async, fire-and-forget)
-    // WebSocketConnector: attempts the WS connection (auto-reconnects every 2 seconds on failure)
+    // WebSocketConnector: attempts the WS connection (reconnects with backoff, see reconnectBackoff.ts)
     bridgeInstance.connect().catch((error) => {
       console.error('[Bridge] Initial connection failed:', error);
     });

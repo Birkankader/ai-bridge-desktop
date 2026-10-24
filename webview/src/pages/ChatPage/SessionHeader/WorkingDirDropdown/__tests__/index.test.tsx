@@ -123,3 +123,55 @@ describe('WorkingDirDropdown — add working directory', () => {
     );
   });
 });
+
+describe('WorkingDirDropdown — loading the project list', () => {
+  it('disables the refresh button while the list is still being fetched', async () => {
+    send.mockImplementation((type: string) =>
+      type === MessageType.GET_PROJECTS ? new Promise(() => {}) : Promise.resolve({}),
+    );
+
+    render(
+      <MemoryRouter>
+        <WorkingDirDropdown />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /sessionHeader.workingDir.switchTitle/ }));
+    });
+
+    expect(screen.getByRole('button', { name: 'sessionHeader.workingDir.refreshTitle' })).toBeDisabled();
+  });
+
+  beforeEach(() => {
+    send.mockReset();
+    send.mockResolvedValue({});
+    subscribe.mockClear();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('stops the spinner and unsubscribes when GET_PROJECTS fails, instead of hanging', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unsubscribe = vi.fn();
+    subscribe.mockReturnValue(unsubscribe);
+    send.mockImplementation((type: string) =>
+      type === MessageType.GET_PROJECTS ? Promise.reject(new Error('Bridge disconnected')) : Promise.resolve({}),
+    );
+
+    render(
+      <MemoryRouter>
+        <WorkingDirDropdown />
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /sessionHeader\.workingDir\.switchTitle/ }));
+    });
+
+    // The refresh button is disabled while a fetch is in flight. No PROJECTS_LIST
+    // will ever arrive for a failed request, so it must not stay that way.
+    expect(screen.getByRole('button', { name: 'sessionHeader.workingDir.refreshTitle' })).toBeEnabled();
+    expect(unsubscribe).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith('[WorkingDirDropdown] GET_PROJECTS failed', expect.any(Error));
+    subscribe.mockReturnValue(() => {});
+  });
+});

@@ -165,7 +165,8 @@
       "rejected": "No se aceptó esa dirección. Pega la dirección completa de la barra de direcciones del navegador.",
       "terminalRequired": "Iniciar sesión desde el panel no está disponible aquí. Ejecuta esto en una terminal:",
       "signedOut": "Sesión cerrada en {{name}}.",
-      "signOutFailed": "Error al cerrar sesión: {{error}}"
+      "signOutFailed": "Error al cerrar sesión: {{error}}",
+      "interrupted": "El inicio de sesión se interrumpió porque se perdió la conexión con AI Bridge. Vuelve a intentarlo."
     },
     "status": {
       "connected": "Conectado",
@@ -211,6 +212,22 @@
       "unknown": {
         "title": "No se pudo iniciar el túnel",
         "detail": "Se produjo un error inesperado. Vuelve a intentarlo."
+      },
+      "statusFailed": {
+        "title": "No se pudo leer el estado del túnel",
+        "detail": "El backend no respondió. Comprueba la conexión y vuelve a intentarlo."
+      },
+      "stopFailed": {
+        "title": "No se pudo detener el túnel",
+        "detail": "Es posible que el túnel siga en ejecución. Vuelve a intentarlo."
+      },
+      "sleepFailed": {
+        "title": "No se pudo cambiar la prevención de suspensión",
+        "detail": "No se cambió el ajuste. Vuelve a intentarlo."
+      },
+      "pairingFailed": {
+        "title": "No se pudo crear un código de vinculación",
+        "detail": "El código QR no se puede mostrar ahora. Vuelve a intentarlo."
       }
     }
   },
@@ -234,6 +251,10 @@
       "days": "{{n}}d",
       "hours": "{{n}}h",
       "minutes": "{{n}}min"
+    },
+    "deleteConfirm": {
+      "message": "¿Seguro que quieres eliminar \"{{title}}\"?",
+      "confirm": "Eliminar"
     }
   },
   "sponsorGated": {

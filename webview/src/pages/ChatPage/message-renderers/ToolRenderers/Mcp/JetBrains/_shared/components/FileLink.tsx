@@ -1,9 +1,9 @@
 import {ReactNode} from "react";
-import {getAdapter} from "@/adapters";
 import {Tooltip} from "@/components";
 import {cn} from "@/utils/cn";
 import {useTranslation} from "@/i18n";
 import {useToolStatus} from "../../../../common";
+import {openFileWithFeedback} from "../../../../../utils/openFileWithFeedback";
 import {basename, dirname, joinProjectPath} from "../helpers";
 
 const ROOT_PATHS = new Set(['', '.', './']);
@@ -32,7 +32,7 @@ export const ProjectRootLink = (props: ProjectRootLinkProps) => {
                 className={cn("text-text-primary/80", clickable && "cursor-pointer hover:underline", className)}
                 onClick={clickable ? (e) => {
                     e.stopPropagation();
-                    void getAdapter().openFile(projectPath!);
+                    openFileWithFeedback(projectPath!);
                 } : undefined}
             >
                 {t('jetbrains.common.projectRoot')}
@@ -85,7 +85,7 @@ export const JetBrainsFileLink = (props: JetBrainsFileLinkProps) => {
                 className={cn("font-mono text-[0.8461rem] truncate", clickable && "cursor-pointer hover:underline")}
                 onClick={clickable ? (e) => {
                     e.stopPropagation();
-                    void getAdapter().openFile(abs);
+                    openFileWithFeedback(abs);
                 } : undefined}
             >
                 {dir && <span className="text-text-primary/40">{dir}</span>}
@@ -129,7 +129,7 @@ export const PathRow = (props: PathRowProps) => {
                         // stopPropagation so opening a row doesn't also toggle the
                         // surrounding CollapsibleBox; line focuses the result in-IDE.
                         e.stopPropagation();
-                        void getAdapter().openFile(abs, line);
+                        openFileWithFeedback(abs, line);
                     } : undefined}
                 >
                     {loc}

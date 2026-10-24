@@ -90,7 +90,7 @@ function ChatPageContent() {
   // Always on: receive due scheduled-message deliveries pushed to this tab and
   // send them through the normal composer path (independent of any limit banner).
   useScheduledDelivery();
-  const { pending: pendingUserAnswer, dismiss } = usePendingAskUserQuestion(messages, isStreaming);
+  const { pending: pendingUserAnswer, dismiss, restore } = usePendingAskUserQuestion(messages, isStreaming);
   const { pending: pendingPermission, approve: approvePermission, approveForSession, deny: denyPermission } = usePendingPermissions();
   const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
   const { selection: soundSelection } = useNotificationSound();
@@ -421,6 +421,7 @@ function ChatPageContent() {
                   toolUse={pendingUserAnswer.toolUse}
                   controlRequestId={pendingUserAnswer.controlRequestId}
                   onDismiss={() => dismiss(pendingUserAnswer.toolUse.id)}
+                  onRestore={() => restore(pendingUserAnswer.toolUse.id, pendingUserAnswer.controlRequestId)}
               />
           ) : pendingPlan ? (
               <AcceptPlanPanel

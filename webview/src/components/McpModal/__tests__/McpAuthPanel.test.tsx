@@ -21,7 +21,8 @@ const { bridge, sendMock, subscribeMock, openUrlMock, pushHandlers } = vi.hoiste
     return () => { pushHandlers.delete(handler); };
   });
   // One object with a stable identity, like the real hook's memoized return.
-  return { bridge: { send: sendMock, subscribe: subscribeMock }, sendMock, subscribeMock, openUrlMock: vi.fn(), pushHandlers };
+  // `isConnected` is mutable: a test flips it and re-renders, as the real hook does through React state.
+  return { bridge: { isConnected: true, send: sendMock, subscribe: subscribeMock }, sendMock, subscribeMock, openUrlMock: vi.fn(), pushHandlers };
 });
 
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
@@ -113,6 +114,7 @@ function stubClipboard() {
 
 describe('McpServerDetail sign-in panel', () => {
   beforeEach(() => {
+    bridge.isConnected = true;
     pushHandlers.clear();
     sendMock.mockReset();
     sendMock.mockImplementation(async (type: string) => ackFor(type));
@@ -499,6 +501,109 @@ describe('McpServerDetail sign-in panel', () => {
       expect(sendMock).toHaveBeenCalledWith(MessageType.CANCEL_MCP_SERVER_AUTHENTICATION, { name: NAME });
       expect(screen.queryByText(AUTH_URL)).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Authenticate' })).toBeInTheDocument();
+    });
+  });
+
+  describe('losing the connection mid sign-in', () => {
+    const INTERRUPTED = 'Sign-in was interrupted because the connection to AI Bridge was lost. Try again.';
+
+    /** The socket drops and comes back; the panel re-renders on each change like the real useBridge makes it. */
+    function dropAndRestoreConnection(rerenderServer: (s: McpServer) => void) {
+      bridge.isConnected = false;
+      rerenderServer(makeServer());
+      bridge.isConnected = true;
+      rerenderServer(makeServer());
+    }
+
+    it.each([
+      ['waiting for the redirect', async () => { await reachAwaitingCallback(); }],
+      ['verifying', async () => { await reachAwaitingCallback(); await push({ state: McpAuthenticationState.VERIFYING }); }],
+      ['starting', async () => { await clickAuthenticate(); }],
+    ])('shows a run that was %s as interrupted once the connection is back', async (_label, reach) => {
+      const { rerenderServer } = setup();
+      await reach();
+
+      dropAndRestoreConnection(rerenderServer);
+
+      expect(await screen.findByText(INTERRUPTED)).toBeInTheDocument();
+      expect(screen.queryByText(AUTH_URL)).not.toBeInTheDocument();
+      expect(screen.queryByText('Starting sign-in…')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Completing sign-in/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+
+    it('keeps showing the run while the connection is still down', async () => {
+      const { rerenderServer } = setup();
+      await reachAwaitingCallback();
+
+      bridge.isConnected = false;
+      rerenderServer(makeServer());
+
+      expect(screen.getByText(AUTH_URL)).toBeInTheDocument();
+      expect(screen.queryByText(INTERRUPTED)).not.toBeInTheDocument();
+    });
+
+    it('starts a fresh sign-in from Try again', async () => {
+      const { rerenderServer } = setup();
+      await reachAwaitingCallback();
+      dropAndRestoreConnection(rerenderServer);
+      await screen.findByText(INTERRUPTED);
+      sendMock.mockClear();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(await screen.findByText('Starting sign-in…')).toBeInTheDocument();
+      expect(sentOfType(MessageType.AUTHENTICATE_MCP_SERVER)).toHaveLength(1);
+      expect(screen.queryByText(INTERRUPTED)).not.toBeInTheDocument();
+    });
+
+    it('does not ask the backend to cancel: the run died with the old connection', async () => {
+      const { rerenderServer, unmount } = setup();
+      await reachAwaitingCallback();
+      sendMock.mockClear();
+
+      dropAndRestoreConnection(rerenderServer);
+      await screen.findByText(INTERRUPTED);
+      unmount();
+
+      expect(sentOfType(MessageType.CANCEL_MCP_SERVER_AUTHENTICATION)).toHaveLength(0);
+    });
+
+    it.each([
+      McpAuthenticationState.SUCCEEDED,
+      McpAuthenticationState.FAILED,
+      McpAuthenticationState.CANCELLED,
+      McpAuthenticationState.TIMED_OUT,
+    ])('leaves a run that already ended as %s alone', async (state) => {
+      const { rerenderServer } = setup();
+      await reachAwaitingCallback();
+      await push({ state });
+      const before = document.body.textContent;
+
+      dropAndRestoreConnection(rerenderServer);
+
+      expect(screen.queryByText(INTERRUPTED)).not.toBeInTheDocument();
+      expect(document.body.textContent).toBe(before);
+    });
+
+    it('leaves the Authenticate button alone when no sign-in was running', () => {
+      const { rerenderServer } = setup();
+
+      dropAndRestoreConnection(rerenderServer);
+
+      expect(screen.queryByText(INTERRUPTED)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Authenticate' })).toBeInTheDocument();
+    });
+
+    it('does not interrupt a run that is connected throughout', async () => {
+      const { rerenderServer } = setup();
+      await reachAwaitingCallback();
+
+      rerenderServer(makeServer());
+      rerenderServer(makeServer());
+
+      expect(screen.getByText(AUTH_URL)).toBeInTheDocument();
+      expect(screen.queryByText(INTERRUPTED)).not.toBeInTheDocument();
     });
   });
 

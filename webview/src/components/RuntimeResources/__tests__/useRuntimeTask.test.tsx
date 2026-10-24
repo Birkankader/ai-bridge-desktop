@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageType, type RuntimeTaskSnapshot } from '@/shared';
 import { useRuntimeTask } from '../useRuntimeTask';
 
@@ -62,5 +62,73 @@ describe('runtime task state', () => {
     await act(async () => { await Promise.resolve(); });
     expect(result.current.pendingTasks.map(task => task.userMessageId)).toEqual(['second', 'first']);
     expect(result.current.queuedMessages.map(message => message.content)).toEqual(['First', 'Second']);
+  });
+  describe('load failure', () => {
+    beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('exposes the error when GET_RUNTIME_TASKS is rejected', async () => {
+      mocks.send.mockRejectedValue(new Error('No bridge available'));
+      const { result } = renderHook(() => useRuntimeTask('new-session'));
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.loadError).toBe('No bridge available');
+    });
+
+    it('re-requests the tasks on reloadRuntimeTasks and clears the error on success', async () => {
+      mocks.send.mockRejectedValueOnce(new Error('boom'));
+      const { result } = renderHook(() => useRuntimeTask('new-session'));
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.loadError).toBe('boom');
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+
+      mocks.send.mockResolvedValue({ limit: 2, tasks: [queued] });
+      await act(async () => { result.current.reloadRuntimeTasks(); });
+      await act(async () => { await Promise.resolve(); });
+
+      expect(mocks.send).toHaveBeenCalledTimes(2);
+      expect(mocks.send).toHaveBeenLastCalledWith(MessageType.GET_RUNTIME_TASKS, { sessionId: 'new-session' });
+      expect(result.current.loadError).toBeNull();
+      expect(result.current.task).toEqual(queued);
+    });
+
+    it('hides the previous error as soon as a reload starts', async () => {
+      mocks.send.mockRejectedValueOnce(new Error('boom'));
+      const { result } = renderHook(() => useRuntimeTask('new-session'));
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.loadError).toBe('boom');
+
+      mocks.send.mockImplementation(() => new Promise(() => {}));
+      act(() => { result.current.reloadRuntimeTasks(); });
+      expect(result.current.loadError).toBeNull();
+    });
+
+    it('ignores a rejection that arrives after unmount', async () => {
+      let fail!: (error: Error) => void;
+      mocks.send.mockImplementation(() => new Promise((_resolve, reject) => { fail = reject; }));
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { unmount } = renderHook(() => useRuntimeTask('new-session'));
+      unmount();
+      await act(async () => { fail(new Error('late')); await Promise.resolve(); });
+      expect(console.warn).not.toHaveBeenCalled();
+      expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it('clears the error on disconnect (the connection banner owns that state)', async () => {
+      mocks.send.mockRejectedValue(new Error('boom'));
+      const { result, rerender } = renderHook(() => useRuntimeTask('new-session'));
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.loadError).toBe('boom');
+
+      mocks.connected = false;
+      rerender();
+      expect(result.current.loadError).toBeNull();
+    });
+
+    it('does not show an error for a successful request that carries no tasks', async () => {
+      mocks.send.mockResolvedValue({});
+      const { result } = renderHook(() => useRuntimeTask('new-session'));
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.loadError).toBeNull();
+    });
   });
 });

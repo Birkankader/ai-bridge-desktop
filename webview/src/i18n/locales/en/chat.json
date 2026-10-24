@@ -39,7 +39,9 @@
   },
   "connectionLost": {
     "offline": "No internet connection. Waiting for network{{dots}}",
-    "reconnecting": "Backend disconnected. Reconnecting{{dots}}"
+    "reconnecting": "Backend disconnected. Reconnecting{{dots}}",
+    "retryingIn": "Backend disconnected. Next try in {{seconds}}s",
+    "retryNow": "Retry now"
   },
   "updateBanner": {
     "released": "v{{version}} released!",
@@ -432,6 +434,17 @@
     "viewToggle": {
       "showOriginal": "Show original response",
       "tooltip": "Toggle between the reconstructed view and the raw CLI output"
+    },
+    "sections": {
+      "mcpTools": "MCP Tools",
+      "customAgents": "Custom Agents",
+      "memoryFiles": "Memory Files",
+      "skills": "Skills",
+      "mcpSubtitle": "/mcp (loaded on-demand)"
+    },
+    "grid": {
+      "ariaLabel": "Context window usage grid",
+      "freeSpace": "Free space"
     }
   },
   "autoResume": {
@@ -494,7 +507,9 @@
       "refreshing": "Refreshing…",
       "unreadable": "This file can no longer be read, so there is nothing to apply the change to."
     },
-    "allowAllEdits": "Allow all edits"
+    "allowAllEdits": "Allow all edits",
+    "resolveFailed": "Your decision could not be sent. The request is still waiting; try again.",
+    "answerNotDelivered": "Your answer could not be delivered to Claude. Try again."
   },
   "apiRecovery": {
     "waiting": {

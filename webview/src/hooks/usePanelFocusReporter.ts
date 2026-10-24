@@ -9,9 +9,9 @@ import { MessageType } from '@/shared';
  * panel instead of broadcasting to every open Claude panel sharing a workingDir.
  *
  * Fire-and-forget over `sendRaw`: the backend does not ACK PANEL_FOCUSED, so a
- * request/response send would just time out. A pre-connect send throws and is
- * swallowed — the connection-ready re-report below (and any later focus event)
- * covers a panel that opened already-focused before the socket was open.
+ * request/response send would just time out. sendRaw returns false (drops the
+ * message) while disconnected — the connection-ready re-report below (and any later
+ * focus event) covers a panel that opened already-focused before the socket was open.
  *
  * Mounted once at the app level; cleans up its listeners on unmount.
  */
@@ -28,8 +28,9 @@ export function usePanelFocusReporter(): void {
           timestamp: Date.now(),
         });
       } catch {
-        // Socket not open yet — a later focus event or the connection-ready
-        // handler re-reports. Losing one pre-connect ping is harmless.
+        // sendRaw does not throw while disconnected (it returns false); this guards
+        // getBridge(). A later focus event or the connection-ready handler
+        // re-reports, so losing one ping is harmless.
       }
     };
 

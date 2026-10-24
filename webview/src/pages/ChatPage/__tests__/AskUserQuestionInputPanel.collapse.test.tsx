@@ -46,8 +46,8 @@ function renderPanel() {
 }
 
 beforeEach(() => {
-  mockDeny.mockClear();
-  mockRespond.mockClear();
+  mockDeny.mockReset().mockResolvedValue({ status: 'resolved' });
+  mockRespond.mockReset().mockResolvedValue(undefined);
   mockStop.mockClear();
 });
 

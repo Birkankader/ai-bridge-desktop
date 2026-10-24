@@ -165,7 +165,8 @@
       "rejected": "Diese Adresse wurde nicht akzeptiert. Fügen Sie die vollständige Adresse aus der Adressleiste des Browsers ein.",
       "terminalRequired": "Die Anmeldung über das Panel ist hier nicht verfügbar. Führen Sie dies in einem Terminal aus:",
       "signedOut": "Von {{name}} abgemeldet.",
-      "signOutFailed": "Abmeldung fehlgeschlagen: {{error}}"
+      "signOutFailed": "Abmeldung fehlgeschlagen: {{error}}",
+      "interrupted": "Die Anmeldung wurde unterbrochen, weil die Verbindung zu AI Bridge getrennt wurde. Versuche es erneut."
     },
     "status": {
       "connected": "Verbunden",
@@ -211,6 +212,22 @@
       "unknown": {
         "title": "Der Tunnel konnte nicht gestartet werden",
         "detail": "Ein unerwarteter Fehler ist aufgetreten. Bitte versuchen Sie es erneut."
+      },
+      "statusFailed": {
+        "title": "Der Tunnelstatus konnte nicht gelesen werden",
+        "detail": "Das Backend hat nicht geantwortet. Prüfen Sie die Verbindung und versuchen Sie es dann erneut."
+      },
+      "stopFailed": {
+        "title": "Der Tunnel konnte nicht gestoppt werden",
+        "detail": "Der Tunnel läuft möglicherweise noch. Versuchen Sie es erneut."
+      },
+      "sleepFailed": {
+        "title": "Der Ruhezustandsschutz konnte nicht geändert werden",
+        "detail": "Die Einstellung wurde nicht geändert. Versuchen Sie es erneut."
+      },
+      "pairingFailed": {
+        "title": "Der Kopplungscode konnte nicht erstellt werden",
+        "detail": "Der QR-Code kann derzeit nicht angezeigt werden. Versuchen Sie es erneut."
       }
     }
   },
@@ -234,6 +251,10 @@
       "days": "{{n}}T",
       "hours": "{{n}}Std",
       "minutes": "{{n}}Min"
+    },
+    "deleteConfirm": {
+      "message": "Soll „{{title}}“ wirklich gelöscht werden?",
+      "confirm": "Löschen"
     }
   },
   "sponsorGated": {

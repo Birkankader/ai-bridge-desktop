@@ -11,8 +11,10 @@ const subscribeMock = vi.fn((type: string, handler: (message: { type: string; pa
   return unsubscribeMock;
 });
 
+// Mutable so a test can take the connection down and bring it back.
+let isConnected = true;
 vi.mock('@/hooks/useBridge', () => ({
-  useBridge: () => ({ sendRaw: sendRawMock, subscribe: subscribeMock }),
+  useBridge: () => ({ isConnected, sendRaw: sendRawMock, subscribe: subscribeMock }),
 }));
 
 import { useBackgroundTaskOutput } from '../useBackgroundTaskOutput';
@@ -27,6 +29,7 @@ describe('useBackgroundTaskOutput', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     handlers.clear();
+    isConnected = true;
   });
 
   it('starts loading and does nothing when outputFile is undefined', () => {
@@ -94,5 +97,59 @@ describe('useBackgroundTaskOutput', () => {
     expect(sendRawMock.mock.calls.slice(-2).map(call => call[0])).toEqual([
       MessageType.UNWATCH_BACKGROUND_TASK_OUTPUT, MessageType.WATCH_BACKGROUND_TASK_OUTPUT,
     ]);
+  });
+
+  describe('connection loss', () => {
+    const watchCalls = () => sendRawMock.mock.calls.filter(([type]) => type === MessageType.WATCH_BACKGROUND_TASK_OUTPUT);
+    const unwatchCalls = () => sendRawMock.mock.calls.filter(([type]) => type === MessageType.UNWATCH_BACKGROUND_TASK_OUTPUT);
+
+    it('does not watch while the connection is down, and watches once it is up', () => {
+      isConnected = false;
+      const { rerender } = renderHook(() => useBackgroundTaskOutput('/x/y.output'));
+
+      expect(watchCalls()).toHaveLength(0);
+      expect(subscribeMock).not.toHaveBeenCalled();
+
+      isConnected = true;
+      rerender();
+
+      expect(watchCalls()).toEqual([[MessageType.WATCH_BACKGROUND_TASK_OUTPUT, { outputFile: '/x/y.output' }]]);
+    });
+
+    it('watches again after a reconnect, because the backend drops watches with the socket', () => {
+      const { rerender } = renderHook(() => useBackgroundTaskOutput('/x/y.output'));
+      expect(watchCalls()).toHaveLength(1);
+
+      isConnected = false;
+      rerender();
+      isConnected = true;
+      rerender();
+
+      expect(unwatchCalls()).toHaveLength(1);
+      expect(watchCalls()).toHaveLength(2);
+      // UNWATCH (cleanup of the old watch) comes before the new WATCH.
+      const order = sendRawMock.mock.calls.map(([type]) => type);
+      expect(order).toEqual([
+        MessageType.WATCH_BACKGROUND_TASK_OUTPUT,
+        MessageType.UNWATCH_BACKGROUND_TASK_OUTPUT,
+        MessageType.WATCH_BACKGROUND_TASK_OUTPUT,
+      ]);
+    });
+
+    it('keeps the last output on screen while disconnected and takes a fresh snapshot after the reconnect', () => {
+      const { result, rerender } = renderHook(() => useBackgroundTaskOutput('/x/y.output'));
+      act(() => emitChange('/x/y.output', 'count: 1\n', false));
+      expect(result.current.text).toBe('count: 1\n');
+
+      isConnected = false;
+      rerender();
+      expect(result.current).toEqual({ text: 'count: 1\n', truncated: false, loading: false });
+
+      isConnected = true;
+      rerender();
+      expect(result.current.loading).toBe(true); // waiting for the new snapshot, not appending to the old one
+      act(() => emitChange('/x/y.output', 'count: 1\ncount: 2\n', false));
+      expect(result.current).toEqual({ text: 'count: 1\ncount: 2\n', truncated: false, loading: false });
+    });
   });
 });

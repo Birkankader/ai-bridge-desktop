@@ -36,7 +36,9 @@
   },
   "connectionLost": {
     "offline": "Aucune connexion Internet. En attente du réseau{{dots}}",
-    "reconnecting": "Backend déconnecté. Reconnexion{{dots}}"
+    "reconnecting": "Backend déconnecté. Reconnexion{{dots}}",
+    "retryingIn": "Backend déconnecté. Prochaine tentative dans {{seconds}} s",
+    "retryNow": "Réessayer maintenant"
   },
   "updateBanner": {
     "released": "v{{version}} publiée !",
@@ -425,6 +427,17 @@
     "viewToggle": {
       "showOriginal": "Afficher la réponse d'origine",
       "tooltip": "Basculer entre la vue reconstruite et la sortie brute de la CLI"
+    },
+    "sections": {
+      "mcpTools": "Outils MCP",
+      "customAgents": "Agents personnalisés",
+      "memoryFiles": "Fichiers de mémoire",
+      "skills": "Compétences",
+      "mcpSubtitle": "/mcp (chargé à la demande)"
+    },
+    "grid": {
+      "ariaLabel": "Grille d’utilisation de la fenêtre de contexte",
+      "freeSpace": "Espace libre"
     }
   },
   "autoResume": {
@@ -487,7 +500,9 @@
       "refreshing": "Actualisation…",
       "unreadable": "Ce fichier ne peut plus être lu, il n'y a donc rien auquel appliquer la modification."
     },
-    "allowAllEdits": "Autoriser toutes les modifications"
+    "allowAllEdits": "Autoriser toutes les modifications",
+    "resolveFailed": "Votre décision n’a pas pu être envoyée. La demande est toujours en attente ; réessayez.",
+    "answerNotDelivered": "Votre réponse n’a pas pu être remise à Claude. Réessayez."
   },
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",

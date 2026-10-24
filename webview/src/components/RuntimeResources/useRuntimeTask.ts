@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, type QueuedMessage, type RuntimeTaskSnapshot } from '@/shared';
 
@@ -6,8 +6,15 @@ export function useRuntimeTask(sessionId: string | null) {
   const { send, subscribe, isConnected } = useBridgeContext();
   const [snapshot, setSnapshot] = useState<RuntimeTaskSnapshot>({ limit: 2, tasks: [] });
   const [queuedMessages, setQueuedMessages] = useState<QueuedMessage[]>([]);
+  // Set when GET_RUNTIME_TASKS fails: the queue shown may be stale.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   useEffect(() => {
-    if (!isConnected) return;
+    if (!isConnected) {
+      // The connection banner owns that state; do not stack a second error on it.
+      setLoadError(null);
+      return;
+    }
     let alive = true;
     let revision = 0;
     let restoring = true;
@@ -30,6 +37,7 @@ export function useRuntimeTask(sessionId: string | null) {
       }
     });
     void send<RuntimeTaskSnapshot & { queuedMessages?: QueuedMessage[] }>(MessageType.GET_RUNTIME_TASKS, { sessionId }).then((result) => {
+      if (alive) setLoadError(null);
       if (alive && revision === 0 && Array.isArray(result?.tasks)) setSnapshot(result);
       if (alive && Array.isArray(result?.queuedMessages)) {
         const restored = new Map(result.queuedMessages.map(item => [item.userMessageId, item]));
@@ -37,13 +45,22 @@ export function useRuntimeTask(sessionId: string | null) {
         const ids = new Set((latestTasks ?? result.tasks).map(task => task.userMessageId));
         setQueuedMessages([...restored.values()].filter(item => ids.has(item.userMessageId)));
       }
-    }).catch(() => {}).finally(() => { restoring = false; received.clear(); });
+    }).catch((error) => {
+      if (!alive) return;
+      console.warn('[useRuntimeTask] GET_RUNTIME_TASKS failed', error);
+      setLoadError(error instanceof Error ? error.message : String(error));
+    }).finally(() => { restoring = false; received.clear(); });
     return () => { alive = false; unsubscribe(); unsubscribeMessages(); };
-  }, [isConnected, send, subscribe, sessionId]);
+  }, [isConnected, send, subscribe, sessionId, reloadToken]);
+  const reloadRuntimeTasks = useCallback(() => { setLoadError(null); setReloadToken(n => n + 1); }, []);
   const tasks = useMemo(() => snapshot.tasks.filter((task) => task.sessionId === sessionId), [snapshot.tasks, sessionId]);
   const pendingTasks = useMemo(() => tasks.filter(item => item.state === 'queued' && item.userMessageId), [tasks]);
   const task = tasks.find((item) => item.state !== 'queued') ?? tasks[0] ?? null;
   const pendingTask = tasks.find(item => item.state === 'queued' && item.userMessageId && !item.steering)
     ?? tasks.find(item => item.state === 'queued' && item.userMessageId) ?? null;
-  return { task, pendingTask, pendingTasks, queuedMessages, changedTask: snapshot.changedTask?.sessionId === sessionId ? snapshot.changedTask : null };
+  return {
+    task, pendingTask, pendingTasks, queuedMessages,
+    changedTask: snapshot.changedTask?.sessionId === sessionId ? snapshot.changedTask : null,
+    loadError, reloadRuntimeTasks,
+  };
 }

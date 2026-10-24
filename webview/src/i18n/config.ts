@@ -17,6 +17,13 @@ export const catalogNamespaces = [...new Set(Object.keys(modules).map(path => pa
 export const loadCatalog = createCatalogLoader(modules);
 const backend = createCatalogBackend(modules, loadCatalog);
 
+/**
+ * Namespaces read outside React (`i18n.t('ns:key')` in toasts, permission specs, notifications)
+ * must be preloaded: i18next returns the bare key for a namespace that was never loaded. Page
+ * namespaces load through useTranslation when the page renders.
+ */
+export const preloadedNamespaces: readonly string[] = ['common', 'commandPalette', 'notifications', 'permissions', 'aibridge'];
+
 function initialLocale() {
   try { return toLocale(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)); }
   catch { return DEFAULT_LOCALE; }
@@ -28,9 +35,8 @@ export const i18nReady = i18n.isInitialized ? Promise.resolve() : i18n.use(backe
     lng: initialLocale(),
     fallbackLng: DEFAULT_LOCALE,
     supportedLngs: [...SUPPORTED_LOCALES],
-    // Notifications translate outside React; load them before events arrive.
-    // useTranslation loads page namespaces only when those pages are rendered.
-    ns: ['common', 'commandPalette', 'notifications'],
+    // A copy: i18next appends every namespace it later loads to this array.
+    ns: [...preloadedNamespaces],
     defaultNS,
     interpolation: { escapeValue: false },
     returnNull: false,

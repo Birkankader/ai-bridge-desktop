@@ -36,7 +36,9 @@
   },
   "connectionLost": {
     "offline": "İnternet bağlantısı yok. Ağ bekleniyor{{dots}}",
-    "reconnecting": "Arka uç bağlantısı kesildi. Yeniden bağlanılıyor{{dots}}"
+    "reconnecting": "Arka uç bağlantısı kesildi. Yeniden bağlanılıyor{{dots}}",
+    "retryingIn": "Arka uç bağlantısı kesildi. Sonraki deneme {{seconds}} sn içinde",
+    "retryNow": "Şimdi yeniden dene"
   },
   "updateBanner": {
     "released": "v{{version}} yayımlandı!",
@@ -429,6 +431,17 @@
     "viewToggle": {
       "showOriginal": "Özgün yanıtı göster",
       "tooltip": "Düzenlenmiş görünüm ile ham CLI çıktısı arasında geçiş yap"
+    },
+    "sections": {
+      "mcpTools": "MCP araçları",
+      "customAgents": "Özel ajanlar",
+      "memoryFiles": "Bellek dosyaları",
+      "skills": "Yetenekler",
+      "mcpSubtitle": "/mcp (isteğe bağlı yüklenir)"
+    },
+    "grid": {
+      "ariaLabel": "Bağlam penceresi kullanım ızgarası",
+      "freeSpace": "Boş alan"
     }
   },
   "autoResume": {
@@ -491,7 +504,9 @@
       "refreshing": "Yenileniyor…",
       "unreadable": "Bu dosya artık okunamıyor; değişikliğin uygulanabileceği bir içerik yok."
     },
-    "allowAllEdits": "Tüm düzenlemelere izin ver"
+    "allowAllEdits": "Tüm düzenlemelere izin ver",
+    "resolveFailed": "Kararınız gönderilemedi. İstek hâlâ bekliyor; yeniden deneyin.",
+    "answerNotDelivered": "Yanıtınız Claude’a iletilemedi. Yeniden deneyin."
   },
   "apiRecovery": {
     "waiting": {

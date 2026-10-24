@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '@/i18n';
 import { CELL_FILLED, CELL_FREE, FREE_CELL_CLASS } from './palette';
 import { GridAllocation } from './gridAllocation';
 
@@ -17,7 +18,7 @@ interface Cell {
 const COLUMNS = 20;
 
 /** Flatten the allocation into an ordered list of glyph cells + free cells. */
-function buildCells(allocation: GridAllocation): Cell[] {
+function buildCells(allocation: GridAllocation, freeLabel: string): Cell[] {
   const cells: Cell[] = [];
   for (const segment of allocation.segments) {
     for (let i = 0; i < segment.cells; i++) {
@@ -34,7 +35,7 @@ function buildCells(allocation: GridAllocation): Cell[] {
       key: `free-${i}`,
       className: FREE_CELL_CLASS,
       symbol: CELL_FREE,
-      title: 'Free space',
+      title: freeLabel,
     });
   }
   return cells;
@@ -58,13 +59,14 @@ function toRows(cells: Cell[]): Cell[][] {
  * regular matrix where columns line up regardless of which glyph fills them.
  */
 export const ContextUsageGrid: React.FC<Props> = (props: Props) => {
-  const rows = toRows(buildCells(props.allocation));
+  const { t } = useTranslation('chat');
+  const rows = toRows(buildCells(props.allocation, t('contextUsage.grid.freeSpace')));
 
   return (
     <div
       className="w-fit select-none font-ide-code text-[12px]"
       role="img"
-      aria-label="Context window usage grid"
+      aria-label={t('contextUsage.grid.ariaLabel')}
     >
       {rows.map((row, rowIndex) => (
         <div key={`row-${rowIndex}`} className="flex">

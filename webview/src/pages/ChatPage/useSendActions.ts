@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useApi } from '@/contexts/ApiContext';
-import { useTranslation } from '@/i18n';
+import { i18n, useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 import { getTextContent, type LoadedMessageDto } from '../../types';
 import { canRewindTo, isRecordedSend, recordedUuidOf } from './rewindTargets';
@@ -109,7 +109,12 @@ export function useSendActions(messages: LoadedMessageDto[]): SendActionsValue {
          * session is also one it does not bother loading — it assumes there is
          * nothing on disk. Here there is: the branch was written before this ran.
          */
-        void api.sessions.load(response.sessionId, workingDirectory);
+        api.sessions.load(response.sessionId, workingDirectory).catch((error) => {
+          // User-initiated, so no connection check: they just asked for this branch
+          // and are looking at a blank conversation without it.
+          console.error('[SessionLoader] Failed to load session', response.sessionId, error);
+          toast.error(i18n.t('aibridge:errors.loadSession'), { id: 'session-load-failed' });
+        });
         toast.success(t('sendActions.forkDone'));
       } catch (error) {
         toast.error(error instanceof Error ? error.message : t('sendActions.forkFailed'));

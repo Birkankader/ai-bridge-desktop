@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from '@/i18n';
 import { ContextUsage } from '@/utils/parseContextUsage';
 import { ContextTreeSection } from './ContextTreeSection';
 import { ContextMcpSection } from './ContextMcpSection';
@@ -9,12 +10,12 @@ interface Props {
 }
 
 // Reconstructed detail-section subtitles (absent from the CLI markdown; these
-// mirror the native TUI's source-path captions).
+// mirror the native TUI's source-path captions). Paths and commands stay literal;
+// the MCP caption is a sentence and is translated.
 const SUBTITLE = {
   agents: '.claude/agents/',
   memory: '/memory',
   skills: '/skills',
-  mcp: '/mcp (loaded on-demand)',
 };
 
 /**
@@ -27,21 +28,22 @@ const SUBTITLE = {
  */
 export const ContextDetailSections: React.FC<Props> = (props: Props) => {
   const { data } = props;
+  const { t } = useTranslation('chat');
   return (
     <>
-      <ContextMcpSection title="MCP Tools" subtitle={SUBTITLE.mcp} tools={data.mcpTools} />
+      <ContextMcpSection title={t('contextUsage.sections.mcpTools')} subtitle={t('contextUsage.sections.mcpSubtitle')} tools={data.mcpTools} />
       <ContextTreeSection
-        title="Custom Agents"
+        title={t('contextUsage.sections.customAgents')}
         subtitle={SUBTITLE.agents}
         groups={buildAgentGroups(data.customAgents)}
       />
       <ContextTreeSection
-        title="Memory Files"
+        title={t('contextUsage.sections.memoryFiles')}
         subtitle={SUBTITLE.memory}
         groups={buildMemoryGroups(data.memoryFiles)}
       />
       <ContextTreeSection
-        title="Skills"
+        title={t('contextUsage.sections.skills')}
         subtitle={SUBTITLE.skills}
         groups={buildSkillGroups(data.skills)}
       />

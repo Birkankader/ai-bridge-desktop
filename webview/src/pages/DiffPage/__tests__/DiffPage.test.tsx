@@ -11,6 +11,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { DiffPage } from '..';
+import { AnswerNotDeliveredError } from '@/api/modules/ToolsApi';
 // The same two the page uses to work out what the reviewer is deciding on, so
 // these tests expect what it will actually produce rather than a copy of it.
 import { parseDiffFromFile } from '@pierre/diffs';
@@ -28,6 +29,9 @@ interface ResolveDiffCall {
   acceptedRanges: unknown[];
   editedContent?: string;
 }
+
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
 
 const getDiffPreview = vi.fn();
 const resolveDiff = vi.fn(async (_params: ResolveDiffCall) => undefined);
@@ -109,6 +113,7 @@ const preview = {
 };
 
 beforeEach(() => {
+  toastError.mockReset();
   getDiffPreview.mockReset();
   resolveDiff.mockReset();
   getDiffPreview.mockResolvedValue(preview);
@@ -497,6 +502,87 @@ describe('DiffPage', () => {
       await waitFor(() => expect(resolveDiff).toHaveBeenCalled());
       expect(answer().acceptedRanges).toHaveLength(1);
       expect(answer().acceptedRanges[0]).toMatchObject({ oldStart: 0, newStart: 0 });
+    });
+  });
+
+  /**
+   * The answer not getting through.
+   *
+   * Either the request itself fails, or the backend acknowledges it with
+   * status error because the CLI is gone (X1). Both must leave the review open
+   * and say so; closing the window is what tells the reviewer it worked.
+   */
+  describe('an answer that does not get through', () => {
+    it('keeps the review open and says so when the request is rejected', async () => {
+      resolveDiff.mockRejectedValue(new Error('Bridge disconnected'));
+      const onClose = vi.fn();
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(<DiffPage toolUseId="toolu_1" onClose={onClose} />);
+
+      fireEvent.click(await screen.findByText('diffPage.confirm'));
+
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('diffPage.resolveFailed'));
+      expect(onClose).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalled();
+      logged.mockRestore();
+    });
+
+    it('re-enables the buttons after a rejected request so the reviewer can try again', async () => {
+      resolveDiff.mockRejectedValueOnce(new Error('Bridge disconnected'));
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(<DiffPage toolUseId="toolu_1" />);
+
+      fireEvent.click(await screen.findByText('diffPage.confirm'));
+      await waitFor(() => expect(toastError).toHaveBeenCalled());
+
+      await waitFor(() => expect(screen.getByText('diffPage.confirm')).toBeEnabled());
+      expect(screen.getByText('diffPage.cancel')).toBeEnabled();
+      logged.mockRestore();
+    });
+
+    it('says the answer was not delivered, and keeps the review open, on an ACK with status error (X1)', async () => {
+      resolveDiff.mockRejectedValue(new AnswerNotDeliveredError('The Claude session is no longer running; the review was kept open.'));
+      const onClose = vi.fn();
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(<DiffPage toolUseId="toolu_1" onClose={onClose} />);
+
+      fireEvent.click(await screen.findByText('diffPage.confirm'));
+
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('diffPage.answerNotDelivered'));
+      expect(toastError).not.toHaveBeenCalledWith('diffPage.resolveFailed');
+      expect(onClose).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByText('diffPage.confirm')).toBeEnabled());
+      logged.mockRestore();
+    });
+
+    it('lets the reviewer answer again after a failure, and closes once it goes through', async () => {
+      resolveDiff.mockRejectedValueOnce(new AnswerNotDeliveredError('gone'));
+      resolveDiff.mockResolvedValueOnce(undefined);
+      const onClose = vi.fn();
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(<DiffPage toolUseId="toolu_1" onClose={onClose} />);
+
+      fireEvent.click(await screen.findByText('diffPage.confirm'));
+      await waitFor(() => expect(toastError).toHaveBeenCalled());
+      await waitFor(() => expect(screen.getByText('diffPage.confirm')).toBeEnabled());
+      expect(onClose).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByText('diffPage.confirm'));
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      logged.mockRestore();
+    });
+  });
+
+  describe('a preview that cannot be fetched', () => {
+    it('shows the unavailable view and ends loading when the fetch is rejected', async () => {
+      getDiffPreview.mockRejectedValue(new Error('Bridge disconnected'));
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      render(<DiffPage toolUseId="toolu_1" />);
+
+      expect(await screen.findByText('diffPage.unavailable.title')).toBeInTheDocument();
+      expect(screen.queryByText('reviewDiff.loading')).not.toBeInTheDocument();
+      expect(logged).toHaveBeenCalled();
+      logged.mockRestore();
     });
   });
 

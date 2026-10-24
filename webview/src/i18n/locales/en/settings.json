@@ -568,7 +568,8 @@
       "timeout": "The connection timed out. Check the URL and network.",
       "tlsError": "The server certificate could not be verified.",
       "unreachable": "Could not reach the API. Check the URL, network and proxy settings."
-    }
+    },
+    "windowsUserEnv": "Windows · User Env."
   },
   "harnesses": {
     "title": "Agent harnesses",

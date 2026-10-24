@@ -6,8 +6,11 @@ type MessageHandler = (message: IPCMessage) => void;
 interface UseBridgeReturn {
   isConnected: boolean;
   send: <T = any>(type: string, payload?: Record<string, unknown>, options?: { timeout?: number }) => Promise<T>;
-  /** Fire-and-forget. For streams the backend does not ack — see the impl note. */
-  sendRaw: (type: string, payload?: Record<string, unknown>) => void;
+  /**
+   * Fire-and-forget. For streams the backend does not ack — see the impl note.
+   * Returns false (never throws) when the message was dropped because the connection is down.
+   */
+  sendRaw: (type: string, payload?: Record<string, unknown>) => boolean;
   subscribe: (type: string, handler: MessageHandler) => () => void;
   lastError: Error | null;
 }
@@ -62,9 +65,12 @@ export function useBridge(): UseBridgeReturn {
   // send() attaches a requestId and waits up to 30 seconds for an ACK, so using it for a
   // stream sent several times per second that needs no reply (like dictation audio) piles up
   // unanswered requests until the bridge clogs. Such flows use this instead.
+  //
+  // It returns false when the message was dropped (connection down). Callers that
+  // cannot afford to lose it check the result; the rest may ignore it.
   const sendRaw = useCallback(
-    (type: string, payload?: Record<string, unknown>): void => {
-      bridge.sendRaw({ type, payload: payload ?? {}, timestamp: Date.now() });
+    (type: string, payload?: Record<string, unknown>): boolean => {
+      return bridge.sendRaw({ type, payload: payload ?? {}, timestamp: Date.now() });
     },
     [bridge]
   );

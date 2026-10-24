@@ -165,7 +165,8 @@
       "rejected": "Bu adres kabul edilmedi. Tarayıcının adres çubuğundaki adresin tamamını yapıştırın.",
       "terminalRequired": "Panelden oturum açma burada kullanılamıyor. Şunu bir terminalde çalıştırın:",
       "signedOut": "{{name}} oturumu kapatıldı.",
-      "signOutFailed": "Oturum kapatılamadı: {{error}}"
+      "signOutFailed": "Oturum kapatılamadı: {{error}}",
+      "interrupted": "Oturum açma, AI Bridge ile bağlantı kesildiği için yarıda kaldı. Yeniden deneyin."
     },
     "status": {
       "connected": "Bağlandı",
@@ -211,6 +212,22 @@
       "unknown": {
         "title": "Tünel başlatılamadı",
         "detail": "Beklenmedik bir hata oluştu. Lütfen tekrar deneyin."
+      },
+      "statusFailed": {
+        "title": "Tünel durumu okunamadı",
+        "detail": "Arka uç yanıt vermedi. Bağlantıyı kontrol edin, ardından yeniden deneyin."
+      },
+      "stopFailed": {
+        "title": "Tünel durdurulamadı",
+        "detail": "Tünel hâlâ çalışıyor olabilir. Yeniden deneyin."
+      },
+      "sleepFailed": {
+        "title": "Uyku engelleme ayarı değiştirilemedi",
+        "detail": "Ayar değiştirilmedi. Yeniden deneyin."
+      },
+      "pairingFailed": {
+        "title": "Eşleştirme kodu oluşturulamadı",
+        "detail": "QR kodu şu anda gösterilemiyor. Yeniden deneyin."
       }
     }
   },
@@ -234,6 +251,10 @@
       "days": "{{n}} gün",
       "hours": "{{n}} sa",
       "minutes": "{{n}} dk"
+    },
+    "deleteConfirm": {
+      "message": "\"{{title}}\" oturumunu silmek istediğinizden emin misiniz?",
+      "confirm": "Sil"
     }
   },
   "sponsorGated": {

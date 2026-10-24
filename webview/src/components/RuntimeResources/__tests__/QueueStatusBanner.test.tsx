@@ -14,6 +14,8 @@ beforeEach(() => {
   };
   mocks.state.pendingTasks = [mocks.state.pendingTask];
   mocks.state.queuedMessages = [];
+  mocks.state.runtimeTaskError = null;
+  mocks.state.reloadRuntimeTasks = vi.fn();
 });
 it('shows the preview and cancels only its queued task', async () => {
   render(<QueueStatusBanner />);
@@ -107,4 +109,30 @@ it('does not merge a selection that has already left the queue', () => {
   mocks.state.pendingTasks = mocks.state.pendingTasks.slice(1);
   view.rerender(<QueueStatusBanner />);
   expect(screen.getByRole('button', { name: 'Merge selected messages' })).toBeDisabled();
+});
+
+it('renders nothing when there are no tasks and no load error', () => {
+  mocks.state.pendingTasks = [];
+  mocks.state.pendingTask = null;
+  mocks.state.runtimeTask = null;
+  const { container } = render(<QueueStatusBanner />);
+  expect(container).toBeEmptyDOMElement();
+});
+it('shows a retry when the queued tasks could not be loaded, even with no tasks', () => {
+  mocks.state.pendingTasks = [];
+  mocks.state.pendingTask = null;
+  mocks.state.runtimeTask = null;
+  mocks.state.runtimeTaskError = 'No bridge available';
+  render(<QueueStatusBanner />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Queued tasks could not be loaded.');
+  // The raw transport message is not user text.
+  expect(screen.queryByText('No bridge available')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(mocks.state.reloadRuntimeTasks).toHaveBeenCalledTimes(1);
+});
+it('shows the load error above the queue when tasks are listed too', () => {
+  mocks.state.runtimeTaskError = 'x';
+  render(<QueueStatusBanner />);
+  expect(screen.getByRole('alert')).toHaveTextContent('Queued tasks could not be loaded.');
+  expect(screen.getByText('My latest instruction')).toBeVisible();
 });

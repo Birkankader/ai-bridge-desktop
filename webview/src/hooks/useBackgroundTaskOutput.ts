@@ -22,7 +22,7 @@ const INITIAL_STATE: BackgroundTaskOutputState = { text: '', truncated: false, l
  * ticking while nothing has changed.
  */
 export function useBackgroundTaskOutput(outputFile: string | undefined) {
-  const { sendRaw, subscribe } = useBridge();
+  const { isConnected, sendRaw, subscribe } = useBridge();
   const [state, setState] = useState<BackgroundTaskOutputState>(INITIAL_STATE);
 
   useEffect(() => {
@@ -30,6 +30,11 @@ export function useBackgroundTaskOutput(outputFile: string | undefined) {
       setState(INITIAL_STATE);
       return;
     }
+    // The backend drops watches with the socket, so watch again after every reconnect:
+    // this effect re-runs when `isConnected` flips back, resets to loading and takes a
+    // fresh snapshot. While the connection is down keep the last output on screen — a
+    // disconnect must not blank it.
+    if (!isConnected) return;
     setState(INITIAL_STATE);
     let endOffset: number | undefined;
 
@@ -61,7 +66,7 @@ export function useBackgroundTaskOutput(outputFile: string | undefined) {
       unsubscribe();
       sendRaw(MessageType.UNWATCH_BACKGROUND_TASK_OUTPUT, { outputFile });
     };
-  }, [outputFile, sendRaw, subscribe]);
+  }, [outputFile, isConnected, sendRaw, subscribe]);
 
   return state;
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { MessageType } from '@/shared';
 
@@ -152,5 +152,59 @@ describe('useDictation — consecutive recordings keep their order', () => {
     await dictate(hook, 'middle');
 
     expect(box.value).toBe('A middle B');
+  });
+});
+
+/**
+ * Telling the backend to stop is best effort.
+ *
+ * The backend ends a dictation with the socket, so a STOP_DICTATION that
+ * rejects (the bridge dropped mid-stop) must neither strand the composer in
+ * "Finishing" nor escape as an unhandled rejection.
+ */
+describe('useDictation — STOP_DICTATION fails', () => {
+  beforeEach(() => {
+    subscribers.clear();
+    sendMock.mockClear();
+    sendMock.mockImplementation((type: string) => {
+      if (type === MessageType.STOP_DICTATION) return Promise.reject(new Error('Bridge disconnected'));
+      if (type === MessageType.START_DICTATION) return Promise.resolve({ status: 'ok' });
+      return Promise.resolve({});
+    });
+  });
+
+  afterEach(() => {
+    sendMock.mockImplementation((type: string) => {
+      if (type === MessageType.START_DICTATION) return Promise.resolve({ status: 'ok' });
+      return Promise.resolve({});
+    });
+  });
+
+  it('still returns to Idle when stopping, and keeps what was dictated', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { hook, box } = renderComposer();
+
+    await dictate(hook, 'hi');
+
+    expect(hook.result.current.state).toBe(DictationState.Idle);
+    expect(box.value).toBe('hi');
+    expect(warned).toHaveBeenCalledWith('[useDictation] STOP_DICTATION failed', expect.any(Error));
+    warned.mockRestore();
+  });
+
+  it('ends the session without an unhandled rejection when the user edits the box mid-dictation', async () => {
+    // The "their edit wins" path stops the backend without awaiting it.
+    const { hook, box } = renderComposer();
+    await act(async () => {
+      await hook.result.current.start();
+    });
+    await act(async () => deliverTranscript('hello', false));
+    box.value = 'the user typed over it';
+
+    await act(async () => deliverTranscript('hello world', false));
+
+    expect(sendMock).toHaveBeenCalledWith(MessageType.STOP_DICTATION, {});
+    expect(hook.result.current.state).toBe(DictationState.Idle);
+    expect(box.value).toBe('the user typed over it');
   });
 });

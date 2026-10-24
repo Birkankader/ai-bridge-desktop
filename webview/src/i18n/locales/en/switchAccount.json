@@ -3,7 +3,8 @@
   "intro": "Claude Code can be used with your Claude subscription or billed based on API usage through your Console account.",
   "loginPrompt": "How do you want to log in?",
   "errors": {
-    "loginFailed": "Login failed. Please try again."
+    "loginFailed": "Login failed. Please try again.",
+    "codeNotSent": "The code could not be sent because the connection is down. Wait for it to reconnect, then submit again."
   },
   "claudeAi": {
     "label": "Claude.ai Subscription",
@@ -32,5 +33,7 @@
     "description": "Claude is opening your browser to sign in. If it didn't open automatically, use the button below.",
     "openButton": "Open sign-in page",
     "revealCode": "Received a code in your browser? Enter it"
-  }
+  },
+  "title": "Switch account",
+  "back": "Back"
 }

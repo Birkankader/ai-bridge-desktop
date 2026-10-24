@@ -32,7 +32,9 @@ export function I18nLocaleSync() {
   useEffect(() => {
     const locale = toLocale(uiLanguage);
     if (i18n.language !== locale) {
-      void i18n.changeLanguage(locale);
+      i18n
+        .changeLanguage(locale)
+        .catch((error) => console.error('[I18nLocaleSync] changeLanguage failed', error));
     }
     if (document.documentElement.lang !== locale) {
       document.documentElement.setAttribute('lang', locale);

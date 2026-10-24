@@ -3,7 +3,8 @@ import {screen, fireEvent} from '@testing-library/react';
 import {ReadFileRenderer} from '../ReadFileRenderer';
 import {makeToolUse, makeToolResult, renderWithStatus} from './helpers';
 
-const mockOpenFile = vi.fn();
+// The adapter's openFile returns a promise; the link attaches a .catch to it.
+const mockOpenFile = vi.fn(() => Promise.resolve());
 vi.mock('@/adapters', () => ({getAdapter: () => ({openFile: mockOpenFile})}));
 
 const TOOL = 'mcp__pycharm__read_file';

@@ -11,7 +11,7 @@ const subscribeMock = vi.fn((type: string, handler: (message: { type: string; pa
 });
 
 vi.mock('@/hooks/useBridge', () => ({
-  useBridge: () => ({ sendRaw: sendRawMock, subscribe: subscribeMock }),
+  useBridge: () => ({ isConnected: true, sendRaw: sendRawMock, subscribe: subscribeMock }),
 }));
 
 // UserMessageRenderer (reused inside MessageBubble) reads useCliConfig(),

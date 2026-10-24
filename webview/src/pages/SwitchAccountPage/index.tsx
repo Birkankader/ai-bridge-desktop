@@ -1,6 +1,6 @@
 import { useState } from 'react';
+import toast from 'react-hot-toast';
 import { ArrowLeftIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
-import { ROUTE_META, Label, Route } from '@/router/routes';
 import { useRouter } from '@/router';
 import { useLoginReturn } from '@/hooks';
 import { getBridge, LOGIN_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
@@ -26,7 +26,6 @@ export function SwitchAccountPage(props: Props) {
   // session. Not history.back — completing login is a forward step, not a cancel.
   const returnHome = useLoginReturn();
   const { t } = useTranslation('switchAccount');
-  const meta = ROUTE_META[Route.SWITCH_ACCOUNT];
 
   const { workingDirectory } = useSessionContext();
   const { refetch } = useAuthContext();
@@ -94,11 +93,14 @@ export function SwitchAccountPage(props: Props) {
   };
 
   const handleSubmitCode = (code: string): void => {
-    getBridge().sendRaw({
+    const sent = getBridge().sendRaw({
       type: MessageType.SUBMIT_LOGIN_CODE,
       payload: { code },
       timestamp: Date.now(),
     });
+    // The frame is dropped while the socket is down; otherwise the sign-in would
+    // wait for a code that never left this page.
+    if (!sent) toast.error(t('errors.codeNotSent'));
   };
 
   const handleOpenProviderDocs = async () => {
@@ -123,11 +125,11 @@ export function SwitchAccountPage(props: Props) {
         <button
           onClick={goBack}
           className="p-1 rounded text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
-          title={Label.BACK}
+          title={t('back')}
         >
           <ArrowLeftIcon className="w-4 h-4 rtl:-scale-x-100" />
         </button>
-        <h1 className="text-sm font-semibold text-text-primary">{meta.label}</h1>
+        <h1 className="text-sm font-semibold text-text-primary">{t('title')}</h1>
       </header>
 
       <div className="flex-1 overflow-y-auto flex items-center justify-center">

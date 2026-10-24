@@ -57,6 +57,10 @@ export function McpAuthPanel(props: Props) {
     message = t('mcpModal.auth.failed', { error: auth.error });
     boxClass = ERROR_BOX;
     body = <ActionButton label={t('mcpModal.auth.retry')} onClick={onRetry} />;
+  } else if (auth.kind === 'interrupted') {
+    message = t('mcpModal.auth.interrupted');
+    boxClass = ERROR_BOX;
+    body = <ActionButton label={t('mcpModal.auth.retry')} onClick={onRetry} />;
   } else {
     const { status } = auth;
     switch (status.state) {

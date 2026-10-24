@@ -1,4 +1,5 @@
 export { useBridge } from './useBridge';
+export { useReconnectStatus } from './useReconnectStatus';
 export { useChatStream } from './useChatStream';
 export { useSession } from './useSession';
 export { useDiffs } from './useDiffs';

@@ -101,7 +101,9 @@ export function WorkingDirProvider(props: Props) {
       const next = message.payload?.ideRoot;
       setIdeRoot(typeof next === 'string' && next.length > 0 ? next : null);
     });
-    void send(MessageType.GET_IDE_ROOT, workingDirectory ? { workingDir: workingDirectory } : {});
+    send(MessageType.GET_IDE_ROOT, workingDirectory ? { workingDir: workingDirectory } : {}).catch((error) => {
+      console.warn('[WorkingDir] GET_IDE_ROOT failed; keeping the current ideRoot', error);
+    });
     return () => {
       cancelled = true;
       unsubscribe();

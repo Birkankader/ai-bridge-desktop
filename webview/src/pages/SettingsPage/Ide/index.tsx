@@ -85,7 +85,9 @@ export const IdeSettings = (props: Props) => {
             aria-label={t('ide.devTools.label')}
             disabled={!ideAttached}
             onClick={() => {
-              void getAdapter().openDevTools();
+              getAdapter()
+                .openDevTools()
+                .catch((error) => console.error('[IdeSettings] openDevTools failed', error));
             }}
             className="rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface-overlay"
           >

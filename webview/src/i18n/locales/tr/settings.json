@@ -568,7 +568,8 @@
       "timeout": "Bağlantı zaman aşımına uğradı. URL ve ağı kontrol edin.",
       "tlsError": "Sunucu sertifikası doğrulanamadı.",
       "unreachable": "API adresine ulaşılamadı. URL, ağ ve proxy ayarlarını kontrol edin."
-    }
+    },
+    "windowsUserEnv": "Windows · User Env."
   },
   "harnesses": {
     "title": "Ajan altyapıları",

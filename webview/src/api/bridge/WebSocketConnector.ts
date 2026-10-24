@@ -1,6 +1,14 @@
 // webview/src/api/bridge/WebSocketConnector.ts
 
-import type { Connector, RawMessageHandler, ConnectionChangeHandler } from './Connector';
+import {
+  IDLE_RECONNECT_STATUS,
+  type Connector,
+  type RawMessageHandler,
+  type ConnectionChangeHandler,
+  type ReconnectStatus,
+  type ReconnectStatusHandler,
+} from './Connector';
+import { reconnectDelayMs } from './reconnectBackoff';
 import { detectRuntime } from '../../config/environment';
 import {
   authSubprotocols,
@@ -14,11 +22,23 @@ import { resolvePanelId } from './resolvePanelId';
 import { MessageType } from '@/shared';
 import { markStartup } from '@/performance/startupDiagnostics';
 
+/**
+ * WebSocket connection to the Node backend.
+ *
+ * When the socket drops it reconnects with exponential backoff (see reconnectBackoff.ts).
+ * The wait is cut short by the browser's `online` event, by the page becoming visible
+ * again, and by retryNow(); the failure counter only resets when a socket actually opens.
+ */
 export class WebSocketConnector implements Connector {
   private ws: WebSocket | null = null;
   private connected = false;
   private isConnecting = false;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+  /** Consecutive failed attempts since the last successful open. */
+  private reconnectAttempt = 0;
+  private reconnectStatusValue: ReconnectStatus = IDLE_RECONNECT_STATUS;
+  private reconnectStatusHandlers = new Set<ReconnectStatusHandler>();
+  private lifecycleListenersInstalled = false;
   private messageHandlers = new Set<RawMessageHandler>();
   private connectionChangeHandlers = new Set<ConnectionChangeHandler>();
   private disposed = false;
@@ -30,14 +50,29 @@ export class WebSocketConnector implements Connector {
     timeoutId: ReturnType<typeof setTimeout>;
   }>();
 
+  /** Browser says the network is back: skip the rest of a scheduled wait. */
+  private readonly handleOnline = (): void => {
+    this.retryIfWaiting();
+  };
+
+  /** The page came back to the foreground (IDE tool window shown, tab focused): the same shortcut. */
+  private readonly handleVisibility = (): void => {
+    if (document.visibilityState === 'visible') this.retryIfWaiting();
+  };
+
   get isConnected(): boolean {
     return this.connected;
+  }
+
+  get reconnectStatus(): ReconnectStatus {
+    return this.reconnectStatusValue;
   }
 
   async connect(): Promise<void> {
     if (this.connected) return;
     if (this.isConnecting) return this.waitForConnection();
     this.disposed = false;
+    this.installLifecycleListeners();
 
     return new Promise<void>((resolve, reject) => {
       this.pendingConnectReject = reject;
@@ -57,6 +92,7 @@ export class WebSocketConnector implements Connector {
   ): void {
     if (this.isConnecting || this.disposed) return;
     this.isConnecting = true;
+    this.setReconnectStatus({ attempt: this.reconnectAttempt, nextAttemptAt: null, connecting: true });
     const generation = ++this.connectionGeneration;
     if (this.reconnectTimeout !== null) {
       clearTimeout(this.reconnectTimeout);
@@ -80,6 +116,7 @@ export class WebSocketConnector implements Connector {
         // surfaces a "rescan the QR" state driven by the pairing status.
         if (!token && hasPairCode() && getPairingStatus().state === 'failed') {
           this.isConnecting = false;
+          this.setReconnectStatus({ attempt: this.reconnectAttempt, nextAttemptAt: null, connecting: false });
           onFirstError?.(new Error('Remote pairing failed'));
           onFirstError = undefined;
           onFirstConnect = undefined;
@@ -90,6 +127,7 @@ export class WebSocketConnector implements Connector {
         // shows a hard "403" block instead.
         if (!token && isRemoteBlocked()) {
           this.isConnecting = false;
+          this.setReconnectStatus({ attempt: this.reconnectAttempt, nextAttemptAt: null, connecting: false });
           onFirstError?.(new Error('Forbidden: unpaired remote device'));
           onFirstError = undefined;
           onFirstConnect = undefined;
@@ -135,6 +173,10 @@ export class WebSocketConnector implements Connector {
       console.log('[WebSocketConnector] Connected');
       this.isConnecting = false;
       this.connected = true;
+      // Only a socket that really opened ends the failure streak, so the backoff
+      // keeps growing across attempts that die in the handshake.
+      this.reconnectAttempt = 0;
+      this.setReconnectStatus(IDLE_RECONNECT_STATUS);
       markStartup('websocket-connected');
       // The handshake passed the backend's token gate, so this token is valid —
       // persist it (validate-then-store) so a page reload reconnects without
@@ -199,30 +241,93 @@ export class WebSocketConnector implements Connector {
   }
 
   /**
-   * Schedule a delayed reconnect unless disposed or the remote pairing failed
-   * unrecoverably (an expired/locked code can only be fixed by rescanning the
-   * QR, i.e. a fresh page load — retrying token-less would just 401-loop).
+   * Schedule a delayed reconnect (exponential backoff, see reconnectBackoff.ts) unless
+   * disposed or the remote pairing failed unrecoverably (an expired/locked code can only
+   * be fixed by rescanning the QR, i.e. a fresh page load — retrying token-less would
+   * just 401-loop).
    */
   private scheduleReconnect(): void {
     if (this.disposed || this.reconnectTimeout !== null) return;
     if (hasPairCode() && getPairingStatus().state === 'failed') {
       console.log('[WebSocketConnector] Remote pairing failed — not reconnecting; rescan the QR.');
+      this.setReconnectStatus({ attempt: this.reconnectAttempt, nextAttemptAt: null, connecting: false });
       return;
     }
     if (isRemoteBlocked()) {
       console.log('[WebSocketConnector] Unpaired remote device — not reconnecting (403).');
+      this.setReconnectStatus({ attempt: this.reconnectAttempt, nextAttemptAt: null, connecting: false });
       return;
     }
+    this.reconnectAttempt += 1;
+    const delay = reconnectDelayMs(this.reconnectAttempt);
+    this.setReconnectStatus({ attempt: this.reconnectAttempt, nextAttemptAt: Date.now() + delay, connecting: false });
     this.reconnectTimeout = setTimeout(() => {
       this.reconnectTimeout = null;
-      console.log('[WebSocketConnector] Attempting to reconnect...');
+      console.log(`[WebSocketConnector] Reconnect attempt ${this.reconnectAttempt}`);
       this.connectInternal();
-    }, 2000);
+    }, delay);
+  }
+
+  /**
+   * Attempt to reconnect now instead of waiting out the backoff. The failure counter is
+   * kept: a manual attempt that fails continues the backoff rather than restarting it, so a
+   * dead backend is not hammered at the first step's rate.
+   */
+  retryNow(): void {
+    if (this.disposed || this.connected || this.isConnecting) return;
+    if (this.reconnectTimeout !== null) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
+    this.connectInternal();
+  }
+
+  /**
+   * Browser signals (`online`, page visible) only shortcut a wait that is already scheduled.
+   * They never start a connection after pairing failed or for a blocked remote device —
+   * those states schedule nothing.
+   */
+  private retryIfWaiting(): void {
+    if (this.reconnectTimeout !== null) this.retryNow();
+  }
+
+  private installLifecycleListeners(): void {
+    if (this.lifecycleListenersInstalled || typeof window === 'undefined') return;
+    this.lifecycleListenersInstalled = true;
+    window.addEventListener('online', this.handleOnline);
+    document.addEventListener('visibilitychange', this.handleVisibility);
+  }
+
+  private removeLifecycleListeners(): void {
+    if (!this.lifecycleListenersInstalled || typeof window === 'undefined') return;
+    this.lifecycleListenersInstalled = false;
+    window.removeEventListener('online', this.handleOnline);
+    document.removeEventListener('visibilitychange', this.handleVisibility);
+  }
+
+  private setReconnectStatus(next: ReconnectStatus): void {
+    const current = this.reconnectStatusValue;
+    if (
+      current.attempt === next.attempt &&
+      current.nextAttemptAt === next.nextAttemptAt &&
+      current.connecting === next.connecting
+    ) {
+      return;
+    }
+    this.reconnectStatusValue = Object.freeze({ ...next });
+    this.reconnectStatusHandlers.forEach(handler => {
+      try {
+        handler(this.reconnectStatusValue);
+      } catch (error) {
+        console.error('[WebSocketConnector] Error in reconnect status handler:', error);
+      }
+    });
   }
 
   disconnect(): void {
     this.disposed = true;
     this.connectionGeneration++;
+    this.removeLifecycleListeners();
     const error = new Error('WebSocket disconnected');
     this.pendingConnectReject?.(error);
     this.pendingConnectReject = null;
@@ -237,6 +342,8 @@ export class WebSocketConnector implements Connector {
 
     this.isConnecting = false;
     this.connected = false;
+    this.reconnectAttempt = 0;
+    this.setReconnectStatus(IDLE_RECONNECT_STATUS);
     this.notifyConnectionChange(false);
   }
 
@@ -307,6 +414,13 @@ export class WebSocketConnector implements Connector {
     this.connectionChangeHandlers.add(handler);
     return () => {
       this.connectionChangeHandlers.delete(handler);
+    };
+  }
+
+  onReconnectStatusChange(handler: ReconnectStatusHandler): () => void {
+    this.reconnectStatusHandlers.add(handler);
+    return () => {
+      this.reconnectStatusHandlers.delete(handler);
     };
   }
 

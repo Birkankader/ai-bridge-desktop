@@ -17,7 +17,9 @@ export type McpAuthView =
   /** No PTY here: the user runs `command` in a terminal themselves. */
   | { kind: 'terminal-required'; command: string }
   /** The sign-in could not be started at all. */
-  | { kind: 'error'; error: string };
+  | { kind: 'error'; error: string }
+  /** The connection to the backend dropped and came back: the run died with the old connection. */
+  | { kind: 'interrupted' };
 
 export interface UseMcpServerAuthenticationReturn {
   auth: McpAuthView | null;
@@ -58,7 +60,7 @@ function errorText(err: unknown): string {
  * are held in state and rendered, never logged.
  */
 export function useMcpServerAuthentication(name: string): UseMcpServerAuthenticationReturn {
-  const { send, subscribe } = useBridge();
+  const { isConnected, send, subscribe } = useBridge();
   const queryClient = useQueryClient();
   const { workingDirectory } = useWorkingDir();
   const workingDir = workingDirectory ?? undefined;
@@ -99,6 +101,20 @@ export function useMcpServerAuthentication(name: string): UseMcpServerAuthentica
       setAuthState(null);
     };
   }, [name, requestCancel]);
+
+  // The backend ties a run to the WebSocket connection and ends it when that closes (a backend
+  // restart does the same), so no push will ever follow for a run that was going when the
+  // connection dropped. Once the connection is back, show that run as interrupted instead of
+  // leaving "Completing sign-in…" up for good. Nothing is cancelled: the new connection has
+  // no run to cancel. A run that had already ended keeps its result.
+  const wasConnectedRef = useRef(isConnected);
+  useEffect(() => {
+    const wasConnected = wasConnectedRef.current;
+    wasConnectedRef.current = isConnected;
+    if (isConnected && !wasConnected && isMcpAuthRunning(authRef.current)) {
+      setAuth({ kind: 'interrupted' });
+    }
+  }, [isConnected, setAuth]);
 
   useEffect(
     () =>

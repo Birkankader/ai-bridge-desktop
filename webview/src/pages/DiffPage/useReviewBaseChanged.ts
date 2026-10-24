@@ -102,6 +102,12 @@ export function useReviewBaseChanged(
       const why = result.reason === 'unreadable' ? 'unreadable' : 'no-longer-applies';
       setChange((prev) => (prev ? { ...prev, reason: why } : prev));
       return null;
+    } catch (error) {
+      // The rebuild request itself failed. The banner stays -- the base is still
+      // stale -- and the button comes back so the reviewer can press it again;
+      // throwing would only reach the click handler's floating promise.
+      console.error('[useReviewBaseChanged] refresh failed', error);
+      return null;
     } finally {
       setRefreshing(false);
     }

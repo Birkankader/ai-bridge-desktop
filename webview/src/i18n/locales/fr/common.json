@@ -165,7 +165,8 @@
       "rejected": "Cette adresse n'a pas été acceptée. Collez l'adresse complète depuis la barre d'adresse du navigateur.",
       "terminalRequired": "La connexion depuis le panneau n'est pas disponible ici. Exécutez ceci dans un terminal :",
       "signedOut": "Déconnecté de {{name}}.",
-      "signOutFailed": "Échec de la déconnexion : {{error}}"
+      "signOutFailed": "Échec de la déconnexion : {{error}}",
+      "interrupted": "La connexion a été interrompue, car la liaison avec AI Bridge a été perdue. Réessayez."
     },
     "status": {
       "connected": "Connecté",
@@ -211,6 +212,22 @@
       "unknown": {
         "title": "Impossible de démarrer le tunnel",
         "detail": "Une erreur inattendue s’est produite. Veuillez réessayer."
+      },
+      "statusFailed": {
+        "title": "Impossible de lire l’état du tunnel",
+        "detail": "Le backend n’a pas répondu. Vérifiez la connexion, puis réessayez."
+      },
+      "stopFailed": {
+        "title": "Impossible d’arrêter le tunnel",
+        "detail": "Le tunnel est peut-être toujours en cours d’exécution. Réessayez."
+      },
+      "sleepFailed": {
+        "title": "Impossible de modifier la prévention de la mise en veille",
+        "detail": "Le réglage n’a pas été modifié. Réessayez."
+      },
+      "pairingFailed": {
+        "title": "Impossible de créer un code d’appairage",
+        "detail": "Le code QR ne peut pas être affiché pour le moment. Réessayez."
       }
     }
   },
@@ -234,6 +251,10 @@
       "days": "{{n}} j",
       "hours": "{{n}} h",
       "minutes": "{{n}} min"
+    },
+    "deleteConfirm": {
+      "message": "Voulez-vous vraiment supprimer « {{title}} » ?",
+      "confirm": "Supprimer"
     }
   },
   "sponsorGated": {

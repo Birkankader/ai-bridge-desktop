@@ -13,7 +13,7 @@ export function UserEnvironment() {
     <SettingSection
       title={<span className="flex items-center gap-2"><KeyIcon className="w-5 h-5 text-accent-primary" />{t('connection.title')}</span>}
       description={t('connection.description')}
-      titleAction={<span className="text-xs text-text-tertiary whitespace-nowrap">Windows · User Env.</span>}
+      titleAction={<span className="text-xs text-text-tertiary whitespace-nowrap">{t('connection.windowsUserEnv')}</span>}
     >
       <div className="py-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

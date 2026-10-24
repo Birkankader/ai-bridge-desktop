@@ -1,12 +1,12 @@
-import { useState } from 'react';
 import {
   ClipboardDocumentIcon,
   ClipboardDocumentCheckIcon,
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline';
-import { tunnelErrorGuidance, type TunnelErrorCode } from '@/hooks';
+import { tunnelErrorGuidance, type TunnelUiErrorCode } from '@/hooks';
 import { getAdapter } from '@/adapters';
 import { useTranslation } from '@/i18n';
+import { useCopyToClipboard } from '@/pages/ChatPage/message-renderers/hooks/useCopyToClipboard';
 
 interface Props {
   cloudflaredAvailable: boolean | null;
@@ -15,7 +15,7 @@ interface Props {
   installing: boolean;
   awaitingInstallConsent: boolean;
   error: string | null;
-  errorCode: TunnelErrorCode | null;
+  errorCode: TunnelUiErrorCode | null;
   onRetry: () => void;
   onConfirmInstall: () => void;
   onCancelInstall: () => void;
@@ -40,18 +40,11 @@ export function TunnelStatusNotice(props: Props) {
     onCancelInstall,
   } = props;
   const { t } = useTranslation('common');
-  const [copied, setCopied] = useState(false);
+  // Before the early returns: hooks must run in the same order on every render.
+  const { copied, copy } = useCopyToClipboard();
 
   if (error) {
     const guidance = tunnelErrorGuidance(errorCode, error);
-
-    const handleCopy = () => {
-      if (!guidance.manualInstallCommand) return;
-      navigator.clipboard.writeText(guidance.manualInstallCommand).then(() => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      });
-    };
 
     return (
       <div className="py-2 px-3 text-sm text-state-error-fg bg-state-error-bg rounded space-y-2">
@@ -63,7 +56,7 @@ export function TunnelStatusNotice(props: Props) {
             <code className="flex-1 font-mono text-xs bg-surface-raised px-2 py-1 rounded truncate">
               {guidance.manualInstallCommand}
             </code>
-            <button onClick={handleCopy} className="flex-shrink-0" title={t('tunnelStatusNotice.copyCommand')}>
+            <button onClick={() => void copy(guidance.manualInstallCommand as string)} className="flex-shrink-0" title={t('tunnelStatusNotice.copyCommand')}>
               {copied
                 ? <ClipboardDocumentCheckIcon className="w-4 h-4 text-state-success-fg" />
                 : <ClipboardDocumentIcon className="w-4 h-4 cursor-pointer" />
@@ -78,7 +71,10 @@ export function TunnelStatusNotice(props: Props) {
           </button>
           {guidance.helpUrl && (
             <button
-              onClick={() => getAdapter().openUrl(guidance.helpUrl as string)}
+              onClick={() => {
+                getAdapter().openUrl(guidance.helpUrl as string)
+                  .catch((err) => console.error('[TunnelStatusNotice] openUrl failed', err));
+              }}
               className="text-xs underline opacity-90 cursor-pointer"
             >
               {t('tunnelStatusNotice.installGuide')}

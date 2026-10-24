@@ -38,11 +38,14 @@ export function useScheduledDelivery(): void {
 
   const notifyDelivery = useCallback((delivery: Delivery, delivered: boolean) => {
     try {
-      liveRef.current.sendRaw(MessageType.SCHEDULED_MESSAGE_DELIVERED, {
+      const sent = liveRef.current.sendRaw(MessageType.SCHEDULED_MESSAGE_DELIVERED, {
         id: delivery.id,
         sessionId: delivery.sessionId,
         ...(delivered ? {} : { delivered: false }),
       });
+      if (!sent) {
+        console.warn('[useScheduledDelivery] Not connected; delivery ACK for', delivery.id, 'not sent - the backend keeps the reservation and redelivers');
+      }
     } catch (error) {
       // A lost notification leaves the backend reservation intact. Successful
       // admission remains remembered here, so redelivery only retries the ACK.

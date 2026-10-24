@@ -142,6 +142,32 @@ describe('useReviewBaseChanged', () => {
     expect(result.current.change?.reason).toBe('unreadable');
   });
 
+  it('resolves null, keeps the banner and stops refreshing when the rebuild request fails', async () => {
+    // A rejected request must not leave "refreshing" stuck on (the button would
+    // stay disabled for good) nor throw into the click handler's floating
+    // promise. The banner stays: the base is still stale.
+    refreshDiffPreview.mockRejectedValue(new Error('Bridge disconnected'));
+    const onRefreshed = vi.fn();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useReviewBaseChanged('t-fail', onRefreshed));
+
+    act(() => emit({ toolUseId: 't-fail', reason: 'changed' }));
+    let resolved: unknown = 'unset';
+    await act(async () => {
+      resolved = await result.current.refresh();
+    });
+
+    expect(resolved).toBeNull();
+    expect(result.current.refreshing).toBe(false);
+    expect(result.current.change).not.toBeNull();
+    expect(onRefreshed).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalledWith(
+      '[useReviewBaseChanged] refresh failed',
+      expect.any(Error),
+    );
+    logged.mockRestore();
+  });
+
   /**
    * The banner cannot be dismissed, and the hook must not offer a way to.
    *

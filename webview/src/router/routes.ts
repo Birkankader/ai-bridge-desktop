@@ -421,15 +421,3 @@ export function settingsGroupForRoute(route: Route): Route {
   }
   return Route.SETTINGS_CLI;
 }
-
-
-/**
- * UI label enum - every UI text label reference uses this enum
- * No inline strings
- */
-export enum Label {
-  SETTINGS = 'Settings',
-  BACK = 'Back',
-  CLOSE = 'Close',
-  NEW_TAB = 'Open New Tab',
-}

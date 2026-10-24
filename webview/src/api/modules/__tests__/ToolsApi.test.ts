@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ToolsApi } from '../ToolsApi';
+import { ToolsApi, AnswerNotDeliveredError } from '../ToolsApi';
 import { PermissionType, RiskLevel } from '../../../dto/common';
 import { MessageType } from '@/shared';
 
@@ -85,6 +85,62 @@ describe('ToolsApi', () => {
         oldContent: 'old content',
         newContent: 'new content',
       });
+    });
+  });
+
+  describe('resolveDiff()', () => {
+    const params = {
+      toolUseId: 'tool-1',
+      controlRequestId: 'ctrl-1',
+      sessionId: 'sess-1',
+      acceptedRanges: [],
+    };
+
+    it('sends RESOLVE_DIFF with the answer', async () => {
+      vi.mocked(bridge.request).mockResolvedValue({ status: 'ok', outcome: 'applied' });
+      await api.resolveDiff(params);
+      expect(bridge.request).toHaveBeenCalledWith(MessageType.RESOLVE_DIFF, params);
+    });
+
+    it('resolves when the backend acknowledges the answer with status ok', async () => {
+      vi.mocked(bridge.request).mockResolvedValue({ status: 'ok', outcome: 'applied' });
+      await expect(api.resolveDiff(params)).resolves.toBeUndefined();
+    });
+
+    it('resolves on an ACK that carries no status, as the older backends send', async () => {
+      // `request` resolves undefined for an ACK without a payload; that was a
+      // success before the backend could say otherwise.
+      vi.mocked(bridge.request).mockResolvedValue(undefined);
+      await expect(api.resolveDiff(params)).resolves.toBeUndefined();
+    });
+
+    it('rejects with AnswerNotDeliveredError when the ACK carries status error (X1)', async () => {
+      // The backend could not hand the answer to the CLI. `request` resolves
+      // such an ACK like any other, so without this the caller would close the
+      // review as if Claude had been told.
+      vi.mocked(bridge.request).mockResolvedValue({
+        status: 'error',
+        error: 'The Claude session is no longer running; the review was kept open.',
+      });
+
+      const failure = await api.resolveDiff(params).catch((error: unknown) => error);
+
+      expect(failure).toBeInstanceOf(AnswerNotDeliveredError);
+      expect((failure as Error).message).toBe('The Claude session is no longer running; the review was kept open.');
+    });
+
+    it('still rejects when the ACK says error without a reason', async () => {
+      vi.mocked(bridge.request).mockResolvedValue({ status: 'error' });
+      await expect(api.resolveDiff(params)).rejects.toBeInstanceOf(AnswerNotDeliveredError);
+    });
+
+    it('lets a rejected request reject as itself, not as a delivery failure', async () => {
+      // A transport failure is a different story from "the backend said no", and
+      // the caller words them differently.
+      vi.mocked(bridge.request).mockRejectedValue(new Error('Bridge disconnected'));
+      const failure = await api.resolveDiff(params).catch((error: unknown) => error);
+      expect(failure).not.toBeInstanceOf(AnswerNotDeliveredError);
+      expect((failure as Error).message).toBe('Bridge disconnected');
     });
   });
 

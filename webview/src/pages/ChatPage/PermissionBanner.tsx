@@ -153,9 +153,11 @@ export function PermissionBanner(props: Props) {
   const openDiff = useCallback(() => {
     // Looking at the change is not answering the question: the request stays
     // open and the turn keeps running.
-    void openDiffReview(permission.toolUseId).then((result) => {
-      if (result.kind === 'overlay') onOpenDiffOverlay?.(result.toolUseId);
-    });
+    void openDiffReview(permission.toolUseId)
+      .then((result) => {
+        if (result.kind === 'overlay') onOpenDiffOverlay?.(result.toolUseId);
+      })
+      .catch((error) => console.error('[PermissionBanner] Failed to open the diff review', error));
   }, [openDiffReview, permission.toolUseId, onOpenDiffOverlay]);
 
   // Shown without being asked for, the way the IDE shows it. The file link below

@@ -18,6 +18,16 @@ const state = vi.hoisted(() => ({
   syncEffectiveMode: vi.fn(),
   prependOlderMessages: vi.fn(),
   setPaginationState: vi.fn(),
+  bridgeConnected: true,
+  toastError: vi.fn(),
+}));
+
+vi.mock('react-hot-toast', () => ({ default: { error: state.toastError } }));
+// The live bridge, not the context's flag: the catch asks whether the socket is
+// still up at the moment the load failed.
+vi.mock('@/api/bridge/Bridge', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/bridge/Bridge')>()),
+  getBridge: () => ({ isConnected: state.bridgeConnected }),
 }));
 
 vi.mock('../ApiContext', () => ({
@@ -66,6 +76,7 @@ describe('SessionLoader locally created session lifecycle', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.connected = true;
+    state.bridgeConnected = true;
     state.sessionId = null;
     state.created.clear();
     state.listeners.clear();
@@ -159,4 +170,112 @@ it('keeps an old deep-linked conversation open when the first list page does not
   loaded('older-session', ['old message']);
   expect(state.navigateToNewSession).not.toHaveBeenCalled();
   expect(state.loadMessages).toHaveBeenCalledWith(['old message']);
+});
+
+describe('SessionLoader when the session load fails', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.connected = true;
+    state.bridgeConnected = true;
+    state.sessionId = 'a';
+    state.created.clear();
+    state.listeners.clear();
+    state.loadSessions.mockResolvedValue(undefined);
+  });
+
+  it('logs the failure and tells the user while the bridge is still connected', async () => {
+    const failure = new Error('timed out');
+    state.load.mockRejectedValue(failure);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<SessionLoader><span>chat</span></SessionLoader>);
+    await act(async () => {});
+
+    expect(logged).toHaveBeenCalledWith('[SessionLoader] Failed to load session', 'a', failure);
+    expect(state.toastError).toHaveBeenCalledExactlyOnceWith(
+      'The conversation could not be loaded. Open it again to retry.',
+      { id: 'session-load-failed' },
+    );
+    logged.mockRestore();
+  });
+
+  it('stays quiet when the load was cut by a disconnect, because reconnecting loads it again', async () => {
+    state.load.mockRejectedValue(new Error('Bridge disconnected'));
+    state.bridgeConnected = false;
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    render(<SessionLoader><span>chat</span></SessionLoader>);
+    await act(async () => {});
+
+    expect(logged).toHaveBeenCalled();
+    expect(state.toastError).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  it('stays quiet when a load orphaned by a dropped socket times out after the reconnect loaded the session', async () => {
+    let timeOutOrphan: (error: Error) => void = () => {};
+    state.load.mockReset();
+    state.load.mockImplementationOnce(() => new Promise((_resolve, reject) => { timeOutOrphan = reject; }));
+    state.load.mockResolvedValue(undefined);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const view = render(<SessionLoader><span>chat</span></SessionLoader>);
+    state.connected = false;
+    view.rerender(<SessionLoader><span>chat</span></SessionLoader>);
+    state.connected = true;
+    view.rerender(<SessionLoader><span>chat</span></SessionLoader>);
+    expect(state.load).toHaveBeenCalledTimes(2);
+
+    // The first request is answered by nobody; it fails 30 s later, on a socket that is up again.
+    timeOutOrphan(new Error('Request timeout'));
+    await act(async () => {});
+
+    expect(logged).toHaveBeenCalled();
+    expect(state.toastError).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  it('stays quiet when the load of a session the user has already left fails', async () => {
+    let failFirst: (error: Error) => void = () => {};
+    state.load.mockReset();
+    state.load.mockImplementationOnce(() => new Promise((_resolve, reject) => { failFirst = reject; }));
+    state.load.mockResolvedValue(undefined);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const view = render(<SessionLoader><span>chat</span></SessionLoader>);
+    state.sessionId = 'b';
+    view.rerender(<SessionLoader><span>chat</span></SessionLoader>);
+    expect(state.load).toHaveBeenCalledTimes(2);
+
+    failFirst(new Error('Request timeout'));
+    await act(async () => {});
+
+    expect(state.toastError).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  it('still tells the user when the current load fails, even after an earlier reconnect', async () => {
+    let failSecond: (error: Error) => void = () => {};
+    state.load.mockReset();
+    state.load.mockResolvedValue(undefined);
+    state.load.mockResolvedValueOnce(undefined);
+    state.load.mockImplementationOnce(() => new Promise((_resolve, reject) => { failSecond = reject; }));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const view = render(<SessionLoader><span>chat</span></SessionLoader>);
+    state.connected = false;
+    view.rerender(<SessionLoader><span>chat</span></SessionLoader>);
+    state.connected = true;
+    view.rerender(<SessionLoader><span>chat</span></SessionLoader>);
+    expect(state.load).toHaveBeenCalledTimes(2);
+
+    failSecond(new Error('Request timeout'));
+    await act(async () => {});
+
+    expect(state.toastError).toHaveBeenCalledExactlyOnceWith(
+      'The conversation could not be loaded. Open it again to retry.',
+      { id: 'session-load-failed' },
+    );
+    logged.mockRestore();
+  });
 });

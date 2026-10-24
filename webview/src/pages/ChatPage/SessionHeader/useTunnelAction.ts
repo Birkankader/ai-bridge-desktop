@@ -35,7 +35,12 @@ export function useTunnelAction() {
       // Fall back to opening without a code; the browser surfaces its own
       // disconnected state rather than failing silently here.
     }
-    await getAdapter().openUrl(target.toString());
+    try {
+      await getAdapter().openUrl(target.toString());
+    } catch (error) {
+      // Called from a click handler with `void`, so a rejection would be unhandled.
+      console.error('[useTunnelAction] openUrl failed', error);
+    }
   }, [send]);
 
   const activate = useCallback(() => {

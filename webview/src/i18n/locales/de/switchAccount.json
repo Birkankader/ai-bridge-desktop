@@ -3,7 +3,8 @@
   "intro": "Claude Code kann mit deinem Claude-Abo genutzt werden oder über dein Console-Konto nach API-Nutzung abgerechnet werden.",
   "loginPrompt": "Wie möchtest du dich anmelden?",
   "errors": {
-    "loginFailed": "Anmeldung fehlgeschlagen. Bitte versuche es erneut."
+    "loginFailed": "Anmeldung fehlgeschlagen. Bitte versuche es erneut.",
+    "codeNotSent": "Der Code konnte nicht gesendet werden, weil die Verbindung unterbrochen ist. Warte, bis sie wiederhergestellt ist, und sende ihn dann erneut."
   },
   "claudeAi": {
     "label": "Claude.ai-Abo",
@@ -32,5 +33,7 @@
     "description": "Claude öffnet deinen Browser zur Anmeldung. Falls er nicht automatisch geöffnet wurde, nutze die Schaltfläche unten.",
     "openButton": "Anmeldeseite öffnen",
     "revealCode": "Einen Code im Browser erhalten? Eingeben"
-  }
+  },
+  "title": "Konto wechseln",
+  "back": "Zurück"
 }

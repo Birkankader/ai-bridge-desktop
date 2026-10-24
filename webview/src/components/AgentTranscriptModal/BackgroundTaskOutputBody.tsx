@@ -3,6 +3,7 @@ import { ArrowPathIcon, ArrowDownIcon, ClipboardDocumentIcon, ClipboardDocumentC
 import { useTranslation } from '@/i18n';
 import type { WorkflowTask } from '@/shared';
 import { useBackgroundTaskOutput } from '@/hooks/useBackgroundTaskOutput';
+import { useCopyToClipboard } from '@/pages/ChatPage/message-renderers/hooks/useCopyToClipboard';
 
 interface Props {
   task: WorkflowTask;
@@ -23,15 +24,12 @@ const BOTTOM_THRESHOLD_PX = 24;
 function CommandLine(props: { outputFile: string; isRunning: boolean }) {
   const { outputFile, isRunning } = props;
   const { t } = useTranslation('chat');
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
   const command = isRunning ? `tail -f -n +1 ${outputFile}` : `cat ${outputFile}`;
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(command).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
-  };
+  // useCopyToClipboard catches a rejected write and a missing navigator.clipboard
+  // alike; the hand-rolled promise chain here did neither.
+  const handleCopy = () => void copy(command);
 
   return (
     <div className="mt-2 flex items-center gap-2 rounded-md bg-surface-base border border-border-subtle px-2.5 py-1.5">

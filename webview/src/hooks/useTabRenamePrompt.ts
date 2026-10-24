@@ -38,7 +38,9 @@ export function useTabRenamePrompt(): TabRenamePrompt {
     setInitialName(null);
     // Fire-and-forget: the IDE owns the value from here, and the tab label
     // updating is the confirmation. An empty name clears it.
-    void getBridge().request(MessageType.SET_TAB_NAME, { name });
+    getBridge()
+      .request(MessageType.SET_TAB_NAME, { name })
+      .catch((error) => console.error('[useTabRenamePrompt] SET_TAB_NAME failed', error));
   }, []);
 
   const cancel = useCallback(() => setInitialName(null), []);

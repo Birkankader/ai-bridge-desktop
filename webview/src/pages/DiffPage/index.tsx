@@ -4,6 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 // header do not disagree about which way it points.
 import { ChevronUpIcon } from '@heroicons/react/20/solid';
 import { useParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useApi } from '@/contexts/ApiContext';
 import { useTranslation } from '@/i18n';
 import { useStaticDocumentTitle } from '@/hooks/useStaticDocumentTitle';
@@ -12,7 +13,7 @@ import { changeBlocksOf } from './changeBlocks';
 import { useEditedProposal } from './useEditedProposal';
 import { SelectAllHunks } from './SelectAllHunks';
 import { parseDiffFromFile } from '@pierre/diffs';
-import type { DiffPreview } from '@/api/modules/ToolsApi';
+import { AnswerNotDeliveredError, type DiffPreview } from '@/api/modules/ToolsApi';
 import { DiffUnavailable } from './DiffUnavailable';
 import { useCloseDiffWindow } from './useCloseDiffWindow';
 import { useReviewBaseChanged } from './useReviewBaseChanged';
@@ -113,6 +114,13 @@ export function DiffPage(props: Props) {
       .getDiffPreview(toolUseId)
       .then((result) => {
         if (!cancelled) setPreview(result);
+      })
+      .catch((error) => {
+        // A fetch that fails leaves nothing to review, which is what the
+        // unavailable view already says; without this the rejection went
+        // unhandled and the page kept whatever preview it had before.
+        console.error('[DiffPage] getDiffPreview failed', error);
+        if (!cancelled) setPreview(null);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -250,11 +258,23 @@ export function DiffPage(props: Props) {
         // Answered, so the window has done its job. In an IDE the backend closes
         // the tab; elsewhere this is what dismisses it.
         close();
+      } catch (error) {
+        // Not answered, so the window stays: closing it is what tells the
+        // reviewer the decision was taken, and the request is still open. The
+        // buttons come back below. The two failures are worded apart because
+        // the next step differs -- an undelivered answer means the session
+        // itself is gone, a rejected request is worth simply pressing again.
+        console.error('[DiffPage] resolveDiff failed', error);
+        toast.error(
+          error instanceof AnswerNotDeliveredError
+            ? t('diffPage.answerNotDelivered')
+            : t('diffPage.resolveFailed'),
+        );
       } finally {
         setResolving(false);
       }
     },
-    [api, preview, toolUseId, close, acceptedRanges, edited.isEdited, edited.contents],
+    [api, preview, toolUseId, close, t, acceptedRanges, edited.isEdited, edited.contents],
   );
 
   const fileName = useMemo(

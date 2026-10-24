@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import toast from 'react-hot-toast';
 import { SettingRow } from '../common';
 import { SettingBadge, SettingBadgeVariant } from '@/components';
 import { useBridge } from '@/hooks/useBridge';
@@ -32,11 +33,16 @@ export function ClaudeConfigDirRow() {
   const [draft, setDraft] = useState('');
 
   const load = useCallback(async () => {
-    const res = await send<ConfigDirInfo>(MessageType.GET_CLAUDE_CONFIG_DIR, {
-      workingDir: workingDirectory ?? undefined,
-      scope,
-    });
-    if (res) setInfo(res);
+    try {
+      const res = await send<ConfigDirInfo>(MessageType.GET_CLAUDE_CONFIG_DIR, {
+        workingDir: workingDirectory ?? undefined,
+        scope,
+      });
+      if (res) setInfo(res);
+    } catch (error) {
+      // The "Active: ..." line simply stays hidden; the field itself still works.
+      console.error('[ClaudeConfigDirRow] load failed', error);
+    }
   }, [send, workingDirectory, scope]);
 
   useEffect(() => {
@@ -54,13 +60,19 @@ export function ClaudeConfigDirRow() {
   const commit = useCallback(async () => {
     const next = draft.trim();
     if (next === stored) return; // nothing changed
-    await send(MessageType.SAVE_CLAUDE_CONFIG_DIR, {
-      value: next || null,
-      scope,
-      workingDir: workingDirectory ?? undefined,
-    });
-    await load();
-  }, [draft, stored, send, scope, workingDirectory, load]);
+    try {
+      await send(MessageType.SAVE_CLAUDE_CONFIG_DIR, {
+        value: next || null,
+        scope,
+        workingDir: workingDirectory ?? undefined,
+      });
+      await load();
+    } catch (error) {
+      // Blur-to-save has no Save button to retry with, so say that it did not stick.
+      console.error('[ClaudeConfigDirRow] save failed', error);
+      toast.error(t('save.failedFor', { label: 'CLAUDE_CONFIG_DIR' }));
+    }
+  }, [draft, stored, send, scope, workingDirectory, load, t]);
 
   return (
     <SettingRow

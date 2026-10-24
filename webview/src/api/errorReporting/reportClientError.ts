@@ -34,8 +34,9 @@ export function reportClientError(error: unknown, context: ClientErrorContext): 
       },
       timestamp: Date.now(),
     };
-    // sendRaw throws when the bridge is not connected yet; swallow it (next error,
-    // or the backend's own boundaries, still cover us).
+    // sendRaw returns false (drops the message) while disconnected; the try/catch also
+    // guards getBridge(). Either way the next error, or the backend's own boundaries,
+    // still cover us.
     getBridge().sendRaw(message);
   } catch {
     // Reporting must never affect the app — drop silently.

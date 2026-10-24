@@ -8,7 +8,8 @@ import {ListDirectoryTreeRenderer} from '../ListDirectoryTreeRenderer';
 import {SearchFileRenderer} from '../SearchFileRenderer';
 import {makeToolUse, makeToolResult, renderWithStatus} from './helpers';
 
-const mockOpenFile = vi.fn();
+// The adapter's openFile returns a promise; the link attaches a .catch to it.
+const mockOpenFile = vi.fn(() => Promise.resolve());
 vi.mock('@/adapters', () => ({getAdapter: () => ({openFile: mockOpenFile})}));
 
 beforeEach(() => mockOpenFile.mockClear());

@@ -64,6 +64,10 @@ interface ChatStreamContextType {
   pendingTask: RuntimeTask | null;
   pendingTasks: RuntimeTask[];
   queuedMessages: QueuedMessage[];
+  /** GET_RUNTIME_TASKS failed; the queue shown may be stale. */
+  runtimeTaskError: string | null;
+  /** Request the queued tasks again (clears {@link runtimeTaskError} while it runs). */
+  reloadRuntimeTasks: () => void;
   streamingMessageId: string | null;
   error: Error | null;
   authDiagnosis: { envApiKeys: string[]; message: string } | null;
@@ -176,7 +180,10 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const { children, setInput, inputRef, currentSelectionRef, includeSelectionRef, respectGitignoreRef } = props;
   const bridge = useBridgeContext();
   const session = useSessionContext();
-  const { task: runtimeTask, pendingTask, pendingTasks, queuedMessages, changedTask: runtimeTaskChange } = useRuntimeTask(session.currentSessionId);
+  const {
+    task: runtimeTask, pendingTask, pendingTasks, queuedMessages, changedTask: runtimeTaskChange,
+    loadError: runtimeTaskError, reloadRuntimeTasks,
+  } = useRuntimeTask(session.currentSessionId);
   const runtimeTaskRef = useRef(runtimeTask);
   runtimeTaskRef.current = runtimeTask;
   const isQueued = runtimeTask?.state === 'queued';
@@ -686,6 +693,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     pendingTask,
     pendingTasks,
     queuedMessages,
+    runtimeTaskError,
+    reloadRuntimeTasks,
     streamingMessageId: chatStream.streamingMessageId,
     error: chatStream.error,
     authDiagnosis: chatStream.authDiagnosis,
@@ -736,6 +745,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     pendingTask,
     pendingTasks,
     queuedMessages,
+    runtimeTaskError,
+    reloadRuntimeTasks,
     chatStream.streamingMessageId,
     chatStream.error,
     chatStream.authDiagnosis,

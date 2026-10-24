@@ -165,7 +165,8 @@
       "rejected": "That address was not accepted. Paste the full address from the browser's address bar.",
       "terminalRequired": "Signing in from the panel isn't available here. Run this in a terminal:",
       "signedOut": "Signed out of {{name}}.",
-      "signOutFailed": "Sign-out failed: {{error}}"
+      "signOutFailed": "Sign-out failed: {{error}}",
+      "interrupted": "Sign-in was interrupted because the connection to AI Bridge was lost. Try again."
     },
     "status": {
       "connected": "Connected",
@@ -211,6 +212,22 @@
       "unknown": {
         "title": "Couldn’t start the tunnel",
         "detail": "An unexpected error occurred. Please try again."
+      },
+      "statusFailed": {
+        "title": "Couldn’t read the tunnel status",
+        "detail": "The backend did not answer. Check the connection, then try again."
+      },
+      "stopFailed": {
+        "title": "Couldn’t stop the tunnel",
+        "detail": "The tunnel may still be running. Try again."
+      },
+      "sleepFailed": {
+        "title": "Couldn’t change sleep prevention",
+        "detail": "The setting was not changed. Try again."
+      },
+      "pairingFailed": {
+        "title": "Couldn’t create a pairing code",
+        "detail": "The QR code can’t be shown right now. Try again."
       }
     }
   },
@@ -234,6 +251,10 @@
       "days": "{{n}}d",
       "hours": "{{n}}h",
       "minutes": "{{n}}m"
+    },
+    "deleteConfirm": {
+      "message": "Are you sure you want to delete \"{{title}}\"?",
+      "confirm": "Delete"
     }
   },
   "sponsorGated": {

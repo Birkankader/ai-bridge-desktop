@@ -9,7 +9,7 @@ import { parseUserContent } from '@/pages/ChatPage/message-renderers/utils/parse
 import './queue.css';
 
 export function QueueStatusBanner() {
-  const { runtimeTask, pendingTasks, queuedMessages, apiRecoveryStatus } = useChatStreamContext();
+  const { runtimeTask, pendingTasks, queuedMessages, apiRecoveryStatus, runtimeTaskError, reloadRuntimeTasks } = useChatStreamContext();
   const messages = useChatStreamMessages();
   const { send, isConnected } = useBridgeContext();
   const labels = useRuntimeLabels();
@@ -50,7 +50,7 @@ export function QueueStatusBanner() {
     ids.splice(to, 0, ids.splice(from, 1)[0]);
     void perform(MessageType.REORDER_QUEUED_TASKS, { sessionId: editable[0].sessionId, taskIds: ids });
   };
-  if (!tasks.length && !failure) return null;
+  if (!tasks.length && !failure && !runtimeTaskError) return null;
 
   return <section className="message-queue" aria-label={labels.queue} data-queued-message>
     <div className="message-queue__card">
@@ -139,6 +139,10 @@ export function QueueStatusBanner() {
           })}
         </ol>}
       </>}
+      {runtimeTaskError && <div className="message-queue__error">
+        <p role="alert">{labels.loadFailed}</p>
+        <button type="button" className="message-queue__steer" onClick={reloadRuntimeTasks}>{labels.retry}</button>
+      </div>}
       {failure && <div className="message-queue__error">
         <p role="alert">{failure}</p>
         <button type="button" className="message-queue__icon" title={labels.close} aria-label={labels.close} onClick={() => setFailure(null)}><XMarkIcon className="h-3.5 w-3.5" /></button>

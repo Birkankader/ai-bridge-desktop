@@ -200,7 +200,9 @@ export const ChatInput = memo(function ChatInput() {
       setIsDragOver(false);
       // Image drops are handled here; file/folder paths are released by NATIVE_DROP_FLUSH.
       handleDrop(e as unknown as ReactDragEvent);
-      void bridge.send(MessageType.NATIVE_DROP_FLUSH, {});
+      bridge
+        .send(MessageType.NATIVE_DROP_FLUSH, {})
+        .catch((error) => console.warn('[ChatInput] NATIVE_DROP_FLUSH failed', error));
     };
     window.addEventListener('dragover', handleWindowDragOver);
     window.addEventListener('dragleave', handleWindowDragLeave);
