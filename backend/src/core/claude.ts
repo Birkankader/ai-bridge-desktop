@@ -25,7 +25,6 @@ interface ProcessLifecycle {
 
 export class Claude {
   private static cliPath: string | null = null;
-  private static initialized = false;
   private static readonly terminatingWindowsChildren = new WeakMap<ChildProcess, Promise<void>>();
   private static readonly windowsTerminationQueue: Array<() => void> = [];
   private static activeWindowsTerminations = 0;
@@ -63,7 +62,6 @@ export class Claude {
   /** Load cliPath from settings. Call at server start or on settings change. */
   static async refresh(workingDir?: string): Promise<void> {
     await refreshWindowsUserEnv();
-    Claude.initialized = true;
     await Claude.applyConfigDir(workingDir);
   }
 
@@ -75,7 +73,6 @@ export class Claude {
    */
   static async refreshAtStartup(): Promise<void> {
     Claude.holdLaunchesUntil(refreshWindowsUserEnv());
-    Claude.initialized = true;
     await Claude.applyConfigDir();
   }
 
@@ -358,18 +355,17 @@ export class Claude {
     Claude.assertCanStart(options?.signal);
     // The default win32 path runs through a shell so the `.cmd`/`.ps1` launcher
     // resolves (issue #99 — see runExecFile). But a shell tokenizes the argv:
-    // for callers that pass arbitrary values (e.g. `mcp add-json <json>` whose
-    // JSON carries `"`, `&`, `%`, `|`, spaces), cmd.exe would corrupt the
-    // argument and open a command-injection surface. Such callers pass
-    // shell:false to demand non-shell-tokenized argv. On win32 that needs special
-    // handling: Node 18.20.2/20.12.2+ (CVE-2024-27980) refuses to execFile a
-    // .cmd/.bat with shell:false directly (EINVAL), so we spawn cmd.exe ourselves
-    // with the launcher as an argv element (see execViaCmd). macOS/Linux run the
-    // launcher directly with shell:false and need none of this.
+    // for callers that pass arbitrary values (an MCP server NAME with a space,
+    // `mcp add-json <json>` whose JSON carries `"`, `&`, `|`, spaces), cmd.exe
+    // would corrupt the argument and open a command-injection surface. Such
+    // callers pass shell:false to demand non-shell-tokenized argv. On win32 that
+    // needs special handling: Node 18.20.2/20.12.2+ (CVE-2024-27980) refuses to
+    // execFile a .cmd/.bat with shell:false directly (EINVAL), so the launcher is
+    // resolved and started by execViaCmd through win-exec's quoting. macOS/Linux
+    // run the launcher directly with shell:false and need none of this.
     if (process.platform === 'win32' && options?.shell === false) {
-      // MCP container reclaim is disabled on this branch because its only
-      // caller is `mcp add-json`, which was measured not to start MCP servers.
-      // Managed cancellation and backend process ownership still apply.
+      // Managed cancellation and backend process ownership apply on this branch
+      // like any other. MCP container reclaim does too (see execViaCmd).
       return Claude.execViaCmd(args, options);
     }
     return Claude.runExecFile(Claude.command, args, options);
@@ -450,33 +446,40 @@ export class Claude {
   }
 
   /**
-   * win32 non-shell-tokenized path: resolve the `.cmd` launcher to an absolute
-   * path, then run `cmd.exe /d /s /c <launcher> <...args>` with shell:false and
-   * an argv ARRAY (each original argument stays its own element).
+   * win32 non-shell-tokenized path: resolve the launcher to an absolute path,
+   * then start it through win-exec's launch plan with shell:false.
    *
-   * Escaping reality: the spawned file is cmd.exe (a .exe), NOT a .cmd/.bat, so
-   * Node's batch-file caret/quote hardening (CVE-2024-27980) does NOT fire here.
-   * Node applies only standard CommandLineToArgvW quoting — it wraps each arg in
-   * double quotes. Inside those quotes `&` `|` `<` `>` are literal, so command
-   * injection is blocked. BUT cmd.exe still expands `%FOO%` even inside double
-   * quotes, which would silently corrupt the JSON before it reaches the launcher.
-   *
-   * Per the original-data-preservation rule, corrupting config silently is worse
-   * than failing, so we reject any arg containing `%` up front. In practice the
-   * only shell:false caller is `mcp add-json`, whose JSON carries literal `%`
-   * only inside an env value the user can rewrite.
+   * A `.cmd`/`.bat` launcher (the npm shim) runs as one pre-quoted
+   * `cmd /d /v:off /s /c "<line>"` whose arguments are quoted and caret-escaped
+   * for both cmd.exe parses, so a `&`, `|` or `"` in an MCP server name or an
+   * `add-json` payload reaches `claude` as data. A `.exe` launcher (the native
+   * install) is started directly with Node's own quoting. See win-exec.ts for
+   * the measured reasons and for what is refused instead (`%` and line breaks:
+   * cmd.exe would corrupt or truncate them, and corrupting config silently is
+   * worse than failing, per the original-data-preservation rule).
    */
   private static async execViaCmd(
     args: string[],
     options?: ExecFileOptions,
   ): Promise<{ stdout: string; stderr: string }> {
-    // Resolve the `.cmd` launcher to an absolute path, then delegate the
-    // cmd.exe argv-array wrapping to the shared helper (execViaCmdArgv). The
-    // helper enforces the `%`-expansion guard and standard-quoting rules; here
-    // we only add the launcher resolution + env/cwd projection specific to the
-    // Claude launcher. See win-exec.ts for the full rationale.
+    // Resolve the launcher to an absolute path, then delegate the quoting and the
+    // launch plan to the shared helper (execViaCmdArgv); here we only add the
+    // launcher resolution + env/cwd projection specific to the Claude launcher.
     const launcher = (await Claude.which()) ?? Claude.command;
     Claude.assertCanStart(options?.signal);
+    // Fail closed: only a launcher that win-exec starts through a safe route (a
+    // pre-quoted batch line, or the .exe/.com directly) may receive these arguments.
+    // `where` can fail (5s timeout, a cliPath that is an absolute path) and leave a
+    // bare `claude` or an extension-less path, which would take the legacy
+    // `cmd /c <launcher> ...args` shape where a `&` in an MCP server name or an
+    // `add-json` payload (a cloned repo's .mcp.json supplies both) runs as a command.
+    if (!/\.(cmd|bat|exe|com)$/i.test(launcher)) {
+      throw new Error('Could not resolve the claude launcher (where claude failed); set the Claude CLI path in settings and retry.');
+    }
+    // `mcp get`/`remove`/`logout` and friends can start the user's MCP servers
+    // (docker containers included), so their stragglers are reclaimed like any
+    // other exec. `add-json` only writes config: it was measured not to start any.
+    const reclaimMcpContainers = !(args[0] === 'mcp' && args[1] === 'add-json');
     const { err, stdout, stderr } = await execViaCmdArgv(launcher, args, {
       ...options,
       cwd: resolveWslCwd(options?.cwd),
@@ -484,7 +487,7 @@ export class Claude {
         ...Claude.env,
         ...options?.env,
       },
-    }, (command, argv, execOptions) => Claude.runExecFile(command, argv, execOptions, false));
+    }, (command, argv, execOptions) => Claude.runExecFile(command, argv, execOptions, reclaimMcpContainers));
     if (err) {
       // Keep the captured output on the error so a clean non-zero exit that still
       // printed valid data stays recoverable, matching runExecFile's contract.

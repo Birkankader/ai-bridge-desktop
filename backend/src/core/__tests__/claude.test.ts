@@ -46,6 +46,7 @@ vi.mock('child_process', () => ({
 
 import { spawn as cpSpawn, execFile as cpExecFile } from 'child_process';
 import { Claude } from '../claude';
+import { buildCmdCommandLine } from '../win-exec';
 
 const ORIGINAL_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
 
@@ -174,20 +175,18 @@ describe('Claude', () => {
 
   // Regression for the v0.22.0 Windows cross-platform defect: `claude mcp
   // add-json <name> <json>` passes arbitrary JSON (quotes, `&`, `%`, `|`, spaces)
-  // as a positional argv. With the default win32 shell:true path, cmd.exe
-  // tokenizes those metacharacters, corrupting the JSON and opening a command
-  // injection surface. Callers that hand untrusted/complex argv must opt into
-  // shell:false; exec() then runs cmd.exe as the spawned file with the .cmd
-  // launcher as an argument.
+  // as a positional argv, and `claude mcp get <name>` a server name that may hold
+  // a space. With the default win32 shell:true path, cmd.exe tokenizes those
+  // metacharacters, corrupting the value and opening a command injection
+  // surface. Callers that hand untrusted/complex argv must opt into shell:false;
+  // exec() then starts the resolved launcher through win-exec's launch plan.
   //
-  // What Node actually does here (CVE-2024-27980): Node's batch-file caret/quote
-  // hardening fires ONLY when the spawned file itself is a .cmd/.bat. Here the
-  // spawned file is cmd.exe (a .exe) and the launcher is an argument, so Node
-  // applies only standard CommandLineToArgvW quoting (wraps each arg in double
-  // quotes). Inside those quotes `&` `|` `<` `>` are literal — command injection
-  // is blocked — but `%` is still expanded by cmd.exe even inside quotes, which
-  // would silently corrupt the JSON. execViaCmd therefore rejects any arg
-  // containing `%` before running (see the `%` guard tests below).
+  // For a .cmd launcher that is one pre-quoted `cmd /d /v:off /s /c "<line>"` run
+  // with windowsVerbatimArguments (Node must not re-quote it): each argument is
+  // quoted and caret-escaped for both cmd.exe parses, which a real cmd.exe checks
+  // in win-exec.test.ts. `%` is still expanded by cmd.exe even inside quotes, so
+  // execViaCmd rejects any arg containing it before running (see the `%` guard
+  // tests below).
   describe('exec() shell:false on win32 (arbitrary-argv safety)', () => {
     const originalPlatform = process.platform;
 
@@ -202,7 +201,7 @@ describe('Claude', () => {
 
     const jsonArg = JSON.stringify({ command: 'npx', args: ['-y', 'pkg'], env: { K: 'a & b | c' } });
 
-    it('invokes cmd.exe with the resolved launcher and argv array (no shell tokenization)', async () => {
+    it('invokes cmd.exe with the resolved launcher as one pre-quoted line (no shell tokenization)', async () => {
       setPlatform('win32');
       await Claude.exec(['mcp', 'add-json', 'srv', jsonArg], { shell: false });
 
@@ -217,28 +216,91 @@ describe('Claude', () => {
       expect(cmd.toLowerCase()).toContain('cmd');
       // Node must NOT additionally wrap this in a shell — we run cmd.exe ourselves.
       expect(opts.shell).toBeFalsy();
-      // Keep Node's standard CommandLineToArgvW quoting (each arg double-quoted).
-      // Verbatim mode would pass args raw and re-expose `&|<>` to cmd tokenizing.
-      expect(opts.windowsVerbatimArguments).toBeFalsy();
+      // The line is already quoted for cmd.exe; Node's own quoting on top of it
+      // would be a third layer.
+      expect(opts.windowsVerbatimArguments).toBe(true);
 
-      // `/c` then the resolved launcher absolute path, then the original argv —
-      // each original arg preserved as its OWN array element (never concatenated
-      // into a single shell string).
-      expect(callArgs).toContain('/c');
-      expect(callArgs).toContain(FAKE_CLAUDE_CMD);
-      expect(callArgs).toContain(jsonArg);
-      const jsonIdx = callArgs.indexOf(jsonArg);
-      expect(callArgs[jsonIdx - 1]).toBe('srv');
+      // `/c`, then ONE line holding the resolved launcher and every original arg.
+      expect(callArgs.slice(0, 4)).toEqual(['/d', '/v:off', '/s', '/c']);
+      expect(callArgs).toHaveLength(5);
+      expect(callArgs[4]).toBe(buildCmdCommandLine(FAKE_CLAUDE_CMD, ['mcp', 'add-json', 'srv', jsonArg]));
     });
 
-    it('keeps the JSON argument intact as a single element (no splitting on spaces/metachars)', async () => {
+    it('keeps the JSON argument intact: the line carries its double-escaped form exactly once', async () => {
       setPlatform('win32');
       await Claude.exec(['mcp', 'add-json', 'srv', jsonArg], { shell: false });
 
       const calls = vi.mocked(cpExecFile).mock.calls;
-      const callArgs = calls[calls.length - 1][1] as string[];
-      // Exactly one element equals the full JSON blob, byte-for-byte.
-      expect(callArgs.filter((a) => a === jsonArg)).toHaveLength(1);
+      const line = (calls[calls.length - 1][1] as string[])[4];
+      // The only cmd.exe-visible form of the JSON is its escaped one; the raw blob
+      // (with a live `&` and `|`) must not appear in the line at all.
+      const escaped = buildCmdCommandLine('x.cmd', [jsonArg]).slice('"x.cmd '.length, -1);
+      expect(line.split(escaped)).toHaveLength(2);
+      expect(line).not.toContain(jsonArg);
+      expect(line).not.toMatch(/(^|[^^])[&|]/);
+    });
+
+    it('passes a server name with spaces and metacharacters to `mcp get` as data', async () => {
+      setPlatform('win32');
+      const hostile = 'aib spaced & echo INJECTED | calc';
+      await Claude.exec(['mcp', 'get', hostile], { shell: false });
+
+      const calls = vi.mocked(cpExecFile).mock.calls;
+      const line = (calls[calls.length - 1][1] as string[])[4];
+      expect(line).toBe(buildCmdCommandLine(FAKE_CLAUDE_CMD, ['mcp', 'get', hostile]));
+      expect(line).not.toMatch(/(^|[^^])[&|]/);
+    });
+
+    it('rejects a line break in an argument before running anything', async () => {
+      setPlatform('win32');
+      await expect(Claude.exec(['mcp', 'remove', 'a\nb', '-s', 'project'], { shell: false }))
+        .rejects.toThrow(/line break/i);
+      const ranCmd = vi.mocked(cpExecFile).mock.calls.some((c) => (c[0] as string).toLowerCase().includes('cmd'));
+      expect(ranCmd).toBe(false);
+    });
+
+    it('starts an .exe launcher directly with Node quoting (the native install)', async () => {
+      setPlatform('win32');
+      const exe = 'C:\\Users\\me\\.local\\bin\\claude.exe';
+      const which = vi.spyOn(Claude, 'which').mockResolvedValue(exe);
+      try {
+        await Claude.exec(['mcp', 'get', 'aib spaced'], { shell: false });
+        const calls = vi.mocked(cpExecFile).mock.calls;
+        const launcherCall = calls[calls.length - 1];
+        expect(launcherCall[0]).toBe(exe);
+        expect(launcherCall[1]).toEqual(['mcp', 'get', 'aib spaced']);
+        expect((launcherCall[2] as { windowsVerbatimArguments?: boolean }).windowsVerbatimArguments).toBe(false);
+      } finally {
+        which.mockRestore();
+      }
+    });
+
+    // The legacy `cmd /d /s /c <launcher> ...args` shape lets cmd.exe act on a `&`
+    // that Node leaves unquoted, so a launcher that did not resolve to a .cmd/.bat
+    // (`where` timed out, or cliPath is an extension-less path) must not be run at
+    // all: a server name from a cloned repo's .mcp.json would execute as a command.
+    it('fails closed, spawning nothing, when `where claude` finds no launcher (a&b would be injectable)', async () => {
+      setPlatform('win32');
+      const which = vi.spyOn(Claude, 'which').mockResolvedValue(null);
+      try {
+        await expect(Claude.exec(['mcp', 'get', 'a&b'], { shell: false }))
+          .rejects.toThrow(/Could not resolve the claude launcher.*Claude CLI path/);
+        expect(vi.mocked(cpExecFile)).not.toHaveBeenCalled();
+      } finally {
+        which.mockRestore();
+      }
+    });
+
+    it('fails closed for a resolved launcher without a .cmd/.bat/.exe/.com extension', async () => {
+      setPlatform('win32');
+      const which = vi.spyOn(Claude, 'which').mockResolvedValue('C:\\tools\\claude');
+      try {
+        await expect(Claude.exec(['mcp', 'remove', 'x" & calc & "'], { shell: false }))
+          .rejects.toThrow(/Could not resolve the claude launcher/);
+        expect(vi.mocked(cpExecFile)).not.toHaveBeenCalled();
+      } finally {
+        which.mockRestore();
+      }
     });
 
     it('does not wrap in cmd.exe on non-win32 even with shell:false', async () => {

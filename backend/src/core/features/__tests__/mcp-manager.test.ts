@@ -2,7 +2,15 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { mergeDisabledServers, addMcpServer, removeMcpServer, extractServerConfig, getMcpServers } from '../mcp-manager';
+import {
+  mergeDisabledServers,
+  addMcpServer,
+  removeMcpServer,
+  logoutMcpServer,
+  reconnectMcpServer,
+  extractServerConfig,
+  getMcpServers,
+} from '../mcp-manager';
 import { Claude } from '../../claude';
 import { McpServerStatus, McpServerScope, McpTransportType } from '../../../shared';
 import type { McpServer } from '../../../shared';
@@ -124,6 +132,98 @@ describe('MCP commands run in the workspace cwd', () => {
       ['mcp', 'remove', 'srv', '-s', 'project'],
       expect.objectContaining({ cwd: '/ws/root' }),
     );
+  });
+});
+
+// A server NAME is user data: `claude mcp get/remove/logout <name>` receives it as a
+// positional argument, and a name from a hand-edited config can hold a space (or, from
+// a hostile config, `&`). Only shell:false keeps cmd.exe from tokenizing it on Windows
+// (see Claude.exec), so every command that carries a name must ask for it.
+describe('MCP commands that carry a server name run with shell:false', () => {
+  const execMock = vi.mocked(Claude.exec);
+  const GET_OUTPUT = [
+    'aib spaced:',
+    '  Scope: User config (available in all your projects)',
+    '  Status: ✔ Connected',
+    '  Type: http',
+    '  URL: http://127.0.0.1:19900/mcp',
+    '',
+  ].join('\n');
+
+  let configDir: string;
+  let savedConfigDir: string | undefined;
+
+  beforeEach(() => {
+    execMock.mockReset();
+    execMock.mockResolvedValue({ stdout: 'ok', stderr: '' });
+    // getMcpServers reads the Claude config: point it at an empty directory, never the user's.
+    configDir = mkdtempSync(join(tmpdir(), 'ccg-mm-name-'));
+    savedConfigDir = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = configDir;
+  });
+
+  afterEach(() => {
+    if (savedConfigDir === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+    else process.env.CLAUDE_CONFIG_DIR = savedConfigDir;
+    rmSync(configDir, { recursive: true, force: true });
+  });
+
+  it('`mcp get` (the reconnect probe) is called with shell:false and the untouched name', async () => {
+    execMock.mockResolvedValue({ stdout: GET_OUTPUT, stderr: '' });
+    const server = await reconnectMcpServer('aib spaced', '/ws/root');
+    expect(server?.name).toBe('aib spaced');
+    expect(execMock).toHaveBeenCalledWith(
+      ['mcp', 'get', 'aib spaced'],
+      expect.objectContaining({ shell: false, cwd: '/ws/root' }),
+    );
+  });
+
+  it('`mcp get` during a CLI-sourced list is called with shell:false too', async () => {
+    execMock.mockImplementation((async (args: string[]) => {
+      if (args[1] === 'list') return { stdout: 'aib spaced: http://127.0.0.1:19900/mcp (HTTP) - ✔ Connected', stderr: '' };
+      return { stdout: GET_OUTPUT, stderr: '' };
+    }) as unknown as typeof Claude.exec);
+    await getMcpServers('/ws/none');
+    const getCalls = execMock.mock.calls.filter(([args]) => args[1] === 'get');
+    expect(getCalls.length).toBeGreaterThan(0);
+    for (const [args, options] of getCalls) {
+      expect(args).toEqual(['mcp', 'get', 'aib spaced']);
+      expect(options).toMatchObject({ shell: false });
+    }
+  });
+
+  it('`mcp remove` is called with shell:false', async () => {
+    await removeMcpServer('aib spaced', 'user', '/ws/root');
+    expect(execMock).toHaveBeenCalledWith(
+      ['mcp', 'remove', 'aib spaced', '-s', 'user'],
+      expect.objectContaining({ shell: false, cwd: '/ws/root' }),
+    );
+  });
+
+  it('`mcp logout` is called with shell:false and resolves the CLI message, trimmed', async () => {
+    execMock.mockResolvedValue({ stdout: '  Removed OAuth tokens for aib spaced\n', stderr: '' });
+    await expect(logoutMcpServer('aib spaced', '/w')).resolves.toBe('Removed OAuth tokens for aib spaced');
+    expect(execMock).toHaveBeenCalledWith(
+      ['mcp', 'logout', 'aib spaced'],
+      expect.objectContaining({ shell: false, cwd: '/w' }),
+    );
+  });
+
+  it('`mcp logout` falls back to stderr when the CLI prints nothing on stdout', async () => {
+    execMock.mockResolvedValue({ stdout: '', stderr: 'No OAuth tokens stored for x\n' });
+    await expect(logoutMcpServer('x')).resolves.toBe('No OAuth tokens stored for x');
+  });
+
+  it('`mcp logout` passes a hostile name through as one argument', async () => {
+    await logoutMcpServer('a & echo INJECTED');
+    expect(execMock.mock.calls[0][0]).toEqual(['mcp', 'logout', 'a & echo INJECTED']);
+  });
+
+  it('`mcp logout` rejects with the CLI output attached when the command fails', async () => {
+    const failure = Object.assign(new Error('Command failed: claude mcp logout x'), { stdout: '', stderr: 'unknown server x' });
+    execMock.mockRejectedValue(failure);
+    await expect(logoutMcpServer('x')).rejects.toBe(failure);
+    await expect(logoutMcpServer('x')).rejects.toMatchObject({ stderr: 'unknown server x' });
   });
 });
 

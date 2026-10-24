@@ -13,6 +13,8 @@ vi.mock('../features/mcp-config-files', async original => ({
 vi.mock('../features/env-sources', () => ({ buildMcpEnvSource: async () => ({}) }));
 import { Claude } from '../claude';
 import { getMcpServers } from '../features/mcp-manager';
+import { buildCmdCommandLine } from '../win-exec';
+import { attachMcpContainerReclaim } from '../mcp-container-reclaimer';
 
 type Lifecycle = { trackProcess: (proc: ChildProcess) => void; isShuttingDown: () => boolean };
 const lifecycleClaude = Claude as typeof Claude & { configureProcessLifecycle?: (owner?: Lifecycle) => void };
@@ -21,11 +23,15 @@ const child = (pid: number) => Object.assign(new EventEmitter(), {
 }) as unknown as ChildProcess;
 let shuttingDown: boolean;
 let tracked: ChildProcess[];
+const realPlatform = process.platform;
 beforeEach(() => {
   vi.clearAllMocks(); shuttingDown = false; tracked = [];
   lifecycleClaude.configureProcessLifecycle?.({ trackProcess: proc => tracked.push(proc), isShuttingDown: () => shuttingDown });
 });
-afterEach(() => { lifecycleClaude.configureProcessLifecycle?.(); vi.restoreAllMocks(); vi.useRealTimers(); });
+afterEach(() => {
+  lifecycleClaude.configureProcessLifecycle?.(); vi.restoreAllMocks(); vi.useRealTimers();
+  Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
+});
 const flush = async () => { for (let n = 0; n < 25; n++) await Promise.resolve(); };
 
 describe('backend ownership of helper CLI processes', () => {
@@ -88,6 +94,11 @@ describe('backend ownership of helper CLI processes', () => {
   });
 
   it('holds MCP slots through delayed cleanup when a closed panel is reopened immediately', async () => {
+    // `mcp get` asks for shell:false, which on win32 means a pre-quoted cmd.exe line
+    // instead of plain argv. This test is about slots and cleanup, so give it the
+    // plain argv it reads (`args[1]`, `args[2]`) whatever platform runs it. The
+    // afterEach hook puts the real platform back.
+    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true });
     const names = ['one', 'two', 'three'];
     const requests: Array<{ proc: ChildProcess; name: string; finish: () => void; done: boolean }> = [];
     const killing = new Map<ChildProcess, () => void>();
@@ -127,7 +138,7 @@ describe('backend ownership of helper CLI processes', () => {
     expect(peak).toBe(2);
   });
 
-  it('uses managed cleanup for Windows shell:false without changing launcher argv or quoting', async () => {
+  it('uses managed cleanup for Windows shell:false through the pre-quoted cmd.exe line', async () => {
     const platform = process.platform;
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     vi.useFakeTimers();
@@ -140,13 +151,37 @@ describe('backend ownership of helper CLI processes', () => {
       const result = Claude.exec(['mcp', 'add-json', 'example', json], { shell: false, timeout: 100 });
       const observed = result.catch(error => error);
       await flush();
-      expect(mocks.execFile.mock.calls[0][1]).toEqual(['/d', '/s', '/c', 'C:\\Program Files\\claude.cmd', 'mcp', 'add-json', 'example', json]);
-      expect(mocks.execFile.mock.calls[0][2]).toMatchObject({ shell: false, windowsVerbatimArguments: false, timeout: 0 });
+      expect(mocks.execFile.mock.calls[0][1]).toEqual(['/d', '/v:off', '/s', '/c', buildCmdCommandLine('C:\\Program Files\\claude.cmd', ['mcp', 'add-json', 'example', json])]);
+      expect(mocks.execFile.mock.calls[0][2]).toMatchObject({ shell: false, windowsVerbatimArguments: true, timeout: 0 });
       expect(tracked).toEqual([proc]);
       await vi.advanceTimersByTimeAsync(100);
       expect(kill).toHaveBeenCalledWith(proc);
       mocks.execFile.mock.calls[0][3](new Error('terminated'), Buffer.from('raw'), Buffer.alloc(0));
       expect(await observed).toMatchObject({ code: 'ETIMEDOUT', stdout: 'raw', stderr: '' });
+    } finally { Object.defineProperty(process, 'platform', { value: platform, configurable: true }); }
+  });
+
+  // `mcp get`/`remove`/`logout` boot the user's MCP servers (docker containers
+  // included) and so need the same straggler reclaim as every other exec. Only
+  // `add-json`, which just writes config, was measured not to start any.
+  it('reclaims MCP containers after Windows shell:false commands that can start servers, not after add-json', async () => {
+    const platform = process.platform;
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+    try {
+      vi.spyOn(Claude, 'which').mockResolvedValue('C:\\Program Files\\claude.cmd');
+      mocks.execFile.mockImplementation((_command, _args, _options, callback) => {
+        queueMicrotask(() => callback(null, Buffer.from('ok'), Buffer.alloc(0)));
+        return child(44100 + tracked.length);
+      });
+      const reclaim = vi.mocked(attachMcpContainerReclaim);
+
+      await Claude.exec(['mcp', 'get', 'aib spaced'], { shell: false });
+      expect(reclaim).toHaveBeenCalledTimes(1);
+      await Claude.exec(['mcp', 'add-json', 'example', '{}'], { shell: false });
+      expect(reclaim).toHaveBeenCalledTimes(1);
+      await Claude.exec(['mcp', 'logout', 'aib spaced'], { shell: false });
+      await Claude.exec(['mcp', 'remove', 'aib spaced', '-s', 'user'], { shell: false });
+      expect(reclaim).toHaveBeenCalledTimes(3);
     } finally { Object.defineProperty(process, 'platform', { value: platform, configurable: true }); }
   });
 });

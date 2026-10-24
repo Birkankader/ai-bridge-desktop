@@ -13,7 +13,7 @@ import {
   updateClaudeJson,
 } from './mcp-config-files';
 import { McpServerStatus, McpServerScope } from '../../shared';
-import type { McpServer, McpServersResult, McpServerConfig } from '../../shared';
+import type { McpServer, McpServersResult } from '../../shared';
 
 // Re-exported so the panel handlers and tests keep one import site for "MCP
 // server management", even though the file reading itself now lives in a leaf
@@ -220,14 +220,14 @@ export async function addMcpServer(
   const scopeFlag = scopeCliFlag(scope);
   const args = ['mcp', 'add-json', name, json];
   if (scopeFlag) args.push('-s', scopeFlag);
-  // shell:false is REQUIRED here: this is the only Claude.exec caller that passes
+  // shell:false is REQUIRED here: this is the Claude.exec caller that passes
   // arbitrary JSON as a positional arg. On win32 the default shell:true path would
   // let cmd.exe tokenize the JSON's quotes/`&`/`%`/`|`/spaces, corrupting the config
-  // and exposing a command-injection surface. shell:false makes exec() spawn cmd.exe
-  // with the launcher as an argv element so `&|<>` stay literal inside Node's
-  // standard quoting (see Claude.exec). NOTE: a `%` in the JSON cannot be made safe
-  // this way — cmd.exe expands it even inside quotes — so exec() throws on `%`
-  // rather than write a corrupted config; surface that error to the user.
+  // and exposing a command-injection surface. shell:false makes exec() start the
+  // launcher through win-exec's quoting, which hands the JSON over as data (see
+  // Claude.exec). NOTE: a `%` in the JSON cannot be made safe this way — cmd.exe
+  // expands it even inside quotes — so exec() throws on `%` rather than write a
+  // corrupted config; surface that error to the user.
   const { stdout, stderr } = await Claude.exec(args, { timeout: 15000, cwd, shell: false });
   const combined = `${stdout}\n${stderr}`.toLowerCase();
   if (combined.includes('error') && !combined.includes('already exists')) {
@@ -244,10 +244,22 @@ export async function removeMcpServer(name: string, scope: string, cwd?: string)
   const scopeFlag = scopeCliFlag(scope);
   const args = ['mcp', 'remove', name];
   if (scopeFlag) args.push('-s', scopeFlag);
-  const { stderr } = await Claude.exec(args, { timeout: 10000, cwd });
+  // shell:false for the same reason as every command here that carries the name:
+  // a name with a space or `&` must reach the CLI as one argument (see Claude.exec).
+  const { stderr } = await Claude.exec(args, { timeout: 10000, cwd, shell: false });
   if (stderr.toLowerCase().includes('error')) {
     throw new Error(`claude mcp remove failed: ${stderr}`);
   }
+}
+
+/**
+ * `claude mcp logout <name>`: clears the saved OAuth credentials the way a terminal
+ * user would. Resolves with the CLI's own message. A non-zero exit rejects with the
+ * CLI's `stdout`/`stderr` attached (the `Claude.exec` contract); the caller words it.
+ */
+export async function logoutMcpServer(name: string, cwd?: string): Promise<string> {
+  const { stdout, stderr } = await Claude.exec(['mcp', 'logout', name], { timeout: 15000, cwd, shell: false });
+  return (stdout || stderr).trim();
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
@@ -299,7 +311,9 @@ async function fetchServerDetails(name: string, cwd?: string, signal?: AbortSign
   }
   try {
     assertActive(signal);
-    const { stdout } = await Claude.exec(['mcp', 'get', name], { timeout: 12000, cwd, signal });
+    // shell:false: the name is data (it may hold a space, or a `&` from a hand-edited
+    // config), and the default win32 shell would let cmd.exe tokenize it.
+    const { stdout } = await Claude.exec(['mcp', 'get', name], { timeout: 12000, cwd, signal, shell: false });
     return parseMcpGet(stdout);
   } catch {
     return null;

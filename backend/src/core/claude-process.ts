@@ -143,6 +143,16 @@ const INPUT_MODE_TO_CLI_FLAG: Record<string, string> = {
   auto: 'auto',
 };
 
+/**
+ * Whether [mode] is one of the InputModes the map above knows. An own-key check,
+ * because a plain lookup also answers for `toString`, `__proto__` and the rest of
+ * Object.prototype with a function that would then be written into the CLI's argv
+ * or its `set_permission_mode` request as the "mode".
+ */
+export function isKnownInputMode(mode: unknown): mode is string {
+  return typeof mode === 'string' && Object.prototype.hasOwnProperty.call(INPUT_MODE_TO_CLI_FLAG, mode);
+}
+
 // Reverse of the above: the CLI reports its permission mode using its own flag
 // names, and we store modes in the webview's vocabulary. Derived from the forward
 // map so the two can never drift apart. Exported: both the live stream (system
@@ -200,7 +210,7 @@ export function buildClaudeArgs(
   // the CLI is left to read its own `permissions.defaultMode`. Passing a flag here
   // would override that setting rather than defer to it — `--permission-mode
   // default` names the ask-before-edits mode, it does not mean "follow settings".
-  const cliFlag = inputMode ? INPUT_MODE_TO_CLI_FLAG[inputMode] : undefined;
+  const cliFlag = inputMode && isKnownInputMode(inputMode) ? INPUT_MODE_TO_CLI_FLAG[inputMode] : undefined;
   if (cliFlag) {
     args.push('--permission-mode', cliFlag);
   }
@@ -1264,11 +1274,11 @@ export function sendSetPermissionModeToProcess(
   sessionId: string,
   inputMode: string,
 ): boolean {
-  const cliFlag = INPUT_MODE_TO_CLI_FLAG[inputMode];
-  if (!cliFlag) {
+  if (!isKnownInputMode(inputMode)) {
     console.error('[node-backend]', `Unknown input mode "${inputMode}"; not sending to CLI`);
     return false;
   }
+  const cliFlag = INPUT_MODE_TO_CLI_FLAG[inputMode];
 
   const session = connections.getSession(sessionId);
   if (!session?.process?.stdin?.writable) {
@@ -1439,8 +1449,6 @@ export async function preparePermissionReview(params: {
    */
   connections?: ConnectionManager;
 }): Promise<void> {
-  const { settings } = await readMergedSettings(params.workingDir);
-
   const preview = await resolveDiffPreview(params.toolName, params.toolInput);
   if (!preview) return;
 

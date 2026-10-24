@@ -271,16 +271,32 @@ describe.skipIf(!powershell || process.platform === 'win32')('win-job-wrapper.ps
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wrapper, 'ccg-test-session'],
     { env: { ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, ...env } }));
 
-  it('passes stdout and the exit code through untouched when the job cannot be created', async () => {
+  it('passes stdout and the exit code through untouched when the job cannot be created, and says so on stderr', async () => {
     const env = { AI_BRIDGE_JOB_CMDLINE: 'printf ccg-job-ok; exit 7', AI_BRIDGE_JOB_CACHE_DIR: join(root, 'cache') };
-    expect(await run(env)).toEqual({ code: 7, stdout: 'ccg-job-ok', stderr: '' });
+    // The degradation is reported the way ai-bridge-job.exe reports it: one [ccg-job]
+    // line on stderr, never on stdout (the chat's stream-json protocol).
+    const unavailable = expect.stringContaining('[ccg-job] Job Object unavailable');
+    expect(await run(env)).toEqual({ code: 7, stdout: 'ccg-job-ok', stderr: unavailable });
     expect(readdirSync(join(root, 'cache'))).toEqual([expect.stringMatching(CACHED)]);
-    expect(await run(env)).toEqual({ code: 7, stdout: 'ccg-job-ok', stderr: '' });
+    const second = await run(env);
+    expect(second).toEqual({ code: 7, stdout: 'ccg-job-ok', stderr: unavailable });
+    expect(second.stderr).toContain('running without the orphan guard');
   });
 
   it('refuses to start without AI_BRIDGE_JOB_CMDLINE, on stderr only', async () => {
     const result = await run({ AI_BRIDGE_JOB_CMDLINE: '', AI_BRIDGE_JOB_CACHE_DIR: join(root, 'cache') });
     expect(result).toEqual({ code: 210, stdout: '', stderr: expect.stringContaining('AI_BRIDGE_JOB_CMDLINE not set') });
+  });
+
+  it('exits 211 with a [ccg-job] line when cmd.exe cannot be started', async () => {
+    const result = await run({
+      AI_BRIDGE_JOB_CMDLINE: 'printf never-runs',
+      AI_BRIDGE_JOB_CACHE_DIR: join(root, 'cache'),
+      ComSpec: '/nonexistent/cmd.exe',
+    });
+    expect(result.code).toBe(211);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('[ccg-job] could not start /nonexistent/cmd.exe');
   });
 });
 
@@ -319,8 +335,17 @@ describe.skipIf(process.platform !== 'win32')('win-job-wrapper.ps1 under Windows
     }
   };
 
-  function launch(cmdline: string | undefined, cache: string | undefined): ChildProcess {
+  function launch(cmdline: string | undefined, cache: string | undefined, extraEnv: Record<string, string> = {}): ChildProcess {
     const env: NodeJS.ProcessEnv = { ...process.env };
+    // Windows names are case-insensitive, but a plain object is not: a shell that
+    // exported COMSPEC (Git Bash does) would otherwise leave both spellings in the
+    // block and the child could read either one.
+    for (const name of Object.keys(extraEnv)) {
+      for (const existing of Object.keys(env)) {
+        if (existing.toLowerCase() === name.toLowerCase()) delete env[existing];
+      }
+    }
+    Object.assign(env, extraEnv);
     delete env.AI_BRIDGE_JOB_CMDLINE;
     delete env.AI_BRIDGE_JOB_CACHE_DIR;
     if (cmdline !== undefined) env.AI_BRIDGE_JOB_CMDLINE = cmdline;
@@ -381,6 +406,23 @@ describe.skipIf(process.platform !== 'win32')('win-job-wrapper.ps1 under Windows
     expect(result.code).toBe(210);
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('AI_BRIDGE_JOB_CMDLINE not set');
+  }, 120_000);
+
+  // The native helper answers a failed start with `[ccg-job] could not start <cmd>` and
+  // exit 211. Without that the wrapper died with a PowerShell stack trace and exit 1,
+  // which the backend could not tell from the CLI itself exiting 1.
+  it('exits 211 with a [ccg-job] line, and nothing on stdout, when cmd.exe cannot be started', async () => {
+    const missing = join(root, 'missing', 'cmd.exe');
+    const result = await collect(launch('echo never-runs', cacheDir(), { ComSpec: missing }));
+    expect(result.code).toBe(211);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('[ccg-job] could not start');
+    expect(result.stderr).toContain(missing);
+  }, 120_000);
+
+  it('falls back to the System32 cmd.exe when ComSpec is not an absolute path', async () => {
+    expect(await collect(launch('echo ccg-job-ok& exit 7', cacheDir(), { ComSpec: 'cmd.exe' })))
+      .toEqual({ code: 7, stdout: 'ccg-job-ok\r\n', stderr: '' });
   }, 120_000);
 
   it('kills the CLI tree with the wrapper from a cold cache and from the build it published', async () => {

@@ -23,11 +23,12 @@
 //!     API is unavailable). The backend runs it once to learn whether the helper can
 //!     run on this machine at all before it trusts a chat to it.
 //!
-//! Two deliberate differences from the PowerShell wrapper:
-//!   - The CLI is created suspended and put in the job before it runs, so not even
-//!     its first child can escape. The wrapper assigned it after Process.Start.
-//!   - cmd.exe is started by absolute path (%ComSpec%, as Node's own shell:true does),
-//!     so a `cmd.exe` in the project directory is never picked up.
+//! One deliberate difference from the PowerShell wrapper: the CLI is created
+//! suspended and put in the job before it runs, so not even its first child can
+//! escape. The wrapper assigns it after Process.Start. Everything else is the same
+//! on purpose, down to the wording of the `[ccg-job]` lines on stderr: cmd.exe is
+//! started by absolute path (%ComSpec% when absolute, else the System32 copy), and
+//! a CLI that cannot be started is exit 211.
 //!
 //! Two other jobs take the sessionId's place, each the native twin of a PowerShell
 //! script the backend keeps as its fallback:

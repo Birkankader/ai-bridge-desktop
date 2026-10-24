@@ -23,7 +23,18 @@
 #     sessionId-keyed orphan sweep can find and kill THIS wrapper. The wrapper
 #     itself ignores it.
 #   - MUST be silent on stdout: the backend reads the child's stdout as the chat
-#     stream-json protocol. Only genuine errors go to stderr.
+#     stream-json protocol. Only genuine errors go to stderr, and a run that loses
+#     the orphan guard says so there: one `[ccg-job]` line per degradation (no
+#     Job Object interop or job, the CLI could not be added to the job). The
+#     wording matches ai-bridge-job.exe (backend/native/win-job/src/main.rs), the
+#     native twin of this file.
+#   - The exit code is the CLI's, except: 210 = AI_BRIDGE_JOB_CMDLINE is missing,
+#     211 = the CLI could not be started (cmd.exe is missing or refused to run;
+#     a `[ccg-job] could not start <cmd>` line says why).
+#   - cmd.exe is started by absolute path whenever it can be: %ComSpec% when that
+#     is rooted, else %SystemRoot%\System32\cmd.exe, else a plain `cmd.exe` for
+#     the OS to search. So a `cmd.exe` in the project directory is not picked up
+#     unless neither variable is usable.
 #
 # Keep this file ASCII: Windows PowerShell 5.1 reads a script without a BOM in the
 # system ANSI code page.
@@ -128,6 +139,16 @@ function Get-CcgNativeType([string]$Source, [string]$TypeName, [string]$CacheDir
   return $null
 }
 
+# The cmd.exe to run: the one named by %ComSpec% when that path is rooted (what Node's
+# own shell:true runs), else the System32 copy, else a plain `cmd.exe` for the OS to
+# search. Mirrors cmd_exe() in main.rs.
+function Get-CcgCmdPath {
+  $spec = $env:ComSpec
+  if (-not [string]::IsNullOrEmpty($spec) -and [IO.Path]::IsPathRooted($spec)) { return $spec }
+  if (-not [string]::IsNullOrEmpty($env:SystemRoot)) { return (Join-Path $env:SystemRoot 'System32\cmd.exe') }
+  return 'cmd.exe'
+}
+
 $cmdline = $env:AI_BRIDGE_JOB_CMDLINE
 if ([string]::IsNullOrEmpty($cmdline)) {
   [Console]::Error.WriteLine('[ccg-job] AI_BRIDGE_JOB_CMDLINE not set')
@@ -136,7 +157,8 @@ if ([string]::IsNullOrEmpty($cmdline)) {
 
 # Create the job + set KILL_ON_JOB_CLOSE. If any of this fails we still launch the
 # CLI (degrading to the pre-job behavior) rather than break chat - a missing job
-# only reopens the orphan gap, it never blocks the user.
+# only reopens the orphan gap, it never blocks the user. Each degradation is one
+# `[ccg-job]` line on stderr, worded like ai-bridge-job.exe.
 $job = [IntPtr]::Zero
 $native = Get-CcgNativeType -Source $CcgJobNativeSource -TypeName 'CcgJobNative' -CacheDir $env:AI_BRIDGE_JOB_CACHE_DIR
 if ($null -eq $native) {
@@ -144,37 +166,70 @@ if ($null -eq $native) {
 } else {
   try {
     $job = $native::CreateJobObject([IntPtr]::Zero, $null)
-    if ($job -ne [IntPtr]::Zero) {
+    if ($job -eq [IntPtr]::Zero) {
+      $jobError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      [Console]::Error.WriteLine("[ccg-job] Job Object unavailable (error $jobError); running without the orphan guard")
+    } else {
       # JOBOBJECT_EXTENDED_LIMIT_INFORMATION is 144 bytes on x64: BASIC_LIMIT(64) +
       # IO_COUNTERS(48) + 4x SIZE_T memory fields(32). LimitFlags sits at offset 16.
       $size = 144
       $buf = [Runtime.InteropServices.Marshal]::AllocHGlobal($size)
+      $limitSet = $false
+      $limitError = 0
       try {
         for ($i = 0; $i -lt $size; $i++) { [Runtime.InteropServices.Marshal]::WriteByte($buf, $i, 0) }
         [Runtime.InteropServices.Marshal]::WriteInt32($buf, 16, 0x2000)  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
         # JobObjectExtendedLimitInformation = 9
-        [void]$native::SetInformationJobObject($job, 9, $buf, $size)
+        $limitSet = [bool]$native::SetInformationJobObject($job, 9, $buf, $size)
+        if (-not $limitSet) { $limitError = [Runtime.InteropServices.Marshal]::GetLastWin32Error() }
       } finally {
         [Runtime.InteropServices.Marshal]::FreeHGlobal($buf)
       }
+      if (-not $limitSet) {
+        # A job without KILL_ON_JOB_CLOSE guards nothing, so do not pretend it does.
+        [Console]::Error.WriteLine("[ccg-job] Job Object unavailable (error $limitError); running without the orphan guard")
+        $job = [IntPtr]::Zero
+      }
     }
   } catch {
+    [Console]::Error.WriteLine("[ccg-job] Job Object unavailable ($($_.Exception.Message)); running without the orphan guard")
     $job = [IntPtr]::Zero
   }
 }
 
 $psi = New-Object Diagnostics.ProcessStartInfo
-$psi.FileName = 'cmd.exe'
+$psi.FileName = Get-CcgCmdPath
 # cmd resolves the claude launcher via PATHEXT exactly as the pre-job spawn did.
 $psi.Arguments = '/d /s /c "' + $cmdline + '"'
 # Inherit our std handles so the child's stdio is the backend's pipes, byte-for-byte.
 $psi.UseShellExecute = $false
-$proc = [Diagnostics.Process]::Start($psi)
+# Process.Start throws for a cmd.exe that is missing or refused, and (with
+# UseShellExecute off) may also return $null without an exception. Both are the
+# one failure the backend reads as "the CLI never started": exit 211, as the native
+# helper does, so it is not mistaken for the CLI itself exiting with a failure.
+$proc = $null
+try {
+  $proc = [Diagnostics.Process]::Start($psi)
+} catch {
+  [Console]::Error.WriteLine("[ccg-job] could not start $($psi.FileName) ($($_.Exception.Message))")
+  exit 211
+}
+if ($null -eq $proc) {
+  [Console]::Error.WriteLine("[ccg-job] could not start $($psi.FileName) (no process was created)")
+  exit 211
+}
 
 # Put the CLI (and thus every descendant) in the job. Non-fatal on failure: the
 # wrapper must outlive the CLI, or the backend loses track of a still-running tree.
 if ($job -ne [IntPtr]::Zero) {
-  try { [void]$native::AssignProcessToJobObject($job, $proc.Handle) } catch {}
+  try {
+    if (-not $native::AssignProcessToJobObject($job, $proc.Handle)) {
+      $assignError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+      [Console]::Error.WriteLine("[ccg-job] could not add the CLI to the job (error $assignError); running without the orphan guard")
+    }
+  } catch {
+    [Console]::Error.WriteLine("[ccg-job] could not add the CLI to the job ($($_.Exception.Message)); running without the orphan guard")
+  }
 }
 
 $proc.WaitForExit()
