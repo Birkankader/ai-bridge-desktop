@@ -60,7 +60,9 @@ python3 "$ROOT/distribution/plugin_repository.py" \
   --output "$SITE/$RELEASE_PATH"
 
 if [[ "$MODE" == "--publish" ]]; then
-  git -C "$SITE" add -- "$RELEASE_PATH"
+  # --sparse: a website checkout that leaves the plugin ZIPs out of its sparse
+  # checkout would otherwise refuse to stage the new ones and stop here.
+  git -C "$SITE" add --sparse -- "$RELEASE_PATH"
   if git -C "$SITE" diff --cached --quiet -- "$RELEASE_PATH"; then
     echo 'Release files already match; nothing to publish.'
     exit 0
