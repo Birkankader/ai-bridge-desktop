@@ -1,0 +1,222 @@
+import { ContentBlockType } from '@/dto/message/ContentBlockDto';
+import type { AnyContentBlockDto, ImageBlockDto, ImageSourceDto, TextBlockDto } from '@/dto/message/ContentBlockDto';
+import { LoadedMessageType, MessageRole, toInstance } from '@/dto/common';
+import {
+  ContextType, getTextContent, isImageAttachment, LoadedMessageDto,
+  type Attachment, type Context, type FileAttachment, type FolderAttachment,
+} from '@/types';
+import { MessageType } from '@/shared';
+import { generateMessageId, mergeOlderMessages } from './messageList';
+import { endStreaming, startStreaming } from './resets';
+import { appendMessage, type ChatStreamRuntime } from './runtime';
+import { restoredContextUsage } from './usage';
+
+/**
+ * addUserMessage - local state manipulation only (no bridge.send).
+ * `isStreaming` is the value the calling render saw.
+ */
+export function addUserMessage(
+  rt: ChatStreamRuntime,
+  isStreaming: boolean,
+  content: string,
+  context?: Context[],
+  attachments?: Attachment[],
+  queueOnly = false,
+): string | undefined {
+  const { streamingMessageIdRef, controlRequestPendingRef, optimisticTurnUserIdRef } = rt.refs;
+  if (!content.trim() && (!attachments || attachments.length === 0)) return;
+
+  rt.set.setError(null);
+  rt.set.setAuthDiagnosis(null);
+
+  // Convert file/folder attachments into context
+  const fileContexts: Context[] = (attachments ?? [])
+    .filter(att => !isImageAttachment(att))
+    .map(att => ({
+      type: ContextType.File,
+      path: (att as FileAttachment | FolderAttachment).absolutePath,
+      content: att.displayLabel,
+    }));
+  const allContexts = [...(context ?? []), ...fileContexts];
+
+  // Convert only images into ImageBlockDto
+  // The isContentBlockArray() type guard is duck-typed, so plain objects pass too.
+  // The ImageAttachments component only reads properties, so plain objects suffice.
+  let messageContent: string | AnyContentBlockDto[];
+  const imageAttachments = (attachments ?? []).filter(isImageAttachment);
+  if (imageAttachments.length > 0) {
+    const blocks: AnyContentBlockDto[] = [];
+    if (content.trim()) {
+      blocks.push({ type: ContentBlockType.Text, text: content.trim() } as TextBlockDto);
+    }
+    for (const att of imageAttachments) {
+      blocks.push({
+        type: ContentBlockType.Image,
+        source: {
+          type: 'base64',
+          media_type: att.mimeType,
+          data: att.base64,
+        } as ImageSourceDto,
+      } as ImageBlockDto);
+    }
+    messageContent = blocks;
+  } else {
+    messageContent = content.trim();
+  }
+
+  // Create user message in JSONL structure
+  const userMessage: LoadedMessageDto = {
+    type: LoadedMessageType.User,
+    uuid: generateMessageId(),
+    timestamp: new Date().toISOString(),
+    message: { role: MessageRole.User, content: messageContent },
+    context: allContexts,
+    ...(queueOnly || ((isStreaming || streamingMessageIdRef.current !== null) && !controlRequestPendingRef.current)
+      ? { deliveryState: 'queued' as const } : {}),
+  };
+  appendMessage(rt, userMessage, true);
+
+  // While streaming, only add the user message (skip creating the assistant placeholder).
+  // Sending to the backend is ChatStreamContext's job.
+  // A pending control_request command is the exception: it spins without a
+  // placeholder of its own, so a real turn started underneath it still needs
+  // one — otherwise the reply would have nowhere to stream (#270).
+  // A second send can arrive before React commits isStreaming. The active
+  // placeholder ref is set synchronously, so never leave an orphan spinner.
+  if (queueOnly || ((isStreaming || streamingMessageIdRef.current !== null) && !controlRequestPendingRef.current)) {
+    return userMessage.uuid;
+  }
+
+  // Create assistant placeholder
+  const assistantMessageId = generateMessageId();
+  const assistantMessage: LoadedMessageDto = {
+    type: LoadedMessageType.Assistant,
+    uuid: assistantMessageId,
+    timestamp: new Date().toISOString(),
+    message: { role: MessageRole.Assistant, content: [] },
+    isStreaming: true,
+  };
+  appendMessage(rt, assistantMessage, true);
+  optimisticTurnUserIdRef.current = userMessage.uuid!;
+  startStreaming(rt, assistantMessageId);
+
+  return userMessage.uuid;
+}
+
+/**
+ * Echo a command run over `control_request`, and show it working.
+ *
+ * This is `addUserMessage` minus the assistant placeholder. Both show the
+ * command and both spin while the CLI works, but they end differently: a
+ * normal turn ends on the `result` event, which a control_request never
+ * emits — it is answered once by a `control_response` instead. So the
+ * placeholder is created without an id to end on `result`, and the
+ * control_response handler is what stops the spinner (#270). Wiring it to
+ * `result` is what left it spinning forever.
+ */
+export function addCommandEcho(rt: ChatStreamRuntime, content: string): void {
+  const trimmed = content.trim();
+  if (!trimmed) return;
+  appendMessage(rt, {
+    type: LoadedMessageType.User,
+    uuid: generateMessageId(),
+    timestamp: new Date().toISOString(),
+    message: { role: MessageRole.User, content: trimmed } as LoadedMessageDto['message'],
+  }, true);
+  // Spin until the control_response lands. Nothing streams into this message,
+  // so it stays an empty "working" row and is replaced by the answer.
+  rt.set.setIsStreaming(true);
+  rt.refs.controlRequestPendingRef.current = true;
+}
+
+// Clear messages
+export function clearMessages(rt: ChatStreamRuntime): void {
+  const { setMessages, setContextWindowUsage, setError, setAuthDiagnosis } = rt.set;
+  setMessages([]);
+  setContextWindowUsage(null);
+  setError(null);
+  setAuthDiagnosis(null);
+}
+
+// Load messages from raw JSONL entries.
+// LoadedMessageDto's @Type/@Transform decorators handle nested transformation automatically.
+export function loadMessages(rt: ChatStreamRuntime, msgs: LoadedMessageDto[]): void {
+  const { setMessages, setContextWindowUsage, setError, setAuthDiagnosis } = rt.set;
+  const convertedMessages = msgs
+    // .filter(raw => raw.type === LoadedMessageType.User || raw.type === LoadedMessageType.Assistant)
+    .map(raw => toInstance(LoadedMessageDto, raw));
+
+  setMessages(convertedMessages);
+  setContextWindowUsage(null);
+  setError(null);
+  setAuthDiagnosis(null);
+  console.log('[useChatStream] Loaded messages:', convertedMessages.length);
+
+  // Restore usage from the last assistant message
+  const restored = restoredContextUsage(convertedMessages);
+  if (restored) setContextWindowUsage(restored);
+}
+
+export function prependOlderMessages(rt: ChatStreamRuntime, msgs: LoadedMessageDto[]): void {
+  const convertedMessages = msgs.map(raw => toInstance(LoadedMessageDto, raw));
+  rt.set.setMessages(prev => mergeOlderMessages(prev, convertedMessages));
+}
+
+/**
+ * Retry. Reads the messages and the bridge's send through refs: depending on
+ * them would make a new retry on every streamed frame, and ChatStreamContext
+ * passes it to every consumer. `isStreaming` is the value the calling render saw.
+ */
+export function retry(rt: ChatStreamRuntime, isStreaming: boolean, messageId: string): void {
+  const messages = rt.latest.messagesRef.current;
+  const messageIndex = messages.findIndex(m => m.uuid === messageId);
+  if (messageIndex === -1) return;
+
+  // Find the last user message before this message
+  let userMessage: LoadedMessageDto | null = null;
+  for (let i = messageIndex; i >= 0; i--) {
+    if (messages[i].type === LoadedMessageType.User) {
+      userMessage = messages[i];
+      break;
+    }
+  }
+
+  if (userMessage) {
+    // Remove messages from the failed one onwards
+    rt.set.setMessages(prev => prev.slice(0, messageIndex));
+    // Re-add user message and trigger send
+    const content = getTextContent(userMessage);
+    addUserMessage(rt, isStreaming, content, userMessage.context);
+    // Also send via bridge
+    rt.latest.bridgeSendRef.current(MessageType.SEND_MESSAGE, {
+      content,
+      context: userMessage.context || [],
+    }).catch((err) => {
+      console.error('[useChatStream] Error retrying message:', err);
+      rt.set.setError(err);
+      endStreaming(rt);
+    });
+  }
+}
+
+// Stop
+export function stop(rt: ChatStreamRuntime): void {
+  endStreaming(rt);
+}
+
+export function reportSendError(rt: ChatStreamRuntime, sendError: Error, userMessageId?: string): void {
+  rt.set.setError(sendError);
+  rt.set.setAuthDiagnosis(null);
+  // Rejecting a follow-up must not end the turn that already owns the stream.
+  if (userMessageId && rt.refs.optimisticTurnUserIdRef.current !== userMessageId) {
+    rt.set.setMessages(prev => prev.filter(message => message.uuid !== userMessageId));
+    return;
+  }
+  rt.latest.onErrorRef.current?.(sendError);
+  endStreaming(rt);
+}
+
+export function clearError(rt: ChatStreamRuntime): void {
+  rt.set.setError(null);
+  rt.set.setAuthDiagnosis(null);
+}
