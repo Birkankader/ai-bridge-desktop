@@ -5,19 +5,9 @@ import { stampThinkingDuration } from '../contentBlocks';
 import { flushPendingDeltas, scheduleFlush } from '../deltas';
 import { ensureStreamingPlaceholder, sealStreamingAssistant } from '../resets';
 import type { ChatStreamRuntime } from '../runtime';
-import type { UseChatStreamOptions } from '../types';
 
-/**
- * ── stream_event ── (`--include-partial-messages`)
- *
- * `onToolUseStart` is the callback the subscription captured when it was set
- * up, not the latest one.
- */
-export function handleStreamEvent(
-  rt: ChatStreamRuntime,
-  cliEvent: CliStreamEvent,
-  onToolUseStart: UseChatStreamOptions['onToolUseStart'],
-): void {
+/** ── stream_event ── (`--include-partial-messages`) */
+export function handleStreamEvent(rt: ChatStreamRuntime, cliEvent: CliStreamEvent): void {
   const innerEvent = cliEvent.event;
   if (!innerEvent) return;
 
@@ -50,7 +40,7 @@ export function handleStreamEvent(
 
   // content_block_start: a new content block begins
   if (streamEventType === 'content_block_start') {
-    startContentBlock(rt, innerEvent, onToolUseStart);
+    startContentBlock(rt, innerEvent);
     return;
   }
 
@@ -78,11 +68,7 @@ function startApiMessage(rt: ChatStreamRuntime, innerEvent: CliStreamInnerEvent)
   if (startedApiMessageId) streamingApiMessageIdRef.current = startedApiMessageId;
 }
 
-function startContentBlock(
-  rt: ChatStreamRuntime,
-  innerEvent: CliStreamInnerEvent,
-  onToolUseStart: UseChatStreamOptions['onToolUseStart'],
-): void {
+function startContentBlock(rt: ChatStreamRuntime, innerEvent: CliStreamInnerEvent): void {
   const {
     pendingInputJsonToolIdRef, activeBlockIndexRef, streamingMessageIdRef, activeTextBlockIndexRef,
     activeToolUseBlockIndexRef, accumulatedInputJsonRef, activeThinkingBlockIndexRef, thinkingStartAtRef,
@@ -97,13 +83,21 @@ function startContentBlock(
   // a delayed flush can still find it after the index has been reset.
   if (contentBlock.type === ContentBlockType.ToolUse) {
     pendingInputJsonToolIdRef.current = contentBlock.id ?? null;
+    // Reset accumulated input JSON for new tool_use block
+    accumulatedInputJsonRef.current = '';
+  } else if (contentBlock.type === ContentBlockType.Thinking) {
+    // Mark the start so we can report "Thought for Ns" when the block stops.
+    thinkingStartAtRef.current = Date.now();
   }
 
   if (blockIndex !== undefined) {
     activeBlockIndexRef.current = blockIndex;
   }
 
-  // Push the new block onto the content array and record the active index
+  // Push the new block onto the content array and record the active index.
+  // This updater may run after the handler returns, or twice under StrictMode
+  // (see the rule on flushPendingDeltas), so it only builds the new list and
+  // sets the block-index refs.
   rt.set.setMessages(prev => prev.map(msg => {
     if (msg.uuid !== streamingMessageIdRef.current) return msg;
 
@@ -124,22 +118,20 @@ function startContentBlock(
       } as ToolUseBlockDto;
       currentBlocks.push(newBlock);
       activeToolUseBlockIndexRef.current = currentBlocks.length - 1;
-      // Reset accumulated input JSON for new tool_use block
-      accumulatedInputJsonRef.current = '';
-      // Notify tool_use start (for Plan Mode detection etc.)
-      if (contentBlock.name) {
-        onToolUseStart?.(contentBlock.name);
-      }
     } else if (contentBlock.type === ContentBlockType.Thinking) {
       const newBlock: ThinkingBlockDto = { type: ContentBlockType.Thinking, thinking: contentBlock.thinking ?? '' } as ThinkingBlockDto;
       currentBlocks.push(newBlock);
       activeThinkingBlockIndexRef.current = currentBlocks.length - 1;
-      // Mark the start so we can report "Thought for Ns" when the block stops.
-      thinkingStartAtRef.current = Date.now();
     }
 
     return { ...msg, message: { ...msg.message!, content: currentBlocks } };
   }));
+
+  // Notify tool_use start (for Plan Mode detection etc.): once per block, and
+  // to the callback of the latest render.
+  if (contentBlock.type === ContentBlockType.ToolUse && contentBlock.name) {
+    rt.latest.onToolUseStartRef.current?.(contentBlock.name);
+  }
 }
 
 function stopContentBlock(rt: ChatStreamRuntime): void {

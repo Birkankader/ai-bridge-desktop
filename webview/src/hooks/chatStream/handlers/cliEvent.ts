@@ -3,7 +3,6 @@ import type {
   CliAssistantEvent, CliEventPayload, CliProgressEvent, CliResultEvent, CliStreamEvent, CliSystemEvent, CliUserEvent,
 } from '@/types/cli-events';
 import { showApiRetry, type ChatStreamRuntime } from '../runtime';
-import type { UseChatStreamOptions } from '../types';
 import { handleAssistantEvent } from './assistantEvent';
 import { handleControlResponse } from './controlResponse';
 import { handleProgressEvent } from './progressEvent';
@@ -15,14 +14,8 @@ import { handleUserEvent } from './userEvent';
 /**
  * CLI_EVENT handler — the backend forwards all CLI events through this one channel.
  * Each kind goes to its own handler; the payload is passed on as received.
- *
- * `onToolUseStart` is the callback the subscription captured when it was set up.
  */
-export function handleCliEvent(
-  rt: ChatStreamRuntime,
-  message: IPCMessage,
-  onToolUseStart: UseChatStreamOptions['onToolUseStart'],
-): void {
+export function handleCliEvent(rt: ChatStreamRuntime, message: IPCMessage): void {
   const cliEvent = message.payload as CliEventPayload | undefined;
   if (!cliEvent) return;
 
@@ -47,7 +40,7 @@ export function handleCliEvent(
     return;
   }
   if (eventType === 'stream_event') {
-    handleStreamEvent(rt, cliEvent as CliStreamEvent, onToolUseStart);
+    handleStreamEvent(rt, cliEvent as CliStreamEvent);
     return;
   }
   if (eventType === 'assistant') {

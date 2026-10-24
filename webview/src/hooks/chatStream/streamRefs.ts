@@ -103,6 +103,7 @@ export interface LatestRefs {
   onErrorRef: Box<UseChatStreamOptions['onError']>;
   onSystemMessageRef: Box<UseChatStreamOptions['onSystemMessage']>;
   onControlRequestResultRef: Box<UseChatStreamOptions['onControlRequestResult']>;
+  onToolUseStartRef: Box<UseChatStreamOptions['onToolUseStart']>;
   messagesRef: Box<LoadedMessageDto[]>;
   bridgeSendRef: Box<ChatStreamBridge['send']>;
 }
@@ -114,6 +115,7 @@ export function createLatestRefs(send: ChatStreamBridge['send']): LatestRefs {
     onErrorRef: { current: undefined },
     onSystemMessageRef: { current: undefined },
     onControlRequestResultRef: { current: undefined },
+    onToolUseStartRef: { current: undefined },
     messagesRef: { current: [] },
     bridgeSendRef: { current: send },
   };

@@ -32,10 +32,11 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
   rt.latest.onErrorRef.current = onError;
   rt.latest.onSystemMessageRef.current = onSystemMessage;
   rt.latest.onControlRequestResultRef.current = onControlRequestResult;
+  rt.latest.onToolUseStartRef.current = onToolUseStart;
   rt.latest.messagesRef.current = state.messages;
   rt.latest.bridgeSendRef.current = bridge.send;
 
-  useStreamSubscriptions(rt, bridge.subscribe, onToolUseStart);
+  useStreamSubscriptions(rt, bridge.subscribe);
 
   // Do not flush a buffered stream after the view is gone.
   useEffect(() => {

@@ -3,7 +3,18 @@ import type { AnyContentBlockDto, TextBlockDto, ThinkingBlockDto, ToolUseBlockDt
 import { parsePartialJson } from '@/utils/parsePartialJson';
 import type { ChatStreamRuntime } from './runtime';
 
-/** RAF flush - batch update for delta accumulation */
+/**
+ * RAF flush - batch update for delta accumulation.
+ *
+ * Rule for every setMessages updater in chatStream: React runs an updater when
+ * it renders, which can be after the calling handler (and the next ones) have
+ * moved on, and runs it twice under StrictMode. So an updater must not do what
+ * is wrong to delay or to repeat: call a callback, append to or clear a buffer
+ * ref, read the clock. That work happens before the setMessages call, and the
+ * updater uses its result. Block-index refs are the one exception: an updater
+ * may set one to a value that follows from `prev` (a second run sets the same
+ * value), and later updaters of the same render read it.
+ */
 export function flushPendingDeltas(rt: ChatStreamRuntime): void {
   const {
     rafIdRef, streamingMessageIdRef, pendingTextRef, pendingThinkingRef, pendingInputJsonRef, pendingThinkingTokensRef,
@@ -24,6 +35,18 @@ export function flushPendingDeltas(rt: ChatStreamRuntime): void {
   pendingThinkingRef.current = '';
   pendingInputJsonRef.current = '';
   pendingThinkingTokensRef.current = null;
+
+  // The tool input as of this frame, advanced exactly once per flush.
+  const pendingToolId = pendingInputJsonToolIdRef.current;
+  let parsedToolInput: Record<string, unknown> | undefined;
+  if (inputJsonDelta) {
+    // accumulatedInputJsonRef holds the full JSON string across all RAF frames
+    accumulatedInputJsonRef.current += inputJsonDelta;
+    parsedToolInput = parsePartialJson(accumulatedInputJsonRef.current);
+    // The buffered JSON has been applied (or had nowhere to go); either way it
+    // must not leak into the next tool_use.
+    pendingInputJsonToolIdRef.current = null;
+  }
 
   rt.set.setMessages(prev => prev.map(msg => {
     if (msg.uuid !== msgId) return msg;
@@ -73,7 +96,6 @@ export function flushPendingDeltas(rt: ChatStreamRuntime): void {
     // index alone dropped the delta whenever the `assistant` event reset the
     // index before this frame ran (issue #232).
     if (inputJsonDelta) {
-      const pendingToolId = pendingInputJsonToolIdRef.current;
       let idx = pendingToolId
         ? currentBlocks.findIndex(
             b => b.type === ContentBlockType.ToolUse && (b as ToolUseBlockDto).id === pendingToolId,
@@ -83,14 +105,8 @@ export function flushPendingDeltas(rt: ChatStreamRuntime): void {
 
       if (idx >= 0 && idx < currentBlocks.length && currentBlocks[idx].type === ContentBlockType.ToolUse) {
         const block = currentBlocks[idx] as ToolUseBlockDto;
-        // accumulatedInputJsonRef holds the full JSON string across all RAF frames
-        accumulatedInputJsonRef.current += inputJsonDelta;
-        const parsedInput = parsePartialJson(accumulatedInputJsonRef.current) ?? block.input;
-        currentBlocks[idx] = { ...block, input: parsedInput };
+        currentBlocks[idx] = { ...block, input: parsedToolInput ?? block.input };
       }
-      // The buffered JSON has been applied (or had nowhere to go); either way it
-      // must not leak into the next tool_use.
-      pendingInputJsonToolIdRef.current = null;
     }
 
     return { ...msg, message: { ...msg.message!, content: currentBlocks } };

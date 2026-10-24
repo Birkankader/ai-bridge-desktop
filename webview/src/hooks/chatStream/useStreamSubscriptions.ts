@@ -6,7 +6,7 @@ import {
 } from './handlers/backendEvents';
 import { handleCliEvent } from './handlers/cliEvent';
 import type { ChatStreamRuntime } from './runtime';
-import type { ChatStreamBridge, UseChatStreamOptions } from './types';
+import type { ChatStreamBridge } from './types';
 
 /**
  * Subscribe to backend events, once per `subscribe` function.
@@ -14,15 +14,11 @@ import type { ChatStreamBridge, UseChatStreamOptions } from './types';
  * bridge.subscribe is stable since it is useBridge's useCallback([], []).
  * The other callbacks are read through `rt.latest`, so they are excluded from the deps.
  */
-export function useStreamSubscriptions(
-  rt: ChatStreamRuntime,
-  subscribe: ChatStreamBridge['subscribe'],
-  onToolUseStart: UseChatStreamOptions['onToolUseStart'],
-): void {
+export function useStreamSubscriptions(rt: ChatStreamRuntime, subscribe: ChatStreamBridge['subscribe']): void {
   useEffect(() => {
     const unsubscribeRecoveryStatus = subscribe(MessageType.API_RECOVERY_STATUS, message => handleApiRecoveryStatus(rt, message));
     const unsubscribeContextBudget = subscribe(MessageType.CONTEXT_BUDGET, message => handleContextBudget(rt, message));
-    const unsubscribeCliEvent = subscribe(MessageType.CLI_EVENT, message => handleCliEvent(rt, message, onToolUseStart));
+    const unsubscribeCliEvent = subscribe(MessageType.CLI_EVENT, message => handleCliEvent(rt, message));
     const unsubscribeServiceError = subscribe(MessageType.SERVICE_ERROR, message => handleServiceError(rt, message));
     const unsubscribeAuthDiagnosis = subscribe(MessageType.AUTH_ERROR_DIAGNOSIS, message => handleAuthErrorDiagnosis(rt, message));
     const unsubscribeQueue = subscribe(MessageType.TASK_QUEUE_CHANGED, message => handleTaskQueueChanged(rt, message));
@@ -42,8 +38,5 @@ export function useStreamSubscriptions(
       unsubscribeStreamEnd();
       unsubscribeSendRecorded();
     };
-  // onToolUseStart is left out on purpose for now: the CLI_EVENT handler keeps
-  // the one this effect saw (the stale closure M5 phase 3 fixes).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rt, subscribe]);
 }
