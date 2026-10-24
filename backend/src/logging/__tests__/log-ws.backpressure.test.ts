@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LogWebSocketServer } from '../log-ws';
 import { ConnectionManager } from '../../ws/connection-manager';
+import { MessageType } from '../../shared';
 import type { WebSocket } from 'ws';
 
 vi.mock('../../core/claude', () => ({
@@ -67,7 +68,7 @@ describe('log WebSocket backpressure', () => {
       }
       slow.callbacks.shift()!();
       expect(slow.ws.send.mock.calls.map(([data]) => JSON.parse(data))).toEqual(
-        lines.map(line => ({ type: 'LOG_LINE', line })),
+        lines.map(line => ({ type: MessageType.LOG_LINE, line })),
       );
       expect(slow.ws.send.mock.calls.map(([data]) => data)).toEqual(
         fast.ws.send.mock.calls.map(([data]) => data),

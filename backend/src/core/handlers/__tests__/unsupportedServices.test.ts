@@ -10,7 +10,7 @@ import { Command } from '../../command';
 describe('independent optional-service endpoints', () => {
   const network = vi.fn(() => { throw new Error('Unexpected network request'); });
   const sendTo = vi.fn();
-  const bridge = { updatePlugin: vi.fn() } as unknown as Bridge;
+  const bridge = {} as unknown as Bridge;
   const connections = { sendTo } as unknown as ConnectionManager;
   beforeEach(() => {
     vi.clearAllMocks(); vi.stubGlobal('fetch', network);
@@ -24,7 +24,6 @@ describe('independent optional-service endpoints', () => {
     MessageType.GET_ANNOUNCEMENTS, MessageType.DISMISS_ANNOUNCEMENT, MessageType.GET_ANNOUNCEMENTS_ENABLED, MessageType.SET_ANNOUNCEMENTS_ENABLED,
     MessageType.GET_SPONSOR_URL, MessageType.GET_SPONSOR_STATUS, MessageType.CHECK_SPONSOR, MessageType.VERIFY_LICENSE, MessageType.DEACTIVATE_LICENSE,
     MessageType.GET_SPONSOR_DEVICES, MessageType.REMOVE_SPONSOR_DEVICE, MessageType.GET_SPONSOR_INVOICES, MessageType.CANCEL_SPONSOR_SUBSCRIPTION,
-    MessageType.GET_PLUGIN_UPDATES, MessageType.UPDATE_PLUGIN,
     MessageType.INSTALL_CCB, MessageType.UNINSTALL_CCB, MessageType.GET_CCB_INSTALL_HINT, MessageType.GET_EXTEND_KIT_INFO,
     MessageType.GET_DICTATION_AVAILABILITY, MessageType.START_DICTATION, MessageType.SEND_DICTATION_AUDIO, MessageType.STOP_DICTATION,
     MessageType.GET_VOICE_PROMPT, MessageType.SET_VOICE_PROMPT, MessageType.GET_USAGE, MessageType.GET_ALL_USAGE,
@@ -34,12 +33,17 @@ describe('independent optional-service endpoints', () => {
     }, connections, bridge, { [ClientEnv.BROWSER]: bridge, [ClientEnv.JETBRAINS]: bridge });
     expect(sendTo).toHaveBeenCalledWith('window', MessageType.ACK, expect.objectContaining({ requestId: 'request', status: 'unsupported', supported: false, enabled: false, success: false }));
     expect(network).not.toHaveBeenCalled(); expect(Command.prototype.exec).not.toHaveBeenCalled();
-    expect(Claude.applyConfigDir).not.toHaveBeenCalled(); expect(bridge.updatePlugin).not.toHaveBeenCalled();
+    expect(Claude.applyConfigDir).not.toHaveBeenCalled();
     expect(sendTo.mock.calls[0][2].isSponsor).not.toBe(true);
     expect(sendTo.mock.calls[0][2].valid).not.toBe(true);
   });
 
   it.each([MessageType.LOGIN, MessageType.GET_ACCOUNT, MessageType.SUBMIT_LOGIN_CODE, MessageType.UPDATE_CLI, MessageType.GET_CLI_UPDATE_INFO, MessageType.GET_USAGE_REPORT])('retains the official provider route %s', (type) => {
     expect(isUnsupportedService(type)).toBe(false);
+  });
+
+  it.each(['UPDATE_PLUGIN', 'GET_PLUGIN_UPDATES'])('%s is no longer a protocol message', (type) => {
+    expect(isUnsupportedService(type)).toBe(false);
+    expect(Object.values(MessageType)).not.toContain(type);
   });
 });

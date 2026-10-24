@@ -34,6 +34,23 @@ interface PendingRequest {
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
+/** A native picker waits on the user; give it minutes, not the 10 s an IDE action gets. */
+export const DIALOG_RPC_TIMEOUT_MS = 10 * 60_000;
+
+/**
+ * Methods that outlive the default limit. PICK_FILES is the only Node→Kotlin
+ * request that waits on a user dialog (OPEN_FOLDER_DIALOG reaches the IDE as
+ * PICK_FILES), so it is the only entry.
+ */
+const RPC_TIMEOUTS_MS: Partial<Record<MessageType, number>> = {
+  [MessageType.PICK_FILES]: DIALOG_RPC_TIMEOUT_MS,
+};
+
+/** How long a JSON-RPC request for [method] may wait for the IDE's reply. */
+export function rpcTimeoutMs(method: MessageType): number {
+  return RPC_TIMEOUTS_MS[method] ?? REQUEST_TIMEOUT_MS;
+}
+
 /**
  * Bridge that communicates with IDE hosts via WebSocket JSON-RPC.
  *
@@ -233,7 +250,7 @@ export class JetBrainsBridge implements Bridge {
     return idx >= 0 ? clients[idx] : null;
   }
 
-  private request(method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  private request(method: MessageType, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     return new Promise<Record<string, unknown>>((resolve, reject) => {
       const client = this.getRpcClient(extractRoutingPath(params));
       console.error('[node-backend]', `[DEBUG:bridge.request] method=${method}, rpcClients.size=${this.rpcClients.size}, client=${client ? `readyState=${client.readyState}` : 'null'}`);
@@ -244,10 +261,11 @@ export class JetBrainsBridge implements Bridge {
 
       const id = `rpc-${++this.idCounter}`;
 
+      const timeoutMs = rpcTimeoutMs(method);
       const timer = setTimeout(() => {
         this.pendingRequests.delete(id);
-        reject(new Error(`JSON-RPC request ${method} (id=${id}) timed out after ${REQUEST_TIMEOUT_MS}ms`));
-      }, REQUEST_TIMEOUT_MS);
+        reject(new Error(`JSON-RPC request ${method} (id=${id}) timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
 
       this.pendingRequests.set(id, { resolve, reject, timer });
 
@@ -358,19 +376,6 @@ export class JetBrainsBridge implements Bridge {
     await this.request(MessageType.CLOSE_DIFF_TAB, params);
   }
 
-  async applyDiff(params: {
-    filePath: string;
-    newContent: string;
-    toolUseId?: string;
-  }): Promise<{ applied: boolean }> {
-    const result = await this.request(MessageType.APPLY_DIFF, params);
-    return { applied: result['applied'] === true };
-  }
-
-  async rejectDiff(params: { toolUseId?: string }): Promise<void> {
-    await this.request(MessageType.REJECT_DIFF, params ?? {});
-  }
-
   async closeDiff(params: { toolUseId: string }): Promise<void> {
     await this.request(MessageType.CLOSE_DIFF, params);
   }
@@ -442,10 +447,6 @@ export class JetBrainsBridge implements Bridge {
     const result = await this.request(MessageType.PICK_FILES, options as unknown as Record<string, unknown>);
     const paths = result['paths'];
     return { paths: Array.isArray(paths) ? (paths as string[]) : [] };
-  }
-
-  async updatePlugin(): Promise<void> {
-    await this.request(MessageType.UPDATE_PLUGIN, {});
   }
 
   async requiresRestart(): Promise<boolean> {

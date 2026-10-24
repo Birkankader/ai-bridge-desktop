@@ -9,6 +9,7 @@ import { classifyWorkingDirs, WorkingDirEntry } from './classifyWorkingDirs';
 import { WorkingDirToggle } from './WorkingDirToggle';
 import { WorkingDirMenu } from './WorkingDirMenu';
 import { MessageType } from '@/shared';
+import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useTranslation } from '@/i18n';
 import { isMobile } from '@/config/environment';
 import { useSettings } from '@/contexts/SettingsContext';
@@ -84,17 +85,17 @@ export function WorkingDirDropdown() {
 
   const onNavigate = useCallback(() => setIsOpen(false), []);
 
-  // Adding a working directory hands off to the host's native folder dialog.
-  // The bridge fires back FOLDER_SELECTED once the user picks (or cancels),
-  // so we subscribe transiently and route into the new working dir.
+  // Adding a working directory hands off to the host's native folder dialog. The
+  // answer comes back on the ACK ({ path }, null when the user cancelled), so we
+  // await it with the dialog timeout and route into the new working dir.
   //
   // `setWorkingDirectory` won't help here — its routing guard only fires from
   // PROJECT_SELECTOR (or when leaving with a null dir), and we are sitting on
   // NEW_SESSION. Navigate explicitly the same way our <Link> rows do.
-  const onAddWorkingDir = useCallback(() => {
-    const unsubscribe = subscribe(MessageType.FOLDER_SELECTED, (message) => {
-      unsubscribe();
-      const selectedPath = message.payload?.path;
+  const onAddWorkingDir = useCallback(async () => {
+    try {
+      const res = await send<{ path?: string | null }>(MessageType.OPEN_FOLDER_DIALOG, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
+      const selectedPath = res?.path;
       if (typeof selectedPath === 'string' && selectedPath.length > 0) {
         // macOS folder dialog appends a trailing slash; strip it so the URL
         // matches sessions-index `projectPath` exactly (no slash).
@@ -102,9 +103,10 @@ export function WorkingDirDropdown() {
         setIsOpen(false);
         navigate(withWorkingDir(routeToPath(Route.NEW_SESSION), normalized));
       }
-    });
-    void send(MessageType.OPEN_FOLDER_DIALOG, {});
-  }, [send, subscribe, navigate]);
+    } catch (error) {
+      console.error('[WorkingDirDropdown] Folder dialog failed:', error);
+    }
+  }, [send, navigate]);
 
   // On mobile the menu anchors to the viewport edges instead of this toggle, so
   // the positioning context has to be dropped — same as SessionDropdown.

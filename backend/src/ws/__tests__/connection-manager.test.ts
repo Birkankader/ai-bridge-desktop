@@ -127,6 +127,64 @@ describe('ConnectionManager', () => {
     });
   });
 
+  describe('sendTo', () => {
+    function lastFrame(ws: import('ws').WebSocket): Record<string, unknown> {
+      const calls = (ws.send as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+      return JSON.parse(calls[calls.length - 1][0] as string) as Record<string, unknown>;
+    }
+
+    it('lifts payload.requestId to the envelope and leaves the payload exactly as built', async () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+      const payload = { requestId: 'req-1', status: 'ok', nested: { a: 1 } };
+
+      await cm.sendTo(connId, MessageType.ACK, payload);
+
+      const frame = lastFrame(ws);
+      expect(frame.type).toBe(MessageType.ACK);
+      expect(frame.requestId).toBe('req-1');
+      expect(frame.payload).toEqual(payload);
+      expect((frame.payload as Record<string, unknown>).requestId).toBe('req-1');
+    });
+
+    it('does the same for ERROR replies', async () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+
+      await cm.sendTo(connId, MessageType.ERROR, { requestId: 'req-2', error: 'boom' });
+
+      const frame = lastFrame(ws);
+      expect(frame.requestId).toBe('req-2');
+      expect(frame.payload).toEqual({ requestId: 'req-2', error: 'boom' });
+    });
+
+    it.each([
+      ['no requestId', { status: 'ok' }],
+      ['an empty requestId', { requestId: '', status: 'ok' }],
+      ['a non-string requestId', { requestId: 42, status: 'ok' }],
+    ])('leaves the envelope without a requestId key for %s', async (_label, payload) => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+
+      await cm.sendTo(connId, MessageType.ACK, payload);
+
+      const frame = lastFrame(ws);
+      expect(frame).not.toHaveProperty('requestId');
+      expect(frame.payload).toEqual(payload);
+    });
+
+    it('still puts the sessionId argument on the envelope', async () => {
+      const ws = createMockWs();
+      const connId = cm.addConnection(ws);
+
+      await cm.sendTo(connId, MessageType.ACK, { requestId: 'req-3' }, 'sess-9');
+
+      const frame = lastFrame(ws);
+      expect(frame.sessionId).toBe('sess-9');
+      expect(frame.requestId).toBe('req-3');
+    });
+  });
+
   describe('shutdownAll', () => {
     it('should kill all session processes and close all connections', () => {
       const ws = createMockWs();

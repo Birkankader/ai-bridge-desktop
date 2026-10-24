@@ -88,20 +88,6 @@ describe('ToolsApi', () => {
     });
   });
 
-  describe('applyDiff()', () => {
-    it('should send APPLY_DIFF with toolUseId', async () => {
-      await api.applyDiff('tool-1');
-      expect(bridge.request).toHaveBeenCalledWith(MessageType.APPLY_DIFF, { toolUseId: 'tool-1' });
-    });
-  });
-
-  describe('rejectDiff()', () => {
-    it('should send REJECT_DIFF with toolUseId', async () => {
-      await api.rejectDiff('tool-1');
-      expect(bridge.request).toHaveBeenCalledWith(MessageType.REJECT_DIFF, { toolUseId: 'tool-1' });
-    });
-  });
-
   describe('getPermissionType()', () => {
     it('should return FileWrite for Write', () => {
       expect(api.getPermissionType('Write')).toBe(PermissionType.FileWrite);

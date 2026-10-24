@@ -25,12 +25,6 @@ export interface Bridge {
   openDiffTab(params: { toolUseId: string }): Promise<void>;
   /** Close the tab opened by {@link openDiffTab}, once its request is answered. */
   closeDiffTab(params: { toolUseId: string }): Promise<void>;
-  applyDiff(params: {
-    filePath: string;
-    newContent: string;
-    toolUseId?: string;
-  }): Promise<{ applied: boolean }>;
-  rejectDiff(params: { toolUseId?: string }): Promise<void>;
   /**
    * Dismiss the review diff opened for a permission request once the user has
    * answered it — approve and deny alike. A no-op when that request never
@@ -137,8 +131,9 @@ export interface Bridge {
    * window. Offered from the settings screen only; no key is bound to it (see
    * MessageType.OPEN_DEV_TOOLS and issue #333).
    *
-   * JetBrains mode only — the browser bridge rejects, since a browser already
-   * has its own DevTools and there is no JCEF window for us to open.
+   * JetBrains mode only — the browser bridge is a no-op, since a browser already
+   * has its own DevTools and there is no JCEF window for us to open (the
+   * settings button is disabled there).
    */
   openDevTools(): Promise<void>;
   openUrl(url: string): Promise<void>;
@@ -146,7 +141,6 @@ export interface Bridge {
     mode: 'files' | 'folders' | 'both';
     multiple?: boolean;
   }): Promise<{ paths: string[] }>;
-  updatePlugin(): Promise<void>;
   requiresRestart(): Promise<boolean>;
   /**
    * Returns the IDE project root that contains [workingDir], or null when the

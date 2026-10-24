@@ -17,8 +17,6 @@ function createMockBridge(name: string): Bridge {
   return {
     openFile: vi.fn(),
     openDiff: vi.fn(),
-    applyDiff: vi.fn().mockResolvedValue({ applied: false }),
-    rejectDiff: vi.fn(),
     refreshFiles: vi.fn(),
     createSession: vi.fn(),
     openNewTab: vi.fn(),
@@ -26,7 +24,6 @@ function createMockBridge(name: string): Bridge {
     openTerminal: vi.fn(),
     openUrl: vi.fn(),
     pickFiles: vi.fn().mockResolvedValue({ paths: [] }),
-    updatePlugin: vi.fn(),
     requiresRestart: vi.fn().mockResolvedValue(false),
     _name: name,
   } as any;

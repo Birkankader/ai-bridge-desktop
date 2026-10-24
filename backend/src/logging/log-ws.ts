@@ -21,7 +21,7 @@ export interface LogEntry {
 }
 
 interface LogBatchMessage {
-  type: 'LOG_BATCH';
+  type: MessageType.LOG_BATCH;
   entries: LogEntry[];
 }
 
@@ -78,7 +78,7 @@ export class LogWebSocketServer {
   }
 
   broadcast(line: string): void {
-    const payload = JSON.stringify({ type: 'LOG_LINE', line });
+    const payload = JSON.stringify({ type: MessageType.LOG_LINE, line });
     for (const sender of this.senders.values()) sender.send(payload);
   }
 

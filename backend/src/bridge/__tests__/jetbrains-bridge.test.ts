@@ -1,5 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { JetBrainsBridge, parseProjectRoots, redactRpcLog } from '../jetbrains-bridge';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  DIALOG_RPC_TIMEOUT_MS,
+  JetBrainsBridge,
+  parseProjectRoots,
+  redactRpcLog,
+  rpcTimeoutMs,
+} from '../jetbrains-bridge';
 import { MessageType } from '../../shared';
 import * as settings from '../../core/features/settings';
 
@@ -309,6 +315,102 @@ describe('JetBrainsBridge.pushHostMode project targeting', () => {
 
     expect(sentMessage(a)?.params).toEqual({ hostMode: 'tool-window' });
     expect(sentMessage(b)?.params).toEqual({ hostMode: 'tool-window' });
+  });
+});
+
+/**
+ * A native picker waits on the user, so a 10 s limit would cut off anyone who
+ * takes a moment to find the folder — and the webview's own request would then
+ * be answered with a timeout error for something the user was still doing.
+ * Only PICK_FILES gets the long budget; every other IDE action stays quick.
+ */
+describe('JetBrainsBridge per-method timeouts', () => {
+  const SHORT_TIMEOUT_MS = 10_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // addRpcClient pushes hostMode/uiLanguage from the settings file; keep it off the disk.
+    vi.spyOn(settings, 'readSettingsFile').mockResolvedValue({});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function connectedBridge() {
+    const bridge = new JetBrainsBridge();
+    const ws = createMockWs();
+    bridge.addRpcClient(ws as never);
+    // Let the connect-time settings push land, then forget it: what the tests
+    // read back from the socket should be the request they made.
+    await vi.advanceTimersByTimeAsync(0);
+    ws.send.mockClear();
+    return { bridge, ws };
+  }
+
+  it('gives a dialog request minutes, not the quick IDE-action limit', () => {
+    expect(DIALOG_RPC_TIMEOUT_MS).toBeGreaterThan(SHORT_TIMEOUT_MS);
+    expect(rpcTimeoutMs(MessageType.PICK_FILES)).toBe(DIALOG_RPC_TIMEOUT_MS);
+  });
+
+  it('keeps the 10 s limit for every other method', () => {
+    expect(rpcTimeoutMs(MessageType.OPEN_URL)).toBe(SHORT_TIMEOUT_MS);
+    expect(rpcTimeoutMs(MessageType.OPEN_FILE)).toBe(SHORT_TIMEOUT_MS);
+    expect(rpcTimeoutMs(MessageType.GET_IDE_ROOT)).toBe(SHORT_TIMEOUT_MS);
+  });
+
+  it('times an ordinary request out after 10 s', async () => {
+    const { bridge } = await connectedBridge();
+
+    const outcome = bridge.openUrl('http://localhost:1/').then(
+      () => 'resolved',
+      (err: Error) => err.message,
+    );
+    await vi.advanceTimersByTimeAsync(SHORT_TIMEOUT_MS);
+
+    await expect(outcome).resolves.toMatch(/OPEN_URL.*timed out after 10000ms/);
+  });
+
+  it('keeps a pickFiles request waiting past 10 s and rejects only at the dialog limit', async () => {
+    const { bridge } = await connectedBridge();
+    let settled = false;
+
+    const outcome = bridge.pickFiles({ mode: 'folders', multiple: false }).then(
+      () => {
+        settled = true;
+        return 'resolved';
+      },
+      (err: Error) => {
+        settled = true;
+        return err.message;
+      },
+    );
+
+    await vi.advanceTimersByTimeAsync(SHORT_TIMEOUT_MS + 1);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(DIALOG_RPC_TIMEOUT_MS - SHORT_TIMEOUT_MS - 2);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(outcome).resolves.toMatch(
+      new RegExp(`PICK_FILES.*timed out after ${DIALOG_RPC_TIMEOUT_MS}ms`),
+    );
+  });
+
+  it('still resolves a pickFiles request that the user answers after more than 10 s', async () => {
+    const { bridge, ws } = await connectedBridge();
+
+    const pending = bridge.pickFiles({ mode: 'folders', multiple: false });
+    await vi.advanceTimersByTimeAsync(45_000);
+
+    const request = sentMessage(ws, 0);
+    expect(request?.method).toBe(MessageType.PICK_FILES);
+    ws.emitMessage({ jsonrpc: '2.0', id: request?.id, result: { paths: ['/picked'] } });
+
+    await expect(pending).resolves.toEqual({ paths: ['/picked'] });
   });
 });
 

@@ -21,8 +21,6 @@ const responses: Partial<Record<MessageType, Record<string, unknown>>> = {
   [MessageType.REMOVE_SPONSOR_DEVICE]: { ok: false },
   [MessageType.GET_SPONSOR_INVOICES]: { invoices: [] },
   [MessageType.CANCEL_SPONSOR_SUBSCRIPTION]: { ok: false },
-  [MessageType.GET_PLUGIN_UPDATES]: { updates: [] },
-  [MessageType.UPDATE_PLUGIN]: { error: 'Install AI Bridge updates from a local plugin ZIP.' },
   [MessageType.INSTALL_CCB]: { installed: false },
   [MessageType.UNINSTALL_CCB]: { removed: false },
   [MessageType.GET_CCB_INSTALL_HINT]: { command: null, shells: [] },

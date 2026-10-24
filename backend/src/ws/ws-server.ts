@@ -332,6 +332,14 @@ export function startWebSocketServer(
             layer: 'handler',
             messageType: parsed.type,
           });
+          // Same error-ACK contract as the dispatcher's unknown-type branch: a request that
+          // threw must not leave the webview waiting for its timeout.
+          if (parsed.requestId) {
+            void connections.sendTo(connectionId, MessageType.ERROR, {
+              requestId: parsed.requestId,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
         },
         parsed => [MessageType.SUBMIT_LOGIN_CODE, MessageType.TOOL_RESPONSE,
           MessageType.STOP_GENERATION, MessageType.STOP_SESSION].includes(parsed.type as MessageType),
@@ -437,7 +445,8 @@ export function startWebSocketServer(
         // custom header — chosen over Authorization to avoid clashing with Claude's own
         // auth and proxy rewrites). Missing/invalid → 401. Static file serving and
         // /version stay unauthenticated (webview bootstrap must load before it has a token).
-        // TODO(phase 2): Kotlin's editor-context / ide-selection POSTs must send this header.
+        // Kotlin's editor-context and ide-selection POSTs send this header
+        // (SendSelectionToClaudeAction, IdeSelectionDispatcher).
         if (urlPath.startsWith('/internal/')) {
           const httpToken = req.headers[HTTP_AUTH_HEADER];
           const provided = Array.isArray(httpToken) ? httpToken[0] : httpToken;
@@ -550,8 +559,8 @@ export function startWebSocketServer(
       // Token validation — shared by /ws, /rpc and /logs. Compares, in constant time, the token
       // paired with the `ai-bridge-auth` marker in the Sec-WebSocket-Protocol header. Missing/mismatched
       // → 401 and the socket is closed. The token value is never logged (only success/failure).
-      // TODO(phase 2): normal UX is restored only once the webview connection builder attaches
-      //   this token via `new WebSocket(url, ['ai-bridge-auth', token])`. CLI/Kotlin propagate the token via env.
+      // Every client attaches it: the webview (`authSubprotocols` in authToken.ts), its LogForwarder,
+      // and Kotlin's RpcWebSocketClient.
       const protocolHeader = request.headers['sec-websocket-protocol'];
       if (!validateAuthToken(protocolHeader, authToken)) {
         console.error('[node-backend]', 'WebSocket connection rejected: missing or invalid auth token');
@@ -573,7 +582,7 @@ export function startWebSocketServer(
             (jetbrainsBridge as any).addRpcClient(ws);
           }
         });
-      } else if (url === '/logs' && logWs) {
+      } else if (urlPath === '/logs' && logWs) {
         logWs.handleUpgrade(request, socket, head);
       } else {
         socket.destroy();

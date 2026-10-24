@@ -22,8 +22,6 @@ function createMockBridge(withRpc: boolean): Bridge {
   const base: Record<string, unknown> = {
     openFile: vi.fn(),
     openDiff: vi.fn(),
-    applyDiff: vi.fn().mockResolvedValue({ applied: false }),
-    rejectDiff: vi.fn(),
     refreshFiles: vi.fn(),
     createSession: vi.fn(),
     openNewTab: vi.fn(),
@@ -31,7 +29,6 @@ function createMockBridge(withRpc: boolean): Bridge {
     openTerminal: vi.fn(),
     openUrl: vi.fn(),
     pickFiles: vi.fn().mockResolvedValue({ paths: [] }),
-    updatePlugin: vi.fn(),
     requiresRestart: vi.fn().mockResolvedValue(false),
   };
   if (withRpc) base.addRpcClient = vi.fn();
@@ -118,6 +115,11 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
         expect(result.protocol).not.toBe(authToken);
       }
     });
+  });
+
+  it('accepts /logs with a query string (routed by path, like /ws and /rpc)', async () => {
+    const result = await tryWsConnect(port, '/logs?probe=1', [AUTH_SUBPROTOCOL, authToken]);
+    expect(result.ok).toBe(true);
   });
 
   describe('/internal/editor-context HTTP POST', () => {

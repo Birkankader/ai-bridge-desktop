@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MessageType } from '@/shared';
+import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 
 vi.mock('@/i18n', () => ({
   useTranslation: () => ({
@@ -349,6 +350,84 @@ describe('ProjectSelectorPage', () => {
       expect(screen.getByRole('button', { name: 'sortOrder.created' }).getAttribute(
         'aria-pressed',
       )).toBe('true');
+    });
+  });
+
+  // Add Project hands off to the host's native folder dialog. These tests only ever
+  // fake `send` — no dialog is opened, and nothing is sent to a backend.
+  describe('add project', () => {
+    /** `send` answers OPEN_FOLDER_DIALOG as given and everything else with an empty reply. */
+    function answerFolderDialog(answer: () => Promise<unknown>) {
+      send.mockImplementation((type: string) =>
+        type === MessageType.OPEN_FOLDER_DIALOG ? answer() : Promise.resolve({}),
+      );
+    }
+
+    function clickAddProject() {
+      return act(async () => {
+        fireEvent.click(screen.getAllByText(/addProject/)[0]);
+      });
+    }
+
+    it('opens the picked folder as a project once the dialog answers', async () => {
+      answerFolderDialog(() => Promise.resolve({ requestId: 'r', path: String.raw`C:\work\new` }));
+      await renderWithProjects();
+
+      await clickAddProject();
+
+      await waitFor(() =>
+        expect(setWorkingDirectory).toHaveBeenCalledWith(String.raw`C:\work\new`, { replace: false }),
+      );
+    });
+
+    // The dialog waits on the user, so the request must outlive the 30 s default.
+    it('waits for the dialog with the long dialog timeout', async () => {
+      answerFolderDialog(() => Promise.resolve({ path: '/picked' }));
+      await renderWithProjects();
+
+      await clickAddProject();
+
+      expect(send).toHaveBeenCalledWith(MessageType.OPEN_FOLDER_DIALOG, {}, {
+        timeout: DIALOG_REQUEST_TIMEOUT_MS,
+      });
+    });
+
+    it('does not navigate when the dialog was cancelled', async () => {
+      answerFolderDialog(() => Promise.resolve({ requestId: 'r', path: null }));
+      await renderWithProjects();
+
+      await clickAddProject();
+
+      await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.OPEN_FOLDER_DIALOG, {}, expect.anything()));
+      expect(setWorkingDirectory).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate on an empty path', async () => {
+      answerFolderDialog(() => Promise.resolve({ path: '' }));
+      await renderWithProjects();
+
+      await clickAddProject();
+
+      expect(setWorkingDirectory).not.toHaveBeenCalled();
+    });
+
+    // The click handler fires the request and does not await it, so a rejection the
+    // page failed to catch would surface as an unhandled rejection — which vitest
+    // reports as an error and fails the run on. The page must log it instead.
+    it('survives a failed dialog request without navigating or leaking a rejection', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      answerFolderDialog(() => Promise.reject(new Error('No RPC client connected')));
+      await renderWithProjects();
+
+      await clickAddProject();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(setWorkingDirectory).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith(
+        '[ProjectSelectorPage] Folder dialog failed:',
+        expect.objectContaining({ message: 'No RPC client connected' }),
+      );
+      consoleError.mockRestore();
     });
   });
 

@@ -12,8 +12,11 @@
  * layers. The backend handler, the webview call site, and this enum all share
  * the same token.
  *
- * NOTE: This file is mirrored 1:1 in `backend/src/shared/message-type.ts`.
- * Any edit here MUST be copied there (see `shared/CLAUDE.md`).
+ * NOTE: This file is mirrored 1:1 between `webview/src/shared/` and
+ * `backend/src/shared/` (see `shared/CLAUDE.md`), and its members are mirrored
+ * by the Kotlin `MessageType` object
+ * (`src/main/kotlin/com/birkankader/aibridge/bridge/MessageType.kt`, checked by
+ * `MessageTypeParityTest`). Add or remove a member in all three.
  */
 export enum MessageType {
   API_RECOVERY_STATUS = 'API_RECOVERY_STATUS',
@@ -289,14 +292,10 @@ export enum MessageType {
   // -- Diff review (request side) --
   /** Open a proposed diff in the IDE diff viewer. */
   OPEN_DIFF = 'OPEN_DIFF',
-  /** Accept a proposed diff (write changes to disk). */
-  APPLY_DIFF = 'APPLY_DIFF',
-  /** Reject a proposed diff (discard changes). */
-  REJECT_DIFF = 'REJECT_DIFF',
   /**
    * Close the review diff opened for a permission request, whichever way the
-   * user answered. Distinct from REJECT_DIFF: that one discards a change, this
-   * one only dismisses the preview of a question already answered.
+   * user answered. It only dismisses the preview of a question already answered;
+   * nothing is written or discarded.
    */
   CLOSE_DIFF = 'CLOSE_DIFF',
   /**
@@ -397,7 +396,8 @@ export enum MessageType {
   /**
    * Open the IDE's embedded-browser DevTools for the chat webview, in its own
    * window. JetBrains mode only — a browser has its own DevTools, so the browser
-   * bridge rejects this rather than pretending to honour it.
+   * bridge treats it as a no-op (the settings button that sends it is disabled
+   * when no IDE is attached).
    *
    * Reachable ONLY from the settings screen. The plugin deliberately binds no
    * key to it: F12 used to, which meant the chat swallowed the IDE's own F12
@@ -407,11 +407,21 @@ export enum MessageType {
   OPEN_DEV_TOOLS = 'OPEN_DEV_TOOLS',
   /** Open a URL in the external browser. */
   OPEN_URL = 'OPEN_URL',
-  /** Open the native folder-picker dialog. */
+  /**
+   * Pick one folder (to open as a project / working dir) with the host's native
+   * picker, through the bridge's `pickFiles({ mode: 'folders', multiple: false })`.
+   * The ACK carries `{ path: string | null }` — null when cancelled. Waits on the
+   * user, so callers use the dialog timeout.
+   * inbound webview→backend.
+   */
   OPEN_FOLDER_DIALOG = 'OPEN_FOLDER_DIALOG',
   /** List files under the project for autocomplete/mentions. */
   LIST_PROJECT_FILES = 'LIST_PROJECT_FILES',
-  /** Native multi-file picker. */
+  /**
+   * Native file/folder picker (`bridge.pickFiles`); the ACK carries `{ paths }`.
+   * Waits on the user, so the JetBrains RPC and the webview request use the dialog
+   * timeout.
+   */
   PICK_FILES = 'PICK_FILES',
   /** List recent/known projects. */
   GET_PROJECTS = 'GET_PROJECTS',
@@ -473,12 +483,6 @@ export enum MessageType {
   SEARCH_MCP_REGISTRY = 'SEARCH_MCP_REGISTRY',
   /** Fetch the tool list of one MCP server by connecting to it (MCP tools/list). inbound webview→backend */
   GET_MCP_SERVER_TOOLS = 'GET_MCP_SERVER_TOOLS',
-
-  // -- Plugin updates --
-  /** Check for available plugin updates. */
-  GET_PLUGIN_UPDATES = 'GET_PLUGIN_UPDATES',
-  /** Trigger a plugin update. */
-  UPDATE_PLUGIN = 'UPDATE_PLUGIN',
 
   // -- Remote-control tunnel (cloudflared) --
   /** Start the remote-control tunnel. */
@@ -612,8 +616,6 @@ export enum MessageType {
    * @mention into the input on an explicit "Add to Claude" (Alt+K) action.
    */
   IDE_SELECTION = 'IDE_SELECTION',
-  /** A folder was chosen in the native folder dialog. */
-  FOLDER_SELECTED = 'FOLDER_SELECTED',
   /** Resolved entries from a native file/folder drop. */
   NATIVE_DROP_ENTRIES = 'NATIVE_DROP_ENTRIES',
   /**
@@ -665,13 +667,20 @@ export enum MessageType {
   //
   // Dispatched between the backend and the KotlinBridge for IDE-only
   // capabilities. The webview never sends these directly; many IDE actions
-  // (OPEN_FILE, APPLY_DIFF, CREATE_SESSION, ...) reuse the inbound members
+  // (OPEN_FILE, OPEN_DIFF, CREATE_SESSION, ...) reuse the inbound members
   // above as pass-through, so only the Kotlin-exclusive ones are listed here.
   // ───────────────────────────────────────────────────────────────────────
   /** Ask the IDE to refresh/sync the given file paths in its virtual file system. */
   REFRESH_FILES = 'REFRESH_FILES',
   /** Kotlin → backend notification registering the IDE project root paths. */
   REGISTER_PROJECT_ROOTS = 'REGISTER_PROJECT_ROOTS',
+  /**
+   * Kotlin → Node notification: the OS paths of a native drag that entered a
+   * chat panel. The backend stashes them against `params.panelId` and replays
+   * them as NATIVE_DROP_ENTRIES when that panel's webview confirms the drop with
+   * NATIVE_DROP_FLUSH. params: { panelId: string, entries: NativeDropEntry[] }.
+   */
+  NATIVE_DROP = 'NATIVE_DROP',
   /** Query the IDE whether a plugin restart is required (e.g. after an update). */
   REQUIRES_RESTART = 'REQUIRES_RESTART',
   /**
@@ -705,8 +714,11 @@ export enum MessageType {
   // Logging channel (webview LogForwarder → backend log-ws)
   //
   // A dedicated WebSocket channel separate from the IPCMessage envelope, used
-  // to ship batched client-side log entries to the backend.
+  // to ship batched client-side log entries to the backend and to stream
+  // backend log lines back to `/logs` subscribers.
   // ───────────────────────────────────────────────────────────────────────
   /** A batch of forwarded client (webview) log entries. */
   LOG_BATCH = 'LOG_BATCH',
+  /** One backend log line pushed to every `/logs` subscriber, as `{ type, line }` (no payload envelope). outbound backend→log viewer */
+  LOG_LINE = 'LOG_LINE',
 }

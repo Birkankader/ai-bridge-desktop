@@ -5,6 +5,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useBridge } from '@/hooks/useBridge';
 import { SettingKey, OPEN_FILES_WITH_CUSTOM_VALUE } from '@/types/settings';
 import { MessageType } from '@/shared';
+import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
 
@@ -94,7 +95,7 @@ export function OpenFilesWithRow() {
   };
 
   const handleChoose = async () => {
-    const res = await send(MessageType.PICK_FILES, { mode: 'files', multiple: false });
+    const res = await send(MessageType.PICK_FILES, { mode: 'files', multiple: false }, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
     const picked = (res?.paths as string[] | undefined)?.[0];
     if (picked) {
       updateCustom({ path: picked });

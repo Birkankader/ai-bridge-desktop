@@ -61,8 +61,6 @@ import { openDiffTabHandler } from './openDiffTab';
 import { getDiffPreviewHandler } from './getDiffPreview';
 import { resolveDiffHandler } from './resolveDiff';
 import { refreshDiffPreviewHandler } from './refreshDiffPreview';
-import { applyDiffHandler } from './applyDiff';
-import { rejectDiffHandler } from './rejectDiff';
 import { createSessionHandler } from './createSession';
 import { openNewTabHandler } from './openNewTab';
 import { openSessionHandler } from './openSession';
@@ -109,8 +107,6 @@ import { getDetectedCliPathHandler } from './getDetectedCliPath';
 import { getDetectedNodePathHandler } from './getDetectedNodePath';
 import { pickFilesHandler } from './pickFiles';
 import { nativeDropFlushHandler } from './nativeDropFlush';
-import { getPluginUpdatesHandler } from './getPluginUpdates';
-import { updatePluginHandler } from './updatePlugin';
 import { getClaudeSettingsHandler } from './getClaudeSettings';
 import { saveClaudeSettingsHandler } from './saveClaudeSettings';
 import { setModelHandler } from './setModel';
@@ -355,12 +351,6 @@ export async function handleMessage(
     case MessageType.REFRESH_DIFF_PREVIEW:
       await refreshDiffPreviewHandler(connectionId, message, connections);
       break;
-    case MessageType.APPLY_DIFF:
-      await applyDiffHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.REJECT_DIFF:
-      await rejectDiffHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.CREATE_SESSION:
       await createSessionHandler(connectionId, message, connections, bridge);
       break;
@@ -496,12 +486,6 @@ export async function handleMessage(
     case MessageType.NATIVE_DROP_FLUSH:
       await nativeDropFlushHandler(connectionId, message, connections, bridge);
       break;
-    case MessageType.GET_PLUGIN_UPDATES:
-      await getPluginUpdatesHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.UPDATE_PLUGIN:
-      await updatePluginHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.GET_CLAUDE_SETTINGS:
       await getClaudeSettingsHandler(connectionId, message, connections, bridge);
       break;
@@ -615,5 +599,14 @@ export async function handleMessage(
       break;
     default:
       console.error('[node-backend]', `Unknown message type: ${message.type}`);
+      // Error-ACK contract: a request (it carries a requestId) always gets an
+      // answer, so a type this backend does not handle rejects at once on the
+      // webview instead of timing out there. Fire-and-forget messages only log.
+      if (message.requestId) {
+        await connections.sendTo(connectionId, MessageType.ERROR, {
+          requestId: message.requestId,
+          error: `Unknown message type: ${message.type}`,
+        });
+      }
   }
 }

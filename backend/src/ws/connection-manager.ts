@@ -467,12 +467,18 @@ export class ConnectionManager {
     return () => { if (this.sendPressureListeners.get(connectionId) === listener) this.sendPressureListeners.delete(connectionId); };
   }
 
+  /**
+   * Replies name their request on the envelope (where the webview Bridge matches ACK/ERROR)
+   * as well as in the payload, which stays exactly as the handler built it.
+   */
   sendTo(connectionId: string, type: string, payload: Record<string, unknown> = {}, sessionId?: string): Promise<void> {
     const sender = this.senders.get(connectionId);
     if (!sender) return Promise.resolve();
 
+    const requestId = typeof payload.requestId === 'string' && payload.requestId.length > 0 ? payload.requestId : undefined;
     const message: IPCMessage = {
       type,
+      ...(requestId ? { requestId } : {}),
       ...(sessionId ? { sessionId } : {}),
       payload,
       timestamp: Date.now(),

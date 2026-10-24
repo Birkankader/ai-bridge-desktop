@@ -14,6 +14,14 @@ export const LOGIN_REQUEST_TIMEOUT_MS = 300_000;
  * silent stall instead of the result. Give it a margin over the backend budget.
  */
 export const INSTALL_REQUEST_TIMEOUT_MS = 300_000;
+/**
+ * Native pickers (OPEN_FOLDER_DIALOG, PICK_FILES) wait on the user, not on a
+ * program, so the 30s default would cut off anyone who takes a moment to find the
+ * folder. A margin over the backend's 10-minute dialog budget
+ * (`DIALOG_RPC_TIMEOUT_MS` in jetbrains-bridge.ts) so the backend answers first and
+ * the user sees its result rather than a client-side timeout.
+ */
+export const DIALOG_REQUEST_TIMEOUT_MS = 11 * 60_000;
 
 type MessageHandler = (message: IPCMessage) => void;
 
@@ -144,7 +152,8 @@ export class Bridge {
   }
 
   /**
-   * Subscribe to messages by type. ACK/ERROR are handled internally and never reach this method.
+   * Subscribe to messages by type. ACKs, and ERRORs that carry a requestId, are handled
+   * internally and never reach subscribers; an ERROR without any requestId does.
    * Returns: an unsubscribe function.
    */
   subscribe(type: string, handler: MessageHandler): () => void {
@@ -202,9 +211,11 @@ export class Bridge {
   /**
    * Handle an incoming message.
    *
-   * ACK/ERROR matching logic (unchanged from the former useBridge.ts lines 28-66):
+   * ACK/ERROR matching logic (from the former useBridge.ts lines 28-66):
    * - ACK: looks up the requestId in message.requestId || message.payload.requestId (Kotlin/legacy compatible)
-   * - ERROR: matched by message.requestId
+   * - ERROR: matched by message.requestId || message.payload.requestId, like ACK. An ERROR
+   *   that names a request answers it and never reaches subscribers; one without any
+   *   requestId is not tied to a request and still goes to the subscribers.
    * - Anything else: dispatched to the per-type subscription handlers
    */
   private handleMessage(message: IPCMessage): void {
@@ -229,14 +240,17 @@ export class Bridge {
     }
 
     // ERROR handling (former useBridge.ts lines 46-53)
-    if (message.type === MessageType.ERROR && message.requestId) {
-      const pending = this.pending.get(message.requestId);
-      if (pending) {
-        clearTimeout(pending.timeoutId);
-        this.pending.delete(message.requestId);
-        pending.reject(new Error(String(message.payload?.error || 'Unknown error')));
+    if (message.type === MessageType.ERROR) {
+      const requestId = (message.requestId || message.payload?.requestId) as string | undefined;
+      if (requestId) {
+        const pending = this.pending.get(requestId);
+        if (pending) {
+          clearTimeout(pending.timeoutId);
+          this.pending.delete(requestId);
+          pending.reject(new Error(String(message.payload?.error || message.payload?.message || 'Unknown error')));
+        }
+        return; // an addressed ERROR answers a request; it never reaches subscribers
       }
-      return;
     }
 
     // Dispatch to per-type handlers (former useBridge.ts lines 56-66)

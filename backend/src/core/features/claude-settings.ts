@@ -327,7 +327,7 @@ const DEBOUNCE_MS = 300;
  *
  * Usage:
  *   watchClaudeSettingsFile((settings) => {
- *     connections.broadcastToAll('CLAUDE_SETTINGS_CHANGED', { settings });
+ *     connections.broadcastToAll(MessageType.CLAUDE_SETTINGS_CHANGED, { settings });
  *   });
  */
 export function watchClaudeSettingsFile(onFileChange: (settings: Record<string, unknown>) => void): void {

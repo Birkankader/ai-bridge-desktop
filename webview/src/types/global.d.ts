@@ -36,15 +36,14 @@ interface Window {
 }
 
 /**
- * IPC message structure for WebView <-> Kotlin communication
+ * IPC message envelope between the WebView and the Node backend
  */
 interface IPCMessage {
   /** Session owning a pushed event; CLI payloads remain unchanged. */
   sessionId?: string;
   /**
    * Message type identifier
-   * WebView -> Kotlin: SEND_MESSAGE, SESSION_CHANGE, TOOL_RESPONSE, APPLY_DIFF, REJECT_DIFF, START_SESSION, STOP_SESSION, CREATE_SESSION, OPEN_SETTINGS, OPEN_FILE
-   * Kotlin -> WebView: ACK, ERROR, STREAM_EVENT, ASSISTANT_MESSAGE, RESULT_MESSAGE, SERVICE_ERROR, THEME_CHANGE
+   * One of the `MessageType` values (`@/shared/message-type.ts`).
    */
   type: string;
 

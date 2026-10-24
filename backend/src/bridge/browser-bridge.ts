@@ -113,14 +113,6 @@ export class BrowserBridge implements Bridge {
     // no-op
   }
 
-  async applyDiff(): Promise<{ applied: boolean }> {
-    return { applied: false };
-  }
-
-  async rejectDiff(): Promise<void> {
-    // no-op
-  }
-
   async closeDiff(): Promise<void> {
     // no-op: nothing was opened, since openDiff is a no-op here too
   }
@@ -371,7 +363,14 @@ if ($dialog.ShowDialog() -eq 'OK') {
       // Use execFile with array args instead of exec with string interpolation
       execFile('zenity', args, (err, stdout) => {
         if (err) {
-          // exit code 1 when the user cancels
+          // zenity is not installed (ENOENT, as opposed to exit code 1 when the
+          // user cancels): KDE desktops often ship kdialog only. The folder dialog
+          // that used to live in the handler fell back the same way, and moving it
+          // onto the bridge must not strand those users.
+          if (err.code === 'ENOENT') {
+            void this.pickFilesKdialog(mode, multiple).then(resolve);
+            return;
+          }
           console.error('[node-backend]', 'pickFiles cancelled or failed:', err.message);
           resolve({ paths: [] });
           return;
@@ -382,8 +381,25 @@ if ($dialog.ShowDialog() -eq 'OK') {
     });
   }
 
-  async updatePlugin(): Promise<void> {
-    throw new Error('Install AI Bridge updates from a local plugin ZIP.');
+  /** The Linux fallback picker: kdialog prints one chosen path per line. */
+  private pickFilesKdialog(mode: string, multiple: boolean): Promise<{ paths: string[] }> {
+    return new Promise((resolve) => {
+      const args: string[] =
+        mode === 'folders'
+          ? ['--getexistingdirectory']
+          : ['--getopenfilename', '.', ...(multiple ? ['--multiple', '--separate-output'] : [])];
+
+      execFile('kdialog', args, (err, stdout) => {
+        if (err) {
+          // exit code 1 when the user cancels
+          console.error('[node-backend]', 'pickFiles cancelled or failed:', err.message);
+          resolve({ paths: [] });
+          return;
+        }
+        const paths = stdout.trim().split('\n').filter((p) => p.length > 0);
+        resolve({ paths });
+      });
+    });
   }
 
   async requiresRestart(): Promise<boolean> {

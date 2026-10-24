@@ -212,7 +212,7 @@ async function main() {
   // single backend reporting point with origin:'kotlin'. Kotlin holds no telemetry
   // logic (single-backend principle) — it is only the transport that hands the error
   // to Node. Fire-and-forget; never throws back into the RPC reader.
-  (bridges[ClientEnv.JETBRAINS] as JetBrainsBridge).onNotification('CLIENT_ERROR', (_method, params) => {
+  (bridges[ClientEnv.JETBRAINS] as JetBrainsBridge).onNotification(MessageType.CLIENT_ERROR, (_method, params) => {
     const message = typeof params.message === 'string' && params.message.length > 0
       ? params.message
       : 'Unknown Kotlin error';
@@ -227,7 +227,7 @@ async function main() {
     reportBackendError(error, context);
   });
 
-  (bridges[ClientEnv.JETBRAINS] as JetBrainsBridge).onNotification('NATIVE_DROP', (_method, params) => {
+  (bridges[ClientEnv.JETBRAINS] as JetBrainsBridge).onNotification(MessageType.NATIVE_DROP, (_method, params) => {
     const panelId = typeof params.panelId === 'string' ? params.panelId : '';
     const entries = parseNativeDropEntries(params.entries);
     if (!panelId || entries.length === 0) return;

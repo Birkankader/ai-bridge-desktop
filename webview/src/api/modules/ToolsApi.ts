@@ -1,5 +1,5 @@
 import { BridgeClient } from '../bridge/BridgeClient';
-import { PermissionType, RiskLevel, FileOperation } from '../../dto/common';
+import { PermissionType, RiskLevel } from '../../dto/common';
 import { MessageType, buildSessionPermissionUpdate, type Hunk, type AcceptedRange } from '@/shared';
 
 export interface PermissionResponse { status: 'resolved' | 'held' }
@@ -244,30 +244,6 @@ export class ToolsApi {
       reason: payload?.reason,
       preview: payload?.preview ?? null,
     };
-  }
-
-  /**
-   * Apply a diff (accept file changes)
-   */
-  async applyDiff(
-    toolUseId: string,
-    options?: {
-      filePath?: string;
-      content?: string;
-      operation?: FileOperation;
-    }
-  ): Promise<void> {
-    await this.bridge.request(MessageType.APPLY_DIFF, {
-      toolUseId,
-      ...options,
-    });
-  }
-
-  /**
-   * Reject a diff (decline file changes)
-   */
-  async rejectDiff(toolUseId: string): Promise<void> {
-    await this.bridge.request(MessageType.REJECT_DIFF, { toolUseId });
   }
 
   // Event subscriptions

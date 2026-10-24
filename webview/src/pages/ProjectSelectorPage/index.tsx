@@ -3,6 +3,7 @@ import { ProjectRow } from './ProjectRow';
 import { ProjectSortToggle } from './ProjectSortToggle';
 import { type ProjectSortOrder, persistSortOrder, readSortOrder } from './sortOrderStorage';
 import { useBridgeContext } from '../../contexts/BridgeContext';
+import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useWorkingDir } from '@/contexts';
 import { MessageType, abbreviateHomeDir, isSameWorkingDir } from '@/shared';
 import { useTranslation } from '@/i18n';
@@ -116,15 +117,17 @@ export function ProjectSelectorPage() {
   const { t } = useTranslation('projectSelector');
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const handleOpenFolderDialog = () => {
-    const unsubscribe = subscribe(MessageType.FOLDER_SELECTED, (message) => {
-      const selectedPath = message.payload?.path as string | null;
-      unsubscribe();
-      if (selectedPath) {
-        setWorkingDirectory(selectedPath, { replace: false });
+  // The host's folder dialog answers on the ACK: { path } is the chosen folder, or
+  // null when the user cancelled. It waits on the user, so it gets the dialog timeout.
+  const handleOpenFolderDialog = async () => {
+    try {
+      const res = await send<{ path?: string | null }>(MessageType.OPEN_FOLDER_DIALOG, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
+      if (typeof res?.path === 'string' && res.path.length > 0) {
+        setWorkingDirectory(res.path, { replace: false });
       }
-    });
-    send(MessageType.OPEN_FOLDER_DIALOG, {});
+    } catch (error) {
+      console.error('[ProjectSelectorPage] Folder dialog failed:', error);
+    }
   };
 
   useEffect(() => {
@@ -317,7 +320,7 @@ export function ProjectSelectorPage() {
           </div>
           <p className="text-text-secondary text-sm mb-4">{t('empty')}</p>
           <button
-            onClick={handleOpenFolderDialog}
+            onClick={() => void handleOpenFolderDialog()}
             className="w-full border border-dashed border-border-default hover:border-border-strong rounded-lg py-2.5 text-text-tertiary hover:text-text-secondary text-sm transition-colors"
           >
             + {t('addProject')}
@@ -355,7 +358,7 @@ export function ProjectSelectorPage() {
           </div>
           <ProjectSortToggle order={sortOrder} onChange={handleSortOrderChange} />
           <button
-            onClick={handleOpenFolderDialog}
+            onClick={() => void handleOpenFolderDialog()}
             className="flex-shrink-0 rounded border border-border-default px-4 py-2 text-sm text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
           >
             {t('addProject')}

@@ -34,7 +34,7 @@ export function pathIsUnder(path: string, base: string): boolean {
 /**
  * Pull the routable path out of a JSON-RPC request's params. Most IDE-bound
  * methods carry one of these keys (filePath / path / workingDir / paths[]);
- * methods that don't (OPEN_URL, PICK_FILES, UPDATE_PLUGIN…) return undefined and
+ * methods that don't (OPEN_URL, PICK_FILES, REQUIRES_RESTART…) return undefined and
  * fall back to the first available client.
  */
 export function extractRoutingPath(params: Record<string, unknown>): string | undefined {

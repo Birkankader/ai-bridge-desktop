@@ -78,20 +78,28 @@ globalThis.fetch = (target) => { appendFileSync(process.env.AI_BRIDGE_NETWORK_AU
     socket = new WebSocket(`ws://127.0.0.1:${port}/ws`, ['ai-bridge-auth', 'fixture-isolated-token']);
     await new Promise<void>((resolve, reject) => { socket!.once('open', resolve); socket!.once('error', reject); });
     let sequence = 0;
-    const request = (type: string) => new Promise<Record<string, unknown>>((resolve, reject) => {
+    // Resolves the whole reply frame (envelope included) for the request id it sent.
+    const requestFrame = (type: string) => new Promise<{ requestId: string; frame: Record<string, any> }>((resolve, reject) => {
       const requestId = `smoke-${++sequence}`;
       const timeout = setTimeout(() => reject(new Error(`No reply for ${type}: ${stderr}`)), 4000);
       const listener = (data: unknown) => {
         const message = JSON.parse(String(data));
         if (message.payload?.requestId !== requestId) return;
-        clearTimeout(timeout); socket!.off('message', listener); resolve(message.payload);
+        clearTimeout(timeout); socket!.off('message', listener); resolve({ requestId, frame: message });
       };
       socket!.on('message', listener);
       socket!.send(JSON.stringify({ type, requestId, timestamp: Date.now(), payload: { workingDir: project, accepted: true, enabled: true, licenseKey: 'not-used' } }));
     });
-    for (const type of ['GET_SPONSOR_STATUS', 'VERIFY_LICENSE', 'CHECK_SPONSOR', 'GET_SPONSOR_URL', 'CANCEL_SPONSOR_SUBSCRIPTION', 'GET_ANNOUNCEMENTS', 'SET_TELEMETRY_CONSENT', 'GET_PLUGIN_UPDATES', 'UPDATE_PLUGIN', 'INSTALL_CCB', 'GET_DICTATION_AVAILABILITY']) {
+    const request = async (type: string) => (await requestFrame(type)).frame.payload as Record<string, unknown>;
+    for (const type of ['GET_SPONSOR_STATUS', 'VERIFY_LICENSE', 'CHECK_SPONSOR', 'GET_SPONSOR_URL', 'CANCEL_SPONSOR_SUBSCRIPTION', 'GET_ANNOUNCEMENTS', 'SET_TELEMETRY_CONSENT', 'INSTALL_CCB', 'GET_DICTATION_AVAILABILITY']) {
       expect(await request(type)).toMatchObject({ status: 'unsupported', enabled: false, success: false });
     }
+    // Error-ACK contract against the shipped bundle: a type this backend no longer handles
+    // (the removed plugin self-update) rejects at once, with the request id on the envelope.
+    const unknown = await requestFrame('UPDATE_PLUGIN');
+    expect(unknown.frame.type).toBe('ERROR');
+    expect(unknown.frame.requestId).toBe(unknown.requestId);
+    expect(unknown.frame.payload.error).toContain('Unknown message type');
     const account = await request('GET_ACCOUNT');
     expect(account).toMatchObject({ status: 'ok', account: { loggedIn: false } });
     expect(existsSync(networkLog)).toBe(false);
