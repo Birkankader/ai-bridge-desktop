@@ -1,13 +1,13 @@
 # shared Folder Sync Rules
 
-This folder must keep **exactly the same contents** as `backend/src/shared/`.
+`webview/src/shared/` and `backend/src/shared/` are mirrors: they must keep **exactly the same contents**, byte for byte — `__tests__/` and this file included.
 
 ## Rules
 
-1. When you modify a file in this folder, you must apply the same modification to `backend/src/shared/` as well.
-2. Conversely, when `backend/src/shared/` is modified, reflect the same change in this folder.
-3. The file list, contents, and structure must always match 1:1.
-4. This CLAUDE.md file itself also exists identically on both sides.
+1. When you modify a file in either folder, apply the same modification to the other one.
+2. The file list, contents, and structure must always match 1:1. `backend/src/__tests__/shared-mirror.test.ts` fails when they drift.
+3. Tests for shared code live in `__tests__/` on both sides, so each workspace runs them.
+4. `message-type.ts` is also mirrored by the Kotlin `MessageType` object (`src/main/kotlin/com/birkankader/aibridge/bridge/MessageType.kt`); `MessageTypeParityTest` checks it.
 
 ## Purpose
 

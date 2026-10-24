@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# sync-announcement-core.sh — vendor the shared @ccg/announcement-* packages
-# into the plugin webview without publishing them to npm.
+# sync-announcement-core.sh — vendor the shared @ccg/announcement-core package
+# into the plugin webview without publishing it to npm.
 #
 # WHY: The shared announcement code lives in the www repo:
 #   - www/packages/announcement-core — pure, framework-agnostic rules (schema,
 #     eligibility, restricted-markdown parsing, urlSafety, icon whitelist).
-#   - www/packages/announcement-ui   — the React presentation component
-#     (AnnouncementView + Body/Media/icons) rendered by BOTH the www admin
-#     preview and the plugin webview, so the two are pixel-identical.
-# The plugin webview must render/decide exactly like the www admin so the two
-# never disagree. Rather than publish npm packages, we copy the source verbatim
+# The plugin webview must decide exactly like the www admin so the two never
+# disagree. Rather than publish an npm package, we copy the source verbatim
 # into `webview/src/vendor/` and treat it as read-only vendored code (edit the
 # www original, then re-run this).
 #
@@ -45,15 +42,11 @@ read -r -d '' HEADER <<'EOF' || true
  */
 EOF
 
-# sync_pkg <pkg-name> <rewrite-core-import?>
+# sync_pkg <pkg-name>
 #   Copies www/packages/<pkg>/src/*.{ts,tsx} (excluding __tests__) into
-#   webview/src/vendor/<pkg>/, prepending the generated header. When the second
-#   arg is non-empty, rewrites the `@ccg/announcement-core` package import to the
-#   vendored path (`@/vendor/announcement-core`) so cross-package imports resolve
-#   inside the webview bundle (announcement-ui depends on announcement-core).
+#   webview/src/vendor/<pkg>/, prepending the generated header.
 sync_pkg() {
   local pkg="$1"
-  local rewrite="${2:-}"
   local src_dir="$WWW_PACKAGES/$pkg/src"
   local dest_dir="$REPO_ROOT/webview/src/vendor/$pkg"
 
@@ -80,11 +73,7 @@ sync_pkg() {
     name="$(basename "$src")"
     {
       printf '%s\n\n' "$HEADER"
-      if [[ -n "$rewrite" ]]; then
-        sed 's|@ccg/announcement-core|@/vendor/announcement-core|g' "$src"
-      else
-        cat "$src"
-      fi
+      cat "$src"
     } > "$dest_dir/$name"
     count=$((count + 1))
     echo "  + $pkg/$name"
@@ -117,9 +106,7 @@ EOF
   echo "sync-announcement-core: synced $count source file(s) for $pkg."
 }
 
-# announcement-core is pure (.ts, no cross-package import to rewrite).
+# announcement-core is pure (.ts only, no cross-package imports).
 sync_pkg announcement-core
-# announcement-ui depends on announcement-core → rewrite that import to vendored.
-sync_pkg announcement-ui rewrite
 
 echo "sync-announcement-core: done."

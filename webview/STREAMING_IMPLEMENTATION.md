@@ -82,17 +82,6 @@ Message list container
 - Tool use (ToolUse) status display
 - Context information display
 
-### 4. utils/markdownParser.ts
-Markdown utilities
-
-**Key functions:**
-- `extractCodeBlocks()` - extract code blocks
-- `isMarkdownComplete()` - check markdown completeness
-- `isInsideCodeBlock()` - check whether inside a code block
-- `escapeHtml()` - HTML escaping
-- `formatCode()` - code formatting
-- `detectLanguage()` - automatic code language detection
-
 ## Tech stack
 
 - **React 18** - UI framework
@@ -166,8 +155,6 @@ webview/src/
 │   ├── StreamingMessage.tsx     # markdown renderer
 │   ├── MessageList.tsx          # message list
 │   └── index.ts                 # Export
-├── utils/
-│   └── markdownParser.ts        # markdown utilities
 └── examples/
     └── StreamingExample.tsx     # integration example
 ```
