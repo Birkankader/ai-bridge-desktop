@@ -64,9 +64,31 @@ describe('loadSessionMessages', () => {
     expect(result.messages).toHaveLength(1);
   });
 
-  it('should return empty array on file read error', async () => {
+  it('reports notFound with an empty page when the session file does not exist (ENOENT)', async () => {
     const result = await loadSessionMessages('/work', 'nonexistent');
     expect(result.messages).toEqual([]);
+    expect(result.notFound).toBe(true);
+  });
+
+  it('rejects with the read error when the transcript cannot be read (EACCES)', async () => {
+    await writeSession('sess-denied', [JSON.stringify({ type: 'user', uuid: 'u1' })]);
+    const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    mockReadJsonl.mockRejectedValueOnce(denied);
+
+    await expect(loadSessionMessages('/work', 'sess-denied')).rejects.toBe(denied);
+  });
+
+  it('rejects instead of reporting an empty history when getProjectSessionsPath fails', async () => {
+    mockGetPath.mockRejectedValueOnce(new Error('cannot resolve the sessions directory'));
+
+    await expect(loadSessionMessages('/work', 'sess-x')).rejects.toThrow('cannot resolve the sessions directory');
+  });
+
+  it('keeps loadActiveChain lenient: an unreadable transcript is an empty prompt history', async () => {
+    await writeSession('sess-denied-chain', [JSON.stringify({ type: 'user', uuid: 'u1' })]);
+    mockReadJsonl.mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }));
+
+    await expect(loadActiveChain('/work', 'sess-denied-chain')).resolves.toEqual([]);
   });
 
   it('should pass through all JSONL entry types without filtering', async () => {
@@ -204,7 +226,7 @@ describe('loadSessionMessages', () => {
       await readGate;
       throw new Error('Temporary transcript read failure');
     });
-    const loads = Promise.all([
+    const loads = Promise.allSettled([
       loadSessionMessages('/work', 'sess-retry'),
       loadActiveChain('/work', 'sess-retry'),
     ]);
@@ -214,9 +236,13 @@ describe('loadSessionMessages', () => {
       releaseRead();
     }
     const [failed, failedChain] = await loads;
-    expect(failed.messages).toEqual([]);
-    expect(failed.notFound).toBe(false);
-    expect(failedChain).toEqual([]);
+    // The paged loader reports the failure to its caller; the best-effort
+    // prompt-history reader swallows the same failure into an empty chain.
+    expect(failed.status).toBe('rejected');
+    expect((failed as PromiseRejectedResult).reason).toMatchObject({
+      message: 'Temporary transcript read failure',
+    });
+    expect(failedChain).toEqual({ status: 'fulfilled', value: [] });
     expect(mockReadJsonl).toHaveBeenCalledTimes(1);
 
     const retried = await loadActiveChain('/work', 'sess-retry');

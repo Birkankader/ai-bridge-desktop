@@ -16,7 +16,7 @@
  *      backend on another port must be REFUSED (SERVICE_ERROR), and the first
  *      backend's CLI must stay untouched.
  *
- * Usage: node backend/test-harness/cli-pid-registry.verify.mjs
+ * Usage: node backend/test-harness/cli-pid-registry.verify.mjs   (POSIX only; prints SKIP and exits 0 on Windows)
  * Artifacts land in $TMPDIR/cli-pid-registry-verify/.
  */
 import { spawn } from 'child_process';
@@ -25,6 +25,12 @@ import { join } from 'path';
 import os from 'os';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
+
+// These harnesses drive a bash fake CLI under an isolated $HOME, so they only run on POSIX.
+if (process.platform === 'win32') {
+  console.log('SKIP: POSIX-only harness (bash fake CLI, $HOME)');
+  process.exit(0);
+}
 
 const require = createRequire(new URL('../package.json', import.meta.url));
 const WebSocket = require('ws');
@@ -35,8 +41,15 @@ const ROOT = join(process.env.TMPDIR || os.tmpdir(), 'cli-pid-registry-verify');
 const HOME = join(ROOT, 'home');
 const PROJ = join(ROOT, 'proj');
 const CLI_LOG = join(ROOT, 'fake-cli.log');
-const REGISTRY = join(HOME, '.claude-code-gui', 'cli-registry');
+const REGISTRY = join(HOME, '.ai-bridge', 'cli-registry');
+const CLAUDE_CONFIG_DIR = join(ROOT, 'claude-config');
 const BACKEND = fileURLToPath(new URL('../dist/backend.mjs', import.meta.url));
+
+// The production bundle (dist/backend.mjs, NODE_ENV=production) generates a random auth token when
+// AI_BRIDGE_AUTH_TOKEN is absent, so we inject a fixed one and attach it as the launcher would:
+// the `ai-bridge-auth` WS subprotocol on /ws. See config/environment.ts and ws-server.ts.
+const AUTH_TOKEN = 'harness-auth-token';
+const AUTH_SUBPROTOCOL = 'ai-bridge-auth';
 
 const results = [];
 let failed = false;
@@ -71,7 +84,8 @@ async function waitUntil(cond, timeoutMs, what) {
 
 function setupFixtures() {
   rmSync(ROOT, { recursive: true, force: true });
-  mkdirSync(join(HOME, '.claude-code-gui'), { recursive: true });
+  mkdirSync(join(HOME, '.ai-bridge'), { recursive: true });
+  mkdirSync(CLAUDE_CONFIG_DIR, { recursive: true });
   mkdirSync(join(ROOT, 'bin'), { recursive: true });
   mkdirSync(PROJ, { recursive: true });
 
@@ -90,7 +104,7 @@ while true; do sleep 1; done
   chmodSync(fakeCli, 0o755);
 
   writeFileSync(
-    join(HOME, '.claude-code-gui', 'settings.js'),
+    join(HOME, '.ai-bridge', 'settings.js'),
     `export default {\n  cliPath: ${JSON.stringify(fakeCli)},\n};\n`,
   );
 }
@@ -101,7 +115,16 @@ const backends = [];
 
 function startBackend(label, port) {
   const proc = spawn(process.execPath, [BACKEND], {
-    env: { ...process.env, HOME, PORT: String(port), FAKE_CLI_LOG: CLI_LOG, JETBRAINS_MODE: '' },
+    env: {
+      ...process.env,
+      HOME,
+      // Keeps the backend (and the fake CLI) away from any real Claude config.
+      CLAUDE_CONFIG_DIR,
+      PORT: String(port),
+      AI_BRIDGE_AUTH_TOKEN: AUTH_TOKEN,
+      FAKE_CLI_LOG: CLI_LOG,
+      JETBRAINS_MODE: '',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const record = { label, port, proc, stdout: '', stderr: '', exited: false };
@@ -123,7 +146,7 @@ async function waitForPortLine(backend) {
 /** Connect, SEND_MESSAGE, collect pushed messages; resolve on ACK. */
 function drive(port, sessionId) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, [AUTH_SUBPROTOCOL, AUTH_TOKEN]);
     const messages = [];
     const timer = setTimeout(() => reject(new Error(`ws drive timeout (session ${sessionId})`)), 15_000);
     ws.on('open', () => {

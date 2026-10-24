@@ -18,7 +18,7 @@ vi.mock('../../claude-process', () => ({
 
 import { parseResolveDiffParams, resolveDiffReview } from '../resolveDiff';
 import { takeMessagesForFinishedTurn, clearAllPendingMessages } from '../afterTurn';
-import { rememberPreview, clearPreviews, takePreview } from '../diffPreview';
+import { rememberPreview, clearPreviews, takePreview, peekPreview } from '../diffPreview';
 
 /**
  * What Claude was told, read from where it now waits.
@@ -74,7 +74,8 @@ beforeEach(async () => {
   configPath = join(dir, 'config.txt');
   await writeFile(configPath, original, 'utf8');
 
-  sendControlResponseToProcess.mockClear();
+  // Delivered, as a live CLI would: undefined would now read as "undelivered".
+  sendControlResponseToProcess.mockReset().mockReturnValue(true);
   sendMessageToProcess.mockClear();
   clearAllPendingMessages();
   clearPreviews();
@@ -388,6 +389,151 @@ describe('resolveDiffReview', () => {
   });
 });
 
+describe('the order of sending and settling', () => {
+  const answer = (toolUseId: string, extra: Record<string, unknown> = {}) => ({
+    toolUseId, controlRequestId: 'ctrl-1', sessionId: 'sess-1',
+    acceptedRanges: [R_DEBUG, R_TIMEOUT],
+    ...extra,
+  });
+
+  /** The IDE side, reduced to the two calls a settled review makes on it. */
+  const fakeBridge = () => ({
+    closeDiffTab: vi.fn(async () => undefined),
+    closeDiff: vi.fn(async () => undefined),
+  });
+
+  it('sends the answer before it consumes the preview', async () => {
+    pending('t-send-first');
+    let stillStoredWhileSending: unknown = 'not called';
+    sendControlResponseToProcess.mockImplementation(() => {
+      stillStoredWhileSending = peekPreview('t-send-first');
+      return true;
+    });
+
+    const outcome = await resolveDiffReview(connections(), answer('t-send-first'));
+
+    // A preview consumed first would be gone for good if the send then failed.
+    expect(stillStoredWhileSending).toBeDefined();
+    expect(outcome).toBe('answered');
+    expect(peekPreview('t-send-first')).toBeUndefined();
+  });
+
+  it('closes the window only after the answer was delivered', async () => {
+    pending('t-close-after');
+    const bridge = fakeBridge();
+    let closedWhileSending = true;
+    sendControlResponseToProcess.mockImplementation(() => {
+      closedWhileSending = bridge.closeDiffTab.mock.calls.length > 0;
+      return true;
+    });
+
+    await resolveDiffReview(connections(), answer('t-close-after'), bridge as never);
+
+    expect(closedWhileSending).toBe(false);
+    expect(bridge.closeDiffTab).toHaveBeenCalledWith({ toolUseId: 't-close-after' });
+    expect(bridge.closeDiff).toHaveBeenCalledWith({ toolUseId: 't-close-after' });
+  });
+
+  describe('when the CLI is gone and the answer reaches nobody', () => {
+    beforeEach(() => {
+      sendControlResponseToProcess.mockReturnValue(false);
+    });
+
+    const expectReviewKeptOpen = (
+      id: string,
+      conn: { broadcastToSession: ReturnType<typeof vi.fn> },
+      bridge: ReturnType<typeof fakeBridge>,
+    ) => {
+      expect(peekPreview(id)).toBeDefined();
+      expect(bridge.closeDiffTab).not.toHaveBeenCalled();
+      expect(bridge.closeDiff).not.toHaveBeenCalled();
+      // No PERMISSION_RESOLVED from notifyResolved: the prompt is not settled.
+      expect(conn.broadcastToSession).not.toHaveBeenCalled();
+      expect(sendMessageToProcess).not.toHaveBeenCalled();
+      expect(noticesFor('sess-1')).toHaveLength(0);
+    };
+
+    it('keeps an approval open', async () => {
+      pending('t-gone-allow');
+      const conn = { broadcastToSession: vi.fn() };
+      const bridge = fakeBridge();
+
+      const outcome = await resolveDiffReview(conn as never, answer('t-gone-allow'), bridge as never);
+
+      expect(outcome).toBe('undelivered');
+      expectReviewKeptOpen('t-gone-allow', conn, bridge);
+    });
+
+    it('keeps a partial approval open and tells Claude nothing', async () => {
+      pending('t-gone-partial');
+      const conn = { broadcastToSession: vi.fn() };
+      const bridge = fakeBridge();
+
+      const outcome = await resolveDiffReview(
+        conn as never,
+        answer('t-gone-partial', { acceptedRanges: [R_DEBUG] }),
+        bridge as never,
+      );
+
+      expect(outcome).toBe('undelivered');
+      expectReviewKeptOpen('t-gone-partial', conn, bridge);
+    });
+
+    it('keeps an edited approval open and tells Claude nothing', async () => {
+      pending('t-gone-edited');
+      const conn = { broadcastToSession: vi.fn() };
+      const bridge = fakeBridge();
+
+      const outcome = await resolveDiffReview(
+        conn as never,
+        answer('t-gone-edited', { editedContent: original.replace('debug: false', 'debug: MAYBE') }),
+        bridge as never,
+      );
+
+      expect(outcome).toBe('undelivered');
+      expectReviewKeptOpen('t-gone-edited', conn, bridge);
+    });
+
+    it('keeps a denial open', async () => {
+      pending('t-gone-deny');
+      const conn = { broadcastToSession: vi.fn() };
+      const bridge = fakeBridge();
+
+      const outcome = await resolveDiffReview(
+        conn as never,
+        answer('t-gone-deny', { acceptedRanges: [] }),
+        bridge as never,
+      );
+
+      expect(outcome).toBe('undelivered');
+      expectReviewKeptOpen('t-gone-deny', conn, bridge);
+    });
+
+    it('reports a request it holds no preview for as undelivered, and announces nothing', async () => {
+      const conn = { broadcastToSession: vi.fn() };
+      const bridge = fakeBridge();
+
+      const outcome = await resolveDiffReview(conn as never, answer('t-gone-unknown'), bridge as never);
+
+      expect(outcome).toBe('undelivered');
+      expect(bridge.closeDiffTab).not.toHaveBeenCalled();
+      expect(conn.broadcastToSession).not.toHaveBeenCalled();
+    });
+
+    it('can be answered again once the session is back', async () => {
+      pending('t-gone-retry');
+      const first = await resolveDiffReview(connections(), answer('t-gone-retry'));
+      expect(first).toBe('undelivered');
+
+      sendControlResponseToProcess.mockReturnValue(true);
+      const second = await resolveDiffReview(connections(), answer('t-gone-retry'));
+
+      expect(second).toBe('answered');
+      expect(peekPreview('t-gone-retry')).toBeUndefined();
+    });
+  });
+});
+
 describe('several files under review at once', () => {
   // Claude often edits a few files in one turn, so their requests overlap.
   // Each must resolve against its own change: a selection meant for one file
@@ -442,8 +588,8 @@ describe('several files under review at once', () => {
   });
 
   it('answering one file does not consume another file\'s preview', async () => {
-    const pathA = await remember('t-a', 'a.ts', fileA.old, fileA.new);
-    const pathB = await remember('t-b', 'b.ts', fileB, fileBNew);
+    await remember('t-a', 'a.ts', fileA.old, fileA.new);
+    await remember('t-b', 'b.ts', fileB, fileBNew);
 
     await resolveDiffReview(connections(), {
       toolUseId: 't-a', controlRequestId: 'ctrl-a', sessionId: 'sess-1', acceptedRanges: [R_DEBUG],
@@ -454,8 +600,8 @@ describe('several files under review at once', () => {
   });
 
   it('denying one file leaves the others pending', async () => {
-    const pathA = await remember('t-a', 'a.ts', fileA.old, fileA.new);
-    const pathB = await remember('t-b', 'b.ts', fileB, fileBNew);
+    await remember('t-a', 'a.ts', fileA.old, fileA.new);
+    await remember('t-b', 'b.ts', fileB, fileBNew);
 
     await resolveDiffReview(connections(), {
       toolUseId: 't-a', controlRequestId: 'ctrl-a', sessionId: 'sess-1', acceptedRanges: [],
@@ -468,7 +614,7 @@ describe('several files under review at once', () => {
   it('tells the chat which request was settled, not just that one was', async () => {
     // Two prompts can be queued; clearing the wrong one would leave the user
     // answering a question that is already gone.
-    const pathA = await remember('t-a', 'a.ts', fileA.old, fileA.new);
+    await remember('t-a', 'a.ts', fileA.old, fileA.new);
     const conn = connections();
 
     await resolveDiffReview(conn, {

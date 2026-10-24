@@ -49,12 +49,6 @@ import { drainMcpContainerReclaims } from './core/mcp-container-reclaimer';
  * 5. Kotlin loads http://localhost:{port} in JCEF → /ws WebSocket connection
  */
 
-const GRACEFUL_RECLAIM_MS = 2_500;
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function startServerWithoutReclaim(
   bridges: BridgeMap,
   logWs?: LogWebSocketServer,

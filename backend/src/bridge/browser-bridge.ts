@@ -148,6 +148,14 @@ export class BrowserBridge implements Bridge {
    * shipped with only the IDE path wired up, so standalone users had no warning
    * at all until an approval was already blocked.
    *
+   * The PARENT DIRECTORY is watched, not the file. `fs.watch` on a path that
+   * does not exist throws, and a Write creating a new file is exactly that case
+   * — the review exists before the file does. Watching the directory covers it,
+   * and it also survives an editor that saves by renaming a temp file over the
+   * target, which leaves a watch on the file itself attached to the replaced
+   * inode. A directory reports every entry in it, so events are filtered by
+   * name before anything is read.
+   *
    * `fs.watch` fires more than once for a single save on some platforms, and
    * fires for metadata changes too, so the content is compared before the
    * caller is told. That keeps a save that rewrote identical bytes from
@@ -156,6 +164,15 @@ export class BrowserBridge implements Bridge {
   async watchFile(filePath: string, onChanged: () => void): Promise<() => void> {
     const { watch } = await import('fs');
     const { readFile } = await import('fs/promises');
+    const { dirname, basename } = await import('path');
+
+    const dir = dirname(filePath);
+    const name = basename(filePath);
+    // Windows and macOS file systems are case-insensitive, and the name an event
+    // reports can differ in case from the one the review stored.
+    const foldCase = process.platform === 'win32' || process.platform === 'darwin';
+    const isTarget = (candidate: string) =>
+      foldCase ? candidate.toLowerCase() === name.toLowerCase() : candidate === name;
 
     let lastSeen: string | null = null;
     try {
@@ -169,8 +186,10 @@ export class BrowserBridge implements Bridge {
     let watcher: import('fs').FSWatcher | undefined;
 
     try {
-      watcher = watch(filePath, { persistent: false }, () => {
+      watcher = watch(dir, { persistent: false }, (_event, filename) => {
         if (closed) return;
+        // Some platforms report no name at all; then any event might be ours.
+        if (filename && !isTarget(String(filename))) return;
         void readFile(filePath, 'utf8')
           .then((current) => {
             if (closed || current === lastSeen) return;
@@ -188,7 +207,8 @@ export class BrowserBridge implements Bridge {
       });
     } catch (err) {
       // Watching is best effort by contract — the gate is what protects the
-      // file — so a platform that refuses gets no warning rather than an error.
+      // file — so a platform that refuses, or a parent directory that does not
+      // exist, gets no warning rather than an error.
       console.error('[node-backend]', `Could not watch ${filePath}:`, err);
     }
 
@@ -224,7 +244,9 @@ export class BrowserBridge implements Bridge {
     return new Promise<void>((resolve) => {
       const cb = (err: Error | null) => {
         if (err) {
-          console.error('[node-backend]', 'Failed to open URL:', err.message);
+          // execFile's message is `Command failed: <opener> <url>`: keep the URL
+          // (it may carry an OAuth `state`/`code_challenge`) out of the log.
+          console.error('[node-backend]', 'Failed to open URL:', err.message.replace(/https?:\/\/\S+/g, '[url]'));
         }
         resolve();
       };

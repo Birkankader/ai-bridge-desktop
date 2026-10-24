@@ -340,7 +340,7 @@ export function watchClaudeSettingsFile(onFileChange: (settings: Record<string, 
   try {
     const settingsDir = getClaudeConfigDir();
 
-    watcherInstance = watch(settingsDir, async (eventType, filename) => {
+    watcherInstance = watch(settingsDir, async (_eventType, filename) => {
       // Only watch settings.json file
       if (filename !== 'settings.json') {
         return;

@@ -11,7 +11,8 @@ export const isProd = () => process.env.NODE_ENV === 'production';
 // Injected by the launcher (JetBrains = Kotlin spawn, standalone = ccg). These keys
 // do not go in .env — prefixing them with `_` bakes them into the build and defeats runtime injection.
 export const isJetBrainsMode = process.env.JETBRAINS_MODE === 'true';
-export const ccgClientInfo = process.env.AI_BRIDGE_CLIENT_INFO ?? '';
+// Raw AI_BRIDGE_CLIENT_INFO string (IDE product, version, build) reported by the JetBrains launcher.
+export const clientInfo = process.env.AI_BRIDGE_CLIENT_INFO ?? '';
 
 // ── Dev/measurement only: disable idle shutdown ─────────
 // A backend started directly in standalone mode (`pnpm dev`) is terminated by idle

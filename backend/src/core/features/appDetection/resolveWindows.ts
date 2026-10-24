@@ -240,7 +240,7 @@ async function tryRegistryKeys(keyPaths: string[], win: WindowsDetection): Promi
  * runtime-generated id, so they can't be predicted like the version-combo
  * keys above — they must be discovered via `reg query` enumeration.
  */
-async function resolveJetBrainsToolbox(win: WindowsDetection): Promise<string | null> {
+async function resolveJetBrainsToolbox(_win: WindowsDetection): Promise<string | null> {
   const toolboxNamePattern = /^JetBrains Toolbox \(.*\)$/;
 
   for (const parentSubKey of [UNINSTALL_SUBKEY, WOW64_UNINSTALL_SUBKEY]) {

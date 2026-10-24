@@ -113,13 +113,13 @@ export async function loadCliConfig(
   // Separate IDE tabs have separate React Query clients and can refresh together.
   const pending = pendingByWorkingDir.get(cacheKey);
   if (pending) {
-    console.error('[loadCliConfig] dedup — waiting for pending request for', workingDir);
+    console.error('[loadCliConfig]', 'dedup — waiting for pending request for', workingDir);
     return pending;
   }
   if (options.refresh) cacheByWorkingDir.delete(cacheKey);
   const cached = cacheByWorkingDir.get(cacheKey);
   if (cached && cached.expiresAt > performance.now()) {
-    console.error('[loadCliConfig] returning cached config for', workingDir);
+    console.error('[loadCliConfig]', 'returning cached config for', workingDir);
     return cached.config;
   }
   cacheByWorkingDir.delete(cacheKey);
@@ -189,7 +189,7 @@ async function loadCliConfigInternal(workingDir: string, harness: HarnessId = 'c
       // probe process has already closed and its pid may have been reused.
       if (timeoutHandle) clearTimeout(timeoutHandle);
       fragments = [];
-      console.error('[loadCliConfig] probe finished', {
+      console.error('[loadCliConfig]', 'probe finished', {
         outcome: value ? 'ready' : 'unavailable',
         elapsedMs: Math.round(performance.now() - startedAt),
         stdoutBytes: stdoutLength,
@@ -208,7 +208,7 @@ async function loadCliConfigInternal(workingDir: string, harness: HarnessId = 'c
         const fragment = text.slice(start, end === -1 ? undefined : end);
         lineLength += fragment.length;
         if (lineLength > maxLineLength) {
-          console.error('[loadCliConfig] oversized response line — stopping probe');
+          console.error('[loadCliConfig]', 'oversized response line — stopping probe');
           finish(null);
           return;
         }
@@ -231,7 +231,7 @@ async function loadCliConfigInternal(workingDir: string, harness: HarnessId = 'c
       if (resolved) return;
       stdoutLength += data.length;
       if (stdoutLength > maxOutputLength) {
-        console.error('[loadCliConfig] excessive probe output — stopping probe');
+        console.error('[loadCliConfig]', 'excessive probe output — stopping probe');
         finish(null);
         return;
       }
@@ -249,22 +249,22 @@ async function loadCliConfigInternal(workingDir: string, harness: HarnessId = 'c
       proc.stdin?.write(initReq);
     });
     proc.stdin?.on('error', (err) => {
-      console.error('[loadCliConfig] stdin error:', err.message);
+      console.error('[loadCliConfig]', 'stdin error:', err.message);
       if (!resolved) finish(null);
     });
 
     proc.stderr?.on('data', (data: Buffer) => {
-      if (!resolved) console.error('[loadCliConfig] stderr:', data.toString().substring(0, 300));
+      if (!resolved) console.error('[loadCliConfig]', 'stderr:', data.toString().substring(0, 300));
     });
 
     proc.on('error', (err) => {
-      console.error('[loadCliConfig] spawn error:', err);
+      console.error('[loadCliConfig]', 'spawn error:', err);
       safeResolve(null);
     });
 
     proc.on('close', (code) => {
       if (resolved) return;
-      console.error('[loadCliConfig] process closed with code:', code, 'stdout length:', stdoutLength);
+      console.error('[loadCliConfig]', 'process closed with code:', code, 'stdout length:', stdoutLength);
       consume(decoder.end(), true);
       safeResolve(null);
     });
@@ -272,7 +272,7 @@ async function loadCliConfigInternal(workingDir: string, harness: HarnessId = 'c
     // A shell wrapper can fail to emit close after termination (notably on
     // Windows). Settle here so one stuck probe cannot keep every tab waiting.
     timeoutHandle = setTimeout(() => {
-      console.error('[loadCliConfig] timeout — stopping probe');
+      console.error('[loadCliConfig]', 'timeout — stopping probe');
       finish(null);
     }, 15000);
   });

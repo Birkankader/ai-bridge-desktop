@@ -49,12 +49,12 @@ export async function spawnWithCliLaunchSettings(
   const settings = await createCliLaunchSettings(launch);
   try {
     const child = await spawn(settings);
-    const cleanup = () => { void settings.cleanup().catch(error => console.error('[node-backend] CLI settings cleanup failed:', error)); };
+    const cleanup = () => { void settings.cleanup().catch(error => console.error('[node-backend]', 'CLI settings cleanup failed:', error)); };
     child.once('close', cleanup);
     child.once('error', cleanup);
     return child;
   } catch (error) {
-    await settings.cleanup().catch(cleanupError => console.error('[node-backend] CLI settings cleanup failed:', cleanupError));
+    await settings.cleanup().catch(cleanupError => console.error('[node-backend]', 'CLI settings cleanup failed:', cleanupError));
     throw error;
   }
 }

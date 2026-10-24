@@ -77,7 +77,7 @@ describe('fetchFilesAndDirs (non-git directory)', () => {
     const root = makeTmpDir();
     buildFileTree(root);
 
-    const { files, dirs } = await fetchFilesAndDirs(root);
+    const { files } = await fetchFilesAndDirs(root);
 
     // find -maxdepth 5 counts depth from the root itself (root = depth 0):
     //   depth 1: file-root.txt, subdir/

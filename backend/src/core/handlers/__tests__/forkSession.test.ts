@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { mkdtemp, readFile, readdir, writeFile, chmod } from 'fs/promises';
+import { mkdtemp, readFile, readdir, writeFile } from 'fs/promises';
 import * as fs from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -191,7 +191,7 @@ describe('forkSessionHandler', () => {
   });
 
   it('reports a write failure instead of announcing a branch that is not there', async () => {
-    const dir = await writeSession('origin', [user('u1', 'a'), assistant('a1', 'b'), user('u2', 'c')]);
+    await writeSession('origin', [user('u1', 'a'), assistant('a1', 'b'), user('u2', 'c')]);
     // writeSession() and earlier tests already went through the spy; drop that history so the
     // call count below can only come from the handler.
     vi.mocked(fs.writeFile).mockClear();

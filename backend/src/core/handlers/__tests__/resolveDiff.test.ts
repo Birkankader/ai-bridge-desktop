@@ -19,7 +19,7 @@ vi.mock('../../claude-process', () => ({
 }));
 
 import { resolveDiffHandler } from '../resolveDiff';
-import { rememberPreview, clearPreviews, takePreview } from '../../features/diffPreview';
+import { rememberPreview, clearPreviews, takePreview, peekPreview } from '../../features/diffPreview';
 import { computeHunks } from '../../features/hunks';
 import { MessageType, USER_DECLINED_PREFIX } from '../../../shared';
 
@@ -74,7 +74,8 @@ beforeEach(async () => {
   configPath = join(dir, 'config.txt');
   await writeFile(configPath, original, 'utf8');
 
-  sendControlResponseToProcess.mockClear();
+  // Delivered, as a live CLI would: undefined would now read as "undelivered".
+  sendControlResponseToProcess.mockReset().mockReturnValue(true);
   sendMessageToProcess.mockClear();
   clearPreviews();
 });
@@ -98,6 +99,67 @@ describe('resolveDiffHandler', () => {
     const [, , response] = sendControlResponseToProcess.mock.calls[0];
     expect(response.response.behavior).toBe('allow');
     expect(connections.sent[0].payload.status).toBe('ok');
+  });
+
+  it('reports how the review ended on a successful ACK', async () => {
+    const connections = fakeConnections();
+    pending('toolu_outcome');
+
+    await resolveDiffHandler('conn-1', message({
+      toolUseId: 'toolu_outcome',
+      controlRequestId: 'ctrl-1',
+      sessionId: 'sess-1',
+      acceptedRanges: [{ oldStart: 0, oldEnd: 1, newStart: 0, newEnd: 1 }],
+    }), connections as never, fakeBridge() as never);
+
+    expect(connections.sent).toEqual([
+      { type: MessageType.ACK, payload: { requestId: 'r1', status: 'ok', outcome: 'answered' } },
+    ]);
+  });
+
+  it('ACKs an error, and keeps the review, when the CLI is gone', async () => {
+    const connections = fakeConnections();
+    const bridge = fakeBridge();
+    pending('toolu_gone');
+    sendControlResponseToProcess.mockReturnValue(false);
+
+    await resolveDiffHandler('conn-1', message({
+      toolUseId: 'toolu_gone',
+      controlRequestId: 'ctrl-1',
+      sessionId: 'sess-1',
+      acceptedRanges: [{ oldStart: 0, oldEnd: 1, newStart: 0, newEnd: 1 }],
+    }), connections as never, bridge as never);
+
+    expect(connections.sent).toEqual([
+      {
+        type: MessageType.ACK,
+        payload: {
+          requestId: 'r1',
+          status: 'error',
+          error: 'The Claude session is no longer running; the review was kept open.',
+        },
+      },
+    ]);
+    // Still answerable, and nothing was announced as settled.
+    expect(peekPreview('toolu_gone')).toBeDefined();
+    expect(bridge.closeDiffTab).not.toHaveBeenCalled();
+    expect(connections.broadcastToSession).not.toHaveBeenCalled();
+  });
+
+  it('ACKs an error when a denial cannot be delivered either', async () => {
+    const connections = fakeConnections();
+    pending('toolu_gone_deny');
+    sendControlResponseToProcess.mockReturnValue(false);
+
+    await resolveDiffHandler('conn-1', message({
+      toolUseId: 'toolu_gone_deny',
+      controlRequestId: 'ctrl-1',
+      sessionId: 'sess-1',
+      acceptedRanges: [],
+    }), connections as never, fakeBridge() as never);
+
+    expect(connections.sent[0].payload.status).toBe('error');
+    expect(peekPreview('toolu_gone_deny')).toBeDefined();
   });
 
   it('carries an edited proposal through to the write (#305)', async () => {

@@ -16,11 +16,11 @@ export function submitLoginCodeHandler(
 ): void {
   const code = message.payload?.code as string | undefined;
   if (!code) {
-    console.error('[submitLoginCode] missing code in payload');
+    console.error('[submitLoginCode]', 'missing code in payload');
     return;
   }
   const ok = submitLoginCode(connectionId, code);
   if (!ok) {
-    console.error('[submitLoginCode] no active login process (or stdin closed) for', connectionId);
+    console.error('[submitLoginCode]', 'no active login process (or stdin closed) for', connectionId);
   }
 }

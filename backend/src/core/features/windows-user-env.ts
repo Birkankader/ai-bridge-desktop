@@ -155,5 +155,5 @@ export async function saveWindowsUserEnv(key: unknown, value: unknown): Promise<
 export async function refreshWindowsUserEnv(): Promise<void> {
   if (process.platform !== 'win32') return;
   try { await transact({}); }
-  catch { console.error('[node-backend] Could not refresh Windows user environment.'); }
+  catch { console.error('[node-backend]', 'Could not refresh Windows user environment.'); }
 }

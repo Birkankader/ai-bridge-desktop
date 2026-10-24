@@ -9,7 +9,7 @@ vi.mock('../../features/settings-watcher', () => ({
   getSettingsWatcher: vi.fn(() => undefined),
 }));
 vi.mock('../../../config/environment', () => ({
-  ccgClientInfo: 'IntelliJ IDEA 2024.1.4 (IC-241.18034.62)',
+  clientInfo: 'IntelliJ IDEA 2024.1.4 (IC-241.18034.62)',
 }));
 
 import { getSettingsHandler, parseIdeProductName } from '../getSettings';
@@ -41,7 +41,7 @@ describe('getSettingsHandler', () => {
     vi.mocked(readMergedSettings).mockResolvedValue({ settings: {}, overrides: [] });
   });
 
-  it('acks with ideAttached=true and ideProduct parsed from ccgClientInfo when the JetBrains bridge is connected', async () => {
+  it('acks with ideAttached=true and ideProduct parsed from the client info when the JetBrains bridge is connected', async () => {
     const connections = createMockConnections();
     const bridges = createBridges(true);
     const message: IPCMessage = {

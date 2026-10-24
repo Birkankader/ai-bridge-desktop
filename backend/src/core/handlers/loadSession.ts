@@ -31,11 +31,22 @@ export async function loadSessionHandler(
     const limit = message.payload?.limit as number | undefined;
     const isOlderPage = message.type === MessageType.LOAD_OLDER_MESSAGES;
 
-    await loadAndSendSession(connectionId, connections, workingDir, sessionId, {
-      beforeUuid,
-      limit,
-      isOlderPage,
-    });
+    try {
+      await loadAndSendSession(connectionId, connections, workingDir, sessionId, {
+        beforeUuid,
+        limit,
+        isOlderPage,
+      });
+    } catch (err) {
+      // The transcript could not be read: tell the caller instead of ACKing an
+      // empty history it would take for a real one.
+      console.error('[node-backend]', 'Failed to load session:', err);
+      await connections.sendTo(connectionId, MessageType.ERROR, {
+        requestId: message.requestId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return;
+    }
   }
   await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

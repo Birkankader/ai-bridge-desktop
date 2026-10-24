@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, writeFile, rm, chmod } from 'fs/promises';
+import { mkdtemp, writeFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { compareReviewBase, overlapsAcceptedRegions, readCurrentContent } from '../reviewBase';

@@ -102,6 +102,16 @@ function isAcceptedRange(value: unknown): value is AcceptedRange {
 }
 
 /**
+ * How a review ended up:
+ *  - `answered`:    the answer reached the CLI and the review is settled.
+ *  - `held`:        the base-moved gate kept the review open for the user to
+ *                   refresh and answer again; nothing was sent.
+ *  - `undelivered`: the CLI is gone, so the answer reached nobody. The review is
+ *                   kept open and nothing was announced as settled.
+ */
+export type ResolveDiffOutcome = 'answered' | 'held' | 'undelivered';
+
+/**
  * Turn the reviewer's answer into the CLI's `control_response`.
  *
  * Keeping every hunk sends the request through untouched, so an Edit stays the
@@ -113,28 +123,42 @@ export async function resolveDiffReview(
   connections: ConnectionManager,
   params: ResolveDiffParams,
   bridge?: Bridge,
-): Promise<void> {
+): Promise<ResolveDiffOutcome> {
   /*
-   * Peeked, not taken, until the answer is actually going out.
+   * Peeked, not taken, until the answer has really gone out.
    *
    * The gate below can refuse to answer and hand the review back to the user,
    * and a review whose entry had already been consumed could never be answered
-   * again — the approval buttons would be live with nothing behind them. So the
-   * entry is dropped only on the paths that really respond.
+   * again — the approval buttons would be live with nothing behind them. The
+   * same holds when the CLI is gone: the answer reaches nobody, so the entry
+   * and the window stay for as long as the user has them open.
    */
   const preview = peekPreview(params.toolUseId);
 
-  const respond = (response: Record<string, unknown>) => {
-    // Settled for real now, so the entry goes and the window with it.
-    takePreview(params.toolUseId);
-    // Both surfaces: whichever drew this review, it is settled now. An unknown
-    // id is a no-op on either side.
-    if (bridge) void closeDiffTabForPermission(bridge, params.toolUseId);
-    sendControlResponseToProcess(connections, params.sessionId, {
+  /** Sends the answer; true when it reached the CLI. */
+  const respond = (response: Record<string, unknown>): boolean => {
+    // Sent first. Only an answer that was delivered settles the review; consuming
+    // the entry and closing the window before knowing would strand the user with
+    // a review that has gone while the CLI never heard.
+    const delivered = sendControlResponseToProcess(connections, params.sessionId, {
       subtype: 'success' as const,
       request_id: params.controlRequestId,
       response,
     });
+    if (!delivered) {
+      console.error(
+        '[node-backend]',
+        `Diff resolved for ${params.toolUseId}: the CLI is gone, review kept open`,
+      );
+      return false;
+    }
+    // Settled for real now, so the entry goes and the window with it. No await
+    // between the send and the take: nothing can interleave between them.
+    takePreview(params.toolUseId);
+    // Both surfaces: whichever drew this review, it is settled now. An unknown
+    // id is a no-op on either side.
+    if (bridge) void closeDiffTabForPermission(bridge, params.toolUseId);
+    return true;
   };
 
   // Nothing stored means we never previewed this request (or it was already
@@ -148,9 +172,9 @@ export async function resolveDiffReview(
       '[node-backend]',
       `Diff resolved for ${params.toolUseId}: no stored preview, letting the original call through`,
     );
-    respond({ behavior: 'allow', updatedInput: {} });
+    if (!respond({ behavior: 'allow', updatedInput: {} })) return 'undelivered';
     notifyResolved(connections, params);
-    return;
+    return 'answered';
   }
 
   // An edited proposal answers on its own: the reviewer's text already reflects
@@ -161,10 +185,10 @@ export async function resolveDiffReview(
     edited !== undefined ? edited === preview.oldContent : params.acceptedRanges.length === 0;
 
   if (keptNothing) {
-    respond({ behavior: 'deny', message: buildUserDeclinedContent() });
+    if (!respond({ behavior: 'deny', message: buildUserDeclinedContent() })) return 'undelivered';
     console.error('[node-backend]', `Diff resolved for ${params.toolUseId}: kept nothing (denied)`);
     notifyResolved(connections, params);
-    return;
+    return 'answered';
   }
 
   /*
@@ -197,10 +221,10 @@ export async function resolveDiffReview(
     // screen is the host's, and a webview-only message reaches nothing.
     bridge,
   });
-  if (held) return;
+  if (held) return 'held';
 
   const amended = buildPartialApproval(preview, params.acceptedRanges, edited);
-  respond({
+  const delivered = respond({
     behavior: 'allow',
     updatedInput: amended ? amended.input : {},
     // Built from the tool that asked, so the IDE's button and the chat's
@@ -209,6 +233,7 @@ export async function resolveDiffReview(
       ? { updatedPermissions: buildSessionPermissionUpdate(preview.toolName) }
       : {}),
   });
+  if (!delivered) return 'undelivered';
   console.error(
     '[node-backend]',
     edited !== undefined
@@ -259,6 +284,7 @@ export async function resolveDiffReview(
       declinedParts,
     );
   }
+  return 'answered';
 }
 
 /**

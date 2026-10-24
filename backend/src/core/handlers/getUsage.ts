@@ -20,12 +20,6 @@ interface UsageErrorInfo {
   message: string;
 }
 
-interface ExecFileError extends Error {
-  // child_process surfaces the process exit code as a number (e.g. 127) and spawn
-  // failures as a string errno (e.g. 'ENOENT').
-  code?: number | string;
-}
-
 export function classifyError(raw: string, code?: number | string): UsageErrorInfo {
   if (/npm[^a-z].*(?:command not found|not recognized)|(?:command not found|not recognized).*npm/i.test(raw)) {
     return { kind: 'npm_missing', message: 'Node.js / npm not found in PATH' };

@@ -1,6 +1,5 @@
 import { createReadStream } from 'fs';
 import { stat } from 'fs/promises';
-import { join } from 'path';
 import { resolveSessionFile } from './harness-sessions';
 import { chainStampsPermissionMode, isTypedPrompt } from './loadPromptHistory';
 import type { SessionMessage } from './loadSessionMessages';

@@ -33,9 +33,20 @@ export async function resolveDiffHandler(
   // Awaited: the resolver now reads the file before answering (#359), and an
   // ACK sent ahead of that would tell the surface the review was settled while
   // the gate may still be holding it open.
-  await resolveDiffReview(connections, parsed, bridge);
+  const outcome = await resolveDiffReview(connections, parsed, bridge);
+  if (outcome === 'undelivered') {
+    // The CLI is gone, so the answer reached nobody. The review stays open on the
+    // surface; saying "ok" here would tell it the decision had been taken.
+    await connections.sendTo(connectionId, MessageType.ACK, {
+      requestId: message.requestId,
+      status: 'error',
+      error: 'The Claude session is no longer running; the review was kept open.',
+    });
+    return;
+  }
   await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
+    outcome,
   });
 }

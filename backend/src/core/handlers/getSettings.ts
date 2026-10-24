@@ -4,7 +4,7 @@ import type { IPCMessage } from '../types';
 import { ClientEnv, MessageType } from '../../shared';
 import { readMergedSettings, readSettingsFile, readProjectSettings } from '../features/settings';
 import { getSettingsWatcher } from '../features/settings-watcher';
-import { ccgClientInfo } from '../../config/environment';
+import { clientInfo } from '../../config/environment';
 
 /**
  * Extract a short, human-readable IDE product name out of the raw client-info
@@ -12,9 +12,9 @@ import { ccgClientInfo } from '../../config/environment';
  * or "WebStorm 2024.1 (WS-...)"). Strips the version-and-after suffix, leaving
  * just the product name for display in settings.
  */
-export function parseIdeProductName(clientInfo: string): string {
-  if (!clientInfo) return '';
-  return clientInfo.replace(/\s+\d[\d.]*.*$/, '').trim();
+export function parseIdeProductName(info: string): string {
+  if (!info) return '';
+  return info.replace(/\s+\d[\d.]*.*$/, '').trim();
 }
 
 export async function getSettingsHandler(
@@ -46,7 +46,7 @@ export async function getSettingsHandler(
   }
 
   const ideAttached = bridges[ClientEnv.JETBRAINS]?.isConnected?.() ?? false;
-  const ideProduct = parseIdeProductName(ccgClientInfo);
+  const ideProduct = parseIdeProductName(clientInfo);
 
   await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,

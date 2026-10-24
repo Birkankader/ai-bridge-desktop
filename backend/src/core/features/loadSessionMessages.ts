@@ -298,7 +298,7 @@ async function getActiveChain(
  * prompt history is the first — so they reuse the parse + subagent-injection +
  * active-chain work `loadSessionMessages` has already done for this session file
  * instead of repeating it. Returns an empty array when the session file cannot be
- * read, matching what `loadSessionMessages` reports for the same failure.
+ * read (prompt history is best-effort; `loadSessionMessages` rejects instead).
  */
 export async function loadActiveChain(
   workingDir: string,
@@ -364,8 +364,13 @@ export async function loadSessionMessages(
     activeChainMessages = await getActiveChain(sessionFile, sessionsPath, targetSessionId);
   } catch (err) {
     console.error('[node-backend]', 'Error loading session:', err);
+    // Only "the transcript is not there" is an answer ("notFound"). Any other
+    // failure (permissions, a transient read error, a bad path) must reach the
+    // caller: reporting it as an empty history would show the user a blank
+    // conversation that looks real, and a later save could build on that.
+    if ((err as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') throw err;
     return {
-      notFound: (err as NodeJS.ErrnoException).code === 'ENOENT',
+      notFound: true,
       messages: [],
       hasMore: false,
       total: 0,

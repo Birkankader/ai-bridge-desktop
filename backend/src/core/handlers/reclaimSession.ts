@@ -47,7 +47,18 @@ export async function reclaimSessionHandler(
   // Forward the pagination limit so a reclaim honors the user's "Paginate chat
   // history" setting exactly like the initial load (loadSessionHandler).
   connections.subscribe(connectionId, sessionId);
-  await loadAndSendSession(connectionId, connections, workingDir, sessionId, { limit });
+  try {
+    await loadAndSendSession(connectionId, connections, workingDir, sessionId, { limit });
+  } catch (err) {
+    // The transcript could not be read: tell the caller instead of ACKing an
+    // empty history it would take for a real one.
+    console.error('[node-backend]', 'Failed to reclaim session:', err);
+    await connections.sendTo(connectionId, MessageType.ERROR, {
+      requestId: message.requestId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
 
   console.error('[node-backend]', `Session ${sessionId} reclaimed successfully`);
   await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });

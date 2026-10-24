@@ -138,12 +138,6 @@ export function validateResponse(data: unknown): AnnouncementsResponse {
   };
 }
 
-interface CacheEntry {
-  expiresAt: number;
-  response: AnnouncementsResponse;
-}
-const cache = new Map<string, CacheEntry>();
-
 /**
  * Fetches the current locale's announcement list from the remote delivery endpoint
  * (`AI_BRIDGE_ANNOUNCE_URL`), short-TTL cached per locale+pluginVersion. Returns an empty

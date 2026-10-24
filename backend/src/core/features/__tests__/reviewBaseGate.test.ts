@@ -109,11 +109,13 @@ describe('the approval gate', () => {
     await writeFile(path, base.replace('line 7\n', 'line 7 EDITED\n'), 'utf8');
     remember('t-hold', path, base, 'ONE\n');
 
-    await resolveDiffReview(connections() as never, {
+    const outcome = await resolveDiffReview(connections() as never, {
       toolUseId: 't-hold', controlRequestId: 'ctrl-1', sessionId: 'sess-1',
       acceptedRanges: wholeFile(base, 'ONE\n'),
     });
 
+    // Reported as held, which is neither an answer nor a failure to deliver one.
+    expect(outcome).toBe('held');
     // The entry survives: a consumed preview could never be answered again, and
     // the approval buttons would be live with nothing behind them.
     expect(peekPreview('t-hold')).toBeDefined();
@@ -125,11 +127,12 @@ describe('the approval gate', () => {
     await writeFile(path, base, 'utf8');
     remember('t-ok', path, base, 'ONE\n');
 
-    await resolveDiffReview(connections() as never, {
+    const outcome = await resolveDiffReview(connections() as never, {
       toolUseId: 't-ok', controlRequestId: 'ctrl-1', sessionId: 'sess-1',
       acceptedRanges: wholeFile(base, 'ONE\n'),
     });
 
+    expect(outcome).toBe('answered');
     expect(sendControlResponseToProcess).toHaveBeenCalled();
     const [, , response] = sendControlResponseToProcess.mock.calls[0];
     expect(response.response.behavior).toBe('allow');
@@ -337,6 +340,41 @@ describe('the chat prompt path (TOOL_RESPONSE)', () => {
     expect(sendControlResponseToProcess).toHaveBeenCalled();
     expect(bridge.closeDiff).toHaveBeenCalledWith({ toolUseId: 't-answered' });
     expect(bridge.closeDiffTab).toHaveBeenCalledWith({ toolUseId: 't-answered' });
+  });
+
+  /**
+   * The gate lets the answer out, but the CLI is gone, so it reaches nobody.
+   * Closing the windows then would leave the user with no review and no
+   * request: the answer was never taken, and the entry has to stay with them.
+   */
+  it('keeps both surfaces open when the approval cannot be delivered', async () => {
+    const base = lines(20);
+    const path = join(dir, 'undelivered.php');
+    await writeFile(path, base, 'utf8');
+    remember('t-undelivered', path, base, 'ONE\n');
+    sendControlResponseToProcess.mockReturnValue(false);
+
+    const bridge = {
+      closeDiff: vi.fn(async () => undefined),
+      closeDiffTab: vi.fn(async () => undefined),
+      notifyReviewBaseChanged: vi.fn(async () => undefined),
+    };
+
+    const outcome = await resolveDiffReview(
+      connections() as never,
+      {
+        toolUseId: 't-undelivered',
+        sessionId: 'sess-1',
+        controlRequestId: 'ctrl-1',
+        acceptedRanges: wholeFile(base, 'ONE\n'),
+      } as never,
+      bridge as never,
+    );
+
+    expect(outcome).toBe('undelivered');
+    expect(bridge.closeDiff).not.toHaveBeenCalled();
+    expect(bridge.closeDiffTab).not.toHaveBeenCalled();
+    expect(peekPreview('t-undelivered')).toBeDefined();
   });
 
   it('lets a chat denial through even when the file moved', async () => {

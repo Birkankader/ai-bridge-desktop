@@ -859,6 +859,120 @@ export default {
     });
   });
 
+  describe('an unreadable settings.js is never overwritten', () => {
+    // A truncated export: the file exists, but it does not parse.
+    const CORRUPT = 'export default { theme: "dark", ';
+
+    beforeEach(() => {
+      mockExistsSync.mockReturnValue(true);
+      mockReadFile.mockResolvedValue(CORRUPT);
+      mockMkdir.mockResolvedValue(undefined);
+      mockWriteFile.mockResolvedValue(undefined);
+      mockRename.mockResolvedValue(undefined);
+    });
+
+    const expectNothingWritten = () => {
+      expect(mockWriteFile).not.toHaveBeenCalled();
+      expect(mockRename).not.toHaveBeenCalled();
+    };
+
+    it('saveSettingToFile refuses a corrupt file and writes nothing', async () => {
+      const result = await saveSettingToFile('theme', 'light');
+
+      expect(result.status).toBe('error');
+      expect(result.error).toContain('left unchanged');
+      expect(result.error).toContain('settings.js');
+      expectNothingWritten();
+    });
+
+    it('does not echo the file content in the error', async () => {
+      const result = await saveSettingToFile('theme', 'light');
+
+      expect(result.error).not.toContain(CORRUPT);
+    });
+
+    it('saveEnvVarToScope(global) refuses a corrupt file and writes nothing', async () => {
+      const result = await saveEnvVarToScope('X', '1', 'global');
+
+      expect(result.status).toBe('error');
+      expect(result.error).toContain('left unchanged');
+      expectNothingWritten();
+    });
+
+    it('saveSettingToScope(global) refuses a corrupt file and writes nothing', async () => {
+      const result = await saveSettingToScope('theme', 'light', 'global');
+
+      expect(result.status).toBe('error');
+      expectNothingWritten();
+    });
+
+    it('refuses a file that exists but cannot be read (EACCES)', async () => {
+      mockReadFile.mockRejectedValue(Object.assign(new Error('permission denied'), { code: 'EACCES' }));
+
+      const result = await saveSettingToFile('theme', 'light');
+
+      expect(result.status).toBe('error');
+      expect(result.error).toContain('permission denied');
+      expectNothingWritten();
+    });
+
+    it('still saves after a refused write once the file is fixed', async () => {
+      const refused = await saveSettingToFile('theme', 'light');
+      expect(refused.status).toBe('error');
+
+      mockReadFile.mockResolvedValue('export default { theme: "dark" };');
+      const saved = await saveSettingToFile('theme', 'light');
+
+      expect(saved.status).toBe('ok');
+      expect(mockWriteFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('readSettingsFile returns defaults for a corrupt file without writing', async () => {
+      const result = await readSettingsFile();
+
+      expect(result.theme).toBe('system');
+      expect(result.fontSize).toBe(13);
+      expectNothingWritten();
+    });
+
+    it('creates the file with defaults plus the key when it is missing', async () => {
+      mockExistsSync.mockReturnValue(false);
+      let written = '';
+      mockWriteFile.mockImplementation((async (_p: string, content: string) => {
+        written = String(content);
+      }) as unknown as typeof writeFile);
+
+      const result = await saveSettingToFile('theme', 'light');
+
+      expect(result.status).toBe('ok');
+      expect(written).toContain('theme: "light"');
+      expect(written).toContain('fontSize: 13');
+    });
+
+    it('treats a file that vanishes between the check and the read as missing', async () => {
+      mockReadFile.mockRejectedValue(Object.assign(new Error('gone'), { code: 'ENOENT' }));
+
+      const result = await saveSettingToFile('theme', 'light');
+
+      expect(result.status).toBe('ok');
+      expect(mockWriteFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('merges into a valid file and keeps its other keys', async () => {
+      mockReadFile.mockResolvedValue('export default { theme: "dark", fontSize: 20 };');
+      let written = '';
+      mockWriteFile.mockImplementation((async (_p: string, content: string) => {
+        written = String(content);
+      }) as unknown as typeof writeFile);
+
+      const result = await saveSettingToFile('theme', 'light');
+
+      expect(result.status).toBe('ok');
+      expect(written).toContain('theme: "light"');
+      expect(written).toContain('fontSize: 20');
+    });
+  });
+
   describe('saveSettingToScope() - project scope', () => {
     beforeEach(() => {
       mockMkdir.mockResolvedValue(undefined);

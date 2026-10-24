@@ -31,7 +31,7 @@
  *      grace while its shell lives (gate up), but the standalone watchdog shuts
  *      it down when the owning shell (fake parent) is SIGKILLed (rule G4).
  *
- * Usage: node backend/test-harness/backend-lifecycle.verify.mjs
+ * Usage: node backend/test-harness/backend-lifecycle.verify.mjs   (POSIX only; prints SKIP and exits 0 on Windows)
  * Artifacts land in $TMPDIR/backend-lifecycle-verify/.
  */
 import { spawn } from 'child_process';
@@ -41,6 +41,12 @@ import os from 'os';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 
+// These harnesses drive a bash fake CLI under an isolated $HOME, so they only run on POSIX.
+if (process.platform === 'win32') {
+  console.log('SKIP: POSIX-only harness (bash fake CLI, $HOME)');
+  process.exit(0);
+}
+
 const require = createRequire(new URL('../package.json', import.meta.url));
 const WebSocket = require('ws');
 
@@ -49,13 +55,13 @@ const ROOT = join(process.env.TMPDIR || os.tmpdir(), 'backend-lifecycle-verify')
 const BACKEND = fileURLToPath(new URL('../dist/backend.mjs', import.meta.url));
 
 // The production bundle (dist/backend.mjs, NODE_ENV=production) generates a random
-// auth token when CCG_AUTH_TOKEN is absent, so every /ws, /rpc and /internal
+// auth token when AI_BRIDGE_AUTH_TOKEN is absent, so every /ws, /rpc and /internal
 // request must carry the launcher's token. We inject a fixed one and attach it as
-// the launcher (Kotlin/ccg) would: the `ccg-auth` WS subprotocol and the
-// `x-ccg-token` header. See config/environment.ts and ws-server.ts.
+// the launcher (Kotlin/ccg) would: the `ai-bridge-auth` WS subprotocol and the
+// `x-ai-bridge-token` header. See config/environment.ts and ws-server.ts.
 const AUTH_TOKEN = 'harness-auth-token';
-const AUTH_SUBPROTOCOL = 'ccg-auth';
-const AUTH_HTTP_HEADER = 'x-ccg-token';
+const AUTH_SUBPROTOCOL = 'ai-bridge-auth';
+const AUTH_HTTP_HEADER = 'x-ai-bridge-token';
 
 const IDLE_GRACE_MS = 60_000;
 const WATCHDOG_POLL_MS = 10_000;
@@ -107,7 +113,8 @@ async function startContext(name, port, { jetbrains = true } = {}) {
   const root = join(ROOT, name);
   const home = join(root, 'home');
   rmSync(root, { recursive: true, force: true });
-  mkdirSync(join(home, '.claude-code-gui'), { recursive: true });
+  mkdirSync(join(home, '.ai-bridge'), { recursive: true });
+  mkdirSync(join(root, 'claude-config'), { recursive: true });
   mkdirSync(join(root, 'bin'), { recursive: true });
   mkdirSync(join(root, 'proj'), { recursive: true });
 
@@ -120,7 +127,7 @@ while true; do sleep 1; done
 `);
   chmodSync(fakeCli, 0o755);
   writeFileSync(
-    join(home, '.claude-code-gui', 'settings.js'),
+    join(home, '.ai-bridge', 'settings.js'),
     `export default {\n  cliPath: ${JSON.stringify(fakeCli)},\n};\n`,
   );
 
@@ -135,8 +142,11 @@ setInterval(() => {}, 1000); // stay alive until killed
   const env = {
     ...process.env,
     HOME: home,
+    USERPROFILE: home,
+    // Keeps the backend (and the fake CLI) away from any real Claude config.
+    CLAUDE_CONFIG_DIR: join(root, 'claude-config'),
     PORT: String(port),
-    CCG_AUTH_TOKEN: AUTH_TOKEN,
+    AI_BRIDGE_AUTH_TOKEN: AUTH_TOKEN,
     FAKE_CLI_LOG: join(root, 'fake-cli.log'),
   };
   // JetBrains mode is opt-in per scenario; a standalone backend (no

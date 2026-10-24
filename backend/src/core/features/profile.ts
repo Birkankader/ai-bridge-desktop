@@ -186,7 +186,7 @@ export async function readProfile(): Promise<ProfileData> {
 }
 
 /** Records telemetry accept/deny along with a timestamp. */
-export async function setTelemetryConsent(accepted: boolean): Promise<ProfileData> {
+export async function setTelemetryConsent(_accepted: boolean): Promise<ProfileData> {
   const profile = await ensureProfile();
   profile.telemetryConsent = {
     status: ConsentStatus.DENIED,
@@ -282,7 +282,7 @@ export async function getAnnouncementsEnabled(): Promise<boolean> {
 }
 
 /** Records whether announcements are on or off. */
-export async function setAnnouncementsEnabled(enabled: boolean): Promise<ProfileData> {
+export async function setAnnouncementsEnabled(_enabled: boolean): Promise<ProfileData> {
   const profile = await ensureProfile();
   profile.announcementsEnabled = false;
   await writeProfile(profile);

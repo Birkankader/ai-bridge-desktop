@@ -247,34 +247,74 @@ function stripJsComments(src: string): string {
   return out;
 }
 
+/**
+ * Parse the text of settings.js (a `export default { ... }` JS object literal)
+ * into a plain object. Throws when the text is not a readable settings object.
+ */
+function parseSettingsSource(raw: string): Record<string, unknown> {
+  // Strip comments in a string-literal-aware way so a value like
+  // "//wsl.localhost/..." (WSL UNC path) is never mistaken for a comment (#7).
+  let stripped = stripJsComments(raw);
+
+  // Remove `export default` prefix and trailing semicolon
+  stripped = stripped.replace(/^\s*export\s+default\s*/, '').replace(/;\s*$/, '').trim();
+
+  // Add quotes to unquoted keys: word chars followed by colon
+  stripped = stripped.replace(/([{,]\s*)([A-Za-z_$][A-Za-z0-9_$]*)\s*:/g, '$1"$2":');
+
+  // Remove trailing commas before closing braces/brackets
+  stripped = stripped.replace(/,\s*([\]}])/g, '$1');
+
+  return JSON.parse(stripped) as Record<string, unknown>;
+}
+
+/**
+ * Outcome of reading settings.js without any fallback. `missing` and
+ * `unreadable` are kept apart on purpose: a file that is not there may be
+ * created, a file that is there but cannot be read or parsed must be left alone
+ * — writing over it would destroy whatever the user had in it.
+ */
+type SettingsFileRead =
+  | { status: 'ok'; settings: Record<string, unknown> }
+  | { status: 'missing' }
+  | { status: 'unreadable'; error: string };
+
+async function readSettingsFileStrict(): Promise<SettingsFileRead> {
+  if (!existsSync(SETTINGS_FILE)) return { status: 'missing' };
+  let raw: string;
+  try {
+    raw = await readFile(SETTINGS_FILE, 'utf-8');
+  } catch (err) {
+    // Deleted between the existence check and the read: still just missing.
+    if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return { status: 'missing' };
+    return { status: 'unreadable', error: err instanceof Error ? err.message : String(err) };
+  }
+  try {
+    return { status: 'ok', settings: parseSettingsSource(raw) };
+  } catch (err) {
+    // The message only — never the file content, which may hold env values.
+    return { status: 'unreadable', error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function readSettingsFile(): Promise<Record<string, unknown>> {
   try {
-    if (!existsSync(SETTINGS_FILE)) {
+    const read = await readSettingsFileStrict();
+    if (read.status === 'missing') {
       // Create with defaults
       await mkdir(join(homedir(), '.ai-bridge'), { recursive: true });
       await atomicWriteFile(SETTINGS_FILE, generateSettingsContent(DEFAULT_SETTINGS));
       return { ...DEFAULT_SETTINGS };
     }
-
-    const raw = await readFile(SETTINGS_FILE, 'utf-8');
-
-    // Strip comments in a string-literal-aware way so a value like
-    // "//wsl.localhost/..." (WSL UNC path) is never mistaken for a comment (#7).
-    let stripped = stripJsComments(raw);
-
-    // Remove `export default` prefix and trailing semicolon
-    stripped = stripped.replace(/^\s*export\s+default\s*/, '').replace(/;\s*$/, '').trim();
-
-    // Add quotes to unquoted keys: word chars followed by colon
-    stripped = stripped.replace(/([{,]\s*)([A-Za-z_$][A-Za-z0-9_$]*)\s*:/g, '$1"$2":');
-
-    // Remove trailing commas before closing braces/brackets
-    stripped = stripped.replace(/,\s*([\]}])/g, '$1');
-
-    const parsed = JSON.parse(stripped) as Record<string, unknown>;
+    if (read.status === 'unreadable') {
+      // Lenient for readers (the UI still needs settings), but never write here:
+      // the file exists and is not ours to replace.
+      console.error('[node-backend]', 'Failed to read settings file, using defaults:', read.error);
+      return { ...DEFAULT_SETTINGS };
+    }
 
     // Merge with defaults so missing keys get default values
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    return { ...DEFAULT_SETTINGS, ...read.settings };
   } catch (err) {
     console.error('[node-backend]', 'Failed to read settings file, using defaults:', err);
     return { ...DEFAULT_SETTINGS };
@@ -709,7 +749,20 @@ async function doSaveSettingToFile(key: string, value: unknown): Promise<SaveRes
   }
 
   try {
-    const current = await readSettingsFile();
+    // A save rewrites the whole file, so it must start from what is really in
+    // it. A file that exists but cannot be read or parsed is left untouched —
+    // falling back to defaults here would replace the user's content with them.
+    const read = await readSettingsFileStrict();
+    if (read.status === 'unreadable') {
+      console.error('[node-backend]', 'Refusing to overwrite unreadable settings file:', read.error);
+      return {
+        status: 'error',
+        error: `Settings file ${SETTINGS_FILE} could not be read (${read.error}); it was left unchanged. Fix or remove it, then try again.`,
+      };
+    }
+    const current: Record<string, unknown> = read.status === 'ok'
+      ? { ...DEFAULT_SETTINGS, ...read.settings }
+      : { ...DEFAULT_SETTINGS };
     current[key] = value;
     await mkdir(join(homedir(), '.ai-bridge'), { recursive: true });
     await atomicWriteFile(SETTINGS_FILE, generateSettingsContent(current));
