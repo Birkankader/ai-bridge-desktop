@@ -1,4 +1,6 @@
-# Contributing to Swttch (ex - Claude Code with GUI)
+# Contributing to AI Bridge
+
+AI Bridge is an independent fork of Swttch v0.30.1 — see [COMMUNITY_NOTICE.md](COMMUNITY_NOTICE.md).
 
 Thank you for your interest in contributing! This guide will help you get started.
 
@@ -8,6 +10,7 @@ Thank you for your interest in contributing! This guide will help you get starte
 - [Project Architecture](#project-architecture)
 - [Development Setup](#development-setup)
 - [Build Commands](#build-commands)
+- [Build Artifacts and User Data](#build-artifacts-and-user-data)
 - [Build-time Environment Injection](docs/build-env-injection.md)
 - [Development Workflow](#development-workflow)
 - [Code Style](#code-style)
@@ -17,21 +20,25 @@ Thank you for your interest in contributing! This guide will help you get starte
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| **Node.js** | >= 18 | Required for backend and webview |
-| **pnpm** | Latest | Package manager (`npm install -g pnpm`) |
-| **JDK** | 21 | Required for Kotlin plugin build |
+| **Node.js** | >= 18 | Required for backend and webview (24 is used in development) |
+| **pnpm** | Pinned in `packageManager` | Package manager (`corepack enable`) |
+| **JDK** | 17 | Required for Kotlin plugin build. Gradle runs its daemon on a local JDK 17 (`gradle/gradle-daemon-jvm.properties`) whatever `JAVA_HOME` points to |
+| **Python** | 3 (3.11+ for releases) | Only for `source-zip`, `update-repo-test` and `release-site`; `python3`, `python` or `py -3` |
 | **Rust** (cargo) | stable | Optional. Builds the native win32 helper (`backend/native/win-job`): the chat Job Object wrapper, the user environment reader and the CLI registry's process scan. Without it, Windows builds use their PowerShell fallbacks |
 | **Claude Code CLI** | >= 1.0.0 | Must be installed and authenticated (`claude --version`) |
+| **Git Bash** | Windows only | Run `bash ./scripts/build.sh` from Git Bash; `bash` in PowerShell may start WSL |
 
 ## Project Architecture
 
 The plugin consists of three layers:
 
 ```
-swttch/
+ai-bridge/
 ├── backend/         # Node.js + TypeScript — WebSocket server, Claude CLI runner
 ├── webview/         # React + Vite + Tailwind — Chat UI (runs in JCEF browser)
-└── src/             # Kotlin — JetBrains plugin shell (spawns Node.js, native IDE APIs)
+├── src/             # Kotlin — JetBrains plugin shell (spawns Node.js, native IDE APIs)
+├── cli/             # Bash — the ai-bridge standalone launcher
+└── distribution/    # Update repository tooling (release-site)
 ```
 
 **Data flow:**
@@ -52,8 +59,8 @@ JetBrains IDE (Kotlin)
 ### 1. Clone and install dependencies
 
 ```bash
-git clone https://github.com/Swttch/swttch.git
-cd swttch
+git clone https://github.com/Birkankader/ai-bridge.git
+cd ai-bridge
 
 # Install backend dependencies
 bash ./scripts/build.sh be-install
@@ -111,13 +118,32 @@ Run `bash ./scripts/build.sh -h` for the full list. Key commands:
 | `be-install` / `wv-install` | Install dependencies |
 | `be-build` / `wv-build` | Build backend / webview |
 | `be-lint` / `wv-lint` | Type-check backend / webview |
+| `be-test` | Run backend tests |
 | `wv-test` | Run webview tests |
+| `test` | Run Kotlin tests |
+| `cli-test` | Run the `ai-bridge` CLI tests (bats) |
 | `be-native-test` | Test the native win32 helper (Windows, needs Rust) |
+| `verify-plugin` | Run the JetBrains Plugin Verifier |
 | `build` | Build the Gradle plugin |
 | `full-build` | Build all three layers |
+| `dist` | Build the distributable plugin zip |
+| `standalone-tgz` | Build the standalone runtime archive |
 | `run-ide` | Launch sandboxed IDE |
 | `all` | Full build + launch IDE |
 | `clear-cache` | Clean all build artifacts |
+
+## Build Artifacts and User Data
+
+| Path | Command | Purpose |
+|------|---------|---------|
+| `build/distributions/ai-bridge-<version>.zip` | `dist` / `build-plugin` | JetBrains plugin |
+| `dist/ai-bridge-standalone-v<version>.tgz` | `standalone-tgz` | Standalone mode that runs in a browser (backend + webview) |
+| `dist/ai-bridge-cli-v<version>.tar.gz` | `ai-bridge-cli-tgz` | The `ai-bridge` terminal launcher |
+| `dist/ai-bridge-<version>-source.zip` | `source-zip` | Matching source code |
+
+These names are a contract with the `ai-bridge` CLI and the update repository — do not rename them.
+
+At runtime AI Bridge keeps its data in `~/.ai-bridge` (per project: `<project>/.ai-bridge/settings.json`). On first start it copies, once, what an installation of 0.39 or older left in `~/.claude-code-for-acme`; the old directory is never changed. Never rename or move these directories — see “User Data Directory” in [CLAUDE.md](CLAUDE.md).
 
 ## Development Workflow
 
@@ -133,8 +159,17 @@ Only switch to `run-ide` when you need to test IDE-specific features (editor tab
 ### Running tests
 
 ```bash
+# Backend unit tests
+bash ./scripts/build.sh be-test
+
 # WebView unit tests
 bash ./scripts/build.sh wv-test
+
+# Kotlin tests
+bash ./scripts/build.sh test
+
+# ai-bridge CLI tests (bats)
+bash ./scripts/build.sh cli-test
 
 # Watch mode (re-runs on file change)
 bash ./scripts/build.sh wv-test-watch
@@ -225,8 +260,7 @@ These principles are non-negotiable and take priority over convenience. See
    git rebase origin/main
    ```
 4. **Write feature docs for feature PRs.** Any user-facing feature must ship with a
-   doc under `docs/features/NNN-feature_name/` (per-language `en.md` / `ko.md`,
-   …) plus one index line in `docs/features/CLAUDE.md`. See
+   doc under `docs/features/NNN-feature_name/` (an English `en.md`; feature docs are English only) plus one index line in `docs/features/CLAUDE.md`. See
    [docs/features/CLAUDE.md](docs/features/CLAUDE.md) for the format.
 5. **Do not use marketplace-forbidden APIs.** JetBrains **Internal** APIs
    (`@ApiStatus.Internal`, anything under an `impl` package) are forbidden — they
@@ -242,9 +276,12 @@ These principles are non-negotiable and take priority over convenience. See
    login shell, e.g. `bash -lic`).
 7. Ensure all checks pass (tests cover all three layers — WebView / Backend / Kotlin):
    ```bash
-   bash ./scripts/build.sh wv-test
-   bash ./scripts/build.sh wv-lint
    bash ./scripts/build.sh be-lint
+   bash ./scripts/build.sh wv-lint
+   bash ./scripts/build.sh be-test
+   bash ./scripts/build.sh wv-test
+   bash ./scripts/build.sh test
+   bash ./scripts/build.sh cli-test   # when cli/ or scripts/ changed
    bash ./scripts/build.sh full-build
    ```
 8. Write a clear PR description explaining **what** you changed and **why**
@@ -258,7 +295,7 @@ These principles are non-negotiable and take priority over convenience. See
 
 ## Questions?
 
-- Open a [GitHub Issue](https://github.com/Swttch/swttch/issues) for bugs or feature requests
+- Open a [GitHub Issue](https://github.com/Birkankader/ai-bridge/issues) for bugs or feature requests
 - Check existing issues for known problems or planned features
 
-Thank you for helping make Swttch better!
+Thank you for helping make AI Bridge better!

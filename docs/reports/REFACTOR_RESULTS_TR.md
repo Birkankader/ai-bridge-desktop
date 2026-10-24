@@ -60,7 +60,7 @@ uyarıları devam eder; bu çalışma bağımlılık sürümü yükseltmez.
 - Plugin: `build/distributions/swttch-0.30.1.1.zip`.
 - Kaynak: `dist/swttch-community-0.30.1.1-source.zip`.
 - Kaynak paketi üretme: `bash ./scripts/build.sh source-zip`.
-- Derleme/test komutları: [COMMUNITY_NOTICE.md](COMMUNITY_NOTICE.md).
+- Derleme/test komutları: [COMMUNITY_NOTICE.md](../../COMMUNITY_NOTICE.md).
 - Ayrıntılı test/derleme logları çalışma alanının `../validation/` klasöründe.
 
 Plugin ZIP'i IDE'nin **Install Plugin from Disk** seçeneğine verilir; kaynak

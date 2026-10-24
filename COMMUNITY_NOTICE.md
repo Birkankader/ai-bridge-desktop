@@ -22,7 +22,7 @@ namespace and settings directory (`~/.ai-bridge`). It installs independently of 
 and does not automatically migrate or remove their data. No upstream sponsor,
 telemetry, announcement or plugin-update service is used.
 
-Build from this directory with JDK 21, Node.js and the pinned pnpm version:
+Build from this directory with JDK 17, Node.js and the pinned pnpm version:
 
 ```sh
 bash ./scripts/build.sh be-install
@@ -36,4 +36,4 @@ bash ./scripts/build.sh dist
 ```
 
 The build requires no private upstream build keys. A fresh build fetches the
-declared IntelliJ SDK and JetBrains Runtime. Current release validation is recorded in `AI_BRIDGE_0.1_TR.md`.
+declared IntelliJ SDK and JetBrains Runtime. Current release validation is recorded in `docs/reports/AI_BRIDGE_0.1_TR.md`.

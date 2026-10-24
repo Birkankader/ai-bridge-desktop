@@ -1,6 +1,6 @@
 # Build-time Environment Injection
 
-How build-time configuration (e.g. the telemetry API key) is baked into the
+How build-time configuration (e.g. an API key) is baked into the
 backend bundle from a single `.env` source, without committing it as a source
 constant — and how that is kept distinct from runtime-injected values.
 
@@ -11,11 +11,11 @@ The repo-root `.env` holds both, distinguished by a naming convention:
 | Kind | Convention | Where the value ends up |
 |------|-----------|-------------------------|
 | **Build-time bake-in** | leading underscore: `_FOO` | esbuild replaces `process.env._FOO` with the literal value inside `backend/dist/backend.mjs` |
-| **Runtime** | no underscore: `FOO` | stays `process.env.FOO`; read at execution time from whatever the launcher (Kotlin spawn / `ccg`) injects |
+| **Runtime** | no underscore: `FOO` | stays `process.env.FOO`; read at execution time from whatever the launcher (Kotlin spawn / `ai-bridge`) injects |
 
 The underscore is **opt-in**: only `_`-prefixed keys are baked in. Adding a plain
 key to `.env` can never silently hard-code it into the bundle — and conversely, a
-key that must be injected at runtime (e.g. `CCG_CLIENT_INFO`) must NOT get a `_`,
+key that must be injected at runtime (e.g. `AI_BRIDGE_CLIENT_INFO`) must NOT get a `_`,
 or it would be frozen to its build-time value and the runtime injection would be
 dead.
 
@@ -32,8 +32,10 @@ it under the underscore-stripped name:
 
 ```ts
 // backend/src/config/environment.ts
-export const CCG_RYBBIT_API_KEY = process.env._CCG_RYBBIT_API_KEY ?? '';
+export const EXAMPLE_API_KEY = process.env._EXAMPLE_API_KEY ?? '';
 ```
+
+AI Bridge currently bakes in no keys; the example shows the mechanism.
 
 > esbuild's `define` only replaces the **exact static expression**
 > `process.env._KEY`. Destructuring (`const { _KEY } = process.env`) or dynamic
@@ -77,7 +79,7 @@ looks fine** — this was a real bug, fixed in v0.19.3.
 | Target | Mechanism | Filter |
 |--------|-----------|--------|
 | **Node backend** | esbuild `define` | only `_`-prefixed keys (via `BUILD_INJECT_KEYS`) |
-| **WebView** | vite `loadEnv` reads `process.env` | only `VITE_` / `CCG_PUBLIC_` keys |
+| **WebView** | vite `loadEnv` reads `process.env` | only `VITE_` / `AI_BRIDGE_PUBLIC_` keys |
 | **Kotlin plugin** | not injected — Node is the sole backend | — |
 
 esbuild replaces each `process.env._KEY` expression with its literal value at
@@ -91,10 +93,10 @@ Three prefixes, three meanings:
 | Prefix | Baked into | Browser-exposed? |
 |--------|-----------|------------------|
 | `_` | backend bundle | **No** — vite ignores it |
-| `VITE_` / `CCG_PUBLIC_` | backend + webview bundle | **Yes** |
+| `VITE_` / `AI_BRIDGE_PUBLIC_` | backend + webview bundle | **Yes** |
 | (none) | nothing (runtime-only) | n/a |
 
-Never give a secret a `VITE_` / `CCG_PUBLIC_` prefix. A `_`-prefixed secret is
+Never give a secret a `VITE_` / `AI_BRIDGE_PUBLIC_` prefix. A `_`-prefixed secret is
 safe: vite's `loadEnv` never picks it up, so it can't reach the browser.
 
 ## Build environments
@@ -143,11 +145,11 @@ plugin artifacts are production by default.
 
 1. Use a plain name (no underscore) — it must NOT be baked in.
 2. Read it in `environment.ts` as `process.env.YOUR_KEY`.
-3. Ensure the launcher injects it (Kotlin `NodeProcessManager` / `ccg`).
+3. Ensure the launcher injects it (Kotlin `NodeProcessManager` / `ai-bridge`).
 
 ### WebView value (public)
 
-1. Name it with a `VITE_` or `CCG_PUBLIC_` prefix.
+1. Name it with a `VITE_` or `AI_BRIDGE_PUBLIC_` prefix.
 2. Document it in `.env.example`.
 3. Read it via `webview/src/config/environment.ts` / `import.meta.env.VITE_YOUR_FLAG`.
 4. Remember: prefixed values are **public** — never a secret.
@@ -161,6 +163,6 @@ the value (not the identifier) in the built bundle:
 ```bash
 # Do not print secret values to shared logs.
 bash ./scripts/build.sh be-build
-grep -cF "$(grep '^_CCG_RYBBIT_API_KEY=' .env | cut -d= -f2-)" backend/dist/backend.mjs
+grep -cF "$(grep '^_EXAMPLE_API_KEY=' .env | cut -d= -f2-)" backend/dist/backend.mjs
 # → 1 means the value was injected
 ```
