@@ -64,21 +64,28 @@ backend/src/**/*.js
 webview/vite.config.d.ts
 webview/vite.config.js
 
-# Test coverage & reports
-webview/coverage/
+# Test coverage & reports. Unanchored like node_modules/: vitest (backend, webview), c8 and
+# `node --test --experimental-test-coverage` all write ./coverage relative to where they run.
+coverage/
+.nyc_output/
 webview/html/
-backend/coverage/
 
 # Claude Code / OMC
 .claude.json
-# .claude/ — whitelist policy: local by default; only shared contributor
-# skills are tracked. Owner-only skills (deploy, precheck, release-monitor,
-# cc-gui-reporter), personal settings/backups, and internal docs stay local.
+# .claude/ — whitelist policy: local by default; only the project skills are tracked.
+# Personal settings/backups, worktrees and internal docs stay local. The owner skills (build, precheck, deploy,
+# release-monitor, cc-gui-reporter) are tracked too: they only drive scripts/build.sh and read ignore/, so they hold no
+# secrets.
 .claude/*
 !.claude/skills/
 .claude/skills/*
 !.claude/skills/pr-checklist/
 !.claude/skills/add-locale/
+!.claude/skills/build/
+!.claude/skills/precheck/
+!.claude/skills/deploy/
+!.claude/skills/release-monitor/
+!.claude/skills/cc-gui-reporter/
 .claude-code-gui/
 .ai-bridge/
 .omc/
@@ -103,10 +110,11 @@ www/
 # scripts/ — whitelist policy: everything under scripts/ is local by
 # default; only the shared, non-owner developer tools below are tracked.
 # Deploy/marketplace scripts (release.sh, marketplace-monitor.sh,
-# verifier-allowlist.txt) are owner-only — like the .claude/ deploy
-# skills — and intentionally stay local-only (not re-included here).
+# verifier-allowlist.txt) are owner-only and intentionally stay local-only
+# (not re-included here).
 scripts/*
 !scripts/build.sh
+!scripts/resolve-python.sh
 !scripts/zombies.sh
 !scripts/all-build-run-ide.sh
 !scripts/sync-announcement-core.sh

@@ -1,7 +1,7 @@
 ---
 name: pr-checklist
 description: >-
-  Pre-PR review checklist for the claude-code-gui-jetbrains project. Verifies a
+  Pre-PR review checklist for the AI Bridge JetBrains plugin project. Verifies a
   change is ready to open a pull request against main — rebased onto the latest
   main, feature docs written for feature PRs, no marketplace-forbidden Internal/
   Deprecated JetBrains APIs, all three test layers passing, the project's core

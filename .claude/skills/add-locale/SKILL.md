@@ -1,6 +1,6 @@
 ---
 name: add-locale
-description: Add a new UI language/locale to the claude-code-gui webview i18n system, or extend/verify an existing one. Walks a contributor (or agent) through creating the per-namespace translation JSON files, registering the locale, and verifying parity — consistently with how the shipped locales are structured. Use when someone wants to translate the UI into a new language, add a locale, or contribute translations. Trigger on: dil ekle, yerel ayar ekle, yeni dil, çeviri ekle, çeviri katkısı, add language, add locale, new language, translate the UI, contribute a translation, i18n locale.
+description: Add a new UI language/locale to the AI Bridge webview i18n system, or extend/verify an existing one. Walks a contributor (or agent) through creating the per-namespace translation JSON files, registering the locale, and verifying parity — consistently with how the shipped locales are structured. Use when someone wants to translate the UI into a new language, add a locale, or contribute translations. Trigger on: dil ekle, yerel ayar ekle, yeni dil, çeviri ekle, çeviri katkısı, add language, add locale, new language, translate the UI, contribute a translation, i18n locale.
 ---
 
 # Add a UI locale to the webview
