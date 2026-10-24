@@ -1,10 +1,9 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClaudeSettingsState, DEFAULT_CLAUDE_SETTINGS } from '@/types/claude-settings';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import { MessageType } from '@/shared';
-import { isShadowedByProject } from '@/utils/settingsScope';
 
 interface ClaudeSettingsContextValue {
   settings: ClaudeSettingsState;
@@ -26,6 +25,68 @@ interface ClaudeSettingsResponse {
   error?: string;
 }
 
+type SettingsScope = 'global' | 'project';
+type SettingsView = SettingsScope | 'merged';
+interface SettingField { present: boolean; value?: unknown }
+type SettingLayers = Record<SettingsScope, SettingField>;
+interface PendingWrite {
+  scope: SettingsScope;
+  value: unknown;
+  persist: () => Promise<void>;
+  resolve: () => void;
+  reject: (error: unknown) => void;
+}
+interface SettingWrites {
+  key: string;
+  workingDir: string | null;
+  base?: SettingLayers;
+  pending: PendingWrite[];
+}
+
+function readField(settings: Partial<ClaudeSettingsState> | undefined, key: string): SettingField {
+  return { present: !!settings && Object.prototype.hasOwnProperty.call(settings, key), value: settings?.[key] };
+}
+
+// Match Claude's object inheritance: objects merge recursively, arrays replace.
+function inheritValue(global: unknown, project: unknown): unknown {
+  if (!global || !project || typeof global !== 'object' || typeof project !== 'object'
+    || Array.isArray(global) || Array.isArray(project)) return project;
+  const inherited = { ...global } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(project)) {
+    if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
+    inherited[key] = inheritValue(inherited[key], value);
+  }
+  return inherited;
+}
+
+function projectWrites(group: SettingWrites): SettingLayers | undefined {
+  if (!group.base) return undefined;
+  const layers = { ...group.base };
+  for (const write of group.pending) {
+    // The SAVE protocol removes the key for null/undefined; neither is a raw override.
+    layers[write.scope] = { present: write.value != null, value: write.value };
+  }
+  return layers;
+}
+
+function patchField(response: ClaudeSettingsResponse | undefined, key: string, layers: SettingLayers, view: SettingsView): ClaudeSettingsResponse {
+  const field = view === 'merged'
+    ? layers.project.present
+      ? { present: true, value: inheritValue(layers.global.value, layers.project.value) }
+      : layers.global
+    : layers[view];
+  const settings = { ...response?.settings } as ClaudeSettingsState;
+  if (field.present) settings[key] = field.value;
+  else delete settings[key];
+  const next = { ...response, settings };
+  if (view === 'merged') {
+    const overrides = (response?.overrides ?? []).filter(name => name !== key);
+    if (layers.project.present) overrides.push(key);
+    next.overrides = overrides;
+  }
+  return next;
+}
+
 const ClaudeSettingsContext = createContext<ClaudeSettingsContextValue | null>(null);
 
 interface ClaudeSettingsProviderProps {
@@ -37,6 +98,32 @@ export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps
   const { workingDirectory } = useWorkingDir();
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<'global' | 'project'>('global');
+  // Scopes share an effective value, so serialize both scopes for one directory/key.
+  // Other fields can save independently without a failed write rolling them back.
+  const writes = useRef(new Map<string, SettingWrites>());
+  const revisions = useRef(new Map<string | null, number>());
+
+  const preservePending = useCallback((response: ClaudeSettingsResponse, view: SettingsView, workingDir: string | null) => {
+    let next = response;
+    for (const group of writes.current.values()) {
+      const layers = projectWrites(group);
+      if (group.workingDir === workingDir && layers) next = patchField(next, group.key, layers, view);
+    }
+    return next;
+  }, []);
+
+  const readSettings = useCallback(async (view: SettingsView, workingDir: string | null) => {
+    const revision = revisions.current.get(workingDir) ?? 0;
+    const response = await send<ClaudeSettingsResponse>(MessageType.GET_CLAUDE_SETTINGS, {
+      workingDir, ...(view === 'merged' ? {} : { scope: view }),
+    });
+    // A scope-switch GET can finish after the save that superseded its snapshot.
+    if (revision !== (revisions.current.get(workingDir) ?? 0)) {
+      const current = queryClient.getQueryData<ClaudeSettingsResponse>([MessageType.GET_CLAUDE_SETTINGS, view, workingDir]);
+      if (current) return current;
+    }
+    return preservePending(response, view, workingDir);
+  }, [send, queryClient, preservePending]);
 
   // queryKey base is the message type itself (see CLAUDE.md consistent-naming).
   // 'merged' is the effective settings the app consumes; the scope variant is the
@@ -46,13 +133,13 @@ export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps
 
   const mergedQuery = useQuery<ClaudeSettingsResponse>({
     queryKey: mergedKey,
-    queryFn: () => send<ClaudeSettingsResponse>(MessageType.GET_CLAUDE_SETTINGS, { workingDir: workingDirectory }),
+    queryFn: () => readSettings('merged', workingDirectory),
     enabled: isConnected,
   });
 
   const scopeQuery = useQuery<ClaudeSettingsResponse>({
     queryKey: scopeKey,
-    queryFn: () => send<ClaudeSettingsResponse>(MessageType.GET_CLAUDE_SETTINGS, { workingDir: workingDirectory, scope }),
+    queryFn: () => readSettings(scope, workingDirectory),
     enabled: isConnected,
   });
 
@@ -69,92 +156,156 @@ export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps
       const payload = message.payload as Record<string, unknown>;
       const newSettings = payload?.settings as ClaudeSettingsState | undefined;
       const newOverrides = payload?.overrides as string[] | undefined;
-      if (newSettings) {
+      // Saves broadcast before their ACK, but the legacy push carries no directory.
+      // If navigation left a save behind, its merged values cannot be applied to
+      // the new directory; fetch that directory's own effective settings instead.
+      const otherDirectorySaving = [...writes.current.values()].some(group => group.workingDir !== workingDirectory);
+      if (newSettings && !otherDirectorySaving) {
         queryClient.setQueryData<ClaudeSettingsResponse>(
           [MessageType.GET_CLAUDE_SETTINGS, 'merged', workingDirectory],
-          (old) => ({ ...old, settings: newSettings, ...(newOverrides ? { overrides: newOverrides } : {}) }),
+          (old) => preservePending({ ...old, settings: newSettings, ...(newOverrides ? { overrides: newOverrides } : {}) }, 'merged', workingDirectory),
         );
+      } else if (newSettings) {
+        void queryClient.invalidateQueries({
+          queryKey: [MessageType.GET_CLAUDE_SETTINGS, 'merged', workingDirectory], exact: true,
+        });
       }
       // Mark scope variants stale without an immediate refetch — they re-sync on
       // next access, so an external change never triggers a redundant GET.
       queryClient.invalidateQueries({ queryKey: [MessageType.GET_CLAUDE_SETTINGS], refetchType: 'none' });
     });
     return unsubscribe;
-  }, [isConnected, subscribe, queryClient, workingDirectory]);
+  }, [isConnected, subscribe, queryClient, workingDirectory, preservePending]);
 
-  const persist = useCallback(
-    async <K extends keyof ClaudeSettingsState>(key: K, value: ClaudeSettingsState[K] | null, targetScope: 'global' | 'project') => {
-      const response = await send<ClaudeSettingsResponse>(MessageType.SAVE_CLAUDE_SETTINGS, {
-        key, value, scope: targetScope, workingDir: workingDirectory,
+  const saveSetting = useCallback(
+    (key: string, value: unknown, targetScope: SettingsScope): Promise<void> => {
+      if (!isConnected) return Promise.reject(new Error('Bridge not connected'));
+      const workingDir = workingDirectory;
+      revisions.current.set(workingDir, (revisions.current.get(workingDir) ?? 0) + 1);
+      const id = JSON.stringify([workingDir, key]);
+      const existing = writes.current.get(id);
+      const group: SettingWrites = existing ?? { key, workingDir, pending: [] };
+      writes.current.set(id, group);
+
+      const paint = () => {
+        const layers = projectWrites(group);
+        if (!layers) return;
+        for (const view of ['global', 'project', 'merged'] as const) {
+          queryClient.setQueryData<ClaudeSettingsResponse>(
+            [MessageType.GET_CLAUDE_SETTINGS, view, workingDir],
+            old => patchField(old, key, layers, view),
+          );
+        }
+      };
+
+      const result = new Promise<void>((resolve, reject) => {
+        group.pending.push({
+          scope: targetScope, value, resolve, reject,
+          persist: async () => {
+            const response = await send<ClaudeSettingsResponse>(MessageType.SAVE_CLAUDE_SETTINGS, {
+              key, value, scope: targetScope, workingDir,
+            });
+            if (response?.status === 'error') throw new Error(response.error || 'Save failed');
+          },
+        });
       });
-      if (response?.status === 'error') throw new Error(response.error || 'Save failed');
+      paint();
+      if (existing) return result;
+
+      void (async () => {
+        const cacheKey = (view: SettingsView) => [MessageType.GET_CLAUDE_SETTINGS, view, workingDir];
+        try {
+          // Prevent an older GET from overwriting the optimistic value. A query
+          // started later (e.g. by changing scope) also reapplies pending writes.
+          await Promise.all((['merged', 'global', 'project'] as const).map(view =>
+            queryClient.cancelQueries({ queryKey: cacheKey(view), exact: true }),
+          ));
+          const readScope = async (view: SettingsScope) => {
+            const cached = queryClient.getQueryData<ClaudeSettingsResponse>(cacheKey(view));
+            if (cached && !queryClient.getQueryState(cacheKey(view))?.isInvalidated) return cached;
+            const response = await send<ClaudeSettingsResponse>(MessageType.GET_CLAUDE_SETTINGS, { workingDir, scope: view });
+            if (response?.status === 'error') throw new Error(response.error || 'Settings could not be loaded');
+            const next = preservePending(response, view, workingDir);
+            queryClient.setQueryData(cacheKey(view), next);
+            return next;
+          };
+          // Both raw layers are needed for inheritance and to avoid creating a
+          // partial project cache that would hide its other fields on a scope switch.
+          const global = await readScope('global');
+          const project = workingDir ? await readScope('project') : undefined;
+          group.base = { global: readField(global.settings, key), project: readField(project?.settings, key) };
+          paint();
+
+          while (group.pending.length) {
+            const write = group.pending[0];
+            try {
+              await write.persist();
+              group.base[write.scope] = { present: write.value != null, value: write.value };
+              group.pending.shift();
+              revisions.current.set(workingDir, (revisions.current.get(workingDir) ?? 0) + 1);
+              paint();
+              write.resolve();
+            } catch (error) {
+              group.pending.shift();
+              revisions.current.set(workingDir, (revisions.current.get(workingDir) ?? 0) + 1);
+              // Rebase later edits over the last successful value, not over a
+              // failed optimistic snapshot. Only this field is patched.
+              paint();
+              write.reject(error);
+            }
+          }
+        } catch (error) {
+          for (const write of group.pending.splice(0)) write.reject(error);
+        } finally {
+          writes.current.delete(id);
+          // A full GET while another field is saving could restore its old value.
+          // Refresh only once this directory's writes have drained, and only the
+          // captured directory: an ACK must not target a newly selected project.
+          if (![...writes.current.values()].some(other => other.workingDir === workingDir)) {
+            for (const view of ['merged', 'global', 'project'] as const) {
+              void queryClient.invalidateQueries({ queryKey: cacheKey(view), exact: true });
+            }
+          }
+        }
+      })();
+      return result;
     },
-    [send, workingDirectory],
+    [isConnected, workingDirectory, queryClient, send, preservePending],
   );
 
-  /**
-   * Patch the merged cache to show the new value, unless the project overrides the
-   * key and the save is going to the global scope — then the project value still
-   * wins and nothing the user can see has changed (issue #344).
-   */
-  const applyOptimistic = useCallback(
-    <K extends keyof ClaudeSettingsState>(key: K, value: ClaudeSettingsState[K], targetScope: 'global' | 'project') => {
-      const cacheKey = [MessageType.GET_CLAUDE_SETTINGS, 'merged', workingDirectory];
-      const previous = queryClient.getQueryData<ClaudeSettingsResponse>(cacheKey);
-      if (!isShadowedByProject(key as string, targetScope, previous?.overrides)) {
-        queryClient.setQueryData<ClaudeSettingsResponse>(cacheKey, (old) => ({
-          ...old,
-          settings: { ...(old?.settings ?? DEFAULT_CLAUDE_SETTINGS), [key]: value },
-        }));
-      }
-      return { cacheKey, previous };
-    },
-    [queryClient, workingDirectory],
-  );
-
-  // Update at the current scope with an optimistic merged-cache patch.
   const updateSetting = useCallback(
     async <K extends keyof ClaudeSettingsState>(key: K, value: ClaudeSettingsState[K]) => {
-      const { cacheKey, previous } = applyOptimistic(key, value, scope);
       try {
-        if (!isConnected) throw new Error('Bridge not connected');
-        await persist(key, value, scope);
-        queryClient.invalidateQueries({ queryKey: [MessageType.GET_CLAUDE_SETTINGS] });
+        await saveSetting(String(key), value, scope);
       } catch (error) {
-        queryClient.setQueryData(cacheKey, previous); // rollback
         console.warn('[ClaudeSettingsContext] Failed to save setting:', error);
         throw error;
       }
     },
-    [applyOptimistic, queryClient, isConnected, persist, scope],
+    [saveSetting, scope],
   );
 
   const updateSettingWithScope = useCallback(
     async <K extends keyof ClaudeSettingsState>(key: K, value: ClaudeSettingsState[K], targetScope: 'global' | 'project', options?: { throwOnError?: boolean }) => {
-      const { cacheKey, previous } = applyOptimistic(key, value, targetScope);
       try {
-        if (!isConnected) throw new Error('Not connected');
-        await persist(key, value, targetScope);
-        queryClient.invalidateQueries({ queryKey: [MessageType.GET_CLAUDE_SETTINGS] });
+        await saveSetting(String(key), value, targetScope);
       } catch (error) {
-        queryClient.setQueryData(cacheKey, previous);
         console.warn('[ClaudeSettingsContext] Failed to save setting with scope:', error);
         if (options?.throwOnError) throw error;
       }
     },
-    [applyOptimistic, queryClient, isConnected, persist],
+    [saveSetting],
   );
 
   // Remove a project override, reverting to the global value.
   const resetToGlobal = useCallback(async <K extends keyof ClaudeSettingsState>(key: K) => {
     if (!isConnected || !workingDirectory) return;
     try {
-      await persist(key, null, 'project');
-      queryClient.invalidateQueries({ queryKey: [MessageType.GET_CLAUDE_SETTINGS] });
+      await saveSetting(String(key), null, 'project');
     } catch (error) {
       console.warn('[ClaudeSettingsContext] Failed to reset setting to global:', error);
     }
-  }, [isConnected, persist, workingDirectory, queryClient]);
+  }, [isConnected, saveSetting, workingDirectory]);
 
   const refreshSettings = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: [MessageType.GET_CLAUDE_SETTINGS] });

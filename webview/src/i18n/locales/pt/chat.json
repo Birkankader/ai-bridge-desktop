@@ -1,4 +1,35 @@
 {
+  "starters": {
+    "label": "Comece com um rascunho",
+    "editFirst": "Adicionado ao seu rascunho; você pode editá-lo antes de enviar.",
+    "explain": {
+      "label": "Explicar este projeto",
+      "prompt": "Explique o propósito, a arquitetura e os principais pontos de entrada deste projeto. Não altere nenhum arquivo."
+    },
+    "review": {
+      "label": "Revisar o código selecionado",
+      "prompt": "Revise o código do contexto do editor anexado quanto a correção, clareza e possíveis bugs. Se nenhum código estiver anexado, pergunte qual código devo revisar. Ainda não edite arquivos."
+    },
+    "plan": {
+      "label": "Planejar uma alteração",
+      "prompt": "Ajude-me a planejar uma alteração neste projeto. Primeiro pergunte o que quero mudar e depois proponha um plano conciso antes de editar qualquer arquivo."
+    }
+  },
+  "activityStatus": {
+    "unknown": "Conexão perdida; não é possível verificar o status do trabalho",
+    "permission": "Aguardando sua aprovação ou resposta",
+    "retry": "Aguardando para tentar novamente a solicitação ao provedor",
+    "queued": "Na fila — aguardando um espaço de tarefa livre",
+    "sending": "Enviando sua mensagem",
+    "streaming": "Resposta em andamento",
+    "background": "A resposta terminou; o trabalho em segundo plano continua em execução",
+    "openBackground": "Tarefas em segundo plano: {{count}}",
+    "stopReply": "Parar esta resposta",
+    "stopBackground": "Parar tarefas em segundo plano",
+    "stopAll": "Parar a resposta e as tarefas em segundo plano",
+    "stopAllConfirm": "Parar a resposta atual e solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente.",
+    "stopBackgroundConfirm": "Solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente."
+  },
   "fileOpenFailed": "Não foi possível abrir {{path}}",
   "inputBanner": {
     "close": "Fechar"
@@ -497,6 +528,15 @@
     "stoppedHint": "Sua conversa foi preservada. Continue de onde parou quando a conexão voltar.",
     "stoppedHintOutput": "Sua conversa foi preservada. Peça ao Claude para trabalhar em etapas menores ou continue de onde parou.",
     "resumeNow": "Continuar de onde parou"
+  },
+  "apiRetry": {
+    "label": {
+      "network": "Erro de conexão — tentando novamente",
+      "server": "Erro no servidor da API — tentando novamente",
+      "rate": "Limite de solicitações atingido — tentando novamente",
+      "generic": "Erro da API — tentando novamente"
+    },
+    "nextIn": "próxima tentativa em {{seconds}} s"
   },
   "apiError": {
     "network": "Conexão interrompida (erro de rede temporário)",

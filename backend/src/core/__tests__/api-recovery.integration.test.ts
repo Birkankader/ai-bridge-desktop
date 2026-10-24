@@ -10,6 +10,8 @@ import { stopGenerationHandler } from '../handlers/stopGeneration';
 import { Claude } from '../claude';
 import { readFile } from 'node:fs/promises';
 import { AUTO_CONTINUE_PROMPT, ErrorCode } from '../../shared';
+import { findLiveCliForSession } from '../cli-registry';
+import { reportBackendError } from '../features/telemetry';
 
 const state = vi.hoisted(() => ({ manager: null as unknown }));
 vi.mock('../claude', () => ({ Claude: { command: 'claude', applyConfigDir: vi.fn(async () => {}), spawnAuthed: vi.fn(), killTree: vi.fn() } }));
@@ -23,7 +25,7 @@ vi.mock('../features/atomic-json', () => ({ updateJsonFile: vi.fn(async () => ({
 vi.mock('../features/scheduled-messages', () => ({ restoreSchedulesForSession: vi.fn(async () => {}) }));
 vi.mock('../features/lastRecordedSend', () => ({ readLastRecordedSend: vi.fn(async () => null) }));
 vi.mock('../cli-registry', () => ({ findLiveCliForSession: vi.fn(() => null), registerCliProcess: vi.fn(), unregisterCliProcess: vi.fn() }));
-vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn() }) } }));
+vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn(), hasRunning: () => false }) } }));
 vi.mock('../features/telemetry', () => ({ trackEvent: vi.fn(), reportBackendError: vi.fn() }));
 vi.mock('../features/auth-diagnosis', () => ({ diagnoseAuthError: vi.fn(async () => {}) }));
 
@@ -179,6 +181,37 @@ describe('API recovery through task admission and CLI stdin', () => {
     });
   });
 
+  it('stops when the restart for a retry is declined, without a generic error over its reason', async () => {
+    await send('work');
+    const original = launches[0].proc;
+    failure(original);
+    original.exitCode = 1; original.emit('close', 1); await settle();
+    // The session was opened under another backend while the retry waited.
+    vi.mocked(findLiveCliForSession).mockResolvedValueOnce({
+      entry: { pid: 7, sessionId: session, workingDir: '/project', startedAt: '', owner: { pid: 8, argv1: 'backend.mjs' } },
+      ownerAlive: true,
+    });
+    const release = vi.spyOn(limiter, 'release');
+    const streaming = vi.spyOn(connections, 'setStreaming');
+    vi.mocked(connections.broadcastToSession).mockClear();
+    await vi.advanceTimersByTimeAsync(5000); await settle();
+    const sent = (type: MessageType) => vi.mocked(connections.broadcastToSession).mock.calls
+      .filter(([, sentType]) => sentType === type).map(([, , payload]) => payload);
+    expect(launches).toHaveLength(1);
+    expect(sent(MessageType.SERVICE_ERROR)).toEqual([expect.objectContaining({
+      type: MessageType.SPAWN_ERROR, reason: expect.stringContaining('already active under another backend'),
+    })]);
+    expect(sent(MessageType.STREAM_END)).toHaveLength(1);
+    expect(sent(MessageType.USER_MESSAGE_BROADCAST)).toEqual([]);
+    expect(sent(MessageType.API_RECOVERY_STATUS).at(-1)).toMatchObject({ phase: 'failed' });
+    expect(release).toHaveBeenCalledWith(session, 'failed', expect.any(String));
+    expect(streaming).toHaveBeenLastCalledWith(session, false);
+    expect(limiter.snapshot().tasks).toEqual([]);
+    expect(reportBackendError).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60000); await settle();
+    expect(launches).toHaveLength(1);
+  });
+
   it('does not restart streaming when a recovery write callback arrives after its result', async () => {
     await send('work');
     const proc = launches[0].proc;
@@ -187,7 +220,8 @@ describe('API recovery through task admission and CLI stdin', () => {
     failure(proc);
     await vi.advanceTimersByTimeAsync(5000); await settle();
     expect(accept).toBeDefined();
-    event(proc, { type: 'result', is_error: false });
+    // The result must be handled before the late write callback arrives.
+    event(proc, { type: 'result', is_error: false }); await settle();
     vi.mocked(connections.broadcastToSession).mockClear();
     accept?.(); await settle();
     expect(limiter.snapshot().tasks).toEqual([]);
@@ -198,7 +232,7 @@ describe('API recovery through task admission and CLI stdin', () => {
     await send('original task');
     const proc = launches[0].proc;
     await send('queued task');
-    failure(proc, SOCKET_ERROR);
+    failure(proc, SOCKET_ERROR); await settle();
     expect(limiter.snapshot().tasks.map(t => t.state)).toEqual(['running', 'queued']);
     expect(connections.broadcastToSession).toHaveBeenCalledWith(session, MessageType.API_RECOVERY_STATUS,
       expect.objectContaining({ phase: 'waiting', kind: 'network', attempt: 1, maxAttempts: 8 }));

@@ -1,9 +1,31 @@
 {
+  "search": {
+    "label": "Trouver un paramètre",
+    "placeholder": "Rechercher dans les paramètres : RAM, autorisations, Entrée, diff…",
+    "results": "Paramètres correspondants",
+    "empty": "Aucun paramètre correspondant",
+    "connectionScope": "Portée affichée dans la section Connexion"
+  },
+  "density": {
+    "label": "Densité de l’interface",
+    "description": "Le mode Confortable ajoute de l’espace et des contrôles plus grands. Votre position de lecture actuelle est conservée.",
+    "compact": "Compacte",
+    "comfortable": "Confortable"
+  },
   "layout": {
     "title": "Paramètres",
     "back": "Retour",
     "toggleMenu": "Afficher/masquer le menu",
     "close": "Fermer"
+  },
+  "save": {
+    "pending": "Pas encore enregistré",
+    "saving": "Enregistrement…",
+    "saved": "Enregistré",
+    "error": "Échec de l'enregistrement",
+    "retry": "Réessayer",
+    "retryFor": "Réessayer d'enregistrer {{label}}",
+    "failedFor": "Impossible d'enregistrer {{label}}. Rouvrez les paramètres pour vérifier la valeur."
   },
   "nav": {
     "general": "Discussion",

@@ -5,7 +5,7 @@
  * the chat, and stop covering it when the reviewer folds the diff away. The
  * decisions themselves belong to DiffPage and are tested there.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { DiffOverlay } from '../DiffOverlay';
 import { CHAT_FOOTER_ID } from '../../ChatPage/chatFooter';
@@ -39,6 +39,13 @@ const preview = {
   sessionId: 'sess-1',
   controlRequestId: 'ctrl-1',
 };
+
+// The overlay loads the diff page on demand. Transforming it the first time can
+// take longer than findBy's one-second wait on a busy test run, so it is loaded
+// once up front; each test still goes through the overlay's own lazy load.
+beforeAll(async () => {
+  await import('..');
+});
 
 beforeEach(() => {
   getDiffPreview.mockReset().mockResolvedValue(preview);

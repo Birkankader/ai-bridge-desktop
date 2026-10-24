@@ -1,4 +1,35 @@
 {
+  "starters": {
+    "label": "Bir taslakla başla",
+    "editFirst": "Taslağına eklenir; göndermeden önce düzenleyebilirsin.",
+    "explain": {
+      "label": "Projeyi açıkla",
+      "prompt": "Bu projenin amacını, mimarisini ve temel giriş noktalarını açıkla. Dosyalarda değişiklik yapma."
+    },
+    "review": {
+      "label": "Seçili kodu incele",
+      "prompt": "Eklenen editör bağlamındaki kodu doğruluk, anlaşılırlık ve olası hatalar açısından incele. Kod eklenmemişse hangi kodu inceleyeceğini bana sor. Henüz dosyaları değiştirme."
+    },
+    "plan": {
+      "label": "Bir değişiklik planla",
+      "prompt": "Bu projede bir değişiklik planlamama yardımcı ol. Önce neyi değiştirmek istediğimi sor, ardından dosyaları değiştirmeden kısa bir plan öner."
+    }
+  },
+  "activityStatus": {
+    "unknown": "Bağlantı kesildi; işin durumu doğrulanamıyor",
+    "permission": "Onayın veya yanıtın bekleniyor",
+    "retry": "Sağlayıcı isteği yeniden denemek için bekliyor",
+    "queued": "Sırada — boş görev yeri bekleniyor",
+    "sending": "Mesajın gönderiliyor",
+    "streaming": "Yanıt hazırlanıyor",
+    "background": "Yanıt bitti; arka plan işleri devam ediyor",
+    "openBackground": "{{count}} arka plan işi",
+    "stopReply": "Bu yanıtı durdur",
+    "stopBackground": "Arka plan işlerini durdur",
+    "stopAll": "Yanıtı ve arka plan işlerini durdur",
+    "stopAllConfirm": "Bu sohbetteki yanıt durdurulsun ve {{count}} arka plan işi için iptal istensin mi? Kuyruktaki mesajlar ayrı yönetilir.",
+    "stopBackgroundConfirm": "Bu sohbetteki {{count}} arka plan işi için iptal istensin mi? Kuyruktaki mesajlar ayrı yönetilir."
+  },
   "fileOpenFailed": "{{path}} açılamadı",
   "inputBanner": {
     "close": "Kapat"
@@ -483,6 +514,15 @@
     "stoppedHint": "Konuşmanız korunuyor. Bağlantı düzelince kaldığı yerden devam edebilirsiniz.",
     "stoppedHintOutput": "Konuşmanız korunuyor. Claude'dan işi daha küçük adımlarla yapmasını isteyin ya da kaldığı yerden devam edin.",
     "resumeNow": "Kaldığı yerden devam et"
+  },
+  "apiRetry": {
+    "label": {
+      "network": "Bağlantı hatası — yeniden deneniyor",
+      "server": "API sunucu hatası — yeniden deneniyor",
+      "rate": "İstek sınırına ulaşıldı — yeniden deneniyor",
+      "generic": "API hatası — yeniden deneniyor"
+    },
+    "nextIn": "sonraki deneme {{seconds}} sn içinde"
   },
   "apiError": {
     "network": "Bağlantı kesildi (geçici ağ hatası)",

@@ -12,6 +12,7 @@ import {
 } from './authToken';
 import { resolvePanelId } from './resolvePanelId';
 import { MessageType } from '@/shared';
+import { markStartup } from '@/performance/startupDiagnostics';
 
 export class WebSocketConnector implements Connector {
   private ws: WebSocket | null = null;
@@ -134,6 +135,7 @@ export class WebSocketConnector implements Connector {
       console.log('[WebSocketConnector] Connected');
       this.isConnecting = false;
       this.connected = true;
+      markStartup('websocket-connected');
       // The handshake passed the backend's token gate, so this token is valid —
       // persist it (validate-then-store) so a page reload reconnects without
       // re-redeeming a pairing code (the ?pair= code is single-use / already

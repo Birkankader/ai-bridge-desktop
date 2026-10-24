@@ -28,19 +28,48 @@ export async function getCliConfigHandler(
       console.error('[node-backend]', 'CLI config: null (CLI may not be available)');
     }
 
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       controlResponse,
     });
   } catch (err) {
     console.error('[node-backend]', 'Failed to load CLI config:', err);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),
     });
   }
+}
+
+/**
+ * Start the catalogue probe for [workingDir] before the page asks for it, so the
+ * CLI's `initialize` runs while the IDE is still bringing the browser up. The
+ * page's first GET_CLI_CONFIG then joins this probe, or finds its result cached,
+ * instead of starting the CLI only after the page has drawn. It makes the same
+ * lookup as the handler, which is what puts both on the same cache entry.
+ * Best effort: a failure is logged and the page's own request probes again.
+ */
+export async function warmCliConfig(workingDir: string): Promise<void> {
+  try {
+    await Claude.applyConfigDir(workingDir);
+    console.error('[node-backend]', `Warming CLI config for cwd: ${workingDir}`);
+    await loadCliConfig(workingDir, { harness: await configuredHarness(workingDir) });
+  } catch (err) {
+    console.error('[node-backend]', 'CLI config warm-up failed:', err);
+  }
+}
+
+/**
+ * The project whose catalogue this backend can warm at startup: the root the
+ * JetBrains plugin started it for, which is the working directory its page asks
+ * with. None for a WSL backend, whose root is the Linux path while the page asks
+ * with the Windows one, and none outside JetBrains, where no page is coming yet.
+ */
+export function cliConfigWarmupDir(env: NodeJS.ProcessEnv, jetBrainsMode: boolean): string | undefined {
+  if (!jetBrainsMode || env.WSL_DISTRO_NAME) return undefined;
+  return env.AI_BRIDGE_RUNTIME_SCOPE || undefined;
 }
 
 /**

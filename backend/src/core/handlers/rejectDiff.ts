@@ -13,9 +13,9 @@ export async function rejectDiffHandler(
 
   try {
     await bridge.rejectDiff({ toolUseId });
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

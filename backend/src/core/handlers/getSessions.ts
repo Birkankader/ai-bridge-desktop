@@ -15,7 +15,7 @@ export async function getSessionsHandler(
   const workingDir = message.payload?.workingDir as string | undefined;
 
   if (!workingDir) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'workingDir is required',
     });
@@ -37,7 +37,7 @@ export async function getSessionsHandler(
       'This project is inside WSL. Open the GUI from your WSL shell (run `ccg`) so ' +
       'past conversations load with a Linux working directory instead of the Windows UNC path.';
     console.error('[getSessions]', 'WSL UNC path on win32 — returning host-mismatch notice:', workingDir);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       sessions: [],
       serviceError: { type: MessageType.WSL_HOST_MISMATCH, reason },
@@ -80,7 +80,7 @@ export async function getSessionsHandler(
     page.nextOffset,
   );
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     sessions: page.sessions,
     total: page.total,

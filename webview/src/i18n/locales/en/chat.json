@@ -1,4 +1,38 @@
 {
+  "starters": {
+    "label": "Start with a draft",
+    "editFirst": "Added to your draft; edit it before sending.",
+    "explain": {
+      "label": "Explain this project",
+      "prompt": "Explain this project's purpose, architecture and main entry points. Do not change any files."
+    },
+    "review": {
+      "label": "Review selected code",
+      "prompt": "Review the code in the attached editor context for correctness, clarity and potential bugs. If no code is attached, ask me which code to review. Do not edit files yet."
+    },
+    "plan": {
+      "label": "Plan a change",
+      "prompt": "Help me plan a change to this project. First ask what I want to change, then propose a concise plan before editing any files."
+    }
+  },
+  "activityStatus": {
+    "unknown": "Connection lost; work status cannot be verified",
+    "permission": "Waiting for your approval or answer",
+    "retry": "Waiting to retry the provider request",
+    "queued": "Queued — waiting for an available task slot",
+    "sending": "Sending your message",
+    "streaming": "Response in progress",
+    "background": "The response ended; background work is still running",
+    "openBackground_one": "{{count}} background task",
+    "openBackground_other": "{{count}} background tasks",
+    "stopReply": "Stop this response",
+    "stopBackground": "Stop background tasks",
+    "stopAll": "Stop response and background tasks",
+    "stopAllConfirm_one": "Stop the current response and request cancellation of {{count}} background task in this conversation? Queued messages are managed separately.",
+    "stopAllConfirm_other": "Stop the current response and request cancellation of {{count}} background tasks in this conversation? Queued messages are managed separately.",
+    "stopBackgroundConfirm_one": "Request cancellation of {{count}} background task in this conversation? Queued messages are managed separately.",
+    "stopBackgroundConfirm_other": "Request cancellation of {{count}} background tasks in this conversation? Queued messages are managed separately."
+  },
   "fileOpenFailed": "Couldn't open {{path}}",
   "inputBanner": {
     "close": "Close"
@@ -483,6 +517,15 @@
     "stoppedHint": "Your conversation is preserved. Continue where it left off once the connection is back.",
     "stoppedHintOutput": "Your conversation is preserved. Ask Claude to work in smaller steps, or continue where it left off.",
     "resumeNow": "Continue where it left off"
+  },
+  "apiRetry": {
+    "label": {
+      "network": "Connection error — retrying",
+      "server": "API server error — retrying",
+      "rate": "Rate limit reached — retrying",
+      "generic": "API error — retrying"
+    },
+    "nextIn": "next try in {{seconds}}s"
   },
   "apiError": {
     "network": "Connection dropped (temporary network error)",

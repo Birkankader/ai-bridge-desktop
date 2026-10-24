@@ -23,6 +23,15 @@ describe('runtime resource measurements', () => {
     expect(cpuPercent(3, 1, 1000)).toBeNull();
     expect(cpuPercent(1, 2, 0)).toBeNull();
   });
+  it('does not attach an older Windows process to a reused parent PID', () => {
+    const samples = [
+      {pid: 10, ppid: 1, rssBytes: 1024, cpuSeconds: 1, identity: '134000000000000100'},
+      {pid: 11, ppid: 10, rssBytes: 1024, cpuSeconds: 1, identity: '134000000000000099'},
+      {pid: 12, ppid: 11, rssBytes: 1024, cpuSeconds: 1, identity: '134000000000000101'},
+      {pid: 13, ppid: 10, rssBytes: 1024, cpuSeconds: 1, identity: '134000000000000101'},
+    ];
+    expect(processTree(10, samples).map(item => item.pid)).toEqual([10, 13]);
+  });
   it('does not start a sampler timer and deduplicates simultaneous and rapid panel requests', async () => {
     vi.useFakeTimers();
     const read = vi.fn(async () => [{ pid: 10, ppid: 1, rssBytes: 1024, cpuSeconds: 1 }]);
@@ -42,6 +51,43 @@ describe('runtime resource measurements', () => {
     const result = await sampler.sample(connections);
     expect(result.cli[0].cpuPercent).toBeNull(); expect(result.cli[0].rssBytes).toBeNull();
     expect(result.measurementError).toBe('measurement unavailable'); expect(result.backend.rssBytes).toBeGreaterThan(0);
+  });
+
+  it('passes only live CLI roots to the reader and does no scan when none exist', async () => {
+    const read = vi.fn(async () => []);
+    const empty = {getConnectionStats: () => ({total: 1}), getRuntimeSessions: () => []} as unknown as ConnectionManager;
+    await new RuntimeResourceSampler(read).sample(empty);
+    expect(read).not.toHaveBeenCalled();
+    const active = {...empty, getRuntimeSessions: () => [{pid: 10, sessionId: 's', workingDir: '/project'}]} as unknown as ConnectionManager;
+    await new RuntimeResourceSampler(read).sample(active);
+    expect(read).toHaveBeenCalledWith([10]);
+  });
+
+  it('does not present a partial tree or an absent root as complete memory usage', async () => {
+    const connections = {getConnectionStats: () => ({total: 1}), getRuntimeSessions: () => [{pid: 10, sessionId: 's', workingDir: '/project'}]} as unknown as ConnectionManager;
+    const missingChild = new RuntimeResourceSampler(async () => [
+      {pid: 10, ppid: 1, rssBytes: 1024, cpuSeconds: 1},
+      {pid: 11, ppid: 10, rssBytes: null, cpuSeconds: null},
+    ]);
+    const partial = await missingChild.sample(connections);
+    expect(partial.cli[0]).toMatchObject({rssBytes: null, cpuPercent: null, processCount: 2});
+    const missingRoot = new RuntimeResourceSampler(async () => [{pid: 11, ppid: 10, rssBytes: 1024, cpuSeconds: 1}]);
+    expect((await missingRoot.sample(connections)).cli[0].rssBytes).toBeNull();
+  });
+
+  it('starts a fresh CPU pair when Windows reuses a process ID', async () => {
+    vi.useFakeTimers();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    let identity = '100000000000000001';
+    const read = vi.fn(async () => [{pid: 10, ppid: 1, rssBytes: 1024, cpuSeconds: 2, identity}]);
+    const sampler = new RuntimeResourceSampler(read);
+    const connections = {getConnectionStats: () => ({total: 1}), getRuntimeSessions: () => [{pid: 10, sessionId: 's', workingDir: '/project'}]} as unknown as ConnectionManager;
+    await sampler.sample(connections);
+    await vi.advanceTimersByTimeAsync(1100); now.mockReturnValue(2100);
+    identity = '100000000000000002';
+    expect((await sampler.sample(connections)).cli[0].cpuPercent).toBeNull();
+    await vi.advanceTimersByTimeAsync(1100); now.mockReturnValue(3200);
+    expect((await sampler.sample(connections)).cli[0].cpuPercent).toBe(0);
   });
 
   it('uses a fresh CPU sample pair after a hidden interval and refreshes connected view count on cached reads', async () => {

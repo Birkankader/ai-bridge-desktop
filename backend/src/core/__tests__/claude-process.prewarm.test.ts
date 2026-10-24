@@ -8,6 +8,7 @@ import { TaskLimiter } from '../features/task-limiter';
 import { ensureClaudeProcess, prewarmClaudeProcess, PREWARM_IDLE_TIMEOUT_MS, sendMessageToProcess } from '../claude-process';
 import { prewarmSessionHandler } from '../handlers/prewarmSession';
 import { Claude } from '../claude';
+import { findLiveCliForSession } from '../cli-registry';
 
 const state = vi.hoisted(() => ({ manager: null as unknown }));
 vi.mock('../features/runtime-tasks', () => ({ runtimeTasks: () => state.manager }));
@@ -17,7 +18,7 @@ vi.mock('../features/claude-settings', () => ({ readMergedClaudeSettings: vi.fn(
 vi.mock('../features/scheduled-messages', () => ({ restoreSchedulesForSession: vi.fn(async () => {}) }));
 vi.mock('../features/lastRecordedSend', () => ({ readLastRecordedSend: vi.fn(async () => null) }));
 vi.mock('../cli-registry', () => ({ findLiveCliForSession: vi.fn(() => null), registerCliProcess: vi.fn(), unregisterCliProcess: vi.fn() }));
-vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn() }) } }));
+vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn(), hasRunning: () => false }) } }));
 vi.mock('../features/telemetry', () => ({ reportBackendError: vi.fn() }));
 vi.mock('../features/auth-diagnosis', () => ({ diagnoseAuthError: vi.fn(async () => {}) }));
 
@@ -149,5 +150,31 @@ describe('prewarming a session CLI while the user types', () => {
     vi.advanceTimersByTime(PREWARM_IDLE_TIMEOUT_MS * 2);
     expect(Claude.killTree).toHaveBeenCalledTimes(1);
     expect(connections.getSession(session)?.process).toBe(launches[1].proc);
+  });
+});
+
+describe('what a CLI start resolves to', () => {
+  const owned = { entry: { pid: 7, sessionId: '', workingDir: '/project', startedAt: '', owner: { pid: 8, argv1: 'backend.mjs' } }, ownerAlive: true };
+
+  it('resolves true once the session has its CLI, started or reused', async () => {
+    expect(await ensureClaudeProcess(connections, 'client', '/project', session, undefined, bridge)).toBe(true);
+    expect(await ensureClaudeProcess(connections, 'client', '/project', session, undefined, bridge)).toBe(true);
+    expect(launches).toHaveLength(1);
+  });
+
+  it('resolves false when another live backend writes the session, after telling it why', async () => {
+    vi.mocked(findLiveCliForSession).mockResolvedValueOnce({ ...owned, entry: { ...owned.entry, sessionId: session } });
+    expect(await ensureClaudeProcess(connections, 'client', '/project', session, undefined, bridge)).toBe(false);
+    expect(launches).toEqual([]);
+    expect(broadcasts(MessageType.SERVICE_ERROR)).toEqual([[session, MessageType.SERVICE_ERROR,
+      expect.objectContaining({ type: MessageType.SPAWN_ERROR, reason: expect.stringContaining('already active under another backend') })]]);
+    expect(broadcasts(MessageType.STREAM_END)).toHaveLength(1);
+  });
+
+  it('resolves false without a word when a prewarm meets that writer', async () => {
+    vi.mocked(findLiveCliForSession).mockResolvedValueOnce({ ...owned, entry: { ...owned.entry, sessionId: session } });
+    expect(await ensureClaudeProcess(connections, 'client', '/project', session, undefined, bridge, undefined, false, { quiet: true })).toBe(false);
+    expect(broadcasts(MessageType.SERVICE_ERROR)).toEqual([]);
+    expect(broadcasts(MessageType.STREAM_END)).toEqual([]);
   });
 });

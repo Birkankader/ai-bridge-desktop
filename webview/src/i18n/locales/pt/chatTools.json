@@ -1,4 +1,24 @@
 {
+  "renderFailure": {
+    "message": "Não foi possível exibir os detalhes da ferramenta. Tentar exibir novamente não executará a ferramenta outra vez.",
+    "retry": "Tentar exibir novamente",
+    "showRaw": "Mostrar resultado bruto",
+    "hideRaw": "Ocultar resultado bruto",
+    "copyRaw": "Copiar resultado completo",
+    "copied": "Resultado copiado.",
+    "copyFailed": "Não foi possível copiar o resultado. Você pode selecionar o texto bruto.",
+    "unreadable": "Não foi possível exibir este resultado como texto.",
+    "rawLabel": "Resultado bruto da ferramenta",
+    "empty": "O resultado está vazio.",
+    "truncated": "Prévia abreviada. Copie o resultado completo para ler tudo.",
+    "status": {
+      "success": "Concluído",
+      "error": "A ferramenta informou um erro",
+      "declined": "Recusado",
+      "progress": "Em andamento",
+      "pending": "Nenhum resultado recebido ainda"
+    }
+  },
   "messageAuthor": "Você",
   "tool": {
     "in": "IN",

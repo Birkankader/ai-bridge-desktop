@@ -11,7 +11,7 @@ export async function getAvailableTerminalsHandler(
   _bridge: Bridge,
 ): Promise<void> {
   const result = await detectInstalledTerminals();
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     terminals: result,
   });

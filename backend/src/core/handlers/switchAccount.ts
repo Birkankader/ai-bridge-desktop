@@ -23,7 +23,7 @@ export async function switchAccountHandler(
 ): Promise<void> {
   const id = (message.payload as { id?: string })?.id;
   if (!id) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Missing account id.',
@@ -35,14 +35,14 @@ export async function switchAccountHandler(
     resetUsageCache();
     resetAllUsageCache();
     invalidateFableProbeCache(); // Fable availability is per-account — drop the stale verdict.
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       account,
     });
-    connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
+    await connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

@@ -8,6 +8,38 @@ import org.junit.jupiter.api.Test
 
 class BuildWebViewUrlTest {
 
+    @Test
+    fun `uses the backend IPv4 loopback origin while preserving encoded pairing and project parameters`() {
+        val uri = java.net.URI(buildWebViewUrl(
+            port = 55203,
+            pathSegment = "/sessions/existing-session",
+            workingDir = "C:/My Project",
+            panelId = "panel/one",
+            isBright = false,
+            pairCode = "a+b/c=",
+            performanceDiagnostics = true,
+        ))
+        assertEquals("http", uri.scheme)
+        assertEquals("127.0.0.1", uri.host)
+        assertEquals(55203, uri.port)
+        assertEquals("/sessions/existing-session", uri.rawPath)
+        assertEquals(
+            "workingDir=C%3A%2FMy+Project&panelId=panel%2Fone&theme=dark&pair=a%2Bb%2Fc%3D&diagnostics=performance",
+            uri.rawQuery,
+        )
+        assertEquals("/sessions/existing-session", reloadPathSegment(uri.toString(), "/sessions/new"))
+        assertFalse(redactUrlSecrets(uri.toString()).contains("a%2Bb%2Fc%3D"))
+    }
+
+    @Test
+    fun `performance diagnostics are opt-in and preserve normal pairing parameters`() {
+        val regular = buildWebViewUrl(9, "/sessions/new", null, "p1", false, "pair-code")
+        assertFalse(regular.contains("diagnostics="))
+        val measured = buildWebViewUrl(9, "/sessions/new", null, "p1", false, "pair-code", true)
+        assertEquals("$regular&diagnostics=performance", measured)
+        assertFalse(redactUrlSecrets(measured).contains("pair-code"))
+    }
+
     @Nested
     inner class ThemeParam {
         @Test
@@ -48,7 +80,7 @@ class BuildWebViewUrlTest {
                 panelId = "p1",
                 isBright = true,
             )
-            assertTrue(url.startsWith("http://localhost:63342/sessions/new?"), "got: $url")
+            assertTrue(url.startsWith("http://127.0.0.1:63342/sessions/new?"), "got: $url")
         }
 
         @Test
@@ -97,7 +129,7 @@ class BuildWebViewUrlTest {
                 isBright = false,
             )
             assertEquals(
-                "http://localhost:9/sessions/new?workingDir=%2Ftmp&panelId=p1&theme=dark",
+                "http://127.0.0.1:9/sessions/new?workingDir=%2Ftmp&panelId=p1&theme=dark",
                 url,
             )
         }
@@ -111,7 +143,7 @@ class BuildWebViewUrlTest {
                 panelId = "p1",
                 isBright = false,
             )
-            assertTrue(url.startsWith("http://localhost:9/sessions/abc?"), "got: $url")
+            assertTrue(url.startsWith("http://127.0.0.1:9/sessions/abc?"), "got: $url")
         }
     }
 
@@ -167,7 +199,7 @@ class BuildWebViewUrlTest {
                 pairCode = "abc123",
             )
             assertEquals(
-                "http://localhost:9/sessions/new?workingDir=%2Ftmp&panelId=p1&theme=dark&pair=abc123",
+                "http://127.0.0.1:9/sessions/new?workingDir=%2Ftmp&panelId=p1&theme=dark&pair=abc123",
                 url,
             )
         }

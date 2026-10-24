@@ -17,7 +17,7 @@ export async function getTunnelStatusHandler(
 
     const tunnel = getTunnelStatus();
     const sleepGuard = getSleepGuardStatus();
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       tunnel,
@@ -26,11 +26,11 @@ export async function getTunnelStatusHandler(
 
     // Broadcast corrected status so all subscribers (e.g. TunnelButton) update
     if (stateChanged) {
-      connections.broadcastToAll(MessageType.TUNNEL_STATUS, { enabled: tunnel.enabled, url: tunnel.url });
+      await connections.broadcastToAll(MessageType.TUNNEL_STATUS, { enabled: tunnel.enabled, url: tunnel.url });
     }
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error,

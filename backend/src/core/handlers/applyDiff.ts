@@ -15,13 +15,13 @@ export async function applyDiffHandler(
 
   try {
     const result = await bridge.applyDiff({ filePath, newContent, toolUseId });
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       applied: result.applied,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

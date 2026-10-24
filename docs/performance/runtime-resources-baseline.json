@@ -1,0 +1,303 @@
+{
+  "label": "baseline",
+  "node": "v24.21.0",
+  "platform": "win32",
+  "architecture": "x64",
+  "sampleCount": 8,
+  "requestedCalls": 16,
+  "workload": "24 MiB parent + 32 MiB child, child busy 20ms each 100ms",
+  "p50Ms": 0.09549999999944703,
+  "p95Ms": 0.7055000000000291,
+  "driverCpuMicros": 0,
+  "driverCpuScope": "Node sampling caller only; excludes helper and workload CPU",
+  "observations": [
+    {
+      "index": 0,
+      "elapsedMs": 0.7055000000000291,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75591680,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 0,
+          "pid": 43328,
+          "rssBytes": 86171648,
+          "cpu": {
+            "user": 78000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161763328
+    },
+    {
+      "index": 1,
+      "elapsedMs": 0.11099999999987631,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75608064,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 1,
+          "pid": 43328,
+          "rssBytes": 86188032,
+          "cpu": {
+            "user": 234000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161796096
+    },
+    {
+      "index": 2,
+      "elapsedMs": 0.07330000000001746,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75608064,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 2,
+          "pid": 43328,
+          "rssBytes": 86188032,
+          "cpu": {
+            "user": 406000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161796096
+    },
+    {
+      "index": 3,
+      "elapsedMs": 0.0646999999999025,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75616256,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 3,
+          "pid": 43328,
+          "rssBytes": 86192128,
+          "cpu": {
+            "user": 687000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161808384
+    },
+    {
+      "index": 4,
+      "elapsedMs": 0.07070000000021537,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75685888,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 4,
+          "pid": 43328,
+          "rssBytes": 86192128,
+          "cpu": {
+            "user": 859000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161878016
+    },
+    {
+      "index": 5,
+      "elapsedMs": 0.14289999999982683,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75685888,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 5,
+          "pid": 43328,
+          "rssBytes": 86192128,
+          "cpu": {
+            "user": 1078000,
+            "system": 62000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161878016
+    },
+    {
+      "index": 6,
+      "elapsedMs": 0.07340000000021973,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75685888,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 6,
+          "pid": 43328,
+          "rssBytes": 86200320,
+          "cpu": {
+            "user": 1265000,
+            "system": 62000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161886208
+    },
+    {
+      "index": 7,
+      "elapsedMs": 0.09549999999944703,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 44256,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": null,
+        "processCount": 0
+      },
+      "measurementError": "CLI CPU and memory sampling is unavailable on Windows.",
+      "reference": [
+        {
+          "pid": 44256,
+          "rssBytes": 75685888,
+          "cpu": {
+            "user": 15000,
+            "system": 0
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 7,
+          "pid": 43328,
+          "rssBytes": 86204416,
+          "cpu": {
+            "user": 1421000,
+            "system": 62000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161890304
+    }
+  ]
+}

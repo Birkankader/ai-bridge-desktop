@@ -1,5 +1,18 @@
 import 'reflect-metadata';
 import '@testing-library/jest-dom/vitest';
+import i18n, { i18nReady } from '../i18n/config';
+import { resources } from '../i18n/__tests__/allCatalogs';
+
+// The app loads catalogs on first use; tests get every locale up front so
+// synchronous assertions — including labels read while a describe block is
+// collected, and after a language switch — see real strings. Top-level await
+// keeps this ahead of the test file's own module evaluation.
+await i18nReady;
+for (const [language, namespaces] of Object.entries(resources)) {
+  for (const [namespace, catalog] of Object.entries(namespaces)) {
+    i18n.addResourceBundle(language, namespace, catalog, true, true);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Hermetic browser-env guarantees (issue #193)

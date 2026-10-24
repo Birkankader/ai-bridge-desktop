@@ -17,12 +17,12 @@ export async function reclaimSessionHandler(
   const limit = message.payload?.limit as number | undefined;
 
   if (!sessionId) {
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
     return;
   }
 
   if (!workingDir) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'workingDir is required',
     });
@@ -50,5 +50,5 @@ export async function reclaimSessionHandler(
   await loadAndSendSession(connectionId, connections, workingDir, sessionId, { limit });
 
   console.error('[node-backend]', `Session ${sessionId} reclaimed successfully`);
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

@@ -1,9 +1,18 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcessByStdio } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { win32 } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
 import { CONNECTION_ENV_KEYS, type ConnectionEnv, type ConnectionEnvKey } from '../../shared/connection-settings';
+import { jobHelperPath } from '../win-job';
 
-// Only the fixed script goes in argv. Values travel as base64 UTF-8 JSON over
-// stdin, never through cmd.exe, PowerShell interpolation, logs or a temp file.
+// Two programs answer the same request the same way: the native helper
+// (`ai-bridge-job.exe --user-env`, backend/native/win-job/src/user_env.rs) when it
+// is shipped, and this PowerShell script as its fallback. Every chat launch waits
+// for the read at backend start, and the helper takes ~20 ms where a PowerShell
+// cold start takes a second or more.
+//
+// Only fixed arguments go in argv. Values travel as base64 UTF-8 JSON over stdin,
+// never through cmd.exe, PowerShell interpolation, logs or a temp file.
 const SCRIPT = `
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -28,25 +37,63 @@ interface Snapshot {
   machine: Record<ConnectionEnvKey, string | null>;
 }
 
-function run(request: { key?: ConnectionEnvKey; value?: string }): Promise<Snapshot> {
-  return new Promise((resolve, reject) => {
-    const executable = win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    const child = spawn(executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')], {
+type Request = { key?: ConnectionEnvKey; value?: string };
+
+const FAILED = 'Windows user environment operation failed.';
+
+/** The program never did its work: it did not start, or died before it could
+ * answer. Both programs end a failed operation with exit 1 instead. */
+class ProgramUnavailable extends Error {}
+
+/** Set when the helper could not run once; this backend then keeps to PowerShell. */
+let helperUnavailable = false;
+
+function run(request: Request): Promise<Snapshot> {
+  const powershell = () => runProgram(
+    win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(SCRIPT, 'utf16le').toString('base64')],
+    request,
+  );
+  const helper = jobHelperPath();
+  if (helperUnavailable || !existsSync(helper)) return powershell();
+  // Application control or an antivirus can refuse the unsigned exe; the same
+  // request then goes to PowerShell, which a write repeats harmlessly.
+  return runProgram(helper, ['--user-env'], request).catch((error: unknown) => {
+    if (!(error instanceof ProgramUnavailable)) throw error;
+    helperUnavailable = true;
+    console.error('[node-backend]', 'User environment helper could not run — using PowerShell');
+    return powershell();
+  });
+}
+
+function runProgram(executable: string, args: string[], request: Request): Promise<Snapshot> {
+  let child: ChildProcessByStdio<Writable, Readable, Readable>;
+  try {
+    child = spawn(executable, args, {
       shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
     });
+  } catch {
+    // Node throws, instead of emitting 'error', for some refusals: an image
+    // Windows cannot load, or one a policy blocks.
+    return Promise.reject(new ProgramUnavailable(FAILED));
+  }
+  return new Promise((resolve, reject) => {
     let output = '';
     let settled = false;
-    const fail = () => {
+    let started = false;
+    const fail = (error = new Error(FAILED)) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       child.kill();
-      reject(new Error('Windows user environment operation failed.'));
+      reject(error);
     };
     const timer = setTimeout(fail, 15_000);
-    child.on('error', fail);
-    child.stdin.on('error', fail);
-    child.stderr.resume(); // Never expose PowerShell diagnostics that might contain a value.
+    child.on('spawn', () => { started = true; });
+    child.on('error', () => fail(started ? undefined : new ProgramUnavailable(FAILED)));
+    // A broken pipe means the program has ended or is ending: its exit code decides.
+    child.stdin.on('error', () => {});
+    child.stderr.resume(); // Never expose diagnostics that might contain a value.
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', chunk => {
       output += chunk;
@@ -54,7 +101,7 @@ function run(request: { key?: ConnectionEnvKey; value?: string }): Promise<Snaps
     });
     child.on('close', code => {
       if (settled) return;
-      if (code !== 0) return fail();
+      if (code !== 0) return fail(code === 1 ? undefined : new ProgramUnavailable(FAILED));
       try {
         const parsed = JSON.parse(output.replace(/^\uFEFF/, '').trim()) as Snapshot;
         for (const group of [parsed.values, parsed.machine]) {
@@ -73,7 +120,7 @@ function run(request: { key?: ConnectionEnvKey; value?: string }): Promise<Snaps
 
 let queue: Promise<unknown> = Promise.resolve();
 const managedKeys = new Set<ConnectionEnvKey>();
-function transact(request: { key?: ConnectionEnvKey; value?: string }): Promise<ConnectionEnv> {
+function transact(request: Request): Promise<ConnectionEnv> {
   const next = queue.then(async () => {
     const snapshot = await run(request);
     if (request.key) managedKeys.add(request.key);

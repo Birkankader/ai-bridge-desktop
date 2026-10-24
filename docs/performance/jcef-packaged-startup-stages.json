@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "sourceLog": "%USERPROFILE%/.abperf/b1/log/idea.log",
+  "sourceTimeZone": "Europe/Istanbul (UTC+03:00)",
+  "scope": "One packaged-plugin panel opening per version in separate Windows IDE processes, using the same existing sandbox profile. OS/IDE caches were warm. Real Node backend; local metadata-only CLI fixture; no provider requests. Not process-launch-to-interactive timing.",
+  "extraction": "Only startup stage timestamps, source line numbers and exact stage messages were retained from idea.log. URL queries, pairing codes, credentials and unrelated log lines are excluded.",
+  "timingSemantics": {
+    "backendIndividualStages": "Elapsed duration of the named phase; port-ready-total is from NodeProcessManager.start to port readiness.",
+    "browser-acquire": "Elapsed browser acquisition duration; may overlap backend startup.",
+    "page-load": "From Kotlin PageCover.start before the first browser load to the load-end callback handled on EDT.",
+    "first-paint": "From the same PageCover.start to the app's custom paint report handled on EDT. The report waits for React to replace the boot placeholder and then two requestAnimationFrame callbacks. Not Chromium first-contentful-paint.",
+    "webviewMilestones": "Milliseconds from browser performance.timeOrigin (navigation), a different start point from the Kotlin page-cover clock. Milestones were read from the original real-backend page without reloading it."
+  },
+  "before": {
+    "idePid": 43212,
+    "host": "localhost",
+    "inspectionArtifact": "jcef-fresh-before.json#initialPage",
+    "events": [
+      {"sourceLine": 8583, "localTime": "2026-10-24 00:07:46,210", "message": "Backend startup: phase=dispatch elapsedMs=0"},
+      {"sourceLine": 8593, "localTime": "2026-10-24 00:07:46,224", "message": "Backend startup: phase=node-discovery elapsedMs=12"},
+      {"sourceLine": 8594, "localTime": "2026-10-24 00:07:46,224", "message": "Backend startup: phase=resource-readiness elapsedMs=0"},
+      {"sourceLine": 8596, "localTime": "2026-10-24 00:07:46,234", "message": "Backend startup: phase=process-launch elapsedMs=10"},
+      {"sourceLine": 8597, "localTime": "2026-10-24 00:07:46,236", "message": "Chat startup: phase=browser-acquire elapsedMs=25 indexing=false"},
+      {"sourceLine": 8605, "localTime": "2026-10-24 00:07:46,366", "message": "Backend startup: phase=backend-readiness elapsedMs=132"},
+      {"sourceLine": 8606, "localTime": "2026-10-24 00:07:46,366", "message": "Backend startup: phase=port-ready-total elapsedMs=155"},
+      {"sourceLine": 8664, "localTime": "2026-10-24 00:07:46,913", "message": "Chat startup: phase=page-load elapsedMs=529"},
+      {"sourceLine": 8693, "localTime": "2026-10-24 00:07:46,984", "message": "Chat startup: phase=first-paint elapsedMs=599"}
+    ],
+    "webviewMilestonesMs": {
+      "module-ready": 386.6000000014901,
+      "composer-mounted": 418,
+      "composer-editable": 418,
+      "websocket-connected": 744.3999999985099,
+      "send-ready": 747.5
+    }
+  },
+  "after": {
+    "idePid": 53472,
+    "host": "127.0.0.1",
+    "inspectionArtifact": "jcef-startup-after.json#initialPage",
+    "pluginZipSha256": "08f29c13393315cd5865064e31be60542876f49e20385f63b8d5aab8f2029fbe",
+    "events": [
+      {"sourceLine": 9959, "localTime": "2026-10-24 00:11:27,706", "message": "Backend startup: phase=dispatch elapsedMs=0"},
+      {"sourceLine": 9969, "localTime": "2026-10-24 00:11:27,720", "message": "Backend startup: phase=node-discovery elapsedMs=12"},
+      {"sourceLine": 9970, "localTime": "2026-10-24 00:11:27,720", "message": "Backend startup: phase=resource-readiness elapsedMs=0"},
+      {"sourceLine": 9972, "localTime": "2026-10-24 00:11:27,729", "message": "Backend startup: phase=process-launch elapsedMs=9"},
+      {"sourceLine": 9973, "localTime": "2026-10-24 00:11:27,731", "message": "Chat startup: phase=browser-acquire elapsedMs=24 indexing=false"},
+      {"sourceLine": 9983, "localTime": "2026-10-24 00:11:27,863", "message": "Backend startup: phase=backend-readiness elapsedMs=133"},
+      {"sourceLine": 9984, "localTime": "2026-10-24 00:11:27,863", "message": "Backend startup: phase=port-ready-total elapsedMs=157"},
+      {"sourceLine": 10040, "localTime": "2026-10-24 00:11:28,155", "message": "Chat startup: phase=page-load elapsedMs=288"},
+      {"sourceLine": 10116, "localTime": "2026-10-24 00:11:28,212", "message": "Chat startup: phase=first-paint elapsedMs=345"}
+    ],
+    "webviewMilestonesMs": {
+      "module-ready": 132,
+      "composer-mounted": 163.90000000596046,
+      "composer-editable": 163.90000000596046,
+      "websocket-connected": 187.40000000596046,
+      "send-ready": 190.80000000447035
+    }
+  },
+  "limitations": [
+    "n=1 opening per version. Same existing sandbox profile, warm OS/IDE caches; no clean-profile or fully cold-system claim.",
+    "Backend startup and browser acquisition overlap; phase values must not be summed to estimate total IDE startup.",
+    "IDE first-run/project-trust interaction preceded panel opening and is not included.",
+    "The before/after packages also differ in UI work reductions; this pair does not isolate the hostname change. See jcef-startup-hosts.json for the controlled host comparison.",
+    "Send-ready indicates the UI can send a request, not that an authenticated provider is ready."
+  ]
+}

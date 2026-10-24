@@ -15,7 +15,7 @@ vi.mock('../features/claude-settings', () => ({ readMergedClaudeSettings: vi.fn(
 vi.mock('../features/scheduled-messages', () => ({ restoreSchedulesForSession: vi.fn(async () => {}) }));
 vi.mock('../features/lastRecordedSend', () => ({ readLastRecordedSend: vi.fn(async () => null) }));
 vi.mock('../cli-registry', () => ({ findLiveCliForSession: vi.fn(() => null), registerCliProcess: vi.fn(), unregisterCliProcess: vi.fn() }));
-vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn() }) } }));
+vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn(), hasRunning: () => false }) } }));
 vi.mock('../features/telemetry', () => ({ reportBackendError: vi.fn() }));
 
 function processFixture(pid: number) {
@@ -35,6 +35,92 @@ describe('CLI result and close task admission', () => {
     proc.emit('spawn');
     await flush();
   };
+
+  it('keeps permissions and the final result ahead of STREAM_END when a recipient is full', async () => {
+    const limiter = new TaskLimiter(1);
+    holder.manager = { limiter, ready: Promise.resolve() };
+    const connections = new ConnectionManager(true);
+    const session = 'slow-recipient-close';
+    connections.getOrCreateSession(session, '/project');
+    const proc = processFixture(12505);
+    vi.mocked(Claude.spawnAuthed).mockResolvedValueOnce(proc as unknown as ChildProcess);
+    const started = ensureClaudeProcess(connections, 'client', '/project', session, undefined, {} as Bridge);
+    await spawnReady(proc);
+    await started;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const original = connections.broadcastToSession.bind(connections);
+    const delivered: Array<{ type: string; payload: Record<string, unknown> }> = [];
+    vi.spyOn(connections, 'broadcastToSession').mockImplementation((sessionId, type, payload = {}, exclude) => {
+      delivered.push({ type, payload });
+      if (type === 'CLI_EVENT' && payload.id === 'first') return gate;
+      return original(sessionId, type, payload, exclude);
+    });
+    const events = [
+      { type: 'assistant', id: 'first', extra: 'Üç 🧭' },
+      { type: 'control_request', request_id: 'permission', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'echo kept' } } },
+      { type: 'result', session_id: session, is_error: false },
+    ];
+    proc.stdout.emit('data', Buffer.from(events.map(event => JSON.stringify(event)).join('\n')));
+    proc.emit('close', 0);
+    await flush();
+    expect(delivered.map(entry => entry.type)).toEqual(['CLI_EVENT']);
+    release();
+    await vi.waitFor(() => expect(delivered.some(entry => entry.type === 'STREAM_END')).toBe(true));
+    expect(delivered.filter(entry => entry.type === 'CLI_EVENT').map(entry => entry.payload)).toEqual(events);
+    expect(delivered.at(-1)?.type).toBe('STREAM_END');
+    expect(connections.getProcess(session)).toBeNull();
+    limiter.shutdown();
+  });
+
+  it('admits the next turn only after the previous result and context are accepted', async () => {
+    const limiter = new TaskLimiter(1);
+    holder.manager = { limiter, ready: Promise.resolve() };
+    const connections = new ConnectionManager(true);
+    const session = 'slow-result-next-turn';
+    connections.getOrCreateSession(session, '/project');
+    const proc = processFixture(12506);
+    vi.mocked(Claude.spawnAuthed).mockResolvedValueOnce(proc as unknown as ChildProcess);
+    const first = limiter.enqueue(session, '/project', async () => {
+      await ensureClaudeProcess(connections, 'client', '/project', session, undefined, {} as Bridge);
+      return sendMessageToProcess(connections, session, 'first');
+    }, vi.fn());
+    await spawnReady(proc);
+    const next = vi.fn(() => true);
+    limiter.enqueue(session, '/project', next, vi.fn());
+    const deferred = () => {
+      let resolve!: () => void;
+      const promise = new Promise<void>(done => { resolve = done; });
+      return { promise, resolve };
+    };
+    const sessions = deferred(), result = deferred(), context = deferred();
+    const originalAll = connections.broadcastToAll.bind(connections);
+    vi.spyOn(connections, 'broadcastToAll').mockImplementation((type, payload) =>
+      type === 'SESSIONS_UPDATED' ? sessions.promise : originalAll(type, payload));
+    const originalSession = connections.broadcastToSession.bind(connections);
+    const broadcast = vi.spyOn(connections, 'broadcastToSession').mockImplementation((id, type, payload, exclude) => {
+      if (type === 'CLI_EVENT' && payload?.type === 'result') return result.promise;
+      if (type === 'CONTEXT_BUDGET') return context.promise;
+      return originalSession(id, type, payload, exclude);
+    });
+    const event = { type: 'result', session_id: session, is_error: false };
+    proc.stdout.emit('data', Buffer.from(JSON.stringify(event) + '\n'));
+    await flush();
+    expect(next).not.toHaveBeenCalled();
+    expect(limiter.get(first.id)?.state).toBe('running');
+    sessions.resolve();
+    await vi.waitFor(() => expect(broadcast).toHaveBeenCalledWith(session, 'CLI_EVENT', event));
+    expect(next).not.toHaveBeenCalled();
+    result.resolve();
+    await vi.waitFor(() => expect(broadcast.mock.calls.some(call => call[1] === 'CONTEXT_BUDGET')).toBe(true));
+    expect(next).not.toHaveBeenCalled();
+    context.resolve();
+    await vi.waitFor(() => expect(next).toHaveBeenCalledOnce());
+    expect(limiter.get(first.id)).toBeUndefined();
+    proc.emit('close', 0);
+    await flush();
+    limiter.shutdown();
+  });
 
   it.each([false, true])('retains the slot until steering completes (separate turn: %s)', async (late) => {
     const limiter = new TaskLimiter(1);
@@ -102,6 +188,7 @@ describe('CLI result and close task admission', () => {
     expect(during.map(line => line.type)).toEqual(['user']);
 
     event({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }] } });
+    await flush();
     const after = await steerWith('while it thinks again');
     expect(after.map(line => line.type)).toEqual(['control_request', 'user']);
     proc.emit('close', 0); limiter.shutdown();
@@ -124,7 +211,7 @@ describe('CLI result and close task admission', () => {
     await limiter.steerQueued(queued.id); limiter.cancelSession(session);
     expect(sendInterruptToProcess(connections, session)).toBe(true);
     expect(Claude.killTree).toHaveBeenCalledWith(proc);
-    proc.emit('close', 0); expect(limiter.snapshot().tasks).toEqual([]);
+    proc.emit('close', 0); await flush(); expect(limiter.snapshot().tasks).toEqual([]);
   });
 
   it('keeps the next same-session task reserved when a newline-less final result and close both settle its predecessor', async () => {
@@ -150,6 +237,7 @@ describe('CLI result and close task admission', () => {
     expect(limiter.get(first.id)?.state).toBe('running');
     firstProc.stdout.emit('data', Buffer.from(JSON.stringify({ type: 'result', session_id: 'lifecycle-same', is_error: false })));
     firstProc.emit('close', 0);
+    await flush();
     expect(limiter.get(first.id)).toBeUndefined();
     expect(limiter.get(second.id)?.state).toBe('starting');
     expect(limiter.get(other.id)?.state).toBe('queued');

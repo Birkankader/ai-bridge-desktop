@@ -517,6 +517,27 @@ describe('watching the review base', () => {
     expect(conn.broadcastToAll).not.toHaveBeenCalled();
   });
 
+  it('keeps one delivery and one reread when repeated saves meet a full recipient', async () => {
+    const base = lines(10);
+    const path = join(dir, 'slow-recipient.txt');
+    await writeFile(path, 'changed\n', 'utf8');
+    remember('t-slow', path, base, 'ONE\n');
+    let release!: () => void;
+    const delivery = new Promise<void>(resolve => { release = resolve; });
+    const conn = connections();
+    conn.broadcastToAll.mockImplementationOnce(() => delivery);
+    const bridge = { ...fakeBridge(), notifyReviewBaseChanged: vi.fn(async () => {}) };
+    await watchReviewBase(bridge as never, conn as never, 't-slow', path);
+    bridge.fire(path);
+    await vi.waitFor(() => expect(conn.broadcastToAll).toHaveBeenCalledOnce());
+    for (let i = 0; i < 100; i += 1) bridge.fire(path);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(conn.broadcastToAll).toHaveBeenCalledOnce();
+    release();
+    await vi.waitFor(() => expect(conn.broadcastToAll).toHaveBeenCalledTimes(2));
+    expect(bridge.notifyReviewBaseChanged).toHaveBeenCalledTimes(2);
+  });
+
   it('stops watching once the review is answered', async () => {
     // Otherwise a long session accumulates one watcher per answered review.
     const path = join(dir, 'stop.txt');

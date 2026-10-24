@@ -103,6 +103,34 @@ describe('TaskLimiter', () => {
     expect(write).not.toHaveBeenCalled(); expect(limiter.snapshot().tasks).toEqual([]);
   });
 
+  it('ends a user send stopped before it claimed its turn, without waiting for its startup', async () => {
+    const limiter = new TaskLimiter(1);
+    let finish!: () => void;
+    const startup = new Promise<void>((resolve) => { finish = resolve; });
+    const write = vi.fn();
+    limiter.enqueueUser('a', '/project', async (cancelled) => { await startup; if (cancelled()) return false; write(); return true; }, vi.fn(), 'msg-a');
+    const next = vi.fn(() => true);
+    limiter.enqueue('b', '/other', next, vi.fn());
+    await flush(); limiter.cancelSession('a'); await flush();
+    expect(limiter.snapshot().tasks.map(task => task.sessionId)).toEqual(['b']);
+    expect(next).toHaveBeenCalledOnce();
+    finish(); await flush();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('keeps a user send that claimed its turn until the CLI confirms completion', async () => {
+    const limiter = new TaskLimiter(1);
+    let written!: () => void;
+    const writing = new Promise<void>((resolve) => { written = resolve; });
+    limiter.enqueueUser('a', '/project', async (cancelled) => { if (cancelled()) return false; await writing; return true; }, vi.fn(), 'msg-a');
+    await flush(); limiter.cancelSession('a'); await flush();
+    expect(limiter.snapshot().tasks[0].state).toBe('stopping');
+    written(); await flush();
+    expect(limiter.snapshot().tasks[0].state).toBe('stopping');
+    limiter.release('a'); await flush();
+    expect(limiter.snapshot().tasks).toEqual([]);
+  });
+
   it('keeps stopping work in its slot until the CLI confirms completion', async () => {
     const limiter = new TaskLimiter(1);
     limiter.enqueue('a', '/project', () => true, vi.fn());

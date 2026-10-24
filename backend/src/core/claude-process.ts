@@ -16,11 +16,12 @@ import { readMergedClaudeSettings } from './features/claude-settings';
 import { reasoningLaunch } from './features/reasoning-effort';
 import { readLastRecordedSend } from './features/lastRecordedSend';
 import { findLiveCliForSession, killRegisteredCli, registerCliProcess, unregisterCliProcess } from './cli-registry';
+import { StartDeclined } from './start-declined';
 import { settleControlResponse } from './control-response-waiter';
 import { ErrorCode, MessageType } from '../shared';
 import { runtimeTasks } from './features/runtime-tasks';
 import { CliDiagnostics } from './cli-diagnostics';
-import { CliJsonlReader } from './cli-jsonl-reader';
+import { CliJsonlStream } from './cli-jsonl-stream';
 import { ContextBudget } from './features/context-budget';
 import { ApiRecovery, type RecoveryPrompt } from './features/api-recovery';
 import { commitAttribution, spawnWithCliLaunchSettings } from './features/cli-launch-settings';
@@ -31,6 +32,7 @@ import { isTextOnlyModel, validTextOnlyModels } from './features/text-only-model
 import { imageBlocks } from './features/image-summary';
 import { harnessCommandEnv } from './features/harness-locator';
 import { isAcpHarness, type HarnessId } from '../shared';
+import { IdleProcessBudget } from './features/idle-process-budget';
 
 const sessionRecovery = new WeakMap<object, {
   recovery: ApiRecovery;
@@ -40,6 +42,36 @@ const sessionRecovery = new WeakMap<object, {
   textOnlyModels?: unknown;
 }>();
 const processContextEnv = new WeakMap<ChildProcess, string>();
+const idleProcessBudgets = new WeakMap<ConnectionManager, IdleProcessBudget<ChildProcess>>();
+
+function markProcessIdle(connections: ConnectionManager, sessionId: string): void {
+  const proc = connections.getSession(sessionId)?.process;
+  if (!proc) return;
+  let budget = idleProcessBudgets.get(connections);
+  if (!budget) { budget = new IdleProcessBudget(); idleProcessBudgets.set(connections, budget); }
+  budget.idle(proc, () => {
+    const session = connections.getSession(sessionId);
+    const tasks = runtimeTasks(connections).limiter.snapshot?.().tasks;
+    return !!session && session.process === proc && !connections.isShuttingDown() &&
+      !session.streaming && session.pendingControlRequests.size === 0 &&
+      sessionsWithResult.has(sessionId) && !sessionsRestarting.has(sessionId) &&
+      !pendingProcessStarts.get(connections)?.has(sessionId) &&
+      !getSessionRecovery(connections, sessionId)?.recovery.waiting &&
+      !workflowTracker?.hasRunning(sessionId) && !!tasks &&
+      !tasks.some(task => task.sessionId === sessionId && ['queued', 'starting', 'running', 'stopping'].includes(task.state));
+  }, async () => {
+    // Serialize retirement with process creation, so a new prompt waits for
+    // the old writer to close before --resume can claim its JSONL.
+    let pending = pendingProcessStarts.get(connections);
+    if (!pending) { pending = new Map(); pendingProcessStarts.set(connections, pending); }
+    const retirement = Promise.resolve().then(async () => {
+      await restartClaudeSessionProcess(connections, sessionId, proc);
+      return false;
+    });
+    pending.set(sessionId, retirement);
+    try { await retirement; } finally { if (pending.get(sessionId) === retirement) pending.delete(sessionId); }
+  });
+}
 
 function getSessionRecovery(connections: ConnectionManager, sessionId: string) {
   const session = connections.getSession(sessionId);
@@ -367,6 +399,9 @@ export async function restartClaudeSessionProcess(
   })]);
   if (finalTimeout) clearTimeout(finalTimeout);
 
+  // Close may arrive while the final output is waiting for a slow recipient.
+  // Keep the restart marker until that output has been processed.
+  if (didExit) await processOutputDrains.get(proc);
   sessionsRestarting.delete(sessionId);
   if (!didExit) throw new Error('Claude did not stop; refusing to start a second process for this session.');
 
@@ -385,9 +420,14 @@ export async function restartClaudeSessionProcess(
  * Does nothing when a live process already exists, except that a
  * requested permission mode different from the live process's mode
  * restarts it in that mode (--permission-mode is a spawn-time flag).
+ *
+ * Resolves true once the session has its CLI, and false when it declined to
+ * start one (a WSL project opened from Windows, a session another live backend
+ * is writing) after telling the session why; a quiet start tells no one.
  */
-const pendingProcessStarts = new WeakMap<ConnectionManager, Map<string, Promise<void>>>();
+const pendingProcessStarts = new WeakMap<ConnectionManager, Map<string, Promise<boolean>>>();
 const closedProcesses = new WeakSet<ChildProcess>();
+const processOutputDrains = new WeakMap<ChildProcess, Promise<void>>();
 
 /** Process-start preferences that do not affect the CLI itself. */
 export interface EnsureProcessOptions {
@@ -432,7 +472,7 @@ export async function ensureClaudeProcess(
   model?: string,
   applyReasoningChange = false,
   options: EnsureProcessOptions = {},
-): Promise<void> {
+): Promise<boolean> {
   let pendingForManager = pendingProcessStarts.get(connections);
   if (!pendingForManager) {
     pendingForManager = new Map();
@@ -450,7 +490,7 @@ export async function ensureClaudeProcess(
     targetSessionId, inputMode, bridge, model, applyReasoningChange, options);
   pendingForManager.set(targetSessionId, start);
   try {
-    await start;
+    return await start;
   } finally {
     if (pendingForManager.get(targetSessionId) === start) pendingForManager.delete(targetSessionId);
   }
@@ -466,7 +506,7 @@ async function ensureClaudeProcessInternal(
   model?: string,
   applyReasoningChange = false,
   options: EnsureProcessOptions = {},
-): Promise<void> {
+): Promise<boolean> {
   // Standalone mode on Windows can't reach a WSL project's tooling: cmd.exe rejects
   // the UNC cwd and the CLI would use PowerShell instead of bash. Guide the user to
   // launch the GUI from inside their WSL shell. (JetBrains mode runs the backend
@@ -477,14 +517,14 @@ async function ensureClaudeProcessInternal(
       '(run `ccg` in a WSL terminal) so Claude runs with bash and a Linux working ' +
       'directory instead of failing on the Windows UNC path.';
     console.error('[node-backend]', msg);
-    if (options.quiet) return;
+    if (options.quiet) return false;
     connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR, {
       type: MessageType.WSL_HOST_MISMATCH,
       reason: msg,
       error: msg,
     });
     connections.broadcastToSession(targetSessionId, MessageType.STREAM_END);
-    return;
+    return false;
   }
 
   // Resolve against this project's provider directory before reading either
@@ -511,21 +551,25 @@ async function ensureClaudeProcessInternal(
     state.recovery = new ApiRecovery(budget, {
       valid,
       status: (status) => connections.broadcastToSession(targetSessionId, MessageType.API_RECOVERY_STATUS, { ...status }),
-      failed: (error, kind) => {
-        connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR,
-          kind ? { error, errorCode: ErrorCode.API_RECOVERY_STOPPED, kind } : { error });
+      failed: (error, kind, cause) => {
+        // A declined start has already told the session why, and ended its stream.
+        if (!(cause instanceof StartDeclined)) {
+          connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR,
+            kind ? { error, errorCode: ErrorCode.API_RECOVERY_STOPPED, kind } : { error });
+        }
         connections.setStreaming(targetSessionId, false);
         if (state.taskId) runtimeTasks(connections).limiter.release(targetSessionId, 'failed', state.taskId);
       },
       send: async (prompt) => {
         if (!valid()) return;
         const sendingTaskId = state.taskId;
-        await ensureClaudeProcess(connections, connectionId, workingDir, targetSessionId,
+        const started = await ensureClaudeProcess(connections, connectionId, workingDir, targetSessionId,
           connections.getInputMode(targetSessionId) ?? inputMode, bridge, undefined, true);
         if (!valid() || state.taskId !== sendingTaskId) {
           if (sendingTaskId) runtimeTasks(connections).limiter.release(targetSessionId, 'cancelled', sendingTaskId);
           return;
         }
+        if (!started) throw new StartDeclined();
         if (prompt.echo !== false) {
           connections.broadcastToSession(targetSessionId, MessageType.USER_MESSAGE_BROADCAST, {
             sessionId: targetSessionId, content: prompt.content,
@@ -567,10 +611,11 @@ async function ensureClaudeProcessInternal(
 
   let existingSession = connections.getSession(targetSessionId);
   const previous = existingSession?.process;
-  if (previous && (previous.exitCode != null || previous.signalCode != null)) {
+  if (previous && (closedProcesses.has(previous) || previous.exitCode != null || previous.signalCode != null)) {
     // exit can precede close while Windows descendants still hold output pipes.
     // Never send into that dead stdin, or mix its final output with a new CLI.
     await waitForProcessClose(previous);
+    await processOutputDrains.get(previous);
     existingSession = connections.getSession(targetSessionId);
   } else if (previous && (!previous.stdin?.writable || previous.stdin.destroyed || previous.stdin.writableEnded)) {
     await restartClaudeSessionProcess(connections, targetSessionId, previous);
@@ -594,7 +639,7 @@ async function ensureClaudeProcessInternal(
         '[node-backend]',
         `Reusing existing process for session ${targetSessionId} (PID: ${existingSession.process.pid})`,
       );
-      return;
+      return true;
     }
 
     console.error(
@@ -612,7 +657,7 @@ async function ensureClaudeProcessInternal(
   // backend, or a session legitimately open under another live backend. Spawning
   // a second CLI would mean two writers on one JSONL (branched history,
   // false task verdicts, interleaved GUI) — so kill the orphan / refuse the takeover.
-  const conflict = findLiveCliForSession(targetSessionId);
+  const conflict = await findLiveCliForSession(targetSessionId);
   if (conflict) {
     if (conflict.ownerAlive) {
       const reason =
@@ -620,14 +665,14 @@ async function ensureClaudeProcessInternal(
         `(CLI PID ${conflict.entry.pid}, backend PID ${conflict.entry.owner.pid}). ` +
         'Refusing to start a second writer on the same session.';
       console.error('[node-backend]', reason);
-      if (options.quiet) return;
+      if (options.quiet) return false;
       connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR, {
         type: MessageType.SPAWN_ERROR,
         reason,
         error: reason,
       });
       connections.broadcastToSession(targetSessionId, MessageType.STREAM_END);
-      return;
+      return false;
     }
     console.error(
       '[node-backend]',
@@ -765,7 +810,6 @@ async function ensureClaudeProcessInternal(
   // from its own settings, and it reports that choice on `system/init`, which is
   // what fills the record in.
   connections.setInputMode(targetSessionId, inputMode ?? null);
-  const stdoutReader = new CliJsonlReader();
 
   // The session's process is now alive — this is where we re-arm any scheduled
   // messages ("send later" reservations) that outlived a backend restart. Timers
@@ -783,29 +827,21 @@ async function ensureClaudeProcessInternal(
   // Tell every subscriber the stream started
   connections.broadcastToSession(targetSessionId, MessageType.STREAM_START);
 
-  proc.stdout?.on('data', (data: Buffer) => {
-    // claude CLI stdout streaming runs outside the handleMessage flow, so the ws-server
-    // handler boundary can't catch a throw here. Route any unexpected failure to the
-    // single backend error reporting point so this async path converges with the rest.
-    try {
-      for (const line of stdoutReader.write(data)) {
-        if (!line.trim()) continue;
-
-        try {
-          const event = JSON.parse(line) as Record<string, unknown>;
-          handleStreamEvent(targetSessionId, event, connections, bridge, workingDir, proc.pid);
-        } catch {
-          // Non-JSON line is expected noise (not an error) in stream-json mode — only log.
-          const preview = diagnostics.preview(line);
-          if (preview) console.error('[node-backend]', `Non-JSON CLI output: ${preview}`);
-        }
-      }
-    } catch (err) {
-      reportBackendError(err instanceof Error ? err : new Error(String(err)), {
-        layer: 'claude_stream',
-        phase: 'stdout',
-      });
+  const stdout = new CliJsonlStream(proc.stdout, (line) => {
+    if (!line.trim()) return;
+    let event: Record<string, unknown>;
+    try { event = JSON.parse(line) as Record<string, unknown>; } catch {
+      const preview = diagnostics.preview(line);
+      if (preview) console.error('[node-backend]', `Non-JSON CLI output: ${preview}`);
+      return;
     }
+    return handleStreamEvent(targetSessionId, event, connections, bridge, workingDir, proc.pid);
+  }, (err) => {
+    // Delivery failures are not malformed JSON. Report them at the backend's
+    // normal boundary while the pipe remains serialized.
+    reportBackendError(err instanceof Error ? err : new Error(String(err)), {
+      layer: 'claude_stream', phase: 'stdout',
+    });
   });
 
   proc.stderr?.on('data', (data: Buffer) => {
@@ -821,6 +857,7 @@ async function ensureClaudeProcessInternal(
   });
 
   proc.on('close', (code) => {
+    idleProcessBudgets.get(connections)?.active(proc);
     closedProcesses.add(proc);
     const idleReaper = idlePrewarmed.get(proc);
     if (idleReaper !== undefined) {
@@ -830,102 +867,98 @@ async function ensureClaudeProcessInternal(
     // Capture process-bound work even if last-subscriber cleanup already
     // removed the session. Its slot must not linger forever in "stopping".
     const closingTaskId = runtimeTasks(connections).limiter.taskForProcess(targetSessionId, proc.pid);
-    if (connections.getSession(targetSessionId)?.process !== proc) {
-      unregisterCliProcess(proc.pid);
-      if (closingTaskId) runtimeTasks(connections).limiter.release(targetSessionId, 'failed', closingTaskId);
-      if (!connections.getSession(targetSessionId)) {
+    const finishClose = async () => {
+      if (connections.getSession(targetSessionId)?.process !== proc) {
+        unregisterCliProcess(proc.pid);
+        if (closingTaskId) runtimeTasks(connections).limiter.release(targetSessionId, 'failed', closingTaskId);
+        if (!connections.getSession(targetSessionId)) {
+          clearMessagesForSession(targetSessionId);
+          sessionsWithResult.delete(targetSessionId);
+          openToolUses.delete(targetSessionId);
+          workflowTracker?.stopSession(targetSessionId);
+        }
+        return;
+      }
+      // Its final buffered result can release this task and admit the next one.
+
+      // Like the stdout handler, this close callback fires outside the handleMessage flow;
+      // converge any unexpected throw at the single backend error reporting point.
+      try {
+        console.error('[node-backend]', `Claude CLI process exited with code: ${code}`);
+
+        // Nothing held for this session will ever be delivered now — there is no
+        // turn left to end. Dropped rather than kept, so it cannot surface in
+        // whatever session reuses the id.
         clearMessagesForSession(targetSessionId);
+
+        // We killed this process ourselves so the next message can respawn it with new
+        // spawn-time settings or credentials. Skip failure reporting and STREAM_END,
+        // which would otherwise flash an error between the old and replacement CLIs.
+        // A prewarmed CLI that never received a message has no turn to fail or end
+        // either; the next send starts a new one and reports what goes wrong.
+        const restarting = sessionsRestarting.has(targetSessionId) || idleReaper !== undefined;
+
+        // Detect the "already in use" error -> add to spawnedSessions (the next attempt uses --resume)
+        // This happens when a cold-started backend reaches an existing session
+        if (code !== 0 && diagnostics.sessionAlreadyInUse) {
+          spawnedSessions.add(targetSessionId);
+        }
+
+        // Abnormal exit without a result -> propagate the error
+        let recovering = getSessionRecovery(connections, targetSessionId)?.recovery.waiting ?? false;
+        if (code !== 0 && !sessionsWithResult.has(targetSessionId) && !restarting) {
+          const errorMessage = diagnostics.stderr.trim() || `Claude CLI exited with code ${code}`;
+          const recovery = getSessionRecovery(connections, targetSessionId)?.recovery;
+          recovery?.observe({ type: 'error', error: errorMessage });
+          recovering = recovery?.result({ type: 'result', is_error: true }) ?? false;
+          // While a retry is scheduled the recovery status tells the user what
+          // happened and what comes next; an error banner would claim the turn
+          // failed. If the retries run out, recovery reports that failure itself.
+          if (!recovering) {
+            await connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR, {
+              type: MessageType.CLI_EXIT_ERROR,
+              reason: errorMessage,
+              error: errorMessage,
+              exitCode: code,
+            });
+          }
+          // Diagnose authentication errors
+          diagnoseAuthError(targetSessionId, errorMessage, connections).catch(() => {});
+        }
+
+        // Clean up tracking
         sessionsWithResult.delete(targetSessionId);
         openToolUses.delete(targetSessionId);
-        workflowTracker?.stopSession(targetSessionId);
-      }
-      return;
-    }
-    // Its final buffered result can release this task and admit the next one.
 
-    // Like the stdout handler, this close callback fires outside the handleMessage flow;
-    // converge any unexpected throw at the single backend error reporting point.
-    try {
-      console.error('[node-backend]', `Claude CLI process exited with code: ${code}`);
-
-      // Nothing held for this session will ever be delivered now — there is no
-      // turn left to end. Dropped rather than kept, so it cannot surface in
-      // whatever session reuses the id.
-      clearMessagesForSession(targetSessionId);
-
-      // We killed this process ourselves so the next message can respawn it with new
-      // spawn-time settings or credentials. Skip failure reporting and STREAM_END,
-      // which would otherwise flash an error between the old and replacement CLIs.
-      // A prewarmed CLI that never received a message has no turn to fail or end
-      // either; the next send starts a new one and reports what goes wrong.
-      const restarting = sessionsRestarting.has(targetSessionId) || idleReaper !== undefined;
-
-      // Flush the remaining buffer
-      for (const remainingBuffer of stdoutReader.end()) {
-        if (!remainingBuffer.trim()) continue;
-        try {
-          const event = JSON.parse(remainingBuffer) as Record<string, unknown>;
-          handleStreamEvent(targetSessionId, event, connections, bridge, workingDir, proc.pid);
-        } catch {
-          const preview = diagnostics.preview(remainingBuffer);
-          if (preview) console.error('[node-backend]', `Remaining buffer (non-JSON): ${preview}`);
+        // On a deliberate restart the session continues in the replacement process, so
+        // neither of these applies: tearing down the workflow tracker would drop progress
+        // the new CLI still reports on, and STREAM_END would end a stream the user never
+        // stopped. The respawn emits its own STREAM_START.
+        if (!restarting) {
+          workflowTracker?.stopSession(targetSessionId);
+          await connections.broadcastToSession(targetSessionId, MessageType.STREAM_END);
         }
+
+        // Release only the process reference (keep the session record: subscribers may remain)
+        connections.setProcess(targetSessionId, null);
+        // Clean CLI exit — drop its registry entry (hard backend deaths skip this;
+        // that is exactly what the startup orphan sweep is for).
+        unregisterCliProcess(proc.pid);
+        if (!restarting && !recovering && closingTaskId) runtimeTasks(connections).limiter.release(targetSessionId, 'failed', closingTaskId);
+      } catch (err) {
+        reportBackendError(err instanceof Error ? err : new Error(String(err)), {
+          layer: 'claude_stream',
+          phase: 'close',
+        });
       }
-
-      // Detect the "already in use" error -> add to spawnedSessions (the next attempt uses --resume)
-      // This happens when a cold-started backend reaches an existing session
-      if (code !== 0 && diagnostics.sessionAlreadyInUse) {
-        spawnedSessions.add(targetSessionId);
-      }
-
-      // Abnormal exit without a result -> propagate the error
-      let recovering = getSessionRecovery(connections, targetSessionId)?.recovery.waiting ?? false;
-      if (code !== 0 && !sessionsWithResult.has(targetSessionId) && !restarting) {
-        const errorMessage = diagnostics.stderr.trim() || `Claude CLI exited with code ${code}`;
-        const recovery = getSessionRecovery(connections, targetSessionId)?.recovery;
-        recovery?.observe({ type: 'error', error: errorMessage });
-        recovering = recovery?.result({ type: 'result', is_error: true }) ?? false;
-        // While a retry is scheduled the recovery status tells the user what
-        // happened and what comes next; an error banner would claim the turn
-        // failed. If the retries run out, recovery reports that failure itself.
-        if (!recovering) {
-          connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR, {
-            type: MessageType.CLI_EXIT_ERROR,
-            reason: errorMessage,
-            error: errorMessage,
-            exitCode: code,
-          });
-        }
-        // Diagnose authentication errors
-        diagnoseAuthError(targetSessionId, errorMessage, connections).catch(() => {});
-      }
-
-      // Clean up tracking
-      sessionsWithResult.delete(targetSessionId);
-      openToolUses.delete(targetSessionId);
-
-      // On a deliberate restart the session continues in the replacement process, so
-      // neither of these applies: tearing down the workflow tracker would drop progress
-      // the new CLI still reports on, and STREAM_END would end a stream the user never
-      // stopped. The respawn emits its own STREAM_START.
-      if (!restarting) {
-        workflowTracker?.stopSession(targetSessionId);
-        connections.broadcastToSession(targetSessionId, MessageType.STREAM_END);
-      }
-
-      // Release only the process reference (keep the session record: subscribers may remain)
-      connections.setProcess(targetSessionId, null);
-      // Clean CLI exit — drop its registry entry (hard backend deaths skip this;
-      // that is exactly what the startup orphan sweep is for).
-      unregisterCliProcess(proc.pid);
-      if (!restarting && !recovering && closingTaskId) runtimeTasks(connections).limiter.release(targetSessionId, 'failed', closingTaskId);
-    } catch (err) {
-      reportBackendError(err instanceof Error ? err : new Error(String(err)), {
-        layer: 'claude_stream',
-        phase: 'close',
-      });
-    }
+    };
+    // The pipe can close while its last chunk is waiting for a slow WebSocket.
+    // Preserve that chunk and the final JSONL fragment before publishing end.
+    const drained = stdout.finish();
+    const closed = drained ? drained.then(finishClose) : finishClose();
+    processOutputDrains.set(proc, closed);
   });
+  return true;
 }
 
 /**
@@ -1462,7 +1495,7 @@ export async function preparePermissionReview(params: {
    */
 }
 
-function handleStreamEvent(
+async function handleStreamEvent(
   targetSessionId: string,
   event: Record<string, unknown>,
   connections: ConnectionManager,
@@ -1470,7 +1503,7 @@ function handleStreamEvent(
   // Needed to find this session's transcript on disk when a turn ends (#356).
   workingDir: string,
   processId: number | undefined,
-): void {
+): Promise<void> {
   const eventType = event.type as string;
   const recovery = getSessionRecovery(connections, targetSessionId)?.recovery;
   recovery?.observe(event);
@@ -1522,97 +1555,107 @@ function handleStreamEvent(
     connections.setInputMode(targetSessionId, reportedMode);
   }
 
-  // Backend-only side effects (server-internal logic unrelated to forwarding to the WebView)
-  if (eventType === 'result' && !event.parent_tool_use_id && !event.parentToolUseID) {
-    sessionsWithResult.add(targetSessionId);
-    // Turn ended (success, error and interrupt alike emit a result event).
-    const limiter = runtimeTasks(connections).limiter;
-    const awaitingSteering = limiter.holdForSteering(targetSessionId);
-    connections.setStreaming(targetSessionId, awaitingSteering);
-    const finishedTaskId = limiter.taskForProcess(targetSessionId, processId);
-    const recovering = awaitingSteering || (recovery?.result(event) ?? false);
-    if (finishedTaskId && !recovering) limiter.release(targetSessionId, event.is_error === true ? 'failed' : 'completed', finishedTaskId);
-    connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
-      action: 'upsert',
-      session: {
-        sessionId: event.session_id ?? targetSessionId,
-      },
-    });
-
-    /*
-     * Hand the webview the uuid the CLI just recorded for this send (#356).
-     *
-     * The CLI does not echo user messages back on stdout, so up to this moment
-     * the webview only has the id it minted itself — and no CLI command accepts
-     * that id. Without this, rewinding the edit you just watched go wrong would
-     * mean reopening the session first, which is a strange thing to ask of
-     * someone looking straight at it.
-     *
-     * Read after `result` because that is when the entries are on disk. Failure
-     * is silent by design: the actions stay hidden, which is exactly where they
-     * were before, and no turn should fail over a menu.
-     */
-    void readLastRecordedSend(targetSessionId, workingDir).then((recorded) => {
-      if (!recorded) return;
-      connections.broadcastToSession(targetSessionId, MessageType.SEND_RECORDED, {
-        sessionId: targetSessionId,
-        uuid: recorded.uuid,
-        canRewind: recorded.canRewind,
-        text: recorded.text,
-      });
-    });
-
-    // Diagnose authentication errors (async; failures are ignored)
-    const errorData = event.error as { message?: string } | null;
-    if (errorData?.message) {
-      diagnoseAuthError(targetSessionId, errorData.message, connections).catch(() => {});
-    }
-
-    /*
-     * Anything that had to wait for this turn to end — see afterTurn.
-     *
-     * Internal notifications deliberately wait for completion. User-requested
-     * steering takes a separate path with CLI consumption acknowledgements.
-    */
-    for (const content of takeMessagesForFinishedTurn(targetSessionId)) {
+  let releaseFinishedTask: (() => void) | undefined;
+  try {
+    // Backend-only side effects (server-internal logic unrelated to forwarding to the WebView)
+    if (eventType === 'result' && !event.parent_tool_use_id && !event.parentToolUseID) {
+      sessionsWithResult.add(targetSessionId);
+      // Turn ended (success, error and interrupt alike emit a result event).
       const limiter = runtimeTasks(connections).limiter;
-      const task = limiter.enqueue(targetSessionId, workingDir, async () => {
-        /*
-         * Told to the chat as well as to the CLI, the way an ordinary user
-         * message is (see sendMessage: it writes to stdin AND broadcasts).
-         *
-         * Writing to stdin alone puts the message in the transcript and in front
-         * of the model, but NOT in the chat's own list: the CLI does not echo
-         * user messages back on stdout — measured, only `tool_result` entries
-         * come back that way — so the webview never learns about anything it did
-         * not send itself. The reminder was reaching Claude and staying invisible
-         * to the session it belonged to.
-         */
-        // Echo before writing so even an immediate CLI response follows its
-        // prompt in the chat. A failed write remains visible via SERVICE_ERROR.
-        connections.broadcastToSession(targetSessionId, MessageType.USER_MESSAGE_BROADCAST, {
-          content,
-          sessionId: targetSessionId,
-        });
-        const sent = await sendMessageToProcess(connections, targetSessionId, content);
-        console.error(
-          '[node-backend]',
-          `Held message for ${targetSessionId} after turn: ${sent ? 'sent' : 'FAILED to send'}`,
-        );
-        if (!sent) throw new Error('Claude could not accept a message held for the next turn.');
-        if (limiter.get(task.id)) connections.broadcastToSession(targetSessionId, MessageType.STREAM_START);
-        return true;
-      }, (error) => connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR, {
-        error: error instanceof Error ? error.message : String(error),
-      }));
-    }
-  }
+      const awaitingSteering = limiter.holdForSteering(targetSessionId);
+      connections.setStreaming(targetSessionId, awaitingSteering);
+      const finishedTaskId = limiter.taskForProcess(targetSessionId, processId);
+      const recovering = awaitingSteering || (recovery?.result(event) ?? false);
+      if (finishedTaskId && !recovering) {
+        // Releasing admits the next queued turn immediately. Its events must
+        // follow this turn's result and context even when enqueueing waits.
+        releaseFinishedTask = () => limiter.release(targetSessionId, event.is_error === true ? 'failed' : 'completed', finishedTaskId);
+      }
+      await connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
+        action: 'upsert',
+        session: {
+          sessionId: event.session_id ?? targetSessionId,
+        },
+      });
 
-  // Forward every CLI event as-is: no per-type branching or reshaping
-  connections.broadcastToSession(targetSessionId, MessageType.CLI_EVENT, event);
-  if (recovery && !event.parent_tool_use_id && !event.parentToolUseID &&
-    (eventType === 'result' || eventType === 'assistant' ||
-      (eventType === 'system' && (event.subtype === 'init' || event.subtype === 'compact_boundary')))) {
-    connections.broadcastToSession(targetSessionId, MessageType.CONTEXT_BUDGET, { ...recovery.budget.view() });
+      /*
+       * Hand the webview the uuid the CLI just recorded for this send (#356).
+       *
+       * The CLI does not echo user messages back on stdout, so up to this moment
+       * the webview only has the id it minted itself — and no CLI command accepts
+       * that id. Without this, rewinding the edit you just watched go wrong would
+       * mean reopening the session first, which is a strange thing to ask of
+       * someone looking straight at it.
+       *
+       * Read after `result` because that is when the entries are on disk. Failure
+       * is silent by design: the actions stay hidden, which is exactly where they
+       * were before, and no turn should fail over a menu.
+       */
+      void readLastRecordedSend(targetSessionId, workingDir).then((recorded) => {
+        if (!recorded) return;
+        connections.broadcastToSession(targetSessionId, MessageType.SEND_RECORDED, {
+          sessionId: targetSessionId,
+          uuid: recorded.uuid,
+          canRewind: recorded.canRewind,
+          text: recorded.text,
+        });
+      });
+
+      // Diagnose authentication errors (async; failures are ignored)
+      const errorData = event.error as { message?: string } | null;
+      if (errorData?.message) {
+        diagnoseAuthError(targetSessionId, errorData.message, connections).catch(() => {});
+      }
+
+      /*
+       * Anything that had to wait for this turn to end — see afterTurn.
+       *
+       * Internal notifications deliberately wait for completion. User-requested
+       * steering takes a separate path with CLI consumption acknowledgements.
+      */
+      for (const content of takeMessagesForFinishedTurn(targetSessionId)) {
+        const limiter = runtimeTasks(connections).limiter;
+        const task = limiter.enqueue(targetSessionId, workingDir, async () => {
+          /*
+           * Told to the chat as well as to the CLI, the way an ordinary user
+           * message is (see sendMessage: it writes to stdin AND broadcasts).
+           *
+           * Writing to stdin alone puts the message in the transcript and in front
+           * of the model, but NOT in the chat's own list: the CLI does not echo
+           * user messages back on stdout — measured, only `tool_result` entries
+           * come back that way — so the webview never learns about anything it did
+           * not send itself. The reminder was reaching Claude and staying invisible
+           * to the session it belonged to.
+           */
+          // Echo before writing so even an immediate CLI response follows its
+          // prompt in the chat. A failed write remains visible via SERVICE_ERROR.
+          await connections.broadcastToSession(targetSessionId, MessageType.USER_MESSAGE_BROADCAST, {
+            content,
+            sessionId: targetSessionId,
+          });
+          const sent = await sendMessageToProcess(connections, targetSessionId, content);
+          console.error(
+            '[node-backend]',
+            `Held message for ${targetSessionId} after turn: ${sent ? 'sent' : 'FAILED to send'}`,
+          );
+          if (!sent) throw new Error('Claude could not accept a message held for the next turn.');
+          if (limiter.get(task.id)) await connections.broadcastToSession(targetSessionId, MessageType.STREAM_START);
+          return true;
+        }, (error) => connections.broadcastToSession(targetSessionId, MessageType.SERVICE_ERROR, {
+          error: error instanceof Error ? error.message : String(error),
+        }));
+      }
+    }
+
+    // Forward every CLI event as-is: no per-type branching or reshaping
+    await connections.broadcastToSession(targetSessionId, MessageType.CLI_EVENT, event);
+    if (recovery && !event.parent_tool_use_id && !event.parentToolUseID &&
+      (eventType === 'result' || eventType === 'assistant' ||
+        (eventType === 'system' && (event.subtype === 'init' || event.subtype === 'compact_boundary')))) {
+      await connections.broadcastToSession(targetSessionId, MessageType.CONTEXT_BUDGET, { ...recovery.budget.view() });
+    }
+  } finally {
+    releaseFinishedTask?.();
+    if (eventType === 'result' && !event.parent_tool_use_id && !event.parentToolUseID) markProcessIdle(connections, targetSessionId);
   }
 }

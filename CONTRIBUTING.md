@@ -20,6 +20,7 @@ Thank you for your interest in contributing! This guide will help you get starte
 | **Node.js** | >= 18 | Required for backend and webview |
 | **pnpm** | Latest | Package manager (`npm install -g pnpm`) |
 | **JDK** | 21 | Required for Kotlin plugin build |
+| **Rust** (cargo) | stable | Optional. Builds the native win32 helper (`backend/native/win-job`): the chat Job Object wrapper, the user environment reader and the CLI registry's process scan. Without it, Windows builds use their PowerShell fallbacks |
 | **Claude Code CLI** | >= 1.0.0 | Must be installed and authenticated (`claude --version`) |
 
 ## Project Architecture
@@ -111,6 +112,7 @@ Run `bash ./scripts/build.sh -h` for the full list. Key commands:
 | `be-build` / `wv-build` | Build backend / webview |
 | `be-lint` / `wv-lint` | Type-check backend / webview |
 | `wv-test` | Run webview tests |
+| `be-native-test` | Test the native win32 helper (Windows, needs Rust) |
 | `build` | Build the Gradle plugin |
 | `full-build` | Build all three layers |
 | `run-ide` | Launch sandboxed IDE |

@@ -1,7 +1,7 @@
 import { memo, useMemo } from 'react';
 import { Streamdown } from 'streamdown';
 import { math } from '@/utils/mathPlugin';
-import { code } from '@/utils/codePlugin';
+import { code, streamingCode } from '@/utils/codePlugin';
 import { MARKDOWN_COMPONENTS } from '../message-renderers/components/MarkdownFileLink';
 import { prepareAssistantMarkdown } from '../message-renderers/utils/markdownFileLink';
 import { useMessageActivity } from './MessageActivityContext';
@@ -9,6 +9,7 @@ import { usePageActivity } from './usePageActivity';
 
 const controls = { code: true, table: true };
 const plugins = { math, code };
+const streamingPlugins = { math, code: streamingCode };
 
 /** Context/status changes around a message must not reparse its unchanged Markdown. */
 export const MessageMarkdown = memo(function MessageMarkdown(props: {
@@ -23,7 +24,7 @@ export const MessageMarkdown = memo(function MessageMarkdown(props: {
   return (
     <Streamdown mode={isStreaming ? 'streaming' : 'static'} parseIncompleteMarkdown={isStreaming}
       isAnimating={isStreaming && messageActive && pageActive} components={MARKDOWN_COMPONENTS}
-      controls={controls} plugins={plugins}>
+      controls={controls} plugins={isStreaming ? streamingPlugins : plugins}>
       {markdown}
     </Streamdown>
   );

@@ -1,9 +1,10 @@
-import { stat } from 'fs/promises';
+import { readdir, stat } from 'fs/promises';
 import { join } from 'path';
 import { resolveSessionFile } from './harness-sessions';
 import { readJsonlEntries } from './readJsonlEntries';
 import { filterActiveChain } from './activeChain';
 import { CLI_FLAG_TO_INPUT_MODE } from '../claude-process';
+import { SessionHistoryCache } from './sessionHistoryCache';
 
 // Raw JSONL entry - passed through as-is to match Kotlin backend
 export type SessionMessage = Record<string, unknown>;
@@ -149,38 +150,37 @@ function snapStartToUuid(chain: SessionMessage[], start: number): number {
 //
 // So we cache the fully-parsed + subagent-injected + active-chain-filtered array
 // per session file. The cache key is the session file's path; the validity key
-// is a cheap `stat` fingerprint (mtimeMs + size of the main file, plus the
-// subagents directory mtime so newly-added agent files invalidate too). If the
+// covers the main file and individual subagent file stats (directory mtime alone
+// misses appends to existing files). If the
 // fingerprint matches, we serve the page as a pure in-memory slice — identical to
 // what the from-disk path would produce, because it *is* the same array. When the
 // file changes, the fingerprint differs and we recompute.
 //
-// Memory is bounded by an LRU-ish Map capped at MAX_CACHED_SESSIONS: a `Map`
-// preserves insertion order, so re-inserting on hit marks most-recently-used and
-// the oldest key is evicted first once the cap is exceeded.
-interface ActiveChainCacheEntry {
-  mtimeMs: number;
-  size: number;
-  // mtimeMs of the subagents dir, or -1 when it does not exist. Adding/removing
-  // agent files bumps the dir mtime, so this catches subagent-driven changes even
-  // when the main file happens to be unchanged.
-  subagentsMtimeMs: number;
-  activeChain: SessionMessage[];
-}
+// Completed snapshots have both an estimated byte budget and a session-count
+// cap. In-flight reads and snapshots still held by callers are outside that cap.
+const activeChainCache = new SessionHistoryCache<SessionMessage[]>();
 
-const MAX_CACHED_SESSIONS = 4;
-const activeChainCache = new Map<string, ActiveChainCacheEntry>();
-
-function storeActiveChain(key: string, entry: ActiveChainCacheEntry): void {
-  // delete + set moves the key to the end of the Map, marking it most-recently-used.
-  activeChainCache.delete(key);
-  activeChainCache.set(key, entry);
-  // Evict least-recently-used entries (oldest insertion order = first key).
-  while (activeChainCache.size > MAX_CACHED_SESSIONS) {
-    const oldestKey = activeChainCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    activeChainCache.delete(oldestKey);
+async function readHistoryFingerprint(sessionFile: string, subagentsDir: string) {
+  const main = await stat(sessionFile);
+  const parts: unknown[] = [[main.mtimeMs, main.ctimeMs, main.size, main.ino]];
+  let names: string[];
+  try {
+    names = (await readdir(subagentsDir)).filter(name => /^agent-.*\.jsonl$/.test(name)).sort();
+  } catch (error) {
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+    return { fingerprint: JSON.stringify(parts), hasSubagents: !missing, cacheable: missing };
   }
+  // Sequential metadata reads avoid an unbounded fan-out for large agent trees.
+  for (const name of names) {
+    try {
+      const file = await stat(join(subagentsDir, name));
+      parts.push([name, file.mtimeMs, file.ctimeMs, file.size, file.ino]);
+    } catch {
+      // Preserve the main history even if an agent file disappears mid-scan.
+      return { fingerprint: JSON.stringify(parts), hasSubagents: true, cacheable: false };
+    }
+  }
+  return { fingerprint: JSON.stringify(parts), hasSubagents: names.length > 0, cacheable: true };
 }
 
 // Read the main JSONL, inject subagent progress entries, and apply active-chain
@@ -189,8 +189,9 @@ async function computeActiveChain(
   sessionFile: string,
   subagentsDir: string,
   hasSubagents: boolean,
-): Promise<SessionMessage[]> {
+): Promise<{ activeChain: SessionMessage[]; cacheable: boolean }> {
   const allMessages: SessionMessage[] = await readJsonlEntries(sessionFile);
+  let cacheable = true;
 
   // Load subagent files and inject synthetic progress entries
   if (hasSubagents) {
@@ -238,6 +239,7 @@ async function computeActiveChain(
             }
           } catch {
             // Subagent file missing or unreadable — skip gracefully
+            cacheable = false;
           }
         }
 
@@ -249,11 +251,12 @@ async function computeActiveChain(
       }
     } catch {
       // Any unexpected error in subagent loading
+      cacheable = false;
     }
   }
 
   // Apply active chain filtering on the complete history
-  return filterActiveChain(allMessages);
+  return { activeChain: filterActiveChain(allMessages), cacheable };
 }
 
 // Return the active-chain snapshot for a session, from cache when the on-disk
@@ -263,43 +266,28 @@ async function getActiveChain(
   sessionsPath: string,
   targetSessionId: string,
 ): Promise<SessionMessage[]> {
-  // stat the main file first: this both provides the cache fingerprint and throws
-  // (ENOENT) for a missing session, preserving the "return empty on read error"
-  // behavior via the caller's catch.
-  const mainStat = await stat(sessionFile);
-
-  // Fingerprint the subagents dir too (mtime changes when agent files are added).
   const subagentsDir = join(sessionsPath, targetSessionId, 'subagents');
-  let subagentsMtimeMs = -1;
-  let hasSubagents = false;
+  let version: Awaited<ReturnType<typeof readHistoryFingerprint>>;
   try {
-    subagentsMtimeMs = (await stat(subagentsDir)).mtimeMs;
-    hasSubagents = true;
-  } catch {
-    // No subagents directory
+    version = await readHistoryFingerprint(sessionFile, subagentsDir);
+  } catch (error) {
+    activeChainCache.invalidate(sessionFile);
+    throw error;
   }
-
-  const cached = activeChainCache.get(sessionFile);
-  if (
-    cached &&
-    cached.mtimeMs === mainStat.mtimeMs &&
-    cached.size === mainStat.size &&
-    cached.subagentsMtimeMs === subagentsMtimeMs
-  ) {
-    // Cache hit: refresh LRU position and reuse the snapshot without touching disk.
-    storeActiveChain(sessionFile, cached);
-    return cached.activeChain;
-  }
-
-  // Cache miss or stale fingerprint: recompute from disk and cache the result.
-  const activeChain = await computeActiveChain(sessionFile, subagentsDir, hasSubagents);
-  storeActiveChain(sessionFile, {
-    mtimeMs: mainStat.mtimeMs,
-    size: mainStat.size,
-    subagentsMtimeMs,
-    activeChain,
+  if (!version.cacheable) activeChainCache.invalidate(sessionFile);
+  return activeChainCache.getOrLoad(sessionFile, version.fingerprint, async () => {
+    const loaded = await computeActiveChain(sessionFile, subagentsDir, version.hasSubagents);
+    // Appends/replacements during the read must not be stored under an older
+    // fingerprint. Return the loaded data intact; the next request re-reads it.
+    let cacheable = false;
+    try {
+      const after = await readHistoryFingerprint(sessionFile, subagentsDir);
+      cacheable = loaded.cacheable && version.cacheable && after.cacheable && after.fingerprint === version.fingerprint;
+    } catch {
+      // A file disappeared or became unreadable while the snapshot was loaded.
+    }
+    return { value: loaded.activeChain, cacheable };
   });
-  return activeChain;
 }
 
 /**

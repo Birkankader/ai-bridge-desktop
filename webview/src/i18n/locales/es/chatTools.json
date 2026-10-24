@@ -1,4 +1,24 @@
 {
+  "renderFailure": {
+    "message": "No se pudieron mostrar los detalles de la herramienta. Volver a mostrar la vista no ejecutará la herramienta de nuevo.",
+    "retry": "Volver a mostrar la vista",
+    "showRaw": "Mostrar resultado sin procesar",
+    "hideRaw": "Ocultar resultado sin procesar",
+    "copyRaw": "Copiar resultado completo",
+    "copied": "Resultado copiado.",
+    "copyFailed": "No se pudo copiar el resultado. Puedes seleccionar el texto sin procesar.",
+    "unreadable": "No se pudo mostrar este resultado como texto.",
+    "rawLabel": "Resultado de la herramienta sin procesar",
+    "empty": "El resultado está vacío.",
+    "truncated": "Vista previa abreviada. Copia el resultado completo para leerlo todo.",
+    "status": {
+      "success": "Completado",
+      "error": "La herramienta informó de un error",
+      "declined": "Rechazado",
+      "progress": "En curso",
+      "pending": "Aún no se ha recibido un resultado"
+    }
+  },
   "messageAuthor": "Tú",
   "tool": {
     "in": "IN",

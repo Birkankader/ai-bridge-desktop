@@ -20,14 +20,14 @@ export async function saveAccountHandler(
     const account = await saveCurrentAccount();
     resetUsageCache();
     resetAllUsageCache();
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       account,
     });
-    connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
+    await connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

@@ -19,7 +19,7 @@ export async function updateAccountOrderHandler(
 ): Promise<void> {
   const accountOrder = (message.payload as { accountOrder?: string[] } | undefined)?.accountOrder;
   if (!Array.isArray(accountOrder)) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Missing account order.',
@@ -29,14 +29,14 @@ export async function updateAccountOrderHandler(
 
   try {
     const saved = await updateAccountOrder(accountOrder);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       accountOrder: saved,
     });
-    connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
+    await connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

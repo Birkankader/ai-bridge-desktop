@@ -7,9 +7,11 @@ import com.birkankader.aibridge.bridge.PluginResourceExtractor
 import com.birkankader.aibridge.bridge.RpcWebSocketClient
 import com.birkankader.aibridge.bridge.WslPathResolver
 import com.birkankader.aibridge.bridge.parseHostModeParam
+import com.birkankader.aibridge.bridge.parseUiLanguageParam
 import com.birkankader.aibridge.hosting.HostModeCache
 import com.birkankader.aibridge.statusbar.BackendStatusClient
 import com.birkankader.aibridge.toolwindow.realization.LoadingPhase
+import com.birkankader.aibridge.toolwindow.realization.StartupText
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
@@ -92,11 +94,15 @@ class NodeBackendService : Disposable {
      * LAZY: nothing runs until [prewarmResources] (app-init) or the first backend
      * awaits it, so a self-healing extraction still happens even if app-init is skipped
      * (e.g. dynamic plugin reload).
+     *
+     * A failed extraction is not final: the next spawn gets a fresh attempt instead of the
+     * same failure until the IDE restarts. A running or successful extraction is shared.
      */
-    private val resourcesReady: Deferred<ExtractedResources> =
+    private val resourcesReady = RetryableGate<ExtractedResources> {
         scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
             PluginResourceExtractor().resolve()
         }
+    }
 
     /**
      * Start resource extraction ahead of the first backend spawn. Called at app init so
@@ -106,7 +112,7 @@ class NodeBackendService : Disposable {
      */
     fun prewarmResources() {
         if (disposed) return
-        resourcesReady.start()
+        resourcesReady.get().start()
     }
 
     /**
@@ -137,19 +143,19 @@ class NodeBackendService : Disposable {
         val authToken: String = stableAuthToken
 
         /**
-         * Fresh single-use INITIAL pairing code for THIS root's backend, regenerated on
-         * every spawn ([start]). Injected into the node process (AI_BRIDGE_INITIAL_PAIR_CODE)
-         * so the backend seeds its pairing store with it, and embedded as `?pair=` in the
-         * JCEF load URL so the webview redeems it once (POST /pair) for [authToken]. This
-         * keeps the auth token out of every URL. NEVER logged.
+         * The current spawn: its generation, its port and its fresh single-use INITIAL
+         * pairing code. A new object on every spawn ([start]). The pairing code is injected
+         * into the node process (AI_BRIDGE_INITIAL_PAIR_CODE) so the backend seeds its pairing
+         * store with it, and embedded as `?pair=` in the JCEF load URL so the webview redeems
+         * it once (POST /pair) for [authToken]. This keeps the auth token out of every URL.
+         * The code is NEVER logged. Generation 0 is the placeholder before the first spawn.
          */
         @Volatile
-        var initialPairCode: String = ""
+        var spawn = BackendSpawn(generation = 0, pairCode = "")
             private set
 
-        @Volatile
-        var portDeferred = CompletableDeferred<Int>()
-            private set
+        val initialPairCode: String
+            get() = spawn.pairCode
 
         // The port this backend last bound. Reused on respawn so an already-loaded
         // WebView (pointing at this port) reconnects instead of being stranded on a
@@ -164,8 +170,24 @@ class NodeBackendService : Disposable {
         // reflect the backend's start sub-phases in their placeholder label (#97).
         private val progressListeners = ConcurrentHashMap<String, (LoadingPhase) -> Unit>()
 
+        // Latest start sub-phase of the current spawn, replayed to a panel that registers late.
+        @Volatile
+        private var lastPhase: LoadingPhase? = null
+
+        // Stderr of a manager stopped after a failed or stalled start, so the error panel can
+        // still show the cause once the manager itself is gone. Cleared by the next spawn.
+        @Volatile
+        private var retiredDiagnostics: String? = null
+
         fun addProgressListener(panelId: String, listener: (LoadingPhase) -> Unit) {
             progressListeners[panelId] = listener
+            // The backend is started as soon as a panel is attached, while the browser still
+            // waits for indexing, so a panel can register in the middle of a spawn. Catch it up
+            // to the current sub-phase rather than leaving "Starting backend..." up until the next one.
+            val phase = lastPhase
+            if (phase != null && nodeProcessManager?.currentLifecycle == NodeProcessManager.Lifecycle.STARTING) {
+                listener(phase)
+            }
         }
 
         fun removeProgressListener(panelId: String) {
@@ -173,6 +195,7 @@ class NodeBackendService : Disposable {
         }
 
         private fun emitProgress(phase: LoadingPhase) {
+            lastPhase = phase
             progressListeners.values.forEach { it(phase) }
         }
 
@@ -304,23 +327,26 @@ class NodeBackendService : Disposable {
             nodeProcessManager?.let { if (!it.isDead) return }
             nodeProcessManager?.let { stop() } // clean up a dead manager/socket
 
-            // Wake any awaiter still parked on the previous (now superseded) deferred so
-            // it fails fast instead of hanging on a port that will never arrive — the new
-            // deferred below is a different object the old awaiter can't observe. Matters
-            // on the retry path (restart() → start()), where a panel may already be in
-            // awaitPort(). See issue #97.
-            if (!portDeferred.isCompleted) {
-                portDeferred.cancel(CancellationException("Backend restarting"))
+            // Fresh single-use pairing code for this (re)spawn, carried by the new spawn.
+            // Seeded into the node process (AI_BRIDGE_INITIAL_PAIR_CODE) and embedded as
+            // `?pair=` in the JCEF URL, so the webview redeems it for the stable token instead
+            // of the token ever appearing in a URL. Regenerated per spawn; never logged.
+            val previous = spawn
+            val thisSpawn = BackendSpawn(previous.generation + 1, generateInitialPairCode())
+            // Publish the new spawn BEFORE waking the previous one's waiters: a waiter woken by
+            // the cancellation below looks up the current spawn and follows it to this
+            // generation (awaitPortAcrossRestarts), instead of stopping on a port that will
+            // never arrive. Matters on the retry path (restart() → start()) and on exit-75
+            // respawns, where panels may already be waiting. See issue #97.
+            spawn = thisSpawn
+            if (!previous.port.isCompleted) {
+                previous.port.cancel(CancellationException(BACKEND_RESTARTING))
             }
-            portDeferred = CompletableDeferred()
+            lastPhase = null
+            retiredDiagnostics = null
             // A WSL project root (UNC basePath) runs its backend inside the distro so
             // node/claude execute as Linux natives (issue #57); a native root runs locally.
             val wsl = WslPathResolver.parseUncPath(basePath)
-            // Fresh single-use pairing code for this (re)spawn. Seeded into the node
-            // process (AI_BRIDGE_INITIAL_PAIR_CODE) and embedded as `?pair=` in the JCEF URL,
-            // so the webview redeems it for the stable token instead of the token ever
-            // appearing in a URL. Regenerated per spawn; the value is never logged.
-            initialPairCode = generateInitialPairCode()
             val manager = NodeProcessManager(
                 scope,
                 // Reuse the last bound port on respawn (0 only on first start) so a WebView
@@ -347,13 +373,13 @@ class NodeBackendService : Disposable {
                 onLifecycleChanged = { fireBackendStateChanged(basePath) },
                 // Shared extraction gate: the manager awaits this instead of extracting its
                 // own temp dir, so all backend generations share one live dir (#149).
-                resourcesReady = resourcesReady,
+                resourcesReady = resourcesReady.get(),
                 // Stable control-channel token — injected into the node process as
                 // AI_BRIDGE_AUTH_TOKEN so it requires the token on every /ws, /rpc, /logs upgrade.
                 authToken = authToken,
                 // Fresh single-use pairing code — injected as AI_BRIDGE_INITIAL_PAIR_CODE so the
                 // backend seeds its pairing store; the webview redeems it via `?pair=`.
-                initialPairCode = initialPairCode,
+                initialPairCode = thisSpawn.pairCode,
             )
             nodeProcessManager = manager
             manager.start()
@@ -361,16 +387,31 @@ class NodeBackendService : Disposable {
                 try {
                     val port = manager.port.await()
                     synchronized(this@BackendInstance) {
-                        if (disposed || nodeProcessManager !== manager) return@launch
+                        if (!isCurrentSpawn(disposed, nodeProcessManager, manager)) return@launch
                         lastPort = port
-                        portDeferred.complete(port)
+                        thisSpawn.port.complete(port)
                         logger.info("Node.js backend for '$basePath' started on port $port")
                         connect(port)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    portDeferred.completeExceptionally(e)
+                    // Same generation guard as the success path: a failure reported by a manager
+                    // that has since been replaced belongs to nobody and must not be surfaced.
+                    val stillCurrent = synchronized(this@BackendInstance) {
+                        val current = isCurrentSpawn(disposed, nodeProcessManager, manager)
+                        // A failed start whose process is still around (an unreadable PORT
+                        // line, a broken stdout pipe) would keep this root STARTING forever,
+                        // and every later ensureStarted would be a no-op. Stop it so the next
+                        // attempt actually spawns a new backend.
+                        if (current && !manager.isDead) stop()
+                        current
+                    }
+                    if (!stillCurrent) {
+                        logger.info("Ignoring start failure of a superseded backend for '$basePath': ${e.message}")
+                        return@launch
+                    }
+                    thisSpawn.port.completeExceptionally(e)
                     logger.error("Failed to start Node.js backend for '$basePath'", e)
                     // Plugin error boundary: a backend that failed to start is a plugin-side
                     // failure worth reporting. Forward via any RPC-ready backend (this one
@@ -411,11 +452,13 @@ class NodeBackendService : Disposable {
         }
 
         /**
-         * Handle a one-way Node→Kotlin JSON-RPC notification. Currently only
-         * HOST_MODE_CHANGED: cache the pushed `hostMode` so [com.birkankader.aibridge.hosting.ChatHostRouter]
+         * Handle a one-way Node→Kotlin JSON-RPC notification. HOST_MODE_CHANGED:
+         * cache the pushed `hostMode` so [com.birkankader.aibridge.hosting.ChatHostRouter]
          * can route chat windows synchronously without reading the settings file
-         * (which diverges from the Linux home on WSL2 — issue #7). Unknown methods
-         * are ignored; the method literal mirrors the shared MessageType enum (TS).
+         * (which diverges from the Linux home on WSL2 — issue #7). UI_LANGUAGE_CHANGED:
+         * cache the interface language for the loading and startup-error text, which
+         * is drawn before any page exists. Unknown methods are ignored; the method
+         * literals mirror the shared MessageType enum (TS).
          */
         private fun handleRpcNotification(method: String, params: JsonObject) {
             when (method) {
@@ -424,6 +467,7 @@ class NodeBackendService : Disposable {
                     HostModeCache.update(hostMode)
                     logger.info("Cached hostMode from backend push: $hostMode (basePath=$basePath)")
                 }
+                "UI_LANGUAGE_CHANGED" -> StartupText.update(parseUiLanguageParam(params))
                 else -> logger.warn("Unhandled RPC notification from backend: $method")
             }
         }
@@ -509,16 +553,37 @@ class NodeBackendService : Disposable {
         /** True when this backend's RPC socket is connected and can forward a notification. */
         fun isRpcReady(): Boolean = rpcClient != null
 
-        suspend fun awaitPort(): Int = portDeferred.await()
+        /**
+         * Stop the spawn of [generation] if it is still starting: a panel waited the full
+         * startup budget for it and no port came. Without this the root stayed STARTING
+         * forever — every later ensureStarted was a no-op and every new panel waited the same
+         * budget again before failing. Stopped, the root is restartable by the next attempt.
+         * Waiters still parked on that spawn get the same failure instead of their own timeout.
+         *
+         * Blocks while the stalled process is terminated: call it off the EDT.
+         */
+        @Synchronized
+        fun abandonStalledStart(generation: Long): Boolean {
+            val stalled = spawn
+            if (!shouldAbandonStalledStart(disposed, stalled.generation, generation, lifecycleOrNull())) return false
+            logger.warn("Backend for '$basePath' did not report a port in time (generation $generation); stopping it")
+            stop()
+            stalled.port.completeExceptionally(IllegalStateException("Backend did not become ready in time."))
+            return true
+        }
 
         /** Recent backend stderr, for surfacing a startup-failure cause (#97). */
-        fun recentDiagnostics(): String? = nodeProcessManager?.recentStderr()
+        fun recentDiagnostics(): String? = nodeProcessManager?.recentStderr() ?: retiredDiagnostics
 
         /** Kill the process — used by restart() for a clean slate. */
         @Synchronized
         fun stop() {
             rpcClient?.dispose(); rpcClient = null
-            nodeProcessManager?.dispose(); nodeProcessManager = null
+            nodeProcessManager?.let { manager ->
+                manager.recentStderr()?.let { retiredDiagnostics = it }
+                manager.dispose()
+            }
+            nodeProcessManager = null
         }
 
         /** Detach without killing — the Node.js process self-exits on idle. */
@@ -533,7 +598,7 @@ class NodeBackendService : Disposable {
          */
         @Synchronized
         fun kill() {
-            portDeferred.cancel(CancellationException("Backend service disposed"))
+            spawn.port.cancel(CancellationException("Backend service disposed"))
             // Keep the authenticated control socket until shutdown has been
             // delivered. Closing RPC first would force Windows TerminateProcess
             // before the backend had a chance to clean up its CLI children.
@@ -601,10 +666,39 @@ class NodeBackendService : Disposable {
             .addProgressListener(panelId, listener)
     }
 
-    /** Await the port of the backend serving [projectBasePath]. */
+    /**
+     * Await the port of the backend serving [projectBasePath], following restarts (a restart
+     * no longer strands the caller — see [awaitPortAcrossRestarts]). Unbounded; callers that
+     * need a deadline use [awaitPortAcrossRestarts] with a per-spawn timeout.
+     */
     suspend fun awaitPort(projectBasePath: String): Int =
-        (backends[projectBasePath]
-            ?: error("No backend registered for project root: $projectBasePath")).awaitPort()
+        when (val wait = awaitPortAcrossRestarts(projectBasePath, timeoutPerSpawnMs = null)) {
+            is PortWait.Ready -> wait.port
+            is PortWait.TimedOut -> error("Unbounded port wait cannot time out")
+        }
+
+    /**
+     * Await the port of the backend serving [projectBasePath], giving each spawn
+     * [timeoutPerSpawnMs] (null = unbounded). The result names the generation that answered
+     * (or timed out) and carries that spawn's pairing code for the `?pair=` load URL.
+     */
+    internal suspend fun awaitPortAcrossRestarts(projectBasePath: String, timeoutPerSpawnMs: Long?): PortWait {
+        val inst = backends[projectBasePath]
+            ?: error("No backend registered for project root: $projectBasePath")
+        return awaitCurrentSpawnPort(
+            timeoutPerSpawnMs = timeoutPerSpawnMs,
+            isDisposed = { disposed },
+            current = { backends[projectBasePath]?.takeIf { it === inst }?.spawn },
+        )
+    }
+
+    /**
+     * A panel's bounded wait for [generation] of [projectBasePath]'s backend expired: stop that
+     * spawn if it is still starting, so the next ensureStarted/Retry spawns a fresh backend.
+     * No-op for a newer generation or a backend that is running. Blocking; call off the EDT.
+     */
+    fun abandonStalledStart(projectBasePath: String, generation: Long): Boolean =
+        backends[projectBasePath]?.abandonStalledStart(generation) ?: false
 
     /**
      * The stable control-channel auth token of the backend serving [projectBasePath],

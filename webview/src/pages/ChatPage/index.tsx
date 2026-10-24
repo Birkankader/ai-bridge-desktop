@@ -9,6 +9,7 @@ import { AskUserQuestionInputPanel } from './AskUserQuestionInputPanel';
 import { AcceptPlanPanel } from './AcceptPlanPanel';
 import { BannerArea } from './BannerArea';
 import { ConnectionLostBanner } from './ConnectionLostBanner';
+import { ChatActivityStatus } from './ChatActivityStatus';
 import { BrowserPermissionBanner } from './BrowserPermissionBanner';
 import { BackgroundTasksPanel } from './BackgroundTasksPanel';
 import { ScheduledMessagesPanel, ScheduledMessageEditOverlay } from './ScheduledMessagesPanel';
@@ -45,6 +46,7 @@ import { AutoResumeProvider } from '@/contexts/AutoResumeContext';
 import { AccountSwitchErrorBanner } from './AccountSwitchErrorBanner';
 import { MessageNavigator } from './messageNavigator/MessageNavigator';
 import { isPlainTranscriptClick, pressedControl, pressedTranscript } from './composerFocusOnPress';
+import { markHistoryCommitted } from '@/performance/startupDiagnostics';
 
 export function ChatPage() {
   return (
@@ -178,6 +180,7 @@ function ChatPageContent() {
     () => mergeToolResults(restoreQueuedMessages(visibleMessages)),
     [visibleMessages, mergeToolResults],
   );
+  useEffect(() => { markHistoryCommitted(); }, [mergedMessages]);
 
   // Scroll preservation on older-page prepend.
   //
@@ -402,6 +405,7 @@ function ChatPageContent() {
             in a portal and cannot see this from where it is, so it measures it.
             See CHAT_FOOTER_ID. */}
         <div id={CHAT_FOOTER_ID} className="relative shrink-0 w-full z-10 bg-surface-base">
+          <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission)} />
           {showScrollButton && (
               <button
                   onClick={scrollToBottom}

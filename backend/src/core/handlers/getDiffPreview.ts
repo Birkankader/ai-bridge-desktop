@@ -30,7 +30,7 @@ export async function getDiffPreviewHandler(
   // A missing preview is not an error: the request may have been answered
   // already, or it was never a file edit worth diffing. The caller draws
   // nothing and the prompt stays as it was.
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     preview: preview ?? null,
   });

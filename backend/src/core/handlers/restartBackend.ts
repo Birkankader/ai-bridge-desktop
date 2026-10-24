@@ -4,14 +4,14 @@ import type { IPCMessage } from '../types';
 import { RESTART_EXIT_CODE } from '../../config/environment';
 import { MessageType } from '../../shared';
 
-export function restartBackendHandler(
+export async function restartBackendHandler(
   connectionId: string,
   message: IPCMessage,
   connections: ConnectionManager,
   _bridge: Bridge,
-): void {
+): Promise<void> {
   // Send ACK first so the webview's request resolves before the socket closes
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 
   // Exit after a short delay to allow the ACK frame to flush
   setTimeout(() => process.exit(RESTART_EXIT_CODE), 300);

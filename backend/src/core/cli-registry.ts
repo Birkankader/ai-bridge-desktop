@@ -20,11 +20,11 @@ import { readWindowsProcessSnapshot, windowsSessionProcessIds, terminateWindowsT
  * backends (JetBrains mode legitimately runs one backend per project).
  *
  * PID reuse safety: a pid alone is not an identity. Before acting on an entry we
- * re-read the live process argv (`ps -o args=` on POSIX, the CIM `Win32_Process`
- * CommandLine on win32) and require it to still contain the entry's sessionId (the
- * chat spawn always passes `--session-id <id>` or `--resume <id>`). If the argv is
- * unreadable (e.g. a transient CIM failure) identity stays unknown and nothing is
- * auto-killed — the conservative fallback, never a reused pid casualty.
+ * re-read the live process argv (`ps -o args=` on POSIX, the CommandLine of a
+ * windows-processes.ts scan on win32) and require it to still contain the entry's
+ * sessionId (the chat spawn always passes `--session-id <id>` or `--resume <id>`).
+ * If the argv is unreadable (e.g. a failed scan) identity stays unknown and nothing
+ * is auto-killed — the conservative fallback, never a reused pid casualty.
  */
 
 export interface CliRegistryEntry {
@@ -54,41 +54,22 @@ function registryDir(): string {
 }
 
 /**
- * A sessionId is safe to interpolate into the win32 CIM `-like` match only when
- * it is non-empty and contains no PowerShell wildcard/quote/whitespace metacharacters.
- * An empty or wildcard-bearing id would broaden `-like '*<id>*'` into a mass match
- * (worst case `-like '*'` → every process), turning the orphan kill into a machine-wide taskkill.
- * Claude session ids are simple tokens (uuid-like, and the test fixtures use `sess-*`),
- * so restrict to [A-Za-z0-9._-]. Reject everything else — a malformed id means "match nothing".
+ * A sessionId identifies a CLI by appearing in its command line, which is safe only
+ * for a non-empty, simple token: an empty id is part of every command line and would
+ * turn the orphan kill into a machine-wide taskkill. Claude session ids are simple
+ * tokens (uuid-like, and the test fixtures use `sess-*`), so restrict to
+ * [A-Za-z0-9._-]. Reject everything else — a malformed id means "match nothing".
  */
 export function isValidSessionId(sessionId: string): boolean {
   return /^[A-Za-z0-9._-]+$/.test(sessionId);
 }
 
-/** Live argv of [pid] as one string, or null when unknown (dead pid / unreadable). */
+/**
+ * POSIX: live argv of [pid] as one string, or null when unknown (dead pid /
+ * unreadable). win32 reads argv from a process scan instead (windowsOwnerAlive).
+ */
 function processArgs(pid: number): string | null {
   if (!Number.isInteger(pid) || pid <= 1) return null;
-  if (process.platform === 'win32') {
-    try {
-      // Win32_Process.CommandLine is the full argv (incl. --session-id / --resume),
-      // the identity token our PID-reuse guard needs. `tasklist` only yields the
-      // image name, so it cannot verify identity. CIM is the portable, non-deprecated
-      // path (wmic is being removed from Windows). Empty output = pid gone / no argv.
-      const out = execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CommandLine`,
-        ],
-        { encoding: 'utf8', windowsHide: true, timeout: 5000 },
-      ).trim();
-      return out.length > 0 ? out : null;
-    } catch {
-      return null; // CIM query failed — treat identity as unknown
-    }
-  }
   try {
     return execFileSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).trim();
   } catch {
@@ -133,43 +114,6 @@ function killPidTree(pid: number, signal: NodeJS.Signals): void {
     } catch {
       // Already gone
     }
-  }
-}
-
-/**
- * win32 only: pids of every LIVE process whose argv carries [sessionId]. The chat
- * spawn wraps `claude` in a cmd.exe shell (win32 needs a shell to resolve the
- * `.cmd`/`.ps1` launcher), so the pid the registry stored is the SHELL. When the
- * backend dies the shell drops with the broken stdio pipe, but the real `claude`
- * grandchild keeps running — a working orphan the stored pid can no longer reach.
- * The session id rides in `--session-id`/`--resume`, which BOTH the shell and the
- * grandchild carry in their CommandLine, so matching on it finds the survivor.
- * Excludes our own CIM query (its command text contains the id too).
- */
-function liveSessionProcs(sessionId: string): number[] {
-  if (process.platform !== 'win32') return [];
-  // A malformed id (empty or metacharacter-bearing) must match NOTHING: an empty
-  // id makes `-like '*<id>*'` collapse to `-like '*'` (every process → machine-wide
-  // taskkill) and quotes/wildcards let a crafted id inject or over-broaden the match.
-  if (!isValidSessionId(sessionId)) return [];
-  try {
-    const out = execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${sessionId}*' -and $_.CommandLine -notlike '*Get-CimInstance*' } | ForEach-Object { $_.ProcessId }`,
-      ],
-      { encoding: 'utf8', windowsHide: true, timeout: 5000 },
-    ).trim();
-    if (!out) return [];
-    return out
-      .split(/\r?\n/)
-      .map((s) => Number.parseInt(s.trim(), 10))
-      .filter((n) => Number.isInteger(n) && n > 1);
-  } catch {
-    return [];
   }
 }
 
@@ -249,25 +193,20 @@ function readEntries(): CliRegistryEntry[] {
 }
 
 /**
- * Identity-checked liveness of an entry's CLI:
- * 'live' — a live process still carries the sessionId;
- * 'dead' — no live carrier, or the stored pid was reused by an unrelated process.
+ * POSIX identity-checked liveness of an entry's CLI:
+ * 'live' — the stored pid still carries the sessionId;
+ * 'dead' — the pid is gone, or was reused by an unrelated process.
  *
- * win32 keys on the session id across ALL live processes, not the stored pid: that
- * pid is the cmd.exe shell, which dies with the backend while the real `claude`
- * grandchild orphans on. Keying on the shell pid alone would declare a live orphan
- * 'dead' and leak it. POSIX spawns the CLI directly (no shell) and detached, so the
- * stored pid IS the CLI — argv identity on that pid is exact. A transient argv-read
- * failure resolves to 'dead' (GC the record) rather than risk killing a reused pid.
+ * POSIX spawns the CLI directly (no shell) and detached, so the stored pid IS the
+ * CLI — argv identity on that pid is exact. A transient argv-read failure resolves
+ * to 'dead' (GC the record) rather than risk killing a reused pid. win32 decides
+ * from a process scan instead (findLiveCliForSession, the sweep).
  */
 function cliState(entry: CliRegistryEntry): 'live' | 'dead' {
   // A malformed sessionId can never identify a live CLI: on POSIX an empty id makes
   // `args.includes('')` always true, mis-declaring an unrelated pid 'live'. Treat any
   // invalid entry as dead so it gets garbage-collected instead of falsely resurrected.
   if (!isValidSessionId(entry.sessionId)) return 'dead';
-  if (process.platform === 'win32') {
-    return liveSessionProcs(entry.sessionId).length > 0 ? 'live' : 'dead';
-  }
   if (!pidAlive(entry.pid)) return 'dead';
   const args = processArgs(entry.pid);
   if (args === null) return 'dead';
@@ -296,10 +235,29 @@ export interface CliConflict {
 /**
  * A live, identity-checked CLI already attached to [sessionId], if any.
  * Cleans up dead entries it encounters along the way.
+ *
+ * win32 keys on the session id across ALL live processes, not the stored pid: that
+ * pid is the cmd.exe shell (win32 needs a shell to resolve the `.cmd`/`.ps1`
+ * launcher), which dies with the backend while the real `claude` grandchild orphans
+ * on. Both carry the id in `--session-id`/`--resume`, so matching on it finds the
+ * survivor. One process scan answers that and the owner check for every entry, as in
+ * the startup sweep. A failed scan finds no carrier, so the entries are collected as
+ * dead, as a failed argv read is on POSIX.
  */
-export function findLiveCliForSession(sessionId: string): CliConflict | null {
-  for (const entry of readEntries()) {
-    if (entry.sessionId !== sessionId) continue;
+export async function findLiveCliForSession(sessionId: string): Promise<CliConflict | null> {
+  const entries = readEntries().filter((entry) => entry.sessionId === sessionId);
+  if (process.platform === 'win32' && entries.length > 0) {
+    const snapshot = (await readWindowsProcessSnapshot()) ?? new Map();
+    for (const entry of entries) {
+      if (windowsSessionProcessIds(snapshot, entry.sessionId).length === 0) {
+        unregisterCliProcess(entry.pid);
+        continue;
+      }
+      return { entry, ownerAlive: windowsOwnerAlive(entry, snapshot) };
+    }
+    return null;
+  }
+  for (const entry of entries) {
     const state = cliState(entry);
     if (state === 'dead') {
       unregisterCliProcess(entry.pid);

@@ -97,15 +97,15 @@ export async function openFolderDialogHandler(
     } else if (process.platform === 'win32') {
       selectedPath = await openFolderDialogWindows();
     } else {
-      connections.sendTo(connectionId, MessageType.ERROR, {
+      await connections.sendTo(connectionId, MessageType.ERROR, {
         message: `Unsupported platform: ${process.platform}`,
       });
       return;
     }
 
-    connections.sendTo(connectionId, MessageType.FOLDER_SELECTED, { path: selectedPath });
+    await connections.sendTo(connectionId, MessageType.FOLDER_SELECTED, { path: selectedPath });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       message: err instanceof Error ? err.message : String(err),
     });
   }

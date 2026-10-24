@@ -31,7 +31,7 @@ export async function loadAndSendSession(
   const { beforeUuid, limit, isOlderPage = false } = options;
 
   const result = await loadSessionMessages(workingDir, sessionId, beforeUuid, limit);
-  connections.sendTo(connectionId, MessageType.SESSION_LOADED, {
+  await connections.sendTo(connectionId, MessageType.SESSION_LOADED, {
     sessionId,
     ...(result.notFound && !connections.getSession(sessionId)?.process ? { notFound: true } : {}),
     messages: result.messages,
@@ -63,7 +63,7 @@ export async function loadAndSendSession(
       (toolUseId) => isWorkflowRunning(sessionId, toolUseId),
     );
     for (const task of workflows) {
-      connections.sendTo(
+      await connections.sendTo(
         connectionId,
         MessageType.WORKFLOW_PROGRESS,
         task as unknown as Record<string, unknown>,

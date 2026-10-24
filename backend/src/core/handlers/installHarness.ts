@@ -17,21 +17,21 @@ export async function installHarnessHandler(
 ): Promise<void> {
   const harness = ((message.payload as Record<string, unknown>) ?? {}).harness;
   if (!isAcpHarness(harness)) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: `Unknown harness: ${String(harness)}`,
     });
     return;
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
 
   try {
     await installHarness(harness);
-    connections.broadcastToAll(MessageType.HARNESS_INSTALL_STATUS, { harness, status: 'installed' });
+    await connections.broadcastToAll(MessageType.HARNESS_INSTALL_STATUS, { harness, status: 'installed' });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     console.error('[node-backend]', `Installing ${harness} failed:`, error);
-    connections.broadcastToAll(MessageType.HARNESS_INSTALL_STATUS, { harness, status: 'failed', error });
+    await connections.broadcastToAll(MessageType.HARNESS_INSTALL_STATUS, { harness, status: 'failed', error });
   }
 }

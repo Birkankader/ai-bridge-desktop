@@ -48,6 +48,9 @@ src/main/resources/backend/
 backend/bin/
 backend/lib/
 
+# Cargo output of the native win32 job helper (be-build copies the exe into backend/dist/)
+backend/native/win-job/target/
+
 # Release artifacts (ccg tgz, runtime tgz)
 /dist/
 
@@ -107,6 +110,13 @@ scripts/*
 !scripts/zombies.sh
 !scripts/all-build-run-ide.sh
 !scripts/sync-announcement-core.sh
+!scripts/benchmark-startup.mjs
+!scripts/benchmark-jcef.mjs
+!scripts/ide-performance-launch.mjs
+!scripts/jcef-conversation-fixture.mjs
+!scripts/jcef-conversation-fixture.test.mjs
+!scripts/jcef-resource-sampler.mjs
+!scripts/jcef-resource-sampler.test.mjs
 
 # Where the Swttch-related package repositories live. Each is an independent git repo, so this
 # repo does not track them. If we ever switch to a monorepo, delete this line and set up a

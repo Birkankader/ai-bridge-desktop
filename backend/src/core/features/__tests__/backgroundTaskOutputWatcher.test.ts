@@ -51,7 +51,7 @@ describe('backgroundTaskOutputWatcher', () => {
     await new Promise((resolve) => setTimeout(resolve, 400)); // past the 200ms debounce
 
     expect(sent.length).toBeGreaterThanOrEqual(2);
-    expect(sent[sent.length - 1].payload.text).toBe('count: 1\ncount: 2\n');
+    expect(sent[sent.length - 1].payload).toMatchObject({ kind: 'append', offset: 9, text: 'count: 2\n' });
 
     unwatchBackgroundTaskOutput('conn-1', file);
   });
@@ -146,10 +146,11 @@ describe('backgroundTaskOutputWatcher', () => {
   });
 
   it('does not throw when watching a file that does not exist yet', async () => {
-    const { watchBackgroundTaskOutput } = await import('../backgroundTaskOutputWatcher');
+    const { watchBackgroundTaskOutput, unwatchBackgroundTaskOutput } = await import('../backgroundTaskOutputWatcher');
     const { connections } = makeConnections();
     const file = join(tmpDir, 'not-created-yet.output');
 
     expect(() => watchBackgroundTaskOutput('conn-1', file, connections)).not.toThrow();
+    unwatchBackgroundTaskOutput('conn-1', file);
   });
 });

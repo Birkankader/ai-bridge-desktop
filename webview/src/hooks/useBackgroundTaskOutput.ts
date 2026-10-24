@@ -31,11 +31,28 @@ export function useBackgroundTaskOutput(outputFile: string | undefined) {
       return;
     }
     setState(INITIAL_STATE);
+    let endOffset: number | undefined;
 
     const unsubscribe = subscribe(MessageType.BACKGROUND_TASK_OUTPUT_CHANGED, (message) => {
-      const payload = message.payload as { outputFile?: string; text?: string; truncated?: boolean } | undefined;
+      const payload = message.payload as { outputFile?: string; text?: string; truncated?: boolean; kind?: string; offset?: number; endOffset?: number } | undefined;
       if (payload?.outputFile !== outputFile) return; // another watched task's update
-      setState({ text: payload.text ?? '', truncated: !!payload.truncated, loading: false });
+      if (payload.kind === 'append' && payload.offset !== endOffset) {
+        // A replacement subscription/reconnect needs a snapshot, never append
+        // into an unrelated generation or silently duplicate a byte range.
+        sendRaw(MessageType.UNWATCH_BACKGROUND_TASK_OUTPUT, { outputFile });
+        sendRaw(MessageType.WATCH_BACKGROUND_TASK_OUTPUT, { outputFile });
+        return;
+      }
+      endOffset = payload.endOffset;
+      setState(previous => {
+        const text = payload.kind === 'append' ? previous.text + (payload.text ?? '') : payload.text ?? '';
+        const start = Math.max(0, text.length - 200_000);
+        return {
+          text: text.slice(start + (start && /[\uDC00-\uDFFF]/.test(text[start]) ? 1 : 0)),
+          truncated: !!payload.truncated || text.length > 200_000,
+          loading: false,
+        };
+      });
     });
 
     sendRaw(MessageType.WATCH_BACKGROUND_TASK_OUTPUT, { outputFile });

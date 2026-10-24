@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mkdtemp, readFile, readdir, writeFile, chmod } from 'fs/promises';
+import * as fs from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -183,7 +184,9 @@ describe('forkSessionHandler', () => {
 
   it('reports a write failure instead of announcing a branch that is not there', async () => {
     const dir = await writeSession('origin', [user('u1', 'a'), assistant('a1', 'b'), user('u2', 'c')]);
-    await chmod(dir, 0o500); // readable, not writable
+    // Windows chmod does not revoke directory write access. Inject the actual
+    // filesystem failure so this contract is exercised on every host.
+    const denied = vi.spyOn(fs, 'writeFile').mockRejectedValueOnce(Object.assign(new Error('Permission denied'), { code: 'EACCES' }));
     const connections = createMockConnections();
 
     try {
@@ -192,7 +195,7 @@ describe('forkSessionHandler', () => {
       expect(ackOf(connections)?.status).toBe('error');
       expect(vi.mocked(connections.broadcastToAll)).not.toHaveBeenCalled();
     } finally {
-      await chmod(dir, 0o700);
+      denied.mockRestore();
     }
   });
 

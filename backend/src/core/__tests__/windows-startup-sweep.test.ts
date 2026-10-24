@@ -7,7 +7,7 @@ const { execFile, execFileSync, state } = vi.hoisted(() => ({
 }));
 vi.mock('child_process', () => ({ execFile, execFileSync }));
 vi.mock('os', async (original) => ({ ...await original<typeof import('os')>(), homedir: () => state.home }));
-import { sweepOrphanCliProcesses, killRegisteredCli, type CliRegistryEntry } from '../cli-registry';
+import { sweepOrphanCliProcesses, killRegisteredCli, findLiveCliForSession, type CliRegistryEntry } from '../cli-registry';
 import { readWindowsProcessSnapshot, terminateWindowsTree } from '../windows-processes';
 const originalPlatform = process.platform;
 let rows: { ProcessId: number; CommandLine: string | null }[];
@@ -182,5 +182,49 @@ describe('Windows startup registry sweep (simulated Windows commands)', () => {
     expect(await readWindowsProcessSnapshot()).toEqual(new Map([[9, 'node']]));
     execFile.mockImplementationOnce((_c, _a, _o, cb) => cb(null, '[{"ProcessId":"oops"}]', ''));
     expect(await readWindowsProcessSnapshot()).toBeNull();
+  });
+});
+describe('Windows conflict check before a chat starts (simulated Windows commands)', () => {
+  it('finds an orphan of the session from one asynchronous scan', async () => {
+    persist(entry(14000)); alive.add(14000);
+    persist(entry(14001));
+    rows = [{ ProcessId: 14000, CommandLine: 'cmd /c claude --resume session-14000' }];
+    expect(await findLiveCliForSession('session-14000')).toMatchObject({ entry: { pid: 14000 }, ownerAlive: false });
+    expect(execFile.mock.calls.map(call => call[0])).toEqual(['powershell.exe']);
+    expect(execFileSync).not.toHaveBeenCalled();
+    // Another session's record is not this check's to collect.
+    expect(existsSync(pathFor(14001))).toBe(true);
+  });
+  it('finds the CLI that outlived the shell the record names', async () => {
+    persist(entry(14010)); alive.add(14011);
+    rows = [{ ProcessId: 14011, CommandLine: 'claude --resume session-14010' }];
+    expect(await findLiveCliForSession('session-14010')).toMatchObject({ entry: { pid: 14010 }, ownerAlive: false });
+  });
+  it('reads the owner from the same scan, assuming it alive when its command line is unreadable', async () => {
+    persist(entry(14020)); alive.add(14020); alive.add(9000);
+    rows = [{ ProcessId: 14020, CommandLine: 'claude --resume session-14020' }, { ProcessId: 9000, CommandLine: 'node backend.mjs' }];
+    expect((await findLiveCliForSession('session-14020'))?.ownerAlive).toBe(true);
+    rows[1] = { ProcessId: 9000, CommandLine: null };
+    expect((await findLiveCliForSession('session-14020'))?.ownerAlive).toBe(true);
+    rows[1] = { ProcessId: 9000, CommandLine: 'notepad.exe' };
+    expect((await findLiveCliForSession('session-14020'))?.ownerAlive).toBe(false);
+    expect(execFile).toHaveBeenCalledTimes(3);
+  });
+  it('collects a record whose pid now runs something else', async () => {
+    persist(entry(14030)); alive.add(14030);
+    rows = [{ ProcessId: 14030, CommandLine: 'notepad.exe' }];
+    expect(await findLiveCliForSession('session-14030')).toBeNull();
+    expect(existsSync(pathFor(14030))).toBe(false);
+  });
+  it('does no process discovery when the session has no record', async () => {
+    persist(entry(14040));
+    expect(await findLiveCliForSession('session-other')).toBeNull();
+    expect(execFile).not.toHaveBeenCalled();
+  });
+  it('collects the record when no program can scan, as a failed argv read does', async () => {
+    persist(entry(14050)); alive.add(14050);
+    execFile.mockImplementationOnce((_c, _a, _o, cb) => cb(new Error('timeout'), '', ''));
+    expect(await findLiveCliForSession('session-14050')).toBeNull();
+    expect(existsSync(pathFor(14050))).toBe(false);
   });
 });

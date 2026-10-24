@@ -1,9 +1,31 @@
 {
+  "search": {
+    "label": "Find a setting",
+    "placeholder": "Search settings: RAM, permissions, Enter, diff…",
+    "results": "Matching settings",
+    "empty": "No matching settings",
+    "connectionScope": "Scope shown in the connection section"
+  },
+  "density": {
+    "label": "Interface density",
+    "description": "Comfortable adds space and larger controls. Your current reading position is preserved.",
+    "compact": "Compact",
+    "comfortable": "Comfortable"
+  },
   "layout": {
     "title": "Settings",
     "back": "Back",
     "toggleMenu": "Toggle menu",
     "close": "Close"
+  },
+  "save": {
+    "pending": "Not saved yet",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "error": "Could not save",
+    "retry": "Retry",
+    "retryFor": "Retry saving {{label}}",
+    "failedFor": "Could not save {{label}}. Reopen Settings to check the value."
   },
   "nav": {
     "general": "Chat",

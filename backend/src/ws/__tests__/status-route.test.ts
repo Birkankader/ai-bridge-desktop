@@ -10,7 +10,8 @@ vi.mock('../../core/claude', () => ({
 function createMockWs(readyState = 1) {
   return {
     readyState,
-    send: vi.fn(),
+    bufferedAmount: 0,
+    send: vi.fn((_data: string, callback?: (error?: Error) => void) => callback?.()),
     close: vi.fn(),
   } as unknown as import('ws').WebSocket;
 }

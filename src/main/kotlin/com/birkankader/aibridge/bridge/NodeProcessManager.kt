@@ -693,13 +693,27 @@ class NodeProcessManager(
             }
         }
 
+        // 2-3. Auto-discovery, reused across respawns while the PATH is unchanged and the
+        //      file still exists — see [DiscoveredNodeCache].
+        val searchPath = effectivePath()
+        var discoveredNow = false
+        val discovered = discoveredNodeCache.getOrDiscover(searchPath) {
+            discoveredNow = true
+            discoverNodeExecutable(searchPath)
+        }
+        if (discovered != null && !discoveredNow) logger.info("Using previously discovered node: $discovered")
+        return discovered
+    }
+
+    /** PATH lookup, then well-known install locations. Slow on Windows; see [findNodeExecutable]. */
+    private fun discoverNodeExecutable(searchPath: String): String? {
         // 2. PATH lookup via shell command (effectivePath captures the user's real
         //    shell PATH so the lookup succeeds even when the IDE is launched from GUI)
         try {
             val pb = ProcessBuilder(NodeExecutableResolver.pathLookupCommand(SystemInfo.isWindows))
                 .redirectErrorStream(true)
             // Inject shell-aware PATH so lookup succeeds even when IDE is launched from GUI
-            pb.environment()["PATH"] = effectivePath()
+            pb.environment()["PATH"] = searchPath
             val result = BoundedProcessRunner.run(pb)
             // `where` on Windows may return multiple lines; take the first
             val firstLine = result?.output?.lineSequence()?.firstOrNull()?.trim().orEmpty()
@@ -893,6 +907,9 @@ class NodeProcessManager(
     companion object {
         // How many recent stderr lines to retain for startup-failure diagnostics (#97).
         private const val MAX_STDERR_LINES = 30
+
+        // Shared by every manager: each respawn is a new NodeProcessManager.
+        private val discoveredNodeCache = DiscoveredNodeCache()
 
         // Upper bound on awaiting the shared resource-extraction gate before failing a
         // backend start. Extraction is normally prewarmed at app init and already done by

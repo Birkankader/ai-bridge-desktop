@@ -1,9 +1,31 @@
 {
+  "search": {
+    "label": "Ayar bul",
+    "placeholder": "Ayarlarda ara: RAM, izin, Enter, diff…",
+    "results": "Eşleşen ayarlar",
+    "empty": "Eşleşen ayar bulunamadı",
+    "connectionScope": "Kapsam bağlantı bölümünde gösterilir"
+  },
+  "density": {
+    "label": "Arayüz yoğunluğu",
+    "description": "Rahat görünüm aralıkları ve tıklama hedeflerini büyütür. Okuduğun mesajın konumu korunur.",
+    "compact": "Kompakt",
+    "comfortable": "Rahat"
+  },
   "layout": {
     "title": "Ayarlar",
     "back": "Geri",
     "toggleMenu": "Menüyü aç/kapat",
     "close": "Kapat"
+  },
+  "save": {
+    "pending": "Henüz kaydedilmedi",
+    "saving": "Kaydediliyor…",
+    "saved": "Kaydedildi",
+    "error": "Kaydedilemedi",
+    "retry": "Tekrar dene",
+    "retryFor": "{{label}} ayarını kaydetmeyi tekrar dene",
+    "failedFor": "{{label}} kaydedilemedi. Değeri kontrol etmek için Ayarlar'ı yeniden açın."
   },
   "nav": {
     "general": "Sohbet",

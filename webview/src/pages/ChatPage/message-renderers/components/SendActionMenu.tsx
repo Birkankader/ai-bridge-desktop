@@ -10,6 +10,96 @@ import { useSendActionsValue } from '../../SendActionsContext';
 const itemClass =
   'w-full text-start px-3 py-2 text-xs text-text-primary hover:bg-surface-hover transition-colors cursor-pointer';
 
+interface MenuContentProps {
+  sectionKey: string;
+  collapsed: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+}
+
+/** Only an open menu subscribes to actions that change with every stream delta. */
+function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: MenuContentProps) {
+  const { t } = useTranslation('chat');
+  const actions = useSendActionsValue();
+  // A send with no checkpoint behind it cannot be rewound to, so the two rewind
+  // entries are not drawn for it at all.
+  const canRewind = actions?.canRewind(sectionKey) ?? false;
+  // Nothing to offer while the CLI has not recorded this send yet: its id is
+  // still the webview's own, and every one of these actions names the send on a
+  // command line.
+  const canFork = actions?.canFork(sectionKey) ?? false;
+
+  return (
+    <>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          onToggle();
+          onClose();
+        }}
+        className={itemClass}
+      >
+        {collapsed ? t('sendActions.expandReply') : t('sendActions.collapseReply')}
+      </button>
+      {actions && canFork && (
+        <>
+          <div className="border-t border-border-default" />
+          {/*
+            Always offered. A send with nothing before it cannot branch
+            from shared history, but it can still open a new session
+            carrying this prompt, which is what the action does then.
+          */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              actions.forkConversation(sectionKey);
+              onClose();
+            }}
+            className={itemClass}
+          >
+            {t('sendActions.forkConversation')}
+          </button>
+          {/*
+            Hidden rather than disabled when there is no checkpoint for
+            this send, matching the Cursor extension. A greyed-out row
+            invites the user to work out why it is greyed out; the reason
+            here is that backups were never taken, which no amount of
+            clicking can change.
+          */}
+          {canRewind && (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  actions.rewindCode(sectionKey);
+                  onClose();
+                }}
+                className={itemClass}
+              >
+                {t('sendActions.rewindCode')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  actions.forkAndRewind(sectionKey);
+                  onClose();
+                }}
+                className={itemClass}
+              >
+                {t('sendActions.forkAndRewind')}
+              </button>
+            </>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 /**
  * The button at the top-right corner of a user send, and the menu it opens.
  *
@@ -51,20 +141,12 @@ export function SendActionMenu() {
   const { t } = useTranslation('chat');
   const fold = useSectionFoldValue();
   const sectionKey = useSectionKey();
-  const actions = useSendActionsValue();
   const [open, setOpen] = useState(false);
 
   if (!fold || sectionKey === null) return null;
 
   const collapsed = fold.isCollapsed(sectionKey);
   const label = t('sendActions.menuLabel');
-  // A send with no checkpoint behind it cannot be rewound to, so the two rewind
-  // entries are not drawn for it at all.
-  const canRewind = actions?.canRewind(sectionKey) ?? false;
-  // Nothing to offer while the CLI has not recorded this send yet: its id is
-  // still the webview's own, and every one of these actions names the send on a
-  // command line.
-  const canFork = actions?.canFork(sectionKey) ?? false;
 
   return (
     /*
@@ -105,79 +187,18 @@ export function SendActionMenu() {
         // Out of the chat's scroll container, so the menu is never clipped by
         // it. Same move as `Tooltip`'s interactive mode.
         appendTo={() => document.body}
-        render={attrs => (
+        // Tippy can retain hidden content. Unmount actions explicitly so closed
+        // menus neither subscribe nor scan the changing transcript.
+        render={attrs => open ? (
           <div
             role="menu"
             className="w-max max-w-[16rem] bg-surface-raised border border-border-default rounded-md shadow-xl overflow-hidden z-50"
             {...attrs}
           >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                fold.toggle(sectionKey);
-                setOpen(false);
-              }}
-              className={itemClass}
-            >
-              {collapsed ? t('sendActions.expandReply') : t('sendActions.collapseReply')}
-            </button>
-            {actions && canFork && (
-              <>
-                <div className="border-t border-border-default" />
-                {/*
-                  Always offered. A send with nothing before it cannot branch
-                  from shared history, but it can still open a new session
-                  carrying this prompt, which is what the action does then.
-                */}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    actions.forkConversation(sectionKey);
-                    setOpen(false);
-                  }}
-                  className={itemClass}
-                >
-                  {t('sendActions.forkConversation')}
-                </button>
-                {/*
-                  Hidden rather than disabled when there is no checkpoint for
-                  this send, matching the Cursor extension. A greyed-out row
-                  invites the user to work out why it is greyed out; the reason
-                  here is that backups were never taken, which no amount of
-                  clicking can change.
-                */}
-                {canRewind && (
-                  <>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        actions.rewindCode(sectionKey);
-                        setOpen(false);
-                      }}
-                      className={itemClass}
-                    >
-                      {t('sendActions.rewindCode')}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        actions.forkAndRewind(sectionKey);
-                        setOpen(false);
-                      }}
-                      className={itemClass}
-                    >
-                      {t('sendActions.forkAndRewind')}
-                    </button>
-                  </>
-                )}
-              </>
-            )}
+            <SendActionMenuContent sectionKey={sectionKey} collapsed={collapsed}
+              onToggle={() => fold.toggle(sectionKey)} onClose={() => setOpen(false)} />
           </div>
-        )}
+        ) : null}
       >
         {/*
           `Tooltip` rather than a `title` attribute: native tooltips do not

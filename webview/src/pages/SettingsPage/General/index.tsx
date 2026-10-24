@@ -1,5 +1,6 @@
 import { SettingSection, SettingRow } from '../common';
-import { ToggleSwitch } from '@/components/ToggleSwitch';
+import { SavedToggle } from '../common/SavedToggle';
+import { ResponseLanguageInput } from './ResponseLanguageInput';
 import { ChatPaginationRow } from './ChatPaginationRow';
 import { FileSuggestionRow } from './FileSuggestionRow';
 import { ComputerUseRow } from './ComputerUseRow';
@@ -8,6 +9,7 @@ import { TextOnlyModelsRow } from './TextOnlyModelsRow';
 import { SettingsDetails } from '../SettingsDetails';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { SettingBadge, SettingBadgeVariant } from '@/components';
 import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
@@ -19,13 +21,24 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 // only, matching how the Claude Code docs present them. `value` is the stored
 // setting mapped to a locale in languageMap.ts.
 export function GeneralSettings() {
+  const { scope } = useSettings();
+  const { scope: claudeScope } = useClaudeSettings();
+  const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
+  // An in-flight save belongs to the context where the edit was made. Remounting
+  // also keeps its feedback/draft from appearing under a different scope.
+  return <GeneralSettingsContent key={JSON.stringify([scope, claudeScope, workingDirectory])} />;
+}
+
+function GeneralSettingsContent() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
   // uiLanguage / useCtrlEnterToSend / focusInputOnEditorContext live in the app
   // settings (they are NOT in Claude's official schema). `language` and
   // `respectGitignore` ARE official keys, so they are read from and written to
   // the native Claude settings — see backend settings-migration.ts.
-  const { scopeSettings, updateSetting } = useSettings();
+  const { scopeSettings, updateSettingWithScope, scope } = useSettings();
+  const updateSetting = <K extends keyof typeof scopeSettings>(key: K, value: NonNullable<typeof scopeSettings[K]>) =>
+    updateSettingWithScope(key, value, scope, { throwOnError: true });
   const {
     scopeSettings: claudeScopeSettings,
     updateSetting: updateClaudeSetting,
@@ -54,6 +67,7 @@ export function GeneralSettings() {
 
       <SettingSection title={t('office.messages')}>
         <SettingRow
+          settingId="response-language"
           label={t('general.language.label')}
           description={t('general.language.description')}
           isOverridden={isOverridden('language')}
@@ -64,30 +78,25 @@ export function GeneralSettings() {
             />
           }
         >
-          <input
-            type="text"
-            value={responseLanguage}
-            onChange={(e) => void updateClaudeSetting('language', e.target.value || null)}
-            placeholder={t('general.language.placeholder')}
-            aria-label={t('general.language.label')}
-            className="w-48 bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary"
-          />
+          <ResponseLanguageInput value={responseLanguage}
+            onSave={value => updateClaudeSetting('language', value || null)} />
         </SettingRow>
 
         <SettingRow
+          settingId="send-key"
           label={t('general.useCtrlEnterToSend.label', { modifier: sendModifier })}
           description={t('general.useCtrlEnterToSend.description')}
           isOverridden={isOverridden(SettingKey.USE_CTRL_ENTER_TO_SEND)}
         >
-          <ToggleSwitch
-            checked={useCtrlEnterToSend}
-            onChange={(checked) => updateSetting(SettingKey.USE_CTRL_ENTER_TO_SEND, checked)}
-            ariaLabel={t('general.useCtrlEnterToSend.label', { modifier: sendModifier })}
+          <SavedToggle
+            value={useCtrlEnterToSend}
+            onSave={(checked) => updateSetting(SettingKey.USE_CTRL_ENTER_TO_SEND, checked)}
+            label={t('general.useCtrlEnterToSend.label', { modifier: sendModifier })}
           />
         </SettingRow>
 
       </SettingSection>
-      <SettingsDetails title={t('office.chatDetails')}>
+      <SettingsDetails id="chat" title={t('office.chatDetails')}>
       <SettingSection>
         <SettingRow
           label={t('general.respectGitignore.label')}
@@ -100,10 +109,10 @@ export function GeneralSettings() {
             />
           }
         >
-          <ToggleSwitch
-            checked={respectGitignore}
-            onChange={(checked) => void updateClaudeSetting('respectGitignore', checked)}
-            ariaLabel={t('general.respectGitignore.label')}
+          <SavedToggle
+            value={respectGitignore}
+            onSave={(checked) => updateClaudeSetting('respectGitignore', checked)}
+            label={t('general.respectGitignore.label')}
           />
         </SettingRow>
 
@@ -118,22 +127,23 @@ export function GeneralSettings() {
             />
           }
         >
-          <ToggleSwitch
-            checked={fileCheckpointingEnabled}
-            onChange={(checked) => void updateClaudeSetting('fileCheckpointingEnabled', checked)}
-            ariaLabel={t('general.fileCheckpointing.label')}
+          <SavedToggle
+            value={fileCheckpointingEnabled}
+            onSave={(checked) => updateClaudeSetting('fileCheckpointingEnabled', checked)}
+            label={t('general.fileCheckpointing.label')}
           />
         </SettingRow>
 
         <SettingRow
+          settingId="auto-resume"
           label={t('general.autoResumeOnLimit.label')}
           description={t('general.autoResumeOnLimit.description')}
           isOverridden={isOverridden(SettingKey.AUTO_RESUME_ON_LIMIT)}
         >
-          <ToggleSwitch
-            checked={autoResumeOnLimit}
-            onChange={(checked) => updateSetting(SettingKey.AUTO_RESUME_ON_LIMIT, checked)}
-            ariaLabel={t('general.autoResumeOnLimit.label')}
+          <SavedToggle
+            value={autoResumeOnLimit}
+            onSave={(checked) => updateSetting(SettingKey.AUTO_RESUME_ON_LIMIT, checked)}
+            label={t('general.autoResumeOnLimit.label')}
           />
         </SettingRow>
 
@@ -149,13 +159,14 @@ export function GeneralSettings() {
 
         <ChatPaginationRow />
         <SettingRow
+          settingId="low-resource"
           label={t('aibridge:performance.title')}
           description={t('aibridge:performance.description')}
           isOverridden={isOverridden(SettingKey.LOW_RESOURCE_MODE)}
         >
-          <ToggleSwitch checked={scopeSettings[SettingKey.LOW_RESOURCE_MODE] ?? true}
-            onChange={checked => updateSetting(SettingKey.LOW_RESOURCE_MODE, checked)}
-            ariaLabel={t('aibridge:performance.title')} />
+          <SavedToggle value={scopeSettings[SettingKey.LOW_RESOURCE_MODE] ?? true}
+            onSave={checked => updateSetting(SettingKey.LOW_RESOURCE_MODE, checked)}
+            label={t('aibridge:performance.title')} />
         </SettingRow>
 
       </SettingSection>

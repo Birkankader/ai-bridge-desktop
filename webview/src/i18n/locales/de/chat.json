@@ -1,4 +1,35 @@
 {
+  "starters": {
+    "label": "Mit einem Entwurf beginnen",
+    "editFirst": "Wird Ihrem Entwurf hinzugefügt; Sie können ihn vor dem Senden bearbeiten.",
+    "explain": {
+      "label": "Dieses Projekt erklären",
+      "prompt": "Erkläre den Zweck, die Architektur und die wichtigsten Einstiegspunkte dieses Projekts. Ändere keine Dateien."
+    },
+    "review": {
+      "label": "Ausgewählten Code prüfen",
+      "prompt": "Prüfe den Code im angehängten Editor-Kontext auf Korrektheit, Verständlichkeit und mögliche Fehler. Wenn kein Code angehängt ist, frag mich, welchen Code du prüfen sollst. Bearbeite noch keine Dateien."
+    },
+    "plan": {
+      "label": "Eine Änderung planen",
+      "prompt": "Hilf mir, eine Änderung an diesem Projekt zu planen. Frag zuerst, was ich ändern möchte, und schlage dann einen kurzen Plan vor, bevor du Dateien bearbeitest."
+    }
+  },
+  "activityStatus": {
+    "unknown": "Verbindung unterbrochen; der Status der Arbeit kann nicht überprüft werden",
+    "permission": "Wartet auf Ihre Freigabe oder Antwort",
+    "retry": "Wartet auf einen erneuten Versuch der Anbieteranfrage",
+    "queued": "In der Warteschlange – wartet auf einen freien Aufgabenplatz",
+    "sending": "Ihre Nachricht wird gesendet",
+    "streaming": "Antwort wird erstellt",
+    "background": "Die Antwort ist beendet; Hintergrundarbeiten laufen noch",
+    "openBackground": "Hintergrundaufgaben: {{count}}",
+    "stopReply": "Diese Antwort stoppen",
+    "stopBackground": "Hintergrundaufgaben stoppen",
+    "stopAll": "Antwort und Hintergrundaufgaben stoppen",
+    "stopAllConfirm": "Die aktuelle Antwort stoppen und den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet.",
+    "stopBackgroundConfirm": "Den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet."
+  },
   "fileOpenFailed": "{{path}} konnte nicht geöffnet werden",
   "inputBanner": {
     "close": "Schließen"
@@ -497,6 +528,15 @@
     "stoppedHint": "Ihre Unterhaltung bleibt erhalten. Setzen Sie sie fort, sobald die Verbindung wieder steht.",
     "stoppedHintOutput": "Ihre Unterhaltung bleibt erhalten. Bitten Sie Claude, in kleineren Schritten zu arbeiten, oder setzen Sie an der Stelle fort.",
     "resumeNow": "An der Stelle fortsetzen"
+  },
+  "apiRetry": {
+    "label": {
+      "network": "Verbindungsfehler — neuer Versuch läuft",
+      "server": "API-Serverfehler — neuer Versuch läuft",
+      "rate": "Ratenlimit erreicht — neuer Versuch läuft",
+      "generic": "API-Fehler — neuer Versuch läuft"
+    },
+    "nextIn": "nächster Versuch in {{seconds}} s"
   },
   "apiError": {
     "network": "Verbindung abgebrochen (vorübergehender Netzwerkfehler)",

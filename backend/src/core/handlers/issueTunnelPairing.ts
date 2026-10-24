@@ -26,7 +26,7 @@ export async function issueTunnelPairingHandler(
   const status = getTunnelStatus();
 
   if (!status.enabled || !status.url) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Tunnel is not running',
@@ -37,7 +37,7 @@ export async function issueTunnelPairingHandler(
   const code = tunnelPairing.issueCode();
   const pairUrl = buildPairingUrl(status.url, code);
   // Never log the code or the URL (the URL embeds the code).
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     pairUrl,

@@ -39,6 +39,7 @@ export enum SettingKey {
   // prefers-color-scheme, since no IDE colors are injected there.
   THEME = 'theme',
   FONT_SIZE = 'fontSize',
+  UI_DENSITY = 'uiDensity',
   // Whole-interface scale driven by CmdOrCtrl +/- and CmdOrCtrl + wheel.
   // Independent of FONT_SIZE: effective text size is fontSize × zoomLevel.
   ZOOM_LEVEL = 'zoomLevel',
@@ -350,6 +351,7 @@ export interface SettingsState {
   [SettingKey.NODE_PATH]: string | null;
   [SettingKey.THEME]: ThemeMode;
   [SettingKey.FONT_SIZE]: number;
+  [SettingKey.UI_DENSITY]: 'compact' | 'comfortable';
   [SettingKey.ZOOM_LEVEL]: number;
   [SettingKey.LINE_HEIGHT]: number;
   [SettingKey.AUTO_SCROLL_THRESHOLD]: number;
@@ -398,6 +400,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.NODE_PATH]: null,
   [SettingKey.THEME]: ThemeMode.SYSTEM,
   [SettingKey.FONT_SIZE]: 13,
+  [SettingKey.UI_DENSITY]: 'compact',
   [SettingKey.ZOOM_LEVEL]: ZOOM_DEFAULT,
   [SettingKey.LINE_HEIGHT]: LINE_HEIGHT_DEFAULT,
   [SettingKey.AUTO_SCROLL_THRESHOLD]: AUTO_SCROLL_THRESHOLD_DEFAULT,

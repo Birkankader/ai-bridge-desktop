@@ -31,6 +31,43 @@ describe('message navigation', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('puts the target back while the messages around it wake up and change height', () => {
+    const element = document.createElement('div');
+    let top = 300;
+    element.getBoundingClientRect = () => ({ top }) as DOMRect;
+    element.scrollIntoView = vi.fn(() => { top = 300; });
+    document.body.append(element);
+    const stop = revealMessageElement(element);
+    vi.advanceTimersByTime(32);
+    expect(element.scrollIntoView).toHaveBeenCalledTimes(1);
+
+    top = 1200; // a reply above it rendered taller than its placeholder
+    vi.advanceTimersByTime(16);
+    expect(element.scrollIntoView).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(1000);
+    top = 1500; // long after the jump: the user's own scrolling, left alone
+    vi.advanceTimersByTime(100);
+    expect(element.scrollIntoView).toHaveBeenCalledTimes(2);
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('stops holding the target as soon as the user scrolls', () => {
+    const element = document.createElement('div');
+    let top = 300;
+    element.getBoundingClientRect = () => ({ top }) as DOMRect;
+    element.scrollIntoView = vi.fn(() => { top = 300; });
+    document.body.append(element);
+    const stop = revealMessageElement(element);
+    vi.advanceTimersByTime(32);
+    window.dispatchEvent(new Event('wheel'));
+    top = 900;
+    vi.advanceTimersByTime(100);
+    expect(element.scrollIntoView).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
   it('cancels a pending jump when its session closes or a newer target replaces it', () => {
     const element = document.createElement('div');
     element.scrollIntoView = vi.fn();

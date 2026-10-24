@@ -123,6 +123,12 @@ export class AcpBridge {
   private suppressUpdates = false;
   private turn: TurnState | null = null;
   private turnRunning = false;
+  /**
+   * How many queued prompts a Stop covered while their turn was still opening
+   * its session, before it had any state. Prompts sent after the Stop are not
+   * covered: as with the CLI, they start the next turn.
+   */
+  private stoppedWhileOpening = 0;
   private readonly queue: QueuedPrompt[] = [];
   private readonly pendingPermissions = new Map<string, PendingPermission>();
   private usage: { used?: number; size?: number; cost?: number } = {};
@@ -579,6 +585,7 @@ export class AcpBridge {
       }
     } finally {
       this.turnRunning = false;
+      this.stoppedWhileOpening = 0;
     }
   }
 
@@ -605,6 +612,7 @@ export class AcpBridge {
       await this.ensureSession();
     } catch (error) {
       this.queue.splice(0);
+      this.stoppedWhileOpening = 0;
       this.turn = turn;
       this.emitError(`${this.label} could not open a session: ${describe(await this.explainAgentFailure(error))}`);
       this.emitResult(turn, 'error', true, {});
@@ -612,10 +620,13 @@ export class AcpBridge {
       return;
     }
     this.turn = turn;
+    const stopped = this.stoppedWhileOpening;
+    this.stoppedWhileOpening = 0;
+    if (stopped > 0) turn.cancelled = true;
     this.emitInit();
     let first = true;
     while (this.queue.length > 0) {
-      const batch = this.queue.splice(0);
+      const batch = this.queue.splice(0, first && stopped > 0 ? stopped : this.queue.length);
       if (first) {
         compacting = batch.length === 1 && isCommandPrompt(batch[0].content, 'compact') &&
           this.commands.some(command => command.name === 'compact');
@@ -638,6 +649,13 @@ export class AcpBridge {
         prompts.push(toAcpPrompt(await this.describeImagesForModel(queued.content), this.acceptsImages));
       }
       first = false;
+      // Stopped before the prompt left — while the session was opening or the
+      // images were being described. Like the CLI, keep the prompt in the
+      // transcript but never send it.
+      if (turn.cancelled) {
+        stopReason = 'cancelled';
+        break;
+      }
       try {
         const response = await this.peer!.request<Record<string, unknown>>('session/prompt', {
           sessionId: this.agentSessionId, prompt: joinPrompts(prompts),
@@ -717,9 +735,14 @@ export class AcpBridge {
       this.emit({ type: 'control_cancel_request', request_id: requestId });
     }
     this.pendingPermissions.clear();
-    if (!this.turn || !this.agentSessionId) return;
+    // Opening a session takes as long as starting the harness. A Stop pressed
+    // then used to find no turn and was lost, and the prompt ran to the end.
+    if (!this.turn) {
+      if (this.turnRunning) this.stoppedWhileOpening = this.queue.length;
+      return;
+    }
     this.turn.cancelled = true;
-    this.peer?.notify('session/cancel', { sessionId: this.agentSessionId });
+    if (this.agentSessionId) this.peer?.notify('session/cancel', { sessionId: this.agentSessionId });
   }
 
   private emitInit(): void {

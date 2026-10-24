@@ -89,6 +89,34 @@ class BackendRetryControllerTest {
     }
 
     @Test
+    fun `a retry counts as running until its failure has been shown`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val controller = BackendRetryController(scope)
+        val failureShown = CountDownLatch(1)
+        val runningWhileShowing = AtomicReference<Boolean>()
+        val showFailure = CountDownLatch(1)
+        try {
+            assertFalse(controller.isRunning)
+            assertTrue(controller.start({ false }, {}, {}, { throw IllegalStateException("no port") }, { _ ->
+                // Suspends like the panel's hop to the EDT; recovery must not see a gap here.
+                kotlinx.coroutines.delay(50)
+                runningWhileShowing.set(controller.isRunning)
+                showFailure.countDown()
+                failureShown.countDown()
+            }))
+            assertTrue(failureShown.await(5, TimeUnit.SECONDS))
+            assertTrue(runningWhileShowing.get(), "the retry must still count as running while its failure is shown")
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (controller.isRunning && System.nanoTime() < deadline) Thread.sleep(10)
+            assertFalse(controller.isRunning, "a finished retry must let the next one start")
+            assertTrue(controller.start({ false }, {}, {}, {}))
+        } finally {
+            showFailure.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `disposed panel rejects retry before changing UI or restarting`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val calls = AtomicInteger()

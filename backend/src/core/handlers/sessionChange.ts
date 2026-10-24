@@ -3,15 +3,15 @@ import type { Bridge } from '../../bridge/bridge-interface';
 import type { IPCMessage } from '../types';
 import { MessageType } from '../../shared';
 
-export function sessionChangeHandler(
+export async function sessionChangeHandler(
   connectionId: string,
   message: IPCMessage,
   connections: ConnectionManager,
   _bridge: Bridge,
-): void {
+): Promise<void> {
   const sessionId = message.payload?.sessionId as string | undefined;
   if (sessionId) {
     connections.subscribe(connectionId, sessionId);
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

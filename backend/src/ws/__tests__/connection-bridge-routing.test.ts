@@ -6,7 +6,8 @@ import type { Bridge } from '../../bridge/bridge-interface';
 function createMockWs() {
   return {
     readyState: 1,
-    send: vi.fn(),
+    bufferedAmount: 0,
+    send: vi.fn((_data: string, callback?: (error?: Error) => void) => callback?.()),
     on: vi.fn(),
     close: vi.fn(),
   } as any;

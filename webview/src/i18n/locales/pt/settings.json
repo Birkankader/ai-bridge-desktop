@@ -1,9 +1,31 @@
 {
+  "search": {
+    "label": "Encontrar uma configuração",
+    "placeholder": "Pesquisar configurações: RAM, permissões, Enter, diff…",
+    "results": "Configurações correspondentes",
+    "empty": "Nenhuma configuração correspondente",
+    "connectionScope": "Escopo mostrado na seção de conexão"
+  },
+  "density": {
+    "label": "Densidade da interface",
+    "description": "O modo Confortável adiciona espaço e controles maiores. Sua posição de leitura atual é preservada.",
+    "compact": "Compacta",
+    "comfortable": "Confortável"
+  },
   "layout": {
     "title": "Configurações",
     "back": "Voltar",
     "toggleMenu": "Alternar menu",
     "close": "Fechar"
+  },
+  "save": {
+    "pending": "Ainda não salvo",
+    "saving": "Salvando…",
+    "saved": "Salvo",
+    "error": "Não foi possível salvar",
+    "retry": "Tentar novamente",
+    "retryFor": "Tentar salvar {{label}} novamente",
+    "failedFor": "Não foi possível salvar {{label}}. Reabra as configurações para verificar o valor."
   },
   "nav": {
     "general": "Chat",

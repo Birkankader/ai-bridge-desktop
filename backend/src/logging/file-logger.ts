@@ -1,151 +1,117 @@
-import { createWriteStream, WriteStream } from 'fs';
-import { mkdir, stat, readdir, unlink, rename } from 'fs/promises';
+import { mkdir, stat, readdir, unlink, rename, open, type FileHandle } from 'fs/promises';
 import { join } from 'path';
 import { homedir } from 'os';
 
-const DEFAULT_LOG_DIR = join(homedir(), '.ai-bridge', 'logs');
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-const MAX_TOTAL_SIZE = 2 * 1024 * 1024 * 1024; // 2GB
+interface FileLoggerOptions {
+  bufferBytes?: number;
+  fileBytes?: number;
+  totalBytes?: number;
+  onError?: (error: Error) => void;
+}
 
+/** Diagnostic logs only; the CLI persists original conversation events.
+ * Console cannot await disk pressure: stop this sink explicitly on overflow,
+ * preserving accepted lines without building an unbounded queue. */
 export class FileLogger {
-  private readonly logDir: string;
-  private stream: WriteStream | null = null;
-  private currentSize: number = 0;
-  private isRotating: boolean = false;
-  private rotationBuffer: string[] = [];
+  private handle?: FileHandle;
+  private currentSize = 0;
+  private readonly queue: Array<{ line: string; bytes: number }> = [];
+  private queuedBytes = 0;
+  private pumping?: Promise<void>;
+  private closed = false;
+  private failed = false;
+  private sequence = 0;
+  private readonly bufferBytes: number;
+  private readonly fileBytes: number;
+  private readonly totalBytes: number;
 
-  constructor(logDir: string = DEFAULT_LOG_DIR) {
-    this.logDir = logDir;
+  constructor(private readonly logDir = join(homedir(), '.ai-bridge', 'logs'), private readonly options: FileLoggerOptions = {}) {
+    this.bufferBytes = options.bufferBytes ?? 2 * 1024 * 1024;
+    this.fileBytes = options.fileBytes ?? 50 * 1024 * 1024;
+    this.totalBytes = options.totalBytes ?? 256 * 1024 * 1024;
   }
 
   async init(): Promise<void> {
     await mkdir(this.logDir, { recursive: true });
-
-    const logFilePath = join(this.logDir, 'server.log');
-    this.stream = createWriteStream(logFilePath, { flags: 'a' });
-
-    try {
-      const fileStat = await stat(logFilePath);
-      this.currentSize = fileStat.size;
-    } catch {
-      // If the file does not exist, start the size at 0
-      this.currentSize = 0;
-    }
+    this.handle = await open(join(this.logDir, 'server.log'), 'a');
+    this.currentSize = (await this.handle.stat()).size;
+    if (this.currentSize >= this.fileBytes) await this.rotate();
+    await this.enforceCapLimit();
   }
+
+  get pendingBytes(): number { return this.queuedBytes; }
 
   write(line: string): void {
-    if (this.isRotating) {
-      this.rotationBuffer.push(line);
+    if (this.closed || this.failed || !this.handle) return;
+    // Include the in-flight line and retained UTF-16 strings in the budget.
+    const bytes = 64 + line.length * 2;
+    if (this.queuedBytes + bytes > this.bufferBytes || Buffer.byteLength(line) > this.fileBytes) {
+      this.fail(new Error('Diagnostic file logging stopped: buffer budget exceeded. Console and conversation events remain available.'));
       return;
     }
-
-    if (!this.stream) {
-      return;
-    }
-
-    this.stream.write(line);
-    this.currentSize += Buffer.byteLength(line, 'utf8');
-    this.checkRotation();
+    this.queue.push({ line, bytes });
+    this.queuedBytes += bytes;
+    if (!this.pumping) this.pumping = this.flush().finally(() => { this.pumping = undefined; });
   }
 
-  private checkRotation(): void {
-    if (this.currentSize > MAX_FILE_SIZE) {
-      this.rotate().catch((err) => {
-        console.error('[FileLogger] Rotation failed:', err);
-      });
+  private async flush(): Promise<void> {
+    try {
+      while (this.queue.length) {
+        const next = this.queue[0];
+        const length = Buffer.byteLength(next.line);
+        if (this.currentSize + length > this.fileBytes) await this.rotate();
+        await this.handle!.writeFile(next.line, 'utf8');
+        this.currentSize += length;
+        this.queue.shift();
+        this.queuedBytes -= next.bytes;
+      }
+    } catch (error) {
+      this.queue.length = 0;
+      this.queuedBytes = 0;
+      this.fail(error instanceof Error ? error : new Error(String(error)));
     }
+  }
+
+  private fail(error: Error): void {
+    if (this.failed) return;
+    this.failed = true;
+    // Bypass intercepted console to avoid recursion on disk failure.
+    if (this.options.onError) this.options.onError(error);
+    else process.stderr.write(`[FileLogger] ${error.message}\n`);
   }
 
   private async rotate(): Promise<void> {
-    if (!this.stream) {
-      return;
-    }
-
-    this.isRotating = true;
-
-    // Wait for the current stream to finish (register the finish listener before calling end() so the event is not missed)
-    const oldStream = this.stream;
-    this.stream = null;
-    await new Promise<void>((resolve) => {
-      oldStream.on('finish', resolve);
-      oldStream.end();
-    });
-
-    // Rename server.log → server-{timestamp}.log
+    await this.handle?.close();
     const timestamp = new Date().toISOString().replace(/[:.]/g, '');
-    const oldLogPath = join(this.logDir, 'server.log');
-    const archivedLogPath = join(this.logDir, `server-${timestamp}.log`);
-
-    try {
-      await rename(oldLogPath, archivedLogPath);
-    } catch (err) {
-      console.error('[FileLogger] Failed to rename log file:', err);
-    }
-
-    // Open a new server.log stream
-    const newLogPath = join(this.logDir, 'server.log');
-    this.stream = createWriteStream(newLogPath, { flags: 'a' });
+    await rename(join(this.logDir, 'server.log'), join(this.logDir, `server-${timestamp}-${process.pid}-${this.sequence++}.log`));
+    this.handle = await open(join(this.logDir, 'server.log'), 'a');
     this.currentSize = 0;
-
-    // Flush the buffered lines to the new stream
-    const buffered = this.rotationBuffer.slice();
-    this.rotationBuffer = [];
-    this.isRotating = false;
-
-    for (const line of buffered) {
-      this.stream.write(line);
-      this.currentSize += Buffer.byteLength(line, 'utf8');
-    }
-
-    // Enforce the size cap
-    try {
-      await this.enforceCapLimit();
-    } catch (err) {
-      console.error('[FileLogger] Failed to enforce size cap:', err);
-    }
+    await this.enforceCapLimit();
   }
 
   private async enforceCapLimit(): Promise<void> {
-    const entries = await readdir(this.logDir);
-    const archiveNames = entries.filter((name) => /^server-.+\.log$/.test(name));
-
-    // Collect the size and name of each archive file
-    const archives: Array<{ name: string; size: number }> = [];
-    for (const name of archiveNames) {
+    const archives: Array<{ name: string; size: number; modified: number }> = [];
+    for (const name of await readdir(this.logDir)) {
+      if (!/^server-.+\.log$/.test(name)) continue;
       try {
-        const fileStat = await stat(join(this.logDir, name));
-        archives.push({ name, size: fileStat.size });
-      } catch {
-        // Skip if stat fails
-      }
+        const info = await stat(join(this.logDir, name));
+        if (info.isFile()) archives.push({ name, size: info.size, modified: info.mtimeMs });
+      } catch { /* An archive may already have been removed. */ }
     }
-
-    // Sort by name, ascending (the timestamp is part of the name, so older files come first)
-    archives.sort((a, b) => a.name.localeCompare(b.name));
-
-    let totalSize = archives.reduce((sum, f) => sum + f.size, 0);
-
+    archives.sort((a, b) => a.modified - b.modified || a.name.localeCompare(b.name));
+    // Reserve a whole live file so continued writes cannot exceed the cap.
+    let total = archives.reduce((sum, file) => sum + file.size, this.fileBytes);
     for (const archive of archives) {
-      if (totalSize <= MAX_TOTAL_SIZE) {
-        break;
-      }
-      try {
-        await unlink(join(this.logDir, archive.name));
-        totalSize -= archive.size;
-      } catch (err) {
-        console.error(`[FileLogger] Failed to delete archive (${archive.name}):`, err);
-      }
+      if (total <= this.totalBytes) break;
+      await unlink(join(this.logDir, archive.name));
+      total -= archive.size;
     }
   }
 
-  close(): Promise<void> {
-    return new Promise<void>((resolve) => {
-      if (!this.stream) {
-        resolve();
-        return;
-      }
-      this.stream.on('finish', resolve);
-      this.stream.end();
-    });
+  async close(): Promise<void> {
+    this.closed = true;
+    await this.pumping;
+    await this.handle?.close();
+    this.handle = undefined;
   }
 }

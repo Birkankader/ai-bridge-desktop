@@ -72,7 +72,7 @@ export async function getUsageReportHandler(
   const workingDir = (message.payload as { workingDir?: string })?.workingDir;
 
   if (!force && cachedReport !== null && Date.now() - cachedAt < CACHE_TTL_MS) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       report: cachedReport,
@@ -86,13 +86,13 @@ export async function getUsageReportHandler(
     const report = await runUsageReport(workingDir);
     cachedReport = report;
     cachedAt = Date.now();
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       report,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       report: cachedReport,

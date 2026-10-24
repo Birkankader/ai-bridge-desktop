@@ -19,15 +19,18 @@ import { runtimeTasks } from '../features/runtime-tasks';
  * which settles and drops the entries. That is the case this cleanup was for —
  * a live process still reports its own `task_notification`.
  */
-export function stopSessionHandler(
+export async function stopSessionHandler(
   connectionId: string,
   message: IPCMessage,
   connections: ConnectionManager,
   _bridge: Bridge,
-): void {
-  const client = connections.getClient(connectionId);
-  if (client?.subscribedSessionId) {
-    const sessionId = client.subscribedSessionId;
+): Promise<void> {
+  // The chat names its session. A Stop pressed right after a chat's first send
+  // can arrive before that send has subscribed this connection, which may
+  // still be subscribed to the chat open before it.
+  const named = message.payload?.sessionId;
+  const sessionId = typeof named === 'string' && named ? named : connections.getClient(connectionId)?.subscribedSessionId;
+  if (sessionId) {
     runtimeTasks(connections).limiter.cancelSession(sessionId);
     cancelApiRecovery(connections, sessionId);
     const session = connections.getSession(sessionId);
@@ -43,5 +46,5 @@ export function stopSessionHandler(
       }
     }
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

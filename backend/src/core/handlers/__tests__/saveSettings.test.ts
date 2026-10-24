@@ -106,6 +106,24 @@ describe('saveSettingsHandler hostMode push', () => {
     expect(bridge.pushHostModeForProject).not.toHaveBeenCalled();
   });
 
+  // Kotlin's language cache is IDE-wide, so a project override must not reach it.
+  it('pushes a global uiLanguage save, and not a project-scoped one', async () => {
+    const connections = createMockConnections();
+    const bridge = { pushUiLanguage: vi.fn() } as unknown as Bridge & { pushUiLanguage: (l: string | null) => void };
+    vi.mocked(saveSettingToScope).mockResolvedValue({ status: 'ok' });
+    const save = (value: unknown, scope: 'global' | 'project') => saveSettingsHandler('conn-1', {
+      type: MessageType.SAVE_SETTINGS, timestamp: 0, requestId: `lang-${scope}`,
+      payload: { key: 'uiLanguage', value, scope, workingDir: '/home/u/proj' },
+    }, connections, bridge);
+
+    await save('turkish', 'project');
+    expect(bridge.pushUiLanguage).not.toHaveBeenCalled();
+    await save('turkish', 'global');
+    expect(bridge.pushUiLanguage).toHaveBeenLastCalledWith('turkish');
+    await save(null, 'global');
+    expect(bridge.pushUiLanguage).toHaveBeenLastCalledWith(null);
+  });
+
   it('is a no-op for a bridge without the hostMode push (browser mode)', async () => {
     const connections = createMockConnections();
     const browserBridge = {} as Bridge; // no pushHostModeForProject

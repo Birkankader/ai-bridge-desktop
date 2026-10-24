@@ -52,11 +52,41 @@ export class Claude {
   // override is applied, so we can restore it when the override is later cleared.
   private static readonly inheritedConfigDir = process.env.CLAUDE_CONFIG_DIR;
 
+  // Startup work that has to finish before any CLI starts, but not before the
+  // server listens: each step is a PowerShell cold start on Windows, seconds on
+  // a busy machine, and running them ahead of PORT held the whole panel on its
+  // loading screen. See holdLaunchesUntil. A launch waits only while some of
+  // that work is pending; otherwise it starts in the same tick, as it always did.
+  private static launchGate: Promise<unknown> = Promise.resolve();
+  private static launchHolds = 0;
+
   /** Load cliPath from settings. Call at server start or on settings change. */
   static async refresh(workingDir?: string): Promise<void> {
     await refreshWindowsUserEnv();
     Claude.initialized = true;
     await Claude.applyConfigDir(workingDir);
+  }
+
+  /**
+   * Startup half of {@link refresh}: the settings projection (cheap file reads
+   * that handlers depend on) completes now, while the Windows user environment
+   * read runs alongside the rest of startup. A CLI launched before it lands
+   * waits for it, so no child starts with stale ANTHROPIC_* connection values.
+   */
+  static async refreshAtStartup(): Promise<void> {
+    Claude.holdLaunchesUntil(refreshWindowsUserEnv());
+    Claude.initialized = true;
+    await Claude.applyConfigDir();
+  }
+
+  /**
+   * Make every CLI launch wait for [work]. A failure in it never blocks a
+   * launch — the work it stands for is best effort either way.
+   */
+  static holdLaunchesUntil(work: Promise<unknown>): void {
+    Claude.launchHolds += 1;
+    const settled = work.catch(() => {}).finally(() => { Claude.launchHolds -= 1; });
+    Claude.launchGate = Promise.all([Claude.launchGate, settled]);
   }
 
   /**
@@ -210,6 +240,7 @@ export class Claude {
     options?: SpawnOptions,
     win32JobSessionId?: string,
   ): Promise<ChildProcess> {
+    if (Claude.launchHolds > 0) await Claude.launchGate;
     const stripEnv = await Claude.authStripEnv(workingDir);
     return Claude.spawnWith(command, args, { ...options, env: { ...options?.env, ...stripEnv } }, win32JobSessionId);
   }
@@ -323,6 +354,7 @@ export class Claude {
   }
 
   static async exec(args: string[], options?: ExecFileOptions): Promise<{ stdout: string; stderr: string }> {
+    if (Claude.launchHolds > 0) await Claude.launchGate;
     Claude.assertCanStart(options?.signal);
     // The default win32 path runs through a shell so the `.cmd`/`.ps1` launcher
     // resolves (issue #99 — see runExecFile). But a shell tokenizes the argv:

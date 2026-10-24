@@ -22,14 +22,14 @@ export async function getAgentTranscriptHandler(
       transcriptDir: transcriptDir ?? '',
       agentId: agentId ?? '',
     });
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       entries: result.entries,
       truncated: result.truncated,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

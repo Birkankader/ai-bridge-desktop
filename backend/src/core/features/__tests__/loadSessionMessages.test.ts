@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -17,7 +17,7 @@ vi.mock('../readJsonlEntries', async (importActual) => {
   return { readJsonlEntries: vi.fn(actual.readJsonlEntries) };
 });
 
-import { loadSessionMessages } from '../loadSessionMessages';
+import { loadActiveChain, loadSessionMessages } from '../loadSessionMessages';
 import { getProjectSessionsPath } from '../getProjectSessionsPath';
 import { readJsonlEntries } from '../readJsonlEntries';
 
@@ -156,6 +156,114 @@ describe('loadSessionMessages', () => {
     const older = await loadSessionMessages('/work', 'sess-cache', 'u2', 2);
     expect(older.messages.map((m) => m.uuid)).toEqual(['u1', 'a1']);
     expect(mockReadJsonl).not.toHaveBeenCalled();
+  });
+
+  it('shares one transcript read between simultaneous whole-history and page loads', async () => {
+    await writeSession('sess-concurrent', [
+      JSON.stringify({ type: 'user', uuid: 'u1' }),
+      JSON.stringify({ type: 'assistant', uuid: 'a1', parentUuid: 'u1' }),
+      JSON.stringify({ type: 'user', uuid: 'u2', parentUuid: 'a1' }),
+      JSON.stringify({ type: 'assistant', uuid: 'a2', parentUuid: 'u2' }),
+    ]);
+
+    const realRead = (await vi.importActual<typeof import('../readJsonlEntries')>('../readJsonlEntries')).readJsonlEntries;
+    let releaseRead!: () => void;
+    const readGate = new Promise<void>((resolve) => { releaseRead = resolve; });
+    mockReadJsonl.mockImplementationOnce(async (file) => {
+      await readGate;
+      return realRead(file);
+    });
+
+    const loads = Promise.all([
+      loadActiveChain('/work', 'sess-concurrent'),
+      loadSessionMessages('/work', 'sess-concurrent', undefined, 2),
+      loadSessionMessages('/work', 'sess-concurrent', 'u2', 2),
+    ]);
+    try {
+      await vi.waitFor(() => expect(mockReadJsonl).toHaveBeenCalledTimes(1));
+    } finally {
+      releaseRead();
+    }
+    const [chain, newest, older] = await loads;
+
+    expect(mockReadJsonl).toHaveBeenCalledTimes(1);
+    expect(chain.map((entry) => entry.uuid)).toEqual(['u1', 'a1', 'u2', 'a2']);
+    expect(newest.messages.map((entry) => entry.uuid)).toEqual(['u2', 'a2']);
+    expect(older.messages.map((entry) => entry.uuid)).toEqual(['u1', 'a1']);
+    expect(newest.activeChain).toBe(chain);
+    expect(older.activeChain).toBe(chain);
+  });
+
+  it('retries a shared failed transcript load instead of retaining its rejected promise', async () => {
+    await writeSession('sess-retry', [
+      JSON.stringify({ type: 'user', uuid: 'u1', message: { content: 'Kept on disk' } }),
+    ]);
+    let releaseRead!: () => void;
+    const readGate = new Promise<void>((resolve) => { releaseRead = resolve; });
+    mockReadJsonl.mockImplementationOnce(async () => {
+      await readGate;
+      throw new Error('Temporary transcript read failure');
+    });
+    const loads = Promise.all([
+      loadSessionMessages('/work', 'sess-retry'),
+      loadActiveChain('/work', 'sess-retry'),
+    ]);
+    try {
+      await vi.waitFor(() => expect(mockReadJsonl).toHaveBeenCalledTimes(1));
+    } finally {
+      releaseRead();
+    }
+    const [failed, failedChain] = await loads;
+    expect(failed.messages).toEqual([]);
+    expect(failed.notFound).toBe(false);
+    expect(failedChain).toEqual([]);
+    expect(mockReadJsonl).toHaveBeenCalledTimes(1);
+
+    const retried = await loadActiveChain('/work', 'sess-retry');
+    expect(retried.map((entry) => entry.uuid)).toEqual(['u1']);
+    expect(mockReadJsonl).toHaveBeenCalledTimes(2);
+
+    await loadSessionMessages('/work', 'sess-retry');
+    expect(mockReadJsonl).toHaveBeenCalledTimes(2);
+  });
+
+  it('invalidates an appended subagent file even when its directory mtime stays unchanged', async () => {
+    const sessionId = 'sess-subagent-append';
+    await writeSession(sessionId, [
+      JSON.stringify({ type: 'user', uuid: 'u1' }),
+      JSON.stringify({
+        type: 'assistant', uuid: 'a1', parentUuid: 'u1',
+        message: { content: [{ type: 'tool_use', name: 'Task', id: 'task-1', input: {} }] },
+      }),
+      JSON.stringify({
+        type: 'user', uuid: 'u2', parentUuid: 'a1',
+        message: { content: [{ type: 'tool_result', tool_use_id: 'task-1', content: 'agentId: abc123' }] },
+      }),
+    ]);
+    const subagentsDir = join(tmpDir, sessionId, 'subagents');
+    await mkdir(subagentsDir, { recursive: true });
+    const subagentFile = join(subagentsDir, 'agent-abc123.jsonl');
+    await writeFile(subagentFile, JSON.stringify({
+      type: 'assistant', uuid: 'sub1', message: { content: 'First progress' },
+    }) + '\n');
+    const fixedTime = new Date('2025-01-01T00:00:00.000Z');
+    await utimes(subagentsDir, fixedTime, fixedTime);
+    const directoryMtime = (await stat(subagentsDir)).mtimeMs;
+
+    const first = await loadSessionMessages('/work', sessionId);
+    expect(first.messages.filter((entry) => entry.type === 'progress').map((entry) => entry.uuid)).toEqual(['sub1']);
+
+    await appendFile(subagentFile, JSON.stringify({
+      type: 'user', uuid: 'sub2', parentUuid: 'sub1', message: { content: 'New progress' },
+    }) + '\n');
+    await utimes(subagentsDir, fixedTime, fixedTime);
+    expect((await stat(subagentsDir)).mtimeMs).toBe(directoryMtime);
+    mockReadJsonl.mockClear();
+
+    const second = await loadSessionMessages('/work', sessionId);
+    expect(second.messages.filter((entry) => entry.type === 'progress').map((entry) => entry.uuid)).toEqual(['sub1', 'sub2']);
+    expect(mockReadJsonl).toHaveBeenCalledTimes(2);
+    expect(mockReadJsonl).toHaveBeenCalledWith(subagentFile);
   });
 
   // Issue #8: a real content change (different mtime/size) must invalidate the cache.

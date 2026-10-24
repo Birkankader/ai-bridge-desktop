@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { SettingKey, UiDirection } from '@/types/settings';
 
 // ---------------------------------------------------------------------------
@@ -17,6 +17,11 @@ const updateClaudeSettingMock = vi.fn();
 let mockScope: 'global' | 'project' = 'global';
 let mockScopeSettings: Record<string, unknown> = {};
 let mockClaudeScopeSettings: Record<string, unknown> = {};
+let mockWorkingDirectory = '/project-a';
+
+vi.mock('@/contexts/WorkingDirContext', () => ({
+  useWorkingDirOrNull: () => ({ workingDirectory: mockWorkingDirectory }),
+}));
 
 vi.mock('@/contexts/SettingsContext', () => ({
   // Rows read project-override info through this; null = nothing overridden.
@@ -71,6 +76,7 @@ beforeEach(() => {
   mockScope = 'global';
   mockScopeSettings = {};
   mockClaudeScopeSettings = {};
+  mockWorkingDirectory = '/project-a';
 });
 
 const getTrigger = () => screen.getByRole('button', { name: 'Interface Language' }) as HTMLButtonElement;
@@ -167,56 +173,90 @@ describe('GeneralSettings — interface language ↔ RTL auto-sync', () => {
 // keys outside it must stay in our app settings so the native file is not
 // polluted. Both directions were once wrong, so they are pinned here.
 describe('GeneralSettings — settings are written to the correct store', () => {
-  it('shows auto-resume enabled when unset and lets the user save an opt-out', () => {
+  it('clears a response-language override through the native store', async () => {
+    mockClaudeScopeSettings = { language: 'English' };
+    render(<GeneralSettings />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Language' }), { target: { value: '' } });
+    await act(async () => fireEvent.blur(screen.getByRole('textbox', { name: 'Language' })));
+    expect(updateClaudeSettingMock).toHaveBeenCalledWith('language', null);
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  });
+
+  it('shows an app-setting save failure in its own row and retries with the same scope', async () => {
+    mockScope = 'project';
+    updateSettingWithScopeMock.mockRejectedValueOnce(new Error('Disk full')).mockResolvedValue(undefined);
+    render(<GeneralSettings />);
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: /Enter To Send/i })));
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
+    expect(screen.getByRole('switch', { name: /Enter To Send/i })).toBeChecked();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Retry saving Use.*Enter To Send/i })));
+    expect(updateSettingWithScopeMock).toHaveBeenNthCalledWith(2, SettingKey.USE_CTRL_ENTER_TO_SEND, true, 'project', { throwOnError: true });
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  });
+
+  it('does not show a pending old-project draft in the next project', async () => {
+    const view = render(<GeneralSettings />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Language' }), { target: { value: 'Turkish' } });
+    mockWorkingDirectory = '/project-b';
+    mockClaudeScopeSettings = { language: 'French' };
+    await act(async () => view.rerender(<GeneralSettings />));
+    expect(screen.getByRole('textbox', { name: 'Language' })).toHaveValue('French');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(updateClaudeSettingMock).toHaveBeenCalledExactlyOnceWith('language', 'Turkish');
+  });
+
+  it('shows auto-resume enabled when unset and lets the user save an opt-out', async () => {
     render(<GeneralSettings />);
     const toggle = screen.getByRole('switch', { name: /Auto-resume on usage limit/i });
     expect(toggle).toBeChecked();
-    fireEvent.click(toggle);
-    expect(updateSettingMock).toHaveBeenCalledWith(SettingKey.AUTO_RESUME_ON_LIMIT, false);
+    await act(async () => fireEvent.click(toggle));
+    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.AUTO_RESUME_ON_LIMIT, false, 'global', { throwOnError: true });
     expect(updateClaudeSettingMock).not.toHaveBeenCalled();
   });
 
-  it('updates auto-resume immediately without a sponsor account or bridge', () => {
+  it('updates auto-resume immediately without a sponsor account or bridge', async () => {
     mockScopeSettings = { autoResumeOnLimit: false };
     render(<GeneralSettings />);
 
     expect(screen.getByRole('switch', { name: /Auto-resume on usage limit/i })).not.toBeChecked();
-    fireEvent.click(screen.getByRole('switch', { name: /Auto-resume on usage limit/i }));
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: /Auto-resume on usage limit/i })));
 
-    expect(updateSettingMock).toHaveBeenCalledWith(SettingKey.AUTO_RESUME_ON_LIMIT, true);
+    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.AUTO_RESUME_ON_LIMIT, true, 'global', { throwOnError: true });
     expect(updateClaudeSettingMock).not.toHaveBeenCalled();
   });
 
-  it('writes Claude\'s response language to the NATIVE store (official `language` key)', () => {
+  it('writes Claude\'s response language to the NATIVE store (official `language` key)', async () => {
     mockClaudeScopeSettings = { language: 'english' };
     render(<GeneralSettings />);
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Language' }), {
       target: { value: 'korean' },
     });
+    expect(updateClaudeSettingMock).not.toHaveBeenCalled();
+    await act(async () => fireEvent.blur(screen.getByRole('textbox', { name: 'Language' })));
 
     expect(updateClaudeSettingMock).toHaveBeenCalledWith('language', 'korean');
     // Never the app store — that would leave the CLI unable to read it.
     expect(updateSettingMock).not.toHaveBeenCalled();
   });
 
-  it('writes the .gitignore toggle to the NATIVE store under the official `respectGitignore` name', () => {
+  it('writes the .gitignore toggle to the NATIVE store under the official `respectGitignore` name', async () => {
     mockClaudeScopeSettings = { respectGitignore: false };
     render(<GeneralSettings />);
 
-    fireEvent.click(screen.getByRole('switch', { name: /gitignore/i }));
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: /gitignore/i })));
 
     expect(updateClaudeSettingMock).toHaveBeenCalledWith('respectGitignore', true);
     expect(updateSettingMock).not.toHaveBeenCalled();
   });
 
-  it('keeps the GUI-only send-modifier toggle in the APP store', () => {
+  it('keeps the GUI-only send-modifier toggle in the APP store', async () => {
     mockScopeSettings = { useCtrlEnterToSend: false };
     render(<GeneralSettings />);
 
-    fireEvent.click(screen.getByRole('switch', { name: /Enter To Send/i }));
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: /Enter To Send/i })));
 
-    expect(updateSettingMock).toHaveBeenCalledWith(SettingKey.USE_CTRL_ENTER_TO_SEND, true);
+    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.USE_CTRL_ENTER_TO_SEND, true, 'global', { throwOnError: true });
     // Never the native store — it is not an official Claude settings key.
     expect(updateClaudeSettingMock).not.toHaveBeenCalled();
   });

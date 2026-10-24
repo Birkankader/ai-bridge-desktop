@@ -2,11 +2,12 @@ import type { ConnectionManager } from '../../ws/connection-manager';
 import type { Bridge } from '../../bridge/bridge-interface';
 import type { IPCMessage } from '../types';
 import { generateSessionId } from '../features/generateSessionId';
-import { ensureClaudeProcess, sendMessageToProcess, validateSteeringMessage } from '../claude-process';
+import { ensureClaudeProcess, sendInterruptToProcess, sendMessageToProcess, validateSteeringMessage } from '../claude-process';
 import { trackEvent } from '../features/telemetry';
 import { MessageType, type QueuedPrompt } from '../../shared';
 import { runtimeTasks } from '../features/runtime-tasks';
 import { reportBackendError } from '../features/telemetry';
+import { StartDeclined } from '../start-declined';
 import { randomUUID } from 'crypto';
 
 export async function sendMessageHandler(
@@ -20,7 +21,7 @@ export async function sendMessageHandler(
   const msgSessionId = message.payload?.sessionId as string | undefined;
 
   if (!workingDir) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'workingDir is required',
     });
@@ -55,7 +56,9 @@ export async function sendMessageHandler(
       const broadcastQueued = (queueUpdated = false) => connections.broadcastToSession(resolvedSessionId, MessageType.USER_MESSAGE_BROADCAST,
         { ...echo(), deliveryState: 'queued', ...(queueUpdated ? { queueUpdated: true } : {}) });
       const task = manager.limiter.enqueueUser(resolvedSessionId, workingDir, async (isCancelled) => {
-        await ensureClaudeProcess(connections, connectionId, workingDir, resolvedSessionId, inputMode, bridge, model, true);
+        if (!(await ensureClaudeProcess(connections, connectionId, workingDir, resolvedSessionId, inputMode, bridge, model, true))) {
+          throw new StartDeclined();
+        }
         if (isCancelled()) {
           // No prompt was written. Retain the ready, idle CLI just like an idle
           // session after a normal turn; killing it here would race a resend.
@@ -63,29 +66,35 @@ export async function sendMessageHandler(
         }
         // Admission, not submission, starts a new transcript turn. Echo before
         // stdin.write so even a synchronous CLI result follows the correct send.
-        connections.broadcastToSession(resolvedSessionId, MessageType.USER_MESSAGE_BROADCAST, { ...echo(), deliveryState: 'sent' });
+        await connections.broadcastToSession(resolvedSessionId, MessageType.USER_MESSAGE_BROADCAST, { ...echo(), deliveryState: 'sent' });
         if (!(await sendMessageToProcess(connections, resolvedSessionId, prompt.content, prompt.attachments))) {
           throw new Error('Claude could not accept the queued message.');
         }
-        if (manager.limiter.get(task.id)) connections.broadcastToSession(resolvedSessionId, MessageType.STREAM_START);
+        // A Stop that came while the prompt was being prepared (a text-only
+        // model has its images described first) interrupted the CLI before the
+        // prompt reached it, which changes nothing. Interrupt the turn now. If
+        // the Stop came after the write, this second interrupt changes nothing.
+        if (isCancelled()) sendInterruptToProcess(connections, resolvedSessionId);
+        if (manager.limiter.get(task.id)) await connections.broadcastToSession(resolvedSessionId, MessageType.STREAM_START);
         return true;
-      }, (error) => {
-        connections.broadcastToSession(resolvedSessionId, MessageType.SERVICE_ERROR, {
+      }, async (error) => {
+        if (error instanceof StartDeclined) return;
+        await connections.broadcastToSession(resolvedSessionId, MessageType.SERVICE_ERROR, {
           error: error instanceof Error ? error.message : String(error),
         });
-        connections.broadcastToSession(resolvedSessionId, MessageType.STREAM_END);
+        await connections.broadcastToSession(resolvedSessionId, MessageType.STREAM_END);
         reportBackendError(error instanceof Error ? error : new Error(String(error)), { phase: 'task_admission' });
       }, userMessageId, {
         validate: () => validateSteeringMessage(connections, resolvedSessionId, prompt.content),
         write: (cliMessageId) => sendMessageToProcess(connections, resolvedSessionId, prompt.content, prompt.attachments, false, cliMessageId),
-        accepted: () => {
-          connections.broadcastToSession(resolvedSessionId, MessageType.USER_MESSAGE_BROADCAST, { ...echo(), deliveryState: 'sent', steering: true });
-          connections.broadcastToSession(resolvedSessionId, MessageType.STREAM_START);
+        accepted: async () => {
+          await connections.broadcastToSession(resolvedSessionId, MessageType.USER_MESSAGE_BROADCAST, { ...echo(), deliveryState: 'sent', steering: true });
+          await connections.broadcastToSession(resolvedSessionId, MessageType.STREAM_START);
         },
       }, { prompt, updated: () => broadcastQueued(true) });
 
       if (task.state === 'queued') {
-        broadcastQueued();
+        await broadcastQueued();
       }
 
       // Send the active/usage signal only when a new session started (consent only; gated inside).
@@ -93,7 +102,7 @@ export async function sendMessageHandler(
       if (isNewSession) {
         trackEvent('session_started');
       }
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId, queued: task.state === 'queued', taskId: task.id,
       });
       return;
@@ -105,11 +114,11 @@ export async function sendMessageHandler(
     // first (the request is acknowledged regardless of outcome), then rethrow so the
     // single backend error boundary reports it via reportBackendError.
     console.error('[node-backend]', 'sendMessage failed:', err);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId, status: 'error', error: err instanceof Error ? err.message : String(err),
     });
     throw err;
   }
   // ACK on the success path. (The catch path ACKs before rethrowing.)
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

@@ -20,6 +20,7 @@ import { unwatchAllForConnection } from '../core/features/backgroundTaskOutputWa
 import { reportBackendError, trackActivity } from '../core/features/telemetry';
 import { tunnelPairing, issueLocalPairCode } from '../core/features/tunnel-pairing';
 import { LogWebSocketServer } from '../logging/log-ws';
+import { WebSocketRequestFlow } from './request-flow';
 
 const ALLOWED_WS_ORIGINS = new Set([
   'http://localhost',
@@ -316,7 +317,28 @@ export function startWebSocketServer(
       console.error('[node-backend]', `Client connected: ${connectionId}`);
 
       // Send the connection-ready signal
-      connections.sendTo(connectionId, MessageType.BRIDGE_READY);
+      void connections.sendTo(connectionId, MessageType.BRIDGE_READY);
+
+      const requestFlow = new WebSocketRequestFlow<IPCMessage>(
+        ws,
+        parsed => {
+          const bridge = bridges[connections.getClientEnv(connectionId)];
+          trackActivity(parsed.type);
+          return handleMessage(connectionId, parsed, connections, bridge, bridges);
+        },
+        (err, parsed) => {
+          console.error('[node-backend]', `Unhandled error in handleMessage (${parsed.type}):`, err);
+          reportBackendError(err instanceof Error ? err : new Error(String(err)), {
+            layer: 'handler',
+            messageType: parsed.type,
+          });
+        },
+        parsed => [MessageType.SUBMIT_LOGIN_CODE, MessageType.TOOL_RESPONSE,
+          MessageType.STOP_GENERATION, MessageType.STOP_SESSION].includes(parsed.type as MessageType),
+        parsed => parsed.type === MessageType.LOGIN,
+      );
+      const stopSendPressure = connections.setSendPressureListener(connectionId, pressured => requestFlow.setPressure(pressured));
+      connections.getConnectionSignal(connectionId).addEventListener('abort', () => requestFlow.dispose(), { once: true });
 
       ws.on('message', (data: Buffer) => {
         let parsed: IPCMessage;
@@ -326,25 +348,19 @@ export function startWebSocketServer(
           console.error('[node-backend]', 'Failed to parse incoming message:', data.toString());
           return;
         }
-        const bridge = bridges[connections.getClientEnv(connectionId)];
         // Single activity entry point (mirrors reportBackendError below): every webview
         // request flows through here, so we record it as telemetry activity to keep the
         // Rybbit session alive for the real usage span. trackActivity excludes system
         // messages and gates on consent internally; it is fire-and-forget.
-        trackActivity(parsed.type);
         // Single backend error boundary for the handler layer: any handler that throws
         // (or rejects) flows here, and reportBackendError is the ONLY place that reports it.
         // Individual handlers must NOT call trackError themselves — they rethrow to here.
-        Promise.resolve(handleMessage(connectionId, parsed, connections, bridge, bridges)).catch((err) => {
-          console.error('[node-backend]', `Unhandled error in handleMessage (${parsed.type}):`, err);
-          reportBackendError(err instanceof Error ? err : new Error(String(err)), {
-            layer: 'handler',
-            messageType: parsed.type,
-          });
-        });
+        requestFlow.receive(parsed);
       });
 
       ws.on('close', () => {
+        stopSendPressure();
+        requestFlow.dispose();
         console.error('[node-backend]', `Client disconnected: ${connectionId}`);
         // An interactive `claude auth login` waiting on stdin won't exit on its
         // own once the webview is gone — kill it so it can't linger as a zombie.

@@ -12,16 +12,23 @@ type HighlightResult = NonNullable<ReturnType<CodeHighlighterPlugin['highlight']
 // with `color: inherit` unless `plugins.code` supplies an actual highlighter
 // (issue #282). This module is that highlighter.
 //
-// It uses Shiki's full bundle. Registering grammars one by one looks cheaper
-// but is not: `vite.config.ts` sets `inlineDynamicImports: true` (JCEF cannot
-// fetch split chunks), so hand-picked grammars ship in full and duplicate the
-// shared parts they embed. Measured against a 788 kB gzip baseline, 36
-// hand-picked languages cost +360 kB while the whole bundle costs +319 kB —
-// less bytes for every language instead of a chosen few. It also removes the
-// language list and its alias table (`ts`, `sh`, …), which Shiki resolves
-// itself, and with them the risk of a fence quietly rendering uncoloured
-// because a spelling was missing from our map.
+// Shiki loads grammars as local chunks on demand. Keep its alias registry rather
+// than maintaining an incomplete language list in the renderer.
 const THEMES: [BundledTheme, BundledTheme] = ['github-light', 'github-dark'];
+// Tokenization is synchronous. Bound both source length and pathological long
+// lines; larger blocks retain every byte and Copy/Wrap through plain rendering.
+export const MAX_HIGHLIGHT_CHARACTERS = 16 * 1024;
+export const MAX_HIGHLIGHT_LINE_CHARACTERS = 2 * 1024;
+
+function withinHighlightBudget(source: string): boolean {
+    if (source.length > MAX_HIGHLIGHT_CHARACTERS) return false;
+    let lineStart = 0;
+    for (let index = 0; index <= source.length; index++) {
+        if (index - lineStart > MAX_HIGHLIGHT_LINE_CHARACTERS) return false;
+        if (source.charCodeAt(index) === 10) lineStart = index + 1;
+    }
+    return true;
+}
 
 let highlighter: Highlighter | null = null;
 let highlighterPromise: Promise<Highlighter> | null = null;
@@ -74,7 +81,7 @@ export const code: CodeHighlighterPlugin = {
     // async highlighters.
     highlight: (options, callback) => {
         const language = options.language as string;
-        if (!isSupported(language)) {
+        if (!withinHighlightBudget(options.code) || !isSupported(language)) {
             return null;
         }
 
@@ -104,3 +111,6 @@ export const code: CodeHighlighterPlugin = {
 
     getThemes: () => THEMES,
 };
+
+/** No grammar work for a growing fence; completed bounded blocks color once. */
+export const streamingCode: CodeHighlighterPlugin = { ...code, highlight: () => null };

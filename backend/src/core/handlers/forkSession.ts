@@ -144,18 +144,18 @@ export async function forkSessionHandler(
       throw writeError;
     }
 
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       sessionId: forkedSessionId,
     });
 
     // The session list is what the user checks to see the branch exists.
-    connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
+    await connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
       action: 'upsert',
       session: { sessionId: forkedSessionId },
     });
   } catch (err) {
-    fail(err instanceof Error ? err.message : String(err));
+    await fail(err instanceof Error ? err.message : String(err));
   }
 }

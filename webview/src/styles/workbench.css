@@ -45,6 +45,24 @@
 
 /* Message navigator: one dot per send, pinned to the transcript's start edge. */
 .workbench-transcript.has-message-navigator { padding-inline-start: 14px; }
+.workbench-setting-match { outline: 2px solid var(--border-focus); outline-offset: -2px; border-radius: 6px; }
+.workbench-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 480px; margin-top: 20px; }
+.workbench-starters button { padding: 9px 12px; border: 1px solid var(--border-default); border-radius: 6px; font-size: 13px; background: var(--surface-raised); color: var(--text-primary); }
+.workbench-starters button:hover { background: var(--surface-hover); }
+.workbench-start-context { max-width: 500px; margin: 16px 16px 0; font-size: 12px; color: var(--text-tertiary); text-align: center; overflow-wrap: anywhere; }
+.comfortable-density .workbench-composer button,
+.comfortable-density .workbench-settings button,
+.comfortable-density [role='dialog'] button { min-height: 36px; }
+.comfortable-density .workbench-composer .workbench-send { min-width: 36px; min-height: 36px; }
+.comfortable-density .message-navigator { width: 28px; }
+.comfortable-density .message-navigator__dot { width: 28px; height: 28px; }
+.comfortable-density .workbench-transcript.has-message-navigator { padding-inline-start: 28px; }
+.comfortable-density .workbench-setting-row { padding-block: 16px; }
+.comfortable-density .workbench-user-message,
+.comfortable-density .workbench-assistant-message { line-height: max(var(--chat-line-height, 1.6), 1.75); }
+.workbench-starters button:focus-visible,
+.workbench-settings button:focus-visible,
+[role='dialog'] button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .message-navigator {
   position: absolute; bottom: 0; inset-inline-start: 0; z-index: 5; width: 18px;
   display: flex; align-items: center; pointer-events: none;

@@ -103,6 +103,25 @@ describe('Claude', () => {
     });
   });
 
+  // The startup steps a CLI must not overtake (Windows environment read, orphan
+  // sweep) no longer run ahead of the server's PORT line; launches wait instead.
+  describe('startup launch gate', () => {
+    afterEach(() => vi.clearAllMocks());
+
+    it('holds a CLI launch until startup work settles, and a failed step does not block it', async () => {
+      let finish!: () => void;
+      Claude.holdLaunchesUntil(new Promise<void>(resolve => { finish = resolve; }));
+      Claude.holdLaunchesUntil(Promise.reject(new Error('sweep failed')));
+      const before = vi.mocked(cpExecFile).mock.calls.length;
+      const launched = Claude.exec(['--version']);
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(vi.mocked(cpExecFile).mock.calls.length).toBe(before);
+      finish();
+      await launched;
+      expect(vi.mocked(cpExecFile).mock.calls.length).toBeGreaterThan(before);
+    });
+  });
+
   // Regression for issue #99: on Windows the `claude` launcher is a .cmd/.ps1
   // wrapper that execFile cannot run without a shell, so `claude auth status`
   // (GET_ACCOUNT) failed with ENOENT and the user was stuck on the login screen

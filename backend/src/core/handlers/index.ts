@@ -193,10 +193,10 @@ export async function handleMessage(
       await sendMessageHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.STOP_GENERATION:
-      stopGenerationHandler(connectionId, message, connections, bridge);
+      await stopGenerationHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.STOP_SESSION:
-      stopSessionHandler(connectionId, message, connections, bridge);
+      await stopSessionHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.START_SESSION:
       await startSessionHandler(connectionId, message, connections, bridge);
@@ -205,7 +205,7 @@ export async function handleMessage(
       await prewarmSessionHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.SESSION_CHANGE:
-      sessionChangeHandler(connectionId, message, connections, bridge);
+      await sessionChangeHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.TOOL_RESPONSE:
       await toolResponseHandler(connectionId, message, connections, bridge);
@@ -377,7 +377,7 @@ export async function handleMessage(
       await openSettingsHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.RESTART_BACKEND:
-      restartBackendHandler(connectionId, message, connections, bridge);
+      await restartBackendHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.OPEN_TERMINAL:
       await openTerminalHandler(connectionId, message, connections, bridge);
@@ -509,16 +509,16 @@ export async function handleMessage(
       await saveClaudeSettingsHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.SET_MODEL:
-      setModelHandler(connectionId, message, connections, bridge);
+      await setModelHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.SET_PERMISSION_MODE:
-      setPermissionModeHandler(connectionId, message, connections, bridge);
+      await setPermissionModeHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.PROBE_FABLE_AVAILABILITY:
-      void probeFableAvailabilityHandler(connectionId, message, connections, bridge);
+      await probeFableAvailabilityHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.GET_WORKING_DIR:
-      getWorkingDirHandler(connectionId, message, connections, bridge);
+      await getWorkingDirHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.GET_IDE_ROOT:
       await getIdeRootHandler(connectionId, message, connections, bridge);

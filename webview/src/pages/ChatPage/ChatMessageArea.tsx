@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { MessageBubble } from './MessageBubble';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { ChatMessageRow } from './ChatMessageRow';
 import { groupIntoSendSections } from './groupIntoSendSections';
 import { foldApiRetries } from './foldApiRetries';
 import { ProjectSelectorPage } from '@/pages/ProjectSelectorPage';
@@ -7,7 +7,7 @@ import { useSessionContext } from '../../contexts/SessionContext';
 import { useChatStreamContext } from '../../contexts/ChatStreamContext';
 import { StreamErrorBanner } from './StreamErrorBanner';
 import './streaming.css';
-import {StreamingIndicator} from "./StreamingIndicator/index.tsx";
+import { ApiRetryIndicator } from "./StreamingIndicator/ApiRetryIndicator.tsx";
 import { RecoveryIndicator } from "./StreamingIndicator/RecoveryIndicator.tsx";
 import { EmptyState } from './EmptyState';
 import { isJetBrains } from '@/config/environment';
@@ -15,18 +15,16 @@ import { LoadedMessageDto, getTextContent } from '../../types';
 import { LoadedMessageType } from '../../dto/common';
 import { parseUserContent } from './message-renderers/utils/parseUserContent';
 import { provideMessageText } from '@/components/ContextMenu/messageTextSource';
-import { SectionFoldContext, SectionKeyContext } from './SectionFoldContext';
+import { SectionFoldContext } from './SectionFoldContext';
 import { SendActionsContext } from './SendActionsContext';
 import { useSendActions } from './useSendActions';
 import { useSectionFold } from './useSectionFold';
 import { CollapsedReplyNotice } from './CollapsedReplyNotice';
 import { useTranslation } from '@/i18n';
-import { MessageViewport } from './performance/MessageViewport';
 import { useDeferredPageActivity } from './performance/usePageActivity';
 import { useLowResourceMode } from './performance/useLowResourceMode';
 import { useRetainedSnapshot } from './performance/useRetainedSnapshot';
 import { useMessageNavigation } from './performance/useMessageNavigation';
-import { ConversationAnnotationButton } from '@/components/ConversationTools/ConversationAnnotationButton';
 import './performance/performance.css';
 
 interface Props {
@@ -48,10 +46,19 @@ export function ChatMessageArea(props: Props) {
   // A network outage adds one error and one resume notice per attempt; show the run as one line.
   const mergedMessages = useMemo(() => foldApiRetries(retainedMessages), [retainedMessages]);
   const suspendDistantMessages = lowResource && mergedMessages.length >= 50;
-  const { retry: onRetry, apiRecoveryStatus } = useChatStreamContext();
+  const { retry: onRetry, apiRecoveryStatus, apiRetry } = useChatStreamContext();
   // A pending automatic retry has ended its turn but not the user's task.
   const recovery = apiRecoveryStatus && apiRecoveryStatus.phase !== 'failed' ? apiRecoveryStatus : null;
   const containerRef = useRef<HTMLDivElement>(null);
+  const debugMessages = useRef(mergedMessages);
+  useLayoutEffect(() => { debugMessages.current = mergedMessages; }, [mergedMessages]);
+  // One stable handler lets historical rows bail out without retaining the
+  // history/index from their last render. This is the production JSONL logger
+  // for both section heads and reply entries, read at the moment of the click.
+  const onDebugMessage = useCallback((message: LoadedMessageDto) => {
+    const mergedMessages = debugMessages.current;
+    console.log(message, mergedMessages.indexOf(message), mergedMessages); // NEVER REMOVE THIS LINE
+  }, []);
 
   // Auto-scroll is driven by ChatPage's scroll/layout observer, which scrolls
   // the container directly — this component only renders the messages.
@@ -148,27 +155,8 @@ export function ChatMessageArea(props: Props) {
         <div key={section.key} data-send-section={section.key}>
           {/* User prompts stay in the transcript and scroll away with their replies. */}
           {section.head && (
-            <div data-user-prompt className="group"
-              onClick={() => {
-                console.log(section.head, mergedMessages.indexOf(section.head!), mergedMessages); // NEVER REMOVE THIS LINE
-              }}
-            >
-              {/*
-                Only the head carries a section key, so only the head draws the
-                collapse menu. The body holds `type: "user"` entries too — every
-                unmerged tool result is one — and they reach the same renderer.
-              */}
-              <SectionKeyContext.Provider value={section.key}>
-                <MessageViewport messageUuid={section.head.uuid} enabled={false}>
-                  <div className="relative pe-7">
-                    <MessageBubble message={section.head} onRetry={onRetry} />
-                    {currentSessionId && section.head.uuid && <span className="absolute end-0 top-1">
-                      <ConversationAnnotationButton sessionId={currentSessionId} messageUuid={section.head.uuid} />
-                    </span>}
-                  </div>
-                </MessageViewport>
-              </SectionKeyContext.Provider>
-            </div>
+            <ChatMessageRow message={section.head} sessionId={currentSessionId} onRetry={onRetry}
+              sectionKey={section.key} enabled={false} onDebugMessage={onDebugMessage} />
           )}
           {/*
             A collapsed section hides its reply with CSS and keeps it mounted.
@@ -194,17 +182,8 @@ export function ChatMessageArea(props: Props) {
           */}
           <div data-section-body style={{ display: fold.isCollapsed(section.key) ? 'none' : undefined }}>
             {section.body.map(message => (
-              <MessageViewport key={message.uuid} messageUuid={message.uuid}
-                enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onClick={() => {
-                console.log(message, mergedMessages.indexOf(message), mergedMessages); // NEVER REMOVE THIS LINE
-              }}>
-                <div className={message.type === 'assistant' ? 'relative pe-7' : undefined}>
-                  <MessageBubble message={message} onRetry={onRetry} />
-                  {currentSessionId && message.uuid && message.type === 'assistant' && <span className="absolute end-0 top-1">
-                    <ConversationAnnotationButton sessionId={currentSessionId} messageUuid={message.uuid} />
-                  </span>}
-                </div>
-              </MessageViewport>
+              <ChatMessageRow key={message.uuid} message={message} sessionId={currentSessionId} onRetry={onRetry}
+                enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
             ))}
           </div>
           {fold.isCollapsed(section.key) && section.body.length > 0 && (
@@ -218,7 +197,7 @@ export function ChatMessageArea(props: Props) {
       </SendActionsContext.Provider>
       </SectionFoldContext.Provider>
       {isStreaming
-        ? <StreamingIndicator lowResource={lowResource}
+        ? <ApiRetryIndicator retry={apiRetry} lowResource={lowResource}
             label={recovery?.phase === 'compacting' ? t('apiRecovery.compacting') : undefined} />
         : recovery && <RecoveryIndicator status={recovery} lowResource={lowResource} />}
       <StreamErrorBanner />

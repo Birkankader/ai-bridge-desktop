@@ -60,7 +60,7 @@ function reservation(): ScheduledMessage {
 describe('START_SESSION restores due scheduled messages on attach', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.mocked(ensureClaudeProcess).mockReset().mockResolvedValue(undefined);
+    vi.mocked(ensureClaudeProcess).mockReset().mockResolvedValue(true);
     fixtures.schedules.clear();
     resetSchedulerForTest();
   });
@@ -106,6 +106,7 @@ describe('START_SESSION restores due scheduled messages on attach', () => {
     fixtures.schedules.set(msg.sessionId, [msg]);
     vi.mocked(ensureClaudeProcess).mockImplementationOnce(async () => {
       await restoreSchedulesForSession(msg.sessionId, manager);
+      return true;
     });
 
     await startSessionHandler('new-tab', request, manager, bridge);

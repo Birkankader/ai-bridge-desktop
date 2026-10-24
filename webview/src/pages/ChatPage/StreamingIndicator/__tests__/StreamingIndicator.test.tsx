@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react';
 import { i18n } from '@/i18n';
 import { StreamingIndicator } from '..';
 import { RecoveryIndicator } from '../RecoveryIndicator';
+import { ApiRetryIndicator } from '../ApiRetryIndicator';
 import { PANEL_VISIBILITY_EVENT } from '../../performance/usePageActivity';
 
 type PanelWindow = Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean };
@@ -93,5 +94,37 @@ describe('RecoveryIndicator', () => {
     expect(screen.queryByText(/attempt/)).toBeNull();
     rerender(<RecoveryIndicator status={{ phase: 'compacting', attempt: 1 }} />);
     expect(screen.getByText('Compacting the conversation…')).toBeInTheDocument();
+  });
+});
+
+describe('ApiRetryIndicator', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en');
+    vi.useFakeTimers();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const retry = (since: number, receivedAt: number) => ({
+    since, receivedAt,
+    event: { type: 'system', subtype: 'api_retry', attempt: 4, max_retries: 10, retry_delay_ms: 4699, error_status: 529, error: 'overloaded' },
+  });
+
+  it('keeps thinking through a short blip, then says the API is failing while the CLI keeps retrying', () => {
+    const start = Date.now();
+    const { container, rerender } = render(<ApiRetryIndicator retry={null} />);
+    act(() => { vi.advanceTimersByTime(3000); });
+    rerender(<ApiRetryIndicator retry={retry(start + 3000, start + 3000)} />);
+    expect(label(container)).toHaveTextContent('Thinking…');
+    act(() => { vi.advanceTimersByTime(4000); });
+    rerender(<ApiRetryIndicator retry={retry(start + 3000, start + 7000)} />);
+    expect(label(container)).toHaveTextContent('Thinking…');
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(screen.getByRole('status')).toHaveAccessibleName('API server error — retrying');
+    // The elapsed time counts from the start of the reply, not of the retries.
+    expect(screen.getByText('529 overloaded · attempt 4/10 · next try in 4s · 8s')).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.getByText('529 overloaded · attempt 4/10 · 12s')).toBeInTheDocument();
+    rerender(<ApiRetryIndicator retry={null} />);
+    expect(label(container)).toHaveTextContent('Thinking…');
   });
 });

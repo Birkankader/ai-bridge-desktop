@@ -9,7 +9,7 @@
  * English — neither shows up in a type check.
  */
 import { describe, it, expect } from 'vitest';
-import { resources } from '@/i18n/config';
+import { resources } from '@/i18n/__tests__/allCatalogs';
 
 // Read the same bundle the app ships rather than the files on disk: the webview
 // builds for the browser, and a test that reached for node:fs would type-check

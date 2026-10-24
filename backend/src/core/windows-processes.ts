@@ -1,17 +1,40 @@
 import { execFile } from 'child_process';
+import { existsSync } from 'fs';
+import { jobHelperPath } from './win-job';
 
 export type WindowsProcessSnapshot = Map<number, string | null>;
 
-/** One bounded, asynchronous CIM scan for a startup sweep, rather than one
- * PowerShell startup per registry entry. Command lines stay in memory only. */
-export function readWindowsProcessSnapshot(): Promise<WindowsProcessSnapshot | null> {
+/** Set once the native helper failed a scan; this backend then keeps to PowerShell. */
+let helperFailed = false;
+
+/**
+ * One bounded, asynchronous scan for a startup sweep or a resume's conflict check,
+ * rather than one PowerShell startup per registry entry and question. Two programs
+ * give the same `[{ProcessId, CommandLine}]` rows: the native helper
+ * (`ai-bridge-job.exe --processes`, backend/native/win-job) in ~30 ms when it is
+ * shipped, and a PowerShell CIM scan (~0.4 s warm) as its fallback. Command lines
+ * stay in memory only.
+ */
+export async function readWindowsProcessSnapshot(): Promise<WindowsProcessSnapshot | null> {
+  const helper = jobHelperPath();
+  if (!helperFailed && existsSync(helper)) {
+    const snapshot = await scan(helper, ['--processes']);
+    if (snapshot) return snapshot;
+    // A scan only reads, so repeating it elsewhere is harmless.
+    helperFailed = true;
+    console.error('[node-backend]', 'Process scan helper failed \u2014 using PowerShell');
+  }
+  return scan('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-Command',
+    '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' +
+    'Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress',
+  ]);
+}
+
+function scan(file: string, args: string[]): Promise<WindowsProcessSnapshot | null> {
   return new Promise((resolve) => {
     try {
-      execFile('powershell.exe', [
-        '-NoProfile', '-NonInteractive', '-Command',
-        '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' +
-        'Get-CimInstance Win32_Process | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress',
-      ], { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+      execFile(file, args, { encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
         if (error) { resolve(null); return; }
         try {
           const data: unknown = JSON.parse(stdout.replace(/^\uFEFF/, '').trim());

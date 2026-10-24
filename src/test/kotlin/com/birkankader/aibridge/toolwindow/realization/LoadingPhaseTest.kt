@@ -6,11 +6,6 @@ import org.junit.jupiter.api.Test
 class LoadingPhaseTest {
 
     @Test
-    fun `INDEXING_WAIT carries expected message`() {
-        assertEquals("Waiting for project indexing...", LoadingPhase.INDEXING_WAIT.message)
-    }
-
-    @Test
     fun `BACKEND_START carries expected message`() {
         assertEquals("Starting backend...", LoadingPhase.BACKEND_START.message)
     }
@@ -28,5 +23,10 @@ class LoadingPhaseTest {
     @Test
     fun `WAITING_FOR_PORT carries expected message`() {
         assertEquals("Waiting for backend to be ready...", LoadingPhase.WAITING_FOR_PORT.message)
+    }
+
+    @Test
+    fun `LOADING_PAGE carries expected message`() {
+        assertEquals("Loading chat...", LoadingPhase.LOADING_PAGE.message)
     }
 }

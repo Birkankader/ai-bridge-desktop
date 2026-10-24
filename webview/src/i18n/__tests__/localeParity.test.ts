@@ -1,6 +1,7 @@
 import { describe, it, expect, afterAll } from 'vitest';
-import i18n, { resources } from '../config';
+import i18n from '../config';
 import { DEFAULT_LOCALE } from '../languageMap';
+import { resources } from './allCatalogs';
 
 /**
  * Every locale must carry every key English carries.

@@ -28,7 +28,7 @@ describe('restartBackendHandler', () => {
     vi.restoreAllMocks();
   });
 
-  it('should send ACK with requestId before exiting', () => {
+  it('should send ACK with requestId before exiting', async () => {
     const connections = createMockConnections();
     const message: IPCMessage = {
       type: MessageType.RESTART_BACKEND,
@@ -37,14 +37,14 @@ describe('restartBackendHandler', () => {
       requestId: 'req-restart-1',
     };
 
-    restartBackendHandler('conn-1', message, connections, mockBridge);
+    await restartBackendHandler('conn-1', message, connections, mockBridge);
 
     expect(connections.sendTo).toHaveBeenCalledWith('conn-1', MessageType.ACK, {
       requestId: 'req-restart-1',
     });
   });
 
-  it('should call process.exit(75) after ~300ms', () => {
+  it('should call process.exit(75) after ~300ms', async () => {
     const connections = createMockConnections();
     const message: IPCMessage = {
       type: MessageType.RESTART_BACKEND,
@@ -53,7 +53,7 @@ describe('restartBackendHandler', () => {
       requestId: 'req-restart-2',
     };
 
-    restartBackendHandler('conn-1', message, connections, mockBridge);
+    await restartBackendHandler('conn-1', message, connections, mockBridge);
 
     // process.exit should not have been called yet
     expect(process.exit).not.toHaveBeenCalled();
@@ -64,7 +64,7 @@ describe('restartBackendHandler', () => {
     expect(process.exit).toHaveBeenCalledWith(75);
   });
 
-  it('should send ACK before process.exit is scheduled', () => {
+  it('should send ACK before process.exit is scheduled', async () => {
     const connections = createMockConnections();
     const message: IPCMessage = {
       type: MessageType.RESTART_BACKEND,
@@ -73,7 +73,7 @@ describe('restartBackendHandler', () => {
       requestId: 'req-restart-3',
     };
 
-    restartBackendHandler('conn-1', message, connections, mockBridge);
+    await restartBackendHandler('conn-1', message, connections, mockBridge);
 
     // ACK must be sent synchronously, before timer fires
     expect(connections.sendTo).toHaveBeenCalledTimes(1);
@@ -85,7 +85,7 @@ describe('restartBackendHandler', () => {
     expect(connections.sendTo).toHaveBeenCalledTimes(1);
   });
 
-  it('should not call process.exit before 300ms elapses', () => {
+  it('should not call process.exit before 300ms elapses', async () => {
     const connections = createMockConnections();
     const message: IPCMessage = {
       type: MessageType.RESTART_BACKEND,
@@ -94,7 +94,7 @@ describe('restartBackendHandler', () => {
       requestId: 'req-restart-4',
     };
 
-    restartBackendHandler('conn-1', message, connections, mockBridge);
+    await restartBackendHandler('conn-1', message, connections, mockBridge);
 
     vi.advanceTimersByTime(299);
     expect(process.exit).not.toHaveBeenCalled();

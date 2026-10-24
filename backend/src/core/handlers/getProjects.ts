@@ -34,11 +34,11 @@ export async function getProjectsHandler(
   // picker applies on top of each entry's real, unedited name.
   const projectMeta = await readProjectMeta();
 
-  connections.sendTo(connectionId, MessageType.PROJECTS_LIST, {
+  await connections.sendTo(connectionId, MessageType.PROJECTS_LIST, {
     projects,
     homeDir,
     favoritePaths,
     projectMeta,
   });
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

@@ -6,6 +6,26 @@
     "softWrap": { "wrap": "Uzun satırları kaydır", "unwrap": "Satır kaydırmayı kapat" }
   },
   "message": { "copyMessage": "Mesajı kopyala", "retry": "Yeniden dene", "unknownTool": "bilinmiyor" },
+  "renderFailure": {
+    "message": "Araç ayrıntıları gösterilemedi. Görünümü yeniden denemek aracı tekrar çalıştırmaz.",
+    "retry": "Görünümü yeniden dene",
+    "showRaw": "Ham sonucu göster",
+    "hideRaw": "Ham sonucu gizle",
+    "copyRaw": "Sonucun tamamını kopyala",
+    "copied": "Sonuç kopyalandı.",
+    "copyFailed": "Sonuç kopyalanamadı. Ham metni seçerek kopyalayabilirsiniz.",
+    "unreadable": "Bu sonuç metin olarak gösterilemedi.",
+    "rawLabel": "Ham araç sonucu",
+    "empty": "Sonuç boş.",
+    "truncated": "Önizleme kısaltıldı. Tümünü okumak için sonucun tamamını kopyalayın.",
+    "status": {
+      "success": "Tamamlandı",
+      "error": "Araç hata bildirdi",
+      "declined": "Reddedildi",
+      "progress": "Devam ediyor",
+      "pending": "Henüz sonuç alınmadı"
+    }
+  },
   "interrupted": { "default": "kesildi", "toolInterrupted": "Araç kesildi" },
   "peerAgentMessage": { "title": "Başka bir ajandan mesaj" },
   "sendMessage": { "to": "Alıcı: {{to}}" },

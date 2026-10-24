@@ -14,12 +14,16 @@ import com.birkankader.aibridge.services.ReviewBaseReason
 import com.birkankader.aibridge.services.DiffTabService
 import com.birkankader.aibridge.services.EditorTabStateService
 import com.birkankader.aibridge.services.NodeBackendService
+import com.birkankader.aibridge.services.PortWait
 import com.birkankader.aibridge.toolwindow.realization.CallbackStaging
 import com.birkankader.aibridge.toolwindow.realization.LoadingPhase
+import com.birkankader.aibridge.toolwindow.realization.PageCover
+import com.birkankader.aibridge.toolwindow.realization.firstPaintReportScript
 import com.birkankader.aibridge.toolwindow.realization.PresentationRefreshListener
 import com.birkankader.aibridge.toolwindow.realization.RealizationGate
 import com.birkankader.aibridge.toolwindow.realization.RepaintNudgeScheduler
 import com.birkankader.aibridge.toolwindow.realization.SettledRequest
+import com.birkankader.aibridge.toolwindow.realization.StartupText
 import com.birkankader.aibridge.toolwindow.realization.repaintNudgeBridgeScript
 import com.intellij.ide.BrowserUtil
 import com.intellij.ide.dnd.DnDEvent
@@ -36,6 +40,7 @@ import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
@@ -43,16 +48,19 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
+import com.intellij.ui.ColorUtil
 import com.intellij.util.ui.UIUtil
 import javax.swing.UIManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -62,6 +70,7 @@ import org.cef.browser.CefBrowser
 import org.cef.browser.CefFrame
 import org.cef.handler.CefDisplayHandlerAdapter
 import org.cef.handler.CefLifeSpanHandlerAdapter
+import org.cef.handler.CefLoadHandler
 import org.cef.handler.CefLoadHandlerAdapter
 import org.cef.handler.CefRequestHandlerAdapter
 import org.cef.network.CefRequest
@@ -70,6 +79,7 @@ import java.awt.Component
 import java.awt.Image
 import java.awt.Point
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
 import java.awt.dnd.DnDConstants
 import java.awt.dnd.DropTarget
@@ -88,7 +98,7 @@ import javax.swing.JPanel
  * settings, file I/O) lives in the Node.js backend. This panel only:
  * - Manages the JCEF browser component (via [ClaudeCodeBrowserService] pooling)
  * - Starts [NodeProcessManager] to spawn the Node.js backend
- * - Loads `http://localhost:{port}` once the backend is ready
+ * - Loads `http://127.0.0.1:{port}` once the backend is ready
  * - Implements [NodeProcessManager.RpcHandler] for IDE-native operations
  *   (open file, diff viewer, new tab, settings) requested by the Node.js backend
  * - Handles cursor CSS -> Java cursor mapping
@@ -185,14 +195,32 @@ class ClaudeCodePanel(
     private val backendService = NodeBackendService.getInstance()
     private val diffService: DiffService = DiffService.getInstance(project)
 
+    // The project root keys this panel's backend (NodeBackendService is per root).
+    private val backendKey: String
+        get() = project.basePath ?: ""
+
+    // One handler per panel, registered by the early start, by realization and by recovery.
+    private val rpcHandler: NodeProcessManager.RpcHandler by lazy { createRpcHandler() }
+
+    // The panel's own port wait (first load, reboot). Retry and recovery are tracked by
+    // [retryController]. Read on the EDT to tell a waiting panel from a stranded one.
+    @Volatile
+    private var startupJob: Job? = null
+
+    // Lets an error panel recover by itself once the backend is running again.
+    private val backendStateListener: (String) -> Unit = { basePath -> onBackendStateChanged(basePath) }
+
     // Loading label
-    private val loadingLabel = javax.swing.JLabel(LoadingPhase.INDEXING_WAIT.message).apply {
+    private val loadingLabel = javax.swing.JLabel(loadingText(LoadingPhase.BACKEND_START)).apply {
         horizontalAlignment = javax.swing.SwingConstants.CENTER
         font = font.deriveFont(14f)
     }
 
     // Error panel
     private var errorPanel: JPanel? = null
+
+    // Keeps the loading label over the browser from the first page load until the page draws.
+    private val pageCover = PageCover()
 
     init {
         val jcef = browserService.jcefAvailability()
@@ -205,15 +233,32 @@ class ClaudeCodePanel(
             logger.warn("JCEF is not usable in this runtime ($jcef) — showing fallback panel")
             JcefRuntimeNotifier.notify(project, jcef)
         } else {
-            // Browser realization is deferred until addNotify() + DumbService.runWhenSmart.
-            // Show the indexing-wait placeholder so the user knows the tab is alive.
-            loadingLabel.text = LoadingPhase.INDEXING_WAIT.message
+            // The browser is realized in addNotify(). Until its page is on screen the
+            // placeholder shows how far the start has got.
             add(loadingLabel, BorderLayout.CENTER)
+            // Re-show recovery. Hiding and showing the tool window, or leaving and coming
+            // back to the tab, is how users try to unstick a panel; every host (editor tab,
+            // tool-window content, Sessions tool window) shows it by putting this component
+            // back on screen, so one listener here covers them all.
+            addHierarchyListener { event ->
+                val showingChanged = event.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L
+                if (showingChanged && isShowing) {
+                    realizeWhenShowing()
+                    onShownAgain()
+                }
+            }
+            backendService.addBackendStateListener(backendStateListener)
         }
     }
 
     override fun addNotify() {
         super.addNotify()
+        realizeWhenShowing()
+    }
+
+    private fun realizeWhenShowing() {
+        // addNotify also runs for hidden cards during tool-window restoration.
+        if (!isShowing || isPanelDisposed || project.isDisposed) return
         // JCEF unavailable: nothing to realize, fallback panel already shown.
         if (!browserService.isJcefAvailable()) return
         // One-shot guard. Tab move/split triggers removeNotify→addNotify on a fresh
@@ -221,20 +266,22 @@ class ClaudeCodePanel(
         // realizeBrowser() handles reuse via getOrCreate(); the gate only protects
         // against re-entry on THIS panel instance.
         if (!realizationGate.tryAcquire()) return
-        scheduleBrowserRealization()
+        startBackendEarly()
+        // Not behind indexing: nothing the chat does reads the IDE's indexes, and the
+        // browser's cold start (Chromium, then the page) is the longest part of opening
+        // a chat. Started now, it overlaps indexing instead of following it.
+        realizeBrowser()
     }
 
-    private fun scheduleBrowserRealization() {
-        val indexingWaitStartedNanos = System.nanoTime()
-        // runWhenSmart runs on the EDT and may execute synchronously if already smart.
-        // dispose() may run before this callback fires (user closed the tab mid-indexing);
-        // guard with isPanelDisposed and project.isDisposed.
-        DumbService.getInstance(project).runWhenSmart {
-            if (isPanelDisposed || project.isDisposed) return@runWhenSmart
-            val indexingWaitMs = (System.nanoTime() - indexingWaitStartedNanos) / 1_000_000
-            logger.info("Chat startup: phase=indexing-wait elapsedMs=$indexingWaitMs")
-            realizeBrowser()
-        }
+    /**
+     * Start the Node backend before the browser, so node discovery, resource checks and
+     * the backend's own boot overlap the browser's start and the port is usually ready
+     * when the page is. A no-op when the backend is already starting or running; a dead
+     * one is respawned.
+     */
+    private fun startBackendEarly() {
+        if (isPanelDisposed || project.isDisposed) return
+        backendService.ensureStarted(backendKey, panelId, rpcHandler)
     }
 
     private fun realizeBrowser() {
@@ -253,7 +300,8 @@ class ClaudeCodePanel(
             return
         }
         val browserReadyMs = (System.nanoTime() - browserStartedNanos) / 1_000_000
-        logger.info("Chat startup: phase=browser-acquire elapsedMs=$browserReadyMs")
+        val indexing = DumbService.isDumb(project)
+        logger.info("Chat startup: phase=browser-acquire elapsedMs=$browserReadyMs indexing=$indexing")
         holder = acquired
 
         // The previous panel may be disposed while this browser survives a move.
@@ -277,7 +325,7 @@ class ClaudeCodePanel(
             logger.info("Reattached existing JCEF browser for tab: $tabId")
         } else {
             // First load — switch the placeholder to the next phase.
-            loadingLabel.text = LoadingPhase.BACKEND_START.message
+            loadingLabel.text = loadingText(LoadingPhase.BACKEND_START)
             revalidate()
             repaint()
         }
@@ -305,48 +353,145 @@ class ClaudeCodePanel(
         // start (heavy .zshrc shell-PATH capture, first-run extraction) reads as
         // progress, not a frozen screen. Registered BEFORE ensureStarted so the first
         // emitted phase is not missed. See issue #97.
-        backendService.addProgressListener(project.basePath ?: "", panelId) { phase ->
+        backendService.addProgressListener(backendKey, panelId) { phase ->
             ApplicationManager.getApplication().invokeLater {
                 if (!isPanelDisposed && holder?.isLoaded != true) {
-                    loadingLabel.text = phase.message
+                    loadingLabel.text = loadingText(phase)
                 }
             }
         }
 
-        // Register RPC handler for this panel.
-        backendService.ensureStarted(project.basePath ?: "", panelId, createRpcHandler())
+        // Register RPC handler for this panel. Already started by startBackendEarly();
+        // this respawns a backend that died since.
+        backendService.ensureStarted(backendKey, panelId, rpcHandler)
 
         // Load URL only if not already loaded.
         if (!acquired.isLoaded) {
-            scope.launch {
+            startupJob = scope.launch { awaitPortAndLoad(refreshOnNewGeneration = false) }
+        }
+    }
+
+    // ─── Startup recovery ───────────────────────────────────────────
+
+    /**
+     * The panel is on screen again. Recover it if its startup is stuck — see
+     * [BackendRecoveryPolicy.shouldRecoverOnReshow]. A healthy panel is left alone.
+     */
+    private fun onShownAgain() {
+        if (isPanelDisposed || project.isDisposed) return
+        val state = startupState()
+        if (!BackendRecoveryPolicy.shouldRecoverOnReshow(state)) return
+        logger.info("Chat panel shown again with a stuck startup ($state); recovering backend for tab $tabId")
+        recoverBackend(BackendRecoveryPolicy.refreshOnNewGeneration(state.lifecycle))
+    }
+
+    /**
+     * The project's backend changed state (any thread). Once it is RUNNING again, an error
+     * panel or stranded placeholder loads the page without waiting for the user.
+     */
+    private fun onBackendStateChanged(basePath: String) {
+        if (isPanelDisposed || project.isDisposed) {
+            backendService.removeBackendStateListener(backendStateListener)
+            return
+        }
+        if (basePath != backendKey) return
+        ApplicationManager.getApplication().invokeLater {
+            if (isPanelDisposed || project.isDisposed) return@invokeLater
+            val state = startupState()
+            if (!BackendRecoveryPolicy.shouldRecoverOnBackendRunning(state)) return@invokeLater
+            logger.info("Backend is running again ($state); recovering chat panel for tab $tabId")
+            recoverBackend(refreshOnNewGeneration = false)
+        }
+    }
+
+    /** EDT only: errorPanel and the holder's page state are EDT-confined. */
+    private fun startupState(): ChatPanelStartupState {
+        val acquired = holder
+        val pageLoaded = acquired?.isLoaded == true
+        val runningPort = backendService.portOf(backendKey)
+        return ChatPanelStartupState(
+            realized = acquired != null,
+            pageLoaded = pageLoaded,
+            showingError = errorPanel != null,
+            startupInProgress = startupJob?.isActive == true || retryController.isRunning,
+            lifecycle = backendService.lifecycleOf(backendKey),
+            pageOnStalePort = pageLoaded && runningPort != null && runningPort != acquired?.loadedPort,
+        )
+    }
+
+    /**
+     * Automatic recovery, through the same controller as the Retry button so the two never
+     * overlap. Unlike Retry it does not restart: ensureStarted respawns only a backend that is
+     * dead or missing, so a backend that is starting or serving other panels is left alone.
+     */
+    private fun recoverBackend(refreshOnNewGeneration: Boolean) {
+        retryController.start(
+            isDisposed = { isPanelDisposed || project.isDisposed },
+            onAccepted = { replaceErrorWithLoadingLabel() },
+            restart = { backendService.ensureStarted(backendKey, panelId, rpcHandler) },
+            awaitReady = { awaitPortAndLoad(refreshOnNewGeneration) },
+            onFailure = { ex -> runOnEdt { showBackendError(ex.message ?: "Backend restart failed") } },
+        )
+    }
+
+    /** Swap the error panel (if shown) for the loading label. A loaded page stays as it is. */
+    private fun replaceErrorWithLoadingLabel() {
+        val shown = errorPanel ?: return
+        remove(shown)
+        errorPanel = null
+        loadingLabel.text = loadingText(LoadingPhase.BACKEND_START)
+        add(loadingLabel, BorderLayout.CENTER)
+        revalidate()
+        repaint()
+    }
+
+    /**
+     * Wait for the backend's port and load (or reload) the page, or show the error panel.
+     *
+     * The wait follows backend restarts (Retry in another panel, an exit-75 respawn) instead
+     * of stopping silently on the superseded spawn, and each spawn gets the full
+     * [BACKEND_START_TIMEOUT_MS]. On timeout the stalled spawn is stopped, so the next attempt
+     * starts a fresh backend instead of waiting on the same one again. The job stays active
+     * until the result is on screen, so it can never look stranded in between.
+     */
+    private suspend fun awaitPortAndLoad(refreshOnNewGeneration: Boolean) {
+        if (isPanelDisposed || project.isDisposed) return
+        val basePath = backendKey
+        try {
+            when (val wait = backendService.awaitPortAcrossRestarts(basePath, BACKEND_START_TIMEOUT_MS)) {
+                is PortWait.Ready -> runOnEdt { loadWebView(wait, refreshOnNewGeneration) }
+                is PortWait.TimedOut -> {
+                    logger.warn(
+                        "Node.js backend did not become ready within ${BACKEND_START_TIMEOUT_MS}ms " +
+                            "(generation ${wait.generation})",
+                    )
+                    val diag = backendService.recentBackendDiagnostics(basePath)
+                    withContext(Dispatchers.IO) { backendService.abandonStalledStart(basePath, wait.generation) }
+                    runOnEdt {
+                        showBackendError("Backend did not become ready within ${BACKEND_START_TIMEOUT_MS / 1000} seconds.", diag)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            // Panel/tab closed before the backend port was ready — a normal
+            // shutdown, not a failure. Re-throw so it isn't logged as an error.
+            throw e
+        } catch (e: Exception) {
+            // The service already reported the start failure itself; this is the panel's view.
+            logger.warn("Node.js backend failed to start", e)
+            val diag = backendService.recentBackendDiagnostics(basePath)
+            runOnEdt { showBackendError(e.message ?: "Unknown error", diag) }
+        }
+    }
+
+    /** Run [action] on the EDT and suspend until it has run (skipped if the caller was cancelled). */
+    private suspend fun runOnEdt(action: () -> Unit) {
+        suspendCancellableCoroutine<Unit> { continuation ->
+            javax.swing.SwingUtilities.invokeLater {
                 try {
-                    // Bound the wait: without a timeout a backend that never prints its
-                    // PORT line (and never exits) leaves the panel stuck on the
-                    // placeholder forever. withTimeoutOrNull returns null on timeout —
-                    // and, being non-throwing, never trips the CancellationException
-                    // re-throw below (TimeoutCancellationException is a subclass). #97.
-                    val port = withTimeoutOrNull(BACKEND_START_TIMEOUT_MS) {
-                        backendService.awaitPort(project.basePath ?: "")
-                    }
-                    if (port == null) {
-                        logger.warn("Node.js backend did not become ready within ${BACKEND_START_TIMEOUT_MS}ms")
-                        val diag = backendService.recentBackendDiagnostics(project.basePath ?: "")
-                        javax.swing.SwingUtilities.invokeLater {
-                            showBackendError("Backend did not become ready within ${BACKEND_START_TIMEOUT_MS / 1000} seconds.", diag)
-                        }
-                        return@launch
-                    }
-                    loadWebView(port)
-                } catch (e: CancellationException) {
-                    // Panel/tab closed before the backend port was ready — a normal
-                    // shutdown, not a failure. Re-throw so it isn't logged as an error.
-                    throw e
-                } catch (e: Exception) {
-                    logger.error("Failed to start Node.js backend", e)
-                    val diag = backendService.recentBackendDiagnostics(project.basePath ?: "")
-                    javax.swing.SwingUtilities.invokeLater {
-                        showBackendError(e.message ?: "Unknown error", diag)
-                    }
+                    if (continuation.isActive) action()
+                } finally {
+                    continuation.resume(Unit)
                 }
             }
         }
@@ -403,6 +548,7 @@ class ClaudeCodePanel(
             when (state) {
                 "repaint" -> requestRepaintNudge?.invoke()
                 "paste" -> holder?.let { JcefHandlers.paste(it.browser) }
+                "painted" -> onPagePainted()
                 else -> holder!!.onStreamingStateChanged?.invoke(state == "streaming")
             }
         }
@@ -436,12 +582,15 @@ class ClaudeCodePanel(
                     // this anonymous handler, which is a class of its own.
                     frame.executeJavaScript(cursorTrackingScript(), frame.url, 0)
                     frame.executeJavaScript(streamingStateBridgeScript(), frame.url, 0)
+                    // After the streaming bridge too: the paint report calls through it.
+                    frame.executeJavaScript(firstPaintReportScript(), frame.url, 0)
                     // After the streaming bridge: the repaint reporter calls through it.
                     if (holder!!.isOsr) {
                         frame.executeJavaScript(repaintNudgeBridgeScript(), frame.url, 0)
                     }
                     installImeWorkaround()
                     logger.info("WebView loaded successfully")
+                    onPageLoadEnded()
                     // The webview (IDE-selection chip consumer) just reloaded, so
                     // any previously shown context chips are gone. Re-query the IDE's
                     // CURRENT active editor file and push it to the backend so its
@@ -472,6 +621,17 @@ class ClaudeCodePanel(
                         }
                     }
                 }
+            }
+
+            override fun onLoadError(
+                browser: CefBrowser,
+                frame: CefFrame,
+                errorCode: CefLoadHandler.ErrorCode,
+                errorText: String,
+                failedUrl: String,
+            ) {
+                // The browser's error page is something to read, not to cover.
+                if (frame.isMain) javax.swing.SwingUtilities.invokeLater { hidePageCover() }
             }
         }, b.cefBrowser)
 
@@ -1089,11 +1249,21 @@ class ClaudeCodePanel(
         // Keep the low-frequency ghost recovery when no interaction occurs.
         val timer = javax.swing.Timer(REPAINT_NUDGE_INTERVAL_MS) { nudges.request() }
         timer.isRepeats = true
-        timer.start()
-        Disposer.register(parent, Disposable { timer.stop() })
 
         // Plain AWT capture preserves the optional-JCEF classloading guard.
         val browserComponent: java.awt.Component = holder!!.browser.component
+        fun updateBackupTimer() {
+            if (browserComponent.isShowing) timer.start() else timer.stop()
+        }
+        val backupVisibility = java.awt.event.HierarchyListener { event ->
+            if (event.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L) updateBackupTimer()
+        }
+        browserComponent.addHierarchyListener(backupVisibility)
+        updateBackupTimer()
+        Disposer.register(parent, Disposable {
+            timer.stop()
+            browserComponent.removeHierarchyListener(backupVisibility)
+        })
         val settledMotion = SettledRequest(
             scheduleDelay = { delayMs, action ->
                 val trailing = javax.swing.Timer(delayMs.toInt()) { action() }
@@ -1359,23 +1529,89 @@ class ClaudeCodePanel(
         backendService.sendNotification(project.basePath ?: "", "NATIVE_DROP", params)
     }
 
+    // ─── Page cover ─────────────────────────────────────────────────
+
+    /** The page finished loading (CEF thread). Logs the load and arms the cover's fallback. */
+    private fun onPageLoadEnded() {
+        javax.swing.SwingUtilities.invokeLater {
+            if (isPanelDisposed) return@invokeLater
+            val elapsedMs = pageCover.loadEnded() ?: return@invokeLater
+            logger.info("Chat startup: phase=page-load elapsedMs=$elapsedMs")
+            if (!pageCover.isShown) return@invokeLater
+            val load = pageCover.load
+            javax.swing.Timer(PageCover.FALLBACK_AFTER_LOAD_MS.toInt()) {
+                if (!isPanelDisposed && pageCover.isShown && pageCover.load == load) {
+                    logger.info(
+                        "Chat startup: no paint report within ${PageCover.FALLBACK_AFTER_LOAD_MS}ms " +
+                            "of the page load; uncovering it",
+                    )
+                    hidePageCover(load)
+                }
+            }.apply { isRepeats = false }.start()
+        }
+    }
+
+    /** The page reported its first frame (CEF thread). */
+    private fun onPagePainted() {
+        javax.swing.SwingUtilities.invokeLater {
+            if (isPanelDisposed) return@invokeLater
+            val wasShown = pageCover.isShown
+            val elapsedMs = pageCover.painted() ?: return@invokeLater
+            logger.info("Chat startup: phase=first-paint elapsedMs=$elapsedMs")
+            if (wasShown) repaint()
+        }
+    }
+
+    /** Uncover the browser. With [ofLoad], only if no other load started since. EDT only. */
+    private fun hidePageCover(ofLoad: Int? = null) {
+        if (!pageCover.isShown) return
+        pageCover.hide(ofLoad)
+        repaint()
+    }
+
+    override fun paintChildren(g: java.awt.Graphics) {
+        super.paintChildren(g)
+        if (pageCover.isShown) pageCover.paint(g, this, loadingLabel)
+    }
+
+    // While covered, a frame the browser paints has to repaint this panel as well, or it
+    // would land on top of the cover. JLayer does the same for the same reason.
+    override fun isPaintingOrigin(): Boolean = pageCover.isShown
+
     // ─── WebView loading ────────────────────────────────────────────
 
     /**
-     * Load the WebView URL from the Node.js backend.
-     * Called once the backend has printed its PORT.
+     * Load the WebView URL from the Node.js backend once [ready] reported its port, or reload
+     * a page that needs it (see [BackendRecoveryPolicy.shouldLoadPage]). EDT only.
      */
-    // Called only from realizeBrowser() — holder and browser are non-null.
-    private fun loadWebView(port: Int) {
+    private fun loadWebView(ready: PortWait.Ready, refreshOnNewGeneration: Boolean) {
+        if (isPanelDisposed || project.isDisposed) return
+        val h = holder ?: return
+        val attached = h.browser.component.parent === this
+        val load = BackendRecoveryPolicy.shouldLoadPage(
+            pageLoaded = h.isLoaded,
+            browserAttached = attached,
+            loadedPort = h.loadedPort,
+            loadedGeneration = h.loadedGeneration,
+            port = ready.port,
+            generation = ready.generation,
+            refreshOnNewGeneration = refreshOnNewGeneration,
+        )
+        if (!load) return
         System.err.println("[ClaudeCodePanel] loadWebView called for project: ${project.name}")
         System.err.println("[ClaudeCodePanel] project.basePath: ${project.basePath}")
+
+        // A reload keeps the conversation the page was showing rather than going back to
+        // the address the panel was created with.
+        val fallbackPath = initialPath ?: "/sessions/new"
+        val pathSegment = if (h.isLoaded) reloadPathSegment(h.browser.cefBrowser.url, fallbackPath) else fallbackPath
 
         // theme=<light|dark> lets webview/index.html paint the correct surface
         // color before the CSS bundle / React mount, preventing a white flash on
         // a new JCEF tab. JBColor.isBright() reflects the current IDE LAF.
         val url = buildWebViewUrl(
-            port = port,
-            pathSegment = initialPath ?: "/sessions/new",
+            port = ready.port,
+            pathSegment = pathSegment,
             workingDir = project.basePath,
             panelId = panelId,
             isBright = com.intellij.ui.JBColor.isBright(),
@@ -1383,96 +1619,160 @@ class ClaudeCodePanel(
             // URL. The webview reads it once, strips it from the address bar, and redeems
             // it at POST /pair for the stable auth token (which it then attaches as the
             // `ai-bridge-auth` subprotocol) — the token itself is NEVER placed in the URL.
+            // It is the code of the spawn that reported this port, so a restart between
+            // the wait and this load cannot pair the page against the wrong backend.
             // NEVER logged — buildWebViewUrl is not passed to any logger below.
-            pairCode = backendService.initialPairCode(project.basePath ?: ""),
+            pairCode = ready.pairCode,
+            performanceDiagnostics = java.lang.Boolean.getBoolean("aibridge.performance.diagnostics"),
         )
         // Redact the pairing code (and any token) from any log — they are secrets.
         val loggedUrl = redactUrlSecrets(url)
         System.err.println("[ClaudeCodePanel] Loading URL: $loggedUrl")
-        logger.info("Loading WebView from Node.js backend: $loggedUrl")
+        logger.info("${if (h.isLoaded) "Reloading" else "Loading"} WebView from Node.js backend: $loggedUrl")
 
-        javax.swing.SwingUtilities.invokeLater {
-            val h = holder!!
-            val b = h.browser
-            remove(loadingLabel)
-            // Paint the Swing component with the IDE surface color so the JCEF
-            // native first paint is not white. Heavyweight (non-OSR) mode limits
-            // this, but it reduces the white flash on a fresh tab (issue #47).
-            b.component.background = if (com.intellij.ui.JBColor.isBright()) {
-                java.awt.Color(0xFFFFFF)
-            } else {
-                java.awt.Color(0x1A1A1A)
-            }
-            b.loadURL(url)
-            add(b.component, BorderLayout.CENTER)
-            h.isLoaded = true
-            revalidate()
-            repaint()
+        val b = h.browser
+        errorPanel?.let { remove(it) }
+        errorPanel = null
+        remove(loadingLabel)
+        // A first load: the label leaves the layout for the browser, but stays painted
+        // over it until the page draws. A reload replaces a page already on screen.
+        if (!h.isLoaded) {
+            loadingLabel.text = loadingText(LoadingPhase.LOADING_PAGE)
+            pageCover.start(canCover = h.isOsr)
         }
+        // Paint the Swing component with the IDE surface color so the JCEF
+        // native first paint is not white. Heavyweight (non-OSR) mode limits
+        // this, but it reduces the white flash on a fresh tab (issue #47).
+        b.component.background = if (com.intellij.ui.JBColor.isBright()) {
+            java.awt.Color(0xFFFFFF)
+        } else {
+            java.awt.Color(0x1A1A1A)
+        }
+        b.loadURL(url)
+        if (!attached) add(b.component, BorderLayout.CENTER)
+        h.isLoaded = true
+        h.loadedPort = ready.port
+        h.loadedGeneration = ready.generation
+        revalidate()
+        repaint()
     }
 
     /**
      * Show error when the Node.js backend fails to start. When [diagnostics] (the
      * backend's recent stderr) is available it is appended so the user/maintainer sees
      * the concrete cause instead of an opaque message — the watchdog half of #97.
+     *
+     * Shown at once without the reboot offer. Detecting a leftover backend runs
+     * netstat/lsof, which can take seconds, so it runs off the EDT and adds the
+     * "Reboot plugin backend" button afterwards if this same error is still on screen.
      */
     private fun showBackendError(errorMessage: String, diagnostics: String? = null) {
         if (isPanelDisposed || project.isDisposed) return
-        remove(loadingLabel)
+        renderBackendError(errorMessage, diagnostics, staleBackendDetected = false)
+        val shown = errorPanel
+        val basePath = backendKey
+        scope.launch(Dispatchers.IO) {
+            val stale = try {
+                backendService.hasStaleBackend(basePath)
+            } catch (e: Exception) {
+                logger.warn("Leftover backend check failed", e)
+                false
+            }
+            if (!stale) return@launch
+            javax.swing.SwingUtilities.invokeLater {
+                if (!isPanelDisposed && shown != null && errorPanel === shown) {
+                    renderBackendError(errorMessage, diagnostics, staleBackendDetected = true)
+                }
+            }
+        }
+    }
 
-        val staleBackendDetected = backendService.hasStaleBackend(project.basePath ?: "")
+    private fun renderBackendError(errorMessage: String, diagnostics: String?, staleBackendDetected: Boolean) {
+        pageCover.hide()
+        remove(loadingLabel)
+        errorPanel?.let { remove(it) }
+        // A failed recovery can replace a page that was on screen.
+        holder?.let { remove(it.browser.component) }
 
         errorPanel = JPanel(BorderLayout(0, 12)).apply {
             border = javax.swing.BorderFactory.createEmptyBorder(40, 40, 40, 40)
-
-            val diagnosticsHtml = diagnostics
-                ?.let { escapeHtml(it).replace("\n", "<br>") }
-                ?.let {
-                    "<br><br><b>Recent backend output:</b><br>" +
-                    "<div style='text-align:left;'>$it</div>"
-                }
-                ?: ""
+            val locale = StartupText.locale()
+            fun msg(key: String) = StartupText.get(key, locale)
 
             // Show ONE cause, not two. A detected leftover backend IS the cause, so the generic
             // "is Node.js installed?" advice is dropped in that case — the two point at
             // unrelated problems, and printing both leaves the reader unable to tell which one
             // they have. Without a leftover, the generic advice is all we have to offer.
-            val causeHtml = if (staleBackendDetected) {
-                "A backend process from an earlier run is still holding the port.<br>" +
-                    "Retry cannot get past it — reboot the backend to stop it and start fresh."
-            } else {
-                "Ensure Node.js is installed and available on PATH.<br>" +
-                    "The backend file (backend.mjs) must be built before running."
-            }
-
+            // The raw error and stderr are for a bug report, not the headline: they go under
+            // Details, in English, where they can be copied whole.
+            val cause = msg(if (staleBackendDetected) "error.cause.stale" else "error.cause.generic")
             val messageLabel = javax.swing.JLabel(
                 "<html><div style='text-align:center;'>" +
-                "<b>Node.js backend failed to start</b><br><br>" +
-                "Error: ${escapeHtml(errorMessage)}<br><br>" +
-                causeHtml +
-                diagnosticsHtml +
+                "<b>${StartupText.escapeHtml(msg("error.title"))}</b><br><br>" +
+                StartupText.escapeHtml(cause) +
                 "</div></html>"
             ).apply {
                 horizontalAlignment = javax.swing.SwingConstants.CENTER
                 alignmentX = java.awt.Component.CENTER_ALIGNMENT
             }
 
-            val retryButton = javax.swing.JButton("Retry").apply {
+            val retryButton = javax.swing.JButton(msg("error.retry")).apply {
                 addActionListener { retryBackendStart() }
             }
             val buttonPanel = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.CENTER)).apply {
                 isOpaque = false
                 alignmentX = java.awt.Component.CENTER_ALIGNMENT
             }
-            buttonPanel.add(retryButton)
             // A leftover backend from a previous run holds the port (and, on Windows, the plugin
-            // files) — Retry alone cannot get past it, so offer the reclaim-then-restart path
-            // next to it (issue #308). Only shown when one is actually detected.
+            // files) — Retry alone cannot get past it, so the reclaim-then-restart path comes
+            // first there (issue #308). Only shown when one is actually detected.
             if (staleBackendDetected) {
-                buttonPanel.add(javax.swing.JButton("Reboot plugin backend").apply {
-                    toolTipText = "Stop the leftover backend process from a previous run, then start a new one"
+                buttonPanel.add(javax.swing.JButton(msg("error.reboot")).apply {
+                    toolTipText = msg("error.reboot.tooltip")
                     addActionListener { rebootBackend() }
                 })
+            }
+            buttonPanel.add(retryButton)
+
+            val details = buildString {
+                append("Error: ").append(errorMessage)
+                if (!diagnostics.isNullOrBlank()) append("\n\nRecent backend output:\n").append(diagnostics)
+                if (System.getenv("AI_BRIDGE_DEV_MODE") == "true") {
+                    append("\n\nDevelopment build: backend.mjs must be built before running.")
+                }
+            }
+            val detailsArea = javax.swing.JTextArea(details, 8, 60).apply {
+                isEditable = false
+                lineWrap = true
+                wrapStyleWord = true
+                font = java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, font.size)
+                caretPosition = 0
+            }
+            val detailsScroll = javax.swing.JScrollPane(detailsArea).apply {
+                isVisible = false
+                alignmentX = java.awt.Component.CENTER_ALIGNMENT
+            }
+            val copyButton = javax.swing.JButton(msg("error.details.copy")).apply {
+                isVisible = false
+                addActionListener {
+                    CopyPasteManager.getInstance().setContents(StringSelection(details))
+                    text = msg("error.details.copied")
+                }
+            }
+            val detailsToggle = javax.swing.JButton(msg("error.details.show")).apply {
+                addActionListener {
+                    val show = !detailsScroll.isVisible
+                    detailsScroll.isVisible = show
+                    copyButton.isVisible = show
+                    text = msg(if (show) "error.details.hide" else "error.details.show")
+                    detailsScroll.parent?.let { it.revalidate(); it.repaint() }
+                }
+            }
+            val detailsButtons = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.CENTER)).apply {
+                isOpaque = false
+                alignmentX = java.awt.Component.CENTER_ALIGNMENT
+                add(detailsToggle)
+                add(copyButton)
             }
 
             // Message and buttons travel together in one vertically-centred block. Putting the
@@ -1485,6 +1785,9 @@ class ClaudeCodePanel(
                 add(messageLabel)
                 add(javax.swing.Box.createVerticalStrut(20))
                 add(buttonPanel)
+                add(javax.swing.Box.createVerticalStrut(8))
+                add(detailsButtons)
+                add(detailsScroll)
             }
             val centeringWrapper = JPanel(java.awt.GridBagLayout()).apply {
                 isOpaque = false
@@ -1505,24 +1808,20 @@ class ClaudeCodePanel(
      * the EDT because reclaiming waits for the old process to actually exit.
      */
     private fun rebootBackend() {
-        errorPanel?.let { remove(it) }
-        errorPanel = null
-        add(loadingLabel, BorderLayout.CENTER)
-        revalidate()
-        repaint()
+        replaceErrorWithLoadingLabel()
 
-        val basePath = project.basePath ?: ""
-        scope.launch {
+        val basePath = backendKey
+        startupJob = scope.launch {
             val outcome = withContext(Dispatchers.IO) { backendService.rebootBackend(basePath) }
             when (outcome) {
                 is com.birkankader.aibridge.bridge.BackendRebooter.Outcome.Restarted -> {
                     logger.info("Backend rebooted (reclaimed pids=${outcome.reclaimedPids}); awaiting port")
-                    awaitBackendAfterManualStart()
+                    awaitPortAndLoad(refreshOnNewGeneration = true)
                 }
                 is com.birkankader.aibridge.bridge.BackendRebooter.Outcome.CouldNotReclaim -> {
                     val pids = outcome.survivingPids
                     logger.warn("Backend reboot could not reclaim the port; surviving pids=$pids")
-                    javax.swing.SwingUtilities.invokeLater {
+                    runOnEdt {
                         showBackendError(
                             if (pids.isEmpty()) {
                                 "No leftover backend port is known for this project, so there is nothing to reclaim."
@@ -1535,7 +1834,7 @@ class ClaudeCodePanel(
                 }
                 is com.birkankader.aibridge.bridge.BackendRebooter.Outcome.RestartFailed -> {
                     logger.warn("Backend reboot cleared the port but the restart failed", outcome.cause)
-                    javax.swing.SwingUtilities.invokeLater {
+                    runOnEdt {
                         showBackendError(outcome.cause.message ?: "Restart failed after reclaiming the port")
                     }
                 }
@@ -1543,55 +1842,17 @@ class ClaudeCodePanel(
         }
     }
 
-    /** Wait for a manually-triggered backend start to bind a port, then load the webview. */
-    private suspend fun awaitBackendAfterManualStart() {
-        if (isPanelDisposed || project.isDisposed) return
-        try {
-            val port = withTimeoutOrNull(BACKEND_START_TIMEOUT_MS) {
-                backendService.awaitPort(project.basePath ?: "")
-            }
-            if (port == null) {
-                val diag = backendService.recentBackendDiagnostics(project.basePath ?: "")
-                javax.swing.SwingUtilities.invokeLater {
-                    showBackendError(
-                        "Backend did not become ready within ${BACKEND_START_TIMEOUT_MS / 1000} seconds.",
-                        diag,
-                    )
-                }
-                return
-            }
-            loadWebView(port)
-        } catch (e: CancellationException) {
-            // Panel/tab closed mid-start — a normal shutdown, not a failure.
-            throw e
-        } catch (e: Exception) {
-            val diag = backendService.recentBackendDiagnostics(project.basePath ?: "")
-            javax.swing.SwingUtilities.invokeLater {
-                showBackendError(e.message ?: "Unknown error", diag)
-            }
-        }
-    }
-
     /**
-     * Retry starting the Node.js backend after a failure.
+     * Retry starting the Node.js backend after a failure (the error panel's button). An
+     * explicit restart, so the page is loaded against the new backend generation.
      */
     private fun retryBackendStart() {
         retryController.start(
             isDisposed = { isPanelDisposed || project.isDisposed },
-            onAccepted = {
-                errorPanel?.let { remove(it) }
-                errorPanel = null
-                add(loadingLabel, BorderLayout.CENTER)
-                revalidate()
-                repaint()
-            },
-            restart = { backendService.restart(project.basePath ?: "") },
-            awaitReady = { awaitBackendAfterManualStart() },
-            onFailure = { ex ->
-                javax.swing.SwingUtilities.invokeLater {
-                    showBackendError(ex.message ?: "Backend restart failed")
-                }
-            },
+            onAccepted = { replaceErrorWithLoadingLabel() },
+            restart = { backendService.restart(backendKey) },
+            awaitReady = { awaitPortAndLoad(refreshOnNewGeneration = true) },
+            onFailure = { ex -> runOnEdt { showBackendError(ex.message ?: "Backend restart failed") } },
         )
     }
 
@@ -2029,13 +2290,15 @@ class ClaudeCodePanel(
 
         /** Escape the minimal set of HTML metacharacters so backend stderr can be safely
          * embedded in the Swing HTML error label without breaking its markup. */
-        private fun escapeHtml(s: String): String =
-            s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        /** The loading label's text for [phase], in the cached interface language. */
+        private fun loadingText(phase: LoadingPhase): String =
+            StartupText.loading(phase, ColorUtil.toHex(UIUtil.getContextHelpForeground()))
     }
 
     override fun dispose() {
         if (isPanelDisposed) return
         isPanelDisposed = true
+        pageCover.hide()
         // Detach only this owner's callbacks, preserving any replacement panel.
         titleStaging.release()
         pathStaging.release()
@@ -2047,9 +2310,12 @@ class ClaudeCodePanel(
         holder?.let { remove(it.browser.component) }
 
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        backendService.removeBackendStateListener(backendStateListener)
+        // Released even without a browser: startBackendEarly() registers the handler before
+        // the browser is built, and a runtime that cannot build one leaves holder null.
+        backendService.releasePanel(backendKey, panelId)
         val acquiredHolder = holder
         if (acquiredHolder != null) {
-            backendService.releasePanel(project.basePath ?: "", panelId)
             // Drop this panel's reference to its pooled browser holder. The
             // service disposes that holder only if no new panel re-acquires it
             // within the grace period (a real close, not a tab move). The tab
@@ -2104,6 +2370,7 @@ internal fun buildWebViewUrl(
     panelId: String,
     isBright: Boolean,
     pairCode: String? = null,
+    performanceDiagnostics: Boolean = false,
 ): String {
     val workingDirParam = workingDir?.let {
         "workingDir=${java.net.URLEncoder.encode(it, "UTF-8")}"
@@ -2113,8 +2380,11 @@ internal fun buildWebViewUrl(
     val pairParam = pairCode?.takeIf { it.isNotBlank() }?.let {
         "pair=${java.net.URLEncoder.encode(it, "UTF-8")}"
     }
-    val query = listOfNotNull(workingDirParam, panelParam, themeParam, pairParam).joinToString("&")
-    return "http://localhost:$port$pathSegment?$query"
+    val diagnosticsParam = if (performanceDiagnostics) "diagnostics=performance" else null
+    val query = listOfNotNull(workingDirParam, panelParam, themeParam, pairParam, diagnosticsParam).joinToString("&")
+    // Match the backend's IPv4 loopback bind. Resolving localhost to ::1 first
+    // can delay both the document and WebSocket connection before IPv4 fallback.
+    return "http://127.0.0.1:$port$pathSegment?$query"
 }
 
 /**
@@ -2125,6 +2395,19 @@ internal fun buildWebViewUrl(
  */
 internal fun redactUrlSecrets(url: String): String =
     url.replace(Regex("([?&](?:token|pair)=)[^&]*"), "$1<redacted>")
+
+/**
+ * The path to reload a page at: the app path the browser is currently showing, so a reload
+ * keeps the open conversation, or [fallback] when the browser is not on one of our localhost
+ * pages (blank, a Chromium error page, a malformed URL). The query is dropped — the reload
+ * URL is rebuilt with fresh parameters by [buildWebViewUrl].
+ */
+internal fun reloadPathSegment(currentUrl: String?, fallback: String): String {
+    val uri = runCatching { java.net.URI(currentUrl ?: return fallback) }.getOrNull() ?: return fallback
+    val isLocalPage = uri.scheme == "http" && (uri.host == "localhost" || uri.host == "127.0.0.1")
+    val path = uri.rawPath
+    return if (isLocalPage && !path.isNullOrEmpty() && path != "/") path else fallback
+}
 
 internal fun resolveFileUriPath(raw: String): String? {
     return runCatching {

@@ -1,4 +1,24 @@
 {
+  "renderFailure": {
+    "message": "Die Tool-Details konnten nicht angezeigt werden. Ein erneuter Anzeigeversuch führt das Tool nicht erneut aus.",
+    "retry": "Anzeige erneut versuchen",
+    "showRaw": "Rohergebnis anzeigen",
+    "hideRaw": "Rohergebnis ausblenden",
+    "copyRaw": "Vollständiges Ergebnis kopieren",
+    "copied": "Ergebnis kopiert.",
+    "copyFailed": "Das Ergebnis konnte nicht kopiert werden. Sie können stattdessen den Rohtext markieren.",
+    "unreadable": "Dieses Ergebnis konnte nicht als Text angezeigt werden.",
+    "rawLabel": "Rohes Tool-Ergebnis",
+    "empty": "Das Ergebnis ist leer.",
+    "truncated": "Vorschau gekürzt. Kopieren Sie das vollständige Ergebnis, um alles zu lesen.",
+    "status": {
+      "success": "Abgeschlossen",
+      "error": "Das Tool hat einen Fehler gemeldet",
+      "declined": "Abgelehnt",
+      "progress": "In Bearbeitung",
+      "pending": "Noch kein Ergebnis empfangen"
+    }
+  },
   "messageAuthor": "Du",
   "tool": {
     "in": "IN",

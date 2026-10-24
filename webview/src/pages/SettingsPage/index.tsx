@@ -10,6 +10,7 @@ import { AppearanceSettings } from './Appearance';
 import { ModelSettings } from './Model';
 import { PermissionsSettings } from './Permissions';
 import { IdeSettings } from './Ide';
+import { SettingsTarget } from './SettingsSearch';
 
 interface SettingsPageProps {
   /**
@@ -49,16 +50,16 @@ export function SettingsPage({ asOverlay = false }: SettingsPageProps = {}) {
   const renderContent = () => {
     switch (settingsGroupForRoute(route)) {
       case Route.SETTINGS_APPEARANCE:
-        return <AppearanceSettings />;
+        return <SettingsTarget id="appearance"><AppearanceSettings /></SettingsTarget>;
       case Route.SETTINGS_CLI:
-        return <ConnectionSettings key={route} />;
+        return <SettingsTarget id="connection"><ConnectionSettings key={route} /></SettingsTarget>;
       default:
         return <div>
           <h2 className="text-xl font-semibold text-text-primary mb-6">{t('nav.general')}</h2>
           <div className="workbench-settings-group">
             <ModelSettings />
             <GeneralSettings />
-            <PermissionsSettings />
+            <SettingsTarget id="permissions"><PermissionsSettings /></SettingsTarget>
           </div>
           <SettingsDetails title={t('office.editorDetails')} initiallyOpen={route === Route.SETTINGS_IDE}>
             <IdeSettings />

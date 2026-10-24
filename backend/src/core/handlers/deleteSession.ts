@@ -17,7 +17,7 @@ export async function deleteSessionHandler(
   const sessionId = message.payload?.sessionId as string | undefined;
 
   if (!sessionId) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Missing sessionId',
@@ -28,7 +28,7 @@ export async function deleteSessionHandler(
   try {
     // Validate sessionId to prevent path traversal (must be a simple filename component)
     if (sessionId !== basename(sessionId) || sessionId.includes('..')) {
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         status: 'error',
         error: 'Invalid sessionId',
@@ -38,7 +38,7 @@ export async function deleteSessionHandler(
 
     const workingDir = message.payload?.workingDir as string | undefined;
     if (!workingDir) {
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         status: 'error',
         error: 'workingDir is required',
@@ -55,7 +55,7 @@ export async function deleteSessionHandler(
     // (matches the guard in renameSession).
     const relativeSessionFile = relative(resolve(sessionsDir), sessionFile);
     if (relativeSessionFile.startsWith('..') || isAbsolute(relativeSessionFile)) {
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         status: 'error',
         error: 'Invalid sessionId',
@@ -73,14 +73,14 @@ export async function deleteSessionHandler(
     // pending "send later" would fire into a conversation that no longer exists.
     await cancelSchedulesForSession(sessionId, connections);
 
-    connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
+    await connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
       action: 'delete',
       session: { sessionId },
     });
 
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

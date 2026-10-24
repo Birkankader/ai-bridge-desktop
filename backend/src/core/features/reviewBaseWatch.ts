@@ -20,8 +20,14 @@ import { MessageType } from '../../shared';
 import { peekPreview, onPreviewConsumed } from './diffPreview';
 import { compareReviewBase } from './reviewBase';
 
-/** Stop-watching callbacks for reviews still awaiting an answer, by tool_use_id. */
-const watching = new Map<string, () => void>();
+interface ReviewWatch {
+  stop?: () => void;
+  checking: boolean;
+  pending: boolean;
+}
+
+/** One check/delivery and one reread flag per still-open review. */
+const watching = new Map<string, ReviewWatch>();
 
 // Release the watch as soon as the review it belongs to is answered. Registered
 // here rather than called from takePreview so the dependency points one way:
@@ -44,24 +50,41 @@ export async function watchReviewBase(
   // Replace any watch left from a retried edit on the same request, so a
   // superseded one cannot outlive it.
   stopWatchingReviewBase(toolUseId);
+  const entry: ReviewWatch = { checking: false, pending: false };
+  watching.set(toolUseId, entry);
 
   try {
     const stop = await bridge.watchFile(filePath, () => {
-      void reportIfBaseMoved(connections, toolUseId, bridge);
+      if (watching.get(toolUseId) !== entry) return;
+      entry.pending = true;
+      if (entry.checking) return;
+      entry.checking = true;
+      void (async () => {
+        try {
+          do {
+            entry.pending = false;
+            await reportIfBaseMoved(connections, toolUseId, bridge, entry);
+          } while (entry.pending && watching.get(toolUseId) === entry);
+        } finally {
+          entry.checking = false;
+        }
+      })();
     });
-    watching.set(toolUseId, stop);
+    if (watching.get(toolUseId) === entry) entry.stop = stop;
+    else stop();
   } catch (err) {
+    if (watching.get(toolUseId) === entry) watching.delete(toolUseId);
     console.error('[node-backend]', `Could not watch the review base for ${toolUseId}:`, err);
   }
 }
 
 /** Stop watching, once the review is answered or replaced. */
 export function stopWatchingReviewBase(toolUseId: string): void {
-  const stop = watching.get(toolUseId);
-  if (!stop) return;
+  const entry = watching.get(toolUseId);
+  if (!entry) return;
   watching.delete(toolUseId);
   try {
-    stop();
+    entry.stop?.();
   } catch (err) {
     console.error('[node-backend]', `Failed to stop watching for ${toolUseId}:`, err);
   }
@@ -82,7 +105,9 @@ async function reportIfBaseMoved(
   connections: ConnectionManager,
   toolUseId: string,
   bridge: Bridge,
+  entry: ReviewWatch,
 ): Promise<void> {
+  if (watching.get(toolUseId) !== entry) return;
   const preview = peekPreview(toolUseId);
   if (!preview) {
     // Answered while the notification was in flight — nothing to warn about.
@@ -95,6 +120,7 @@ async function reportIfBaseMoved(
     // is worth reporting. Which regions they end up keeping is the gate's
     // question, not this one's.
     const comparison = await compareReviewBase(preview);
+    if (watching.get(toolUseId) !== entry) return;
     if (comparison.status !== 'changed') return;
 
     /*
@@ -106,7 +132,7 @@ async function reportIfBaseMoved(
      *
      * The payload carries its own address, so every other window ignores it.
      */
-    connections.broadcastToAll(MessageType.REVIEW_BASE_CHANGED, {
+    await connections.broadcastToAll(MessageType.REVIEW_BASE_CHANGED, {
       toolUseId,
       filePath: preview.filePath,
       reason: 'changed',
@@ -115,9 +141,9 @@ async function reportIfBaseMoved(
       // while they still have time to act on it.
       blockedApproval: false,
     });
-    // The host too, for a review its own diff is drawing. Fire-and-forget: a
-    // warning we could not deliver must not take the watch down with it.
-    void bridge
+    // The host too. Keep only this check in flight until both recipients have
+    // accepted it; a failed host notification must not take the watch down.
+    await bridge
       .notifyReviewBaseChanged({
         toolUseId,
         filePath: preview.filePath,

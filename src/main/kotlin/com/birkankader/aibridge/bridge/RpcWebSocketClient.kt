@@ -510,3 +510,11 @@ internal fun parseRefreshFilePaths(params: JsonObject): List<String> {
  */
 internal fun parseHostModeParam(params: JsonObject): String? =
     (params["hostMode"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/**
+ * Extracts the stored `uiLanguage` value (e.g. `turkish`) from a UI_LANGUAGE_CHANGED
+ * notification's params. Null — also for a missing or non-string value — means the
+ * English default, which is what the backend sends when the setting is unset.
+ */
+internal fun parseUiLanguageParam(params: JsonObject): String? =
+    (params["uiLanguage"] as? JsonPrimitive)?.takeIf { it.isString }?.content

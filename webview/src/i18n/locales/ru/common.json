@@ -1,4 +1,5 @@
 {
+  "loading": "Загрузка…",
   "confirmDialog": {
     "confirm": "Подтвердить",
     "cancel": "Отмена",

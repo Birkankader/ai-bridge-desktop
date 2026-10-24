@@ -1,0 +1,19 @@
+[package]
+name = "ai-bridge-job"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "win32 Job Object wrapper for the chat CLI (native replacement for win-job-wrapper.ps1)"
+publish = false
+
+# No dependencies on purpose: the helper calls a handful of kernel32 functions,
+# declared in src/main.rs, so it builds offline and there is nothing to audit
+# beyond this crate.
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

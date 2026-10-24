@@ -4,12 +4,13 @@ import type { Bridge } from '../../../bridge/bridge-interface';
 import { MessageType } from '../../../shared';
 import { TaskLimiter } from '../../features/task-limiter';
 import { sendMessageHandler } from '../sendMessage';
-import { ensureClaudeProcess, sendMessageToProcess } from '../../claude-process';
+import { ensureClaudeProcess, sendInterruptToProcess, sendMessageToProcess } from '../../claude-process';
 import { Claude } from '../../claude';
+import { reportBackendError } from '../../features/telemetry';
 
 const holder = vi.hoisted(() => ({ manager: null as unknown }));
 vi.mock('../../features/runtime-tasks', () => ({ runtimeTasks: () => holder.manager }));
-vi.mock('../../claude-process', () => ({ ensureClaudeProcess: vi.fn(async () => {}), sendMessageToProcess: vi.fn(() => true), validateSteeringMessage: vi.fn() }));
+vi.mock('../../claude-process', () => ({ ensureClaudeProcess: vi.fn(async () => true), sendMessageToProcess: vi.fn(() => true), sendInterruptToProcess: vi.fn(() => true), validateSteeringMessage: vi.fn() }));
 vi.mock('../../features/telemetry', () => ({ trackEvent: vi.fn(), reportBackendError: vi.fn() }));
 vi.mock('../../claude', () => ({ Claude: { killTree: vi.fn() } }));
 
@@ -25,7 +26,7 @@ describe('SEND_MESSAGE task admission', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(ensureClaudeProcess).mockResolvedValue(undefined);
+    vi.mocked(ensureClaudeProcess).mockResolvedValue(true);
   vi.mocked(sendMessageToProcess).mockResolvedValue(true);
     limiter = new TaskLimiter(1, (snapshot) => connections.broadcastToAll(MessageType.TASK_QUEUE_CHANGED, snapshot));
     holder.manager = { limiter, ready: Promise.resolve() };
@@ -118,22 +119,52 @@ describe('SEND_MESSAGE task admission', () => {
     vi.mocked(ensureClaudeProcess).mockRejectedValueOnce(new Error('CLI missing'));
     await send('first'); await send('second'); await flush();
     expect(connections.broadcastToSession).toHaveBeenCalledWith('first', MessageType.SERVICE_ERROR, { error: 'CLI missing' });
+    expect(reportBackendError).toHaveBeenCalledOnce();
     expect(sendMessageToProcess).toHaveBeenLastCalledWith(connections, 'second', 'hello', undefined);
     expect(limiter.snapshot().tasks.every((task) => task.sessionId !== 'first')).toBe(true);
   });
 
-  it('retains an idle CLI when cancelled during startup and immediately admits a same-session resend', async () => {
+  it('fails a send whose CLI start was declined, leaving the session with the reason it was given', async () => {
+    // ensureClaudeProcess broadcasts the reason itself (another backend is writing
+    // the session), then declines.
+    vi.mocked(ensureClaudeProcess).mockResolvedValueOnce(false);
+    await send('first'); await send('second'); await flush();
+    const toFirst = vi.mocked(connections.broadcastToSession).mock.calls.filter(([sessionId]) => sessionId === 'first');
+    expect(toFirst, 'no sent echo, no error over the reason, no second stream end').toEqual([]);
+    expect(reportBackendError).not.toHaveBeenCalled();
+    expect(connections.broadcastToAll).toHaveBeenCalledWith(MessageType.TASK_QUEUE_CHANGED,
+      expect.objectContaining({ changedTask: expect.objectContaining({ sessionId: 'first', state: 'failed' }) }));
+    expect(sendMessageToProcess).toHaveBeenCalledOnce();
+    expect(sendMessageToProcess).toHaveBeenLastCalledWith(connections, 'second', 'hello', undefined);
+  });
+
+  it('ends a send stopped during CLI startup at once, keeps the CLI, and lets a resend share that startup', async () => {
     let finishSpawn!: () => void;
-    vi.mocked(ensureClaudeProcess).mockImplementationOnce(() => new Promise<void>((resolve) => { finishSpawn = resolve; }));
+    const spawn = new Promise<boolean>((resolve) => { finishSpawn = () => resolve(true); });
+    // Like the real ensureClaudeProcess, a second caller waits for the startup under way.
+    vi.mocked(ensureClaudeProcess).mockImplementation(() => spawn);
     await send('same'); await flush();
     limiter.cancelSession('same');
+    expect(limiter.snapshot().tasks).toEqual([]);
+    expect(connections.broadcastToAll).toHaveBeenCalledWith(MessageType.TASK_QUEUE_CHANGED,
+      expect.objectContaining({ changedTask: expect.objectContaining({ sessionId: 'same', state: 'cancelled' }) }));
     await send('same'); await flush();
     expect(sendMessageToProcess).not.toHaveBeenCalled();
-    expect(ensureClaudeProcess).toHaveBeenCalledOnce();
     finishSpawn(); await flush();
     expect(Claude.killTree).not.toHaveBeenCalled();
-    expect(ensureClaudeProcess).toHaveBeenCalledTimes(2);
     expect(sendMessageToProcess).toHaveBeenCalledOnce();
     expect(limiter.snapshot().tasks).toEqual([expect.objectContaining({ sessionId: 'same', state: 'running' })]);
+  });
+
+  it('interrupts a turn whose prompt reached Claude only after Stop was pressed', async () => {
+    let accept!: (sent: boolean) => void;
+    // Images are described before the prompt is written, which takes a while.
+    vi.mocked(sendMessageToProcess).mockImplementationOnce(() => new Promise<boolean>((resolve) => { accept = resolve; }));
+    await send('same'); await flush();
+    limiter.cancelSession('same');
+    expect(sendInterruptToProcess).not.toHaveBeenCalled();
+    accept(true); await flush();
+    expect(sendInterruptToProcess).toHaveBeenCalledWith(connections, 'same');
+    expect(limiter.snapshot().tasks).toEqual([expect.objectContaining({ sessionId: 'same', state: 'stopping' })]);
   });
 });

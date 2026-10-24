@@ -42,6 +42,7 @@ export function ApprovalPanel(props: Props) {
 
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [feedbackText, setFeedbackText] = useState('');
+  const panelRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { collapsed, toggle: toggleCollapsed, expand } = useCollapsiblePanel();
 
@@ -71,6 +72,7 @@ export function ApprovalPanel(props: Props) {
   }, [feedbackText, onTextSubmit, busy]);
 
   const { handleInputKeyDown } = useApprovalKeyboard({
+    panelRef,
     optionCount: options.length,
     focusedIndex,
     setFocusedIndex,
@@ -87,14 +89,14 @@ export function ApprovalPanel(props: Props) {
 
   if (collapsed) {
     return (
-      <div className="w-full max-w-[44rem] mx-auto px-4 pb-[20px] pt-2">
+      <div ref={panelRef} className="w-full max-w-[44rem] mx-auto px-4 pb-[20px] pt-2">
         <CollapsedSummaryBar title={collapsedTitle ?? (typeof title === 'string' ? title : '')} onExpand={expand} />
       </div>
     );
   }
 
   return (
-    <div className="max-w-[44rem] mx-auto px-4 pb-[20px] pt-2">
+    <div ref={panelRef} className="max-w-[44rem] mx-auto px-4 pb-[20px] pt-2">
       <div className="rounded-lg border border-border-default bg-surface-raised overflow-hidden">
         {/* Header */}
         <div className="px-2 py-2.5 mb-0.5 flex items-start gap-2">

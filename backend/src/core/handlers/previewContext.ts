@@ -30,8 +30,8 @@ export async function previewContextHandler(connectionId: string, message: IPCMe
     const workingDir = message.payload?.workingDir;
     if (typeof workingDir !== 'string' || !isAbsolute(workingDir)) throw new Error('An absolute working directory is required');
     const files = await previewContext(message.payload?.paths, workingDir);
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok', files });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok', files });
   } catch (error) {
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'error', error: String(error) });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'error', error: String(error) });
   }
 }

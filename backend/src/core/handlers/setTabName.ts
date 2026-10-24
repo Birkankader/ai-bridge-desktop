@@ -31,5 +31,5 @@ export async function setTabNameHandler(
     console.error('[node-backend]', `bridge.setTabName() failed: ${msg}`);
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

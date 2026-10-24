@@ -38,13 +38,22 @@ export async function saveSettingsHandler(
     pushable.pushHostModeForProject?.(value, scope === 'project' ? workingDir : undefined);
   }
 
+  // Kotlin draws the loading/startup-error text before any page exists and caches the
+  // UI language for it. Its cache is IDE-wide, so only a global save is pushed.
+  if (result.status === 'ok' && key === 'uiLanguage' && scope === 'global') {
+    const pushable = bridge as Bridge & {
+      pushUiLanguage?: (uiLanguage: string | null) => void;
+    };
+    pushable.pushUiLanguage?.(typeof value === 'string' ? value : null);
+  }
+
   // Broadcast merged settings after save
   if (result.status === 'ok') {
     const { settings, overrides } = await readMergedSettings(workingDir);
-    connections.broadcastToAll(MessageType.SETTINGS_CHANGED, { settings, overrides, workingDir });
+    await connections.broadcastToAll(MessageType.SETTINGS_CHANGED, { settings, overrides, workingDir });
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     ...result,
   });

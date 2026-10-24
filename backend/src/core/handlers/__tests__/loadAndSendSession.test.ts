@@ -66,6 +66,19 @@ describe('loadAndSendSession', () => {
     expect(mockLoad).toHaveBeenCalledWith('/work', 'sess-1', undefined, 1_000_000);
   });
 
+  it('waits for the history frame before reconstructing and publishing workflows', async () => {
+    let accepted!: () => void;
+    const sendTo = vi.fn().mockImplementationOnce(() => new Promise<void>(resolve => { accepted = resolve; }));
+    const conn = { getSession: () => ({ pendingControlRequests: new Map() }), sendTo } as unknown as ConnectionManager;
+    const loading = loadAndSendSession('conn-1', conn, '/work', 'sess-1');
+    await Promise.resolve();
+    expect(sendTo).toHaveBeenCalledOnce();
+    expect(mockReconstruct).not.toHaveBeenCalled();
+    accepted();
+    await loading;
+    expect(mockReconstruct).toHaveBeenCalledOnce();
+  });
+
   it('sends SESSION_LOADED with the paging fields and prepend=false on initial load', async () => {
     const { conn, sent } = makeConnections();
     await loadAndSendSession('conn-1', conn, '/work', 'sess-1', {});

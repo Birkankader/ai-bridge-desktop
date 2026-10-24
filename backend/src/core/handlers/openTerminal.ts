@@ -12,7 +12,7 @@ export async function openTerminalHandler(
   try {
     const workingDir = message.payload?.['workingDir'] as string | undefined;
     if (!workingDir) {
-      connections.sendTo(connectionId, MessageType.ERROR, {
+      await connections.sendTo(connectionId, MessageType.ERROR, {
         requestId: message.requestId,
         error: 'workingDir is required',
       });
@@ -22,5 +22,5 @@ export async function openTerminalHandler(
   } catch (err) {
     console.error('[node-backend]', 'bridge.openTerminal() failed:', err);
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

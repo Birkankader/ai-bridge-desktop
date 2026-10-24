@@ -20,5 +20,5 @@ export async function openSessionHandler(
     console.error('[node-backend]', `bridge.openSession() failed: ${msg}`);
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

@@ -13,6 +13,26 @@
     "retry": "Retry",
     "unknownTool": "unknown"
   },
+  "renderFailure": {
+    "message": "Tool details could not be displayed. Retrying the view will not run the tool again.",
+    "retry": "Retry view",
+    "showRaw": "Show raw result",
+    "hideRaw": "Hide raw result",
+    "copyRaw": "Copy full result",
+    "copied": "Result copied.",
+    "copyFailed": "Could not copy the result. You can select the raw text instead.",
+    "unreadable": "This result could not be displayed as text.",
+    "rawLabel": "Raw tool result",
+    "empty": "The result is empty.",
+    "truncated": "Preview shortened. Copy the full result to read everything.",
+    "status": {
+      "success": "Completed",
+      "error": "Tool reported an error",
+      "declined": "Declined",
+      "progress": "In progress",
+      "pending": "No result received"
+    }
+  },
   "interrupted": {
     "default": "interrupted",
     "toolInterrupted": "Tool interrupted"

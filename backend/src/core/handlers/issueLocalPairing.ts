@@ -23,7 +23,7 @@ export async function issueLocalPairingHandler(
 ): Promise<void> {
   const code = issueLocalPairCode();
   // Never log the code. Return it only to the requesting (already-authenticated) webview.
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     code,

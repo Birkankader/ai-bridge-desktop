@@ -16,7 +16,7 @@ export async function getTunnelPrereqsHandler(
   _bridge: Bridge,
 ): Promise<void> {
   const cloudflaredAvailable = await isCloudflaredAvailable();
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     cloudflaredAvailable,

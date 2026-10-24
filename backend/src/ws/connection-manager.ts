@@ -5,6 +5,7 @@ import { ClientEnv, MessageType } from '../shared';
 import { disableIdleShutdown } from '../config/environment';
 import { Claude } from '../core/claude';
 import { runtimeTasks } from '../core/features/runtime-tasks';
+import { BudgetedWebSocketSender } from './budgeted-sender';
 
 const SESSION_CLEANUP_GRACE_MS = 30_000;
 const IDLE_SHUTDOWN_GRACE_MS = 60_000;
@@ -100,6 +101,9 @@ export interface ConnectionStats {
 
 export class ConnectionManager {
   private connectionMap = new Map<string, WebSocket>();
+  private readonly senders = new Map<string, BudgetedWebSocketSender>();
+  private readonly sendPressureListeners = new Map<string, (pressured: boolean) => void>();
+  private sendCleanup: Promise<void> = Promise.resolve();
   private readonly connectionControllers = new Map<string, AbortController>();
   private clientMap = new Map<string, ClientRecord>();
   private sessionRegistry = new Map<string, SessionRecord>();
@@ -169,6 +173,16 @@ export class ConnectionManager {
       return connectionId;
     }
     this.connectionMap.set(connectionId, ws);
+    this.senders.set(connectionId, new BudgetedWebSocketSender(ws, {
+      onPressureChange: pressured => this.sendPressureListeners.get(connectionId)?.(pressured),
+      onError: error => {
+        console.error('[node-backend]', `WebSocket delivery failed (${connectionId}):`, error);
+        // Surface a real transport/storage error instead of silently skipping
+        // an event. Backpressure alone never closes a healthy connection.
+        this.removeConnection(connectionId);
+        try { ws.close(1011, 'Outbound delivery failed'); } catch { /* Already closed. */ }
+      },
+    }));
     this.connectionControllers.set(connectionId, new AbortController());
     this.clientMap.set(connectionId, { subscribedSessionId: null, env, panelId, nativeDropStash: null, origin });
     if (panelId) this.panelIdIndex.set(panelId, connectionId);
@@ -407,6 +421,10 @@ export class ConnectionManager {
   }
 
   removeConnection(connectionId: string): void {
+    this.sendPressureListeners.delete(connectionId);
+    const sender = this.senders.get(connectionId);
+    this.senders.delete(connectionId);
+    sender?.dispose();
     this.connectionControllers.get(connectionId)?.abort();
     this.connectionControllers.delete(connectionId);
     this.unsubscribe(connectionId);
@@ -439,9 +457,19 @@ export class ConnectionManager {
     return closed.signal;
   }
 
-  sendTo(connectionId: string, type: string, payload: Record<string, unknown> = {}, sessionId?: string): void {
-    const ws = this.connectionMap.get(connectionId);
-    if (!ws) return;
+  isBackpressured(connectionId: string): boolean {
+    return this.senders.get(connectionId)?.isBackpressured ?? false;
+  }
+
+  setSendPressureListener(connectionId: string, listener: (pressured: boolean) => void): () => void {
+    this.sendPressureListeners.set(connectionId, listener);
+    listener(this.isBackpressured(connectionId));
+    return () => { if (this.sendPressureListeners.get(connectionId) === listener) this.sendPressureListeners.delete(connectionId); };
+  }
+
+  sendTo(connectionId: string, type: string, payload: Record<string, unknown> = {}, sessionId?: string): Promise<void> {
+    const sender = this.senders.get(connectionId);
+    if (!sender) return Promise.resolve();
 
     const message: IPCMessage = {
       type,
@@ -450,13 +478,7 @@ export class ConnectionManager {
       timestamp: Date.now(),
     };
 
-    try {
-      if (ws.readyState === 1 /* WebSocket.OPEN */) {
-        ws.send(JSON.stringify(message));
-      }
-    } catch {
-      // send failure — will be cleaned up on disconnect
-    }
+    return sender.send(JSON.stringify(message));
   }
 
   broadcastToSession(
@@ -464,9 +486,9 @@ export class ConnectionManager {
     type: string,
     payload: Record<string, unknown> = {},
     excludeConnectionId?: string,
-  ): void {
+  ): Promise<void> {
     const session = this.sessionRegistry.get(sessionId);
-    if (!session) return;
+    if (!session) return Promise.resolve();
 
     // Safety net for the turn-in-flight flag: STREAM_END fires on every CLI
     // process death path (close, spawn error, WSL mismatch), where no `result`
@@ -497,22 +519,16 @@ export class ConnectionManager {
     };
     const data = JSON.stringify(message);
 
+    const pending: Promise<void>[] = [];
     for (const connId of session.subscribers) {
       if (connId === excludeConnectionId) continue;
-      const ws = this.connectionMap.get(connId);
-      if (!ws) continue;
-
-      try {
-        if (ws.readyState === 1 /* WebSocket.OPEN */) {
-          ws.send(data);
-        }
-      } catch {
-        // send failure — will be cleaned up on disconnect
-      }
+      const sender = this.senders.get(connId);
+      if (sender) pending.push(sender.send(data));
     }
+    return Promise.all(pending).then(() => {});
   }
 
-  broadcastToAll(type: string, payload: Record<string, unknown> = {}): void {
+  broadcastToAll(type: string, payload: Record<string, unknown> = {}): Promise<void> {
     const message: IPCMessage = {
       type,
       payload,
@@ -520,15 +536,7 @@ export class ConnectionManager {
     };
     const data = JSON.stringify(message);
 
-    for (const [, ws] of this.connectionMap) {
-      try {
-        if (ws.readyState === 1 /* WebSocket.OPEN */) {
-          ws.send(data);
-        }
-      } catch {
-        // send failure — will be cleaned up on disconnect
-      }
-    }
+    return Promise.all(Array.from(this.senders.values(), sender => sender.send(data))).then(() => {});
   }
 
   // ─── Subscription (Pub/Sub) ─────────────────────────────────────────────────
@@ -827,8 +835,8 @@ export class ConnectionManager {
 
   setIdleShutdownHandler(handler: () => void): void { this.idleShutdownHandler = handler; }
 
-  shutdownAll(): void {
-    if (this.shuttingDown) return;
+  shutdownAll(): Promise<void> {
+    if (this.shuttingDown) return this.sendCleanup;
     this.shuttingDown = true;
     // Closing CLIs release their slots; never let that start queued work during shutdown.
     runtimeTasks(this).limiter.shutdown();
@@ -847,6 +855,9 @@ export class ConnectionManager {
     for (const proc of this.ownedProcesses) this.terminateProcess(proc);
     let closedConnections = 0;
 
+    this.sendCleanup = Promise.all(Array.from(this.senders.values(), sender => sender.dispose())).then(() => {});
+    this.senders.clear();
+    this.sendPressureListeners.clear();
     for (const ws of this.connectionMap.values()) {
       ws.close();
       closedConnections++;
@@ -862,6 +873,7 @@ export class ConnectionManager {
       '[node-backend]',
       `Shutdown: killed ${killedSessions} session(s), closed ${closedConnections} connection(s)`,
     );
+    return this.sendCleanup;
   }
 
   /**
@@ -909,8 +921,7 @@ export class ConnectionManager {
       this.idleShutdownTimer = null;
       if (this.idleShutdownHandler) this.idleShutdownHandler();
       else {
-        this.shutdownAll();
-        process.exit(0);
+        void this.shutdownAll().then(() => process.exit(0));
       }
     }, IDLE_SHUTDOWN_GRACE_MS);
   }

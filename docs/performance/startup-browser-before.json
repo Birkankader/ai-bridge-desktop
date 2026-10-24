@@ -1,0 +1,363 @@
+{
+  "timestamp": "2026-10-23T19:58:03.644Z",
+  "platform": "win32",
+  "cpu": "Intel(R) Core(TM) i7-14700KF",
+  "node": "v24.21.0",
+  "browser": "155.0.4283.62",
+  "pairs": 10,
+  "fixture": "new chat, English, fixed local ACK backend, no CLI/provider",
+  "caveats": [
+    "Cold context empties browser cache only; OS caches may be warm.",
+    "draftSendEnabledMs includes automation typing and frame settling; not pure app startup.",
+    "Heap is V8 JS heap, not browser RSS or JVM/JCEF memory.",
+    "No real backend launch, CLI startup or provider latency is measured."
+  ],
+  "summary": {
+    "cold-context": {
+      "editableMs": {
+        "p50": 2309.2999999970198,
+        "p95": 2732.7999999970198
+      },
+      "draftSendEnabledMs": {
+        "p50": 2368.7999999970198,
+        "p95": 2799
+      },
+      "longTaskTotalMs": {
+        "p50": 0,
+        "p95": 0
+      },
+      "jsHeapUsedBytes": {
+        "p50": 10624888,
+        "p95": 12329556
+      },
+      "jsTransferBytes": {
+        "p50": 2698228,
+        "p95": 2698228
+      },
+      "jsDecodedBytes": {
+        "p50": 2697928,
+        "p95": 2697928
+      }
+    },
+    "warm-reload": {
+      "editableMs": {
+        "p50": 48.20000000298023,
+        "p95": 51.5
+      },
+      "draftSendEnabledMs": {
+        "p50": 84.70000000298023,
+        "p95": 91.69999999552965
+      },
+      "longTaskTotalMs": {
+        "p50": 0,
+        "p95": 0
+      },
+      "jsHeapUsedBytes": {
+        "p50": 16116048,
+        "p95": 16232540
+      },
+      "jsTransferBytes": {
+        "p50": 0,
+        "p95": 0
+      },
+      "jsDecodedBytes": {
+        "p50": 2697928,
+        "p95": 2697928
+      }
+    }
+  },
+  "rows": [
+    {
+      "pair": 0,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2306.39999999851,
+      "draftSendEnabledMs": 2368.6999999955297,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10599064,
+      "scriptDurationSeconds": 0.058759
+    },
+    {
+      "pair": 0,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 44.69999999552965,
+      "draftSendEnabledMs": 80.10000000149012,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16177420,
+      "scriptDurationSeconds": 0.028737
+    },
+    {
+      "pair": 1,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2317.7000000029802,
+      "draftSendEnabledMs": 2381.5,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10574700,
+      "scriptDurationSeconds": 0.061472
+    },
+    {
+      "pair": 1,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 45.69999999552965,
+      "draftSendEnabledMs": 85.59999999403954,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16116048,
+      "scriptDurationSeconds": 0.029405
+    },
+    {
+      "pair": 2,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2340.2999999970198,
+      "draftSendEnabledMs": 2400,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10624888,
+      "scriptDurationSeconds": 0.058451
+    },
+    {
+      "pair": 2,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 47,
+      "draftSendEnabledMs": 91.69999999552965,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16131128,
+      "scriptDurationSeconds": 0.029865
+    },
+    {
+      "pair": 3,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2332.89999999851,
+      "draftSendEnabledMs": 2391.2000000029802,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 12265096,
+      "scriptDurationSeconds": 0.060309
+    },
+    {
+      "pair": 3,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 51.5,
+      "draftSendEnabledMs": 84.5,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 14960020,
+      "scriptDurationSeconds": 0.028404
+    },
+    {
+      "pair": 4,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2328.60000000149,
+      "draftSendEnabledMs": 2387.7999999970198,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 12303868,
+      "scriptDurationSeconds": 0.059629
+    },
+    {
+      "pair": 4,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 48.20000000298023,
+      "draftSendEnabledMs": 84.80000000447035,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 14941332,
+      "scriptDurationSeconds": 0.027786
+    },
+    {
+      "pair": 5,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2309.2999999970198,
+      "draftSendEnabledMs": 2368.7999999970198,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10634092,
+      "scriptDurationSeconds": 0.059306
+    },
+    {
+      "pair": 5,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 46.69999999552965,
+      "draftSendEnabledMs": 79.89999999850988,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16150804,
+      "scriptDurationSeconds": 0.028117
+    },
+    {
+      "pair": 6,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 1015.5,
+      "draftSendEnabledMs": 1076,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10586356,
+      "scriptDurationSeconds": 0.061378
+    },
+    {
+      "pair": 6,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 50.5,
+      "draftSendEnabledMs": 84.70000000298023,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16115028,
+      "scriptDurationSeconds": 0.030761
+    },
+    {
+      "pair": 7,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 1024.8000000044703,
+      "draftSendEnabledMs": 1090.3000000044703,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10601688,
+      "scriptDurationSeconds": 0.062507
+    },
+    {
+      "pair": 7,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 50.100000001490116,
+      "draftSendEnabledMs": 84.70000000298023,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16123900,
+      "scriptDurationSeconds": 0.028908
+    },
+    {
+      "pair": 8,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 620.4000000059605,
+      "draftSendEnabledMs": 680.3000000044703,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 12329556,
+      "scriptDurationSeconds": 0.058871
+    },
+    {
+      "pair": 8,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 48.70000000298023,
+      "draftSendEnabledMs": 84.5,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 14951840,
+      "scriptDurationSeconds": 0.031136
+    },
+    {
+      "pair": 9,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2732.7999999970198,
+      "draftSendEnabledMs": 2799,
+      "jsTransferBytes": 2698228,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10695100,
+      "scriptDurationSeconds": 0.059249
+    },
+    {
+      "pair": 9,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 50.80000000447035,
+      "draftSendEnabledMs": 90.30000000447035,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2697928,
+      "longTaskTotalMs": 0,
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16232540,
+      "scriptDurationSeconds": 0.030409
+    }
+  ],
+  "pageErrors": [],
+  "rpcTypes": [
+    "GET_ACCOUNT",
+    "GET_ACCOUNTS",
+    "GET_CLAUDE_SETTINGS",
+    "GET_CLI_CONFIG",
+    "GET_IDE_ROOT",
+    "GET_RUNTIME_TASKS",
+    "GET_SESSIONS",
+    "GET_SETTINGS",
+    "GET_VERSION"
+  ]
+}

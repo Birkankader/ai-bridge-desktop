@@ -43,7 +43,7 @@ export function isUnsupportedService(type: string): boolean { return Object.prot
 export async function unsupportedServiceHandler(
   connectionId: string, message: IPCMessage, connections: ConnectionManager, _bridge?: Bridge,
 ): Promise<void> {
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId, status: 'unsupported', supported: false, enabled: false,
     success: false, error: UNSUPPORTED_SERVICE, ...responses[message.type as MessageType],
   });

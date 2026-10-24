@@ -104,6 +104,8 @@ interface ChatStreamContextType {
   // Context window usage
   contextWindowUsage: { totalTokens: number; contextWindow: number; maxOutputTokens: number } | null;
   apiRecoveryStatus: import('../hooks/useChatStream').ApiRecoveryStatus | null;
+  /** The CLI's own retries of a failed API request, while they last. */
+  apiRetry: import('../hooks/useChatStream').ApiRetryStatus | null;
 
   // Pagination
   hasMoreOlder: boolean;
@@ -446,6 +448,19 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     if (forkHandoff?.promptText) setInput(forkHandoff.promptText);
   }, [forkHandoff?.promptText, setInput]);
 
+  // Stop names its chat: a chat's first send may not have subscribed this
+  // connection to it yet.
+  const requestStop = useCallback((sessionId: string | undefined) => {
+    bridge.send(MessageType.STOP_SESSION, sessionId ? { sessionId } : {}).catch((error) => {
+      console.error('[ChatStreamContext] Failed to send interrupt:', error);
+    });
+  }, [bridge]);
+
+  // Sends the backend has not admitted yet. A Stop pressed right after Enter
+  // can reach the backend first, find nothing to stop and be lost, so it is
+  // sent again once the send is admitted.
+  const admissionsRef = useRef(new Set<{ sessionId: string; stopped: boolean }>());
+
   const sendMessage = useCallback(
     async (content: string, inputMode: InputMode, context?: Context[], attachments?: Attachment[], options?: SendMessageOptions): Promise<boolean> => {
       const { sessionId, isNewSession } = resolveSendSession(content);
@@ -506,6 +521,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
       // The backend acknowledges admission immediately and broadcasts whether
       // the prompt is queued or running. Queued work has not been sent to Claude.
+      const admission = { sessionId, stopped: false };
+      admissionsRef.current.add(admission);
       try {
         const response = await bridge.send(MessageType.SEND_MESSAGE, payload);
         if (response?.status === 'error') {
@@ -524,6 +541,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
           selectionScope.lastInjected = injected;
           selectionScope.admittedSequence = selectionSequence;
         }
+        if (admission.stopped) requestStop(sessionId);
         return true;
       } catch (error) {
         console.error('[ChatStreamContext] Failed to send message to bridge:', error);
@@ -534,9 +552,11 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
           reportSendError(error instanceof Error ? error : new Error(String(error)), userUuid);
         }
         return false;
+      } finally {
+        admissionsRef.current.delete(admission);
       }
     },
-    [addUserMessage, bridge, resolveSendSession, sessionModel, reportSendError]
+    [addUserMessage, bridge, resolveSendSession, sessionModel, reportSendError, requestStop]
   );
 
   // Run one of the slash commands the CLI won't take as text over stream-json.
@@ -608,12 +628,13 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   // Local state (streaming, sessionState) updates naturally from the CLI's stream events.
   const stop = useCallback(() => {
     console.log('[ChatStreamContext] Sending interrupt to backend');
-
+    const sessionId = sessionRef.current.currentSessionId ?? pendingNewSessionRef.current?.id;
+    for (const admission of admissionsRef.current) {
+      if (admission.sessionId === sessionId) admission.stopped = true;
+    }
     // Send interrupt signal to backend (stdin control_request)
-    bridge.send(MessageType.STOP_SESSION, {}).catch((error) => {
-      console.error('[ChatStreamContext] Failed to send interrupt:', error);
-    });
-  }, [bridge]);
+    requestStop(sessionId);
+  }, [requestStop]);
 
   // Start this chat's CLI while the user types, so the send skips its startup.
   // Best effort: the backend ignores it when a CLI is alive or a send is under
@@ -701,6 +722,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     // Context window usage
     contextWindowUsage: chatStream.contextWindowUsage,
     apiRecoveryStatus: chatStream.apiRecoveryStatus,
+    apiRetry: chatStream.apiRetry,
 
     // Pagination
     hasMoreOlder,
@@ -720,6 +742,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     chatStream.systemInit,
     chatStream.contextWindowUsage,
     chatStream.apiRecoveryStatus,
+    chatStream.apiRetry,
     chatStreamResetStreamState,
     chatStreamClearMessages,
     chatStreamLoadMessages,

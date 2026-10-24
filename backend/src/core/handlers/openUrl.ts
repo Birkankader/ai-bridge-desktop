@@ -17,5 +17,5 @@ export async function openUrlHandler(
   } catch (err) {
     console.error('[node-backend]', 'bridge.openUrl() failed:', err);
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

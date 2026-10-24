@@ -5,6 +5,7 @@ import { SettingsSidebar } from './SettingsSidebar';
 import { ScopeTabs } from './ScopeTabs';
 import { useRouter, ROUTE_META, Route } from '@/router';
 import { isMobile } from '@/config/environment';
+import { SettingsSearchProvider } from './SettingsSearch';
 
 interface SettingsLayoutProps {
   children: ReactNode;
@@ -22,6 +23,7 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   return (
     <div className="workbench-settings flex flex-col h-full bg-surface-base">
       <SettingsHeader onToggleSidebar={mobile ? () => setSidebarOpen((o) => !o) : undefined} />
+      <SettingsSearchProvider>
       <div className="workbench-settings-body flex flex-1 overflow-hidden relative">
         <SettingsSidebar
           isDrawer={mobile}
@@ -41,6 +43,7 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
           </div>
         </main>
       </div>
+      </SettingsSearchProvider>
     </div>
   );
 }

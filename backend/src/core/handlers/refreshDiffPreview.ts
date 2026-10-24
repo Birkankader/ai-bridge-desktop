@@ -22,7 +22,7 @@ export async function refreshDiffPreviewHandler(
 ): Promise<void> {
   const toolUseId = message.payload?.toolUseId as string | undefined;
   if (!toolUseId) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'REFRESH_DIFF_PREVIEW requires toolUseId',
@@ -43,7 +43,7 @@ export async function refreshDiffPreviewHandler(
   // Sent whole, as GET_DIFF_PREVIEW does: the stored preview is the shape the
   // backend reasons about, and trimming it here is the edit the project's
   // original-data rule exists to prevent.
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     outcome: outcome.status,

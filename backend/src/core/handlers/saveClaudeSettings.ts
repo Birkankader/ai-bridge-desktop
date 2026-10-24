@@ -19,10 +19,10 @@ export async function saveClaudeSettingsHandler(
 
   if (result.status === 'ok') {
     const { settings, overrides } = await readMergedClaudeSettings(workingDir);
-    connections.broadcastToAll(MessageType.CLAUDE_SETTINGS_CHANGED, { settings, overrides });
+    await connections.broadcastToAll(MessageType.CLAUDE_SETTINGS_CHANGED, { settings, overrides });
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     ...result,
   });

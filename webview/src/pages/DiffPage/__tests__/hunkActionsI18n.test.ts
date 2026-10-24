@@ -16,7 +16,7 @@
  * translating one button "for consistency" or leaving one tooltip in English.
  */
 import { describe, it, expect } from 'vitest';
-import { resources } from '@/i18n/config';
+import { resources } from '@/i18n/__tests__/allCatalogs';
 
 const locales: string[] = Object.keys(resources);
 

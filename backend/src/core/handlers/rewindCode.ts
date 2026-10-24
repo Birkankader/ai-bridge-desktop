@@ -71,7 +71,7 @@ export async function rewindCodeHandler(
       { timeout: REWIND_TIMEOUT_MS, cwd: workingDir, env: buildCheckpointingEnv(settings) },
     );
 
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       // The CLI's own line ("Files rewound to state at message ..."). Relayed
@@ -85,6 +85,6 @@ export async function rewindCodeHandler(
     // UUID, but ...", "File rewinding is not enabled."), and those sentences are
     // more useful than anything we could substitute.
     const stderr = (err as { stderr?: string }).stderr?.trim();
-    fail(stderr || (err instanceof Error ? err.message : String(err)));
+    await fail(stderr || (err instanceof Error ? err.message : String(err)));
   }
 }

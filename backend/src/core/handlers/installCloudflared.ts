@@ -16,16 +16,16 @@ export async function installCloudflaredHandler(
   connections: ConnectionManager,
   _bridge: Bridge,
 ): Promise<void> {
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
   });
 
   try {
     await installCloudflared();
-    connections.broadcastToAll(MessageType.CLOUDFLARED_INSTALL_STATUS, { status: 'installed' });
+    await connections.broadcastToAll(MessageType.CLOUDFLARED_INSTALL_STATUS, { status: 'installed' });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    connections.broadcastToAll(MessageType.CLOUDFLARED_INSTALL_STATUS, { status: 'failed', error });
+    await connections.broadcastToAll(MessageType.CLOUDFLARED_INSTALL_STATUS, { status: 'failed', error });
   }
 }

@@ -1,11 +1,13 @@
 import { randomUUID } from 'crypto';
 import type { QueuedMessage, QueuedPrompt, RuntimeTask, RuntimeTaskSnapshot, RuntimeTaskState } from '../../shared/runtime-resources';
 
-// Return true only once the prompt was actually written to the CLI.
+// Return true only once the prompt was actually written to the CLI. A user
+// send asks isCancelled() last thing before it writes; a false answer claims
+// the turn for the CLI.
 type Work = (isCancelled: () => boolean) => Promise<boolean> | boolean;
 interface Steering { validate: () => void; write: (messageId: string) => Promise<boolean>; accepted: () => void }
 interface PendingMessage { prompt: QueuedPrompt; updated: () => void }
-interface Entry { task: RuntimeTask; work: Work; onError: (error: unknown) => void; cancelled: boolean; processId?: number; message?: PendingMessage; steering?: Steering; pendingSteers?: Set<string>; resultPending?: boolean }
+interface Entry { task: RuntimeTask; work: Work; onError: (error: unknown) => void; cancelled: boolean; claimed?: boolean; processId?: number; message?: PendingMessage; steering?: Steering; pendingSteers?: Set<string>; resultPending?: boolean }
 
 /** Limits active turns, not retained idle CLI processes. All mutations are synchronous. */
 export class TaskLimiter {
@@ -191,6 +193,16 @@ export class TaskLimiter {
     const entry = this.entries.get(taskId);
     if (!entry || this.active.get(entry.task.sessionId) !== entry) return false;
     entry.cancelled = true;
+    // A user send that has not claimed its turn wrote nothing, so it is over
+    // now rather than once the CLI it waits for has started — that can take
+    // seconds, and Stop looked ignored meanwhile. The startup still finishes
+    // and its CLI is kept; a resend shares it (ensureClaudeProcess). Internal
+    // work writes without asking, so it always waits for its result.
+    if (entry.task.state === 'starting' && entry.task.userMessageId && !entry.claimed) {
+      this.finish(entry, 'cancelled');
+      this.pump();
+      return true;
+    }
     entry.task.state = 'stopping';
     this.emit(entry.task);
     return true;
@@ -254,7 +266,10 @@ export class TaskLimiter {
         this.emit(entry.task);
         void Promise.resolve().then(async () => {
           if (this.active.get(entry.task.sessionId) !== entry) return;
-          const started = !entry.cancelled && await entry.work(() => entry.cancelled);
+          const started = !entry.cancelled && await entry.work(() => {
+            if (!entry.cancelled) entry.claimed = true;
+            return entry.cancelled;
+          });
           if (this.active.get(entry.task.sessionId) !== entry) return;
           if (!started) {
             this.finish(entry, 'cancelled');

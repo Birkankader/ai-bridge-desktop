@@ -25,14 +25,14 @@ export async function getMcpServersHandler(
     // servers resolve from the right place, matching the chat session's cwd.
     const workingDir = (message.payload as { workingDir?: string })?.workingDir;
     const result = await getMcpServers(workingDir, connections, connections.getConnectionSignal(connectionId));
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       servers: result.servers,
       configPath: result.configPath,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

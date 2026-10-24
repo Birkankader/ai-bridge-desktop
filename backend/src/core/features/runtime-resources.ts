@@ -3,9 +3,10 @@ import { promisify } from 'util';
 import type { ConnectionManager } from '../../ws/connection-manager';
 import type { RuntimeProcessUsage, RuntimeResources } from '../../shared/runtime-resources';
 import { runtimeTasks } from './runtime-tasks';
+import { readWindowsResourceSamples } from '../windows-resource-samples';
 
 const exec = promisify(execFile);
-export interface ProcessSample { pid: number; ppid: number; rssBytes: number; cpuSeconds: number }
+export interface ProcessSample { pid: number; ppid: number; rssBytes: number | null; cpuSeconds: number | null; identity?: string }
 
 export function parseCpuTime(value: string): number | null {
   const match = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(value);
@@ -28,6 +29,11 @@ export function processTree(root: number, samples: ProcessSample[]): ProcessSamp
   const byParent = new Map<number, ProcessSample[]>();
   const byPid = new Map(samples.map((sample) => [sample.pid, sample]));
   for (const sample of samples) {
+    const parent = byPid.get(sample.ppid);
+    // Windows keeps the original parent PID after that process exits. If the
+    // PID was reused, an older process is not a child of the new CLI. Native
+    // identities are decimal creation FILETIMEs, carried as strings for precision.
+    if (sample.identity && parent?.identity && BigInt(sample.identity) < BigInt(parent.identity)) continue;
     const children = byParent.get(sample.ppid) ?? [];
     children.push(sample);
     byParent.set(sample.ppid, children);
@@ -53,13 +59,13 @@ export function cpuPercent(previous: number, current: number, elapsedMs: number)
 
 /** No timers: snapshots are requested only by a visible resource panel. */
 export class RuntimeResourceSampler {
-  private previous = new Map<number, { cpuSeconds: number; at: number }>();
+  private previous = new Map<number, { cpuSeconds: number; at: number; identity?: string }>();
   private backendPrevious: { usage: NodeJS.CpuUsage; at: number } | null = null;
   private latest: RuntimeResources | null = null;
   private pending: Promise<RuntimeResources> | null = null;
 
-  constructor(private readonly readProcesses: () => Promise<ProcessSample[]> = async () => {
-    if (process.platform === 'win32') throw new Error('CLI CPU and memory sampling is unavailable on Windows.');
+  constructor(private readonly readProcesses: (roots: number[]) => Promise<ProcessSample[]> = async roots => {
+    if (process.platform === 'win32') return readWindowsResourceSamples(roots);
     const { stdout } = await exec('ps', ['-axo', 'pid=,ppid=,rss=,time='], { timeout: 1500, maxBuffer: 4 * 1024 * 1024 });
     return parseProcessSamples(stdout);
   }) {}
@@ -80,7 +86,7 @@ export class RuntimeResourceSampler {
     let samples: ProcessSample[] = [];
     let measurementError: string | undefined;
     if (sessions.length) {
-      try { samples = await this.readProcesses(); }
+      try { samples = await this.readProcesses(sessions.map(session => session.pid)); }
       catch (error) { measurementError = error instanceof Error ? error.message : 'Process sampling failed.'; }
     }
     const at = performance.now();
@@ -89,22 +95,25 @@ export class RuntimeResourceSampler {
       ? cpuPercent((this.backendPrevious.usage.user + this.backendPrevious.usage.system) / 1e6, (usage.user + usage.system) / 1e6, at - this.backendPrevious.at)
       : null;
     this.backendPrevious = { usage, at };
-    const nextPrevious = new Map<number, { cpuSeconds: number; at: number }>();
+    const nextPrevious = new Map<number, { cpuSeconds: number; at: number; identity?: string }>();
     const cli: RuntimeProcessUsage[] = sessions.map((session) => {
       const tree = processTree(session.pid, samples);
       let measuredCpu = 0;
-      let completeCpu = tree.length > 0;
+      const rootMeasured = tree.some(sample => sample.pid === session.pid);
+      let completeCpu = rootMeasured;
       for (const sample of tree) {
         const prior = this.previous.get(sample.pid);
-        const measured = prior && at - prior.at <= 5000 ? cpuPercent(prior.cpuSeconds, sample.cpuSeconds, at - prior.at) : null;
+        const measured = prior && sample.cpuSeconds !== null && prior.identity === sample.identity && at - prior.at <= 5000
+          ? cpuPercent(prior.cpuSeconds, sample.cpuSeconds, at - prior.at) : null;
         if (measured === null) completeCpu = false;
         else measuredCpu += measured;
-        nextPrevious.set(sample.pid, { cpuSeconds: sample.cpuSeconds, at });
+        if (sample.cpuSeconds !== null) nextPrevious.set(sample.pid, { cpuSeconds: sample.cpuSeconds, at, identity: sample.identity });
       }
       return {
         ...session,
         cpuPercent: completeCpu ? measuredCpu : null,
-        rssBytes: tree.length ? tree.reduce((sum, item) => sum + item.rssBytes, 0) : null,
+        rssBytes: rootMeasured && tree.every(item => item.rssBytes !== null)
+          ? tree.reduce((sum, item) => sum + item.rssBytes!, 0) : null,
         processCount: tree.length,
       };
     });

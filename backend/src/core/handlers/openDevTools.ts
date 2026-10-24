@@ -21,5 +21,5 @@ export async function openDevToolsHandler(
   } catch (err) {
     console.error('[node-backend]', 'bridge.openDevTools() failed:', err);
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

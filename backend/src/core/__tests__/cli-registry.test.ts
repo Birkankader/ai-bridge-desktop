@@ -74,14 +74,12 @@ function tamperOwner(pid: number, owner: { pid: number; argv1: string }): void {
 }
 
 // ── isValidSessionId (platform-agnostic) ─────────────────────────────────────
-// The win32 orphan kill interpolates the sessionId into a CIM `-like '*<id>*'`
-// match. An empty or wildcard/quote-bearing id widens that match (worst case
-// `-like '*'` → every process) and turns the orphan kill into a machine-wide
-// taskkill, or lets a crafted id inject PowerShell. The guard rejects anything
-// outside a simple token so a malformed id matches nothing. Pure and runs
-// everywhere — no processes, no platform skip.
+// The orphan kill finds a CLI by the sessionId in its command line. An empty id is
+// part of every command line and turns the orphan kill into a machine-wide
+// taskkill. The guard rejects anything outside a simple token so a malformed id
+// matches nothing. Pure and runs everywhere — no processes, no platform skip.
 describe('isValidSessionId', () => {
-  it('rejects an empty string (would widen the CIM match to every process)', () => {
+  it('rejects an empty string (would match every process)', () => {
     expect(isValidSessionId('')).toBe(false);
   });
 
@@ -157,12 +155,12 @@ describe.skipIf(!isPosix)('cli-registry (POSIX, real processes)', () => {
     registerCliProcess(proc, 'sess-orphan', '/tmp/proj');
     tamperOwner(proc.pid as number, { pid: await deadPid(), argv1: 'node' });
 
-    const conflict = findLiveCliForSession('sess-orphan');
+    const conflict = await findLiveCliForSession('sess-orphan');
     expect(conflict?.entry.pid).toBe(proc.pid);
     expect(conflict?.ownerAlive).toBe(false);
   });
 
-  it('reports ownerAlive for an entry owned by a live process', () => {
+  it('reports ownerAlive for an entry owned by a live process', async () => {
     const proc = spawnMarked('sess-owned');
     spawned.push(proc);
     const owner = spawn('sleep', ['30'], { stdio: 'ignore' });
@@ -170,17 +168,17 @@ describe.skipIf(!isPosix)('cli-registry (POSIX, real processes)', () => {
     registerCliProcess(proc, 'sess-owned', '/tmp/proj');
     tamperOwner(proc.pid as number, { pid: owner.pid as number, argv1: '/usr/bin/sleep' });
 
-    const conflict = findLiveCliForSession('sess-owned');
+    const conflict = await findLiveCliForSession('sess-owned');
     expect(conflict?.ownerAlive).toBe(true);
   });
 
-  it('treats a pid whose argv lost the sessionId as dead (pid reuse) and GCs the entry', () => {
+  it('treats a pid whose argv lost the sessionId as dead (pid reuse) and GCs the entry', async () => {
     // The live process argv carries a DIFFERENT marker than the registered session.
     const proc = spawnMarked('some-other-marker');
     spawned.push(proc);
     registerCliProcess(proc, 'sess-reused', '/tmp/proj');
 
-    expect(findLiveCliForSession('sess-reused')).toBeNull();
+    expect(await findLiveCliForSession('sess-reused')).toBeNull();
     expect(existsSync(entryPath(proc.pid as number))).toBe(false);
   });
 
@@ -287,10 +285,11 @@ describe.skipIf(!isPosix)('cli-registry (POSIX, real processes)', () => {
 
 // ── win32 (real processes) ───────────────────────────────────────────────────
 // The POSIX suite proves identity/kill via `ps` + group signals; neither exists
-// on win32. Here identity shells out to CIM (Win32_Process.CommandLine) and kills
-// go through `taskkill /F /T` — the exact paths cli-registry takes on win32, so
-// mocks could not prove them. CIM spins up powershell per query, so these are slow;
-// each test carries a generous timeout.
+// on win32. Here identity comes from a process scan (Win32_Process.CommandLine) and
+// kills go through `taskkill /F /T` — the exact paths cli-registry takes on win32,
+// so mocks could not prove them. A source run has no helper beside the module, so
+// the scan is PowerShell's (win-job-helper.test.ts covers the helper's), which is
+// slow; each test carries a generous timeout.
 const WIN_TIMEOUT = 30_000;
 
 /**
@@ -328,14 +327,14 @@ describe.skipIf(isPosix)('cli-registry (win32, real processes)', () => {
   });
 
   it(
-    'finds a live orphan (dead owner) for its session via CIM identity',
+    'finds a live orphan (dead owner) for its session via its command line',
     async () => {
       const proc = spawnMarkedWin('sess-orphan-win');
       spawned.push(proc);
       registerCliProcess(proc, 'sess-orphan-win', 'C:/tmp/proj');
       tamperOwner(proc.pid as number, { pid: await deadPid(), argv1: 'node.exe' });
 
-      const conflict = findLiveCliForSession('sess-orphan-win');
+      const conflict = await findLiveCliForSession('sess-orphan-win');
       expect(conflict?.entry.pid).toBe(proc.pid);
       expect(conflict?.ownerAlive).toBe(false);
     },
@@ -344,7 +343,7 @@ describe.skipIf(isPosix)('cli-registry (win32, real processes)', () => {
 
   it(
     'reports ownerAlive for an entry owned by a live process',
-    () => {
+    async () => {
       const proc = spawnMarkedWin('sess-owned-win');
       spawned.push(proc);
       const owner = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
@@ -352,7 +351,7 @@ describe.skipIf(isPosix)('cli-registry (win32, real processes)', () => {
       registerCliProcess(proc, 'sess-owned-win', 'C:/tmp/proj');
       tamperOwner(proc.pid as number, { pid: owner.pid as number, argv1: process.execPath });
 
-      const conflict = findLiveCliForSession('sess-owned-win');
+      const conflict = await findLiveCliForSession('sess-owned-win');
       expect(conflict?.ownerAlive).toBe(true);
     },
     WIN_TIMEOUT,
@@ -360,12 +359,12 @@ describe.skipIf(isPosix)('cli-registry (win32, real processes)', () => {
 
   it(
     'treats a pid whose argv lost the sessionId as dead (pid reuse) and GCs the entry',
-    () => {
+    async () => {
       const proc = spawnMarkedWin('some-other-marker-win');
       spawned.push(proc);
       registerCliProcess(proc, 'sess-reused-win', 'C:/tmp/proj');
 
-      expect(findLiveCliForSession('sess-reused-win')).toBeNull();
+      expect(await findLiveCliForSession('sess-reused-win')).toBeNull();
       expect(existsSync(entryPath(proc.pid as number))).toBe(false);
     },
     WIN_TIMEOUT,

@@ -15,7 +15,7 @@ export async function startSessionHandler(
   const sessionId = message.payload?.sessionId as string | undefined;
 
   if (!workingDir) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'workingDir is required',
     });
@@ -39,5 +39,5 @@ export async function startSessionHandler(
     console.error('[node-backend]', 'startSession failed:', err);
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

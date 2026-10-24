@@ -1,0 +1,31 @@
+{
+  "phase": "after-deferred-views-and-locales",
+  "buildCommand": "bash ./scripts/build.sh wv-build",
+  "measurement": "HTML-declared initial production JavaScript and stylesheets; gzip level 9, mtime 0; build duration is not UI startup time",
+  "initialJavaScript": [
+    {
+      "path": "/assets/index-CL5PH6PW.js",
+      "bytes": 1920241,
+      "gzipBytes": 580621,
+      "sha256": "0f7bf83dd2d59d66a44e8317714425fe55153dc1c5d4fb4ddeb4ac9722475aed"
+    }
+  ],
+  "initialStylesheets": [
+    {
+      "path": "/assets/index-DRgIJdEi.css",
+      "bytes": 272200,
+      "gzipBytes": 112348,
+      "sha256": "d07763e4c079de7a110426e330dea10b4a383ec9179734149721cfb60159cb04"
+    }
+  ],
+  "initialJavaScriptBytes": 1920241,
+  "initialJavaScriptGzipBytes": 580621,
+  "comparedWith": "startup-bundle-after.json",
+  "initialJavaScriptBytesReduction": 715932,
+  "initialJavaScriptBytesReductionPercent": 27.158,
+  "initialJavaScriptGzipBytesReduction": 234160,
+  "initialJavaScriptGzipBytesReductionPercent": 28.739,
+  "notCounted": "Catalogs fetched after start (the selected language and the English namespaces other than common/commandPalette) and views loaded on demand",
+  "liveJcefMeasured": false,
+  "comparisonScope": "Net production output of the whole working tree since startup-bundle-after.json: deferred session panel, diff page (window and overlay) and tunnel modal, on-demand locale catalogs, plus the new UI added in the same round; not an isolated attribution"
+}

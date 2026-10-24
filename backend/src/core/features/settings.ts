@@ -56,6 +56,7 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   nodePath: null,
   theme: 'system',
   fontSize: 13,
+  uiDensity: 'compact',
   zoomLevel: 1,
   lineHeight: 1.6,
   autoScrollThreshold: 80,
@@ -134,6 +135,7 @@ const COMMENT_MAP: Record<string, string> = {
   nodePath: 'Node.js executable path (null = auto-detect; restart required after changing)',
   theme: 'Theme: "system" | "light" | "dark" | "modern-technical" (in JetBrains mode "system" also follows the IDE theme colors)',
   fontSize: 'Font size (8~32)',
+  uiDensity: 'Interface density: compact or comfortable (larger control targets)',
   zoomLevel: 'UI zoom (0.5~3). Adjust with Ctrl/Cmd +/- and Ctrl/Cmd + wheel. Unlike font size, it also scales icons and spacing',
   lineHeight: 'Chat message line spacing (line-height multiplier, 0.5~10)',
   autoScrollThreshold: 'Auto-scroll threshold (px). The view follows the stream only while within this distance of the end of the messages',
@@ -289,6 +291,9 @@ function validateSetting(key: string, value: unknown): string | null {
     return `Unknown settings key: ${key}`;
   }
   switch (key) {
+    case 'uiDensity':
+      if (value !== 'compact' && value !== 'comfortable') return 'uiDensity must be compact or comfortable';
+      break;
     case 'theme':
       if (!['system', 'light', 'dark', 'modern-technical'].includes(value as string)) {
         return 'theme must be one of "system", "light", "dark", "modern-technical"';

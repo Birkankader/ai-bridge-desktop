@@ -12,14 +12,14 @@ export async function sleepGuardEnableHandler(
 ): Promise<void> {
   try {
     await enableSleepGuard();
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
     });
-    connections.broadcastToAll(MessageType.SLEEP_GUARD_STATUS, { enabled: true });
+    await connections.broadcastToAll(MessageType.SLEEP_GUARD_STATUS, { enabled: true });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error,

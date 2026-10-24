@@ -21,7 +21,7 @@ export async function verifyAccountSwitchHandler(
       await restartClaudeSessionProcess(connections, payload.sessionId, proc);
     }
   }
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     ...result,

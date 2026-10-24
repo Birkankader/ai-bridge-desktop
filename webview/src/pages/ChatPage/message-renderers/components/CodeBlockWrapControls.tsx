@@ -6,6 +6,7 @@ import {useTranslation} from '@/i18n';
 import {useSettingsOrNull} from '@/contexts/SettingsContext';
 import {SettingKey} from '@/types/settings';
 import {WrapIcon} from './WrapIcon';
+import {useMessageActivity} from '../../performance/MessageActivityContext';
 
 /**
  * Per-block wrap buttons for the fenced code blocks inside an assistant message
@@ -24,16 +25,17 @@ import {WrapIcon} from './WrapIcon';
  * the fold is a class on the `code-block` element — the same `.soft-wrap` /
  * `.soft-wrap-off` pair every other block uses.
  */
-export const CodeBlockWrapControls = ({containerRef, content}: {
+export const CodeBlockWrapControls = ({containerRef}: {
   containerRef: RefObject<HTMLElement | null>;
   /** Re-scan when the message text changes — blocks appear as it streams in. */
   content: string;
 }) => {
   const [headers, setHeaders] = useState<HTMLElement[]>([]);
+  const active = useMessageActivity();
 
   useEffect(() => {
     const root = containerRef.current;
-    if (!root) return;
+    if (!root || !active) return;
 
     // Streamdown swaps the highlighted block in asynchronously, so the headers
     // are not there on the first pass after `content` changes.
@@ -47,10 +49,21 @@ export const CodeBlockWrapControls = ({containerRef, content}: {
     };
 
     scan();
-    const observer = new MutationObserver(scan);
+    let frame = 0;
+    // Text/token updates dominate streaming mutations but cannot add a header.
+    // Inspect only added/removed element subtrees and batch useful changes.
+    const relevant = (node: Node) => node instanceof HTMLElement && (
+      node.matches('[data-streamdown="code-block-header"]') ||
+      node.querySelector('[data-streamdown="code-block-header"]') !== null
+    );
+    const observer = new MutationObserver(records => {
+      if (!frame && records.some(record => [...record.addedNodes, ...record.removedNodes].some(relevant))) {
+        frame = requestAnimationFrame(() => { frame = 0; scan(); });
+      }
+    });
     observer.observe(root, {childList: true, subtree: true});
-    return () => observer.disconnect();
-  }, [containerRef, content]);
+    return () => { observer.disconnect(); if (frame) cancelAnimationFrame(frame); };
+  }, [containerRef, active]);
 
   return (
     <>

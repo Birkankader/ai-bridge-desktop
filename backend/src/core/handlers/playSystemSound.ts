@@ -12,7 +12,7 @@ export async function playSystemSoundHandler(
 ): Promise<void> {
   const soundId = message.payload?.['soundId'];
   if (typeof soundId !== 'string' || soundId.length === 0) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Missing or invalid soundId',
@@ -22,14 +22,14 @@ export async function playSystemSoundHandler(
 
   try {
     await playSystemSound(soundId);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
     });
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
     console.error('[node-backend]', 'playSystemSound failed:', err);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error,

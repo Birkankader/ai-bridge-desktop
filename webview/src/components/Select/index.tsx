@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { SelectMenu } from './SelectMenu';
+import { useDismissableLayer } from '../Dialog';
 import type { SelectOption } from './types';
 
 export * from './types';
@@ -87,6 +88,8 @@ export function Select(props: Props) {
     if (returnFocus) triggerRef.current?.focus();
   }, []);
 
+  useDismissableLayer({ enabled: isOpen, root: menuRef, trigger: triggerRef, onClose: () => close(true) });
+
   // Open with the active option seeded to the current selection (or the first),
   // so the first ArrowUp/Down moves relative to a sensible starting point.
   const open = useCallback(() => {
@@ -116,14 +119,9 @@ export function Select(props: Props) {
     // Escape closes from anywhere (not just when the trigger holds focus), so a
     // stray focus state can't wedge the list open. Arrow/Enter navigation lives
     // on the trigger's own handler (below), which keeps focus while open.
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(true);
-    };
     document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, close]);
 

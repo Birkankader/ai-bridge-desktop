@@ -51,6 +51,7 @@ import { useTranslation } from '@/i18n';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { Tooltip } from '@/components/Tooltip';
 import { INSERT_INTO_COMPOSER_EVENT, appendToDraft, type InsertIntoComposerDetail } from './composerEvents';
+import { markStartup } from '@/performance/startupDiagnostics';
 
 /** How long a draft must sit before Claude is started for it. */
 const PREWARM_AFTER_TYPING_MS = 400;
@@ -531,6 +532,16 @@ export const ChatInput = memo(function ChatInput() {
 
   const submittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    markStartup('composer-mounted');
+    if (!disabled && !isCollapsed) markStartup('composer-editable');
+    // Excludes the need to type a draft, but includes the same submission locks
+    // as the send control and a usable transport. This is not CLI/provider ready.
+    if (!disabled && !isCollapsed && !isEffortSaving && !isSubmitting && bridge.isConnected) {
+      markStartup('send-ready');
+    }
+  }, [disabled, isCollapsed, isEffortSaving, isSubmitting, bridge.isConnected]);
   const submitDraft = useCallback(async () => {
     if (submittingRef.current || disabled || isEffortSaving) return;
     if (!value.trim() && attachments.length === 0) return;

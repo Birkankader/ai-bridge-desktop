@@ -51,7 +51,7 @@ export async function getClaudeConfigDirHandler(
     ? (projectSetting ?? globalSetting ?? fallback)
     : (globalSetting ?? fallback);
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     effective,

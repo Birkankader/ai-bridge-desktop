@@ -37,7 +37,7 @@ export function toolResultRawText(toolResult?: LoadedMessageDto): string {
     if (typeof value === 'string') return value;
     if (Array.isArray(value)) {
         return value
-            .map((b: AnyContentBlockDto) => (b.type === ContentBlockType.Text ? (b as TextBlockDto).text : ''))
+            .map((b: AnyContentBlockDto) => (b?.type === ContentBlockType.Text && typeof (b as TextBlockDto).text === 'string' ? (b as TextBlockDto).text : ''))
             .join('');
     }
     return '';

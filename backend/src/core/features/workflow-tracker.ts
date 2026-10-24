@@ -673,6 +673,10 @@ export class WorkflowProgressTracker {
     return this.entries.get(this.key(sessionId, toolUseId))?.task.status === 'running';
   }
 
+  hasRunning(sessionId: string): boolean {
+    return [...this.entries.values()].some(entry => entry.sessionId === sessionId && entry.task.status === 'running');
+  }
+
   /**
    * Settle every still-running workflow of a session as `stopped` (e.g. the user
    * interrupted generation). Entries are KEPT — the CLI process is still alive,

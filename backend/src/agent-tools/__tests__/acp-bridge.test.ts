@@ -365,6 +365,49 @@ describe('AcpBridge', () => {
     expect(interrupted).toBeTruthy();
   });
 
+  it('keeps a Stop pressed while the session is still opening and never sends that prompt', async () => {
+    let open: () => void = () => {};
+    const opening = new Promise<void>(r => { open = r; });
+    const { send, waitFor, agent, events } = startBridge({
+      'session/new': async () => { await opening; return { sessionId: 'ses_1', configOptions: structuredClone(OPENCODE_CONFIG) }; },
+    }, ['--session-id', 'sess-o']);
+
+    send(userMessage('long task'));
+    await new Promise(r => setTimeout(r, 30));
+    send({ type: 'control_request', request_id: 'int-o', request: { subtype: 'interrupt' } });
+    await waitFor(e => e.type === 'control_response');
+    open();
+    const result = await waitFor(e => e.type === 'result');
+    expect(result).toMatchObject({ stop_reason: 'cancelled' });
+    expect(agent.calls.some(c => c.method === 'session/prompt')).toBe(false);
+    expect(events.some(e => e.type === 'user' && JSON.stringify(e.message).includes('[Request interrupted by user]'))).toBe(true);
+  });
+
+  it('starts a prompt sent after that Stop as the next turn, as the CLI does', async () => {
+    let open: () => void = () => {};
+    const opening = new Promise<void>(r => { open = r; });
+    const { send, waitFor, agent, events } = startBridge({
+      'session/new': async () => { await opening; return { sessionId: 'ses_1', configOptions: structuredClone(OPENCODE_CONFIG) }; },
+      'session/prompt': async (_params, a) => {
+        a.update('ses_1', { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'second' } });
+        return { stopReason: 'end_turn' };
+      },
+    }, ['--session-id', 'sess-p']);
+
+    send(userMessage('one'));
+    await new Promise(r => setTimeout(r, 30));
+    send({ type: 'control_request', request_id: 'int-p', request: { subtype: 'interrupt' } });
+    send(userMessage('two', 'steer-uuid'));
+    await waitFor(e => e.type === 'control_response');
+    open();
+    await waitFor(e => e.type === 'result' && e.result === 'second');
+    expect(events.filter(e => e.type === 'result').map(e => e.stop_reason)).toEqual(['cancelled', 'end_turn']);
+    const prompts = agent.calls.filter(c => c.method === 'session/prompt');
+    expect(prompts).toHaveLength(1);
+    expect(JSON.stringify(prompts[0].params.prompt)).toContain('two');
+    expect(JSON.stringify(prompts[0].params.prompt)).not.toContain('one');
+  });
+
   it('folds a steering message into the running turn with one result', async () => {
     let prompts = 0;
     let release: () => void = () => {};

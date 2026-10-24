@@ -1,5 +1,6 @@
 import { build } from 'esbuild';
-import { readFileSync, copyFileSync } from 'fs';
+import { spawnSync } from 'child_process';
+import { readFileSync, copyFileSync, readdirSync, renameSync, rmSync } from 'fs';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf-8'));
 
@@ -98,5 +99,38 @@ copyFileSync('src/core/win-job-wrapper.ps1', 'dist/win-job-wrapper.ps1');
 // distributable that forgets to carry it degrades invisibly. Keep all three copy
 // sites (here, gradle syncResources, standalone tgz) in step.
 copyFileSync('src/core/win-bash-env.sh', 'dist/win-bash-env.sh');
+
+// The native win32 helper (native/win-job, Rust): the Job Object wrapper win-job.ts
+// prefers to win-job-wrapper.ps1, and the user environment reader and process scan
+// that windows-user-env.ts and windows-processes.ts prefer to their PowerShell
+// scripts, whenever it sits beside the bundle. It ships
+// through the same three copy sites. Building it takes a Rust toolchain that can
+// target Windows; a machine without one still builds the backend, and that build
+// keeps to PowerShell. An earlier build's helper is removed first, so dist/ never
+// carries one that does not match the source. Cargo runs in the crate, where it
+// finds the crate's .cargo/config.toml (the static CRT).
+const jobHelper = 'dist/ai-bridge-job.exe';
+try {
+  rmSync(jobHelper, { force: true });
+} catch {
+  // A chat of a backend running from dist/ (runIde) holds the exe, and Windows
+  // lets a running image be renamed but never deleted or overwritten.
+  renameSync(jobHelper, `${jobHelper}.${Date.now()}.old`);
+}
+for (const stale of readdirSync('dist').filter((name) => /^ai-bridge-job\.exe\.\d+\.old$/.test(name))) {
+  try { rmSync(`dist/${stale}`); } catch { /* still running: the next build gets it */ }
+}
+const jobHelperTarget = process.env.AI_BRIDGE_WIN_JOB_TARGET
+  ?? (process.platform === 'win32' ? 'x86_64-pc-windows-msvc' : 'x86_64-pc-windows-gnu');
+const cargo = spawnSync('cargo', ['build', '--release', '--locked', '--target', jobHelperTarget], {
+  cwd: 'native/win-job', stdio: 'inherit',
+});
+if (cargo.status === 0) {
+  copyFileSync(`native/win-job/target/${jobHelperTarget}/release/ai-bridge-job.exe`, jobHelper);
+} else {
+  const reason = cargo.error ? `cargo not found (${cargo.error.message})` : `cargo exited with ${cargo.status}`;
+  console.warn(`[esbuild] WARNING: win32 job helper not built for ${jobHelperTarget}: ${reason}.`);
+  console.warn('[esbuild] Windows chats in this build use win-job-wrapper.ps1 instead.');
+}
 
 console.log('Backend bundled successfully');

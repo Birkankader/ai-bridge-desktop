@@ -40,7 +40,7 @@ export async function sendControlRequestHandler(
 
   if (!payload?.requestId || !payload?.request) {
     console.error('[node-backend]', 'SEND_CONTROL_REQUEST received without requestId/request');
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       sent: false,
     });
@@ -59,7 +59,7 @@ export async function sendControlRequestHandler(
     const workingDir = payload.workingDir;
     if (!workingDir) {
       console.error('[node-backend]', 'SEND_CONTROL_REQUEST has no session and no workingDir');
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         sent: false,
       });
@@ -80,7 +80,7 @@ export async function sendControlRequestHandler(
     } catch (err) {
       // ensureClaudeProcess already reports the failure to the session.
       console.error('[node-backend]', 'SEND_CONTROL_REQUEST could not start a session:', err);
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         sent: false,
       });
@@ -95,7 +95,7 @@ export async function sendControlRequestHandler(
     payload.request,
   );
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     sent,
   });

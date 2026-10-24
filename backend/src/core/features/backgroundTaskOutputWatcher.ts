@@ -1,150 +1,129 @@
 import { watch, type FSWatcher } from 'fs';
+import { resolve } from 'path';
 import type { ConnectionManager } from '../../ws/connection-manager';
 import { MessageType } from '../../shared';
-import { loadBackgroundTaskOutput } from './loadBackgroundTaskOutput';
+import { BackgroundOutputReader } from './background-output-reader';
 
-const DEBOUNCE_MS = 200;
-// How often to retry starting the fs.watch while the output file doesn't
-// exist yet (a task's tool_result — which is what makes the webview call
-// watchBackgroundTaskOutput at all — can land before the CLI has actually
-// created the file on disk).
-const RETRY_MS = 500;
-
+interface Subscriber { connectionId: string; outputFile: string; connections: ConnectionManager; initialized: boolean }
 interface Watcher {
+  reader: BackgroundOutputReader;
+  subscribers: Map<string, Subscriber>;
   fsWatcher?: FSWatcher;
   debounceTimer?: ReturnType<typeof setTimeout>;
   retryTimer?: ReturnType<typeof setTimeout>;
   reading?: boolean;
   pendingRead?: boolean;
+  text: string;
+  truncated: boolean;
+  endOffset: number;
 }
 
-// Keyed by `${connectionId}::${outputFile}` so the same file can be watched
-// independently by multiple webview connections (e.g. two IDE windows), and
-// re-watching from the same connection is a no-op rather than a duplicate watch.
+// One watcher/read/decoder per path, regardless of the number of open viewers.
 const watchers = new Map<string, Watcher>();
-
-function key(connectionId: string, outputFile: string): string {
-  return `${connectionId}::${outputFile}`;
+const MAX_CHARS = 200_000;
+function tail(text: string): string {
+  const start = Math.max(0, text.length - MAX_CHARS);
+  return text.slice(start + (start && /[\uDC00-\uDFFF]/.test(text[start]) ? 1 : 0));
 }
 
-async function pushOutput(
-  connectionId: string,
-  outputFile: string,
-  connections: ConnectionManager,
-  entry: Watcher,
-): Promise<void> {
-  const k = key(connectionId, outputFile);
-  if (watchers.get(k) !== entry) return;
-  if (entry.reading) {
-    entry.pendingRead = true;
-    return;
-  }
-
+async function pushOutput(path: string, entry: Watcher): Promise<void> {
+  if (watchers.get(path) !== entry) return;
+  if (entry.reading) { entry.pendingRead = true; return; }
   entry.reading = true;
   try {
     do {
       entry.pendingRead = false;
-      const result = await loadBackgroundTaskOutput({ outputFile });
-      // Closing/reopening the modal replaces its subscription. A read started
-      // by the previous subscription must never push into the new one.
-      if (watchers.get(k) !== entry) return;
-      connections.sendTo(connectionId, MessageType.BACKGROUND_TASK_OUTPUT_CHANGED, {
-        outputFile,
-        text: result.text,
-        truncated: result.truncated,
-      });
-    } while (entry.pendingRead);
-  } finally {
-    entry.reading = false;
-  }
-}
-
-/**
- * Push a background Bash task's output log to one connection every time the
- * file changes on disk, instead of the webview polling for it (issue #347
- * follow-up — the CLI has no event for "a task's log grew a line", so this
- * backend-side `fs.watch` is what makes the modal genuinely live instead of
- * re-fetching on a timer). Safe to call again for the same connection+file —
- * re-watching is a no-op, not a duplicate watcher piling up.
- */
-export function watchBackgroundTaskOutput(
-  connectionId: string,
-  outputFile: string,
-  connections: ConnectionManager,
-): void {
-  const k = key(connectionId, outputFile);
-  if (watchers.has(k)) return;
-
-  const entry: Watcher = {};
-  watchers.set(k, entry);
-
-  // Send the current content immediately so the caller doesn't have to wait
-  // for the first change to see anything (mirrors an initial GET before
-  // subscribing to updates). A no-op (empty text) if the file doesn't exist
-  // yet — loadBackgroundTaskOutput already treats a missing file as empty.
-  void pushOutput(connectionId, outputFile, connections, entry);
-
-  tryStartWatching(connectionId, outputFile, connections, k, entry);
-}
-
-function tryStartWatching(
-  connectionId: string,
-  outputFile: string,
-  connections: ConnectionManager,
-  k: string,
-  entry: Watcher,
-): void {
-  try {
-    entry.fsWatcher = watch(outputFile, () => {
-      const w = watchers.get(k);
-      if (w !== entry || w.debounceTimer) return;
-      // Bound update frequency without resetting the deadline on every write:
-      // a continuously streaming log must still get a visible update.
-      w.debounceTimer = setTimeout(() => {
-        w.debounceTimer = undefined;
-        void pushOutput(connectionId, outputFile, connections, entry);
-      }, DEBOUNCE_MS);
-    });
-    entry.fsWatcher.on('error', () => {
-      if (watchers.get(k) === entry) unwatchBackgroundTaskOutput(connectionId, outputFile);
-    });
+      const update = await entry.reader.read(path);
+      if (watchers.get(path) !== entry) return;
+      if (update) {
+        const text = update.kind === 'append' ? entry.text + update.text : update.text;
+        entry.truncated = (update.kind === 'append' && entry.truncated) || update.truncated || text.length > MAX_CHARS;
+        entry.text = tail(text);
+        entry.endOffset = update.endOffset;
+      }
+      await Promise.all([...entry.subscribers.values()].map(async subscriber => {
+        if (entry.subscribers.get(subscriber.connectionId) !== subscriber) return;
+        if (!update && subscriber.initialized) return;
+        const payload = subscriber.initialized && update ? { ...update, truncated: entry.truncated } : {
+          kind: 'snapshot', offset: 0, endOffset: entry.endOffset, text: entry.text, truncated: entry.truncated,
+        };
+        subscriber.initialized = true;
+        await subscriber.connections.sendTo(subscriber.connectionId, MessageType.BACKGROUND_TASK_OUTPUT_CHANGED, {
+          outputFile: subscriber.outputFile, ...payload,
+        });
+      }));
+    } while ((entry.pendingRead || entry.reader.more) && watchers.get(path) === entry);
   } catch {
-    // File doesn't exist yet (task just started, tool_result raced ahead of
-    // the CLI actually creating the file) — nothing to watch yet. Keep
-    // retrying until it appears (or unwatch tears this down); a task that
-    // finishes fast enough is still caught by one of these retries before
-    // completion, since loadBackgroundTaskOutput reads whatever is on disk
-    // at that moment.
-    entry.retryTimer = setTimeout(() => {
-      if (watchers.get(k) !== entry) return; // unwatched while we were waiting
-      tryStartWatching(connectionId, outputFile, connections, k, entry);
-      // A short task can finish before its file was first watched. Publish the
-      // content on attachment instead of waiting for a write that never comes.
-      if (entry.fsWatcher) void pushOutput(connectionId, outputFile, connections, entry);
-    }, RETRY_MS);
-  }
+    // A rename can race open/read. Retry through the same bounded scheduler;
+    // the reader will publish an explicit reset when the replacement exists.
+    scheduleRetry(path, entry);
+  } finally { entry.reading = false; }
 }
 
-/** Stop watching one connection's subscription to a task's output log. */
+function scheduleRetry(path: string, entry: Watcher): void {
+  if (watchers.get(path) !== entry || entry.retryTimer) return;
+  entry.retryTimer = setTimeout(() => {
+    entry.retryTimer = undefined;
+    if (watchers.get(path) !== entry) return;
+    tryStartWatching(path, entry);
+    void pushOutput(path, entry);
+  }, 500);
+  entry.retryTimer.unref?.();
+}
+
+function tryStartWatching(path: string, entry: Watcher): void {
+  if (entry.fsWatcher) return;
+  try {
+    const fsWatcher = watch(path, event => {
+      if (watchers.get(path) !== entry) return;
+      if (event === 'rename') {
+        fsWatcher.close();
+        if (entry.fsWatcher === fsWatcher) entry.fsWatcher = undefined;
+        scheduleRetry(path, entry);
+      }
+      if (entry.debounceTimer) return;
+      // Do not reset the deadline: continuous output still updates at 5 Hz.
+      entry.debounceTimer = setTimeout(() => {
+        entry.debounceTimer = undefined;
+        void pushOutput(path, entry);
+      }, 200);
+      entry.debounceTimer.unref?.();
+    });
+    entry.fsWatcher = fsWatcher;
+    fsWatcher.on('error', () => {
+      if (watchers.get(path) !== entry || entry.fsWatcher !== fsWatcher) return;
+      fsWatcher.close();
+      entry.fsWatcher = undefined;
+      scheduleRetry(path, entry);
+    });
+  } catch { scheduleRetry(path, entry); }
+}
+
+export function watchBackgroundTaskOutput(connectionId: string, outputFile: string, connections: ConnectionManager): void {
+  const path = resolve(outputFile);
+  let entry = watchers.get(path);
+  if (!entry) {
+    entry = { reader: new BackgroundOutputReader(), subscribers: new Map(), text: '', truncated: false, endOffset: 0 };
+    watchers.set(path, entry);
+  }
+  if (entry.subscribers.has(connectionId)) return;
+  entry.subscribers.set(connectionId, { connectionId, outputFile, connections, initialized: false });
+  void pushOutput(path, entry);
+  tryStartWatching(path, entry);
+}
+
 export function unwatchBackgroundTaskOutput(connectionId: string, outputFile: string): void {
-  const k = key(connectionId, outputFile);
-  const w = watchers.get(k);
-  if (!w) return;
-  if (w.debounceTimer) clearTimeout(w.debounceTimer);
-  if (w.retryTimer) clearTimeout(w.retryTimer);
-  w.fsWatcher?.close();
-  watchers.delete(k);
+  const path = resolve(outputFile);
+  const entry = watchers.get(path);
+  if (!entry) return;
+  entry.subscribers.delete(connectionId);
+  if (entry.subscribers.size) return;
+  if (entry.debounceTimer) clearTimeout(entry.debounceTimer);
+  if (entry.retryTimer) clearTimeout(entry.retryTimer);
+  entry.fsWatcher?.close();
+  watchers.delete(path);
 }
 
-/** Stop every watcher a connection holds — called when the connection drops. */
 export function unwatchAllForConnection(connectionId: string): void {
-  const prefix = `${connectionId}::`;
-  for (const k of watchers.keys()) {
-    if (!k.startsWith(prefix)) continue;
-    const w = watchers.get(k)!;
-    if (w.debounceTimer) clearTimeout(w.debounceTimer);
-    if (w.retryTimer) clearTimeout(w.retryTimer);
-    w.fsWatcher?.close();
-    watchers.delete(k);
-  }
+  for (const path of watchers.keys()) unwatchBackgroundTaskOutput(connectionId, path);
 }

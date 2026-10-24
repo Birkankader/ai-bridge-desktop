@@ -1,0 +1,495 @@
+{
+  "timestamp": "2026-10-23T20:12:30.348Z",
+  "platform": "win32",
+  "cpu": "Intel(R) Core(TM) i7-14700KF",
+  "node": "v24.21.0",
+  "browser": "155.0.4283.62",
+  "pairs": 2,
+  "fixture": "new chat, English, fixed local ACK backend, no CLI/provider",
+  "caveats": [
+    "Cold context empties browser cache only; OS caches may be warm.",
+    "draftSendEnabledMs includes automation typing and frame settling; not pure app startup.",
+    "Heap is V8 JS heap, not browser RSS or JVM/JCEF memory.",
+    "No real backend launch, CLI startup or provider latency is measured."
+  ],
+  "summary": {
+    "cold-context": {
+      "editableMs": {
+        "p50": 2314.5,
+        "p95": 2323.60000000149
+      },
+      "draftSendEnabledMs": {
+        "p50": 2375.39999999851,
+        "p95": 2387.60000000149
+      },
+      "longTaskTotalMs": {
+        "p50": 0,
+        "p95": 0
+      },
+      "jsHeapUsedBytes": {
+        "p50": 10643300,
+        "p95": 10699852
+      },
+      "jsTransferBytes": {
+        "p50": 2636473,
+        "p95": 2636473
+      },
+      "jsDecodedBytes": {
+        "p50": 2636173,
+        "p95": 2636173
+      }
+    },
+    "warm-reload": {
+      "editableMs": {
+        "p50": 46.100000001490116,
+        "p95": 49.600000001490116
+      },
+      "draftSendEnabledMs": {
+        "p50": 85.40000000596046,
+        "p95": 87.60000000149012
+      },
+      "longTaskTotalMs": {
+        "p50": 0,
+        "p95": 0
+      },
+      "jsHeapUsedBytes": {
+        "p50": 16226396,
+        "p95": 16437068
+      },
+      "jsTransferBytes": {
+        "p50": 0,
+        "p95": 0
+      },
+      "jsDecodedBytes": {
+        "p50": 2636173,
+        "p95": 2636173
+      }
+    }
+  },
+  "rows": [
+    {
+      "pair": 0,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2323.60000000149,
+      "draftSendEnabledMs": 2387.60000000149,
+      "jsTransferBytes": 2636473,
+      "jsDecodedBytes": 2636173,
+      "longTaskTotalMs": 0,
+      "navigation": {
+        "name": "http://127.0.0.1:52968/sessions/new?workingDir=C%3A%2Fbenchmark-fixture",
+        "entryType": "navigation",
+        "startTime": 0,
+        "duration": 2299.10000000149,
+        "navigationId": 9086,
+        "initiatorType": "navigation",
+        "deliveryType": "",
+        "nextHopProtocol": "http/1.1",
+        "renderBlockingStatus": "non-blocking",
+        "contentType": "text/html",
+        "contentEncoding": "",
+        "workerStart": 0,
+        "workerRouterEvaluationStart": 0,
+        "workerCacheLookupStart": 0,
+        "workerMatchedSourceType": "",
+        "workerFinalSourceType": "",
+        "redirectStart": 0,
+        "redirectEnd": 0,
+        "fetchStart": 0.7000000029802322,
+        "domainLookupStart": 2226.3000000044703,
+        "domainLookupEnd": 2226.3000000044703,
+        "connectStart": 2226.3000000044703,
+        "secureConnectionStart": 0,
+        "connectEnd": 2226.60000000149,
+        "requestStart": 2226.60000000149,
+        "responseStart": 2227.3000000044703,
+        "firstInterimResponseStart": 0,
+        "finalResponseHeadersStart": 2227.3000000044703,
+        "responseEnd": 2227.5,
+        "transferSize": 5945,
+        "encodedBodySize": 5645,
+        "decodedBodySize": 5645,
+        "responseStatus": 200,
+        "serverTiming": [],
+        "unloadEventStart": 0,
+        "unloadEventEnd": 0,
+        "domInteractive": 2233.4000000059605,
+        "domContentLoadedEventStart": 2298.3000000044703,
+        "domContentLoadedEventEnd": 2298.4000000059605,
+        "domComplete": 2299.10000000149,
+        "loadEventStart": 2299.10000000149,
+        "loadEventEnd": 2299.10000000149,
+        "type": "navigate",
+        "redirectCount": 0,
+        "activationStart": 0,
+        "criticalCHRestart": 0,
+        "notRestoredReasons": null,
+        "confidence": {
+          "randomizedTriggerRate": 0.4994798,
+          "value": "high"
+        }
+      },
+      "resources": [
+        {
+          "path": "/assets/index-BLsUapjm.js",
+          "initiatorType": "script",
+          "startMs": 2230.9000000059605,
+          "requestStartMs": 2234.5,
+          "responseStartMs": 2236.60000000149,
+          "responseEndMs": 2242,
+          "durationMs": 11.099999994039536,
+          "transferBytes": 2636473
+        },
+        {
+          "path": "/assets/index-hrJHUyr3.css",
+          "initiatorType": "link",
+          "startMs": 2231,
+          "requestStartMs": 2234.9000000059605,
+          "responseStartMs": 2235.7000000029802,
+          "responseEndMs": 2236.2000000029802,
+          "durationMs": 5.200000002980232,
+          "transferBytes": 270953
+        },
+        {
+          "path": "/favicon.svg",
+          "initiatorType": "other",
+          "startMs": 2339.3000000044703,
+          "requestStartMs": 2339.7000000029802,
+          "responseStartMs": 2341.8000000044703,
+          "responseEndMs": 2342.10000000149,
+          "durationMs": 2.7999999970197678,
+          "transferBytes": 1351
+        }
+      ],
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10699852,
+      "scriptDurationSeconds": 0.059597
+    },
+    {
+      "pair": 0,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 49.600000001490116,
+      "draftSendEnabledMs": 87.60000000149012,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2636173,
+      "longTaskTotalMs": 0,
+      "navigation": {
+        "name": "http://127.0.0.1:52968/sessions/new?workingDir=C%3A%2Fbenchmark-fixture",
+        "entryType": "navigation",
+        "startTime": 0,
+        "duration": 18.700000002980232,
+        "navigationId": 7258,
+        "initiatorType": "navigation",
+        "deliveryType": "",
+        "nextHopProtocol": "http/1.1",
+        "renderBlockingStatus": "non-blocking",
+        "contentType": "text/html",
+        "contentEncoding": "",
+        "workerStart": 0,
+        "workerRouterEvaluationStart": 0,
+        "workerCacheLookupStart": 0,
+        "workerMatchedSourceType": "",
+        "workerFinalSourceType": "",
+        "redirectStart": 0,
+        "redirectEnd": 0,
+        "fetchStart": 0.6000000014901161,
+        "domainLookupStart": 0.6000000014901161,
+        "domainLookupEnd": 0.6000000014901161,
+        "connectStart": 0.6000000014901161,
+        "secureConnectionStart": 0,
+        "connectEnd": 0.6000000014901161,
+        "requestStart": 1.2000000029802322,
+        "responseStart": 4.200000002980232,
+        "firstInterimResponseStart": 0,
+        "finalResponseHeadersStart": 4.200000002980232,
+        "responseEnd": 4.399999998509884,
+        "transferSize": 5945,
+        "encodedBodySize": 5645,
+        "decodedBodySize": 5645,
+        "responseStatus": 200,
+        "serverTiming": [],
+        "unloadEventStart": 7,
+        "unloadEventEnd": 7,
+        "domInteractive": 10.5,
+        "domContentLoadedEventStart": 18.200000002980232,
+        "domContentLoadedEventEnd": 18.200000002980232,
+        "domComplete": 18.700000002980232,
+        "loadEventStart": 18.700000002980232,
+        "loadEventEnd": 18.700000002980232,
+        "type": "reload",
+        "redirectCount": 0,
+        "activationStart": 0,
+        "criticalCHRestart": 0,
+        "notRestoredReasons": null,
+        "confidence": {
+          "randomizedTriggerRate": 0.4994798,
+          "value": "low"
+        }
+      },
+      "resources": [
+        {
+          "path": "/assets/index-BLsUapjm.js",
+          "initiatorType": "script",
+          "startMs": 8.399999998509884,
+          "requestStartMs": 8.399999998509884,
+          "responseStartMs": 8.399999998509884,
+          "responseEndMs": 8.399999998509884,
+          "durationMs": 0,
+          "transferBytes": 0
+        },
+        {
+          "path": "/assets/index-hrJHUyr3.css",
+          "initiatorType": "link",
+          "startMs": 8.5,
+          "requestStartMs": 8.5,
+          "responseStartMs": 8.5,
+          "responseEndMs": 8.5,
+          "durationMs": 0,
+          "transferBytes": 0
+        },
+        {
+          "path": "/favicon.svg",
+          "initiatorType": "other",
+          "startMs": 49.5,
+          "requestStartMs": 49.899999998509884,
+          "responseStartMs": 51,
+          "responseEndMs": 51.100000001490116,
+          "durationMs": 1.6000000014901161,
+          "transferBytes": 1351
+        }
+      ],
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16437068,
+      "scriptDurationSeconds": 0.029212
+    },
+    {
+      "pair": 1,
+      "mode": "cold-context",
+      "longTasks": [],
+      "editableMs": 2314.5,
+      "draftSendEnabledMs": 2375.39999999851,
+      "jsTransferBytes": 2636473,
+      "jsDecodedBytes": 2636173,
+      "longTaskTotalMs": 0,
+      "navigation": {
+        "name": "http://127.0.0.1:52968/sessions/new?workingDir=C%3A%2Fbenchmark-fixture",
+        "entryType": "navigation",
+        "startTime": 0,
+        "duration": 2289.2999999970198,
+        "navigationId": 2866,
+        "initiatorType": "navigation",
+        "deliveryType": "",
+        "nextHopProtocol": "http/1.1",
+        "renderBlockingStatus": "non-blocking",
+        "contentType": "text/html",
+        "contentEncoding": "",
+        "workerStart": 0,
+        "workerRouterEvaluationStart": 0,
+        "workerCacheLookupStart": 0,
+        "workerMatchedSourceType": "",
+        "workerFinalSourceType": "",
+        "redirectStart": 0,
+        "redirectEnd": 0,
+        "fetchStart": 0.8999999985098839,
+        "domainLookupStart": 2209.89999999851,
+        "domainLookupEnd": 2210,
+        "connectStart": 2210,
+        "secureConnectionStart": 0,
+        "connectEnd": 2210.2999999970198,
+        "requestStart": 2210.2999999970198,
+        "responseStart": 2211.1999999955297,
+        "firstInterimResponseStart": 0,
+        "finalResponseHeadersStart": 2211.1999999955297,
+        "responseEnd": 2211.60000000149,
+        "transferSize": 5945,
+        "encodedBodySize": 5645,
+        "decodedBodySize": 5645,
+        "responseStatus": 200,
+        "serverTiming": [],
+        "unloadEventStart": 0,
+        "unloadEventEnd": 0,
+        "domInteractive": 2220.60000000149,
+        "domContentLoadedEventStart": 2288.6999999955297,
+        "domContentLoadedEventEnd": 2288.6999999955297,
+        "domComplete": 2289.2999999970198,
+        "loadEventStart": 2289.2999999970198,
+        "loadEventEnd": 2289.2999999970198,
+        "type": "navigate",
+        "redirectCount": 0,
+        "activationStart": 0,
+        "criticalCHRestart": 0,
+        "notRestoredReasons": null,
+        "confidence": {
+          "randomizedTriggerRate": 0.4994798,
+          "value": "high"
+        }
+      },
+      "resources": [
+        {
+          "path": "/assets/index-BLsUapjm.js",
+          "initiatorType": "script",
+          "startMs": 2217.10000000149,
+          "requestStartMs": 2221.1999999955297,
+          "responseStartMs": 2223.1999999955297,
+          "responseEndMs": 2228.1999999955297,
+          "durationMs": 11.099999994039536,
+          "transferBytes": 2636473
+        },
+        {
+          "path": "/assets/index-hrJHUyr3.css",
+          "initiatorType": "link",
+          "startMs": 2217.2999999970198,
+          "requestStartMs": 2221.89999999851,
+          "responseStartMs": 2222.5,
+          "responseEndMs": 2223.10000000149,
+          "durationMs": 5.800000004470348,
+          "transferBytes": 270953
+        },
+        {
+          "path": "/favicon.svg",
+          "initiatorType": "other",
+          "startMs": 2330.39999999851,
+          "requestStartMs": 2330.6999999955297,
+          "responseStartMs": 2331.7999999970198,
+          "responseEndMs": 2332.10000000149,
+          "durationMs": 1.7000000029802322,
+          "transferBytes": 1351
+        }
+      ],
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 10643300,
+      "scriptDurationSeconds": 0.060103
+    },
+    {
+      "pair": 1,
+      "mode": "warm-reload",
+      "longTasks": [],
+      "editableMs": 46.100000001490116,
+      "draftSendEnabledMs": 85.40000000596046,
+      "jsTransferBytes": 0,
+      "jsDecodedBytes": 2636173,
+      "longTaskTotalMs": 0,
+      "navigation": {
+        "name": "http://127.0.0.1:52968/sessions/new?workingDir=C%3A%2Fbenchmark-fixture",
+        "entryType": "navigation",
+        "startTime": 0,
+        "duration": 17.100000001490116,
+        "navigationId": 612,
+        "initiatorType": "navigation",
+        "deliveryType": "",
+        "nextHopProtocol": "http/1.1",
+        "renderBlockingStatus": "non-blocking",
+        "contentType": "text/html",
+        "contentEncoding": "",
+        "workerStart": 0,
+        "workerRouterEvaluationStart": 0,
+        "workerCacheLookupStart": 0,
+        "workerMatchedSourceType": "",
+        "workerFinalSourceType": "",
+        "redirectStart": 0,
+        "redirectEnd": 0,
+        "fetchStart": 0.6000000014901161,
+        "domainLookupStart": 0.6000000014901161,
+        "domainLookupEnd": 0.6000000014901161,
+        "connectStart": 0.6000000014901161,
+        "secureConnectionStart": 0,
+        "connectEnd": 0.6000000014901161,
+        "requestStart": 1.1000000014901161,
+        "responseStart": 1.6000000014901161,
+        "firstInterimResponseStart": 0,
+        "finalResponseHeadersStart": 1.6000000014901161,
+        "responseEnd": 1.8000000044703484,
+        "transferSize": 5945,
+        "encodedBodySize": 5645,
+        "decodedBodySize": 5645,
+        "responseStatus": 200,
+        "serverTiming": [],
+        "unloadEventStart": 4.300000004470348,
+        "unloadEventEnd": 4.300000004470348,
+        "domInteractive": 8.300000004470348,
+        "domContentLoadedEventStart": 16.5,
+        "domContentLoadedEventEnd": 16.5,
+        "domComplete": 17.100000001490116,
+        "loadEventStart": 17.100000001490116,
+        "loadEventEnd": 17.100000001490116,
+        "type": "reload",
+        "redirectCount": 0,
+        "activationStart": 0,
+        "criticalCHRestart": 0,
+        "notRestoredReasons": null,
+        "confidence": {
+          "randomizedTriggerRate": 0.4994798,
+          "value": "low"
+        }
+      },
+      "resources": [
+        {
+          "path": "/assets/index-BLsUapjm.js",
+          "initiatorType": "script",
+          "startMs": 5.700000002980232,
+          "requestStartMs": 5.700000002980232,
+          "responseStartMs": 5.700000002980232,
+          "responseEndMs": 5.700000002980232,
+          "durationMs": 0,
+          "transferBytes": 0
+        },
+        {
+          "path": "/assets/index-hrJHUyr3.css",
+          "initiatorType": "link",
+          "startMs": 5.800000004470348,
+          "requestStartMs": 5.800000004470348,
+          "responseStartMs": 5.800000004470348,
+          "responseEndMs": 5.800000004470348,
+          "durationMs": 0,
+          "transferBytes": 0
+        },
+        {
+          "path": "/favicon.svg",
+          "initiatorType": "other",
+          "startMs": 45.80000000447035,
+          "requestStartMs": 46.20000000298023,
+          "responseStartMs": 47.30000000447035,
+          "responseEndMs": 47.400000005960464,
+          "durationMs": 1.6000000014901161,
+          "transferBytes": 1351
+        }
+      ],
+      "domNodes": 123,
+      "diagnostics": null,
+      "jsHeapUsedBytes": 16226396,
+      "scriptDurationSeconds": 0.02888
+    }
+  ],
+  "diagnosticsSmoke": {
+    "id": "page-1792786350223.3",
+    "timeOrigin": 1792786350223.3,
+    "documentStartMs": 0,
+    "milestones": {
+      "module-ready": 15.399999998509884,
+      "composer-mounted": 24.599999994039536,
+      "composer-editable": 24.599999994039536,
+      "websocket-connected": 31.099999994039536,
+      "send-ready": 35.599999994039536
+    },
+    "longTaskCount": 0,
+    "longTaskTotalMs": 0,
+    "longTasks": []
+  },
+  "settingsChunkSmoke": true,
+  "pageErrors": [],
+  "rpcTypes": [
+    "GET_ACCOUNT",
+    "GET_ACCOUNTS",
+    "GET_CLAUDE_SETTINGS",
+    "GET_CLI_CONFIG",
+    "GET_IDE_ROOT",
+    "GET_RUNTIME_TASKS",
+    "GET_SESSIONS",
+    "GET_SETTINGS",
+    "GET_VERSION"
+  ]
+}

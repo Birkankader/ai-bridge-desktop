@@ -1,0 +1,26 @@
+{
+  "phase": "before-settings-route-split",
+  "buildCommand": "bash ./scripts/build.sh wv-build",
+  "viteBuildSeconds": 7.92,
+  "transformedModules": 3233,
+  "measurement": "HTML-declared initial production JavaScript and stylesheets; gzip level 9, mtime 0; build duration is not UI startup time",
+  "initialJavaScript": [
+    {
+      "path": "/assets/index-xLgAcZA5.js",
+      "bytes": 2697928,
+      "gzipBytes": 828845,
+      "sha256": "01e6c94d0afffc4d54c8ec663127d2bb096babd1dbe0eb1943b63a9c03fb565d"
+    }
+  ],
+  "initialStylesheets": [
+    {
+      "path": "/assets/index-hrJHUyr3.css",
+      "bytes": 270653,
+      "gzipBytes": 112088,
+      "sha256": "319882516527c56473d8ae2f94b559b4a0c061ede21844cccf1cd002c8dddec8"
+    }
+  ],
+  "initialJavaScriptBytes": 2697928,
+  "initialJavaScriptGzipBytes": 828845,
+  "liveJcefMeasured": false
+}

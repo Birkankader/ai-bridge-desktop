@@ -13,17 +13,17 @@ import { MessageType } from '../../shared';
  * here would call the normal path a failure. `applied` says which of the two
  * happened, for callers that care.
  */
-export function setPermissionModeHandler(
+export async function setPermissionModeHandler(
   connectionId: string,
   message: IPCMessage,
   connections: ConnectionManager,
   _bridge: Bridge,
-): void {
+): Promise<void> {
   const client = connections.getClient(connectionId);
   const inputMode = message.payload?.inputMode as string | undefined;
 
   if (!client?.subscribedSessionId || !inputMode) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: !inputMode ? 'No inputMode given' : 'No active session',
@@ -34,7 +34,7 @@ export function setPermissionModeHandler(
   const sessionId = client.subscribedSessionId;
   const applied = sendSetPermissionModeToProcess(connections, sessionId, inputMode);
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     applied,

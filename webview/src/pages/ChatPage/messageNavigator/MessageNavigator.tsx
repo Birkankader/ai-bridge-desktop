@@ -44,6 +44,14 @@ export function MessageNavigator({ messages, scrollContainerRef }: Props) {
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!visible || !container) return;
+    // Resolve the transcript once per message-list update. Looking up every
+    // send separately on each scroll repeatedly scans the whole (retained) DOM.
+    const byUuid = new Map(Array.from(container.querySelectorAll<HTMLElement>('[data-message-uuid]'),
+      element => [element.dataset.messageUuid, element]));
+    const anchors = sends.flatMap(send => {
+      const element = byUuid.get(send.uuid);
+      return element ? [{ uuid: send.uuid, element }] : [];
+    });
     let frame = 0;
     const update = () => {
       frame = 0;
@@ -53,14 +61,17 @@ export function MessageNavigator({ messages, scrollContainerRef }: Props) {
         return;
       }
       const line = container.getBoundingClientRect().top + container.clientHeight * READING_LINE;
-      let current = sends[0].uuid;
-      for (const send of sends) {
-        const element = container.querySelector(`[data-message-uuid="${CSS.escape(send.uuid)}"]`);
-        if (!element) continue;
-        if (element.getBoundingClientRect().top > line) break;
-        current = send.uuid;
+      // User sends remain mounted in transcript order, including folded replies.
+      // Read live positions so a resize or a growing reply cannot stale a height
+      // cache; binary search bounds those reads to log2(number of sends).
+      let lower = 0;
+      let upper = anchors.length;
+      while (lower < upper) {
+        const middle = (lower + upper) >>> 1;
+        if (anchors[middle].element.getBoundingClientRect().top <= line) lower = middle + 1;
+        else upper = middle;
       }
-      setActiveUuid(current);
+      setActiveUuid(lower > 0 ? anchors[lower - 1].uuid : sends[0].uuid);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     update();

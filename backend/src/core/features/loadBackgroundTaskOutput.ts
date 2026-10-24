@@ -31,15 +31,14 @@ export interface BackgroundTaskOutput {
  * through the client, so it is revalidated here rather than trusted — against
  * BOTH roots, since a real path can legitimately resolve under either.
  */
-export async function loadBackgroundTaskOutput(payload: { outputFile: string }): Promise<BackgroundTaskOutput> {
-  const { outputFile } = payload;
-  if (!outputFile) return { text: '', truncated: false };
+export async function resolveBackgroundTaskOutput(outputFile: string): Promise<string | null> {
+  if (!outputFile) return null;
 
   let tmpRoot: string;
   try {
     tmpRoot = await realpath(getTmpBase());
   } catch {
-    return { text: '', truncated: false };
+    return null;
   }
 
   let projectsRoot: string | null;
@@ -55,12 +54,17 @@ export async function loadBackgroundTaskOutput(payload: { outputFile: string }):
     real = await realpath(resolved);
   } catch {
     // Not written yet (task just started) — not an error, nothing to show.
-    return { text: '', truncated: false };
+    return null;
   }
 
   const underTmpRoot = real === tmpRoot || real.startsWith(tmpRoot + sep);
   const underProjectsRoot = !!projectsRoot && (real === projectsRoot || real.startsWith(projectsRoot + sep));
-  if (!underTmpRoot && !underProjectsRoot) return { text: '', truncated: false };
+  return underTmpRoot || underProjectsRoot ? real : null;
+}
+
+export async function loadBackgroundTaskOutput(payload: { outputFile: string }): Promise<BackgroundTaskOutput> {
+  const real = await resolveBackgroundTaskOutput(payload.outputFile);
+  if (!real) return { text: '', truncated: false };
 
   try {
     const handle = await open(real, 'r');

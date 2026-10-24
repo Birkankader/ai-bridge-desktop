@@ -36,7 +36,7 @@ export async function scheduleMessageHandler(
   const kind = payload?.kind ?? ScheduledMessageKind.AUTO_RESUME;
 
   if (!sessionId || !sendAt || !messageText) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'sessionId, sendAt and message are required',
     });
@@ -61,7 +61,7 @@ export async function scheduleMessageHandler(
 
   await scheduleMessage(reservation, connections);
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     scheduledMessage: reservation,
   });
@@ -79,7 +79,7 @@ export async function cancelScheduledMessageHandler(
   const id = payload?.id;
 
   if (!sessionId || !id) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'sessionId and id are required',
     });
@@ -88,7 +88,7 @@ export async function cancelScheduledMessageHandler(
 
   await cancelSchedule(sessionId, id, connections);
 
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }
 
 /**
@@ -109,7 +109,7 @@ export async function updateScheduledMessageHandler(
   const id = payload?.id;
 
   if (!sessionId || !id) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'sessionId and id are required',
     });
@@ -123,7 +123,7 @@ export async function updateScheduledMessageHandler(
     connections,
   );
 
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }
 
 /**
@@ -146,7 +146,7 @@ export async function scheduledMessageDeliveredHandler(
   const delivered = payload?.delivered !== false;
   const reservation = await settleScheduledDelivery(sessionId, id, connectionId, delivered, connections);
   if (!delivered && reservation?.kind === ScheduledMessageKind.AUTO_RESUME) {
-    connections.broadcastToSession(sessionId, MessageType.AUTO_RESUME_STATUS, {
+    await connections.broadcastToSession(sessionId, MessageType.AUTO_RESUME_STATUS, {
       sessionId,
       scheduleId: id,
       phase: AutoResumeStatusPhase.FAILED,
@@ -168,7 +168,7 @@ export async function getScheduledMessagesHandler(
   const sessionId = payload?.sessionId;
 
   if (!sessionId) {
-    connections.sendTo(connectionId, MessageType.ERROR, {
+    await connections.sendTo(connectionId, MessageType.ERROR, {
       requestId: message.requestId,
       error: 'sessionId is required',
     });
@@ -177,7 +177,7 @@ export async function getScheduledMessagesHandler(
 
   const schedules = await readSchedulesForSession(sessionId);
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     schedules,
   });

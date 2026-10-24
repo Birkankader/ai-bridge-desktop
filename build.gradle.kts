@@ -287,6 +287,9 @@ tasks {
         useJUnitPlatform()
         // The 2023 JCEF keyboard event constructor is package-private.
         jvmArgs("--add-opens=jcef/org.cef.handler=ALL-UNNAMED")
+        // PageCoverTest checks the page's boot placeholder against the paint report,
+        // so a change to the page alone has to rerun it.
+        inputs.file("webview/index.html")
     }
 
     // Enable dev mode for runIde (uses Vite dev server if available)
@@ -391,6 +394,13 @@ tasks {
         commandLine(pnpm, "run", "build")
         inputs.dir(file("backend/src"))
         inputs.files(file("backend/esbuild.mjs"), file("backend/package.json"))
+        // esbuild.mjs also builds the native win32 helper (backend/native/win-job).
+        inputs.dir(file("backend/native/win-job/src"))
+        inputs.files(
+            file("backend/native/win-job/Cargo.toml"),
+            file("backend/native/win-job/Cargo.lock"),
+            file("backend/native/win-job/.cargo/config.toml"),
+        )
         // A .env change must invalidate the bundle, otherwise a key change is
         // silently skipped as up-to-date. BUILD_ENV selects which file is read.
         inputs.property("buildEnv", System.getenv("BUILD_ENV") ?: "production")
@@ -454,11 +464,14 @@ tasks {
         inputs.file(file("backend/dist/win-job-wrapper.ps1"))
         inputs.file(file("backend/dist/win-bash-env.sh"))
         inputs.file(file("backend/dist/agent-tools.mjs"))
+        // Optional: a backend built without a Rust toolchain has no native job helper.
+        inputs.files(file("backend/dist/ai-bridge-job.exe"))
         outputs.dir(file("src/main/resources/webview"))
         outputs.file(file("src/main/resources/backend/backend.mjs"))
         outputs.file(file("src/main/resources/backend/win-job-wrapper.ps1"))
         outputs.file(file("src/main/resources/backend/win-bash-env.sh"))
         outputs.file(file("src/main/resources/backend/agent-tools.mjs"))
+        outputs.files(file("src/main/resources/backend/ai-bridge-job.exe"))
         doLast {
             // Sync WebView static files (delete the existing directory before copying, so no stale files remain)
             file("src/main/resources/webview").deleteRecursively()
@@ -468,11 +481,15 @@ tasks {
             }
             // Copy the Node.js backend bundles (+ agent tools, win32 Job Object wrapper / BASH_ENV assets)
             file("src/main/resources/backend").mkdirs()
+            // The job helper is copied only when this backend build produced one, so an
+            // earlier build's copy must not linger beside a bundle it was not built with.
+            file("src/main/resources/backend/ai-bridge-job.exe").delete()
             copy {
                 from(file("backend/dist/backend.mjs"))
                 from(file("backend/dist/win-job-wrapper.ps1"))
                 from(file("backend/dist/win-bash-env.sh"))
                 from(file("backend/dist/agent-tools.mjs"))
+                from(file("backend/dist/ai-bridge-job.exe"))
                 into(file("src/main/resources/backend"))
             }
         }

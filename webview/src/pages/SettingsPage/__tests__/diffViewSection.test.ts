@@ -8,7 +8,7 @@
  * locales must actually differ from the English source.
  */
 import { describe, it, expect } from 'vitest';
-import { resources } from '@/i18n/config';
+import { resources } from '@/i18n/__tests__/allCatalogs';
 import { DiffSurface, BrowserDiffPresentation } from '@/types/settings';
 
 const locales: string[] = Object.keys(resources);

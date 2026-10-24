@@ -32,10 +32,10 @@ export async function saveClaudeConfigDirHandler(
   if (result.status === 'ok') {
     await Claude.applyConfigDir(workingDir);
     const { settings, overrides } = await readMergedSettings(workingDir);
-    connections.broadcastToAll(MessageType.SETTINGS_CHANGED, { settings, overrides });
+    await connections.broadcastToAll(MessageType.SETTINGS_CHANGED, { settings, overrides });
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     ...result,
   });

@@ -27,13 +27,13 @@ export async function getMcpServerToolsHandler(
   const config = payload?.config ?? null;
   try {
     const tools = await fetchServerTools(config, payload?.workingDir);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       tools,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

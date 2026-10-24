@@ -81,14 +81,23 @@ class ToolWindowHost(private val project: Project) : ChatHost {
         if (toolWindow.contentManager.contentCount > 0) return
 
         val state = EditorTabStateService.getInstance(project)
-        when (val plan = ChatHostRouter.planHydrate(state.getOpenTabIds(), state.getActiveTabId())) {
+        when (ChatHostRouter.planHydrate(state.getOpenTabIds(), state.getActiveTabId())) {
             is ChatHostRouter.HydratePlan.FreshSession ->
                 openOrFocus(project, UUID.randomUUID().toString(), initialPath = null, initialTitle = null)
 
-            is ChatHostRouter.HydratePlan.Restore ->
-                for (tabId in plan.order) {
-                    openOrFocus(project, tabId, state.getRestorePath(tabId), state.getEffectiveTitle(tabId))
+            is ChatHostRouter.HydratePlan.Restore -> {
+                val persistedOrder = state.getOpenTabIds().toList()
+                val creationOrder = ChatHostRouter.planHydrateCreationOrder(persistedOrder, state.getActiveTabId())
+                val manager = toolWindow.contentManager
+                for (tabId in creationOrder) {
+                    // ClaudeCodePanel realizes JCEF on showing. Never select
+                    // inactive restored panels, even transiently during hydrate.
+                    val content = createSessionContent(toolWindow, tabId, state.getRestorePath(tabId), state.getEffectiveTitle(tabId))
+                    manager.addContent(content, minOf(persistedOrder.indexOf(tabId), manager.contentCount))
                 }
+                findContent(toolWindow, creationOrder.first())?.let { manager.setSelectedContent(it) }
+                state.addTab(creationOrder.first())
+            }
         }
     }
 

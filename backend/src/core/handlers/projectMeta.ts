@@ -28,7 +28,7 @@ export async function setProjectMetaHandler(
     description: typeof description === 'string' ? description : undefined,
   });
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: ok ? 'ok' : 'error',
     projectMeta,

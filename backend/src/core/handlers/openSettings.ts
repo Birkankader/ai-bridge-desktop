@@ -19,5 +19,5 @@ export async function openSettingsHandler(
     const msg = err instanceof Error ? err.message : JSON.stringify(err);
     console.error('[node-backend]', `bridge.openSettings() failed: ${msg}`);
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

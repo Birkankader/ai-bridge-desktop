@@ -307,9 +307,10 @@ class PluginResourceExtractor(
         // there). Best-effort: if the asset is missing, win-job.ts falls back to a plain
         // spawn (degraded orphan guard), so its absence must not abort extraction.
         // The same holds for the other assets resolved beside backend.mjs: the
-        // BASH_ENV script (UTF-8 console output) and agent-tools.mjs (harness bridge,
+        // native job helper (without it, chats use the wrapper above), the BASH_ENV
+        // script (UTF-8 console output) and agent-tools.mjs (harness bridge,
         // computer use). Each feature reports its own absence when used.
-        for (asset in listOf(WIN_JOB_WRAPPER, WIN_BASH_ENV, AGENT_TOOLS)) {
+        for (asset in listOf(WIN_JOB_HELPER, WIN_JOB_WRAPPER, WIN_BASH_ENV, AGENT_TOOLS)) {
             resourceAnchor.getResourceAsStream("/backend/$asset")?.use { input ->
                 File(backendDirTarget, asset).outputStream().use { input.copyTo(it) }
             }
@@ -462,6 +463,7 @@ class PluginResourceExtractor(
         private const val WEBVIEW_SUBDIR = "webview"
         private const val BACKEND_SUBDIR = "backend"
         private const val BACKEND_ENTRY = "backend.mjs"
+        private const val WIN_JOB_HELPER = "ai-bridge-job.exe"
         private const val WIN_JOB_WRAPPER = "win-job-wrapper.ps1"
         private const val WIN_BASH_ENV = "win-bash-env.sh"
         private const val AGENT_TOOLS = "agent-tools.mjs"

@@ -24,6 +24,7 @@ export function OptionButton(props: Props) {
     return (
         <button
             type="button"
+            data-approval-option
             disabled={disabled}
             ref={ref}
             onClick={onClick}

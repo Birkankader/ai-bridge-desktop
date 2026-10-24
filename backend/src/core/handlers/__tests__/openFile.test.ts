@@ -10,7 +10,7 @@ vi.mock('fs', () => ({ existsSync: vi.fn(() => true) }));
 const mockExistsSync = vi.mocked(existsSync);
 
 function createMockWs() {
-  return { readyState: 1, send: vi.fn(), on: vi.fn(), close: vi.fn() } as any;
+  return { readyState: 1, bufferedAmount: 0, send: vi.fn((_data, callback) => callback?.()), on: vi.fn(), close: vi.fn() } as any;
 }
 
 function createBrowserBridge(): Bridge {

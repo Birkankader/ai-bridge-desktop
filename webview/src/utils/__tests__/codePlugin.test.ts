@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { code } from '../codePlugin';
+import { describe, expect, it, vi } from 'vitest';
+import { code, streamingCode, MAX_HIGHLIGHT_CHARACTERS, MAX_HIGHLIGHT_LINE_CHARACTERS } from '../codePlugin';
 
 // Regression cover for issue #282: code blocks rendered with one span per line
 // and `color: inherit`, i.e. Streamdown's uncoloured fallback, because no
@@ -20,6 +20,23 @@ const highlightAsync = (source: string, language: string) =>
     });
 
 describe('code highlighter plugin', () => {
+    it('keeps growing fences on plain rendering even after their grammar is loaded', async () => {
+        await highlightAsync('const answer = 42;', 'typescript');
+        const callback = vi.fn();
+        expect(streamingCode.highlight({ code: 'const answer = 43;', language: 'typescript' } as never, callback)).toBeNull();
+        expect(callback).not.toHaveBeenCalled();
+    });
+
+    it('bounds synchronous coloring for oversized blocks and long lines without changing source text', async () => {
+        await highlightAsync('const answer = 42;', 'typescript');
+        for (const source of ['const x = 1;\n'.repeat(MAX_HIGHLIGHT_CHARACTERS / 10), 'x'.repeat(MAX_HIGHLIGHT_LINE_CHARACTERS + 1)]) {
+            const callback = vi.fn();
+            const options = { code: source, language: 'typescript' } as never;
+            expect(code.highlight(options, callback)).toBeNull();
+            expect((options as { code: string }).code).toBe(source);
+            expect(callback).not.toHaveBeenCalled();
+        }
+    });
     it('declares the shape Streamdown dispatches on', () => {
         expect(code.name).toBe('shiki');
         expect(code.type).toBe('code-highlighter');

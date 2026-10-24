@@ -8,7 +8,12 @@ import { Claude } from '../../core/claude';
 vi.mock('../../core/claude', () => ({ Claude: { killTree: vi.fn(), killTreeNonBlocking: vi.fn(async () => {}) } }));
 vi.mock('../../core/features/runtime-tasks', () => ({ runtimeTasks: () => ({ limiter: { shutdown: vi.fn(), cancelSession: vi.fn() } }) }));
 const child = (pid: number) => Object.assign(new EventEmitter(), { pid, exitCode: null as number | null, signalCode: null }) as ChildProcess;
-const socket = () => ({ close: vi.fn(), send: vi.fn(), readyState: 1 }) as unknown as WebSocket;
+const socket = () => ({
+  close: vi.fn(),
+  send: vi.fn((_data: string, callback?: (error?: Error) => void) => callback?.()),
+  readyState: 1,
+  bufferedAmount: 0,
+}) as unknown as WebSocket;
 
 describe('closed session process ownership', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); });

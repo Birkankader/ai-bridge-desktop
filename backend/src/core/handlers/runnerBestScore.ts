@@ -12,7 +12,7 @@ export async function getRunnerBestScoreHandler(
   _bridge: Bridge,
 ): Promise<void> {
   const best = await getRunnerBestScore();
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     best,
@@ -31,7 +31,7 @@ export async function setRunnerBestScoreHandler(
 ): Promise<void> {
   const { score } = (message.payload ?? {}) as { score?: unknown };
   const best = await setRunnerBestScore(typeof score === 'number' ? score : 0);
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     best,

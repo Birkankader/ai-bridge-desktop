@@ -104,6 +104,8 @@ Backend (backend/):
   be-preview     Serve the built backend (uses PORT / WEBVIEW_DIR)
   be-test        pnpm test
   be-test-cov    pnpm test:coverage (coverage report)
+  be-native-test cargo test for the native win32 helper (Windows only)
+  be-bench-runtime Measure process-tree resource sampling (synthetic local workload)
 
 WebView (webview/):
   wv-install     pnpm install
@@ -115,6 +117,13 @@ WebView (webview/):
   wv-test-watch  pnpm test:watch
   wv-test-cov    pnpm test:coverage (coverage report)
   wv-test-ui     pnpm test:ui (browser dashboard)
+  wv-bench-startup Measure built WebView startup in Chromium (fixture backend)
+  wv-bench-stream Replay 100/1000/10000-entry streaming fixtures
+  ide-perf-launch Prepare/launch/stop an isolated Windows IDE performance sandbox
+  ide-bench      Measure startup and a synthetic conversation inside the sandbox JCEF
+  ide-bench-check Check the JCEF benchmark script syntax without opening an IDE
+  ide-sampler-test Validate IDE resource aggregation and process identity guards
+  ide-fixture-test Validate full conversation loading and streamed fixture events
 
 CLI / ai-bridge (cli/):
   cli-test       Run bats test suite (passes extra args to bats)
@@ -180,6 +189,9 @@ case "${1:-}" in
   be-preview)     node "$ROOT/backend/dist/backend.mjs" ;;
   be-test)        pnpm -C "$ROOT/backend" test "${@:2}" ;;
   be-test-cov)    pnpm -C "$ROOT/backend" test:coverage ;;
+  be-bench-runtime) pnpm -C "$ROOT/backend" exec tsx bench/runtime-resources.ts "${@:2}" ;;
+  # In the crate, so cargo reads its .cargo/config.toml (the static CRT) as the build does.
+  be-native-test) (cd "$ROOT/backend/native/win-job" && cargo test --release --locked "${@:2}") ;;
 
   # --- WebView ---
   wv-install)     pnpm -C "$ROOT/webview" install ;;
@@ -191,6 +203,8 @@ case "${1:-}" in
   wv-test-watch)  pnpm -C "$ROOT/webview" test:watch ;;
   wv-test-cov)    pnpm -C "$ROOT/webview" test:coverage ;;
   wv-test-ui)     pnpm -C "$ROOT/webview" test:ui ;;
+  wv-bench-startup) node "$ROOT/scripts/benchmark-startup.mjs" "${@:2}" ;;
+  wv-bench-stream) AI_BRIDGE_STREAM_BENCHMARK=1 pnpm -C "$ROOT/webview" test src/pages/ChatPage/performance/__tests__/streamingReplay.benchmark.test.ts --maxWorkers=1 --reporter=default "${@:2}" ;;
 
   # --- CLI / ai-bridge packaging ---
   cli-test)
@@ -223,9 +237,18 @@ case "${1:-}" in
     cp "$ROOT/backend/dist/agent-tools.mjs" "$stage/"
     cp "$ROOT/backend/dist/win-job-wrapper.ps1" "$stage/"
     cp "$ROOT/backend/dist/win-bash-env.sh" "$stage/"
+    # Optional: be-build leaves the native helper out on a machine without a
+    # Rust toolchain, and Windows then uses the PowerShell fallbacks.
+    assets=(account-cli.mjs agent-tools.mjs backend.mjs win-job-wrapper.ps1 win-bash-env.sh)
+    if [[ -f "$ROOT/backend/dist/ai-bridge-job.exe" ]]; then
+      cp "$ROOT/backend/dist/ai-bridge-job.exe" "$stage/"
+      assets+=(ai-bridge-job.exe)
+    else
+      echo "WARNING: backend/dist/ai-bridge-job.exe not found; Windows will use the PowerShell fallbacks." >&2
+    fi
     cp -R "$ROOT/webview/dist/." "$stage/webview/"
     out="$ROOT/dist/ai-bridge-standalone-v$version.tgz"
-    tar -czf "$out" -C "$stage" account-cli.mjs agent-tools.mjs backend.mjs win-job-wrapper.ps1 win-bash-env.sh webview
+    tar -czf "$out" -C "$stage" "${assets[@]}" webview
     rm -rf "$stage"
     echo "Created: $out"
     ;;
@@ -264,6 +287,11 @@ case "${1:-}" in
     ;;
 
   # --- Plugin (Gradle) ---
+  ide-perf-launch) node "$ROOT/scripts/ide-performance-launch.mjs" "${@:2}" ;;
+  ide-bench)      node "$ROOT/scripts/benchmark-jcef.mjs" "${@:2}" ;;
+  ide-bench-check) node --check "$ROOT/scripts/benchmark-jcef.mjs" ;;
+  ide-sampler-test) node --test "$ROOT/scripts/jcef-resource-sampler.test.mjs" ;;
+  ide-fixture-test) node --test "$ROOT/scripts/jcef-conversation-fixture.test.mjs" ;;
   build)          "$ROOT/gradlew" -p "$ROOT" build ;;
   run-ide)
     if [[ -n "${PLATFORM_VERSION:-}" ]]; then

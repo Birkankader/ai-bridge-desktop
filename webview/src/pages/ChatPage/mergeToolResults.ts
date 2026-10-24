@@ -15,6 +15,9 @@ interface CachedToolUse {
 interface MergeCache {
   toolUses: Map<string, CachedToolUse>;
   messages: Map<LoadedMessageDto, LoadedMessageDto>;
+  sources?: LoadedMessageDto[];
+  rendered?: LoadedMessageDto[];
+  renderedIndices?: number[];
 }
 
 function sameEntries<T>(left: T[] | undefined, right: T[] | undefined): boolean {
@@ -29,7 +32,56 @@ function sameEntries<T>(left: T[] | undefined, right: T[] | undefined): boolean 
  */
 export function createToolResultMerger(): typeof mergeToolResults {
   const cache: MergeCache = { toolUses: new Map(), messages: new Map() };
-  return messages => merge(messages, cache);
+  return messages => mergeAssistantUpdate(messages, cache) ?? merge(messages, cache);
+}
+
+/**
+ * A text/thinking delta changes one assistant but none of its tool attachments.
+ * Check source identities once, then refresh only that assistant's projection.
+ * Tool input changes, progress/results, paging and multiple changed sources use
+ * the full merge below. The private source snapshot also detects array entries
+ * replaced in place without retaining every earlier streaming generation.
+ */
+function mergeAssistantUpdate(messages: LoadedMessageDto[], cache: MergeCache): LoadedMessageDto[] | undefined {
+  const { sources, rendered, renderedIndices } = cache;
+  if (!sources || !rendered || !renderedIndices || sources.length !== messages.length) return;
+  let changed = -1;
+  for (let index = 0; index < messages.length; index++) {
+    if (sources[index] === messages[index]) continue;
+    if (changed !== -1) return;
+    changed = index;
+  }
+  if (changed === -1) return rendered;
+
+  const previous = sources[changed];
+  const next = messages[changed];
+  if (previous.type !== LoadedMessageType.Assistant || next.type !== LoadedMessageType.Assistant) return;
+  // Keep this path limited to a standalone assistant with stable identity.
+  // Linked/sub-agent entries and identity changes use the attachment pass.
+  if (previous.uuid !== next.uuid || previous.sourceToolUseID || next.sourceToolUseID
+    || previous.parentToolUseID || next.parentToolUseID) return;
+  const previousContent = previous.message?.content;
+  const content = next.message?.content;
+  const previousTools = isContentBlockArray(previousContent)
+    ? previousContent.filter(block => block.type === ContentBlockType.ToolUse) : [];
+  const tools = isContentBlockArray(content)
+    ? content.filter(block => block.type === ContentBlockType.ToolUse) : [];
+  if (!sameEntries(previousTools, tools)) return;
+
+  const projected = tools.length && isContentBlockArray(content)
+    ? { ...next, message: { ...next.message!, content: content.map(block =>
+      block.type === ContentBlockType.ToolUse
+        ? (cache.toolUses.get((block as ToolUseBlockDto).id)?.block ?? block)
+        : block,
+    ) } }
+    : next;
+  const result = rendered.slice();
+  result[renderedIndices[changed]] = projected;
+  sources[changed] = next;
+  cache.messages.delete(previous);
+  if (tools.length) cache.messages.set(next, projected);
+  cache.rendered = result;
+  return result;
 }
 
 /**
@@ -200,9 +252,12 @@ function merge(messages: LoadedMessageDto[], cache?: MergeCache): LoadedMessageD
   // MessageBubble's React.memo bailout still holds.
   const result: LoadedMessageDto[] = [];
   const nextMessages = new Map<LoadedMessageDto, LoadedMessageDto>();
-  for (const msg of messages) {
+  const renderedIndices = cache ? new Array<number>(messages.length).fill(-1) : undefined;
+  for (let index = 0; index < messages.length; index++) {
+    const msg = messages[index];
     if (msg.type === LoadedMessageType.Progress) continue;
     if (msg.type === LoadedMessageType.User && mergedUserMsgs.has(msg)) continue;
+    if (renderedIndices) renderedIndices[index] = result.length;
 
     if (msg.type === LoadedMessageType.Assistant) {
       const message = msg.message;
@@ -228,6 +283,9 @@ function merge(messages: LoadedMessageDto[], cache?: MergeCache): LoadedMessageD
   if (cache) {
     cache.toolUses = nextToolUses;
     cache.messages = nextMessages;
+    cache.sources = messages.slice();
+    cache.rendered = result;
+    cache.renderedIndices = renderedIndices;
   }
   return result;
 }

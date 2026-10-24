@@ -11,13 +11,15 @@ const DEBOUNCE_MS = 300;
 interface WatchEntry {
   watcher: FSWatcher;
   debounceTimer: NodeJS.Timeout | null;
+  running: boolean;
+  pending: boolean;
 }
 
 type SettingsEvent = MessageType.SETTINGS_CHANGED | MessageType.CLAUDE_SETTINGS_CHANGED;
 type SettingsChangedCallback = (
   event: SettingsEvent,
   data: { settings: Record<string, unknown>; overrides: string[]; workingDir?: string },
-) => void;
+) => void | Promise<void>;
 
 export class SettingsFileWatcher {
   private watchers = new Map<string, WatchEntry>();
@@ -36,19 +38,19 @@ export class SettingsFileWatcher {
     const claudeDir = getClaudeConfigDir();
     const appDir = join(homedir(), '.ai-bridge');
 
-    this.watchDir(claudeDir, 'settings.json', async () => {
+    this.watchDir(claudeDir, 'settings.json', async isCurrent => {
       const result = await readMergedClaudeSettings();
-      this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
+      if (isCurrent()) await this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
     });
 
-    this.watchDir(claudeDir, 'settings.local.json', async () => {
+    this.watchDir(claudeDir, 'settings.local.json', async isCurrent => {
       const result = await readMergedClaudeSettings();
-      this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
+      if (isCurrent()) await this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
     });
 
-    this.watchDir(appDir, 'settings.js', async () => {
+    this.watchDir(appDir, 'settings.js', async isCurrent => {
       const result = await readMergedSettings();
-      this.onSettingsChanged(MessageType.SETTINGS_CHANGED, result);
+      if (isCurrent()) await this.onSettingsChanged(MessageType.SETTINGS_CHANGED, result);
     });
   }
 
@@ -65,19 +67,19 @@ export class SettingsFileWatcher {
     const claudeDir = join(projectPath, '.claude');
     const appDir = join(projectPath, '.ai-bridge');
 
-    this.watchDir(claudeDir, 'settings.json', async () => {
+    this.watchDir(claudeDir, 'settings.json', async isCurrent => {
       const result = await readMergedClaudeSettings(projectPath);
-      this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
+      if (isCurrent()) await this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
     });
 
-    this.watchDir(claudeDir, 'settings.local.json', async () => {
+    this.watchDir(claudeDir, 'settings.local.json', async isCurrent => {
       const result = await readMergedClaudeSettings(projectPath);
-      this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
+      if (isCurrent()) await this.onSettingsChanged(MessageType.CLAUDE_SETTINGS_CHANGED, result);
     });
 
-    this.watchDir(appDir, 'settings.json', async () => {
+    this.watchDir(appDir, 'settings.json', async isCurrent => {
       const result = await readMergedSettings(projectPath);
-      this.onSettingsChanged(MessageType.SETTINGS_CHANGED, { ...result, workingDir: projectPath });
+      if (isCurrent()) await this.onSettingsChanged(MessageType.SETTINGS_CHANGED, { ...result, workingDir: projectPath });
     });
   }
 
@@ -111,7 +113,7 @@ export class SettingsFileWatcher {
     console.log('[node-backend]', 'All settings file watchers stopped');
   }
 
-  private watchDir(dirPath: string, targetFile: string, onChange: () => Promise<void>): void {
+  private watchDir(dirPath: string, targetFile: string, onChange: (isCurrent: () => boolean) => Promise<void>): void {
     const watchKey = `${dirPath}::${targetFile}`;
     if (this.watchers.has(watchKey)) return;
     if (!existsSync(dirPath)) {
@@ -120,21 +122,43 @@ export class SettingsFileWatcher {
     }
 
     try {
+      let entry: WatchEntry;
+      const isCurrent = () => this.watchers.get(watchKey) === entry;
+      const runChange = async (): Promise<void> => {
+        if (!isCurrent()) return;
+        entry.running = true;
+        try {
+          do {
+            entry.pending = false;
+            try {
+              await onChange(isCurrent);
+            } catch (err) {
+              console.error('[node-backend]', `Error handling settings file change in ${dirPath}:`, err);
+            }
+          } while (entry.pending && isCurrent());
+        } finally {
+          entry.running = false;
+        }
+      };
       const watcher = watch(dirPath, (_eventType, filename) => {
         if (filename !== targetFile) return;
-
-        const entry = this.watchers.get(watchKey);
-        if (!entry) return;
+        if (!isCurrent()) return;
+        // Await delivery before reading/allocating another snapshot. Changes
+        // during a slow send need only one fresh read of the settings file.
+        if (entry.running) {
+          entry.pending = true;
+          return;
+        }
 
         if (entry.debounceTimer) clearTimeout(entry.debounceTimer);
         entry.debounceTimer = setTimeout(() => {
-          onChange().catch((err) => {
-            console.error('[node-backend]', `Error handling settings file change in ${dirPath}:`, err);
-          });
+          entry.debounceTimer = null;
+          void runChange();
         }, DEBOUNCE_MS);
       });
 
-      this.watchers.set(watchKey, { watcher, debounceTimer: null });
+      entry = { watcher, debounceTimer: null, running: false, pending: false };
+      this.watchers.set(watchKey, entry);
       console.log('[node-backend]', `Watching ${join(dirPath, targetFile)} for changes`);
     } catch (err) {
       console.error('[node-backend]', `Failed to watch ${dirPath}:`, err);

@@ -80,6 +80,14 @@ object ChatHostRouter {
         if (openTabIds.isEmpty()) HydratePlan.FreshSession
         else HydratePlan.Restore(planRestoreOrder(openTabIds, activeTabId))
 
+    /** The content manager selects its first content automatically. Seed the
+     * active tab first, then insert other headers at their persisted indices. */
+    fun planHydrateCreationOrder(openTabIds: List<String>, activeTabId: String?): List<String> {
+        if (openTabIds.isEmpty()) return emptyList()
+        val active = activeTabId?.takeIf { it in openTabIds } ?: openTabIds.last()
+        return listOf(active) + openTabIds.filter { it != active }
+    }
+
     /**
      * The host to use right now: read `hostMode` from settings and resolve it to
      * the matching host for [project] (multi-project: the tool-window host is a

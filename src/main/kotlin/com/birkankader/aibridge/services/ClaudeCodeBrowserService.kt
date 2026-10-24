@@ -155,6 +155,14 @@ class ClaudeCodeBrowserService(private val project: Project) : Disposable {
         /** Whether the WebView URL has been loaded at least once. */
         var isLoaded: Boolean = false
 
+        /**
+         * Backend port and spawn generation the page was last loaded from. Kept on the holder,
+         * not the panel, because the page outlives a panel across tab move/split. Read by the
+         * panel to tell a page that reconnects by itself from one that needs a reload.
+         */
+        var loadedPort: Int = 0
+        var loadedGeneration: Long = 0
+
         /** Whether JCEF handlers (display, load, keyboard, lifespan) have been installed. */
         var handlersInstalled: Boolean = false
 
@@ -305,6 +313,7 @@ class ClaudeCodeBrowserService(private val project: Project) : Disposable {
     }
 
     private fun createHolder(): BrowserHolder {
+        readProxySettings()
         // Disable JCEF off-screen rendering so the browser renders natively.
         // OSR (default since 2023.2) fails to forward HiDPI scale to Chromium on
         // macOS Retina, producing pixelated output (issue #23, JBR-3526). Our
@@ -431,6 +440,30 @@ class ClaudeCodeBrowserService(private val project: Project) : Disposable {
         method.invoke(null) as? Boolean
     } catch (_: Throwable) {
         null
+    }
+
+    /**
+     * Read the IDE's proxy settings before JCEF starts, so they already exist when
+     * it reads them.
+     *
+     * JCEF reads them while its app starts up, inside `JBCefApp$Holder`'s class
+     * initializer. Since 2024.2 the first read also creates them, and their setup
+     * asks for another service; the platform logs a service requested from a class
+     * initializer as a SEVERE error and blames this plugin, whose frames are on the
+     * stack. A browser built as the IDE opens is often the first reader.
+     *
+     * Through reflection because `ProxySettings` arrived in 2024.2. Older IDEs lack
+     * both the class and that setup, so there is nothing to do there.
+     */
+    private fun readProxySettings() {
+        try {
+            val settings = Class.forName("com.intellij.util.net.ProxySettings")
+            settings.getMethod("getProxyConfiguration").invoke(settings.getMethod("getInstance").invoke(null))
+        } catch (_: ClassNotFoundException) {
+            // Before 2024.2.
+        } catch (t: Throwable) {
+            logger.info("Proxy settings not read before JCEF starts: $t")
+        }
     }
 
     /**

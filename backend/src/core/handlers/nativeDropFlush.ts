@@ -23,7 +23,7 @@ export async function nativeDropFlushHandler(
 ): Promise<void> {
   const entries = connections.takeNativeDropStash(connectionId);
   if (entries && entries.length > 0) {
-    connections.sendTo(connectionId, MessageType.NATIVE_DROP_ENTRIES, { entries });
+    await connections.sendTo(connectionId, MessageType.NATIVE_DROP_ENTRIES, { entries });
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

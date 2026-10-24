@@ -12,7 +12,7 @@ export async function updateAccountPoolsHandler(
 ): Promise<void> {
   const accountPools = (message.payload as { accountPools?: AccountPool[] } | undefined)?.accountPools;
   if (!Array.isArray(accountPools)) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Missing account pools.',
@@ -22,14 +22,14 @@ export async function updateAccountPoolsHandler(
 
   try {
     const saved = await updateAccountPools(accountPools);
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       accountPools: saved,
     });
-    connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
+    await connections.broadcastToAll(MessageType.ACCOUNTS_CHANGED, {});
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

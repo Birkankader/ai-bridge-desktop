@@ -24,7 +24,7 @@ export async function deleteProjectHandler(
   const path = message.payload?.path as string | undefined;
 
   if (!path) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Missing path',
@@ -42,7 +42,7 @@ export async function deleteProjectHandler(
     const projectsRoot = resolve(join(getClaudeConfigDir(), 'projects'));
     const relativeSessionsDir = relative(projectsRoot, resolve(sessionsDir));
     if (relativeSessionsDir.startsWith('..') || isAbsolute(relativeSessionsDir)) {
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         status: 'error',
         error: 'Invalid path',
@@ -56,9 +56,9 @@ export async function deleteProjectHandler(
     // The project's harness conversations go with it.
     await rm(getHarnessSessionsPath(path), { recursive: true, force: true });
 
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

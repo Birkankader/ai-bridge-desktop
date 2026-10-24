@@ -1,4 +1,24 @@
 {
+  "renderFailure": {
+    "message": "Les détails de l’outil n’ont pas pu être affichés. Réessayer l’affichage ne relancera pas l’outil.",
+    "retry": "Réessayer l’affichage",
+    "showRaw": "Afficher le résultat brut",
+    "hideRaw": "Masquer le résultat brut",
+    "copyRaw": "Copier le résultat complet",
+    "copied": "Résultat copié.",
+    "copyFailed": "Le résultat n’a pas pu être copié. Vous pouvez sélectionner le texte brut à la place.",
+    "unreadable": "Ce résultat n’a pas pu être affiché sous forme de texte.",
+    "rawLabel": "Résultat brut de l’outil",
+    "empty": "Le résultat est vide.",
+    "truncated": "Aperçu abrégé. Copiez le résultat complet pour tout lire.",
+    "status": {
+      "success": "Terminé",
+      "error": "L’outil a signalé une erreur",
+      "declined": "Refusé",
+      "progress": "En cours",
+      "pending": "Aucun résultat reçu pour le moment"
+    }
+  },
   "messageAuthor": "Vous",
   "tool": {
     "in": "IN",

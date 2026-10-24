@@ -519,7 +519,7 @@ describe('chat streaming integration', () => {
       fireEvent.click(stopButton);
     });
 
-    expect(mockBridge.send).toHaveBeenCalledWith(MessageType.STOP_SESSION, {});
+    expect(mockBridge.send).toHaveBeenCalledWith(MessageType.STOP_SESSION, { sessionId: 'test-session' });
 
     // CLI responds with result event to end streaming
     await act(async () => {
@@ -531,6 +531,46 @@ describe('chat streaming integration', () => {
     await waitFor(() => {
       expect(screen.getByTestId('is-streaming')).toHaveTextContent('false');
     });
+  });
+
+  it('stop: a Stop pressed before the backend admitted the send is sent again once it has', async () => {
+    mockSession.currentSessionId = 'test-session';
+    let admit!: (response: { taskId: string; queued: boolean }) => void;
+    mockBridge.send.mockImplementation((type: string) => type === MessageType.SEND_MESSAGE
+      ? new Promise((resolve) => { admit = resolve; })
+      : Promise.resolve({}));
+
+    render(
+      <TestWrapper>
+        <TestChatComponent />
+      </TestWrapper>
+    );
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('input'), { target: { value: 'Hello' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('submit'));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stop'));
+    });
+    const stops = () => mockBridge.send.mock.calls.filter(([type]) => type === MessageType.STOP_SESSION);
+    expect(stops()).toEqual([[MessageType.STOP_SESSION, { sessionId: 'test-session' }]]);
+
+    await act(async () => {
+      admit({ taskId: 'admitted-task', queued: false });
+    });
+    expect(stops()).toHaveLength(2);
+    expect(stops()[1]).toEqual([MessageType.STOP_SESSION, { sessionId: 'test-session' }]);
+
+    // A Stop after admission goes out once, as before.
+    mockBridge.send.mockClear();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stop'));
+    });
+    expect(stops()).toHaveLength(1);
+    mockBridge.send.mockResolvedValue({ taskId: 'admitted-task', queued: false });
   });
 
   it('full flow: input → sendMessage → CLI_EVENT(stream) → CLI_EVENT(result) → done', async () => {

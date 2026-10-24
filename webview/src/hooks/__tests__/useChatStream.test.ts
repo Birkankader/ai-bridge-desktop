@@ -102,6 +102,39 @@ describe('useChatStream', () => {
     expect(result.current.apiRecoveryStatus).toBeNull();
   });
 
+  it('keeps the API retries the CLI reports, as it sent them, until anything else arrives', () => {
+    vi.useFakeTimers();
+    try {
+      const { bridge, emit } = createMockBridge();
+      const { result } = renderHook(() => useChatStream({ bridge }));
+      const retry = (attempt: number) => ({
+        type: 'system', subtype: 'api_retry', attempt, max_retries: 10, retry_delay_ms: 1175, error_status: 529, error: 'overloaded',
+      });
+      act(() => { result.current.addUserMessage('hi'); });
+      vi.setSystemTime(1000);
+      act(() => emit(MessageType.CLI_EVENT, retry(1)));
+      vi.setSystemTime(2500);
+      act(() => {
+        emit(MessageType.CLI_EVENT, retry(2));
+        emit(MessageType.CLI_EVENT, { type: 'system', subtype: 'status', status: null });
+      });
+      expect(result.current.apiRetry).toEqual({ event: retry(2), receivedAt: 2500, since: 1000 });
+      act(() => emit(MessageType.CLI_EVENT, { type: 'stream_event', event: { type: 'message_start', message: { id: 'api-a' } } }));
+      expect(result.current.apiRetry).toBeNull();
+
+      vi.setSystemTime(9000);
+      act(() => emit(MessageType.CLI_EVENT, retry(1)));
+      expect(result.current.apiRetry?.since).toBe(9000);
+      act(() => emit(MessageType.CLI_EVENT, { type: 'result', subtype: 'error_during_execution', is_error: true }));
+      expect(result.current.apiRetry).toBeNull();
+      act(() => emit(MessageType.CLI_EVENT, retry(1)));
+      act(() => result.current.resetStreamState());
+      expect(result.current.apiRetry).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps what automatic recovery reports and types its final failure for the banner', () => {
     const { bridge, emit } = createMockBridge();
     const { result } = renderHook(() => useChatStream({ bridge }));

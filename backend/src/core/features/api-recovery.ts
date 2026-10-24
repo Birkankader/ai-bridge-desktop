@@ -97,8 +97,11 @@ interface RecoveryDeps {
   valid: () => boolean;
   send: (prompt: RecoveryPrompt) => Promise<void>;
   status: (status: RecoveryStatus) => void;
-  /** `kind` is present when retries of a temporary failure were exhausted. */
-  failed: (message: string, kind?: ApiFailureKind) => void;
+  /**
+   * `kind` is present when retries of a temporary failure were exhausted, and
+   * `cause` when an automatic send was rejected: it is what `send` threw.
+   */
+  failed: (message: string, kind?: ApiFailureKind, cause?: unknown) => void;
 }
 
 /** Bounds alternating failure kinds, which each keep their own budget. */
@@ -240,10 +243,10 @@ export class ApiRecovery {
     if (this.active) this.deps.status({ phase: 'idle', attempt: this.attempt });
     this.active = false;
   }
-  private finishFailure(message: string, kind?: ApiFailureKind): void {
+  private finishFailure(message: string, kind?: ApiFailureKind, cause?: unknown): void {
     this.cancel();
     this.deps.status({ phase: 'failed', attempt: this.attempt, ...(kind ? { kind } : {}) });
-    this.deps.failed(message, kind);
+    this.deps.failed(message, kind, cause);
   }
   /**
    * Resume a reply the output limit cut off. The first time, compact first: a
@@ -292,7 +295,7 @@ export class ApiRecovery {
       this.lastFailure = null;
       this.deps.status({ phase: stage === 'compact' ? 'compacting' : 'continuing', ...shown });
       void this.deps.send(prompt).catch((error: unknown) => {
-        if (generation === this.generation) this.finishFailure(error instanceof Error ? error.message : String(error));
+        if (generation === this.generation) this.finishFailure(error instanceof Error ? error.message : String(error), undefined, error);
       });
     }, delay);
     this.timer.unref?.();

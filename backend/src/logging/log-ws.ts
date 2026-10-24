@@ -2,6 +2,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import type { IncomingMessage } from 'http';
 import type { Duplex } from 'stream';
 import { MessageType } from '../shared';
+import { BudgetedWebSocketSender } from '../ws/budgeted-sender';
 
 export enum LogLevel {
   LOG = 'log',
@@ -27,6 +28,9 @@ interface LogBatchMessage {
 export class LogWebSocketServer {
   private readonly wss: WebSocketServer;
   private readonly clients: Set<WebSocket> = new Set();
+  private readonly senders = new Map<WebSocket, BudgetedWebSocketSender>();
+  private readonly cleanups = new Set<Promise<void>>();
+  private closing: Promise<void> | undefined;
   private readonly onLogBatch: (entries: LogEntry[]) => void;
 
   constructor(onLogBatch: (entries: LogEntry[]) => void) {
@@ -35,6 +39,18 @@ export class LogWebSocketServer {
 
     this.wss.on('connection', (ws: WebSocket) => {
       this.clients.add(ws);
+      this.senders.set(ws, new BudgetedWebSocketSender(ws, {
+        // console.* cannot await admission. Never move log overflow into an
+        // unbounded Promise queue or block chat on a diagnostic subscriber.
+        overflow: 'close',
+        onError: error => {
+          // Console output is broadcast back through this server. Remove the
+          // failing recipient first so reporting an error cannot feed its queue.
+          this.removeClient(ws);
+          console.error('[node-backend]', 'Log WebSocket delivery failed:', error);
+          try { ws.close(1011, 'Outbound log delivery failed'); } catch { /* Already closed. */ }
+        },
+      }));
 
       ws.on('message', (data: Buffer) => {
         let parsed: LogBatchMessage;
@@ -50,7 +66,7 @@ export class LogWebSocketServer {
       });
 
       ws.on('close', () => {
-        this.clients.delete(ws);
+        this.removeClient(ws);
       });
     });
   }
@@ -63,18 +79,28 @@ export class LogWebSocketServer {
 
   broadcast(line: string): void {
     const payload = JSON.stringify({ type: 'LOG_LINE', line });
-    for (const ws of this.clients) {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(payload);
-      }
+    for (const sender of this.senders.values()) sender.send(payload);
+  }
+
+  private removeClient(ws: WebSocket): void {
+    this.clients.delete(ws);
+    const sender = this.senders.get(ws);
+    this.senders.delete(ws);
+    if (sender) {
+      const cleanup = sender.dispose();
+      this.cleanups.add(cleanup);
+      void cleanup.finally(() => this.cleanups.delete(cleanup));
     }
   }
 
-  close(): void {
+  close(): Promise<void> {
+    if (this.closing) return this.closing;
     for (const ws of this.clients) {
+      this.removeClient(ws);
       ws.close();
     }
-    this.clients.clear();
     this.wss.close();
+    this.closing = Promise.all(this.cleanups).then(() => {});
+    return this.closing;
   }
 }

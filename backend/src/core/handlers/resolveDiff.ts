@@ -22,7 +22,7 @@ export async function resolveDiffHandler(
 ): Promise<void> {
   const parsed = parseResolveDiffParams((message.payload ?? {}) as Record<string, unknown>);
   if (!parsed) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'malformed RESOLVE_DIFF payload',
@@ -34,7 +34,7 @@ export async function resolveDiffHandler(
   // ACK sent ahead of that would tell the surface the review was settled while
   // the gate may still be holding it open.
   await resolveDiffReview(connections, parsed, bridge);
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
   });

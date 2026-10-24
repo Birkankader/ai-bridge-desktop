@@ -1,10 +1,10 @@
 import 'reflect-metadata';
-import './i18n/config'; // initialize i18next before the first render
+import i18n, { i18nReady } from './i18n/config';
 import { initAuthToken } from './api/bridge/authToken';
 import { installPageLifecycle } from './api/bridge/pageLifecycle';
 import { initLogForwarder } from './api/logging';
 import { installGlobalErrorHooks } from './api/errorReporting';
-import { StrictMode } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
@@ -12,6 +12,11 @@ import './theme/modern-technical.css';
 import './styles/workbench.css';
 import {isMobile} from "@/config/environment.ts";
 import { MOBILE_BASE_ZOOM } from "@/utils/zoom";
+import { installStartupDiagnostics, markStartup } from './performance/startupDiagnostics';
+
+const removeStartupDiagnostics = installStartupDiagnostics();
+markStartup('module-ready');
+if (import.meta.hot) import.meta.hot.dispose(removeStartupDiagnostics);
 
 // Capture the per-launch pairing code from `?pair=` BEFORE anything opens a
 // backend WebSocket or React Router mutates the URL. Resolves any already-known
@@ -49,8 +54,10 @@ if (isMobile()) {
   }
 }
 
-createRoot(document.getElementById('root')!).render(
+void i18nReady.then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <Suspense fallback={<div role="status" className="flex h-screen items-center justify-center text-text-secondary">{i18n.t('common:loading')}</div>}>
     <App />
+    </Suspense>
   </StrictMode>
-);
+));

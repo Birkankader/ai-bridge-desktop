@@ -1,0 +1,827 @@
+{
+  "timestamp": "2026-10-23T20:30:51.391Z",
+  "platform": "win32",
+  "node": "v24.21.0",
+  "cpu": "Intel(R) Core(TM) i7-14700KF",
+  "totalMemoryBytes": 51343626240,
+  "pid": 27056,
+  "debugPort": 9231,
+  "profiling": false,
+  "scope": "Real Windows IDE/JCEF, synthetic conversation over loopback WS; no provider calls. Resource totals are sums of working sets, not unique physical RAM.",
+  "scenarios": [],
+  "resources": [
+    {
+      "timestamp": "2026-10-23T20:30:53.559Z",
+      "phase": "inspect",
+      "rootPid": 27056,
+      "rootIdentity": "134372608772237239",
+      "intervalMs": null,
+      "samplingElapsedMs": 30.876800000000003,
+      "labels": {
+        "memory": "Sum of process working sets; shared pages may be counted more than once. Not unique physical RAM.",
+        "cpu": "100% = one fully occupied logical CPU; can exceed 100%. Exited processes between samples are not observed.",
+        "scope": "Pinned IDE process and current descendants, including JVM/JCEF/backend/CLI when present. Sampler is outside this tree."
+      },
+      "inferredBackendPid": 51620,
+      "unknownMetadataPids": [],
+      "groups": {
+        "total": {
+          "processCount": 11,
+          "workingSetSumBytes": 1896677376,
+          "cpuPercentOneCore": null,
+          "cpuDeltaSeconds": null
+        },
+        "ide": {
+          "processCount": 1,
+          "workingSetSumBytes": 1426677760,
+          "cpuPercentOneCore": null,
+          "cpuDeltaSeconds": null
+        },
+        "jcef": {
+          "processCount": 6,
+          "workingSetSumBytes": 387342336,
+          "cpuPercentOneCore": null,
+          "cpuDeltaSeconds": null
+        },
+        "backend": {
+          "processCount": 1,
+          "workingSetSumBytes": 63311872,
+          "cpuPercentOneCore": null,
+          "cpuDeltaSeconds": null
+        },
+        "cli": {
+          "processCount": 0,
+          "workingSetSumBytes": 0,
+          "cpuPercentOneCore": 0,
+          "cpuDeltaSeconds": 0
+        },
+        "fsnotifier": {
+          "processCount": 2,
+          "workingSetSumBytes": 11399168,
+          "cpuPercentOneCore": null,
+          "cpuDeltaSeconds": null
+        },
+        "other": {
+          "processCount": 1,
+          "workingSetSumBytes": 7946240,
+          "cpuPercentOneCore": null,
+          "cpuDeltaSeconds": null
+        }
+      },
+      "processes": [
+        {
+          "pid": 27056,
+          "ppid": 30752,
+          "rssBytes": 1426677760,
+          "cpuSeconds": 52.46875,
+          "identity": "134372608772237239",
+          "name": "idea64.exe",
+          "executablePath": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.2\\bin\\idea64.exe",
+          "group": "ide",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 46128,
+          "ppid": 27056,
+          "rssBytes": 3604480,
+          "cpuSeconds": 0.109375,
+          "identity": "134372608781059065",
+          "name": "fsnotifier.exe",
+          "executablePath": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.2\\bin\\fsnotifier.exe",
+          "group": "fsnotifier",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 51892,
+          "ppid": 46128,
+          "rssBytes": 7794688,
+          "cpuSeconds": 0,
+          "identity": "134372608781142604",
+          "name": "conhost.exe",
+          "executablePath": "C:\\WINDOWS\\system32\\conhost.exe",
+          "group": "fsnotifier",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 51620,
+          "ppid": 27056,
+          "rssBytes": 63311872,
+          "cpuSeconds": 0.140625,
+          "identity": "134372610378798518",
+          "name": "node.exe",
+          "executablePath": "C:\\Program Files\\nodejs\\node.exe",
+          "group": "backend",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 55920,
+          "ppid": 51620,
+          "rssBytes": 7946240,
+          "cpuSeconds": 0,
+          "identity": "134372610378858867",
+          "name": "conhost.exe",
+          "executablePath": "C:\\WINDOWS\\system32\\conhost.exe",
+          "group": "other",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 48188,
+          "ppid": 27056,
+          "rssBytes": 107315200,
+          "cpuSeconds": 1.140625,
+          "identity": "134372610378852276",
+          "name": "cef_server.exe",
+          "executablePath": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.2\\plugins\\jcef-plugin\\jcef\\cef_server.exe",
+          "group": "jcef",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 56104,
+          "ppid": 48188,
+          "rssBytes": 7757824,
+          "cpuSeconds": 0.015625,
+          "identity": "134372610378951696",
+          "name": "conhost.exe",
+          "executablePath": "C:\\WINDOWS\\system32\\conhost.exe",
+          "group": "jcef",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 50684,
+          "ppid": 48188,
+          "rssBytes": 123592704,
+          "cpuSeconds": 0.796875,
+          "identity": "134372610379865215",
+          "name": "cef_server.exe",
+          "executablePath": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.2\\plugins\\jcef-plugin\\jcef\\cef_server.exe",
+          "group": "jcef",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 21668,
+          "ppid": 48188,
+          "rssBytes": 34951168,
+          "cpuSeconds": 0.171875,
+          "identity": "134372610379909698",
+          "name": "cef_server.exe",
+          "executablePath": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.2\\plugins\\jcef-plugin\\jcef\\cef_server.exe",
+          "group": "jcef",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 50940,
+          "ppid": 48188,
+          "rssBytes": 21884928,
+          "cpuSeconds": 0.0625,
+          "identity": "134372610380299034",
+          "name": "cef_server.exe",
+          "executablePath": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.2\\plugins\\jcef-plugin\\jcef\\cef_server.exe",
+          "group": "jcef",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        },
+        {
+          "pid": 55744,
+          "ppid": 48188,
+          "rssBytes": 91840512,
+          "cpuSeconds": 0.3125,
+          "identity": "134372610381672252",
+          "name": "cef_server.exe",
+          "executablePath": "C:\\Program Files\\JetBrains\\IntelliJ IDEA 2026.2.2\\plugins\\jcef-plugin\\jcef\\cef_server.exe",
+          "group": "jcef",
+          "metadataKnown": true,
+          "cpuDeltaSeconds": null,
+          "cpuPercentOneCore": null
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "debugPortOwnership": {
+    "verified": true,
+    "rootPid": 27056,
+    "rootIdentity": "134372608772237239",
+    "port": 9231,
+    "ownerPids": [
+      48188
+    ]
+  },
+  "target": {
+    "id": "C2F515F2EF412BD56AC2BF48C82B5F7B",
+    "title": "AI Bridge",
+    "origin": "http://localhost:55203"
+  },
+  "initialPage": {
+    "nowMs": 14840.60000000149,
+    "visibility": "visible",
+    "width": 850,
+    "height": 878,
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36",
+    "jcef": true,
+    "panelVisible": true,
+    "frameCount": 0,
+    "frameP50Ms": null,
+    "frameP95Ms": null,
+    "frameMaxMs": null,
+    "longTasks": [],
+    "longTaskTotalMs": 0,
+    "domNodes": 119,
+    "messageElements": 0,
+    "suspendedMessages": 0,
+    "diagnostics": {
+      "id": "page-1792787438165.9",
+      "timeOrigin": 1792787438165.9,
+      "documentStartMs": 0,
+      "milestones": {
+        "module-ready": 391,
+        "composer-mounted": 419,
+        "composer-editable": 419,
+        "websocket-connected": 755.1000000014901,
+        "send-ready": 758.2000000029802
+      },
+      "longTaskCount": 0,
+      "longTaskTotalMs": 0,
+      "longTasks": []
+    },
+    "navigation": {
+      "name": "http://localhost:55203/sessions/new",
+      "entryType": "navigation",
+      "startTime": 0,
+      "duration": 392.20000000298023,
+      "initiatorType": "navigation",
+      "deliveryType": "",
+      "nextHopProtocol": "http/1.1",
+      "renderBlockingStatus": "non-blocking",
+      "contentEncoding": "",
+      "workerStart": 0,
+      "workerRouterEvaluationStart": 0,
+      "workerCacheLookupStart": 0,
+      "workerMatchedSourceType": "",
+      "workerFinalSourceType": "",
+      "redirectStart": 0,
+      "redirectEnd": 0,
+      "fetchStart": 2.600000001490116,
+      "domainLookupStart": 5.600000001490116,
+      "domainLookupEnd": 5.600000001490116,
+      "connectStart": 5.600000001490116,
+      "secureConnectionStart": 0,
+      "connectEnd": 315.80000000447035,
+      "requestStart": 316,
+      "responseStart": 317.8999999985099,
+      "firstInterimResponseStart": 0,
+      "finalResponseHeadersStart": 317.8999999985099,
+      "responseEnd": 319,
+      "transferSize": 5945,
+      "encodedBodySize": 5645,
+      "decodedBodySize": 5645,
+      "responseStatus": 200,
+      "serverTiming": [],
+      "unloadEventStart": 0,
+      "unloadEventEnd": 0,
+      "domInteractive": 323.80000000447035,
+      "domContentLoadedEventStart": 392,
+      "domContentLoadedEventEnd": 392,
+      "domComplete": 392.20000000298023,
+      "loadEventStart": 392.20000000298023,
+      "loadEventEnd": 392.20000000298023,
+      "type": "navigate",
+      "redirectCount": 0,
+      "activationStart": 0,
+      "criticalCHRestart": 0,
+      "notRestoredReasons": null
+    },
+    "heap": {
+      "used": 13400000,
+      "total": 17100000
+    }
+  },
+  "resourceScope": {
+    "rootPid": 27056,
+    "rootIdentity": "134372608772237239",
+    "helperPath": "ai-bridge-job.exe",
+    "groups": [
+      "ide",
+      "jcef",
+      "backend",
+      "cli",
+      "fsnotifier",
+      "other"
+    ]
+  },
+  "bodyPreview": "Claude\ndefault\nPast Conversations\nAI Bridge\n\nDescribe your task, attach a file, or open Commands below.\n\nSelect code → right-click → Send to AI Bridge. Shortcut: Alt+K.\n\nAsk before edits\nCommands",
+  "resourceSummary": {
+    "quantileMethod": "nearest-rank",
+    "all": {
+      "samples": 1,
+      "samplingElapsedMs": {
+        "measured": 1,
+        "missing": 0,
+        "min": 30.876800000000003,
+        "max": 30.876800000000003,
+        "mean": 30.876800000000003,
+        "p50": 30.876800000000003,
+        "p95": 30.876800000000003
+      },
+      "groups": {
+        "total": {
+          "workingSetSumBytes": {
+            "measured": 1,
+            "missing": 0,
+            "min": 1896677376,
+            "max": 1896677376,
+            "mean": 1896677376,
+            "p50": 1896677376,
+            "p95": 1896677376
+          },
+          "cpuPercentOneCore": {
+            "measured": 0,
+            "missing": 1,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "timeWeightedMean": null,
+            "measuredIntervalMs": 0,
+            "missingIntervalMs": 0,
+            "cpuDeltaSeconds": null
+          },
+          "processCount": {
+            "measured": 1,
+            "missing": 0,
+            "min": 11,
+            "max": 11,
+            "mean": 11,
+            "p50": 11,
+            "p95": 11
+          }
+        },
+        "ide": {
+          "workingSetSumBytes": {
+            "measured": 1,
+            "missing": 0,
+            "min": 1426677760,
+            "max": 1426677760,
+            "mean": 1426677760,
+            "p50": 1426677760,
+            "p95": 1426677760
+          },
+          "cpuPercentOneCore": {
+            "measured": 0,
+            "missing": 1,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "timeWeightedMean": null,
+            "measuredIntervalMs": 0,
+            "missingIntervalMs": 0,
+            "cpuDeltaSeconds": null
+          },
+          "processCount": {
+            "measured": 1,
+            "missing": 0,
+            "min": 1,
+            "max": 1,
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "jcef": {
+          "workingSetSumBytes": {
+            "measured": 1,
+            "missing": 0,
+            "min": 387342336,
+            "max": 387342336,
+            "mean": 387342336,
+            "p50": 387342336,
+            "p95": 387342336
+          },
+          "cpuPercentOneCore": {
+            "measured": 0,
+            "missing": 1,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "timeWeightedMean": null,
+            "measuredIntervalMs": 0,
+            "missingIntervalMs": 0,
+            "cpuDeltaSeconds": null
+          },
+          "processCount": {
+            "measured": 1,
+            "missing": 0,
+            "min": 6,
+            "max": 6,
+            "mean": 6,
+            "p50": 6,
+            "p95": 6
+          }
+        },
+        "backend": {
+          "workingSetSumBytes": {
+            "measured": 1,
+            "missing": 0,
+            "min": 63311872,
+            "max": 63311872,
+            "mean": 63311872,
+            "p50": 63311872,
+            "p95": 63311872
+          },
+          "cpuPercentOneCore": {
+            "measured": 0,
+            "missing": 1,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "timeWeightedMean": null,
+            "measuredIntervalMs": 0,
+            "missingIntervalMs": 0,
+            "cpuDeltaSeconds": null
+          },
+          "processCount": {
+            "measured": 1,
+            "missing": 0,
+            "min": 1,
+            "max": 1,
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          }
+        },
+        "cli": {
+          "workingSetSumBytes": {
+            "measured": 1,
+            "missing": 0,
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "cpuPercentOneCore": {
+            "measured": 1,
+            "missing": 0,
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0,
+            "timeWeightedMean": null,
+            "measuredIntervalMs": 0,
+            "missingIntervalMs": 0,
+            "cpuDeltaSeconds": null
+          },
+          "processCount": {
+            "measured": 1,
+            "missing": 0,
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          }
+        },
+        "fsnotifier": {
+          "workingSetSumBytes": {
+            "measured": 1,
+            "missing": 0,
+            "min": 11399168,
+            "max": 11399168,
+            "mean": 11399168,
+            "p50": 11399168,
+            "p95": 11399168
+          },
+          "cpuPercentOneCore": {
+            "measured": 0,
+            "missing": 1,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "timeWeightedMean": null,
+            "measuredIntervalMs": 0,
+            "missingIntervalMs": 0,
+            "cpuDeltaSeconds": null
+          },
+          "processCount": {
+            "measured": 1,
+            "missing": 0,
+            "min": 2,
+            "max": 2,
+            "mean": 2,
+            "p50": 2,
+            "p95": 2
+          }
+        },
+        "other": {
+          "workingSetSumBytes": {
+            "measured": 1,
+            "missing": 0,
+            "min": 7946240,
+            "max": 7946240,
+            "mean": 7946240,
+            "p50": 7946240,
+            "p95": 7946240
+          },
+          "cpuPercentOneCore": {
+            "measured": 0,
+            "missing": 1,
+            "min": null,
+            "max": null,
+            "mean": null,
+            "p50": null,
+            "p95": null,
+            "timeWeightedMean": null,
+            "measuredIntervalMs": 0,
+            "missingIntervalMs": 0,
+            "cpuDeltaSeconds": null
+          },
+          "processCount": {
+            "measured": 1,
+            "missing": 0,
+            "min": 1,
+            "max": 1,
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          }
+        }
+      }
+    },
+    "phases": {
+      "inspect": {
+        "samples": 1,
+        "samplingElapsedMs": {
+          "measured": 1,
+          "missing": 0,
+          "min": 30.876800000000003,
+          "max": 30.876800000000003,
+          "mean": 30.876800000000003,
+          "p50": 30.876800000000003,
+          "p95": 30.876800000000003
+        },
+        "groups": {
+          "total": {
+            "workingSetSumBytes": {
+              "measured": 1,
+              "missing": 0,
+              "min": 1896677376,
+              "max": 1896677376,
+              "mean": 1896677376,
+              "p50": 1896677376,
+              "p95": 1896677376
+            },
+            "cpuPercentOneCore": {
+              "measured": 0,
+              "missing": 1,
+              "min": null,
+              "max": null,
+              "mean": null,
+              "p50": null,
+              "p95": null,
+              "timeWeightedMean": null,
+              "measuredIntervalMs": 0,
+              "missingIntervalMs": 0,
+              "cpuDeltaSeconds": null
+            },
+            "processCount": {
+              "measured": 1,
+              "missing": 0,
+              "min": 11,
+              "max": 11,
+              "mean": 11,
+              "p50": 11,
+              "p95": 11
+            }
+          },
+          "ide": {
+            "workingSetSumBytes": {
+              "measured": 1,
+              "missing": 0,
+              "min": 1426677760,
+              "max": 1426677760,
+              "mean": 1426677760,
+              "p50": 1426677760,
+              "p95": 1426677760
+            },
+            "cpuPercentOneCore": {
+              "measured": 0,
+              "missing": 1,
+              "min": null,
+              "max": null,
+              "mean": null,
+              "p50": null,
+              "p95": null,
+              "timeWeightedMean": null,
+              "measuredIntervalMs": 0,
+              "missingIntervalMs": 0,
+              "cpuDeltaSeconds": null
+            },
+            "processCount": {
+              "measured": 1,
+              "missing": 0,
+              "min": 1,
+              "max": 1,
+              "mean": 1,
+              "p50": 1,
+              "p95": 1
+            }
+          },
+          "jcef": {
+            "workingSetSumBytes": {
+              "measured": 1,
+              "missing": 0,
+              "min": 387342336,
+              "max": 387342336,
+              "mean": 387342336,
+              "p50": 387342336,
+              "p95": 387342336
+            },
+            "cpuPercentOneCore": {
+              "measured": 0,
+              "missing": 1,
+              "min": null,
+              "max": null,
+              "mean": null,
+              "p50": null,
+              "p95": null,
+              "timeWeightedMean": null,
+              "measuredIntervalMs": 0,
+              "missingIntervalMs": 0,
+              "cpuDeltaSeconds": null
+            },
+            "processCount": {
+              "measured": 1,
+              "missing": 0,
+              "min": 6,
+              "max": 6,
+              "mean": 6,
+              "p50": 6,
+              "p95": 6
+            }
+          },
+          "backend": {
+            "workingSetSumBytes": {
+              "measured": 1,
+              "missing": 0,
+              "min": 63311872,
+              "max": 63311872,
+              "mean": 63311872,
+              "p50": 63311872,
+              "p95": 63311872
+            },
+            "cpuPercentOneCore": {
+              "measured": 0,
+              "missing": 1,
+              "min": null,
+              "max": null,
+              "mean": null,
+              "p50": null,
+              "p95": null,
+              "timeWeightedMean": null,
+              "measuredIntervalMs": 0,
+              "missingIntervalMs": 0,
+              "cpuDeltaSeconds": null
+            },
+            "processCount": {
+              "measured": 1,
+              "missing": 0,
+              "min": 1,
+              "max": 1,
+              "mean": 1,
+              "p50": 1,
+              "p95": 1
+            }
+          },
+          "cli": {
+            "workingSetSumBytes": {
+              "measured": 1,
+              "missing": 0,
+              "min": 0,
+              "max": 0,
+              "mean": 0,
+              "p50": 0,
+              "p95": 0
+            },
+            "cpuPercentOneCore": {
+              "measured": 1,
+              "missing": 0,
+              "min": 0,
+              "max": 0,
+              "mean": 0,
+              "p50": 0,
+              "p95": 0,
+              "timeWeightedMean": null,
+              "measuredIntervalMs": 0,
+              "missingIntervalMs": 0,
+              "cpuDeltaSeconds": null
+            },
+            "processCount": {
+              "measured": 1,
+              "missing": 0,
+              "min": 0,
+              "max": 0,
+              "mean": 0,
+              "p50": 0,
+              "p95": 0
+            }
+          },
+          "fsnotifier": {
+            "workingSetSumBytes": {
+              "measured": 1,
+              "missing": 0,
+              "min": 11399168,
+              "max": 11399168,
+              "mean": 11399168,
+              "p50": 11399168,
+              "p95": 11399168
+            },
+            "cpuPercentOneCore": {
+              "measured": 0,
+              "missing": 1,
+              "min": null,
+              "max": null,
+              "mean": null,
+              "p50": null,
+              "p95": null,
+              "timeWeightedMean": null,
+              "measuredIntervalMs": 0,
+              "missingIntervalMs": 0,
+              "cpuDeltaSeconds": null
+            },
+            "processCount": {
+              "measured": 1,
+              "missing": 0,
+              "min": 2,
+              "max": 2,
+              "mean": 2,
+              "p50": 2,
+              "p95": 2
+            }
+          },
+          "other": {
+            "workingSetSumBytes": {
+              "measured": 1,
+              "missing": 0,
+              "min": 7946240,
+              "max": 7946240,
+              "mean": 7946240,
+              "p50": 7946240,
+              "p95": 7946240
+            },
+            "cpuPercentOneCore": {
+              "measured": 0,
+              "missing": 1,
+              "min": null,
+              "max": null,
+              "mean": null,
+              "p50": null,
+              "p95": null,
+              "timeWeightedMean": null,
+              "measuredIntervalMs": 0,
+              "missingIntervalMs": 0,
+              "cpuDeltaSeconds": null
+            },
+            "processCount": {
+              "measured": 1,
+              "missing": 0,
+              "min": 1,
+              "max": 1,
+              "mean": 1,
+              "p50": 1,
+              "p95": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "completed": true
+}

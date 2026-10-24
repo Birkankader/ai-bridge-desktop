@@ -684,6 +684,14 @@ export enum MessageType {
    */
   HOST_MODE_CHANGED = 'HOST_MODE_CHANGED',
   /**
+   * Node → Kotlin notification carrying the global `uiLanguage` setting (the stored
+   * value, e.g. `turkish`, or null for the English default). Kotlin draws the
+   * loading and startup-error text before any page exists, so it caches this to
+   * use that language on the next start. Pushed on RPC connect and on a global
+   * `uiLanguage` save. params: { uiLanguage: string | null }.
+   */
+  UI_LANGUAGE_CHANGED = 'UI_LANGUAGE_CHANGED',
+  /**
    * Kotlin → Node notification toggling the idle-shutdown gate ("keep backend
    * running"). Kotlin pushes the desired state on every RPC (re)connect
    * and on user toggle; the backend's parent watchdog flips the gate back off

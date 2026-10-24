@@ -1,4 +1,4 @@
-import { spawn as cpSpawn, type ChildProcess, type SpawnOptions } from 'child_process';
+import { spawn as cpSpawn, spawnSync, type ChildProcess, type SpawnOptions } from 'child_process';
 import { existsSync } from 'fs';
 import { homedir } from 'os';
 import { join } from 'path';
@@ -15,7 +15,12 @@ import { fileURLToPath } from 'url';
  * headless orphans that keep running and billing. A Job Object with
  * KILL_ON_JOB_CLOSE keeps every descendant in the job regardless of PPID
  * reparenting; killing the wrapper (or the backend dying) closes the job handle and
- * the kernel tears the whole tree down. See win-job-wrapper.ps1 for the mechanism.
+ * the kernel tears the whole tree down.
+ *
+ * Two wrappers keep the same contract: the native helper `ai-bridge-job.exe`
+ * (backend/native/win-job), and win-job-wrapper.ps1 as its fallback. The helper is
+ * preferred because the PowerShell wrapper holds a whole PowerShell (~85 MB) open
+ * for every chat just to keep the job handle.
  */
 
 /**
@@ -34,6 +39,44 @@ export function jobWrapperPath(): string {
 }
 
 /**
+ * Absolute path to the native helper, resolved next to the running bundle. Only the
+ * build ships it there: a source run (`pnpm dev`) and a build made without a Rust
+ * toolchain have none, and use the PowerShell wrapper.
+ */
+export function jobHelperPath(): string {
+  return fileURLToPath(new URL('./ai-bridge-job.exe', import.meta.url));
+}
+
+let jobHelperUsable: boolean | undefined;
+
+/**
+ * Whether chats can go through the native helper, decided once per backend: it has
+ * to be shipped, and its `--probe` has to run and create a job. Application control
+ * or an antivirus can refuse an unsigned exe that a file check still sees, and a
+ * helper that cannot start would fail the chat instead of degrading it — so on any
+ * doubt every chat keeps the PowerShell wrapper.
+ */
+function canUseJobHelper(helper: string): boolean {
+  if (jobHelperUsable === undefined) {
+    jobHelperUsable = false;
+    if (existsSync(helper)) {
+      const probe = spawnSync(helper, ['--probe'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
+      jobHelperUsable = probe.status === 0;
+      if (!jobHelperUsable) {
+        const reason = probe.error?.message ?? `exit ${probe.status ?? probe.signal}`;
+        console.error('[node-backend]', `Job helper probe failed (${reason}) — using the PowerShell wrapper`);
+      }
+    }
+  }
+  return jobHelperUsable;
+}
+
+/** Forget the helper probe's verdict, so the next chat start probes again. */
+export function resetJobHelperProbe(): void {
+  jobHelperUsable = undefined;
+}
+
+/**
  * Where the wrapper keeps its compiled Job Object interop between launches, so only
  * the first chat start on a machine pays for csc.exe (see win-job-wrapper.ps1).
  */
@@ -42,11 +85,12 @@ export function jobCacheDir(): string {
 }
 
 /**
- * Spawn the chat CLI inside a Job Object. `sessionId` is passed as a wrapper argv
+ * Spawn the chat CLI inside a Job Object: through the native helper when it can run
+ * here, else through the PowerShell wrapper. `sessionId` is passed as a wrapper argv
  * token ONLY so the on-disk registry's sessionId-keyed orphan sweep can find and
- * kill this wrapper (its death closes the job). If the wrapper asset is missing for
- * any reason, fall back to the plain shell spawn so chat never breaks — a missing
- * job only reopens the orphan gap, it must never block the user.
+ * kill this wrapper (its death closes the job). If neither wrapper is available,
+ * fall back to the plain shell spawn so chat never breaks — a missing job only
+ * reopens the orphan gap, it must never block the user.
  */
 export function spawnWin32JobCli(
   command: string,
@@ -55,6 +99,17 @@ export function spawnWin32JobCli(
   options: SpawnOptions,
 ): ChildProcess {
   const cmdline = buildWin32CmdLine(command, args);
+  // Both wrappers read the same environment. The helper has no use for the
+  // interop cache; the CLI inherits it either way, as it always has.
+  const env = { ...options.env, AI_BRIDGE_JOB_CMDLINE: cmdline, AI_BRIDGE_JOB_CACHE_DIR: jobCacheDir() };
+  const helper = jobHelperPath();
+  if (canUseJobHelper(helper)) {
+    const proc = cpSpawn(helper, [sessionId], { ...options, shell: false, env });
+    // A helper removed or blocked after the probe fails this start; later ones
+    // take the PowerShell wrapper.
+    proc.once('error', () => { jobHelperUsable = false; });
+    return proc;
+  }
   const wrapper = jobWrapperPath();
   if (!existsSync(wrapper)) {
     console.error('[node-backend]', `Job wrapper not found at ${wrapper} — spawning without a job (orphan guard degraded)`);
@@ -63,11 +118,7 @@ export function spawnWin32JobCli(
   return cpSpawn(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', wrapper, sessionId],
-    {
-      ...options,
-      shell: false,
-      env: { ...options.env, AI_BRIDGE_JOB_CMDLINE: cmdline, AI_BRIDGE_JOB_CACHE_DIR: jobCacheDir() },
-    },
+    { ...options, shell: false, env },
   );
 }
 

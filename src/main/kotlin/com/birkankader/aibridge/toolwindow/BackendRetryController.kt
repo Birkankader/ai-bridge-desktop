@@ -10,9 +10,17 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Scheduling boundary for the error panel's manual Retry action. */
+/**
+ * Scheduling boundary for the error panel's manual Retry action, and for the panel's
+ * automatic recovery (shown again, backend back up), which goes through the same path so
+ * the two never run at once.
+ */
 internal class BackendRetryController(private val scope: CoroutineScope) {
     private var running: Job? = null
+
+    /** True while an accepted retry is restarting the backend or waiting for it. */
+    val isRunning: Boolean
+        @Synchronized get() = running != null
 
     /** Called on the EDT; only the accepted UI reset runs on the caller's thread. */
     @Synchronized
@@ -21,7 +29,8 @@ internal class BackendRetryController(private val scope: CoroutineScope) {
         onAccepted: () -> Unit,
         restart: () -> Unit,
         awaitReady: suspend () -> Unit,
-        onFailure: (Exception) -> Unit = {},
+        // Suspending, so the failure can be put on screen before the retry counts as finished.
+        onFailure: suspend (Exception) -> Unit = {},
     ): Boolean {
         if (isDisposed() || !scope.isActive || running != null) return false
         val job = scope.launch(start = CoroutineStart.LAZY) {

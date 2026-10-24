@@ -78,7 +78,7 @@ export async function getAccountHandler(
     // Undetermined (timeout / spawn error / unparseable output) — NOT a definitive
     // logout. Report an error so the webview keeps its last known auth state rather
     // than flipping to "logged out" and bouncing to the login page. (#178)
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'Could not determine Claude Code login status (auth status check failed).',
@@ -87,7 +87,7 @@ export async function getAccountHandler(
   }
 
   // Determined: `loggedIn` is authoritative whether true or false.
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     account: resolution.status,

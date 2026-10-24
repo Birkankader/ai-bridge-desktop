@@ -14,12 +14,12 @@ export async function pickFilesHandler(
 
   try {
     const result = await bridge.pickFiles({ mode: mode as 'files' | 'folders' | 'both', multiple });
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       paths: result.paths,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

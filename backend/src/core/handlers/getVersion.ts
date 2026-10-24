@@ -75,7 +75,7 @@ export async function getVersionHandler(
     // null when the backend genuinely has no client identity to report.
     const clientInfo = formatClientInfo(getRawClientInfo(), isJetBrainsMode);
 
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       pluginVersion,
@@ -85,7 +85,7 @@ export async function getVersionHandler(
       osInfo,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

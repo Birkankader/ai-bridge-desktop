@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { Portal } from '@/components/Portal';
+import { createDeferredView } from '@/components/DeferredView';
 import { useChatFooterHeight } from '../ChatPage/chatFooter';
-import { DiffPage } from '.';
+import type { DiffPage as DiffPageView } from '.';
+
+// Loaded when a review opens. The chat imports this overlay, so a static import
+// here would put the whole diff page in the chat's first bundle — the same chunk
+// App.tsx defers for the diff window.
+const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('.').then(module => ({ default: module.DiffPage })));
 
 interface Props {
   toolUseId: string;

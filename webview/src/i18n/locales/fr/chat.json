@@ -1,4 +1,35 @@
 {
+  "starters": {
+    "label": "Commencer par un brouillon",
+    "editFirst": "Ajouté à votre brouillon ; vous pouvez le modifier avant l’envoi.",
+    "explain": {
+      "label": "Expliquer ce projet",
+      "prompt": "Explique l’objectif, l’architecture et les principaux points d’entrée de ce projet. Ne modifie aucun fichier."
+    },
+    "review": {
+      "label": "Examiner le code sélectionné",
+      "prompt": "Examine le code du contexte d’éditeur joint pour en vérifier l’exactitude, la clarté et les bugs potentiels. Si aucun code n’est joint, demande-moi quel code examiner. Ne modifie pas encore de fichiers."
+    },
+    "plan": {
+      "label": "Planifier une modification",
+      "prompt": "Aide-moi à planifier une modification de ce projet. Demande d’abord ce que je veux changer, puis propose un plan concis avant de modifier des fichiers."
+    }
+  },
+  "activityStatus": {
+    "unknown": "Connexion perdue ; l’état du travail ne peut pas être vérifié",
+    "permission": "En attente de votre approbation ou de votre réponse",
+    "retry": "En attente d’une nouvelle tentative de la requête au fournisseur",
+    "queued": "En file d’attente — en attente d’un emplacement de tâche libre",
+    "sending": "Envoi de votre message",
+    "streaming": "Réponse en cours",
+    "background": "La réponse est terminée ; des tâches en arrière-plan sont toujours en cours",
+    "openBackground": "Tâches en arrière-plan : {{count}}",
+    "stopReply": "Arrêter cette réponse",
+    "stopBackground": "Arrêter les tâches en arrière-plan",
+    "stopAll": "Arrêter la réponse et les tâches en arrière-plan",
+    "stopAllConfirm": "Arrêter la réponse en cours et demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément.",
+    "stopBackgroundConfirm": "Demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément."
+  },
   "fileOpenFailed": "Impossible d'ouvrir {{path}}",
   "inputBanner": {
     "close": "Fermer"
@@ -497,6 +528,15 @@
     "stoppedHint": "Votre conversation est conservée. Reprenez là où elle s'est arrêtée dès que la connexion revient.",
     "stoppedHintOutput": "Votre conversation est conservée. Demandez à Claude de procéder par étapes plus petites, ou reprenez là où elle s'est arrêtée.",
     "resumeNow": "Reprendre là où elle s'est arrêtée"
+  },
+  "apiRetry": {
+    "label": {
+      "network": "Erreur de connexion — nouvelle tentative",
+      "server": "Erreur du serveur de l'API — nouvelle tentative",
+      "rate": "Limite de requêtes atteinte — nouvelle tentative",
+      "generic": "Erreur de l'API — nouvelle tentative"
+    },
+    "nextIn": "prochaine tentative dans {{seconds}} s"
   },
   "apiError": {
     "network": "Connexion interrompue (erreur réseau temporaire)",

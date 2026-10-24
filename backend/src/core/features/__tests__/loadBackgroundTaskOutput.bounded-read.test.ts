@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { open } from 'fs/promises';
+import { resolve } from 'path';
 
 vi.mock('fs/promises', () => ({
   open: vi.fn(),
-  realpath: vi.fn(async (file: string) => file),
+  realpath: vi.fn(async (file: string) => resolve(file)),
 }));
 vi.mock('../../handlers/findBackgroundTaskOutputPath', () => ({ getTmpBase: () => '/tasks' }));
 vi.mock('../claudeConfigDir', () => ({ getClaudeConfigDir: () => '/config' }));

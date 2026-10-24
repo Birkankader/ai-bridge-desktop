@@ -48,7 +48,7 @@ export async function getSettingsHandler(
   const ideAttached = bridges[ClientEnv.JETBRAINS]?.isConnected?.() ?? false;
   const ideProduct = parseIdeProductName(ccgClientInfo);
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     settings,

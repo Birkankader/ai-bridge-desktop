@@ -144,6 +144,7 @@ export class JetBrainsBridge implements Bridge {
       .then((settings) => {
         const hostMode = typeof settings.hostMode === 'string' ? settings.hostMode : 'editor-tab';
         this.pushHostMode(hostMode, ws);
+        this.pushUiLanguage(typeof settings.uiLanguage === 'string' ? settings.uiLanguage : null, ws);
       })
       .catch((err) => {
         console.error('[node-backend]', 'Failed to push hostMode on RPC connect:', err);
@@ -286,6 +287,16 @@ export class JetBrainsBridge implements Bridge {
    */
   pushHostMode(hostMode: string, target?: WebSocket): void {
     this.notify(MessageType.HOST_MODE_CHANGED, { hostMode }, target);
+  }
+
+  /**
+   * Push the global `uiLanguage` (the stored value, null for the English default) so
+   * Kotlin can draw its loading and startup-error text in that language before the
+   * chat page exists. Kotlin's cache is IDE-wide, so only the global value is pushed:
+   * a project override would otherwise relabel every other project's startup.
+   */
+  pushUiLanguage(uiLanguage: string | null, target?: WebSocket): void {
+    this.notify(MessageType.UI_LANGUAGE_CHANGED, { uiLanguage }, target);
   }
 
   /**

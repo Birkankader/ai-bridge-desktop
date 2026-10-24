@@ -3,15 +3,15 @@ import type { Bridge } from '../../bridge/bridge-interface';
 import type { IPCMessage } from '../types';
 import { MessageType } from '../../shared';
 
-export function getWorkingDirHandler(
+export async function getWorkingDirHandler(
   connectionId: string,
   message: IPCMessage,
   connections: ConnectionManager,
   _bridge: Bridge,
-): void {
+): Promise<void> {
   // Single-process mode: no default workingDir.
   // Clients must provide workingDir via URL params or project selection.
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     workingDir: null,
   });

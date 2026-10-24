@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRef } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MessageNavigator } from '../MessageNavigator';
 import { LoadedMessageType } from '../../../../dto/common';
 import type { LoadedMessageDto } from '../../../../types';
@@ -36,6 +36,45 @@ beforeEach(() => {
   mockNavigate.mockReset();
   document.body.innerHTML = '';
 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function readingFixture(count: number, missing = new Set<number>()) {
+  const scroll = document.createElement('div');
+  document.body.appendChild(scroll);
+  Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: 100 });
+  Object.defineProperty(scroll, 'scrollHeight', { configurable: true, value: count * 100 });
+  const top = vi.fn((index: number) => ({ top: index * 100 - scroll.scrollTop } as DOMRect));
+  for (let index = 0; index < count; index++) {
+    if (missing.has(index)) continue;
+    const element = document.createElement('div');
+    element.dataset.messageUuid = `u-${index}`;
+    element.getBoundingClientRect = () => top(index);
+    scroll.appendChild(element);
+  }
+  const query = vi.spyOn(scroll, 'querySelector');
+  const queryAll = vi.spyOn(scroll, 'querySelectorAll');
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++nextFrame, callback);
+    return nextFrame;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+  const flush = () => act(() => {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    callbacks.forEach(callback => callback(0));
+  });
+  const ref = { current: scroll };
+  const messages = Array.from({ length: count }, (_, index) => typed(`u-${index}`, `send ${index}`));
+  const view = render(<MessageNavigator messages={messages} scrollContainerRef={ref} />);
+  const active = () => view.container.querySelector('[aria-current="true"]')?.getAttribute('data-send-uuid');
+  return { ...view, scroll, ref, messages, query, queryAll, top, frames, flush, active };
+}
 
 describe('MessageNavigator', () => {
   it('draws one labelled dot per send', () => {
@@ -74,5 +113,54 @@ describe('MessageNavigator', () => {
     expect(scroll.classList.contains('has-message-navigator')).toBe(true);
     unmount();
     expect(scroll.classList.contains('has-message-navigator')).toBe(false);
+  });
+
+  it('tracks the reading line with bounded geometry reads and no per-send DOM search', () => {
+    const fixture = readingFixture(1024);
+    fixture.top.mockClear();
+    fixture.scroll.scrollTop = 90020;
+    fireEvent.scroll(fixture.scroll);
+    fireEvent.scroll(fixture.scroll);
+    expect(fixture.frames.size).toBe(1);
+    fixture.flush();
+    expect(fixture.active()).toBe('u-900');
+    expect(fixture.top.mock.calls.length).toBeLessThanOrEqual(11);
+    expect(fixture.query).not.toHaveBeenCalled();
+    expect(fixture.queryAll).toHaveBeenCalledTimes(1);
+
+    fixture.scroll.scrollTop = 102300;
+    fixture.top.mockClear();
+    fireEvent.scroll(fixture.scroll);
+    fixture.flush();
+    expect(fixture.active()).toBe('u-1023');
+    expect(fixture.top).not.toHaveBeenCalled();
+  });
+
+  it('skips absent anchors and reads current geometry after a reply changes height', () => {
+    const fixture = readingFixture(8, new Set([3]));
+    fixture.scroll.scrollTop = 280;
+    fireEvent.scroll(fixture.scroll);
+    fixture.flush();
+    expect(fixture.active()).toBe('u-2');
+
+    fixture.top.mockImplementation(index => ({ top: index * 100 - fixture.scroll.scrollTop - 100 } as DOMRect));
+    fireEvent(window, new Event('resize'));
+    fixture.flush();
+    expect(fixture.active()).toBe('u-4');
+  });
+
+  it('rebuilds anchors when history changes and cancels pending work on unmount', () => {
+    const fixture = readingFixture(8);
+    const replacement = document.createElement('div');
+    replacement.dataset.messageUuid = 'replacement';
+    replacement.getBoundingClientRect = () => ({ top: 0 } as DOMRect);
+    fixture.scroll.replaceChildren(replacement);
+    fixture.rerender(<MessageNavigator messages={[typed('missing', 'older'), typed('replacement', 'current')]} scrollContainerRef={fixture.ref} />);
+    expect(fixture.active()).toBe('replacement');
+    expect(fixture.queryAll).toHaveBeenCalledTimes(2);
+    fireEvent.scroll(fixture.scroll);
+    expect(fixture.frames.size).toBe(1);
+    fixture.unmount();
+    expect(fixture.frames.size).toBe(0);
   });
 });

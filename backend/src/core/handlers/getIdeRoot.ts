@@ -22,6 +22,6 @@ export async function getIdeRootHandler(
     ideRoot = null;
   }
 
-  connections.sendTo(connectionId, MessageType.IDE_ROOT, { ideRoot });
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.IDE_ROOT, { ideRoot });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

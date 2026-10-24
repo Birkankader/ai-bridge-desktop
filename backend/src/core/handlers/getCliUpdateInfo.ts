@@ -105,13 +105,13 @@ export async function getCliUpdateInfoHandler(
 
     console.log('claude update info\n', JSON.stringify({ ...info, paths }), '\n');
 
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       ...info,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       packageManager: PackageManager.UNKNOWN,

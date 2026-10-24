@@ -82,9 +82,60 @@
         }
       })();
     </script>
+    <!--
+      Boot placeholder: "Loading chat..." (in the cached interface language, see the
+      script after #root) from the first paint until React's first render, which
+      replaces everything inside #root. The IDE keeps the same text
+      over an off-screen browser until then; a windowed browser and a plain browser
+      tab have only this. Styled here because the CSS bundle has not loaded yet: the
+      font is --ide-font-ui and the colors are --text-secondary (light :root, dark
+      .dark) in src/index.css and html.modern-technical in
+      src/theme/modern-technical.css. The JetBrains plugin reports the first paint only
+      once this is gone (firstPaintReportScript in PageCover.kt) — keep the id in
+      sync.
+    -->
+    <style>
+      #boot-loading {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font: 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        color: rgb(92 92 92);
+      }
+      .dark #boot-loading {
+        color: rgb(161 161 170);
+      }
+      html.modern-technical #boot-loading {
+        color: rgb(219 193 185);
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot-loading" role="status">Loading chat...</div></div>
+    <!--
+      The placeholder in the cached interface language: the <html lang> the head
+      script set. The IDE draws the same text over an off-screen browser, so each
+      value must equal loading.page in
+      src/main/resources/messages/StartupBundle_<locale>.properties (StartupTextTest
+      checks this) — otherwise the text changes the moment the page shows.
+    -->
+    <script>
+      (function () {
+        var text = {
+          tr: 'Sohbet yükleniyor...',
+          es: 'Cargando el chat...',
+          fr: 'Chargement du chat...',
+          de: 'Chat wird geladen...',
+          pt: 'Carregando o chat...',
+          ru: 'Загрузка чата...',
+          fa: 'در حال بارگذاری گفتگو...',
+          ar: 'جارٍ تحميل المحادثة...',
+        }[document.documentElement.getAttribute('lang')];
+        if (text) document.getElementById('boot-loading').textContent = text;
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

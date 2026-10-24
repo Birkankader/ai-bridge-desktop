@@ -1,0 +1,303 @@
+{
+  "label": "native",
+  "node": "v24.21.0",
+  "platform": "win32",
+  "architecture": "x64",
+  "sampleCount": 8,
+  "requestedCalls": 16,
+  "workload": "24 MiB parent + 32 MiB child, child busy 20ms each 100ms",
+  "p50Ms": 34.600900000000024,
+  "p95Ms": 42.46439999999984,
+  "driverCpuMicros": 95000,
+  "driverCpuScope": "Node sampling caller only; excludes helper and workload CPU",
+  "observations": [
+    {
+      "index": 0,
+      "elapsedMs": 34.600900000000024,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": null,
+        "rssBytes": 169750528,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75694080,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 0,
+          "pid": 36100,
+          "rssBytes": 86061056,
+          "cpu": {
+            "user": 62000,
+            "system": 15000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161755136
+    },
+    {
+      "index": 1,
+      "elapsedMs": 30.34570000000008,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": 15.136666373694197,
+        "rssBytes": 169795584,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75730944,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 1,
+          "pid": 36100,
+          "rssBytes": 86081536,
+          "cpu": {
+            "user": 234000,
+            "system": 15000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161812480
+    },
+    {
+      "index": 2,
+      "elapsedMs": 36.165300000000116,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": 12.302392949934925,
+        "rssBytes": 169824256,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75730944,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 2,
+          "pid": 36100,
+          "rssBytes": 86081536,
+          "cpu": {
+            "user": 375000,
+            "system": 15000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161812480
+    },
+    {
+      "index": 3,
+      "elapsedMs": 30.36869999999999,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": 28.516832687864323,
+        "rssBytes": 169930752,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75755520,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 3,
+          "pid": 36100,
+          "rssBytes": 86085632,
+          "cpu": {
+            "user": 671000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161841152
+    },
+    {
+      "index": 4,
+      "elapsedMs": 38.54989999999998,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": 27.276222596670213,
+        "rssBytes": 169930752,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75862016,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 4,
+          "pid": 36100,
+          "rssBytes": 86085632,
+          "cpu": {
+            "user": 984000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161947648
+    },
+    {
+      "index": 5,
+      "elapsedMs": 31.536399999999958,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": 23.1220217747859,
+        "rssBytes": 169938944,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75862016,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 5,
+          "pid": 36100,
+          "rssBytes": 86085632,
+          "cpu": {
+            "user": 1250000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161947648
+    },
+    {
+      "index": 6,
+      "elapsedMs": 42.46439999999984,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": 13.511884491504333,
+        "rssBytes": 169947136,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75862016,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 6,
+          "pid": 36100,
+          "rssBytes": 86093824,
+          "cpu": {
+            "user": 1406000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161955840
+    },
+    {
+      "index": 7,
+      "elapsedMs": 32.853399999999965,
+      "coalescedSameObject": true,
+      "cli": {
+        "pid": 40108,
+        "sessionId": "benchmark-owned-workload",
+        "workingDir": "C:\\Users\\Birkan\\Documents\\ai-bridge-0.39-source\\ai-bridge-source\\backend",
+        "cpuPercent": 19.13299500075612,
+        "rssBytes": 169951232,
+        "processCount": 3
+      },
+      "measurementError": null,
+      "reference": [
+        {
+          "pid": 40108,
+          "rssBytes": 75866112,
+          "cpu": {
+            "user": 15000,
+            "system": 15000
+          },
+          "retained": 25165824
+        },
+        {
+          "id": 7,
+          "pid": 36100,
+          "rssBytes": 86097920,
+          "cpu": {
+            "user": 1609000,
+            "system": 46000
+          },
+          "retained": 33554432
+        }
+      ],
+      "referenceRssBytes": 161964032
+    }
+  ]
+}

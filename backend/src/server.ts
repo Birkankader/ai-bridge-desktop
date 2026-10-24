@@ -10,6 +10,7 @@ import { restoreSleepGuardState } from './core/features/sleep-guard';
 import { registerAutoResumeHook } from './core/features/auto-resume';
 import { resetLegacyAutoResumeDefault } from './core/features/settings-migration';
 import { importLegacyDataDir } from './core/features/legacy-data';
+import { cliConfigWarmupDir, warmCliConfig } from './core/handlers/getCliConfig';
 import { isJetBrainsMode, serverPort, serverHost, webviewDir } from './config/environment';
 import { parseResolveDiffParams, resolveDiffReview } from './core/features/resolveDiff';
 import { refreshReviewAgainstDisk } from './core/features/refreshReview';
@@ -140,20 +141,27 @@ async function main() {
   await resetLegacyAutoResumeDefault();
 
   // Load CLI path from settings before any handler can spawn claude
-  await Claude.refresh();
+  await Claude.refreshAtStartup();
 
   // Orphan sweep: a backend that died hard (SIGKILL bypasses every
   // JS-level guard from the process-group hard-binding) leaves its CLI children running
   // headless. The registry written at spawn time lets this fresh backend find
-  // and kill them before it starts serving.
+  // and kill them before it starts any CLI of its own.
   // Kill CLIs a previous backend left behind, then remove the MCP containers
   // those CLIs were holding. A backend killed outright never ran its own reclaim,
   // and by now nothing else can tell which containers were theirs — the ids come
   // from the registry entries the sweep just retired (#363).
+  //
+  // Not awaited before listening: on Windows the sweep is PowerShell process
+  // snapshots, and it only has to finish before this backend's first CLI — a
+  // sweep running beside a new CLI for the same session could take it for an
+  // orphan. holdLaunchesUntil gives exactly that ordering.
   const orphanSweepStarted = performance.now();
-  const { mcpContainers } = await sweepOrphanCliProcesses();
-  console.error('[startup]', `phase=orphan-sweep elapsedMs=${Math.round(performance.now() - orphanSweepStarted)}`);
-  await removeContainersById(mcpContainers);
+  Claude.holdLaunchesUntil((async () => {
+    const { mcpContainers } = await sweepOrphanCliProcesses();
+    console.error('[startup]', `phase=orphan-sweep elapsedMs=${Math.round(performance.now() - orphanSweepStarted)}`);
+    await removeContainersById(mcpContainers);
+  })().catch(err => console.error('[startup]', 'phase=orphan-sweep failed:', err)));
 
   const bridges: BridgeMap = {
     [ClientEnv.BROWSER]: new BrowserBridge(),
@@ -400,6 +408,11 @@ async function main() {
     webviewDir ? `(webviewDir: ${webviewDir})` : '',
   );
 
+  // The CLI's `initialize` takes seconds on its own. Started now, it runs while the IDE
+  // is still bringing up the browser, and the page's first catalogue request joins it.
+  const warmupDir = cliConfigWarmupDir(process.env, isJetBrainsMode);
+  if (warmupDir) void warmCliConfig(warmupDir);
+
   // The start line the later shutdown line pairs with. Several backends write to this one
   // file, so each event carries the pid and port that identify which one it was about.
   journal.record('start', {
@@ -429,7 +442,7 @@ async function main() {
   // Start watching all settings files for external changes
   const settingsWatcher = initSettingsWatcher((event, data) => {
     console.error('[node-backend]', `Broadcasting ${event} event`);
-    connections.broadcastToAll(event, data);
+    return connections.broadcastToAll(event, data);
   });
   settingsWatcher.startGlobalWatchers();
 
@@ -452,7 +465,7 @@ async function main() {
     });
     console.error('[node-backend]', `${signal} received, shutting down...`);
     stopSettingsWatcher();
-    connections.shutdownAll();
+    await connections.shutdownAll();
     close();
 
     // Let the signalled CLIs actually exit, then let the reclaims their deaths

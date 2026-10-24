@@ -44,7 +44,7 @@ export async function openDiffHandler(
     if (!preview) {
       // The request was answered already, so there is nothing left to show.
       // Not an error — the click just lost a race with the decision.
-      connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
+      await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
       return;
     }
     filePath = preview.filePath;
@@ -64,7 +64,7 @@ export async function openDiffHandler(
      * still lives in one place.
      */
     if (target === ReviewTarget.BUILT_IN_OVERLAY || target === ReviewTarget.BUILT_IN_WINDOW) {
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         status: 'ok',
         target,
@@ -74,7 +74,7 @@ export async function openDiffHandler(
 
     if (target === ReviewTarget.BUILT_IN_TAB) {
       if (toolUseId) await openDiffTabForPermission(bridge, toolUseId);
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         status: 'ok',
         target,
@@ -90,13 +90,13 @@ export async function openDiffHandler(
       sessionId,
       controlRequestId,
     });
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       target,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

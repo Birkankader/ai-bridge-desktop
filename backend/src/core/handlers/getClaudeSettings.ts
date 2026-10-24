@@ -31,7 +31,7 @@ export async function getClaudeSettingsHandler(
     overrides = result.overrides;
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: 'ok',
     settings,

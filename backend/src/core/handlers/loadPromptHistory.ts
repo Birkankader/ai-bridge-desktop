@@ -23,7 +23,7 @@ export async function loadPromptHistoryHandler(
     } | undefined;
 
     if (!payload?.workingDir || !payload?.sessionId) {
-      connections.sendTo(connectionId, MessageType.ACK, {
+      await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId,
         status: 'error',
         error: 'workingDir and sessionId are required',
@@ -38,7 +38,7 @@ export async function loadPromptHistoryHandler(
       payload.limit,
     );
 
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       entries: page.entries,
@@ -46,7 +46,7 @@ export async function loadPromptHistoryHandler(
       oldestUuid: page.oldestUuid,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

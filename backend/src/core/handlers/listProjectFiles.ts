@@ -299,7 +299,7 @@ export async function listProjectFilesHandler(
           Math.min(limit, FILE_SUGGESTION_RESULT_CAP),
         );
         const files: FileEntry[] = paths.map((p) => ({ relativePath: p, type: 'file' as const }));
-        connections.sendTo(connectionId, MessageType.ACK, {
+        await connections.sendTo(connectionId, MessageType.ACK, {
           requestId: message.requestId,
           files,
         });
@@ -320,12 +320,12 @@ export async function listProjectFilesHandler(
     const { files, dirs } = await fetchFilesAndDirs(workingDir);
     const result = rankFiles(files, dirs, query, limit);
 
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       files: result,
     });
   } catch {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       files: [],
     });

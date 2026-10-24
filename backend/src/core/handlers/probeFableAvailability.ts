@@ -25,7 +25,7 @@ export async function probeFableAvailabilityHandler(
       workingDir: payload?.workingDir,
       force: payload?.force,
     });
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       available: result.available,
@@ -33,7 +33,7 @@ export async function probeFableAvailabilityHandler(
       fromCache: result.fromCache,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

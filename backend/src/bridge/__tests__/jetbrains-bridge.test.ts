@@ -199,6 +199,23 @@ describe('JetBrainsBridge connect-time hostMode push', () => {
     expect(msg?.params).toEqual({ hostMode: 'tool-window' });
   });
 
+  // Kotlin draws the loading text before any page exists, in the cached language.
+  it('pushes the global uiLanguage after the hostMode, null when it is unset', async () => {
+    vi.spyOn(settings, 'readSettingsFile').mockResolvedValueOnce({ hostMode: 'tool-window', uiLanguage: 'turkish' })
+      .mockResolvedValueOnce({ hostMode: 'tool-window' });
+
+    const bridge = new JetBrainsBridge();
+    const chosen = createMockWs();
+    const unset = createMockWs();
+    bridge.addRpcClient(chosen as never);
+    bridge.addRpcClient(unset as never);
+
+    await vi.waitFor(() => expect(unset.send).toHaveBeenCalledTimes(2));
+    expect(sentMessage(chosen, 1)).toMatchObject({ method: MessageType.UI_LANGUAGE_CHANGED, params: { uiLanguage: 'turkish' } });
+    expect(sentMessage(chosen, 1)?.id).toBeUndefined();
+    expect(sentMessage(unset, 1)).toMatchObject({ method: MessageType.UI_LANGUAGE_CHANGED, params: { uiLanguage: null } });
+  });
+
   // An IDE announces the projects it serves only AFTER the socket is up, so the
   // connect-time push above can only carry the global value. Once the roots
   // arrive we know which project's settings apply, so the merged value must be

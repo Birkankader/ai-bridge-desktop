@@ -78,4 +78,21 @@ describe('useBackgroundTaskOutput', () => {
     expect(sendRawMock).toHaveBeenCalledWith(MessageType.UNWATCH_BACKGROUND_TASK_OUTPUT, { outputFile: '/x/y.output' });
     expect(sendRawMock).toHaveBeenCalledWith(MessageType.WATCH_BACKGROUND_TASK_OUTPUT, { outputFile: '/x/z.output' });
   });
+
+  it('applies byte-offset appends, resets replacements and requests a snapshot on a gap', () => {
+    const { result } = renderHook(() => useBackgroundTaskOutput('/task.output'));
+    const emit = (payload: Record<string, unknown>) => act(() => handlers.get(MessageType.BACKGROUND_TASK_OUTPUT_CHANGED)?.({
+      type: MessageType.BACKGROUND_TASK_OUTPUT_CHANGED, payload: { outputFile: '/task.output', ...payload },
+    }));
+    emit({ kind: 'snapshot', endOffset: 2, text: 'ç' });
+    emit({ kind: 'append', offset: 2, endOffset: 6, text: ' 🧭' });
+    expect(result.current.text).toBe('ç 🧭');
+    emit({ kind: 'reset', offset: 0, endOffset: 3, text: 'new' });
+    expect(result.current.text).toBe('new');
+    emit({ kind: 'append', offset: 10, endOffset: 14, text: 'lost' });
+    expect(result.current.text).toBe('new');
+    expect(sendRawMock.mock.calls.slice(-2).map(call => call[0])).toEqual([
+      MessageType.UNWATCH_BACKGROUND_TASK_OUTPUT, MessageType.WATCH_BACKGROUND_TASK_OUTPUT,
+    ]);
+  });
 });

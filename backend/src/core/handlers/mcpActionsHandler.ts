@@ -17,8 +17,8 @@ function ack(
   message: IPCMessage,
   connections: ConnectionManager,
   payload: Record<string, unknown>,
-): void {
-  connections.sendTo(connectionId, MessageType.ACK, {
+): Promise<void> {
+  return connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     ...payload,
   });
@@ -47,9 +47,9 @@ export async function reconnectMcpServerHandler(
   }
   try {
     const server = await reconnectMcpServer(name, getStringPayload(message, 'workingDir') ?? undefined);
-    ack(connectionId, message, connections, { status: 'ok', server });
+    await ack(connectionId, message, connections, { status: 'ok', server });
   } catch (err) {
-    ack(connectionId, message, connections, {
+    await ack(connectionId, message, connections, {
       status: 'error',
       error: err instanceof Error ? err.message : String(err),
     });
@@ -81,7 +81,7 @@ export async function authenticateMcpServerHandler(
     return ack(connectionId, message, connections, { status: 'error', error: 'Missing name' });
   }
   // Return a hint so the webview can display guidance.
-  ack(connectionId, message, connections, {
+  await ack(connectionId, message, connections, {
     status: 'terminal-required',
     hint: `Run in terminal: claude mcp login "${name}"`,
   });
@@ -103,7 +103,7 @@ export async function clearMcpServerAuthHandler(
   if (!name) {
     return ack(connectionId, message, connections, { status: 'error', error: 'Missing name' });
   }
-  ack(connectionId, message, connections, {
+  await ack(connectionId, message, connections, {
     status: 'terminal-required',
     hint: `Run in terminal: claude mcp logout "${name}"`,
   });
@@ -134,9 +134,9 @@ export async function setMcpServerEnabledHandler(
   }
   try {
     await setMcpServerEnabled(name, enabled);
-    ack(connectionId, message, connections, { status: 'ok', name, enabled });
+    await ack(connectionId, message, connections, { status: 'ok', name, enabled });
   } catch (err) {
-    ack(connectionId, message, connections, {
+    await ack(connectionId, message, connections, {
       status: 'error',
       error: err instanceof Error ? err.message : String(err),
     });
@@ -156,7 +156,7 @@ export async function submitMcpOauthCallbackUrlHandler(
   connections: ConnectionManager,
   _bridge: Bridge,
 ): Promise<void> {
-  ack(connectionId, message, connections, {
+  await ack(connectionId, message, connections, {
     status: 'not-implemented',
     hint: 'OAuth callback URL submission requires an active Claude session.',
   });
@@ -190,9 +190,9 @@ export async function addMcpServerHandler(
   }
   try {
     await addMcpServer(name, config, scope, getStringPayload(message, 'workingDir') ?? undefined);
-    ack(connectionId, message, connections, { status: 'ok', name });
+    await ack(connectionId, message, connections, { status: 'ok', name });
   } catch (err) {
-    ack(connectionId, message, connections, {
+    await ack(connectionId, message, connections, {
       status: 'error',
       error: err instanceof Error ? err.message : String(err),
     });
@@ -220,9 +220,9 @@ export async function searchMcpRegistryHandler(
   const cursor = typeof payload?.cursor === 'string' ? payload.cursor : undefined;
   try {
     const result = await searchMcpRegistry(query, cursor);
-    ack(connectionId, message, connections, { status: 'ok', ...result });
+    await ack(connectionId, message, connections, { status: 'ok', ...result });
   } catch (err) {
-    ack(connectionId, message, connections, {
+    await ack(connectionId, message, connections, {
       status: 'error',
       error: err instanceof Error ? err.message : String(err),
     });
@@ -252,9 +252,9 @@ export async function removeMcpServerHandler(
   }
   try {
     await removeMcpServer(name, scope, getStringPayload(message, 'workingDir') ?? undefined);
-    ack(connectionId, message, connections, { status: 'ok', name });
+    await ack(connectionId, message, connections, { status: 'ok', name });
   } catch (err) {
-    ack(connectionId, message, connections, {
+    await ack(connectionId, message, connections, {
       status: 'error',
       error: err instanceof Error ? err.message : String(err),
     });

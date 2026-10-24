@@ -28,6 +28,18 @@ export interface ApiRecoveryStatus {
 }
 
 /**
+ * The CLI retrying a failed API request on its own: its latest
+ * `system/api_retry` event as it sent it, when that arrived, and when the
+ * current run of retries began. The CLI reports nothing else until a request
+ * gets through or it gives up, so this is all there is to show meanwhile.
+ */
+export interface ApiRetryStatus {
+  event: Record<string, unknown>;
+  receivedAt: number;
+  since: number;
+}
+
+/**
  * Whether a CLI `user` entry will occupy a row of its own in the transcript.
  *
  * Most `user` entries the CLI streams mid-turn are plumbing: a `tool_result`
@@ -142,12 +154,22 @@ export interface UseChatStreamReturn {
   systemInit: Record<string, unknown> | null;
   contextWindowUsage: { totalTokens: number; contextWindow: number; maxOutputTokens: number } | null;
   apiRecoveryStatus: ApiRecoveryStatus | null;
+  /** Set while the CLI retries a failed API request; cleared once anything else arrives. */
+  apiRetry: ApiRetryStatus | null;
 }
 
 
 
 export function useChatStream(options: UseChatStreamOptions): UseChatStreamReturn {
   const [apiRecoveryStatus, setApiRecoveryStatus] = useState<ApiRecoveryStatus | null>(null);
+  const [apiRetry, setApiRetry] = useState<ApiRetryStatus | null>(null);
+  // Read on every CLI event, so clearing costs nothing while no retry is shown.
+  const apiRetryRef = useRef<ApiRetryStatus | null>(null);
+  const showApiRetry = useCallback((next: ApiRetryStatus | null) => {
+    if (apiRetryRef.current === next) return;
+    apiRetryRef.current = next;
+    setApiRetry(next);
+  }, []);
   const { bridge, onStreamStart, onStreamEnd, onError, onSystemMessage, onToolUseStart, onControlRequestResult } = options;
 
   const [messages, setMessages] = useState<LoadedMessageDto[]>([]);
@@ -468,7 +490,8 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
     turnStartBlockCountRef.current = 0;
     accumulatedInputJsonRef.current = '';
     streamingApiMessageIdRef.current = null;
-  }, [flushPendingDeltas, updateMessage]);
+    showApiRetry(null);
+  }, [flushPendingDeltas, updateMessage, showApiRetry]);
 
   // addUserMessage - local state manipulation only (no bridge.send)
   const addUserMessage = useCallback((content: string, context?: Context[], attachments?: Attachment[], queueOnly = false) => {
@@ -673,6 +696,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
   const resetStreamState = useCallback(() => {
     optimisticTurnUserIdRef.current = null;
     setApiRecoveryStatus(null);
+    showApiRetry(null);
     // NOTE: systemInit is NOT reset here — it is process-level state,
     // not session-level. system/init fires only once per CLI spawn.
     setContextWindowUsage(null);
@@ -694,7 +718,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
     }
-  }, []);
+  }, [showApiRetry]);
 
   // Subscribe to backend events
   useEffect(() => {
@@ -718,6 +742,16 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
       if (!cliEvent) return;
 
       const eventType = cliEvent.type as string | undefined;
+
+      // ── system/api_retry ──
+      // The CLI retries a failed request itself and says only this about it.
+      // Anything else that arrives means a request got through.
+      if (eventType === 'system' && cliEvent.subtype === 'api_retry') {
+        const now = Date.now();
+        showApiRetry({ event: cliEvent, receivedAt: now, since: apiRetryRef.current?.since ?? now });
+      } else if (eventType !== 'system') {
+        showApiRetry(null);
+      }
 
       // ── control_response ──
       // Answers to the slash commands the CLI only accepts as a control_request
@@ -1437,6 +1471,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
 
   return {
     apiRecoveryStatus,
+    apiRetry,
     messages,
     isStreaming,
     streamingMessageId,

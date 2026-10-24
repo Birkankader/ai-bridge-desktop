@@ -1,9 +1,31 @@
 {
+  "search": {
+    "label": "Buscar un ajuste",
+    "placeholder": "Buscar en la configuración: RAM, permisos, Enter, diff…",
+    "results": "Ajustes coincidentes",
+    "empty": "No hay ajustes coincidentes",
+    "connectionScope": "El ámbito se muestra en la sección de conexión"
+  },
+  "density": {
+    "label": "Densidad de la interfaz",
+    "description": "La opción Cómoda añade espacio y controles más grandes. Se conserva tu posición de lectura actual.",
+    "compact": "Compacta",
+    "comfortable": "Cómoda"
+  },
   "layout": {
     "title": "Configuración",
     "back": "Atrás",
     "toggleMenu": "Alternar menú",
     "close": "Cerrar"
+  },
+  "save": {
+    "pending": "Aún no se ha guardado",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "error": "No se pudo guardar",
+    "retry": "Reintentar",
+    "retryFor": "Reintentar guardar {{label}}",
+    "failedFor": "No se pudo guardar {{label}}. Vuelve a abrir Configuración para comprobar el valor."
   },
   "nav": {
     "general": "Chat",

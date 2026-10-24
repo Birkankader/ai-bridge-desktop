@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ComponentProps } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AppProviders } from './contexts';
 import { I18nLocaleSync } from './i18n/I18nLocaleSync';
-import { ChatPage, SettingsPage, SettingsOverlay, ProjectSelectorPage, SessionPanelPage, DiffPage } from './pages';
-import { TunnelModal } from './components/TunnelModal';
+import { ChatPage } from './pages/ChatPage';
+import { ProjectSelectorPage } from './pages/ProjectSelectorPage';
+import { SettingsOverlay } from './pages/SettingsPage/SettingsOverlay';
+import { createDeferredView } from './components/DeferredView';
+import type { DiffPage as DiffPageView } from './pages/DiffPage';
 import { RenameTabDialog } from './components/RenameTabDialog';
 import { useTabRenamePrompt } from './hooks/useTabRenamePrompt';
 import { ForbiddenNotice } from './components/ForbiddenNotice';
@@ -21,6 +24,13 @@ import { useSettingsOverlayNavigation } from './hooks/useSettingsOverlayNavigati
 import { OPEN_TUNNEL_EVENT } from './pages/ChatPage/SessionHeader/dock/actions';
 import { isDev } from './config/environment';
 import 'katex/dist/katex.min.css';
+
+// Chat is the first-use path. Settings and its editors load only when requested;
+// the overlay shell stays available while loading so Escape can still close it.
+const SettingsPage = createDeferredView<{ asOverlay?: boolean }>(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
+const SessionPanelPage = createDeferredView<Record<string, never>>(() => import('./pages/SessionPanelPage').then(module => ({ default: module.SessionPanelPage })));
+const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
+const TunnelModal = createDeferredView<{ onClose: () => void }>(() => import('./components/TunnelModal').then(module => ({ default: module.TunnelModal })));
 
 function AppContent() {
   useKeyboardShortcuts();

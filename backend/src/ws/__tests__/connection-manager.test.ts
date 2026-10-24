@@ -15,7 +15,8 @@ vi.mock('../../core/claude', () => ({
 function createMockWs(readyState = 1) {
   return {
     readyState,
-    send: vi.fn(),
+    bufferedAmount: 0,
+    send: vi.fn((_data: string, callback?: (error?: Error) => void) => callback?.()),
     close: vi.fn(),
   } as unknown as import('ws').WebSocket;
 }
@@ -280,10 +281,10 @@ describe('ConnectionManager', () => {
       exitSpy.mockRestore();
     });
 
-    it('should idle-shutdown 60s after the last connection leaves (baseline)', () => {
+    it('should idle-shutdown 60s after the last connection leaves (baseline)', async () => {
       const connId = cm.addConnection(createMockWs());
       cm.removeConnection(connId);
-      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      await vi.advanceTimersByTimeAsync(IDLE_GRACE + 1);
       expect(exitSpy).toHaveBeenCalledWith(0);
     });
 
@@ -303,18 +304,18 @@ describe('ConnectionManager', () => {
       expect(exitSpy).not.toHaveBeenCalled();
     });
 
-    it('should arm the timer on a false push with zero connections (prewarm-leak fix)', () => {
+    it('should arm the timer on a false push with zero connections (prewarm-leak fix)', async () => {
       // Fresh manager, no /ws connection was ever added: removeConnection never
       // fires, so without this push the backend would linger forever.
       cm.setKeepAlive(false);
-      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      await vi.advanceTimersByTimeAsync(IDLE_GRACE + 1);
       expect(exitSpy).toHaveBeenCalledWith(0);
     });
 
-    it('should arm the timer when keep-alive is disabled at zero connections (keep-alive clamp)', () => {
+    it('should arm the timer when keep-alive is disabled at zero connections (keep-alive clamp)', async () => {
       cm.setKeepAlive(true);
       cm.setKeepAlive(false);
-      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      await vi.advanceTimersByTimeAsync(IDLE_GRACE + 1);
       expect(exitSpy).toHaveBeenCalledWith(0);
     });
 
@@ -352,13 +353,13 @@ describe('ConnectionManager', () => {
       expect(exitSpy).not.toHaveBeenCalled();
     });
 
-    it('should keep the JetBrains boot default (gate down) with the no-arg constructor', () => {
+    it('should keep the JetBrains boot default (gate down) with the no-arg constructor', async () => {
       const jetbrains = new ConnectionManager();
       expect(jetbrains.isKeepAlive()).toBe(false);
 
       const connId = jetbrains.addConnection(createMockWs());
       jetbrains.removeConnection(connId);
-      vi.advanceTimersByTime(IDLE_GRACE + 1);
+      await vi.advanceTimersByTimeAsync(IDLE_GRACE + 1);
       expect(exitSpy).toHaveBeenCalledWith(0);
     });
   });

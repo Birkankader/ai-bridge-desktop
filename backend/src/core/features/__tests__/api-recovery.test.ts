@@ -189,9 +189,23 @@ describe('bounded automatic recovery', () => {
       await vi.runAllTimersAsync();
       expect(deps.send).toHaveBeenCalledTimes(compactSuccess ? 3 : 2);
       expect(deps.failed).toHaveBeenCalledOnce();
-      expect(deps.failed.mock.calls[0]).toHaveLength(2);
-      expect(deps.failed.mock.calls[0][1]).toBeUndefined();
+      // No kind (nothing temporary was retried) and no cause (no send was rejected).
+      expect(deps.failed.mock.calls[0].slice(1)).toEqual([undefined, undefined]);
     }
+  });
+  it('stops when an automatic send is rejected, and hands failed what the send threw', async () => {
+    const { recovery, deps, finish } = fixture();
+    const rejection = new Error('Claude could not accept the automatic recovery message.');
+    deps.send.mockRejectedValueOnce(rejection);
+    recovery.observe(api('API Error:500 internal server error'));
+    expect(finish(result(true))).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(deps.send).toHaveBeenCalledOnce();
+    expect(deps.failed.mock.calls).toEqual([[rejection.message, undefined, rejection]]);
+    expect(deps.status).toHaveBeenLastCalledWith({ phase: 'failed', attempt: 1 });
+    expect(recovery.waiting).toBe(false);
+    await vi.runAllTimersAsync();
+    expect(deps.send).toHaveBeenCalledOnce();
   });
   it('retries a dropped connection with growing delays and the continuation prompt, then stops with its kind', async () => {
     const { recovery, deps, finish } = fixture();

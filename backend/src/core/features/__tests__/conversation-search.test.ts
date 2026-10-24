@@ -142,7 +142,17 @@ describe('conversation search', () => {
   it('ignores symlink transcripts and refuses cancellation immediately', async () => {
     const outside = join(directory, 'outside.jsonl');
     await writeFile(outside, JSON.stringify(message('secret')) + '\n');
-    await symlink(outside, join(project, 'escape.jsonl'));
+    try {
+      await symlink(outside, join(project, 'escape.jsonl'));
+    } catch (error) {
+      if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+      // Creating Windows file symlinks needs Developer Mode/admin rights.
+      // Still exercise discovery's real Dirent exclusion without changing the host.
+      vi.mocked(opendir).mockResolvedValueOnce({
+        read: vi.fn().mockResolvedValueOnce({ name: 'escape.jsonl', isFile: () => false, isDirectory: () => false, isSymbolicLink: () => true }).mockResolvedValue(null),
+        close: vi.fn().mockResolvedValue(undefined),
+      } as unknown as Awaited<ReturnType<typeof opendir>>);
+    }
     expect((await new ConversationSearchIndex().search(request)).results).toEqual([]);
     const controller = new AbortController(); controller.abort();
     await expect(new ConversationSearchIndex().search({ ...request, signal: controller.signal })).rejects.toThrow('cancelled');

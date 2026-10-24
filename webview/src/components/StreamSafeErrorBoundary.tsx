@@ -18,34 +18,36 @@ declare global {
 interface Props {
   children: ReactNode;
   renderKey: string | number;
-  fallback?: ReactNode;
+  /** Immutable input/output references; compared shallowly without serializing payloads. */
+  resetKeys?: readonly unknown[];
+  fallback?: ReactNode | ((retry: () => void) => ReactNode);
 }
 
 interface State {
   hasError: boolean;
-  errorRenderKey: string | number | null;
-  /** Flag set right after getDerivedStateFromError — prevents a reset in getDerivedStateFromProps before errorRenderKey is fixed */
-  pendingError: boolean;
+  renderKey: string | number;
+  resetKeys?: readonly unknown[];
+}
+
+function sameKeys(previous: readonly unknown[] = [], next: readonly unknown[] = []): boolean {
+  return previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]));
 }
 
 export class StreamSafeErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, errorRenderKey: null, pendingError: false };
+    this.state = { hasError: false, renderKey: props.renderKey, resetKeys: props.resetKeys };
   }
 
   static getDerivedStateFromError(): Partial<State> {
-    return { hasError: true, pendingError: true };
+    return { hasError: true };
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
-    // Right after an error: fix errorRenderKey to the current renderKey (prevents a reset)
-    if (state.pendingError) {
-      return { pendingError: false, errorRenderKey: props.renderKey };
-    }
-    // Reset the error state when renderKey changes (retry with new data)
-    if (state.hasError && props.renderKey !== state.errorRenderKey) {
-      return { hasError: false, errorRenderKey: null };
+    // Remember the current data BEFORE a child renders, including renders that
+    // fail. An unchanged failing payload must not start a retry loop.
+    if (props.renderKey !== state.renderKey || !sameKeys(state.resetKeys, props.resetKeys)) {
+      return { hasError: false, renderKey: props.renderKey, resetKeys: props.resetKeys };
     }
     return null;
   }
@@ -61,6 +63,9 @@ export class StreamSafeErrorBoundary extends Component<Props, State> {
 
     const errors = window.__suppressedRenderErrors ??= [];
     errors.push(entry);
+    // Partial streamed inputs can fail repeatedly before settling. Diagnostics
+    // must not retain an unbounded history of stacks throughout a long session.
+    if (errors.length > 50) errors.splice(0, errors.length - 50);
 
     console.error(
       '[StreamSafe] Suppressed render error (%d total):',
@@ -75,9 +80,13 @@ export class StreamSafeErrorBoundary extends Component<Props, State> {
     });
   }
 
+  private retry = () => this.setState({ hasError: false });
+
   render() {
     if (this.state.hasError) {
-      return this.props.fallback ?? null;
+      return typeof this.props.fallback === 'function'
+        ? this.props.fallback(this.retry)
+        : this.props.fallback ?? null;
     }
     return this.props.children;
   }

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { XMarkIcon, PlusIcon, ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
-import { Portal } from '@/components/Portal';
+import { Dialog } from '@/components/Dialog';
 import { McpServer, McpRegistryServer } from '@/shared';
 import { ParsedMcpServer } from '@/utils/parseMcpJson';
 import { useMcpServers } from '@/hooks/useMcpServers';
@@ -33,52 +33,12 @@ export function McpModal(props: Props) {
   // While an add/edit submit is in flight, the whole modal is locked: no input
   // edits, no closing, no other actions. The form reports its busy state here.
   const [formBusy, setFormBusy] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  // Focus trap for the lifetime of the modal. The chat input underneath runs
-  // auto-focus timers (window focus, visibility change, …) that pull focus to
-  // its textarea whenever activeElement falls back to document.body — which
-  // happens the moment a non-focusable area inside this modal is clicked.
-  // Without a trap, clicking a result card or empty space yanks focus to the
-  // background composer. Mirrors ConfirmDialog: remember the opener, pull focus
-  // back if it escapes while open, and restore it on close.
-  useEffect(() => {
-    if (embedded) return;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    dialogRef.current?.focus();
-
-    const handleFocusIn = (e: FocusEvent) => {
-      const dialog = dialogRef.current;
-      if (dialog && e.target instanceof Node && !dialog.contains(e.target)) {
-        dialog.focus();
-      }
-    };
-    document.addEventListener('focusin', handleFocusIn);
-
-    return () => {
-      document.removeEventListener('focusin', handleFocusIn);
-      if (previouslyFocused?.isConnected) {
-        previouslyFocused.focus();
-      }
-    };
-  }, [embedded]);
-
-  useEffect(() => {
-    if (embedded) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (formBusy) return; // locked while a save is in flight
-        if (view.kind !== 'list') {
-          setView({ kind: 'list' });
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, view, formBusy, embedded]);
+  const close = () => { if (!formBusy) onClose(); };
+  const escape = () => {
+    if (formBusy) return;
+    if (view.kind !== 'list') setView({ kind: 'list' });
+    else onClose();
+  };
 
   function handleSelect(nameOrSpecial: string): void {
     if (nameOrSpecial === '__add__') {
@@ -181,16 +141,8 @@ export function McpModal(props: Props) {
   const ownHeaderView = view.kind === 'add' || view.kind === 'edit' || view.kind === 'marketplace';
 
   const content = (
-      <div
-        className={embedded ? "mb-5" : "fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay-scrim"}
-        onClick={(e) => {
-          if (formBusy || embedded) return; // locked while a save is in flight
-          if (e.target === e.currentTarget) onClose();
-        }}
-      >
-        <div ref={dialogRef}
-             tabIndex={-1}
-             className={`workbench-mcp w-full bg-surface-raised border border-border-default rounded-xl overflow-hidden flex flex-col focus:outline-none ${embedded ? 'workbench-mcp-embedded' : 'max-w-lg shadow-2xl max-h-[50rem] min-h-[32rem]'} ${formBusy ? 'pointer-events-none' : ''}`}>
+        <div aria-busy={formBusy}
+             className={`workbench-mcp w-full bg-surface-raised border border-border-default rounded-xl overflow-hidden flex flex-col focus:outline-none ${embedded ? 'workbench-mcp-embedded mb-5' : 'max-w-lg shadow-2xl max-h-[calc(100dvh-2rem)] min-h-[min(32rem,calc(100dvh-2rem))]'} ${formBusy ? 'pointer-events-none' : ''}`}>
           {/* Header */}
           {!ownHeaderView && (
             <div className="flex items-center justify-between px-4 pt-4 pb-2 flex-shrink-0">
@@ -227,7 +179,8 @@ export function McpModal(props: Props) {
                   </button>
                 )}
                 {!embedded && <button
-                    onClick={onClose}
+                    onClick={close}
+                    disabled={formBusy}
                     aria-label={t('common:confirmDialog.close')}
                     className="w-8 h-8 flex items-center justify-center rounded text-gray-400 hover:bg-gray-500/50 transition-colors"
                   >
@@ -315,7 +268,7 @@ export function McpModal(props: Props) {
             </a>
           </div>
         </div>
-      </div>
   );
-  return embedded ? content : <Portal>{content}</Portal>;
+  return embedded ? content : <Dialog label={t('mcpModal.title')} onClose={close} onEscape={escape}
+    className="w-full max-w-lg overflow-hidden">{content}</Dialog>;
 }

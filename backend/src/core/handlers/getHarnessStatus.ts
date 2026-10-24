@@ -22,9 +22,9 @@ export async function getHarnessStatusHandler(
   const workingDir = (typeof payload.workingDir === 'string' && payload.workingDir) || process.cwd();
   try {
     const harnesses = await getHarnessStatuses(workingDir);
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok', harnesses });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok', harnesses });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

@@ -15,7 +15,7 @@ export async function prewarmSessionHandler(
   connections: ConnectionManager,
   bridge: Bridge,
 ): Promise<void> {
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
   const payload = message.payload ?? {};
   const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId : '';
   const workingDir = typeof payload.workingDir === 'string' ? payload.workingDir : '';

@@ -29,7 +29,7 @@ export async function openFileHandler(
     // IDE/OS opener, so this existence check is authoritative for the webview.
     if (!existsSync(filePath)) {
       console.error('[node-backend]', 'Open file: not found:', filePath);
-      ackOpenFile(connections, connectionId, message, { ok: false, reason: 'not-found' });
+      await ackOpenFile(connections, connectionId, message, { ok: false, reason: 'not-found' });
       return;
     }
     try {
@@ -41,11 +41,11 @@ export async function openFileHandler(
       );
     } catch (err) {
       console.error('[node-backend]', 'Failed to open file:', err);
-      ackOpenFile(connections, connectionId, message, { ok: false, reason: 'open-failed' });
+      await ackOpenFile(connections, connectionId, message, { ok: false, reason: 'open-failed' });
       return;
     }
   }
-  ackOpenFile(connections, connectionId, message, { ok: true });
+  await ackOpenFile(connections, connectionId, message, { ok: true });
 }
 
 /** ACK an OPEN_FILE request, carrying success so the webview can surface a failure. */
@@ -54,8 +54,8 @@ function ackOpenFile(
   connectionId: string,
   message: IPCMessage,
   result: { ok: boolean; reason?: string },
-): void {
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...result });
+): Promise<void> {
+  return connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...result });
 }
 
 /**

@@ -116,6 +116,7 @@ export class Logger {
   }
 
   async close(): Promise<void> {
+    await this.logWs?.close();
     await this.fileLogger.close();
   }
 }

@@ -39,14 +39,14 @@ export async function toolResponseHandler(
     requestId: message.requestId, status: 'error', error,
   });
   if (!sessionId || sessionId !== connections.getClient(connectionId)?.subscribedSessionId) {
-    fail('The conversation changed. Return to the conversation that requested permission.');
+    await fail('The conversation changed. Return to the conversation that requested permission.');
     return;
   }
   if (controlRequestId) {
     const pending = connections.getSession(sessionId)?.pendingControlRequests.get(controlRequestId);
     const request = pending?.request as Record<string, unknown> | undefined;
     if (!request || (toolUseId && request.tool_use_id !== toolUseId)) {
-      fail('This permission request is no longer pending in this conversation.');
+      await fail('This permission request is no longer pending in this conversation.');
       return;
     }
   }
@@ -77,7 +77,7 @@ export async function toolResponseHandler(
     if (held) {
       // Nothing sent to the CLI: the request stays open, and the surface has
       // been told to offer a refresh. ACK so the webview stops waiting on us.
-      connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'held' });
+      await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'held' });
       return;
     }
   }
@@ -107,7 +107,7 @@ export async function toolResponseHandler(
         : { behavior: 'deny', message: buildUserDeclinedContent(payload?.reason) },
     };
     if (!sendControlResponseToProcess(connections, sessionId, response)) {
-      fail('Could not deliver the permission response. Please retry.');
+      await fail('Could not deliver the permission response. Please retry.');
       return;
     }
     console.error('[node-backend]', `CONTROL_RESPONSE sent for request ${controlRequestId} (approved: ${approved})`);
@@ -126,7 +126,7 @@ export async function toolResponseHandler(
       is_error: !approved,
     };
     if (!sendToolResultToProcess(connections, sessionId, toolResult)) {
-      fail('Could not deliver the permission response. Please retry.');
+      await fail('Could not deliver the permission response. Please retry.');
       return;
     }
     console.error('[node-backend]', `TOOL_RESPONSE sent for tool ${toolUseId} (approved: ${approved})`);
@@ -152,5 +152,5 @@ export async function toolResponseHandler(
     });
   }
 
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'resolved' });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'resolved' });
 }

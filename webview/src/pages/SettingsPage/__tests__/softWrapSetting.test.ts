@@ -5,7 +5,7 @@
  * in twelve files with nothing rendering it.
  */
 import { describe, it, expect } from 'vitest';
-import { resources } from '@/i18n/config';
+import { resources } from '@/i18n/__tests__/allCatalogs';
 
 // Read the shipped bundle rather than the files on disk — the webview builds for
 // the browser, so a test reaching for node:fs would type-check and then break

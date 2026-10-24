@@ -19,7 +19,7 @@ export async function getDetectedNodePathHandler(
   connections: ConnectionManager,
   _bridge: Bridge,
 ): Promise<void> {
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     path: process.execPath || null,
   });

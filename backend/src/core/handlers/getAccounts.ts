@@ -15,7 +15,7 @@ export async function getAccountsHandler(
 ): Promise<void> {
   try {
     const result = await listAccounts();
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'ok',
       accounts: result.accounts,
@@ -23,7 +23,7 @@ export async function getAccountsHandler(
       activeEmail: result.activeEmail,
     });
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

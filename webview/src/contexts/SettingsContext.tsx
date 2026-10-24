@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SettingsState, DEFAULT_SETTINGS, SettingKey, ThemeMode, UiDirection } from '@/types/settings';
 import { useBridgeContext } from '@/contexts/BridgeContext';
@@ -11,6 +11,7 @@ import { setCurrentSettings } from '@/utils/openSettingsAt';
 import { isShadowedByProject } from '@/utils/settingsScope';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
+import { applyDensity } from '@/utils/density';
 
 interface SettingsContextValue {
   settings: SettingsState;
@@ -21,7 +22,7 @@ interface SettingsContextValue {
   setScope: (scope: 'global' | 'project') => void;
   updateSetting: <K extends keyof SettingsState>(key: K, value: SettingsState[K]) => Promise<void>;
   updateSettingWithScope: <K extends keyof SettingsState>(key: K, value: SettingsState[K], targetScope: 'global' | 'project', options?: { throwOnError?: boolean }) => Promise<void>;
-  resetToGlobal: <K extends keyof SettingsState>(key: K) => Promise<void>;
+  resetToGlobal: <K extends keyof SettingsState>(key: K, options?: { throwOnError?: boolean }) => Promise<void>;
   refreshSettings: () => Promise<void>;
   /** Whether an IDE (Kotlin RPC) host is attached to this backend — true even for a
    *  browser tab opened from an IDE session. Settings that defer to the IDE (e.g.
@@ -101,6 +102,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const ideProduct = mergedQuery.data?.ideProduct ?? '';
   const scopeSettings = scopeQuery.data?.settings ?? {};
   const isLoading = mergedQuery.isLoading && !mergedQuery.data;
+  useLayoutEffect(() => applyDensity(settings[SettingKey.UI_DENSITY]), [settings[SettingKey.UI_DENSITY]]);
 
   // Mirror the live settings value into openSettingsAt's module scope so hook-free
   // callers (toast actions, command-palette items) read the same source of truth
@@ -352,8 +354,11 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     [scope, updateSettingWithScope],
   );
 
-  const resetToGlobal = useCallback(async <K extends keyof SettingsState>(key: K) => {
-    if (!isConnected || !workingDirectory) return;
+  const resetToGlobal = useCallback(async <K extends keyof SettingsState>(key: K, options?: { throwOnError?: boolean }) => {
+    if (!isConnected || !workingDirectory) {
+      if (options?.throwOnError) throw new Error('Settings connection unavailable');
+      return;
+    }
     try {
       const response = await send<SettingsResponse>(MessageType.SAVE_SETTINGS, { key, value: null, scope: 'project', workingDir: workingDirectory });
       if (response?.status === 'error') throw new Error(response.error || 'Save failed');
@@ -361,6 +366,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     } catch (error) {
       console.warn('Failed to reset setting to global:', error);
       toast.error(i18n.t('aibridge:errors.saveSettings'));
+      if (options?.throwOnError) throw error;
     }
   }, [isConnected, send, workingDirectory, queryClient]);
 

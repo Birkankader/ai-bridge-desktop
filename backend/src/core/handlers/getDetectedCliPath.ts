@@ -12,7 +12,7 @@ export async function getDetectedCliPathHandler(
 ): Promise<void> {
   const detectedPath = await Claude.which();
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     path: detectedPath,
   });

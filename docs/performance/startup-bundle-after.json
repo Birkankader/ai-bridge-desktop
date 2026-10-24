@@ -1,0 +1,38 @@
+{
+  "phase": "after-settings-route-split",
+  "buildCommand": "bash ./scripts/build.sh wv-build",
+  "viteBuildSeconds": 9.12,
+  "transformedModules": 3231,
+  "measurement": "HTML-declared initial production JavaScript and stylesheets; gzip level 9, mtime 0; build duration is not UI startup time",
+  "initialJavaScript": [
+    {
+      "path": "/assets/index-BLsUapjm.js",
+      "bytes": 2636173,
+      "gzipBytes": 814781,
+      "sha256": "bbf6bf0d8e3c4f816249b742afd8f70b473ce979382f4c85b98bfa487e6dc1a3"
+    }
+  ],
+  "initialStylesheets": [
+    {
+      "path": "/assets/index-hrJHUyr3.css",
+      "bytes": 270653,
+      "gzipBytes": 112088,
+      "sha256": "319882516527c56473d8ae2f94b559b4a0c061ede21844cccf1cd002c8dddec8"
+    }
+  ],
+  "initialJavaScriptBytes": 2636173,
+  "initialJavaScriptGzipBytes": 814781,
+  "deferredSettingsJavaScript": [
+    {
+      "path": "/assets/index-Dw6TCEhN.js",
+      "bytes": 66562,
+      "gzipBytes": 16853,
+      "sha256": "89cefac642340b768915e0d0d85d56d66c548c055a622fecc8d37df00a477ce3"
+    }
+  ],
+  "liveJcefMeasured": false,
+  "comparisonScope": "Net production output after settings route split plus concurrent startup diagnostics and streaming changes; not an isolated route-only attribution",
+  "initialJavaScriptBytesReduction": 61755,
+  "initialJavaScriptBytesReductionPercent": 2.289,
+  "initialJavaScriptGzipBytesReduction": 14064
+}

@@ -11,7 +11,7 @@ export async function getAvailableEditorsHandler(
   _bridge: Bridge,
 ): Promise<void> {
   const result = await detectInstalledEditors();
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     editors: result,
   });

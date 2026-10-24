@@ -28,6 +28,7 @@ import { SessionState } from '../types';
 import type { LoadedMessageDto } from '../types';
 import { MessageType } from '@/shared';
 import { isValidInputMode } from '@/types/chatInput';
+import { markStartup } from '@/performance/startupDiagnostics';
 
 interface AppProvidersProps {
   children: ReactNode;
@@ -183,6 +184,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
           prependOlderMessages(rawMessages);
         } else {
           initialCreationRef.current = null;
+          markStartup('history-received');
           loadMessages(rawMessages);
         }
         setPaginationState(!!hasMore, oldestUuid ?? null);

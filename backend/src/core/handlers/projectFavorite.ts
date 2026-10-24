@@ -24,7 +24,7 @@ export async function setProjectFavoriteHandler(
     favorite === true,
   );
 
-  connections.sendTo(connectionId, MessageType.ACK, {
+  await connections.sendTo(connectionId, MessageType.ACK, {
     requestId: message.requestId,
     status: ok ? 'ok' : 'error',
     favoritePaths,

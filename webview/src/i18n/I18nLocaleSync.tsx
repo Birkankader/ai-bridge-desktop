@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import i18n from './config';
+import i18n, { UI_LANGUAGE_STORAGE_KEY } from './config';
 import { toLocale } from './languageMap';
 import { useSettings } from '@/contexts/SettingsContext';
 
@@ -12,7 +12,7 @@ import { useSettings } from '@/contexts/SettingsContext';
  * SettingsContext (which owns uiLanguage) has no such cache itself, so
  * this is a narrow, dedicated one just for the boot-time `lang` hint.
  */
-export const UI_LANGUAGE_STORAGE_KEY = 'ai-bridge-ui-language';
+export { UI_LANGUAGE_STORAGE_KEY } from './config';
 
 /**
  * Keeps the active UI locale in sync with the "Interface Language" setting

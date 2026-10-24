@@ -12,15 +12,16 @@ import { runtimeTasks } from '../features/runtime-tasks';
  * Same contract as {@link stopSessionHandler} — see the note there on why
  * background workflows are not settled on an interrupt (issue #330).
  */
-export function stopGenerationHandler(
+export async function stopGenerationHandler(
   connectionId: string,
   message: IPCMessage,
   connections: ConnectionManager,
   _bridge: Bridge,
-): void {
-  const client = connections.getClient(connectionId);
-  if (client?.subscribedSessionId) {
-    const sessionId = client.subscribedSessionId;
+): Promise<void> {
+  // The chat names its session — see stopSessionHandler.
+  const named = message.payload?.sessionId;
+  const sessionId = typeof named === 'string' && named ? named : connections.getClient(connectionId)?.subscribedSessionId;
+  if (sessionId) {
     runtimeTasks(connections).limiter.cancelSession(sessionId);
     cancelApiRecovery(connections, sessionId);
     const session = connections.getSession(sessionId);
@@ -33,5 +34,5 @@ export function stopGenerationHandler(
       }
     }
   }
-  connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
+  await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId });
 }

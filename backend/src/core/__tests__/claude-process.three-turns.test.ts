@@ -18,7 +18,7 @@ vi.mock('../features/claude-settings', () => ({ readMergedClaudeSettings: vi.fn(
 vi.mock('../features/scheduled-messages', () => ({ restoreSchedulesForSession: vi.fn(async () => {}) }));
 vi.mock('../features/lastRecordedSend', () => ({ readLastRecordedSend: vi.fn(async () => null) }));
 vi.mock('../cli-registry', () => ({ findLiveCliForSession: vi.fn(() => null), registerCliProcess: vi.fn(), unregisterCliProcess: vi.fn() }));
-vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn() }) } }));
+vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn(), hasRunning: () => false }) } }));
 vi.mock('../features/telemetry', () => ({ trackEvent: vi.fn(), reportBackendError: vi.fn() }));
 
 type PendingWrite = { content: string; complete: (error?: Error | null) => void };
@@ -101,7 +101,7 @@ describe('three prompt delivery and process lifecycle', () => {
     };
     const bytes = Buffer.from(JSON.stringify(event) + '\n');
     for (const byte of bytes) launches[0].stdout.emit('data', Buffer.from([byte]));
-    expect(connections.broadcastToSession).toHaveBeenCalledWith(session, MessageType.CLI_EVENT, event);
+    await vi.waitFor(() => expect(connections.broadcastToSession).toHaveBeenCalledWith(session, MessageType.CLI_EVENT, event));
   });
 
   it('flushes a fragmented final CLI event without a trailing newline before close', async () => {
@@ -112,8 +112,8 @@ describe('three prompt delivery and process lifecycle', () => {
     for (let i = 0; i < bytes.length; i += 2) launches[0].stdout.emit('data', bytes.subarray(i, i + 2));
     launches[0].exitCode = 0;
     launches[0].emit('close', 0);
-    expect(connections.broadcastToSession).toHaveBeenCalledWith(session, MessageType.CLI_EVENT, event);
-    expect(limiter.snapshot().tasks).toEqual([]);
+    await vi.waitFor(() => expect(connections.broadcastToSession).toHaveBeenCalledWith(session, MessageType.CLI_EVENT, event));
+    await vi.waitFor(() => expect(limiter.snapshot().tasks).toEqual([]));
   });
 
   it('delivers three sequential prompts once each without appending earlier prompt text', async () => {
@@ -123,7 +123,7 @@ describe('three prompt delivery and process lifecycle', () => {
     }
     expect(launches).toHaveLength(1);
     expect(launches[0].writes.map(write => write.content)).toEqual(['bir', 'iki', 'üç']);
-    expect(limiter.snapshot().tasks).toEqual([]);
+    await vi.waitFor(() => expect(limiter.snapshot().tasks).toEqual([]));
   });
 
   it('finishes the active prompt and writes every queued prompt in order, without interrupting or restarting', async () => {
@@ -135,7 +135,7 @@ describe('three prompt delivery and process lifecycle', () => {
     expect(launches[0].writes.map(write => write.content)).toEqual(['bir', 'iki', 'üç']);
     expect(Claude.killTree).not.toHaveBeenCalled();
     expect(launches).toHaveLength(1);
-    expect(limiter.snapshot().tasks).toEqual([]);
+    await vi.waitFor(() => expect(limiter.snapshot().tasks).toEqual([]));
   });
 
   it('waits for pipe acceptance and reports a third-write failure instead of leaving the task running', async () => {
@@ -160,7 +160,7 @@ describe('three prompt delivery and process lifecycle', () => {
     expect(limiter.snapshot().tasks[0]?.state).toBe('starting');
     await finish(2);
     expect(write).toHaveBeenCalledTimes(1);
-    expect(limiter.snapshot().tasks).toEqual([]);
+    await vi.waitFor(() => expect(limiter.snapshot().tasks).toEqual([]));
   });
 
   it('fails a third prompt with a stalled pipe after a bounded wait and prevents late buffered delivery', async () => {
@@ -171,7 +171,7 @@ describe('three prompt delivery and process lifecycle', () => {
     await written(2);
     expect(limiter.snapshot().tasks[0]?.state).toBe('starting');
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(limiter.snapshot().tasks).toEqual([]);
+    await vi.waitFor(() => expect(limiter.snapshot().tasks).toEqual([]));
     expect(launches[0].stdin.destroyed).toBe(true);
     expect(launches[0].writes.map(write => write.content)).toEqual(['bir', 'iki', 'üç']);
     expect(connections.broadcastToSession).toHaveBeenCalledWith(session, MessageType.SERVICE_ERROR,
@@ -197,7 +197,7 @@ describe('three prompt delivery and process lifecycle', () => {
     expect(limiter.snapshot().tasks[0]?.state).toBe('running');
     expect(launches.flatMap(proc => proc.writes.map(write => write.content))).toEqual(['bir', 'iki', 'üç']);
     result(launches[1]);
-    expect(limiter.snapshot().tasks).toEqual([]);
+    await vi.waitFor(() => expect(limiter.snapshot().tasks).toEqual([]));
   });
 
   it('echoes a held prompt before a fast result and does not restart streaming after its late write callback', async () => {
@@ -210,7 +210,7 @@ describe('three prompt delivery and process lifecycle', () => {
     const startsBeforeResult = vi.mocked(connections.broadcastToSession).mock.calls
       .filter(([, type]) => type === MessageType.STREAM_START).length;
     result(launches[0]);
-    expect(limiter.snapshot().tasks).toEqual([]);
+    await vi.waitFor(() => expect(limiter.snapshot().tasks).toEqual([]));
     held.complete();
     await vi.waitFor(() => expect(connections.broadcastToSession).toHaveBeenCalledWith(session,
       MessageType.USER_MESSAGE_BROADCAST, { content: 'held notice', sessionId: session }));

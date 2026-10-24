@@ -12,12 +12,12 @@ export async function runtimeResourcesHandler(connectionId: string, message: IPC
     await manager.ready;
     if (message.type === MessageType.GET_RUNTIME_RESOURCES) {
       const snapshot = await sampleRuntimeResources(connections);
-      connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...snapshot });
+      await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...snapshot });
       return;
     }
     if (message.type === MessageType.GET_RUNTIME_TASKS) {
       const sessionId = message.payload?.sessionId;
-      connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...manager.limiter.snapshot(),
+      await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...manager.limiter.snapshot(),
         ...(typeof sessionId === 'string' ? { queuedMessages: manager.limiter.queuedMessages(sessionId) } : {}),
       });
       return;
@@ -51,8 +51,8 @@ export async function runtimeResourcesHandler(connectionId: string, message: IPC
         } else throw new Error('The task has already started. Use Stop to interrupt it.');
       }
     }
-    connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...manager.limiter.snapshot() });
+    await connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, ...manager.limiter.snapshot() });
   } catch (error) {
-    connections.sendTo(connectionId, MessageType.ERROR, { requestId: message.requestId, error: error instanceof Error ? error.message : String(error) });
+    await connections.sendTo(connectionId, MessageType.ERROR, { requestId: message.requestId, error: error instanceof Error ? error.message : String(error) });
   }
 }

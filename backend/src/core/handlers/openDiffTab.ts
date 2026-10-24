@@ -28,7 +28,7 @@ export async function openDiffTabHandler(
     connections.sendTo(connectionId, MessageType.ACK, { requestId: message.requestId, status: 'ok' });
 
   if (!toolUseId) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: 'OPEN_DIFF_TAB requires a toolUseId',
@@ -41,15 +41,15 @@ export async function openDiffTabHandler(
   if (!peekPreview(toolUseId)) {
     // Answered already, so there is nothing to open. Not an error — the click
     // just lost a race with the decision.
-    ok();
+    await ok();
     return;
   }
 
   try {
     await bridge.openDiffTab({ toolUseId });
-    ok();
+    await ok();
   } catch (err) {
-    connections.sendTo(connectionId, MessageType.ACK, {
+    await connections.sendTo(connectionId, MessageType.ACK, {
       requestId: message.requestId,
       status: 'error',
       error: err instanceof Error ? err.message : String(err),

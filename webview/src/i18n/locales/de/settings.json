@@ -1,9 +1,31 @@
 {
+  "search": {
+    "label": "Einstellung finden",
+    "placeholder": "Einstellungen durchsuchen: RAM, Berechtigungen, Enter, Diff…",
+    "results": "Passende Einstellungen",
+    "empty": "Keine passenden Einstellungen",
+    "connectionScope": "Geltungsbereich wird im Abschnitt „Verbindung“ angezeigt"
+  },
+  "density": {
+    "label": "Oberflächendichte",
+    "description": "„Komfortabel“ fügt mehr Abstand und größere Bedienelemente hinzu. Ihre aktuelle Leseposition bleibt erhalten.",
+    "compact": "Kompakt",
+    "comfortable": "Komfortabel"
+  },
   "layout": {
     "title": "Einstellungen",
     "back": "Zurück",
     "toggleMenu": "Menü umschalten",
     "close": "Schließen"
+  },
+  "save": {
+    "pending": "Noch nicht gespeichert",
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert",
+    "error": "Speichern fehlgeschlagen",
+    "retry": "Erneut versuchen",
+    "retryFor": "Speichern von {{label}} erneut versuchen",
+    "failedFor": "{{label}} konnte nicht gespeichert werden. Öffnen Sie die Einstellungen erneut, um den Wert zu prüfen."
   },
   "nav": {
     "general": "Chat",

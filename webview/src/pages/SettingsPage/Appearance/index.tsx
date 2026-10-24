@@ -4,6 +4,8 @@ import { UiDirectionRow } from '../General/UiDirectionRow';
 import { DiffViewSection } from '../General/DiffViewSection';
 import { OpenSettingsRow } from '../General/OpenSettingsRow';
 import { SettingsDetails } from '../SettingsDetails';
+import { SettingsTarget } from '../SettingsSearch';
+import { DensityRow } from './DensityRow';
 import { SettingSection, SettingRow } from '../common';
 import { SoftWrapRow } from './SoftWrapRow';
 import { MessageNavigatorRow } from './MessageNavigatorRow';
@@ -75,6 +77,7 @@ export function AppearanceSettings() {
 
       <SettingSection>
         <UiLanguageRow />
+        <DensityRow />
         <SettingRow
           label={t('appearance.theme.colorTheme.label')}
           description={t('appearance.theme.colorTheme.description')}
@@ -179,9 +182,9 @@ export function AppearanceSettings() {
         />
       </SettingSection>
 
-      <SettingsDetails title={t('office.appearanceDetails')}>
+      <SettingsDetails id="appearance" title={t('office.appearanceDetails')}>
       <SettingSection><UiDirectionRow /><HostModeRow /><OpenSettingsRow /></SettingSection>
-      <DiffViewSection />
+      <SettingsTarget id="diff-view"><DiffViewSection /></SettingsTarget>
       <SettingSection title={t('appearance.scrolling.sectionTitle')}>
         <SettingRow
           label={t('appearance.scrolling.autoScrollThreshold.label')}

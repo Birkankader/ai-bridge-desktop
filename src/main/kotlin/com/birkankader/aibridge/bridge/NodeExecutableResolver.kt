@@ -1,5 +1,38 @@
 package com.birkankader.aibridge.bridge
 
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Remembers the auto-discovered `node` executable across backend respawns.
+ *
+ * Discovery runs `where.exe node` (Windows) or `which node` and then scans well-known
+ * install locations — a process launch that antivirus scanning can make slow — on every
+ * spawn, including every Retry and every exit-75 restart. The answer only changes when the
+ * search PATH changes or the file disappears, so it is keyed by the search PATH and checked
+ * for existence before reuse. A failed discovery is not remembered, so installing Node.js
+ * and pressing Retry works.
+ *
+ * Only auto-discovery is cached. A configured `nodePath` and the
+ * `AI_BRIDGE_NODE_PATH_OVERRIDE` variable are read before the cache on every spawn, so a
+ * settings change takes effect on the next start.
+ */
+internal class DiscoveredNodeCache(
+    private val isUsable: (String) -> Boolean = { File(it).isFile },
+) {
+    private val bySearchPath = ConcurrentHashMap<String, String>()
+
+    fun getOrDiscover(searchPath: String, discover: () -> String?): String? {
+        bySearchPath[searchPath]?.let { cached ->
+            if (isUsable(cached)) return cached
+            bySearchPath.remove(searchPath, cached)
+        }
+        val found = discover() ?: return null
+        bySearchPath[searchPath] = found
+        return found
+    }
+}
+
 /**
  * Pure logic for resolving which Node.js installation to use.
  *
