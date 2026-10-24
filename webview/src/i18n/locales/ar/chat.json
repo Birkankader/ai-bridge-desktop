@@ -171,7 +171,7 @@
       "newChat": "محادثة جديدة",
       "noMatchingSessions": "لا توجد جلسات مطابقة",
       "noSessionsYet": "لا توجد جلسات بعد",
-      "wslHostMismatch": "هذا المشروع داخل WSL. افتحه من صدفة WSL (شغّل `ccg`) لعرض المحادثات السابقة."
+      "wslHostMismatch": "هذا المشروع داخل WSL. افتحه من صدفة WSL (شغّل `ai-bridge`) لعرض المحادثات السابقة."
     },
     "workingDir": {
       "switchDisabledTitle": "لا يمكن تبديل دليل العمل أثناء نشاط الجلسة",

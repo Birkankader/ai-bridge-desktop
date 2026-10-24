@@ -174,7 +174,7 @@
       "newChat": "New Chat",
       "noMatchingSessions": "No matching sessions",
       "noSessionsYet": "No sessions yet",
-      "wslHostMismatch": "This project is in WSL. Open it from your WSL shell (run `ccg`) to see past conversations."
+      "wslHostMismatch": "This project is in WSL. Open it from your WSL shell (run `ai-bridge`) to see past conversations."
     },
     "workingDir": {
       "switchDisabledTitle": "Cannot switch working directory while a session is active",

@@ -68,6 +68,10 @@ describe('getSessionsHandler', () => {
       type: MessageType.WSL_HOST_MISMATCH,
       reason: expect.stringContaining('WSL'),
     });
+    // The CLI installs `ai-bridge`; a hint naming upstream `ccg` would send the user to a command that does not exist.
+    const reason = String((payload.serviceError as { reason?: string }).reason);
+    expect(reason).toContain('`ai-bridge`');
+    expect(reason).not.toContain('`ccg`');
     expect(mockGetSessionsList).not.toHaveBeenCalled();
   });
 

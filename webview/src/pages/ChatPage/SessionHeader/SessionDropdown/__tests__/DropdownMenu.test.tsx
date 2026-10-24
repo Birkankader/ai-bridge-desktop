@@ -40,7 +40,7 @@ describe('DropdownMenu', () => {
 
     expect(screen.queryByText('No sessions yet')).toBeNull();
     expect(
-      screen.getByText('This project is in WSL. Open it from your WSL shell (run `ccg`) to see past conversations.')
+      screen.getByText('This project is in WSL. Open it from your WSL shell (run `ai-bridge`) to see past conversations.')
     ).toBeDefined();
   });
 
@@ -61,7 +61,7 @@ describe('DropdownMenu', () => {
 
     expect(screen.getByText('No matching sessions')).toBeDefined();
     expect(
-      screen.queryByText('This project is in WSL. Open it from your WSL shell (run `ccg`) to see past conversations.')
+      screen.queryByText('This project is in WSL. Open it from your WSL shell (run `ai-bridge`) to see past conversations.')
     ).toBeNull();
   });
 
@@ -93,7 +93,7 @@ describe('DropdownMenu', () => {
 
     expect(screen.queryByText('Loading sessions...')).toBeNull();
     expect(
-      screen.getByText('This project is in WSL. Open it from your WSL shell (run `ccg`) to see past conversations.')
+      screen.getByText('This project is in WSL. Open it from your WSL shell (run `ai-bridge`) to see past conversations.')
     ).toBeDefined();
   });
 });

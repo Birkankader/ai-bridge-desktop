@@ -70,9 +70,19 @@ describe('loadBackgroundTaskOutput', () => {
       const realTranscript = join(realTranscriptDir, 'agent-a1.jsonl');
       await writeFile(realTranscript, '{"type":"user","uuid":"u1"}\n');
 
-      const outputFile = join(tmpDir, 'tasks', 'a1.output');
+      let outputFile = join(tmpDir, 'tasks', 'a1.output');
       await mkdir(join(tmpDir, 'tasks'), { recursive: true });
-      await symlink(realTranscript, outputFile);
+      try {
+        await symlink(realTranscript, outputFile);
+      } catch (error) {
+        if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+        // Windows refuses a file symlink without Developer Mode or admin rights. A directory junction
+        // needs neither, but cannot point at a file — so link the transcript's directory instead. The
+        // path still reaches the projects root only through a link, which is what this test is about.
+        const linkedDir = join(tmpDir, 'tasks', 'subagents-link');
+        await symlink(realTranscriptDir, linkedDir, 'junction');
+        outputFile = join(linkedDir, 'agent-a1.jsonl');
+      }
 
       const { loadBackgroundTaskOutput } = await import('../loadBackgroundTaskOutput');
       const result = await loadBackgroundTaskOutput({ outputFile });

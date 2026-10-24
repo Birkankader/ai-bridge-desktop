@@ -10,6 +10,14 @@ vi.mock('../../features/getProjectSessionsPath', async (importOriginal) => ({
   getProjectSessionsPath: vi.fn(),
 }));
 
+// ESM namespaces cannot be spied on (`vi.spyOn(fs, 'writeFile')` throws "Cannot redefine
+// property"), so the module is mocked with a pass-through spy: every write stays real until a
+// test queues a failure.
+vi.mock('fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs/promises')>();
+  return { ...actual, writeFile: vi.fn(actual.writeFile) };
+});
+
 import { forkSessionHandler } from '../forkSession';
 import { getProjectSessionsPath } from '../../features/getProjectSessionsPath';
 import type { ConnectionManager } from '../../../ws/connection-manager';
@@ -184,18 +192,23 @@ describe('forkSessionHandler', () => {
 
   it('reports a write failure instead of announcing a branch that is not there', async () => {
     const dir = await writeSession('origin', [user('u1', 'a'), assistant('a1', 'b'), user('u2', 'c')]);
+    // writeSession() and earlier tests already went through the spy; drop that history so the
+    // call count below can only come from the handler.
+    vi.mocked(fs.writeFile).mockClear();
     // Windows chmod does not revoke directory write access. Inject the actual
     // filesystem failure so this contract is exercised on every host.
-    const denied = vi.spyOn(fs, 'writeFile').mockRejectedValueOnce(Object.assign(new Error('Permission denied'), { code: 'EACCES' }));
+    vi.mocked(fs.writeFile).mockRejectedValueOnce(Object.assign(new Error('Permission denied'), { code: 'EACCES' }));
     const connections = createMockConnections();
 
     try {
       await fork(connections, { sessionId: 'origin', sendUuid: 'u2', workingDir: '/repo' });
 
+      expect(vi.mocked(fs.writeFile)).toHaveBeenCalledTimes(1);
       expect(ackOf(connections)?.status).toBe('error');
       expect(vi.mocked(connections.broadcastToAll)).not.toHaveBeenCalled();
     } finally {
-      denied.mockRestore();
+      // Back to the pass-through implementation, so a leftover once-value cannot leak.
+      vi.mocked(fs.writeFile).mockReset();
     }
   });
 

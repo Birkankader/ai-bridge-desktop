@@ -171,7 +171,7 @@
       "newChat": "Yeni konuşma",
       "noMatchingSessions": "Eşleşen oturum yok",
       "noSessionsYet": "Henüz oturum yok",
-      "wslHostMismatch": "Bu proje WSL içinde. Önceki konuşmaları görmek için WSL kabuğunuzdan açın (`ccg` komutunu çalıştırın)."
+      "wslHostMismatch": "Bu proje WSL içinde. Önceki konuşmaları görmek için WSL kabuğunuzdan açın (`ai-bridge` komutunu çalıştırın)."
     },
     "workingDir": {
       "switchDisabledTitle": "Etkin oturum varken çalışma dizini değiştirilemez",

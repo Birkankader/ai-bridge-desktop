@@ -94,7 +94,7 @@ describe('SessionsApi', () => {
         sessions: [],
         serviceError: {
           type: MessageType.WSL_HOST_MISMATCH,
-          reason: 'This project is inside WSL. Open the GUI from your WSL shell (run `ccg`).',
+          reason: 'This project is inside WSL. Open the GUI from your WSL shell (run `ai-bridge`).',
         },
       });
 

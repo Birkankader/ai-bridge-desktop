@@ -34,7 +34,7 @@ export async function getSessionsHandler(
   // 'linux'), so this never trips there. Issue #175.
   if (process.platform === 'win32' && isWslUncPath(workingDir)) {
     const reason =
-      'This project is inside WSL. Open the GUI from your WSL shell (run `ccg`) so ' +
+      'This project is inside WSL. Open the GUI from your WSL shell (run `ai-bridge`) so ' +
       'past conversations load with a Linux working directory instead of the Windows UNC path.';
     console.error('[getSessions]', 'WSL UNC path on win32 — returning host-mismatch notice:', workingDir);
     await connections.sendTo(connectionId, MessageType.ACK, {

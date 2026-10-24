@@ -514,7 +514,7 @@ async function ensureClaudeProcessInternal(
   if (process.platform === 'win32' && isWslUncPath(workingDir)) {
     const msg =
       'This project is inside WSL. On Windows, start the GUI from your WSL shell ' +
-      '(run `ccg` in a WSL terminal) so Claude runs with bash and a Linux working ' +
+      '(run `ai-bridge` in a WSL terminal) so Claude runs with bash and a Linux working ' +
       'directory instead of failing on the Windows UNC path.';
     console.error('[node-backend]', msg);
     if (options.quiet) return false;
