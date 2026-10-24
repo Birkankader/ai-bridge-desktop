@@ -51,13 +51,16 @@ export function useFormState(questions: QuestionItem[]) {
   const isOtherSelected = (qIdx: number): boolean =>
     questionFields[qIdx]?.selected.includes('Other') ?? false;
 
-  const canSubmitCurrent = (() => {
-    if (!currentField || currentField.selected.length === 0) return false;
-    if (currentField.selected.includes('Other')) {
-      return currentField.otherText.trim().length > 0;
+  // A question counts as answered once something is selected, and "Other" comes with text.
+  const isAnswered = (field?: QuestionField): boolean => {
+    if (!field || field.selected.length === 0) return false;
+    if (field.selected.includes('Other')) {
+      return field.otherText.trim().length > 0;
     }
     return true;
-  })();
+  };
+
+  const canSubmitCurrent = isAnswered(currentField);
 
   // Show the Submit button on the last tab or for multiSelect
   const showSubmitButton = isLastTab || currentQuestion?.multiSelect;
@@ -120,6 +123,14 @@ export function useFormState(questions: QuestionItem[]) {
 
     if (!isLastTab) {
       setValue('currentIndex', currentIndex + 1);
+      return null;
+    }
+
+    // The TabBar lets the user jump straight to the last tab. Do not submit an empty line for a
+    // question that was skipped (Claude would read it as an answer): go back to the first open one.
+    const firstOpen = getValues('questions').findIndex(field => !isAnswered(field));
+    if (firstOpen !== -1) {
+      setValue('currentIndex', firstOpen);
       return null;
     }
 

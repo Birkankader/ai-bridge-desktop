@@ -63,7 +63,7 @@ export function useAttachments(): UseAttachmentsReturn {
     });
 
     setAttachments((prev) => [...prev, attachment]);
-  }, []);
+  }, [t]);
 
   const addFileAttachment = useCallback((absolutePath: string, fileName: string, size?: number) => {
     const attachment = new FileAttachment({ fileName, absolutePath, size });
