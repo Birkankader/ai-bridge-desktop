@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { useChatStream } from '@/hooks/useChatStream';
+import { createMockBridge, installRafStub, streamEvent, type RafStub } from '@/hooks/__tests__/chatStreamHarness';
 import { createToolResultMerger } from '../../mergeToolResults';
 import { restoreQueuedMessages } from '../../restoreQueuedMessages';
 import { groupIntoSendSections } from '../../groupIntoSendSections';
@@ -69,5 +72,63 @@ describe.skipIf(runtimeProcess?.env.AI_BRIDGE_STREAM_BENCHMARK !== '1')('streami
     }));
     expect(renderedCount).toBeGreaterThan(0);
     expect(sectionCount).toBeGreaterThan(0);
+  });
+});
+
+// The same kind of delta stream through the real hook: buffering, the RAF
+// flush and React's commit of the updated list, which the transform replay
+// above leaves out. M5 compares these numbers before and after splitting
+// useChatStream into hooks/chatStream/.
+describe.skipIf(runtimeProcess?.env.AI_BRIDGE_STREAM_BENCHMARK !== '1')('useChatStream live replay benchmark', () => {
+  const hookFrames = 200;
+  const hookSamples = 7;
+  let raf: RafStub;
+  beforeAll(() => { raf = installRafStub(); });
+  afterAll(() => { vi.unstubAllGlobals(); });
+
+  it.each([100, 1000, 10000])('%i loaded entries / 200 text-delta frames through the hook', entryCount => {
+    const measurements: Record<'deltaToCommit' | 'total', number[]> = { deltaToCommit: [], total: [] };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    let finalLength = 0;
+    try {
+      for (let sample = -1; sample < hookSamples; sample++) {
+        raf.reset();
+        const { bridge, emit } = createMockBridge();
+        const { result, unmount } = renderHook(() => useChatStream({ bridge }));
+        act(() => result.current.loadMessages(streamingReplayFixture(entryCount)));
+        act(() => { result.current.addUserMessage('Next question'); });
+        act(() => { streamEvent(emit, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }); });
+        let deltaToCommit = 0;
+        const started = performance.now();
+        for (let frame = 0; frame < hookFrames; frame++) {
+          const frameStart = performance.now();
+          act(() => {
+            streamEvent(emit, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'one more token ' } });
+            raf.flushRAF();
+          });
+          deltaToCommit += performance.now() - frameStart;
+        }
+        const total = performance.now() - started;
+        finalLength = result.current.messages.length;
+        const reply = result.current.messages[result.current.messages.length - 1];
+        expect((reply.message?.content as Array<{ text?: string }>)[0].text).toBe('one more token '.repeat(hookFrames));
+        unmount();
+        if (sample >= 0) {
+          measurements.deltaToCommit.push(deltaToCommit / hookFrames);
+          measurements.total.push(total / hookFrames);
+        }
+      }
+    } finally {
+      log.mockRestore();
+    }
+    console.info('STREAM_HOOK_REPLAY', JSON.stringify({
+      entryCount, frames: hookFrames, samples: hookSamples,
+      runtime: { node: runtimeProcess?.version, platform: runtimeProcess?.platform, arch: runtimeProcess?.arch },
+      medianMsPerFrame: Object.fromEntries(Object.entries(measurements).map(([stage, values]) => [stage, Number(median(values).toFixed(4))])),
+      samplesMsPerFrame: measurements,
+      scope: 'useChatStream: CLI_EVENT delta -> RAF flush -> React commit; no DOM rendering',
+    }));
+    // loaded entries + the user prompt + the streaming reply
+    expect(finalLength).toBe(entryCount + 2);
   });
 });
