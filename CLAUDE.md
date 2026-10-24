@@ -2,9 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+> Everything from `## Project Overview` down is identical to [AGENTS.md](./AGENTS.md), the same guide for other agent tools. Change both files together: `diff <(sed -n '/^## Project Overview/,$p' CLAUDE.md) <(sed -n '/^## Project Overview/,$p' AGENTS.md)` must print nothing.
+
 ## Project Overview
 
-A Claude Code GUI plugin for JetBrains IDEs. The goal is to provide the same UX as Cursor's Claude Code extension inside the JetBrains environment.
+**AI Bridge** (plugin ID `com.birkankader.ai-bridge`, Kotlin package `com.birkankader.aibridge`, version in `gradle.properties`) is a Claude Code GUI plugin for JetBrains IDEs. The goal is to provide the same UX as Cursor's Claude Code extension inside the JetBrains environment.
+
+It is an independent fork of Swttch v0.30.1 (formerly "Claude Code with GUI", `claude-code-gui`); releases up to 0.39 used another plugin ID and the `claude-code-for-acme` data directory. See [COMMUNITY_NOTICE.md](./COMMUNITY_NOTICE.md). The repository is `github.com/Birkankader/ai-bridge`; older names remain in historical reports ([docs/reports/](./docs/reports/)) and in upstream issue links (`github.com/Swttch/swttch`).
 
 ## ★ Core Principles — CLI Equivalence & Independence from Official Support (top priority, must not be violated)
 
@@ -69,11 +73,18 @@ Regardless of the client's runtime environment, the WebView always communicates 
 | Term | Meaning |
 |------|------|
 | **JetBrains mode** | The IDE spawns the Node.js backend and connects through the JCEF WebView. Enabled by the `JETBRAINS_MODE=true` environment variable. |
-| **Standalone mode** | The Node.js backend runs outside the IDE and is accessed from a regular browser. Applied automatically when `JETBRAINS_MODE` is not set. Two bootstrap paths: ① the Vite dev server for development, ② the `ccg` command (terminal launcher) on the user's machine. |
+| **Standalone mode** | The Node.js backend runs outside the IDE and is accessed from a regular browser. Applied automatically when `JETBRAINS_MODE` is not set. Two bootstrap paths: ① the Vite dev server for development, ② the `ai-bridge` command (terminal launcher, `cli/`) on the user's machine. |
 
-Distribution artifact names follow these terms as well — `claude-code-gui-standalone-v<ver>.tgz` is the backend + webview runtime for standalone mode. The JetBrains mode artifact is the marketplace zip (`swttch-<ver>.zip`, derived from `rootProject.name` in `settings.gradle.kts`).
+Distribution artifacts (all from `scripts/build.sh`; `<ver>` = `pluginVersion` in `gradle.properties`, kept equal to `backend/package.json` and `webview/package.json`):
 
-> **Do not change the standalone tgz filename.** `claude-code-gui-standalone-v<ver>.tgz` is produced by `scripts/build.sh`, and `cli/lib/runtime.sh` downloads it from the release under the same name. The `ccg` already installed on users' machines has this name hardcoded, so renaming it breaks runtime downloads for existing users.
+| Artifact | Command | Purpose |
+|------|------|------|
+| `build/distributions/ai-bridge-<ver>.zip` | `build-plugin` / `dist` | JetBrains mode plugin; name from `rootProject.name` in `settings.gradle.kts`. `release-site` publishes it as `ai-bridge-<ver>-<sha12>.zip` |
+| `dist/ai-bridge-standalone-v<ver>.tgz` | `standalone-tgz` | Standalone runtime (backend + webview) the `ai-bridge` CLI downloads |
+| `dist/ai-bridge-cli-v<ver>.tar.gz` | `ai-bridge-cli-tgz` | The `ai-bridge` launcher |
+| `dist/ai-bridge-<ver>-source.zip` | `source-zip` | Corresponding source (AGPL), published next to the plugin |
+
+> **Do not rename these files.** `cli/lib/runtime.sh` downloads `ai-bridge-standalone-v<ver>.tgz` under exactly this name and the `ai-bridge` CLI already installed on users' machines has it hardcoded, so a rename breaks runtime downloads for existing users. `distribution/release_site.sh` reads `build/distributions/ai-bridge-<ver>.zip`.
 
 ### Core Principles
 
@@ -162,18 +173,36 @@ Every IPC message `type` passed between webview↔backend (and Node↔Kotlin) us
 - **When adding a new message type**: add a member to the enum and document **the meaning of each value in an English comment** (direction: inbound webview→backend / outbound backend→webview / Node↔Kotlin / logging channel). Apply the same change to both `shared` directories.
 - **Scope**: everywhere a message `type` is used — `bridge.request`/`send`/`subscribe`/`waitFor`, backend routing `switch...case`, `connections.sendTo`/`broadcast`, JSON-RPC `method`, logging channels (`LOG_BATCH`), etc. However, sub-classifications inside the `payload` that are not the message envelope (`type`) (e.g. `CLI_ERROR` in a CLI_EVENT payload) are out of scope.
 
-## User Data Directory (`~/.claude-code-gui`) — Do Not Rename
+## User Data Directory (`~/.ai-bridge`) — Do Not Rename
 
-User data is stored in `~/.claude-code-gui` (can be overridden with the `CCG_HOME` environment variable). **This path stays as it is even after the product was rebranded to Swttch.**
+User data is stored in `~/.ai-bridge` (`join(homedir(), '.ai-bridge')` in the backend; there is no override variable) and per project in `<project>/.ai-bridge/settings.json`. **These are not our files; they are the user's assets.**
 
-It contains account credentials (`accounts.json`, `accounts/`, permission `600`), global settings (`settings.js`), sponsor licenses, scheduled messages, the CLI process registry, and the cloudflared installation (`bin/`). **These are not our files; they are the user's assets.**
+| Path | Contents |
+|------|------|
+| `settings.js` | Global settings |
+| `accounts.json`, `accounts/<id>.json` | Saved Claude accounts (credential snapshots, permission `600`) |
+| `projects.json`, `scheduled-messages.json`, `conversation-annotations.json`, `profile.json` | Project list, scheduled messages, message bookmarks and notes, per-install pseudonymous id |
+| `harnesses/`, `harness-sessions/` | Installed ACP harnesses and their conversations |
+| `context-limits/`, `task-limits/` | Budget caches |
+| `logs/` | Diagnostic logs ([logging.md](./logging.md)) |
+| `cli-registry/`, `win-job-cache/`, `mcp/`, `bin/`, `auth-secret` | Process registry, Windows job helper cache, generated MCP configs, cloudflared, the launcher's auth secret |
+| `runtimes/<ver>/` | Standalone runtimes installed by the `ai-bridge` CLI (`AI_BRIDGE_HOME`, default `~/.ai-bridge`, relocates only the CLI installation) |
+| `<Claude project dir>/.ai-bridge-session-titles.json` | Chat titles typed in the GUI, next to Claude's transcripts |
 
-- Do not move it to `~/.swttch` or the like because of the rebranding. If the path changes, every user loses their logins, settings, and sponsor licenses.
-- It is a hidden directory that users don't notice, so there is nothing to gain from unifying the name. Confusion such as "where is this?" is resolved in the README and marketplace documentation.
-- If it ever has to be moved, do not mix it into rebranding work — handle it in a **separate PR**. Even then, start not with a move but with **copying and then reading from both locations in parallel**, keep the old-path fallback across several versions, and if migration fails, keep working silently with the old path.
-- `CCG_HOME` is a publicly documented contract in `cli/install.sh`. There may already be users who use a custom path.
+### Data carried over from the previous identity
 
-For the same reason, **do not rename the `ccg` command name or the 29 `CCG_*` environment variables either.** `ccg` is a name users type themselves and register in their PATH, so renaming it makes the command disappear for users who already installed it. `CCG_*` is also a public contract, so do not touch it because of the rebranding.
+Releases up to 0.39 stored their data under `claude-code-for-acme` names. `backend/src/core/features/legacy-data.ts` carries it over without touching the old files:
+
+- `importLegacyDataDir` copies `~/.claude-code-for-acme` into `~/.ai-bridge` once, before anything writes `~/.ai-bridge`, skipping `logs`, `cli-registry`, `win-job-cache`, `runtimes`, `bin`, `mcp` and `auth-secret`. The `.legacy-data-imported` marker stops it from running again; nothing is moved or deleted.
+- `adoptLegacyProjectSettings` copies `<project>/.claude-code-for-acme/settings.json` to `<project>/.ai-bridge/settings.json` on first use, only when the new file is absent.
+- `adoptLegacySessionTitles` does the same for `.claude-code-for-acme-session-titles.json` → `.ai-bridge-session-titles.json`.
+
+### Rules
+
+- Do not rename or move `~/.ai-bridge`. If the path changes, every user loses their logins, settings and chat titles.
+- If it ever has to be moved, do not mix it into other work — handle it in a **separate PR**. Start not with a move but with **copying and then reading from both locations in parallel**, keep the old-path fallback across several versions, and if migration fails, keep working silently with the old path. The legacy import above is the model.
+- The launcher is **`ai-bridge`** (`cli/bin/ai-bridge`) with `AI_BRIDGE_*` variables (`AI_BRIDGE_HOME`, `AI_BRIDGE_RELEASE_REPO`, `AI_BRIDGE_VERSION`, …). Users type the command and put it on their PATH, and `cli/install.sh` documents the variables — they are public contracts, do not rename them.
+- Upstream Swttch names (the `ccg` launcher, `CCG_*` variables, the `claude-code-gui` data directory) are not used; tests assert that upstream variables are ignored (`independent-services.test.ts`, `bundle-isolation.test.ts`). Leave the remaining `ccg` mentions in comments and fixtures alone — renaming them is not brand cleanup. User-facing text names `ai-bridge`.
 
 ## State Machine
 
@@ -207,9 +236,24 @@ All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `
 | `bash ./scripts/build.sh dist` | Build for distribution (be + wv + buildPlugin) |
 | `bash ./scripts/build.sh run-ide` | Run the IDE for testing |
 | `bash ./scripts/build.sh clear-cache` | Reset build caches/outputs |
+| `bash ./scripts/build.sh be-lint` | Backend TypeScript check |
+| `bash ./scripts/build.sh be-test [path]` | Backend tests (vitest) |
 | `bash ./scripts/build.sh wv-lint` | WebView TypeScript check |
-| `bash ./scripts/build.sh wv-test` | WebView tests |
+| `bash ./scripts/build.sh wv-test [path]` | WebView tests |
+| `bash ./scripts/build.sh test [--tests '*FooTest*']` | Kotlin tests |
+| `bash ./scripts/build.sh cli-test [file.bats]` | `ai-bridge` CLI and repo-script tests (bats) |
+| `bash ./scripts/build.sh verify-plugin` | Plugin Verifier over the configured IDE matrix |
+| `bash ./scripts/build.sh standalone-tgz` | Standalone runtime archive (needs `be-build` + `wv-build`) |
+| `bash ./scripts/build.sh source-zip` | Corresponding-source archive |
+| `bash ./scripts/build.sh release-site <website-checkout> [--publish]` | Prepare (or publish) the update repository; see [distribution/README_TR.md](./distribution/README_TR.md) |
 | `bash ./scripts/build.sh all` | Full build + run the IDE |
+
+### Toolchain
+
+- **JDK 17** — `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=17`) makes Gradle run its daemon on a local JDK 17 (auto-detected, e.g. `~/.jdks`) whatever `JAVA_HOME` points to; `kotlin { jvmToolchain(17) }` compiles for 17.
+- **Python 3** — `source-zip`, `update-repo-test`, `release-site` (3.11+ for the last two). `scripts/resolve-python.sh` tries `python3`, `python`, `py -3` and skips candidates that are not a working Python 3 (e.g. the Windows Store `python3` alias).
+- **pnpm** pinned in `packageManager`; **Node.js** 18+ (24 in development).
+- **Windows**: run `build.sh` from Git Bash (`bash` in PowerShell may start WSL). `scripts/build.sh` and `build.gradle.kts` are committed with CRLF — edit them without changing line endings.
 
 ### Agent Behavior Guidelines
 
@@ -226,17 +270,21 @@ Project-local skills live in `.claude/skills/`. Prefer **project-local skills** 
 
 | Skill | File path | Trigger keywords |
 |------|-----------|--------------|
-| `/cc-gui-reporter` | `.claude/skills/cc-gui-reporter/SKILL.md` | "check marketplace", "check reviews/comments/replies", "unanswered", "unresolved bugs", "status", "report", "triage", "rapor", "durum" |
-| `/deploy` | `.claude/skills/deploy/SKILL.md` | "deploy", "release", "publish", "publish to marketplace", "yayınla", "sürüm çıkar" |
 | `/build` | `.claude/skills/build/SKILL.md` | "build", "compile", "derle" |
 | `/precheck` | `.claude/skills/precheck/SKILL.md` | "precheck", "pre-deploy check", "pre-release review", "ön kontrol" |
+| `/deploy` | `.claude/skills/deploy/SKILL.md` | "deploy", "release", "publish", "publish to marketplace", "yayınla", "sürüm çıkar" |
 | `/release-monitor` | `.claude/skills/release-monitor/SKILL.md` | "release monitoring", "release-monitor", "marketplace monitoring", "check approval", "sürüm takibi" |
+| `/cc-gui-reporter` | `.claude/skills/cc-gui-reporter/SKILL.md` | "check marketplace", "check reviews/comments/replies", "unanswered", "unresolved bugs", "status", "report", "triage", "rapor", "durum" |
+| `/pr-checklist` | `.claude/skills/pr-checklist/SKILL.md` | "before opening a PR", "pre-PR review", "PR checklist", "PR öncesi kontrol" |
+| `/add-locale` | `.claude/skills/add-locale/SKILL.md` | "add language", "add locale", "translate the UI", "dil ekle", "çeviri ekle" |
+
+All seven are tracked (whitelisted in `.gitignore`). AI Bridge ships through its own update repository, so `/deploy` and `/release-monitor` work on `scripts/build.sh release-site` and the live feed at `https://birkankader.com/plugins/ai-bridge/`; nothing is pushed or published without the user's explicit go-ahead.
 
 Data collection for `/cc-gui-reporter` is handled by `./ignore/cc-gui-report.sh` (the user can run it directly; read-only. Not tracked by git — `ignore/` folder).
 
 ## JetBrains SDK API Usage Cautions
 
-When publishing to the JetBrains Marketplace, the **Plugin Verifier** automatically validates API usage.
+Every release runs the JetBrains **Plugin Verifier** (`verify-plugin`, also part of `release-site`); the Marketplace runs the same check on every upload.
 
 - Using a **Deprecated API** → warning
 - Using an **Internal API** → error, publication may be rejected
@@ -245,6 +293,8 @@ When publishing to the JetBrains Marketplace, the **Plugin Verifier** automatica
 - Before publishing, always build with `bash ./scripts/build.sh dist` and check the Plugin Verifier results
 
 ## JetBrains Marketplace Approval Guidelines (v1.3, 2026-03-31)
+
+> AI Bridge is currently distributed through its own update repository (`https://birkankader.com/plugins/ai-bridge/updatePlugins.xml`, see [distribution/README_TR.md](./distribution/README_TR.md)), not the Marketplace. These guidelines remain the bar for every release and apply in full if the plugin is submitted there.
 
 All of the criteria below must be met when publishing. Violations may delay or block approval.
 

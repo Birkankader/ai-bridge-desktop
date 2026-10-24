@@ -2,6 +2,8 @@
 
 This file provides guidance to AI coding agents when working with code in this repository.
 
+> Everything from `## Project Overview` down is identical to [CLAUDE.md](./CLAUDE.md), the same guide for Claude Code. Change both files together: `diff <(sed -n '/^## Project Overview/,$p' CLAUDE.md) <(sed -n '/^## Project Overview/,$p' AGENTS.md)` must print nothing.
+
 ## Definition of the Term "Agent"
 
 In this document, **"Agent"** means a general-purpose AI coding agent that is not tied to any specific tool.
@@ -10,13 +12,44 @@ This document is written so that it can be used as a reference from any agent to
 
 ## Project Overview
 
-A Claude Code GUI plugin for JetBrains IDEs. The goal is to provide the same UX as Cursor's Claude Code extension inside the JetBrains environment.
+**AI Bridge** (plugin ID `com.birkankader.ai-bridge`, Kotlin package `com.birkankader.aibridge`, version in `gradle.properties`) is a Claude Code GUI plugin for JetBrains IDEs. The goal is to provide the same UX as Cursor's Claude Code extension inside the JetBrains environment.
+
+It is an independent fork of Swttch v0.30.1 (formerly "Claude Code with GUI", `claude-code-gui`); releases up to 0.39 used another plugin ID and the `claude-code-for-acme` data directory. See [COMMUNITY_NOTICE.md](./COMMUNITY_NOTICE.md). The repository is `github.com/Birkankader/ai-bridge`; older names remain in historical reports ([docs/reports/](./docs/reports/)) and in upstream issue links (`github.com/Swttch/swttch`).
+
+## ★ Core Principles — CLI Equivalence & Independence from Official Support (top priority, must not be violated)
+
+This project exists because **the official JetBrains Claude Code plugin is cruder than the official Cursor extension and is not being updated, so we build a better one ourselves**. Therefore the following are **the baseline for every feature design**. (New contributors and agents must internalize these before working on any feature.)
+
+1. **CLI equivalence**: "Anything an existing user can do in the CLI (`claude ...`) must also be possible in the GUI." When designing a feature, **first ask "Which command does a CLI user run to do this?"**, and make that official command the reference interface.
+
+2. **Independence from official support**: **Do not depend on Claude's official SDK libraries or on undocumented internal protocols.** Depending on them creates a lock-in where "it works in the CLI, but only the GUI is blocked because of policy or a not-yet-released feature", and at that moment the reason this project exists collapses. If we were going to rely on official support, there would have been no reason to start this project in the first place.
+
+3. **Imitate only the UX of reference products**: What we follow from reference products such as Cursor is **the screens and features (UX)**, not **the internal implementation means** used to build them. Example: even if Cursor uses the undocumented internal protocol `control_request{subtype:"mcp_status"}` to query MCP status, we implement that screen with the official `claude mcp list` command.
+
+4. **Communication we control directly is our own asset**: Our direct control of claude over stdin/stdout (`control_request` interrupt/set_model etc., `backend/src/core/claude-process.ts`) is **not** a "dependency on the official SDK library" — **it is communication we implemented ourselves**. Improving its completeness is the right thing to do — but **do not depend on undocumented subtypes; use them only as auxiliary optimizations, and always guarantee the official CLI command fallback as the first priority**.
+
+> Stability criterion: **the output contract of official commands that users run directly in the terminal** (e.g. the text output of `claude mcp list`) > **undocumented inter-program internal protocols**. Even if the latter looks more convenient because it is more "structured", the former takes precedence, both for stability and for our philosophy.
+
+### Recorded Exceptions
+
+A principle is a principle, not an inviolable law. It may be violated only in special cases that fall under one of the following, and in that case you must **obtain the user's direct decision and record the rationale for that decision in a document.**
+
+- When it is unavoidable because there is no other alternative
+- When the exception's approach yields an overwhelmingly greater benefit than the approach that keeps the principle (a human makes that judgment)
+- When the exception's approach is the most fundamentally correct way to implement the feature, compared with the approach that keeps the principle
+
+The procedure is described in [docs/principle-exceptions/README.md](./docs/principle-exceptions/README.md).
+
+The exceptions recorded so far are:
+
+- [Use the undocumented `control_request{subtype:"mcp_status"}` to query the MCP server list](./docs/principle-exceptions/363-mcp-status-control-request.md) — violates items 2 and 3 above. Adopted on the condition that the official `claude mcp list` path is always kept alive as a fallback ([#363](https://github.com/Swttch/swttch/issues/363))
+- [Implement rewind and fork with CLI flags that are not listed in `--help`](./docs/principle-exceptions/356-rewind-and-fork-hidden-cli-flags.md) — violates item 2 above. There is no alternative, because `/rewind` does not support non-interactive mode. Since there is no fallback, if the flags disappear, do not try to revive the feature — hide the menu instead ([#356](https://github.com/Swttch/swttch/issues/356))
 
 ## Architecture
 
 Consists of 3 layers:
 
-1. **Node.js Backend (the only backend)** - Runs the Agent CLI, session/settings/file I/O, WebSocket server
+1. **Node.js Backend (the only backend)** - Runs the Claude Code CLI, session/settings/file I/O, WebSocket server
 2. **WebView UI** - Chat/session/diff card UI, a faithful implementation of the Cursor UX (communicates with Node.js over WebSocket)
 3. **Bridge (per-environment adapter)** - BrowserBridge (browser) / KotlinBridge (JetBrains IDE native APIs)
 
@@ -41,11 +74,53 @@ Regardless of the client's runtime environment, the WebView always communicates 
 
 **Both environments are environments where the real product runs.** The browser environment is not development-only; it is a standalone distribution target.
 
+### Execution Mode Terms
+
+| Term | Meaning |
+|------|------|
+| **JetBrains mode** | The IDE spawns the Node.js backend and connects through the JCEF WebView. Enabled by the `JETBRAINS_MODE=true` environment variable. |
+| **Standalone mode** | The Node.js backend runs outside the IDE and is accessed from a regular browser. Applied automatically when `JETBRAINS_MODE` is not set. Two bootstrap paths: ① the Vite dev server for development, ② the `ai-bridge` command (terminal launcher, `cli/`) on the user's machine. |
+
+Distribution artifacts (all from `scripts/build.sh`; `<ver>` = `pluginVersion` in `gradle.properties`, kept equal to `backend/package.json` and `webview/package.json`):
+
+| Artifact | Command | Purpose |
+|------|------|------|
+| `build/distributions/ai-bridge-<ver>.zip` | `build-plugin` / `dist` | JetBrains mode plugin; name from `rootProject.name` in `settings.gradle.kts`. `release-site` publishes it as `ai-bridge-<ver>-<sha12>.zip` |
+| `dist/ai-bridge-standalone-v<ver>.tgz` | `standalone-tgz` | Standalone runtime (backend + webview) the `ai-bridge` CLI downloads |
+| `dist/ai-bridge-cli-v<ver>.tar.gz` | `ai-bridge-cli-tgz` | The `ai-bridge` launcher |
+| `dist/ai-bridge-<ver>-source.zip` | `source-zip` | Corresponding source (AGPL), published next to the plugin |
+
+> **Do not rename these files.** `cli/lib/runtime.sh` downloads `ai-bridge-standalone-v<ver>.tgz` under exactly this name and the `ai-bridge` CLI already installed on users' machines has it hardcoded, so a rename breaks runtime downloads for existing users. `distribution/release_site.sh` reads `build/distributions/ai-bridge-<ver>.zip`.
+
 ### Core Principles
 
-- **Node.js is the only backend**: All business logic (sessions, settings, Agent CLI, file I/O) is handled in Node.js
+- **Node.js is the only backend**: All business logic (sessions, settings, Claude CLI, file I/O) is handled in Node.js
 - **Bridge is an ORM adapter**: Only features that must differ per environment (editor tabs, diff viewer, etc.) are abstracted behind the Bridge interface
 - **Kotlin is an implementation that sits behind Node.js**: The WebView does not communicate with Kotlin directly. When Node.js needs an IDE-native feature, it calls the Bridge (Kotlin)
+
+### ★ The Bridge Is the Only Two-Way Path Between Environment and Backend (must not be violated)
+
+The Bridge is the mechanism that **mediates between the runtime environment and the Node backend by normalizing the formats of both sides**. As with MCP, the two sides do not know each other directly and talk only through the Bridge.
+
+**Direction is not part of the Bridge's definition. Everything coming in and everything going out passes through the Bridge.**
+
+| Direction | Rule |
+|------|------|
+| Environment → Backend | **The only path** by which the environment (JetBrains, etc.) delivers anything to the backend **is the Bridge** |
+| Backend → Environment | **The only way** the backend controls the environment **is the Bridge** |
+
+#### Every Bridge Implements the Same Capabilities
+
+The capabilities declared in the `Bridge` interface must be **achieved by every implementation, without exception**. A `BrowserBridge` opting out with "there is no IDE, so we can't do this" is a violation of the principle. Finding **by what means that capability can be achieved** in that environment is the job of the Bridge implementation.
+
+- JetBrains: **receives, translates, and forwards** what the IDE already knows (VFS events, etc.)
+- Terminal (standalone): there is no host to mediate, so it **achieves the capability directly with the means available in that environment**
+
+Do not misread the second case as "the Bridge does the work on its own". It fulfills the same contract in each environment's own way, and this is the mechanism that lets the backend **not need to know which environment it is attached to**.
+
+> **Why this principle was created**: In #359, file change detection was wired directly into the JetBrains path only, and was not added to the Bridge interface. As a result, **the feature was entirely missing for standalone users**, and nobody noticed until it was reviewed in the browser. Had it been put on the interface, `BrowserBridge` could not have gotten away without implementing it — the interface is a mechanism that exposes missing pieces, and we did not use it.
+
+**Only genuine no-ops stay no-ops.** Something like "open an editor tab", whose very concept exists only inside the IDE, is correctly a no-op in the browser. In contrast, **a capability that is meaningful in every environment, such as "knowing that a file changed", cannot be left as a no-op.** Deciding question: *"Does a user of that environment lose out if this capability is missing?"* If so, it is not a no-op — it is unimplemented.
 
 ### No Code Duplication
 
@@ -53,25 +128,35 @@ Since Node.js is the only backend, there is no need for dual implementations of 
 
 ## Original Data Preservation Principle
 
-The original data structures produced by the Agent CLI (JSONL entries, session metadata, etc.) must **keep their structure as-is all the way to the WebView end**.
+The original data structures produced by the Claude Code CLI (JSONL entries, session metadata, etc.) must **keep the structure of each entry, unedited, all the way to the WebView end**.
+
+> **Why this principle was created**: The backend **repeatedly tended to edit what it forwarded down to only what was needed**, picking out the useful fields that Claude Code streams to us on the grounds that "the UI only needs this much right now". As a result, it later cost us effort to re-learn and trust the original structure. The core of this principle is therefore **"Do not edit data structures in the backend; send them to the frontend as they are."** It is enforced and will continue to be upheld.
 
 ### Rules
 
 1. **No renaming of keys/values**: Do not rename original field names in intermediate layers. (e.g. `title` → ~~`firstPrompt`~~, `createdAt` → ~~`created`~~)
-2. **No intermediate filtering**: The intermediate forwarding layer (the Node.js backend) must not filter or drop original data. Filtering is the responsibility of the WebView, the final consumer.
+2. **No editing of entry structure**: The intermediate forwarding layer (the Node.js backend) must not edit the structure of individual entries or pick out fields and drop the rest. Edits that send only a subset of the original fields "because they aren't needed right now" are exactly what this principle targets.
 3. **No information loss**: Do not remove fields from the forwarding path, even if the current UI does not use them. Preserve their potential for future use.
 4. **Data type conversion is allowed**: Type mapping between languages (e.g. JSON → Kotlin data class → JSON) is allowed, but key names and structure must not change in the process.
 
+### Exception for Range Splitting (Pagination / Views)
+
+For performance, it is allowed to **send data in split ranges instead of all at once (pagination), or to send only the current conversation chain (active-chain filter)**. What this principle forbids is *editing or distorting the structure*, not *splitting the amount (range)*. However, all of the following must be satisfied.
+
+1. **Per-entry structure stays intact**: Even when sent in parts, each entry that is forwarded keeps its original structure unedited (rules 1–4 above apply to individual entries as they are). Cutting a range is different from editing the inside of an entry.
+2. **Guaranteed complete access with nothing missing**: Partial delivery means "not sent right now", not "can never be seen". When the frontend requests it, it must be able to receive the remaining range with nothing missing (e.g. the full history can be reached via "show earlier messages"; with pagination off, everything is loaded).
+3. **Decision criterion**: "Leave the structure as it is, and deliver enough that everything is accessible with nothing missing" — then the compromise is justified. Conversely, "this field/entry isn't used, so strip it out of the structure entirely before sending" is still a violation.
+
 ### Rationale
 
-- The project does not yet make full use of the Agent's original data. If an intermediate layer edits the information, it later causes unnecessary cost to re-learn the original structure.
-- **Looking at the data in any layer, you must be able to tell "what the Agent original looks like", and you must be able to trust that content.**
+- The project does not yet make full use of Claude Code's original data. If an intermediate layer edits the information, it later causes unnecessary cost to re-learn the original structure.
+- **Looking at the data in any layer, you must be able to tell "what the Claude Code original looks like", and you must be able to trust that content.**
 
 ### Scope
 
 | Layer | Role | Allowed | Not allowed |
 |------|------|-------------|---------------|
-| Node.js backend (dev-bridge) | Forward the original | Type conversion, serialization | Field renaming, filtering, omission |
+| Node.js backend (dev-bridge) | Forward the original | Type conversion, serialization, range splitting (pagination) / narrowing to the current conversation view — provided entry structure is preserved + complete access is guaranteed | Field renaming, editing entry structure, omissions that make data inaccessible |
 | WebView (React) | Final consumer | Filtering, sorting, processing for display | — |
 
 ## Consistent Naming Principle
@@ -84,6 +169,47 @@ Names that refer to the same purpose and the same action use **the same word** c
 2. **Different words for different actions.** Operations with different meanings, such as "reset the session in the current tab" and "open a new editor tab", must not share the same name.
 3. **Use clear verbs.** Use CRUD verbs (`create`, `get`, `update`, `delete`) or clear action verbs (`load`, `clear`, `open`, `stop`). Avoid ambiguous words such as `new` and `change`.
 
+### IPC Message Types Use the `MessageType` Enum (Single Source)
+
+Every IPC message `type` passed between webview↔backend (and Node↔Kotlin) uses the `MessageType` enum instead of plain string literals.
+
+- **Where it is defined**: `webview/src/shared/message-type.ts` ↔ `backend/src/shared/message-type.ts` (mirrored directories, 1:1 sync required — see `shared/CLAUDE.md`). The webview imports from `@/shared`, the backend from `../shared` (adjusted to the path depth).
+- **Member name = string value**: `MessageType.GET_ACCOUNT === 'GET_ACCOUNT'`. The wire format and the code read the same and can be grepped the same way. This is the mechanism that enforces the "one word per action" principle above at the IPC boundary.
+- **Forbidden**: plain strings such as `send('GET_ACCOUNT')`. Always use `send(MessageType.GET_ACCOUNT)`.
+- **When adding a new message type**: add a member to the enum and document **the meaning of each value in an English comment** (direction: inbound webview→backend / outbound backend→webview / Node↔Kotlin / logging channel). Apply the same change to both `shared` directories.
+- **Scope**: everywhere a message `type` is used — `bridge.request`/`send`/`subscribe`/`waitFor`, backend routing `switch...case`, `connections.sendTo`/`broadcast`, JSON-RPC `method`, logging channels (`LOG_BATCH`), etc. However, sub-classifications inside the `payload` that are not the message envelope (`type`) (e.g. `CLI_ERROR` in a CLI_EVENT payload) are out of scope.
+
+## User Data Directory (`~/.ai-bridge`) — Do Not Rename
+
+User data is stored in `~/.ai-bridge` (`join(homedir(), '.ai-bridge')` in the backend; there is no override variable) and per project in `<project>/.ai-bridge/settings.json`. **These are not our files; they are the user's assets.**
+
+| Path | Contents |
+|------|------|
+| `settings.js` | Global settings |
+| `accounts.json`, `accounts/<id>.json` | Saved Claude accounts (credential snapshots, permission `600`) |
+| `projects.json`, `scheduled-messages.json`, `conversation-annotations.json`, `profile.json` | Project list, scheduled messages, message bookmarks and notes, per-install pseudonymous id |
+| `harnesses/`, `harness-sessions/` | Installed ACP harnesses and their conversations |
+| `context-limits/`, `task-limits/` | Budget caches |
+| `logs/` | Diagnostic logs ([logging.md](./logging.md)) |
+| `cli-registry/`, `win-job-cache/`, `mcp/`, `bin/`, `auth-secret` | Process registry, Windows job helper cache, generated MCP configs, cloudflared, the launcher's auth secret |
+| `runtimes/<ver>/` | Standalone runtimes installed by the `ai-bridge` CLI (`AI_BRIDGE_HOME`, default `~/.ai-bridge`, relocates only the CLI installation) |
+| `<Claude project dir>/.ai-bridge-session-titles.json` | Chat titles typed in the GUI, next to Claude's transcripts |
+
+### Data carried over from the previous identity
+
+Releases up to 0.39 stored their data under `claude-code-for-acme` names. `backend/src/core/features/legacy-data.ts` carries it over without touching the old files:
+
+- `importLegacyDataDir` copies `~/.claude-code-for-acme` into `~/.ai-bridge` once, before anything writes `~/.ai-bridge`, skipping `logs`, `cli-registry`, `win-job-cache`, `runtimes`, `bin`, `mcp` and `auth-secret`. The `.legacy-data-imported` marker stops it from running again; nothing is moved or deleted.
+- `adoptLegacyProjectSettings` copies `<project>/.claude-code-for-acme/settings.json` to `<project>/.ai-bridge/settings.json` on first use, only when the new file is absent.
+- `adoptLegacySessionTitles` does the same for `.claude-code-for-acme-session-titles.json` → `.ai-bridge-session-titles.json`.
+
+### Rules
+
+- Do not rename or move `~/.ai-bridge`. If the path changes, every user loses their logins, settings and chat titles.
+- If it ever has to be moved, do not mix it into other work — handle it in a **separate PR**. Start not with a move but with **copying and then reading from both locations in parallel**, keep the old-path fallback across several versions, and if migration fails, keep working silently with the old path. The legacy import above is the model.
+- The launcher is **`ai-bridge`** (`cli/bin/ai-bridge`) with `AI_BRIDGE_*` variables (`AI_BRIDGE_HOME`, `AI_BRIDGE_RELEASE_REPO`, `AI_BRIDGE_VERSION`, …). Users type the command and put it on their PATH, and `cli/install.sh` documents the variables — they are public contracts, do not rename them.
+- Upstream Swttch names (the `ccg` launcher, `CCG_*` variables, the `claude-code-gui` data directory) are not used; tests assert that upstream variables are ignored (`independent-services.test.ts`, `bundle-isolation.test.ts`). Leave the remaining `ccg` mentions in comments and fixtures alone — renaming them is not brand cleanup. User-facing text names `ai-bridge`.
+
 ## State Machine
 
 Idle → Streaming → Waiting Permission → Has Diff → Error
@@ -95,8 +221,9 @@ Idle → Streaming → Waiting Permission → Has Diff → Error
 | **Top bar** | The area element at the top of the chat screen that contains the new tab button and the session dropdown toggle button |
 | **Session dropdown toggle button** | The dropdown toggle button on the left side of the top bar that shows the current session's title |
 | **Session dropdown** | The dropdown menu that opens when the session dropdown toggle button is clicked |
-| **New tab button** | The plus button on the right side of the top bar. When clicked, it opens a new Agent editor tab in the IDE |
+| **New tab button** | The plus button on the right side of the top bar. When clicked, it opens a new Claude Code editor tab in the IDE |
 | **Initialized session** | The state in which not even the first message has been started yet, so no session has been created |
+| **Input banner** | The notice line that appears directly above the chat input (generic component `InputBanner`). Distinct from the top banner (`BannerArea`) at the very top of the screen. Composed of text on the left + actions on the right + an X close button at the far right. Reused for things like the telemetry consent notice |
 
 ## Build Commands
 
@@ -115,9 +242,24 @@ All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `
 | `bash ./scripts/build.sh dist` | Build for distribution (be + wv + buildPlugin) |
 | `bash ./scripts/build.sh run-ide` | Run the IDE for testing |
 | `bash ./scripts/build.sh clear-cache` | Reset build caches/outputs |
+| `bash ./scripts/build.sh be-lint` | Backend TypeScript check |
+| `bash ./scripts/build.sh be-test [path]` | Backend tests (vitest) |
 | `bash ./scripts/build.sh wv-lint` | WebView TypeScript check |
-| `bash ./scripts/build.sh wv-test` | WebView tests |
+| `bash ./scripts/build.sh wv-test [path]` | WebView tests |
+| `bash ./scripts/build.sh test [--tests '*FooTest*']` | Kotlin tests |
+| `bash ./scripts/build.sh cli-test [file.bats]` | `ai-bridge` CLI and repo-script tests (bats) |
+| `bash ./scripts/build.sh verify-plugin` | Plugin Verifier over the configured IDE matrix |
+| `bash ./scripts/build.sh standalone-tgz` | Standalone runtime archive (needs `be-build` + `wv-build`) |
+| `bash ./scripts/build.sh source-zip` | Corresponding-source archive |
+| `bash ./scripts/build.sh release-site <website-checkout> [--publish]` | Prepare (or publish) the update repository; see [distribution/README_TR.md](./distribution/README_TR.md) |
 | `bash ./scripts/build.sh all` | Full build + run the IDE |
+
+### Toolchain
+
+- **JDK 17** — `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=17`) makes Gradle run its daemon on a local JDK 17 (auto-detected, e.g. `~/.jdks`) whatever `JAVA_HOME` points to; `kotlin { jvmToolchain(17) }` compiles for 17.
+- **Python 3** — `source-zip`, `update-repo-test`, `release-site` (3.11+ for the last two). `scripts/resolve-python.sh` tries `python3`, `python`, `py -3` and skips candidates that are not a working Python 3 (e.g. the Windows Store `python3` alias).
+- **pnpm** pinned in `packageManager`; **Node.js** 18+ (24 in development).
+- **Windows**: run `build.sh` from Git Bash (`bash` in PowerShell may start WSL). `scripts/build.sh` and `build.gradle.kts` are committed with CRLF — edit them without changing line endings.
 
 ### Agent Behavior Guidelines
 
@@ -130,21 +272,82 @@ All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `
 
 Project-local skills live in `.claude/skills/`. Prefer **project-local skills** over oh-my-claudecode skills.
 
+> **Structure rule**: each skill must have the form `.claude/skills/<name>/SKILL.md` (folder + SKILL.md), and SKILL.md must have `name` and `description` YAML frontmatter at the top in order to be triggered automatically by natural-language requests. Flat `.claude/skills/<name>.md` files are not recognized as skills by Claude Code.
+
 | Skill | File path | Trigger keywords |
 |------|-----------|--------------|
-| `/deploy` | `.claude/skills/deploy.md` | "deploy", "release", "publish", "publish to marketplace", "yayınla", "sürüm çıkar" |
-| `/build` | `.claude/skills/build.md` | "build", "compile", "derle" |
-| `/precheck` | `.claude/skills/precheck.md` | "precheck", "pre-deploy check", "pre-release review", "ön kontrol" |
+| `/build` | `.claude/skills/build/SKILL.md` | "build", "compile", "derle" |
+| `/precheck` | `.claude/skills/precheck/SKILL.md` | "precheck", "pre-deploy check", "pre-release review", "ön kontrol" |
+| `/deploy` | `.claude/skills/deploy/SKILL.md` | "deploy", "release", "publish", "publish to marketplace", "yayınla", "sürüm çıkar" |
+| `/release-monitor` | `.claude/skills/release-monitor/SKILL.md` | "release monitoring", "release-monitor", "marketplace monitoring", "check approval", "sürüm takibi" |
+| `/cc-gui-reporter` | `.claude/skills/cc-gui-reporter/SKILL.md` | "check marketplace", "check reviews/comments/replies", "unanswered", "unresolved bugs", "status", "report", "triage", "rapor", "durum" |
+| `/pr-checklist` | `.claude/skills/pr-checklist/SKILL.md` | "before opening a PR", "pre-PR review", "PR checklist", "PR öncesi kontrol" |
+| `/add-locale` | `.claude/skills/add-locale/SKILL.md` | "add language", "add locale", "translate the UI", "dil ekle", "çeviri ekle" |
+
+All seven are tracked (whitelisted in `.gitignore`). AI Bridge ships through its own update repository, so `/deploy` and `/release-monitor` work on `scripts/build.sh release-site` and the live feed at `https://birkankader.com/plugins/ai-bridge/`; nothing is pushed or published without the user's explicit go-ahead.
+
+Data collection for `/cc-gui-reporter` is handled by `./ignore/cc-gui-report.sh` (the user can run it directly; read-only. Not tracked by git — `ignore/` folder).
 
 ## JetBrains SDK API Usage Cautions
 
-When publishing to the JetBrains Marketplace, the **Plugin Verifier** automatically validates API usage.
+Every release runs the JetBrains **Plugin Verifier** (`verify-plugin`, also part of `release-site`); the Marketplace runs the same check on every upload.
 
 - Using a **Deprecated API** → warning
 - Using an **Internal API** → error, publication may be rejected
 - Be careful with classes that may be internal/deprecated, such as `EnvironmentUtil`
 - Never use `@ApiStatus.Internal` or classes inside `impl` packages
 - Before publishing, always build with `bash ./scripts/build.sh dist` and check the Plugin Verifier results
+
+## JetBrains Marketplace Approval Guidelines (v1.3, 2026-03-31)
+
+> AI Bridge is currently distributed through its own update repository (`https://birkankader.com/plugins/ai-bridge/updatePlugins.xml`, see [distribution/README_TR.md](./distribution/README_TR.md)), not the Marketplace. These guidelines remain the bar for every release and apply in full if the plugin is submitted there.
+
+All of the criteria below must be met when publishing. Violations may delay or block approval.
+
+### 1. Plugin Content
+
+| Item | Requirement |
+|------|---------|
+| **Logo** | The default IntelliJ template logo is forbidden. Must not resemble JetBrains product logos. **40x40px SVG** required |
+| **Name** | Must be unique. Max 30 characters. Only Latin letters/digits/symbols allowed. Must not include JetBrains product names such as "Plugin", "IntelliJ", "JetBrains". Starting with "A" or "." to manipulate search ranking is forbidden. Avoid using "Support" or "Integration" on their own |
+| **Vendor** | Vendor website and email must be valid. Impersonation/false representation is forbidden |
+| **Description** | English required (primary language). Correct formatting/spelling/grammar. Media must display correctly |
+| **Change notes** | Placeholder text ("Add change notes here") is forbidden. Include only relevant information |
+| **Links** | All external links must be valid. Only links related to the plugin/author are allowed |
+| **Assets** | Infringing JetBrains brand assets is forbidden. Copyright/trademark infringement is forbidden |
+
+### 2. Plugin Functionality
+
+| Item | Requirement |
+|------|---------|
+| **Compatibility** | Compatible with at least 1 JetBrains product. Must be installable on the declared compatible products/versions |
+| **Plugin Verifier** | Binary compatibility verification is required for every upload. **No Internal API usage violations** |
+| **Security** | Must have no security vulnerabilities or privacy issues |
+| **Performance** | Must not severely degrade JetBrains product performance |
+| **No interference** | Modifying/hiding/intercepting/interfering with JetBrains product functionality (including licensing, subscriptions, trials, and upgrade flows) is forbidden |
+| **Data collection** | **Explicit user consent is required** when processing personal/statistical/telemetry data. No data transmission while the plugin is disabled |
+| **No search manipulation** | Manipulating search results or disrupting Marketplace functionality through metadata/marketing assets is forbidden |
+
+### 3. Legal Requirements
+
+- Agreement to the Developer Agreement is required
+- A Developer EULA is required for every plugin
+- Plugins under an open-source license **must link to the source code**
+- **A Privacy Policy is required** when collecting personal information
+- A trader/non-trader status declaration under EEA consumer protection law is required
+
+### Agent Checklist (verify before publishing)
+
+Before running a deployment (`/deploy`), check the following items:
+
+- [ ] Logo: 40x40px SVG, not similar to JetBrains logos
+- [ ] Name: 30 characters or fewer, no JetBrains product names
+- [ ] Description: English first, no broken links/images
+- [ ] Change notes: actual changes listed, not placeholders
+- [ ] All external links valid
+- [ ] Plugin Verifier passes (0 Internal API violations)
+- [ ] Privacy Policy link present if personal information is collected
+- [ ] Source code link present (open source)
 
 ## Logging System
 
