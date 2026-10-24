@@ -113,6 +113,7 @@ Backend (backend/):
 
 WebView (webview/):
   wv-install     pnpm install
+  wv-update-browserslist Refresh the caniuse-lite (browserslist) DB in the lockfile
   wv-build       pnpm build
   wv-lint        pnpm lint
   wv-tsc         tsc
@@ -193,6 +194,7 @@ case "${1:-}" in
 
   # --- WebView ---
   wv-install)     pnpm -C "$ROOT/webview" install ;;
+  wv-update-browserslist) pnpm -C "$ROOT/webview" update caniuse-lite && pnpm -C "$ROOT/webview" install --frozen-lockfile ;;
   wv-build)       pnpm -C "$ROOT/webview" build ;;
   wv-lint)        pnpm -C "$ROOT/webview" lint ;;
   wv-tsc)         pnpm -C "$ROOT/webview" exec node ./node_modules/typescript/lib/tsc.js ;;
