@@ -68,7 +68,9 @@ export default defineConfig(({ mode }) => {
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
-        // Prevent dynamic chunk load failures in JCEF: merge into a single bundle
+        // Keep code splitting (Rollup's default): lazy views (Settings, Diff, Tunnel, …) and the
+        // per-locale i18n catalogs load as separate chunks. A chunk that 404s after an upgrade is
+        // handled by ErrorBoundary, which reloads once (sessionStorage-guarded) to fetch the new build.
         inlineDynamicImports: false,
       }
     }
