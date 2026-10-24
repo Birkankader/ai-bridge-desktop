@@ -231,9 +231,9 @@ class ToolWindowHost(private val project: Project) : ChatHost {
         internal val TAB_ID_KEY = Key.create<String>("AiBridge.ToolWindow.TabId")
 
         private val BASE_ICON: Icon =
-            IconLoader.getIcon("/icons/claudeCode.svg", ToolWindowHost::class.java)
+            IconLoader.getIcon("/icons/aiBridge.svg", ToolWindowHost::class.java)
         private val UNREAD_ICON: Icon =
-            IconLoader.getIcon("/icons/claudeCode-unread.svg", ToolWindowHost::class.java)
+            IconLoader.getIcon("/icons/aiBridge-unread.svg", ToolWindowHost::class.java)
 
         fun getInstance(project: Project): ToolWindowHost =
             project.getService(ToolWindowHost::class.java)

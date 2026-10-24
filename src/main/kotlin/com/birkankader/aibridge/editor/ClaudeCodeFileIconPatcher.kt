@@ -25,6 +25,6 @@ class ClaudeCodeFileIconPatcher : FileIconPatcher {
 
     companion object {
         private val UNREAD_ICON: Icon =
-            IconLoader.getIcon("/icons/claudeCode-unread.svg", ClaudeCodeFileIconPatcher::class.java)
+            IconLoader.getIcon("/icons/aiBridge-unread.svg", ClaudeCodeFileIconPatcher::class.java)
     }
 }

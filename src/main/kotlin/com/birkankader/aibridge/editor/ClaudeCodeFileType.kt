@@ -5,7 +5,7 @@ import com.intellij.openapi.util.IconLoader
 import javax.swing.Icon
 
 object ClaudeCodeFileType : FileType {
-    private val ICON: Icon = IconLoader.getIcon("/icons/claudeCode.svg", ClaudeCodeFileType::class.java)
+    private val ICON: Icon = IconLoader.getIcon("/icons/aiBridge.svg", ClaudeCodeFileType::class.java)
 
     override fun getName(): String = "AI Bridge Chat"
     override fun getDescription(): String = "AI Bridge Chat Session"

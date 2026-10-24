@@ -175,8 +175,7 @@ intellijPlatform {
         version = project.version.toString()
         description = providers.provider {
             // Convert the marketplace-only introduction (the English original) to HTML as-is.
-            // Translations sit in the same folder (docs/marketplaces/jetbrains/<lang>.md) and are
-            // reached from the language links at the top of the body through absolute GitHub URLs.
+            // The Turkish translation (docs/marketplaces/jetbrains/tr.md) is linked from the README, not from this body.
             val markdown = file("docs/marketplaces/jetbrains/en.md").readText()
 
             // Markdown -> HTML conversion
@@ -187,6 +186,7 @@ intellijPlatform {
         }.get()
         vendor {
             name = "Birkan Kader"
+            url = "https://birkankader.com"
         }
         ideaVersion {
             sinceBuild = "231"

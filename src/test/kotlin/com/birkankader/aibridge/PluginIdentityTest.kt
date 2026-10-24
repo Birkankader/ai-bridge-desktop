@@ -30,7 +30,8 @@ class PluginIdentityTest {
         assertEquals(PLUGIN_DESCRIPTOR_NAME, elements("name").single().textContent)
         val vendor = elements("vendor").single()
         assertEquals("Birkan Kader", vendor.textContent)
-        assertEquals(0, vendor.attributes.length)
+        assertEquals("https://birkankader.com", vendor.getAttribute("url"))
+        assertEquals(1, vendor.attributes.length)
 
         val implementations = elements("*").flatMap { element ->
             listOf("implementation", "implementationClass", "factoryClass", "serviceImplementation", "instance", "class")
@@ -38,6 +39,30 @@ class PluginIdentityTest {
         }
         assertTrue(implementations.isNotEmpty())
         assertTrue(implementations.all { it.startsWith("com.birkankader.aibridge.") })
+    }
+
+    @Test
+    fun `the build patches the same vendor website into the descriptor`() {
+        // pluginConfiguration.vendor in build.gradle.kts patches plugin.xml at build time; both must agree.
+        assertTrue(File("build.gradle.kts").readText().contains("url = \"https://birkankader.com\""))
+    }
+
+    @Test
+    fun `every icon the plugin loads exists with a dark variant and none keeps the old name`() {
+        val fromDescriptor = elements("*").map { it.getAttribute("icon") }.filter { it.startsWith("/") }
+        val iconLiteral = Regex("\"(/icons/[^\"]+\\.svg)\"")
+        val fromCode = File("src/main/kotlin").walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .flatMap { file -> iconLiteral.findAll(file.readText()).map { it.groupValues[1] } }
+        val icons = (fromDescriptor + fromCode).toSet()
+
+        assertTrue(icons.containsAll(listOf("/icons/aiBridge.svg", "/icons/aiBridge-unread.svg")), "icons found: $icons")
+        icons.forEach { icon ->
+            assertTrue(File("src/main/resources", icon).isFile, "missing $icon")
+            val dark = icon.removeSuffix(".svg") + "_dark.svg"
+            assertTrue(File("src/main/resources", dark).isFile, "missing dark variant of $icon")
+        }
+        assertEquals(emptyList<String>(), File("src/main/resources/icons").list()!!.filter { it.startsWith("claudeCode") })
     }
 
     @Test

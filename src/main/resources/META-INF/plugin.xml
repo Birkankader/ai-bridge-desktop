@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.birkankader.ai-bridge</id>
     <name>AI Bridge</name>
-    <vendor>Birkan Kader</vendor>
+    <vendor url="https://birkankader.com">Birkan Kader</vendor>
 
     <depends>com.intellij.modules.platform</depends>
     <depends>org.jetbrains.plugins.terminal</depends>
@@ -22,7 +22,7 @@
         <toolWindow
             id="AiBridge.Chat"
             anchor="right"
-            icon="/icons/claudeCode.svg"
+            icon="/icons/aiBridge.svg"
             canCloseContents="true"
             factoryClass="com.birkankader.aibridge.toolwindow.ClaudeCodeToolWindowFactory"/>
 
