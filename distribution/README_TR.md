@@ -17,9 +17,10 @@ Kurulu sürüm ile depodaki sürüm aynıysa güncelleme gösterilmez.
 
 ## Yeni sürüm hazırlama ve yayınlama
 
-Python 3.11+, Git, JDK 21 ve projenin mevcut derleme araçları gerekir. macOS'ta
-`JAVA_HOME` belirtilmemişse kurulu JDK 21 ve IDE'lerle gelen JDK 21 aranır. Web sitesi için
-`Birkankader/personel-website` deposunun tam bir yerel kopyasını kullanın.
+Python 3.11+, Git, JDK 17 ve projenin mevcut derleme araçları gerekir. Python sırasıyla `python3`, `python` ve `py -3`
+olarak aranır (`scripts/resolve-python.sh`). Gradle, `gradle/gradle-daemon-jvm.properties` sayesinde yerelde kurulu
+JDK 17'yi kendisi seçer; macOS'ta `JAVA_HOME` belirtilmemişse kurulu JDK 17 ve IDE'lerle gelen JBR (17 veya üstü) aranır. Web sitesi
+için `Birkankader/personel-website` deposunun tam bir yerel kopyasını kullanın.
 
 Önce `gradle.properties` içindeki `pluginVersion` değerini artırın ve
 `build.gradle.kts` içindeki sürüm notlarını güncelleyin. Her farklı paket yeni

@@ -5,6 +5,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
+# Python 3 lookup (python3, python, py -3) for source-zip and update-repo-test.
+# shellcheck source=scripts/resolve-python.sh
+source "$ROOT/scripts/resolve-python.sh"
+
 # ─── Build environment resolution (single decision point) ───────────────────
 # Maps each build command to a build environment, which selects which root .env
 # file the backend (esbuild) and webview (vite) load:
@@ -147,12 +151,13 @@ Plugin (Gradle):
                    Requires: PLATFORM_VERSION=<ver> and an existing
                    build/distributions/*.zip from a previous buildPlugin run.
   build-plugin   gradlew buildPlugin
-  source-zip     Package the corresponding tracked/added source (requires Python 3)
+  source-zip     Package the corresponding tracked/added source (Python 3: python3, python or py -3)
   release-site   Build, verify and prepare a custom update repository in the
                    personel-website checkout; pass <website-path> [--publish]
                    --publish pushes release files to main and triggers Netlify
+                   Needs JDK 17 and Python 3.11+.
   update-repo-test
-                 Test custom update repository archive and version validation
+                 Test custom update repository archive and version validation (Python 3.11+)
   clean          gradlew clean
   test           gradlew test (extra args go to gradle, e.g. --tests '*FooTest*')
   test-cov       gradlew koverHtmlReport (Kotlin coverage)
@@ -348,9 +353,10 @@ EOF
     ;;
   build-plugin)   "$ROOT/gradlew" -p "$ROOT" buildPlugin ;;
   release-site)   bash "$ROOT/distribution/release_site.sh" "${@:2}" ;;
-  update-repo-test) python3 -m unittest discover -s "$ROOT/distribution" -p 'test_*.py' ;;
+  update-repo-test) resolve_python 11; "${PYTHON[@]}" -m unittest discover -s "$ROOT/distribution" -p 'test_*.py' ;;
   source-zip)
-    python3 - "$ROOT" <<'PY'
+    resolve_python
+    "${PYTHON[@]}" - "$ROOT" <<'PY'
 import pathlib
 import re
 import subprocess

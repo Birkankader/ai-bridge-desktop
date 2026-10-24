@@ -7,15 +7,16 @@ SITE="${1:-}"
 MODE="${2:---prepare}"
 RELEASE_PATH="public/plugins/ai-bridge"
 
-# Gradle needs JDK 21. macOS does not register the JDKs bundled with JetBrains
-# IDEs; use an existing one when JAVA_HOME was not explicitly configured.
+# Gradle runs on JDK 17: gradle/gradle-daemon-jvm.properties makes the daemon use a local JDK 17.
+# macOS does not register the JDKs bundled with JetBrains IDEs; when JAVA_HOME was not configured,
+# point it at a JDK 17+ for the Gradle launcher; the daemon itself still runs on JDK 17.
 if [[ -z "${JAVA_HOME:-}" && "$(uname -s)" == Darwin ]]; then
-  registered_jdk="$(/usr/libexec/java_home -v 21 2>/dev/null || true)"
+  registered_jdk="$(/usr/libexec/java_home -v 17 2>/dev/null || true)"
   for candidate in "$registered_jdk" \
     "/Applications/WebStorm.app/Contents/jbr/Contents/Home" \
     "/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
     "/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home"; do
-    if [[ -f "$candidate/release" ]] && grep -Eq '^JAVA_VERSION="21(\.|\")' "$candidate/release"; then
+    if [[ -f "$candidate/release" ]] && grep -Eq '^JAVA_VERSION="(1[7-9]|[2-9][0-9])(\.|\")' "$candidate/release"; then
       export JAVA_HOME="$candidate"
       break
     fi
@@ -50,11 +51,16 @@ if [[ "$MODE" == "--publish" ]]; then
   fi
 fi
 
+# plugin_repository.py hashes with hashlib.file_digest (Python 3.11+). Resolve before the long build.
+# shellcheck source=../scripts/resolve-python.sh
+source "$ROOT/scripts/resolve-python.sh"
+resolve_python 11
+
 bash "$ROOT/scripts/build.sh" dist
 bash "$ROOT/scripts/build.sh" verify-plugin
 bash "$ROOT/scripts/build.sh" source-zip
-version="$(python3 -c 'import pathlib,re,sys; print(re.search(r"^pluginVersion=(.+)$", pathlib.Path(sys.argv[1]).read_text(), re.M).group(1))' "$ROOT/gradle.properties")"
-python3 "$ROOT/distribution/plugin_repository.py" \
+version="$("${PYTHON[@]}" -c 'import pathlib,re,sys; print(re.search(r"^pluginVersion=(.+)$", pathlib.Path(sys.argv[1]).read_text(), re.M).group(1))' "$ROOT/gradle.properties")"
+"${PYTHON[@]}" "$ROOT/distribution/plugin_repository.py" \
   --plugin "$ROOT/build/distributions/ai-bridge-$version.zip" \
   --source "$ROOT/dist/ai-bridge-$version-source.zip" \
   --output "$SITE/$RELEASE_PATH"
