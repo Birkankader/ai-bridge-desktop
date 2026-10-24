@@ -196,6 +196,18 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.11 (2026-10-24)</h3>
+            <ul>
+                <li>Long conversations stream and scroll with far less work: a streamed reply no longer re-processes the whole history, unchanged messages are not redrawn, and the panel repaints less often. Following a streaming reply now jumps to the bottom instead of smooth-scrolling.</li>
+                <li>Faster start: the chat page connects to the backend over 127.0.0.1, the first download is about a quarter smaller, and Settings, the session panel, the diff review and translations load when they are first needed. When the IDE restores several chat tabs, only the active one starts a browser.</li>
+                <li>The loading and startup-error screens now use your interface language. A startup error shows one cause and the action that fits it; the raw output is under Details, with a Copy button.</li>
+                <li>Lower memory over time: Claude Code processes left idle are stopped after a while (two stay warm) and pick up the same conversation on your next message. The history cache has a size budget, a slow view no longer makes the backend buffer without limit, and background task output sends only the new text.</li>
+                <li>Windows: the resources panel now shows CPU and memory for the Claude Code processes.</li>
+                <li>A status line under the chat says what is happening (sending, in progress, queued, waiting for your approval, retrying, background work still running) and offers Stop this response or Stop background tasks. A provider retry that lasts more than a few seconds shows the attempt and the time to the next try, and the connection banner shows how long the connection has been down.</li>
+                <li>Settings: changes show Saving, Saved or Couldn't save with a Retry, and typing is no longer lost to a slow save. New: a settings search (try "RAM", "Enter" or "diff") and a Comfortable density with larger click targets.</li>
+                <li>The empty chat offers three drafts to start from: explain the project, review selected code, plan a change. They go into the message box for you to edit; nothing is sent.</li>
+                <li>Fixes: Enter on a focused button in the approval panel no longer picks the highlighted option. A tool card that fails to display now shows the tool, its status and its raw result instead of disappearing. Dialogs close one at a time with Escape and return focus to where you were.</li>
+            </ul>
             <h3>0.10 (2026-10-20)</h3>
             <ul>
                 <li>Claude Code: a reply that runs past the output token limit ("Claude's response exceeded the 8192 output token maximum") no longer stops the chat. AI Bridge compacts the conversation once and asks Claude to continue in smaller steps, up to three times per message. If the reply still does not fit, the chat says so and keeps the conversation.</li>
