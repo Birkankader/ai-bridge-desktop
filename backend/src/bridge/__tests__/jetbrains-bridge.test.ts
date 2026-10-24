@@ -438,6 +438,27 @@ describe('redactRpcLog', () => {
     expect(out).toContain('token=<redacted>');
   });
 
+  // The MCP server's OAuth authorization URL is opened through OPEN_URL. Its `state`
+  // and PKCE `code_challenge` (and a `code` on a callback URL) are live while the CLI
+  // waits for the redirect, so none of them may reach the debug log.
+  it('masks the OAuth state, code_challenge and code carried in an OPEN_URL url', () => {
+    const url =
+      'https://auth.example.com/authorize?response_type=code&client_id=aib-client&state=STATE_SECRET_1' +
+      '&code_challenge=CHALLENGE_SECRET_2&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A41234%2Fcallback';
+    const out = redactRpcLog(req('OPEN_URL', { url }));
+    expect(out).not.toContain('STATE_SECRET_1');
+    expect(out).not.toContain('CHALLENGE_SECRET_2');
+    expect(out).toContain('state=<redacted>');
+    expect(out).toContain('code_challenge=<redacted>');
+    expect(out).toContain('code_challenge_method=S256');
+    expect(out).toContain('client_id=aib-client');
+
+    const callback = redactRpcLog(req('OPEN_URL', { url: 'http://localhost:41234/callback?code=CODE_SECRET_3&state=STATE_SECRET_4' }));
+    expect(callback).not.toContain('CODE_SECRET_3');
+    expect(callback).not.toContain('STATE_SECRET_4');
+    expect(callback).toContain('code=<redacted>');
+  });
+
   it('preserves non-secret fields (method, id, workingDir)', () => {
     const out = redactRpcLog(
       req('OPEN_URL', { url: 'http://localhost:33741/s?workingDir=%2Fhome%2Fu&pair=abc' }),

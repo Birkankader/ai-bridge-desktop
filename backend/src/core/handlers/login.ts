@@ -83,7 +83,9 @@ export function loginHandler(
         const url = extractOAuthUrl(buf);
         if (url) {
           urlForwarded = true;
-          console.error('[login] OAuth URL available, forwarding to webview:', url);
+          // The URL itself stays out of the log: its `state` and PKCE `code_challenge` are live
+          // until the login ends, and users attach this log to bug reports.
+          console.error('[login]', 'OAuth URL available, forwarding to webview');
           connections.sendTo(connectionId, MessageType.LOGIN_URL_AVAILABLE, {
             requestId: message.requestId,
             url,

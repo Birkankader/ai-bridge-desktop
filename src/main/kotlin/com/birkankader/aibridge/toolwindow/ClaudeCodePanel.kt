@@ -2094,7 +2094,7 @@ class ClaudeCodePanel(
 
             override suspend fun openUrl(url: String) {
                 BrowserUtil.browse(url)
-                logger.info("Opened URL in browser: $url")
+                logger.info("Opened URL in browser: ${redactUrlSecrets(url)}")
             }
 
             override suspend fun pickFiles(mode: String, multiple: Boolean): List<String> {
@@ -2357,13 +2357,15 @@ internal fun buildWebViewUrl(
 }
 
 /**
- * Replace the value of a `token=` or `pair=` query param with `<redacted>` so a
- * WebView URL can be logged without leaking the auth token or the single-use pairing
- * code. Matches `?token=`/`&token=` and `?pair=`/`&pair=` up to the next `&` (or end
- * of string). Pure string transform, unit-testable.
+ * Replace the value of a `token=`, `pair=`, `code=`, `state=` or `code_challenge=`
+ * query param with `<redacted>` so a URL can be logged without leaking the auth token,
+ * the single-use pairing code, or the live OAuth `state`, PKCE `code_challenge` and
+ * `code` of an MCP server's authorization URL (opened through OPEN_URL). Matches
+ * `?key=`/`&key=` up to the next `&`, a double quote or backslash (the end of a JSON
+ * string value), or the end of the string. Pure string transform, unit-testable.
  */
 internal fun redactUrlSecrets(url: String): String =
-    url.replace(Regex("([?&](?:token|pair)=)[^&]*"), "$1<redacted>")
+    url.replace(Regex("([?&](?:token|pair|code|state|code_challenge)=)[^&\"\\\\]*"), "$1<redacted>")
 
 /**
  * The path to reload a page at: the app path the browser is currently showing, so a reload

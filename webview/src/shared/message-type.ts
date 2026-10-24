@@ -467,13 +467,17 @@ export enum MessageType {
   GET_MCP_SERVERS = 'GET_MCP_SERVERS',
   /** Reconnect (restart) a named MCP server. inbound webview→backend */
   RECONNECT_MCP_SERVER = 'RECONNECT_MCP_SERVER',
-  /** Trigger the OAuth/auth flow for a named MCP server. inbound webview→backend */
+  /** Start `claude mcp login --no-browser <name>` in a PTY; ACK McpAuthenticateResponse, progress via MCP_SERVER_AUTHENTICATION_STATUS. inbound webview→backend */
   AUTHENTICATE_MCP_SERVER = 'AUTHENTICATE_MCP_SERVER',
-  /** Clear saved authentication for a named MCP server. inbound webview→backend */
+  /** Progress of a GUI `claude mcp login` run (payload McpServerAuthenticationStatus). outbound backend→webview */
+  MCP_SERVER_AUTHENTICATION_STATUS = 'MCP_SERVER_AUTHENTICATION_STATUS',
+  /** Cancel the running `claude mcp login` for {name}. inbound webview→backend */
+  CANCEL_MCP_SERVER_AUTHENTICATION = 'CANCEL_MCP_SERVER_AUTHENTICATION',
+  /** Run `claude mcp logout <name>`. inbound webview→backend */
   CLEAR_MCP_SERVER_AUTH = 'CLEAR_MCP_SERVER_AUTH',
   /** Enable or disable a named MCP server (edits disabledMcpServers in config). inbound webview→backend */
   SET_MCP_SERVER_ENABLED = 'SET_MCP_SERVER_ENABLED',
-  /** Submit a manual OAuth callback URL after a failed redirect. inbound webview→backend */
+  /** Paste the redirect URL into the running `claude mcp login` for {name, callbackUrl}. inbound webview→backend */
   SUBMIT_MCP_OAUTH_CALLBACK_URL = 'SUBMIT_MCP_OAUTH_CALLBACK_URL',
   /** Add a new MCP server via `claude mcp add-json`. inbound webview→backend */
   ADD_MCP_SERVER = 'ADD_MCP_SERVER',

@@ -15,6 +15,7 @@ import { ClientEnv, MessageType } from '../shared';
 import { isJetBrainsMode } from '../config/environment';
 import { getPluginVersion } from '../core/handlers/getVersion';
 import { cancelLogin } from '../core/handlers/login';
+import { cancelAllMcpLogins } from '../core/features/mcp-login';
 import { releaseDictation } from '../core/handlers/dictation';
 import { unwatchAllForConnection } from '../core/features/backgroundTaskOutputWatcher';
 import { reportBackendError, trackActivity } from '../core/features/telemetry';
@@ -342,7 +343,9 @@ export function startWebSocketServer(
           }
         },
         parsed => [MessageType.SUBMIT_LOGIN_CODE, MessageType.TOOL_RESPONSE,
-          MessageType.STOP_GENERATION, MessageType.STOP_SESSION].includes(parsed.type as MessageType),
+          MessageType.STOP_GENERATION, MessageType.STOP_SESSION,
+          MessageType.SUBMIT_MCP_OAUTH_CALLBACK_URL, MessageType.CANCEL_MCP_SERVER_AUTHENTICATION,
+        ].includes(parsed.type as MessageType),
         parsed => parsed.type === MessageType.LOGIN,
       );
       const stopSendPressure = connections.setSendPressureListener(connectionId, pressured => requestFlow.setPressure(pressured));
@@ -373,6 +376,8 @@ export function startWebSocketServer(
         // An interactive `claude auth login` waiting on stdin won't exit on its
         // own once the webview is gone — kill it so it can't linger as a zombie.
         cancelLogin(connectionId);
+        // Same for an MCP server sign-in running in a PTY: it belongs to this tab.
+        cancelAllMcpLogins(connectionId);
         // Same reasoning for dictation: the transcription socket is ours, not
         // the webview's, so a closed tab would leave it open and billing.
         releaseDictation(connectionId);

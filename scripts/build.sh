@@ -223,6 +223,9 @@ case "${1:-}" in
     if [[ ! -f "$ROOT/backend/dist/agent-tools.mjs" ]]; then
       echo "backend/dist/agent-tools.mjs not found. Run 'be-build' first." >&2; exit 1
     fi
+    if [[ ! -d "$ROOT/backend/dist/node_modules/@lydell/node-pty" ]]; then
+      echo "backend/dist/node_modules (node-pty runtime) not found. Run 'be-build' first." >&2; exit 1
+    fi
     if [[ ! -d "$ROOT/webview/dist" ]]; then
       echo "webview/dist not found. Run 'wv-build' first." >&2; exit 1
     fi
@@ -244,6 +247,11 @@ case "${1:-}" in
     else
       echo "WARNING: backend/dist/ai-bridge-job.exe not found; Windows will use the PowerShell fallbacks." >&2
     fi
+    # node-pty runtime (native addon + worker files for six platforms) beside the bundle:
+    # backend.mjs keeps @lydell/node-pty external and resolves it from here.
+    cp -R "$ROOT/backend/dist/node_modules" "$stage/"
+    find "$stage/node_modules" -name spawn-helper -exec chmod 755 {} +
+    assets+=(node_modules)
     cp -R "$ROOT/webview/dist/." "$stage/webview/"
     out="$ROOT/dist/ai-bridge-standalone-v$version.tgz"
     tar -czf "$out" -C "$stage" "${assets[@]}" webview

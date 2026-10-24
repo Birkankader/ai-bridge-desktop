@@ -249,6 +249,31 @@ class BuildWebViewUrlTest {
         }
 
         @Test
+        fun `redacts the state and code_challenge of an OAuth authorization url`() {
+            val redacted = redactUrlSecrets(
+                "https://auth.example.com/authorize?response_type=code&client_id=aib&state=STATE_SECRET" +
+                    "&code_challenge=CHALLENGE_SECRET&code_challenge_method=S256",
+            )
+            assertEquals(
+                "https://auth.example.com/authorize?response_type=code&client_id=aib&state=<redacted>" +
+                    "&code_challenge=<redacted>&code_challenge_method=S256",
+                redacted,
+            )
+        }
+
+        @Test
+        fun `redacts the code and state of an OAuth callback url`() {
+            val redacted = redactUrlSecrets("http://localhost:9/callback?code=CODE_SECRET&state=STATE_SECRET")
+            assertEquals("http://localhost:9/callback?code=<redacted>&state=<redacted>", redacted)
+        }
+
+        @Test
+        fun `ends a redacted value at the closing quote of a JSON string`() {
+            val redacted = redactUrlSecrets("""{"url":"https://a.example/b?state=SECRET","x":1}""")
+            assertEquals("""{"url":"https://a.example/b?state=<redacted>","x":1}""", redacted)
+        }
+
+        @Test
         fun `leaves urls without a secret untouched`() {
             val url = "http://localhost:9/sessions/new?workingDir=%2Ftmp&panelId=p1&theme=dark"
             assertEquals(url, redactUrlSecrets(url))

@@ -424,6 +424,8 @@ tasks {
                 .filter { it.isFile }
         )
         outputs.file(file("backend/dist/backend.mjs"))
+        // esbuild.mjs also copies the node-pty runtime here; a wiped dist/ must rebuild it.
+        outputs.dir(file("backend/dist/node_modules"))
     }
 
     named("buildNodeBackend") {
@@ -481,12 +483,15 @@ tasks {
         inputs.file(file("backend/dist/agent-tools.mjs"))
         // Optional: a backend built without a Rust toolchain has no native job helper.
         inputs.files(file("backend/dist/ai-bridge-job.exe"))
+        // The node-pty runtime esbuild.mjs puts beside the bundle (native addon + worker files).
+        inputs.files(fileTree("backend/dist/node_modules"))
         outputs.dir(file("src/main/resources/webview"))
         outputs.file(file("src/main/resources/backend/backend.mjs"))
         outputs.file(file("src/main/resources/backend/win-job-wrapper.ps1"))
         outputs.file(file("src/main/resources/backend/win-bash-env.sh"))
         outputs.file(file("src/main/resources/backend/agent-tools.mjs"))
         outputs.files(file("src/main/resources/backend/ai-bridge-job.exe"))
+        outputs.dir(file("src/main/resources/backend/node_modules"))
         doLast {
             // Sync WebView static files (delete the existing directory before copying, so no stale files remain)
             file("src/main/resources/webview").deleteRecursively()
@@ -494,7 +499,8 @@ tasks {
                 from(file("webview/dist"))
                 into(file("src/main/resources/webview"))
             }
-            // Copy the Node.js backend bundles (+ agent tools, win32 Job Object wrapper / BASH_ENV assets)
+            // Copy the Node.js backend bundles (+ agent tools, win32 Job Object wrapper / BASH_ENV assets,
+            // and node_modules, the node-pty runtime the bundle loads lazily for MCP sign-in)
             file("src/main/resources/backend").mkdirs()
             // The job helper is copied only when this backend build produced one, so an
             // earlier build's copy must not linger beside a bundle it was not built with.
@@ -506,6 +512,13 @@ tasks {
                 from(file("backend/dist/agent-tools.mjs"))
                 from(file("backend/dist/ai-bridge-job.exe"))
                 into(file("src/main/resources/backend"))
+            }
+            // Same delete-then-copy as the webview, so a platform package dropped from the
+            // runtime does not linger in the plugin jar.
+            file("src/main/resources/backend/node_modules").deleteRecursively()
+            copy {
+                from(file("backend/dist/node_modules"))
+                into(file("src/main/resources/backend/node_modules"))
             }
         }
     }

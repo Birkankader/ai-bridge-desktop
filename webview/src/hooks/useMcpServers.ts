@@ -23,8 +23,8 @@ export interface UseMcpServersReturn {
   setEnabled: (name: string, enabled: boolean) => Promise<void>;
   addServer: (name: string, config: Record<string, unknown>, scope: string) => Promise<void>;
   removeServer: (name: string, scope: string) => Promise<void>;
-  authenticate: (name: string) => Promise<{ hint?: string }>;
-  clearAuth: (name: string) => Promise<{ hint?: string }>;
+  /** Sign out via `claude mcp logout`. Rejects with the CLI's own error text. */
+  clearAuth: (name: string) => Promise<void>;
 }
 
 export function useMcpServers(): UseMcpServersReturn {
@@ -129,18 +129,12 @@ export function useMcpServers(): UseMcpServersReturn {
     onSuccess: () => { void invalidate(); },
   });
 
-  const authenticateMutation = useMutation({
-    mutationFn: async (name: string) => {
-      const res = await send<{ status: string; hint?: string }>(MessageType.AUTHENTICATE_MCP_SERVER, { name });
-      return { hint: res.hint };
-    },
-  });
-
   const clearAuthMutation = useMutation({
     mutationFn: async (name: string) => {
-      const res = await send<{ status: string; hint?: string }>(MessageType.CLEAR_MCP_SERVER_AUTH, { name });
-      return { hint: res.hint };
+      const res = await send<{ status: string; error?: string }>(MessageType.CLEAR_MCP_SERVER_AUTH, { name, workingDir });
+      if (res.status !== 'ok') throw new Error(res.error ?? 'Sign-out failed');
     },
+    onSuccess: () => { void invalidate(); },
   });
 
   return {
@@ -154,7 +148,6 @@ export function useMcpServers(): UseMcpServersReturn {
     setEnabled: (name, enabled) => setEnabledMutation.mutateAsync({ name, enabled }),
     addServer: (name, config, scope) => addServerMutation.mutateAsync({ name, config, scope }),
     removeServer: (name, scope) => removeServerMutation.mutateAsync({ name, scope }),
-    authenticate: (name) => authenticateMutation.mutateAsync(name),
     clearAuth: (name) => clearAuthMutation.mutateAsync(name),
   };
 }

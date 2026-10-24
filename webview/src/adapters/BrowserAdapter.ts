@@ -2,6 +2,7 @@ import { MessageType, ClientEnv } from '../shared';
 import type { IdeAdapter } from './IdeAdapter';
 import { getBridge } from '../api/bridge/Bridge';
 import { assertFileOpened } from './openFileResult';
+import { urlOriginForLog } from './logUrl';
 import { Route, routeToPath, diffToPath } from '../router';
 import { readWorkingDirFromUrl } from '@/contexts/workingDirParam';
 
@@ -111,7 +112,7 @@ export class BrowserAdapter implements IdeAdapter {
     // 'noopener,noreferrer' severs the opened tab's window.opener reference
     // (reverse-tabnabbing protection) for any externally-sourced URL.
     window.open(url, '_blank', 'noopener,noreferrer');
-    console.log('[BrowserAdapter] Opened URL in new tab:', url);
+    console.log('[BrowserAdapter] Opened URL in new tab:', urlOriginForLog(url));
   }
 
   async restartBackend(): Promise<void> {

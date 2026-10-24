@@ -1,5 +1,6 @@
 package com.birkankader.aibridge.bridge
 
+import com.birkankader.aibridge.toolwindow.redactUrlSecrets
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.diagnostic.Logger
 import kotlinx.coroutines.*
@@ -226,7 +227,7 @@ class RpcWebSocketClient(
      * Parse, dispatch to rpcHandler, and send response back.
      */
     private fun handleMessage(ws: WebSocket, message: String) {
-        logger.info("[DEBUG:handleMessage] entered, message.length=${message.length}, blank=${message.isBlank()}, preview='${message.take(100)}'")
+        logger.info("[DEBUG:handleMessage] entered, message.length=${message.length}, blank=${message.isBlank()}, preview='${rpcMessagePreviewForLog(message)}'")
         if (message.isBlank()) return
 
         clientScope.launch {
@@ -246,12 +247,12 @@ class RpcWebSocketClient(
                 // HOST_MODE_CHANGED (issue #7). Dispatch to the notification callback and
                 // never reply — replying to a notification would desync the channel.
                 if (id == null) {
-                    logger.info("[DEBUG:handleMessage] notification method=$method, params=$params")
+                    logger.info("[DEBUG:handleMessage] notification method=$method, params=${rpcParamsForLog(method, params)}")
                     onNotification?.invoke(method, params)
                     return@launch
                 }
 
-                logger.info("[DEBUG:handleMessage] method=$method, id=$id, params=$params")
+                logger.info("[DEBUG:handleMessage] method=$method, id=$id, params=${rpcParamsForLog(method, params)}")
 
                 // Past the notification guard above, this is a request with a non-null id,
                 // so every path replies (success result or error) exactly once.
@@ -270,7 +271,7 @@ class RpcWebSocketClient(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                logger.warn("Failed to parse RPC message: ${message.take(200)}")
+                logger.warn("Failed to parse RPC message: ${rpcMessagePreviewForLog(message, 200)}")
                 onError?.invoke(e, "RpcWebSocketClient.parse")
             }
         }
@@ -500,3 +501,22 @@ internal fun parseHostModeParam(params: JsonObject): String? =
  */
 internal fun parseUiLanguageParam(params: JsonObject): String? =
     (params["uiLanguage"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/**
+ * The leading [limit] characters of an incoming JSON-RPC [message], for the debug log.
+ *
+ * OPEN_URL's `url` can be an MCP server's OAuth authorization URL, whose `state` and
+ * PKCE `code_challenge` stay live until the login ends and idea.log ends up in bug
+ * reports, so such a message is not previewed at all. Every other message goes through
+ * [redactUrlSecrets] BEFORE it is cut, so a secret straddling the limit leaves no prefix.
+ */
+internal fun rpcMessagePreviewForLog(message: String, limit: Int = 100): String =
+    if (message.contains("\"${MessageType.OPEN_URL}\"")) "<${MessageType.OPEN_URL} message, content not logged>"
+    else redactUrlSecrets(message).take(limit)
+
+/**
+ * A request's or notification's [params] as the debug log may show them: OPEN_URL's are
+ * not printed (see [rpcMessagePreviewForLog]), the rest have secret query parameters masked.
+ */
+internal fun rpcParamsForLog(method: String, params: JsonObject): String =
+    if (method == MessageType.OPEN_URL) "{url=<not logged>}" else redactUrlSecrets(params.toString())

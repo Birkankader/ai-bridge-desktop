@@ -315,12 +315,52 @@ class PluginResourceExtractor(
                 File(backendDirTarget, asset).outputStream().use { input.copyTo(it) }
             }
         }
+        extractBackendNodeModules(backendDirTarget)
+    }
+
+    /**
+     * Unpack the node-pty runtime (`node_modules/` beside backend.mjs). The bundle keeps
+     * `@lydell/node-pty` external and loads it lazily for MCP sign-in, resolving it from the
+     * folder next to itself. It is best-effort like the other assets: without it, sign-in
+     * degrades to the terminal command, so nothing here may fail the extraction.
+     */
+    private fun extractBackendNodeModules(backendDirTarget: File) {
+        val target = File(backendDirTarget, NODE_MODULES_DIR)
+        try {
+            val anchor = "/backend/$NODE_PTY_ANCHOR"
+            val jar = locateJar(anchor)
+            if (jar != null) {
+                val count = extractTreeFromJar(jar, "backend/$NODE_MODULES_DIR/", target)
+                logger.info("Extracted $count node-pty runtime entries from JAR: ${jar.absolutePath}")
+            } else {
+                val anchorUrl = resourceAnchor.getResource(anchor)
+                if (anchorUrl == null || anchorUrl.protocol != "file") {
+                    logger.info("node-pty runtime not bundled; MCP sign-in will offer the terminal command")
+                    return
+                }
+                // Dev / IDE runtime: resources live on the filesystem. The anchor is
+                // node_modules/@lydell/node-pty/package.json, so three levels up is node_modules.
+                val modulesDir = File(anchorUrl.toURI()).parentFile?.parentFile?.parentFile
+                if (modulesDir == null || !modulesDir.isDirectory) {
+                    logger.info("node-pty runtime not bundled; MCP sign-in will offer the terminal command")
+                    return
+                }
+                val count = copyTree(modulesDir, target)
+                logger.info("Copied $count node-pty runtime files from ${modulesDir.absolutePath}")
+            }
+            markSpawnHelpersExecutable(target)
+        } catch (e: Exception) {
+            logger.warn("Could not extract the node-pty runtime; MCP sign-in will offer the terminal command", e)
+            // A half-written tree could make the lazy import fail in confusing ways.
+            reapDirTree(target)
+        }
     }
 
     private fun extractWebview(webviewTarget: File) {
-        val webviewJar = locateWebviewJar()
+        val webviewJar = locateJar("/webview/index.html")
         if (webviewJar != null) {
-            extractWebviewFromJar(webviewTarget, webviewJar)
+            val count = extractTreeFromJar(webviewJar, "webview/", webviewTarget)
+            logger.info("Extracted $count webview entries from JAR: ${webviewJar.absolutePath}")
             return
         }
         // Dev / IDE runtime: resources live on the filesystem, not in a JAR.
@@ -353,38 +393,22 @@ class PluginResourceExtractor(
     }
 
     /**
-     * Locate the plugin JAR shipping `/webview/`. Anchored on a *file* resource
-     * (`index.html`) rather than the `/webview/` directory: IntelliJ's PluginClassLoader
-     * reliably resolves file resources to `jar:` URLs but not directory resources (#52).
+     * Locate the plugin JAR shipping [resourcePath] (e.g. `/webview/index.html`). Anchored on a
+     * *file* resource rather than a directory: IntelliJ's PluginClassLoader reliably resolves
+     * file resources to `jar:` URLs but not directory resources (#52). Null when the resource is
+     * missing or is not served from a JAR (dev / IDE runtime).
      */
-    private fun locateWebviewJar(): File? {
-        val fileUrl = resourceAnchor.getResource("/webview/index.html") ?: return null
+    private fun locateJar(resourcePath: String): File? {
+        val fileUrl = resourceAnchor.getResource(resourcePath) ?: return null
         if (fileUrl.protocol != "jar") return null
         return try {
             val connection = fileUrl.openConnection() as? java.net.JarURLConnection ?: return null
             val jar = File(connection.jarFileURL.toURI())
             if (jar.isFile) jar else null
         } catch (e: Exception) {
-            logger.debug("Could not resolve webview JAR from $fileUrl: ${e.message}")
+            logger.debug("Could not resolve JAR from $fileUrl: ${e.message}")
             null
         }
-    }
-
-    private fun extractWebviewFromJar(targetDir: File, jarFile: File) {
-        var count = 0
-        java.util.jar.JarFile(jarFile).use { jar ->
-            val entries = jar.entries()
-            while (entries.hasMoreElements()) {
-                val entry = entries.nextElement()
-                if (!entry.name.startsWith("webview/") || entry.isDirectory) continue
-                val rel = entry.name.removePrefix("webview/")
-                val out = File(targetDir, rel)
-                out.parentFile?.mkdirs()
-                jar.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
-                count++
-            }
-        }
-        logger.info("Extracted $count webview entries from JAR: ${jarFile.absolutePath}")
     }
 
     private fun extractAssetsFromClasspath(targetDir: File) {
@@ -467,8 +491,64 @@ class PluginResourceExtractor(
         private const val WIN_JOB_WRAPPER = "win-job-wrapper.ps1"
         private const val WIN_BASH_ENV = "win-bash-env.sh"
         private const val AGENT_TOOLS = "agent-tools.mjs"
+        /** Folder beside backend.mjs holding the node-pty runtime (see esbuild.mjs). */
+        private const val NODE_MODULES_DIR = "node_modules"
+        /** Marks the node-pty runtime inside the resources; relative to the backend resource root. */
+        private const val NODE_PTY_ANCHOR = "node_modules/@lydell/node-pty/package.json"
         /** Name of the `.lock` file older versions created; only ever deleted now (issue #308). */
         private const val LEGACY_LOCK_NAME = ".lock"
+
+        private val companionLogger = Logger.getInstance(PluginResourceExtractor::class.java)
+
+        /**
+         * Copy every entry of [jarFile] under [prefix] (e.g. `webview/`) into [targetDir], keeping
+         * the path below the prefix, and return how many files were written.
+         *
+         * An entry whose resolved path would land outside [targetDir] (`prefix/../../x`) is skipped
+         * and logged: a jar is data, so its entry names are not trusted to stay inside the folder.
+         */
+        internal fun extractTreeFromJar(jarFile: File, prefix: String, targetDir: File): Int {
+            var count = 0
+            val allowedRoot = targetDir.canonicalPath + File.separator
+            java.util.jar.JarFile(jarFile).use { jar ->
+                val entries = jar.entries()
+                while (entries.hasMoreElements()) {
+                    val entry = entries.nextElement()
+                    if (!entry.name.startsWith(prefix) || entry.isDirectory) continue
+                    val out = File(targetDir, entry.name.removePrefix(prefix))
+                    if (!out.canonicalPath.startsWith(allowedRoot)) {
+                        companionLogger.warn("Skipping jar entry outside the target dir: ${entry.name}")
+                        continue
+                    }
+                    out.parentFile?.mkdirs()
+                    jar.getInputStream(entry).use { input -> out.outputStream().use { input.copyTo(it) } }
+                    count++
+                }
+            }
+            return count
+        }
+
+        /** Copy every file below [srcDir] into [targetDir], keeping relative paths; returns the file count. */
+        internal fun copyTree(srcDir: File, targetDir: File): Int {
+            var count = 0
+            srcDir.walkTopDown().filter { it.isFile }.forEach { file ->
+                val out = File(targetDir, file.relativeTo(srcDir).path)
+                out.parentFile?.mkdirs()
+                file.inputStream().use { input -> out.outputStream().use { input.copyTo(it) } }
+                count++
+            }
+            return count
+        }
+
+        /**
+         * node-pty's macOS `spawn-helper` must be executable. A jar entry or a Gradle copy does
+         * not carry the permission bit through, so it is set again after the files are written.
+         */
+        internal fun markSpawnHelpersExecutable(dir: File) {
+            dir.walkTopDown()
+                .filter { it.isFile && it.name == "spawn-helper" }
+                .forEach { it.setExecutable(true, false) }
+        }
 
         /**
          * Clear [versionDir] by renaming it aside and deleting the renamed copy.

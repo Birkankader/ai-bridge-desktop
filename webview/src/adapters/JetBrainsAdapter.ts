@@ -2,6 +2,7 @@ import { MessageType, ClientEnv } from '../shared';
 import type { IdeAdapter } from './IdeAdapter';
 import { getBridge } from '../api/bridge/Bridge';
 import { assertFileOpened } from './openFileResult';
+import { urlOriginForLog } from './logUrl';
 import { type Route, routeToPath } from '../router';
 import { readWorkingDirFromUrl } from '@/contexts/workingDirParam';
 
@@ -71,7 +72,7 @@ export class JetBrainsAdapter implements IdeAdapter {
 
   async openUrl(url: string): Promise<void> {
     await getBridge().request(MessageType.OPEN_URL, { url });
-    console.log('[JetBrainsAdapter] Sent OPEN_URL via WebSocket bridge:', url);
+    console.log('[JetBrainsAdapter] Sent OPEN_URL via WebSocket bridge:', urlOriginForLog(url));
   }
 
   async restartBackend(): Promise<void> {

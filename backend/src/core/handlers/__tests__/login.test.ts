@@ -114,6 +114,29 @@ describe('loginHandler OAuth URL forwarding', () => {
     await promise;
   });
 
+  // The URL carries the account's OAuth `state` and PKCE `code_challenge` while the CLI
+  // waits for the redirect; users attach the backend log to bug reports.
+  it('does not write the OAuth URL to any log', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => undefined));
+    try {
+      const { child, connections, promise } = startLogin();
+
+      child.stdout.emit('data', Buffer.from(`If the browser didn't open, visit: ${URL}\n`));
+
+      expect(connections.sendTo).toHaveBeenCalledWith('c1', MessageType.LOGIN_URL_AVAILABLE, expect.objectContaining({ url: URL }));
+      const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
+      expect(logged).not.toContain('state=xyz');
+      expect(logged).not.toContain('code=abc123');
+      expect(logged).not.toContain('claude.ai/oauth');
+
+      child.emit('close', 0);
+      await promise;
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
   it('forwards the URL only once even when it spans multiple chunks', async () => {
     const { child, connections, promise } = startLogin();
 

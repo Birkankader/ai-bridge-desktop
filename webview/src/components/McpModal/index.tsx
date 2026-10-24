@@ -27,7 +27,7 @@ type View =
 export function McpModal(props: Props) {
   const { onClose, embedded = false } = props;
   const { t } = useTranslation('common');
-  const { servers, configPath, loading, refreshing, error, fetch, reconnect, setEnabled, addServer, removeServer, authenticate, clearAuth } = useMcpServers();
+  const { servers, configPath, loading, refreshing, error, fetch, reconnect, setEnabled, addServer, removeServer, clearAuth } = useMcpServers();
 
   const [view, setView] = useState<View>({ kind: 'list' });
   // While an add/edit submit is in flight, the whole modal is locked: no input
@@ -213,7 +213,6 @@ export function McpModal(props: Props) {
                 onBack={() => setView({ kind: 'list' })}
                 onEdit={(s) => setView({ kind: 'edit', name: s.name })}
                 onReconnect={handleReconnect}
-                onAuthenticate={authenticate}
                 onClearAuth={clearAuth}
                 onToggleEnabled={handleToggle}
                 onRemove={handleRemove}

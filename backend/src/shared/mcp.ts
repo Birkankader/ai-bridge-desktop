@@ -181,6 +181,35 @@ export interface McpRegistrySearchResult {
   nextCursor: string | null;
 }
 
+/** Lifecycle of a GUI-driven `claude mcp login` run, pushed as MCP_SERVER_AUTHENTICATION_STATUS. */
+export enum McpAuthenticationState {
+  STARTING = 'starting',
+  AWAITING_CALLBACK = 'awaiting-callback',
+  VERIFYING = 'verifying',
+  SUCCEEDED = 'succeeded',
+  FAILED = 'failed',
+  CANCELLED = 'cancelled',
+  TIMED_OUT = 'timed-out',
+}
+
+/** Payload of MCP_SERVER_AUTHENTICATION_STATUS. */
+export interface McpServerAuthenticationStatus {
+  name: string;
+  workingDir?: string;
+  state: McpAuthenticationState;
+  /** Authorization URL the CLI printed; present from AWAITING_CALLBACK on. */
+  url?: string;
+  /** The CLI's own words: why a pasted redirect URL was refused, or why the run failed. */
+  error?: string;
+  exitCode?: number;
+}
+
+/** ACK of AUTHENTICATE_MCP_SERVER. */
+export type McpAuthenticateResponse =
+  | { status: 'started' }
+  | { status: 'terminal-required'; command: string; reason?: string }
+  | { status: 'error'; error: string };
+
 /**
  * xme rule (from Cursor source analysis): only sse/http/claudeai-proxy servers
  * expose authentication buttons. stdio servers have no auth flow.

@@ -1,10 +1,13 @@
 package com.birkankader.aibridge.bridge
 
 import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assumptions.assumeFalse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.jar.JarEntry
+import java.util.jar.JarOutputStream
 
 class PluginResourceExtractorTest {
 
@@ -273,6 +276,109 @@ class PluginResourceExtractorTest {
         assertTrue(
             File(base, ".tmp-someone-else").exists(),
             "another process's in-flight temp dir must survive",
+        )
+    }
+
+    // ── node-pty runtime (backend/node_modules) ─────────────────────────────
+
+    private val packageJson = """{"name":"@lydell/node-pty"}""".toByteArray()
+    private val spawnHelperBytes = ByteArray(64) { it.toByte() }
+    private val openConsoleBytes = ByteArray(32) { (it * 7).toByte() }
+
+    private val spawnHelperEntry =
+        "backend/node_modules/@lydell/node-pty-darwin-arm64/prebuilds/darwin-arm64/spawn-helper"
+    private val openConsoleEntry =
+        "backend/node_modules/@lydell/node-pty-win32-x64/prebuilds/win32-x64/conpty/OpenConsole.exe"
+
+    /** A plugin-jar stand-in: the node-pty runtime, a webview file, and a path that tries to leave its folder. */
+    private fun writeRuntimeJar(jar: File) {
+        val entries = listOf(
+            "backend/node_modules/@lydell/node-pty/package.json" to packageJson,
+            spawnHelperEntry to spawnHelperBytes,
+            openConsoleEntry to openConsoleBytes,
+            "webview/index.html" to "<html></html>".toByteArray(),
+            "backend/node_modules/../../evil.txt" to "evil".toByteArray(),
+        )
+        JarOutputStream(jar.outputStream()).use { out ->
+            for ((name, bytes) in entries) {
+                out.putNextEntry(JarEntry(name))
+                out.write(bytes)
+                out.closeEntry()
+            }
+        }
+    }
+
+    @Test
+    fun `extractTreeFromJar copies only the entries under the prefix and refuses a path that escapes the target`(@TempDir root: File) {
+        val jar = File(root, "plugin.jar").also(::writeRuntimeJar)
+        // Deep enough that `target/../../evil.txt` would land inside the temp root.
+        val target = File(root, "out/extracted/node_modules")
+
+        val count = PluginResourceExtractor.extractTreeFromJar(jar, "backend/node_modules/", target)
+
+        assertEquals(3, count, "package.json, spawn-helper and OpenConsole.exe")
+        assertArrayEquals(packageJson, File(target, "@lydell/node-pty/package.json").readBytes())
+        assertArrayEquals(
+            spawnHelperBytes,
+            File(target, "@lydell/node-pty-darwin-arm64/prebuilds/darwin-arm64/spawn-helper").readBytes(),
+        )
+        assertArrayEquals(
+            openConsoleBytes,
+            File(target, "@lydell/node-pty-win32-x64/prebuilds/win32-x64/conpty/OpenConsole.exe").readBytes(),
+        )
+        assertFalse(File(target, "index.html").exists(), "the webview entry is outside the prefix")
+        assertFalse(File(root, "out/evil.txt").exists(), "the hostile entry must not be written above the target")
+        val strays = root.walkTopDown().filter { it.name == "evil.txt" }.toList()
+        assertTrue(strays.isEmpty(), "evil.txt must exist nowhere: $strays")
+    }
+
+    @Test
+    fun `extractTreeFromJar serves the webview prefix the same way`(@TempDir root: File) {
+        val jar = File(root, "plugin.jar").also(::writeRuntimeJar)
+        val target = File(root, "out/webview")
+
+        val count = PluginResourceExtractor.extractTreeFromJar(jar, "webview/", target)
+
+        assertEquals(1, count)
+        assertEquals("<html></html>", File(target, "index.html").readText())
+        assertFalse(File(target, "@lydell").exists(), "node_modules entries are outside the prefix")
+    }
+
+    @Test
+    fun `markSpawnHelpersExecutable sets the execute bit on spawn-helper only`(@TempDir root: File) {
+        // Windows reports every file as executable, so the assertion would prove nothing there.
+        assumeFalse(System.getProperty("os.name").startsWith("Windows", ignoreCase = true))
+        val jar = File(root, "plugin.jar").also(::writeRuntimeJar)
+        val target = File(root, "out/node_modules")
+        PluginResourceExtractor.extractTreeFromJar(jar, "backend/node_modules/", target)
+        val helper = File(target, spawnHelperEntry.removePrefix("backend/node_modules/"))
+        val console = File(target, openConsoleEntry.removePrefix("backend/node_modules/"))
+        // Extraction writes plain files; this is what a jar entry or a Gradle copy gives us.
+        helper.setExecutable(false, false)
+        assertFalse(helper.canExecute(), "precondition: a freshly extracted file is not executable")
+
+        PluginResourceExtractor.markSpawnHelpersExecutable(target)
+
+        assertTrue(helper.canExecute(), "spawn-helper must be executable")
+        assertFalse(console.canExecute(), "other files keep their permissions")
+    }
+
+    @Test
+    fun `copyTree mirrors the files of a directory`(@TempDir root: File) {
+        val src = File(root, "src").apply { mkdirs() }
+        File(src, "@lydell/node-pty").mkdirs()
+        File(src, "@lydell/node-pty/package.json").writeBytes(packageJson)
+        File(src, "@lydell/node-pty-darwin-arm64/prebuilds/darwin-arm64").mkdirs()
+        File(src, "@lydell/node-pty-darwin-arm64/prebuilds/darwin-arm64/spawn-helper").writeBytes(spawnHelperBytes)
+        val target = File(root, "out/node_modules")
+
+        val count = PluginResourceExtractor.copyTree(src, target)
+
+        assertEquals(2, count)
+        assertArrayEquals(packageJson, File(target, "@lydell/node-pty/package.json").readBytes())
+        assertArrayEquals(
+            spawnHelperBytes,
+            File(target, "@lydell/node-pty-darwin-arm64/prebuilds/darwin-arm64/spawn-helper").readBytes(),
         )
     }
 }

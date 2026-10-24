@@ -1,6 +1,11 @@
 import { build } from 'esbuild';
 import { spawnSync } from 'child_process';
-import { readFileSync, copyFileSync, readdirSync, renameSync, rmSync } from 'fs';
+import {
+  chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync,
+  realpathSync, renameSync, rmSync, statSync,
+} from 'fs';
+import { createRequire } from 'module';
+import { dirname, join } from 'path';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf-8'));
 
@@ -32,7 +37,11 @@ const common = {
   format: 'esm',
   sourcemap: true,
   minify: false,
-  external: [],
+  // node-pty is a native addon plus worker files (the Windows ConPTY console
+  // connection forks a worker script), none of which can live inside a bundle. It
+  // is loaded lazily by core/features/mcp-login.ts and shipped beside the bundle
+  // by copyNodePtyRuntime() below.
+  external: ['@lydell/node-pty'],
   define: {
     '__PLUGIN_VERSION__': JSON.stringify(pkg.version),
     // The esbuild bundle (backend.mjs) is by definition the shipped, production
@@ -132,5 +141,99 @@ if (cargo.status === 0) {
   console.warn(`[esbuild] WARNING: win32 job helper not built for ${jobHelperTarget}: ${reason}.`);
   console.warn('[esbuild] Windows chats in this build use win-job-wrapper.ps1 instead.');
 }
+
+// ─── node-pty runtime (dist/node_modules/@lydell) ───────────────────────────
+// `@lydell/node-pty` stays external (see `common`), so backend.mjs resolves it from
+// a node_modules folder beside itself. Every distributable carries that folder: the
+// plugin (gradle syncWebviewResources → PluginResourceExtractor) and the standalone
+// tgz. Keep all three copy sites in step.
+//
+// The package picks its prebuild at runtime from a sibling package named
+// `@lydell/node-pty-<platform>-<arch>`, and a release is built on one machine for
+// every platform, so all six platform packages are copied (pnpm installs them all
+// through `supportedArchitectures` in pnpm-workspace.yaml). Without `*.pdb` debug
+// symbols that is a few MB instead of ~24.
+const NODE_PTY_PLATFORMS = [
+  'darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64',
+];
+
+// A running backend started from dist/ keeps conpty.node loaded, and Windows refuses
+// to overwrite or delete a loaded image.
+function inUseGuard(path, action) {
+  try {
+    return action();
+  } catch (error) {
+    if (error && (error.code === 'EBUSY' || error.code === 'EPERM')) {
+      throw new Error(`${path} is in use (a running backend has node-pty loaded); stop it and rebuild`, { cause: error });
+    }
+    throw error;
+  }
+}
+
+// Make `dst` an exact copy of `src`: *.pdb files are left out, a file is rewritten
+// only when missing or different (so an unchanged, loaded conpty.node is never
+// touched), and anything in `dst` that `src` lacks is removed. pnpm trees are full
+// of links, so entries are followed (statSync) and always copied as real files.
+function syncTree(src, dst, totals) {
+  mkdirSync(dst, { recursive: true });
+  const wanted = new Set();
+  for (const name of readdirSync(src)) {
+    if (name.endsWith('.pdb')) continue;
+    wanted.add(name);
+    const from = join(src, name);
+    const to = join(dst, name);
+    const info = statSync(from);
+    if (info.isDirectory()) {
+      if (existsSync(to) && !statSync(to).isDirectory()) inUseGuard(to, () => rmSync(to, { force: true }));
+      syncTree(from, to, totals);
+      continue;
+    }
+    if (existsSync(to) && statSync(to).isDirectory()) inUseGuard(to, () => rmSync(to, { recursive: true, force: true }));
+    const unchanged = existsSync(to)
+      && statSync(to).size === info.size
+      && Buffer.compare(readFileSync(from), readFileSync(to)) === 0;
+    if (!unchanged) inUseGuard(to, () => copyFileSync(from, to));
+    // Windows has no execute bit (and chmod there only flips the read-only flag);
+    // the other copy sites set it again where it matters.
+    if (process.platform !== 'win32') {
+      chmodSync(to, name === 'spawn-helper' ? 0o755 : info.mode & 0o777);
+    }
+    totals.files += 1;
+    totals.bytes += info.size;
+  }
+  pruneExcept(dst, wanted);
+}
+
+// Remove every entry of `dir` whose name is not in `keep`.
+function pruneExcept(dir, keep) {
+  for (const name of readdirSync(dir)) {
+    if (!keep.has(name)) inUseGuard(join(dir, name), () => rmSync(join(dir, name), { recursive: true, force: true }));
+  }
+}
+
+function copyNodePtyRuntime() {
+  // The package's `exports` map blocks `@lydell/node-pty/package.json`, so resolve the
+  // entry file and take its folder. pnpm exposes it through links, hence realpath:
+  // the platform packages sit next to the real folder in the virtual store.
+  const main = realpathSync(dirname(createRequire(import.meta.url).resolve('@lydell/node-pty')));
+  const scope = dirname(main);
+  const out = 'dist/node_modules/@lydell';
+  const totals = { files: 0, bytes: 0 };
+
+  syncTree(main, `${out}/node-pty`, totals);
+  for (const platform of NODE_PTY_PLATFORMS) {
+    const src = join(scope, `node-pty-${platform}`);
+    if (!existsSync(src)) {
+      throw new Error(`@lydell/node-pty-${platform} is not installed — backend/pnpm-workspace.yaml supportedArchitectures must cover it (run be-install)`);
+    }
+    syncTree(realpathSync(src), `${out}/node-pty-${platform}`, totals);
+  }
+  // Nothing else belongs in dist/node_modules (an earlier build may have left more).
+  pruneExcept('dist/node_modules', new Set(['@lydell']));
+  pruneExcept(out, new Set(['node-pty', ...NODE_PTY_PLATFORMS.map((platform) => `node-pty-${platform}`)]));
+  console.log(`[esbuild] node-pty runtime: ${totals.files} files, ${(totals.bytes / 1024 / 1024).toFixed(1)} MB in dist/node_modules/@lydell`);
+}
+
+copyNodePtyRuntime();
 
 console.log('Backend bundled successfully');

@@ -479,10 +479,12 @@ export function parseProjectRoots(params: Record<string, unknown> | undefined): 
  * (idea.log / stdout) redeem it first and hijack the token — the same class of
  * secret leak that #208 closes for argv, via the log channel instead. Mirrors the
  * Kotlin-side `pair=<redacted>` masking in ClaudeCodePanel's URL log. `token` is
- * masked too as defense in depth.
+ * masked too as defense in depth. The same url slot carries an MCP server's OAuth
+ * authorization URL, whose `state` and PKCE `code_challenge` (and `code`, on a
+ * callback URL) are live until the login ends, so they are masked as well.
  */
 export function redactRpcLog(request: JsonRpcRequest): string {
-  return JSON.stringify(request).replace(/([?&](?:pair|token)=)[^"&\\]+/gi, '$1<redacted>');
+  return JSON.stringify(request).replace(/([?&](?:pair|token|code|state|code_challenge)=)[^"&\\]+/gi, '$1<redacted>');
 }
 
 /**

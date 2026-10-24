@@ -139,6 +139,7 @@ import { getMcpServerToolsHandler } from './getMcpServerToolsHandler';
 import {
   reconnectMcpServerHandler,
   authenticateMcpServerHandler,
+  cancelMcpServerAuthenticationHandler,
   clearMcpServerAuthHandler,
   setMcpServerEnabledHandler,
   submitMcpOauthCallbackUrlHandler,
@@ -575,6 +576,9 @@ export async function handleMessage(
       break;
     case MessageType.AUTHENTICATE_MCP_SERVER:
       await authenticateMcpServerHandler(connectionId, message, connections, bridge);
+      break;
+    case MessageType.CANCEL_MCP_SERVER_AUTHENTICATION:
+      await cancelMcpServerAuthenticationHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.CLEAR_MCP_SERVER_AUTH:
       await clearMcpServerAuthHandler(connectionId, message, connections, bridge);

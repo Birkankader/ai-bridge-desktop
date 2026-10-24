@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { ChevronLeftIcon, ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/20/solid';
 import { McpServer, McpServerStatus, McpTransportType, canAuthenticate } from '@/shared';
 import { useMcpServerTools } from '@/hooks/useMcpServerTools';
+import { useMcpServerAuthentication } from '@/hooks/useMcpServerAuthentication';
 import { useTranslation } from '@/i18n';
+import { ActionButton } from './ActionButton';
+import { McpAuthPanel } from './McpAuthPanel';
 import { McpStatusBadge } from './McpStatusBadge';
 
 /** Scopes a server can live in that the CLI `add`/`remove` commands can manage. */
@@ -13,18 +16,19 @@ interface Props {
   onBack: () => void;
   onEdit: (server: McpServer) => void;
   onReconnect: (name: string) => Promise<void>;
-  onAuthenticate: (name: string) => Promise<{ hint?: string }>;
-  onClearAuth: (name: string) => Promise<{ hint?: string }>;
+  onClearAuth: (name: string) => Promise<void>;
   onToggleEnabled: (name: string, enabled: boolean) => Promise<void>;
   onRemove: (name: string, scope: string) => Promise<void>;
 }
 
 export function McpServerDetail(props: Props) {
   const { t } = useTranslation('common');
-  const { server, onBack, onEdit, onReconnect, onAuthenticate, onClearAuth, onToggleEnabled, onRemove } = props;
+  const { server, onBack, onEdit, onReconnect, onClearAuth, onToggleEnabled, onRemove } = props;
   const [toolsOpen, setToolsOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
-  const [hint, setHint] = useState<string | null>(null);
+  // Outcome of the last sign-out, shown where a terminal hint used to be.
+  const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
+  const { auth, start, submit, cancel, reset } = useMcpServerAuthentication(server.name);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const busy = busyAction !== null;
@@ -55,7 +59,7 @@ export function McpServerDetail(props: Props) {
 
   async function wrap(action: string, fn: () => Promise<void>): Promise<void> {
     setBusyAction(action);
-    setHint(null);
+    setNotice(null);
     try {
       await fn();
     } finally {
@@ -68,16 +72,23 @@ export function McpServerDetail(props: Props) {
   }
 
   async function handleAuthenticate(): Promise<void> {
-    await wrap('authenticate', async () => {
-      const result = await onAuthenticate(server.name);
-      if (result.hint) setHint(result.hint);
-    });
+    await wrap('authenticate', start);
+  }
+
+  async function handleRetryAuthenticate(): Promise<void> {
+    reset();
+    await handleAuthenticate();
   }
 
   async function handleClearAuth(): Promise<void> {
     await wrap('clear-auth', async () => {
-      const result = await onClearAuth(server.name);
-      if (result.hint) setHint(result.hint);
+      try {
+        await onClearAuth(server.name);
+        setNotice({ tone: 'info', text: t('mcpModal.auth.signedOut', { name: server.name }) });
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        setNotice({ tone: 'error', text: t('mcpModal.auth.signOutFailed', { error }) });
+      }
     });
   }
 
@@ -155,17 +166,36 @@ export function McpServerDetail(props: Props) {
           </div>
         )}
 
-        {/* Hint (terminal instruction) */}
-        {hint && (
-          <div className="text-sm text-text-secondary bg-surface-hover rounded p-2 font-mono">
-            {hint}
+        {/* Sign-out outcome */}
+        {notice && (
+          <div
+            role="status"
+            className={
+              notice.tone === 'error'
+                ? 'p-3 rounded-lg border border-state-error-fg/40 bg-state-error-bg text-sm text-state-error-fg'
+                : 'text-sm text-text-secondary bg-surface-hover rounded p-2'
+            }
+          >
+            {notice.text}
           </div>
+        )}
+
+        {/* Sign-in (claude mcp login) progress */}
+        {auth && (
+          <McpAuthPanel
+            serverName={server.name}
+            auth={auth}
+            onSubmit={submit}
+            onCancel={cancel}
+            onRetry={() => void handleRetryAuthenticate()}
+            onDismiss={reset}
+          />
         )}
 
         {/* Action buttons — order: Authenticate(CTA) → Reconnect → Clear auth → Disable */}
         <div className="flex flex-col gap-4">
-          {/* Authenticate — CTA primary, topmost */}
-          {canAuth && (needsAuth || isFailed) && (
+          {/* Authenticate — CTA primary, topmost. The panel above owns the flow once it has started. */}
+          {canAuth && (needsAuth || isFailed) && auth === null && (
             <ActionButton
               label={t('mcpModal.detail.authenticate')}
               anyBusy={busy}
@@ -285,31 +315,5 @@ export function McpServerDetail(props: Props) {
         </div>
       </div>
     </div>
-  );
-}
-
-interface ActionButtonProps {
-  label: string;
-  busyLabel?: string;
-  anyBusy: boolean;
-  activeAction: string;
-  busyAction: string | null;
-  onClick: () => void;
-  variant?: 'primary' | 'secondary';
-}
-
-function ActionButton(props: ActionButtonProps) {
-  const { label, busyLabel, anyBusy, activeAction, busyAction, onClick, variant = 'secondary' } = props;
-  const isActive = busyAction === activeAction;
-  const base = 'text-md py-2.5 rounded border border-border-default transition-colors';
-  const disabledCls = anyBusy && !isActive ? 'opacity-50 pointer-events-none' : '';
-  const cls =
-    variant === 'primary'
-      ? `${base} bg-accent-primary text-white hover:opacity-90 ${disabledCls}`
-      : `${base} bg-surface-hover text-text-primary hover:bg-surface-raised ${disabledCls}`;
-  return (
-    <button className={cls} disabled={anyBusy} onClick={onClick}>
-      {isActive ? (busyLabel ?? label) : label}
-    </button>
   );
 }
