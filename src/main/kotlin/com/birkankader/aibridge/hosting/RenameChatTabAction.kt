@@ -1,5 +1,6 @@
 package com.birkankader.aibridge.hosting
 
+import com.birkankader.aibridge.bridge.MessageType
 import com.birkankader.aibridge.services.NodeBackendService
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -79,7 +80,7 @@ class RenameChatTabAction : ToolWindowContextMenuActionBase(), DumbAware {
                 put("currentName", JsonPrimitive(currentName))
             }
             NodeBackendService.getInstance()
-                .sendNotification(project.basePath ?: "", "TAB_RENAME_REQUESTED", params)
+                .sendNotification(project.basePath ?: "", MessageType.TAB_RENAME_REQUESTED, params)
         }
     }
 }

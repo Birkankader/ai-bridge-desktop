@@ -223,51 +223,6 @@ class DiffService(private val project: Project) {
     }
 
     /**
-     * Apply file changes
-     *
-     * @param filePath Absolute file path
-     * @param newContent New content to write
-     * @return Result indicating success or failure
-     */
-    fun applyDiff(filePath: String, newContent: String): Result<Unit> {
-        return try {
-            val file = File(filePath)
-
-            // Ensure parent directory exists
-            file.parentFile?.mkdirs()
-
-            // Write content to file
-            ApplicationManager.getApplication().runWriteAction {
-                WriteCommandAction.runWriteCommandAction(project) {
-                    // Refresh file system
-                    val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
-
-                    if (virtualFile != null) {
-                        // File exists - update content
-                        val document = FileDocumentManager.getInstance().getDocument(virtualFile)
-                        if (document != null) {
-                            document.setText(newContent)
-                        } else {
-                            logger.warn("No document found for: $filePath, writing directly")
-                            file.writeText(newContent)
-                        }
-                    } else {
-                        // New file - create it
-                        file.writeText(newContent)
-                        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
-                    }
-                }
-            }
-
-            logger.info("Applied diff to: $filePath")
-            Result.success(Unit)
-        } catch (e: Exception) {
-            logger.error("Failed to apply diff to: $filePath", e)
-            Result.failure(e)
-        }
-    }
-
-    /**
      * Apply edit operation (replace old_string with new_string)
      *
      * @param filePath Absolute file path

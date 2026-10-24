@@ -231,8 +231,6 @@ class NodeProcessManager(
             sessionId: String?,
             controlRequestId: String?,
         )
-        suspend fun applyDiff(filePath: String, newContent: String, toolUseId: String?): Boolean
-        suspend fun rejectDiff(toolUseId: String?)
         /** Dismiss the review diff opened for a permission request, however it was answered. */
         suspend fun closeDiff(toolUseId: String)
 
@@ -306,7 +304,6 @@ class NodeProcessManager(
         suspend fun openDevTools()
         suspend fun openUrl(url: String)
         suspend fun pickFiles(mode: String, multiple: Boolean): List<String>
-        suspend fun updatePlugin()
         suspend fun requiresRestart(): Boolean
         /**
          * Returns the IDE project root that contains [workingDir], or null when no

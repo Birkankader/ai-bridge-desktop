@@ -1,5 +1,6 @@
 package com.birkankader.aibridge.editor
 
+import com.birkankader.aibridge.bridge.MessageType
 import com.birkankader.aibridge.services.NodeBackendService
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.project.Project
@@ -65,7 +66,7 @@ class FileSaveNotifier : BulkFileListener {
             if (service.portOf(basePath) == null) return
             service.sendNotification(
                 basePath,
-                "FILE_SAVED",
+                MessageType.FILE_SAVED,
                 buildJsonObject { put("filePath", path) },
             )
         } catch (e: Exception) {

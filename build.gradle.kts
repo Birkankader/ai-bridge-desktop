@@ -302,6 +302,9 @@ tasks {
         // PageCoverTest checks the page's boot placeholder against the paint report,
         // so a change to the page alone has to rerun it.
         inputs.file("webview/index.html")
+        // MessageTypeParityTest compares the Kotlin MessageType object with both
+        // copies of the TS enum, so an edit to either has to rerun it.
+        inputs.files("webview/src/shared/message-type.ts", "backend/src/shared/message-type.ts")
     }
 
     // Enable dev mode for runIde (uses Vite dev server if available)

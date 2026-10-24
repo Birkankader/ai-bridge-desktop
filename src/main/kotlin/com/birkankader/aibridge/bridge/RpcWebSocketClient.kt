@@ -282,7 +282,7 @@ class RpcWebSocketClient(
      */
     private suspend fun dispatchRpc(method: String, params: JsonObject): JsonObject {
         return when (method) {
-            "OPEN_FILE" -> {
+            MessageType.OPEN_FILE -> {
                 val path = params["path"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'path' param")
                 val line = params["line"]?.jsonPrimitive?.intOrNull
@@ -290,7 +290,7 @@ class RpcWebSocketClient(
                 rpcHandler.openFile(path, line, column)
                 buildJsonObject {}
             }
-            "OPEN_DIFF" -> {
+            MessageType.OPEN_DIFF -> {
                 val filePath = params["filePath"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'filePath' param")
                 val oldContent = params["oldContent"]?.jsonPrimitive?.content ?: ""
@@ -301,43 +301,29 @@ class RpcWebSocketClient(
                 rpcHandler.openDiff(filePath, oldContent, newContent, toolUseId, sessionId, controlRequestId)
                 buildJsonObject {}
             }
-            "APPLY_DIFF" -> {
-                val filePath = params["filePath"]?.jsonPrimitive?.content
-                    ?: throw IllegalArgumentException("Missing 'filePath' param")
-                val newContent = params["newContent"]?.jsonPrimitive?.content
-                    ?: throw IllegalArgumentException("Missing 'newContent' param")
-                val toolUseId = params["toolUseId"]?.jsonPrimitive?.content
-                val applied = rpcHandler.applyDiff(filePath, newContent, toolUseId)
-                buildJsonObject { put("applied", applied) }
-            }
-            "REJECT_DIFF" -> {
-                val toolUseId = params["toolUseId"]?.jsonPrimitive?.content
-                rpcHandler.rejectDiff(toolUseId)
-                buildJsonObject {}
-            }
-            "CLOSE_DIFF" -> {
+            MessageType.CLOSE_DIFF -> {
                 val toolUseId = params["toolUseId"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'toolUseId' param")
                 rpcHandler.closeDiff(toolUseId)
                 buildJsonObject {}
             }
-            "OPEN_DIFF_TAB" -> {
+            MessageType.OPEN_DIFF_TAB -> {
                 val toolUseId = params["toolUseId"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'toolUseId' param")
                 rpcHandler.openDiffTab(toolUseId)
                 buildJsonObject {}
             }
-            "CLOSE_DIFF_TAB" -> {
+            MessageType.CLOSE_DIFF_TAB -> {
                 val toolUseId = params["toolUseId"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'toolUseId' param")
                 rpcHandler.closeDiffTab(toolUseId)
                 buildJsonObject {}
             }
-            "REFRESH_FILES" -> {
+            MessageType.REFRESH_FILES -> {
                 rpcHandler.refreshFiles(parseRefreshFilePaths(params))
                 buildJsonObject {}
             }
-            "REVIEW_BASE_CHANGED" -> {
+            MessageType.REVIEW_BASE_CHANGED -> {
                 val toolUseId = params["toolUseId"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'toolUseId' param")
                 val filePath = params["filePath"]?.jsonPrimitive?.content ?: ""
@@ -352,7 +338,7 @@ class RpcWebSocketClient(
                 )
                 buildJsonObject {}
             }
-            "REDRAW_REVIEW" -> {
+            MessageType.REDRAW_REVIEW -> {
                 val toolUseId = params["toolUseId"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'toolUseId' param")
                 rpcHandler.redrawReview(
@@ -363,25 +349,25 @@ class RpcWebSocketClient(
                 )
                 buildJsonObject {}
             }
-            "CREATE_SESSION" -> {
+            MessageType.CREATE_SESSION -> {
                 val workingDir = params["workingDir"]?.jsonPrimitive?.content ?: ""
                 rpcHandler.createSession(workingDir)
                 buildJsonObject {}
             }
-            "OPEN_NEW_TAB" -> {
+            MessageType.OPEN_NEW_TAB -> {
                 val workingDir = params["workingDir"]?.jsonPrimitive?.content ?: ""
                 logger.info("[DEBUG:RpcWS] OPEN_NEW_TAB received, params=$params, resolved workingDir='$workingDir'")
                 rpcHandler.openNewTab(workingDir)
                 buildJsonObject {}
             }
-            "OPEN_SESSION" -> {
+            MessageType.OPEN_SESSION -> {
                 val sessionId = params["sessionId"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'sessionId' param")
                 val workingDir = params["workingDir"]?.jsonPrimitive?.content
                 rpcHandler.openSession(sessionId, workingDir)
                 buildJsonObject {}
             }
-            "SET_TAB_NAME" -> {
+            MessageType.SET_TAB_NAME -> {
                 val panelId = params["panelId"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'panelId' param")
                 // An absent name is the same as an empty one: both mean "clear it".
@@ -389,7 +375,7 @@ class RpcWebSocketClient(
                 rpcHandler.setTabName(panelId, name)
                 buildJsonObject {}
             }
-            "OPEN_SETTINGS" -> {
+            MessageType.OPEN_SETTINGS -> {
                 val workingDir = params["workingDir"]?.jsonPrimitive?.content ?: ""
                 // Which settings page the tab should land on; absent → landing page.
                 val path = params["path"]?.jsonPrimitive?.content
@@ -397,23 +383,23 @@ class RpcWebSocketClient(
                 rpcHandler.openSettings(workingDir, path)
                 buildJsonObject {}
             }
-            "OPEN_TERMINAL" -> {
+            MessageType.OPEN_TERMINAL -> {
                 val workingDir = params["workingDir"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'workingDir' param")
                 rpcHandler.openTerminal(workingDir)
                 buildJsonObject {}
             }
-            "OPEN_DEV_TOOLS" -> {
+            MessageType.OPEN_DEV_TOOLS -> {
                 rpcHandler.openDevTools()
                 buildJsonObject {}
             }
-            "OPEN_URL" -> {
+            MessageType.OPEN_URL -> {
                 val url = params["url"]?.jsonPrimitive?.content
                     ?: throw IllegalArgumentException("Missing 'url' param")
                 rpcHandler.openUrl(url)
                 buildJsonObject {}
             }
-            "PICK_FILES" -> {
+            MessageType.PICK_FILES -> {
                 val mode = params["mode"]?.jsonPrimitive?.content ?: "files"
                 val multiple = params["multiple"]?.jsonPrimitive?.booleanOrNull ?: true
                 val paths = rpcHandler.pickFiles(mode, multiple)
@@ -423,15 +409,11 @@ class RpcWebSocketClient(
                     }
                 }
             }
-            "UPDATE_PLUGIN" -> {
-                rpcHandler.updatePlugin()
-                buildJsonObject {}
-            }
-            "REQUIRES_RESTART" -> {
+            MessageType.REQUIRES_RESTART -> {
                 val requires = rpcHandler.requiresRestart()
                 buildJsonObject { put("requiresRestart", requires) }
             }
-            "GET_IDE_ROOT" -> {
+            MessageType.GET_IDE_ROOT -> {
                 val workingDir = params["workingDir"]?.jsonPrimitive?.content
                 val ideRoot = rpcHandler.getIdeRoot(workingDir)
                 buildJsonObject {

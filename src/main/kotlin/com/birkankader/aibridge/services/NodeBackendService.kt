@@ -2,6 +2,7 @@ package com.birkankader.aibridge.services
 
 import com.birkankader.aibridge.bridge.BackendRebooter
 import com.birkankader.aibridge.bridge.ExtractedResources
+import com.birkankader.aibridge.bridge.MessageType
 import com.birkankader.aibridge.bridge.NodeProcessManager
 import com.birkankader.aibridge.bridge.PluginResourceExtractor
 import com.birkankader.aibridge.bridge.RpcWebSocketClient
@@ -226,13 +227,6 @@ class NodeBackendService : Disposable {
                     ?: warn("openDiff")
             }
 
-            override suspend fun applyDiff(filePath: String, newContent: String, toolUseId: String?): Boolean =
-                any()?.applyDiff(filePath, newContent, toolUseId) ?: run { warn("applyDiff"); false }
-
-            override suspend fun rejectDiff(toolUseId: String?) {
-                any()?.rejectDiff(toolUseId) ?: warn("rejectDiff")
-            }
-
             override suspend fun closeDiff(toolUseId: String) {
                 any()?.closeDiff(toolUseId) ?: warn("closeDiff")
             }
@@ -305,10 +299,6 @@ class NodeBackendService : Disposable {
 
             override suspend fun pickFiles(mode: String, multiple: Boolean): List<String> =
                 any()?.pickFiles(mode, multiple) ?: run { warn("pickFiles"); emptyList() }
-
-            override suspend fun updatePlugin() {
-                any()?.updatePlugin() ?: warn("updatePlugin")
-            }
 
             override suspend fun requiresRestart(): Boolean =
                 any()?.requiresRestart() ?: run { warn("requiresRestart"); true }
@@ -439,8 +429,8 @@ class NodeBackendService : Disposable {
                 // One-way Node→Kotlin state pushes. HOST_MODE_CHANGED carries the current
                 // `hostMode`; the backend owns settings (CLAUDE.md) and on WSL2 Kotlin can't
                 // read the settings file (home paths diverge), so we cache the pushed value
-                // for synchronous host routing (issue #7). The method literal mirrors the
-                // shared MessageType enum on the TS side.
+                // for synchronous host routing (issue #7). The method names are
+                // MessageType constants, the Kotlin mirror of the shared TS enum.
                 onNotification = ::handleRpcNotification,
                 // Same per-launch token the node process was spawned with — attached as
                 // the `ai-bridge-auth` subprotocol so the /rpc upgrade passes Phase 1 auth.
@@ -458,16 +448,16 @@ class NodeBackendService : Disposable {
          * (which diverges from the Linux home on WSL2 — issue #7). UI_LANGUAGE_CHANGED:
          * cache the interface language for the loading and startup-error text, which
          * is drawn before any page exists. Unknown methods are ignored; the method
-         * literals mirror the shared MessageType enum (TS).
+         * names are [MessageType] constants (the Kotlin mirror of the shared TS enum).
          */
         private fun handleRpcNotification(method: String, params: JsonObject) {
             when (method) {
-                "HOST_MODE_CHANGED" -> {
+                MessageType.HOST_MODE_CHANGED -> {
                     val hostMode = parseHostModeParam(params) ?: return
                     HostModeCache.update(hostMode)
                     logger.info("Cached hostMode from backend push: $hostMode (basePath=$basePath)")
                 }
-                "UI_LANGUAGE_CHANGED" -> StartupText.update(parseUiLanguageParam(params))
+                MessageType.UI_LANGUAGE_CHANGED -> StartupText.update(parseUiLanguageParam(params))
                 else -> logger.warn("Unhandled RPC notification from backend: $method")
             }
         }
@@ -476,7 +466,7 @@ class NodeBackendService : Disposable {
         private fun registerRoot() {
             if (basePath.isBlank()) return
             val params = buildJsonObject { putJsonArray("roots") { add(basePath) } }
-            rpcClient?.sendNotification("REGISTER_PROJECT_ROOTS", params)
+            rpcClient?.sendNotification(MessageType.REGISTER_PROJECT_ROOTS, params)
         }
 
         /**
@@ -495,13 +485,13 @@ class NodeBackendService : Disposable {
          *
          * Always sent, `false` included — idempotent on the backend side, and the
          * `false` push is what arms the idle timer on a backend that never received
-         * a /ws client (the prewarm-leak fix). The method literal mirrors the shared
-         * MessageType enum on the TS side (SET_KEEP_ALIVE).
+         * a /ws client (the prewarm-leak fix). The method name is the [MessageType]
+         * constant SET_KEEP_ALIVE, the Kotlin mirror of the shared TS enum.
          */
         fun pushKeepAlive() {
             val projectOpen = ProjectManager.getInstance().openProjects.any { it.basePath == basePath }
             val params = buildJsonObject { put("enabled", projectOpen) }
-            rpcClient?.sendNotification("SET_KEEP_ALIVE", params)
+            rpcClient?.sendNotification(MessageType.SET_KEEP_ALIVE, params)
         }
 
         /** Current process lifecycle, or null when no manager exists (never started). */
@@ -605,7 +595,7 @@ class NodeBackendService : Disposable {
             val client = rpcClient
             try {
                 nodeProcessManager?.killNow {
-                    client?.sendNotificationFlushed("SHUTDOWN_BACKEND", buildJsonObject {})
+                    client?.sendNotificationFlushed(MessageType.SHUTDOWN_BACKEND, buildJsonObject {})
                 }
             } finally {
                 client?.dispose(); rpcClient = null
@@ -842,7 +832,7 @@ class NodeBackendService : Disposable {
                 put("stack", throwable.stackTraceToString())
                 put("where", where)
             }
-            target.sendNotification("CLIENT_ERROR", params)
+            target.sendNotification(MessageType.CLIENT_ERROR, params)
         } catch (e: Exception) {
             // Reporting must never cascade into another failure.
             logger.warn("reportError($where) failed to forward CLIENT_ERROR", e)

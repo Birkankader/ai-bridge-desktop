@@ -1,6 +1,7 @@
 package com.birkankader.aibridge.toolwindow
 
 import com.birkankader.aibridge.actions.OpenClaudeCodeAction
+import com.birkankader.aibridge.bridge.MessageType
 import com.birkankader.aibridge.bridge.NodeProcessManager
 import com.birkankader.aibridge.editor.ChatTabPresentation
 import com.birkankader.aibridge.editor.ClaudeCodeVirtualFile
@@ -35,7 +36,6 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptor
-import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.fileEditor.FileEditorManager
@@ -1526,7 +1526,7 @@ class ClaudeCodePanel(
                 }
             }
         }
-        backendService.sendNotification(project.basePath ?: "", "NATIVE_DROP", params)
+        backendService.sendNotification(project.basePath ?: "", MessageType.NATIVE_DROP, params)
     }
 
     // ─── Page cover ─────────────────────────────────────────────────
@@ -1930,30 +1930,12 @@ class ClaudeCodePanel(
                                     put("allowAllEditsThisSession", true)
                                 }
                             }
-                            backendService.sendNotification(project.basePath ?: "", "RESOLVE_DIFF", params)
+                            backendService.sendNotification(project.basePath ?: "", MessageType.RESOLVE_DIFF, params)
                         }
                     } else null
 
                 diffService.openDiffViewer(filePath, oldContent, newContent, toolUseId, onResolve)
                 logger.info("Opened diff viewer: $filePath (toolUseId=$toolUseId)")
-            }
-
-            override suspend fun applyDiff(
-                filePath: String,
-                newContent: String,
-                toolUseId: String?
-            ): Boolean {
-                val result = diffService.applyDiff(filePath, newContent)
-                // The question this diff previewed has been answered, so the
-                // preview goes with it.
-                toolUseId?.let { diffService.closeDiffViewer(it) }
-                logger.info("Applied diff: $filePath, success=${result.isSuccess} (toolUseId=$toolUseId)")
-                return result.isSuccess
-            }
-
-            override suspend fun rejectDiff(toolUseId: String?) {
-                toolUseId?.let { diffService.closeDiffViewer(it) }
-                logger.info("Diff rejected (toolUseId=$toolUseId)")
             }
 
             // Our own diff page, in a tab of its own. Unlike openDiff above, the
@@ -2011,7 +1993,7 @@ class ClaudeCodePanel(
                     // the built-in surface uses.
                     backendService.sendNotification(
                         project.basePath ?: "",
-                        "REFRESH_DIFF_PREVIEW",
+                        MessageType.REFRESH_DIFF_PREVIEW,
                         buildJsonObject {
                             put("toolUseId", toolUseId)
                             diffService.proposedOnScreen(toolUseId)?.let { put("editedProposal", it) }
@@ -2031,6 +2013,15 @@ class ClaudeCodePanel(
                 logger.info("Redrew review $toolUseId against the current file")
             }
 
+            /**
+             * CREATE_SESSION ("reset the chat in this tab") reaches the IDE only so
+             * the host hears about it; there is nothing for it to do. The backend's
+             * `createSessionHandler` has already unsubscribed the webview connection
+             * from its session, and the next SEND_MESSAGE starts a fresh CLI
+             * session. (A new tab is OPEN_NEW_TAB, not this.)
+             *
+             * A genuine no-op in CLAUDE.md's sense, kept as a log line on purpose.
+             */
             override suspend fun createSession(workingDir: String) {
                 logger.info("Session cleared (workingDir=$workingDir)")
             }
@@ -2119,28 +2110,6 @@ class ClaudeCodePanel(
                     }
                 }
                 return result.await()
-            }
-
-            override suspend fun updatePlugin() {
-                ApplicationManager.getApplication().invokeLater {
-                    try {
-                        val clazz = Class.forName("com.intellij.ide.plugins.PluginManagerConfigurable")
-                        @Suppress("UNCHECKED_CAST")
-                        val configurableClass = clazz as Class<out com.intellij.openapi.options.Configurable>
-                        ShowSettingsUtil.getInstance().showSettingsDialog(
-                            project,
-                            configurableClass
-                        ) { configurable ->
-                            try {
-                                val method = configurable.javaClass.getMethod("enableSearch", String::class.java)
-                                method.invoke(configurable, com.birkankader.aibridge.PLUGIN_DESCRIPTOR_NAME)
-                            } catch (_: Exception) {}
-                        }
-                        logger.info("Opened Plugins settings dialog for plugin update")
-                    } catch (e: Exception) {
-                        logger.error("Failed to open Plugins settings dialog", e)
-                    }
-                }
             }
 
             override suspend fun requiresRestart(): Boolean {
