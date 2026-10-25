@@ -364,17 +364,8 @@ version = re.search(r'^pluginVersion=(.+)$', (root / 'gradle.properties').read_t
 paths = subprocess.check_output(
     ['git', '-C', str(root), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
 ).decode().split('\0')
-# Include initialized submodule sources (the optional CLI test runner) so the
-# corresponding source archive is testable without Git's private metadata.
-for entry in subprocess.check_output(['git', '-C', str(root), 'ls-files', '--stage', '-z']).decode().split('\0'):
-    if not entry.startswith('160000 '):
-        continue
-    submodule = entry.split('\t', 1)[1]
-    directory = root / submodule
-    if not (directory / '.git').exists():
-        continue
-    nested = subprocess.check_output(['git', '-C', str(directory), 'ls-files', '-z']).decode().split('\0')
-    paths.extend(f'{submodule}/{name}' for name in nested if name)
+# Tracked files already include the vendored CLI test runner
+# (cli/test/bats-core), so there is no submodule to expand here.
 output = root / 'dist' / f'ai-bridge-{version}-source.zip'
 output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:

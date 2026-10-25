@@ -61,7 +61,7 @@ WebView (`wv-lint`, `wv-test`), backend (`be-lint`, `be-test`), Kotlin (`test`).
   (the Windows Store `python3` alias is on `PATH` but does not run anything).
 - **Rust is optional.** Without a Rust toolchain the backend is built without the native Windows job helper
   (`ai-bridge-job.exe`); `be-native-test` needs Rust and runs on Windows only.
-- Submodule for the CLI tests: `cli/test/bats-core` (`git submodule update --init --recursive`).
+- CLI tests use the vendored bats-core at `cli/test/bats-core`, which is tracked in the repository; no submodule init is needed.
 
 ## Artifacts
 

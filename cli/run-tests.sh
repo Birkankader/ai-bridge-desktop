@@ -15,7 +15,7 @@ BATS="$CLI_DIR/test/bats-core/bin/bats"
 
 if [[ ! -x "$BATS" ]]; then
   echo "Error: bats not found at $BATS" >&2
-  echo "Run: git submodule update --init --recursive" >&2
+  echo "bats-core is tracked in this repository; restore it with: git checkout -- cli/test/bats-core" >&2
   exit 1
 fi
 
