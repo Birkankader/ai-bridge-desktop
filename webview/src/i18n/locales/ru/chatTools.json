@@ -150,6 +150,10 @@
     "title": "Ревью кода",
     "none": "Замечаний нет",
     "count": "Замечаний: {{count}}",
+    "count_one": "{{count}} замечание",
+    "count_few": "{{count}} замечания",
+    "count_many": "{{count}} замечаний",
+    "count_other": "{{count}} замечания",
     "outcome": {
       "fixed": "исправлено",
       "skipped": "пропущено",
@@ -177,7 +181,11 @@
   },
   "sendUserMessage": {
     "proactive": "по инициативе агента",
-    "attachments": "Вложений: {{count}}"
+    "attachments": "Вложений: {{count}}",
+    "attachments_one": "{{count}} вложение",
+    "attachments_few": "{{count}} вложения",
+    "attachments_many": "{{count}} вложений",
+    "attachments_other": "{{count}} вложения"
   },
   "mcp": {
     "common": {

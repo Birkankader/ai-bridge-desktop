@@ -146,6 +146,8 @@
     "title": "بازبینی کد",
     "none": "موردی یافت نشد",
     "count": "{{count}} مورد",
+    "count_one": "{{count}} مورد",
+    "count_other": "{{count}} مورد",
     "outcome": {
       "fixed": "اصلاح شد",
       "skipped": "رد شد",
@@ -173,7 +175,9 @@
   },
   "sendUserMessage": {
     "proactive": "پیش‌دستانه",
-    "attachments": "{{count}} پیوست"
+    "attachments": "{{count}} پیوست",
+    "attachments_one": "{{count}} پیوست",
+    "attachments_other": "{{count}} پیوست"
   },
   "mcp": {
     "common": {

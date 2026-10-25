@@ -24,11 +24,17 @@
     "streaming": "Antwort wird erstellt",
     "background": "Die Antwort ist beendet; Hintergrundarbeiten laufen noch",
     "openBackground": "Hintergrundaufgaben: {{count}}",
+    "openBackground_one": "Hintergrundaufgabe: {{count}}",
+    "openBackground_other": "Hintergrundaufgaben: {{count}}",
     "stopReply": "Diese Antwort stoppen",
     "stopBackground": "Hintergrundaufgaben stoppen",
     "stopAll": "Antwort und Hintergrundaufgaben stoppen",
     "stopAllConfirm": "Die aktuelle Antwort stoppen und den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet.",
-    "stopBackgroundConfirm": "Den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet."
+    "stopAllConfirm_one": "Die aktuelle Antwort stoppen und den Abbruch der Hintergrundaufgabe in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet.",
+    "stopAllConfirm_other": "Die aktuelle Antwort stoppen und den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet.",
+    "stopBackgroundConfirm": "Den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet.",
+    "stopBackgroundConfirm_one": "Den Abbruch der Hintergrundaufgabe in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet.",
+    "stopBackgroundConfirm_other": "Den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet."
   },
   "fileOpenFailed": "{{path}} konnte nicht geöffnet werden",
   "inputBanner": {
@@ -267,9 +273,17 @@
     "relative": {
       "soon": "jetzt",
       "day": "in {{count}} T",
+      "day_one": "in {{count}} T",
+      "day_other": "in {{count}} T",
       "hour": "in {{count}} Std.",
+      "hour_one": "in {{count}} Std.",
+      "hour_other": "in {{count}} Std.",
       "minute": "in {{count}} Min.",
-      "second": "in {{count}} Sek."
+      "minute_one": "in {{count}} Min.",
+      "minute_other": "in {{count}} Min.",
+      "second": "in {{count}} Sek.",
+      "second_one": "in {{count}} Sek.",
+      "second_other": "in {{count}} Sek."
     }
   },
   "modelSwitch": {

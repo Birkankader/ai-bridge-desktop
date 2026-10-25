@@ -38,7 +38,11 @@
   "deleteFailed": "تعذر حذف المشروع",
   "retry": "إعادة المحاولة",
   "sessionCount": "{{count}} جلسات",
+  "sessionCount_zero": "لا توجد جلسات",
   "sessionCount_one": "جلسة واحدة",
+  "sessionCount_two": "جلستان",
+  "sessionCount_few": "{{count}} جلسات",
+  "sessionCount_many": "{{count}} جلسة",
   "sessionCount_other": "{{count}} جلسة",
   "errors": {
     "loadFailed": "فشل تحميل المشاريع"

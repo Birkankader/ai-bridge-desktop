@@ -15,8 +15,10 @@
     "replaceDraft": "Replace current draft",
     "loadDraft": "Load as draft",
     "currentModel": "Current model",
-    "fileCount_one": "{{count}} file reference",
-    "fileCount_other": "{{count}} file references",
+    "fileCount_one": "{{count}} ссылка на файл",
+    "fileCount_few": "{{count}} ссылки на файлы",
+    "fileCount_many": "{{count}} ссылок на файлы",
+    "fileCount_other": "{{count}} ссылки на файлы",
     "images": "Images are not stored in templates. Add them again when needed.",
     "invalid": "Use a name up to 100 characters, a prompt up to 100,000 characters and at most 50 file references. Maximum 50 templates."
   },

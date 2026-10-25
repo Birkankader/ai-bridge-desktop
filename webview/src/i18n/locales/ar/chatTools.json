@@ -154,6 +154,12 @@
     "title": "مراجعة الكود",
     "none": "لا توجد ملاحظات",
     "count": "الملاحظات: {{count}}",
+    "count_zero": "لا توجد ملاحظات",
+    "count_one": "ملاحظة واحدة",
+    "count_two": "ملاحظتان",
+    "count_few": "{{count}} ملاحظات",
+    "count_many": "{{count}} ملاحظة",
+    "count_other": "{{count}} ملاحظة",
     "outcome": {
       "fixed": "تم الإصلاح",
       "skipped": "تم التخطي",
@@ -181,7 +187,13 @@
   },
   "sendUserMessage": {
     "proactive": "استباقي",
-    "attachments": "المرفقات: {{count}}"
+    "attachments": "المرفقات: {{count}}",
+    "attachments_zero": "لا توجد مرفقات",
+    "attachments_one": "مرفق واحد",
+    "attachments_two": "مرفقان",
+    "attachments_few": "{{count}} مرفقات",
+    "attachments_many": "{{count}} مرفقًا",
+    "attachments_other": "{{count}} مرفق"
   },
   "mcp": {
     "common": {
