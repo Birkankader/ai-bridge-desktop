@@ -644,6 +644,28 @@ describe('McpServerDetail sign-in panel', () => {
       expect(await screen.findByText('Sign-out failed: No stored credentials')).toBeInTheDocument();
     });
 
+    // Regression: clearing the stored credentials left the previous run's success box
+    // ("Signed in to …") on screen. While any panel is up the Authenticate CTA stays
+    // hidden (`auth === null`), so a signed-out server offered no way back in.
+    it('drops the previous "Signed in" panel so the Authenticate button comes back', async () => {
+      const { props, rerenderServer } = setup();
+      await reachAwaitingCallback();
+      await push({ state: McpAuthenticationState.SUCCEEDED, url: AUTH_URL });
+      // The list refreshes after the sign-in; its panel stays until it is dismissed.
+      rerenderServer(connected());
+      expect(screen.getByText('Signed in to aib spaced.')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear authentication' }));
+
+      expect(await screen.findByText('Signed out of aib spaced.')).toBeInTheDocument();
+      expect(props.onClearAuth).toHaveBeenCalledWith(NAME);
+      expect(screen.queryByText('Signed in to aib spaced.')).not.toBeInTheDocument();
+
+      // The refresh that follows the sign-out reports the server as needing auth again.
+      rerenderServer(makeServer({ status: McpServerStatus.NEEDS_AUTH }));
+      expect(screen.getByRole('button', { name: 'Authenticate' })).toBeInTheDocument();
+    });
+
     it('drops the old notice when another action starts', async () => {
       setup(connected());
       fireEvent.click(screen.getByRole('button', { name: 'Clear authentication' }));

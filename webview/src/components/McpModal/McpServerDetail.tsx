@@ -84,6 +84,10 @@ export function McpServerDetail(props: Props) {
     await wrap('clear-auth', async () => {
       try {
         await onClearAuth(server.name);
+        // The panel above still holds the previous run's outcome (typically "Signed in
+        // to …"), which the sign-out has just made untrue. Forget it: otherwise the
+        // success box stays up and its presence keeps the Authenticate CTA hidden.
+        reset();
         setNotice({ tone: 'info', text: t('mcpModal.auth.signedOut', { name: server.name }) });
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);
