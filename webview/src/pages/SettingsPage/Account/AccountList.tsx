@@ -50,9 +50,13 @@ export function AccountList() {
   // boolean) so a NEW account logged in elsewhere (e.g. a terminal `claude` login)
   // is captured too — not just the very first one seen on mount.
   const autoSavedEmailRef = useRef<string | null>(null);
+  // Mirrors `busy` for the callback below: the auto-save effect calls `run`, so
+  // `run` must not change identity every time busy flips.
+  const busyRef = useRef(false);
 
-  const run = async (action: () => Promise<void>) => {
-    if (busy) return;
+  const run = useCallback(async (action: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setActionError(null);
     try {
@@ -60,9 +64,10 @@ export function AccountList() {
     } catch (err) {
       setActionError(err instanceof Error ? err.message : t('account.actionFailed'));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     if (isLoading || !activeEmail) return;
@@ -72,9 +77,7 @@ export function AccountList() {
     if (autoSavedEmailRef.current === activeEmail) return;
     autoSavedEmailRef.current = activeEmail;
     void run(save);
-    // run/save are recreated each render; the per-email ref guards re-execution
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoading, accounts, activeEmail]);
+  }, [isLoading, accounts, activeEmail, run, save]);
 
   // Which standalone row has opened into a pool preview, if any. Kept in a ref
   // rather than state so that arming it does not re-render the list mid-drag —
