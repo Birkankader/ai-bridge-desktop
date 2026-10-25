@@ -221,6 +221,7 @@ object MessageType {
     const val SLEEP_GUARD_STATUS = "SLEEP_GUARD_STATUS"
     const val SETTINGS_CHANGED = "SETTINGS_CHANGED"
     const val CLAUDE_SETTINGS_CHANGED = "CLAUDE_SETTINGS_CHANGED"
+    const val SETTINGS_FILE_STATUS = "SETTINGS_FILE_STATUS"
 
     // --- Node.js backend <-> Kotlin (IDE-native JSON-RPC channel) ---
 

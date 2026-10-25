@@ -31,6 +31,11 @@
     "stopBackgroundConfirm": "Solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente."
   },
   "fileOpenFailed": "Não foi possível abrir {{path}}",
+  "settingsFileWarning": {
+    "title": "Não foi possível ler seu arquivo de configurações",
+    "reason": "Motivo: {{reason}}",
+    "hint": "O aplicativo está usando as configurações padrão e não substituirá este arquivo. Corrija ou remova-o e recarregue."
+  },
   "inputBanner": {
     "close": "Fechar"
   },

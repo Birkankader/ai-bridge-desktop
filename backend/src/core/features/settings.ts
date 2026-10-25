@@ -279,6 +279,46 @@ type SettingsFileRead =
   | { status: 'missing' }
   | { status: 'unreadable'; error: string };
 
+/**
+ * The global settings file as the backend last found it: `null` while it reads
+ * fine, otherwise the path and a short reason. Kept at module scope so a problem
+ * noticed on any read (startup migration, CLI resolution) can be reported to a
+ * tab that only attaches later; every read refreshes it, so fixing the file
+ * clears the notice without a restart.
+ *
+ * The reason is always an error message, never the file's content — it may hold
+ * env values.
+ */
+export interface SettingsFileProblem {
+  filePath: string;
+  reason: string;
+}
+
+let settingsFileProblem: SettingsFileProblem | null = null;
+
+/** The current problem with the global settings file, or null when it reads fine. */
+export function getSettingsFileProblem(): SettingsFileProblem | null {
+  return settingsFileProblem;
+}
+
+/**
+ * Re-read the global settings file only to refresh {@link getSettingsFileProblem},
+ * for a request that did not read it itself (project scope). No side effects: a
+ * missing file stays missing rather than being created here.
+ */
+export async function refreshSettingsFileProblem(): Promise<SettingsFileProblem | null> {
+  const read = await readSettingsFileStrict();
+  settingsFileProblem = read.status === 'unreadable'
+    ? { filePath: SETTINGS_FILE, reason: read.error }
+    : null;
+  return settingsFileProblem;
+}
+
+/** Test seam: clear the module-level problem between cases. */
+export function resetSettingsFileProblemForTest(): void {
+  settingsFileProblem = null;
+}
+
 async function readSettingsFileStrict(): Promise<SettingsFileRead> {
   if (!existsSync(SETTINGS_FILE)) return { status: 'missing' };
   let raw: string;
@@ -302,6 +342,7 @@ export async function readSettingsFile(): Promise<Record<string, unknown>> {
     const read = await readSettingsFileStrict();
     if (read.status === 'missing') {
       // Create with defaults
+      settingsFileProblem = null;
       await mkdir(join(homedir(), '.ai-bridge'), { recursive: true });
       await atomicWriteFile(SETTINGS_FILE, generateSettingsContent(DEFAULT_SETTINGS));
       return { ...DEFAULT_SETTINGS };
@@ -309,11 +350,13 @@ export async function readSettingsFile(): Promise<Record<string, unknown>> {
     if (read.status === 'unreadable') {
       // Lenient for readers (the UI still needs settings), but never write here:
       // the file exists and is not ours to replace.
+      settingsFileProblem = { filePath: SETTINGS_FILE, reason: read.error };
       console.error('[node-backend]', 'Failed to read settings file, using defaults:', read.error);
       return { ...DEFAULT_SETTINGS };
     }
 
     // Merge with defaults so missing keys get default values
+    settingsFileProblem = null;
     return { ...DEFAULT_SETTINGS, ...read.settings };
   } catch (err) {
     console.error('[node-backend]', 'Failed to read settings file, using defaults:', err);

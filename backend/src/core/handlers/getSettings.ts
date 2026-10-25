@@ -2,7 +2,7 @@ import type { ConnectionManager } from '../../ws/connection-manager';
 import type { Bridge } from '../../bridge/bridge-interface';
 import type { IPCMessage } from '../types';
 import { ClientEnv, MessageType } from '../../shared';
-import { readMergedSettings, readSettingsFile, readProjectSettings } from '../features/settings';
+import { readMergedSettings, readSettingsFile, readProjectSettings, getSettingsFileProblem, refreshSettingsFileProblem } from '../features/settings';
 import { getSettingsWatcher } from '../features/settings-watcher';
 import { clientInfo } from '../../config/environment';
 
@@ -38,6 +38,9 @@ export async function getSettingsHandler(
     settings = await readSettingsFile();
   } else if (scope === 'project' && workingDir) {
     settings = await readProjectSettings(workingDir);
+    // Project scope does not touch the global file, so learn its state here
+    // rather than reporting a stale one.
+    await refreshSettingsFileProblem();
   } else {
     // Default: merged (for runtime use)
     const result = await readMergedSettings(workingDir);
@@ -56,4 +59,12 @@ export async function getSettingsHandler(
     ideAttached,
     ideProduct,
   });
+
+  // After the ACK, so a client that just mounted has its subscription in place.
+  // Every settings read refreshes the problem first, so this both raises the
+  // warning on load and clears it once the file is readable again.
+  const problem = getSettingsFileProblem();
+  await connections.sendTo(connectionId, MessageType.SETTINGS_FILE_STATUS, problem
+    ? { unreadable: true, filePath: problem.filePath, reason: problem.reason }
+    : { unreadable: false });
 }

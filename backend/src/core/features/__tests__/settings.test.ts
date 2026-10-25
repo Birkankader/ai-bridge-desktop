@@ -28,6 +28,8 @@ import {
   resolveClaudeConfigDirOverride,
   saveEnvVarToScope,
   saveSettingToScope,
+  getSettingsFileProblem,
+  resetSettingsFileProblemForTest,
 } from '../settings';
 import { DiffSurface, BrowserDiffPresentation } from '../../../shared';
 
@@ -40,6 +42,8 @@ const mockExistsSync = vi.mocked(existsSync);
 describe('settings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The problem is module state; every case starts from a clean slate.
+    resetSettingsFileProblemForTest();
   });
 
   describe('saveSettingToFile() - validates settings via validateSetting()', () => {
@@ -933,6 +937,49 @@ export default {
       expect(result.theme).toBe('system');
       expect(result.fontSize).toBe(13);
       expectNothingWritten();
+    });
+
+    it('records the file and a short reason so the UI can warn on load', async () => {
+      await readSettingsFile();
+
+      const problem = getSettingsFileProblem();
+      expect(problem).not.toBeNull();
+      expect(problem?.filePath).toContain('settings.js');
+      expect(problem?.reason).toBeTruthy();
+    });
+
+    it('never puts the file content in the recorded reason', async () => {
+      await readSettingsFile();
+
+      expect(getSettingsFileProblem()?.reason).not.toContain(CORRUPT);
+    });
+
+    it('clears the recorded problem once the file reads again', async () => {
+      await readSettingsFile();
+      expect(getSettingsFileProblem()).not.toBeNull();
+
+      mockReadFile.mockResolvedValue('export default { theme: "dark" };');
+      await readSettingsFile();
+
+      expect(getSettingsFileProblem()).toBeNull();
+    });
+
+    it('clears the recorded problem when the file is gone', async () => {
+      await readSettingsFile();
+      expect(getSettingsFileProblem()).not.toBeNull();
+
+      mockExistsSync.mockReturnValue(false);
+      await readSettingsFile();
+
+      expect(getSettingsFileProblem()).toBeNull();
+    });
+
+    it('records nothing for a readable file', async () => {
+      mockReadFile.mockResolvedValue('export default { theme: "dark" };');
+
+      await readSettingsFile();
+
+      expect(getSettingsFileProblem()).toBeNull();
     });
 
     it('creates the file with defaults plus the key when it is missing', async () => {
