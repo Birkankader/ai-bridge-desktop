@@ -39,6 +39,8 @@
   "retry": "Повторить",
   "sessionCount": "{{count}} сессий",
   "sessionCount_one": "{{count}} сессия",
+  "sessionCount_few": "{{count}} сессии",
+  "sessionCount_many": "{{count}} сессий",
   "sessionCount_other": "{{count}} сессии",
   "errors": {
     "loadFailed": "Не удалось загрузить проекты"

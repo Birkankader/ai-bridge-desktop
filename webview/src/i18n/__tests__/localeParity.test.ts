@@ -54,6 +54,60 @@ function flatten(catalog: Catalog, prefix = ''): Map<string, string> {
   return out;
 }
 
+/**
+ * Plural categories i18next asks for, per shipped language. `Intl.PluralRules`
+ * also reports a CLDR `many` category for Spanish/French/Portuguese at
+ * million-scale counts; no UI count here reaches that, and every shipped catalog
+ * uses the one/other pair, so that is what the check enforces.
+ * Languages with a single plural form get the English pair by default.
+ */
+const PLURAL_CATEGORIES: Record<string, readonly string[]> = {
+  ar: ['zero', 'one', 'two', 'few', 'many', 'other'],
+  ru: ['one', 'few', 'many', 'other'],
+};
+
+function pluralCategoriesFor(locale: string): readonly string[] {
+  return PLURAL_CATEGORIES[locale] ?? ['one', 'other'];
+}
+
+/** English base keys (suffix stripped) that English stores as plurals. */
+export function pluralBases(catalog: Catalog): string[] {
+  const bases = new Set<string>();
+  for (const key of flatten(catalog).keys()) {
+    if (PLURAL_SUFFIX.test(key)) bases.add(baseKey(key));
+  }
+  return Array.from(bases).sort();
+}
+
+/**
+ * Required categories the target is missing for one plural base key.
+ *
+ * A locale that carries the key only through the bare base key (`count`) is
+ * reported too: i18next can fall back to it, but the language's plural rules
+ * then pick whichever text happens to sit there for every number.
+ */
+export function missingPluralCategories(
+  target: Catalog,
+  base: string,
+  categories: readonly string[],
+): string[] {
+  const present = new Set<string>();
+  let carriesKey = false;
+  for (const key of flatten(target).keys()) {
+    if (key === base) {
+      carriesKey = true;
+    } else if (key.startsWith(`${base}_`)) {
+      const suffix = key.slice(base.length + 1);
+      if (PLURAL_SUFFIX.test(`_${suffix}`)) {
+        present.add(suffix);
+        carriesKey = true;
+      }
+    }
+  }
+  if (!carriesKey) return [];
+  return categories.filter((category) => !present.has(category));
+}
+
 export interface ParityReport {
   missing: string[];
   unknown: string[];
@@ -146,6 +200,34 @@ describe('compareCatalogs', () => {
   });
 });
 
+// ── The plural-category checker, proven against synthetic catalogs ────────────
+describe('missingPluralCategories', () => {
+  const russian = ['one', 'few', 'many', 'other'];
+
+  it('reports a key that only has the singular/bare form', () => {
+    expect(missingPluralCategories({ tasks: '{{count}} задач' }, 'tasks', russian)).toEqual(russian);
+  });
+
+  it('reports the categories a partial Russian set lacks', () => {
+    const target = { tasks_one: '{{count}} задача', tasks_other: '{{count}} задачи' };
+    expect(missingPluralCategories(target, 'tasks', russian)).toEqual(['few', 'many']);
+  });
+
+  it('accepts a complete Russian set', () => {
+    const target = {
+      tasks_one: '{{count}} задача',
+      tasks_few: '{{count}} задачи',
+      tasks_many: '{{count}} задач',
+      tasks_other: '{{count}} задачи',
+    };
+    expect(missingPluralCategories(target, 'tasks', russian)).toEqual([]);
+  });
+
+  it('does not confuse a longer key with the base key', () => {
+    expect(missingPluralCategories({ tasks_extra: 'x', other: 'y' }, 'tasks', russian)).toEqual([]);
+  });
+});
+
 // ── The real catalogs ─────────────────────────────────────────────────────────
 describe('locale catalogs are in parity with English', () => {
   const englishCatalogs = resources[DEFAULT_LOCALE];
@@ -181,6 +263,24 @@ describe('locale catalogs are in parity with English', () => {
       expect(rendered).not.toBe('account.pool.accountCount');
       expect(rendered).toContain('3');
     });
+  });
+
+  // The comparison above normalizes plural suffixes on purpose, so it cannot see
+  // a key that exists only in its singular form. Assert the categories each
+  // language actually selects, so a bare `openBackground` in Russian (which
+  // needs one/few/many/other) or a two-category Russian set fails here.
+  it.each(Object.keys(resources))('%s carries every plural category its language needs', (locale) => {
+    const required = pluralCategoriesFor(locale);
+    const problems: string[] = [];
+    for (const namespace of Object.keys(englishCatalogs)) {
+      const target = resources[locale][namespace];
+      if (!target) continue;
+      for (const base of pluralBases(englishCatalogs[namespace])) {
+        const missing = missingPluralCategories(target, base, required);
+        if (missing.length) problems.push(`${namespace}: ${base} missing ${missing.join(', ')}`);
+      }
+    }
+    expect(problems).toEqual([]);
   });
 
   it.each(otherLocales)('%s has no missing, unknown, or malformed keys', (locale) => {

@@ -24,11 +24,17 @@
     "streaming": "Resposta em andamento",
     "background": "A resposta terminou; o trabalho em segundo plano continua em execução",
     "openBackground": "Tarefas em segundo plano: {{count}}",
+    "openBackground_one": "Tarefa em segundo plano: {{count}}",
+    "openBackground_other": "Tarefas em segundo plano: {{count}}",
     "stopReply": "Parar esta resposta",
     "stopBackground": "Parar tarefas em segundo plano",
     "stopAll": "Parar a resposta e as tarefas em segundo plano",
     "stopAllConfirm": "Parar a resposta atual e solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente.",
-    "stopBackgroundConfirm": "Solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente."
+    "stopAllConfirm_one": "Parar a resposta atual e solicitar o cancelamento da tarefa em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente.",
+    "stopAllConfirm_other": "Parar a resposta atual e solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente.",
+    "stopBackgroundConfirm": "Solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente.",
+    "stopBackgroundConfirm_one": "Solicitar o cancelamento da tarefa em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente.",
+    "stopBackgroundConfirm_other": "Solicitar o cancelamento das tarefas em segundo plano desta conversa (total: {{count}})? As mensagens na fila são gerenciadas separadamente."
   },
   "fileOpenFailed": "Não foi possível abrir {{path}}",
   "inputBanner": {
@@ -267,9 +273,17 @@
     "relative": {
       "soon": "agora",
       "day": "em {{count}} d",
+      "day_one": "em {{count}} d",
+      "day_other": "em {{count}} d",
       "hour": "em {{count}} h",
+      "hour_one": "em {{count}} h",
+      "hour_other": "em {{count}} h",
       "minute": "em {{count}} min",
-      "second": "em {{count}} s"
+      "minute_one": "em {{count}} min",
+      "minute_other": "em {{count}} min",
+      "second": "em {{count}} s",
+      "second_one": "em {{count}} s",
+      "second_other": "em {{count}} s"
     }
   },
   "modelSwitch": {

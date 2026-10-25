@@ -24,11 +24,17 @@
     "streaming": "Réponse en cours",
     "background": "La réponse est terminée ; des tâches en arrière-plan sont toujours en cours",
     "openBackground": "Tâches en arrière-plan : {{count}}",
+    "openBackground_one": "Tâche en arrière-plan : {{count}}",
+    "openBackground_other": "Tâches en arrière-plan : {{count}}",
     "stopReply": "Arrêter cette réponse",
     "stopBackground": "Arrêter les tâches en arrière-plan",
     "stopAll": "Arrêter la réponse et les tâches en arrière-plan",
     "stopAllConfirm": "Arrêter la réponse en cours et demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément.",
-    "stopBackgroundConfirm": "Demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément."
+    "stopAllConfirm_one": "Arrêter la réponse en cours et demander l’annulation de la tâche en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément.",
+    "stopAllConfirm_other": "Arrêter la réponse en cours et demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément.",
+    "stopBackgroundConfirm": "Demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément.",
+    "stopBackgroundConfirm_one": "Demander l’annulation de la tâche en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément.",
+    "stopBackgroundConfirm_other": "Demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément."
   },
   "fileOpenFailed": "Impossible d'ouvrir {{path}}",
   "inputBanner": {
@@ -267,9 +273,17 @@
     "relative": {
       "soon": "bientôt",
       "day": "dans {{count}} j",
+      "day_one": "dans {{count}} j",
+      "day_other": "dans {{count}} j",
       "hour": "dans {{count}} h",
+      "hour_one": "dans {{count}} h",
+      "hour_other": "dans {{count}} h",
       "minute": "dans {{count}} min",
-      "second": "dans {{count}} s"
+      "minute_one": "dans {{count}} min",
+      "minute_other": "dans {{count}} min",
+      "second": "dans {{count}} s",
+      "second_one": "dans {{count}} s",
+      "second_other": "dans {{count}} s"
     }
   },
   "modelSwitch": {
