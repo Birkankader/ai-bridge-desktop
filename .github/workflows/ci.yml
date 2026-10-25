@@ -9,9 +9,10 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request replaces its running check; runs on main always finish.
+# A new push to a pull request replaces its running check. Outside pull requests
+# every commit gets its own group, so no run on main is cancelled or dropped.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -36,6 +37,7 @@ jobs:
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
         with:
           persist-credentials: false
 
@@ -98,7 +100,7 @@ jobs:
         run: bash ./scripts/build.sh wv-test
 
       - name: CLI tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: bash ./scripts/build.sh cli-test
 
       # Gradle builds the backend and webview itself before the Kotlin tests.
