@@ -22,10 +22,12 @@ export interface StreamRefs {
   /** Full accumulated input JSON string of the current tool_use block. */
   accumulatedInputJsonRef: Box<string>;
   /**
-   * id of the tool_use block the buffered input JSON belongs to. Deltas are
-   * applied a frame later, by which time the `assistant` event for the same turn
-   * may already have reset the active-block index — so the flush resolves its
-   * target by id instead of by index (issue #232).
+   * id of the tool_use block whose input JSON is streaming: set at its
+   * content_block_start, kept across frames, and cleared once the `assistant`
+   * event has taken the turn's final input. Deltas are applied a frame later,
+   * by which time that `assistant` event may already have reset the
+   * active-block index — so every flush resolves its target by id instead of
+   * by index (issue #232).
    */
   pendingInputJsonToolIdRef: Box<string | null>;
   /** Accumulated estimate from system/thinking_tokens (applied on RAF flush). */

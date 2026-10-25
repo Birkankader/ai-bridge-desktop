@@ -43,9 +43,6 @@ export function flushPendingDeltas(rt: ChatStreamRuntime): void {
     // accumulatedInputJsonRef holds the full JSON string across all RAF frames
     accumulatedInputJsonRef.current += inputJsonDelta;
     parsedToolInput = parsePartialJson(accumulatedInputJsonRef.current);
-    // The buffered JSON has been applied (or had nowhere to go); either way it
-    // must not leak into the next tool_use.
-    pendingInputJsonToolIdRef.current = null;
   }
 
   rt.set.setMessages(prev => prev.map(msg => {
@@ -91,10 +88,12 @@ export function flushPendingDeltas(rt: ChatStreamRuntime): void {
     }
 
     // Append input JSON delta to the active tool_use block
-    // Resolve the target by the id captured when the delta was buffered, and
-    // only fall back to the active index when no id is known. Resolving by
-    // index alone dropped the delta whenever the `assistant` event reset the
-    // index before this frame ran (issue #232).
+    // Resolve the target by the id of the tool_use whose input is streaming,
+    // captured at the call, and only fall back to the active index when no id
+    // is known. Resolving by index alone dropped the delta whenever the
+    // `assistant` event reset the index before this frame ran: the first frame
+    // of a tool (issue #232), and every later one while the id was cleared
+    // after each frame, which kept the tool card at the previous frame's input.
     if (inputJsonDelta) {
       let idx = pendingToolId
         ? currentBlocks.findIndex(

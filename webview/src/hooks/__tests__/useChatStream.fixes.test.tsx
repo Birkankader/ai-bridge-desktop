@@ -3,7 +3,7 @@ import { StrictMode, type ReactNode } from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { useChatStream } from '@/hooks/useChatStream';
 import { MessageType } from '@/shared';
-import { createMockBridge, streamEvent, installRafStub, type MockBridge } from './chatStreamHarness';
+import { createMockBridge, cli, streamEvent, installRafStub, type MockBridge } from './chatStreamHarness';
 
 const raf = installRafStub();
 beforeEach(() => raf.reset());
@@ -65,5 +65,40 @@ describe('useChatStream fixes (M5 phase 3)', () => {
       streamEvent(emit, { type: 'content_block_stop', index: 0 });
     });
     expect(toolInput(result.current.messages[1].message?.content)).toEqual({ file_path: '/project/a.ts' });
+  });
+});
+
+describe('useChatStream fixes (M5 follow-ups)', () => {
+  it.each(MODES)('D1 keeps the tool-input tail an assistant event with usage flushes before the next frame under %s', (_mode, wrapper) => {
+    const { bridge, emit } = createMockBridge();
+    const { result } = renderHook(() => useChatStream({ bridge }), { wrapper });
+    startToolTurn(emit, content => result.current.addUserMessage(content));
+    act(() => {
+      streamEvent(emit, { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: 'ject/' } });
+    });
+    act(() => raf.flushRAF());
+    act(() => {
+      // The tail is still buffered when the CLI's payload for the block arrives,
+      // with the usage of the request and the tool input not filled in yet.
+      streamEvent(emit, { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: 'a.ts"}' } });
+      cli(emit, {
+        type: 'assistant',
+        message: {
+          id: 'api-1', role: 'assistant', content: [{ type: 'tool_use', id: 'tool-a', name: 'Read', input: {} }],
+          usage: { input_tokens: 10, output_tokens: 1 },
+        },
+      });
+    });
+    expect(result.current.contextWindowUsage?.totalTokens).toBe(10);
+    expect(toolInput(result.current.messages[1].message?.content)).toEqual({ file_path: '/project/a.ts' });
+
+    // The frame the tail scheduled and the block's end change nothing.
+    act(() => {
+      raf.flushRAF();
+      streamEvent(emit, { type: 'content_block_stop', index: 0 });
+    });
+    expect(result.current.messages[1].message?.content).toEqual([
+      { type: 'tool_use', id: 'tool-a', name: 'Read', input: { file_path: '/project/a.ts' } },
+    ]);
   });
 });

@@ -19,7 +19,7 @@ export function handleAssistantEvent(rt: ChatStreamRuntime, cliEvent: CliAssista
   const {
     streamingMessageIdRef, streamingApiMessageIdRef, pendingTextRef, pendingThinkingRef, pendingInputJsonRef,
     turnStartBlockCountRef, activeBlockIndexRef, activeTextBlockIndexRef, activeThinkingBlockIndexRef,
-    activeToolUseBlockIndexRef, accumulatedInputJsonRef,
+    activeToolUseBlockIndexRef, accumulatedInputJsonRef, pendingInputJsonToolIdRef,
   } = rt.refs;
   // Sub-agent assistant events → convert to progress (same shape as history load)
   const parentToolUseId = cliEvent.parent_tool_use_id;
@@ -132,6 +132,9 @@ export function handleAssistantEvent(rt: ChatStreamRuntime, cliEvent: CliAssista
     activeThinkingBlockIndexRef.current = -1;
     activeToolUseBlockIndexRef.current = -1;
     accumulatedInputJsonRef.current = '';
+    // The flush above took the tool id with it; input JSON after this payload
+    // has no tool to go to until the next tool_use starts.
+    pendingInputJsonToolIdRef.current = null;
     // NOTE: streamingMessageIdRef is NOT reset here - next turn's stream_event
     // may continue with the same message. Only result resets it.
   } else {
