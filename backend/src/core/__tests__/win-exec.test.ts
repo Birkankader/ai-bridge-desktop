@@ -32,6 +32,7 @@ import { execFile as cpExecFile } from 'child_process';
 import {
   execViaCmdArgv,
   assertNoCmdPercentExpansion,
+  assertResolvedWindowsLauncher,
   buildCmdCommandLine,
   planWindowsLaunch,
   quoteWindowsArg,
@@ -276,22 +277,38 @@ describe('planWindowsLaunch', () => {
     expect(planWindowsLaunch('npm', []).file).toBe('cmd.exe');
   });
 
-  it('treats an extension-less name as a batch launcher only when told to', () => {
+  it('keeps the legacy shape for an extension-less name or any other extension (e.g. .ps1)', () => {
     process.env.ComSpec = 'cmd.exe';
     expect(planWindowsLaunch('claude', ['x'])).toEqual({
       file: 'cmd.exe', args: ['/d', '/s', '/c', 'claude', 'x'], windowsVerbatimArguments: false,
     });
-    expect(planWindowsLaunch('claude', ['x'], { assumeBatch: true })).toEqual({
-      file: 'cmd.exe', args: ['/d', '/v:off', '/s', '/c', buildCmdCommandLine('claude', ['x'])], windowsVerbatimArguments: true,
+    expect(planWindowsLaunch('tool.ps1', ['x'])).toEqual({
+      file: 'cmd.exe', args: ['/d', '/s', '/c', 'tool.ps1', 'x'], windowsVerbatimArguments: false,
     });
-    // A directory containing a dot is not an extension.
-    expect(planWindowsLaunch('C:\\a.b\\claude', [], { assumeBatch: true }).windowsVerbatimArguments).toBe(true);
   });
 
-  it('keeps the legacy shape for any other extension (e.g. .ps1)', () => {
-    process.env.ComSpec = 'cmd.exe';
-    expect(planWindowsLaunch('tool.ps1', ['x'], { assumeBatch: true })).toEqual({
-      file: 'cmd.exe', args: ['/d', '/s', '/c', 'tool.ps1', 'x'], windowsVerbatimArguments: false,
+  // A resolution that failed leaves a bare name or an extension-less path, and the
+  // legacy route would let cmd.exe act on the arguments. Calling this on the
+  // resolved launcher makes the caller fail closed (Claude.execViaCmd and the MCP
+  // sign-in both do) instead of guessing that PATHEXT found a batch file.
+  describe('assertResolvedWindowsLauncher', () => {
+    it('accepts the launchers win-exec can start through a safe route', () => {
+      for (const launcher of [
+        'claude.cmd',
+        'C:\\Program Files\\nodejs\\claude.cmd',
+        'C:\\Users\\me\\.local\\bin\\claude.exe',
+        'C:\\tools\\CLAUDE.BAT',
+        'C:\\tools\\claude.com',
+      ]) {
+        expect(() => assertResolvedWindowsLauncher(launcher)).not.toThrow();
+      }
+    });
+
+    it('refuses a bare name and an extension-less path', () => {
+      for (const launcher of ['claude', 'C:\\tools\\claude', 'C:\\a.b\\claude', 'claude.ps1']) {
+        expect(() => assertResolvedWindowsLauncher(launcher))
+          .toThrow(/Could not resolve the claude launcher.*Claude CLI path/);
+      }
     });
   });
 
@@ -303,7 +320,7 @@ describe('planWindowsLaunch', () => {
     process.env.ComSpec = 'cmd.exe';
     for (const hostile of ['pkg@1&calc', 'a|b', 'a<b', 'a>b', 'a^b', 'x"y', 'x" & calc & "']) {
       expect(() => planWindowsLaunch('npm', ['install', hostile])).toThrow(/#3.*cmd\.exe/);
-      expect(() => planWindowsLaunch('tool.ps1', [hostile], { assumeBatch: true })).toThrow(/#2/);
+      expect(() => planWindowsLaunch('tool.ps1', [hostile])).toThrow(/#2/);
     }
     expect(() => planWindowsLaunch('C:\\a&b\\tool', [])).toThrow(/#1/);
   });
@@ -325,7 +342,6 @@ describe('planWindowsLaunch', () => {
   it('does not apply the operator refusal to the .exe and batch routes (they have their own escaping)', () => {
     expect(() => planWindowsLaunch('C:\\bin\\claude.exe', ['a&b', 'x"y'])).not.toThrow();
     expect(() => planWindowsLaunch('C:\\bin\\claude.cmd', ['a&b', 'x"y'])).not.toThrow();
-    expect(() => planWindowsLaunch('claude', ['a&b'], { assumeBatch: true })).not.toThrow();
   });
 });
 

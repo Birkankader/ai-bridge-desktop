@@ -3,7 +3,6 @@ import {
   type ExecFileOptions,
   type ExecFileOptionsWithBufferEncoding,
 } from 'child_process';
-import { win32 } from 'path';
 import { decodeConsoleOutput } from './console-encoding';
 
 /**
@@ -41,8 +40,11 @@ import { decodeConsoleOutput } from './console-encoding';
  *   so it cannot be chosen here. Its callers (npm, brew, the harness installer)
  *   pass fixed arguments, and this route refuses a `"` or an unquoted `& | < > ^`
  *   instead of trusting that (see [assertNoUnquotedCmdOperator]). Resolve the
- *   launcher to a full path first to get one of the safe routes, and refuse to run
- *   when that fails, as Claude.execViaCmd does.
+ *   launcher to a full path first to get one of the safe routes and call
+ *   [assertResolvedWindowsLauncher] on it, as Claude.execViaCmd and the MCP
+ *   sign-in do. Guessing that an extension-less name is a batch file is not a
+ *   safe shortcut: against a native `.exe` install the batch escaping delivers
+ *   extra carets (`a b` arrives as `a^ b`).
  *
  * ## What is refused instead of escaped
  *
@@ -112,23 +114,17 @@ export interface WindowsLaunch {
  * Decide how to start `command` on Windows without a shell interpreting its
  * arguments. See [execViaCmdArgv] for what each route does and why.
  *
- * `assumeBatch` treats an extension-less `command` as a `.cmd` launcher. Only
- * pass it when the caller KNOWS that is what PATHEXT will find: for an `.exe`
- * the batch escaping would deliver extra carets.
- *
  * Throws (synchronously) when an argument cannot be passed to cmd.exe intact.
  */
 export function planWindowsLaunch(
   command: string,
   args: string[],
-  opts?: { assumeBatch?: boolean },
 ): WindowsLaunch {
   if (/\.(exe|com)$/i.test(command)) {
     return { file: command, args, windowsVerbatimArguments: false };
   }
   const comspec = process.env.ComSpec || 'cmd.exe';
-  const isBatch = /\.(cmd|bat)$/i.test(command) || (opts?.assumeBatch === true && win32.extname(command) === '');
-  if (isBatch) {
+  if (/\.(cmd|bat)$/i.test(command)) {
     return {
       file: comspec,
       // `/d` skips AutoRun, `/v:off` keeps `!` literal even if the registry turns
@@ -142,6 +138,35 @@ export function planWindowsLaunch(
   assertNoCmdLineBreak([command, ...args]);
   assertNoUnquotedCmdOperator([command, ...args]);
   return { file: comspec, args: ['/d', '/s', '/c', command, ...args], windowsVerbatimArguments: false };
+}
+
+/**
+ * The launcher extensions [planWindowsLaunch] can start through a route that
+ * never lets cmd.exe tokenize an argument (a pre-quoted batch line, or the
+ * `.exe`/`.com` directly).
+ */
+const RESOLVED_LAUNCHER = /\.(cmd|bat|exe|com)$/i;
+
+/**
+ * Fail closed unless `launcher` is a path [planWindowsLaunch] can start safely.
+ *
+ * An unresolved launcher — a bare `claude` after `where` failed, or a configured
+ * `cliPath` without an extension — would take the legacy `cmd /d /s /c <launcher>
+ * ...args` shape, where cmd.exe splits the arguments and runs `& | < > ^`. It must
+ * not be guessed at either: treating an extension-less name as a batch file
+ * (`planWindowsLaunch` called with a `.cmd`-shaped line) delivers an extra caret
+ * level to a native `.exe` install, so a server name such as `a b` or `a&b` reaches
+ * the CLI corrupted.
+ *
+ * Callers that pass values from user or project config (MCP server names, JSON
+ * payloads) resolve the launcher first and then refuse here when that failed —
+ * both `Claude.execViaCmd` and the MCP sign-in do.
+ */
+export function assertResolvedWindowsLauncher(launcher: string): void {
+  if (RESOLVED_LAUNCHER.test(launcher)) return;
+  throw new Error(
+    'Could not resolve the claude launcher (where claude failed); set the Claude CLI path in settings and retry.',
+  );
 }
 
 /**

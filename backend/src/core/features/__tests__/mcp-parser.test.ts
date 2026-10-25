@@ -108,6 +108,54 @@ workspace-mcp: http://localhost:8000/mcp (HTTP) - ✔ Connected`;
       );
     });
   });
+
+  // A server name may contain `: `: nothing in the config format forbids it (a
+  // claude.ai connector or a plugin-provided server can carry one). Splitting at the
+  // first `: ` read `plugin: toolsmith: npx …` as a server called `plugin`, so the
+  // line is anchored on its status/transport suffix instead.
+  describe('server names containing ": "', () => {
+    it('keeps a stdio name whole', () => {
+      expect(parseMcpList('plugin: toolsmith: npx @toolsmith/server - ✔ Connected')).toEqual([
+        { name: 'plugin: toolsmith', status: McpServerStatus.CONNECTED },
+      ]);
+    });
+
+    it('keeps a remote name whole (transport tag)', () => {
+      expect(
+        parseMcpList('claude.ai: Remote: https://api.anthropic.com/v1/code/mcp/meta (HTTP) - ✔ Connected'),
+      ).toEqual([{ name: 'claude.ai: Remote', status: McpServerStatus.CONNECTED }]);
+    });
+
+    it('keeps a remote name whole (SSE tag)', () => {
+      expect(parseMcpList('jetbrains: local: http://localhost:64342/sse (SSE) - ✘ Failed to connect')).toEqual([
+        { name: 'jetbrains: local', status: McpServerStatus.FAILED },
+      ]);
+    });
+
+    it('keeps a remote name whole when the CLI prints the bare URL without a tag', () => {
+      expect(parseMcpList('remote: prod: https://mcp.example.test/sse - ✔ Connected')).toEqual([
+        { name: 'remote: prod', status: McpServerStatus.CONNECTED },
+      ]);
+    });
+
+    it('keeps a name containing " - " whole', () => {
+      expect(parseMcpList('my - server: npx some-pkg - ✔ Connected')).toEqual([
+        { name: 'my - server', status: McpServerStatus.CONNECTED },
+      ]);
+    });
+
+    // The anchor must not mistake a URL in a stdio argument for the target: there is
+    // no `: ` right before it, so this stays an ordinary `name: command …` line.
+    it('leaves a URL inside a stdio argument alone', () => {
+      expect(
+        parseMcpList('atlassian: npx -y mcp-remote https://mcp.atlassian.com/v1/sse - ✔ Connected'),
+      ).toEqual([{ name: 'atlassian', status: McpServerStatus.CONNECTED }]);
+    });
+
+    it('stays empty for a line without a status suffix', () => {
+      expect(parseMcpList('plugin: toolsmith: npx some-pkg')).toEqual([]);
+    });
+  });
 });
 
 // ─── parseMcpGet ─────────────────────────────────────────────────────────────
