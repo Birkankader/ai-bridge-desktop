@@ -19,6 +19,8 @@ class Socket {
   close = vi.fn();
   constructor() { Socket.instances.push(this); }
   open() { this.readyState = Socket.OPEN; this.onopen?.(); }
+  /** The socket closing without ever opening: what a down backend looks like. */
+  fail() { this.readyState = 3; this.onclose?.(); }
 }
 
 let forwarder: LogForwarder;
@@ -93,5 +95,80 @@ describe('LogForwarder lifecycle', () => {
     expect(payload.entries).toHaveLength(500);
     expect(payload.entries[0].message).toBe('line 100');
     expect(payload.entries[499].message).toBe('line 599');
+  });
+
+  it('backs off exponentially on failed reconnects and starts over after a successful open', async () => {
+    forwarder.start();
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(1);
+
+    // First failure: the shortest delay, 2s.
+    Socket.instances[0].fail();
+    vi.advanceTimersByTime(1999);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(2);
+
+    // Second failure: 4s, so a fixed 2s interval would already have reconnected.
+    Socket.instances[1].fail();
+    vi.advanceTimersByTime(2000);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(2);
+    vi.advanceTimersByTime(2000);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(3);
+
+    // Third failure: 8s.
+    Socket.instances[2].fail();
+    vi.advanceTimersByTime(7999);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(4);
+
+    // A socket that opens resets the backoff: the next failure waits 2s again.
+    Socket.instances[3].open();
+    Socket.instances[3].fail();
+    vi.advanceTimersByTime(1999);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(4);
+    vi.advanceTimersByTime(1);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(5);
+  });
+
+  it('caps the reconnect delay instead of growing it without bound', async () => {
+    forwarder.start();
+    await Promise.resolve();
+
+    // Walk the doubling delays out to 16s, the first one below the 30s cap.
+    for (const delay of [2000, 4000, 8000, 16_000]) {
+      Socket.instances[Socket.instances.length - 1].fail();
+      vi.advanceTimersByTime(delay);
+      await Promise.resolve();
+    }
+    const beforeCap = Socket.instances.length;
+    expect(beforeCap).toBe(5);
+
+    // Doubling again would be 32s; the cap holds it at 30s.
+    Socket.instances[beforeCap - 1].fail();
+    vi.advanceTimersByTime(29_999);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(beforeCap);
+    vi.advanceTimersByTime(1);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(beforeCap + 1);
+
+    // Still capped on the next failure.
+    Socket.instances[beforeCap].fail();
+    vi.advanceTimersByTime(29_999);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(beforeCap + 1);
+    vi.advanceTimersByTime(1);
+    await Promise.resolve();
+    expect(Socket.instances).toHaveLength(beforeCap + 2);
   });
 });
