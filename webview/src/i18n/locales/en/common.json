@@ -135,6 +135,7 @@
       "disable": "Disable",
       "loadingTools": "Loading tools…",
       "loadToolsError": "Couldn't load tools",
+      "loadToolsNeedsChat": "This server signs in through the Claude CLI. The tool list appears once a chat in this workspace is connected to it.",
       "missingVars": "Missing environment variables: {{vars}}",
       "viewTools": "View tools ({{count}})",
       "readOnly": "read-only",

@@ -139,6 +139,7 @@
       "disable": "تعطيل",
       "loadingTools": "جارٍ تحميل الأدوات…",
       "loadToolsError": "تعذّر تحميل الأدوات",
+      "loadToolsNeedsChat": "يسجّل هذا الخادم الدخول عبر Claude CLI. تظهر قائمة الأدوات عندما تتصل محادثة في مساحة العمل هذه به.",
       "missingVars": "متغيرات البيئة المفقودة: {{vars}}",
       "viewTools": "عرض الأدوات ({{count}})",
       "readOnly": "للقراءة فقط",

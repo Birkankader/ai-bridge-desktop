@@ -32,6 +32,9 @@ vi.mock('@/contexts/WorkingDirContext', () => ({
 vi.mock('@/adapters', () => ({ getAdapter: () => ({ openUrl: openUrlMock }) }));
 vi.mock('@/hooks/useMcpServerTools', () => ({
   useMcpServerTools: () => ({ data: [], isFetching: false, error: null }),
+  // The detail view uses `instanceof` to tell an auth wall apart from a failure;
+  // with the hook mocked, the error is always null, so the class only has to exist.
+  McpToolsNeedCliSessionError: class McpToolsNeedCliSessionError extends Error {},
 }));
 
 import { McpServerDetail } from '../McpServerDetail';

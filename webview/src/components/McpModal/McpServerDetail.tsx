@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronLeftIcon, ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/20/solid';
 import { McpServer, McpServerStatus, McpTransportType, canAuthenticate } from '@/shared';
-import { useMcpServerTools } from '@/hooks/useMcpServerTools';
+import { McpToolsNeedCliSessionError, useMcpServerTools } from '@/hooks/useMcpServerTools';
 import { useMcpServerAuthentication } from '@/hooks/useMcpServerAuthentication';
 import { useTranslation } from '@/i18n';
 import { ActionButton } from './ActionButton';
@@ -250,6 +250,13 @@ export function McpServerDetail(props: Props) {
           <div>
             {toolsLoading && tools.length === 0 ? (
               <span className="text-sm text-text-tertiary">{t('mcpModal.detail.loadingTools')}</span>
+            ) : toolsError instanceof McpToolsNeedCliSessionError ? (
+              /* Not a failure: this path has no CLI session, and the CLI is what
+                 holds the sign-in. Say where the list comes from instead of
+                 reporting an error the user cannot act on. */
+              <span className="text-sm text-text-tertiary">
+                {t('mcpModal.detail.loadToolsNeedsChat')}
+              </span>
             ) : toolsError ? (
               <span className="text-sm text-state-error-fg">{t('mcpModal.detail.loadToolsError')}</span>
             ) : tools.length > 0 ? (

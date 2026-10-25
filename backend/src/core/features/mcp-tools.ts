@@ -55,6 +55,30 @@ export function mapMcpTool(tool: RawMcpTool): McpServerTool {
 }
 
 /**
+ * Does this failure mean "the server wants a bearer token we do not have"?
+ *
+ * An OAuth-protected HTTP/SSE server answers 401 to a `tools/list` sent without
+ * the token the Claude CLI stored at `claude mcp login`, and the SDK surfaces
+ * that as an ordinary error. Nothing here reads or forwards a credential (see
+ * the OAuth note in `getMcpServerToolsHandler`); the caller only uses this to
+ * tell "we are not signed in on this path" apart from a genuine connection
+ * failure, so it can explain the first instead of claiming the second.
+ *
+ * Deliberately narrow: 401 and the vocabulary of an auth challenge, not 403.
+ * A 403 is routinely a permission or policy answer that signing in again would
+ * not fix, and calling it "sign-in is managed by the CLI" would be a new wrong
+ * explanation in place of the old one.
+ */
+export function isMcpAuthError(err: unknown): boolean {
+  const status = (err as { code?: unknown } | null)?.code;
+  if (status === 401) return true;
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return /\b401\b|unauthoriz|unauthenticated|invalid_token|invalid_grant|needs-auth|authentication required|www-authenticate/i.test(
+    message,
+  );
+}
+
+/**
  * Build the SDK transport for a server config, or null when the transport can't
  * be probed directly (claudeai-proxy needs OAuth; ws is rare; missing url/cmd).
  *
