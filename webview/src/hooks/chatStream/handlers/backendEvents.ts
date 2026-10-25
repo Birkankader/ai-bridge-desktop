@@ -2,21 +2,26 @@ import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import type { ImageBlockDto, ImageSourceDto, TextBlockDto } from '@/dto/message/ContentBlockDto';
 import { LoadedMessageType, MessageRole } from '@/dto/common';
 import { ApiRecoveryStoppedError } from '@/hooks/apiRecoveryStoppedError';
-import { ErrorCode, type ApiFailureKind, type RuntimeTaskSnapshot } from '@/shared';
+import { ErrorCode, type ApiFailureKind } from '@/shared';
 import { ContextType, getTextContent, type LoadedMessageDto } from '@/types';
 import { generateMessageId } from '../messageList';
+import { readApiRecoveryStatus, readTaskQueueSnapshot } from '../payloadGuards';
 import { endStreaming, sealStreamingAssistant } from '../resets';
 import type { ChatStreamRuntime } from '../runtime';
-import type { ApiRecoveryStatus, AuthDiagnosis } from '../types';
+import type { AuthDiagnosis } from '../types';
 
 /** API_RECOVERY_STATUS: the backend recovering from a failed API request. */
 export function handleApiRecoveryStatus(rt: ChatStreamRuntime, message: IPCMessage): void {
-  const status = message.payload as unknown as ApiRecoveryStatus | { phase: 'idle' } | undefined;
-  if (!status || status.phase === 'idle') rt.set.setApiRecoveryStatus(null);
-  else if (['waiting', 'compacting', 'continuing', 'failed'].includes(status.phase)) {
-    rt.set.setApiRecoveryStatus(status);
-    if (status.phase === 'compacting' || status.phase === 'continuing') rt.set.setError(null);
+  const payload = message.payload;
+  // No payload, or the recovery finishing, both mean "nothing to show".
+  if (!payload || payload.phase === 'idle') {
+    rt.set.setApiRecoveryStatus(null);
+    return;
   }
+  const status = readApiRecoveryStatus(payload);
+  if (!status) return;
+  rt.set.setApiRecoveryStatus(status);
+  if (status.phase === 'compacting' || status.phase === 'continuing') rt.set.setError(null);
 }
 
 /** CONTEXT_BUDGET: the backend's context-window figures. */
@@ -64,8 +69,8 @@ export function handleAuthErrorDiagnosis(rt: ChatStreamRuntime, message: IPCMess
  * A replaced or cancelled pending prompt was never executed, so remove its optimistic row.
  */
 export function handleTaskQueueChanged(rt: ChatStreamRuntime, message: IPCMessage): void {
-  const snapshot = message.payload as unknown as RuntimeTaskSnapshot;
-  if (!Array.isArray(snapshot?.tasks)) return;
+  const snapshot = readTaskQueueSnapshot(message.payload);
+  if (!snapshot) return;
   const changed = snapshot.changedTask;
   const queuedIds = new Set(snapshot.tasks.filter(task => task.state === 'queued').map(task => task.userMessageId));
   rt.set.setMessages(prev => {
