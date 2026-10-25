@@ -9,9 +9,27 @@ import {
 /**
  * Parse the stdout of `claude mcp list` into a lightweight list of names and statuses.
  *
- * Example input line:
+ * Each line the command prints is
+ *
+ *   <name>: <command> <args...> - <status>
+ *   <name>: <url> (<transport>) - <status>
+ *
+ * (the transport tag is ` (SSE)` / ` (HTTP)` / ` (WS)`, and only remote targets have
+ * one). Example input line:
  *   playwright: npx @executeautomation/playwright-mcp-server - ✔ Connected
  *   jetbrains: http://localhost:64342/sse (SSE) - ✘ Failed to connect
+ *
+ * The split between the name and the target cannot be taken from the first `: `:
+ * nothing in the config format stops a name from holding one, and
+ * `plugin: toolsmith: npx …` would then be read as a server called `plugin`. The
+ * line is therefore anchored on its END, which does have a known structure:
+ * the status follows the last ` - `, and a remote target is the whole
+ * `<url> (<transport>)` after the `: ` that introduces it. A stdio target has no
+ * marker of its own, so the last `: ` is taken there — that is the one that starts
+ * `<command> <args...>` when the name itself holds `: `. (The cost is a stdio
+ * argument that literally contains `: `; config args are paths, flags and package
+ * names, and a wrong name breaks the server for every request, so this side of the
+ * trade is the safer one.)
  */
 export function parseMcpList(output: string): Array<{ name: string; status: McpServerStatus }> {
   return output
@@ -19,15 +37,29 @@ export function parseMcpList(output: string): Array<{ name: string; status: McpS
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('Checking MCP'))
     .flatMap((line) => {
-      const colonIdx = line.indexOf(': ');
-      if (colonIdx === -1) return [];
-      const name = line.slice(0, colonIdx).trim();
-      const rest = line.slice(colonIdx + 2);
-      const dashIdx = rest.lastIndexOf(' - ');
-      if (dashIdx === -1) return [];
-      const statusPart = rest.slice(dashIdx + 3).trim();
+      const statusIdx = line.lastIndexOf(' - ');
+      if (statusIdx === -1) return [];
+      const statusPart = line.slice(statusIdx + 3).trim();
+      const name = splitListName(line.slice(0, statusIdx));
+      if (name === null) return [];
       return [{ name, status: parseStatusText(statusPart) }];
     });
+}
+
+/** `<name>: <url> (<transport>)` — a remote target is the whole URL plus its tag. */
+const REMOTE_LIST_TARGET = /^(.+): (\S+:\/\/\S+(?: \([A-Za-z][A-Za-z0-9-]*\))?)$/;
+
+/**
+ * The server name of one `<name>: <target>` part of a `claude mcp list` line.
+ * Greedy on the name, so the LAST `: ` wins — the separator that introduces the
+ * target when the name itself holds `: `.
+ */
+function splitListName(line: string): string | null {
+  const remote = REMOTE_LIST_TARGET.exec(line);
+  if (remote) return remote[1].trim();
+  const colonIdx = line.lastIndexOf(': ');
+  if (colonIdx === -1) return null;
+  return line.slice(0, colonIdx).trim();
 }
 
 /**
