@@ -2,7 +2,7 @@
 
 Claude Code'u JetBrains IDE'nizde kullanın. Kod tabanını keşfedin, değişiklikleri planlayın ve önerilen düzenlemeleri IDE içinde inceleyin. Sohbetleri, kod bağlamını ve görevlerinizi aynı çalışma alanından yönetin.
 
-Geliştirici ve yayıncı: **Birkan Kader**. Sürüm: **0.11**.
+Geliştirici ve yayıncı: **Birkan Kader**. Sürüm: **0.12**.
 
 Ürün açıklaması: [Türkçe](docs/marketplaces/jetbrains/tr.md) · [English](docs/marketplaces/jetbrains/en.md).
 

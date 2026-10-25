@@ -196,6 +196,17 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.12 (2026-10-25)</h3>
+            <ul>
+                <li>MCP: sign in to a server and sign out of it from the MCP panel. AI Bridge runs the same claude mcp login and claude mcp logout commands you would run in a terminal, shows the authorization link and takes the redirect URL you paste back. Without a terminal session it shows the command to run instead. After Clear authentication the server shows as signed out and offers sign-in again.</li>
+                <li>MCP: a server that needs an OAuth sign-in no longer reports "Couldn't load tools". Its tools come from a connected chat in the same project; without one, the panel explains that the sign-in belongs to the Claude CLI. Server names that contain ": " are no longer cut short.</li>
+                <li>Windows: MCP server names and JSON that contain &amp;, |, ^, quotes or spaces now reach Claude Code unchanged. cmd.exe used to read them as part of the command line, which could run them as commands, and names with spaces, such as claude.ai connectors, failed.</li>
+                <li>Settings: a global settings file that cannot be read is no longer replaced with defaults. A banner shows its path and the reason until it reads again, and saving waits so the file stays as you wrote it.</li>
+                <li>Connection: after a dropped connection the chat retries with growing pauses of up to 15 seconds, counts down to the next attempt and offers Retry now. It tries at once when the network comes back or the tab becomes visible. A request the backend cannot handle now fails at once instead of waiting for a timeout.</li>
+                <li>Errors from your own actions now say what failed, in your language: remote access, pairing, a session that did not load, a model switch, and an answer to a question that could not be sent (the question comes back). After a failed page update the panel reloads itself at most once every five minutes instead of in a loop.</li>
+                <li>Translations: Russian, Persian and Arabic use the right plural forms for counts, activity and scheduled-message times have real plural forms in every language, and texts that showed as raw keys or in English are translated.</li>
+                <li>Fixes: a tool card could keep an earlier part of the tool's input while the reply streamed. A form with several questions could be sent from its last tab while earlier questions were unanswered. An image attachment error used the language the panel started in. A diff review the CLI did not receive stays open. On Linux the folder picker uses kdialog when zenity is missing. The WSL hint names the ai-bridge command.</li>
+            </ul>
             <h3>0.11 (2026-10-24)</h3>
             <ul>
                 <li>Long conversations stream and scroll with far less work: a streamed reply no longer re-processes the whole history, unchanged messages are not redrawn, and the panel repaints less often. Following a streaming reply now jumps to the bottom instead of smooth-scrolling.</li>
