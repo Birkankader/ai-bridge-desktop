@@ -3,13 +3,16 @@ package com.birkankader.aibridge.statusbar
 import com.birkankader.aibridge.services.NodeBackendService
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.wm.CustomStatusBarWidget
+import com.intellij.openapi.wm.IconLikeCustomStatusBarWidget
 import com.intellij.openapi.wm.StatusBar
-import com.intellij.openapi.wm.StatusBarWidget
 import com.intellij.ui.JBColor
-import com.intellij.util.Consumer
 import com.intellij.util.ui.ColorIcon
+import java.awt.Cursor
+import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import javax.swing.Icon
+import javax.swing.JComponent
+import javax.swing.JLabel
 
 /**
  * Status-bar dot for the project root's backend.
@@ -20,50 +23,64 @@ import javax.swing.Icon
  * Each project window's widget tracks its own root's backend (one backend per
  * `project.basePath`); updates arrive over [NodeBackendService]'s state
  * listeners — no polling.
+ *
+ * It owns its Swing component instead of returning a `StatusBarWidget.IconPresentation`:
+ * the presentation's click hook (`getClickConsumer`) is typed with
+ * `com.intellij.util.Consumer`, which the platform deprecated in 2023.1 — the
+ * oldest build this plugin supports — and no non-deprecated override of it
+ * exists in the supported range. A custom widget gets the same dot and popup
+ * through public, non-deprecated API: the platform frames the component and the
+ * widget owns its click.
  */
-class BackendStatusBarWidget(private val project: Project) : StatusBarWidget, StatusBarWidget.IconPresentation {
+class BackendStatusBarWidget(private val project: Project) : CustomStatusBarWidget, IconLikeCustomStatusBarWidget {
 
     private val service = NodeBackendService.getInstance()
-    private var statusBar: StatusBar? = null
+
+    /** The dot itself: the platform puts this component in the status bar. */
+    private val dot = object : JLabel() {
+        init {
+            isOpaque = false
+            cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(event: MouseEvent) {
+                    BackendStatusPopup(project).showAbove(event.component)
+                }
+            })
+        }
+    }
 
     private val stateListener: (String) -> Unit = { changedBasePath ->
         if (changedBasePath == project.basePath) {
-            ApplicationManager.getApplication().invokeLater {
-                statusBar?.updateWidget(ID())
-            }
+            ApplicationManager.getApplication().invokeLater { refresh() }
         }
     }
 
     override fun ID(): String = WIDGET_ID
 
-    override fun getPresentation(): StatusBarWidget.WidgetPresentation = this
+    override fun getComponent(): JComponent = dot
 
     override fun install(statusBar: StatusBar) {
-        this.statusBar = statusBar
         service.addBackendStateListener(stateListener)
+        refresh()
     }
 
     override fun dispose() {
         service.removeBackendStateListener(stateListener)
-        statusBar = null
     }
 
-    override fun getIcon(): Icon {
-        val dot = BackendDotState.compute(lifecycle(), keptAlive())
-        val color = when (dot) {
+    /** Repaint the dot and its tooltip from the backend's current state. */
+    private fun refresh() {
+        val lifecycle = lifecycle()
+        val keptAlive = keptAlive()
+        val color = when (BackendDotState.compute(lifecycle, keptAlive)) {
             BackendDotState.DotState.GREEN -> JBColor(0x59A869, 0x499C54)
             BackendDotState.DotState.YELLOW -> JBColor(0xEDA200, 0xF0A732)
             BackendDotState.DotState.GRAY -> JBColor(0x9AA7B0, 0x6E6E6E)
             BackendDotState.DotState.RED -> JBColor(0xDB5860, 0xC75450)
         }
-        return ColorIcon(ICON_SIZE, color)
-    }
-
-    override fun getTooltipText(): String =
-        BackendDotState.tooltip(lifecycle(), keptAlive())
-
-    override fun getClickConsumer(): Consumer<MouseEvent> = Consumer { event ->
-        BackendStatusPopup(project).showAbove(event.component)
+        dot.icon = ColorIcon(ICON_SIZE, color)
+        dot.toolTipText = BackendDotState.tooltip(lifecycle, keptAlive)
+        dot.repaint()
     }
 
     private fun lifecycle() = project.basePath?.let { service.lifecycleOf(it) }
