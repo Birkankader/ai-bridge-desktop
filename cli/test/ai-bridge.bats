@@ -25,37 +25,37 @@ setup() {
 #   use_existing    — our backend running but latest unknown
 # ─────────────────────────────────────────────────────────────
 
-@test "decide_action: free + known latest → install_fresh" {
+@test "decide_action: free + known latest -> install_fresh" {
   run decide_action "free" "" "0.15.0"
   [ "$output" = "install_fresh" ]
 }
 
-@test "decide_action: free + unknown latest → no_release" {
+@test "decide_action: free + unknown latest -> no_release" {
   run decide_action "free" "" ""
   [ "$output" = "no_release" ]
 }
 
-@test "decide_action: foreign → foreign_error (regardless of versions)" {
+@test "decide_action: foreign -> foreign_error (regardless of versions)" {
   run decide_action "foreign" "" "0.15.0"
   [ "$output" = "foreign_error" ]
 }
 
-@test "decide_action: ours + same version → already_latest" {
+@test "decide_action: ours + same version -> already_latest" {
   run decide_action "ours" "0.15.0" "0.15.0"
   [ "$output" = "already_latest" ]
 }
 
-@test "decide_action: ours + newer remote → update_prompt" {
+@test "decide_action: ours + newer remote -> update_prompt" {
   run decide_action "ours" "0.14.2" "0.15.0"
   [ "$output" = "update_prompt" ]
 }
 
-@test "decide_action: ours + older remote (dev/rollback) → already_latest" {
+@test "decide_action: ours + older remote (dev/rollback) -> already_latest" {
   run decide_action "ours" "0.16.0-dev" "0.15.0"
   [ "$output" = "already_latest" ]
 }
 
-@test "decide_action: ours + unknown latest → use_existing" {
+@test "decide_action: ours + unknown latest -> use_existing" {
   run decide_action "ours" "0.15.0" ""
   [ "$output" = "use_existing" ]
 }
@@ -164,7 +164,7 @@ EOF
 #   STOP_MODE=port|pid|all   STOP_TARGET=<pid|port>
 #   STOP_FORCE=0|1  STOP_TREE=0|1  STOP_HELP=0|1  STOP_ERROR=<msg-or-empty>
 
-@test "parse_stop_args: no args → default port mode on AI_BRIDGE_PORT" {
+@test "parse_stop_args: no args -> default port mode on AI_BRIDGE_PORT" {
   run parse_stop_args
   [ "$status" -eq 0 ]
   [[ "$output" == *"STOP_MODE=port"* ]]
@@ -173,14 +173,14 @@ EOF
   [[ "$output" == *"STOP_TREE=1"* ]]
 }
 
-@test "parse_stop_args: bare PID → pid mode" {
+@test "parse_stop_args: bare PID -> pid mode" {
   run parse_stop_args 12345
   [ "$status" -eq 0 ]
   [[ "$output" == *"STOP_MODE=pid"* ]]
   [[ "$output" == *"STOP_TARGET=12345"* ]]
 }
 
-@test "parse_stop_args: --port <n> → port mode with that port" {
+@test "parse_stop_args: --port <n> -> port mode with that port" {
   run parse_stop_args --port 30000
   [ "$status" -eq 0 ]
   [[ "$output" == *"STOP_MODE=port"* ]]
@@ -194,13 +194,13 @@ EOF
   [[ "$output" == *"STOP_TARGET=30000"* ]]
 }
 
-@test "parse_stop_args: --all → all mode" {
+@test "parse_stop_args: --all -> all mode" {
   run parse_stop_args --all
   [ "$status" -eq 0 ]
   [[ "$output" == *"STOP_MODE=all"* ]]
 }
 
-@test "parse_stop_args: -a alias → all mode" {
+@test "parse_stop_args: -a alias -> all mode" {
   run parse_stop_args -a
   [ "$status" -eq 0 ]
   [[ "$output" == *"STOP_MODE=all"* ]]
@@ -246,20 +246,20 @@ EOF
   [[ "$output" == *"STOP_TREE=0"* ]]
 }
 
-@test "parse_stop_args: --port without value → error" {
+@test "parse_stop_args: --port without value -> error" {
   run parse_stop_args --port
   [ "$status" -ne 0 ]
   [[ "$output" == *"STOP_ERROR="* ]]
   [[ "$output" != *"STOP_ERROR=\n"* ]]
 }
 
-@test "parse_stop_args: unknown flag → error" {
+@test "parse_stop_args: unknown flag -> error" {
   run parse_stop_args --bogus
   [ "$status" -ne 0 ]
   [[ "$output" == *"STOP_ERROR="* ]]
 }
 
-@test "parse_stop_args: non-numeric bare arg → error" {
+@test "parse_stop_args: non-numeric bare arg -> error" {
   run parse_stop_args notapid
   [ "$status" -ne 0 ]
   [[ "$output" == *"STOP_ERROR="* ]]
@@ -267,25 +267,25 @@ EOF
 
 # ─── parse_list_args: pure argument parsing for `ai-bridge list` ────
 
-@test "parse_list_args: no args → no help" {
+@test "parse_list_args: no args -> no help" {
   run parse_list_args
   [ "$status" -eq 0 ]
   [[ "$output" == *"LIST_HELP=0"* ]]
 }
 
-@test "parse_list_args: -h → help" {
+@test "parse_list_args: -h -> help" {
   run parse_list_args -h
   [ "$status" -eq 0 ]
   [[ "$output" == *"LIST_HELP=1"* ]]
 }
 
-@test "parse_list_args: --help → help" {
+@test "parse_list_args: --help -> help" {
   run parse_list_args --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"LIST_HELP=1"* ]]
 }
 
-@test "parse_list_args: unknown flag → error" {
+@test "parse_list_args: unknown flag -> error" {
   run parse_list_args --bogus
   [ "$status" -ne 0 ]
   [[ "$output" == *"LIST_ERROR="* ]]
@@ -313,7 +313,7 @@ EOF
   [[ "$output" == *"--no-tree"* ]]
 }
 
-@test "cmd_stop: no backend running → friendly message" {
+@test "cmd_stop: no backend running -> friendly message" {
   export AI_BRIDGE_LANG=en
   load_locale en
   # No PIDs on the port, no backend roots.

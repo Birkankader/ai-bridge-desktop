@@ -50,7 +50,7 @@ _fake_runtime() {
   [[ "$output" == *"use <who>"* ]]
 }
 
-@test "cmd_account: unknown subcommand → error, nonzero" {
+@test "cmd_account: unknown subcommand -> error, nonzero" {
   run cmd_account bogus
   [ "$status" -ne 0 ]
   [[ "$output" == *"Unknown account subcommand"* ]]
@@ -70,7 +70,7 @@ _fake_runtime() {
   [[ "$output" == *"[Max]"* ]]
 }
 
-@test "cmd_account list: exit 2 → friendly 'no accounts', returns 0" {
+@test "cmd_account list: exit 2 -> friendly 'no accounts', returns 0" {
   _fake_runtime
   mock_cmd_with_logic node 'exit 2'
   run cmd_account list
@@ -78,7 +78,7 @@ _fake_runtime() {
   [[ "$output" == *"No saved accounts"* ]]
 }
 
-@test "cmd_account list: helper missing → err message, nonzero" {
+@test "cmd_account list: helper missing -> err message, nonzero" {
   # Runtime without account-cli.mjs → not listed as cached → helper not found.
   mkdir -p "$AI_BRIDGE_HOME/runtimes/0.15.0/webview"
   : > "$AI_BRIDGE_HOME/runtimes/0.15.0/backend.mjs"
@@ -101,7 +101,7 @@ _fake_runtime() {
 
 # ─── use ──────────────────────────────────────────────────────
 
-@test "cmd_account use: no token → error, nonzero" {
+@test "cmd_account use: no token -> error, nonzero" {
   _fake_runtime
   run cmd_account use
   [ "$status" -ne 0 ]
@@ -116,7 +116,7 @@ _fake_runtime() {
   [[ "$output" == *"Switched to b@x.com"* ]]
 }
 
-@test "cmd_account use: exit 3 → not-found message, nonzero" {
+@test "cmd_account use: exit 3 -> not-found message, nonzero" {
   _fake_runtime
   mock_cmd_with_logic node 'exit 3'
   run cmd_account use nope
@@ -124,7 +124,7 @@ _fake_runtime() {
   [[ "$output" == *"No saved account matches 'nope'"* ]]
 }
 
-@test "cmd_account use: exit 4 → ambiguous message" {
+@test "cmd_account use: exit 4 -> ambiguous message" {
   _fake_runtime
   mock_cmd_with_logic node 'printf "a@x.com, aa@x.com\n" >&2; exit 4'
   run cmd_account use a
@@ -134,7 +134,7 @@ _fake_runtime() {
 
 # ─── save ─────────────────────────────────────────────────────
 
-@test "cmd_account save: exit 5 → no-login message, nonzero" {
+@test "cmd_account save: exit 5 -> no-login message, nonzero" {
   _fake_runtime
   mock_cmd_with_logic node 'exit 5'
   run cmd_account save

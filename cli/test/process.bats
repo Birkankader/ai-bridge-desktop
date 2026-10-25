@@ -326,7 +326,7 @@ esac
   [ "$output" = "19846" ]
 }
 
-@test "port_for_tree: regression — prod tree on 19846 is still discovered" {
+@test "port_for_tree: regression - prod tree on 19846 is still discovered" {
   # 600 (IDE backend root) listens on 19846 directly.
   local snap
   snap=$(mock_ps_tree; ps_snapshot)
@@ -357,7 +357,7 @@ esac
   [ -z "$output" ]
 }
 
-@test "port_for_tree: port filter — echoes the requested port only when held" {
+@test "port_for_tree: port filter - echoes the requested port only when held" {
   # bin/ai-bridge stop --port passes an explicit port: act as a filter, not discovery.
   local snap
   snap=$(mock_ps_tree; ps_snapshot)

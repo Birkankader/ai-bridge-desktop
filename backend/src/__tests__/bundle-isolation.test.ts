@@ -34,10 +34,19 @@ describe.skipIf(!existsSync(bundle))('built backend isolation', () => {
     const project = join(fixture, 'project');
     await Promise.all([mkdir(current), mkdir(previous), mkdir(official), mkdir(project)]);
     const networkLog = join(fixture, 'network-attempts.log');
-    const cli = join(fixture, 'fixture-claude');
-    await writeFile(cli, '#!/usr/bin/env node\nif (process.argv[2] === "auth" && process.argv[3] === "status") console.log(JSON.stringify({loggedIn:false})); else if (process.argv[2] === "--version") console.log("2.1.0 (Claude Code)"); else process.exitCode=2;\n');
-    await chmod(cli, 0o700);
-    await writeFile(join(current, 'settings.js'), `module.exports = ${JSON.stringify({ cliPath: cli })};\n`);
+    const cliScript = 'if (process.argv[2] === "auth" && process.argv[3] === "status") console.log(JSON.stringify({loggedIn:false})); else if (process.argv[2] === "--version") console.log("2.1.0 (Claude Code)"); else process.exitCode=2;\n';
+    let cli = join(fixture, 'fixture-claude');
+    if (process.platform === 'win32') {
+      // Windows cannot start an extensionless script; a .cmd wrapper stands in for the npm shim.
+      await writeFile(`${cli}.js`, cliScript);
+      cli = `${cli}.cmd`;
+      await writeFile(cli, '@node "%~dp0fixture-claude.js" %*\r\n');
+    } else {
+      await writeFile(cli, `#!/usr/bin/env node\n${cliScript}`);
+      await chmod(cli, 0o700);
+    }
+    // The format the backend writes and parses (features/settings.ts).
+    await writeFile(join(current, 'settings.js'), `export default ${JSON.stringify({ cliPath: cli })};\n`);
     const protectedFiles = new Map([
       [join(previous, 'license.json'), '{"licenseKey":"must-not-be-read","status":"active"}'],
       [join(previous, 'settings.js'), 'module.exports = { fontSize: 29 };'],

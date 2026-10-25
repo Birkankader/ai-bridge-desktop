@@ -19,10 +19,6 @@ if [[ ! -x "$BATS" ]]; then
   exit 1
 fi
 
-if [[ $# -gt 0 ]]; then
-  exec "$BATS" "$@"
-fi
-
 # Default: run every .bats file under test/ (not nested helpers)
 shopt -s nullglob
 files=("$CLI_DIR/test"/*.bats)
@@ -31,6 +27,19 @@ shopt -u nullglob
 if [[ ${#files[@]} -eq 0 ]]; then
   echo "No .bats files found in $CLI_DIR/test/" >&2
   exit 1
+fi
+
+# bats under Git Bash cannot run a test whose name has a non-ASCII character
+# ("unknown test name") and only warns that fewer tests ran. Keep names ASCII,
+# so every OS runs every test.
+if non_ascii=$(LC_ALL=C grep -n '^[[:space:]]*@test .*[^[:print:][:space:]]' "${files[@]}"); then
+  echo "Error: bats test names must be ASCII:" >&2
+  echo "$non_ascii" >&2
+  exit 1
+fi
+
+if [[ $# -gt 0 ]]; then
+  exec "$BATS" "$@"
 fi
 
 exec "$BATS" "${files[@]}"
