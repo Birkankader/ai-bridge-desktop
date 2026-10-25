@@ -112,7 +112,7 @@ MSG_en_help_doctor_body="  ai-bridge doctor             Check node, PATH, cache,
 MSG_en_help_self_update_header="ai-bridge self-update — update ai-bridge itself"
 MSG_en_help_self_update_body="  ai-bridge self-update             Re-run the install script to update the ai-bridge cli.\n  ai-bridge self-update -h, --help  Show this help."
 MSG_en_help_uninstall_header="ai-bridge uninstall — remove ai-bridge from this machine"
-MSG_en_help_uninstall_body="  ai-bridge uninstall             Remove ai-bridge from this machine (binary, runtimes, PATH entry).\n  ai-bridge uninstall -h, --help  Show this help."
+MSG_en_help_uninstall_body="  ai-bridge uninstall             Remove the ai-bridge launcher (its files, runtimes, PATH entry).\n                                  Your AI Bridge data in ~/.ai-bridge (saved accounts, settings,\n                                  projects, logs) stays: the JetBrains plugin uses it too.\n  ai-bridge uninstall --purge     Also delete that data: the whole ~/.ai-bridge folder (asks first).\n  ai-bridge uninstall -h, --help  Show this help."
 
 # Restart loop (standalone foreground)
 MSG_en_backend_restarting="Backend exited with restart signal. Restarting..."

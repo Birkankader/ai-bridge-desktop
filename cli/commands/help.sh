@@ -16,7 +16,7 @@ cmd_help() {
   ai-bridge version, -v      Show installed ai-bridge, cached runtimes, and running backend.
   ai-bridge doctor           Diagnose environment (node, PATH, cache, port).
   ai-bridge self-update      Re-run the install script to update ai-bridge itself.
-  ai-bridge uninstall        Remove ai-bridge from this machine.
+  ai-bridge uninstall        Remove ai-bridge, keeping your data (--purge deletes it too).
   ai-bridge help, -h, --help Show this message.
 
   Run 'ai-bridge <command> -h' for details on any command.

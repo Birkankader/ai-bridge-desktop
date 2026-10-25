@@ -63,7 +63,7 @@ ai-bridge run
 |------|------|----------|
 | `bin/ai-bridge` | Path resolution, loading lib·commands in dependency order, locale initialization, `ai_bridge_main` dispatcher | lib/*, commands/* |
 | `install.sh` | Pre-checks, asset download, adding to PATH (uses install_util) | curl, tar |
-| `uninstall.sh` | Removing the directory, removing the PATH line (uses install_util, with an inline fallback) | — |
+| `uninstall.sh` | Removing only the launcher's own files (`bin/ai-bridge`, `lib/`, `commands/`, `locales/`, `uninstall.sh`, `.ai-bridge-version`, `runtimes/`) and the PATH line (uses install_util, with an inline fallback). The rest of `~/.ai-bridge` is user data shared with the plugin (root CLAUDE.md, "User Data Directory") and stays; `--purge` deletes the whole directory after a y/N question | — |
 | `run-tests.sh` | bats entry point (for running cli independently) | bats-core (submodule) |
 | `locales/en.sh` | User-facing messages (en = default + fallback; the only shipped locale) | — |
 
@@ -109,7 +109,8 @@ ai-bridge stop           # terminate the backend tree (including descendants, SI
 ai-bridge version        # show installed ai-bridge / cached runtime / running backend versions
 ai-bridge doctor         # environment diagnostics (node path, PATH, cache, port, number of backend processes)
 ai-bridge self-update    # update the cli itself (re-runs install.sh)
-ai-bridge uninstall      # uninstall
+ai-bridge uninstall      # remove the launcher, keep the user data in ~/.ai-bridge
+                   #   variant: --purge (delete the whole ~/.ai-bridge, asks first)
 ```
 
 The two `run` options are separated into pure parsing (`commands/run/args.sh` — `_parse_run_bind`/`_parse_run_port`), and each parse result flows along a different path.

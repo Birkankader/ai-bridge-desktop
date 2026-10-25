@@ -207,6 +207,7 @@ Releases up to 0.39 stored their data under `claude-code-for-acme` names. `backe
 ### Rules
 
 - Do not rename or move `~/.ai-bridge`. If the path changes, every user loses their logins, settings and chat titles.
+- `ai-bridge uninstall` (`cli/uninstall.sh`) removes only what the launcher installed there (`bin/ai-bridge`, `lib/`, `commands/`, `locales/`, `uninstall.sh`, `.ai-bridge-version`, `runtimes/`) and its PATH block; every other path in the table above stays. Deleting the whole directory takes `--purge`, which asks first.
 - If it ever has to be moved, do not mix it into other work — handle it in a **separate PR**. Start not with a move but with **copying and then reading from both locations in parallel**, keep the old-path fallback across several versions, and if migration fails, keep working silently with the old path. The legacy import above is the model.
 - The launcher is **`ai-bridge`** (`cli/bin/ai-bridge`) with `AI_BRIDGE_*` variables (`AI_BRIDGE_HOME`, `AI_BRIDGE_RELEASE_REPO`, `AI_BRIDGE_VERSION`, …). Users type the command and put it on their PATH, and `cli/install.sh` documents the variables — they are public contracts, do not rename them.
 - Upstream Swttch names (the `ccg` launcher, `CCG_*` variables, the `claude-code-gui` data directory) are not used; tests assert that upstream variables are ignored (`independent-services.test.ts`, `bundle-isolation.test.ts`). Leave the remaining `ccg` mentions in comments and fixtures alone — renaming them is not brand cleanup. User-facing text names `ai-bridge`.
