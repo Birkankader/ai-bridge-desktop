@@ -5,7 +5,7 @@ type MessageHandler = (message: IPCMessage) => void;
 
 interface UseBridgeReturn {
   isConnected: boolean;
-  send: <T = any>(type: string, payload?: Record<string, unknown>, options?: { timeout?: number }) => Promise<T>;
+  send: <T = unknown>(type: string, payload?: Record<string, unknown>, options?: { timeout?: number }) => Promise<T>;
   /**
    * Fire-and-forget. For streams the backend does not ack — see the impl note.
    * Returns false (never throws) when the message was dropped because the connection is down.
@@ -48,7 +48,7 @@ export function useBridge(): UseBridgeReturn {
 
   // send: delegates to Bridge.request() + updates lastError on error
   const send = useCallback(
-    async <T = any>(type: string, payload: Record<string, unknown> = {}, options?: { timeout?: number }): Promise<T> => {
+    async <T = unknown>(type: string, payload: Record<string, unknown> = {}, options?: { timeout?: number }): Promise<T> => {
       try {
         return await bridge.request<T>(type, payload, options);
       } catch (error) {

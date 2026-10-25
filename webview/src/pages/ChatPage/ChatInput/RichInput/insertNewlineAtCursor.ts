@@ -21,7 +21,7 @@
  * it. No-ops safely when there is no usable selection.
  */
 export function insertNewlineAtCursor(): void {
-  let handledByBrowser = false;
+  let handledByBrowser: boolean;
   try {
     handledByBrowser = document.execCommand('insertLineBreak');
   } catch {

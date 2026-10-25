@@ -35,7 +35,7 @@ describe('ReadMultipleFilesRenderer', () => {
     it('renders IN box with JSON-stringified paths array', () => {
         render(<ReadMultipleFilesRenderer toolUse={makeToolUse(['/a/foo.ts', '/a/bar.ts'])} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"paths\"/);
+        const inContent = screen.getByText(/"paths"/);
         expect(inContent.textContent).toContain('/a/foo.ts');
         expect(inContent.textContent).toContain('/a/bar.ts');
     });

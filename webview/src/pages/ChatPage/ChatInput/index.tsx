@@ -663,7 +663,7 @@ export const ChatInput = memo(function ChatInput() {
         if (target) setCaretOffset(target, historyValue.length);
       });
     }
-  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, clearAttachments, mode, appSettings.useCtrlEnterToSend, ime, handleRichChange, textareaRef]);
+  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, appSettings.useCtrlEnterToSend, ime, handleRichChange, textareaRef]);
 
   // Wrap the attachment paste handler so images keep their dedicated path while
   // text goes through the browser's own editing pipeline.

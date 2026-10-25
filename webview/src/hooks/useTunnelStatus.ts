@@ -17,6 +17,12 @@ type Send = ReturnType<typeof useBridge>['send'];
 
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
+/** A tunnel ACK as this hook reads it. An error ACK carries only `status` and `error`. */
+type TunnelAck<T = object> = T & { status?: string; error?: unknown };
+
+/** The backend sends an ACK bare or wrapped in `payload`; `res?.payload ?? res` reads either. */
+type TunnelReply<T = object> = TunnelAck<T> & { payload?: TunnelAck<T> };
+
 /** The ACK's own error text, or `fallback` so a failure never carries an empty message. */
 const ackError = (ack: { error?: unknown } | undefined, fallback: string): string =>
   typeof ack?.error === 'string' && ack.error ? ack.error : fallback;
@@ -32,7 +38,7 @@ async function requestFailure(
   fallback = `${type} failed`,
 ): Promise<string | null> {
   try {
-    const res = await send(type, payload);
+    const res = await send<TunnelReply | undefined>(type, payload);
     const ack = res?.payload ?? res;
     return ack?.status === 'error' ? ackError(ack, fallback) : null;
   } catch (error) {
@@ -41,11 +47,11 @@ async function requestFailure(
 }
 
 /** One of the two reads of the initial status fetch. */
-type ReadResult = { ok: true; ack: any } | { ok: false; failure: string };
+type ReadResult<T> = { ok: true; ack: TunnelAck<T> } | { ok: false; failure: string };
 
-async function readStatus(send: Send, type: MessageType): Promise<ReadResult> {
+async function readStatus<T>(send: Send, type: MessageType): Promise<ReadResult<T>> {
   try {
-    const res = await send(type, {});
+    const res = await send<TunnelReply<T> | undefined>(type, {});
     const ack = res?.payload ?? res;
     return ack?.status === 'ok' ? { ok: true, ack } : { ok: false, failure: ackError(ack, `${type} failed`) };
   } catch (error) {
@@ -123,7 +129,7 @@ export function useTunnelStatus(): TunnelStatus {
     setPairLoading(true);
     setFailure((f) => (f?.code === 'pairing-failed' ? null : f));
     try {
-      const res = await send(MessageType.ISSUE_TUNNEL_PAIRING, {});
+      const res = await send<TunnelReply<{ pairUrl?: unknown }> | undefined>(MessageType.ISSUE_TUNNEL_PAIRING, {});
       const p = res?.payload ?? res;
       if (p?.status === 'ok' && typeof p.pairUrl === 'string') {
         // The backend returns `<tunnelOrigin>/?pair=<code>` (root path). Rebuild it
@@ -146,7 +152,7 @@ export function useTunnelStatus(): TunnelStatus {
     const unknownDetail = i18n.t('common:tunnelStatusNotice.errors.unknown.detail');
     let message: string | null;
     try {
-      const res = await send(MessageType.TUNNEL_START, { port: Number(window.location.port) || 80 });
+      const res = await send<TunnelReply | undefined>(MessageType.TUNNEL_START, { port: Number(window.location.port) || 80 });
       const ack = res?.payload ?? res;
       // An error ACK carries the backend's own message; keep it.
       message = ack?.status === 'error' ? ackError(ack, unknownDetail) : null;
@@ -167,8 +173,8 @@ export function useTunnelStatus(): TunnelStatus {
   // reported as 'status-failed'.
   const refresh = useCallback(async () => {
     const [status, prereqs] = await Promise.all([
-      readStatus(send, MessageType.GET_TUNNEL_STATUS),
-      readStatus(send, MessageType.GET_TUNNEL_PREREQS),
+      readStatus<{ tunnel: { enabled: boolean; url?: string | null }; sleepGuard: { enabled: boolean } }>(send, MessageType.GET_TUNNEL_STATUS),
+      readStatus<{ cloudflaredAvailable?: unknown }>(send, MessageType.GET_TUNNEL_PREREQS),
     ]);
     if (status.ok) {
       setTunnelEnabled(status.ack.tunnel.enabled);

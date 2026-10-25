@@ -109,7 +109,8 @@ export function ProjectSelectorPage() {
   // Lazy initializer so localStorage is read once, not on every render.
   const [sortOrder, setSortOrder] = useState<ProjectSortOrder>(() => readSortOrder());
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // A flag rather than the message, so the text follows a language switch.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const { send, isConnected, subscribe } = useBridgeContext();
@@ -138,7 +139,7 @@ export function ProjectSelectorPage() {
     const fetchProjects = async () => {
       try {
         setIsLoading(true);
-        setError(null);
+        setLoadFailed(false);
 
         // Subscribe to PROJECTS_LIST response
         const unsubscribe = subscribe(MessageType.PROJECTS_LIST, (message) => {
@@ -153,8 +154,8 @@ export function ProjectSelectorPage() {
 
         // Request projects list
         await send(MessageType.GET_PROJECTS, {});
-      } catch (err) {
-        setError(t('errors.loadFailed'));
+      } catch {
+        setLoadFailed(true);
         setIsLoading(false);
       }
     };
@@ -259,8 +260,8 @@ export function ProjectSelectorPage() {
   // Focus starts in the search box so typing filters straight away, with the
   // arrow keys driving the list from there rather than moving focus into it.
   useEffect(() => {
-    if (!isLoading && !error && projects.length > 0) searchRef.current?.focus();
-  }, [isLoading, error, projects.length]);
+    if (!isLoading && !loadFailed && projects.length > 0) searchRef.current?.focus();
+  }, [isLoading, loadFailed, projects.length]);
 
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (visible.length === 0) return;
@@ -293,11 +294,11 @@ export function ProjectSelectorPage() {
     );
   }
 
-  if (error) {
+  if (loadFailed) {
     return (
       <div className="fixed inset-0 z-40 flex items-center justify-center bg-surface-base">
         <div className="text-center">
-          <p className="text-state-error-fg text-sm mb-2">{error}</p>
+          <p className="text-state-error-fg text-sm mb-2">{t('errors.loadFailed')}</p>
           <button
             onClick={() => window.location.reload()}
             className="text-text-secondary text-xs hover:text-text-primary underline"

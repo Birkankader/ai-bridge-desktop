@@ -3,3 +3,11 @@
 # is copied verbatim into every distributable — a CRLF checkout would ship CRLF. Git
 # Bash tolerates the CR, but the GNU bash a WSL user gets does not have to.
 backend/src/core/win-bash-env.sh text eol=lf
+
+# Shell scripts run under GNU bash on Linux and macOS (CI included), which
+# rejects a CR at the end of a line. Keep them LF whatever core.autocrlf says.
+*.sh text eol=lf
+*.bash text eol=lf
+*.bats text eol=lf
+cli/bin/ai-bridge text eol=lf
+gradlew text eol=lf

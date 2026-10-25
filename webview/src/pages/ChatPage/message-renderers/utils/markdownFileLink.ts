@@ -184,6 +184,7 @@ export function normalizeMarkdownLinkUrls(markdown: string, workingDir: string |
     },
   );
 
+  // eslint-disable-next-line no-control-regex -- NUL marks the code spans set aside above; markdown text never contains it
   return rewritten.replace(/\u0000(\d+)\u0000/g, (_, index) => codeSpans[Number(index)]);
 }
 

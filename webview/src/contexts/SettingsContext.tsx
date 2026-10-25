@@ -102,7 +102,8 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const ideProduct = mergedQuery.data?.ideProduct ?? '';
   const scopeSettings = scopeQuery.data?.settings ?? {};
   const isLoading = mergedQuery.isLoading && !mergedQuery.data;
-  useLayoutEffect(() => applyDensity(settings[SettingKey.UI_DENSITY]), [settings[SettingKey.UI_DENSITY]]);
+  const uiDensity = settings[SettingKey.UI_DENSITY];
+  useLayoutEffect(() => applyDensity(uiDensity), [uiDensity]);
 
   // Mirror the live settings value into openSettingsAt's module scope so hook-free
   // callers (toast actions, command-palette items) read the same source of truth
@@ -215,7 +216,8 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       const mqHandler = (e: MediaQueryListEvent) => {
         // Only react to matchMedia when IDE hint is unavailable.
         if (getIdeTheme() !== null) return;
-        e.matches ? applyDark() : applyLight();
+        if (e.matches) applyDark();
+        else applyLight();
       };
       mq.addEventListener('change', mqHandler);
       const unsubscribeIde = subscribeIdeTheme(resolve);

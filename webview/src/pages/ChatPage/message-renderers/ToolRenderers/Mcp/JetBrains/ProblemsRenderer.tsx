@@ -15,37 +15,62 @@ interface Problem {
     message?: string;
 }
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/** One problem as the tools send it; each names the same facts differently. */
+interface RawProblem {
+    file?: string;
+    line?: number;
+    startLine?: number;
+    severity?: string;
+    kind?: string;
+    description?: string;
+    message?: string;
+    text?: string;
+}
+
+/** A lint_files item: one file's problems, or a single problem naming its file. */
+interface RawLintItem extends RawProblem {
+    filePath?: string;
+    problems?: unknown;
+}
+
+/** The three result shapes, read field by field. */
+interface RawProblemsResult {
+    filePath?: string;
+    errors?: unknown;
+    problems?: unknown;
+    items?: unknown;
+}
+
 /**
  * Normalize get_file_problems ({filePath,errors:[…]}), lint_files ({items:[…]})
  * and build_project ({problems:[{file,kind,description,…}]}) into a flat list.
  */
-function collectProblems(parsed: any): Problem[] | null {
+function collectProblems(parsed: unknown): Problem[] | null {
     if (!parsed || typeof parsed !== 'object') return null;
-    const toProblem = (file: string | undefined, p: any): Problem => ({
+    const result = parsed as RawProblemsResult;
+    const toProblem = (file: string | undefined, p: RawProblem | null | undefined): Problem => ({
         file: p?.file ?? file,
         line: p?.line ?? p?.startLine,
         severity: p?.severity ?? p?.kind,
         message: p?.description ?? p?.message ?? p?.text,
     });
-    if (Array.isArray(parsed.errors)) {
-        return parsed.errors.map((e: any) => toProblem(parsed.filePath, e));
+    if (Array.isArray(result.errors)) {
+        return result.errors.map((e: RawProblem) => toProblem(result.filePath, e));
     }
-    if (Array.isArray(parsed.problems)) {
-        return parsed.problems.map((e: any) => toProblem(parsed.filePath, e));
+    if (Array.isArray(result.problems)) {
+        return result.problems.map((e: RawProblem) => toProblem(result.filePath, e));
     }
-    if (Array.isArray(parsed.items)) {
+    if (Array.isArray(result.items)) {
         const flat: Problem[] = [];
-        for (const it of parsed.items) {
+        for (const it of result.items as Array<RawLintItem | null | undefined>) {
             const file = it?.filePath ?? it?.file;
-            if (Array.isArray(it?.problems)) it.problems.forEach((p: any) => flat.push(toProblem(file, p)));
+            if (Array.isArray(it?.problems)) it.problems.forEach((p: RawProblem) => flat.push(toProblem(file, p)));
             else flat.push(toProblem(file, it));
         }
         return flat;
     }
     return null;
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 function severityTone(severity?: string): 'error' | 'warning' | 'default' {
     const s = (severity ?? '').toLowerCase();

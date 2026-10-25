@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running check; runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      # A failure on one OS must not hide the other's result.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        # Git Bash on Windows, as scripts/build.sh expects.
+        shell: bash
+    steps:
+      # Windows runners convert LF to CRLF on checkout by default. Keep the bytes
+      # as committed, as on a developer machine, so tests read the same files.
+      - name: Keep committed line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # The version comes from "packageManager" (backend and webview pin the same one).
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: backend/package.json
+          cache: true
+          cache_dependency_path: |
+            backend/pnpm-lock.yaml
+            webview/pnpm-lock.yaml
+
+      # gradle/gradle-daemon-jvm.properties asks for a JDK 17 on the machine.
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+
+      # pnpm installs with --frozen-lockfile when CI is set, so a stale lockfile fails here.
+      - name: Install dependencies
+        id: install
+        run: |
+          bash ./scripts/build.sh be-install
+          bash ./scripts/build.sh wv-install
+
+      # Every step below runs even when an earlier one failed, so one run reports
+      # every broken layer; each still needs the dependencies it uses.
+      - name: Lint backend
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ./scripts/build.sh be-lint
+
+      - name: Lint webview
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ./scripts/build.sh wv-lint
+
+      # The bundle and, on Windows, the native helper some backend tests check.
+      - name: Build backend
+        id: be-build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ./scripts/build.sh be-build
+
+      # The Windows helper tests skip themselves when the helper is missing (a
+      # backend built without Rust); here it must exist, so they really run.
+      - name: Native helper built
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.be-build.outcome == 'success' }}
+        run: test -f backend/dist/ai-bridge-job.exe
+
+      - name: Backend tests
+        if: ${{ !cancelled() && steps.be-build.outcome == 'success' }}
+        run: bash ./scripts/build.sh be-test
+
+      - name: Webview tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ./scripts/build.sh wv-test
+
+      - name: CLI tests
+        if: ${{ !cancelled() }}
+        run: bash ./scripts/build.sh cli-test
+
+      # Gradle builds the backend and webview itself before the Kotlin tests.
+      - name: Kotlin tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ./scripts/build.sh test

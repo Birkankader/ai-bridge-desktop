@@ -79,7 +79,7 @@ describe('useChatStream', () => {
     });
     act(() => flushRAF());
     expect(result.current.messages).toHaveLength(4);
-    expect((result.current.messages[1].message!.content as any[])[0]).toMatchObject({ id: 'tool-a', input: { file_path: '/project/a.ts' } });
+    expect((result.current.messages[1].message!.content as unknown[])[0]).toMatchObject({ id: 'tool-a', input: { file_path: '/project/a.ts' } });
     expect(result.current.messages[1].isStreaming).toBe(false);
     expect(result.current.messages[2]).toMatchObject({ uuid: queuedId, deliveryState: undefined });
     expect(getTextContent(result.current.messages[3])).toBe('Blue result');
@@ -845,8 +845,9 @@ describe('useChatStream', () => {
 
       expect(result.current.messages.length).toBe(2);
       // loadMessages transforms via toInstance(MessageDto, raw) - check transformed structure
-      expect((result.current.messages[0] as any).type ?? (result.current.messages[0] as any).role).toBeDefined();
-      expect((result.current.messages[1] as any).type ?? (result.current.messages[1] as any).role).toBeDefined();
+      for (const loaded of result.current.messages as Array<{ type?: unknown; role?: unknown }>) {
+        expect(loaded.type ?? loaded.role).toBeDefined();
+      }
     });
 
     it('loadMessages replaces the existing messages', () => {

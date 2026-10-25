@@ -58,7 +58,7 @@ describe('SearchFilesRenderer', () => {
     it('renders IN label with JSON-stringified input including path and pattern', () => {
         render(<SearchFilesRenderer toolUse={makeToolUse({ path: '/repo/src', pattern: '*.ts' })} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent.textContent).toContain('"pattern"');
         expect(inContent.textContent).toContain('*.ts');
     });
@@ -69,7 +69,7 @@ describe('SearchFilesRenderer', () => {
                 toolUse={makeToolUse({ path: '/repo', pattern: '*.ts', excludePatterns: ['node_modules'] })}
             />
         );
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent.textContent).toContain('"excludePatterns"');
         expect(inContent.textContent).toContain('node_modules');
     });

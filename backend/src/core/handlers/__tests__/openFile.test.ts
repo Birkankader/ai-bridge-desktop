@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { existsSync } from 'fs';
+import type { WebSocket } from 'ws';
 import { openFileHandler } from '../openFile';
 import { ConnectionManager } from '../../../ws/connection-manager';
 import { ClientEnv, MessageType } from '../../../shared';
@@ -9,16 +10,18 @@ import type { IPCMessage } from '../../types';
 vi.mock('fs', () => ({ existsSync: vi.fn(() => true) }));
 const mockExistsSync = vi.mocked(existsSync);
 
+// The fake keeps its vi.fn() members visible (tests read ws.send.mock) and passes as a WebSocket.
 function createMockWs() {
-  return { readyState: 1, bufferedAmount: 0, send: vi.fn((_data, callback) => callback?.()), on: vi.fn(), close: vi.fn() } as any;
+  const ws = { readyState: 1, bufferedAmount: 0, send: vi.fn((_data, callback) => callback?.()), on: vi.fn(), close: vi.fn() };
+  return ws as typeof ws & WebSocket;
 }
 
 function createBrowserBridge(): Bridge {
-  return { openFile: vi.fn() } as any;
+  return { openFile: vi.fn() } as unknown as Bridge;
 }
 
 function createJetBrainsBridge(connected: boolean): Bridge {
-  return { openFile: vi.fn(), isConnected: vi.fn().mockReturnValue(connected) } as any;
+  return { openFile: vi.fn(), isConnected: vi.fn().mockReturnValue(connected) } as unknown as Bridge;
 }
 
 function openFileMessage(): IPCMessage {
@@ -26,7 +29,8 @@ function openFileMessage(): IPCMessage {
     type: MessageType.OPEN_FILE,
     payload: { filePath: '/abs/src/x.ts', line: 42, column: 5 },
     requestId: 'req-1',
-  } as any;
+    timestamp: 0,
+  };
 }
 
 describe('openFileHandler — browser client routes to the IDE when one is attached', () => {

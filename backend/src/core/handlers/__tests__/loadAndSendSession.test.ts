@@ -119,7 +119,7 @@ describe('loadAndSendSession', () => {
   it('restores only the pending requests owned by the loaded session', async () => {
     const { conn, sent } = makeConnections();
     const request = { type: 'control_request', request_id: 'ctrl', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'echo test' } } };
-    conn.getSession = vi.fn((id: string) => id === 'sess-1' ? { pendingControlRequests: new Map([['ctrl', request]]) } as any : undefined);
+    conn.getSession = vi.fn((id: string) => id === 'sess-1' ? { pendingControlRequests: new Map([['ctrl', request]]) } as unknown as ReturnType<ConnectionManager['getSession']> : undefined);
     await loadAndSendSession('conn-1', conn, '/work', 'sess-1');
     expect(sent.find(m => m.type === MessageType.SESSION_LOADED)?.payload.pendingControlRequests).toEqual([request]);
   });

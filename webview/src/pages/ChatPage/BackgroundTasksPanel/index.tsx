@@ -50,7 +50,8 @@ function WorkflowTaskRow({
                 <button
                     onClick={(e) => {
                         e.stopPropagation();
-                        isRunning ? onCancel(task) : onDismiss(task.toolUseId);
+                        if (isRunning) onCancel(task);
+                        else onDismiss(task.toolUseId);
                     }}
                     className="shrink-0 p-0.5 rounded hover:bg-surface-hover transition-colors"
                     title={isRunning ? t('backgroundTasks.cancelRunning') : t('backgroundTasks.dismiss')}

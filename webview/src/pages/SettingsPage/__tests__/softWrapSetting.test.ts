@@ -5,15 +5,15 @@
  * in twelve files with nothing rendering it.
  */
 import { describe, it, expect } from 'vitest';
-import { resources } from '@/i18n/__tests__/allCatalogs';
+import { resources, type CatalogTree } from '@/i18n/__tests__/allCatalogs';
 
 // Read the shipped bundle rather than the files on disk — the webview builds for
 // the browser, so a test reaching for node:fs would type-check and then break
 // the production build.
 const locales: string[] = Object.keys(resources);
 
-function appearanceOf(locale: string): Record<string, any> {
-  return (resources[locale].settings as Record<string, any>).appearance;
+function appearanceOf(locale: string): CatalogTree {
+  return (resources[locale].settings as CatalogTree).appearance;
 }
 
 function forEachLocale(assert: (locale: string) => void): void {

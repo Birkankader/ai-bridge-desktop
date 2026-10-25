@@ -49,7 +49,7 @@ describe('WriteFileRenderer', () => {
     it('renders IN box with JSON-stringified input', () => {
         render(<WriteFileRenderer toolUse={makeToolUse({ path: '/a/b/foo.txt', content: 'hello' })} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent).toBeInTheDocument();
         expect(inContent.textContent).toContain('"content"');
     });

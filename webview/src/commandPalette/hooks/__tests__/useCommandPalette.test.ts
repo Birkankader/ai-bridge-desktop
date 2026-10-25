@@ -40,8 +40,9 @@ const mockSections: PanelSection[] = [
 function setupMockRegistry(sections: PanelSection[] = mockSections) {
   vi.mocked(useCommandPaletteRegistry).mockReturnValue({
     sections,
-    registry: {} as any,
-    keyboardRegistry: {} as any,
+    // Not read by useCommandPalette.
+    registry: {} as never,
+    keyboardRegistry: {} as never,
   });
 }
 
@@ -1135,7 +1136,7 @@ describe('useCommandPalette', () => {
             shiftKey: false,
             preventDefault: vi.fn(),
             nativeEvent: { isComposing: false },
-          } as any,
+          } as unknown as import('react').KeyboardEvent<HTMLElement>,
           'explain this /rev',
         );
       });
@@ -1180,7 +1181,7 @@ describe('useCommandPalette', () => {
             shiftKey: false,
             preventDefault: vi.fn(),
             nativeEvent: { isComposing: false },
-          } as any,
+          } as unknown as import('react').KeyboardEvent<HTMLElement>,
           'explain this /rev',
         );
       });
@@ -1204,7 +1205,7 @@ describe('useCommandPalette', () => {
             shiftKey: false,
             preventDefault: vi.fn(),
             nativeEvent: { isComposing: false },
-          } as any,
+          } as unknown as import('react').KeyboardEvent<HTMLElement>,
           '/rev',
         );
       });

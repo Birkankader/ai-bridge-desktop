@@ -49,7 +49,7 @@ describe('GetFileInfoRenderer', () => {
     it('renders IN box with JSON-stringified input', () => {
         render(<GetFileInfoRenderer toolUse={makeToolUse({ path: '/a/b/foo.ts' })} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent).toBeInTheDocument();
         expect(inContent.textContent).toContain('"path"');
     });

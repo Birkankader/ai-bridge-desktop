@@ -382,8 +382,8 @@ export async function loadSessionMessages(
   const total = activeChainMessages.length;
   const pageSize = limit ?? 50;
 
-  let slicedMessages: SessionMessage[] = [];
-  let hasMore = false;
+  let slicedMessages: SessionMessage[];
+  let hasMore: boolean;
 
   // Compute the latest (newest) page — shared by the no-cursor case and the
   // cursor-miss fallback below.

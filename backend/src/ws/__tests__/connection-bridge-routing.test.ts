@@ -10,7 +10,7 @@ function createMockWs() {
     send: vi.fn((_data: string, callback?: (error?: Error) => void) => callback?.()),
     on: vi.fn(),
     close: vi.fn(),
-  } as any;
+  } as never;
 }
 
 function createMockBridge(name: string): Bridge {
@@ -26,7 +26,7 @@ function createMockBridge(name: string): Bridge {
     pickFiles: vi.fn().mockResolvedValue({ paths: [] }),
     requiresRestart: vi.fn().mockResolvedValue(false),
     _name: name,
-  } as any;
+  } as unknown as Bridge;
 }
 
 describe('Connection-based bridge routing', () => {

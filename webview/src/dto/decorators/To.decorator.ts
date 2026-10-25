@@ -1,6 +1,9 @@
 import { Transform, TransformFnParams, Expose } from "class-transformer";
 import { applyDecorators } from "./Compose.decorator";
 
+// class-transformer hands over the raw JSON value as `any`; each transformer
+// names the type it reads (toTitle takes a string, transformMessages unknown).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- see above
 type Transformer<T> = (value: any) => T;
 
 /**

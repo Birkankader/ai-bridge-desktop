@@ -20,6 +20,9 @@ interface Props {
 /** Grid resolution: 20 columns × 20 rows = 400 dense cells, echoing the TUI grid. */
 const TOTAL_CELLS = 400;
 
+/** One empty list, so the memo below does not see a new array on every render. */
+const NO_MODELS: ModelInfo[] = [];
+
 /**
  * Renders the `/context` report as the native terminal TUI does: a dense usage
  * grid beside the model/token summary and category legend, then the detail
@@ -32,7 +35,7 @@ export const ContextUsageCard: React.FC<Props> = (props: Props) => {
   const { controlResponse } = useCliConfig();
   const [rawMode, setRawMode] = useState(false);
 
-  const models: ModelInfo[] = controlResponse?.response?.response?.models ?? [];
+  const models: ModelInfo[] = controlResponse?.response?.response?.models ?? NO_MODELS;
   const totalTokens = useMemo(() => parseTokenValue(data.tokensTotalLabel), [data.tokensTotalLabel]);
   const allocation = useMemo(
     () => allocateGridCells(data.categories, totalTokens, TOTAL_CELLS),

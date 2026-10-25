@@ -54,7 +54,7 @@ describe('ReadFileRenderer', () => {
     it('renders IN box with JSON-stringified input', () => {
         render(<ReadFileRenderer toolUse={makeToolUse({ path: '/a/b/foo.ts', head: 10 })} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent).toBeInTheDocument();
         expect(inContent.textContent).toContain('"head": 10');
     });

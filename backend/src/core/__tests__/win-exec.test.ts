@@ -218,12 +218,12 @@ describe('execViaCmdArgv', () => {
       _opts: unknown,
       cb?: (e: unknown, o: Buffer, s: Buffer) => void,
     ) => {
-      cb?.(null, Buffer.from('C:\tools\claude.cmd', 'utf8'), Buffer.alloc(0));
+      cb?.(null, Buffer.from('C:\\tools\\claude.cmd', 'utf8'), Buffer.alloc(0));
       return { on: vi.fn() };
     }) as unknown as typeof cpExecFile);
 
     const result = await execViaCmdArgv('where.exe', ['claude']);
-    expect(result.stdout).toBe('C:\tools\claude.cmd');
+    expect(result.stdout).toBe('C:\\tools\\claude.cmd');
     expect(result.stderr).toBe('');
   });
 

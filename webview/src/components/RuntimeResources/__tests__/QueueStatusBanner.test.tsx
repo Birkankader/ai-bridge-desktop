@@ -2,7 +2,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MessageType } from '@/shared';
 import { QueueStatusBanner } from '../QueueStatusBanner';
-const mocks = vi.hoisted(() => ({ send: vi.fn(), state: {} as any }));
+/** A queued task as these tests build and mutate it. */
+interface MockTask { id: string; state: string; sessionId: string; userMessageId?: string; steering?: boolean }
+const mocks = vi.hoisted(() => ({ send: vi.fn(), state: {} as { pendingTask?: MockTask | null; pendingTasks?: MockTask[]; [key: string]: unknown } }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send, isConnected: true }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => mocks.state, useChatStreamMessages: () => mocks.state.messages }));
 beforeEach(() => {
@@ -12,7 +14,7 @@ beforeEach(() => {
     pendingTask: { id: 'pending-task', state: 'queued', userMessageId: 'latest', sessionId: 's' },
     messages: [{ uuid: 'latest', type: 'user', message: { role: 'user', content: 'My latest instruction' }, deliveryState: 'queued' }],
   };
-  mocks.state.pendingTasks = [mocks.state.pendingTask];
+  mocks.state.pendingTasks = [mocks.state.pendingTask!];
   mocks.state.queuedMessages = [];
   mocks.state.runtimeTaskError = null;
   mocks.state.reloadRuntimeTasks = vi.fn();
@@ -44,7 +46,7 @@ it.each(['waiting', 'compacting', 'continuing'])('keeps normal queuing during %s
   expect(screen.getByRole('button', { name: 'Cancel 1' })).toBeEnabled();
 });
 it('shows delivery state until the CLI consumes the message', () => {
-  mocks.state.pendingTask.steering = true;
+  mocks.state.pendingTask!.steering = true;
   render(<QueueStatusBanner />);
   expect(screen.getByRole('status', { name: 'Delivering…' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Cancel 1' })).toBeDisabled();
@@ -68,7 +70,7 @@ it('keeps an action failure visible even if the failed task leaves the queue', a
 });
 
 function addMessages() {
-  mocks.state.pendingTasks.push(...['second', 'third'].map(id => ({ id, state: 'queued', userMessageId: id, sessionId: 's' })));
+  mocks.state.pendingTasks!.push(...['second', 'third'].map(id => ({ id, state: 'queued', userMessageId: id, sessionId: 's' })));
   mocks.state.queuedMessages = ['second', 'third'].map(id => ({ sessionId: 's', userMessageId: id, content: id }));
 }
 it('shows every message and reorders the full queue using keyboard-accessible actions', async () => {
@@ -106,7 +108,7 @@ it('does not merge a selection that has already left the queue', () => {
   const view = render(<QueueStatusBanner />);
   fireEvent.click(screen.getByRole('button', { name: 'Select message 1' }));
   fireEvent.click(screen.getByRole('button', { name: 'Select message 2' }));
-  mocks.state.pendingTasks = mocks.state.pendingTasks.slice(1);
+  mocks.state.pendingTasks = mocks.state.pendingTasks!.slice(1);
   view.rerender(<QueueStatusBanner />);
   expect(screen.getByRole('button', { name: 'Merge selected messages' })).toBeDisabled();
 });

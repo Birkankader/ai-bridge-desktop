@@ -4,6 +4,9 @@ import { getAdapter } from '@/adapters';
 import { MessageType } from '@/shared';
 import { OPEN_TUNNEL_EVENT } from './dock/actions';
 
+/** The pairing ACK, sent bare or wrapped in `payload`. */
+type PairingAck = { status?: string; code?: unknown };
+
 /**
  * The tunnel item's behaviour, shared by its dock icon and its ⋮ menu row so the
  * two can never drift apart.
@@ -26,7 +29,7 @@ export function useTunnelAction() {
     // is an independent concern from the #204 pairing flow.
     const target = new URL(window.location.href);
     try {
-      const res = await send(MessageType.ISSUE_LOCAL_PAIRING, {});
+      const res = await send<PairingAck & { payload?: PairingAck }>(MessageType.ISSUE_LOCAL_PAIRING, {});
       const p = res.payload ?? res;
       if (p.status === 'ok' && typeof p.code === 'string') {
         target.searchParams.set('pair', p.code);

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createToolResultMerger, mergeToolResults } from '../mergeToolResults';
 import { LoadedMessageType, MessageRole } from '../../../dto/common';
-import { ContentBlockType } from '../../../dto/message/ContentBlockDto';
+import { ContentBlockType, type WorkflowNotification } from '../../../dto/message/ContentBlockDto';
 import type { LoadedMessageDto } from '../../../types';
 
 function assistantWithTool(uuid: string, toolId: string, name: string): LoadedMessageDto {
@@ -202,13 +202,13 @@ describe('mergeToolResults', () => {
     expect(merged.find(m => m.uuid === 'u1')).toBeUndefined();
 
     const block = getToolUseBlock(merged.find(m => m.uuid === 'a1')!);
-    const wf = block!.workflowNotification as Record<string, any> | undefined;
+    const wf = block!.workflowNotification as WorkflowNotification | undefined;
     expect(wf).toBeDefined();
     expect(wf!.status).toBe('completed');
     expect(wf!.toolUseId).toBe('tool1');
     expect(wf!.summary).toContain('completed');
-    expect(wf!.usage.agentCount).toBe(5);
-    expect(wf!.usage.subagentTokens).toBe(171500);
+    expect(wf!.usage?.agentCount).toBe(5);
+    expect(wf!.usage?.subagentTokens).toBe(171500);
   });
 
   it('keeps a tool_result visible when its tool_use is not loaded (split by paging)', () => {

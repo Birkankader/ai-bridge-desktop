@@ -57,7 +57,7 @@ async function startServerWithoutReclaim(
     return await startWebSocketServer(serverPort, serverHost, bridges, handleMessage, webviewDir, logWs);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') {
-      throw new Error(`Port ${serverPort} is already in use. Choose a different PORT for AI Bridge; the existing process was left running.`);
+      throw new Error(`Port ${serverPort} is already in use. Choose a different PORT for AI Bridge; the existing process was left running.`, { cause: error });
     }
     throw error;
   }

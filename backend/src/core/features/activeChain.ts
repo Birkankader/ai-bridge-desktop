@@ -2,11 +2,11 @@
  * Filter messages to only include those in active conversation chains.
  * Ported from frontend filterActiveChain to allow backend-only pagination.
  */
-export function filterActiveChain(messages: Record<string, any>[]): Record<string, any>[] {
+export function filterActiveChain<T extends { uuid?: unknown; parentUuid?: unknown }>(messages: T[]): T[] {
   if (messages.length === 0) return messages;
 
   // Build uuid → message lookup
-  const byUuid = new Map<string, Record<string, any>>();
+  const byUuid = new Map<string, T>();
   for (const msg of messages) {
     const uuid = msg.uuid as string | undefined;
     if (uuid) byUuid.set(uuid, msg);
@@ -30,7 +30,7 @@ export function filterActiveChain(messages: Record<string, any>[]): Record<strin
     if (hasChild.has(uuid)) continue; // not a leaf
 
     // Trace from this leaf backwards
-    let current: Record<string, any> | undefined = msg;
+    let current: T | undefined = msg;
     while (current) {
       const curUuid = current.uuid as string | undefined;
       if (curUuid) activeUuids.add(curUuid);

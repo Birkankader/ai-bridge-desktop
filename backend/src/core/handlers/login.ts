@@ -13,6 +13,7 @@ const activeLoginChildren = new Map<string, ChildProcess>();
 // CSI escape sequences (colors, cursor moves). The CLI's login screen is an Ink
 // (terminal) UI, so its output is peppered with these — they must be stripped
 // before matching or they get absorbed into the URL.
+// eslint-disable-next-line no-control-regex -- terminal escape sequences start with ESC
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 // Punctuation/brackets/quotes the URL may be wrapped in or followed by in prose
 // ("(https://…)", 'visit "https://…".'). Stripped only from the tail.

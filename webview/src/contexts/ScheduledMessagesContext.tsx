@@ -59,7 +59,7 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
 
     let active = true;
     let receivedUpdate = false;
-    void send(MessageType.GET_SCHEDULED_MESSAGES, { sessionId: currentSessionId })
+    void send<{ schedules?: ScheduledMessage[] }>(MessageType.GET_SCHEDULED_MESSAGES, { sessionId: currentSessionId })
       .then((res: { schedules?: ScheduledMessage[] }) => {
         if (!active || receivedUpdate) return;
         setReservations(Array.isArray(res?.schedules) ? res.schedules : []);

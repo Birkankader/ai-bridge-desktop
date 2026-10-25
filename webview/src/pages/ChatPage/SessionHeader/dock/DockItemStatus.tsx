@@ -21,8 +21,9 @@ interface RowProps extends IconProps {
  * source of truth.
  *
  * Every item is rendered here regardless of its own visibility (the menu
- * always lists all six), so each branch below can call its own hooks
- * unconditionally — the same pattern the dock icons themselves already use.
+ * always lists all six). An item whose value comes from a hook gets a row
+ * component of its own, so a row calls the same hooks on every render even
+ * when its `id` changes — the same pattern the dock icons themselves use.
  */
 export function DockItemStatus(props: { id: DockItemId } & RowProps) {
   const { id, icon, labelKey } = props;
@@ -30,18 +31,9 @@ export function DockItemStatus(props: { id: DockItemId } & RowProps) {
     case DockItemId.TOKEN_BATTERY:
       return <PlainRow icon={icon} labelKey={labelKey} />;
     case DockItemId.SCHEDULED_MESSAGES:
-      return (
-        <PanelCountRow
-          icon={icon}
-          labelKey={labelKey}
-          count={useScheduledMessages().reservations.length}
-          active={false}
-        />
-      );
-    case DockItemId.BACKGROUND_TASKS: {
-      const running = useWorkflowState().runningTasks.length;
-      return <PanelCountRow icon={icon} labelKey={labelKey} count={running} active={running > 0} />;
-    }
+      return <ScheduledMessagesRow icon={icon} labelKey={labelKey} />;
+    case DockItemId.BACKGROUND_TASKS:
+      return <BackgroundTasksRow icon={icon} labelKey={labelKey} />;
     case DockItemId.TUNNEL:
       return <TunnelRow icon={icon} labelKey={labelKey} />;
     default:
@@ -79,6 +71,16 @@ function PanelCountRow(props: RowProps & { count: number; active: boolean }) {
       )}
     </>
   );
+}
+
+function ScheduledMessagesRow(props: RowProps) {
+  const count = useScheduledMessages().reservations.length;
+  return <PanelCountRow icon={props.icon} labelKey={props.labelKey} count={count} active={false} />;
+}
+
+function BackgroundTasksRow(props: RowProps) {
+  const running = useWorkflowState().runningTasks.length;
+  return <PanelCountRow icon={props.icon} labelKey={props.labelKey} count={running} active={running > 0} />;
 }
 
 function TunnelRow(props: RowProps) {

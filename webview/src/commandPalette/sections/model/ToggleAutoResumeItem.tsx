@@ -45,10 +45,9 @@ const AutoResumeToggle = () => {
 
   // Row (Enter/click) toggles the session override.
   useEffect(() => {
-    const handler = () => void apply(!enabled);
+    const handler = () => setOverride(currentSessionId, !enabled);
     window.addEventListener(AUTO_RESUME_TOGGLE_EVENT, handler);
     return () => window.removeEventListener(AUTO_RESUME_TOGGLE_EVENT, handler);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, currentSessionId, setOverride]);
 
   return (

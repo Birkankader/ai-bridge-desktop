@@ -582,9 +582,10 @@ export function startWebSocketServer(
         });
       } else if (urlPath === '/rpc') {
         rpcWss.handleUpgrade(request, socket, head, (ws: WebSocket) => {
-          const jetbrainsBridge = bridges[ClientEnv.JETBRAINS];
-          if ('addRpcClient' in jetbrainsBridge && typeof (jetbrainsBridge as any).addRpcClient === 'function') {
-            (jetbrainsBridge as any).addRpcClient(ws);
+          // Only JetBrainsBridge has addRpcClient; the Bridge interface does not name it.
+          const jetbrainsBridge = bridges[ClientEnv.JETBRAINS] as Bridge & { addRpcClient?: (rpc: WebSocket) => void };
+          if (typeof jetbrainsBridge.addRpcClient === 'function') {
+            jetbrainsBridge.addRpcClient(ws);
           }
         });
       } else if (urlPath === '/logs' && logWs) {

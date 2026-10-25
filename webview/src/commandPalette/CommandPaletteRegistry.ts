@@ -21,8 +21,10 @@ export class CommandPaletteRegistry {
     this.sections.set(section.id, section);
     // Bind services to SlashCommand instances
     for (const cmd of commands) {
-      if ('_bind' in cmd && typeof (cmd as any)._bind === 'function') {
-        (cmd as any)._bind(() => this.servicesRef.current);
+      // Only the command classes in ./types have _bind; plain item objects do not.
+      const bindable = cmd as CommandPaletteCommand & { _bind?: (getServices: () => CommandPaletteServices) => void };
+      if (typeof bindable._bind === 'function') {
+        bindable._bind(() => this.servicesRef.current);
       }
     }
     this.sectionCommands.set(section.id, commands);

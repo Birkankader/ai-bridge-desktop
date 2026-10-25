@@ -20,7 +20,7 @@ Thank you for your interest in contributing! This guide will help you get starte
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| **Node.js** | >= 18 | Required for backend and webview (24 is used in development) |
+| **Node.js** | >= 22.13 | Required for backend and webview (pnpm 11 needs it; 24 is used in development and CI) |
 | **pnpm** | Pinned in `packageManager` | Package manager (`corepack enable`) |
 | **JDK** | 17 | Required for Kotlin plugin build. Gradle runs its daemon on a local JDK 17 (`gradle/gradle-daemon-jvm.properties`) whatever `JAVA_HOME` points to |
 | **Python** | 3 (3.11+ for releases) | Only for `source-zip`, `update-repo-test` and `release-site`; `python3`, `python` or `py -3` |
@@ -97,10 +97,10 @@ Open the URL shown by Vite (usually `http://localhost:5173`). This runs the full
 # Run webview tests
 bash ./scripts/build.sh wv-test
 
-# Type-check backend
+# Type-check and lint backend (tsc, then ESLint)
 bash ./scripts/build.sh be-lint
 
-# Type-check webview
+# Type-check and lint webview (tsc, then ESLint)
 bash ./scripts/build.sh wv-lint
 
 # Full plugin build
@@ -117,7 +117,7 @@ Run `bash ./scripts/build.sh -h` for the full list. Key commands:
 |---------|-------------|
 | `be-install` / `wv-install` | Install dependencies |
 | `be-build` / `wv-build` | Build backend / webview |
-| `be-lint` / `wv-lint` | Type-check backend / webview |
+| `be-lint` / `wv-lint` | Type-check and lint (ESLint) backend / webview |
 | `be-test` | Run backend tests |
 | `wv-test` | Run webview tests |
 | `test` | Run Kotlin tests |
@@ -284,6 +284,7 @@ These principles are non-negotiable and take priority over convenience. See
    bash ./scripts/build.sh cli-test   # when cli/ or scripts/ changed
    bash ./scripts/build.sh full-build
    ```
+   CI (`.github/workflows/ci.yml`) runs the lint and test commands on Ubuntu and Windows for every pull request.
 8. Write a clear PR description explaining **what** you changed and **why**
 9. Submit the PR against `main`
 

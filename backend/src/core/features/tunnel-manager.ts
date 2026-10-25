@@ -195,25 +195,22 @@ async function findCloudflared(): Promise<string | null> {
   return existsSync(localBin) ? localBin : null;
 }
 
-export function startTunnel(port: number): Promise<string> {
-  return new Promise(async (resolvePromise, rejectPromise) => {
-    if (tunnelProcess) {
-      if (tunnelUrl) {
-        resolvePromise(tunnelUrl);
-        return;
-      }
-      rejectPromise(new Error('Tunnel process already running but URL not yet available'));
-      return;
-    }
+export async function startTunnel(port: number): Promise<string> {
+  if (tunnelProcess) {
+    if (tunnelUrl) return tunnelUrl;
+    throw new Error('Tunnel process already running but URL not yet available');
+  }
 
-    const binaryPath = await findCloudflared();
-    if (!binaryPath) {
-      // Do NOT auto-install here — the UI asks for consent and calls
-      // INSTALL_CLOUDFLARED explicitly before retrying.
-      rejectPromise(new TunnelError('cloudflared-missing', 'cloudflared is not installed'));
-      return;
-    }
+  const binaryPath = await findCloudflared();
+  if (!binaryPath) {
+    // Do NOT auto-install here — the UI asks for consent and calls
+    // INSTALL_CLOUDFLARED explicitly before retrying.
+    throw new TunnelError('cloudflared-missing', 'cloudflared is not installed');
+  }
 
+  // A plain executor: a throw from openSync or spawn below rejects the promise.
+  // (An async executor swallowed it, and the caller waited forever.)
+  return new Promise((resolvePromise, rejectPromise) => {
     const args = ['tunnel', '--protocol', 'http2', '--url', `http://localhost:${port}`];
 
     // tunnel.sh approach: redirect to a log file, then extract the URL by polling

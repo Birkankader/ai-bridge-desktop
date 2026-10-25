@@ -429,7 +429,7 @@ export class ConversationSearchIndex {
     } catch (error) {
       const cancelled = state.controller.signal.aborted || request.signal?.aborted;
       this.forget(cursor!, state);
-      if (cancelled) throw new Error('Search cancelled');
+      if (cancelled) throw new Error('Search cancelled', { cause: error });
       throw error;
     } finally {
       state.busy = false;

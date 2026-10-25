@@ -143,7 +143,7 @@ function foldArrowOn(sendText: string): HTMLElement {
 beforeEach(() => {
   vi.clearAllMocks();
   Element.prototype.scrollIntoView = vi.fn();
-  delete (window as any).cefQuery_test_1;
+  delete (window as unknown as { cefQuery_test_1?: unknown }).cefQuery_test_1;
   _resetRuntimeCache();
   mockSessionContext.workingDirectory = '/test/path';
   mockChatStreamContext.messages = [];

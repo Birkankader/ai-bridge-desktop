@@ -13,7 +13,7 @@ import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient
 // Use a never-resolving send() so the theme effect runs against DEFAULT_SETTINGS
 // (which is ThemeMode.SYSTEM) and is not overwritten by a bridge response.
 let mockConnected = false;
-const mockSend = vi.fn<(...args: any[]) => Promise<any>>(() => new Promise(() => { /* never resolves */ }));
+const mockSend = vi.fn<(type: string, payload?: Record<string, unknown>) => Promise<unknown>>(() => new Promise(() => { /* never resolves */ }));
 const mockSubscribe = vi.fn(() => () => { /* unsubscribe noop */ });
 
 vi.mock('../BridgeContext', () => ({
@@ -428,7 +428,7 @@ describe('Modern Technical theme transitions', () => {
     mockConnected = true;
     let savedTheme = ThemeMode.MODERN_TECHNICAL;
     mockSend.mockImplementation(async (type, payload) => {
-      if (type === 'SAVE_SETTINGS') savedTheme = payload.value;
+      if (type === 'SAVE_SETTINGS') savedTheme = payload?.value as ThemeMode;
       return { status: 'ok', settings: { theme: savedTheme }, overrides: [] };
     });
     function Picker() {

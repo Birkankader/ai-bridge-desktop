@@ -136,7 +136,7 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
       setState(prev => ({ ...prev, isLoading: true }));
 
       bridge
-        .send(MessageType.LIST_PROJECT_FILES, {
+        .send<ListProjectFilesPayload>(MessageType.LIST_PROJECT_FILES, {
           query,
           workingDir: workingDirectory,
           limit: 20,
@@ -332,7 +332,7 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
 
       return false;
     },
-    [state, selectResult, close, onChange, search],
+    [state, selectResult, close, onChange, search, inputRef],
   );
 
   return {

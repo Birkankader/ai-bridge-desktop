@@ -26,7 +26,7 @@ export const DIALOG_REQUEST_TIMEOUT_MS = 11 * 60_000;
 type MessageHandler = (message: IPCMessage) => void;
 
 interface PendingRequest {
-  resolve: (payload?: any) => void;
+  resolve: (payload: unknown) => void;
   reject: (error: Error) => void;
   timeoutId: ReturnType<typeof setTimeout>;
 }
@@ -117,7 +117,7 @@ export class Bridge {
    *
    * If not yet connected, waits via connector.ensureReady().
    */
-  async request<T = any>(type: string, payload: Record<string, unknown> = {}, options?: { timeout?: number }): Promise<T> {
+  async request<T = unknown>(type: string, payload: Record<string, unknown> = {}, options?: { timeout?: number }): Promise<T> {
     const requestId = this.generateRequestId();
     const message: IPCMessage = {
       type,
@@ -135,7 +135,7 @@ export class Bridge {
         await this.connector.ensureReady();
       } catch (error) {
         console.error('[Bridge] Connection wait failed:', error);
-        throw new Error('No bridge available');
+        throw new Error('No bridge available', { cause: error });
       }
     }
 
@@ -151,7 +151,8 @@ export class Bridge {
         }
       }, timeoutMs);
 
-      this.pending.set(requestId, { resolve, reject, timeoutId });
+      // The ACK payload is the response the caller named as T.
+      this.pending.set(requestId, { resolve: (value) => resolve(value as T), reject, timeoutId });
 
       try {
         this.connector.send(message);

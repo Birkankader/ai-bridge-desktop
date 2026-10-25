@@ -69,6 +69,7 @@ function isDrawn(el: Element, root: Element): boolean {
 export function useHiddenBulletCount(sectionKey: string): number {
   const [count, setCount] = useState(0);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- no dependency list on purpose, see "Why the effect has no dependency array" above
   useLayoutEffect(() => {
     const body = document.querySelector(`[data-send-section="${CSS.escape(sectionKey)}"] ${BODY}`);
     const next = body

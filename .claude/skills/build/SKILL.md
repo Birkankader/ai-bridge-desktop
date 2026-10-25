@@ -29,7 +29,7 @@ Picks the right `scripts/build.sh` command for the job, makes sure its prerequis
 | Build the plugin (Gradle `build`: compile, tests, packaging checks) | `bash ./scripts/build.sh build` |
 | Backend + WebView + plugin | `bash ./scripts/build.sh full-build` |
 | Distribution build (backend + WebView + `buildPlugin`) | `bash ./scripts/build.sh dist` |
-| Type-check the backend / the WebView | `bash ./scripts/build.sh be-lint` / `wv-lint` |
+| Type-check and lint (tsc, then ESLint) the backend / the WebView | `bash ./scripts/build.sh be-lint` / `wv-lint` |
 | Backend tests (vitest) | `bash ./scripts/build.sh be-test` |
 | One backend test file or filter (path relative to `backend/`) | `bash ./scripts/build.sh be-test src/core/__tests__/foo.test.ts` |
 | WebView tests (vitest) | `bash ./scripts/build.sh wv-test` |
@@ -55,7 +55,7 @@ WebView (`wv-lint`, `wv-test`), backend (`be-lint`, `be-test`), Kotlin (`test`).
   with a toolchain message: install one (an IDE-downloaded JDK in `~/.jdks` counts), do not change the file.
 - **pnpm at the pinned version.** `packageManager` in `backend/package.json` and `webview/package.json` names the pnpm
   version (currently `pnpm@11.17.0`). Enable it with `corepack enable` if `pnpm -v` differs.
-- **Node.js** on `PATH` (the backend bundle targets Node 18 or newer; use a current LTS).
+- **Node.js** 22.13+ on `PATH` (pnpm 11 needs it; the backend bundle itself targets Node 18 or newer).
 - **Python 3 for packaging (3.11+ for update-repo-test and release-site).** `source-zip`, `update-repo-test` and `release-site` use the resolver in
   `scripts/resolve-python.sh`, which tries `python3`, `python` and `py -3` and runs each to check that it really is Python
   (the Windows Store `python3` alias is on `PATH` but does not run anything).
@@ -77,9 +77,9 @@ version fields must agree.
 
 ## Pitfalls
 
-- `scripts/build.sh` and `build.gradle.kts` are committed with **CRLF** line endings (so are a few other files). Edit them
-  with the editor tools only: `sed -i` and text-mode rewrites turn every line into LF and produce a whole-file diff.
-  Check with `git diff --stat <file>` that only the intended lines changed.
+- `build.gradle.kts` is committed with **CRLF** line endings (so are a few other files; shell scripts are LF, see
+  `.gitattributes`). Edit them with the editor tools only: `sed -i` and text-mode rewrites turn every line into LF and
+  produce a whole-file diff. Check with `git diff --stat <file>` that only the intended lines changed.
 - `verifyBuildVersions` fails with a version mismatch when `webview/dist` or `backend/dist` was built for another
   `pluginVersion`: run `clear-cache`, then build again.
 - A first run installs dependencies and downloads the IDE for Gradle; it is much slower than later runs. Do not abort it.

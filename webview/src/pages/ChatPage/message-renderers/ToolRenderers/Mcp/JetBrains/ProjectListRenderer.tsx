@@ -3,23 +3,28 @@ import {RendererProps, ToolWrapper, toolResultText, toolResultIsError, ResultCap
 import {CollapsibleBox} from "../_common";
 import {JetBrainsToolHeader, JetBrainsResultError, Badge, RawJsonResult, safeParseJson} from "./_shared";
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
+/** A module or dependency entry: a bare name, or an object that names itself. */
+interface ListItem {
+    name?: string;
+    type?: string;
+}
+
 /** Pick the result array of `get_project_modules` / `get_project_dependencies`. */
-function pickList(parsed: any): any[] | null {
+function pickList(parsed: unknown): unknown[] | null {
     if (!parsed || typeof parsed !== 'object') return null;
-    if (Array.isArray(parsed.modules)) return parsed.modules;
-    if (Array.isArray(parsed.dependencies)) return parsed.dependencies;
+    const result = parsed as { modules?: unknown; dependencies?: unknown };
+    if (Array.isArray(result.modules)) return result.modules;
+    if (Array.isArray(result.dependencies)) return result.dependencies;
     const firstArray = Object.values(parsed).find((v) => Array.isArray(v));
     return Array.isArray(firstArray) ? firstArray : null;
 }
 
-function itemName(it: any): string {
-    return typeof it === 'string' ? it : (it?.name ?? JSON.stringify(it));
+function itemName(it: unknown): string {
+    return typeof it === 'string' ? it : ((it as ListItem | null | undefined)?.name ?? JSON.stringify(it));
 }
-function itemType(it: any): string | undefined {
-    return typeof it === 'object' && it ? it.type : undefined;
+function itemType(it: unknown): string | undefined {
+    return typeof it === 'object' && it ? (it as ListItem).type : undefined;
 }
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 /** `get_project_modules` / `get_project_dependencies`: name (+ type badge) rows. */
 export function ProjectListRenderer(props: RendererProps) {

@@ -7,7 +7,7 @@ import { useBridgeContext } from './BridgeContext';
 import { useSessionContext, type SessionHandoff } from './SessionContext';
 import { useCliConfig } from './CliConfigContext';
 import { useClaudeSettings } from './ClaudeSettingsContext';
-import { LoadedMessageDto, Context, Attachment, SessionState } from '../types';
+import { LoadedMessageDto, Context, Attachment, SessionState, type PendingDiff, type ToolUse } from '../types';
 import { InputMode, InputModeValues, CLI_FLAG_TO_INPUT_MODE } from '../types/chatInput';
 import { isAutoModeAvailable, reconcileSessionModel } from '../types/models';
 import { AUTO_CONTINUE_PROMPT, MessageType, matchControlRequestCommand } from '@/shared';
@@ -308,9 +308,11 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     return isAutoModeAvailable(models, currentModel, claudeSettings.permissions?.disableAutoMode);
   }, [controlResponse, sessionModel, claudeSettings.model, claudeSettings.permissions?.disableAutoMode]);
 
+  // Plain callbacks of the session context, named so the effects below can list them.
+  const { setAutoModeAvailable, syncEffectiveMode, notifyAutoFallback } = session;
   useEffect(() => {
-    session.setAutoModeAvailable(autoModeAvailable);
-  }, [autoModeAvailable, session.setAutoModeAvailable]);
+    setAutoModeAvailable(autoModeAvailable);
+  }, [autoModeAvailable, setAutoModeAvailable]);
 
   // Applies the actual model/permission mode reported by systemInit (source of truth).
   // - model: if identified in the catalog, adopt it verbatim (original-data preservation). If not identified,
@@ -330,18 +332,21 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     const pm = init.permissionMode as string | undefined;
     const effectiveMode = pm ? CLI_FLAG_TO_INPUT_MODE[pm] : undefined;
     if (effectiveMode) {
-      session.syncEffectiveMode(effectiveMode);
+      syncEffectiveMode(effectiveMode);
       if (lastSentModeRef.current === InputModeValues.AUTO && effectiveMode !== InputModeValues.AUTO) {
-        session.notifyAutoFallback();
+        notifyAutoFallback();
       }
     }
-  }, [chatStream.systemInit, controlResponse, session.syncEffectiveMode, session.notifyAutoFallback]);
+  }, [chatStream.systemInit, controlResponse, syncEffectiveMode, notifyAutoFallback]);
 
   // The fork note a send action left on the navigation to this new session
   // (issue #356). Read through a ref so `sendMessage` does not have to list the
   // location among its dependencies and be rebuilt on every navigation.
   const location = useLocation();
   const forkHandoff = location.state as SessionHandoff | null;
+
+  const { clearToolUses } = tools;
+  const { clearDiffs } = diffs;
 
   // Single function that resets all per-session state at once
   const resetForSessionSwitch = useCallback(() => {
@@ -364,13 +369,13 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     setInput(forkHandoff?.promptText || draft || '');
     setIsThinkingExpanded(false);
     setSessionModel(null);
-    tools.clearToolUses();
-    diffs.clearDiffs();
+    clearToolUses();
+    clearDiffs();
     prePlanModeRef.current = null;
     injectedSelectionRef.current = null;
     setHasMoreOlder(false);
     setOldestLoadedUuid(null);
-  }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, tools.clearToolUses, diffs.clearDiffs, session.currentSessionId, forkHandoff?.promptText]);
+  }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, clearToolUses, clearDiffs, session.currentSessionId, forkHandoff?.promptText]);
 
   // resetForSessionSwitch is called directly by SessionLoader
   // when currentSessionId changes (URL-driven reactive pattern)
@@ -420,18 +425,19 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
 
   // Subscribe to bridge events for tools and diffs
+  const { isConnected: bridgeConnected, subscribe: bridgeSubscribe } = bridge;
   useEffect(() => {
-    if (!bridge.isConnected) return;
+    if (!bridgeConnected) return;
 
-    const unsubscribeToolUse = bridge.subscribe(MessageType.TOOL_USE, (message: IPCMessage) => {
+    const unsubscribeToolUse = bridgeSubscribe(MessageType.TOOL_USE, (message: IPCMessage) => {
       console.log('[ChatStreamContext] TOOL_USE received:', message.payload);
-      toolsRef.current.addToolUse(message.payload as any);
+      toolsRef.current.addToolUse(message.payload as unknown as Omit<ToolUse, 'status'>);
       sessionRef.current.setSessionState(SessionState.WaitingPermission);
     });
 
-    const unsubscribeDiff = bridge.subscribe(MessageType.DIFF_PROPOSED, (message: IPCMessage) => {
+    const unsubscribeDiff = bridgeSubscribe(MessageType.DIFF_PROPOSED, (message: IPCMessage) => {
       console.log('[ChatStreamContext] DIFF_PROPOSED received:', message.payload);
-      diffsRef.current.addDiff(message.payload as any);
+      diffsRef.current.addDiff(message.payload as unknown as Omit<PendingDiff, 'status'>);
       sessionRef.current.setSessionState(SessionState.HasDiff);
     });
 
@@ -439,8 +445,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       unsubscribeToolUse();
       unsubscribeDiff();
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bridge.isConnected, bridge.subscribe]);
+  }, [bridgeConnected, bridgeSubscribe]);
 
   // sendMessage: add to local state + send to backend (or queue if streaming)
   /*
@@ -531,7 +536,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       const admission = { sessionId, stopped: false };
       admissionsRef.current.add(admission);
       try {
-        const response = await bridge.send(MessageType.SEND_MESSAGE, payload);
+        const response = await bridge.send<{ status?: string; error?: string; taskId?: unknown; queued?: boolean } | undefined>(MessageType.SEND_MESSAGE, payload);
         if (response?.status === 'error') {
           throw new Error(response.error || 'The backend rejected the message.');
         }
@@ -563,7 +568,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         admissionsRef.current.delete(admission);
       }
     },
-    [addUserMessage, bridge, resolveSendSession, sessionModel, reportSendError, requestStop]
+    [addUserMessage, bridge, resolveSendSession, sessionModel, reportSendError, requestStop, currentSelectionRef, includeSelectionRef, respectGitignoreRef]
   );
 
   // Run one of the slash commands the CLI won't take as text over stream-json.

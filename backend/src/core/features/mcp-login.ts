@@ -167,6 +167,7 @@ export function setMcpLoginDepsForTesting(overrides: Partial<McpLoginDeps> | nul
 
 // Characters that are inert inside double quotes in cmd.exe, PowerShell and POSIX shells alike.
 const PORTABLE_NAME = /^[A-Za-z0-9 ._-]+$/;
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
 const CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f]/;
 // What can end or escape a single-quoted string in some shell a macOS/Linux user may paste
 // into: `'` everywhere, `\` in fish, and the typographic single quotes PowerShell treats as `'`.
@@ -483,6 +484,7 @@ function handleData(session: Session, chunk: string): void {
 }
 
 // An OSC 8 hyperlink opener: ESC ] 8 ; <params> ; <target> (BEL | ESC \).
+// eslint-disable-next-line no-control-regex -- terminal escape sequences start with ESC
 const OSC8_TARGET = /\x1b\]8;[^;\x07\x1b]*;(https?:\/\/[^\x07\x1b]+)(?:\x07|\x1b\\)/;
 const REFUSED_PASTE = /doesn['’]tlooklikearedirectURL/i;
 const REFUSED_PASTE_LINE = /doesn['’]t look like a redirect URL/i;
@@ -534,6 +536,7 @@ function detectRefusedPaste(session: Session): void {
  * turned into spaces, cursor positioning into line breaks, every other escape sequence
  * removed. An escape sequence still being received at the end is dropped too.
  */
+/* eslint-disable no-control-regex -- terminal escape sequences start with ESC */
 function normalizePtyText(raw: string): string {
   return raw
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
@@ -544,6 +547,7 @@ function normalizePtyText(raw: string): string {
     .replace(/\x1b[()#][0-9A-Za-z]|\x1b[@-Z\\^_=>78]/g, '')
     .replace(/\r\n?/g, '\n');
 }
+/* eslint-enable no-control-regex */
 
 // ─── Ending ───────────────────────────────────────────────────────────────────
 

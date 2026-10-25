@@ -21,11 +21,10 @@ beforeEach(() => {
   });
   vi.stubGlobal('cancelAnimationFrame', (frame: number) => frames.delete(frame));
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
-  vi.stubGlobal('ResizeObserver', class {
-    observe = vi.fn();
-    unobserve = vi.fn();
-    disconnect = vi.fn();
-    constructor(public callback: ResizeObserverCallback) { resize = this; }
+  // A constructor that returns its own object: `new ResizeObserver(cb)` yields `resize`.
+  vi.stubGlobal('ResizeObserver', function (callback: ResizeObserverCallback) {
+    resize = { callback, observe: vi.fn(), unobserve: vi.fn(), disconnect: vi.fn() };
+    return resize;
   });
 });
 

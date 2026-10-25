@@ -61,7 +61,7 @@ describe('EditFileRenderer', () => {
         };
         render(<EditFileRenderer toolUse={makeToolUse(input)} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent).toBeInTheDocument();
         expect(inContent.textContent).toContain('"edits"');
     });

@@ -74,7 +74,7 @@ export async function verifyAccountSwitch(workingDir?: string): Promise<AccountS
   while (Date.now() - startedAt < ACCOUNT_SWITCH_PREFLIGHT_TIMEOUT_MS) {
     const attemptStartedAt = Date.now();
     const remainingMs = ACCOUNT_SWITCH_PREFLIGHT_TIMEOUT_MS - (Date.now() - startedAt);
-    let raw = '';
+    let raw: string;
     let failure: ExecFailure | null = null;
     try {
       const { stdout, stderr } = await Claude.execAuthed(

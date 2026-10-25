@@ -1,4 +1,4 @@
-import { ToolUseBlockDto, ToolResultBlockDto } from "@/types";
+import { ToolUseBlockDto, ToolResultBlockDto, type LoadedMessageDto } from "@/types";
 import { Container, LabelValue, RendererProps, ToolHeader, ToolWrapper } from "./common";
 import { ToolRenderer } from "../ToolRenderer";
 import { MessageRole, LoadedMessageType, ContentBlockType } from "@/dto";
@@ -50,7 +50,7 @@ export function TaskRenderer(props: RendererProps) {
                         matchingToolUse.tool_result = {
                             type: LoadedMessageType.User,
                             message: { role: MessageRole.User, content: [block] },
-                        } as any;
+                        } as unknown as LoadedMessageDto;
                     }
                 }
             }

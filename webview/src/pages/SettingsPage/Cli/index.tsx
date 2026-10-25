@@ -39,26 +39,26 @@ export function CliSettings() {
   const [detectedNodePath, setDetectedNodePath] = useState<string | null>(null);
 
   useEffect(() => {
-    send(MessageType.GET_AVAILABLE_TERMINALS, {})
+    send<{ terminals?: TerminalInfo[] } | undefined>(MessageType.GET_AVAILABLE_TERMINALS, {})
       .then((res) => {
-        setTerminals((res?.terminals as TerminalInfo[]) ?? []);
+        setTerminals(res?.terminals ?? []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
   }, [send]);
 
   useEffect(() => {
-    send(MessageType.GET_DETECTED_CLI_PATH, {})
+    send<{ path?: string | null } | undefined>(MessageType.GET_DETECTED_CLI_PATH, {})
       .then((res) => {
-        setDetectedCliPath((res?.path as string | null) ?? null);
+        setDetectedCliPath(res?.path ?? null);
       })
       .catch(() => setDetectedCliPath(null));
   }, [send]);
 
   useEffect(() => {
-    send(MessageType.GET_DETECTED_NODE_PATH, {})
+    send<{ path?: string | null } | undefined>(MessageType.GET_DETECTED_NODE_PATH, {})
       .then((res) => {
-        setDetectedNodePath((res?.path as string | null) ?? null);
+        setDetectedNodePath(res?.path ?? null);
       })
       .catch(() => setDetectedNodePath(null));
   }, [send]);

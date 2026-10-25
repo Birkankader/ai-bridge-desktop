@@ -10,6 +10,12 @@ vi.mock('os', async (original) => ({ ...await original<typeof import('os')>(), h
 import { sweepOrphanCliProcesses, killRegisteredCli, findLiveCliForSession, type CliRegistryEntry } from '../cli-registry';
 import { readWindowsProcessSnapshot, terminateWindowsTree } from '../windows-processes';
 const originalPlatform = process.platform;
+const originalPid = Object.getOwnPropertyDescriptor(process, 'pid')!;
+// The sweep never takes its own process for a CLI (windowsSessionProcessIds
+// skips process.pid), so a worker that happened to run under one of the PIDs
+// simulated below lost that record: as PID 10052 it failed the 100-record
+// test. Every test here runs as a PID that none of them simulates.
+const SWEEPER_PID = 999_999;
 let rows: { ProcessId: number; CommandLine: string | null }[];
 let alive: Set<number>;
 const pathFor = (pid: number) => join(state.home, '.ai-bridge/cli-registry', `${pid}.json`);
@@ -19,6 +25,7 @@ function entry(pid: number, ownerPid = 9000): CliRegistryEntry {
 function persist(record: CliRegistryEntry) { writeFileSync(pathFor(record.pid), JSON.stringify(record)); }
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+  Object.defineProperty(process, 'pid', { value: SWEEPER_PID, configurable: true });
   state.home = mkdtempSync(join(tmpdir(), 'ai-bridge-windows-sweep-'));
   mkdirSync(join(state.home, '.ai-bridge/cli-registry'), { recursive: true });
   rows = [];
@@ -41,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true });
+  Object.defineProperty(process, 'pid', originalPid);
   rmSync(state.home, { recursive: true, force: true });
 });
 describe('Windows startup registry sweep (simulated Windows commands)', () => {

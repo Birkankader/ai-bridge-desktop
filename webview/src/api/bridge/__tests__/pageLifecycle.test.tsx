@@ -68,7 +68,7 @@ describe('document connection lifecycle', () => {
     // Reinstallation replaces the old handler instead of stacking it on HMR.
     removeLifecycle = installPageLifecycle();
     let response!: Promise<string>;
-    act(() => { response = view.result.current.send('FIXTURE_PENDING').catch(error => error.message); });
+    act(() => { response = view.result.current.send<string>('FIXTURE_PENDING').catch(error => error.message); });
     console.log('fixture log awaiting its batch');
     expect(vi.getTimerCount()).toBeGreaterThan(0);
     await act(async () => { pageHide(false); });
@@ -90,7 +90,7 @@ describe('document connection lifecycle', () => {
     auth.ready.mockImplementationOnce(() => new Promise<string>(resolve => { finishAuth = resolve; }));
     const view = renderHook(() => useBridgeContext(), { wrapper });
     let response!: Promise<string>;
-    act(() => { response = view.result.current.send('FIXTURE_PENDING').catch(error => error.message); });
+    act(() => { response = view.result.current.send<string>('FIXTURE_PENDING').catch(error => error.message); });
     await act(async () => { pageHide(false); });
     view.unmount();
     finishAuth('late-fixture-token');

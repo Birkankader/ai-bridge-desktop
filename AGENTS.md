@@ -243,9 +243,9 @@ All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `
 | `bash ./scripts/build.sh dist` | Build for distribution (be + wv + buildPlugin) |
 | `bash ./scripts/build.sh run-ide` | Run the IDE for testing |
 | `bash ./scripts/build.sh clear-cache` | Reset build caches/outputs |
-| `bash ./scripts/build.sh be-lint` | Backend TypeScript check |
+| `bash ./scripts/build.sh be-lint` | Backend TypeScript check and ESLint |
 | `bash ./scripts/build.sh be-test [path]` | Backend tests (vitest) |
-| `bash ./scripts/build.sh wv-lint` | WebView TypeScript check |
+| `bash ./scripts/build.sh wv-lint` | WebView TypeScript check and ESLint |
 | `bash ./scripts/build.sh wv-test [path]` | WebView tests |
 | `bash ./scripts/build.sh test [--tests '*FooTest*']` | Kotlin tests |
 | `bash ./scripts/build.sh cli-test [file.bats]` | `ai-bridge` CLI and repo-script tests (bats) |
@@ -259,8 +259,9 @@ All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `
 
 - **JDK 17** — `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=17`) makes Gradle run its daemon on a local JDK 17 (auto-detected, e.g. `~/.jdks`) whatever `JAVA_HOME` points to; `kotlin { jvmToolchain(17) }` compiles for 17.
 - **Python 3** — `source-zip`, `update-repo-test`, `release-site` (3.11+ for the last two). `scripts/resolve-python.sh` tries `python3`, `python`, `py -3` and skips candidates that are not a working Python 3 (e.g. the Windows Store `python3` alias).
-- **pnpm** pinned in `packageManager`; **Node.js** 18+ (24 in development).
-- **Windows**: run `build.sh` from Git Bash (`bash` in PowerShell may start WSL). `scripts/build.sh` and `build.gradle.kts` are committed with CRLF — edit them without changing line endings.
+- **pnpm** pinned in `packageManager`; **Node.js** 22.13+ (pnpm 11 needs it; 24 in development and CI).
+- **Windows**: run `build.sh` from Git Bash (`bash` in PowerShell may start WSL). `build.gradle.kts` and a few other files are committed with CRLF — edit them without changing line endings. Shell scripts are LF everywhere (`.gitattributes`): GNU bash on Linux and macOS rejects a CR at the end of a line.
+- **CI** — `.github/workflows/ci.yml` runs `be-lint`, `wv-lint`, `be-build`, `be-test`, `wv-test`, `cli-test` and `test` through `build.sh` on Ubuntu and Windows (Node 24, the `packageManager` pnpm, Temurin JDK 17).
 
 ### Agent Behavior Guidelines
 

@@ -66,6 +66,9 @@ function recordWouldBeEmpty(debugId: string | undefined): void {
  * editor, so a pasted one would be unreviewable — and a stray one breaks the
  * parse outright.
  */
+// Each code point is listed on its own on purpose, combining marks included:
+// the class must match them one at a time, not as part of a sequence.
+/* eslint-disable no-misleading-character-class -- see above */
 const INVISIBLE = new RegExp(
   '[' +
     '\\s' + // ordinary whitespace, incl. NBSP and ideographic space
@@ -86,6 +89,7 @@ const INVISIBLE = new RegExp(
     ']',
   'g',
 );
+/* eslint-enable no-misleading-character-class */
 
 /** True when `text` contains at least one character a human can see. */
 export function hasVisibleGlyph(text: string | null | undefined): boolean {
@@ -100,7 +104,9 @@ export const IfVisible: React.FC<IfVisibleProps> = ({ children, extra = false, d
   const counted = useRef(false);
 
   // useLayoutEffect so the removal happens before the browser paints — an empty
-  // bubble must never flash on screen.
+  // bubble must never flash on screen. No dependency list: the text is measured
+  // after every render, and setHidden bails out when the answer has not changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose, see above
   useLayoutEffect(() => {
     if (extra) {
       setHidden(false);

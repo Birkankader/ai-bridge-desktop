@@ -46,14 +46,26 @@ process.on('message', id => {
 process.on('disconnect', stop);
 `;
 
-function waitMessage(child: ChildProcess, matches: (value: any) => boolean): Promise<any> {
+/**
+ * The IPC messages parentCode sends: `{ready, pid, childPid}` once, then
+ * `{id, processes}` per sample. Only the per-sample replies are read for `processes`.
+ */
+interface WorkloadMessage {
+  ready?: boolean;
+  childPid?: number;
+  id?: number;
+  processes: Array<{ rssBytes: number }>;
+}
+
+function waitMessage(child: ChildProcess, matches: (value: WorkloadMessage) => unknown): Promise<WorkloadMessage> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { child.off('message', receive); reject(new Error('Workload did not reply')); }, 5000);
-    function receive(value: any) {
-      if (!matches(value)) return;
+    function receive(value: unknown) {
+      const message = value as WorkloadMessage;
+      if (!matches(message)) return;
       clearTimeout(timer);
       child.off('message', receive);
-      resolve(value);
+      resolve(message);
     }
     child.on('message', receive);
   });
@@ -65,6 +77,9 @@ const targetExited = new Promise<void>(resolve => { target.once('exit', () => re
 let childPid: number | undefined;
 let cleanupIdentity: string | undefined;
 let readNative: ((roots: number[]) => Promise<import('../src/core/features/runtime-resources').ProcessSample[]>) | undefined;
+// Set by the cleanup smoke in `finally`, thrown after it: a throw inside `finally`
+// would replace an error the measurement itself threw.
+let cleanupChildAlive = false;
 try {
   const ready = await waitMessage(target, value => value.ready);
   childPid = ready.childPid;
@@ -156,7 +171,8 @@ try {
       childAlive = (await readNative([childPid!])).some(sample => sample.pid === childPid && sample.identity === cleanupIdentity);
       if (childAlive) await sleep(25);
     }
-    if (childAlive) throw new Error('Fixture child did not exit after parent cleanup.');
-    console.log(JSON.stringify({cleanup: 'passed', mode: forceParentExit ? 'forced-parent-exit' : 'graceful', childExited: true}));
+    cleanupChildAlive = childAlive;
+    if (!childAlive) console.log(JSON.stringify({cleanup: 'passed', mode: forceParentExit ? 'forced-parent-exit' : 'graceful', childExited: true}));
   }
 }
+if (cleanupChildAlive) throw new Error('Fixture child did not exit after parent cleanup.');

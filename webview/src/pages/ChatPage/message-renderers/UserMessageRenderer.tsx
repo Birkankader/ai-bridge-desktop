@@ -39,13 +39,6 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
   const { t } = useTranslation('chatTools');
   const parsedContent = parseUserContent(getTextContent(message));
 
-  // A peer Claude session's report, injected mid-turn — not something the
-  // user typed. Route it before any of the plain-text paths below, which
-  // would otherwise show its raw wrapped text verbatim (issue #383).
-  if (message.origin?.kind === 'peer') {
-    return <PeerAgentMessageRenderer message={message} />;
-  }
-
   const imageBlocks = useMemo(() => {
     const content = message.message?.content;
     if (!isContentBlockArray(content)) return [];
@@ -63,6 +56,15 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
     const block = content.find(b => b.type === ContentBlockType.ToolResult);
     return block ? (block as ToolResultBlockDto).tool_use_id : undefined;
   }, [message.message?.content]);
+
+  // A peer Claude session's report, injected mid-turn — not something the
+  // user typed. Route it before any of the plain-text paths below, which
+  // would otherwise show its raw wrapped text verbatim (issue #383). Every
+  // hook above runs first, so an entry that turns into a peer report keeps
+  // the same hook order.
+  if (message.origin?.kind === 'peer') {
+    return <PeerAgentMessageRenderer message={message} />;
+  }
 
   const handleCopy = () => {
     copy(parsedContent.text);

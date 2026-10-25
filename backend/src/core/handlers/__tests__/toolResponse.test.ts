@@ -3,6 +3,9 @@ import { mkdtemp, writeFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { USER_DECLINED_PREFIX } from '../../../shared';
+import type { Bridge } from '../../../bridge/bridge-interface';
+import type { ConnectionManager } from '../../../ws/connection-manager';
+import type { IPCMessage } from '../../types';
 
 // Capture what the handler forwards to the CLI process.
 const sendControlResponseToProcess = vi.fn();
@@ -21,14 +24,14 @@ function makeConnections(toolUseId = 't1') {
     getClient: () => ({ subscribedSessionId: 'sess-1' }),
     getSession: () => ({ pendingControlRequests: new Map([['ctrl-1', { request: { tool_use_id: toolUseId } }]]) }),
     sendTo: vi.fn(),
-  } as any;
+  } as unknown as ConnectionManager;
 }
 
 const closeDiff = vi.fn().mockResolvedValue(undefined);
 // Both review surfaces are told, because which one a request opened depends on
 // a setting that may have changed since — see toolResponseHandler.
 const closeDiffTab = vi.fn().mockResolvedValue(undefined);
-const bridge = { closeDiff, closeDiffTab } as any;
+const bridge = { closeDiff, closeDiffTab } as unknown as Bridge;
 
 beforeEach(() => {
   sendControlResponseToProcess.mockReset().mockReturnValue(true);
@@ -41,7 +44,7 @@ describe('toolResponseHandler — permission denial (control_response path)', ()
   it('stamps the USER_DECLINED_PREFIX marker on a bare denial', () => {
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: false, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: false, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -58,7 +61,7 @@ describe('toolResponseHandler — permission denial (control_response path)', ()
       {
         requestId: 'r1',
         payload: { toolUseId: 't1', approved: false, controlRequestId: 'ctrl-1', reason: 'use echo instead' },
-      } as any,
+      } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -71,7 +74,7 @@ describe('toolResponseHandler — permission denial (control_response path)', ()
   it('approval sends behavior:allow (no marker)', () => {
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -86,7 +89,7 @@ describe('toolResponseHandler — legacy tool_result path (no controlRequestId)'
     toolResponseHandler(
       'conn-1',
       // no controlRequestId → legacy branch; a stale `result` must not leak through
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: false, result: 'Tool execution rejected', reason: 'use ls instead' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: false, result: 'Tool execution rejected', reason: 'use ls instead' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -104,7 +107,7 @@ describe('toolResponseHandler — legacy tool_result path (no controlRequestId)'
   it('approval forwards the tool result with is_error:false', () => {
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, result: 'done' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, result: 'done' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -121,7 +124,7 @@ describe('toolResponseHandler — review surface cleanup', () => {
   it('closes the diff after an approval', () => {
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -132,7 +135,7 @@ describe('toolResponseHandler — review surface cleanup', () => {
   it('closes the diff after a denial too', () => {
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: false, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: false, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -143,7 +146,7 @@ describe('toolResponseHandler — review surface cleanup', () => {
   it('does not ask the IDE to close anything when there is no tool id', () => {
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { approved: true, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { approved: true, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -157,7 +160,7 @@ describe('toolResponseHandler — review surface cleanup', () => {
 
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -173,7 +176,7 @@ describe('toolResponseHandler — review surface cleanup', () => {
 
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -210,7 +213,7 @@ describe('toolResponseHandler — pending preview cleanup', () => {
 
     await toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't-chat', approved: true, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't-chat', approved: true, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections('t-chat'),
       bridge,
     );
@@ -239,7 +242,7 @@ describe('toolResponseHandler — session permission rules (#393)', () => {
             { type: 'addRules', rules: [{ toolName: 'Edit' }], behavior: 'allow', destination: 'session' },
           ],
         },
-      } as any,
+      } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -256,7 +259,7 @@ describe('toolResponseHandler — session permission rules (#393)', () => {
     // the CLI has no reason to read an empty array.
     toolResponseHandler(
       'conn-1',
-      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as any,
+      { requestId: 'r1', payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1' } } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -271,7 +274,7 @@ describe('toolResponseHandler — session permission rules (#393)', () => {
       {
         requestId: 'r1',
         payload: { toolUseId: 't1', approved: true, controlRequestId: 'ctrl-1', updatedPermissions: [] },
-      } as any,
+      } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -295,7 +298,7 @@ describe('toolResponseHandler — session permission rules (#393)', () => {
             { type: 'addRules', rules: [{ toolName: 'Edit' }], behavior: 'allow', destination: 'session' },
           ],
         },
-      } as any,
+      } as unknown as IPCMessage,
       makeConnections(),
       bridge,
     );
@@ -312,7 +315,7 @@ describe('tool response ownership and failure recovery', () => {
     const conn = makeConnections();
     await toolResponseHandler('conn-1', { requestId: 'r', payload: {
       sessionId: 'another-session', toolUseId: 't1', controlRequestId: 'ctrl-1', approved: true,
-    } } as any, conn, bridge);
+    } } as unknown as IPCMessage, conn, bridge);
     expect(sendControlResponseToProcess).not.toHaveBeenCalled();
     expect(conn.sendTo).toHaveBeenCalledWith('conn-1', 'ACK', expect.objectContaining({ status: 'error' }));
   });
@@ -321,7 +324,7 @@ describe('tool response ownership and failure recovery', () => {
     const conn = makeConnections();
     await toolResponseHandler('conn-1', { requestId: 'r', payload: {
       sessionId: 'sess-1', toolUseId: 't1', controlRequestId: 'stale', approved: true,
-    } } as any, conn, bridge);
+    } } as unknown as IPCMessage, conn, bridge);
     expect(sendControlResponseToProcess).not.toHaveBeenCalled();
     expect(closeDiff).not.toHaveBeenCalled();
     expect(conn.sendTo).toHaveBeenCalledWith('conn-1', 'ACK', expect.objectContaining({ status: 'error' }));
@@ -332,7 +335,7 @@ describe('tool response ownership and failure recovery', () => {
     const conn = makeConnections();
     await toolResponseHandler('conn-1', { requestId: 'r', payload: {
       sessionId: 'sess-1', toolUseId: 't1', controlRequestId: 'ctrl-1', approved: false,
-    } } as any, conn, bridge);
+    } } as unknown as IPCMessage, conn, bridge);
     expect(closeDiff).not.toHaveBeenCalled();
     expect(conn.sendTo).toHaveBeenCalledWith('conn-1', 'ACK', expect.objectContaining({ status: 'error' }));
   });

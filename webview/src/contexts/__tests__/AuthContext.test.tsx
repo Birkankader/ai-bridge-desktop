@@ -17,7 +17,7 @@ vi.mock('@/contexts/WorkingDirContext', () => ({
 
 import { AuthProvider, useAuthContext } from '../AuthContext';
 
-const wrapper = ({ children }: { children: ReactNode }) => {
+const Wrapper = ({ children }: { children: ReactNode }) => {
   const [client] = useState(() => createTestQueryClient());
   return (
     <QueryClientProvider client={client}>
@@ -34,13 +34,13 @@ describe('AuthContext', () => {
 
   it('reports loggedIn=true when GET_ACCOUNT returns a logged-in account', async () => {
     mockSend.mockResolvedValue({ status: 'ok', account: { loggedIn: true } });
-    const { result } = renderHook(() => useAuthContext(), { wrapper });
+    const { result } = renderHook(() => useAuthContext(), { wrapper: Wrapper });
     await waitFor(() => expect(result.current.loggedIn).toBe(true));
   });
 
   it('stays null (undetermined) when the auth status check fails (status error) — never asserts logout (#178)', async () => {
     mockSend.mockResolvedValue({ status: 'error', error: 'auth status check failed' });
-    const { result } = renderHook(() => useAuthContext(), { wrapper });
+    const { result } = renderHook(() => useAuthContext(), { wrapper: Wrapper });
     // give the effect a chance to run and throw
     await new Promise((r) => setTimeout(r, 20));
     expect(result.current.loggedIn).toBeNull();
@@ -48,13 +48,13 @@ describe('AuthContext', () => {
 
   it('reports loggedIn=false when the account explicitly says loggedIn=false', async () => {
     mockSend.mockResolvedValue({ status: 'ok', account: { loggedIn: false } });
-    const { result } = renderHook(() => useAuthContext(), { wrapper });
+    const { result } = renderHook(() => useAuthContext(), { wrapper: Wrapper });
     await waitFor(() => expect(result.current.loggedIn).toBe(false));
   });
 
   it('stays null (undetermined) on a transient request failure — does not flip to false', async () => {
     mockSend.mockRejectedValue(new Error('network'));
-    const { result } = renderHook(() => useAuthContext(), { wrapper });
+    const { result } = renderHook(() => useAuthContext(), { wrapper: Wrapper });
     // give the effect a chance to run and reject
     await new Promise((r) => setTimeout(r, 20));
     expect(result.current.loggedIn).toBeNull();
@@ -62,7 +62,7 @@ describe('AuthContext', () => {
 
   it('refetch re-queries and updates the state (login completed elsewhere)', async () => {
     mockSend.mockResolvedValueOnce({ status: 'ok', account: { loggedIn: false } });
-    const { result } = renderHook(() => useAuthContext(), { wrapper });
+    const { result } = renderHook(() => useAuthContext(), { wrapper: Wrapper });
     await waitFor(() => expect(result.current.loggedIn).toBe(false));
 
     mockSend.mockResolvedValueOnce({ status: 'ok', account: { loggedIn: true } });

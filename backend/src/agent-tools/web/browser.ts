@@ -39,12 +39,12 @@ export function findBrowser(): string | null {
   return browserCandidates().find(path => existsSync(path)) ?? null;
 }
 
-type Listener = (params: any, sessionId?: string) => void;
+type Listener = (params: unknown, sessionId?: string) => void;
 
 /** One DevTools WebSocket: numbered commands and their answers, and events. */
 export class Cdp {
   private nextId = 0;
-  private readonly waiting = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void }>();
+  private readonly waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private readonly listeners = new Map<string, Set<Listener>>();
   private closed: Error | null = null;
 
@@ -78,7 +78,7 @@ export class Cdp {
     if (message.method) for (const listener of this.listeners.get(message.method) ?? []) listener(message.params, message.sessionId);
   }
 
-  send<T = any>(method: string, params: object = {}, sessionId?: string, timeoutMs = 30_000): Promise<T> {
+  send<T = unknown>(method: string, params: object = {}, sessionId?: string, timeoutMs = 30_000): Promise<T> {
     if (this.closed) return Promise.reject(this.closed);
     const id = ++this.nextId;
     return new Promise<T>((resolve, reject) => {
@@ -87,7 +87,7 @@ export class Cdp {
         reject(new Error(`${method} got no answer in ${Math.round(timeoutMs / 1000)} s.`));
       }, timeoutMs);
       this.waiting.set(id, {
-        resolve: value => { clearTimeout(timer); resolve(value); },
+        resolve: value => { clearTimeout(timer); resolve(value as T); },
         reject: error => { clearTimeout(timer); reject(error); },
       });
       this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
@@ -157,12 +157,13 @@ export class Page {
     return page;
   }
 
-  send<T = any>(method: string, params: object = {}, timeoutMs?: number): Promise<T> {
+  send<T = unknown>(method: string, params: object = {}, timeoutMs?: number): Promise<T> {
     return this.cdp.send<T>(method, params, this.sessionId, timeoutMs);
   }
 
-  private on(method: string, listener: (params: any) => void): void {
-    this.stop.push(this.cdp.on(method, (params, sessionId) => { if (sessionId === this.sessionId) listener(params); }));
+  // CDP event parameters are JSON the browser sends; each listener names the shape it reads.
+  private on<P>(method: string, listener: (params: P) => void): void {
+    this.stop.push(this.cdp.on(method, (params, sessionId) => { if (sessionId === this.sessionId) listener(params as P); }));
   }
 
   private record(entry: ConsoleEntry): void {
@@ -268,11 +269,11 @@ export class Page {
    * A compiler that keeps function names (tsx, esbuild keepNames) calls a
    * __name helper inside the source, so the page gets one.
    */
-  call<T>(fn: (...args: any[]) => unknown, ...args: unknown[]): Promise<T> {
+  call<T>(fn: (...args: never[]) => unknown, ...args: unknown[]): Promise<T> {
     return this.callWithin<T>(30_000, fn, ...args);
   }
 
-  callWithin<T>(timeoutMs: number, fn: (...args: any[]) => unknown, ...args: unknown[]): Promise<T> {
+  callWithin<T>(timeoutMs: number, fn: (...args: never[]) => unknown, ...args: unknown[]): Promise<T> {
     return this.evaluate<T>(`(() => { const __name = (target) => target; return (${fn.toString()})(...${JSON.stringify(args)}); })()`, timeoutMs);
   }
 

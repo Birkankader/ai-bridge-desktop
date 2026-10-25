@@ -220,6 +220,7 @@ export async function switchToAccount(id: string): Promise<StoredAccount> {
     }
     throw new Error(
       `Failed to switch account: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
     );
   }
 }

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { render, screen } from '@testing-library/react';
 import { ChatMessageArea } from '../ChatMessageArea';
 import type { LoadedMessageDto } from '../../../types';
+import type { AnyContentBlockDto } from '../../../dto';
 import { LoadedMessageType, MessageRole } from '../../../dto/common';
 import { _resetRuntimeCache } from '@/config/environment';
 import { mergeToolResults } from '../mergeToolResults';
@@ -94,7 +95,7 @@ describe('ChatMessageArea', () => {
     // Mock scrollIntoView
     Element.prototype.scrollIntoView = vi.fn();
     // Clear JCEF detection and runtime cache
-    delete (window as any).cefQuery_test_1;
+    delete (window as unknown as { cefQuery_test_1?: unknown }).cefQuery_test_1;
     _resetRuntimeCache();
     // Reset context defaults
     mockSessionContext.workingDirectory = null;
@@ -169,7 +170,7 @@ describe('ChatMessageArea', () => {
         content: [
           { type: 'text', text: 'I need to read a file' },
           { type: 'tool_use', id: 'tool1', name: 'read_file', input: { path: '/test.txt' } },
-        ] as any,
+        ] as unknown as AnyContentBlockDto[],
       },
       timestamp: new Date().toISOString(),
     }];
@@ -224,7 +225,7 @@ describe('ChatMessageArea', () => {
           { type: 'text', text: 'Using multiple tools' },
           { type: 'tool_use', id: 'tool1', name: 'read_file', input: { path: '/test1.txt' } },
           { type: 'tool_use', id: 'tool2', name: 'write_file', input: { path: '/test2.txt' } },
-        ] as any,
+        ] as unknown as AnyContentBlockDto[],
       },
       timestamp: new Date().toISOString(),
     }];

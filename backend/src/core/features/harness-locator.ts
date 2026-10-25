@@ -386,7 +386,7 @@ export function installHarness(harness: AcpHarnessId, home: string = homedir()):
         maxBuffer: 16 * 1024 * 1024,
       });
     } catch (error) {
-      throw new Error(`npm install ${spec} failed: ${lastLines(error)}`);
+      throw new Error(`npm install ${spec} failed: ${lastLines(error)}`, { cause: error });
     }
     if (!packageUnder(dir, harness)) throw new Error(`npm finished, but ${spec} is not in ${dir}.`);
   })();

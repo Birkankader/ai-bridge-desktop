@@ -8,13 +8,13 @@
  * locales must actually differ from the English source.
  */
 import { describe, it, expect } from 'vitest';
-import { resources } from '@/i18n/__tests__/allCatalogs';
+import { resources, type CatalogTree } from '@/i18n/__tests__/allCatalogs';
 import { DiffSurface, BrowserDiffPresentation } from '@/types/settings';
 
 const locales: string[] = Object.keys(resources);
 
-function settingsOf(locale: string): Record<string, any> {
-  return resources[locale].settings as Record<string, any>;
+function settingsOf(locale: string): CatalogTree {
+  return resources[locale].settings as CatalogTree;
 }
 
 function forEachLocale(assert: (locale: string) => void): void {

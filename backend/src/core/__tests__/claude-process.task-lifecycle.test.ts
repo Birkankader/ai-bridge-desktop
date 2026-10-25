@@ -260,7 +260,7 @@ describe('CLI result and close task admission', () => {
     const limiter = new TaskLimiter(1);
     holder.manager = { limiter, ready: Promise.resolve() };
     const connections = new ConnectionManager(true);
-    const ws = { send: vi.fn(), close: vi.fn(), readyState: 1 } as any;
+    const ws = { send: vi.fn(), close: vi.fn(), readyState: 1 } as never;
     const connectionId = connections.addConnection(ws);
     connections.subscribe(connectionId, 'closed-tab', '/project');
     const proc = processFixture(12320);

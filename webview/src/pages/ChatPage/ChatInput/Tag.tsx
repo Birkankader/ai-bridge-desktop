@@ -4,7 +4,7 @@ interface Props extends HTMLProps<HTMLButtonElement> {
     type?: "submit" | "reset" | "button" | undefined;
     className?: string;
     children?: ReactNode;
-    onClick?: () => any;
+    onClick?: () => void;
 }
 
 /**

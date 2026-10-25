@@ -166,7 +166,7 @@ export const RichInput = forwardRef<HTMLDivElement, Props>((props: Props, ref) =
     if (document.activeElement === el) {
       setCaretOffset(el, value.length);
     }
-  }, [value, displayText]);
+  }, [value, displayText, isComposingRef]);
 
   const handleInput = useCallback(
     (e: FormEvent<HTMLDivElement>) => {

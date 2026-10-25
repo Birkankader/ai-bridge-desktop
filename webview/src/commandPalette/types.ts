@@ -3,7 +3,7 @@ import {
   PanelItemType,
   IconType,
 } from '@/types/commandPalette';
-import { SessionState, Context } from '@/types';
+import { SessionState, Context, LoadedMessageDto } from '@/types';
 import { InputMode } from '@/types/chatInput';
 import type { ConfirmOptions } from '@/components/ConfirmDialog/useConfirmDialog';
 
@@ -13,7 +13,7 @@ import type { ConfirmOptions } from '@/components/ConfirmDialog/useConfirmDialog
  */
 export interface CommandPaletteServices {
   chatStream: {
-    messages: any[];
+    messages: LoadedMessageDto[];
     isStreaming: boolean;
     input: string;
     setInput: (input: string) => void;

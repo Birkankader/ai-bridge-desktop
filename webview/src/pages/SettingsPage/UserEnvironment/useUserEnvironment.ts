@@ -30,6 +30,8 @@ export function useUserEnvironment() {
       if (response.values) { setValues(response.values); saved.current = response.values; }
     }).catch(() => { if (active) setLoadError(true); })
       .finally(() => { if (active) setLoading(false); });
+    // revision is a counter, not a DOM node: the cleanup must bump its latest value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
     return () => { active = false; revision.current++; };
   }, [send]);
 

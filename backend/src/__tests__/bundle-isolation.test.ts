@@ -79,7 +79,7 @@ globalThis.fetch = (target) => { appendFileSync(process.env.AI_BRIDGE_NETWORK_AU
     await new Promise<void>((resolve, reject) => { socket!.once('open', resolve); socket!.once('error', reject); });
     let sequence = 0;
     // Resolves the whole reply frame (envelope included) for the request id it sent.
-    const requestFrame = (type: string) => new Promise<{ requestId: string; frame: Record<string, any> }>((resolve, reject) => {
+    const requestFrame = (type: string) => new Promise<{ requestId: string; frame: { type: unknown; requestId: unknown; payload: Record<string, unknown> } }>((resolve, reject) => {
       const requestId = `smoke-${++sequence}`;
       const timeout = setTimeout(() => reject(new Error(`No reply for ${type}: ${stderr}`)), 4000);
       const listener = (data: unknown) => {

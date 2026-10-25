@@ -36,8 +36,9 @@ const mockSwitchSession = vi.fn();
 const mockLoadSessions = vi.fn();
 const mockSend = vi.fn();
 
-let mockSessionCtxValue: any;
-let mockSettingsValue: any;
+// The parts of each context SessionHeader reads; tests reassign fields per case.
+let mockSessionCtxValue: Record<string, unknown>;
+let mockSettingsValue: { settings: Record<string, unknown>; updateSettingWithScope: ReturnType<typeof vi.fn> };
 
 // Mock SessionContext
 vi.mock('../../../contexts/SessionContext', () => ({
@@ -136,7 +137,7 @@ vi.mock('../../../contexts/ChatStreamContext', () => ({
 }));
 
 // TokenBatteryButton → useUsageData → useUsageQuery needs a QueryClient.
-function queryWrapper({ children }: { children: ReactNode }) {
+function QueryWrapper({ children }: { children: ReactNode }) {
   const [client] = useState(() => createTestQueryClient());
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
@@ -179,20 +180,20 @@ beforeEach(() => {
 
 describe('SessionHeader', () => {
   it('names the harness the chat runs on in the top-left, Claude by default', () => {
-    const { container, unmount } = render(<SessionHeader />, { wrapper: queryWrapper });
+    const { container, unmount } = render(<SessionHeader />, { wrapper: QueryWrapper });
     expect(container.querySelector('.workbench-session-name')).toHaveTextContent(/^Claude$/);
     unmount();
 
     const { container: deepseek } = render(
       <ChatHarnessContext.Provider value="deepseek"><SessionHeader /></ChatHarnessContext.Provider>,
-      { wrapper: queryWrapper },
+      { wrapper: QueryWrapper },
     );
     expect(deepseek.querySelector('.workbench-session-name')).toHaveTextContent('DeepSeek Harness');
   });
 
   it('opens/closes the dropdown when the dropdown toggle button is clicked', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Initial state: dropdown closed
     expect(screen.queryByPlaceholderText('Search sessions...')).not.toBeInTheDocument();
@@ -208,7 +209,7 @@ describe('SessionHeader', () => {
   });
 
   it('opens the dropdown and focuses the search box when the /resume event (open-session-dropdown) is dispatched', async () => {
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Initial state: dropdown closed
     expect(screen.queryByPlaceholderText('Search sessions...')).not.toBeInTheDocument();
@@ -225,7 +226,7 @@ describe('SessionHeader', () => {
 
   it('moves between sessions with ArrowDown and enters one with Enter', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
     const searchInput = screen.getByPlaceholderText('Search sessions...');
 
@@ -239,7 +240,7 @@ describe('SessionHeader', () => {
 
   it('does not enter any session on Enter when no session is highlighted', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
     const searchInput = screen.getByPlaceholderText('Search sessions...');
 
@@ -251,7 +252,7 @@ describe('SessionHeader', () => {
 
   it('closes the dropdown on Escape', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
     const searchInput = screen.getByPlaceholderText('Search sessions...');
     expect(searchInput).toBeInTheDocument();
@@ -263,7 +264,7 @@ describe('SessionHeader', () => {
 
   it('reloads the session list on Cmd/Ctrl+Shift+P while the dropdown is open', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
 
     mockLoadSessions.mockClear();
@@ -274,7 +275,7 @@ describe('SessionHeader', () => {
 
   it('shows the matching session when searching by session id (uuid)', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
 
     const searchInput = screen.getByPlaceholderText('Search sessions...');
@@ -288,7 +289,7 @@ describe('SessionHeader', () => {
 
   it('closes the dropdown on a click outside it', async () => {
     const user = userEvent.setup();
-    const { container } = render(<SessionHeader />, { wrapper: queryWrapper });
+    const { container } = render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     const toggleButton = screen.getByRole('button', { name: /Past Conversations/i });
@@ -302,7 +303,7 @@ describe('SessionHeader', () => {
 
   it('renders the session list correctly', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -316,7 +317,7 @@ describe('SessionHeader', () => {
 
   it('shows a filtered session list when a search query is typed', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -334,7 +335,7 @@ describe('SessionHeader', () => {
 
   it('shows the "No matching sessions" message when nothing matches the query', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -351,7 +352,7 @@ describe('SessionHeader', () => {
     const user = userEvent.setup();
     mockSessionCtxValue.sessions = [];
     mockSessionCtxValue.currentSession = null;
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown (with no sessions the title is Past Conversations)
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -362,7 +363,7 @@ describe('SessionHeader', () => {
 
   it('calls switchSession and closes the dropdown when a session is clicked', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -385,7 +386,7 @@ describe('SessionHeader', () => {
 
   it('opens new chat directly and keeps the menu free of duplicate new-tab actions', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByRole('button', { name: 'Open New Tab' }));
     expect(mockSessionCtxValue.openNewTab).toHaveBeenCalledTimes(1);
     await user.click(screen.getByTitle('More'));
@@ -393,27 +394,27 @@ describe('SessionHeader', () => {
   });
   it('keeps one plus with a previously pinned dock layout', () => {
     mockSettingsValue.settings.dockLayout = { order: ['newTab'], visible: ['newTab'] };
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     expect(screen.getAllByRole('button', { name: 'Open New Tab' })).toHaveLength(1);
   });
   it('opens settings using the saved new-tab preference', async () => {
     const user = userEvent.setup();
     setCurrentSettings({ ...DEFAULT_SETTINGS, openSettingsAs: 'new-tab' } as SettingsState);
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     expect(mockOpenSettingsAdapter).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
   });
   it('opens overlay settings without creating a new tab', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
     await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
     expect(mockOpenSettingsAdapter).not.toHaveBeenCalled();
   });
   it('offers five fixed actions without account, tunnel or dock editing', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
     expect(screen.getAllByRole('menuitem')).toHaveLength(5);
     expect(screen.queryByTitle('Drag to rearrange')).not.toBeInTheDocument();
@@ -422,7 +423,7 @@ describe('SessionHeader', () => {
   });
   it('supports keyboard traversal and restores focus on Escape without saving layout', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
     const items = screen.getAllByRole('menuitem');
     expect(items[0]).toHaveFocus();
@@ -438,7 +439,7 @@ describe('SessionHeader', () => {
 
   it('shows the current session with the highlight style', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -455,7 +456,7 @@ describe('SessionHeader', () => {
 
   it('shows inactive sessions with a different style', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -472,7 +473,7 @@ describe('SessionHeader', () => {
 
   it('shows "Past Conversations" when there is no session title', () => {
     mockSessionCtxValue.currentSession = null;
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Check that "Past Conversations" is shown
     expect(screen.getByText('Past Conversations')).toBeInTheDocument();
@@ -480,7 +481,7 @@ describe('SessionHeader', () => {
 
   it('shows a relative time when the session has updatedAt', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -498,7 +499,7 @@ describe('SessionHeader', () => {
 
   it('handles a regex search correctly', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -515,7 +516,7 @@ describe('SessionHeader', () => {
 
   it('falls back to an includes search for an invalid regex query', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -530,7 +531,7 @@ describe('SessionHeader', () => {
 
   it('shows all sessions again when the search query is cleared', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -554,7 +555,7 @@ describe('SessionHeader', () => {
 
   it('clears the search query when a session is selected', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     // Open the dropdown
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
@@ -582,7 +583,7 @@ describe('SessionHeader', () => {
 describe('SessionHeader - grouping by date', () => {
   it('shows each session under the correct group label', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
 
@@ -598,7 +599,7 @@ describe('SessionHeader - grouping by date', () => {
 
   it('keeps the grouping after search filtering', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
     await user.type(screen.getByPlaceholderText('Search sessions...'), 'API');
@@ -614,7 +615,7 @@ describe('SessionHeader - grouping by date', () => {
       ...mockSessions,
       { id: 'session-4', title: 'Old Session', updatedAt: undefined as unknown as Date, createdAt: daysAgo(400), messageCount: 1 },
     ];
-    render(<SessionHeader />, { wrapper: queryWrapper });
+    render(<SessionHeader />, { wrapper: QueryWrapper });
 
     await user.click(screen.getByRole('button', { name: /Past Conversations/i }));
 

@@ -79,8 +79,7 @@ function ChatPageContent() {
     };
     window.addEventListener(OPEN_MCP_MODAL_EVENT, handler);
     return () => window.removeEventListener(OPEN_MCP_MODAL_EVENT, handler);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [queryClient]);
 
   const api = useApi();
   const { textareaRef, focus: focusInput } = useChatInputFocus();
@@ -172,6 +171,8 @@ function ChatPageContent() {
   // restoreQueuedMessages runs first: it turns the CLI's queue bookkeeping back
   // into the user messages it never wrote to the session file, so mergeToolResults
   // sees the same shape it would for any other conversation.
+  // currentSessionId is a reset key: each chat gets a fresh merger and its cache.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
   const mergeToolResults = useMemo(() => createToolResultMerger(), [currentSessionId]);
   const lowResource = useLowResourceMode();
   const pageActive = useDeferredPageActivity();

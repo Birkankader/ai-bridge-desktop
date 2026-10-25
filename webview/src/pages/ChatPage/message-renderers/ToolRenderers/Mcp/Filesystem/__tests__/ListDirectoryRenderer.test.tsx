@@ -54,7 +54,7 @@ describe('ListDirectoryRenderer', () => {
     it('renders IN box with JSON-stringified input', () => {
         render(<ListDirectoryRenderer toolUse={makeToolUse({ path: '/a/b/src', sortBy: 'size' })} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent).toBeInTheDocument();
         expect(inContent.textContent).toContain('"sortBy": "size"');
     });

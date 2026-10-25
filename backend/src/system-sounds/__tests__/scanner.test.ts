@@ -12,7 +12,8 @@ import { readdir } from 'fs/promises';
 import { join } from 'path';
 import { scanSystemSounds, clearScanCache } from '../scanner';
 
-const mockReaddir = vi.mocked(readdir);
+// readdir is overloaded (names, Dirents, Buffers); the scanner calls the names form.
+const mockReaddir = vi.mocked(readdir as unknown as (path: string) => Promise<string[]>);
 
 // The scanner builds the user directory and every sound path with join(), so
 // both are spelled with the host separator. Naming them here rather than typing
@@ -48,10 +49,10 @@ describe('scanSystemSounds', () => {
 
     it('scans all macOS sound directories and merges results', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === SYSTEM_SOUNDS_DIR) return ['Glass.aiff', 'Ping.aiff'] as any;
-        if (dir === LIBRARY_SOUNDS_DIR) return ['Custom.aiff'] as any;
-        if (dir === USER_SOUNDS_DIR) return ['User.aiff'] as any;
-        return [] as any;
+        if (dir === SYSTEM_SOUNDS_DIR) return ['Glass.aiff', 'Ping.aiff'];
+        if (dir === LIBRARY_SOUNDS_DIR) return ['Custom.aiff'];
+        if (dir === USER_SOUNDS_DIR) return ['User.aiff'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -66,8 +67,8 @@ describe('scanSystemSounds', () => {
 
     it('filters out non-aiff extensions on darwin', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/System/Library/Sounds') return ['Glass.aiff', 'README.txt', 'foo.wav'] as any;
-        return [] as any;
+        if (dir === '/System/Library/Sounds') return ['Glass.aiff', 'README.txt', 'foo.wav'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -77,9 +78,9 @@ describe('scanSystemSounds', () => {
 
     it('deduplicates by id (first occurrence wins)', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/System/Library/Sounds') return ['Glass.aiff'] as any;
-        if (dir === '/Library/Sounds') return ['Glass.aiff'] as any;
-        return [] as any;
+        if (dir === '/System/Library/Sounds') return ['Glass.aiff'];
+        if (dir === '/Library/Sounds') return ['Glass.aiff'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -90,9 +91,9 @@ describe('scanSystemSounds', () => {
 
     it('skips directories that fail to read', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/System/Library/Sounds') return ['Glass.aiff'] as any;
+        if (dir === '/System/Library/Sounds') return ['Glass.aiff'];
         if (dir === '/Library/Sounds') throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
-        return [] as any;
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -102,8 +103,8 @@ describe('scanSystemSounds', () => {
 
     it('produces id equal to label and uses join for path', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/System/Library/Sounds') return ['Tink.aiff'] as any;
-        return [] as any;
+        if (dir === '/System/Library/Sounds') return ['Tink.aiff'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -121,8 +122,8 @@ describe('scanSystemSounds', () => {
 
     it('scans C:\\Windows\\Media for .wav files', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === 'C:\\Windows\\Media') return ['chimes.wav', 'ding.wav', 'readme.txt'] as any;
-        return [] as any;
+        if (dir === 'C:\\Windows\\Media') return ['chimes.wav', 'ding.wav', 'readme.txt'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -136,9 +137,9 @@ describe('scanSystemSounds', () => {
 
     it('uses first non-empty directory only', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/usr/share/sounds/freedesktop/stereo') return ['bell.oga', 'message.oga'] as any;
-        if (dir === '/usr/share/sounds/alsa') return ['Front_Center.wav'] as any;
-        return [] as any;
+        if (dir === '/usr/share/sounds/freedesktop/stereo') return ['bell.oga', 'message.oga'];
+        if (dir === '/usr/share/sounds/alsa') return ['Front_Center.wav'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -152,9 +153,9 @@ describe('scanSystemSounds', () => {
 
     it('falls back to next directory when first is empty', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/usr/share/sounds/freedesktop/stereo') return [] as any;
-        if (dir === '/usr/share/sounds/alsa') return ['Front_Center.wav'] as any;
-        return [] as any;
+        if (dir === '/usr/share/sounds/freedesktop/stereo') return [];
+        if (dir === '/usr/share/sounds/alsa') return ['Front_Center.wav'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -164,9 +165,9 @@ describe('scanSystemSounds', () => {
 
     it('falls back when first directory only contains non-matching files', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/usr/share/sounds/freedesktop/stereo') return ['README.txt'] as any;
-        if (dir === '/usr/share/sounds/alsa') return ['Front_Center.wav'] as any;
-        return [] as any;
+        if (dir === '/usr/share/sounds/freedesktop/stereo') return ['README.txt'];
+        if (dir === '/usr/share/sounds/alsa') return ['Front_Center.wav'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -177,9 +178,9 @@ describe('scanSystemSounds', () => {
     it('accepts .oga, .ogg, and .wav extensions', async () => {
       mockReaddir.mockImplementation(async (dir) => {
         if (dir === '/usr/share/sounds/freedesktop/stereo') {
-          return ['a.oga', 'b.ogg', 'c.wav', 'd.mp3'] as any;
+          return ['a.oga', 'b.ogg', 'c.wav', 'd.mp3'];
         }
-        return [] as any;
+        return [];
       });
 
       const sounds = await scanSystemSounds();
@@ -193,8 +194,8 @@ describe('scanSystemSounds', () => {
 
     it('caches results across calls', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/System/Library/Sounds') return ['Glass.aiff'] as any;
-        return [] as any;
+        if (dir === '/System/Library/Sounds') return ['Glass.aiff'];
+        return [];
       });
 
       const a = await scanSystemSounds();
@@ -207,8 +208,8 @@ describe('scanSystemSounds', () => {
 
     it('clearScanCache() forces re-scan', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/System/Library/Sounds') return ['Glass.aiff'] as any;
-        return [] as any;
+        if (dir === '/System/Library/Sounds') return ['Glass.aiff'];
+        return [];
       });
 
       await scanSystemSounds();
@@ -225,8 +226,8 @@ describe('scanSystemSounds', () => {
 
     it('sorts results alphabetically by id', async () => {
       mockReaddir.mockImplementation(async (dir) => {
-        if (dir === '/System/Library/Sounds') return ['Zulu.aiff', 'Alpha.aiff', 'Mike.aiff'] as any;
-        return [] as any;
+        if (dir === '/System/Library/Sounds') return ['Zulu.aiff', 'Alpha.aiff', 'Mike.aiff'];
+        return [];
       });
 
       const sounds = await scanSystemSounds();

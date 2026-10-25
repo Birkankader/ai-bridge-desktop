@@ -5,7 +5,7 @@ import { transformDelta } from '../../mappers/deltaTransformer';
  * Text delta for streaming
  */
 export class TextDeltaDto {
-  type: 'text_delta' = 'text_delta';
+  type = 'text_delta' as const;
   text!: string;
 }
 
@@ -13,7 +13,7 @@ export class TextDeltaDto {
  * Tool use delta for streaming
  */
 export class ToolUseDeltaDto {
-  type: 'tool_use_delta' = 'tool_use_delta';
+  type = 'tool_use_delta' as const;
   id?: string;
   name?: string;
   input?: Record<string, unknown>;
@@ -25,7 +25,7 @@ export type AnyDeltaDto = TextDeltaDto | ToolUseDeltaDto;
  * Content block delta message from Claude CLI JSONL
  */
 export class ContentBlockDeltaMessageDto {
-  type: 'content_block_delta' = 'content_block_delta';
+  type = 'content_block_delta' as const;
   sessionId!: string;
   event!: string;
   index?: number;

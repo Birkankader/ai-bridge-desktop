@@ -58,7 +58,7 @@ describe('MoveFileRenderer', () => {
     it('renders IN box with JSON-stringified input', () => {
         render(<MoveFileRenderer toolUse={makeToolUse({ source: '/a/foo.ts', destination: '/x/bar.ts' })} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"source\"/);
+        const inContent = screen.getByText(/"source"/);
         expect(inContent).toBeInTheDocument();
         expect(inContent.textContent).toContain('"destination"');
     });

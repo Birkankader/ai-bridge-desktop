@@ -5,7 +5,7 @@ import {useTranslation} from "@/i18n";
 import {RendererProps, ResultCaption, ToolHeader, ToolWrapper} from "./common";
 import {useSoftWrapToggle} from "@/pages/ChatPage/message-renderers/components/useSoftWrapToggle";
 import {cn} from "@/utils/cn";
-// @ts-ignore
+// @ts-expect-error unidiff ships no type declarations
 import {diffAsText} from "unidiff";
 
 class EditToolUseDto extends ToolUseBlockDto {

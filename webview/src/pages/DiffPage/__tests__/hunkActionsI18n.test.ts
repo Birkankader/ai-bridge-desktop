@@ -35,7 +35,7 @@ const PROSE = ['resetHint', 'backHint'] as const;
 const NON_LATIN = ['ru', 'ar', 'fa'];
 
 function hunkStrings(locale: string): Record<string, string> {
-  const chat = resources[locale].chat as Record<string, any>;
+  const chat = resources[locale].chat as { diffPage?: { hunk?: Record<string, string> } };
   return chat.diffPage?.hunk ?? {};
 }
 

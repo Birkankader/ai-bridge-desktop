@@ -621,7 +621,7 @@ describe('several files under review at once', () => {
       toolUseId: 't-a', controlRequestId: 'ctrl-a', sessionId: 'sess-1', acceptedRanges: [R_DEBUG],
     });
 
-    const [, , payload] = (conn as any).broadcastToSession.mock.calls[0];
+    const [, , payload] = (conn as { broadcastToSession: ReturnType<typeof vi.fn> }).broadcastToSession.mock.calls[0];
     expect(payload).toMatchObject({ toolUseId: 't-a', controlRequestId: 'ctrl-a' });
   });
 });

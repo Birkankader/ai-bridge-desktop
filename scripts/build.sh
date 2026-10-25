@@ -20,12 +20,12 @@ source "$ROOT/scripts/resolve-python.sh"
 # An explicit BUILD_ENV in the caller's environment always wins, so a developer
 # can force any environment for any command (e.g. BUILD_ENV=production be-build).
 resolve_build_env() {
-  local cmd="$1"
+  local command_name="$1"
   if [[ -n "${BUILD_ENV:-}" ]]; then
     echo "$BUILD_ENV"
     return
   fi
-  case "$cmd" in
+  case "$command_name" in
     dist|build-plugin|release-site) echo "production" ;;
     run-ide|run-ide-installed)    echo "staging" ;;
     *)                            echo "development" ;;
@@ -103,7 +103,7 @@ Usage: bash ./scripts/build.sh <command>
 Backend (backend/):
   be-install     pnpm install
   be-build       pnpm build
-  be-lint        pnpm lint
+  be-lint        pnpm lint: tsc, then ESLint
   be-dev         pnpm dev
   be-preview     Serve the built backend (uses PORT / WEBVIEW_DIR)
   be-test        pnpm test
@@ -115,7 +115,7 @@ WebView (webview/):
   wv-install     pnpm install
   wv-update-browserslist Refresh the caniuse-lite (browserslist) DB in the lockfile
   wv-build       pnpm build
-  wv-lint        pnpm lint
+  wv-lint        pnpm lint: tsc, then ESLint
   wv-tsc         tsc
   wv-dev         pnpm dev
   wv-test        pnpm test (extra args go to vitest, e.g. a path filter)

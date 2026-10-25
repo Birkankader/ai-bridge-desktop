@@ -10,11 +10,15 @@ import { useCliConfig } from '@/contexts/CliConfigContext';
 import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import { useFableProbe, shouldProbeFable } from '@/contexts/FableProbeContext';
+import type { ModelInfo } from '@/types/slashCommand';
 import { DEFAULT_MODEL_ALIAS, withFableFallback } from '@/types/models';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
 import { isAcpHarness } from '@/shared';
 import { HarnessRow } from './HarnessRow';
+
+/** One empty list, so the probe effect below does not see a new array on every render. */
+const NO_MODELS: ModelInfo[] = [];
 
 export function ModelSettings() {
   const isOverridden = useIsOverriddenByProject();
@@ -29,7 +33,7 @@ export function ModelSettings() {
   const { cliVersion } = useVersionInfo();
   const { probedAvailable, probeFableAvailability } = useFableProbe();
   const { workingDirectory } = useWorkingDir();
-  const rawModels = controlResponse?.response?.response?.models ?? [];
+  const rawModels = controlResponse?.response?.response?.models ?? NO_MODELS;
   // Same Fable fallback the model picker uses, gated on the per-account probe —
   // so an account that cannot actually select Fable never sees it here either.
   const availableModels = withFableFallback(rawModels, cliVersion, probedAvailable);

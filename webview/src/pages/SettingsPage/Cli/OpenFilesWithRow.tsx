@@ -43,9 +43,9 @@ export function OpenFilesWithRow() {
       setLoading(false);
       return;
     }
-    send(MessageType.GET_AVAILABLE_EDITORS, {})
+    send<{ editors?: EditorInfo[] } | undefined>(MessageType.GET_AVAILABLE_EDITORS, {})
       .then((res) => {
-        setEditors((res?.editors as EditorInfo[]) ?? []);
+        setEditors(res?.editors ?? []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -95,8 +95,8 @@ export function OpenFilesWithRow() {
   };
 
   const handleChoose = async () => {
-    const res = await send(MessageType.PICK_FILES, { mode: 'files', multiple: false }, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
-    const picked = (res?.paths as string[] | undefined)?.[0];
+    const res = await send<{ paths?: string[] } | undefined>(MessageType.PICK_FILES, { mode: 'files', multiple: false }, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
+    const picked = res?.paths?.[0];
     if (picked) {
       updateCustom({ path: picked });
     }

@@ -311,7 +311,7 @@ export class WebTools {
       const restarted = await browser.restartGpu().catch(() => false);
       await page.close();
       throw new Error(`The shader did not finish in ${SHADER_TIMEOUT_MS / 1000} s; a loop that runs too long, or forever, is the usual cause.` +
-        (restarted ? ' The browser\'s GPU process was restarted to stop it.' : ''));
+        (restarted ? ' The browser\'s GPU process was restarted to stop it.' : ''), { cause: error });
     }
     const describe = this.options.textScreenshots === true;
     const content: Content = [{ type: 'text', text: formatShader(result, { width, height }, describe) }];

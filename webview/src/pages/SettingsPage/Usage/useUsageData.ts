@@ -31,8 +31,7 @@ export function useUsageData(): UseUsageDataReturn {
   // no longer needed.
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: [MessageType.GET_USAGE] });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages.length]);
+  }, [messages.length, queryClient]);
 
   // Explicit refresh bypasses the backend's usage cache (force: true). Write the
   // result straight into the shared cache so all consumers update at once.

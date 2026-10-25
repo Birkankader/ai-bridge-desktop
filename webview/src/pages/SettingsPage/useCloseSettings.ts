@@ -15,7 +15,7 @@ import { Route } from '@/router/routes';
  * background: fall back to a new session if there is no history to pop, else back.
  */
 export function useCloseSettings(): () => void {
-  const { goBack, navigate } = useRouter();
+  const { navigate } = useRouter();
   const nav = useNavigate();
   const location = useLocation();
 
@@ -28,5 +28,5 @@ export function useCloseSettings(): () => void {
     } else {
       navigate(Route.NEW_SESSION);
     }
-  }, [location.state, location.key, nav, navigate, goBack]);
+  }, [location.state, location.key, nav, navigate]);
 }

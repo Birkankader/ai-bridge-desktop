@@ -48,7 +48,7 @@ export const DeclinedNote = (props: {text: string}) => {
 
 export const ToolWrapper = (props: {
     message?: LoadedMessageDto;
-    onClick?: () => any;
+    onClick?: () => void;
     groupClassName?: string;
     className?: string;
     /**
@@ -105,7 +105,7 @@ export const ToolWrapper = (props: {
 }
 
 export const ToolWrapper2 = (props: {
-    onClick?: () => any;
+    onClick?: () => void;
     children: ReactNode;
 }) => {
     const {onClick, children} = props;
@@ -198,7 +198,7 @@ export const Label = ({name}: { name: string }) => {
 
 export const Value = (props: {
     isFocused?: boolean;
-    onClick?: () => any;
+    onClick?: () => void;
     maxHeight?: string;
     children?: ReactNode;
 }) => {

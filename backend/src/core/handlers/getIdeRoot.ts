@@ -14,7 +14,7 @@ export async function getIdeRootHandler(
       ? (message.payload['workingDir'] as string)
       : undefined;
 
-  let ideRoot: string | null = null;
+  let ideRoot: string | null;
   try {
     ideRoot = await bridge.getIdeRoot(workingDir);
   } catch (err) {

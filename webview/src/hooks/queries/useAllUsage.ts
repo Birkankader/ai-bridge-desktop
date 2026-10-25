@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
@@ -25,7 +25,7 @@ export function useAllUsage(): UseAllUsageResult {
   const { isConnected, send, subscribe } = useBridgeContext();
   const { workingDirectory } = useWorkingDir();
 
-  const queryKey = [MessageType.GET_ALL_USAGE, workingDirectory];
+  const queryKey = useMemo(() => [MessageType.GET_ALL_USAGE, workingDirectory], [workingDirectory]);
 
   const query = useQuery<AllUsageQueryResponse, Error>({
     queryKey,
@@ -48,7 +48,7 @@ export function useAllUsage(): UseAllUsageResult {
       void queryClient.invalidateQueries({ queryKey });
     });
     return unsubscribe;
-  }, [subscribe, queryClient, workingDirectory]);
+  }, [subscribe, queryClient, queryKey]);
 
   const refresh = useCallback(async () => {
     const res = (await send(MessageType.GET_ALL_USAGE, {
@@ -60,7 +60,7 @@ export function useAllUsage(): UseAllUsageResult {
     } else {
       throw new Error(res?.error ?? 'Failed to refresh usage info');
     }
-  }, [send, queryClient, workingDirectory]);
+  }, [send, queryClient, queryKey, workingDirectory]);
 
   return {
     accounts: query.data?.accounts ?? [],

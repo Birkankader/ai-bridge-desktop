@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { PanelItem, PanelItemBase, ToggleItem, CommandItem, PanelItemType, IconType } from '@/types/commandPalette';
+import { PanelItem, PanelItemBase, ToggleItem, CommandItem, LinkItem, PanelItemType, IconType } from '@/types/commandPalette';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { TerminalIcon, LinkIcon } from './icons/PaletteIcons';
 import { HighlightedText } from './HighlightedText';
@@ -29,7 +29,7 @@ export const PanelItemComponent = React.forwardRef<HTMLDivElement, Props>((props
       const toggleItem = item as ToggleItem;
       toggleItem.onToggle(!toggleItem.toggled);
     } else if (item.type === PanelItemType.Link) {
-      window.open((item as any).href, '_blank');
+      window.open((item as LinkItem).href, '_blank');
     } else if (item.type === PanelItemType.Info) {
       return;
     } else {

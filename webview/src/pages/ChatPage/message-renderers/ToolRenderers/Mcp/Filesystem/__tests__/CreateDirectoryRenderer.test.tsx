@@ -46,7 +46,7 @@ describe('CreateDirectoryRenderer', () => {
     it('renders IN box with JSON-stringified input', () => {
         render(<CreateDirectoryRenderer toolUse={makeToolUse({ path: '/a/b/new-dir' })} />);
         expect(screen.getByText('IN')).toBeInTheDocument();
-        const inContent = screen.getByText(/\"path\"/);
+        const inContent = screen.getByText(/"path"/);
         expect(inContent).toBeInTheDocument();
         expect(inContent.textContent).toContain('"path"');
     });

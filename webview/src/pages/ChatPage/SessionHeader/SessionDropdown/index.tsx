@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { DropdownToggle } from './DropdownToggle';
 import { DropdownMenu } from './DropdownMenu';
 import { useSessionContext } from '@/contexts/SessionContext';
@@ -32,10 +32,10 @@ export function SessionDropdown() {
   // Session names remain in the menu; do not repeat a prompt in the fixed bar.
   const sessionTitle = t('sessionHeader.sessionDropdown.pastConversations');
 
-  const closeDropdown = () => {
+  const closeDropdown = useCallback(() => {
     setIsOpen(false);
     setSearchQuery('');
-  };
+  }, [setSearchQuery]);
 
   const handleSelectSession = (sessionId: string) => {
     switchSession(sessionId);
@@ -76,7 +76,7 @@ export function SessionDropdown() {
       document.addEventListener('mousedown', handleClickOutside);
       return () => document.removeEventListener('mousedown', handleClickOutside);
     }
-  }, [isOpen, setSearchQuery]);
+  }, [isOpen, closeDropdown]);
 
   return (
     <div className={`${isMobile() ? '' : 'relative'} min-w-0`} ref={dropdownRef}>

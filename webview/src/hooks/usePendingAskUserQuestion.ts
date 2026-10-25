@@ -27,6 +27,19 @@ export interface PendingAskUserQuestion {
   controlRequestId?: string;
 }
 
+/**
+ * A transcript content block as the scan below reads it. Only the fields it
+ * checks are named; a tool_use block that passes the checks is a full
+ * AskUserQuestion call.
+ */
+interface ScannedBlock {
+  type?: string;
+  id: string;
+  tool_use_id?: string;
+  name?: string;
+  input?: { questions?: Array<{ question?: unknown }> };
+}
+
 export function usePendingAskUserQuestion(
   messages: LoadedMessageDto[],
   isStreaming: boolean
@@ -65,7 +78,7 @@ export function usePendingAskUserQuestion(
     const answeredToolIds = new Set<string>();
     for (const msg of messages) {
       if (msg.type === LoadedMessageType.User && Array.isArray(msg.message?.content)) {
-        for (const block of (msg.message.content as any[])) {
+        for (const block of msg.message.content as unknown as ScannedBlock[]) {
           if (block.type === 'tool_result' && block.tool_use_id) {
             answeredToolIds.add(block.tool_use_id);
           }
@@ -80,7 +93,7 @@ export function usePendingAskUserQuestion(
         msg.type === LoadedMessageType.Assistant &&
         Array.isArray(msg.message?.content)
       ) {
-        for (const block of (msg.message.content as any[])) {
+        for (const block of msg.message.content as unknown as ScannedBlock[]) {
           if (
             block.type === 'tool_use' &&
             block.name === 'AskUserQuestion' &&
@@ -96,10 +109,10 @@ export function usePendingAskUserQuestion(
             // Without a control_request, show it only after streaming finishes (fallback)
             if (controlRequestId || (!isStreaming && !msg.isStreaming)) {
               return {
-                toolUse: block,
+                toolUse: block as unknown as PendingAskUserQuestion['toolUse'],
                 message: msg,
                 controlRequestId,
-              } as PendingAskUserQuestion;
+              };
             }
           }
         }

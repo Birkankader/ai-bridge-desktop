@@ -6,11 +6,11 @@ import type { Bridge } from '../../../bridge/bridge-interface';
 import type { IPCMessage } from '../../types';
 
 function createMockWs() {
-  return { readyState: 1, bufferedAmount: 0, send: vi.fn((_data, callback) => callback?.()), on: vi.fn(), close: vi.fn() } as any;
+  return { readyState: 1, bufferedAmount: 0, send: vi.fn((_data, callback) => callback?.()), on: vi.fn(), close: vi.fn() } as never;
 }
 
 function openDevToolsMessage(): IPCMessage {
-  return { type: MessageType.OPEN_DEV_TOOLS, payload: {}, requestId: 'req-1' } as any;
+  return { type: MessageType.OPEN_DEV_TOOLS, payload: {}, requestId: 'req-1', timestamp: 0 };
 }
 
 /**

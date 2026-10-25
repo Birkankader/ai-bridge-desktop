@@ -27,7 +27,7 @@ export class ConversationAnnotationStore {
     try { data = JSON.parse(await readFile(this.path, 'utf8')); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { annotations: [], nextOffset: null };
-      throw new Error('Could not read saved bookmarks and notes');
+      throw new Error('Could not read saved bookmarks and notes', { cause: error });
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid annotation file');
     const entries = Object.values(data).filter((value): value is ConversationAnnotation => {

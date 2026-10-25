@@ -35,6 +35,8 @@ export function ConversationAnnotationEditor({ target, onClose }: { target: Conv
         setLoadedTarget(targetKey);
         setLoading(false);
       }).catch((e) => { if (alive) { setError(String(e.message)); setLoading(false); } });
+    // generation is a counter, not a DOM node: the cleanup must bump its latest value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- see above
     return () => { alive = false; generation.current++; };
   }, [send, workingDir, sessionId, messageUuid, targetKey]);
   const save = async () => {
