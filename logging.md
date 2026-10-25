@@ -36,6 +36,25 @@ No terminal or DevTools needed.
 
 The bug report template (`.github/ISSUE_TEMPLATE/bug-report.yml`) asks for the same three logs.
 
+## Click-to-log a chat message
+
+Clicking a message in the chat is the production way to capture the exact entry a
+problem is in — no DevTools needed.
+
+- The row's click handler prints the original JSONL entry, its index in the loaded
+  list, and the whole loaded transcript to the WebView console
+  (`ChatMessageArea.tsx`, `onDebugMessage`). The full list is included on purpose:
+  it shows where the clicked entry sits and how tool results were merged into it.
+- `LogForwarder` intercepts that `console.log`, so the same text reaches
+  `~/.ai-bridge/logs/server.log` with source `[webview]` and the session id — the
+  click output is in the log file even when the console is never opened.
+- The jump-to-message button on a pinned bubble stops the click, so scrolling back
+  to a message does not add a log line of its own.
+- Each non-string argument is serialized up to 256 KB and cut with a
+  `…[truncated: over 262144 characters]` marker, so clicking in a long session
+  cannot freeze the page. The newest entries also stay readable in the browser
+  console through `window.ccgLogs.text()` / `.copy()` (32 MB cap).
+
 ## Log Format
 
 ```

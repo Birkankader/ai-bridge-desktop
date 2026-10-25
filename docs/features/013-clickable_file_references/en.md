@@ -16,9 +16,10 @@ Previously these references were dead: a Markdown file link even opened an empty
 
 Two kinds of references become clickable:
 
-- **Markdown file links** that Claude writes, e.g.
-  `[ExampleService.java:120-135](./src/main/java/.../ExampleService.java#L120-L135)`.
-  Clicking opens the file at line 120. Regular web links
+- **Markdown file links** that Claude writes, e.g. the link text
+  `ExampleService.java:120-135` pointing at
+  `./src/main/java/.../ExampleService.java#L120-L135`. Clicking opens the file at
+  line 120. Regular web links
   (`https://…`) stay normal links and still open in your browser.
 - **Bare plain-text references** written inline in a sentence, e.g.
   `src/example/File.java:10`, `src/example/File.java:10:5` (line **and column**),

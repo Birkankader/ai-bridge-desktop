@@ -242,6 +242,7 @@ All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `
 | `bash ./scripts/build.sh be-test [path]` | Backend tests (vitest) |
 | `bash ./scripts/build.sh wv-lint` | WebView TypeScript check and ESLint |
 | `bash ./scripts/build.sh wv-test [path]` | WebView tests |
+| `bash ./scripts/build.sh wv-update-browserslist` | Refresh the caniuse-lite (browserslist) DB in the webview lockfile |
 | `bash ./scripts/build.sh test [--tests '*FooTest*']` | Kotlin tests |
 | `bash ./scripts/build.sh cli-test [file.bats]` | `ai-bridge` CLI and repo-script tests (bats) |
 | `bash ./scripts/build.sh verify-plugin` | Plugin Verifier over the configured IDE matrix |
