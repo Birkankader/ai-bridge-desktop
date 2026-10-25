@@ -1,10 +1,24 @@
 import { LoadedMessageType } from '@/dto/common';
-import type { LoadedMessageDto } from '@/types';
-import type { CliUserEvent } from '@/types/cli-events';
+import { MessageDto, type LoadedMessageDto } from '@/types';
+import type { CliApiMessage, CliUserEvent } from '@/types/cli-events';
 import { generateMessageId, rendersAsOwnBubble } from '../messageList';
 import { sealStreamingAssistant } from '../resets';
 import { appendMessage, type ChatStreamRuntime } from '../runtime';
 import { toAgentProgressEntry } from './progressEvent';
+
+/**
+ * The CLI's `message` object as the DTO the renderers read.
+ *
+ * Both describe the same JSON: the CLI writes `role` as a plain string and
+ * `content` as unparsed blocks, while the DTO types them as `MessageRole` and
+ * content-block objects. Copying the fields onto a `MessageDto` keeps every
+ * field the CLI sent (original-data rule) instead of restating the mismatch as
+ * an assertion; the values are unchanged either way, because streaming never
+ * runs the class-transformer decorators.
+ */
+function toMessageDto(apiMessage: CliApiMessage): MessageDto {
+  return Object.assign(new MessageDto(), apiMessage);
+}
 
 /** ── user (NEW — user message sent from another tab/source) ── */
 export function handleUserEvent(rt: ChatStreamRuntime, cliEvent: CliUserEvent): void {
@@ -57,7 +71,7 @@ export function handleUserEvent(rt: ChatStreamRuntime, cliEvent: CliUserEvent): 
     type: LoadedMessageType.User,
     uuid: cliEvent.uuid || generateMessageId(),
     timestamp: cliTimestamp ?? new Date().toISOString(),
-    message: userMsg as unknown as LoadedMessageDto['message'],
+    message: toMessageDto(userMsg),
     sourceToolUseID,
     isSynthetic: cliEvent.isSynthetic === true ? true : undefined,
     isCompactSummary: cliEvent.isCompactSummary === true ? true : undefined,

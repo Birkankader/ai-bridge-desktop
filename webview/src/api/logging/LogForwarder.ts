@@ -43,7 +43,15 @@ const MAX_HISTORY_BYTES = 32 * 1024 * 1024;
  */
 const MAX_ARG_CHARS = 256 * 1024;
 const FLUSH_INTERVAL_MS = 500;
+/**
+ * First delay before reopening the `/logs` socket, doubling per failed attempt
+ * up to {@link MAX_RECONNECT_DELAY_MS}. A backend that is down should not be
+ * hammered twice a second forever, and the socket has nothing to say until it
+ * is back, so a long gap costs nothing. The counter resets on every successful
+ * connection, so a healthy backend that drops once is retried promptly again.
+ */
 const RECONNECT_DELAY_MS = 2000;
+const MAX_RECONNECT_DELAY_MS = 30_000;
 
 export class LogForwarder {
   private ws: WebSocket | null = null;
@@ -55,6 +63,8 @@ export class LogForwarder {
   private historyBytes: number = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Failed connection attempts since the last successful open; drives the backoff. */
+  private reconnectAttempt = 0;
   private disposed: boolean = false;
   private started = false;
   private originalConsole: Record<string, (...args: unknown[]) => void> = {};
@@ -152,6 +162,21 @@ export class LogForwarder {
     this.sessionId = sessionId;
   }
 
+  /**
+   * Reopen the socket after a failure, waiting longer after each consecutive
+   * one. `reconnectAttempt` is reset by {@link connect}'s `onopen`, so a socket
+   * that ever succeeds starts over at the shortest delay.
+   */
+  private scheduleReconnect(): void {
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    const delay = Math.min(RECONNECT_DELAY_MS * 2 ** this.reconnectAttempt, MAX_RECONNECT_DELAY_MS);
+    this.reconnectAttempt++;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect();
+    }, delay);
+  }
+
   private connect(): void {
     // Never open a doomed/forbidden logs socket (unpaired remote device). Logging
     // is best-effort — silently stay disconnected.
@@ -168,19 +193,20 @@ export class LogForwarder {
       if (this.disposed || isRemoteBlocked()) return;
       if (!token) {
         // No token yet (pairing pending/failed) — retry later, best-effort.
-        this.reconnectTimer = setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
+        this.scheduleReconnect();
         return;
       }
       const ws = new WebSocket(wsUrl, authSubprotocols());
       // Retain connecting sockets too, so unmount can close them before open.
       this.ws = ws;
       ws.onopen = () => {
+        this.reconnectAttempt = 0;
         this.flush();
       };
       ws.onclose = () => {
         this.ws = null;
         if (!this.disposed && !isRemoteBlocked()) {
-          this.reconnectTimer = setTimeout(() => this.connect(), RECONNECT_DELAY_MS);
+          this.scheduleReconnect();
         }
       };
       ws.onerror = () => {
