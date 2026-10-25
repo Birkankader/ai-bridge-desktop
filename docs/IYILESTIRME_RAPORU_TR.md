@@ -423,7 +423,7 @@ Kaynaklar: [yeni IDE ile önce](performance/jcef-fresh-before.json), [renderer y
 
 ### Doğrulama, sınırlar ve tekrar üretim
 
-Bu turdaki **154 odaklı regresyon testi** (**101 WebView + 39 Kotlin + 14 ölçüm yardımcısı testi**) ve paket derlemesi başarılı. Güncel paket: [`build/distributions/ai-bridge-0.10.zip`](../build/distributions/ai-bridge-0.10.zip). Bu sayı önceki bölümdeki test adetlerine eklenen tek bir birleşik toplam olarak yorumlanmamalıdır.
+Bu turdaki **154 odaklı regresyon testi** (**101 WebView + 39 Kotlin + 14 ölçüm yardımcısı testi**) ve paket derlemesi başarılı. Güncel paket: `build/distributions/ai-bridge-0.10.zip`. Bu sayı önceki bölümdeki test adetlerine eklenen tek bir birleşik toplam olarak yorumlanmamalıdır.
 
 Kaynak örnekleyicinin toplamı benzersiz fiziksel RAM kullanımı değildir. Kapanan/yeniden kullanılan PID'ler CPU aralığını geçersiz kılar; iki örnek arasında doğup kapanan süreçler gözlenmeyebilir. İki uzun sohbet tekrarı, host başına üç açılış ve tekil bellek koşuları, diğer makineler veya gerçek kullanıcı geçmişleri için istatistiksel genelleme sağlamaz. 10.000 kaynak girişte yaklaşık 8.000 mesaj satırı hâlâ DOM'dadır; memo değişikliği geçmişi DOM'dan kaldırmaz. **Sıradaki kaynak yönetimi önceliği backend geçmiş önbelleğine bayt bütçesi koymak ve aynı oturumun eşzamanlı yüklemelerini ortak bir yükleme işi üzerinden paylaşmaktır.** Bu turda bunlar uygulanmadı.
 
