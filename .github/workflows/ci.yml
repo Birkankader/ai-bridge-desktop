@@ -2,18 +2,19 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # claude/** are the agent work branches; they run before any pull request exists.
+    branches: [main, 'claude/**']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to a pull request replaces its running check. Outside pull requests
-# every commit gets its own group, so no run on main is cancelled or dropped.
+# A new push to a pull request or a work branch replaces its running check. On
+# main every commit gets its own group, so no run there is cancelled or dropped.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
