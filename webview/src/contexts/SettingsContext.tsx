@@ -24,12 +24,25 @@ interface SettingsContextValue {
   updateSettingWithScope: <K extends keyof SettingsState>(key: K, value: SettingsState[K], targetScope: 'global' | 'project', options?: { throwOnError?: boolean }) => Promise<void>;
   resetToGlobal: <K extends keyof SettingsState>(key: K, options?: { throwOnError?: boolean }) => Promise<void>;
   refreshSettings: () => Promise<void>;
+  /** A corrupt global settings file (`~/.ai-bridge/settings.js`) as the backend
+   *  last read it, or null when it reads fine. The backend runs on defaults and
+   *  refuses to overwrite the file, so the UI raises this before the user's
+   *  first save fails. */
+  settingsFileProblem: SettingsFileProblem | null;
   /** Whether an IDE (Kotlin RPC) host is attached to this backend — true even for a
    *  browser tab opened from an IDE session. Settings that defer to the IDE (e.g.
    *  which program opens files) present as fixed/disabled when this is true. */
   ideAttached: boolean;
   /** The attached IDE's product name (e.g. "WebStorm"), or '' when none. */
   ideProduct: string;
+}
+
+/** A global settings file that exists but cannot be read or parsed. */
+export interface SettingsFileProblem {
+  /** Absolute path of the file the user has to fix. */
+  filePath: string;
+  /** Short reason (a read or parse error message, never the file's content). */
+  reason: string;
 }
 
 interface SettingsResponse {
@@ -74,6 +87,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const { workingDirectory } = useWorkingDir();
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<'global' | 'project'>('global');
+  const [settingsFileProblem, setSettingsFileProblem] = useState<SettingsFileProblem | null>(null);
 
   const mergedQuery = useQuery<SettingsResponse>({
     queryKey: [MessageType.GET_SETTINGS, 'merged', workingDirectory],
@@ -269,6 +283,25 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     document.documentElement.setAttribute('dir', uiDirection === UiDirection.RTL ? 'rtl' : 'ltr');
   }, [settings]);
 
+  // The backend reports the global settings file's read state with every
+  // GET_SETTINGS answer: raise the warning at load (instead of at the first
+  // failed save), and withdraw it once the file reads again.
+  useEffect(() => {
+    if (!isConnected) return;
+    const unsubscribe = subscribe(MessageType.SETTINGS_FILE_STATUS, (message) => {
+      const payload = message.payload as { unreadable?: unknown; filePath?: unknown; reason?: unknown } | undefined;
+      if (typeof payload?.unreadable !== 'boolean') return;
+      if (!payload.unreadable) {
+        setSettingsFileProblem(null);
+        return;
+      }
+      if (typeof payload.filePath === 'string' && typeof payload.reason === 'string') {
+        setSettingsFileProblem({ filePath: payload.filePath, reason: payload.reason });
+      }
+    });
+    return unsubscribe;
+  }, [isConnected, subscribe]);
+
   // External changes pushed by the backend: patch the merged cache and
   // invalidate every GET_SETTINGS variant so scope reads re-sync.
   useEffect(() => {
@@ -388,6 +421,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       updateSettingWithScope,
       resetToGlobal,
       refreshSettings,
+      settingsFileProblem,
       ideAttached,
       ideProduct,
     }}>

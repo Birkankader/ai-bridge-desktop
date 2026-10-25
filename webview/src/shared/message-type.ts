@@ -665,6 +665,15 @@ export enum MessageType {
   SETTINGS_CHANGED = 'SETTINGS_CHANGED',
   /** Claude Code settings changed on disk/externally; clients should refresh. */
   CLAUDE_SETTINGS_CHANGED = 'CLAUDE_SETTINGS_CHANGED',
+  /**
+   * outbound backend→webview. The read state of the global settings file
+   * (`~/.ai-bridge/settings.js`), sent in answer to GET_SETTINGS so a tab learns
+   * about a corrupt file at load instead of when its first save fails. Payload:
+   * `{ unreadable: true, filePath, reason }` when the file exists but cannot be
+   * read or parsed — the backend runs on defaults and will never overwrite it —
+   * and `{ unreadable: false }` once it reads again.
+   */
+  SETTINGS_FILE_STATUS = 'SETTINGS_FILE_STATUS',
 
   // ───────────────────────────────────────────────────────────────────────
   // Node.js backend ↔ Kotlin (IDE-native JSON-RPC bridge channel)

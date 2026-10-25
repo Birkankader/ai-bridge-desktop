@@ -9,6 +9,7 @@ import { AskUserQuestionInputPanel } from './AskUserQuestionInputPanel';
 import { AcceptPlanPanel } from './AcceptPlanPanel';
 import { BannerArea } from './BannerArea';
 import { ConnectionLostBanner } from './ConnectionLostBanner';
+import { SettingsFileWarningBanner } from './SettingsFileWarningBanner';
 import { ChatActivityStatus } from './ChatActivityStatus';
 import { BrowserPermissionBanner } from './BrowserPermissionBanner';
 import { BackgroundTasksPanel } from './BackgroundTasksPanel';
@@ -380,6 +381,7 @@ function ChatPageContent() {
       <BannerArea>
 
         <ConnectionLostBanner />
+        <SettingsFileWarningBanner />
         <BrowserPermissionBanner />
         <AccountSwitchErrorBanner />
 

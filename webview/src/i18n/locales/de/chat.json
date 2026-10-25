@@ -37,6 +37,11 @@
     "stopBackgroundConfirm_other": "Den Abbruch der Hintergrundaufgaben in dieser Unterhaltung anfordern (Anzahl: {{count}})? Nachrichten in der Warteschlange werden separat verwaltet."
   },
   "fileOpenFailed": "{{path}} konnte nicht geöffnet werden",
+  "settingsFileWarning": {
+    "title": "Ihre Einstellungsdatei konnte nicht gelesen werden",
+    "reason": "Grund: {{reason}}",
+    "hint": "Die App verwendet Standardeinstellungen und überschreibt diese Datei nicht. Beheben oder entfernen Sie die Datei und laden Sie dann neu."
+  },
   "inputBanner": {
     "close": "Schließen"
   },

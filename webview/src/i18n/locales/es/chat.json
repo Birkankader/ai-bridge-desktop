@@ -37,6 +37,11 @@
     "stopBackgroundConfirm_other": "¿Solicitar la cancelación de las tareas en segundo plano de esta conversación (total: {{count}})? Los mensajes en cola se gestionan por separado."
   },
   "fileOpenFailed": "No se pudo abrir {{path}}",
+  "settingsFileWarning": {
+    "title": "No se pudo leer tu archivo de ajustes",
+    "reason": "Motivo: {{reason}}",
+    "hint": "La aplicación usa los ajustes predeterminados y no sobrescribirá este archivo. Corrígelo o elimínalo y vuelve a cargar."
+  },
   "inputBanner": {
     "close": "Cerrar"
   },

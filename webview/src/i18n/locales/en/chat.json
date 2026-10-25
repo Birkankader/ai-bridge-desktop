@@ -34,6 +34,11 @@
     "stopBackgroundConfirm_other": "Request cancellation of {{count}} background tasks in this conversation? Queued messages are managed separately."
   },
   "fileOpenFailed": "Couldn't open {{path}}",
+  "settingsFileWarning": {
+    "title": "Your settings file could not be read",
+    "reason": "Reason: {{reason}}",
+    "hint": "The app is using default settings and will not overwrite this file. Fix or remove it, then reload."
+  },
   "inputBanner": {
     "close": "Close"
   },

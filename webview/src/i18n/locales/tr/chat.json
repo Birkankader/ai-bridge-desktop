@@ -37,6 +37,11 @@
     "stopBackgroundConfirm_other": "Bu sohbetteki {{count}} arka plan işi için iptal istensin mi? Kuyruktaki mesajlar ayrı yönetilir."
   },
   "fileOpenFailed": "{{path}} açılamadı",
+  "settingsFileWarning": {
+    "title": "Ayar dosyanız okunamadı",
+    "reason": "Neden: {{reason}}",
+    "hint": "Uygulama varsayılan ayarlarla çalışıyor ve bu dosyanın üzerine yazmayacak. Dosyayı düzeltin veya silin, ardından yeniden yükleyin."
+  },
   "inputBanner": {
     "close": "Kapat"
   },

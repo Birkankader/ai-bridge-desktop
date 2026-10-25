@@ -37,6 +37,11 @@
     "stopBackgroundConfirm_other": "Demander l’annulation des tâches en arrière-plan de cette conversation (nombre : {{count}}) ? Les messages en file d’attente sont gérés séparément."
   },
   "fileOpenFailed": "Impossible d'ouvrir {{path}}",
+  "settingsFileWarning": {
+    "title": "Votre fichier de paramètres n’a pas pu être lu",
+    "reason": "Raison : {{reason}}",
+    "hint": "L’application utilise les paramètres par défaut et ne remplacera pas ce fichier. Corrigez-le ou supprimez-le, puis rechargez."
+  },
   "inputBanner": {
     "close": "Fermer"
   },
