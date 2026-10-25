@@ -13,7 +13,7 @@ import { getStrippableAuthEnvKeys } from './features/claude-settings';
 import { augmentedPath } from './augmented-path';
 import { attachMcpContainerReclaim } from './mcp-container-reclaimer';
 import { resolveWslCwd } from './wsl-path';
-import { execViaCmdArgv } from './win-exec';
+import { execViaCmdArgv, assertResolvedWindowsLauncher } from './win-exec';
 import { pickWin32Launcher } from './which-launcher';
 import { spawnWin32JobCli, utf8BashEnv } from './win-job';
 import { decodeConsoleOutput } from './console-encoding';
@@ -127,6 +127,17 @@ export class Claude {
 
   static get command(): string {
     return Claude.cliPath || 'claude';
+  }
+
+  /**
+   * The launcher to run: the absolute path `where`/`which` resolved, or the
+   * configured command when it found nothing. On win32 the answer is not safe to
+   * spawn with arbitrary arguments until it passes
+   * {@link assertResolvedWindowsLauncher} — every caller that hands the CLI values
+   * from user or project config (MCP names, JSON payloads) must let that fail closed.
+   */
+  static async resolveLauncher(): Promise<string> {
+    return (await Claude.which()) ?? Claude.command;
   }
 
   /**
@@ -465,7 +476,7 @@ export class Claude {
     // Resolve the launcher to an absolute path, then delegate the quoting and the
     // launch plan to the shared helper (execViaCmdArgv); here we only add the
     // launcher resolution + env/cwd projection specific to the Claude launcher.
-    const launcher = (await Claude.which()) ?? Claude.command;
+    const launcher = await Claude.resolveLauncher();
     Claude.assertCanStart(options?.signal);
     // Fail closed: only a launcher that win-exec starts through a safe route (a
     // pre-quoted batch line, or the .exe/.com directly) may receive these arguments.
@@ -473,9 +484,7 @@ export class Claude {
     // bare `claude` or an extension-less path, which would take the legacy
     // `cmd /c <launcher> ...args` shape where a `&` in an MCP server name or an
     // `add-json` payload (a cloned repo's .mcp.json supplies both) runs as a command.
-    if (!/\.(cmd|bat|exe|com)$/i.test(launcher)) {
-      throw new Error('Could not resolve the claude launcher (where claude failed); set the Claude CLI path in settings and retry.');
-    }
+    assertResolvedWindowsLauncher(launcher);
     // `mcp get`/`remove`/`logout` and friends can start the user's MCP servers
     // (docker containers included), so their stragglers are reclaimed like any
     // other exec. `add-json` only writes config: it was measured not to start any.

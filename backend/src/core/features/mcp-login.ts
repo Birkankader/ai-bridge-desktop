@@ -2,7 +2,7 @@ import { chmodSync, statSync } from 'fs';
 import { createRequire } from 'module';
 import { dirname, join } from 'path';
 import { Claude } from '../claude';
-import { planWindowsLaunch } from '../win-exec';
+import { assertResolvedWindowsLauncher, planWindowsLaunch } from '../win-exec';
 import { resolveWslCwd } from '../wsl-path';
 import {
   McpAuthenticationState,
@@ -129,8 +129,9 @@ const defaultDeps: McpLoginDeps = {
   loadPty: loadNodePty,
   // Resolved to an absolute path on every platform: a PTY looks a bare name up in the
   // backend's own PATH, which lacks what Claude.env adds (where the CLI usually lives
-  // when an IDE, not a shell, started the backend).
-  resolveLauncher: async () => (await Claude.which()) ?? Claude.command,
+  // when an IDE, not a shell, started the backend). On win32 an unresolved launcher is
+  // refused in [launch] rather than guessed at.
+  resolveLauncher: () => Claude.resolveLauncher(),
   baseEnv: () => Claude.env,
   platform: process.platform,
   timeoutMs: MCP_LOGIN_TIMEOUT_MS,
@@ -333,9 +334,14 @@ async function launch(
   try {
     const launcher = await deps.resolveLauncher();
     if (deps.platform === 'win32') {
+      // The same rule Claude.execViaCmd applies: a bare `claude` (where failed) or an
+      // extension-less path would be run as a batch command, and a native claude.exe
+      // would then receive an extra caret level in a name holding a space or `&`.
+      // Refuse instead of guessing which file PATHEXT would have found.
+      assertResolvedWindowsLauncher(launcher);
       // A .cmd shim must go through cmd.exe as ONE pre-quoted command line (a name such as
       // `a & b` must stay one argument); node-pty takes a string as a ready command line.
-      const plan = planWindowsLaunch(launcher, cliArgs, { assumeBatch: true });
+      const plan = planWindowsLaunch(launcher, cliArgs);
       file = plan.file;
       args = plan.windowsVerbatimArguments ? plan.args.join(' ') : plan.args;
     } else {

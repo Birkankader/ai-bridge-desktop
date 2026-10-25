@@ -330,14 +330,42 @@ describe('how the CLI is launched', () => {
     expect(args).toEqual(['mcp', 'login', '--no-browser', 'aib spaced']);
   });
 
-  it('treats a bare launcher name as a .cmd shim on win32', async () => {
+  // The bug this replaces: an unresolved launcher used to be treated as a batch file, so
+  // `.exe`-install users got the batch escaping's extra carets (`a^ b` for `a b`) on a
+  // native binary. execViaCmd refuses in that situation; the sign-in now does the same.
+  it('refuses a bare launcher name instead of guessing it is a batch file (win32)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     install({ platform: 'win32', resolveLauncher: async () => 'claude' });
 
-    await start().result;
+    const { result, updates } = start({ name: 'aib spaced' });
+    const res = await result;
 
-    const [file, args] = spawnCalls[0];
-    expect(file).toBe(process.env.ComSpec || 'cmd.exe');
-    expect(args).toBe(['/d', '/v:off', '/s', '/c', buildCmdCommandLine('claude', ['mcp', 'login', '--no-browser', 'aib-fixture'])].join(' '));
+    expect(res.status).toBe('error');
+    expect(res).toMatchObject({ error: expect.stringMatching(/Could not resolve the claude launcher.*Claude CLI path/) });
+    expect(spawnCalls).toEqual([]);
+    expect(updates).toEqual([]);
+    // Not a PTY problem: the next, resolvable launch still gets one.
+    install({ platform: 'win32', resolveLauncher: async () => 'C:\\npm\\claude.cmd' });
+    expect(await start().result).toEqual({ status: 'started' });
+    expect(spawnCalls).toHaveLength(1);
+  });
+
+  it('refuses an extension-less resolved launcher (win32)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    install({ platform: 'win32', resolveLauncher: async () => 'C:\\tools\\claude' });
+
+    const { result } = start({ name: 'a b' });
+
+    expect(await result).toMatchObject({ status: 'error', error: expect.stringMatching(/Claude CLI path/) });
+    expect(spawnCalls).toEqual([]);
+  });
+
+  it('passes a name with spaces and cmd metacharacters to an .exe launcher untouched (win32)', async () => {
+    install({ platform: 'win32', resolveLauncher: async () => 'C:\\Users\\a b\\.local\\bin\\claude.exe' });
+
+    await start({ name: 'a&b c^d' }).result;
+
+    expect(spawnCalls[0][1]).toEqual(['mcp', 'login', '--no-browser', 'a&b c^d']);
   });
 
   it('collapses env keys that differ only in case on win32, the later one winning', async () => {
