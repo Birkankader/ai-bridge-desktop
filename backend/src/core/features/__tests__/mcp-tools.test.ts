@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapMcpTool, buildTransport } from '../mcp-tools';
+import { mapMcpTool, buildTransport, isMcpAuthError } from '../mcp-tools';
 import { McpTransportType } from '../../../shared';
 import type { McpServerConfig } from '../../../shared';
 
@@ -78,5 +78,53 @@ describe('buildTransport', () => {
 
   it('returns null for claudeai-proxy (needs OAuth, not directly probeable)', async () => {
     expect(await buildTransport({ type: McpTransportType.CLAUDEAI_PROXY, url: 'https://example' }, noEnv)).toBeNull();
+  });
+});
+
+/**
+ * The distinction the detail view needs: an OAuth server answering 401 must not
+ * be reported as a plain connection failure, because the user cannot retry it
+ * away at this layer. Sign-in belongs to the CLI.
+ */
+describe('isMcpAuthError', () => {
+  it('recognises the 401 the StreamableHTTP transport reports', () => {
+    // Measured message shape from the SDK for an OAuth-protected endpoint.
+    expect(isMcpAuthError(new Error('Error POSTing to endpoint (HTTP 401): Unauthorized'))).toBe(true);
+  });
+
+  it('recognises a bare 401 on an error code', () => {
+    expect(isMcpAuthError(Object.assign(new Error('bad status'), { code: 401 }))).toBe(true);
+  });
+
+  it('recognises the OAuth vocabulary without a status code', () => {
+    for (const message of [
+      'Unauthorized',
+      'unauthenticated: token expired',
+      'invalid_token',
+      'invalid_grant',
+      'server needs-auth',
+      'authentication required',
+      '401',
+    ]) {
+      expect(isMcpAuthError(new Error(message))).toBe(true);
+    }
+  });
+
+  it('does not treat a 403 as a sign-in problem', () => {
+    // A 403 is a permission/policy answer; telling the user to sign in again
+    // would be a fresh wrong explanation in place of the old generic one.
+    expect(isMcpAuthError(new Error('Error POSTing to endpoint (HTTP 403): Forbidden'))).toBe(false);
+  });
+
+  it('leaves ordinary failures alone', () => {
+    for (const error of [
+      new Error('MCP connect timed out after 15000ms'),
+      new Error('connect ECONNREFUSED 127.0.0.1:8080'),
+      'ENOENT',
+      null,
+      undefined,
+    ]) {
+      expect(isMcpAuthError(error)).toBe(false);
+    }
   });
 });

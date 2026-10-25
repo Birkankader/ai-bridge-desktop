@@ -135,6 +135,7 @@
       "disable": "Desativar",
       "loadingTools": "Carregando ferramentas…",
       "loadToolsError": "Não foi possível carregar as ferramentas",
+      "loadToolsNeedsChat": "Este servidor faz login pela CLI do Claude. A lista de ferramentas aparece quando um chat deste espaço de trabalho se conecta a ele.",
       "missingVars": "Variáveis de ambiente ausentes: {{vars}}",
       "viewTools": "Ver ferramentas ({{count}})",
       "readOnly": "somente leitura",
