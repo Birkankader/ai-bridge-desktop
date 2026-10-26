@@ -29,13 +29,13 @@ A lock file left behind by an older version is cleaned up on the next run.
 
 **Second, closing the IDE now shuts the backend down with it.**
 
-It used to stay running, so that a browser or tunnel client could keep working past the IDE.
+It used to stay running, so that a browser client could keep working past the IDE.
 
 But a backend left behind that way has no IDE to stop it from either — and that is what this whole problem was made of.
 
 Now whatever started the backend also ends it: the IDE when you started it from the IDE, the terminal when you started it there.
 
-**Keeping a tunnel session going after closing the IDE no longer works.** In exchange, what runs on your machine is something you can reliably stop.
+**Keeping a browser session going after closing the IDE no longer works.** In exchange, what runs on your machine is something you can reliably stop.
 
 **Third, there is now a way out when you do get stuck.**
 

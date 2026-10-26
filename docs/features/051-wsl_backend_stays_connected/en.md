@@ -80,7 +80,7 @@ The backend **waits fifteen seconds**, and only if nothing reconnects in that wi
 
 The rule [#360](https://github.com/Swttch/swttch/pull/360) established still holds.
 
-**Whoever launched the backend ends it**, no matter who else is attached over a browser or a tunnel.
+**Whoever launched the backend ends it**, no matter who else is attached over a browser.
 
 Chat connections are separate from the IDE's dedicated connection, so an open chat window does not change the verdict.
 

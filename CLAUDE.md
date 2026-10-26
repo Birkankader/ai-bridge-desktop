@@ -182,7 +182,8 @@ User data is stored in `~/.ai-bridge` (`join(homedir(), '.ai-bridge')` in the ba
 |------|------|
 | `settings.js` | Global settings |
 | `accounts.json`, `accounts/<id>.json` | Saved Claude accounts (credential snapshots, permission `600`) |
-| `projects.json`, `scheduled-messages.json`, `conversation-annotations.json`, `profile.json` | Project list, scheduled messages, message bookmarks and notes, per-install pseudonymous id |
+| `projects.json`, `scheduled-messages.json`, `conversation-annotations.json` | Project list, scheduled messages, message bookmarks and notes |
+| `profile.json` | Per-install pseudonymous id from older releases. Nothing reads or writes it now; it stays like the rest |
 | `harnesses/`, `harness-sessions/` | Installed ACP harnesses and their conversations |
 | `context-limits/`, `task-limits/` | Budget caches |
 | `logs/` | Diagnostic logs ([logging.md](./logging.md)) |
@@ -219,7 +220,7 @@ Idle → Streaming → Waiting Permission → Has Diff → Error
 | **Session dropdown** | The dropdown menu that opens when the session dropdown toggle button is clicked |
 | **New tab button** | The plus button on the right side of the top bar. When clicked, it opens a new Claude Code editor tab in the IDE |
 | **Initialized session** | The state in which not even the first message has been started yet, so no session has been created |
-| **Input banner** | The notice line that appears directly above the chat input (generic component `InputBanner`). Distinct from the top banner (`BannerArea`) at the very top of the screen. Composed of text on the left + actions on the right + an X close button at the far right. Reused for things like the telemetry consent notice |
+| **Input banner** | The notice line that appears directly above the chat input (generic component `InputBanner`). Distinct from the top banner (`BannerArea`) at the very top of the screen. Composed of text on the left + actions on the right + an X close button at the far right. Used for notices such as the auto mode fallback |
 
 ## Build Commands
 
