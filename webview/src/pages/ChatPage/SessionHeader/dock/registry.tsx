@@ -1,17 +1,8 @@
 import type { ComponentType } from 'react';
-import {
-  ClockIcon,
-  Cog6ToothIcon,
-  ComputerDesktopIcon,
-  PlusIcon,
-  QueueListIcon,
-  Battery50Icon,
-} from '@heroicons/react/24/outline';
+import { ClockIcon, Cog6ToothIcon, PlusIcon, QueueListIcon } from '@heroicons/react/24/outline';
 import { DockItemId } from '@/types/settings';
-import { TokenBatteryButton } from '../TokenBatteryButton';
 import { ScheduledMessagesButton } from '../ScheduledMessagesButton';
 import { BackgroundTasksButton } from '../BackgroundTasksButton';
-import { TunnelButton } from '../TunnelButton';
 import { SettingsButton } from '../SettingsButton';
 import { NewTabButton } from '../NewTabButton';
 
@@ -21,9 +12,9 @@ import { NewTabButton } from '../NewTabButton';
  * Deliberately shallow: it names the icon, the label, and the component that
  * renders the dock icon — it does NOT hold the click behaviour. Actions live in
  * {@link useDockItemActions} because a plain object cannot call hooks, and each
- * item needs live state (a badge count, the battery level, whether the tunnel is
- * up). Keeping state inside the item's own component is also what lets an item
- * hide itself (`return null`) without the dock knowing why.
+ * item needs live state (a badge count). Keeping state inside the item's own
+ * component is also what lets an item hide itself (`return null`) without the
+ * dock knowing why.
  */
 export interface DockItemDef {
   id: DockItemId;
@@ -33,8 +24,7 @@ export interface DockItemDef {
   icon: ComponentType<{ className?: string }>;
   /**
    * Renders the dock icon. Owns its own hooks, its own live status, and the
-   * decision to render nothing when the feature has nothing to show (no
-   * reservations, not logged in, no usage data).
+   * decision to render nothing when the feature has nothing to show.
    */
   DockView: ComponentType;
 }
@@ -46,12 +36,6 @@ export interface DockItemDef {
  */
 export const DOCK_ITEMS: readonly DockItemDef[] = [
   {
-    id: DockItemId.TOKEN_BATTERY,
-    labelKey: 'sessionHeader.dock.items.tokenBattery',
-    icon: Battery50Icon,
-    DockView: TokenBatteryButton,
-  },
-  {
     id: DockItemId.SCHEDULED_MESSAGES,
     labelKey: 'scheduledMessages.title',
     icon: ClockIcon,
@@ -62,12 +46,6 @@ export const DOCK_ITEMS: readonly DockItemDef[] = [
     labelKey: 'sessionHeader.backgroundTasks.title',
     icon: QueueListIcon,
     DockView: BackgroundTasksButton,
-  },
-  {
-    id: DockItemId.TUNNEL,
-    labelKey: 'sessionHeader.tunnel.title',
-    icon: ComputerDesktopIcon,
-    DockView: TunnelButton,
   },
   {
     id: DockItemId.SETTINGS,

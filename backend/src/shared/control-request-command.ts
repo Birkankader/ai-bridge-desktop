@@ -76,7 +76,6 @@ export const CONTROL_REQUEST_COMMANDS: readonly ControlRequestCommand[] = [
  *
  * Matches the command name exactly, or followed by whitespace — `/btw` and
  * `/btw how do I...` both match, `/btwX` is a different word and does not.
- * Mirrors how `matchesUsageCommand` reads its own command.
  */
 export function matchControlRequestCommand(
   trimmed: string,

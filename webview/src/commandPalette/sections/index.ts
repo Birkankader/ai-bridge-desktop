@@ -3,7 +3,7 @@ export { ContextSection } from './context/ContextSection';
 export { QuickRequestsSection } from './quickRequests/QuickRequestsSection';
 export { ModelSection } from './model/ModelSection';
 export { CustomizeSection } from './customize/CustomizeSection';
-export { SlashCommandsSection, ClearCommand, UsageCommand, CliPassthroughCommand, ModelSlashCommand, ControlRequestSlashCommand, buildControlRequestCommands } from './slashCommands';
+export { SlashCommandsSection, ClearCommand, CliPassthroughCommand, ModelSlashCommand, ControlRequestSlashCommand, buildControlRequestCommands } from './slashCommands';
 export { SettingsSection } from './settings/SettingsSection';
 export { SupportSection } from './support/SupportSection';
 

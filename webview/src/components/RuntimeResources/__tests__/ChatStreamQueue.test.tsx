@@ -21,8 +21,6 @@ vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => mocks.ses
 vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlResponse: null, refresh: vi.fn() }) }));
 vi.mock('@/contexts/ClaudeSettingsContext', () => ({ useClaudeSettings: () => ({ settings: {} }) }));
 vi.mock('react-router-dom', () => ({ useLocation: () => ({ state: null }) }));
-vi.mock('@/commandPalette/sections/slashCommands/UsageCommand', () => ({ matchesUsageCommand: () => false }));
-vi.mock('@/commandPalette/sections/model/AccountUsageItem', () => ({ OPEN_ACCOUNT_USAGE_EVENT: 'open-account-usage' }));
 
 describe('chat admission queue integration', () => {
   let listeners: Map<string, Set<(message: IPCMessage) => void>>;

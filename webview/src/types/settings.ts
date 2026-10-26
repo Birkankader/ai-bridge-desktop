@@ -173,16 +173,13 @@ export enum SettingKey {
  * is reachable from the ⋮ menu rather than invisible forever.
  */
 export enum DockItemId {
-  TOKEN_BATTERY = 'tokenBattery',
   SCHEDULED_MESSAGES = 'scheduledMessages',
   BACKGROUND_TASKS = 'backgroundTasks',
-  TUNNEL = 'tunnel',
   SETTINGS = 'settings',
   NEW_TAB = 'newTab',
-  // Accounts are NOT a dock item: the switcher is a picker (a list of saved
-  // accounts), not a single action, and always sits as its own icon to the
-  // right of ⋮ instead. A layout saved with the old 'accountSwitcher' id simply
-  // drops it — normalizeDockLayout discards ids it does not recognize.
+  // A layout saved with a removed id ('tokenBattery', 'tunnel',
+  // 'accountSwitcher') simply drops it — normalizeDockLayout discards ids it
+  // does not recognize.
 }
 
 /**

@@ -24,8 +24,6 @@ vi.mock('@/contexts/WorkflowStateContext', async () => {
     },
   };
 });
-vi.mock('@/hooks', () => ({ useTunnelStatus: () => ({ tunnelEnabled: false }) }));
-
 import { DockItemStatus } from '../DockItemStatus';
 
 function Icon() {
@@ -40,7 +38,7 @@ describe('DockItemStatus', () => {
     rerender(<DockItemStatus id={DockItemId.BACKGROUND_TASKS} icon={Icon} labelKey="row" />);
     expect(screen.getByText('3')).toBeInTheDocument();
 
-    rerender(<DockItemStatus id={DockItemId.TOKEN_BATTERY} icon={Icon} labelKey="row" />);
+    rerender(<DockItemStatus id={DockItemId.SETTINGS} icon={Icon} labelKey="row" />);
     expect(screen.queryByText('3')).toBeNull();
     expect(screen.getByText('row')).toBeInTheDocument();
   });

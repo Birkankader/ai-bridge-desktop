@@ -21,10 +21,10 @@ describe('normalizeDockLayout', () => {
 
   it('keeps the saved order', () => {
     const result = normalizeDockLayout({
-      order: [DockItemId.SETTINGS, DockItemId.NEW_TAB, DockItemId.TUNNEL],
+      order: [DockItemId.SETTINGS, DockItemId.NEW_TAB, DockItemId.BACKGROUND_TASKS],
       visible: [],
     });
-    expect(result.order.slice(0, 3)).toEqual([DockItemId.SETTINGS, DockItemId.NEW_TAB, DockItemId.TUNNEL]);
+    expect(result.order.slice(0, 3)).toEqual([DockItemId.SETTINGS, DockItemId.NEW_TAB, DockItemId.BACKGROUND_TASKS]);
   });
 
   // A newly shipped item is absent from every layout saved before it existed. It
@@ -39,7 +39,7 @@ describe('normalizeDockLayout', () => {
   });
 
   it('order always covers every known id exactly once', () => {
-    const result = normalizeDockLayout({ order: [DockItemId.TUNNEL], visible: [] });
+    const result = normalizeDockLayout({ order: [DockItemId.BACKGROUND_TASKS], visible: [] });
     expect([...result.order].sort()).toEqual([...ALL_IDS].sort());
     expect(new Set(result.order).size).toBe(ALL_IDS.length);
   });
@@ -76,7 +76,7 @@ describe('normalizeDockLayout', () => {
   });
 
   it('is idempotent — normalizing its own output changes nothing', () => {
-    const once = normalizeDockLayout({ order: [DockItemId.TUNNEL], visible: [DockItemId.TUNNEL] });
+    const once = normalizeDockLayout({ order: [DockItemId.BACKGROUND_TASKS], visible: [DockItemId.BACKGROUND_TASKS] });
     expect(normalizeDockLayout(once)).toEqual(once);
   });
 });
