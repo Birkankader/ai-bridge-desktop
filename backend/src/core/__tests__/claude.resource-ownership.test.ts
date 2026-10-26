@@ -42,7 +42,7 @@ describe('backend ownership of helper CLI processes', () => {
       queueMicrotask(() => callback(null, Buffer.from('ok'), Buffer.alloc(0)));
       return metadata;
     });
-    expect(Claude.spawn(['auth', 'login'])).toBe(config);
+    expect(Claude.spawnWith('claude', ['mcp', 'list'])).toBe(config);
     await expect(Claude.exec(['--version'])).resolves.toEqual({ stdout: 'ok', stderr: '' });
     expect(tracked).toEqual([config, metadata]);
   });
@@ -54,7 +54,7 @@ describe('backend ownership of helper CLI processes', () => {
       queueMicrotask(() => callback(null, Buffer.alloc(0), Buffer.alloc(0)));
       return child(41004);
     });
-    expect(() => Claude.spawn(['auth', 'login'])).toThrow(/shutting down/i);
+    expect(() => Claude.spawnWith('claude', ['mcp', 'list'])).toThrow(/shutting down/i);
     await expect(Claude.exec(['--version'])).rejects.toThrow(/shutting down/i);
     expect(mocks.spawn).not.toHaveBeenCalled();
     expect(mocks.execFile).not.toHaveBeenCalled();

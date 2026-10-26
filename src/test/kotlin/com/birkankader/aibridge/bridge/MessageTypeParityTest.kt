@@ -38,8 +38,9 @@ class MessageTypeParityTest {
         assertTrue(end > start, "${file.path}: the MessageType enum is closed by a `}` on its own line")
         val body = source.substring(start, end).replace(comment, "")
         val members = member.findAll(body).map { it.groupValues[1] to it.groupValues[2] }.toList()
-        // A parser that silently finds nothing would pass every comparison below.
-        assertTrue(members.size >= 150, "${file.path}: parsed only ${members.size} members, the parser is broken")
+        // A parser that silently finds nothing would pass every comparison below. The floor
+        // sits well under the real count, so removing members that are no longer sent does not trip it.
+        assertTrue(members.size >= 100,"${file.path}: parsed only ${members.size} members, the parser is broken")
         return members
     }
 

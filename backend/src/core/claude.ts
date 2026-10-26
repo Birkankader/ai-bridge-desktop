@@ -158,23 +158,18 @@ export class Claude {
   }
 
   /**
-   * Spawn `claude`. Pass `win32JobSessionId` ONLY for the long-lived chat CLI: on
-   * win32 it routes the spawn through a Job Object wrapper so the whole CLI tree —
-   * including MSYS/git-bash workers that reparent out of the taskkill /F /T tree —
-   * is torn down when the wrapper (or the backend) dies. The sessionId rides along
-   * so the on-disk registry's orphan sweep can find and kill that wrapper. Short-
-   * lived spawns (auth, /usage, config) omit it and keep the plain shell path.
-   */
-  static spawn(args: string[], options?: SpawnOptions, win32JobSessionId?: string): ChildProcess {
-    return Claude.spawnWith(Claude.command, args, options, win32JobSessionId);
-  }
-
-  /**
-   * {@link spawn} for a stand-in that speaks the CLI's protocol in its place —
-   * the ACP bridge that runs a third-party harness. It goes through the very same
-   * funnel (job object, environment, lifecycle tracking), so nothing that keeps
-   * the CLI supervised is skipped for it. The command is used verbatim: on win32
-   * the caller quotes tokens that hold spaces, as the shell path does not.
+   * Spawn `command`: `claude`, or a stand-in that speaks the CLI's protocol in its
+   * place (the ACP bridge that runs a third-party harness). Both go through this
+   * one funnel (job object, environment, lifecycle tracking), so nothing that keeps
+   * the CLI supervised is skipped for either. The command is used verbatim: on
+   * win32 the caller quotes tokens that hold spaces, as the shell path does not.
+   *
+   * Pass `win32JobSessionId` ONLY for the long-lived chat CLI: on win32 it routes
+   * the spawn through a Job Object wrapper so the whole CLI tree — including
+   * MSYS/git-bash workers that reparent out of the taskkill /F /T tree — is torn
+   * down when the wrapper (or the backend) dies. The sessionId rides along so the
+   * on-disk registry's orphan sweep can find and kill that wrapper. Short-lived
+   * spawns (/usage, config) omit it and keep the plain shell path.
    */
   static spawnWith(command: string, args: string[], options?: SpawnOptions, win32JobSessionId?: string): ChildProcess {
     Claude.assertCanStart(options?.signal);
@@ -226,10 +221,10 @@ export class Claude {
   }
 
   /**
-   * {@link spawn} for auth-bearing CLI calls (chat `-p`, `/usage`): identical to spawn but
+   * {@link spawnWith} for auth-bearing CLI calls (chat `-p`, `/usage`): identical to it but
    * also strips inherited OAuth tokens for [workingDir] so the child authenticates the same
-   * way `auth status` reports. Use this instead of spawn for anything whose result depends on
-   * the active credentials. Do NOT use it for `auth login` (it intentionally re-authenticates).
+   * way `auth status` reports. Use this instead of spawnWith for anything whose result depends
+   * on the active credentials.
    */
   static async spawnAuthed(
     args: string[],
@@ -268,8 +263,8 @@ export class Claude {
   }
 
   /**
-   * Terminate a process spawned via {@link spawn} AND its children. On win32
-   * spawn() runs through a shell, so the real `claude` is a grandchild of
+   * Terminate a process spawned via {@link spawnWith} AND its children. On win32
+   * spawnWith() runs through a shell, so the real `claude` is a grandchild of
    * cmd.exe — a plain SIGTERM to `proc` leaves it orphaned. `taskkill /T` tears
    * down the whole tree. On macOS/Linux, chat CLIs are spawned detached (see
    * claude-process.ts) so they lead their own process group and signalling

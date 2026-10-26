@@ -15,15 +15,15 @@ export class WebSocketRequestFlow<T> {
     private readonly handle: (message: T) => Promise<void> | void,
     private readonly onError: (error: unknown, message: T) => void,
     private readonly isControl: (message: T) => boolean,
-    private readonly isInteractive: (message: T) => boolean,
     private readonly concurrency = 16,
   ) {}
 
   receive(message: T): void {
     if (this.disposed) return;
-    // LOGIN waits for a later SUBMIT_LOGIN_CODE. Interactive/control handlers
-    // must not occupy all ordinary slots and prevent their own reply arriving.
-    if (this.isControl(message) || this.isInteractive(message)) {
+    // A control message often answers a handler that is still running (a tool
+    // permission, an MCP sign-in callback). It must not queue behind full slots
+    // and keep the handler it answers waiting forever.
+    if (this.isControl(message)) {
       this.run(message, false);
     } else if (!this.pressured && this.active < this.concurrency && this.pending.length === 0) {
       this.run(message, true);

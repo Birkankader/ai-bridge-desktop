@@ -264,13 +264,13 @@ export async function withMcpContainerReclaim<T>(
 /**
  * Reclaim a spawned CLI's MCP containers when that CLI exits.
  *
- * Attached inside `Claude.spawn` rather than at each call site, because the call
+ * Attached inside `Claude.spawnWith` rather than at each call site, because the call
  * sites cannot be enumerated reliably: measurement found `claude auth status` and
  * the slash-command config probe starting MCP servers too, neither of which reads
  * like an MCP command. One attachment point covers every CLI the backend starts,
  * including ones added later.
  *
- * The snapshot is started but not awaited, because `Claude.spawn` is synchronous.
+ * The snapshot is started but not awaited, because `Claude.spawnWith` is synchronous.
  * That is safe with room to spare: `docker ps` answers in tens of milliseconds
  * while a CLI takes far longer to boot and complete an MCP handshake, so the
  * snapshot lands well before the first container appears. If it ever did not, the

@@ -13,7 +13,7 @@ describe('WebSocket request flow', () => {
     const flow = new WebSocketRequestFlow<number>(socket, message => {
       started.push(message);
       return new Promise(resolve => finish.push(resolve));
-    }, vi.fn(), () => false, () => false, 2);
+    }, vi.fn(), () => false, 2);
     for (let i = 0; i < 5; i++) flow.receive(i);
     await settle();
     expect(started).toEqual([0, 1]);
@@ -26,27 +26,26 @@ describe('WebSocket request flow', () => {
     expect(socket.resume).toHaveBeenCalledOnce();
   });
 
-  it('keeps login replies usable while an interactive handler awaits user input', async () => {
+  it('runs a control message that answers a handler holding the only slot', async () => {
     const socket = { pause: vi.fn(), resume: vi.fn() };
-    let finishLogin!: () => void;
+    let finishWaiting!: () => void;
     const started: string[] = [];
     const flow = new WebSocketRequestFlow<string>(socket, message => {
       started.push(message);
-      if (message === 'LOGIN') return new Promise(resolve => { finishLogin = resolve; });
-      if (message === 'CODE') finishLogin();
-    }, vi.fn(), message => message === 'CODE', message => message === 'LOGIN', 1);
-    flow.receive('LOGIN');
+      if (message === 'WAITING') return new Promise(resolve => { finishWaiting = resolve; });
+      if (message === 'ANSWER') finishWaiting();
+    }, vi.fn(), message => message === 'ANSWER', 1);
+    flow.receive('WAITING');
+    flow.receive('ANSWER');
     await settle();
-    expect(socket.pause).not.toHaveBeenCalled();
-    flow.receive('CODE');
-    await settle();
-    expect(started).toEqual(['LOGIN', 'CODE']);
+    expect(started).toEqual(['WAITING', 'ANSWER']);
+    expect(socket.resume).toHaveBeenCalledOnce();
   });
 
   it('waits for outgoing capacity and releases pending work after pressure clears', async () => {
     const socket = { pause: vi.fn(), resume: vi.fn() };
     const handle = vi.fn();
-    const flow = new WebSocketRequestFlow<string>(socket, handle, vi.fn(), () => false, () => false);
+    const flow = new WebSocketRequestFlow<string>(socket, handle, vi.fn(), () => false);
     flow.setPressure(true);
     flow.receive('first');
     flow.receive('second');
@@ -63,7 +62,7 @@ describe('WebSocket request flow', () => {
     const failure = new Error('handler failed');
     const onError = vi.fn();
     const handle = vi.fn(() => { throw failure; });
-    const flow = new WebSocketRequestFlow<string>(socket, handle, onError, () => false, () => false, 1);
+    const flow = new WebSocketRequestFlow<string>(socket, handle, onError, () => false, 1);
     flow.receive('first');
     flow.receive('queued');
     flow.dispose();

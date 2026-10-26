@@ -14,7 +14,6 @@ import type { IPCMessage } from '../core/types';
 import { ClientEnv, MessageType } from '../shared';
 import { isJetBrainsMode } from '../config/environment';
 import { getPluginVersion } from '../core/handlers/getVersion';
-import { cancelLogin } from '../core/handlers/login';
 import { cancelAllMcpLogins } from '../core/features/mcp-login';
 import { unwatchAllForConnection } from '../core/features/backgroundTaskOutputWatcher';
 import { reportBackendError, trackActivity } from '../core/features/telemetry';
@@ -328,11 +327,9 @@ export function startWebSocketServer(
             });
           }
         },
-        parsed => [MessageType.SUBMIT_LOGIN_CODE, MessageType.TOOL_RESPONSE,
-          MessageType.STOP_SESSION,
+        parsed => [MessageType.TOOL_RESPONSE, MessageType.STOP_SESSION,
           MessageType.SUBMIT_MCP_OAUTH_CALLBACK_URL, MessageType.CANCEL_MCP_SERVER_AUTHENTICATION,
         ].includes(parsed.type as MessageType),
-        parsed => parsed.type === MessageType.LOGIN,
       );
       const stopSendPressure = connections.setSendPressureListener(connectionId, pressured => requestFlow.setPressure(pressured));
       connections.getConnectionSignal(connectionId).addEventListener('abort', () => requestFlow.dispose(), { once: true });
@@ -359,10 +356,8 @@ export function startWebSocketServer(
         stopSendPressure();
         requestFlow.dispose();
         console.error('[node-backend]', `Client disconnected: ${connectionId}`);
-        // An interactive `claude auth login` waiting on stdin won't exit on its
-        // own once the webview is gone — kill it so it can't linger as a zombie.
-        cancelLogin(connectionId);
-        // Same for an MCP server sign-in running in a PTY: it belongs to this tab.
+        // An MCP server sign-in running in a PTY belongs to this tab and won't exit
+        // on its own once the webview is gone — kill it so it can't linger as a zombie.
         cancelAllMcpLogins(connectionId);
         // Same for background-task output watchers: fs.watch handles are ours,
         // so a closed tab must not leave them running forever.

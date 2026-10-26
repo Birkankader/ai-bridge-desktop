@@ -26,7 +26,7 @@ vi.mock('../features/settings', () => ({
 const FAKE_CLAUDE_CMD = 'C:\\Users\\me\\AppData\\npm\\claude.cmd';
 
 vi.mock('child_process', () => ({
-  // `once` as well as `on`: Claude.spawn hangs the MCP container reclaim off the
+  // `once` as well as `on`: Claude.spawnWith hangs the MCP container reclaim off the
   // process's `close` event, so a stand-in without it is not a ChildProcess.
   spawn: vi.fn(() => ({ on: vi.fn(), once: vi.fn() })),
   execFile: vi.fn(
@@ -165,9 +165,9 @@ describe('Claude', () => {
       expect(opts.shell).toBe(false);
     });
 
-    it('spawn() runs through a shell on win32', () => {
+    it('spawnWith() runs through a shell on win32', () => {
       setPlatform('win32');
-      Claude.spawn(['auth', 'login', '--claudeai']);
+      Claude.spawnWith('claude', ['mcp', 'list']);
       const opts = vi.mocked(cpSpawn).mock.calls[0]?.[2] as { shell?: boolean };
       expect(opts.shell).toBe(true);
     });

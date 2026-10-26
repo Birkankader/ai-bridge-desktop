@@ -54,8 +54,6 @@ import {
   getScheduledMessagesHandler,
   scheduledMessageDeliveredHandler,
 } from './scheduleMessage';
-import { loginHandler } from './login';
-import { submitLoginCodeHandler } from './submitLoginCode';
 import { openUrlHandler } from './openUrl';
 import { getAvailableTerminalsHandler } from './getAvailableTerminals';
 import { getAvailableEditorsHandler } from './getAvailableEditors';
@@ -276,12 +274,6 @@ export async function handleMessage(
       break;
     case MessageType.SCHEDULED_MESSAGE_DELIVERED:
       await scheduledMessageDeliveredHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.LOGIN:
-      await loginHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SUBMIT_LOGIN_CODE:
-      submitLoginCodeHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.OPEN_URL:
       await openUrlHandler(connectionId, message, connections, bridge);

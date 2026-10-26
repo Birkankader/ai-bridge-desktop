@@ -183,12 +183,6 @@ export enum MessageType {
   /** Run the install-method-specific update command for the Claude Code CLI. inbound webview→backend */
   UPDATE_CLI = 'UPDATE_CLI',
 
-  // -- Authentication --
-  /** Begin the CLI login flow (produces a login URL). */
-  LOGIN = 'LOGIN',
-  /** Submit the OAuth code pasted back by the user. */
-  SUBMIT_LOGIN_CODE = 'SUBMIT_LOGIN_CODE',
-
   // -- Diff review (request side) --
   /** Open a proposed diff in the IDE diff viewer. */
   OPEN_DIFF = 'OPEN_DIFF',
@@ -496,10 +490,6 @@ export enum MessageType {
   SET_TAB_NAME = 'SET_TAB_NAME',
   /** The project list payload in response to GET_PROJECTS. */
   PROJECTS_LIST = 'PROJECTS_LIST',
-
-  // -- Auth push --
-  /** The login URL became available during the LOGIN flow. */
-  LOGIN_URL_AVAILABLE = 'LOGIN_URL_AVAILABLE',
 
   // -- Settings change push --
   /** GUI settings changed on disk/externally; clients should refresh. */
