@@ -16,21 +16,12 @@
     "zoomIn": "Zoom avant",
     "reset": "Réinitialiser"
   },
-  "pairing": {
-    "title": "Appairage expiré",
-    "expiredDetail": "Ce lien à usage unique a expiré ou a déjà été utilisé. Scannez à nouveau le code QR de l'hôte pour réappairer cet appareil.",
-    "lockedDetail": "Trop de tentatives. Patientez un instant, puis scannez un nouveau code QR depuis l'hôte.",
-    "networkDetail": "Impossible de joindre l'hôte pour terminer l'appairage. Vérifiez votre connexion, puis scannez à nouveau le code QR de l'hôte."
-  },
   "forbidden": {
     "title": "403 · Accès refusé",
     "detail": "Cet appareil n'est pas appairé. Ouvrez AI Bridge sur l'ordinateur hôte pour vous connecter."
   },
   "contextChip": {
     "removeContext": "Supprimer le contexte"
-  },
-  "announcementCard": {
-    "close": "Fermer"
   },
   "errorBoundary": {
     "somethingWentWrong": "Une erreur s'est produite.",
@@ -39,32 +30,6 @@
   "effortSlider": {
     "tooltip": "Cliquez ou faites glisser pour définir le niveau d'effort",
     "tooltipUltracode": "Cliquez ou faites glisser pour définir le niveau d'effort (dernier niveau = ultracode)"
-  },
-  "accountUsage": {
-    "title": "Compte et utilisation",
-    "accountSection": "Compte",
-    "authMethod": "Méthode d'authentification",
-    "email": "E-mail",
-    "plan": "Forfait"
-  },
-  "usageSection": {
-    "title": "Utilisation",
-    "updated": "Mis à jour {{time}}",
-    "refresh": "Actualiser",
-    "session5hr": "Session (5 h)",
-    "weekly7day": "Hebdomadaire (7 jours)",
-    "weeklySonnet": "Sonnet hebdomadaire",
-    "weeklyOpus": "Opus hebdomadaire"
-  },
-  "usageReport": {
-    "title": "Contribution à l'utilisation",
-    "refresh": "Actualiser",
-    "empty": "Aucune répartition d'utilisation disponible.",
-    "requests": "{{value}} requêtes",
-    "sessions": "{{value}} sessions",
-    "request": "{{value}} requête",
-    "session": "{{value}} session",
-    "percentOfUsage": "% de l'utilisation"
   },
   "mcpModal": {
     "title": "Serveurs MCP",
@@ -177,61 +142,6 @@
       "disabled": "Désactivé"
     }
   },
-  "tunnelModal": {
-    "title": "Tunnel distant",
-    "remoteTunnelUnofficial": "Tunnel distant (non officiel)",
-    "exposeVia": "Exposer via cloudflared",
-    "installingCloudflared": "Installation de cloudflared…",
-    "connecting": "Connexion…",
-    "typicalTime": "Généralement ~1 min (installation : ~3 min)",
-    "preventSleep": "Empêcher la mise en veille",
-    "keepAwake": "Rester éveillé tant que le tunnel est actif",
-    "pairingHint": "Scannez pour appairer un appareil. Le QR contient un code à usage unique qui expire rapidement. Régénérez-le s'il cesse de fonctionner.",
-    "regeneratePairing": "Régénérer le code"
-  },
-  "tunnelStatusNotice": {
-    "tryAgain": "Réessayer",
-    "installGuide": "Guide d'installation",
-    "copyCommand": "Copier la commande",
-    "installConsent": "cloudflared n'est pas installé. L'installer maintenant et activer le tunnel ? Cela télécharge cloudflared (environ 3 minutes la première fois).",
-    "installAndEnable": "Installer et activer",
-    "cancel": "Annuler",
-    "notInstalledWarning": "cloudflared n'est pas encore installé. Activer le tunnel demandera de le télécharger (environ 3 minutes la première fois).",
-    "errors": {
-      "cloudflaredMissing": {
-        "title": "Impossible d’installer cloudflared",
-        "detail": "Le tunnel nécessite cloudflared, qui n’a pas pu être installé automatiquement. Installez-le manuellement, puis réessayez."
-      },
-      "timeout": {
-        "title": "Délai de connexion du tunnel dépassé",
-        "detail": "Impossible de joindre le serveur de tunnel Cloudflare à temps. Vérifiez votre réseau ou votre pare-feu — certaines régions restreignent l’accès à Cloudflare."
-      },
-      "exited": {
-        "title": "cloudflared s’est arrêté de manière inattendue",
-        "detail": "Le processus du tunnel s’est arrêté avant d’être prêt. Veuillez réessayer."
-      },
-      "unknown": {
-        "title": "Impossible de démarrer le tunnel",
-        "detail": "Une erreur inattendue s’est produite. Veuillez réessayer."
-      },
-      "statusFailed": {
-        "title": "Impossible de lire l’état du tunnel",
-        "detail": "Le backend n’a pas répondu. Vérifiez la connexion, puis réessayez."
-      },
-      "stopFailed": {
-        "title": "Impossible d’arrêter le tunnel",
-        "detail": "Le tunnel est peut-être toujours en cours d’exécution. Réessayez."
-      },
-      "sleepFailed": {
-        "title": "Impossible de modifier la prévention de la mise en veille",
-        "detail": "Le réglage n’a pas été modifié. Réessayez."
-      },
-      "pairingFailed": {
-        "title": "Impossible de créer un code d’appairage",
-        "detail": "Le code QR ne peut pas être affiché pour le moment. Réessayez."
-      }
-    }
-  },
   "sessionList": {
     "searchPlaceholder": "Rechercher des sessions...",
     "loadingSessions": "Chargement des sessions...",
@@ -257,10 +167,6 @@
       "message": "Voulez-vous vraiment supprimer « {{title}} » ?",
       "confirm": "Supprimer"
     }
-  },
-  "sponsorGated": {
-    "message": "Une fonctionnalité pour nos sponsors",
-    "learnMore": "En savoir plus"
   },
   "effortLevels": {
     "auto": "Auto",

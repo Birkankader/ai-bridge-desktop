@@ -48,12 +48,6 @@
     "retryingIn": "Backend disconnected. Next try in {{seconds}}s",
     "retryNow": "Retry now"
   },
-  "updateBanner": {
-    "released": "v{{version}} released!",
-    "restartRequired": "IDE restart required",
-    "update": "Update",
-    "skip": "Skip"
-  },
   "browserPermission": {
     "enableFromSettings": "Enable from browser settings",
     "allow": "Allow",
@@ -99,10 +93,6 @@
     "dragOverlay": {
       "dropHere": "Drop files or folders here"
     },
-    "ideSelectionTag": {
-      "including": "Including {{path}} in the next message — click to exclude",
-      "excluding": "Excluding {{path}} — click to include"
-    },
     "mentionDropdown": {
       "searching": "Searching...",
       "noMatchingFiles": "No matching files",
@@ -118,23 +108,10 @@
       "setModelNotification": "Set model to {{model}}"
     },
     "placeholder": {
-      "queueMessage": "Add a message to the queue...",
-      "focusHint": "⌘ Esc to focus or unfocus Claude"
+      "queueMessage": "Add a message to the queue..."
     },
     "ariaLabel": "Message {{agent}}",
-    "autoModeFallback": "Auto mode isn't available here — using the default permission mode instead.",
-    "dictation": {
-      "tapOrHold": "Tap or hold to record",
-      "stop": "Stop recording",
-      "error": "Dictation error: {{message}}",
-      "micDenied": "Microphone blocked — allow the IDE to use it in your system's privacy settings",
-      "micDeniedBrowser": "Microphone blocked — allow it from the lock icon in the address bar, then reload",
-      "noMic": "No microphone was found",
-      "kitMissing": "Voice input is unavailable in this independent edition.",
-      "notLoggedIn": "Voice input needs a signed-in Claude account. An API key on its own cannot reach dictation.",
-      "install": "Install",
-      "installing": "Installing…"
-    }
+    "autoModeFallback": "Auto mode isn't available here — using the default permission mode instead."
   },
   "sessionHeader": {
     "dock": {
@@ -151,28 +128,6 @@
     },
     "backgroundTasks": {
       "title": "Background tasks"
-    },
-    "tokenBattery": {
-      "setupTitle": "Click to set up usage tracking",
-      "setupLabel": "Setup"
-    },
-    "tunnel": {
-      "title": "Remote Tunnel (Unofficial)"
-    },
-    "accountSwitcher": {
-      "title": "Accounts",
-      "noSavedAccounts": "No saved accounts.",
-      "addAccount": "Add account",
-      "manageAccounts": "Manage accounts",
-      "switchedTo": "Switched to {{account}}",
-      "switchFailed": "Switch failed",
-      "fallbackAccountLabel": "account",
-      "relativeTime": {
-        "daysAgo": "{{count}}d ago",
-        "hoursAgo": "{{count}}h ago",
-        "minutesAgo": "{{count}}m ago",
-        "justNow": "just now"
-      }
     },
     "sessionDropdown": {
       "pastConversations": "Past Conversations",
@@ -258,7 +213,6 @@
       "error": "Failed to load transcript.",
       "truncated": "Showing the most recent {{count}} entries.",
       "starting": "Starting task…",
-      "updating": "Updating…",
       "jumpToBottom": "Jump to bottom",
       "copyCommand": "Copy command",
       "resize": "Drag to resize"
@@ -316,85 +270,6 @@
       "default": "Yes, allow all {{tool}} this session"
     }
   },
-  "loginCta": {
-    "signed": "Signed",
-    "reSign": "Re-Sign"
-  },
-  "authError": {
-    "banner": "You're signed out of Claude Code.",
-    "login": "Sign in"
-  },
-  "diffCard": {
-    "operation": {
-      "create": "Create",
-      "modify": "Modify",
-      "delete": "Delete"
-    },
-    "status": {
-      "pending": "Pending",
-      "applied": "Applied",
-      "rejected": "Rejected"
-    },
-    "collapse": "Collapse",
-    "expand": "Expand",
-    "openInIdeTitle": "Open in IDE diff viewer",
-    "opening": "Opening...",
-    "openInIde": "Open in IDE",
-    "applying": "Applying...",
-    "apply": "Apply",
-    "reject": "Reject"
-  },
-  "diffList": {
-    "noChanges": "No file changes",
-    "noChangesHint": "Changes will appear here when available",
-    "pendingCount": "pending changes",
-    "pendingCount_one": "pending change",
-    "pendingCount_other": "pending changes",
-    "applyingAll": "Applying All...",
-    "applyAll": "Apply All",
-    "rejectAll": "Reject All"
-  },
-  "diffViewer": {
-    "noDiff": "No diff available",
-    "unknownError": "Unknown error",
-    "parseError": "Failed to parse diff: {{message}}"
-  },
-  "toolCard": {
-    "status": {
-      "pending": "Pending Approval",
-      "approved": "Approved",
-      "denied": "Denied",
-      "executing": "Executing",
-      "completed": "Completed",
-      "failed": "Failed"
-    },
-    "toolId": "Tool ID: {{id}}...",
-    "inputParameters": "Input Parameters",
-    "result": "Result",
-    "error": "Error",
-    "approve": "Approve",
-    "deny": "Deny"
-  },
-  "emptyState": {
-    "initialHint": "What to do first? Ask about this codebase or we can start writing code.",
-    "hints": {
-      "todoStart": "// TODO: Everything. Let's start.",
-      "readyToCodeLine1": "Ready to code?",
-      "readyToCodeLine2": "Let's write something worth deploying.",
-      "pickModel": "Type /model to pick the right tool for the job.",
-      "claudeMdInstructions": "Make a CLAUDE.md file for instructions Claude will read every single time.",
-      "claudeMdRemember": "Tired of repeating yourself? Tell Claude to remember what you've told it using CLAUDE.md.",
-      "approveEditsPrefix": "Press",
-      "approveEditsSuffix": "to automatically approve code edits",
-      "highlightChatPrefix": "Highlight any text and press",
-      "highlightChatSuffix": "to chat about it",
-      "mcpManagePrefix": "Type",
-      "mcpManageSuffix": "to add, remove, and manage MCP servers right here.",
-      "planningModePrefix": "Use planning mode to talk through big changes before a commit. Press",
-      "planningModeSuffix": "to cycle between modes.",
-      "rightPlace": "You've come to the absolutely right place!"
-    }
-  },
   "streamingIndicator": {
     "thinking": "Thinking",
     "elapsedSeconds": "{{seconds}}s",
@@ -408,8 +283,7 @@
   "chatMessageArea": {
     "loadingWorkingDirectory": "Loading working directory...",
     "loadingEarlierMessages": "Loading earlier messages…",
-    "loadOlderMessages": "Load older messages",
-    "jumpToMessage": "Jump to this message"
+    "loadOlderMessages": "Load older messages"
   },
   "sendActions": {
     "collapseReply": "Collapse reply",
@@ -432,7 +306,6 @@
   },
   "contextUsage": {
     "heading": "Context Usage",
-    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
     "categoryHeading": "Estimated usage by category",
     "viewToggle": {
       "showOriginal": "Show original response",
@@ -459,13 +332,6 @@
       "retrying": "Waiting for quota reset…",
       "proceeding": "Resuming…"
     },
-    "accountPool": {
-      "switching": "Account switching ({{seconds}}s)",
-      "continuing": "Continuing with next account…",
-      "failed": "Account switch failed",
-      "timedOut": "Account switching timed out. Please send a message again shortly.",
-      "failedWithReason": "Account switching stopped: {{reason}}"
-    },
     "error": {
       "network": "Network connection error",
       "timeout": "Timed out",
@@ -477,9 +343,7 @@
     "scheduled": "Auto-resume scheduled"
   },
   "reviewDiff": {
-    "loading": "Loading the change…",
-    "apply": "Apply",
-    "reject": "Reject"
+    "loading": "Loading the change…"
   },
   "diffPage": {
     "workingCopy": "Working copy",
@@ -571,9 +435,6 @@
   "codeSelection": {
     "code": "Selected code",
     "file": "Open file",
-    "attached": "Attached to your question · fixed selection",
-    "automatic": "Shared with your question · follows the IDE",
-    "excluded": "Excluded from your question",
     "remove": "Remove {{kind}} from your question",
     "include": "Include {{kind}} in your question",
     "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."

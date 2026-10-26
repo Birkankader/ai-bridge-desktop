@@ -60,37 +60,6 @@
       "label": "Idioma de la interfaz",
       "description": "Idioma de la interfaz de la aplicación, independiente del idioma de respuesta de Claude."
     },
-    "voice": {
-      "title": "Entrada de voz",
-      "enabled": {
-        "label": "Entrada de voz",
-        "description": "Al desactivarla se oculta el botón del micrófono y el atajo deja de funcionar. Es el mismo ajuste que /voice en la CLI."
-      },
-      "speechLanguage": {
-        "label": "Idioma hablado",
-        "description": "El idioma en el que hablas al usar la entrada de voz.",
-        "follow": "Seguir la configuración de Claude ({{language}})",
-        "unsupported": "{{language}} (aún no se reconoce)",
-        "fallbackWarning": "Este idioma aún no se reconoce, por lo que se transcribe como inglés.",
-        "search": "Buscar idiomas",
-        "noMatch": "Ningún idioma coincide",
-        "differsTitle": "Diferencia con el comportamiento oficial",
-        "differsBody": "Claude Code toma el idioma de dictado del ajuste «Idioma». Este complemento usa primero «Idioma hablado», así que transcribe en el idioma que elijas aquí. Si lo dejas en seguir, aplica el ajuste «Idioma», igual que Claude Code."
-      },
-      "silenceTimeout": {
-        "label": "Tiempo de espera",
-        "description": "Segundos de silencio antes de detener la grabación, hasta {{max}}."
-      },
-      "shortcut": {
-        "label": "Atajo",
-        "description": "La tecla que inicia y detiene la grabación. Púlsala para asignar otra combinación.",
-        "recording": "Pulsa una tecla…",
-        "needsModifier": "Mantén también Ctrl, Alt o Cmd."
-      },
-      "login": {
-        "required": "La entrada de voz necesita una cuenta de Claude con la sesión iniciada. Una clave de API por sí sola no puede acceder al dictado."
-      }
-    },
     "uiDirection": {
       "label": "Activar RTL(Right-to-left)"
     },
@@ -245,60 +214,6 @@
       }
     }
   },
-  "privacy": {
-    "title": "Privacidad",
-    "privacyPolicyLink": "Política de privacidad"
-  },
-  "account": {
-    "heading": "Cuenta y grupos",
-    "addAccount": "Agregar cuenta",
-    "actionFailed": "La acción falló",
-    "loading": "Cargando cuentas…",
-    "empty": "Aún no hay cuentas guardadas.",
-    "plan": "Plan",
-    "authMethod": "Método de autenticación",
-    "lastAccess": "Último acceso",
-    "inUse": "En uso",
-    "switch": "Cambiar",
-    "removeAccount": "Eliminar cuenta",
-    "pool": {
-      "sectionTitle": "Grupos de cuentas",
-      "accountsSectionTitle": "Cuentas",
-      "defaultName": "Grupo de cuentas {{value}}",
-      "ordered": "En orden",
-      "poolCount": "{{count}} grupos",
-      "poolCount_one": "{{count}} grupo",
-      "poolCount_other": "{{count}} grupos",
-      "accountCount": "{{count}} cuentas",
-      "accountCount_one": "{{count}} cuenta",
-      "accountCount_other": "{{count}} cuentas",
-      "empty": "Aún no hay grupos. Arrastra una cuenta sobre otra para crear un grupo.",
-      "noStandaloneAccounts": "Todas las cuentas están asignadas a grupos.",
-      "switchOrder": "Orden de cambio automático",
-      "dragAccount": "Arrastra para agrupar o reordenar",
-      "dropToGroup": "Suelta para agrupar",
-      "next": "Siguiente",
-      "removeFromPool": "Quitar del grupo",
-      "delete": "Eliminar grupo",
-      "nudge": {
-        "title": "Sigue cuando una cuenta llega a su límite",
-        "description": "Agrupa cuentas en un grupo y el límite de uso deja de cortar la conversación: la siguiente cuenta del grupo toma el relevo y la respuesta continúa.",
-        "howTo": "Para crear uno, arrastra una cuenta al centro de otra y mantenla un momento.",
-        "learnMore": "Más información"
-      },
-      "switchOrderHint": "Cuando una cuenta se agota, la siguiente de esta lista toma el relevo automáticamente.",
-      "reorderHint": "Arrastra para cambiar el orden.",
-      "cardTitle": "Grupo de cuentas #{{index}} configurado"
-    },
-    "lastActive": {
-      "today": "Hoy",
-      "yesterday": "Ayer",
-      "daysAgo": "hace {{value}}d",
-      "hoursAgo": "hace {{value}}h",
-      "minutesAgo": "hace {{value}}m",
-      "justNow": "justo ahora"
-    }
-  },
   "permissions": {
     "heading": "Permisos",
     "notSet": "Sin definir (usar global)",
@@ -361,28 +276,8 @@
       "request": "Solicitar"
     }
   },
-  "tunnel": {
-    "connection": {
-      "title": "Conexión",
-      "enable": {
-        "label": "Túnel remoto (no oficial)",
-        "description": "Expone tu servidor local mediante cloudflared para acceso remoto. No requiere cuenta. Si cloudflared no está instalado, se te pedirá instalarlo primero."
-      },
-      "installingProgress": "Instalando cloudflared… ({{seconds}}s)",
-      "establishingProgress": "Estableciendo conexión de túnel… ({{seconds}}s)",
-      "estimatedTime": "Esto suele tardar ~1 min (si se requiere instalación, toma unos 3 min).",
-      "pairingHint": "Escanea para vincular un dispositivo. El QR contiene un código de un solo uso que caduca pronto. Vuelve a generarlo si deja de funcionar.",
-      "regeneratePairing": "Volver a generar el código"
-    },
-    "sleepPrevention": {
-      "title": "Prevención de suspensión",
-      "label": "Evitar suspensión",
-      "description": "Mantiene tu equipo activo mientras el túnel está en uso, incluso con la tapa cerrada."
-    }
-  },
   "cli": {
     "openFilesWith": {
-      "title": "Abrir archivos con",
       "label": "Abrir archivos con",
       "description": "Qué programa abre una referencia de archivo al hacer clic en el chat.",
       "jetbrainsDescription": "Los archivos se abren en tu IDE conectado.",
@@ -394,7 +289,6 @@
       "detecting": "Detectando…"
     },
     "terminal": {
-      "title": "Terminal",
       "app": {
         "label": "Aplicación de terminal",
         "description": "Aplicación de terminal usada al ejecutar 'Abrir Claude en terminal'",
@@ -408,7 +302,6 @@
       }
     },
     "model": {
-      "title": "Modelo",
       "label": "Modelo predeterminado",
       "description": "Modelo predeterminado para nuevas sesiones",
       "defaultRecommended": "Predeterminado (recomendado)",
@@ -423,86 +316,14 @@
       "externalNote": "{{harness}} empieza con su propio modelo predeterminado; se cambia por chat en el selector de modelos."
     },
     "path": {
-      "title": "Claude CLI",
       "label": "Ruta del CLI",
       "description": "Ruta al ejecutable de Claude CLI (déjalo vacío para detección automática)",
       "placeholder": "Detección automática"
     },
     "nodePath": {
-      "title": "Node.js",
       "label": "Ruta de Node",
       "description": "Ruta al ejecutable de Node.js que ejecuta el backend (déjalo vacío para detección automática). Surte efecto tras reiniciar.",
       "placeholder": "Detección automática"
-    }
-  },
-  "releases": {
-    "title": "Versiones",
-    "restartRequired": "Se requiere reiniciar el IDE",
-    "updateButton": "Actualizar a v{{version}}",
-    "current": "Actual",
-    "noNotes": "Sin notas de versión",
-    "empty": "No se encontraron versiones.",
-    "unknownDate": "Fecha desconocida",
-    "refresh": "Actualizar"
-  },
-  "usage": {
-    "title": "Uso",
-    "learnMore": "Más información sobre los límites de uso",
-    "lastUpdated": "Última actualización: {{time}}",
-    "refresh": "Actualizar",
-    "relativeTime": {
-      "justNow": "Justo ahora",
-      "oneMinuteAgo": "hace 1m",
-      "minutesAgo": "hace {{count}}m",
-      "oneHourAgo": "hace 1h",
-      "hoursAgo": "hace {{count}}h"
-    },
-    "account": {
-      "active": "Activa",
-      "errorPrefix": "Uso no disponible: {{error}}",
-      "currentSession": "Sesión actual (5h)",
-      "weeklyLimits": "Límites semanales",
-      "allModels": "Todos los modelos",
-      "sonnetOnly": "Solo Sonnet",
-      "opusOnly": "Solo Opus"
-    },
-    "meter": {
-      "resetsSoon": "Se reinicia pronto",
-      "resetsOnDay": "Se reinicia el {{day}} {{period}} {{time}}",
-      "resetsInHours": "Se reinicia en {{hours}}h {{minutes}}m",
-      "resetsInMinutes": "Se reinicia en {{minutes}}m",
-      "am": "AM",
-      "pm": "PM",
-      "days": {
-        "sun": "Dom",
-        "mon": "Lun",
-        "tue": "Mar",
-        "wed": "Mié",
-        "thu": "Jue",
-        "fri": "Vie",
-        "sat": "Sáb"
-      }
-    },
-    "notInstalled": {
-      "title": "Una dependencia necesaria",
-      "description": "Debido a la política del marketplace, esta función no puede incluirse en el paquete. Se publica como una biblioteca independiente que debes instalar tú mismo.",
-      "installVia": "Instálala globalmente con npm:",
-      "copy": "Copiar",
-      "copied": "Copiado",
-      "copyFailed": "Error al copiar",
-      "retryHint": "Después de instalarla, haz clic en Reintentar abajo — no se necesita reiniciar el IDE.",
-      "checking": "Comprobando...",
-      "retry": "Reintentar",
-      "reload": "Recargar",
-      "pasteIn": "Pegar en {{shells}}",
-      "or": "o",
-      "install": "Instalar",
-      "installing": "Instalando…",
-      "installed": "Instalado",
-      "installFailed": "Error de instalación"
-    },
-    "errors": {
-      "unknown": "Error desconocido"
     }
   },
   "badges": {
@@ -536,7 +357,6 @@
     "appearanceDetails": "Layout and scrolling",
     "connectionDetails": "CLI paths and diagnostics",
     "aboutDetails": "About, installation and privacy",
-    "connectionDescription": "Claude CLI uses the environment variables inherited from your IDE and the configured settings. No account sign-in is required. If an API request fails, check the credentials and endpoint in that environment; a detected CLI version alone does not verify API access.",
     "connectionAction": "Connection settings"
   },
   "connection": {

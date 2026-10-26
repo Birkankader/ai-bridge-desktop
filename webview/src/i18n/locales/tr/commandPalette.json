@@ -19,7 +19,6 @@
   "scheduleSend": {
     "title": "Mesaj planla",
     "editTitle": "Planlanmış mesajı düzenle",
-    "sponsorTooltip": "Sponsorlar için bir özellik",
     "close": "Kapat",
     "messageLabel": "Mesaj",
     "messagePlaceholder": "Daha sonra gönderilecek mesaj",
@@ -48,25 +47,16 @@
     "switchModel": "Model değiştir…",
     "effort": "Akıl yürütme düzeyi",
     "thinking": "Düşünme",
-    "accountUsage": "Hesap ve kullanım…",
     "toggleFastMode": "Hızlı modu aç/kapat",
     "effortUnsupportedReason": "Bu model akıl yürütme düzeylerini desteklemiyor",
     "fastModeUnsupportedReason": "Hızlı mod yalnızca Opus modellerinde kullanılabilir",
-    "toggleAutoResume": "Limit sonrası otomatik devamı aç/kapat",
-    "autoResumeSponsorOnlyReason": "Limit sonrası otomatik devam yalnızca sponsorlara açıktır"
+    "toggleAutoResume": "Limit sonrası otomatik devamı aç/kapat"
   },
   "customize": {
-    "outputStyles": "Yanıt biçimleri",
-    "agents": "Ajanlar",
-    "hooks": "Kancalar",
-    "memory": "Bellek",
-    "permissions": "İzinler",
     "mcpServers": "MCP Sunucuları",
-    "managePlugins": "Eklentileri yönet",
     "openInTerminal": "Claude'u Terminalde Aç"
   },
   "settings": {
-    "switchAccount": "Hesap değiştir",
     "generalConfig": "Genel ayarlar…"
   },
   "support": {
@@ -82,11 +72,9 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "Konuşmayı temizle",
-    "usageDescription": "Hesap ve kullanım"
+    "clearDescription": "Konuşmayı temizle"
   },
   "panel": {
-    "reportProblem": "Sorun bildir",
     "refreshVersion": "Sürümü yenile",
     "comingSoon": "Yakında"
   },

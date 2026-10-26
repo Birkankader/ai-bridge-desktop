@@ -63,12 +63,6 @@
     "retryingIn": "انقطع الاتصال بالخلفية. المحاولة التالية خلال {{seconds}} ث",
     "retryNow": "إعادة المحاولة الآن"
   },
-  "updateBanner": {
-    "released": "تم إصدار v{{version}}!",
-    "restartRequired": "يلزم إعادة تشغيل IDE",
-    "update": "تحديث",
-    "skip": "تخطي"
-  },
   "browserPermission": {
     "enableFromSettings": "التفعيل من إعدادات المتصفح",
     "allow": "سماح",
@@ -114,10 +108,6 @@
     "dragOverlay": {
       "dropHere": "أفلت الملفات أو المجلدات هنا"
     },
-    "ideSelectionTag": {
-      "including": "سيتم تضمين {{path}} في الرسالة التالية — انقر للاستبعاد",
-      "excluding": "تم استبعاد {{path}} — انقر للتضمين"
-    },
     "mentionDropdown": {
       "searching": "جارٍ البحث...",
       "noMatchingFiles": "لا توجد ملفات مطابقة",
@@ -133,23 +123,10 @@
       "setModelNotification": "تعيين النموذج إلى {{model}}"
     },
     "placeholder": {
-      "queueMessage": "إضافة رسالة أخرى إلى القائمة...",
-      "focusHint": "⌘ Esc للتركيز على Claude أو إلغاء التركيز"
+      "queueMessage": "إضافة رسالة أخرى إلى القائمة..."
     },
     "ariaLabel": "مراسلة {{agent}}",
-    "autoModeFallback": "الوضع التلقائي غير متاح هنا — سيُستخدم وضع الأذونات الافتراضي بدلًا منه.",
-    "dictation": {
-      "tapOrHold": "اضغط أو اضغط مع الاستمرار للتسجيل",
-      "stop": "إيقاف التسجيل",
-      "error": "خطأ في الإملاء: {{message}}",
-      "micDenied": "الميكروفون محظور — اسمح لبيئة التطوير باستخدامه من إعدادات خصوصية النظام",
-      "micDeniedBrowser": "الميكروفون محظور — اسمح به من أيقونة القفل في شريط العنوان ثم أعد التحميل",
-      "noMic": "لم يتم العثور على ميكروفون",
-      "kitMissing": "Voice input is unavailable in this independent edition.",
-      "notLoggedIn": "يتطلب الإدخال الصوتي تسجيل الدخول إلى حساب Claude. مفتاح API وحده لا يمكنه الوصول إلى الإملاء.",
-      "install": "تثبيت",
-      "installing": "جارٍ التثبيت…"
-    }
+    "autoModeFallback": "الوضع التلقائي غير متاح هنا — سيُستخدم وضع الأذونات الافتراضي بدلًا منه."
   },
   "sessionHeader": {
     "dock": {
@@ -166,28 +143,6 @@
     },
     "backgroundTasks": {
       "title": "المهام الخلفية"
-    },
-    "tokenBattery": {
-      "setupTitle": "انقر لإعداد تتبع الاستخدام",
-      "setupLabel": "إعداد"
-    },
-    "tunnel": {
-      "title": "النفق البعيد (غير رسمي)"
-    },
-    "accountSwitcher": {
-      "title": "الحسابات",
-      "noSavedAccounts": "لا توجد حسابات محفوظة.",
-      "addAccount": "إضافة حساب",
-      "manageAccounts": "إدارة الحسابات",
-      "switchedTo": "تم التبديل إلى {{account}}",
-      "switchFailed": "فشل التبديل",
-      "fallbackAccountLabel": "حساب",
-      "relativeTime": {
-        "daysAgo": "منذ {{count}} يوم",
-        "hoursAgo": "منذ {{count}} ساعة",
-        "minutesAgo": "منذ {{count}} دقيقة",
-        "justNow": "الآن"
-      }
     },
     "sessionDropdown": {
       "pastConversations": "المحادثات السابقة",
@@ -277,7 +232,6 @@
       "error": "فشل تحميل النص.",
       "truncated": "عرض أحدث {{count}} إدخال.",
       "starting": "جارٍ بدء المهمة…",
-      "updating": "جارٍ التحديث…",
       "jumpToBottom": "الانتقال إلى الأسفل",
       "copyCommand": "نسخ الأمر",
       "resize": "اسحب لتغيير الحجم"
@@ -355,89 +309,6 @@
       "default": "نعم، السماح بجميع {{tool}} لهذه الجلسة"
     }
   },
-  "loginCta": {
-    "signed": "تم تسجيل الدخول",
-    "reSign": "إعادة تسجيل الدخول"
-  },
-  "authError": {
-    "banner": "لم تسجّل الدخول إلى Claude Code.",
-    "login": "تسجيل الدخول"
-  },
-  "diffCard": {
-    "operation": {
-      "create": "إنشاء",
-      "modify": "تعديل",
-      "delete": "حذف"
-    },
-    "status": {
-      "pending": "معلّق",
-      "applied": "مُطبَّق",
-      "rejected": "مرفوض"
-    },
-    "collapse": "طيّ",
-    "expand": "توسيع",
-    "openInIdeTitle": "فتح في عارض الفروقات الخاص بـ IDE",
-    "opening": "جارٍ الفتح...",
-    "openInIde": "فتح في IDE",
-    "applying": "جارٍ التطبيق...",
-    "apply": "تطبيق",
-    "reject": "رفض"
-  },
-  "diffList": {
-    "noChanges": "لا توجد تغييرات في الملفات",
-    "noChangesHint": "ستظهر التغييرات هنا عند توفرها",
-    "pendingCount": "تغييرات معلّقة",
-    "pendingCount_zero": "لا تغييرات معلّقة",
-    "pendingCount_one": "تغيير معلّق واحد",
-    "pendingCount_two": "تغييران معلّقان",
-    "pendingCount_few": "تغييرات معلّقة",
-    "pendingCount_many": "تغييرًا معلّقًا",
-    "pendingCount_other": "تغيير معلّق",
-    "applyingAll": "جارٍ تطبيق الكل...",
-    "applyAll": "تطبيق الكل",
-    "rejectAll": "رفض الكل"
-  },
-  "diffViewer": {
-    "noDiff": "لا يتوفر فرق",
-    "unknownError": "خطأ غير معروف",
-    "parseError": "فشل تحليل الفرق: {{message}}"
-  },
-  "toolCard": {
-    "status": {
-      "pending": "بانتظار الموافقة",
-      "approved": "تمت الموافقة",
-      "denied": "مرفوض",
-      "executing": "قيد التنفيذ",
-      "completed": "مكتمل",
-      "failed": "فشل"
-    },
-    "toolId": "معرّف الأداة: {{id}}...",
-    "inputParameters": "معلمات الإدخال",
-    "result": "النتيجة",
-    "error": "خطأ",
-    "approve": "موافقة",
-    "deny": "رفض"
-  },
-  "emptyState": {
-    "initialHint": "ما الذي تريد فعله أولًا؟ اسأل عن قاعدة الشيفرة هذه أو يمكننا البدء في كتابة الكود.",
-    "hints": {
-      "todoStart": "// TODO: كل شيء. لنبدأ.",
-      "readyToCodeLine1": "مستعد للبرمجة؟",
-      "readyToCodeLine2": "لنكتب شيئًا يستحق النشر.",
-      "pickModel": "اكتب /model لاختيار الأداة المناسبة للمهمة.",
-      "claudeMdInstructions": "أنشئ ملف CLAUDE.md لتعليمات سيقرأها Claude في كل مرة.",
-      "claudeMdRemember": "سئمت من التكرار؟ اطلب من Claude تذكّر ما أخبرته به باستخدام CLAUDE.md.",
-      "approveEditsPrefix": "اضغط",
-      "approveEditsSuffix": "للموافقة تلقائيًا على تعديلات الكود",
-      "highlightChatPrefix": "حدد أي نص واضغط",
-      "highlightChatSuffix": "للمحادثة حوله",
-      "mcpManagePrefix": "اكتب",
-      "mcpManageSuffix": "لإضافة خوادم MCP وإزالتها وإدارتها هنا مباشرة.",
-      "planningModePrefix": "استخدم وضع التخطيط لمناقشة التغييرات الكبيرة قبل الالتزام بها. اضغط",
-      "planningModeSuffix": "للتنقل بين الأوضاع.",
-      "rightPlace": "لقد وصلت إلى المكان الصحيح تمامًا!"
-    }
-  },
   "streamingIndicator": {
     "thinking": "يفكّر",
     "elapsedSeconds": "{{seconds}} ث",
@@ -451,8 +322,7 @@
   "chatMessageArea": {
     "loadingWorkingDirectory": "جارٍ تحميل دليل العمل...",
     "loadingEarlierMessages": "جارٍ تحميل الرسائل السابقة…",
-    "loadOlderMessages": "تحميل الرسائل الأقدم",
-    "jumpToMessage": "الانتقال إلى هذه الرسالة"
+    "loadOlderMessages": "تحميل الرسائل الأقدم"
   },
   "sendActions": {
     "collapseReply": "طيّ الرد",
@@ -479,7 +349,6 @@
   },
   "contextUsage": {
     "heading": "استخدام السياق",
-    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
     "categoryHeading": "الاستخدام التقديري حسب الفئة",
     "viewToggle": {
       "showOriginal": "عرض الرد الأصلي",
@@ -506,13 +375,6 @@
       "retrying": "في انتظار إعادة تعيين الحد…",
       "proceeding": "جارٍ الاستئناف…"
     },
-    "accountPool": {
-      "switching": "جارٍ تبديل الحساب ({{seconds}} ث)",
-      "continuing": "المتابعة بالحساب التالي…",
-      "failed": "فشل تبديل الحساب",
-      "timedOut": "انتهت مهلة التحقق من تبديل الحساب. أرسل الرسالة مرة أخرى بعد قليل.",
-      "failedWithReason": "توقف التحقق من تبديل الحساب: {{reason}}"
-    },
     "error": {
       "network": "خطأ في الاتصال بالشبكة",
       "timeout": "انتهت المهلة",
@@ -524,9 +386,7 @@
     "scheduled": "تمت جدولة الاستئناف التلقائي"
   },
   "reviewDiff": {
-    "loading": "جارٍ تحميل التغيير…",
-    "apply": "تطبيق",
-    "reject": "رفض"
+    "loading": "جارٍ تحميل التغيير…"
   },
   "diffPage": {
     "workingCopy": "نسخة العمل",
@@ -572,9 +432,6 @@
   "codeSelection": {
     "code": "Selected code",
     "file": "Open file",
-    "attached": "Attached to your question · fixed selection",
-    "automatic": "Shared with your question · follows the IDE",
-    "excluded": "Excluded from your question",
     "remove": "Remove {{kind}} from your question",
     "include": "Include {{kind}} in your question",
     "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."

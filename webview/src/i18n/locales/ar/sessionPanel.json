@@ -7,7 +7,6 @@
   "empty": {
     "noMatches": "لا توجد جلسات مطابقة",
     "noSessions": "لا توجد جلسات بعد",
-    "noWebSessions": "لا توجد جلسات ويب",
     "wslHostMismatch": "هذا المشروع داخل WSL. افتحه من صدفة WSL (شغّل `ai-bridge`) لعرض المحادثات السابقة."
   }
 }

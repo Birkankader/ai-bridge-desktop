@@ -19,7 +19,6 @@
   "scheduleSend": {
     "title": "Schedule a message",
     "editTitle": "Edit scheduled message",
-    "sponsorTooltip": "A feature for sponsors",
     "close": "Close",
     "messageLabel": "Message",
     "messagePlaceholder": "Message to send later",
@@ -48,25 +47,16 @@
     "switchModel": "Switch model...",
     "effort": "Effort",
     "thinking": "Thinking",
-    "accountUsage": "Account & usage...",
     "toggleFastMode": "Toggle fast mode",
     "effortUnsupportedReason": "This model doesn't support effort levels",
     "fastModeUnsupportedReason": "Fast mode is only available on Opus models",
-    "toggleAutoResume": "Toggle auto-resume on limit",
-    "autoResumeSponsorOnlyReason": "Auto-resume on limit is available to sponsors only"
+    "toggleAutoResume": "Toggle auto-resume on limit"
   },
   "customize": {
-    "outputStyles": "Output styles",
-    "agents": "Agents",
-    "hooks": "Hooks",
-    "memory": "Memory",
-    "permissions": "Permissions",
     "mcpServers": "MCP Servers",
-    "managePlugins": "Manage plugins",
     "openInTerminal": "Open Claude in Terminal"
   },
   "settings": {
-    "switchAccount": "Switch account",
     "generalConfig": "General config..."
   },
   "support": {
@@ -82,11 +72,9 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "Clear conversation",
-    "usageDescription": "Account & usage"
+    "clearDescription": "Clear conversation"
   },
   "panel": {
-    "reportProblem": "Report a problem",
     "refreshVersion": "Refresh version",
     "comingSoon": "Coming soon"
   },

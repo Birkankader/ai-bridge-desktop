@@ -243,7 +243,7 @@ describe('locale catalogs are in parity with English', () => {
   });
 
   // Key presence is not resolution: languages with a single plural category
-  // store the bare key (`accountCount`) while English stores `accountCount_other`.
+  // store the bare key (`needsInputs`) while English stores `needsInputs_other`.
   // Assert i18next actually falls back to the bare key, so the convention the
   // parity check accepts is the same one that renders on screen.
   describe('a counted key resolves in every locale', () => {
@@ -254,13 +254,13 @@ describe('locale catalogs are in parity with English', () => {
     // assertion below rules out. Without this, `not.toBe(key)` could be vacuous.
     it('returns the key itself when nothing resolves', async () => {
       await i18n.changeLanguage(DEFAULT_LOCALE);
-      expect(i18n.t('settings:account.pool.noSuchKey', { count: 3 })).toBe('account.pool.noSuchKey');
+      expect(i18n.t('common:mcpModal.marketplace.noSuchKey', { count: 3 })).toBe('mcpModal.marketplace.noSuchKey');
     });
 
-    it.each(Object.keys(resources))('%s renders account.pool.accountCount', async (locale) => {
+    it.each(Object.keys(resources))('%s renders mcpModal.marketplace.needsInputs', async (locale) => {
       await i18n.changeLanguage(locale);
-      const rendered = i18n.t('settings:account.pool.accountCount', { count: 3 });
-      expect(rendered).not.toBe('account.pool.accountCount');
+      const rendered = i18n.t('common:mcpModal.marketplace.needsInputs', { count: 3 });
+      expect(rendered).not.toBe('mcpModal.marketplace.needsInputs');
       expect(rendered).toContain('3');
     });
   });

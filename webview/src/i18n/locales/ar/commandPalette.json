@@ -19,7 +19,6 @@
   "scheduleSend": {
     "title": "جدولة رسالة",
     "editTitle": "تعديل الرسالة المجدولة",
-    "sponsorTooltip": "ميزة للداعمين",
     "close": "إغلاق",
     "messageLabel": "الرسالة",
     "messagePlaceholder": "رسالة لإرسالها لاحقًا",
@@ -48,25 +47,16 @@
     "switchModel": "تبديل النموذج...",
     "effort": "الجهد",
     "thinking": "التفكير",
-    "accountUsage": "الحساب والاستخدام...",
     "toggleFastMode": "تبديل الوضع السريع",
     "effortUnsupportedReason": "هذا النموذج لا يدعم مستويات الجهد",
     "fastModeUnsupportedReason": "الوضع السريع متاح فقط في نماذج Opus",
-    "toggleAutoResume": "تبديل الاستئناف التلقائي عند الحد",
-    "autoResumeSponsorOnlyReason": "الاستئناف التلقائي عند الحد متاح للرعاة فقط"
+    "toggleAutoResume": "تبديل الاستئناف التلقائي عند الحد"
   },
   "customize": {
-    "outputStyles": "أنماط الإخراج",
-    "agents": "الوكلاء",
-    "hooks": "الخطافات",
-    "memory": "الذاكرة",
-    "permissions": "الأذونات",
     "mcpServers": "خوادم MCP",
-    "managePlugins": "إدارة الإضافات",
     "openInTerminal": "فتح Claude في الطرفية"
   },
   "settings": {
-    "switchAccount": "تبديل الحساب",
     "generalConfig": "الإعدادات العامة..."
   },
   "support": {
@@ -82,11 +72,9 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "مسح المحادثة",
-    "usageDescription": "الحساب والاستخدام"
+    "clearDescription": "مسح المحادثة"
   },
   "panel": {
-    "reportProblem": "الإبلاغ عن مشكلة",
     "refreshVersion": "تحديث الإصدار",
     "comingSoon": "قريبًا"
   },

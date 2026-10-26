@@ -34,8 +34,8 @@ List the namespaces (these are the English source files):
 
 ```
 ls webview/src/i18n/locales/en/
-# chat chatTools commandPalette common notifications permissions
-# projectSelector sessionPanel settings switchAccount
+# aibridge chat chatTools commandPalette common notifications permissions
+# projectSelector sessionPanel settings
 ```
 
 Create `webview/src/i18n/locales/<locale>/<namespace>.json` for **every** file in

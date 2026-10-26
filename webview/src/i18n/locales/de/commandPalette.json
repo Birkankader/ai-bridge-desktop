@@ -19,7 +19,6 @@
   "scheduleSend": {
     "title": "Nachricht planen",
     "editTitle": "Geplante Nachricht bearbeiten",
-    "sponsorTooltip": "Eine Funktion für Sponsoren",
     "close": "Schließen",
     "messageLabel": "Nachricht",
     "messagePlaceholder": "Später zu sendende Nachricht",
@@ -48,25 +47,16 @@
     "switchModel": "Modell wechseln...",
     "effort": "Aufwand",
     "thinking": "Denkprozess",
-    "accountUsage": "Konto & Nutzung...",
     "toggleFastMode": "Schnellmodus umschalten",
     "effortUnsupportedReason": "Dieses Modell unterstützt keine Aufwandsstufen",
     "fastModeUnsupportedReason": "Der Schnellmodus ist nur bei Opus-Modellen verfügbar",
-    "toggleAutoResume": "Auto-Fortsetzung bei Limit umschalten",
-    "autoResumeSponsorOnlyReason": "Auto-Fortsetzung bei Limit ist nur für Sponsoren verfügbar"
+    "toggleAutoResume": "Auto-Fortsetzung bei Limit umschalten"
   },
   "customize": {
-    "outputStyles": "Ausgabestile",
-    "agents": "Agenten",
-    "hooks": "Hooks",
-    "memory": "Speicher",
-    "permissions": "Berechtigungen",
     "mcpServers": "MCP-Server",
-    "managePlugins": "Plugins verwalten",
     "openInTerminal": "Claude im Terminal öffnen"
   },
   "settings": {
-    "switchAccount": "Konto wechseln",
     "generalConfig": "Allgemeine Konfiguration..."
   },
   "support": {
@@ -82,11 +72,9 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "Unterhaltung löschen",
-    "usageDescription": "Konto & Nutzung"
+    "clearDescription": "Unterhaltung löschen"
   },
   "panel": {
-    "reportProblem": "Problem melden",
     "refreshVersion": "Version aktualisieren",
     "comingSoon": "Demnächst verfügbar"
   },

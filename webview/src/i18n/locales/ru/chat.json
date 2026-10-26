@@ -57,12 +57,6 @@
     "retryingIn": "Бэкенд отключён. Следующая попытка через {{seconds}} с",
     "retryNow": "Повторить сейчас"
   },
-  "updateBanner": {
-    "released": "Вышла версия v{{version}}!",
-    "restartRequired": "Требуется перезапуск IDE",
-    "update": "Обновить",
-    "skip": "Пропустить"
-  },
   "browserPermission": {
     "enableFromSettings": "Включить в настройках браузера",
     "allow": "Разрешить",
@@ -108,10 +102,6 @@
     "dragOverlay": {
       "dropHere": "Перетащите файлы или папки сюда"
     },
-    "ideSelectionTag": {
-      "including": "{{path}} будет включён в следующее сообщение — нажмите, чтобы исключить",
-      "excluding": "{{path}} исключён — нажмите, чтобы включить"
-    },
     "mentionDropdown": {
       "searching": "Поиск...",
       "noMatchingFiles": "Нет подходящих файлов",
@@ -127,23 +117,10 @@
       "setModelNotification": "Модель изменена на {{model}}"
     },
     "placeholder": {
-      "queueMessage": "Добавить ещё одно сообщение в очередь...",
-      "focusHint": "⌘ Esc, чтобы навести или снять фокус с Claude"
+      "queueMessage": "Добавить ещё одно сообщение в очередь..."
     },
     "ariaLabel": "Сообщение для {{agent}}",
-    "autoModeFallback": "Автоматический режим здесь недоступен — используется режим разрешений по умолчанию.",
-    "dictation": {
-      "tapOrHold": "Нажмите или удерживайте для записи",
-      "stop": "Остановить запись",
-      "error": "Ошибка диктовки: {{message}}",
-      "micDenied": "Микрофон заблокирован — разрешите IDE использовать его в настройках конфиденциальности системы",
-      "micDeniedBrowser": "Микрофон заблокирован — разрешите его через замок в адресной строке и обновите страницу",
-      "noMic": "Микрофон не найден",
-      "kitMissing": "Voice input is unavailable in this independent edition.",
-      "notLoggedIn": "Голосовой ввод требует входа в аккаунт Claude. Только по API-ключу диктовка недоступна.",
-      "install": "Установить",
-      "installing": "Установка…"
-    }
+    "autoModeFallback": "Автоматический режим здесь недоступен — используется режим разрешений по умолчанию."
   },
   "sessionHeader": {
     "dock": {
@@ -160,28 +137,6 @@
     },
     "backgroundTasks": {
       "title": "Фоновые задачи"
-    },
-    "tokenBattery": {
-      "setupTitle": "Нажмите, чтобы настроить отслеживание использования",
-      "setupLabel": "Настроить"
-    },
-    "tunnel": {
-      "title": "Удалённый туннель (неофициальный)"
-    },
-    "accountSwitcher": {
-      "title": "Аккаунты",
-      "noSavedAccounts": "Нет сохранённых аккаунтов.",
-      "addAccount": "Добавить аккаунт",
-      "manageAccounts": "Управление аккаунтами",
-      "switchedTo": "Выполнено переключение на {{account}}",
-      "switchFailed": "Не удалось переключиться",
-      "fallbackAccountLabel": "аккаунт",
-      "relativeTime": {
-        "daysAgo": "{{count}} дн назад",
-        "hoursAgo": "{{count}} ч назад",
-        "minutesAgo": "{{count}} мин назад",
-        "justNow": "только что"
-      }
     },
     "sessionDropdown": {
       "pastConversations": "Прошлые разговоры",
@@ -269,7 +224,6 @@
       "error": "Не удалось загрузить стенограмму.",
       "truncated": "Показаны последние {{count}} записей.",
       "starting": "Запуск задачи…",
-      "updating": "Обновление…",
       "jumpToBottom": "Перейти вниз",
       "copyCommand": "Копировать команду",
       "resize": "Перетащите, чтобы изменить размер"
@@ -339,87 +293,6 @@
       "default": "Да, разрешить все {{tool}} в этой сессии"
     }
   },
-  "loginCta": {
-    "signed": "Вход выполнен",
-    "reSign": "Войти заново"
-  },
-  "authError": {
-    "banner": "Вы не вошли в Claude Code.",
-    "login": "Войти"
-  },
-  "diffCard": {
-    "operation": {
-      "create": "Создать",
-      "modify": "Изменить",
-      "delete": "Удалить"
-    },
-    "status": {
-      "pending": "Ожидает",
-      "applied": "Применено",
-      "rejected": "Отклонено"
-    },
-    "collapse": "Свернуть",
-    "expand": "Развернуть",
-    "openInIdeTitle": "Открыть в просмотрщике diff IDE",
-    "opening": "Открытие...",
-    "openInIde": "Открыть в IDE",
-    "applying": "Применение...",
-    "apply": "Применить",
-    "reject": "Отклонить"
-  },
-  "diffList": {
-    "noChanges": "Нет изменений файлов",
-    "noChangesHint": "Изменения появятся здесь, когда будут доступны",
-    "pendingCount": "ожидающих изменений",
-    "pendingCount_one": "ожидающее изменение",
-    "pendingCount_few": "ожидающих изменения",
-    "pendingCount_many": "ожидающих изменений",
-    "pendingCount_other": "ожидающего изменения",
-    "applyingAll": "Применение всех...",
-    "applyAll": "Применить все",
-    "rejectAll": "Отклонить все"
-  },
-  "diffViewer": {
-    "noDiff": "Diff недоступен",
-    "unknownError": "Неизвестная ошибка",
-    "parseError": "Не удалось разобрать diff: {{message}}"
-  },
-  "toolCard": {
-    "status": {
-      "pending": "Ожидает одобрения",
-      "approved": "Одобрено",
-      "denied": "Отклонено",
-      "executing": "Выполняется",
-      "completed": "Завершено",
-      "failed": "Ошибка"
-    },
-    "toolId": "ID инструмента: {{id}}...",
-    "inputParameters": "Входные параметры",
-    "result": "Результат",
-    "error": "Ошибка",
-    "approve": "Одобрить",
-    "deny": "Отклонить"
-  },
-  "emptyState": {
-    "initialHint": "С чего начать? Спросите об этой кодовой базе, или мы можем начать писать код.",
-    "hints": {
-      "todoStart": "// TODO: Всё. Начнём.",
-      "readyToCodeLine1": "Готовы писать код?",
-      "readyToCodeLine2": "Напишем что-то, что стоит развернуть в продакшене.",
-      "pickModel": "Введите /model, чтобы выбрать подходящий инструмент для задачи.",
-      "claudeMdInstructions": "Создайте файл CLAUDE.md с инструкциями, которые Claude будет читать каждый раз.",
-      "claudeMdRemember": "Устали повторяться? Попросите Claude запомнить сказанное с помощью CLAUDE.md.",
-      "approveEditsPrefix": "Нажмите",
-      "approveEditsSuffix": "чтобы автоматически одобрять правки кода",
-      "highlightChatPrefix": "Выделите любой текст и нажмите",
-      "highlightChatSuffix": "чтобы обсудить его",
-      "mcpManagePrefix": "Введите",
-      "mcpManageSuffix": "чтобы добавлять, удалять и управлять MCP-серверами прямо здесь.",
-      "planningModePrefix": "Используйте режим планирования, чтобы обсудить крупные изменения перед коммитом. Нажмите",
-      "planningModeSuffix": "чтобы переключаться между режимами.",
-      "rightPlace": "Вы попали точно по адресу!"
-    }
-  },
   "streamingIndicator": {
     "thinking": "Думает",
     "elapsedSeconds": "{{seconds}} с",
@@ -433,8 +306,7 @@
   "chatMessageArea": {
     "loadingWorkingDirectory": "Загрузка рабочего каталога...",
     "loadingEarlierMessages": "Загрузка более ранних сообщений…",
-    "loadOlderMessages": "Загрузить более старые сообщения",
-    "jumpToMessage": "Перейти к этому сообщению"
+    "loadOlderMessages": "Загрузить более старые сообщения"
   },
   "sendActions": {
     "collapseReply": "Свернуть ответ",
@@ -459,7 +331,6 @@
   },
   "contextUsage": {
     "heading": "Использование контекста",
-    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
     "categoryHeading": "Оценка использования по категориям",
     "viewToggle": {
       "showOriginal": "Показать исходный ответ",
@@ -486,13 +357,6 @@
       "retrying": "Ожидание сброса лимита…",
       "proceeding": "Возобновление…"
     },
-    "accountPool": {
-      "switching": "Переключение аккаунта ({{seconds}} с)",
-      "continuing": "Продолжаем со следующим аккаунтом…",
-      "failed": "Не удалось переключить аккаунт",
-      "timedOut": "Время проверки переключения аккаунта истекло. Вскоре отправьте сообщение ещё раз.",
-      "failedWithReason": "Проверка переключения аккаунта остановлена: {{reason}}"
-    },
     "error": {
       "network": "Ошибка сетевого подключения",
       "timeout": "Время ожидания истекло",
@@ -504,9 +368,7 @@
     "scheduled": "Автовозобновление запланировано"
   },
   "reviewDiff": {
-    "loading": "Загрузка изменения…",
-    "apply": "Применить",
-    "reject": "Отклонить"
+    "loading": "Загрузка изменения…"
   },
   "diffPage": {
     "workingCopy": "Рабочая копия",
@@ -552,9 +414,6 @@
   "codeSelection": {
     "code": "Selected code",
     "file": "Open file",
-    "attached": "Attached to your question · fixed selection",
-    "automatic": "Shared with your question · follows the IDE",
-    "excluded": "Excluded from your question",
     "remove": "Remove {{kind}} from your question",
     "include": "Include {{kind}} in your question",
     "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."

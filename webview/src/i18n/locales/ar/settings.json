@@ -60,37 +60,6 @@
       "label": "لغة الواجهة",
       "description": "لغة واجهة التطبيق، بغض النظر عن لغة ردود Claude."
     },
-    "voice": {
-      "title": "الإدخال الصوتي",
-      "enabled": {
-        "label": "الإدخال الصوتي",
-        "description": "عند الإيقاف يختفي زر الميكروفون ويتوقف الاختصار. هو نفسه إعداد /voice في الطرفية."
-      },
-      "speechLanguage": {
-        "label": "لغة التحدث",
-        "description": "اللغة التي تتحدث بها عند استخدام الإدخال الصوتي.",
-        "follow": "اتّباع إعداد Claude ({{language}})",
-        "unsupported": "{{language}} (غير معروفة بعد)",
-        "fallbackWarning": "هذه اللغة غير معروفة بعد، لذلك يُكتب الكلام بالإنجليزية.",
-        "search": "البحث عن لغة",
-        "noMatch": "لا توجد لغة مطابقة",
-        "differsTitle": "الاختلاف عن السلوك الرسمي",
-        "differsBody": "يحدد Claude Code لغة الإملاء من إعداد «اللغة». يستخدم هذا الملحق «لغة التحدث» أولاً، لذا يفرّغ الكلام باللغة التي تختارها هنا. وإذا تركته على المتابعة، فسيتبع إعداد «اللغة» تمامًا مثل Claude Code."
-      },
-      "silenceTimeout": {
-        "label": "وقت الانتظار",
-        "description": "ثواني الصمت قبل إيقاف التسجيل، بحد أقصى {{max}}."
-      },
-      "shortcut": {
-        "label": "اختصار",
-        "description": "المفتاح الذي يبدأ التسجيل ويوقفه. اضغط لتعيين تركيبة جديدة.",
-        "recording": "اضغط مفتاحًا…",
-        "needsModifier": "اضغط مع ذلك Ctrl أو Alt أو Cmd."
-      },
-      "login": {
-        "required": "يتطلب الإدخال الصوتي تسجيل الدخول إلى حساب Claude. مفتاح API وحده لا يمكنه الوصول إلى الإملاء."
-      }
-    },
     "uiDirection": {
       "label": "تفعيل الاتجاه من اليمين إلى اليسار (RTL)"
     },
@@ -245,68 +214,6 @@
       }
     }
   },
-  "privacy": {
-    "title": "الخصوصية",
-    "privacyPolicyLink": "سياسة الخصوصية"
-  },
-  "account": {
-    "heading": "الحساب والمجموعات",
-    "addAccount": "إضافة حساب",
-    "actionFailed": "فشل الإجراء",
-    "loading": "جارٍ تحميل الحسابات…",
-    "empty": "لا توجد حسابات محفوظة بعد.",
-    "plan": "الخطة",
-    "authMethod": "طريقة المصادقة",
-    "lastAccess": "آخر وصول",
-    "inUse": "قيد الاستخدام",
-    "switch": "تبديل",
-    "removeAccount": "إزالة الحساب",
-    "pool": {
-      "sectionTitle": "مجموعات الحسابات",
-      "accountsSectionTitle": "الحسابات",
-      "defaultName": "مجموعة الحسابات {{value}}",
-      "ordered": "بالترتيب",
-      "poolCount": "المجموعات: {{count}}",
-      "poolCount_zero": "لا توجد مجموعات",
-      "poolCount_one": "مجموعة واحدة",
-      "poolCount_two": "مجموعتان",
-      "poolCount_few": "{{count}} مجموعات",
-      "poolCount_many": "{{count}} مجموعة",
-      "poolCount_other": "{{count}} مجموعة",
-      "accountCount": "الحسابات: {{count}}",
-      "accountCount_zero": "لا توجد حسابات",
-      "accountCount_one": "حساب واحد",
-      "accountCount_two": "حسابان",
-      "accountCount_few": "{{count}} حسابات",
-      "accountCount_many": "{{count}} حسابًا",
-      "accountCount_other": "{{count}} حساب",
-      "empty": "لا توجد مجموعات بعد. اسحب حسابًا فوق حساب آخر لإنشاء مجموعة.",
-      "noStandaloneAccounts": "جميع الحسابات مضافة إلى مجموعات.",
-      "switchOrder": "ترتيب التبديل التلقائي",
-      "dragAccount": "اسحب للتجميع أو إعادة الترتيب",
-      "dropToGroup": "أفلت هنا للتجميع",
-      "next": "التالي",
-      "removeFromPool": "إزالة من المجموعة",
-      "delete": "حذف المجموعة",
-      "nudge": {
-        "title": "تابع العمل عند بلوغ الحساب حده",
-        "description": "اجمع الحسابات في مجموعة، فلا يعود بلوغ الحد نهايةً للمحادثة: يتولى الحساب التالي في المجموعة ويستمر الرد.",
-        "howTo": "لإنشاء مجموعة، اسحب حسابًا إلى منتصف حساب آخر وانتظر لحظة.",
-        "learnMore": "اعرف المزيد"
-      },
-      "switchOrderHint": "عند نفاد رصيد حساب، يتولى الحساب التالي في هذا الترتيب تلقائيًا.",
-      "reorderHint": "اسحب لتغيير الترتيب.",
-      "cardTitle": "تم إعداد مجموعة الحسابات #{{index}}"
-    },
-    "lastActive": {
-      "today": "اليوم",
-      "yesterday": "أمس",
-      "daysAgo": "منذ {{value}} يوم",
-      "hoursAgo": "منذ {{value}} ساعة",
-      "minutesAgo": "منذ {{value}} دقيقة",
-      "justNow": "الآن"
-    }
-  },
   "permissions": {
     "heading": "الأذونات",
     "notSet": "غير معيّن (استخدام الإعداد العام)",
@@ -369,28 +276,8 @@
       "request": "طلب"
     }
   },
-  "tunnel": {
-    "connection": {
-      "title": "الاتصال",
-      "enable": {
-        "label": "النفق البعيد (غير رسمي)",
-        "description": "كشف خادمك المحلي عبر cloudflared للوصول عن بُعد. لا حاجة لحساب. إذا لم يكن cloudflared مثبّتًا، سيُطلب منك تثبيته أولًا."
-      },
-      "installingProgress": "جارٍ تثبيت cloudflared… ({{seconds}} ثانية)",
-      "establishingProgress": "جارٍ إنشاء اتصال النفق… ({{seconds}} ثانية)",
-      "estimatedTime": "يستغرق هذا عادةً حوالي دقيقة واحدة (إذا كان التثبيت مطلوبًا، فيستغرق حوالي 3 دقائق.)",
-      "pairingHint": "امسح الرمز لربط جهاز. يحمل رمز الاستجابة السريعة رمزًا لمرة واحدة تنتهي صلاحيته قريبًا، فأعد إنشاءه إذا توقف عن العمل.",
-      "regeneratePairing": "إعادة إنشاء الرمز"
-    },
-    "sleepPrevention": {
-      "title": "منع السكون",
-      "label": "منع السكون",
-      "description": "إبقاء جهازك مستيقظًا أثناء تفعيل النفق، حتى مع إغلاق الغطاء."
-    }
-  },
   "cli": {
     "openFilesWith": {
-      "title": "فتح الملفات باستخدام",
       "label": "فتح الملفات باستخدام",
       "description": "البرنامج الذي يفتح مرجع ملف يُنقر عليه في المحادثة.",
       "jetbrainsDescription": "تُفتح الملفات في IDE المتصل.",
@@ -402,7 +289,6 @@
       "detecting": "جارٍ الاكتشاف…"
     },
     "terminal": {
-      "title": "الطرفية",
       "app": {
         "label": "تطبيق الطرفية",
         "description": "تطبيق الطرفية المُستخدم عند تشغيل 'فتح Claude في الطرفية'",
@@ -416,7 +302,6 @@
       }
     },
     "model": {
-      "title": "النموذج",
       "label": "النموذج الافتراضي",
       "description": "النموذج الافتراضي للجلسات الجديدة",
       "defaultRecommended": "الافتراضي (موصى به)",
@@ -431,86 +316,14 @@
       "externalNote": "يبدأ {{harness}} بنموذجه الافتراضي؛ ويمكن تغييره لكل محادثة من منتقي النماذج."
     },
     "path": {
-      "title": "Claude CLI",
       "label": "مسار CLI",
       "description": "مسار الملف التنفيذي لـ Claude CLI (اتركه فارغًا للاكتشاف التلقائي)",
       "placeholder": "اكتشاف تلقائي"
     },
     "nodePath": {
-      "title": "Node.js",
       "label": "مسار Node",
       "description": "مسار الملف التنفيذي لـ Node.js الذي يشغّل الخلفية (اتركه فارغًا للاكتشاف التلقائي). يسري المفعول بعد إعادة التشغيل.",
       "placeholder": "اكتشاف تلقائي"
-    }
-  },
-  "releases": {
-    "title": "الإصدارات",
-    "restartRequired": "يلزم إعادة تشغيل IDE",
-    "updateButton": "التحديث إلى v{{version}}",
-    "current": "الحالي",
-    "noNotes": "لا توجد ملاحظات إصدار",
-    "empty": "لم يتم العثور على إصدارات.",
-    "unknownDate": "تاريخ غير معروف",
-    "refresh": "تحديث"
-  },
-  "usage": {
-    "title": "الاستخدام",
-    "learnMore": "معرفة المزيد عن حدود الاستخدام",
-    "lastUpdated": "آخر تحديث: {{time}}",
-    "refresh": "تحديث",
-    "relativeTime": {
-      "justNow": "الآن",
-      "oneMinuteAgo": "منذ دقيقة",
-      "minutesAgo": "منذ {{count}} دقيقة",
-      "oneHourAgo": "منذ ساعة",
-      "hoursAgo": "منذ {{count}} ساعة"
-    },
-    "account": {
-      "active": "نشط",
-      "errorPrefix": "الاستخدام غير متاح: {{error}}",
-      "currentSession": "الجلسة الحالية (5 ساعات)",
-      "weeklyLimits": "الحدود الأسبوعية",
-      "allModels": "جميع النماذج",
-      "sonnetOnly": "Sonnet فقط",
-      "opusOnly": "Opus فقط"
-    },
-    "meter": {
-      "resetsSoon": "يُعاد التعيين قريبًا",
-      "resetsOnDay": "يُعاد التعيين {{day}} الساعة {{time}} {{period}}",
-      "resetsInHours": "يُعاد التعيين خلال {{hours}} ساعة و{{minutes}} دقيقة",
-      "resetsInMinutes": "يُعاد التعيين خلال {{minutes}} دقيقة",
-      "am": "ص",
-      "pm": "م",
-      "days": {
-        "sun": "الأحد",
-        "mon": "الاثنين",
-        "tue": "الثلاثاء",
-        "wed": "الأربعاء",
-        "thu": "الخميس",
-        "fri": "الجمعة",
-        "sat": "السبت"
-      }
-    },
-    "notInstalled": {
-      "title": "تبعية مطلوبة",
-      "description": "بسبب سياسة المتجر، لا يمكن تضمين هذه الميزة داخليًا. تُنشر كمكتبة منفصلة يجب عليك تثبيتها بنفسك.",
-      "installVia": "ثبّتها عالميًا عبر npm:",
-      "copy": "نسخ",
-      "copied": "تم النسخ",
-      "copyFailed": "فشل النسخ",
-      "retryHint": "بعد التثبيت، انقر على إعادة المحاولة أدناه — لا حاجة لإعادة تشغيل IDE.",
-      "checking": "جارٍ التحقق...",
-      "retry": "إعادة المحاولة",
-      "reload": "إعادة التحميل",
-      "pasteIn": "الصق في {{shells}}",
-      "or": "أو",
-      "install": "تثبيت",
-      "installing": "جارٍ التثبيت…",
-      "installed": "تم التثبيت",
-      "installFailed": "فشل التثبيت"
-    },
-    "errors": {
-      "unknown": "خطأ غير معروف"
     }
   },
   "badges": {
@@ -544,7 +357,6 @@
     "appearanceDetails": "Layout and scrolling",
     "connectionDetails": "CLI paths and diagnostics",
     "aboutDetails": "About, installation and privacy",
-    "connectionDescription": "Claude CLI uses the environment variables inherited from your IDE and the configured settings. No account sign-in is required. If an API request fails, check the credentials and endpoint in that environment; a detected CLI version alone does not verify API access.",
     "connectionAction": "Connection settings"
   },
   "connection": {

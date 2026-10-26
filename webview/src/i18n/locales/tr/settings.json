@@ -60,37 +60,6 @@
       "label": "Arayüz dili",
       "description": "Uygulama arayüzünün dili. Claude'un yanıt dilinden bağımsızdır."
     },
-    "voice": {
-      "title": "Sesli giriş",
-      "enabled": {
-        "label": "Sesli giriş",
-        "description": "Kapatıldığında mikrofon düğmesi gizlenir ve kısayol devre dışı kalır. CLI'daki /voice ile aynı ayardır."
-      },
-      "speechLanguage": {
-        "label": "Konuşma dili",
-        "description": "Sesli giriş sırasında konuştuğunuz dil.",
-        "follow": "Claude'un ayarını kullan ({{language}})",
-        "unsupported": "{{language}} (henüz tanınmıyor)",
-        "fallbackWarning": "Bu dil henüz tanınmıyor; konuşmalar İngilizce olarak yazıya dökülür.",
-        "search": "Dil ara",
-        "noMatch": "Eşleşen dil yok",
-        "differsTitle": "Resmî davranıştan farklıdır",
-        "differsBody": "Claude Code, dikte dilini Dil ayarından alır. Bu eklenti önce Konuşma dili ayarına bakar; burada seçtiğiniz dili dinler. Claude'un ayarını kullan seçeneğini bırakırsanız, Claude Code gibi Dil ayarını kullanır."
-      },
-      "silenceTimeout": {
-        "label": "Bekleme süresi",
-        "description": "Kaydın durması için beklenecek sessizlik süresi; en fazla {{max}} saniye."
-      },
-      "shortcut": {
-        "label": "Kısayol",
-        "description": "Kaydı başlatan ve durduran tuş. Yeni bir tuş birleşimi belirlemek için tıklayın.",
-        "recording": "Bir tuşa basın…",
-        "needsModifier": "Ctrl, Alt veya Cmd tuşunu da basılı tutun."
-      },
-      "login": {
-        "required": "Sesli giriş için bir Claude hesabında oturum açmanız gerekir. Tek başına API anahtarı dikteye erişemez."
-      }
-    },
     "uiDirection": {
       "label": "Sağdan sola yazımı etkinleştir (RTL)"
     },
@@ -245,60 +214,6 @@
       }
     }
   },
-  "privacy": {
-    "title": "Gizlilik",
-    "privacyPolicyLink": "Gizlilik politikası"
-  },
-  "account": {
-    "heading": "Hesaplar ve havuzlar",
-    "addAccount": "Hesap ekle",
-    "actionFailed": "İşlem başarısız oldu",
-    "loading": "Hesaplar yükleniyor…",
-    "empty": "Henüz kayıtlı hesap yok.",
-    "plan": "Plan",
-    "authMethod": "Kimlik doğrulama yöntemi",
-    "lastAccess": "Son erişim",
-    "inUse": "Kullanımda",
-    "switch": "Geçiş yap",
-    "removeAccount": "Hesabı kaldır",
-    "pool": {
-      "sectionTitle": "Hesap havuzları",
-      "accountsSectionTitle": "Hesaplar",
-      "defaultName": "Hesap havuzu {{value}}",
-      "ordered": "Sıralı",
-      "poolCount": "{{count}} havuz",
-      "poolCount_one": "{{count}} havuz",
-      "poolCount_other": "{{count}} havuz",
-      "accountCount": "{{count}} hesap",
-      "accountCount_one": "{{count}} hesap",
-      "accountCount_other": "{{count}} hesap",
-      "empty": "Henüz havuz yok. Havuz oluşturmak için bir hesabı diğerinin üzerine sürükleyin.",
-      "noStandaloneAccounts": "Tüm hesaplar havuzlara atanmış.",
-      "switchOrder": "Otomatik geçiş sırası",
-      "dragAccount": "Gruplamak veya sıralamak için sürükleyin",
-      "dropToGroup": "Gruplamak için bırakın",
-      "next": "Sıradaki",
-      "removeFromPool": "Havuzdan çıkar",
-      "delete": "Havuzu sil",
-      "nudge": {
-        "title": "Bir hesap sınırına ulaştığında devam edin",
-        "description": "Hesapları bir havuzda gruplayın; kullanım sınırı konuşmayı bitirmesin. Havuzdaki sonraki hesap devralır ve yanıt devam eder.",
-        "howTo": "Havuz oluşturmak için bir hesabı diğerinin ortasına sürükleyip kısa bir süre bekleyin.",
-        "learnMore": "Daha fazla bilgi"
-      },
-      "switchOrderHint": "Bir hesabın kotası bittiğinde aşağıdaki sıradaki hesap otomatik devralır.",
-      "reorderHint": "Sıralamayı değiştirmek için sürükleyin.",
-      "cardTitle": "{{index}} numaralı hesap havuzu hazır"
-    },
-    "lastActive": {
-      "today": "Bugün",
-      "yesterday": "Dün",
-      "daysAgo": "{{value}} gün önce",
-      "hoursAgo": "{{value}} sa. önce",
-      "minutesAgo": "{{value}} dk. önce",
-      "justNow": "az önce"
-    }
-  },
   "permissions": {
     "heading": "İzinler",
     "notSet": "Belirtilmedi (genel ayarı kullan)",
@@ -361,28 +276,8 @@
       "request": "İzin iste"
     }
   },
-  "tunnel": {
-    "connection": {
-      "title": "Bağlantı",
-      "enable": {
-        "label": "Uzak tünel (gayriresmî)",
-        "description": "Uzak erişim için yerel sunucunuzu cloudflared aracılığıyla açar. Hesap gerekmez. cloudflared yüklü değilse önce yüklemeniz istenir."
-      },
-      "installingProgress": "cloudflared yükleniyor… ({{seconds}} sn.)",
-      "establishingProgress": "Tünel bağlantısı kuruluyor… ({{seconds}} sn.)",
-      "estimatedTime": "Genellikle yaklaşık 1 dakika sürer. Yükleme gerekiyorsa yaklaşık 3 dakika sürebilir.",
-      "pairingHint": "Cihaz bağlamak için tarayın. QR kodu kısa sürede geçerliliğini yitiren tek kullanımlık bir kod içerir; çalışmazsa yeniden oluşturun.",
-      "regeneratePairing": "Kodu yeniden oluştur"
-    },
-    "sleepPrevention": {
-      "title": "Uyku engelleme",
-      "label": "Uykuya geçmeyi engelle",
-      "description": "Tünel etkinken bilgisayarınızın kapağı kapalı olsa bile uyanık kalmasını sağlar."
-    }
-  },
   "cli": {
     "openFilesWith": {
-      "title": "Dosyaları açacak uygulama",
       "label": "Dosyaları açacak uygulama",
       "description": "Sohbette tıklanan dosya bağlantılarını hangi programın açacağı.",
       "jetbrainsDescription": "Dosyalar bağlı IDE'nizde açılır.",
@@ -394,7 +289,6 @@
       "detecting": "Algılanıyor…"
     },
     "terminal": {
-      "title": "Terminal",
       "app": {
         "label": "Terminal uygulaması",
         "description": "Claude'u terminalde aç işlemi için kullanılacak terminal uygulaması",
@@ -408,7 +302,6 @@
       }
     },
     "model": {
-      "title": "Model",
       "label": "Varsayılan model",
       "description": "Yeni oturumlarda kullanılacak varsayılan model",
       "defaultRecommended": "Varsayılan (önerilen)",
@@ -423,86 +316,14 @@
       "externalNote": "{{harness}} kendi varsayılan modeliyle başlar; sohbete göre model seçiciden değiştirilebilir."
     },
     "path": {
-      "title": "Claude CLI",
       "label": "CLI yolu",
       "description": "Claude CLI çalıştırılabilir dosyasının yolu (otomatik algılama için boş bırakın)",
       "placeholder": "Otomatik algıla"
     },
     "nodePath": {
-      "title": "Node.js",
       "label": "Node yolu",
       "description": "Arka ucu çalıştıran Node.js dosyasının yolu (otomatik algılama için boş bırakın). Yeniden başlatıldıktan sonra uygulanır.",
       "placeholder": "Otomatik algıla"
-    }
-  },
-  "releases": {
-    "title": "Sürümler",
-    "restartRequired": "IDE'nin yeniden başlatılması gerekiyor",
-    "updateButton": "v{{version}} sürümüne güncelle",
-    "current": "Mevcut",
-    "noNotes": "Sürüm notu yok",
-    "empty": "Sürüm bulunamadı.",
-    "unknownDate": "Tarih bilinmiyor",
-    "refresh": "Yenile"
-  },
-  "usage": {
-    "title": "Kullanım",
-    "learnMore": "Kullanım sınırları hakkında bilgi alın",
-    "lastUpdated": "Son güncelleme: {{time}}",
-    "refresh": "Yenile",
-    "relativeTime": {
-      "justNow": "Az önce",
-      "oneMinuteAgo": "1 dk. önce",
-      "minutesAgo": "{{count}} dk. önce",
-      "oneHourAgo": "1 sa. önce",
-      "hoursAgo": "{{count}} sa. önce"
-    },
-    "account": {
-      "active": "Etkin",
-      "errorPrefix": "Kullanım bilgisi alınamıyor: {{error}}",
-      "currentSession": "Mevcut oturum (5 sa.)",
-      "weeklyLimits": "Haftalık sınırlar",
-      "allModels": "Tüm modeller",
-      "sonnetOnly": "Yalnızca Sonnet",
-      "opusOnly": "Yalnızca Opus"
-    },
-    "meter": {
-      "resetsSoon": "Yakında yenilenir",
-      "resetsOnDay": "{{day}} {{period}} {{time}} tarihinde yenilenir",
-      "resetsInHours": "{{hours}} sa. {{minutes}} dk. sonra yenilenir",
-      "resetsInMinutes": "{{minutes}} dk. sonra yenilenir",
-      "am": "ÖÖ",
-      "pm": "ÖS",
-      "days": {
-        "sun": "Paz",
-        "mon": "Pzt",
-        "tue": "Sal",
-        "wed": "Çar",
-        "thu": "Per",
-        "fri": "Cum",
-        "sat": "Cmt"
-      }
-    },
-    "notInstalled": {
-      "title": "Gerekli bir bağımlılık",
-      "description": "Mağaza politikası nedeniyle bu özellik eklentiye dahil edilemiyor. Ayrı bir kitaplık olarak yayımlanır ve ayrıca yüklenmesi gerekir.",
-      "installVia": "npm ile genel olarak yükleyin:",
-      "copy": "Kopyala",
-      "copied": "Kopyalandı",
-      "copyFailed": "Kopyalanamadı",
-      "retryHint": "Yükledikten sonra aşağıdaki Yeniden dene düğmesine tıklayın. IDE'yi yeniden başlatmanız gerekmez.",
-      "checking": "Kontrol ediliyor…",
-      "retry": "Yeniden dene",
-      "reload": "Yeniden yükle",
-      "pasteIn": "{{shells}} içine yapıştırın",
-      "or": "veya",
-      "install": "Yükle",
-      "installing": "Yükleniyor…",
-      "installed": "Yüklendi",
-      "installFailed": "Yükleme başarısız oldu"
-    },
-    "errors": {
-      "unknown": "Bilinmeyen hata"
     }
   },
   "badges": {
@@ -536,7 +357,6 @@
     "appearanceDetails": "Yerleşim ve kaydırma",
     "connectionDetails": "CLI yolları ve tanılama",
     "aboutDetails": "Hakkında, kurulum ve gizlilik",
-    "connectionDescription": "Claude CLI, IDE’den devraldığı ortam değişkenlerini ve yapılandırılmış ayarları kullanır. Hesap girişi gerekmez. API isteği başarısız olursa bu ortamdaki anahtarı ve sunucu adresini kontrol et. CLI sürümünün algılanması, API erişiminin doğrulandığı anlamına gelmez.",
     "connectionAction": "Bağlantı ayarları"
   },
   "connection": {

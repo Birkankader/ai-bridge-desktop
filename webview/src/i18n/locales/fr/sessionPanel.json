@@ -7,7 +7,6 @@
   "empty": {
     "noMatches": "Aucune session correspondante",
     "noSessions": "Aucune session pour le moment",
-    "noWebSessions": "Aucune session web",
     "wslHostMismatch": "Ce projet est dans WSL. Ouvrez-le depuis votre shell WSL (exécutez `ai-bridge`) pour voir les conversations passées."
   }
 }

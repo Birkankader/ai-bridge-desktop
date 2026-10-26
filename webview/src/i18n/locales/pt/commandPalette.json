@@ -19,7 +19,6 @@
   "scheduleSend": {
     "title": "Agendar uma mensagem",
     "editTitle": "Editar mensagem agendada",
-    "sponsorTooltip": "Um recurso para patrocinadores",
     "close": "Fechar",
     "messageLabel": "Mensagem",
     "messagePlaceholder": "Mensagem para enviar mais tarde",
@@ -48,25 +47,16 @@
     "switchModel": "Trocar modelo...",
     "effort": "Esforço",
     "thinking": "Pensamento",
-    "accountUsage": "Conta e uso...",
     "toggleFastMode": "Alternar modo rápido",
     "effortUnsupportedReason": "Este modelo não suporta níveis de esforço",
     "fastModeUnsupportedReason": "O modo rápido só está disponível em modelos Opus",
-    "toggleAutoResume": "Alternar retomada automática no limite",
-    "autoResumeSponsorOnlyReason": "A retomada automática no limite está disponível apenas para patrocinadores"
+    "toggleAutoResume": "Alternar retomada automática no limite"
   },
   "customize": {
-    "outputStyles": "Estilos de saída",
-    "agents": "Agentes",
-    "hooks": "Hooks",
-    "memory": "Memória",
-    "permissions": "Permissões",
     "mcpServers": "Servidores MCP",
-    "managePlugins": "Gerenciar plugins",
     "openInTerminal": "Abrir Claude no Terminal"
   },
   "settings": {
-    "switchAccount": "Trocar conta",
     "generalConfig": "Configuração geral..."
   },
   "support": {
@@ -82,11 +72,9 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "Limpar conversa",
-    "usageDescription": "Conta e uso"
+    "clearDescription": "Limpar conversa"
   },
   "panel": {
-    "reportProblem": "Reportar um problema",
     "refreshVersion": "Atualizar versão",
     "comingSoon": "Em breve"
   },

@@ -51,12 +51,6 @@
     "retryingIn": "بک‌اند قطع شد. تلاش بعدی تا {{seconds}} ثانیه دیگر",
     "retryNow": "اکنون دوباره تلاش کنید"
   },
-  "updateBanner": {
-    "released": "نسخه v{{version}} منتشر شد!",
-    "restartRequired": "راه‌اندازی مجدد IDE لازم است",
-    "update": "به‌روزرسانی",
-    "skip": "رد کردن"
-  },
   "browserPermission": {
     "enableFromSettings": "از تنظیمات مرورگر فعال کنید",
     "allow": "اجازه دادن",
@@ -102,10 +96,6 @@
     "dragOverlay": {
       "dropHere": "فایل‌ها یا پوشه‌ها را اینجا رها کنید"
     },
-    "ideSelectionTag": {
-      "including": "افزودن {{path}} به پیام بعدی — برای حذف کلیک کنید",
-      "excluding": "حذف {{path}} — برای افزودن کلیک کنید"
-    },
     "mentionDropdown": {
       "searching": "در حال جستجو...",
       "noMatchingFiles": "هیچ فایل مطابقی یافت نشد",
@@ -121,23 +111,10 @@
       "setModelNotification": "مدل روی {{model}} تنظیم شد"
     },
     "placeholder": {
-      "queueMessage": "پیام دیگری در صف قرار دهید...",
-      "focusHint": "⌘ Esc برای فوکوس یا خروج از فوکوس روی Claude"
+      "queueMessage": "پیام دیگری در صف قرار دهید..."
     },
     "ariaLabel": "پیام به {{agent}}",
-    "autoModeFallback": "حالت خودکار اینجا در دسترس نیست — به‌جای آن از حالت مجوز پیش‌فرض استفاده می‌شود.",
-    "dictation": {
-      "tapOrHold": "برای ضبط ضربه بزنید یا نگه دارید",
-      "stop": "توقف ضبط",
-      "error": "خطای دیکته: {{message}}",
-      "micDenied": "میکروفون مسدود است — در تنظیمات حریم خصوصی سیستم به IDE اجازه دهید",
-      "micDeniedBrowser": "میکروفون مسدود است — از آیکن قفل در نوار آدرس اجازه دهید و صفحه را دوباره بارگذاری کنید",
-      "noMic": "میکروفونی یافت نشد",
-      "kitMissing": "Voice input is unavailable in this independent edition.",
-      "notLoggedIn": "ورودی صوتی به ورود به حساب Claude نیاز دارد. کلید API به‌تنهایی به دیکته دسترسی ندارد.",
-      "install": "نصب",
-      "installing": "در حال نصب…"
-    }
+    "autoModeFallback": "حالت خودکار اینجا در دسترس نیست — به‌جای آن از حالت مجوز پیش‌فرض استفاده می‌شود."
   },
   "sessionHeader": {
     "dock": {
@@ -154,28 +131,6 @@
     },
     "backgroundTasks": {
       "title": "کارهای پس‌زمینه"
-    },
-    "tokenBattery": {
-      "setupTitle": "برای راه‌اندازی پیگیری مصرف کلیک کنید",
-      "setupLabel": "راه‌اندازی"
-    },
-    "tunnel": {
-      "title": "تونل ریموت (غیررسمی)"
-    },
-    "accountSwitcher": {
-      "title": "حساب‌های کاربری",
-      "noSavedAccounts": "هیچ حساب ذخیره‌شده‌ای وجود ندارد.",
-      "addAccount": "افزودن حساب",
-      "manageAccounts": "مدیریت حساب‌ها",
-      "switchedTo": "به {{account}} تغییر یافت",
-      "switchFailed": "تغییر ناموفق بود",
-      "fallbackAccountLabel": "حساب",
-      "relativeTime": {
-        "daysAgo": "{{count}} روز پیش",
-        "hoursAgo": "{{count}} ساعت پیش",
-        "minutesAgo": "{{count}} دقیقه پیش",
-        "justNow": "همین الان"
-      }
     },
     "sessionDropdown": {
       "pastConversations": "گفتگوهای گذشته",
@@ -261,7 +216,6 @@
       "error": "بارگذاری رونوشت ناموفق بود.",
       "truncated": "نمایش {{count}} مورد اخیر.",
       "starting": "در حال شروع وظیفه…",
-      "updating": "در حال به‌روزرسانی…",
       "jumpToBottom": "پرش به پایین",
       "copyCommand": "کپی دستور",
       "resize": "برای تغییر اندازه بکشید"
@@ -323,85 +277,6 @@
       "default": "بله، همه {{tool}} در این نشست مجاز باشند"
     }
   },
-  "loginCta": {
-    "signed": "وارد شده",
-    "reSign": "ورود مجدد"
-  },
-  "authError": {
-    "banner": "به Claude Code وارد نشده‌اید.",
-    "login": "ورود"
-  },
-  "diffCard": {
-    "operation": {
-      "create": "ایجاد",
-      "modify": "تغییر",
-      "delete": "حذف"
-    },
-    "status": {
-      "pending": "در انتظار",
-      "applied": "اعمال شد",
-      "rejected": "رد شد"
-    },
-    "collapse": "جمع کردن",
-    "expand": "باز کردن",
-    "openInIdeTitle": "باز کردن در نمایشگر تفاوت IDE",
-    "opening": "در حال باز کردن...",
-    "openInIde": "باز کردن در IDE",
-    "applying": "در حال اعمال...",
-    "apply": "اعمال",
-    "reject": "رد کردن"
-  },
-  "diffList": {
-    "noChanges": "بدون تغییر در فایل‌ها",
-    "noChangesHint": "تغییرات در صورت وجود، اینجا نمایش داده می‌شوند",
-    "pendingCount": "تغییر در انتظار",
-    "pendingCount_one": "تغییر در انتظار",
-    "pendingCount_other": "تغییر در انتظار",
-    "applyingAll": "در حال اعمال همه...",
-    "applyAll": "اعمال همه",
-    "rejectAll": "رد کردن همه"
-  },
-  "diffViewer": {
-    "noDiff": "هیچ تفاوتی در دسترس نیست",
-    "unknownError": "خطای ناشناخته",
-    "parseError": "تجزیه تفاوت ناموفق بود: {{message}}"
-  },
-  "toolCard": {
-    "status": {
-      "pending": "در انتظار تأیید",
-      "approved": "تأیید شد",
-      "denied": "رد شد",
-      "executing": "در حال اجرا",
-      "completed": "تکمیل شد",
-      "failed": "ناموفق"
-    },
-    "toolId": "شناسه ابزار: {{id}}...",
-    "inputParameters": "پارامترهای ورودی",
-    "result": "نتیجه",
-    "error": "خطا",
-    "approve": "تأیید",
-    "deny": "رد"
-  },
-  "emptyState": {
-    "initialHint": "اول چه کاری انجام دهیم؟ درباره این کدبیس بپرسید یا می‌توانیم نوشتن کد را شروع کنیم.",
-    "hints": {
-      "todoStart": "// TODO: همه‌چیز. بیایید شروع کنیم.",
-      "readyToCodeLine1": "آماده کدنویسی هستید؟",
-      "readyToCodeLine2": "بیایید چیزی بنویسیم که ارزش استقرار داشته باشد.",
-      "pickModel": "برای انتخاب ابزار مناسب برای کار، /model را تایپ کنید.",
-      "claudeMdInstructions": "یک فایل CLAUDE.md برای دستورالعمل‌هایی بسازید که Claude هر بار می‌خواند.",
-      "claudeMdRemember": "از تکرار خسته شده‌اید؟ به Claude بگویید آنچه گفته‌اید را با CLAUDE.md به خاطر بسپارد.",
-      "approveEditsPrefix": "برای تأیید خودکار ویرایش‌های کد،",
-      "approveEditsSuffix": "را فشار دهید",
-      "highlightChatPrefix": "هر متنی را هایلایت کنید و",
-      "highlightChatSuffix": "را فشار دهید تا درباره آن گفتگو کنید",
-      "mcpManagePrefix": "برای افزودن، حذف و مدیریت سرورهای MCP همین‌جا،",
-      "mcpManageSuffix": "را تایپ کنید.",
-      "planningModePrefix": "از حالت برنامه‌ریزی برای گفتگو درباره تغییرات بزرگ پیش از کامیت استفاده کنید. برای چرخش بین حالت‌ها،",
-      "planningModeSuffix": "را فشار دهید.",
-      "rightPlace": "دقیقاً به جای درستی آمده‌اید!"
-    }
-  },
   "streamingIndicator": {
     "thinking": "در حال فکر کردن",
     "elapsedSeconds": "{{seconds}} ثانیه",
@@ -415,8 +290,7 @@
   "chatMessageArea": {
     "loadingWorkingDirectory": "در حال بارگذاری دایرکتوری کاری...",
     "loadingEarlierMessages": "در حال بارگذاری پیام‌های قبلی…",
-    "loadOlderMessages": "بارگذاری پیام‌های قدیمی‌تر",
-    "jumpToMessage": "رفتن به این پیام"
+    "loadOlderMessages": "بارگذاری پیام‌های قدیمی‌تر"
   },
   "sendActions": {
     "collapseReply": "جمع کردن پاسخ",
@@ -439,7 +313,6 @@
   },
   "contextUsage": {
     "heading": "استفاده از بافت",
-    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
     "categoryHeading": "مصرف تخمینی بر اساس دسته",
     "viewToggle": {
       "showOriginal": "نمایش پاسخ اصلی",
@@ -466,13 +339,6 @@
       "retrying": "در انتظار بازنشانی سهمیه…",
       "proceeding": "در حال از‌سرگیری…"
     },
-    "accountPool": {
-      "switching": "در حال تغییر حساب ({{seconds}} ثانیه)",
-      "continuing": "ادامه با حساب بعدی…",
-      "failed": "تغییر حساب ناموفق بود",
-      "timedOut": "زمان بررسی تغییر حساب به پایان رسید. کمی بعد پیام را دوباره ارسال کنید.",
-      "failedWithReason": "بررسی تغییر حساب متوقف شد: {{reason}}"
-    },
     "error": {
       "network": "خطای اتصال شبکه",
       "timeout": "زمان به پایان رسید",
@@ -484,9 +350,7 @@
     "scheduled": "از‌سرگیری خودکار زمان‌بندی شد"
   },
   "reviewDiff": {
-    "loading": "در حال بارگذاری تغییر…",
-    "apply": "اعمال",
-    "reject": "رد کردن"
+    "loading": "در حال بارگذاری تغییر…"
   },
   "diffPage": {
     "workingCopy": "نسخه کاری",
@@ -532,9 +396,6 @@
   "codeSelection": {
     "code": "Selected code",
     "file": "Open file",
-    "attached": "Attached to your question · fixed selection",
-    "automatic": "Shared with your question · follows the IDE",
-    "excluded": "Excluded from your question",
     "remove": "Remove {{kind}} from your question",
     "include": "Include {{kind}} in your question",
     "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."

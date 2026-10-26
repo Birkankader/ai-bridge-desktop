@@ -51,12 +51,6 @@
     "retryingIn": "Backend déconnecté. Prochaine tentative dans {{seconds}} s",
     "retryNow": "Réessayer maintenant"
   },
-  "updateBanner": {
-    "released": "v{{version}} publiée !",
-    "restartRequired": "Redémarrage de l'IDE requis",
-    "update": "Mettre à jour",
-    "skip": "Ignorer"
-  },
   "browserPermission": {
     "enableFromSettings": "Activer depuis les paramètres du navigateur",
     "allow": "Autoriser",
@@ -102,10 +96,6 @@
     "dragOverlay": {
       "dropHere": "Déposez les fichiers ou dossiers ici"
     },
-    "ideSelectionTag": {
-      "including": "Inclusion de {{path}} dans le prochain message — cliquez pour exclure",
-      "excluding": "Exclusion de {{path}} — cliquez pour inclure"
-    },
     "mentionDropdown": {
       "searching": "Recherche...",
       "noMatchingFiles": "Aucun fichier correspondant",
@@ -121,23 +111,10 @@
       "setModelNotification": "Modèle défini sur {{model}}"
     },
     "placeholder": {
-      "queueMessage": "Mettre un autre message en file d'attente...",
-      "focusHint": "⌘ Échap pour focaliser ou défocaliser Claude"
+      "queueMessage": "Mettre un autre message en file d'attente..."
     },
     "ariaLabel": "Message à {{agent}}",
-    "autoModeFallback": "Le mode automatique n'est pas disponible ici — utilisation du mode d'autorisation par défaut à la place.",
-    "dictation": {
-      "tapOrHold": "Appuyer ou maintenir pour enregistrer",
-      "stop": "Arrêter l'enregistrement",
-      "error": "Erreur de dictée : {{message}}",
-      "micDenied": "Micro bloqué — autorisez l'IDE à l'utiliser dans les réglages de confidentialité du système",
-      "micDeniedBrowser": "Micro bloqué — autorisez-le via le cadenas dans la barre d'adresse, puis rechargez",
-      "noMic": "Aucun microphone détecté",
-      "kitMissing": "Voice input is unavailable in this independent edition.",
-      "notLoggedIn": "La saisie vocale nécessite un compte Claude connecté. Une clé API seule ne permet pas d’accéder à la dictée.",
-      "install": "Installer",
-      "installing": "Installation…"
-    }
+    "autoModeFallback": "Le mode automatique n'est pas disponible ici — utilisation du mode d'autorisation par défaut à la place."
   },
   "sessionHeader": {
     "dock": {
@@ -154,28 +131,6 @@
     },
     "backgroundTasks": {
       "title": "Tâches en arrière-plan"
-    },
-    "tokenBattery": {
-      "setupTitle": "Cliquez pour configurer le suivi d'utilisation",
-      "setupLabel": "Configurer"
-    },
-    "tunnel": {
-      "title": "Tunnel distant (non officiel)"
-    },
-    "accountSwitcher": {
-      "title": "Comptes",
-      "noSavedAccounts": "Aucun compte enregistré.",
-      "addAccount": "Ajouter un compte",
-      "manageAccounts": "Gérer les comptes",
-      "switchedTo": "Basculé vers {{account}}",
-      "switchFailed": "Échec du changement",
-      "fallbackAccountLabel": "compte",
-      "relativeTime": {
-        "daysAgo": "il y a {{count}} j",
-        "hoursAgo": "il y a {{count}} h",
-        "minutesAgo": "il y a {{count}} min",
-        "justNow": "à l'instant"
-      }
     },
     "sessionDropdown": {
       "pastConversations": "Conversations précédentes",
@@ -261,7 +216,6 @@
       "error": "Échec du chargement de la transcription.",
       "truncated": "Affichage des {{count}} entrées les plus récentes.",
       "starting": "Démarrage de la tâche…",
-      "updating": "Mise à jour…",
       "jumpToBottom": "Aller en bas",
       "copyCommand": "Copier la commande",
       "resize": "Glisser pour redimensionner"
@@ -323,85 +277,6 @@
       "default": "Oui, autoriser tous les {{tool}} pour cette session"
     }
   },
-  "loginCta": {
-    "signed": "Connecté",
-    "reSign": "Se reconnecter"
-  },
-  "authError": {
-    "banner": "Vous n'êtes pas connecté à Claude Code.",
-    "login": "Se connecter"
-  },
-  "diffCard": {
-    "operation": {
-      "create": "Créer",
-      "modify": "Modifier",
-      "delete": "Supprimer"
-    },
-    "status": {
-      "pending": "En attente",
-      "applied": "Appliqué",
-      "rejected": "Rejeté"
-    },
-    "collapse": "Réduire",
-    "expand": "Développer",
-    "openInIdeTitle": "Ouvrir dans l'outil de diff de l'IDE",
-    "opening": "Ouverture...",
-    "openInIde": "Ouvrir dans l'IDE",
-    "applying": "Application...",
-    "apply": "Appliquer",
-    "reject": "Rejeter"
-  },
-  "diffList": {
-    "noChanges": "Aucune modification de fichier",
-    "noChangesHint": "Les modifications apparaîtront ici lorsqu'elles seront disponibles",
-    "pendingCount": "modifications en attente",
-    "pendingCount_one": "modification en attente",
-    "pendingCount_other": "modifications en attente",
-    "applyingAll": "Application de tout...",
-    "applyAll": "Tout appliquer",
-    "rejectAll": "Tout rejeter"
-  },
-  "diffViewer": {
-    "noDiff": "Aucun diff disponible",
-    "unknownError": "Erreur inconnue",
-    "parseError": "Échec de l'analyse du diff : {{message}}"
-  },
-  "toolCard": {
-    "status": {
-      "pending": "Approbation en attente",
-      "approved": "Approuvé",
-      "denied": "Refusé",
-      "executing": "Exécution",
-      "completed": "Terminé",
-      "failed": "Échec"
-    },
-    "toolId": "ID de l'outil : {{id}}...",
-    "inputParameters": "Paramètres d'entrée",
-    "result": "Résultat",
-    "error": "Erreur",
-    "approve": "Approuver",
-    "deny": "Refuser"
-  },
-  "emptyState": {
-    "initialHint": "Que faire en premier ? Posez une question sur cette base de code ou commençons à écrire du code.",
-    "hints": {
-      "todoStart": "// TODO : Tout. Commençons.",
-      "readyToCodeLine1": "Prêt à coder ?",
-      "readyToCodeLine2": "Écrivons quelque chose qui mérite d'être déployé.",
-      "pickModel": "Tapez /model pour choisir le bon outil pour la tâche.",
-      "claudeMdInstructions": "Créez un fichier CLAUDE.md pour des instructions que Claude lira à chaque fois.",
-      "claudeMdRemember": "Fatigué de vous répéter ? Demandez à Claude de retenir ce que vous lui avez dit grâce à CLAUDE.md.",
-      "approveEditsPrefix": "Appuyez sur",
-      "approveEditsSuffix": "pour approuver automatiquement les modifications de code",
-      "highlightChatPrefix": "Surlignez du texte et appuyez sur",
-      "highlightChatSuffix": "pour en discuter",
-      "mcpManagePrefix": "Tapez",
-      "mcpManageSuffix": "pour ajouter, supprimer et gérer les serveurs MCP directement ici.",
-      "planningModePrefix": "Utilisez le mode planification pour discuter des grands changements avant un commit. Appuyez sur",
-      "planningModeSuffix": "pour basculer entre les modes.",
-      "rightPlace": "Vous êtes exactement au bon endroit !"
-    }
-  },
   "streamingIndicator": {
     "thinking": "Réflexion en cours",
     "elapsedSeconds": "{{seconds}} s",
@@ -415,8 +290,7 @@
   "chatMessageArea": {
     "loadingWorkingDirectory": "Chargement du répertoire de travail...",
     "loadingEarlierMessages": "Chargement des messages précédents…",
-    "loadOlderMessages": "Charger les messages plus anciens",
-    "jumpToMessage": "Aller à ce message"
+    "loadOlderMessages": "Charger les messages plus anciens"
   },
   "sendActions": {
     "collapseReply": "Réduire la réponse",
@@ -439,7 +313,6 @@
   },
   "contextUsage": {
     "heading": "Utilisation du contexte",
-    "tokensSummary": "{{used}}/{{total}} tokens ({{percent}}%)",
     "categoryHeading": "Utilisation estimée par catégorie",
     "viewToggle": {
       "showOriginal": "Afficher la réponse d'origine",
@@ -466,13 +339,6 @@
       "retrying": "En attente de la réinitialisation du quota…",
       "proceeding": "Reprise en cours…"
     },
-    "accountPool": {
-      "switching": "Changement de compte ({{seconds}} s)",
-      "continuing": "Poursuite avec le compte suivant…",
-      "failed": "Échec du changement de compte",
-      "timedOut": "La vérification du changement de compte a expiré. Renvoyez le message dans quelques instants.",
-      "failedWithReason": "Vérification du changement de compte interrompue : {{reason}}"
-    },
     "error": {
       "network": "Erreur de connexion réseau",
       "timeout": "Délai dépassé",
@@ -484,9 +350,7 @@
     "scheduled": "Reprise automatique planifiée"
   },
   "reviewDiff": {
-    "loading": "Chargement de la modification…",
-    "apply": "Appliquer",
-    "reject": "Rejeter"
+    "loading": "Chargement de la modification…"
   },
   "diffPage": {
     "workingCopy": "Copie de travail",
@@ -532,9 +396,6 @@
   "codeSelection": {
     "code": "Selected code",
     "file": "Open file",
-    "attached": "Attached to your question · fixed selection",
-    "automatic": "Shared with your question · follows the IDE",
-    "excluded": "Excluded from your question",
     "remove": "Remove {{kind}} from your question",
     "include": "Include {{kind}} in your question",
     "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."

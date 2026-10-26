@@ -16,21 +16,12 @@
     "zoomIn": "تكبير",
     "reset": "إعادة تعيين"
   },
-  "pairing": {
-    "title": "انتهت صلاحية الاقتران",
-    "expiredDetail": "انتهت صلاحية هذا الرابط لمرة واحدة أو تم استخدامه بالفعل. أعد مسح رمز الاستجابة السريعة من المضيف لربط هذا الجهاز مرة أخرى.",
-    "lockedDetail": "محاولات كثيرة جدًا. انتظر لحظة ثم امسح رمز استجابة سريعة جديدًا من المضيف.",
-    "networkDetail": "تعذّر الوصول إلى المضيف لإكمال الاقتران. تحقق من الاتصال ثم أعد مسح رمز الاستجابة السريعة من المضيف."
-  },
   "forbidden": {
     "title": "403 · الوصول مرفوض",
     "detail": "هذا الجهاز غير مقترن. افتح AI Bridge على الجهاز المضيف للاتصال."
   },
   "contextChip": {
     "removeContext": "إزالة السياق"
-  },
-  "announcementCard": {
-    "close": "إغلاق"
   },
   "errorBoundary": {
     "somethingWentWrong": "حدث خطأ ما.",
@@ -39,32 +30,6 @@
   "effortSlider": {
     "tooltip": "انقر أو اسحب لتحديد مستوى الجهد",
     "tooltipUltracode": "انقر أو اسحب لتحديد مستوى الجهد (الدرجة العليا = ultracode)"
-  },
-  "accountUsage": {
-    "title": "الحساب والاستخدام",
-    "accountSection": "الحساب",
-    "authMethod": "طريقة المصادقة",
-    "email": "البريد الإلكتروني",
-    "plan": "الخطة"
-  },
-  "usageSection": {
-    "title": "الاستخدام",
-    "updated": "تم التحديث {{time}}",
-    "refresh": "تحديث",
-    "session5hr": "الجلسة (5 ساعات)",
-    "weekly7day": "أسبوعي (7 أيام)",
-    "weeklySonnet": "Sonnet الأسبوعي",
-    "weeklyOpus": "Opus الأسبوعي"
-  },
-  "usageReport": {
-    "title": "المساهمة في الاستخدام",
-    "refresh": "تحديث",
-    "empty": "لا يتوفر تفصيل للاستخدام.",
-    "requests": "{{value}} طلبات",
-    "sessions": "{{value}} جلسات",
-    "request": "{{value}} طلب",
-    "session": "{{value}} جلسة",
-    "percentOfUsage": "% من الاستخدام"
   },
   "mcpModal": {
     "title": "خوادم MCP",
@@ -181,61 +146,6 @@
       "disabled": "معطّل"
     }
   },
-  "tunnelModal": {
-    "title": "النفق البعيد",
-    "remoteTunnelUnofficial": "النفق البعيد (غير رسمي)",
-    "exposeVia": "الكشف عبر cloudflared",
-    "installingCloudflared": "جارٍ تثبيت cloudflared…",
-    "connecting": "جارٍ الاتصال…",
-    "typicalTime": "عادةً حوالي دقيقة واحدة (التثبيت: حوالي 3 دقائق)",
-    "preventSleep": "منع السكون",
-    "keepAwake": "إبقاء الجهاز مستيقظًا أثناء تفعيل النفق",
-    "pairingHint": "امسح الرمز لربط جهاز. يحمل رمز الاستجابة السريعة رمزًا لمرة واحدة تنتهي صلاحيته قريبًا، فأعد إنشاءه إذا توقف عن العمل.",
-    "regeneratePairing": "إعادة إنشاء الرمز"
-  },
-  "tunnelStatusNotice": {
-    "tryAgain": "أعد المحاولة",
-    "installGuide": "دليل التثبيت",
-    "copyCommand": "نسخ الأمر",
-    "installConsent": "cloudflared غير مثبّت. هل تريد تثبيته الآن وتفعيل النفق؟ سيتم تنزيل cloudflared (حوالي 3 دقائق في المرة الأولى).",
-    "installAndEnable": "تثبيت وتفعيل",
-    "cancel": "إلغاء",
-    "notInstalledWarning": "cloudflared غير مثبّت بعد. سيطلب تفعيل النفق تنزيله (حوالي 3 دقائق في المرة الأولى).",
-    "errors": {
-      "cloudflaredMissing": {
-        "title": "تعذّر تثبيت cloudflared",
-        "detail": "يحتاج النفق إلى cloudflared، ولم يتمكن من تثبيته تلقائيًا. ثبّته يدويًا ثم أعد المحاولة."
-      },
-      "timeout": {
-        "title": "انتهت مهلة اتصال النفق",
-        "detail": "تعذّر الوصول إلى خادم نفق Cloudflare في الوقت المحدد. تحقق من شبكتك أو جدار الحماية — بعض المناطق تقيّد الوصول إلى Cloudflare."
-      },
-      "exited": {
-        "title": "توقف cloudflared بشكل غير متوقع",
-        "detail": "خرجت عملية النفق قبل أن تصبح جاهزة. يرجى إعادة المحاولة."
-      },
-      "unknown": {
-        "title": "تعذّر بدء تشغيل النفق",
-        "detail": "حدث خطأ غير متوقع. يرجى إعادة المحاولة."
-      },
-      "statusFailed": {
-        "title": "تعذّرت قراءة حالة النفق",
-        "detail": "لم تستجب الخلفية. تحقق من الاتصال ثم أعد المحاولة."
-      },
-      "stopFailed": {
-        "title": "تعذّر إيقاف النفق",
-        "detail": "قد يكون النفق قيد التشغيل. أعد المحاولة."
-      },
-      "sleepFailed": {
-        "title": "تعذّر تغيير منع السكون",
-        "detail": "لم يتم تغيير الإعداد. أعد المحاولة."
-      },
-      "pairingFailed": {
-        "title": "تعذّر إنشاء رمز الاقتران",
-        "detail": "لا يمكن عرض رمز QR الآن. أعد المحاولة."
-      }
-    }
-  },
   "sessionList": {
     "searchPlaceholder": "البحث في الجلسات...",
     "loadingSessions": "جارٍ تحميل الجلسات...",
@@ -261,10 +171,6 @@
       "message": "هل تريد حقًا حذف \"{{title}}\"؟",
       "confirm": "حذف"
     }
-  },
-  "sponsorGated": {
-    "message": "ميزة لرعاتنا الكرام",
-    "learnMore": "معرفة المزيد"
   },
   "effortLevels": {
     "auto": "Auto",

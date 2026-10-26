@@ -16,21 +16,12 @@
     "zoomIn": "Yakınlaştır",
     "reset": "Sıfırla"
   },
-  "pairing": {
-    "title": "Eşleştirmenin süresi doldu",
-    "expiredDetail": "Bu tek kullanımlık bağlantının süresi doldu veya bağlantı zaten kullanıldı. Bu cihazı yeniden bağlamak için ana bilgisayardaki QR kodunu tekrar tarayın.",
-    "lockedDetail": "Çok fazla deneme yapıldı. Biraz bekleyin, ardından ana bilgisayarda yeni bir QR kodu oluşturup tarayın.",
-    "networkDetail": "Eşleştirmeyi tamamlamak için ana bilgisayara ulaşılamadı. Bağlantınızı kontrol edin ve QR kodunu tekrar tarayın."
-  },
   "forbidden": {
     "title": "403 · Erişim engellendi",
     "detail": "Bu cihaz eşleştirilmemiş. Bağlanmak için AI Bridge’i ana bilgisayarda açın."
   },
   "contextChip": {
     "removeContext": "Bağlamı kaldır"
-  },
-  "announcementCard": {
-    "close": "Kapat"
   },
   "errorBoundary": {
     "somethingWentWrong": "Bir sorun oluştu.",
@@ -39,32 +30,6 @@
   "effortSlider": {
     "tooltip": "Akıl yürütme düzeyini ayarlamak için tıklayın veya sürükleyin",
     "tooltipUltracode": "Akıl yürütme düzeyini ayarlamak için tıklayın veya sürükleyin (en üst düzey = ultracode)"
-  },
-  "accountUsage": {
-    "title": "Hesap ve Kullanım",
-    "accountSection": "Hesap",
-    "authMethod": "Kimlik doğrulama yöntemi",
-    "email": "E-posta",
-    "plan": "Plan"
-  },
-  "usageSection": {
-    "title": "Kullanım",
-    "updated": "Güncellendi: {{time}}",
-    "refresh": "Yenile",
-    "session5hr": "Oturum (5 saat)",
-    "weekly7day": "Haftalık (7 gün)",
-    "weeklySonnet": "Haftalık Sonnet",
-    "weeklyOpus": "Haftalık Opus"
-  },
-  "usageReport": {
-    "title": "Kullanım dağılımı",
-    "refresh": "Yenile",
-    "empty": "Kullanım dağılımı bulunamadı.",
-    "requests": "{{value}} istek",
-    "sessions": "{{value}} oturum",
-    "request": "{{value}} istek",
-    "session": "{{value}} oturum",
-    "percentOfUsage": "Kullanım yüzdesi"
   },
   "mcpModal": {
     "title": "MCP sunucuları",
@@ -177,61 +142,6 @@
       "disabled": "Devre dışı"
     }
   },
-  "tunnelModal": {
-    "title": "Uzak Erişim Tüneli",
-    "remoteTunnelUnofficial": "Uzak Erişim Tüneli (Resmî değil)",
-    "exposeVia": "cloudflared ile erişime aç",
-    "installingCloudflared": "cloudflared kuruluyor…",
-    "connecting": "Bağlanılıyor…",
-    "typicalTime": "Genellikle yaklaşık 1 dakika (kurulum: yaklaşık 3 dakika)",
-    "preventSleep": "Uykuya Geçmeyi Önle",
-    "keepAwake": "Tünel açıkken bilgisayarı uyanık tut",
-    "pairingHint": "Bir cihazı bağlamak için tarayın. QR kodu kısa sürede sona eren tek kullanımlık bir kod içerir; çalışmazsa yenisini oluşturun.",
-    "regeneratePairing": "Yeni kod oluştur"
-  },
-  "tunnelStatusNotice": {
-    "tryAgain": "Yeniden dene",
-    "installGuide": "Kurulum kılavuzu",
-    "copyCommand": "Komutu kopyala",
-    "installConsent": "cloudflared kurulu değil. Şimdi kurulup tünel etkinleştirilsin mi? cloudflared indirilecek (ilk kurulum yaklaşık 3 dakika sürer).",
-    "installAndEnable": "Kur ve etkinleştir",
-    "cancel": "Vazgeç",
-    "notInstalledWarning": "cloudflared henüz kurulu değil. Tüneli açtığınızda indirme onayı istenir (ilk kurulum yaklaşık 3 dakika sürer).",
-    "errors": {
-      "cloudflaredMissing": {
-        "title": "cloudflared kurulamadı",
-        "detail": "Tünel için gerekli cloudflared otomatik olarak kurulamadı. Elle kurun ve tekrar deneyin."
-      },
-      "timeout": {
-        "title": "Tünel bağlantısı zaman aşımına uğradı",
-        "detail": "Cloudflare tünel sunucusuna zamanında ulaşılamadı. Ağınızı veya güvenlik duvarınızı kontrol edin. Bazı bölgeler Cloudflare erişimini kısıtlar."
-      },
-      "exited": {
-        "title": "cloudflared beklenmedik şekilde durdu",
-        "detail": "Tünel işlemi hazır olmadan kapandı. Lütfen tekrar deneyin."
-      },
-      "unknown": {
-        "title": "Tünel başlatılamadı",
-        "detail": "Beklenmedik bir hata oluştu. Lütfen tekrar deneyin."
-      },
-      "statusFailed": {
-        "title": "Tünel durumu okunamadı",
-        "detail": "Arka uç yanıt vermedi. Bağlantıyı kontrol edin, ardından yeniden deneyin."
-      },
-      "stopFailed": {
-        "title": "Tünel durdurulamadı",
-        "detail": "Tünel hâlâ çalışıyor olabilir. Yeniden deneyin."
-      },
-      "sleepFailed": {
-        "title": "Uyku engelleme ayarı değiştirilemedi",
-        "detail": "Ayar değiştirilmedi. Yeniden deneyin."
-      },
-      "pairingFailed": {
-        "title": "Eşleştirme kodu oluşturulamadı",
-        "detail": "QR kodu şu anda gösterilemiyor. Yeniden deneyin."
-      }
-    }
-  },
   "sessionList": {
     "searchPlaceholder": "Oturumlarda ara…",
     "loadingSessions": "Oturumlar yükleniyor…",
@@ -257,10 +167,6 @@
       "message": "\"{{title}}\" oturumunu silmek istediğinizden emin misiniz?",
       "confirm": "Sil"
     }
-  },
-  "sponsorGated": {
-    "message": "Sponsorlarımız için bir özellik",
-    "learnMore": "Bilgi al"
   },
   "effortLevels": {
     "auto": "Otomatik",

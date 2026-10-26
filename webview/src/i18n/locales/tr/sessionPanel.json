@@ -7,7 +7,6 @@
   "empty": {
     "noMatches": "Eşleşen oturum yok",
     "noSessions": "Henüz oturum yok",
-    "noWebSessions": "Web oturumu yok",
     "wslHostMismatch": "Bu proje WSL içinde. Geçmiş konuşmaları görmek için WSL kabuğundan açın (`ai-bridge` komutunu çalıştırın)."
   }
 }

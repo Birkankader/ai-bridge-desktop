@@ -51,12 +51,6 @@
     "retryingIn": "Arka uç bağlantısı kesildi. Sonraki deneme {{seconds}} sn içinde",
     "retryNow": "Şimdi yeniden dene"
   },
-  "updateBanner": {
-    "released": "v{{version}} yayımlandı!",
-    "restartRequired": "IDE'nin yeniden başlatılması gerekiyor",
-    "update": "Güncelle",
-    "skip": "Atla"
-  },
   "browserPermission": {
     "enableFromSettings": "Tarayıcı ayarlarından etkinleştir",
     "allow": "İzin ver",
@@ -102,10 +96,6 @@
     "dragOverlay": {
       "dropHere": "Dosya veya klasörleri buraya bırakın"
     },
-    "ideSelectionTag": {
-      "including": "{{path}} sonraki mesaja eklenecek; çıkarmak için tıklayın",
-      "excluding": "{{path}} eklenmeyecek; eklemek için tıklayın"
-    },
     "mentionDropdown": {
       "searching": "Aranıyor...",
       "noMatchingFiles": "Eşleşen dosya yok",
@@ -121,23 +111,10 @@
       "setModelNotification": "Model {{model}} olarak ayarlandı"
     },
     "placeholder": {
-      "queueMessage": "Kuyruğa bir mesaj ekle...",
-      "focusHint": "Claude'a odaklanmak veya odağı kaldırmak için ⌘ Esc"
+      "queueMessage": "Kuyruğa bir mesaj ekle..."
     },
     "ariaLabel": "{{agent}}'a mesaj yaz",
-    "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor.",
-    "dictation": {
-      "tapOrHold": "Kaydetmek için tıklayın veya basılı tutun",
-      "stop": "Kaydı durdur",
-      "error": "Sesli yazma hatası: {{message}}",
-      "micDenied": "Mikrofon engellendi. Sisteminizin gizlilik ayarlarından IDE'ye mikrofon izni verin",
-      "micDeniedBrowser": "Mikrofon engellendi. Adres çubuğundaki kilit simgesinden izin verip sayfayı yeniden yükleyin",
-      "noMic": "Mikrofon bulunamadı",
-      "kitMissing": "Bu bağımsız sürümde sesli giriş kullanılamaz.",
-      "notLoggedIn": "Sesli giriş için bir Claude hesabında oturum açmanız gerekiyor. Yalnızca API anahtarıyla sesli yazma kullanılamaz.",
-      "install": "Yükle",
-      "installing": "Yükleniyor…"
-    }
+    "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor."
   },
   "sessionHeader": {
     "dock": {
@@ -154,28 +131,6 @@
     },
     "backgroundTasks": {
       "title": "Arka plan görevleri"
-    },
-    "tokenBattery": {
-      "setupTitle": "Kullanım takibini ayarlamak için tıklayın",
-      "setupLabel": "Kurulum"
-    },
-    "tunnel": {
-      "title": "Uzaktan erişim tüneli (resmî değil)"
-    },
-    "accountSwitcher": {
-      "title": "Hesaplar",
-      "noSavedAccounts": "Kayıtlı hesap yok.",
-      "addAccount": "Hesap ekle",
-      "manageAccounts": "Hesapları yönet",
-      "switchedTo": "{{account}} hesabına geçildi",
-      "switchFailed": "Hesap değiştirilemedi",
-      "fallbackAccountLabel": "hesap",
-      "relativeTime": {
-        "daysAgo": "{{count}} gün önce",
-        "hoursAgo": "{{count}} saat önce",
-        "minutesAgo": "{{count}} dk önce",
-        "justNow": "az önce"
-      }
     },
     "sessionDropdown": {
       "pastConversations": "Önceki konuşmalar",
@@ -261,7 +216,6 @@
       "error": "Konuşma kaydı yüklenemedi.",
       "truncated": "Son {{count}} kayıt gösteriliyor.",
       "starting": "Görev başlatılıyor…",
-      "updating": "Güncelleniyor…",
       "jumpToBottom": "En alta git",
       "copyCommand": "Komutu kopyala",
       "resize": "Boyutlandırmak için sürükleyin"
@@ -319,85 +273,6 @@
       "default": "Evet, bu oturumda tüm {{tool}} işlemlerine izin ver"
     }
   },
-  "loginCta": {
-    "signed": "Giriş yapıldı",
-    "reSign": "Yeniden giriş yap"
-  },
-  "authError": {
-    "banner": "Claude Code oturumunuz kapalı.",
-    "login": "Giriş yap"
-  },
-  "diffCard": {
-    "operation": {
-      "create": "Oluştur",
-      "modify": "Değiştir",
-      "delete": "Sil"
-    },
-    "status": {
-      "pending": "Bekliyor",
-      "applied": "Uygulandı",
-      "rejected": "Reddedildi"
-    },
-    "collapse": "Daralt",
-    "expand": "Genişlet",
-    "openInIdeTitle": "IDE fark görüntüleyicisinde aç",
-    "opening": "Açılıyor...",
-    "openInIde": "IDE'de aç",
-    "applying": "Uygulanıyor...",
-    "apply": "Uygula",
-    "reject": "Reddet"
-  },
-  "diffList": {
-    "noChanges": "Dosya değişikliği yok",
-    "noChangesHint": "Değişiklikler hazır olduğunda burada görünecek",
-    "pendingCount": "bekleyen değişiklik",
-    "pendingCount_one": "bekleyen değişiklik",
-    "pendingCount_other": "bekleyen değişiklik",
-    "applyingAll": "Tümü uygulanıyor...",
-    "applyAll": "Tümünü uygula",
-    "rejectAll": "Tümünü reddet"
-  },
-  "diffViewer": {
-    "noDiff": "Gösterilecek fark yok",
-    "unknownError": "Bilinmeyen hata",
-    "parseError": "Fark ayrıştırılamadı: {{message}}"
-  },
-  "toolCard": {
-    "status": {
-      "pending": "Onay bekliyor",
-      "approved": "Onaylandı",
-      "denied": "Reddedildi",
-      "executing": "Çalıştırılıyor",
-      "completed": "Tamamlandı",
-      "failed": "Başarısız"
-    },
-    "toolId": "Araç kimliği: {{id}}...",
-    "inputParameters": "Girdi parametreleri",
-    "result": "Sonuç",
-    "error": "Hata",
-    "approve": "Onayla",
-    "deny": "Reddet"
-  },
-  "emptyState": {
-    "initialHint": "Önce ne yapalım? Bu kod tabanı hakkında soru sorabilir veya kod yazmaya başlayabiliriz.",
-    "hints": {
-      "todoStart": "// TODO: Her şey. Başlayalım.",
-      "readyToCodeLine1": "Kod yazmaya hazır mısınız?",
-      "readyToCodeLine2": "Yayımlamaya değer bir şey yazalım.",
-      "pickModel": "İşe uygun modeli seçmek için /model yazın.",
-      "claudeMdInstructions": "Claude'un her seferinde okuyacağı talimatlar için bir CLAUDE.md dosyası oluşturun.",
-      "claudeMdRemember": "Kendinizi tekrarlamaktan yoruldunuz mu? Claude'dan söylediklerinizi CLAUDE.md ile hatırlamasını isteyin.",
-      "approveEditsPrefix": "Kod düzenlemelerini otomatik onaylamak için",
-      "approveEditsSuffix": "tuşlarına basın",
-      "highlightChatPrefix": "Bir metin hakkında konuşmak için onu seçip",
-      "highlightChatSuffix": "tuşlarına basın",
-      "mcpManagePrefix": "MCP sunucularını buradan eklemek, kaldırmak ve yönetmek için",
-      "mcpManageSuffix": "yazın.",
-      "planningModePrefix": "Büyük değişiklikleri uygulamadan önce planlama modunda değerlendirin. Mod değiştirmek için",
-      "planningModeSuffix": "tuşlarına basın.",
-      "rightPlace": "Tam doğru yerdesiniz!"
-    }
-  },
   "streamingIndicator": {
     "thinking": "Düşünüyor",
     "elapsedSeconds": "{{seconds}} sn",
@@ -411,8 +286,7 @@
   "chatMessageArea": {
     "loadingWorkingDirectory": "Çalışma dizini yükleniyor...",
     "loadingEarlierMessages": "Önceki mesajlar yükleniyor…",
-    "loadOlderMessages": "Önceki mesajları yükle",
-    "jumpToMessage": "Bu mesaja git"
+    "loadOlderMessages": "Önceki mesajları yükle"
   },
   "sendActions": {
     "collapseReply": "Yanıtı daralt",
@@ -435,7 +309,6 @@
   },
   "contextUsage": {
     "heading": "Bağlam kullanımı",
-    "tokensSummary": "{{used}}/{{total}} token (%{{percent}})",
     "categoryHeading": "Kategoriye göre tahmini kullanım",
     "viewToggle": {
       "showOriginal": "Özgün yanıtı göster",
@@ -462,13 +335,6 @@
       "retrying": "Kota yenilenmesi bekleniyor…",
       "proceeding": "Devam ediliyor…"
     },
-    "accountPool": {
-      "switching": "Hesap değiştiriliyor ({{seconds}} sn)",
-      "continuing": "Sonraki hesapla devam ediliyor…",
-      "failed": "Hesap değiştirilemedi",
-      "timedOut": "Hesap değiştirme zaman aşımına uğradı. Kısa süre sonra yeniden mesaj gönderin.",
-      "failedWithReason": "Hesap değiştirme durdu: {{reason}}"
-    },
     "error": {
       "network": "Ağ bağlantısı hatası",
       "timeout": "Zaman aşımına uğradı",
@@ -480,9 +346,7 @@
     "scheduled": "Otomatik devam etme zamanlandı"
   },
   "reviewDiff": {
-    "loading": "Değişiklik yükleniyor…",
-    "apply": "Uygula",
-    "reject": "Reddet"
+    "loading": "Değişiklik yükleniyor…"
   },
   "diffPage": {
     "workingCopy": "Çalışma kopyası",
@@ -574,9 +438,6 @@
   "codeSelection": {
     "code": "Seçili kod",
     "file": "Açık dosya",
-    "attached": "Soruna bağlı · sabit seçim",
-    "automatic": "Soruyla paylaşılır · IDE seçimini takip eder",
-    "excluded": "Soruna eklenmeyecek",
     "remove": "{{kind}} ekini çıkar",
     "include": "{{kind}} ekini dahil et",
     "hint": "Kod seç → sağ tık → Send to AI Bridge. Kısayol: Alt+K."

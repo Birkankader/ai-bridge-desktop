@@ -16,21 +16,12 @@
     "zoomIn": "بزرگ‌نمایی",
     "reset": "بازنشانی"
   },
-  "pairing": {
-    "title": "مهلت جفت‌شدن تمام شد",
-    "expiredDetail": "این پیوند یک‌بارمصرف منقضی شده یا قبلاً استفاده شده است. کد QR میزبان را دوباره اسکن کنید تا این دستگاه دوباره متصل شود.",
-    "lockedDetail": "تلاش‌های بیش از حد. کمی صبر کنید و سپس کد QR تازه‌ای را از میزبان اسکن کنید.",
-    "networkDetail": "برای تکمیل جفت‌شدن، دسترسی به میزبان ممکن نشد. اتصال خود را بررسی کنید و کد QR میزبان را دوباره اسکن کنید."
-  },
   "forbidden": {
     "title": "۴۰۳ · دسترسی ممنوع",
     "detail": "این دستگاه جفت نشده است. برای اتصال، AI Bridge را روی رایانه میزبان باز کنید."
   },
   "contextChip": {
     "removeContext": "حذف زمینه"
-  },
-  "announcementCard": {
-    "close": "بستن"
   },
   "errorBoundary": {
     "somethingWentWrong": "مشکلی پیش آمد.",
@@ -39,32 +30,6 @@
   "effortSlider": {
     "tooltip": "برای تنظیم سطح تلاش کلیک یا درگ کنید",
     "tooltipUltracode": "برای تنظیم سطح تلاش کلیک یا درگ کنید (بالاترین سطح = ultracode)"
-  },
-  "accountUsage": {
-    "title": "حساب کاربری و مصرف",
-    "accountSection": "حساب کاربری",
-    "authMethod": "روش احراز هویت",
-    "email": "ایمیل",
-    "plan": "پلن"
-  },
-  "usageSection": {
-    "title": "مصرف",
-    "updated": "به‌روزرسانی شده {{time}}",
-    "refresh": "تازه‌سازی",
-    "session5hr": "نشست (5 ساعته)",
-    "weekly7day": "هفتگی (7 روزه)",
-    "weeklySonnet": "Sonnet هفتگی",
-    "weeklyOpus": "Opus هفتگی"
-  },
-  "usageReport": {
-    "title": "سهم در مصرف",
-    "refresh": "تازه‌سازی",
-    "empty": "تفکیک مصرفی در دسترس نیست.",
-    "requests": "{{value}} درخواست",
-    "sessions": "{{value}} نشست",
-    "request": "{{value}} درخواست",
-    "session": "{{value}} نشست",
-    "percentOfUsage": "٪ از مصرف"
   },
   "mcpModal": {
     "title": "سرورهای MCP",
@@ -177,61 +142,6 @@
       "disabled": "غیرفعال"
     }
   },
-  "tunnelModal": {
-    "title": "تونل ریموت",
-    "remoteTunnelUnofficial": "تونل ریموت (غیررسمی)",
-    "exposeVia": "دسترس‌پذیر کردن از طریق cloudflared",
-    "installingCloudflared": "در حال نصب cloudflared…",
-    "connecting": "در حال اتصال…",
-    "typicalTime": "معمولاً حدود 1 دقیقه (نصب: حدود 3 دقیقه)",
-    "preventSleep": "جلوگیری از خواب سیستم",
-    "keepAwake": "بیدار نگه‌داشتن سیستم تا زمانی که تونل فعال است",
-    "pairingHint": "برای اتصال یک دستگاه اسکن کنید. کد QR شامل یک کد یک‌بارمصرف است که به‌زودی منقضی می‌شود؛ اگر کار نکرد دوباره بسازید.",
-    "regeneratePairing": "ساخت دوبارهٔ کد"
-  },
-  "tunnelStatusNotice": {
-    "tryAgain": "تلاش مجدد",
-    "installGuide": "راهنمای نصب",
-    "copyCommand": "کپی دستور",
-    "installConsent": "cloudflared نصب نشده است. اکنون نصب و تونل فعال شود؟ این کار cloudflared را دانلود می‌کند (بار اول حدود 3 دقیقه).",
-    "installAndEnable": "نصب و فعال‌سازی",
-    "cancel": "لغو",
-    "notInstalledWarning": "cloudflared هنوز نصب نشده است. روشن کردن تونل، درخواست دانلود آن را می‌دهد (بار اول حدود 3 دقیقه).",
-    "errors": {
-      "cloudflaredMissing": {
-        "title": "نصب cloudflared ممکن نشد",
-        "detail": "تونل به cloudflared نیاز دارد و نصب خودکار آن ممکن نشد. آن را به‌صورت دستی نصب کنید و دوباره تلاش کنید."
-      },
-      "timeout": {
-        "title": "اتصال تونل با وقفه مواجه شد",
-        "detail": "اتصال به سرور تونل Cloudflare به‌موقع برقرار نشد. شبکه یا فایروال خود را بررسی کنید — برخی مناطق دسترسی به Cloudflare را محدود می‌کنند."
-      },
-      "exited": {
-        "title": "cloudflared به‌طور غیرمنتظره متوقف شد",
-        "detail": "فرآیند تونل پیش از آماده شدن خارج شد. لطفاً دوباره تلاش کنید."
-      },
-      "unknown": {
-        "title": "راه‌اندازی تونل ممکن نشد",
-        "detail": "خطایی غیرمنتظره رخ داد. لطفاً دوباره تلاش کنید."
-      },
-      "statusFailed": {
-        "title": "خواندن وضعیت تونل ممکن نشد",
-        "detail": "بک‌اند پاسخ نداد. اتصال را بررسی کنید و دوباره تلاش کنید."
-      },
-      "stopFailed": {
-        "title": "توقف تونل ممکن نشد",
-        "detail": "ممکن است تونل هنوز در حال اجرا باشد. دوباره تلاش کنید."
-      },
-      "sleepFailed": {
-        "title": "تغییر جلوگیری از خواب سیستم ممکن نشد",
-        "detail": "تنظیم تغییر نکرد. دوباره تلاش کنید."
-      },
-      "pairingFailed": {
-        "title": "ساخت کد جفت‌سازی ممکن نشد",
-        "detail": "اکنون نمایش کد QR ممکن نیست. دوباره تلاش کنید."
-      }
-    }
-  },
   "sessionList": {
     "searchPlaceholder": "جستجوی نشست‌ها...",
     "loadingSessions": "در حال بارگذاری نشست‌ها...",
@@ -257,10 +167,6 @@
       "message": "آیا مطمئن هستید که می‌خواهید «{{title}}» را حذف کنید؟",
       "confirm": "حذف"
     }
-  },
-  "sponsorGated": {
-    "message": "قابلیتی برای حامیان ما",
-    "learnMore": "بیشتر بدانید"
   },
   "effortLevels": {
     "auto": "Auto",

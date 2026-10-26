@@ -16,21 +16,12 @@
     "zoomIn": "Aumentar zoom",
     "reset": "Redefinir"
   },
-  "pairing": {
-    "title": "Pareamento expirado",
-    "expiredDetail": "Este link de uso único expirou ou já foi usado. Escaneie o código QR do host novamente para parear este dispositivo.",
-    "lockedDetail": "Tentativas em excesso. Aguarde um momento e escaneie um novo código QR do host.",
-    "networkDetail": "Não foi possível alcançar o host para concluir o pareamento. Verifique sua conexão e escaneie o código QR do host novamente."
-  },
   "forbidden": {
     "title": "403 · Acesso negado",
     "detail": "Este dispositivo não está pareado. Abra o AI Bridge no computador host para conectar."
   },
   "contextChip": {
     "removeContext": "Remover contexto"
-  },
-  "announcementCard": {
-    "close": "Fechar"
   },
   "errorBoundary": {
     "somethingWentWrong": "Algo deu errado.",
@@ -39,32 +30,6 @@
   "effortSlider": {
     "tooltip": "Clique ou arraste para definir o nível de esforço",
     "tooltipUltracode": "Clique ou arraste para definir o nível de esforço (nível máximo = ultracode)"
-  },
-  "accountUsage": {
-    "title": "Conta e Uso",
-    "accountSection": "Conta",
-    "authMethod": "Método de autenticação",
-    "email": "E-mail",
-    "plan": "Plano"
-  },
-  "usageSection": {
-    "title": "Uso",
-    "updated": "Atualizado {{time}}",
-    "refresh": "Atualizar",
-    "session5hr": "Sessão (5h)",
-    "weekly7day": "Semanal (7 dias)",
-    "weeklySonnet": "Sonnet semanal",
-    "weeklyOpus": "Opus semanal"
-  },
-  "usageReport": {
-    "title": "Contribuição para o uso",
-    "refresh": "Atualizar",
-    "empty": "Nenhum detalhamento de uso disponível.",
-    "requests": "{{value}} solicitações",
-    "sessions": "{{value}} sessões",
-    "request": "{{value}} solicitação",
-    "session": "{{value}} sessão",
-    "percentOfUsage": "% do uso"
   },
   "mcpModal": {
     "title": "Servidores MCP",
@@ -177,61 +142,6 @@
       "disabled": "Desativado"
     }
   },
-  "tunnelModal": {
-    "title": "Túnel Remoto",
-    "remoteTunnelUnofficial": "Túnel Remoto (Não oficial)",
-    "exposeVia": "Expor via cloudflared",
-    "installingCloudflared": "Instalando cloudflared…",
-    "connecting": "Conectando…",
-    "typicalTime": "Normalmente ~1 min (instalação: ~3 min)",
-    "preventSleep": "Impedir Suspensão",
-    "keepAwake": "Manter ativo enquanto o túnel estiver em uso",
-    "pairingHint": "Escaneie para parear um dispositivo. O QR traz um código de uso único que expira em breve. Gere outro se parar de funcionar.",
-    "regeneratePairing": "Gerar novo código"
-  },
-  "tunnelStatusNotice": {
-    "tryAgain": "Tentar novamente",
-    "installGuide": "Guia de instalação",
-    "copyCommand": "Copiar comando",
-    "installConsent": "O cloudflared não está instalado. Instalá-lo agora e ativar o túnel? Isso baixa o cloudflared (cerca de 3 minutos na primeira vez).",
-    "installAndEnable": "Instalar e ativar",
-    "cancel": "Cancelar",
-    "notInstalledWarning": "O cloudflared ainda não está instalado. Ativar o túnel solicitará o download (cerca de 3 minutos na primeira vez).",
-    "errors": {
-      "cloudflaredMissing": {
-        "title": "Não foi possível instalar o cloudflared",
-        "detail": "O túnel precisa do cloudflared, que não pôde ser instalado automaticamente. Instale-o manualmente e tente novamente."
-      },
-      "timeout": {
-        "title": "Tempo limite da conexão do túnel esgotado",
-        "detail": "Não foi possível acessar o servidor de túnel da Cloudflare a tempo. Verifique sua rede ou firewall — algumas regiões restringem o acesso à Cloudflare."
-      },
-      "exited": {
-        "title": "O cloudflared parou inesperadamente",
-        "detail": "O processo do túnel foi encerrado antes de estar pronto. Tente novamente."
-      },
-      "unknown": {
-        "title": "Não foi possível iniciar o túnel",
-        "detail": "Ocorreu um erro inesperado. Tente novamente."
-      },
-      "statusFailed": {
-        "title": "Não foi possível ler o status do túnel",
-        "detail": "O backend não respondeu. Verifique a conexão e tente novamente."
-      },
-      "stopFailed": {
-        "title": "Não foi possível parar o túnel",
-        "detail": "O túnel ainda pode estar em execução. Tente novamente."
-      },
-      "sleepFailed": {
-        "title": "Não foi possível alterar a prevenção de suspensão",
-        "detail": "A configuração não foi alterada. Tente novamente."
-      },
-      "pairingFailed": {
-        "title": "Não foi possível criar um código de pareamento",
-        "detail": "O código QR não pode ser exibido agora. Tente novamente."
-      }
-    }
-  },
   "sessionList": {
     "searchPlaceholder": "Pesquisar sessões...",
     "loadingSessions": "Carregando sessões...",
@@ -257,10 +167,6 @@
       "message": "Tem certeza de que deseja excluir \"{{title}}\"?",
       "confirm": "Excluir"
     }
-  },
-  "sponsorGated": {
-    "message": "Um recurso para nossos patrocinadores",
-    "learnMore": "Saiba mais"
   },
   "effortLevels": {
     "auto": "Auto",

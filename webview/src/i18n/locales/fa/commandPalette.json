@@ -19,7 +19,6 @@
   "scheduleSend": {
     "title": "زمان‌بندی پیام",
     "editTitle": "ویرایش پیام زمان‌بندی‌شده",
-    "sponsorTooltip": "قابلیتی برای حامیان",
     "close": "بستن",
     "messageLabel": "پیام",
     "messagePlaceholder": "پیامی برای ارسال بعداً",
@@ -48,25 +47,16 @@
     "switchModel": "تغییر مدل...",
     "effort": "تلاش",
     "thinking": "تفکر",
-    "accountUsage": "حساب کاربری و مصرف...",
     "toggleFastMode": "تغییر حالت سریع",
     "effortUnsupportedReason": "این مدل از سطوح تلاش پشتیبانی نمی‌کند",
     "fastModeUnsupportedReason": "حالت سریع فقط در مدل‌های Opus در دسترس است",
-    "toggleAutoResume": "تغییر از‌سرگیری خودکار هنگام محدودیت",
-    "autoResumeSponsorOnlyReason": "از‌سرگیری خودکار هنگام محدودیت فقط برای حامیان در دسترس است"
+    "toggleAutoResume": "تغییر از‌سرگیری خودکار هنگام محدودیت"
   },
   "customize": {
-    "outputStyles": "سبک‌های خروجی",
-    "agents": "ایجنت‌ها",
-    "hooks": "هوک‌ها",
-    "memory": "حافظه",
-    "permissions": "مجوزها",
     "mcpServers": "سرورهای MCP",
-    "managePlugins": "مدیریت پلاگین‌ها",
     "openInTerminal": "باز کردن Claude در ترمینال"
   },
   "settings": {
-    "switchAccount": "تغییر حساب",
     "generalConfig": "پیکربندی عمومی..."
   },
   "support": {
@@ -82,11 +72,9 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "پاک کردن گفتگو",
-    "usageDescription": "حساب کاربری و مصرف"
+    "clearDescription": "پاک کردن گفتگو"
   },
   "panel": {
-    "reportProblem": "گزارش مشکل",
     "refreshVersion": "تازه‌سازی نسخه",
     "comingSoon": "به‌زودی"
   },
