@@ -2,8 +2,6 @@ export { useBridge } from './useBridge';
 export { useReconnectStatus } from './useReconnectStatus';
 export { useChatStream } from './useChatStream';
 export { useSession } from './useSession';
-export { useDiffs } from './useDiffs';
-export { useTools } from './useTools';
 export { useTheme } from './useTheme';
 export { useContext } from './useContext';
 export { useDocumentTitle } from './useDocumentTitle';

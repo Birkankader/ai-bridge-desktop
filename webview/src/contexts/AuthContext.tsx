@@ -52,13 +52,10 @@ export function AuthProvider(props: AuthProviderProps) {
   const checkedAt = accountQuery.data ? accountQuery.dataUpdatedAt : 0;
 
   const refetch = useCallback(async () => {
-    // Invalidate both the single live-account query (login state, header avatar)
-    // and the saved-accounts list (active marker, switcher) so a login/switch made
-    // outside the GUI (e.g. in a terminal) is reflected on the next focus re-check.
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: [MessageType.GET_ACCOUNT] }),
-      queryClient.invalidateQueries({ queryKey: [MessageType.GET_ACCOUNTS] }),
-    ]);
+    // Invalidate the live-account query (login state, header avatar) so a login
+    // made outside the GUI (e.g. in a terminal) is reflected on the next focus
+    // re-check.
+    await queryClient.invalidateQueries({ queryKey: [MessageType.GET_ACCOUNT] });
   }, [queryClient]);
 
   useEffect(() => {

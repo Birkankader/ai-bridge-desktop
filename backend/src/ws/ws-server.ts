@@ -16,7 +16,6 @@ import { isJetBrainsMode } from '../config/environment';
 import { getPluginVersion } from '../core/handlers/getVersion';
 import { cancelLogin } from '../core/handlers/login';
 import { cancelAllMcpLogins } from '../core/features/mcp-login';
-import { releaseDictation } from '../core/handlers/dictation';
 import { unwatchAllForConnection } from '../core/features/backgroundTaskOutputWatcher';
 import { reportBackendError, trackActivity } from '../core/features/telemetry';
 import { pairingStore, issueLocalPairCode } from '../core/features/pairing';
@@ -330,7 +329,7 @@ export function startWebSocketServer(
           }
         },
         parsed => [MessageType.SUBMIT_LOGIN_CODE, MessageType.TOOL_RESPONSE,
-          MessageType.STOP_GENERATION, MessageType.STOP_SESSION,
+          MessageType.STOP_SESSION,
           MessageType.SUBMIT_MCP_OAUTH_CALLBACK_URL, MessageType.CANCEL_MCP_SERVER_AUTHENTICATION,
         ].includes(parsed.type as MessageType),
         parsed => parsed.type === MessageType.LOGIN,
@@ -365,11 +364,8 @@ export function startWebSocketServer(
         cancelLogin(connectionId);
         // Same for an MCP server sign-in running in a PTY: it belongs to this tab.
         cancelAllMcpLogins(connectionId);
-        // Same reasoning for dictation: the transcription socket is ours, not
-        // the webview's, so a closed tab would leave it open and billing.
-        releaseDictation(connectionId);
-        // And for background-task output watchers: fs.watch handles are ours
-        // too, so a closed tab must not leave them running forever.
+        // Same for background-task output watchers: fs.watch handles are ours,
+        // so a closed tab must not leave them running forever.
         unwatchAllForConnection(connectionId);
         connections.removeConnection(connectionId);
       });

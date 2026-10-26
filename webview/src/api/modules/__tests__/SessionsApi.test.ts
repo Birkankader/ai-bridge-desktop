@@ -186,18 +186,6 @@ describe('SessionsApi', () => {
     });
   });
 
-  describe('activate()', () => {
-    it('should send SESSION_CHANGE request', async () => {
-      mockBridge.request.mockResolvedValueOnce(undefined);
-
-      await api.activate('session-1');
-
-      expect(mockBridge.request).toHaveBeenCalledWith(MessageType.SESSION_CHANGE, {
-        sessionId: 'session-1',
-      });
-    });
-  });
-
   describe('create()', () => {
     it('should send CREATE_SESSION request', async () => {
       mockBridge.request.mockResolvedValueOnce(undefined);

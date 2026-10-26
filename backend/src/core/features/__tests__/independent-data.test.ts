@@ -28,7 +28,6 @@ describe('AI Bridge private data isolation', () => {
     const settings = await import('../settings');
     const pins = await import('../projects-store');
     const accounts = await import('../account-store');
-    const profile = await import('../profile');
     const { getClaudeConfigDir } = await import('../claudeConfigDir');
     expect((await settings.readSettingsFile()).fontSize).not.toBe(29);
     expect(await settings.readProjectSettings(project)).toEqual({});
@@ -37,8 +36,6 @@ describe('AI Bridge private data isolation', () => {
     await settings.saveSettingToFile('fontSize', 16);
     await pins.setProjectFavorite('/ai-bridge-project', true);
     await accounts.writeRegistry({ current: null, accounts: {}, accountPools: [], accountOrder: [] });
-    const localProfile = await profile.ensureProfile();
-    expect(localProfile.telemetryConsent.status).toBe('denied'); expect(localProfile.announcementsEnabled).toBe(false);
     expect(await readFile(join(fresh, 'settings.js'), 'utf8')).toContain('16');
     expect(JSON.parse(await readFile(join(fresh, 'projects.json'), 'utf8')).favoritePaths).toEqual(['/ai-bridge-project']);
     expect(await readFile(join(fresh, 'accounts.json'), 'utf8')).toContain('accounts');

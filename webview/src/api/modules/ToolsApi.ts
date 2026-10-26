@@ -1,5 +1,4 @@
 import { BridgeClient } from '../bridge/BridgeClient';
-import { PermissionType, RiskLevel } from '../../dto/common';
 import { MessageType, buildSessionPermissionUpdate, type Hunk, type AcceptedRange } from '@/shared';
 
 export interface PermissionResponse { status: 'resolved' | 'held' }
@@ -17,15 +16,6 @@ export class AnswerNotDeliveredError extends Error {
     super(message);
     this.name = 'AnswerNotDeliveredError';
   }
-}
-
-interface DiffAvailablePayload {
-  toolUseId: string;
-  filePath: string;
-  operation: string;
-  diff: string;
-  oldContent?: string;
-  newContent?: string;
 }
 
 /**
@@ -156,21 +146,6 @@ export class ToolsApi {
   }
 
   /**
-   * Open diff view in IDE
-   */
-  async openDiff(
-    filePath: string,
-    oldContent: string,
-    newContent: string
-  ): Promise<void> {
-    await this.bridge.request(MessageType.OPEN_DIFF, {
-      filePath,
-      oldContent,
-      newContent,
-    });
-  }
-
-  /**
    * Reopen the review for a permission request still awaiting an answer, on
    * whichever surface that review belongs on.
    *
@@ -270,75 +245,5 @@ export class ToolsApi {
       reason: payload?.reason,
       preview: payload?.preview ?? null,
     };
-  }
-
-  // Event subscriptions
-
-  /**
-   * Subscribe to diff available events
-   */
-  onDiffAvailable(
-    callback: (diff: DiffAvailablePayload) => void
-  ): () => void {
-    return this.bridge.subscribe(MessageType.DIFF_AVAILABLE, (message) => {
-      callback(message.payload as unknown as DiffAvailablePayload);
-    });
-  }
-
-  /**
-   * Subscribe to tool execution completion
-   */
-  onToolComplete(
-    callback: (data: { toolUseId: string; result?: string; error?: string }) => void
-  ): () => void {
-    return this.bridge.subscribe(MessageType.TOOL_COMPLETE, (message) => {
-      callback({
-        toolUseId: message.payload?.toolUseId as string,
-        result: message.payload?.result as string | undefined,
-        error: message.payload?.error as string | undefined,
-      });
-    });
-  }
-
-  // Utility methods
-
-  /**
-   * Get permission type for a tool name
-   */
-  getPermissionType(toolName: string): PermissionType | null {
-    switch (toolName) {
-      case 'Write':
-      case 'Edit':
-        return PermissionType.FileWrite;
-      case 'Delete':
-        return PermissionType.FileDelete;
-      case 'Bash':
-        return PermissionType.BashExecute;
-      default:
-        return null;
-    }
-  }
-
-  /**
-   * Get risk level for a tool name
-   */
-  getRiskLevel(toolName: string): RiskLevel {
-    switch (toolName) {
-      case 'Bash':
-      case 'Delete':
-        return RiskLevel.High;
-      case 'Write':
-      case 'Edit':
-        return RiskLevel.Medium;
-      default:
-        return RiskLevel.Low;
-    }
-  }
-
-  /**
-   * Check if a tool requires permission
-   */
-  requiresPermission(toolName: string): boolean {
-    return this.getPermissionType(toolName) !== null;
   }
 }

@@ -30,11 +30,16 @@ export interface AccountSnapshot {
 export interface AccountsRegistry {
   current: string | null;
   accounts: Record<string, StoredAccount>;
+  /**
+   * Account pools and the account order were edited from a settings page that
+   * no longer exists. They are still read and written back unchanged, so the
+   * user's data survives; `ai-bridge account list` still follows the order.
+   */
   accountPools: AccountPool[];
   /**
-   * The order the user arranged accounts in, most recently dragged first-class.
-   * Ids missing from this list fall back to registration order behind the ones
-   * that are in it, so an untouched registry reads exactly as it always did.
+   * The order the user arranged accounts in. Ids missing from this list fall
+   * back to registration order behind the ones that are in it, so an untouched
+   * registry reads exactly as it always did.
    */
   accountOrder: string[];
 }
@@ -64,11 +69,6 @@ function snapshotPath(id: string): string {
 /** Generate a fresh filesystem-safe account id. */
 export function newAccountId(): string {
   return `acc-${randomUUID()}`;
-}
-
-/** Generate a fresh filesystem-safe account pool id. */
-export function newAccountPoolId(): string {
-  return `pool-${randomUUID()}`;
 }
 
 async function writeAtomic0600(target: string, content: string): Promise<void> {
@@ -129,19 +129,6 @@ export async function upsertAccount(meta: StoredAccount): Promise<void> {
 export async function setCurrentAccount(id: string | null): Promise<void> {
   const registry = await readRegistry();
   registry.current = id;
-  await writeRegistry(registry);
-}
-
-export async function writeAccountPools(accountPools: AccountPool[]): Promise<void> {
-  const registry = await readRegistry();
-  registry.accountPools = normalizeAccountPools(accountPools, registry.accounts);
-  await writeRegistry(registry);
-}
-
-/** Persist the order the user arranged accounts in, dropping ids we do not know. */
-export async function writeAccountOrder(accountOrder: string[]): Promise<void> {
-  const registry = await readRegistry();
-  registry.accountOrder = normalizeAccountOrder(accountOrder, registry.accounts);
   await writeRegistry(registry);
 }
 
@@ -225,16 +212,6 @@ function isValidAccountPool(value: AccountPool): boolean {
     typeof value.createdAt === 'number' &&
     typeof value.updatedAt === 'number'
   );
-}
-
-/** Keep only known ids, and only once each, preserving the given order. */
-function normalizeAccountOrder(accountOrder: string[], accounts: Record<string, StoredAccount>): string[] {
-  const seen = new Set<string>();
-  return accountOrder.filter((id) => {
-    if (typeof id !== 'string' || !accounts[id] || seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
 }
 
 function normalizeAccountPools(

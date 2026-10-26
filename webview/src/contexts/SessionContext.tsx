@@ -397,17 +397,6 @@ export function SessionProvider({ children }: SessionProviderProps) {
   // No limit: ask for everything that is left, in one request.
   const loadAllSessions = useCallback(() => appendSessions(undefined), [appendSessions]);
 
-  // Listen for state changes from Kotlin
-  useEffect(() => {
-    const unsubscribe = subscribe(MessageType.STATE_CHANGE, (message) => {
-      const state = message.payload?.state as SessionState;
-      if (state) {
-        setSessionState(state);
-      }
-    });
-    return unsubscribe;
-  }, [subscribe]);
-
   // Subscribe to SESSIONS_UPDATED for cross-tab session list sync
   useEffect(() => {
     const unsubscribe = subscribe(MessageType.SESSIONS_UPDATED, (message) => {

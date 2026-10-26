@@ -1,9 +1,7 @@
 import { BridgeClient, getBridgeClient } from './bridge/BridgeClient';
 import { SessionsApi } from './modules/SessionsApi';
-import { MessagesApi } from './modules/MessagesApi';
 import { ToolsApi } from './modules/ToolsApi';
 import { SoundsApi } from './modules/SoundsApi';
-import { MessageType } from '@/shared';
 
 /**
  * API configuration options
@@ -29,9 +27,6 @@ export interface ApiConfig {
  * // Load session (triggers SESSION_LOADED event)
  * await api.sessions.load(sessionId);
  *
- * // Send message
- * await api.messages.create(sessionId, 'Hello');
- *
  * // Tool operations
  * await api.tools.approve(toolUseId);
  * ```
@@ -41,7 +36,6 @@ export class ClaudeCodeApi {
   private config: ApiConfig;
 
   readonly sessions: SessionsApi;
-  readonly messages: MessagesApi;
   readonly tools: ToolsApi;
   readonly sounds: SoundsApi;
 
@@ -59,7 +53,6 @@ export class ClaudeCodeApi {
     const getConfig = () => this.config;
 
     this.sessions = new SessionsApi(this.bridge, getConfig);
-    this.messages = new MessagesApi(this.bridge);
     this.tools = new ToolsApi(this.bridge);
     this.sounds = new SoundsApi(this.bridge);
   }
@@ -83,31 +76,6 @@ export class ClaudeCodeApi {
    */
   get isConnected(): boolean {
     return this.bridge.isConnected;
-  }
-
-  /**
-   * Start the CLI service
-   */
-  async startService(): Promise<void> {
-    await this.bridge.request(MessageType.START_SESSION, {});
-  }
-
-  /**
-   * Stop the CLI service
-   */
-  async stopService(): Promise<void> {
-    await this.bridge.request(MessageType.STOP_SESSION, {});
-  }
-
-  /**
-   * Subscribe to state changes
-   */
-  onStateChange(
-    callback: (state: string) => void
-  ): () => void {
-    return this.bridge.subscribe(MessageType.STATE_CHANGE, (message) => {
-      callback(message.payload?.state as string);
-    });
   }
 }
 

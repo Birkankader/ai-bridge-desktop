@@ -6,7 +6,7 @@ import { ConnectionManager } from '../../ws/connection-manager';
 import { MessageType } from '../../shared';
 import { TaskLimiter } from '../features/task-limiter';
 import { sendMessageHandler } from '../handlers/sendMessage';
-import { stopGenerationHandler } from '../handlers/stopGeneration';
+import { stopSessionHandler } from '../handlers/stopSession';
 import { Claude } from '../claude';
 import { readFile } from 'node:fs/promises';
 import { AUTO_CONTINUE_PROMPT, ErrorCode } from '../../shared';
@@ -74,7 +74,7 @@ describe('API recovery through task admission and CLI stdin', () => {
     });
   });
   afterEach(() => {
-    stopGenerationHandler('client', { type: MessageType.STOP_GENERATION, timestamp: Date.now() }, connections, bridge);
+    stopSessionHandler('client', { type: MessageType.STOP_SESSION, timestamp: Date.now() }, connections, bridge);
     limiter.shutdown();
     for (const { proc } of launches) if (proc.exitCode === null) { proc.exitCode = 0; proc.emit('close', 0); }
     vi.useRealTimers();
@@ -150,7 +150,7 @@ describe('API recovery through task admission and CLI stdin', () => {
     await send('work');
     const proc = launches[0].proc;
     failure(proc);
-    stopGenerationHandler('client', { type: MessageType.STOP_GENERATION, timestamp: Date.now() }, connections, bridge);
+    stopSessionHandler('client', { type: MessageType.STOP_SESSION, timestamp: Date.now() }, connections, bridge);
     await vi.advanceTimersByTimeAsync(60000); await settle();
     expect(prompts(proc)).toEqual(['work']);
     expect(limiter.snapshot().tasks).toEqual([]);

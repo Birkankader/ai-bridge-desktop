@@ -1,5 +1,5 @@
 import { Claude } from '../claude';
-import type { AccountListItem, AccountPool, AccountsResult, StoredAccount } from '../../shared';
+import type { AccountListItem, AccountsResult, StoredAccount } from '../../shared';
 import {
   readLiveCredentials,
   writeLiveCredentials,
@@ -14,8 +14,6 @@ import {
   upsertAccount,
   setCurrentAccount,
   deleteAccountFiles,
-  writeAccountPools,
-  writeAccountOrder,
   newAccountId,
 } from './account-store';
 
@@ -92,19 +90,6 @@ export async function listAccounts(): Promise<AccountsResult> {
   });
 
   return { accounts, accountPools: registry.accountPools, activeEmail };
-}
-
-/** Replace the saved account order and hand back what was stored. */
-export async function updateAccountOrder(accountOrder: string[]): Promise<string[]> {
-  await writeAccountOrder(accountOrder);
-  const registry = await readRegistry();
-  return registry.accountOrder;
-}
-
-export async function updateAccountPools(accountPools: AccountPool[]): Promise<AccountPool[]> {
-  await writeAccountPools(accountPools);
-  const registry = await readRegistry();
-  return registry.accountPools;
 }
 
 // ─── Save current ──────────────────────────────────────────────────────────────

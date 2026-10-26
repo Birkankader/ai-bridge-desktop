@@ -1,13 +1,11 @@
 import { createContext, useContext, ReactNode, useEffect, useCallback, useState, useRef, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useChatStream } from '../hooks/useChatStream';
-import { useDiffs } from '../hooks/useDiffs';
-import { useTools } from '../hooks/useTools';
 import { useBridgeContext } from './BridgeContext';
 import { useSessionContext, type SessionHandoff } from './SessionContext';
 import { useCliConfig } from './CliConfigContext';
 import { useClaudeSettings } from './ClaudeSettingsContext';
-import { LoadedMessageDto, Context, Attachment, SessionState, type PendingDiff, type ToolUse } from '../types';
+import { LoadedMessageDto, Context, Attachment, SessionState } from '../types';
 import { InputMode, InputModeValues, CLI_FLAG_TO_INPUT_MODE } from '../types/chatInput';
 import { isAutoModeAvailable, reconcileSessionModel } from '../types/models';
 import { AUTO_CONTINUE_PROMPT, MessageType, matchControlRequestCommand } from '@/shared';
@@ -94,10 +92,6 @@ interface ChatStreamContextType {
   prependOlderMessages: (msgs: LoadedMessageDto[]) => void;
   appendMessage: (message: LoadedMessageDto) => void;
   updateMessage: (id: string, updates: Partial<LoadedMessageDto>) => void;
-
-  // Subsystems (preserved)
-  tools: ReturnType<typeof useTools>;
-  diffs: ReturnType<typeof useDiffs>;
 
   // Session lifecycle
   systemInit: Record<string, unknown> | null;
@@ -189,8 +183,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const isQueued = runtimeTask?.state === 'queued';
   const { controlResponse, refresh: refreshCliConfig } = useCliConfig();
   const { settings: claudeSettings } = useClaudeSettings();
-  const tools = useTools();
-  const diffs = useDiffs();
 
   const [isThinkingExpanded, setIsThinkingExpanded] = useState(false);
   const toggleThinkingExpanded = useCallback(() => setIsThinkingExpanded(prev => !prev), []);
@@ -345,9 +337,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const location = useLocation();
   const forkHandoff = location.state as SessionHandoff | null;
 
-  const { clearToolUses } = tools;
-  const { clearDiffs } = diffs;
-
   // Single function that resets all per-session state at once
   const resetForSessionSwitch = useCallback(() => {
     chatStreamClearMessages();
@@ -369,23 +358,17 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     setInput(forkHandoff?.promptText || draft || '');
     setIsThinkingExpanded(false);
     setSessionModel(null);
-    clearToolUses();
-    clearDiffs();
     prePlanModeRef.current = null;
     injectedSelectionRef.current = null;
     setHasMoreOlder(false);
     setOldestLoadedUuid(null);
-  }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, clearToolUses, clearDiffs, session.currentSessionId, forkHandoff?.promptText]);
+  }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, session.currentSessionId, forkHandoff?.promptText]);
 
   // resetForSessionSwitch is called directly by SessionLoader
   // when currentSessionId changes (URL-driven reactive pattern)
 
   // Stabilize via ref (avoids useEffect dependency churn)
-  const toolsRef = useRef(tools);
-  const diffsRef = useRef(diffs);
   const sessionRef = useRef(session);
-  toolsRef.current = tools;
-  diffsRef.current = diffs;
   sessionRef.current = session;
 
   // Navigation commits asynchronously. Reserve the first id immediately so
@@ -423,29 +406,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     return { sessionId: pending.id, isNewSession: true };
   }, [reservePendingSession]);
 
-
-  // Subscribe to bridge events for tools and diffs
-  const { isConnected: bridgeConnected, subscribe: bridgeSubscribe } = bridge;
-  useEffect(() => {
-    if (!bridgeConnected) return;
-
-    const unsubscribeToolUse = bridgeSubscribe(MessageType.TOOL_USE, (message: IPCMessage) => {
-      console.log('[ChatStreamContext] TOOL_USE received:', message.payload);
-      toolsRef.current.addToolUse(message.payload as unknown as Omit<ToolUse, 'status'>);
-      sessionRef.current.setSessionState(SessionState.WaitingPermission);
-    });
-
-    const unsubscribeDiff = bridgeSubscribe(MessageType.DIFF_PROPOSED, (message: IPCMessage) => {
-      console.log('[ChatStreamContext] DIFF_PROPOSED received:', message.payload);
-      diffsRef.current.addDiff(message.payload as unknown as Omit<PendingDiff, 'status'>);
-      sessionRef.current.setSessionState(SessionState.HasDiff);
-    });
-
-    return () => {
-      unsubscribeToolUse();
-      unsubscribeDiff();
-    };
-  }, [bridgeConnected, bridgeSubscribe]);
 
   // sendMessage: add to local state + send to backend (or queue if streaming)
   /*
@@ -723,10 +683,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     appendMessage: chatStreamAppendMessage,
     updateMessage: chatStreamUpdateMessage,
 
-    // Subsystems
-    tools,
-    diffs,
-
     // Session lifecycle
     systemInit: chatStream.systemInit,
     sessionModel,
@@ -773,8 +729,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     retry,
     chatStreamClearError,
     prewarm,
-    tools,
-    diffs,
     sessionModel,
     resetForSessionSwitch,
     hasMoreOlder,

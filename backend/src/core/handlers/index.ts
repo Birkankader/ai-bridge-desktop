@@ -6,12 +6,9 @@ import { ClientEnv, MessageType } from '../../shared';
 import { Claude } from '../claude';
 import { sendMessageHandler } from './sendMessage';
 import { runtimeResourcesHandler } from './runtimeResources';
-import { stopGenerationHandler } from './stopGeneration';
 import { stopSessionHandler } from './stopSession';
 import { sendControlRequestHandler } from './sendControlRequest';
-import { startSessionHandler } from './startSession';
 import { prewarmSessionHandler } from './prewarmSession';
-import { sessionChangeHandler } from './sessionChange';
 import { toolResponseHandler } from './toolResponse';
 import { getSessionsHandler } from './getSessions';
 import { loadSessionHandler } from './loadSession';
@@ -23,38 +20,14 @@ import { renameSessionHandler } from './renameSession';
 import { getAgentTranscriptHandler } from './getAgentTranscript';
 import { watchBackgroundTaskOutputHandler, unwatchBackgroundTaskOutputHandler } from './watchBackgroundTaskOutput';
 import { getSettingsHandler } from './getSettings';
-import { previewContextHandler } from './previewContext';
 import { saveSettingsHandler } from './saveSettings';
 import { getClaudeConfigDirHandler } from './getClaudeConfigDir';
 import { saveClaudeConfigDirHandler } from './saveClaudeConfigDir';
-import { getTelemetryConsentHandler } from './getTelemetryConsent';
-import { setTelemetryConsentHandler } from './setTelemetryConsent';
-import { getVoicePromptHandler } from './getVoicePrompt';
-import { setVoicePromptHandler } from './setVoicePrompt';
-import { getAnnouncementsHandler } from './getAnnouncements';
-import { dismissAnnouncementHandler } from './dismissAnnouncement';
-import { getAnnouncementsEnabledHandler } from './getAnnouncementsEnabled';
-import { setAnnouncementsEnabledHandler } from './setAnnouncementsEnabled';
-import { getRunnerBestScoreHandler, setRunnerBestScoreHandler } from './runnerBestScore';
-import { getSponsorUrlHandler } from './getSponsorUrl';
 import { conversationToolsHandler } from './conversationTools';
-import { verifyLicenseHandler } from './verifyLicense';
-import { getSponsorStatusHandler } from './getSponsorStatus';
-import { deactivateLicenseHandler } from './deactivateLicense';
-import { checkSponsorHandler } from './checkSponsor';
-import {
-  getSponsorDevicesHandler,
-  removeSponsorDeviceHandler,
-  getSponsorInvoicesHandler,
-  cancelSponsorSubscriptionHandler,
-} from './sponsorAccount';
 import { getProjectsHandler } from './getProjects';
 import { setProjectFavoriteHandler } from './projectFavorite';
 import { deleteProjectHandler } from './deleteProject';
 import { setProjectMetaHandler } from './projectMeta';
-import { getUsageHandler } from './getUsage';
-import { getUsageReportHandler } from './getUsageReport';
-import { getAllUsageHandler } from './getAllUsage';
 import { openFileHandler } from './openFile';
 import { openDiffHandler } from './openDiff';
 import { openDiffTabHandler } from './openDiffTab';
@@ -72,24 +45,7 @@ import { openDevToolsHandler } from './openDevTools';
 import { getVersionHandler } from './getVersion';
 import { getCliUpdateInfoHandler } from './getCliUpdateInfo';
 import { updateCliHandler } from './updateCli';
-import { installCcbHandler } from './installCcb';
-import { uninstallCcbHandler } from './uninstallCcb';
-import {
-  startDictationHandler,
-  sendDictationAudioHandler,
-  stopDictationHandler,
-  getDictationAvailabilityHandler,
-  getExtendKitInfoHandler,
-} from './dictation';
-import { getCcbInstallHintHandler } from './getCcbInstallHint';
 import { getAccountHandler } from './getAccount';
-import { getAccountsHandler } from './getAccounts';
-import { saveAccountHandler } from './saveAccount';
-import { switchAccountHandler } from './switchAccount';
-import { verifyAccountSwitchHandler } from './verifyAccountSwitch';
-import { deleteAccountHandler } from './deleteAccount';
-import { updateAccountPoolsHandler } from './updateAccountPools';
-import { updateAccountOrderHandler } from './updateAccountOrder';
 import { reclaimSessionHandler } from './reclaimSession';
 import {
   scheduleMessageHandler,
@@ -112,7 +68,6 @@ import { saveClaudeSettingsHandler } from './saveClaudeSettings';
 import { setModelHandler } from './setModel';
 import { setPermissionModeHandler } from './setPermissionMode';
 import { probeFableAvailabilityHandler } from './probeFableAvailability';
-import { getWorkingDirHandler } from './getWorkingDir';
 import { getIdeRootHandler } from './getIdeRoot';
 import { getHarnessStatusHandler } from './getHarnessStatus';
 import { installHarnessHandler } from './installHarness';
@@ -138,7 +93,6 @@ import {
   removeMcpServerHandler,
   searchMcpRegistryHandler,
 } from './mcpActionsHandler';
-import { isUnsupportedService, unsupportedServiceHandler } from './unsupportedServices';
 
 export async function handleMessage(
   connectionId: string,
@@ -148,10 +102,6 @@ export async function handleMessage(
   bridges: Record<ClientEnv, Bridge>,
 ): Promise<void> {
   console.error('[node-backend]', `Received: ${message.type}`);
-  if (isUnsupportedService(message.type)) {
-    await unsupportedServiceHandler(connectionId, message, connections);
-    return;
-  }
 
   // Project the active context's CLAUDE_CONFIG_DIR onto process.env up front, so every
   // handler that reads Claude data (sessions, projects) or spawns a child (claude/ccb)
@@ -180,20 +130,11 @@ export async function handleMessage(
     case MessageType.SEND_MESSAGE:
       await sendMessageHandler(connectionId, message, connections, bridge);
       break;
-    case MessageType.STOP_GENERATION:
-      await stopGenerationHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.STOP_SESSION:
       await stopSessionHandler(connectionId, message, connections, bridge);
       break;
-    case MessageType.START_SESSION:
-      await startSessionHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.PREWARM_SESSION:
       await prewarmSessionHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SESSION_CHANGE:
-      await sessionChangeHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.TOOL_RESPONSE:
       await toolResponseHandler(connectionId, message, connections, bridge);
@@ -235,9 +176,6 @@ export async function handleMessage(
     case MessageType.GET_SETTINGS:
       await getSettingsHandler(connectionId, message, connections, bridge, bridges);
       break;
-    case MessageType.PREVIEW_CONTEXT:
-      await previewContextHandler(connectionId, message, connections);
-      break;
     case MessageType.SAVE_SETTINGS:
       await saveSettingsHandler(connectionId, message, connections, bridge);
       break;
@@ -247,62 +185,11 @@ export async function handleMessage(
     case MessageType.SAVE_CLAUDE_CONFIG_DIR:
       await saveClaudeConfigDirHandler(connectionId, message, connections, bridge);
       break;
-    case MessageType.GET_TELEMETRY_CONSENT:
-      await getTelemetryConsentHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SET_TELEMETRY_CONSENT:
-      await setTelemetryConsentHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_ANNOUNCEMENTS:
-      await getAnnouncementsHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.DISMISS_ANNOUNCEMENT:
-      await dismissAnnouncementHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_ANNOUNCEMENTS_ENABLED:
-      await getAnnouncementsEnabledHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SET_ANNOUNCEMENTS_ENABLED:
-      await setAnnouncementsEnabledHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_RUNNER_BEST_SCORE:
-      await getRunnerBestScoreHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SET_RUNNER_BEST_SCORE:
-      await setRunnerBestScoreHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.SEARCH_CONVERSATIONS:
     case MessageType.CANCEL_CONVERSATION_SEARCH:
     case MessageType.GET_CONVERSATION_ANNOTATIONS:
     case MessageType.SAVE_CONVERSATION_ANNOTATION:
       await conversationToolsHandler(connectionId, message, connections);
-      break;
-    case MessageType.GET_SPONSOR_URL:
-      await getSponsorUrlHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_SPONSOR_STATUS:
-      await getSponsorStatusHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.VERIFY_LICENSE:
-      await verifyLicenseHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.DEACTIVATE_LICENSE:
-      await deactivateLicenseHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.CHECK_SPONSOR:
-      await checkSponsorHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_SPONSOR_DEVICES:
-      await getSponsorDevicesHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.REMOVE_SPONSOR_DEVICE:
-      await removeSponsorDeviceHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_SPONSOR_INVOICES:
-      await getSponsorInvoicesHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.CANCEL_SPONSOR_SUBSCRIPTION:
-      await cancelSponsorSubscriptionHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.GET_PROJECTS:
       await getProjectsHandler(connectionId, message, connections, bridge);
@@ -315,15 +202,6 @@ export async function handleMessage(
       break;
     case MessageType.SET_PROJECT_META:
       await setProjectMetaHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_USAGE:
-      await getUsageHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_USAGE_REPORT:
-      await getUsageReportHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_ALL_USAGE:
-      await getAllUsageHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.OPEN_FILE:
       await openFileHandler(connectionId, message, connections, bridge, bridges);
@@ -377,61 +255,9 @@ export async function handleMessage(
     case MessageType.UPDATE_CLI:
       await updateCliHandler(connectionId, message, connections, bridge);
       break;
-    case MessageType.UNINSTALL_CCB:
-      await uninstallCcbHandler(connectionId, message, connections, bridge);
-      break;
 
-    case MessageType.INSTALL_CCB:
-      await installCcbHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_CCB_INSTALL_HINT:
-      await getCcbInstallHintHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.START_DICTATION:
-      await startDictationHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SEND_DICTATION_AUDIO:
-      await sendDictationAudioHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.STOP_DICTATION:
-      await stopDictationHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_DICTATION_AVAILABILITY:
-      await getDictationAvailabilityHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_EXTEND_KIT_INFO:
-      await getExtendKitInfoHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_VOICE_PROMPT:
-      await getVoicePromptHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SET_VOICE_PROMPT:
-      await setVoicePromptHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.GET_ACCOUNT:
       await getAccountHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_ACCOUNTS:
-      await getAccountsHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SAVE_ACCOUNT:
-      await saveAccountHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SWITCH_ACCOUNT:
-      await switchAccountHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.VERIFY_ACCOUNT_SWITCH:
-      await verifyAccountSwitchHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.DELETE_ACCOUNT:
-      await deleteAccountHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.UPDATE_ACCOUNT_POOLS:
-      await updateAccountPoolsHandler(connectionId, message, connections, bridge);
-      break;
-
-    case MessageType.UPDATE_ACCOUNT_ORDER:
-      await updateAccountOrderHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.RECLAIM_SESSION:
       await reclaimSessionHandler(connectionId, message, connections, bridge);
@@ -492,9 +318,6 @@ export async function handleMessage(
       break;
     case MessageType.PROBE_FABLE_AVAILABILITY:
       await probeFableAvailabilityHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_WORKING_DIR:
-      await getWorkingDirHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.GET_IDE_ROOT:
       await getIdeRootHandler(connectionId, message, connections, bridge);

@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import {
-  AccountPoolStrategy,
-  AccountSwitchPreflightOutcome,
   MessageType,
   ScheduledMessageKind,
   AutoResumeStatusPhase,
@@ -40,29 +38,6 @@ interface Ctx {
   settingsLoading?: boolean;
   /** Reservations served by the mocked ScheduledMessagesContext. */
   reservations: Reservation[];
-  accounts: {
-    id: string;
-    emailAddress: string;
-    displayName: string | null;
-    organizationName: string | null;
-    subscriptionType: string | null;
-    authMethod: string | null;
-    createdAt: number;
-    updatedAt: number;
-    usageCached: null;
-    usageCachedAt: number;
-    active: boolean;
-  }[];
-  accountPools: {
-    id: string;
-    name: string;
-    provider: 'claude';
-    enabled: boolean;
-    strategy: AccountPoolStrategy;
-    accountIds: string[];
-    createdAt: number;
-    updatedAt: number;
-  }[];
 }
 const ctx: Ctx = {
   sessionId: 'sess-a',
@@ -70,8 +45,6 @@ const ctx: Ctx = {
   messages: [],
   autoResumeOnLimit: false,
   reservations: [],
-  accounts: [],
-  accountPools: [],
 };
 
 type Handler = (message: { type: string; payload: Record<string, unknown>; timestamp: number }) => void;
@@ -85,8 +58,7 @@ const sendMock = vi.fn((_type: string, _payload?: Record<string, unknown>) =>
   Promise.resolve({}),
 );
 const sendMessageMock = vi.fn();
-const switchToMock = vi.fn(() => Promise.resolve());
-const { notifyMock, sponsorRequestMock } = vi.hoisted(() => ({ notifyMock: vi.fn(), sponsorRequestMock: vi.fn() }));
+const { notifyMock } = vi.hoisted(() => ({ notifyMock: vi.fn() }));
 
 function emit(type: string, payload: Record<string, unknown>) {
   const h = handlers.get(type);
@@ -131,23 +103,6 @@ vi.mock('@/contexts/ScheduledMessagesContext', () => ({
     stopEdit: vi.fn(),
   }),
 }));
-vi.mock('@/hooks/queries/useAccounts', () => ({
-  useAccounts: () => ({
-    accounts: ctx.accounts,
-    accountPools: ctx.accountPools,
-    activeEmail: ctx.accounts.find((account) => account.active)?.emailAddress ?? null,
-    isLoading: false,
-    error: null,
-    refetch: vi.fn(),
-    save: vi.fn(),
-    switchTo: switchToMock,
-    remove: vi.fn(),
-    savePools: vi.fn(),
-  }),
-}));
-vi.mock('@/api/bridge/Bridge', () => ({
-  getBridge: () => ({ request: sponsorRequestMock }),
-}));
 
 // Imported AFTER the mocks.
 import { useAutoResume } from '../useAutoResume';
@@ -188,11 +143,7 @@ function userMsg(uuid: string): Msg {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sendMock.mockImplementation((type: string) => Promise.resolve(
-    type === MessageType.VERIFY_ACCOUNT_SWITCH
-      ? { outcome: AccountSwitchPreflightOutcome.SUCCESS }
-      : {},
-  ));
+  sendMock.mockImplementation(() => Promise.resolve({}));
   handlers.clear();
   ctx.sessionId = 'sess-a';
   ctx.inputMode = 'ask_before_edit';
@@ -200,10 +151,6 @@ beforeEach(() => {
   ctx.autoResumeOnLimit = false;
   ctx.settingsLoading = false;
   ctx.reservations = [];
-  ctx.accounts = [];
-  ctx.accountPools = [];
-  sponsorRequestMock.mockRejectedValue(new Error('sponsorship service offline'));
-  switchToMock.mockResolvedValue(undefined);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -265,28 +212,15 @@ describe('useAutoResume', () => {
     await act(async () => {
       await result.current.resumeNow();
     });
-    expect(sponsorRequestMock).not.toHaveBeenCalled();
     expect(sendMessageMock).toHaveBeenCalledWith('continue', 'ask_before_edit');
   });
 
-  it('schedules a resume without contacting the unavailable sponsor service', () => {
+  it('schedule() books the reservation', () => {
     ctx.messages = [limitMsg('lim1', FUTURE)];
     const { result } = renderHook(() => useAutoResume());
-    expect(result.current.action).toBe('schedule'); // button is visible for everyone
+    expect(result.current.action).toBe('schedule');
     act(() => result.current.schedule());
     expect(sendMock.mock.calls.some((c) => c[0] === MessageType.SCHEDULE_MESSAGE)).toBe(true);
-    expect(sponsorRequestMock).not.toHaveBeenCalled();
-  });
-
-  it('resumes immediately without contacting the unavailable sponsor service', async () => {
-    ctx.messages = [limitMsg('lim1', PAST)];
-    const { result } = renderHook(() => useAutoResume());
-    expect(result.current.action).toBe('resumeNow');
-    await act(async () => {
-      await result.current.resumeNow();
-    });
-    expect(sponsorRequestMock).not.toHaveBeenCalled();
-    expect(sendMessageMock).toHaveBeenCalledWith('continue', 'ask_before_edit');
   });
 
   it('maps AUTO_RESUME_STATUS RETRYING and a network failure to their status keys', () => {
@@ -539,117 +473,6 @@ describe('useAutoResume', () => {
     expect(sendMock.mock.calls.some((c) => c[0] === MessageType.SCHEDULE_MESSAGE)).toBe(true);
   });
 
-  it('auto-switches to the next account pool account without sponsor gating', async () => {
-    ctx.messages = [limitMsg('lim1', FUTURE)];
-    ctx.accounts = [
-      account('acc-1', 'a@example.com', true),
-      account('acc-2', 'b@example.com', false),
-    ];
-    ctx.accountPools = [accountPool('pool-1', ['acc-1', 'acc-2'])];
-
-    const { result } = renderHook(() => useAutoResume());
-    expect(result.current.action).toBeNull();
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(switchToMock).toHaveBeenCalledWith('acc-2');
-    expect(sendMock).toHaveBeenCalledWith(MessageType.VERIFY_ACCOUNT_SWITCH, {
-      workingDir: '/work',
-      sessionId: 'sess-a',
-    }, { timeout: 70_000 });
-    expect(sendMessageMock).toHaveBeenCalledWith(
-      expect.stringMatching(/^<system-reminder>.*Continue.*<\/system-reminder>$/),
-      'ask_before_edit',
-    );
-    expect(sponsorRequestMock).not.toHaveBeenCalled();
-    expect(sendMock.mock.calls.some((c) => c[0] === MessageType.SCHEDULE_MESSAGE)).toBe(false);
-  });
-
-  it('lets auto-resume schedule only when no account pool candidate exists', async () => {
-    ctx.autoResumeOnLimit = true;
-    ctx.messages = [limitMsg('lim1', FUTURE)];
-    ctx.accounts = [
-      account('acc-1', 'a@example.com', true),
-      account('acc-2', 'b@example.com', false),
-    ];
-    ctx.accountPools = [accountPool('pool-1', ['acc-1', 'acc-2'])];
-
-    renderHook(() => useAutoResume());
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(switchToMock).toHaveBeenCalledWith('acc-2');
-    expect(sendMock.mock.calls.some((c) => c[0] === MessageType.SCHEDULE_MESSAGE)).toBe(false);
-  });
-
-  it('stops and surfaces the reason when switching the credential slot fails', async () => {
-    switchToMock.mockRejectedValueOnce(new Error('keychain locked'));
-    ctx.autoResumeOnLimit = true;
-    ctx.messages = [limitMsg('lim1', FUTURE)];
-    ctx.accounts = [
-      account('acc-1', 'a@example.com', true),
-      account('acc-2', 'b@example.com', false),
-    ];
-    ctx.accountPools = [accountPool('pool-1', ['acc-1', 'acc-2'])];
-
-    const { result } = renderHook(() => useAutoResume());
-    await act(async () => {
-      await Promise.resolve();
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-
-    expect(switchToMock).toHaveBeenCalledWith('acc-2');
-    expect(result.current.accountPoolError).toBe('keychain locked');
-    expect(sendMock.mock.calls.some((c) => c[0] === MessageType.VERIFY_ACCOUNT_SWITCH)).toBe(false);
-    expect(sendMock.mock.calls.some((c) => c[0] === MessageType.SCHEDULE_MESSAGE)).toBe(false);
-    expect(sendMessageMock).not.toHaveBeenCalled();
-  });
-
-  it('stops without sending a reminder when account verification times out', async () => {
-    sendMock.mockImplementation((type: string) => Promise.resolve(
-      type === MessageType.VERIFY_ACCOUNT_SWITCH
-        ? { outcome: AccountSwitchPreflightOutcome.TIMEOUT }
-        : {},
-    ));
-    ctx.messages = [limitMsg('lim-timeout', FUTURE)];
-    ctx.accounts = [account('acc-1', 'a@example.com', true), account('acc-2', 'b@example.com', false)];
-    ctx.accountPools = [accountPool('pool-1', ['acc-1', 'acc-2'])];
-
-    const { result } = renderHook(() => useAutoResume());
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(result.current.accountPoolStatusKey).toBe('autoResume.accountPool.timedOut');
-    expect(sendMessageMock).not.toHaveBeenCalled();
-  });
-
-  it('surfaces a non-limit verification error and does not continue', async () => {
-    sendMock.mockImplementation((type: string) => Promise.resolve(
-      type === MessageType.VERIFY_ACCOUNT_SWITCH
-        ? { outcome: AccountSwitchPreflightOutcome.ERROR, error: 'Authentication failed' }
-        : {},
-    ));
-    ctx.messages = [limitMsg('lim-error', FUTURE)];
-    ctx.accounts = [account('acc-1', 'a@example.com', true), account('acc-2', 'b@example.com', false)];
-    ctx.accountPools = [accountPool('pool-1', ['acc-1', 'acc-2'])];
-
-    const { result } = renderHook(() => useAutoResume());
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(result.current.accountPoolError).toBe('Authentication failed');
-    expect(sendMessageMock).not.toHaveBeenCalled();
-  });
-
   it('fires the countdown notification once when the reset is reached', () => {
     vi.useFakeTimers();
     const now = Date.now();
@@ -727,32 +550,3 @@ describe('useAutoResume', () => {
     });
   });
 });
-
-function account(id: string, emailAddress: string, active: boolean): Ctx['accounts'][number] {
-  return {
-    id,
-    emailAddress,
-    displayName: null,
-    organizationName: null,
-    subscriptionType: 'max',
-    authMethod: 'claudeai',
-    createdAt: 1,
-    updatedAt: 1,
-    usageCached: null,
-    usageCachedAt: 0,
-    active,
-  };
-}
-
-function accountPool(id: string, accountIds: string[]): Ctx['accountPools'][number] {
-  return {
-    id,
-    name: 'Pool',
-    provider: 'claude',
-    enabled: true,
-    strategy: AccountPoolStrategy.ORDERED,
-    accountIds,
-    createdAt: 1,
-    updatedAt: 1,
-  };
-}

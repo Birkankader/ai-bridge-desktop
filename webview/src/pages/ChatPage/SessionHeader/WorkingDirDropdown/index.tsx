@@ -29,8 +29,7 @@ export function WorkingDirDropdown() {
   const [isLoading, setIsLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const isSessionActive =
-    sessionState === SessionState.Streaming || sessionState === SessionState.WaitingPermission;
+  const isSessionActive = sessionState === SessionState.Streaming;
 
   useEffect(() => {
     if (!isOpen) return;

@@ -5,7 +5,6 @@ import { getTextContent, type LoadedMessageDto } from '../../../types';
 import { ToolWrapper } from './ToolRenderers/common';
 import { type AutoResumeAction } from '@/hooks/useAutoResume';
 import { useAutoResumeContext } from '@/contexts/AutoResumeContext';
-import { NotificationLine } from './NotificationMessageRenderer';
 
 interface Props {
   message: LoadedMessageDto;
@@ -101,21 +100,17 @@ export function LimitReachedRenderer(props: Props) {
   const statusText = isActive && ar.statusKey
     ? t(ar.statusKey)
     : null;
-  const accountPoolStatusText = isActive && ar.accountPoolStatusKey
-    ? t(ar.accountPoolStatusKey, { seconds: ar.accountPoolElapsedSeconds ?? 0 })
-    : null;
   const countdownText =
     isActive && ar.countdownSeconds !== null
       ? t('autoResume.countdown', { seconds: ar.countdownSeconds })
       : null;
 
   return (
-    <>
-      <ToolWrapper message={message} className="!mt-0">
+    <ToolWrapper message={message} className="!mt-0">
       <span className="text-text-primary text-[1rem] leading-relaxed">
         <span>{text}</span>
         {(countdownText || statusText || showAction) && (
-            <span className="mx-2 text-gray-500">&bull;</span>
+          <span className="mx-2 text-gray-500">&bull;</span>
         )}
         {countdownText && (
           <span className="ms-2 me-3 text-xs tabular-nums text-text-primary align-middle">{countdownText}</span>
@@ -127,15 +122,6 @@ export function LimitReachedRenderer(props: Props) {
           <ActionButton action={ar.action} onClick={onClick} />
         )}
       </span>
-      </ToolWrapper>
-      {accountPoolStatusText && (
-        <NotificationLine
-          text={accountPoolStatusText}
-          leading={ar.accountPoolStatusKey === 'autoResume.accountPool.switching' ? (
-            <span className="w-3.5 h-3.5 border-2 border-border-default border-t-text-secondary rounded-full animate-spin" />
-          ) : undefined}
-        />
-      )}
-    </>
+    </ToolWrapper>
   );
 }

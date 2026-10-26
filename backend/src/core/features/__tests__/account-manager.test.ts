@@ -16,7 +16,6 @@ vi.mock('../account-store', () => ({
   upsertAccount: vi.fn(),
   setCurrentAccount: vi.fn(),
   deleteAccountFiles: vi.fn(),
-  writeAccountPools: vi.fn(),
   newAccountId: vi.fn(() => 'acc-new'),
 }));
 vi.mock('../../claude', () => ({ Claude: { execAuthed: vi.fn() } }));
@@ -34,7 +33,6 @@ import {
   upsertAccount,
   setCurrentAccount,
   deleteAccountFiles,
-  writeAccountPools,
 } from '../account-store';
 import { Claude } from '../../claude';
 import {
@@ -42,9 +40,8 @@ import {
   listAccounts,
   saveCurrentAccount,
   switchToAccount,
-  updateAccountPools,
 } from '../account-manager';
-import { AccountPoolStrategy, type AccountPool, type StoredAccount } from '../../../shared';
+import type { StoredAccount } from '../../../shared';
 
 const mockReadLive = vi.mocked(readLiveCredentials);
 const mockWriteLive = vi.mocked(writeLiveCredentials);
@@ -56,7 +53,6 @@ const mockReadSnapshot = vi.mocked(readSnapshot);
 const mockUpsert = vi.mocked(upsertAccount);
 const mockSetCurrent = vi.mocked(setCurrentAccount);
 const mockDeleteFiles = vi.mocked(deleteAccountFiles);
-const mockWritePools = vi.mocked(writeAccountPools);
 const mockExec = vi.mocked(Claude.execAuthed);
 
 function authStatus(obj: Record<string, unknown>): void {
@@ -183,24 +179,5 @@ describe('deleteAccount', () => {
   it('delegates to the store', async () => {
     await deleteAccount('acc-1');
     expect(mockDeleteFiles).toHaveBeenCalledWith('acc-1');
-  });
-});
-
-describe('updateAccountPools', () => {
-  it('persists account pools and returns the normalized registry pools', async () => {
-    const accountPools: AccountPool[] = [{
-      id: 'pool-1',
-      name: 'Pool',
-      provider: 'claude',
-      enabled: true,
-      strategy: AccountPoolStrategy.ORDERED,
-      accountIds: ['acc-1', 'acc-2'],
-      createdAt: 1,
-      updatedAt: 1,
-    }];
-    mockReadRegistry.mockResolvedValueOnce({ current: null, accounts: {}, accountPools, accountOrder: [] });
-
-    await expect(updateAccountPools(accountPools)).resolves.toEqual(accountPools);
-    expect(mockWritePools).toHaveBeenCalledWith(accountPools);
   });
 });

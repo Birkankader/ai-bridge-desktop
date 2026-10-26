@@ -6,5 +6,4 @@ export { BridgeClient, getBridgeClient } from './bridge/BridgeClient';
 // Connector type
 export type { Connector } from './bridge/Connector';
 export { SessionsApi } from './modules/SessionsApi';
-export { MessagesApi } from './modules/MessagesApi';
 export { ToolsApi } from './modules/ToolsApi';

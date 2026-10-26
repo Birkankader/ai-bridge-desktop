@@ -44,7 +44,6 @@ import { QueueStatusBanner } from '@/components/RuntimeResources/QueueStatusBann
 import { isOlderPagePrepend, findNewestUserUuid } from './paging';
 import { useTranslation } from '@/i18n';
 import { AutoResumeProvider } from '@/contexts/AutoResumeContext';
-import { AccountSwitchErrorBanner } from './AccountSwitchErrorBanner';
 import { MessageNavigator } from './messageNavigator/MessageNavigator';
 import { isPlainTranscriptClick, pressedControl, pressedTranscript } from './composerFocusOnPress';
 import { markHistoryCommitted } from '@/performance/startupDiagnostics';
@@ -383,7 +382,6 @@ function ChatPageContent() {
         <ConnectionLostBanner />
         <SettingsFileWarningBanner />
         <BrowserPermissionBanner />
-        <AccountSwitchErrorBanner />
 
       </BannerArea>
 

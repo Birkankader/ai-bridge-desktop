@@ -17,7 +17,6 @@ import { useChatInputState } from '@/contexts/ChatInputStateContext';
 import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
 import { EscapeStreak } from './hooks/escapeStreak';
 import { useBridgeContext } from '@/contexts/BridgeContext';
-import { SessionState } from '@/types';
 import { useAttachments } from './hooks/useAttachments';
 import { clipboardCarriesImage } from './clipboardCarriesImage';
 import { AttachmentPreview } from './AttachmentPreview';
@@ -434,9 +433,7 @@ export const ChatInput = memo(function ChatInput() {
     }
   }, [currentSessionId, clearAttachments]);
 
-  const isActive = isBusy || isStreaming
-    || sessionState === SessionState.WaitingPermission
-    || sessionState === SessionState.HasDiff;
+  const isActive = isBusy || isStreaming;
 
   // Once a draft has settled, start Claude for this chat so the send does not
   // wait for the CLI to boot. A running turn already has its CLI.

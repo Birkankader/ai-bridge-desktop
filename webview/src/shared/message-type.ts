@@ -37,19 +37,13 @@ export enum MessageType {
   CANCEL_QUEUED_TASK = 'CANCEL_QUEUED_TASK',
   STOP_RUNTIME_TASK = 'STOP_RUNTIME_TASK',
   TASK_QUEUE_CHANGED = 'TASK_QUEUE_CHANGED',
-  /** Interrupt the in-flight generation (assistant turn) without ending the session. */
-  STOP_GENERATION = 'STOP_GENERATION',
   /** Stop and tear down the CLI process backing a session. */
   STOP_SESSION = 'STOP_SESSION',
-  /** Spawn/start the Claude CLI process for a session. */
-  START_SESSION = 'START_SESSION',
   /**
    * Best-effort start of a session's CLI while the composer holds a draft, so the
    * next send skips the startup. Quiet: failures surface on the send instead.
    */
   PREWARM_SESSION = 'PREWARM_SESSION',
-  /** Switch the active session the backend streams to this connection. */
-  SESSION_CHANGE = 'SESSION_CHANGE',
   /** Reply to a tool-permission/tool-use request raised by the CLI. */
   TOOL_RESPONSE = 'TOOL_RESPONSE',
   /** Run a slash command the CLI refuses over stream-json (`/reload-plugins`,
@@ -136,7 +130,6 @@ export enum MessageType {
   // -- IDE settings (terminal/theme/etc., ~/.claude GUI settings) --
   /** Read merged or scope-specific GUI settings. */
   GET_SETTINGS = 'GET_SETTINGS',
-  PREVIEW_CONTEXT = 'PREVIEW_CONTEXT',
   /** Persist a single GUI setting at a given scope (global/project). */
   SAVE_SETTINGS = 'SAVE_SETTINGS',
 
@@ -167,81 +160,15 @@ export enum MessageType {
   /** Read the CLI control configuration (slash commands, etc.). */
   GET_CLI_CONFIG = 'GET_CLI_CONFIG',
 
-  // -- Telemetry consent --
-  /** Read the current telemetry consent state. */
-  GET_TELEMETRY_CONSENT = 'GET_TELEMETRY_CONSENT',
-  /** Persist the user's telemetry consent decision. */
-  SET_TELEMETRY_CONSENT = 'SET_TELEMETRY_CONSENT',
-
-  // -- Announcements --
-  /** Fetch the current locale's announcement list plus dismissedIds. Backend fetches (cached) from the remote delivery endpoint and returns the raw response. inbound webview→backend */
-  GET_ANNOUNCEMENTS = 'GET_ANNOUNCEMENTS',
-  /** Persist a `{ id }` dismissal to profile.json and return the updated dismissedIds. inbound webview→backend */
-  DISMISS_ANNOUNCEMENT = 'DISMISS_ANNOUNCEMENT',
-  /** Read whether the user has announcement delivery enabled (profile.json `announcementsEnabled`, default true). inbound webview→backend */
-  GET_ANNOUNCEMENTS_ENABLED = 'GET_ANNOUNCEMENTS_ENABLED',
-  /** Persist the announcements on/off toggle; when turned off, the backend stops fetching announcements entirely (no network request). inbound webview→backend */
-  SET_ANNOUNCEMENTS_ENABLED = 'SET_ANNOUNCEMENTS_ENABLED',
-
-  // -- Runner game (easter egg) --
-  /** Read the runner game's best score from profile.json (0 when never played). inbound webview→backend */
-  GET_RUNNER_BEST_SCORE = 'GET_RUNNER_BEST_SCORE',
-  /** Report a finished run's score; the backend keeps it only if it beats the stored best, and returns the current best either way. inbound webview→backend */
-  SET_RUNNER_BEST_SCORE = 'SET_RUNNER_BEST_SCORE',
-
   // -- Community conversation search and user annotations --
   SEARCH_CONVERSATIONS = 'SEARCH_CONVERSATIONS',
   CANCEL_CONVERSATION_SEARCH = 'CANCEL_CONVERSATION_SEARCH',
   GET_CONVERSATION_ANNOTATIONS = 'GET_CONVERSATION_ANNOTATIONS',
   SAVE_CONVERSATION_ANNOTATION = 'SAVE_CONVERSATION_ANNOTATION',
 
-  // -- Sponsor / license --
-  /** Build the sponsorship (pricing) URL with the install id + account context prefilled, for the webview to open in the external browser. The install id stays backend-side (never exposed to the webview). inbound webview→backend */
-  GET_SPONSOR_URL = 'GET_SPONSOR_URL',
-  /** Read the current sponsor entitlement (derived from the locally stored license key). inbound webview→backend */
-  GET_SPONSOR_STATUS = 'GET_SPONSOR_STATUS',
-  /** Verify a sponsor license key against www; persists it locally on success. inbound webview→backend */
-  VERIFY_LICENSE = 'VERIFY_LICENSE',
-  /** Remove the stored sponsor license (turn sponsorship off on this install). inbound webview→backend */
-  DEACTIVATE_LICENSE = 'DEACTIVATE_LICENSE',
-  /** Poll www for a sponsor key minted for this install id and auto-activate it (copy/paste-free). inbound webview→backend */
-  CHECK_SPONSOR = 'CHECK_SPONSOR',
-  /** List the machines this sponsor license is active on. inbound webview→backend */
-  GET_SPONSOR_DEVICES = 'GET_SPONSOR_DEVICES',
-  /** Sign one machine out of this sponsor license (the key itself stays valid). inbound webview→backend */
-  REMOVE_SPONSOR_DEVICE = 'REMOVE_SPONSOR_DEVICE',
-  /** List the payments behind this sponsor license, each with its receipt link. inbound webview→backend */
-  GET_SPONSOR_INVOICES = 'GET_SPONSOR_INVOICES',
-  /** Cancel the recurring payment behind this sponsor license (ends billing, unlike clearing the key). inbound webview→backend */
-  CANCEL_SPONSOR_SUBSCRIPTION = 'CANCEL_SPONSOR_SUBSCRIPTION',
-
   // -- Account / usage / version --
   /** Read the signed-in Claude account info. */
   GET_ACCOUNT = 'GET_ACCOUNT',
-  /** List the saved Claude accounts and which one is live now. inbound webview→backend */
-  GET_ACCOUNTS = 'GET_ACCOUNTS',
-  /** Capture the currently logged-in Claude account into the saved registry. inbound webview→backend */
-  SAVE_ACCOUNT = 'SAVE_ACCOUNT',
-  /** Switch the live CLI credentials to a saved account by id. inbound webview→backend */
-  SWITCH_ACCOUNT = 'SWITCH_ACCOUNT',
-  /** Verify the live account with an isolated, non-persistent CLI call. inbound webview→backend */
-  VERIFY_ACCOUNT_SWITCH = 'VERIFY_ACCOUNT_SWITCH',
-  /** Remove a saved account (snapshot + registry entry) by id. inbound webview→backend */
-  DELETE_ACCOUNT = 'DELETE_ACCOUNT',
-  /** Replace the saved Claude account pools. inbound webview→backend */
-  UPDATE_ACCOUNT_POOLS = 'UPDATE_ACCOUNT_POOLS',
-  /** Replace the order saved accounts are listed in. inbound webview→backend */
-  UPDATE_ACCOUNT_ORDER = 'UPDATE_ACCOUNT_ORDER',
-  /** Read usage/quota information. */
-  GET_USAGE = 'GET_USAGE',
-  /** Run `claude -p "/usage"` and return its raw report text for the usage modal. inbound webview→backend */
-  GET_USAGE_REPORT = 'GET_USAGE_REPORT',
-  /** Install the ccb CLI (npm i -g @swttch/extend-kit) that backs the usage panel. inbound webview→backend */
-  INSTALL_CCB = 'INSTALL_CCB',
-  /** Remove @swttch/extend-kit with the manager that installed it. inbound webview→backend */
-  UNINSTALL_CCB = 'UNINSTALL_CCB',
-  /** Platform-correct ccb install command + shells for the not-installed notice. inbound webview→backend */
-  GET_CCB_INSTALL_HINT = 'GET_CCB_INSTALL_HINT',
   /** Install state of every agent harness (Claude Code, OpenCode, DeepSeek Harness) for the Connection page. inbound webview→backend */
   GET_HARNESS_STATUS = 'GET_HARNESS_STATUS',
   /** Install an ACP harness's npm package into ~/.ai-bridge/harnesses after the user clicked Install. ACKs at once; the outcome follows as HARNESS_INSTALL_STATUS. inbound webview→backend */
@@ -249,33 +176,6 @@ export enum MessageType {
   /** Outcome of INSTALL_HARNESS: { harness, status: 'installed' | 'failed', error? }. outbound backend→webview */
   HARNESS_INSTALL_STATUS = 'HARNESS_INSTALL_STATUS',
 
-  // ───────────────────────────────────────────────────────────────────────
-  // Voice input (dictation)
-  //
-  // The webview records; the backend holds the transcription socket, because
-  // reaching that service means sending the account's OAuth token and only the
-  // backend (through @swttch/extend-kit) is allowed to touch credentials.
-  // ───────────────────────────────────────────────────────────────────────
-  /** Open a transcription stream. inbound webview→backend */
-  START_DICTATION = 'START_DICTATION',
-  /** One chunk of recorded audio (base64 16-bit PCM). inbound webview→backend */
-  SEND_DICTATION_AUDIO = 'SEND_DICTATION_AUDIO',
-  /** Close the transcription stream and flush the last words. inbound webview→backend */
-  STOP_DICTATION = 'STOP_DICTATION',
-  /** Transcribed text as it arrives. payload: { text, isFinal }. outbound backend→webview */
-  DICTATION_TRANSCRIPT = 'DICTATION_TRANSCRIPT',
-  /** Dictation failed. payload: { message, fatal }. outbound backend→webview */
-  DICTATION_ERROR = 'DICTATION_ERROR',
-  /** Whether this machine can dictate at all (i.e. Claude Code is logged in). inbound webview→backend */
-  GET_DICTATION_AVAILABILITY = 'GET_DICTATION_AVAILABILITY',
-  /** Installed and latest @swttch/extend-kit versions, for the voice settings section. inbound webview→backend */
-  GET_EXTEND_KIT_INFO = 'GET_EXTEND_KIT_INFO',
-  /** Read whether the user has answered the one-time "use voice input?" question, and when. Resolves to accepted without asking when the kit is already installed. inbound webview→backend */
-  GET_VOICE_PROMPT = 'GET_VOICE_PROMPT',
-  /** Record that the one-time voice question was shown (`{ asked: true }`) or answered (`{ accepted }`). inbound webview→backend */
-  SET_VOICE_PROMPT = 'SET_VOICE_PROMPT',
-  /** Read usage/quota information for all accounts. */
-  GET_ALL_USAGE = 'GET_ALL_USAGE',
   /** Read the plugin/backend version info. */
   GET_VERSION = 'GET_VERSION',
   /** Detect the CLI install method + query npm for available versions (stable/latest). inbound webview→backend */
@@ -441,8 +341,6 @@ export enum MessageType {
    * the updated overlay comes back on the ACK.
    */
   SET_PROJECT_META = 'SET_PROJECT_META',
-  /** Read the current working directory the backend resolved. */
-  GET_WORKING_DIR = 'GET_WORKING_DIR',
   /** Resolve the IDE project root containing the working directory. */
   GET_IDE_ROOT = 'GET_IDE_ROOT',
   /** Resolve the on-disk output path of a background task. */
@@ -527,20 +425,8 @@ export enum MessageType {
   STREAM_END = 'STREAM_END',
   /** Raw CLI stdout event envelope; the webview fans this out into the events below. */
   CLI_EVENT = 'CLI_EVENT',
-  /** Session/assistant state transition (idle/streaming/waiting-permission/...). */
-  STATE_CHANGE = 'STATE_CHANGE',
-  /** A tool invocation began. */
-  TOOL_USE = 'TOOL_USE',
-  /** A tool invocation completed (with result). */
-  TOOL_COMPLETE = 'TOOL_COMPLETE',
   /** Live progress of a background dynamic workflow; payload is a WorkflowTask. */
   WORKFLOW_PROGRESS = 'WORKFLOW_PROGRESS',
-
-  // -- Diff push --
-  /** A diff is available to review. */
-  DIFF_AVAILABLE = 'DIFF_AVAILABLE',
-  /** A diff was proposed by a tool and awaits the user's decision. */
-  DIFF_PROPOSED = 'DIFF_PROPOSED',
 
   // -- Session push --
   /** Full session history payload in response to LOAD_SESSION. */
@@ -614,8 +500,6 @@ export enum MessageType {
   // -- Auth push --
   /** The login URL became available during the LOGIN flow. */
   LOGIN_URL_AVAILABLE = 'LOGIN_URL_AVAILABLE',
-  /** The saved-account registry or live account changed; clients should refetch GET_ACCOUNT and GET_ACCOUNTS. outbound backend→webview */
-  ACCOUNTS_CHANGED = 'ACCOUNTS_CHANGED',
 
   // -- Settings change push --
   /** GUI settings changed on disk/externally; clients should refresh. */

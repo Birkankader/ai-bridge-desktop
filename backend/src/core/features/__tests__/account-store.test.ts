@@ -24,12 +24,10 @@ import {
   upsertAccount,
   setCurrentAccount,
   writeSnapshot,
-  writeAccountOrder,
   readSnapshot,
   deleteAccountFiles,
   hasSnapshot,
   newAccountId,
-  newAccountPoolId,
   listSnapshotIds,
   type AccountsRegistry,
 } from '../account-store';
@@ -142,7 +140,7 @@ describe('account-store', () => {
         [id2]: meta(id2, 'b@x.com'),
         [id3]: meta(id3, 'c@x.com'),
       },
-      accountPools: [pool(newAccountPoolId(), [id1, id2, id3])],
+      accountPools: [pool('pool-1a2b', [id1, id2, id3])],
       accountOrder: [id1, id2, id3],
     });
 
@@ -170,35 +168,29 @@ describe('account-store', () => {
     expect(hasSnapshot('../evil')).toBe(false);
   });
 
-  // The order the user drags accounts into has nowhere else to live: the list is
-  // otherwise sorted by registration time, so without this the arrangement would
-  // be gone on the next read and the drag would have promised something it did
-  // not keep.
-  describe('writeAccountOrder', () => {
-    it('stores the arrangement and reads it back', async () => {
+  // Older releases let the user arrange accounts; that order is user data and
+  // must survive every read, write and delete.
+  describe('accountOrder', () => {
+    async function saveOrder(order: string[]): Promise<void> {
+      await writeRegistry({ ...(await readRegistry()), accountOrder: order });
+    }
+
+    it('keeps a saved arrangement across reads and unrelated writes', async () => {
       const [id1, id2] = [newAccountId(), newAccountId()];
       await upsertAccount(meta(id1, 'a@x.com'));
       await upsertAccount(meta(id2, 'b@x.com'));
+      await saveOrder([id2, id1]);
 
-      await writeAccountOrder([id2, id1]);
+      await setCurrentAccount(id1);
 
       expect((await readRegistry()).accountOrder).toEqual([id2, id1]);
-    });
-
-    it('drops ids that are not saved accounts, and duplicates', async () => {
-      const id = newAccountId();
-      await upsertAccount(meta(id, 'a@x.com'));
-
-      await writeAccountOrder([id, 'acc-does-not-exist', id]);
-
-      expect((await readRegistry()).accountOrder).toEqual([id]);
     });
 
     it('forgets a deleted account so its id cannot linger in the order', async () => {
       const [id1, id2] = [newAccountId(), newAccountId()];
       await upsertAccount(meta(id1, 'a@x.com'));
       await upsertAccount(meta(id2, 'b@x.com'));
-      await writeAccountOrder([id2, id1]);
+      await saveOrder([id2, id1]);
 
       await deleteAccountFiles(id2);
 

@@ -40,7 +40,7 @@ export function ConnectionSettings() {
       <IdeSettings diagnosticsOnly />
       {isBrowser() && <BrowserSettings />}
     </SettingsDetails>
-    <SettingsDetails title={t('office.aboutDetails')} initiallyOpen={[Route.SETTINGS_ABOUT, Route.SETTINGS_PRIVACY, Route.SETTINGS_RELEASES].includes(route)}>
+    <SettingsDetails title={t('office.aboutDetails')} initiallyOpen={route === Route.SETTINGS_ABOUT || route === Route.SETTINGS_PRIVACY}>
       <AboutSettings /><PrivacySettings />
     </SettingsDetails>
   </div>;

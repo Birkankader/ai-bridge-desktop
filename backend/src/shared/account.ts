@@ -53,7 +53,7 @@ export interface AccountListItem extends StoredAccount {
   active: boolean;
 }
 
-/** Payload of GET_ACCOUNTS: the saved accounts plus who is live right now. */
+/** What `ai-bridge account list` reads: the saved accounts plus who is live right now. */
 export interface AccountsResult {
   accounts: AccountListItem[];
   accountPools: AccountPool[];

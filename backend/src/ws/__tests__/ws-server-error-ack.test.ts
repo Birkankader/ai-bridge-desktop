@@ -118,10 +118,10 @@ describe('ws-server error-ACK contract', () => {
   });
 
   it('puts the requestId on the envelope of a normal ACK too, with the payload untouched', async () => {
-    post({ type: MessageType.GET_TELEMETRY_CONSENT, requestId: 'r3' });
+    post({ type: MessageType.GET_RUNTIME_TASKS, requestId: 'r3' });
     const reply = await waitForFrame((frame) => frame.requestId === 'r3');
     expect(reply.type).toBe(MessageType.ACK);
     expect(reply.payload?.requestId).toBe('r3');
-    expect(reply.payload).toMatchObject({ consentStatus: 'denied' });
+    expect(reply.payload).toMatchObject({ tasks: [] });
   });
 });

@@ -1,6 +1,4 @@
 export * from './account';
-export * from './account-switch-preflight';
-export * from './announcement';
 export * from './conversation-tools';
 export * from './cli-update';
 export * from './client-env';
@@ -12,7 +10,6 @@ export * from './scheduled-message';
 export * from './workflow';
 export * from './tool-decision';
 export * from './error-code';
-export * from './dictation';
 export * from './hunk';
 export * from './working-dir-path';
 export * from './mergeEdits';

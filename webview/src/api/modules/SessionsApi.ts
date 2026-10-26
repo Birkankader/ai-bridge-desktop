@@ -156,14 +156,6 @@ export class SessionsApi {
   }
 
   /**
-   * Activate (switch to) a session
-   * POST /sessions/:id/activate
-   */
-  async activate(sessionId: string): Promise<void> {
-    await this.bridge.request(MessageType.SESSION_CHANGE, { sessionId });
-  }
-
-  /**
    * Reclaim a session that is already in use by another process
    * Kills the existing process and reloads session messages
    * POST /sessions/:id/reclaim

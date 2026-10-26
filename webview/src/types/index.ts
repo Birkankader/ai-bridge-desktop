@@ -11,8 +11,8 @@ export * from '../dto';
 // ============================================
 
 import type { AnyContentBlockDto } from '@/dto';
-import { ContentBlockType, TextBlockDto, ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
-import { MessageRole, LoadedMessageType, ToolUseStatus, FileOperation } from '@/dto/common';
+import { ContentBlockType, TextBlockDto } from '@/dto/message/ContentBlockDto';
+import { MessageRole, LoadedMessageType } from '@/dto/common';
 import { Transform, Type } from 'class-transformer';
 import { transformContentBlocks } from '../mappers/contentBlockTransformer';
 
@@ -216,35 +216,6 @@ export interface Context {
   endLine?: number;
 }
 
-export interface ToolUse {
-  id: string;
-  name: string;
-  input: Record<string, unknown>;
-  status: ToolUseStatus;
-  result?: string;
-  error?: string;
-}
-
-export interface PendingDiff {
-  id: string;
-  filePath: string;
-  diff: string;
-  summary: DiffSummary;
-  status: DiffStatus;
-  toolUseId: string;
-  oldContent?: string;
-  newContent?: string;
-  operation?: 'MODIFY' | 'DELETE';
-  oldString?: string;
-  newString?: string;
-}
-
-export interface DiffSummary {
-  additions: number;
-  deletions: number;
-  operation: FileOperation;
-}
-
 export interface SessionMeta {
   id: string;
   title: string;
@@ -257,15 +228,7 @@ export interface SessionMeta {
 export enum SessionState {
   Idle = 'idle',
   Streaming = 'streaming',
-  WaitingPermission = 'waiting_permission',
-  HasDiff = 'has_diff',
   Error = 'error',
-}
-
-export enum DiffStatus {
-  Pending = 'pending',
-  Applied = 'applied',
-  Rejected = 'rejected',
 }
 
 // ============================================
@@ -307,27 +270,6 @@ export function getTextContent(message: LoadedMessageDto): string {
   return '';
 }
 
-/**
- * Extract tool uses from Message content blocks.
- * Returns ToolUse[] with status based on message streaming state.
- */
-export function getToolUses(message: LoadedMessageDto): ToolUse[] {
-  const content = message.message?.content;
-  if (!isContentBlockArray(content)) {
-    return [];
-  }
-
-  return content
-    .filter((block): block is ToolUseBlockDto =>
-      block.type === ContentBlockType.ToolUse
-    )
-    .map((block) => ({
-      id: block.id,
-      name: block.name,
-      input: block.input,
-      status: message.isStreaming ? ToolUseStatus.Pending : ToolUseStatus.Completed,
-    }));
-}
 
 // Settings types
 export * from './settings';

@@ -11,7 +11,6 @@ vi.mock('../../claude-process', async (importOriginal) => {
 });
 
 import { stopSessionHandler } from '../stopSession';
-import { stopGenerationHandler } from '../stopGeneration';
 import * as claudeProcess from '../../claude-process';
 import type { ConnectionManager } from '../../../ws/connection-manager';
 import type { Bridge } from '../../../bridge/bridge-interface';
@@ -43,7 +42,6 @@ function message(type: MessageType): IPCMessage {
  */
 describe.each([
   ['stopSessionHandler', stopSessionHandler, MessageType.STOP_SESSION],
-  ['stopGenerationHandler', stopGenerationHandler, MessageType.STOP_GENERATION],
 ] as const)('%s', (_name, handler, messageType) => {
   beforeEach(() => {
     vi.mocked(claudeProcess.sendInterruptToProcess).mockClear();

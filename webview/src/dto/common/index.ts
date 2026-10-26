@@ -17,45 +17,6 @@ export function toInstance<T, V>(
 }
 
 /**
- * Tool use status
- */
-export enum ToolUseStatus {
-  Pending = 'pending',
-  Approved = 'approved',
-  Denied = 'denied',
-  Executing = 'executing',
-  Completed = 'completed',
-  Failed = 'failed',
-}
-
-/**
- * File operation type
- */
-export enum FileOperation {
-  Create = 'create',
-  Modify = 'modify',
-  Delete = 'delete',
-}
-
-/**
- * Permission type for tools
- */
-export enum PermissionType {
-  FileWrite = 'FILE_WRITE',
-  FileDelete = 'FILE_DELETE',
-  BashExecute = 'BASH_EXECUTE',
-}
-
-/**
- * Risk level for tools
- */
-export enum RiskLevel {
-  Low = 'LOW',
-  Medium = 'MEDIUM',
-  High = 'HIGH',
-}
-
-/**
  * Message role
  */
 export enum MessageRole {
