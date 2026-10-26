@@ -333,61 +333,11 @@ describe('settings', () => {
       expect(result.error).toContain('uiLanguage must be a string or null');
     });
 
-    it('should accept a voice object', async () => {
-      expect((await saveSettingToFile('voice', {})).status).toBe('ok');
-      expect((await saveSettingToFile('voice', { speechLanguage: 'ko' })).status).toBe('ok');
-      expect((await saveSettingToFile('voice', { speechLanguage: null })).status).toBe('ok');
-    });
-
-    it('should reject a non-object voice', async () => {
-      const result = await saveSettingToFile('voice', 'ko');
+    it('should reject a write to voice, which left with voice input', async () => {
+      // A stored value is still kept on save; see "keys this build does not know".
+      const result = await saveSettingToFile('voice', { speechLanguage: 'tr' });
       expect(result.status).toBe('error');
-      expect(result.error).toContain('voice must be an object');
-    });
-
-    it('should accept a voice.shortcut with a real modifier', async () => {
-      for (const shortcut of ['Alt+D', 'Ctrl+Shift+K', 'Meta+Enter', 'Ctrl+Alt+Meta+X']) {
-        const result = await saveSettingToFile('voice', { shortcut });
-        expect(result.status, shortcut).toBe('ok');
-      }
-      expect((await saveSettingToFile('voice', { shortcut: null })).status).toBe('ok');
-    });
-
-    it('should reject a voice.shortcut that would swallow typing', async () => {
-      // A bare key, or one with only Shift, is a character the user is trying
-      // to type — binding it makes the composer unusable.
-      for (const shortcut of ['D', 'Shift+D', 'Alt', '', 'Alt+', 5]) {
-        const result = await saveSettingToFile('voice', { shortcut });
-        expect(result.status, String(shortcut)).toBe('error');
-      }
-    });
-
-    it('should accept a voice.silenceTimeout in range', async () => {
-      // 15 is where the service stops listening on its own.
-      for (const seconds of [1, 5, 15]) {
-        expect((await saveSettingToFile('voice', { silenceTimeout: seconds })).status).toBe('ok');
-      }
-    });
-
-    it('should reject a voice.silenceTimeout out of range', async () => {
-      // 0 is rejected too: "never stop" is not something we can honour when
-      // the service ends the recording at 15s of silence regardless.
-      for (const seconds of [0, -1, 16, 600]) {
-        const result = await saveSettingToFile('voice', { silenceTimeout: seconds });
-        expect(result.status).toBe('error');
-        expect(result.error).toContain('voice.silenceTimeout must be an integer between 1 and 15');
-      }
-    });
-
-    it('should reject a non-integer voice.silenceTimeout', async () => {
-      const result = await saveSettingToFile('voice', { silenceTimeout: 1.5 });
-      expect(result.status).toBe('error');
-    });
-
-    it('should reject a non-string voice.speechLanguage', async () => {
-      const result = await saveSettingToFile('voice', { speechLanguage: 5 });
-      expect(result.status).toBe('error');
-      expect(result.error).toContain('voice.speechLanguage must be a string or null');
+      expect(result.error).toContain('Unknown settings key: voice');
     });
 
     it('should accept string or null language (Claude response language)', async () => {
@@ -613,6 +563,43 @@ describe('settings', () => {
     });
   });
 
+  // settings.js is the user's file. A key this build no longer knows (a removed
+  // feature, or a newer build's setting) is theirs too: a save of some other key
+  // must write it back as it was, not drop it.
+  describe('saveSettingToFile() - keys this build does not know', () => {
+    beforeEach(() => {
+      mockExistsSync.mockReturnValue(true);
+      mockMkdir.mockResolvedValue(undefined);
+      mockWriteFile.mockResolvedValue(undefined);
+      mockRename.mockResolvedValue(undefined);
+    });
+
+    const saveAndReread = async (file: string) => {
+      mockReadFile.mockResolvedValue(file);
+      expect((await saveSettingToFile('fontSize', 14)).status).toBe('ok');
+      mockReadFile.mockResolvedValue(String(mockWriteFile.mock.calls[0][1]));
+      return readSettingsFile();
+    };
+
+    it('writes an unknown key back with its value when saving another key', async () => {
+      const reread = await saveAndReread(`export default {
+  theme: "dark",
+  retiredFeature: { speechLanguage: "tr", silenceTimeout: 9, shortcut: null },
+};`);
+
+      expect(reread.retiredFeature).toEqual({ speechLanguage: 'tr', silenceTimeout: 9, shortcut: null });
+      expect(reread.fontSize).toBe(14);
+      expect(reread.theme).toBe('dark');
+    });
+
+    it('keeps an unknown key whose name is not a bare identifier', async () => {
+      const reread = await saveAndReread(`export default { "some-key": [1, "two"], other: null };`);
+
+      expect(reread['some-key']).toEqual([1, 'two']);
+      expect(reread.other).toBeNull();
+    });
+  });
+
   describe('readSettingsFile()', () => {
     it.each([
       ['export default {};', true],
@@ -668,7 +655,6 @@ describe('settings', () => {
         uiDensity: 'compact',
         uiDirection: 'ltr',
         uiLanguage: null,
-        voice: {},
         useCtrlEnterToSend: false,
         focusInputOnEditorContext: true,
         autoResumeOnLimit: true,
@@ -812,7 +798,6 @@ export default {
         uiDensity: 'compact',
         uiDirection: 'ltr',
         uiLanguage: null,
-        voice: {},
         useCtrlEnterToSend: false,
         focusInputOnEditorContext: true,
         autoResumeOnLimit: true,

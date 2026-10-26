@@ -77,7 +77,6 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   // GUI-only keys migrated out of the native ~/.claude/settings.json (not part of
   // Claude Code's official settings schema). See settings-migration.ts.
   uiLanguage: null,
-  voice: {},
   useCtrlEnterToSend: false,
   focusInputOnEditorContext: true,
   autoResumeOnLimit: true,
@@ -154,7 +153,6 @@ const COMMENT_MAP: Record<string, string> = {
   includeNestedSessions: 'Include sessions from subdirectories of the working directory in the session list. false = only the current directory',
   uiDirection: 'UI mirroring (layout direction): "ltr" | "rtl"',
   uiLanguage: 'GUI display language (e.g. "turkish"). null = English. Independent of the Claude response language (language)',
-  voice: 'Voice input settings that are not in the official schema. speechLanguage: BCP-47 code of the spoken language (e.g. "tr"), used only when the official language is empty (the same place as accessibility.voice.speechLanguage in the VS Code extension). silenceTimeout: seconds the recording waits through silence (1~15, default 15); the service cuts off by itself after 15 seconds of silence, so more is pointless. enabled/mode/autoSubmit are official keys and live in the native settings.json',
   useCtrlEnterToSend: 'true = send with Ctrl/Cmd+Enter and Enter inserts a newline. false = send with Enter',
   focusInputOnEditorContext: 'true = after Alt+K inserts a file path, focus moves to the chat input',
   autoResumeOnLimit: 'Resume automatically when the usage limit resets. On by default. Seeds the default action of the limit banner',
@@ -181,17 +179,29 @@ const COMMENT_MAP: Record<string, string> = {
   respectGitignoreForContext: '[Legacy] Moved to the native respectGitignore. Kept only so migration can clear it',
 };
 
+/**
+ * The text of settings.js: every known key in declaration order, then any key
+ * this build does not know, as it was found. A key a removed feature left behind
+ * (or a newer build wrote) is the user's data; rewriting the file for an
+ * unrelated save must not drop it.
+ */
 function generateSettingsContent(settings: Record<string, unknown>): string {
   const lines: string[] = ['export default {'];
-  const keys = Object.keys(DEFAULT_SETTINGS);
-  for (const key of keys) {
-    const value = key in settings ? settings[key] : DEFAULT_SETTINGS[key];
+  const line = (key: string, value: unknown) => {
+    const name = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
+    lines.push(`  ${name}: ${value === null ? 'null' : JSON.stringify(value)},`);
+  };
+  for (const key of Object.keys(DEFAULT_SETTINGS)) {
     const comment = COMMENT_MAP[key];
     if (comment) {
       lines.push(`  // ${comment}`);
     }
-    const serialized = value === null ? 'null' : JSON.stringify(value);
-    lines.push(`  ${key}: ${serialized},`);
+    line(key, key in settings ? settings[key] : DEFAULT_SETTINGS[key]);
+  }
+  const unknown = Object.keys(settings).filter(key => !(key in DEFAULT_SETTINGS));
+  if (unknown.length > 0) {
+    lines.push('  // Not used by this version of AI Bridge; kept as they were');
+    for (const key of unknown) line(key, settings[key]);
   }
   lines.push('};');
   return lines.join('\n') + '\n';
@@ -497,41 +507,6 @@ function validateSetting(key: string, value: unknown): string | null {
         return 'uiLanguage must be a string or null';
       }
       break;
-    case 'voice': {
-      if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-        return 'voice must be an object';
-      }
-      const voice = value as Record<string, unknown>;
-      if (
-        'speechLanguage' in voice &&
-        voice.speechLanguage !== null &&
-        typeof voice.speechLanguage !== 'string'
-      ) {
-        return 'voice.speechLanguage must be a string or null';
-      }
-      if ('shortcut' in voice && voice.shortcut !== null) {
-        // Stored as "Alt+D" / "Ctrl+Shift+K": modifiers then the key. At least
-        // one of Ctrl/Alt/Meta is required — a bare letter would swallow that
-        // character in the composer.
-        const shortcut = voice.shortcut;
-        const valid =
-          typeof shortcut === 'string' &&
-          /^(?:(?:Ctrl|Alt|Shift|Meta)\+)*(?:Ctrl|Alt|Meta)\+(?:(?:Ctrl|Alt|Shift|Meta)\+)*[^+]+$/.test(shortcut);
-        if (!valid) {
-          return 'voice.shortcut must combine Ctrl, Alt or Meta with a key (e.g. "Alt+D")';
-        }
-      }
-      if ('silenceTimeout' in voice) {
-        const seconds = voice.silenceTimeout;
-        // 15 is where the service stops listening on its own, so a longer wait
-        // could never elapse — and for the same reason there is no 0 meaning
-        // "never stop", which we would be unable to honour.
-        if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 15) {
-          return 'voice.silenceTimeout must be an integer between 1 and 15';
-        }
-      }
-      break;
-    }
     // Legacy: kept so the migration can clear it (null) after moving the value
     // to the native file.
     case 'language':

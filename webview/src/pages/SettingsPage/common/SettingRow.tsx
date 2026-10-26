@@ -9,8 +9,7 @@ interface SettingRowProps {
   label: string;
   /**
    * ReactNode rather than string so a row can end its description with an
-   * inline affordance — e.g. the ⓘ that explains where voice input departs
-   * from the CLI. Plain strings still work unchanged.
+   * inline affordance such as a link. Plain strings still work unchanged.
    */
   description?: ReactNode;
   /** Optional badge(s) shown to the right of the label (e.g. native / project). */
