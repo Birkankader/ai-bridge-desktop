@@ -232,7 +232,7 @@ export class BrowserBridge implements Bridge {
 
   async setTabName(_panelId: string, _name: string): Promise<void> {
     // no-op: the name labels an IDE tab, and browser mode has none. A browser
-    // client can still be told to rename (the tunnel shares one session with
+    // client can still be told to rename (a browser can share one session with
     // the IDE), so this is silent rather than an error.
   }
 

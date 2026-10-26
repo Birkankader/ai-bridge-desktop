@@ -24,7 +24,7 @@
   },
   "forbidden": {
     "title": "403 · Erişim engellendi",
-    "detail": "Bu cihaz eşleştirilmemiş. Bağlanmak için ana bilgisayardaki Uzaktan Kontrol panelini açın ve QR kodunu tarayın."
+    "detail": "Bu cihaz eşleştirilmemiş. Bağlanmak için AI Bridge’i ana bilgisayarda açın."
   },
   "contextChip": {
     "removeContext": "Bağlamı kaldır"

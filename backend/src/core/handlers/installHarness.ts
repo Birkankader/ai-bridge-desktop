@@ -7,7 +7,7 @@ import { isAcpHarness, MessageType } from '../../shared';
 /**
  * Install a harness after the user clicked Install on the Connection page. ACK
  * at once (npm can take minutes, past the request timeout) and report the
- * outcome as a HARNESS_INSTALL_STATUS broadcast, like the cloudflared install.
+ * outcome as a HARNESS_INSTALL_STATUS broadcast.
  */
 export async function installHarnessHandler(
   connectionId: string,

@@ -199,7 +199,7 @@ export async function setMcpServerEnabledHandler(
 
 /**
  * Paste the redirect URL into the running `claude mcp login` for a server, for when
- * the browser could not reach the CLI's own loopback listener (remote backend, tunnel).
+ * the browser could not reach the CLI's own loopback listener (remote backend).
  * Payload: { name: string, callbackUrl: string }
  *
  * `callbackUrl` is read as sent and validated by the login module, which is the one

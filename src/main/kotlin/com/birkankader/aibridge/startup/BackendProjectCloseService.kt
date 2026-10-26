@@ -15,7 +15,7 @@ import com.intellij.openapi.project.Project
  * manual testing).
  *
  * The clamp only re-pushes the gate (`enabled = false`) — it never kills the
- * process — so a browser/tunnel session still using the now-ownerless backend
+ * process — so a browser session still using the now-ownerless backend
  * keeps it alive; a client-less backend retires after the normal idle grace.
  *
  * Implemented as a project-level [Service] that is [Disposable]: the platform

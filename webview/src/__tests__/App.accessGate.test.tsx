@@ -80,7 +80,7 @@ afterEach(() => {
 
 describe('App access gate', () => {
   it('shows only the 403 block for an unpaired remote device, with no app shell behind it', () => {
-    setHostname('abc.trycloudflare.com');
+    setHostname('192.168.0.10');
     gate.remoteBlocked = true;
 
     render(<App />);
@@ -89,7 +89,7 @@ describe('App access gate', () => {
   });
 
   it('blocks a remote device whose pairing failed, whatever the reason', () => {
-    setHostname('abc.trycloudflare.com');
+    setHostname('192.168.0.10');
     gate.pairing = { state: 'failed', reason: 'expired' };
 
     render(<App />);
@@ -98,7 +98,7 @@ describe('App access gate', () => {
   });
 
   it.each(['expired', 'locked', 'network'] as const)('blocks a remote device for the failure reason "%s"', reason => {
-    setHostname('abc.trycloudflare.com');
+    setHostname('192.168.0.10');
     gate.pairing = { state: 'failed', reason };
 
     render(<App />);
@@ -131,7 +131,7 @@ describe('App access gate', () => {
   });
 
   it.each(['pairing', 'paired'] as const)('does not block a remote device while pairing is "%s"', state => {
-    setHostname('abc.trycloudflare.com');
+    setHostname('192.168.0.10');
     gate.pairing = { state, reason: null };
 
     render(<App />);
@@ -140,7 +140,7 @@ describe('App access gate', () => {
   });
 
   it('flips to the 403 block when pairing fails after mount on a remote host', () => {
-    setHostname('abc.trycloudflare.com');
+    setHostname('192.168.0.10');
     render(<App />);
     expectShell();
 

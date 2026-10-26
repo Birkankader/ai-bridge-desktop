@@ -159,7 +159,7 @@ describe('abbreviateHomeDir', () => {
   });
 
   // The webview asks the backend for the home directory, and the answer can be
-  // missing — during a tunnel handshake, or on an older backend. Showing the
+  // missing — before the first reply, or on an older backend. Showing the
   // full path is right; showing "~/..." against an unknown home would be a lie.
   it('leaves the path alone when no home directory is known', () => {
     expect(abbreviateHomeDir('/Users/me/Projects/app', null)).toBe('/Users/me/Projects/app');

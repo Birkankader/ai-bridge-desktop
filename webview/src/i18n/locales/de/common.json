@@ -24,7 +24,7 @@
   },
   "forbidden": {
     "title": "403 · Zugriff verweigert",
-    "detail": "Dieses Gerät ist nicht gekoppelt. Das Remote-Control-Panel auf dem Host öffnen und dessen QR-Code scannen, um zu verbinden."
+    "detail": "Dieses Gerät ist nicht gekoppelt. AI Bridge auf dem Host-Computer öffnen, um zu verbinden."
   },
   "contextChip": {
     "removeContext": "Kontext entfernen"

@@ -488,39 +488,6 @@ export enum MessageType {
   /** Fetch the tool list of one MCP server by connecting to it (MCP tools/list). inbound webview→backend */
   GET_MCP_SERVER_TOOLS = 'GET_MCP_SERVER_TOOLS',
 
-  // -- Remote-control tunnel (cloudflared) --
-  /** Start the remote-control tunnel. */
-  TUNNEL_START = 'TUNNEL_START',
-  /** Stop the remote-control tunnel. */
-  TUNNEL_STOP = 'TUNNEL_STOP',
-  /** Read the current tunnel status. */
-  GET_TUNNEL_STATUS = 'GET_TUNNEL_STATUS',
-  /** Read whether tunnel prerequisites (cloudflared, etc.) are satisfied. */
-  GET_TUNNEL_PREREQS = 'GET_TUNNEL_PREREQS',
-  /** Install the cloudflared binary. */
-  INSTALL_CLOUDFLARED = 'INSTALL_CLOUDFLARED',
-  /**
-   * inbound webview→backend. Issue a fresh single-use, short-lived pairing code
-   * for the running tunnel and return the QR pairing URL
-   * (`https://<sub>.trycloudflare.com/?pair=<code>`). Carries only the code —
-   * never the auth token. Re-callable to rotate an expired code.
-   */
-  ISSUE_TUNNEL_PAIRING = 'ISSUE_TUNNEL_PAIRING',
-  /**
-   * inbound webview→backend. Issue a fresh single-use pairing code for opening
-   * the current session in the SYSTEM BROWSER (a separate storage partition from
-   * JCEF, so it cannot reuse the JCEF token). Returns { code }; the webview builds
-   * the localhost `?pair=` URL itself. Carries only the code — never the auth
-   * token. Unlike ISSUE_TUNNEL_PAIRING this does NOT require a running tunnel.
-   */
-  ISSUE_LOCAL_PAIRING = 'ISSUE_LOCAL_PAIRING',
-
-  // -- Sleep guard (keep-awake) --
-  /** Enable the system sleep guard. */
-  SLEEP_GUARD_ENABLE = 'SLEEP_GUARD_ENABLE',
-  /** Disable the system sleep guard. */
-  SLEEP_GUARD_DISABLE = 'SLEEP_GUARD_DISABLE',
-
   // -- System sounds --
   /** List available system notification sounds. */
   LIST_SYSTEM_SOUNDS = 'LIST_SYSTEM_SOUNDS',
@@ -649,16 +616,6 @@ export enum MessageType {
   LOGIN_URL_AVAILABLE = 'LOGIN_URL_AVAILABLE',
   /** The saved-account registry or live account changed; clients should refetch GET_ACCOUNT and GET_ACCOUNTS. outbound backend→webview */
   ACCOUNTS_CHANGED = 'ACCOUNTS_CHANGED',
-
-  // -- Tunnel push --
-  /** Tunnel status changed. */
-  TUNNEL_STATUS = 'TUNNEL_STATUS',
-  /** Progress/result of a cloudflared installation. */
-  CLOUDFLARED_INSTALL_STATUS = 'CLOUDFLARED_INSTALL_STATUS',
-
-  // -- Sleep guard push --
-  /** Sleep-guard state changed. */
-  SLEEP_GUARD_STATUS = 'SLEEP_GUARD_STATUS',
 
   // -- Settings change push --
   /** GUI settings changed on disk/externally; clients should refresh. */

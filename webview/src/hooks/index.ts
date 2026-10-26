@@ -12,6 +12,4 @@ export { useAwaitingNotifications } from './useAwaitingNotifications';
 export { useNavigateToLogin, useLoginReturn } from './useNavigateToLogin';
 export type { LoadedMessage } from './useChatStream';
 export type { AttachedContext } from './useContext';
-export { useTunnelStatus } from './useTunnelStatus';
-export * from './tunnelError';
 export * from './useEditorContext';

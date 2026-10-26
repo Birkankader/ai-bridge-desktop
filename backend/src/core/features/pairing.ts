@@ -1,16 +1,15 @@
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { authToken } from '../../config/environment';
 
-// ── Remote-Control tunnel: short-lived one-time pairing ─────────────────────
+// ── Short-lived one-time pairing ────────────────────────────────────────────
 //
-// The Remote-Control feature publishes the backend to the public internet via a
-// cloudflared trycloudflare URL + QR. We must NOT bake the per-launch auth token
-// into that URL — a leaked URL would then equal full compromise. Instead the
-// QR/URL carries only a short-lived, single-use, high-entropy PAIRING CODE
-// (WhatsApp-Web "link a device" model). The remote device exchanges the code
-// (over the HTTPS tunnel, POST /pair) for the real token exactly once, within a
-// short window. A later URL leak is useless: the code has expired or been
-// consumed.
+// A page that has no auth token yet (the JCEF webview on first load, a system
+// browser opened from the IDE status bar) must not receive the per-launch auth
+// token in its URL — a leaked URL would then equal full compromise. Instead the
+// URL carries only a short-lived, single-use, high-entropy PAIRING CODE as
+// `?pair=`. The page exchanges the code (POST /pair) for the real token exactly
+// once, within a short window. A later URL leak is useless: the code has
+// expired or been consumed.
 //
 // Security posture (the code — never URL secrecy — is the protection):
 //   - high entropy: PAIRING_CODE_BYTES bytes of crypto randomness (base64url),
@@ -22,7 +21,7 @@ import { authToken } from '../../config/environment';
 // This module NEVER logs the pairing code or the token.
 
 /** How long an issued pairing code stays valid. Kept short but with enough
- * headroom for a human to open the modal and scan the QR with a phone. */
+ * headroom for the browser it was minted for to open and load the page. */
 export const PAIRING_CODE_TTL_MS = 120_000; // 2 minutes
 
 /** TTL for the launcher-seeded INITIAL LOCAL pairing code (see seedCode). The
@@ -63,7 +62,7 @@ interface PairingOptions {
  * In-memory manager holding at most one active pairing code per launch.
  * Re-issuing rotates the code and resets the failure counter/lock.
  */
-export class TunnelPairingStore {
+export class PairingStore {
   private readonly now: () => number;
   private readonly token: string;
   private readonly ttlMs: number;
@@ -100,12 +99,11 @@ export class TunnelPairingStore {
 
   /**
    * Seed a pre-generated single-use code as the active code, replacing any
-   * previous one. Unlike issueCode() (which mints fresh randomness for the
-   * tunnel QR), the code here is generated OUT-OF-BAND by the launcher (Kotlin
-   * plugin / ccg CLI) and injected via env at startup: the launcher embeds the
-   * same code as `?pair=` in the LOCAL webview URL so the local webview can
-   * redeem it for the auth token on first load. Pairing is thus used for LOCAL
-   * too, not just the tunnel.
+   * previous one. Unlike issueCode() (which mints fresh randomness), the code
+   * here is generated OUT-OF-BAND by the launcher (Kotlin plugin / ai-bridge
+   * CLI) and injected via env at startup: the launcher embeds the same code as
+   * `?pair=` in the local webview URL so the webview can redeem it for the auth
+   * token on first load.
    *
    * Integrates identically to issueCode(): it resets the failed-attempt counter
    * and clears any active lock, and the code remains strictly single-use —
@@ -187,28 +185,18 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ab, bb);
 }
 
-/**
- * Build the URL encoded into the tunnel QR: the tunnel base + `?pair=<code>`.
- * Deliberately carries ONLY the pairing code — never the auth token.
- */
-export function buildPairingUrl(baseUrl: string, code: string): string {
-  const trimmed = baseUrl.replace(/\/+$/, '');
-  return `${trimmed}/?pair=${encodeURIComponent(code)}`;
-}
-
 /** Process-wide singleton bound to the real per-launch token + wall clock. */
-export const tunnelPairing = new TunnelPairingStore();
+export const pairingStore = new PairingStore();
 
 /**
  * Mint a fresh single-use pairing code for opening the current backend in the
  * SYSTEM BROWSER (a separate storage partition from JCEF, so it cannot reuse
  * the JCEF localStorage token — it must redeem its own code at POST /pair).
  *
- * Shared by the WS handler (ISSUE_LOCAL_PAIRING, webview-initiated) and the
- * HTTP route (GET /internal/local-pair, Kotlin status-card-initiated) so both
- * paths mint codes identically. Callers MUST NOT log the returned value —
- * this is the single place the "never log the code" contract is documented.
+ * Used by the HTTP route GET /internal/local-pair (the IDE status card's "Open
+ * in browser"). Callers MUST NOT log the returned value — this is the single
+ * place the "never log the code" contract is documented.
  */
 export function issueLocalPairCode(): string {
-  return tunnelPairing.issueCode();
+  return pairingStore.issueCode();
 }

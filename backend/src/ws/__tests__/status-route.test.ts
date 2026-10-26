@@ -28,16 +28,16 @@ describe('handleStatusRequest', () => {
     expect(result.status).toBe(200);
     expect(result.body).toEqual({
       keepAlive: false,
-      connections: { total: 0, panels: 0, tunnels: 0, browsers: 0 },
+      connections: { total: 0, panels: 0, browsers: 0 },
       sessions: { total: 0, streaming: 0 },
     });
   });
 
   it('reflects gate state, connection breakdown and session counters', () => {
     cm.setKeepAlive(true);
-    cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1', null);
-    const browserConn = cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'http://localhost:63412');
-    cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'https://x.trycloudflare.com');
+    cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+    const browserConn = cm.addConnection(createMockWs(), ClientEnv.BROWSER, null);
+    cm.addConnection(createMockWs(), ClientEnv.BROWSER, null);
 
     cm.subscribe(browserConn, 'sess-1');
     cm.getOrCreateSession('sess-2');
@@ -45,7 +45,7 @@ describe('handleStatusRequest', () => {
 
     expect(handleStatusRequest(cm).body).toEqual({
       keepAlive: true,
-      connections: { total: 3, panels: 1, tunnels: 1, browsers: 1 },
+      connections: { total: 3, panels: 1, browsers: 2 },
       sessions: { total: 2, streaming: 1 },
     });
   });

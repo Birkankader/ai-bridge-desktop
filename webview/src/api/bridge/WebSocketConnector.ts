@@ -122,7 +122,7 @@ export class WebSocketConnector implements Connector {
           onFirstConnect = undefined;
           return;
         }
-        // Unpaired remote device (tunnel URL, no ?pair= code, no stored token):
+        // Unpaired remote device (non-loopback URL, no ?pair= code, no stored token):
         // definitively forbidden. Don't hammer /ws with 401s — the ForbiddenNotice
         // shows a hard "403" block instead.
         if (!token && isRemoteBlocked()) {

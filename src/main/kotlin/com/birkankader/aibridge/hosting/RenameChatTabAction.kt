@@ -29,7 +29,7 @@ import kotlinx.serialization.json.buildJsonObject
  * the reason `ToolWindowTabRenameActionBase` is not inherited here.
  *
  * Asking the webview also means one rename dialog rather than two, and it works
- * for someone reaching the same session through a browser over the tunnel, where
+ * for someone reaching the same session through a browser on another machine, where
  * no IDE popup exists at all.
  *
  * Requested in issue #301: with several sessions open, a label chosen for you is

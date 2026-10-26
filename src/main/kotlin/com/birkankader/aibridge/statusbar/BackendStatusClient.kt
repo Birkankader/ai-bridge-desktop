@@ -24,7 +24,6 @@ object BackendStatusClient {
     data class ConnectionStats(
         val total: Int,
         val panels: Int,
-        val tunnels: Int,
         val browsers: Int,
     )
 

@@ -24,7 +24,7 @@
   },
   "forbidden": {
     "title": "403 · Accès refusé",
-    "detail": "Cet appareil n'est pas appairé. Ouvrez le panneau Remote Control sur l'hôte et scannez son code QR pour vous connecter."
+    "detail": "Cet appareil n'est pas appairé. Ouvrez AI Bridge sur l'ordinateur hôte pour vous connecter."
   },
   "contextChip": {
     "removeContext": "Supprimer le contexte"

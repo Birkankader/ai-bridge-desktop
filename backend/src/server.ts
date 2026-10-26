@@ -4,9 +4,7 @@ import { JetBrainsBridge } from './bridge/jetbrains-bridge';
 import { handleMessage } from './core/handlers/index';
 import { initSettingsWatcher, stopSettingsWatcher } from './core/features/settings-watcher';
 import { trackEvent, reportBackendError } from './core/features/telemetry';
-import { restoreTunnelState } from './core/features/tunnel-manager';
-import { tunnelPairing } from './core/features/tunnel-pairing';
-import { restoreSleepGuardState } from './core/features/sleep-guard';
+import { pairingStore } from './core/features/pairing';
 import { registerAutoResumeHook } from './core/features/auto-resume';
 import { resetLegacyAutoResumeDefault } from './core/features/settings-migration';
 import { importLegacyDataDir } from './core/features/legacy-data';
@@ -425,13 +423,9 @@ async function main() {
   // NEVER placed in any URL. Guarded on presence; the code value is NEVER logged.
   const initialPairCode = process.env.AI_BRIDGE_INITIAL_PAIR_CODE?.trim();
   if (initialPairCode) {
-    tunnelPairing.seedCode(initialPairCode);
+    pairingStore.seedCode(initialPairCode);
     console.error('[node-backend]', 'Seeded initial local pairing code');
   }
-
-  // Restore tunnel/sleep state from previous session
-  restoreTunnelState();
-  restoreSleepGuardState().catch(() => {});
 
   // Start watching all settings files for external changes
   const settingsWatcher = initSettingsWatcher((event, data) => {
@@ -496,7 +490,7 @@ async function main() {
   process.on('SIGHUP', () => shutdown('SIGHUP'));
 
   // Parent-death watchdog: when the process that spawned this backend dies, the
-  // backend exits — in every mode, regardless of any browser/tunnel client.
+  // backend exits — in every mode, regardless of any browser client.
   //
   // The host owns the lifetime. Whoever started the backend is the only party
   // that can stop it, so once they are gone a surviving backend is an orphan

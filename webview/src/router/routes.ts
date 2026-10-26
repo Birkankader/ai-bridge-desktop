@@ -67,7 +67,6 @@ export enum Route {
   SETTINGS_PERMISSIONS = 'settings/permissions',
   SETTINGS_CLI = 'settings/cli',
   SETTINGS_ADVANCED = 'settings/advanced',
-  SETTINGS_TUNNEL = 'settings/tunnel',
   SETTINGS_USAGE = 'settings/usage',
   SETTINGS_RELEASES = 'settings/releases',
   SETTINGS_BROWSER = 'settings/browser',
@@ -179,13 +178,6 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     icon: IconName.ADJUSTMENTS,
     description: 'Debug and advanced options',
     scopeSupport: 'both',
-  },
-  [Route.SETTINGS_TUNNEL]: {
-    path: '/settings/tunnel',
-    label: 'Tunnel',
-    icon: IconName.COMPUTER_DESKTOP,
-    description: 'Remote tunnel and sleep prevention',
-    scopeSupport: 'none',
   },
   [Route.SETTINGS_USAGE]: {
     path: '/settings/usage',

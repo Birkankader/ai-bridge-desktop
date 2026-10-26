@@ -18,7 +18,7 @@ import { SettingKey, DiffSurface } from '@/types/settings';
  * built-in surface is the answer — every host can draw that one.
  *
  * Note this is about the BACKEND's host, not the client's: a browser attached
- * through the tunnel to an IDE-hosted backend still gets the IDE's diff, which
+ * from another machine to an IDE-hosted backend still gets the IDE's diff, which
  * opens on the machine running the IDE.
  *
  * Shared rather than repeated so the settings screen, the approval prompt and

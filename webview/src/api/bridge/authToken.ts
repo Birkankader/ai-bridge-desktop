@@ -164,7 +164,7 @@ function waitForPeerToken(timeoutMs = PEER_TOKEN_WAIT_MS): Promise<string> {
   });
 }
 
-// ── Remote-Control tunnel pairing state ─────────────────────────────────────
+// ── Remote-device pairing state ─────────────────────────────────────────────
 // The `?pair=` code captured from the URL (null when absent). A single-use
 // short-lived credential the remote device exchanges for the real token.
 let pairCode: string | null = null;
@@ -219,7 +219,7 @@ function readAndStripParam(name: string): string | null {
 /**
  * True when [hostname] is a loopback host (localhost / 127.0.0.1 / ::1). Pure so
  * it is directly unit-testable without mocking window.location. Used to gate the
- * insecure dev fallback so it is NEVER applied over a tunnel or any remote host.
+ * insecure dev fallback so it is NEVER applied on a remote host.
  */
 export function isLoopbackHostname(hostname: string): boolean {
   return (
@@ -246,10 +246,10 @@ function resolveToken(): string {
   if (fromSession) return fromSession;
 
   // 2. Dev fallback — Vite dev only, AND only when the page is served from a
-  //    LOOPBACK host. The shared insecure dev token must NEVER be used over a
-  //    tunnel: a dev server exposed via cloudflared (`*.trycloudflare.com`) would
-  //    otherwise let anyone with the URL connect with a well-known token = public
-  //    RCE. Over a remote host we fall through to the pairing path so even a dev
+  //    LOOPBACK host. The shared insecure dev token must NEVER be used from a
+  //    remote host: a dev server reachable over the network would otherwise let
+  //    anyone with the URL connect with a well-known token = remote code
+  //    execution. Over a remote host we fall through to the pairing path so even a dev
   //    build must redeem a `?pair=` code — matching production behavior.
   if (import.meta.env.DEV && isLoopbackHost()) {
     const envToken = import.meta.env.VITE_AI_BRIDGE_DEV_TOKEN as string | undefined;
@@ -361,8 +361,8 @@ export async function ensureAuthTokenReady(): Promise<string> {
 }
 
 /**
- * True when access is DEFINITIVELY forbidden: the page is on a REMOTE host (a
- * tunnel — not loopback) with no way to authenticate (no validated token and no
+ * True when access is DEFINITIVELY forbidden: the page is on a REMOTE host (not
+ * loopback) with no way to authenticate (no validated token and no
  * `?pair=` code to redeem). This is an unpaired remote device and must be shown a
  * hard "403 / pair required" block instead of a blank reconnect loop.
  *

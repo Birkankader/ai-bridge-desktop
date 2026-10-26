@@ -254,7 +254,6 @@ class BackendStatusPopup(private val project: Project) {
         val parts = buildList {
             if (stats.panels > 0) add("${stats.panels} × IDE panel")
             if (stats.browsers > 0) add("${stats.browsers} × browser")
-            if (stats.tunnels > 0) add("${stats.tunnels} × tunnel")
         }
         val noun = if (stats.total == 1) "connection" else "connections"
         return "${stats.total} $noun: ${parts.joinToString(", ")}"

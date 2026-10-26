@@ -81,9 +81,9 @@ describe('authToken', () => {
       expect(authSubprotocols()).toEqual([AUTH_SUBPROTOCOL]);
     });
 
-    // The dev fallback is gated on a LOOPBACK host so it is NEVER handed out over
-    // a tunnel (a dev server exposed via cloudflared would otherwise let anyone
-    // with the URL connect with a well-known token = public RCE). The loopback
+    // The dev fallback is gated on a LOOPBACK host so it is NEVER handed out to a
+    // remote host (a dev server reachable over the network would otherwise let
+    // anyone with the URL connect with a well-known token). The loopback
     // predicate is pure and tested directly here.
     it('treats localhost / 127.0.0.1 / ::1 as loopback (dev fallback allowed)', () => {
       expect(isLoopbackHostname('localhost')).toBe(true);
@@ -92,8 +92,7 @@ describe('authToken', () => {
       expect(isLoopbackHostname('[::1]')).toBe(true);
     });
 
-    it('treats a tunnel / LAN host as non-loopback (no dev fallback over remote)', () => {
-      expect(isLoopbackHostname('x.trycloudflare.com')).toBe(false);
+    it('treats a LAN or public host as non-loopback (no dev fallback over remote)', () => {
       expect(isLoopbackHostname('192.168.0.10')).toBe(false);
       expect(isLoopbackHostname('example.com')).toBe(false);
       expect(isLoopbackHostname('')).toBe(false);
@@ -146,7 +145,7 @@ describe('authToken', () => {
     });
   });
 
-  // ── Remote-Control tunnel pairing (?pair=<code> → POST /pair → token). This is
+  // ── Pairing (?pair=<code> → POST /pair → token). This is
   //    now the SOLE production delivery for BOTH local and remote clients. ──────
   describe('remote pairing (?pair=)', () => {
     function mockFetchOnce(impl: () => Promise<Response> | Response): ReturnType<typeof vi.fn> {

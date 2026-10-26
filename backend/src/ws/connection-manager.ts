@@ -79,13 +79,6 @@ interface ClientRecord {
    * own `drop` handler). Cleared on flush and on disconnect.
    */
   nativeDropStash: NativeDropEntry[] | null;
-  /**
-   * `Origin` header of the WebSocket upgrade request, when present. Used only
-   * to classify the connection type for status reporting: Remote Tunnel
-   * clients arrive with a *.trycloudflare.com origin (already allowlisted by
-   * ws-server's validateOrigin), local browsers with a localhost one.
-   */
-  origin: string | null;
 }
 
 /** Connection-count breakdown for the status endpoint / status-bar card. */
@@ -93,9 +86,7 @@ export interface ConnectionStats {
   total: number;
   /** JCEF IDE panels — connections carrying a `panelId` query param. */
   panels: number;
-  /** Remote Tunnel clients — recognized by their *.trycloudflare.com origin. */
-  tunnels: number;
-  /** Everything else: plain (local) browsers. */
+  /** Everything else: browsers. */
   browsers: number;
 }
 
@@ -165,7 +156,6 @@ export class ConnectionManager {
     ws: WebSocket,
     env: ClientEnv = ClientEnv.BROWSER,
     panelId: string | null = null,
-    origin: string | null = null,
   ): string {
     const connectionId = `conn-${++this.nextId}-${Date.now()}`;
     if (this.shuttingDown) {
@@ -184,7 +174,7 @@ export class ConnectionManager {
       },
     }));
     this.connectionControllers.set(connectionId, new AbortController());
-    this.clientMap.set(connectionId, { subscribedSessionId: null, env, panelId, nativeDropStash: null, origin });
+    this.clientMap.set(connectionId, { subscribedSessionId: null, env, panelId, nativeDropStash: null });
     if (panelId) this.panelIdIndex.set(panelId, connectionId);
     this.cancelIdleShutdown('new connection received');
     console.error(
@@ -648,13 +638,11 @@ export class ConnectionManager {
 
   /** Connection-count breakdown by client type (status endpoint / status-bar card). */
   getConnectionStats(): ConnectionStats {
-    const stats: ConnectionStats = { total: 0, panels: 0, tunnels: 0, browsers: 0 };
+    const stats: ConnectionStats = { total: 0, panels: 0, browsers: 0 };
     for (const record of this.clientMap.values()) {
       stats.total++;
       if (record.panelId !== null) {
         stats.panels++;
-      } else if (record.origin?.endsWith('.trycloudflare.com')) {
-        stats.tunnels++;
       } else {
         stats.browsers++;
       }

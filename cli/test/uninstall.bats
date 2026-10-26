@@ -7,8 +7,8 @@
 load 'helpers/common'
 
 # Paths from the root CLAUDE.md "User Data Directory" table that the backend
-# and the plugin write under ~/.ai-bridge. bin/cloudflared shares bin/ with the
-# launcher.
+# and the plugin write under ~/.ai-bridge. bin/cloudflared, which older releases
+# installed, shares bin/ with the launcher.
 USER_DATA_FILES=(
   settings.js accounts.json accounts/acct-1.json projects.json
   scheduled-messages.json conversation-annotations.json profile.json

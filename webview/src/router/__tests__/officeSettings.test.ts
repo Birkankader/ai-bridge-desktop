@@ -7,7 +7,7 @@ describe('office settings navigation', () => {
   it.each([Route.SETTINGS_MODEL, Route.SETTINGS_PERMISSIONS, Route.SETTINGS_IDE])('retains %s in chat settings', route => {
     expect(settingsGroupForRoute(route)).toBe(Route.SETTINGS_GENERAL);
   });
-  it.each([Route.SETTINGS_ACCOUNT, Route.SETTINGS_USAGE, Route.SETTINGS_TUNNEL, Route.SETTINGS_ABOUT, Route.SETTINGS_PRIVACY])('maps %s to connection settings', route => {
+  it.each([Route.SETTINGS_ACCOUNT, Route.SETTINGS_USAGE,Route.SETTINGS_ABOUT, Route.SETTINGS_PRIVACY])('maps %s to connection settings', route => {
     expect(settingsGroupForRoute(route)).toBe(Route.SETTINGS_CLI);
   });
 });

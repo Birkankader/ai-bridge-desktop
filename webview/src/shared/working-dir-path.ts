@@ -27,7 +27,7 @@ export function normalizeWorkingDirPath(path: string): string {
  * Whether [path] came from a Windows host, judged from the path itself rather
  * than from the running process. These helpers run in both the Node backend and
  * the browser webview, and the webview may be a browser on one OS driving a
- * backend on another (a tunnel session) — so the host we are executing on says
+ * backend on another (a remote browser) — so the host we are executing on says
  * nothing about the paths we are comparing. A drive letter or a backslash does.
  */
 function isWindowsPath(path: string): boolean {
@@ -112,7 +112,7 @@ export function relativeWorkingDir(child: string, ancestor: string): string | nu
  * `proj2` entries apart, that gets dropped when a row runs out of width.
  *
  * [homeDir] has to be supplied by whoever knows it. The webview cannot read it:
- * in a tunnel session the browser and the backend are different machines, so
+ * with a remote browser the browser and the backend are different machines, so
  * the home directory of the machine rendering this is not the one these paths
  * were recorded on.
  *

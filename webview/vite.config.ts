@@ -31,9 +31,6 @@ export default defineConfig(({ mode }) => {
   server: {
     host: true,
     port: 5173,
-    allowedHosts: [
-      '.trycloudflare.com',
-    ],
     proxy: {
       // Proxy WebSocket requests to the Node.js backend
       '/ws': {
@@ -45,8 +42,8 @@ export default defineConfig(({ mode }) => {
         ws: true,
       },
       // Proxy the HTTP endpoints to the backend too — without this vite returns 404.
-      // /pair: pairing code <-> token exchange (the only auth path for remote/tunnel access). If it
-      // isn't proxied, even a correct code fails with 404 over the dev tunnel.
+      // /pair: pairing code <-> token exchange (the only auth path for a remote device). If it
+      // isn't proxied, even a correct code fails with 404 from the dev server.
       // /version: backend health/version check.
       '/pair': {
         target: `http://localhost:${backendPort}`,
@@ -68,7 +65,7 @@ export default defineConfig(({ mode }) => {
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
-        // Keep code splitting (Rollup's default): lazy views (Settings, Diff, Tunnel, …) and the
+        // Keep code splitting (Rollup's default): lazy views (Settings, Diff, …) and the
         // per-locale i18n catalogs load as separate chunks. A chunk that 404s after an upgrade is
         // handled by ErrorBoundary, which reloads once (sessionStorage-guarded) to fetch the new build.
         inlineDynamicImports: false,

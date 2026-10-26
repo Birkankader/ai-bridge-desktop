@@ -479,7 +479,7 @@ class NodeBackendService : Disposable {
          * Closing the project window re-pushes (via [com.birkankader.aibridge.startup.BackendProjectCloseService])
          * and the recomputed `false` hands the backend back to the idle regime — the
          * same clamp the ppid watchdog applies on IDE death, just per project. A live
-         * browser/tunnel client still keeps a now-ownerless backend alive (open /ws
+         * browser client still keeps a now-ownerless backend alive (open /ws
          * clients block the idle timer); only a backend with no owner AND no client
          * retires after the idle grace.
          *
@@ -630,7 +630,7 @@ class NodeBackendService : Disposable {
     /**
      * Re-assert the keep-alive gate when a project window (re)opens, invoked by
      * [BackendProjectOpenListener]. The open counterpart of [clampAfterProjectClose]:
-     * a backend that outlived an earlier close of this project (live browser/tunnel
+     * a backend that outlived an earlier close of this project (live browser
      * clients kept it alive) still has `enabled = false` from the clamp and its RPC
      * socket never dropped, so `onConnected` won't fire to correct it. Re-push so the
      * gate reflects "project open" once more — the IDE owns this backend again.
@@ -858,7 +858,7 @@ class NodeBackendService : Disposable {
         // the plugin files a newly installed version needs — the state that left #308 reporters
         // rebooting their machine.
         //
-        // This used to detach instead, so that a browser/tunnel client could keep working past
+        // This used to detach instead, so that a browser client could keep working past
         // the IDE. That exception is withdrawn; being reliably stoppable matters more.
         //
         // The backend's own parent-death watchdog is the backup for the paths that never reach

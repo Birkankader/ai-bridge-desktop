@@ -5,7 +5,7 @@ import { startWebSocketServer, AUTH_SUBPROTOCOL } from '../ws-server';
 import { LogWebSocketServer } from '../../logging/log-ws';
 import { authToken } from '../../config/environment';
 import { ClientEnv } from '../../shared';
-import { tunnelPairing, PAIRING_MAX_ATTEMPTS } from '../../core/features/tunnel-pairing';
+import { pairingStore, PAIRING_MAX_ATTEMPTS } from '../../core/features/pairing';
 import type { Bridge } from '../../bridge/bridge-interface';
 
 // End-to-end auth tests: boot a REAL server on an ephemeral port and drive it
@@ -232,7 +232,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
   // code first so the shared module singleton is in a known state.
   describe('/pair pairing exchange (no auth token required)', () => {
     it('returns the token for a valid, freshly-issued code (via JSON body)', async () => {
-      const code = tunnelPairing.issueCode();
+      const code = pairingStore.issueCode();
       const res = await fetch(`http://127.0.0.1:${port}/pair`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -244,7 +244,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
     });
 
     it('accepts the code via the x-ai-bridge-pair-code header', async () => {
-      const code = tunnelPairing.issueCode();
+      const code = pairingStore.issueCode();
       const res = await fetch(`http://127.0.0.1:${port}/pair`, {
         method: 'POST',
         headers: { 'x-ai-bridge-pair-code': code },
@@ -255,7 +255,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
     });
 
     it('consumes the code — a second redeem of the same code is 401', async () => {
-      const code = tunnelPairing.issueCode();
+      const code = pairingStore.issueCode();
       const first = await fetch(`http://127.0.0.1:${port}/pair`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -271,7 +271,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
     });
 
     it('rejects a wrong code with 401', async () => {
-      tunnelPairing.issueCode();
+      pairingStore.issueCode();
       const res = await fetch(`http://127.0.0.1:${port}/pair`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -281,7 +281,7 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
     });
 
     it('locks out with 429 after too many wrong attempts', async () => {
-      tunnelPairing.issueCode();
+      pairingStore.issueCode();
       let lastStatus = 0;
       for (let i = 0; i < PAIRING_MAX_ATTEMPTS; i++) {
         const res = await fetch(`http://127.0.0.1:${port}/pair`, {
@@ -293,11 +293,11 @@ describe('ws-server auth (Sec-WebSocket-Protocol token)', () => {
       }
       expect(lastStatus).toBe(429);
       // Re-issue clears the lock so later tests are unaffected.
-      tunnelPairing.issueCode();
+      pairingStore.issueCode();
     });
 
     it('never reflects the token in the pairing URL contract (token only in body)', async () => {
-      const code = tunnelPairing.issueCode();
+      const code = pairingStore.issueCode();
       const res = await fetch(`http://127.0.0.1:${port}/pair`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

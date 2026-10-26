@@ -1,23 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import {
-  TunnelPairingStore,
-  buildPairingUrl,
+  PairingStore,
   PAIRING_CODE_TTL_MS,
   PAIRING_MAX_ATTEMPTS,
   PAIRING_LOCKOUT_MS,
   INITIAL_PAIR_CODE_TTL_MS,
-} from '../tunnel-pairing';
+} from '../pairing';
 
-// Unit tests for the short-lived one-time pairing store that backs the
-// Remote-Control tunnel (WhatsApp-Web "link a device" model). A fake clock is
-// injected so TTL / lockout behavior is deterministic and does not depend on
-// real wall-clock time.
+// Unit tests for the short-lived one-time pairing store behind POST /pair. A
+// fake clock is injected so TTL / lockout behavior is deterministic and does
+// not depend on real wall-clock time.
 
 const TOKEN = 'the-real-per-launch-token';
 
 function makeStore(startNow = 1_000_000) {
   let now = startNow;
-  const store = new TunnelPairingStore({
+  const store = new PairingStore({
     token: TOKEN,
     now: () => now,
   });
@@ -32,7 +30,7 @@ function makeStore(startNow = 1_000_000) {
   };
 }
 
-describe('TunnelPairingStore.issueCode', () => {
+describe('PairingStore.issueCode', () => {
   it('generates a high-entropy URL-safe code', () => {
     const { store } = makeStore();
     const code = store.issueCode();
@@ -53,7 +51,7 @@ describe('TunnelPairingStore.issueCode', () => {
   });
 });
 
-describe('TunnelPairingStore.redeem — happy path + single use', () => {
+describe('PairingStore.redeem — happy path + single use', () => {
   it('returns the token for the active, unexpired code', () => {
     const { store } = makeStore();
     const code = store.issueCode();
@@ -69,7 +67,7 @@ describe('TunnelPairingStore.redeem — happy path + single use', () => {
   });
 });
 
-describe('TunnelPairingStore.redeem — TTL expiry', () => {
+describe('PairingStore.redeem — TTL expiry', () => {
   it('rejects a code once its TTL has elapsed', () => {
     const { store, advance } = makeStore();
     const code = store.issueCode();
@@ -85,7 +83,7 @@ describe('TunnelPairingStore.redeem — TTL expiry', () => {
   });
 });
 
-describe('TunnelPairingStore.redeem — wrong code', () => {
+describe('PairingStore.redeem — wrong code', () => {
   it('rejects a wrong code as invalid without consuming the real one', () => {
     const { store } = makeStore();
     const code = store.issueCode();
@@ -100,7 +98,7 @@ describe('TunnelPairingStore.redeem — wrong code', () => {
   });
 });
 
-describe('TunnelPairingStore.redeem — rate-limit / lockout', () => {
+describe('PairingStore.redeem — rate-limit / lockout', () => {
   it('locks out after PAIRING_MAX_ATTEMPTS failed attempts', () => {
     const { store } = makeStore();
     store.issueCode();
@@ -143,7 +141,7 @@ describe('TunnelPairingStore.redeem — rate-limit / lockout', () => {
   });
 });
 
-describe('TunnelPairingStore.seedCode — launcher-provided initial local code', () => {
+describe('PairingStore.seedCode — launcher-provided initial local code', () => {
   it('redeems the seeded code for the token and consumes it (single-use)', () => {
     const { store } = makeStore();
     store.seedCode('launcher-initial-code');
@@ -191,13 +189,13 @@ describe('TunnelPairingStore.seedCode — launcher-provided initial local code',
     expect(store.redeem('post-lock-code')).toEqual({ ok: true, token: TOKEN });
   });
 
-  it('INITIAL_PAIR_CODE_TTL_MS is more generous than the tunnel code TTL', () => {
+  it('INITIAL_PAIR_CODE_TTL_MS is more generous than an issued code TTL', () => {
     // The seeded local code tolerates a slow first load; it stays single-use.
     expect(INITIAL_PAIR_CODE_TTL_MS).toBeGreaterThan(PAIRING_CODE_TTL_MS);
   });
 });
 
-describe('TunnelPairingStore.hasActiveCode', () => {
+describe('PairingStore.hasActiveCode', () => {
   it('reflects issue → expiry → re-issue lifecycle', () => {
     const { store, advance } = makeStore();
     expect(store.hasActiveCode()).toBe(false);
@@ -212,27 +210,5 @@ describe('TunnelPairingStore.hasActiveCode', () => {
     const code = store.issueCode();
     store.redeem(code);
     expect(store.hasActiveCode()).toBe(false);
-  });
-});
-
-describe('buildPairingUrl', () => {
-  it('appends ?pair=<code> to the tunnel base, tolerating a trailing slash', () => {
-    expect(buildPairingUrl('https://abc.trycloudflare.com', 'CODE123')).toBe(
-      'https://abc.trycloudflare.com/?pair=CODE123',
-    );
-    expect(buildPairingUrl('https://abc.trycloudflare.com/', 'CODE123')).toBe(
-      'https://abc.trycloudflare.com/?pair=CODE123',
-    );
-  });
-
-  it('URL-encodes the pairing code', () => {
-    // base64url never yields reserved chars, but encode defensively anyway.
-    const url = buildPairingUrl('https://abc.trycloudflare.com', 'a b+c');
-    expect(url).toBe('https://abc.trycloudflare.com/?pair=a%20b%2Bc');
-  });
-
-  it('never embeds the raw auth token', () => {
-    const url = buildPairingUrl('https://abc.trycloudflare.com', 'CODE');
-    expect(url).not.toContain('token');
   });
 });

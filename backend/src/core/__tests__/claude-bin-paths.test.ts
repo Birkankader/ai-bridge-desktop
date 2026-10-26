@@ -34,11 +34,6 @@ describe('candidateBinDirs', () => {
     );
   });
 
-  it('includes the cloudflared auto-install location (~/.ai-bridge/bin)', () => {
-    const dirs = candidateBinDirs({ HOME: home }, 'darwin');
-    expect(dirs).toContain(join(home, '.ai-bridge', 'bin'));
-  });
-
   it('does not include unix-only dirs on Windows', () => {
     const dirs = candidateBinDirs({ HOME: home }, 'win32');
     expect(dirs).not.toContain('/usr/local/bin');

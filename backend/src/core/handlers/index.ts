@@ -114,17 +114,8 @@ import { setPermissionModeHandler } from './setPermissionMode';
 import { probeFableAvailabilityHandler } from './probeFableAvailability';
 import { getWorkingDirHandler } from './getWorkingDir';
 import { getIdeRootHandler } from './getIdeRoot';
-import { tunnelStartHandler } from './tunnelStart';
-import { tunnelStopHandler } from './tunnelStop';
-import { getTunnelStatusHandler } from './getTunnelStatus';
-import { getTunnelPrereqsHandler } from './getTunnelPrereqs';
-import { issueTunnelPairingHandler } from './issueTunnelPairing';
-import { issueLocalPairingHandler } from './issueLocalPairing';
-import { installCloudflaredHandler } from './installCloudflared';
 import { getHarnessStatusHandler } from './getHarnessStatus';
 import { installHarnessHandler } from './installHarness';
-import { sleepGuardEnableHandler } from './sleepGuardEnable';
-import { sleepGuardDisableHandler } from './sleepGuardDisable';
 import { listProjectFilesHandler } from './listProjectFiles';
 import { getCliConfigHandler } from './getCliConfig';
 import { openFolderDialogHandler } from './openFolderDialog';
@@ -508,38 +499,11 @@ export async function handleMessage(
     case MessageType.GET_IDE_ROOT:
       await getIdeRootHandler(connectionId, message, connections, bridge);
       break;
-    case MessageType.TUNNEL_START:
-      await tunnelStartHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.TUNNEL_STOP:
-      await tunnelStopHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_TUNNEL_STATUS:
-      await getTunnelStatusHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.GET_TUNNEL_PREREQS:
-      await getTunnelPrereqsHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.ISSUE_TUNNEL_PAIRING:
-      await issueTunnelPairingHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.ISSUE_LOCAL_PAIRING:
-      await issueLocalPairingHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.INSTALL_CLOUDFLARED:
-      await installCloudflaredHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.GET_HARNESS_STATUS:
       await getHarnessStatusHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.INSTALL_HARNESS:
       await installHarnessHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SLEEP_GUARD_ENABLE:
-      await sleepGuardEnableHandler(connectionId, message, connections, bridge);
-      break;
-    case MessageType.SLEEP_GUARD_DISABLE:
-      await sleepGuardDisableHandler(connectionId, message, connections, bridge);
       break;
     case MessageType.LIST_PROJECT_FILES:
       await listProjectFilesHandler(connectionId, message, connections, bridge);

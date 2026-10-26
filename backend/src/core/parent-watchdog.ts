@@ -3,7 +3,7 @@
  *
  * While the IDE lives, the keep-alive gate may hold the backend up forever.
  * When the parent dies — clean close and crash alike — the backend must NOT
- * exit (a browser/tunnel client may still be working); it only restores the
+ * exit (a browser client may still be working); it only restores the
  * idle-shutdown regime: live /ws clients keep it
  * alive, and with none it exits after the usual grace.
  *

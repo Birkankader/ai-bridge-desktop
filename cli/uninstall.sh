@@ -9,7 +9,7 @@
 #      extracts (bin/ai-bridge, lib/, commands/, locales/, uninstall.sh), the
 #      .ai-bridge-version stamp and the runtimes/ cache. Everything else there is
 #      AI Bridge user data shared with the JetBrains plugin (accounts, settings,
-#      projects, logs, cloudflared in bin/, ...) and stays; the directory itself
+#      projects, logs, cloudflared that older releases put in bin/, ...) and stays; the directory itself
 #      goes only once it is empty.
 #
 #   --purge  Delete AI_BRIDGE_HOME and everything in it, user data included.
@@ -63,7 +63,8 @@ confirm_purge() {
   esac
 }
 
-# bin/ is shared (the backend installs cloudflared there), so it and
+# bin/ is shared (releases before the tunnel was removed installed cloudflared
+# there), so it and
 # AI_BRIDGE_HOME go only when nothing else is left in them.
 remove_launcher_files() {
   local dir

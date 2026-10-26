@@ -186,7 +186,7 @@ User data is stored in `~/.ai-bridge` (`join(homedir(), '.ai-bridge')` in the ba
 | `harnesses/`, `harness-sessions/` | Installed ACP harnesses and their conversations |
 | `context-limits/`, `task-limits/` | Budget caches |
 | `logs/` | Diagnostic logs ([logging.md](./logging.md)) |
-| `cli-registry/`, `win-job-cache/`, `mcp/`, `bin/`, `auth-secret` | Process registry, Windows job helper cache, generated MCP configs, cloudflared, the launcher's auth secret |
+| `cli-registry/`, `win-job-cache/`, `mcp/`, `bin/`, `auth-secret` | Process registry, Windows job helper cache, generated MCP configs, cloudflared from releases that had the tunnel, the launcher's auth secret |
 | `runtimes/<ver>/` | Standalone runtimes installed by the `ai-bridge` CLI (`AI_BRIDGE_HOME`, default `~/.ai-bridge`, relocates only the CLI installation) |
 | `<Claude project dir>/.ai-bridge-session-titles.json` | Chat titles typed in the GUI, next to Claude's transcripts |
 

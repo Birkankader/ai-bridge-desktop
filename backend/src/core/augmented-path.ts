@@ -5,11 +5,11 @@ import { candidateBinDirs } from './claude-bin-paths';
 
 /**
  * Build an augmented PATH that includes well-known bin directories where the
- * CLIs the backend spawns (`claude`, `cloudflared`, ...) are likely installed.
+ * CLIs the backend spawns (`claude`, `docker`, ...) are likely installed.
  *
  * An IDE launched from the GUI hands its child Node.js process a minimal PATH
  * that often omits nvm / volta / homebrew paths. Without this, a tool the user
- * has clearly installed (e.g. `brew install cloudflared`) is invisible to the
+ * has clearly installed (e.g. `brew install claude-code`) is invisible to the
  * backend's `which` lookups. See issues #59 / #76.
  */
 export function buildAugmentedPath(): string {

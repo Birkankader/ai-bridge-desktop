@@ -19,8 +19,8 @@ import {
  * `claude mcp login` is an interactive terminal program. It prints an
  * authorization URL, then waits on two things at once: a loopback listener that
  * the browser's redirect reaches when the browser runs on this machine, and a
- * "paste the redirect URL here" prompt for when it does not (remote backend,
- * tunnel). Both only exist when stdin and stdout are a terminal, so plain pipes
+ * "paste the redirect URL here" prompt for when it does not (remote
+ * backend). Both only exist when stdin and stdout are a terminal, so plain pipes
  * (as `claude auth login` gets in login.ts) do not work. A terminal user runs the
  * same command; this is that command with the URL and the paste field moved into
  * the UI (CLI equivalence). `--no-browser` makes the CLI leave opening the URL to

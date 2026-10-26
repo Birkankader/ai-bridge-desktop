@@ -259,31 +259,25 @@ describe('ConnectionManager', () => {
   });
 
   describe('getConnectionStats', () => {
-    it('classifies panelId connections as panels regardless of origin', () => {
-      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1', 'http://localhost:63412');
-      expect(cm.getConnectionStats()).toEqual({ total: 1, panels: 1, tunnels: 0, browsers: 0 });
+    it('classifies panelId connections as panels', () => {
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+      expect(cm.getConnectionStats()).toEqual({ total: 1, panels: 1, browsers: 0 });
     });
 
-    it('classifies *.trycloudflare.com origins without panelId as tunnels', () => {
-      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'https://demo-tunnel.trycloudflare.com');
-      expect(cm.getConnectionStats()).toEqual({ total: 1, panels: 0, tunnels: 1, browsers: 0 });
-    });
-
-    it('classifies everything else as browsers (incl. missing origin)', () => {
-      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'http://127.0.0.1:63412');
-      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, null);
-      expect(cm.getConnectionStats()).toEqual({ total: 2, panels: 0, tunnels: 0, browsers: 2 });
+    it('classifies connections without a panelId as browsers', () => {
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null);
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER);
+      expect(cm.getConnectionStats()).toEqual({ total: 2, panels: 0, browsers: 2 });
     });
 
     it('counts a mixed set and tracks removals', () => {
-      const panel = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1', null);
-      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-2', null);
-      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'https://x.trycloudflare.com');
-      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null, 'http://localhost:63412');
-      expect(cm.getConnectionStats()).toEqual({ total: 4, panels: 2, tunnels: 1, browsers: 1 });
+      const panel = cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-1');
+      cm.addConnection(createMockWs(), ClientEnv.JETBRAINS, 'panel-2');
+      cm.addConnection(createMockWs(), ClientEnv.BROWSER, null);
+      expect(cm.getConnectionStats()).toEqual({ total: 3, panels: 2, browsers: 1 });
 
       cm.removeConnection(panel);
-      expect(cm.getConnectionStats()).toEqual({ total: 3, panels: 1, tunnels: 1, browsers: 1 });
+      expect(cm.getConnectionStats()).toEqual({ total: 2, panels: 1, browsers: 1 });
     });
   });
 

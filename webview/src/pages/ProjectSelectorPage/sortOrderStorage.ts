@@ -8,8 +8,8 @@ const STORAGE_KEY = 'aibridge:project-selector:sort-order';
  *
  * Which order the list reads in is a display preference, not data the user
  * would notice or mind losing on a different browser — unlike a pin, which is
- * a decision about a specific project that should follow the user. A tunnel
- * session opened from a second browser is free to start back at the default.
+ * a decision about a specific project that should follow the user. A session
+ * opened from a second browser is free to start back at the default.
  */
 export function readSortOrder(): ProjectSortOrder {
   try {

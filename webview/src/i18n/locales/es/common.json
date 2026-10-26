@@ -24,7 +24,7 @@
   },
   "forbidden": {
     "title": "403 · Acceso denegado",
-    "detail": "Este dispositivo no está vinculado. Abre el panel de Remote Control en el host y escanea su código QR para conectarte."
+    "detail": "Este dispositivo no está vinculado. Abre AI Bridge en el equipo host para conectarte."
   },
   "contextChip": {
     "removeContext": "Quitar contexto"

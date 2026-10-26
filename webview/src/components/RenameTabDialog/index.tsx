@@ -16,7 +16,7 @@ interface Props {
  * Built here rather than reached for from the IDE because the platform's own
  * in-place rename popup is a Swing balloon: over the JCEF browser a chat tab
  * lives in, it receives neither clicks nor keystrokes. Drawing the prompt in the
- * page instead also means someone on the browser side of a tunnel gets the same
+ * page instead also means someone in a browser on another machine gets the same
  * dialog, where no IDE popup exists at all (issue #301).
  *
  * Submitting an empty field is a real answer, not a cancelled one: it clears the

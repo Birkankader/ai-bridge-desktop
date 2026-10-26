@@ -18,8 +18,8 @@ interface Props {
  * written to the real folder or to ~/.claude/projects.
  *
  * Built the same way as RenameTabDialog rather than using the platform's own
- * rename affordance, for the same reason: this page also renders over a
- * tunnel, where no IDE popup exists at all.
+ * rename affordance, for the same reason: this page also renders in a
+ * plain browser, where no IDE popup exists at all.
  */
 export function ProjectMetaDialog(props: Props) {
   const { realName, initialName, initialDescription, onConfirm, onCancel } = props;

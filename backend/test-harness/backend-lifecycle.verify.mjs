@@ -345,7 +345,7 @@ async function s6_statusEndpoint(port) {
   report('S6 keepAlive reflected', busy.body.keepAlive === true);
   report(
     'S6 connection breakdown (1 panel + 1 browser)',
-    c.total === 2 && c.panels === 1 && c.browsers === 1 && c.tunnels === 0,
+    c.total === 2 && c.panels === 1 && c.browsers === 1,
     JSON.stringify(c),
   );
   report(
@@ -363,7 +363,7 @@ async function s7_standaloneParentDeath(port) {
   // never arms — a standalone backend with a live owner survives past the grace
   // even with zero /ws clients (the operator owns its lifetime). But when the
   // owning shell (our fake parent) dies, the standalone watchdog must shut the
-  // backend down outright — no browser/tunnel client keeps a shell-orphaned
+  // backend down outright — no browser client keeps a shell-orphaned
   // backend alive. This is rule G4: the shell owns the lifetime.
   const ctx = await startContext('s7', port, { jetbrains: false });
 

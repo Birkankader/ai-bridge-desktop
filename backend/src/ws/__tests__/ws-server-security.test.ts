@@ -44,8 +44,8 @@ describe('ws-server security', () => {
       expect(validateOrigin('https://127.0.0.1')).toBe(true);
     });
 
-    it('should allow Cloudflare tunnel origins', () => {
-      expect(validateOrigin('https://random-name.trycloudflare.com')).toBe(true);
+    it('should block Cloudflare tunnel origins (the tunnel was removed)', () => {
+      expect(validateOrigin('https://random-name.trycloudflare.com')).toBe(false);
     });
 
     it('should block arbitrary external origins', () => {

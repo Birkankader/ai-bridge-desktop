@@ -19,7 +19,7 @@ import { cancelAllMcpLogins } from '../core/features/mcp-login';
 import { releaseDictation } from '../core/handlers/dictation';
 import { unwatchAllForConnection } from '../core/features/backgroundTaskOutputWatcher';
 import { reportBackendError, trackActivity } from '../core/features/telemetry';
-import { tunnelPairing, issueLocalPairCode } from '../core/features/tunnel-pairing';
+import { pairingStore, issueLocalPairCode } from '../core/features/pairing';
 import { LogWebSocketServer } from '../logging/log-ws';
 import { WebSocketRequestFlow } from './request-flow';
 
@@ -29,10 +29,6 @@ const ALLOWED_WS_ORIGINS = new Set([
   'https://localhost',
   'https://127.0.0.1',
 ]);
-
-const ALLOWED_TUNNEL_SUFFIXES = [
-  '.trycloudflare.com',
-];
 
 /** Origins that are implicitly safe (no origin header, or JCEF file:// loads) */
 function isImplicitlyAllowedOrigin(origin: string | undefined): boolean {
@@ -73,7 +69,6 @@ export function validateOrigin(
     const url = new URL(origin!);
     const normalized = `${url.protocol}//${url.hostname}`;
     if (ALLOWED_WS_ORIGINS.has(normalized)) return true;
-    if (ALLOWED_TUNNEL_SUFFIXES.some((suffix) => url.hostname.endsWith(suffix))) return true;
     // Strict same-origin: url.host includes the port (hostname:port), matched
     // against the exact Host header the upgrade request arrived on.
     if (allowSameOrigin && requestHost && url.host === requestHost) return true;
@@ -306,15 +301,7 @@ export function startWebSocketServer(
       const clientEnv = envParam === ClientEnv.JETBRAINS ? ClientEnv.JETBRAINS : ClientEnv.BROWSER;
       const panelId = params.get('panelId');
 
-      // Origin was already validated during the upgrade; keep it on the record
-      // so connection types (panel / tunnel / browser) can be told apart in
-      // status reporting.
-      const connectionId = connections.addConnection(
-        ws,
-        clientEnv,
-        panelId,
-        request.headers.origin ?? null,
-      );
+      const connectionId = connections.addConnection(ws, clientEnv, panelId);
       console.error('[node-backend]', `Client connected: ${connectionId}`);
 
       // Send the connection-ready signal
@@ -402,9 +389,9 @@ export function startWebSocketServer(
           return;
         }
 
-        // POST /pair — short-lived one-time pairing exchange for the Remote-Control
-        // tunnel. The remote device has NO auth token yet; the single-use pairing
-        // code (delivered out-of-band via the QR the operator shows) IS its
+        // POST /pair — short-lived one-time pairing exchange. The page has NO
+        // auth token yet; the single-use pairing code (delivered out-of-band as
+        // `?pair=` by the launcher or the IDE's "Open in browser") IS its
         // credential, so this endpoint is intentionally reachable WITHOUT the auth
         // token. A valid, unexpired, unconsumed code → 200 { token }; invalid or
         // expired → 401; rate-limited/locked → 429.
@@ -413,7 +400,7 @@ export function startWebSocketServer(
         // code IS the intended handshake. The protection is the code's 192-bit
         // entropy + short TTL + single-use + lockout, NOT URL/endpoint secrecy.
         // The route is always-on and gated purely on "is there a live issued
-        // code": with no code issued (tunnel off) every attempt fails as 'invalid'.
+        // code": with no code issued every attempt fails as 'invalid'.
         // The code and token are never logged.
         if (req.method === 'POST' && urlPath === '/pair') {
           const headerCode = req.headers[PAIR_CODE_HEADER];
@@ -429,7 +416,7 @@ export function startWebSocketServer(
               // Missing/invalid body → treated as an invalid code below.
             }
           }
-          const result = tunnelPairing.redeem(code ?? '');
+          const result = pairingStore.redeem(code ?? '');
           if (result.ok) {
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ token: result.token }));
@@ -478,7 +465,6 @@ export function startWebSocketServer(
         // pairing code. The system browser (separate storage partition from JCEF)
         // has no auth token, so the card embeds this code as `?pair=<code>` in the
         // loopback URL; the browser redeems it at POST /pair for the real token.
-        // Same code source as the ISSUE_LOCAL_PAIRING WS handler (webview path).
         // Sits behind the /internal/* token gate above. The code is NEVER logged.
         if (req.method === 'GET' && urlPath === '/internal/local-pair') {
           const code = issueLocalPairCode();

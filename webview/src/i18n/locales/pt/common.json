@@ -24,7 +24,7 @@
   },
   "forbidden": {
     "title": "403 · Acesso negado",
-    "detail": "Este dispositivo não está pareado. Abra o painel Remote Control no host e escaneie o código QR para conectar."
+    "detail": "Este dispositivo não está pareado. Abra o AI Bridge no computador host para conectar."
   },
   "contextChip": {
     "removeContext": "Remover contexto"

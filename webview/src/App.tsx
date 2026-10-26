@@ -1,4 +1,4 @@
-import { useState, useEffect, type ComponentProps } from 'react';
+import { type ComponentProps } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AppProviders } from './contexts';
@@ -21,7 +21,6 @@ import { ZoomIndicator } from './components/ZoomIndicator';
 import { ContextMenuHost } from './components/ContextMenu/ContextMenuHost';
 import { usePanelFocusReporter } from './hooks/usePanelFocusReporter';
 import { useSettingsOverlayNavigation } from './hooks/useSettingsOverlayNavigation';
-import { OPEN_TUNNEL_EVENT } from './pages/ChatPage/SessionHeader/dock/actions';
 import { isDev } from './config/environment';
 import 'katex/dist/katex.min.css';
 
@@ -30,7 +29,6 @@ import 'katex/dist/katex.min.css';
 const SettingsPage = createDeferredView<{ asOverlay?: boolean }>(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
 const SessionPanelPage = createDeferredView<Record<string, never>>(() => import('./pages/SessionPanelPage').then(module => ({ default: module.SessionPanelPage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
-const TunnelModal = createDeferredView<{ onClose: () => void }>(() => import('./components/TunnelModal').then(module => ({ default: module.TunnelModal })));
 
 function AppContent() {
   useKeyboardShortcuts();
@@ -46,17 +44,8 @@ function AppContent() {
   // The IDE's "Rename Session..." tab menu asks us to prompt; it cannot draw a
   // usable field over the browser itself.
   const tabRename = useTabRenamePrompt();
-  // Owned here rather than by the dock icon: the same item can be triggered from
-  // the ⋮ overflow menu, and that row unmounts the moment the menu closes.
-  const [isTunnelOpen, setIsTunnelOpen] = useState(false);
   const location = useLocation();
   const backgroundLocation = location.state?.backgroundLocation;
-
-  useEffect(() => {
-    const handler = () => setIsTunnelOpen(true);
-    window.addEventListener(OPEN_TUNNEL_EVENT, handler);
-    return () => window.removeEventListener(OPEN_TUNNEL_EVENT, handler);
-  }, []);
 
   return (
     <>
@@ -86,7 +75,6 @@ function AppContent() {
         </SettingsOverlay>
       )}
 
-      {isTunnelOpen && <TunnelModal onClose={() => setIsTunnelOpen(false)} />}
       {tabRename.initialName !== null && (
         <RenameTabDialog
           initialName={tabRename.initialName}
@@ -95,9 +83,6 @@ function AppContent() {
         />
       )}
 
-      {/* Remote-device pairing failure (expired/locked/unreachable ?pair= code):
-          shows "rescan the QR" instead of a silent 401 reconnect loop. Renders
-          nothing in normal local use. */}
       <Toaster
         position="top-center"
         containerStyle={{ top: 40 }}
@@ -123,8 +108,8 @@ function AppContent() {
 }
 
 function App() {
-  // Access is blocked when EITHER the device is an unpaired remote (a tunnel URL
-  // with no `?pair=` code) OR a pairing attempt did not succeed for any reason
+  // Access is blocked when EITHER the device is an unpaired remote (a non-loopback
+  // URL with no `?pair=` code) OR a pairing attempt did not succeed for any reason
   // (expired / wrong / rate-limited / unreachable). usePairingStatus makes this
   // reactive so a pairing that fails after mount flips us to the block. A LOCAL
   // transient disconnect is NEVER blocked (isRemoteBlocked stays false).
