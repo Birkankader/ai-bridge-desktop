@@ -6,8 +6,7 @@ import { reportBackendError } from '../features/telemetry';
 /**
  * Receives the CLIENT_ERROR sent by the webview's (React) single error boundary and hands it to
  * the backend's single error reporting point (reportBackendError) (the frontend boundary →
- * backend transport of the 3-layer error boundary model). The webview never sends telemetry
- * itself — the backend is the only place that sends.
+ * backend transport of the 3-layer error boundary model), which logs it locally.
  *
  * payload: { message, stack?, componentStack?, source? }
  *   - source: which frontend hook caught it, e.g. 'render' | 'window.onerror' | 'unhandledrejection'

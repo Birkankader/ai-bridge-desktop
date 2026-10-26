@@ -191,7 +191,7 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     path: '/settings/privacy',
     label: 'Privacy',
     icon: IconName.LOCK_CLOSED,
-    description: 'Telemetry and privacy settings',
+    description: 'Privacy settings',
     scopeSupport: 'none',
   },
 };

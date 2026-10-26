@@ -184,12 +184,12 @@ export class WebSocketConnector implements Connector {
       // consumed). A wrong token never reaches here.
       persistValidatedToken();
       this.notifyConnectionChange(true);
-      // Tell the backend the browser UA so telemetry can identify the client (meaningful in standalone mode).
+      // Tell the backend the browser UA for the "IDE / Browser" line in About (meaningful in standalone mode).
       // Harmless in JetBrains mode, where the AI_BRIDGE_CLIENT_INFO env takes precedence.
       try {
         ws.send(JSON.stringify({ type: MessageType.CLIENT_INFO, payload: { userAgent: navigator.userAgent } }));
       } catch {
-        // Ignore send failures — telemetry never affects app behavior.
+        // Ignore send failures — the About line is informational only.
       }
       onFirstConnect?.();
       // Set to undefined after the first connection so later reconnects don't call it

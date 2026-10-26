@@ -3,7 +3,7 @@ import { BrowserBridge } from './bridge/browser-bridge';
 import { JetBrainsBridge } from './bridge/jetbrains-bridge';
 import { handleMessage } from './core/handlers/index';
 import { initSettingsWatcher, stopSettingsWatcher } from './core/features/settings-watcher';
-import { trackEvent, reportBackendError } from './core/features/telemetry';
+import { reportBackendError } from './core/features/telemetry';
 import { pairingStore } from './core/features/pairing';
 import { registerAutoResumeHook } from './core/features/auto-resume';
 import { resetLegacyAutoResumeDefault } from './core/features/settings-migration';
@@ -124,10 +124,6 @@ async function main() {
     reportBackendError(err, { layer: 'process', hook: 'unhandledRejection' });
   });
 
-  // Sends the app-start (active) event only for users who consented (ACCEPTED). trackEvent
-  // attaches the common fields (os/version/settings, etc.) automatically. Without consent it is a no-op internally.
-  trackEvent('app_started');
-
   // Before the first GET_SETTINGS: turn back on an auto-resume that only a
   // pre-0.31 build's default switched off (once; see the function).
   await resetLegacyAutoResumeDefault();
@@ -201,7 +197,7 @@ async function main() {
   // OS file paths.
   // Kotlin (IDE plugin) error boundary → Node. The plugin's top-level catch forwards
   // exceptions here as a CLIENT_ERROR JSON-RPC notification; we converge them at the
-  // single backend reporting point with origin:'kotlin'. Kotlin holds no telemetry
+  // single backend reporting point with origin:'kotlin'. Kotlin holds no reporting
   // logic (single-backend principle) — it is only the transport that hands the error
   // to Node. Fire-and-forget; never throws back into the RPC reader.
   (bridges[ClientEnv.JETBRAINS] as JetBrainsBridge).onNotification(MessageType.CLIENT_ERROR, (_method, params) => {

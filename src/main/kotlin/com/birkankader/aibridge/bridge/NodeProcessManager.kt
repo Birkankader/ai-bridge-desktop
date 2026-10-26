@@ -386,7 +386,7 @@ class NodeProcessManager(
 
             try {
                 val launchStartedNanos = System.nanoTime()
-                // IDE product+version+build for the telemetry client field (e.g. "IntelliJ IDEA 2024.1.4 (IC-241.15989.149)").
+                // IDE product+version+build for the "IDE / Browser" line in About (e.g. "IntelliJ IDEA 2024.1.4 (IC-241.15989.149)").
                 // The backend's getClientInfo() prefers AI_BRIDGE_CLIENT_INFO.
                 val clientInfo = "${ApplicationNamesInfo.getInstance().fullProductName} " +
                     "${ApplicationInfo.getInstance().fullVersion} (${ApplicationInfo.getInstance().build.asString()})"

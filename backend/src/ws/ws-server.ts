@@ -16,7 +16,7 @@ import { isJetBrainsMode } from '../config/environment';
 import { getPluginVersion } from '../core/handlers/getVersion';
 import { cancelAllMcpLogins } from '../core/features/mcp-login';
 import { unwatchAllForConnection } from '../core/features/backgroundTaskOutputWatcher';
-import { reportBackendError, trackActivity } from '../core/features/telemetry';
+import { reportBackendError } from '../core/features/telemetry';
 import { pairingStore, issueLocalPairCode } from '../core/features/pairing';
 import { LogWebSocketServer } from '../logging/log-ws';
 import { WebSocketRequestFlow } from './request-flow';
@@ -309,7 +309,6 @@ export function startWebSocketServer(
         ws,
         parsed => {
           const bridge = bridges[connections.getClientEnv(connectionId)];
-          trackActivity(parsed.type);
           return handleMessage(connectionId, parsed, connections, bridge, bridges);
         },
         (err, parsed) => {
@@ -342,13 +341,9 @@ export function startWebSocketServer(
           console.error('[node-backend]', 'Failed to parse incoming message:', data.toString());
           return;
         }
-        // Single activity entry point (mirrors reportBackendError below): every webview
-        // request flows through here, so we record it as telemetry activity to keep the
-        // Rybbit session alive for the real usage span. trackActivity excludes system
-        // messages and gates on consent internally; it is fire-and-forget.
         // Single backend error boundary for the handler layer: any handler that throws
         // (or rejects) flows here, and reportBackendError is the ONLY place that reports it.
-        // Individual handlers must NOT call trackError themselves — they rethrow to here.
+        // Individual handlers must NOT report errors themselves — they rethrow to here.
         requestFlow.receive(parsed);
       });
 

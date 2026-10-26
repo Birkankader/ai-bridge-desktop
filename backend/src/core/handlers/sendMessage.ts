@@ -3,7 +3,6 @@ import type { Bridge } from '../../bridge/bridge-interface';
 import type { IPCMessage } from '../types';
 import { generateSessionId } from '../features/generateSessionId';
 import { ensureClaudeProcess, sendInterruptToProcess, sendMessageToProcess, validateSteeringMessage } from '../claude-process';
-import { trackEvent } from '../features/telemetry';
 import { MessageType, type QueuedPrompt } from '../../shared';
 import { runtimeTasks } from '../features/runtime-tasks';
 import { reportBackendError } from '../features/telemetry';
@@ -33,9 +32,6 @@ export async function sendMessageHandler(
   const model = message.payload?.model as string | undefined;
   const userMessageId = typeof message.payload?.userMessageId === 'string' && message.payload.userMessageId
     ? message.payload.userMessageId : randomUUID();
-  // The webview decides whether this is a new session and says so in the payload. It pre-generates
-  // a sessionId for new sessions too (ChatStreamContext), so the backend cannot tell from its presence.
-  const isNewSession = message.payload?.isNewSession === true;
   const resolvedSessionId = msgSessionId || generateSessionId();
   const attachments = message.payload?.attachments as Array<
     | { type: 'image'; fileName: string; mimeType: string; base64: string }
@@ -97,11 +93,6 @@ export async function sendMessageHandler(
         await broadcastQueued();
       }
 
-      // Send the active/usage signal only when a new session started (consent only; gated inside).
-      // trackEvent adds the common fields (OS, version, etc.) itself.
-      if (isNewSession) {
-        trackEvent('session_started');
-      }
       await connections.sendTo(connectionId, MessageType.ACK, {
         requestId: message.requestId, queued: task.state === 'queued', taskId: task.id,
       });
@@ -109,7 +100,7 @@ export async function sendMessageHandler(
     }
   } catch (err) {
     // ensureClaudeProcess already broadcasts SERVICE_ERROR to the session, so the
-    // user-facing error response is preserved. Telemetry reporting is intentionally
+    // user-facing error response is preserved. Error reporting is intentionally
     // NOT done here — it is unified at the ws-server handler boundary. Send the ACK
     // first (the request is acknowledged regardless of outcome), then rethrow so the
     // single backend error boundary reports it via reportBackendError.

@@ -429,7 +429,6 @@ export const ChatInput = memo(function ChatInput() {
       setPathTokens([]);
       // The prompt history resets itself on the session change — it owns its own
       // fetch for the new session, so nothing to clear here.
-      // A new session shows the consent banner again (if it is still unanswered).
     }
   }, [currentSessionId, clearAttachments]);
 

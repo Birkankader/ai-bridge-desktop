@@ -13,11 +13,6 @@ import { readJsonForUpdate, updateJsonFile } from './atomic-json';
  * the CLI; this file holds only what the user decided ABOUT those projects, so
  * nothing here is ever needed to render the list. A missing or damaged file
  * costs the pins, not the projects.
- *
- * It sits beside `profile.json` rather than inside it because pinning is the
- * first of several project-scoped decisions (sort order, deletion, and further
- * per-project metadata), and profile.json is about the install: a pseudonymous
- * id, telemetry consent, a game score.
  */
 
 /**

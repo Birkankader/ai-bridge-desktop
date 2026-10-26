@@ -15,8 +15,8 @@ interface ClientErrorContext {
 /**
  * The frontend's (webview's) single error reporting path (the frontend boundary of the 3-layer error boundary model).
  *
- * The webview never sends telemetry directly. Instead it sends a CLIENT_ERROR IPC message to the backend,
- * and the backend's single reporting point (reportBackendError) is responsible for sending it. All three
+ * It sends a CLIENT_ERROR IPC message to the backend, whose single reporting point (reportBackendError)
+ * logs it locally. All three
  * boundaries (ErrorBoundary / StreamSafeErrorBoundary / global window hooks) call only this function.
  *
  * fire-and-forget: send failures (not connected, etc.) are swallowed — error reporting must never affect app behavior.

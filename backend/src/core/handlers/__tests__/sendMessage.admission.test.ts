@@ -11,7 +11,7 @@ import { reportBackendError } from '../../features/telemetry';
 const holder = vi.hoisted(() => ({ manager: null as unknown }));
 vi.mock('../../features/runtime-tasks', () => ({ runtimeTasks: () => holder.manager }));
 vi.mock('../../claude-process', () => ({ ensureClaudeProcess: vi.fn(async () => true), sendMessageToProcess: vi.fn(() => true), sendInterruptToProcess: vi.fn(() => true), validateSteeringMessage: vi.fn() }));
-vi.mock('../../features/telemetry', () => ({ trackEvent: vi.fn(), reportBackendError: vi.fn() }));
+vi.mock('../../features/telemetry', () => ({ reportBackendError: vi.fn() }));
 vi.mock('../../claude', () => ({ Claude: { killTree: vi.fn() } }));
 
 describe('SEND_MESSAGE task admission', () => {

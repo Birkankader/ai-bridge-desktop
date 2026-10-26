@@ -49,7 +49,7 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[ErrorBoundary] Caught error:', error, info.componentStack);
 
-    // Frontend error boundary → single client reporting path (backend transmits).
+    // Frontend error boundary → single client reporting path (the backend logs it).
     reportClientError(error, {
       source: 'render',
       componentStack: info.componentStack ?? undefined,

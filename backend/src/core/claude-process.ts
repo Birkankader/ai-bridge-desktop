@@ -768,7 +768,7 @@ async function ensureClaudeProcessInternal(
     });
     proc.on('error', (err) => {
       console.error('[node-backend]', 'Failed to start Claude CLI:', err);
-      // No trackError here: this rejects the awaited spawn promise, so it propagates
+      // Not reported here: this rejects the awaited spawn promise, so it propagates
       // up through ensureClaudeProcess → sendMessageHandler → the ws-server handler
       // boundary, which reports it once via reportBackendError. Reporting here too
       // would double-count.

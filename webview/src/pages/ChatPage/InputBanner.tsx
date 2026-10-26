@@ -13,7 +13,7 @@ interface Props {
 
 /**
  * The notice line shown right above the chat input (input banner). Distinct from the top banner (BannerArea) at the very top of the screen.
- * A general-purpose component of left text + right actions + an X close at the far right, reused for consent, announcements, etc.
+ * A general-purpose component of left text + right actions + an X close at the far right, used for notices such as the auto mode fallback.
  */
 export function InputBanner(props: Props) {
   const { message, actions, onClose } = props;

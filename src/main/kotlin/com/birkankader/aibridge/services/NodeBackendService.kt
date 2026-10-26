@@ -808,14 +808,14 @@ class NodeBackendService : Disposable {
      * The Kotlin (IDE plugin) error boundary's single reporting point. Forwards a
      * caught top-level exception to the Node backend as a CLIENT_ERROR notification;
      * Node converges it at its own single reporting point (reportBackendError,
-     * origin:'kotlin') and decides whether to transmit (consent gating lives there).
+     * origin:'kotlin'), which logs it locally.
      *
-     * Kotlin holds NO telemetry logic — it is only the transport that hands the error
+     * Kotlin holds NO reporting logic — it is only the transport that hands the error
      * to Node (single-backend principle). This never throws: a failure to report must
      * not cascade. [where] tags which plugin entry point caught it.
      *
-     * Routing note: error reporting is backend-agnostic — any connected backend reaches
-     * the same telemetry sink — so we use [projectBasePath]'s backend when known, else
+     * Routing note: error reporting is backend-agnostic — any connected backend logs
+     * it the same way — so we use [projectBasePath]'s backend when known, else
      * fall back to the first RPC-ready backend. If none is connected yet, the report is
      * dropped (Node's own boundaries still cover backend-side failures).
      */

@@ -19,7 +19,7 @@ vi.mock('../features/scheduled-messages', () => ({ restoreSchedulesForSession: v
 vi.mock('../features/lastRecordedSend', () => ({ readLastRecordedSend: vi.fn(async () => null) }));
 vi.mock('../cli-registry', () => ({ findLiveCliForSession: vi.fn(() => null), registerCliProcess: vi.fn(), unregisterCliProcess: vi.fn() }));
 vi.mock('../features/workflow-tracker', () => ({ WorkflowProgressTracker: { create: () => ({ handleEvent: vi.fn(), stopSession: vi.fn(), hasRunning: () => false }) } }));
-vi.mock('../features/telemetry', () => ({ trackEvent: vi.fn(), reportBackendError: vi.fn() }));
+vi.mock('../features/telemetry', () => ({ reportBackendError: vi.fn() }));
 
 type PendingWrite = { content: string; complete: (error?: Error | null) => void };
 function fakeProcess(pid: number) {

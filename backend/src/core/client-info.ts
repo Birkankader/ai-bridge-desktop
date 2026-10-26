@@ -3,9 +3,9 @@ import Bowser from 'bowser';
 /**
  * Display formatting for the "IDE / Browser" line in About.
  *
- * The raw value behind this is the same one telemetry uses (`AI_BRIDGE_CLIENT_INFO` in
- * JetBrains mode, the browser user agent in standalone mode). Telemetry keeps
- * consuming that string verbatim; this module only decides how to *show* it.
+ * The raw value behind this is `getRawClientInfo()` (`AI_BRIDGE_CLIENT_INFO` in
+ * JetBrains mode, the browser user agent in standalone mode); this module only
+ * decides how to *show* it.
  *
  * The two modes need opposite treatment:
  *
