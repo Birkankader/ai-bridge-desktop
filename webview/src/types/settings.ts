@@ -173,13 +173,15 @@ export enum SettingKey {
  * is reachable from the ⋮ menu rather than invisible forever.
  */
 export enum DockItemId {
-  SCHEDULED_MESSAGES = 'scheduledMessages',
-  BACKGROUND_TASKS = 'backgroundTasks',
   SETTINGS = 'settings',
-  NEW_TAB = 'newTab',
+  BACKGROUND_TASKS = 'backgroundTasks',
+  SCHEDULED_MESSAGES = 'scheduledMessages',
+  RUNTIME_RESOURCES = 'runtimeResources',
+  MCP_SERVERS = 'mcpServers',
   // A layout saved with a removed id ('tokenBattery', 'tunnel',
-  // 'accountSwitcher') simply drops it — normalizeDockLayout discards ids it
-  // does not recognize.
+  // 'accountSwitcher', 'newTab') simply drops it — normalizeDockLayout discards
+  // ids it does not recognize. New tab left the dock because its button always
+  // sits beside the session picker.
 }
 
 /**

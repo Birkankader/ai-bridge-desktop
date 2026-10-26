@@ -390,7 +390,7 @@ describe('SessionHeader', () => {
     await user.click(screen.getByRole('button', { name: 'Open New Tab' }));
     expect(mockSessionCtxValue.openNewTab).toHaveBeenCalledTimes(1);
     await user.click(screen.getByTitle('More'));
-    expect(screen.queryByRole('menuitem', { name: 'Open New Tab' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('dialog', { name: 'More' })).queryByText('Open New Tab')).not.toBeInTheDocument();
   });
   it('keeps one plus with a previously pinned dock layout', () => {
     mockSettingsValue.settings.dockLayout = { order: ['newTab'], visible: ['newTab'] };
@@ -402,37 +402,44 @@ describe('SessionHeader', () => {
     setCurrentSettings({ ...DEFAULT_SETTINGS, openSettingsAs: 'new-tab' } as SettingsState);
     render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
-    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Settings' }));
     expect(mockOpenSettingsAdapter).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
   });
   it('opens overlay settings without creating a new tab', async () => {
     const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
-    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Settings' }));
     expect(mockOpenSettingsAdapter).not.toHaveBeenCalled();
   });
-  it('offers five fixed actions without account, tunnel or dock editing', async () => {
+  it('lists the five header items with a handle and an eye each, and no account or tunnel', async () => {
     const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
-    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
-    expect(screen.queryByTitle('Drag to rearrange')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Add to dock')).not.toBeInTheDocument();
+    const menu = screen.getByRole('dialog', { name: 'More' });
+    expect(menu.querySelectorAll('[data-dock-item]')).toHaveLength(5);
+    expect(within(menu).getAllByTitle('Drag to rearrange')).toHaveLength(5);
+    expect(within(menu).getAllByRole('button', { name: 'Add to dock' })).toHaveLength(5);
     expect(screen.queryByText('Switch account')).not.toBeInTheDocument();
+  });
+  it('shows a docked item beside ⋮', () => {
+    mockSettingsValue.settings.dockLayout = { order: [], visible: ['settings', 'mcpServers'] };
+    render(<SessionHeader />, { wrapper: QueryWrapper });
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'MCP Servers' })).toBeInTheDocument();
   });
   it('supports keyboard traversal and restores focus on Escape without saving layout', async () => {
     const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
-    const items = screen.getAllByRole('menuitem');
+    const items = Array.from(screen.getByRole('dialog', { name: 'More' }).querySelectorAll('[data-dock-run]'));
     expect(items[0]).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(items[1]).toHaveFocus();
     await user.keyboard('{End}');
     expect(items[4]).toHaveFocus();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByTitle('More')).toHaveFocus();
     expect(mockSettingsValue.updateSettingWithScope).not.toHaveBeenCalled();
   });

@@ -21,21 +21,21 @@ describe('normalizeDockLayout', () => {
 
   it('keeps the saved order', () => {
     const result = normalizeDockLayout({
-      order: [DockItemId.SETTINGS, DockItemId.NEW_TAB, DockItemId.BACKGROUND_TASKS],
+      order: [DockItemId.SETTINGS, DockItemId.MCP_SERVERS, DockItemId.BACKGROUND_TASKS],
       visible: [],
     });
-    expect(result.order.slice(0, 3)).toEqual([DockItemId.SETTINGS, DockItemId.NEW_TAB, DockItemId.BACKGROUND_TASKS]);
+    expect(result.order.slice(0, 3)).toEqual([DockItemId.SETTINGS, DockItemId.MCP_SERVERS, DockItemId.BACKGROUND_TASKS]);
   });
 
   // A newly shipped item is absent from every layout saved before it existed. It
   // must surface in the ⋮ menu (in `order`) rather than being invisible forever.
   it('appends items missing from the saved order, in declaration order, defaulting to not visible', () => {
-    const result = normalizeDockLayout({ order: [DockItemId.NEW_TAB], visible: [DockItemId.NEW_TAB] });
+    const result = normalizeDockLayout({ order: [DockItemId.MCP_SERVERS], visible: [DockItemId.MCP_SERVERS] });
 
-    expect(result.order[0]).toBe(DockItemId.NEW_TAB);
-    const expectedRest = ALL_IDS.filter((id) => id !== DockItemId.NEW_TAB);
+    expect(result.order[0]).toBe(DockItemId.MCP_SERVERS);
+    const expectedRest = ALL_IDS.filter((id) => id !== DockItemId.MCP_SERVERS);
     expect(result.order.slice(1)).toEqual(expectedRest);
-    expect(result.visible).toEqual([DockItemId.NEW_TAB]);
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
   });
 
   it('order always covers every known id exactly once', () => {
@@ -47,16 +47,29 @@ describe('normalizeDockLayout', () => {
   // Ids from a newer/older build, or a hand-edited settings file.
   it('drops ids it does not recognize, from both order and visible', () => {
     const result = normalizeDockLayout({
-      order: [DockItemId.NEW_TAB, 'ghostItem' as DockItemId],
-      visible: ['ghostItem' as DockItemId, DockItemId.NEW_TAB],
+      order: [DockItemId.MCP_SERVERS, 'ghostItem' as DockItemId],
+      visible: ['ghostItem' as DockItemId, DockItemId.MCP_SERVERS],
     });
     expect(result.order).not.toContain('ghostItem');
-    expect(result.visible).toEqual([DockItemId.NEW_TAB]);
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
+  });
+
+  // Items this fork removed from the dock: the usage battery, the remote tunnel,
+  // the account switcher and the new-tab button. A layout saved while they
+  // existed still opens, keeping the order of the items that remain.
+  it('drops items removed from the dock from a layout saved by an older build', () => {
+    const result = normalizeDockLayout({
+      order: ['newTab', DockItemId.SCHEDULED_MESSAGES, 'tunnel', 'tokenBattery', DockItemId.SETTINGS] as DockItemId[],
+      visible: ['newTab', 'accountSwitcher', DockItemId.SETTINGS] as DockItemId[],
+    });
+    expect(result.order.slice(0, 2)).toEqual([DockItemId.SCHEDULED_MESSAGES, DockItemId.SETTINGS]);
+    expect(result.order).toHaveLength(ALL_IDS.length);
+    expect(result.visible).toEqual([DockItemId.SETTINGS]);
   });
 
   it('keeps the first occurrence when an id is duplicated in order', () => {
-    const result = normalizeDockLayout({ order: [DockItemId.NEW_TAB, DockItemId.NEW_TAB], visible: [] });
-    expect(result.order.filter((id) => id === DockItemId.NEW_TAB)).toHaveLength(1);
+    const result = normalizeDockLayout({ order: [DockItemId.MCP_SERVERS, DockItemId.MCP_SERVERS], visible: [] });
+    expect(result.order.filter((id) => id === DockItemId.MCP_SERVERS)).toHaveLength(1);
   });
 
   it('drops non-string entries without discarding the rest', () => {
@@ -71,8 +84,8 @@ describe('normalizeDockLayout', () => {
   // a visible id absent from the SAVED order can still surface once order fills
   // in — it is only dropped when the id itself is unrecognized (covered above).
   it('does not drop a visible id merely because the saved order omitted it', () => {
-    const result = normalizeDockLayout({ order: [DockItemId.SETTINGS], visible: [DockItemId.NEW_TAB] });
-    expect(result.visible).toEqual([DockItemId.NEW_TAB]);
+    const result = normalizeDockLayout({ order: [DockItemId.SETTINGS], visible: [DockItemId.MCP_SERVERS] });
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
   });
 
   it('is idempotent — normalizing its own output changes nothing', () => {

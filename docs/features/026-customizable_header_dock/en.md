@@ -2,13 +2,11 @@
 
 > Related: [#251](https://github.com/Swttch/swttch/pull/251)
 
-Icons had been piling up to the right of the session title: the usage battery, scheduled messages, background tasks, the remote tunnel, settings, and open-new-tab. Six of them.
-
-This update collects all six into a single **overflow (⋮) menu**, and lets you pull back out only the ones you actually reach for.
+The right side of the chat header holds a single **more (⋮) menu**. Everything the header can open lives inside it, and you can pull the ones you reach for out into a **dock** beside ⋮.
 
 ## What was wrong
 
-Every new feature added another icon. That alone was cluttered, but the real problem was somewhere else.
+Every new feature used to add another icon to the right of the session title: the usage battery, scheduled messages, background tasks, the remote tunnel, settings, and open-new-tab. Six of them.
 
 **The header splits one row between the session title on the left and the icons on the right.** So every icon added took width from the title. Open the plugin in a narrow tool window and the title is down to a few characters.
 
@@ -16,39 +14,35 @@ Every new feature added another icon. That alone was cluttered, but the real pro
 
 *Every icon turned on, in a narrow window. Six of them line up on the right while the title on the left cuts off at "Explain in 8 numbered sentences why …".*
 
-The six also **matter to different people in different amounts.** Someone uses the remote tunnel daily; someone else never touches it. The icon took the same space either way.
+The icons also **matter to different people in different amounts.** Someone opens background tasks all day; someone else never does. The icon took the same space either way.
 
 ## One ⋮ by default
 
-Configure nothing and the right side now holds **just the ⋮**. All six features live inside it, and clicking one there does exactly what its icon always did.
+Configure nothing and the right side holds **just the ⋮**. Open it and you find five items:
 
-![A header with only the ⋮ left, showing more of the session title](./assets/header-after.png)
+- **Settings**
+- **Background tasks**
+- **Scheduled messages**
+- **Resources & tasks** — the drawer with the runtime queue and what each chat is using
+- **MCP Servers** — the same dialog `/mcp` opens
 
-*Same width, same session. The space the icons gave up goes to the title.*
+Clicking one does exactly what its icon does, and the space the icons gave up goes to the title.
 
 ## Pull out what you watch
 
-Some of these you do want in view. How much usage is left, how many background tasks are running — none of that helps if you have to open a menu to see it.
+Some of these you do want in view — how many background tasks are running is no help if you have to open a menu to see it. So the space left of ⋮ is a **dock**, and you choose what sits there.
 
-So the space left of ⋮ is a **dock**, and you choose what sits there.
-
-![The ⋮ menu open, each row showing a handle, an icon, a name, its live state, and an eye toggle](./assets/overflow-menu.png)
-
-*Opening ⋮ shows all six as one list right away — there is no separate "edit mode" to enter first. Here only Usage has its eye on, which is why the battery also appears up in the header.*
-
-Each row handles three things.
+Each row of the ⋮ menu handles three things.
 
 1. The **eye icon** at the far right puts that item in the dock, or takes it back out
 2. The **drag handle** at the left (six dots) reorders the list when you move it up or down — the other rows slide out of the way as you go, and docked icons follow this same order
-3. Clicking **anywhere else on the row** runs the feature immediately
+3. Clicking **anywhere else on the row** runs the item and closes the menu
 
 Your arrangement is saved and comes back next time. It also stays put across projects — the dock is a toolbar you navigate by muscle memory, and icons that move between projects work against that.
 
 ## Three gestures in one row, without collisions
 
-When a single row can be dragged, clicked to run, and toggled, it is easy to trigger the wrong one.
-
-So the three occupy **entirely separate spots**. Dragging only starts from the handle on the left, only the eye on the right changes what's docked, and clicking between them runs the item. Hovering the handle lifts its background slightly, so where to grab is visible too.
+When a single row can be dragged, clicked to run, and toggled, it is easy to trigger the wrong one. So the three occupy **entirely separate spots**. Dragging only starts from the handle on the left, only the eye on the right changes what's docked, and clicking between them runs the item. Hovering the handle lifts its background slightly, so where to grab is visible too.
 
 ## Docking something doesn't remove it from the menu
 
@@ -58,22 +52,23 @@ An item you pull into the dock **stays in the ⋮ menu.** Once you have learned 
 
 Each row carries the **same information** its docked icon would show, so you can see the current state before deciding to pull it out.
 
-- **Usage** — the battery icon and the percentage left. If usage tracking isn't set up yet, a "Set up" hint appears instead
 - **Scheduled messages / Background tasks** — the icon changes colour while active, with a count badge on the right. **At zero, no badge appears** — an empty badge says nothing the icon alone doesn't
-- **Remote tunnel** — turns green only while it's up, with a green "Active" label on the right
-- **Settings / Open new tab** — one-shot actions with nothing ongoing to report
+- **Settings / Resources & tasks / MCP Servers** — one-shot actions with nothing ongoing to report
 
-## Accounts are not part of the dock
+A docked **Scheduled messages** or **Background tasks** icon only shows up once there is something to show (a reservation, a task). Until then it waits in the menu.
 
-Account switching was left out of this cleanup on purpose. It is not a single action but a list you pick a saved account from, which sets it apart from the other six. It keeps its own icon to the right of ⋮, exactly as before, and clicking it still opens the same dropdown.
+## Using it from the keyboard
 
-## Where notifications will go
+- `↑` `↓` move between the items, `Home` and `End` jump to the first and last, and `Enter` runs the focused one
+- `Tab` also reaches each row's handle and eye
+- `Esc`, a click outside, or moving focus out of the menu closes it, and focus returns to ⋮
+- To reorder without a mouse, focus a handle, press `Space` to pick the row up, `↑` `↓` to move it, and `Space` again to drop it. A cancelled reorder is never saved
 
-Notifications do not exist yet, but their place is settled: the bell sits **to the left of ⋮ and is always shown**, not as a dock item. The dock exists to let you hide things, and an alert you never asked for must not be hideable — the same reason the account icon stays outside it.
+## What changed in AI Bridge
 
-## Notes
+The dock had been left without a way in — the ⋮ menu showed a fixed list and nothing put icons beside it. It is back, with these differences from the upstream version:
 
-- Dragging only starts **from the handle**. The rest of the row runs the feature on click, as it always did.
-- You can reorder without a mouse: focus a handle, press `Space` to pick the row up, `↑` `↓` to move it, and `Space` again to drop it.
-- Pressing `Esc` mid-drag cancels it and leaves the item where it was. A cancelled reorder is never saved.
-- When a new feature ships later, it is added to the bottom of the list, starting out NOT docked. An arrangement you saved earlier will never hide a feature you have not seen yet.
+- **The usage battery, the remote tunnel and the account switcher are gone**, together with the features behind them
+- **Open new tab is no longer a dock item.** Its `+` button always sits next to the session picker, so it had an eye that could not do anything
+- **Resources & tasks and MCP Servers can now be docked** — they used to be fixed rows of the menu
+- A layout you saved with an earlier version still opens: items that no longer exist simply drop out, and the rest keep your order. A feature added later lands at the bottom of the list, not docked

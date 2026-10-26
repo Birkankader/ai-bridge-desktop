@@ -150,10 +150,8 @@
       "overflowTitle": "Ещё",
       "dragHint": "Перетащите, чтобы изменить порядок",
       "items": {
-        "tokenBattery": "Claude usage report",
         "settings": "Настройки"
       },
-      "active": "Активно",
       "hideFromDock": "Убрать с панели",
       "showInDock": "Добавить на панель"
     },

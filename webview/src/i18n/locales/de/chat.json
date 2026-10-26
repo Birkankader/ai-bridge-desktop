@@ -144,10 +144,8 @@
       "overflowTitle": "Mehr",
       "dragHint": "Zum Umsortieren ziehen",
       "items": {
-        "tokenBattery": "Claude usage report",
         "settings": "Einstellungen"
       },
-      "active": "Aktiv",
       "hideFromDock": "Aus der Leiste entfernen",
       "showInDock": "Zur Leiste hinzufügen"
     },

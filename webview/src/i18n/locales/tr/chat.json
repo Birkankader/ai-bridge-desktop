@@ -144,10 +144,8 @@
       "overflowTitle": "Diğer",
       "dragHint": "Sıralamak için sürükleyin",
       "items": {
-        "tokenBattery": "Claude kullanım raporu",
         "settings": "Ayarlar"
       },
-      "active": "Etkin",
       "hideFromDock": "Araç çubuğundan kaldır",
       "showInDock": "Araç çubuğuna ekle"
     },

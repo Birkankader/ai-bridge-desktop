@@ -30,7 +30,7 @@ export function DockEditorRow(props: Props) {
   const { item, index, isVisible, onRun, onToggleVisible } = props;
   const { t } = useTranslation('chat');
   const handle = useRef<HTMLButtonElement>(null);
-  const alwaysVisible = item.id === DockItemId.NEW_TAB;
+  const toggleLabel = t(isVisible ? 'sessionHeader.dock.hideFromDock' : 'sessionHeader.dock.showInDock');
 
   const { ref, isDragging } = useSortable({
     id: item.id,
@@ -62,6 +62,7 @@ export function DockEditorRow(props: Props) {
         <button
             type="button"
             ref={handle}
+            data-dock-handle
             className="px-0.5 py-1.5 rounded cursor-grab select-none text-text-tertiary/60 hover:text-text-primary hover:bg-surface-pressed"
             title={t('sessionHeader.dock.dragHint')}
         >
@@ -71,7 +72,11 @@ export function DockEditorRow(props: Props) {
         </button>
       </div>
 
+      {/* `data-dock-run` is what the ⋮ menu's arrow keys move between, so they
+          skip the handle and the eye and land only on things that run. */}
       <button
+        type="button"
+        data-dock-run
         onClick={onRun}
         className="flex-1 min-w-0 flex items-center gap-2 py-1.5 text-start"
       >
@@ -79,14 +84,15 @@ export function DockEditorRow(props: Props) {
       </button>
       <button
         type="button"
-        disabled={alwaysVisible}
         onClick={() => onToggleVisible(item.id)}
-        title={alwaysVisible ? t('aibridge:alwaysVisible') : t(isVisible ? 'sessionHeader.dock.hideFromDock' : 'sessionHeader.dock.showInDock')}
+        title={toggleLabel}
+        aria-label={toggleLabel}
+        aria-pressed={isVisible}
         className={`ps-1 pe-2 py-1.5 ${
           isVisible ? 'text-text-primary' : 'text-text-tertiary/60 hover:text-text-primary'
         } transition-colors`}
       >
-        {isVisible || alwaysVisible ? <EyeIcon className="w-3.5 h-3.5" /> : <EyeSlashIcon className="w-3.5 h-3.5" />}
+        {isVisible ? <EyeIcon className="w-3.5 h-3.5" /> : <EyeSlashIcon className="w-3.5 h-3.5" />}
       </button>
     </div>
   );

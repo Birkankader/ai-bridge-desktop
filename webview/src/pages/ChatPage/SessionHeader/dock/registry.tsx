@@ -1,10 +1,11 @@
 import type { ComponentType } from 'react';
-import { ClockIcon, Cog6ToothIcon, PlusIcon, QueueListIcon } from '@heroicons/react/24/outline';
+import { ClockIcon, Cog6ToothIcon, CpuChipIcon, QueueListIcon, ServerStackIcon } from '@heroicons/react/24/outline';
 import { DockItemId } from '@/types/settings';
 import { ScheduledMessagesButton } from '../ScheduledMessagesButton';
 import { BackgroundTasksButton } from '../BackgroundTasksButton';
 import { SettingsButton } from '../SettingsButton';
-import { NewTabButton } from '../NewTabButton';
+import { RuntimeResourcesDockButton } from '../RuntimeResourcesDockButton';
+import { McpServersButton } from '../McpServersButton';
 
 /**
  * One entry per item that can live in the header dock or the ⋮ overflow menu.
@@ -18,7 +19,10 @@ import { NewTabButton } from '../NewTabButton';
  */
 export interface DockItemDef {
   id: DockItemId;
-  /** i18n key in the `chat` namespace. Reuses each feature's existing label. */
+  /**
+   * i18n key in the `chat` namespace, or `ns:key` for another preloaded one.
+   * Reuses each feature's existing label.
+   */
   labelKey: string;
   /** Shown in the ⋮ menu row and in the dock editor. */
   icon: ComponentType<{ className?: string }>;
@@ -36,10 +40,10 @@ export interface DockItemDef {
  */
 export const DOCK_ITEMS: readonly DockItemDef[] = [
   {
-    id: DockItemId.SCHEDULED_MESSAGES,
-    labelKey: 'scheduledMessages.title',
-    icon: ClockIcon,
-    DockView: ScheduledMessagesButton,
+    id: DockItemId.SETTINGS,
+    labelKey: 'sessionHeader.dock.items.settings',
+    icon: Cog6ToothIcon,
+    DockView: SettingsButton,
   },
   {
     id: DockItemId.BACKGROUND_TASKS,
@@ -48,16 +52,22 @@ export const DOCK_ITEMS: readonly DockItemDef[] = [
     DockView: BackgroundTasksButton,
   },
   {
-    id: DockItemId.SETTINGS,
-    labelKey: 'sessionHeader.dock.items.settings',
-    icon: Cog6ToothIcon,
-    DockView: SettingsButton,
+    id: DockItemId.SCHEDULED_MESSAGES,
+    labelKey: 'scheduledMessages.title',
+    icon: ClockIcon,
+    DockView: ScheduledMessagesButton,
   },
   {
-    id: DockItemId.NEW_TAB,
-    labelKey: 'sessionHeader.newTab.title',
-    icon: PlusIcon,
-    DockView: NewTabButton,
+    id: DockItemId.RUNTIME_RESOURCES,
+    labelKey: 'aibridge:runtime.title',
+    icon: CpuChipIcon,
+    DockView: RuntimeResourcesDockButton,
+  },
+  {
+    id: DockItemId.MCP_SERVERS,
+    labelKey: 'commandPalette:customize.mcpServers',
+    icon: ServerStackIcon,
+    DockView: McpServersButton,
   },
 ];
 

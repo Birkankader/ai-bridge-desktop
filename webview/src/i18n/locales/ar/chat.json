@@ -156,10 +156,8 @@
       "overflowTitle": "المزيد",
       "dragHint": "اسحب لإعادة الترتيب",
       "items": {
-        "tokenBattery": "Claude usage report",
         "settings": "الإعدادات"
       },
-      "active": "مفعّل",
       "hideFromDock": "إزالة من الشريط",
       "showInDock": "إضافة إلى الشريط"
     },

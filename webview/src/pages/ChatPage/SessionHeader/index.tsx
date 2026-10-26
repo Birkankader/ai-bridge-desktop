@@ -2,6 +2,7 @@ import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { ModelTag } from '../ChatInput/ModelTag';
 import { SessionDropdown } from './SessionDropdown';
 import { WorkingDirDropdown } from './WorkingDirDropdown';
+import { Dock } from './dock/Dock';
 import { OverflowMenu } from './dock/OverflowMenu';
 import { NewTabButton } from './NewTabButton';
 import { ConversationToolsButton } from '@/components/ConversationTools/ConversationToolsButton';
@@ -28,6 +29,7 @@ export function SessionHeader() {
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <ConversationToolsButton />
+          <Dock />
           <OverflowMenu />
         </div>
       </div>

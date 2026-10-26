@@ -88,7 +88,6 @@
       "description": "Claude will edit your selected text or the whole file"
     }
   },
-  "alwaysVisible": "Always visible beside the conversation tabs",
   "independence": {
     "owner": "Owner and developer",
     "description": "AI Bridge brings Claude Code into your JetBrains IDE. Share code context, review proposed changes and organize development tasks in one workspace.",

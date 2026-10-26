@@ -38,7 +38,7 @@ interface Props {
  */
 export function DockEditor(props: Props) {
   const { onRun } = props;
-  const { layout, save } = useDockLayout();
+  const { layout, update } = useDockLayout();
   const actions = useDockItemActions();
   const visible = new Set(layout.visible);
 
@@ -64,7 +64,8 @@ export function DockEditor(props: Props) {
       onDragEnd={(event) => {
         setPreview(null);
         if (event.canceled) return;
-        save({ ...layout, order: move(order, event) });
+        const moved = move(order, event);
+        update((current) => ({ ...current, order: moved }));
       }}
     >
       <div className="py-1">
@@ -79,7 +80,7 @@ export function DockEditor(props: Props) {
               index={index}
               isVisible={visible.has(id)}
               onRun={() => runItem(id)}
-              onToggleVisible={(target) => save(toggleDockVisible(layout, target))}
+              onToggleVisible={(target) => update((current) => toggleDockVisible(current, target))}
             />
           );
         })}

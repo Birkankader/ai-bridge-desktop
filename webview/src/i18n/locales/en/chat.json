@@ -141,10 +141,8 @@
       "overflowTitle": "More",
       "dragHint": "Drag to rearrange",
       "items": {
-        "tokenBattery": "Claude usage report",
         "settings": "Settings"
       },
-      "active": "Active",
       "hideFromDock": "Remove from dock",
       "showInDock": "Add to dock"
     },

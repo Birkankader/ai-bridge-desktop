@@ -144,10 +144,8 @@
       "overflowTitle": "Plus",
       "dragHint": "Faites glisser pour réorganiser",
       "items": {
-        "tokenBattery": "Claude usage report",
         "settings": "Paramètres"
       },
-      "active": "Actif",
       "hideFromDock": "Retirer de la barre",
       "showInDock": "Ajouter à la barre"
     },

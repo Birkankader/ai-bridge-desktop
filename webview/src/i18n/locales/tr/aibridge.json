@@ -86,7 +86,6 @@
       "description": "Claude seçili metni veya dosyanın tamamını düzenler."
     }
   },
-  "alwaysVisible": "Sohbet sekmelerinin yanında her zaman görünür",
   "independence": {
     "owner": "Sahibi ve geliştiricisi",
     "description": "AI Bridge, Claude Code ile JetBrains IDE içinde çalışmanızı sağlayan bağımsız bir geliştirme alanıdır. Kod bağlamını paylaşın, değişiklikleri inceleyin ve görevlerinizi aynı çalışma alanından yönetin.",
