@@ -19,27 +19,33 @@ export function buildAugmentedPath(): string {
 
   const extraDirs: string[] = candidateBinDirs();
 
-  // Add nvm current version bin if NVM_DIR is set
-  const nvmDir = process.env.NVM_DIR ?? join(home, '.nvm');
-  try {
-    // Validate nvmDir is a real path (prevent injection via NVM_DIR)
-    const resolvedNvmDir = resolve(nvmDir);
-    const nvmScript = join(resolvedNvmDir, 'nvm.sh');
-    if (!existsSync(nvmScript)) throw new Error('nvm.sh not found');
+  // Add nvm current version bin if NVM_DIR is set. nvm.sh is a POSIX script, so
+  // the probe is skipped on Windows: a bare `bash` resolves through PATH, where
+  // System32\bash.exe (the WSL launcher) usually comes first, so the probe would
+  // start WSL for nothing. nvm-windows ships no nvm.sh, and its active node is
+  // already on PATH through NVM_SYMLINK.
+  if (process.platform !== 'win32') {
+    const nvmDir = process.env.NVM_DIR ?? join(home, '.nvm');
+    try {
+      // Validate nvmDir is a real path (prevent injection via NVM_DIR)
+      const resolvedNvmDir = resolve(nvmDir);
+      const nvmScript = join(resolvedNvmDir, 'nvm.sh');
+      if (!existsSync(nvmScript)) throw new Error('nvm.sh not found');
 
-    // Escape single quotes in path for safe bash embedding: ' -> '\''
-    const escapedNvmScript = nvmScript.replace(/'/g, "'\\''");
-    const nvmDefaultBin = execFileSync(
-      'bash',
-      ['-c', `source '${escapedNvmScript}' --no-use 2>/dev/null && nvm which current 2>/dev/null`],
-      { encoding: 'utf-8', timeout: 3000 },
-    ).trim();
-    if (nvmDefaultBin) {
-      const nvmBinDir = nvmDefaultBin.substring(0, nvmDefaultBin.lastIndexOf('/'));
-      if (nvmBinDir) extraDirs.push(nvmBinDir);
+      // Escape single quotes in path for safe bash embedding: ' -> '\''
+      const escapedNvmScript = nvmScript.replace(/'/g, "'\\''");
+      const nvmDefaultBin = execFileSync(
+        'bash',
+        ['-c', `source '${escapedNvmScript}' --no-use 2>/dev/null && nvm which current 2>/dev/null`],
+        { encoding: 'utf-8', timeout: 3000 },
+      ).trim();
+      if (nvmDefaultBin) {
+        const nvmBinDir = nvmDefaultBin.substring(0, nvmDefaultBin.lastIndexOf('/'));
+        if (nvmBinDir) extraDirs.push(nvmBinDir);
+      }
+    } catch {
+      // nvm not available - skip
     }
-  } catch {
-    // nvm not available - skip
   }
 
   const priorityDirs = extraDirs.filter((d) => existsSync(d));
