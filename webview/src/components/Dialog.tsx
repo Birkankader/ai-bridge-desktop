@@ -11,6 +11,19 @@ function focusable(root: HTMLElement): HTMLElement[] {
     getComputedStyle(element).display !== 'none' && getComputedStyle(element).visibility !== 'hidden');
 }
 
+/**
+ * The z-index of a layer at [depth]. Each nested layer stacks one above the one
+ * it opened from, so a list opened inside a dialog is drawn over that dialog.
+ */
+export function layerZIndex(depth: number): number {
+  return 100 + depth;
+}
+
+/** Depth of the innermost open layer; 0 when none is open. */
+export function topLayerDepth(): number {
+  return layers.reduce((deepest, item) => Math.max(deepest, item.depth), 0);
+}
+
 /** One Escape owner across modal dialogs and portalled popovers. */
 export function useDismissableLayer({ enabled = true, root, onClose, modal = false, initialFocus, trigger }: {
   enabled?: boolean;
@@ -77,7 +90,7 @@ export function Dialog({ children, label, onClose, onEscape = onClose, className
   const depth = useDismissableLayer({ root, onClose: onEscape, modal: true, initialFocus });
   return <LayerDepth.Provider value={depth}><Portal>
     <div data-escape-layer="dialog" data-testid={backdropTestId}
-      style={{ zIndex: 100 + depth }}
+      style={{ zIndex: layerZIndex(depth) }}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay-scrim"
       // React bubbles portal events through the component tree, so without
       // these a click inside the dialog also reaches the opener's handlers

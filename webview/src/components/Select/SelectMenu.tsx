@@ -18,6 +18,8 @@ interface Props {
   activeIndex: number;
   anchorRef: RefObject<HTMLElement>;
   menuRef: RefObject<HTMLDivElement>;
+  /** Stacking order from the layer the list opens in (see layerZIndex). */
+  zIndex: number;
   onSelect: (value: string) => void;
   /** Sync the active index to the option under the pointer (hover). */
   onActivate: (index: number) => void;
@@ -44,9 +46,9 @@ interface Props {
  * windowed (non-OSR) mode mis-positions (issue #96) — this list is plain DOM
  * inside the web view, so its coordinates always track the trigger.
  *
- * The only inline style is the runtime-computed `left`/`top`/`minWidth`, which
- * cannot be expressed as build-time Tailwind classes. All visual styling stays
- * in className.
+ * The only inline styles are the runtime-computed `left`/`top`/`minWidth` and
+ * the `zIndex` of the layer it opens in, which cannot be expressed as build-time
+ * Tailwind classes. All visual styling stays in className.
  */
 export function SelectMenu(props: Props) {
   const {
@@ -55,6 +57,7 @@ export function SelectMenu(props: Props) {
     activeIndex,
     anchorRef,
     menuRef,
+    zIndex,
     onSelect,
     onActivate,
     query,
@@ -112,8 +115,8 @@ export function SelectMenu(props: Props) {
         ref={menuRef}
         role="listbox"
         aria-activedescendant={activeIndex >= 0 ? `${OPTION_ID_PREFIX}${activeIndex}` : undefined}
-        className="fixed z-[100] max-h-72 overflow-y-auto rounded-lg border border-border-default bg-surface-raised py-1 shadow-xl"
-        style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: pos?.minWidth ?? 0 }}
+        className="fixed max-h-72 overflow-y-auto rounded-lg border border-border-default bg-surface-raised py-1 shadow-xl"
+        style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: pos?.minWidth ?? 0, zIndex }}
       >
         {onQueryChange && (
           // Sticky so it survives scrolling a long list, and stopPropagation on

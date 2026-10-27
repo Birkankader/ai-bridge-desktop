@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Select } from '../index';
+import { Dialog } from '../../Dialog';
 import type { SelectOption } from '../types';
 
 const OPTIONS: SelectOption[] = [
@@ -79,6 +80,18 @@ describe('Select', () => {
     fireEvent.click(screen.getByRole('button', { name: /Test select/i }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('opens its list above the dialog it sits in', () => {
+    // Settings is a dialog; a list drawn under it looks like a combobox that never opens.
+    render(
+      <Dialog label="Settings" onClose={() => {}}>
+        <Select value="a" options={OPTIONS} onChange={onChange} ariaLabel="Test select" />
+      </Dialog>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Test select/i }));
+    const dialogLayer = screen.getByRole('dialog').parentElement!;
+    expect(Number(screen.getByRole('listbox').style.zIndex)).toBeGreaterThan(Number(dialogLayer.style.zIndex));
   });
 
   it('does not open when disabled', () => {

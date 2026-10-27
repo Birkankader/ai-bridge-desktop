@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ContextMenuHost } from '../ContextMenuHost';
+import { Dialog } from '../../Dialog';
 import { provideMessageText } from '../messageTextSource';
 import { INSERT_INTO_COMPOSER_EVENT } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { isMac } from '@/config/environment';
@@ -129,6 +130,28 @@ describe('ContextMenuHost', () => {
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /^Paste/ })); });
     expect(clipboard.readText).toHaveBeenCalled();
     expect(execCommand).toHaveBeenCalledWith('insertText', false, 'pasted');
+  });
+
+  it('opens above an open dialog, and Escape closes only the menu', () => {
+    const closeDialog = vi.fn();
+    render(
+      <>
+        <ContextMenuHost />
+        <Dialog label="Settings" onClose={closeDialog}>
+          <input aria-label="setting" defaultValue="GLM-5.3-Flash" />
+        </Dialog>
+      </>,
+    );
+    const field = screen.getByLabelText('setting');
+    field.focus();
+    rightClick(field);
+    const dialogLayer = screen.getByRole('dialog').parentElement!;
+    expect(Number(screen.getByRole('menu').style.zIndex)).toBeGreaterThan(Number(dialogLayer.style.zIndex));
+
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(closeDialog).not.toHaveBeenCalled();
+    expect(field).toHaveFocus();
   });
 
   it('asks the IDE for its native paste instead of reading the clipboard inside JCEF', async () => {

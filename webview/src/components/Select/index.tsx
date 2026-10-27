@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { SelectMenu } from './SelectMenu';
-import { useDismissableLayer } from '../Dialog';
+import { layerZIndex, useDismissableLayer } from '../Dialog';
 import type { SelectOption } from './types';
 
 export * from './types';
@@ -88,7 +88,9 @@ export function Select(props: Props) {
     if (returnFocus) triggerRef.current?.focus();
   }, []);
 
-  useDismissableLayer({ enabled: isOpen, root: menuRef, trigger: triggerRef, onClose: () => close(true) });
+  // The list is portalled to <body>, so inside a dialog (Settings) it has to
+  // stack above that dialog explicitly, or it opens hidden behind it.
+  const depth = useDismissableLayer({ enabled: isOpen, root: menuRef, trigger: triggerRef, onClose: () => close(true) });
 
   // Open with the active option seeded to the current selection (or the first),
   // so the first ArrowUp/Down moves relative to a sensible starting point.
@@ -222,6 +224,7 @@ export function Select(props: Props) {
           activeIndex={activeIndex}
           anchorRef={triggerRef}
           menuRef={menuRef}
+          zIndex={layerZIndex(depth)}
           onSelect={(next) => {
             onChange(next);
             close(true);

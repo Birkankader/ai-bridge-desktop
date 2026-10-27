@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { useTranslation } from '@/i18n';
 import { isMac } from '@/config/environment';
+import { layerZIndex, topLayerDepth, useDismissableLayer } from '../Dialog';
 import { insertIntoComposer, quoteForReply } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { ContextMenuAction, ContextMenuEntry, ContextMenuItem, SEPARATOR, contextMenuEntries } from './contextMenuEntries';
 import { messageTextFor } from './messageTextSource';
@@ -113,6 +114,11 @@ export function ContextMenuHost() {
     setActive(-1);
   }, []);
 
+  // A layer like any popover, so Escape closes the menu and not the dialog
+  // (Settings) it was opened over. Its stacking order is taken before it joins.
+  useDismissableLayer({ enabled: menu !== null, root: menuRef, onClose: close });
+  const zIndex = useMemo(() => menu && layerZIndex(topLayerDepth() + 1), [menu]);
+
   useEffect(() => {
     const onContextMenu = (event: MouseEvent) => {
       if (event.shiftKey || event.defaultPrevented) return;
@@ -212,18 +218,15 @@ export function ContextMenuHost() {
   }, [menu, close, t]);
 
   // While open the menu owns the keyboard: arrows move, Enter runs, Escape
-  // closes. Caught before the composer, which would otherwise send on Enter.
+  // closes (through the layer above). Caught before the composer, which would
+  // otherwise send on Enter.
   useEffect(() => {
     if (!menu) return;
     const items = menu.entries
       .map((entry, index) => ({ entry, index }))
       .filter(({ entry }) => entry !== SEPARATOR && !entry.disabled);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         event.stopPropagation();
         if (!items.length) return;
@@ -266,8 +269,9 @@ export function ContextMenuHost() {
       role="menu"
       aria-label={t('contextMenu.label')}
       data-context-menu
-      className="fixed z-[100] min-w-[11rem] max-w-[18rem] py-1 bg-surface-raised border border-border-default rounded-md shadow-xl text-xs text-text-primary"
-      style={position ? { left: position.left, top: position.top } : { left: 0, top: 0, visibility: 'hidden' }}
+      className="fixed min-w-[11rem] max-w-[18rem] py-1 bg-surface-raised border border-border-default rounded-md shadow-xl text-xs text-text-primary"
+      // Above whatever layer is open, so a right-click in Settings is not hidden behind it.
+      style={{ zIndex: zIndex ?? undefined, ...(position ? { left: position.left, top: position.top } : { left: 0, top: 0, visibility: 'hidden' }) }}
       // Keeps focus and the selection where they were: the commands act on them.
       onMouseDown={event => event.preventDefault()}
       onContextMenu={event => event.preventDefault()}
