@@ -227,7 +227,6 @@ describe('chat streaming integration', () => {
       content: 'Hello',
       context: [],
       inputMode: 'ask_before_edit',
-      isNewSession: false,
       sessionId: 'existing-session',
       workingDir: '/test',
     }));

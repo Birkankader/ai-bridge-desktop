@@ -64,7 +64,7 @@ describe('chat admission queue integration', () => {
     expect(mocks.session.addNewSession).not.toHaveBeenCalled();
     await act(async () => { await result.current.sendMessage('first', InputModeValues.ASK_BEFORE_EDIT); });
     const sent = mocks.send.mock.calls.find(([type]) => type === MessageType.SEND_MESSAGE)?.[1];
-    expect(sent).toMatchObject({ sessionId: reserved, isNewSession: true });
+    expect(sent).toMatchObject({ sessionId: reserved });
     expect(mocks.session.addNewSession).toHaveBeenCalledWith(reserved, 'first');
   });
 
@@ -169,7 +169,6 @@ describe('chat admission queue integration', () => {
     const sends = mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE);
     expect(mocks.session.addNewSession).toHaveBeenCalledOnce();
     expect(new Set(sends.map(([, payload]) => payload.sessionId)).size).toBe(1);
-    expect(sends.map(([, payload]) => payload.isNewSession)).toEqual([true, false, false]);
     expect(sends.map(([, payload]) => payload.content)).toEqual(['first', 'second', 'third']);
   });
 
@@ -327,7 +326,7 @@ describe('chat admission queue integration', () => {
     draftRef.current = 'sent text';
     let pending!: Promise<boolean>;
     act(() => { pending = result.current.handleSubmit(undefined, InputModeValues.ASK_BEFORE_EDIT); });
-    expect(mocks.send.mock.calls.find(([type]) => type === MessageType.SEND_MESSAGE)?.[1]).toMatchObject({ isNewSession: true });
+    expect(mocks.session.addNewSession).toHaveBeenCalledOnce();
     draftRef.current = 'new draft';
     await act(async () => { accept({ taskId: 'accepted' }); await pending; });
     expect(draftRef.current).toBe('new draft');

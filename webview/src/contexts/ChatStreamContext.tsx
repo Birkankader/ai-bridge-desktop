@@ -25,7 +25,6 @@ interface SendMessageOptions {
 interface SendMessagePayload {
   [key: string]: unknown;
   sessionId: string;
-  isNewSession: boolean;
   content: string;
   attachments?: Array<Record<string, unknown>>;
   context: Context[];
@@ -476,7 +475,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
       const payload: SendMessagePayload = {
         sessionId,
-        isNewSession,
         content,
         userMessageId: userUuid,
         attachments: attachments?.map(a => ({ ...a.toPayload() })),

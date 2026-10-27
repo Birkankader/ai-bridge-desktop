@@ -72,7 +72,6 @@ interface IPCMessage {
 /** Payload for SEND_MESSAGE (WebView -> Backend) */
 interface SendMessagePayload {
   sessionId: string;
-  isNewSession: boolean;
   content: string;
   /** Image attachments encoded as base64 inline data */
   attachments?: Array<{

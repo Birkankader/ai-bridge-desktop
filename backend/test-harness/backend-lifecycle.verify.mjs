@@ -210,7 +210,6 @@ function drive(port, sessionId, workingDir) {
             content: 'lifecycle probe',
             workingDir,
             sessionId,
-            isNewSession: true,
             inputMode: 'text',
           },
         }),

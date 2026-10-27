@@ -154,7 +154,6 @@ function driveSession(sessionId) {
             content: 'lifecycle probe',
             workingDir: PROJ,
             sessionId,
-            isNewSession: true,
             inputMode: 'text',
           },
         }),

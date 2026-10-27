@@ -21,7 +21,7 @@ describe('SEND_MESSAGE task admission', () => {
   const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
   const send = (sessionId: string) => sendMessageHandler('client', {
     type: MessageType.SEND_MESSAGE, requestId: `request-${sessionId}`, timestamp: 0,
-    payload: { sessionId, workingDir: '/project', content: 'hello', isNewSession: true },
+    payload: { sessionId, workingDir: '/project', content: 'hello' },
   }, connections as unknown as ConnectionManager, bridge);
 
   beforeEach(() => {
