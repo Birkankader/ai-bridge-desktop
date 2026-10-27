@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ROUTE_META, ICON_COMPONENTS } from '@/router/routes';
 import { useRouter } from '@/router';
 import { useTranslation } from '@/i18n';
@@ -9,10 +10,17 @@ export function SettingsSidebar({ current }: { current: SettingsCategory | null 
   const { navigate } = useRouter();
   const { clear } = useSettingsSearch();
   const { t } = useTranslation('settings');
+  const currentRef = useRef<HTMLButtonElement>(null);
+
+  // In a narrow panel the list is a strip that scrolls sideways: keep the
+  // current category in view, e.g. after a search result opens About.
+  useEffect(() => {
+    currentRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [current?.id]);
 
   return (
     <nav aria-label={t('layout.title')} className="workbench-settings-nav w-48 flex-shrink-0 border-e border-border-default py-4 bg-surface-base">
-      <ul className="space-y-1 px-2">
+      <ul className="flex flex-col gap-1 px-2">
         {availableCategories().map((category) => {
           const icon = ROUTE_META[category.route].icon;
           const Icon = icon ? ICON_COMPONENTS[icon] : null;
@@ -20,6 +28,7 @@ export function SettingsSidebar({ current }: { current: SettingsCategory | null 
           return (
             <li key={category.id}>
               <button
+                ref={isActive ? currentRef : undefined}
                 type="button"
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {

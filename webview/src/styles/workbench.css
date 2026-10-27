@@ -158,19 +158,21 @@
 }
 .workbench-settings-nav li button[aria-current='page'] svg { color: var(--accent-primary); }
 .workbench-settings-content { max-width: 1080px; margin-inline: auto; padding: 28px 32px 48px; }
-.workbench-setting-section { margin-bottom: 20px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-raised); }
-.workbench-setting-section-heading { padding: 18px 20px 0; margin-bottom: 8px; }
+.workbench-setting-section { margin-bottom: 16px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-raised); }
+.workbench-setting-section-heading { padding: 14px 20px 0; margin-bottom: 4px; }
 .workbench-section-title { font-size: 14px; line-height: 1.5; letter-spacing: -.01em; }
 .workbench-setting-section > p { padding: 0 20px; margin: 0 0 10px; color: var(--text-tertiary); line-height: 1.6; }
 .workbench-setting-section-body { padding: 0 20px; }
-.workbench-setting-row { padding-block: 18px; gap: 16px; border-color: var(--border-subtle); }
+.workbench-setting-row { padding-block: 12px; column-gap: 16px; row-gap: 8px; border-color: var(--border-subtle); }
 .workbench-setting-row:last-child { border-bottom: 0; }
 /* Each setting sits in its own frame (data-setting-id), so its row is always that
    frame's last child: draw the divider between frames instead. */
 .workbench-setting-entry:not(:last-child) > .workbench-setting-row { border-bottom: 1px solid var(--border-subtle); }
-.workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -10px; color: var(--text-tertiary); font-size: 11px; }
+.workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -8px; color: var(--text-tertiary); font-size: 11px; }
 .workbench-setting-crumb:hover { color: var(--text-primary); text-decoration: underline; }
 .workbench-setting-row > div:first-child { min-width: 0; }
+.workbench-setting-control { max-width: 100%; }
+.workbench-setting-control input:not([type='checkbox']):not([type='range']), .workbench-setting-control textarea { max-width: 100%; }
 .workbench-setting-row label { font-weight: 500; font-size: 13px; }
 .workbench-setting-row input:not([type='checkbox']):not([type='range']),
 .workbench-setting-row select,
@@ -207,15 +209,15 @@
 
 /* Settings are often opened in a narrow IDE panel, independent of device type. */
 @container (max-width: 640px) {
+  /* The category list becomes a strip above the page that scrolls sideways. */
   .workbench-settings-body { flex-direction: column; }
-  .workbench-settings-nav:not(.workbench-settings-drawer) { width: 100%; padding: 6px 0; border-inline-end: 0; border-bottom: 1px solid var(--border-default); overflow-x: auto; }
-  .workbench-settings-nav:not(.workbench-settings-drawer) ul { display: flex; gap: 4px; width: max-content; }
-  .workbench-settings-nav:not(.workbench-settings-drawer) li { margin: 0; }
-  .workbench-settings-nav:not(.workbench-settings-drawer) button { white-space: nowrap; }
-  .workbench-settings-content { padding: 20px 16px 32px; }
-  .workbench-setting-row { flex-direction: column; align-items: stretch; gap: 10px; }
-  .workbench-setting-control { max-width: 100%; }
-  .workbench-setting-control input:not([type='checkbox']):not([type='range']), .workbench-setting-control textarea { max-width: 100%; }
+  .workbench-settings-nav { width: 100%; padding: 6px 0; border-inline-end: 0; border-bottom: 1px solid var(--border-default); overflow-x: auto; scrollbar-width: thin; }
+  .workbench-settings-nav ul { flex-direction: row; width: max-content; }
+  .workbench-settings-nav button { white-space: nowrap; }
+  .workbench-settings-nav li button[aria-current='page']::before { top: auto; bottom: 0; inset-inline: 12px; width: auto; height: 2px; }
+  .workbench-settings-content { padding: 16px 12px 32px; }
+  .workbench-setting-section-heading { padding-inline: 16px; }
+  .workbench-setting-section-body { padding-inline: 16px; }
 }
 @media (max-width: 440px) {
   .workbench-session-toolbar { padding-inline: 8px; gap: 4px; }

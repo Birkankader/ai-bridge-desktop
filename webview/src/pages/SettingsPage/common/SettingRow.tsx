@@ -29,9 +29,12 @@ export function SettingRow(props: SettingRowProps) {
   const { label, description, badge, isOverridden, children } = props;
   const { t } = useTranslation('settings');
 
+  // Label on the left, control on the right. The control wraps below only when
+  // the two no longer fit side by side, so a narrow panel keeps a toggle or a
+  // short select beside its label and moves just the wide controls down.
   return (
-    <div className="workbench-setting-row flex flex-col md:flex-row gap-4 md:gap-0 md:items-center md:justify-between py-3 border-b border-border-default">
-      <div className="flex-1 me-4">
+    <div className="workbench-setting-row flex flex-wrap items-center justify-between py-3 border-b border-border-default">
+      <div className="flex-1 basis-48">
         <div className="flex items-center gap-1.5">
           <label className="text-sm text-text-primary">{label}</label>
           {badge}
