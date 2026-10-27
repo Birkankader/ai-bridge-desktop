@@ -17,6 +17,8 @@ export function ScopeTabs() {
     return (
         <div className="flex items-center border-b border-border-default pt-2 px-2">
             <button
+                type="button"
+                aria-pressed={scope === 'global'}
                 onClick={() => handleScopeChange('global')}
                 className={`px-3 py-2 text-[0.8461rem] rounded-t-md font-medium transition-colors ${
                     scope === 'global'
@@ -24,10 +26,11 @@ export function ScopeTabs() {
                         : 'text-text-disabled hover:text-text-secondary'
                 }`}
             >
-                <span className="max-xs:hidden">{t('scope.global')}</span>
-                <span className="hidden max-xs:inline">{t('scope.globalShort')}</span>
+                {t('scope.global')}
             </button>
             <button
+                type="button"
+                aria-pressed={scope === 'project'}
                 onClick={() => handleScopeChange('project')}
                 disabled={!workingDirectory}
                 className={`px-3 py-2 text-[0.8461rem] rounded-t-md font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -37,8 +40,7 @@ export function ScopeTabs() {
                 }`}
                 title={!workingDirectory ? t('scope.projectDisabledTooltip') : undefined}
             >
-                <span className="max-xs:hidden">{t('scope.project')}</span>
-                <span className="hidden max-xs:inline">{t('scope.projectShort')}</span>
+                {t('scope.project')}
             </button>
         </div>
     );

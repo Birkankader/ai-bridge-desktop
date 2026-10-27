@@ -224,7 +224,7 @@ export class AcpBridge {
   private notFoundMessage(detail: string): string {
     const command = this.options.agentCommand.join(' ');
     return `${this.label} could not be started (\`${command}\`): ${detail}. ` +
-      `Install it from Settings → Connection (or run \`${HARNESS_INSTALL_HINTS[this.options.harness]}\`), ` +
+      `Install it from Settings → Model (or run \`${HARNESS_INSTALL_HINTS[this.options.harness]}\`), ` +
       'enter where it lives there, or switch the harness back to Claude Code.';
   }
 

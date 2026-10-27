@@ -23,7 +23,7 @@ vi.mock('@/contexts/WorkingDirContext', () => ({
 
 import { ClaudeSettingsProvider, useClaudeSettings } from '../ClaudeSettingsContext';
 import { useWorkingDir } from '../WorkingDirContext';
-import { ResponseLanguageInput } from '@/pages/SettingsPage/General/ResponseLanguageInput';
+import { ResponseLanguageInput } from '@/pages/SettingsPage/Chat/ResponseLanguageInput';
 
 type Scope = 'global' | 'project';
 type Values = Record<string, unknown>;

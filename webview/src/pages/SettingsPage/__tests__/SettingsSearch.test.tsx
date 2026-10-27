@@ -1,66 +1,93 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { Route } from '@/router';
 
+let mockRoute = Route.SETTINGS_MODEL;
 const navigate = vi.fn();
 vi.mock('@/router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/router')>()),
-  useRouter: () => ({ navigate }),
+  useRouter: () => ({ route: mockRoute, navigate, goBack: vi.fn() }),
 }));
-vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ scope: 'global' }) }));
+vi.mock('../useCloseSettings', () => ({ useCloseSettings: () => vi.fn() }));
+vi.mock('@/contexts/WorkingDirContext', () => ({
+  useWorkingDir: () => ({ workingDirectory: '/project' }),
+  useWorkingDirOrNull: () => ({ workingDirectory: '/project' }),
+}));
+vi.mock('@/contexts/SettingsContext', () => ({
+  useSettingsOrNull: () => null,
+  useSettings: () => ({
+    scope: 'global', setScope: vi.fn(), settings: {}, scopeSettings: {},
+    updateSetting: vi.fn(), updateSettingWithScope: vi.fn(), resetToGlobal: vi.fn(), ideAttached: false,
+  }),
+}));
+vi.mock('@/contexts/ClaudeSettingsContext', () => ({
+  useClaudeSettingsOrNull: () => null,
+  useClaudeSettings: () => ({ scope: 'global', setScope: vi.fn(), settings: {}, scopeSettings: {}, updateSetting: vi.fn() }),
+}));
 
-import { findSettings, SettingsSearchProvider, SettingsTarget } from '../SettingsSearch';
-import { SettingsDetails } from '../SettingsDetails';
+import { SettingsSearchProvider } from '../SettingsSearch';
+import { SettingsLayout } from '../SettingsLayout';
+import { categoryForRoute } from '../catalog';
 
-const identity = (key: string) => key;
+function renderSettings() {
+  return render(
+    <SettingsSearchProvider>
+      <SettingsLayout category={categoryForRoute(mockRoute)} />
+    </SettingsSearchProvider>,
+  );
+}
 
-beforeEach(() => navigate.mockReset());
+const search = () => screen.getByRole('searchbox', { name: 'Find a setting' });
 
-describe('findSettings', () => {
-  it('matches the user words the report names, in English and Turkish', () => {
-    expect(findSettings('RAM', identity).map(item => item.id)).toEqual(['low-resource']);
-    expect(findSettings('izin', identity).map(item => item.id)).toEqual(['permissions']);
-    expect(findSettings('Enter', identity).map(item => item.id)).toEqual(['send-key']);
-    expect(findSettings('diff', identity).map(item => item.id)).toEqual(['diff-view']);
-  });
-
-  it('ignores case and Turkish diacritics, and needs every word', () => {
-    expect(findSettings('YOĞUNLUK', identity).map(item => item.id)).toEqual(['density']);
-    expect(findSettings('yogunluk', identity).map(item => item.id)).toEqual(['density']);
-    expect(findSettings('ram izin', identity)).toEqual([]);
-    expect(findSettings('   ', identity)).toEqual([]);
-  });
+beforeEach(() => {
+  navigate.mockReset();
+  mockRoute = Route.SETTINGS_ADVANCED;
 });
 
-describe('SettingsSearchProvider', () => {
-  function renderSettings() {
-    return render(
-      <SettingsSearchProvider>
-        <SettingsDetails id="chat" title="Chat details">
-          <SettingsTarget id="low-resource"><button type="button">Low resource toggle</button></SettingsTarget>
-        </SettingsDetails>
-      </SettingsSearchProvider>,
-    );
-  }
-
-  it('opens the closed section, then focuses and marks the setting', () => {
+describe('settings search', () => {
+  it('shows a matching row in place, ready to change, under where it lives', () => {
     renderSettings();
-    expect(screen.queryByText('Low resource toggle')).toBeNull();
+    fireEvent.change(search(), { target: { value: 'ram' } });
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a setting' }), { target: { value: 'ram' } });
-    fireEvent.click(screen.getByRole('button', { name: /Low Resource Mode/i }));
+    const results = screen.getByRole('region', { name: 'Matching settings' });
+    expect(results.textContent).toContain('Advanced');
+    expect(screen.getByRole('switch', { name: 'Low resource mode' })).toBeInTheDocument();
+    // No category is current while results stand in for the page.
+    expect(screen.getByRole('navigation').querySelector('[aria-current="page"]')).toBeNull();
+  });
 
-    const control = screen.getByRole('button', { name: 'Low resource toggle' });
-    expect(navigate).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
-    expect(document.activeElement).toBe(control);
-    expect(control.parentElement?.className).toContain('workbench-setting-match');
+  it('goes to the page of a result that lives on another page', () => {
+    renderSettings();
+    fireEvent.change(search(), { target: { value: 'sound' } });
+    const results = screen.getByRole('region', { name: 'Matching settings' });
+    fireEvent.click(within(results).getByRole('button', { name: 'Notifications' }));
+
+    expect(navigate).toHaveBeenCalledWith(Route.SETTINGS_NOTIFICATIONS);
     // The query is cleared so the result list does not cover the setting it found.
-    expect(screen.getByRole('searchbox', { name: 'Find a setting' })).toHaveValue('');
+    expect(search()).toHaveValue('');
+  });
+
+  it('stays put for a result on the page already open, and focuses its control', async () => {
+    renderSettings();
+    fireEvent.change(search(), { target: { value: 'log level' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Advanced › Debugging' })));
+
+    expect(navigate).not.toHaveBeenCalled();
+    const control = screen.getByRole('button', { name: 'Log Level' });
+    expect(document.activeElement).toBe(control);
+    expect(control.closest('[data-setting-id]')?.className).toContain('workbench-setting-match');
   });
 
   it('says so when nothing matches', () => {
     renderSettings();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a setting' }), { target: { value: 'zzzz' } });
+    fireEvent.change(search(), { target: { value: 'zzzz' } });
     expect(screen.getByRole('status').textContent).toBe('No matching settings');
+  });
+
+  it('clears the search on the first Escape', () => {
+    renderSettings();
+    fireEvent.change(search(), { target: { value: 'ram' } });
+    fireEvent.keyDown(search(), { key: 'Escape' });
+    expect(search()).toHaveValue('');
   });
 });

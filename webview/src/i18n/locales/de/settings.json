@@ -1,10 +1,10 @@
 {
   "search": {
     "label": "Einstellung finden",
-    "placeholder": "Einstellungen durchsuchen: RAM, Berechtigungen, Enter, Diff…",
+    "placeholder": "Alle Einstellungen durchsuchen: Modell, Enter, Diff, MCP…",
     "results": "Passende Einstellungen",
     "empty": "Keine passenden Einstellungen",
-    "connectionScope": "Geltungsbereich wird im Abschnitt „Verbindung“ angezeigt"
+    "open": "Öffnen"
   },
   "density": {
     "label": "Oberflächendichte",
@@ -15,7 +15,6 @@
   "layout": {
     "title": "Einstellungen",
     "back": "Zurück",
-    "toggleMenu": "Menü umschalten",
     "close": "Schließen"
   },
   "save": {
@@ -28,25 +27,20 @@
     "failedFor": "{{label}} konnte nicht gespeichert werden. Öffnen Sie die Einstellungen erneut, um den Wert zu prüfen."
   },
   "nav": {
-    "general": "Chat",
-    "appearance": "Erscheinungsbild",
     "model": "Modell",
+    "chat": "Chat",
     "permissions": "Berechtigungen",
-    "privacy": "Datenschutz",
-    "cli": "Verbindung",
-    "browser": "Browser",
-    "ide": "IDE",
-    "account": "Konto & Pool",
-    "usage": "Nutzung",
-    "tunnel": "Tunnel",
-    "releases": "Installation and updates",
+    "editor": "Editor",
+    "appearance": "Erscheinungsbild",
+    "mcp": "MCP-Server",
+    "notifications": "Benachrichtigungen",
+    "claudeCode": "Claude Code",
+    "advanced": "Erweitert",
     "about": "Über"
   },
   "scope": {
-    "global": "Benutzereinstellungen (Global)",
-    "globalShort": "Benutzer (Global)",
-    "project": "Projekteinstellungen (Lokal)",
-    "projectShort": "Projekt (Lokal)",
+    "global": "Alle Projekte",
+    "project": "Dieses Projekt",
     "projectDisabledTooltip": "Öffne ein Projekt, um Projekteinstellungen zu verwenden"
   },
   "general": {
@@ -142,7 +136,6 @@
     }
   },
   "appearance": {
-    "title": "Erscheinungsbild",
     "theme": {
       "colorTheme": {
         "label": "Farbdesign",
@@ -169,7 +162,6 @@
       "description": "Lange Zeilen in Diffs und Werkzeugausgaben umbrechen statt seitlich zu scrollen."
     },
     "scrolling": {
-      "sectionTitle": "Scrollen",
       "autoScrollThreshold": {
         "label": "Wiederaufnahme-Abstand für automatisches Scrollen",
         "description": "Wenn du weiter als diese Pixelanzahl vom unteren Rand nach oben scrollst, pausiert das automatische Scrollen, damit du ungestört lesen kannst. Es wird fortgesetzt, sobald du wieder in diesen Bereich zurückscrollst. Ein kleinerer Wert bedeutet, dass du näher zurückkehren musst, um es erneut zu aktivieren. Standard {{value}}.",
@@ -195,7 +187,6 @@
     }
   },
   "advanced": {
-    "title": "Erweitert",
     "debugging": {
       "sectionTitle": "Debugging",
       "debugMode": {
@@ -215,21 +206,17 @@
     }
   },
   "permissions": {
-    "heading": "Berechtigungen",
     "notSet": "Nicht festgelegt (global verwenden)",
     "bypassMode": {
-      "sectionTitle": "Bypass-Modus",
       "label": "Bypass-Modus deaktivieren",
       "description": "Verhindert, dass der Bypass-Berechtigungsmodus aktiviert wird"
     },
     "defaultMode": {
-      "sectionTitle": "Standard-Eingabemodus",
       "label": "Standard-Eingabemodus",
       "description": "Anfänglicher Berechtigungsmodus beim Öffnen einer neuen Sitzung"
     }
   },
   "about": {
-    "heading": "Über",
     "versionInfo": {
       "title": "Versionsinformationen",
       "pluginVersion": "Plugin-Version",
@@ -256,7 +243,6 @@
   },
   "browser": {
     "notifications": {
-      "title": "Benachrichtigungen",
       "sound": {
         "label": "Ton",
         "ariaLabel": "Benachrichtigungston",
@@ -268,7 +254,6 @@
       }
     },
     "permissions": {
-      "title": "Berechtigungen",
       "revokeHint": "Zum Widerrufen in deinen Browsereinstellungen ändern.",
       "deniedHint": "In den Browsereinstellungen aktivieren",
       "granted": "Erteilt",
@@ -304,6 +289,7 @@
     "model": {
       "label": "Standardmodell",
       "description": "Standardmodell für neue Sitzungen",
+      "claudeOnly": "Gilt für Claude-Code-Chats; {{harness}} wählt sein eigenes Modell.",
       "defaultRecommended": "Standard (empfohlen)",
       "syncToDefault": {
         "label": "Modelländerungen mit der Standardeinstellung synchronisieren",
@@ -334,7 +320,6 @@
     "openDocs": "Doku öffnen"
   },
   "ide": {
-    "sectionTitle": "IDE-Integration",
     "attachEditorContext": {
       "label": "Editor-Datei standardmäßig anhängen",
       "description": "Jede Sitzung beginnt mit der geöffneten Datei oder Auswahl im Anhang. Wenn du das ausschaltest, erscheint der Chip weiterhin, ist aber zunächst deaktiviert — ein Klick hängt die Datei für diese Sitzung an."
@@ -351,12 +336,6 @@
     }
   },
   "office": {
-    "messages": "Messages",
-    "chatDetails": "More chat settings",
-    "editorDetails": "Editor context",
-    "appearanceDetails": "Layout and scrolling",
-    "connectionDetails": "CLI paths and diagnostics",
-    "aboutDetails": "About, installation and privacy",
     "connectionAction": "Connection settings"
   },
   "connection": {
@@ -406,7 +385,6 @@
     "installing": "Wird installiert… das kann einige Minuten dauern.",
     "installNote": "Installiert {{package}}, gebaut aus dem GitHub-Repository des Projekts, in den eigenen Ordner von AI Bridge.",
     "installFailed": "Installation fehlgeschlagen: {{error}}",
-    "claudeConnection": "Claude Code-Verbindung (API, MCP)",
     "source": {
       "setting": "Ihr Pfad",
       "env": "AI_BRIDGE_HARNESS_COMMAND",

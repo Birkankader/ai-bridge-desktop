@@ -1,10 +1,10 @@
 {
   "search": {
     "label": "ابحث عن إعداد",
-    "placeholder": "ابحث في الإعدادات: RAM، الأذونات، Enter، diff…",
+    "placeholder": "ابحث في كل الإعدادات: النموذج، Enter، diff، MCP…",
     "results": "الإعدادات المطابقة",
     "empty": "لا توجد إعدادات مطابقة",
-    "connectionScope": "يظهر النطاق في قسم الاتصال"
+    "open": "فتح"
   },
   "density": {
     "label": "كثافة الواجهة",
@@ -15,7 +15,6 @@
   "layout": {
     "title": "الإعدادات",
     "back": "رجوع",
-    "toggleMenu": "تبديل القائمة",
     "close": "إغلاق"
   },
   "save": {
@@ -28,25 +27,20 @@
     "failedFor": "تعذر حفظ {{label}}. أعد فتح الإعدادات للتحقق من القيمة."
   },
   "nav": {
-    "general": "المحادثة",
-    "appearance": "المظهر",
     "model": "النموذج",
+    "chat": "المحادثة",
     "permissions": "الأذونات",
-    "privacy": "الخصوصية",
-    "cli": "الاتصال",
-    "browser": "المتصفح",
-    "ide": "IDE",
-    "account": "الحساب والمجموعات",
-    "usage": "الاستخدام",
-    "tunnel": "النفق",
-    "releases": "Installation and updates",
+    "editor": "المحرر",
+    "appearance": "المظهر",
+    "mcp": "خوادم MCP",
+    "notifications": "الإشعارات",
+    "claudeCode": "Claude Code",
+    "advanced": "متقدّم",
     "about": "حول"
   },
   "scope": {
-    "global": "إعدادات المستخدم (عام)",
-    "globalShort": "المستخدم (عام)",
-    "project": "إعدادات المشروع (محلي)",
-    "projectShort": "المشروع (محلي)",
+    "global": "كل المشاريع",
+    "project": "هذا المشروع",
     "projectDisabledTooltip": "افتح مشروعًا لاستخدام إعدادات المشروع"
   },
   "general": {
@@ -142,7 +136,6 @@
     }
   },
   "appearance": {
-    "title": "المظهر",
     "theme": {
       "colorTheme": {
         "label": "سمة الألوان",
@@ -169,7 +162,6 @@
       "description": "طيّ الأسطر الطويلة في الفروق ومخرجات الأدوات بدلاً من التمرير الأفقي."
     },
     "scrolling": {
-      "sectionTitle": "التمرير",
       "autoScrollThreshold": {
         "label": "مسافة استئناف التمرير التلقائي",
         "description": "التمرير للأعلى إلى ما يتجاوز هذا العدد من البكسلات من الأسفل يوقف التمرير التلقائي مؤقتًا لتتمكن من القراءة بحرية. ويُستأنف بمجرد عودتك ضمن هذه المسافة. كلما كانت القيمة أصغر، وجب العودة أقرب لإعادة التفعيل. الافتراضي {{value}}.",
@@ -195,7 +187,6 @@
     }
   },
   "advanced": {
-    "title": "متقدّم",
     "debugging": {
       "sectionTitle": "تصحيح الأخطاء",
       "debugMode": {
@@ -215,21 +206,17 @@
     }
   },
   "permissions": {
-    "heading": "الأذونات",
     "notSet": "غير معيّن (استخدام الإعداد العام)",
     "bypassMode": {
-      "sectionTitle": "وضع التجاوز",
       "label": "تعطيل وضع التجاوز",
       "description": "منع تفعيل وضع تجاوز الأذونات"
     },
     "defaultMode": {
-      "sectionTitle": "وضع الإدخال الافتراضي",
       "label": "وضع الإدخال الافتراضي",
       "description": "وضع الأذونات الأولي عند فتح جلسة جديدة"
     }
   },
   "about": {
-    "heading": "حول",
     "versionInfo": {
       "title": "معلومات الإصدار",
       "pluginVersion": "إصدار الإضافة",
@@ -256,7 +243,6 @@
   },
   "browser": {
     "notifications": {
-      "title": "الإشعارات",
       "sound": {
         "label": "الصوت",
         "ariaLabel": "صوت الإشعار",
@@ -268,7 +254,6 @@
       }
     },
     "permissions": {
-      "title": "الأذونات",
       "revokeHint": "للإلغاء، غيّر ذلك في إعدادات متصفحك.",
       "deniedHint": "التفعيل من إعدادات المتصفح",
       "granted": "ممنوح",
@@ -304,6 +289,7 @@
     "model": {
       "label": "النموذج الافتراضي",
       "description": "النموذج الافتراضي للجلسات الجديدة",
+      "claudeOnly": "ينطبق على محادثات Claude Code؛ يختار {{harness}} نموذجه الخاص.",
       "defaultRecommended": "الافتراضي (موصى به)",
       "syncToDefault": {
         "label": "مزامنة تغييرات النموذج مع الإعداد الافتراضي",
@@ -334,7 +320,6 @@
     "openDocs": "فتح المستندات"
   },
   "ide": {
-    "sectionTitle": "التكامل مع بيئة التطوير",
     "attachEditorContext": {
       "label": "إرفاق ملف المحرر افتراضيًا",
       "description": "تبدأ كل جلسة والملف المفتوح أو التحديد مُرفَق. عند إيقاف هذا الخيار تظل الشارة ظاهرة لكنها تبدأ مُعطَّلة — انقر عليها لإرفاق الملف في تلك الجلسة."
@@ -351,12 +336,6 @@
     }
   },
   "office": {
-    "messages": "Messages",
-    "chatDetails": "More chat settings",
-    "editorDetails": "Editor context",
-    "appearanceDetails": "Layout and scrolling",
-    "connectionDetails": "CLI paths and diagnostics",
-    "aboutDetails": "About, installation and privacy",
     "connectionAction": "Connection settings"
   },
   "connection": {
@@ -406,7 +385,6 @@
     "installing": "جارٍ التثبيت… قد يستغرق ذلك بضع دقائق.",
     "installNote": "يثبّت {{package}}، المبني من مستودع GitHub الخاص بالمشروع، في مجلد AI Bridge الخاص.",
     "installFailed": "فشل التثبيت: {{error}}",
-    "claudeConnection": "اتصال Claude Code (API، MCP)",
     "source": {
       "setting": "الموقع الذي أدخلته",
       "env": "AI_BRIDGE_HARNESS_COMMAND",

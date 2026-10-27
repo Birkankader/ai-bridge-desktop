@@ -557,7 +557,7 @@ describe('AcpBridge', () => {
     await waitFor(e => e.type === 'result');
     const text = assistantText(events);
     expect(text).toContain('could not be started (`fake-agent acp`): command not found');
-    expect(text).toContain('Settings → Connection');
+    expect(text).toContain('Settings → Model');
   });
 
   it('reports a provider failure as the CLI reports its API errors, so recovery retries it', async () => {

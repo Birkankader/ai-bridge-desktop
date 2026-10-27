@@ -1,10 +1,10 @@
 {
   "search": {
     "label": "Trouver un paramètre",
-    "placeholder": "Rechercher dans les paramètres : RAM, autorisations, Entrée, diff…",
+    "placeholder": "Rechercher dans tous les paramètres : modèle, Entrée, diff, MCP…",
     "results": "Paramètres correspondants",
     "empty": "Aucun paramètre correspondant",
-    "connectionScope": "Portée affichée dans la section Connexion"
+    "open": "Ouvrir"
   },
   "density": {
     "label": "Densité de l’interface",
@@ -15,7 +15,6 @@
   "layout": {
     "title": "Paramètres",
     "back": "Retour",
-    "toggleMenu": "Afficher/masquer le menu",
     "close": "Fermer"
   },
   "save": {
@@ -28,25 +27,20 @@
     "failedFor": "Impossible d'enregistrer {{label}}. Rouvrez les paramètres pour vérifier la valeur."
   },
   "nav": {
-    "general": "Discussion",
-    "appearance": "Apparence",
     "model": "Modèle",
+    "chat": "Discussion",
     "permissions": "Autorisations",
-    "privacy": "Confidentialité",
-    "cli": "Connexion",
-    "browser": "Navigateur",
-    "ide": "IDE",
-    "account": "Compte et groupes",
-    "usage": "Utilisation",
-    "tunnel": "Tunnel",
-    "releases": "Installation and updates",
+    "editor": "Éditeur",
+    "appearance": "Apparence",
+    "mcp": "Serveurs MCP",
+    "notifications": "Notifications",
+    "claudeCode": "Claude Code",
+    "advanced": "Avancé",
     "about": "À propos"
   },
   "scope": {
-    "global": "Paramètres utilisateur (Global)",
-    "globalShort": "Utilisateur (Global)",
-    "project": "Paramètres du projet (Local)",
-    "projectShort": "Projet (Local)",
+    "global": "Tous les projets",
+    "project": "Ce projet",
     "projectDisabledTooltip": "Ouvrez un projet pour utiliser les paramètres du projet"
   },
   "general": {
@@ -142,7 +136,6 @@
     }
   },
   "appearance": {
-    "title": "Apparence",
     "theme": {
       "colorTheme": {
         "label": "Thème de couleur",
@@ -169,7 +162,6 @@
       "description": "Replier les longues lignes des diffs et sorties d'outils au lieu de défiler latéralement."
     },
     "scrolling": {
-      "sectionTitle": "Défilement",
       "autoScrollThreshold": {
         "label": "Distance de reprise du défilement automatique",
         "description": "Si vous faites défiler au-delà de ce nombre de pixels depuis le bas, le défilement automatique se met en pause afin que vous puissiez lire librement. Il reprend dès que vous revenez dans cette distance. Plus la valeur est petite, plus vous devez revenir près du bas pour réactiver. Par défaut {{value}}.",
@@ -195,7 +187,6 @@
     }
   },
   "advanced": {
-    "title": "Avancé",
     "debugging": {
       "sectionTitle": "Débogage",
       "debugMode": {
@@ -215,21 +206,17 @@
     }
   },
   "permissions": {
-    "heading": "Autorisations",
     "notSet": "Non défini (utiliser le paramètre global)",
     "bypassMode": {
-      "sectionTitle": "Mode contournement",
       "label": "Désactiver le mode contournement",
       "description": "Empêche l'activation du mode de contournement des autorisations"
     },
     "defaultMode": {
-      "sectionTitle": "Mode de saisie par défaut",
       "label": "Mode de saisie par défaut",
       "description": "Mode d'autorisation initial lors de l'ouverture d'une nouvelle session"
     }
   },
   "about": {
-    "heading": "À propos",
     "versionInfo": {
       "title": "Informations de version",
       "pluginVersion": "Version du plugin",
@@ -256,7 +243,6 @@
   },
   "browser": {
     "notifications": {
-      "title": "Notifications",
       "sound": {
         "label": "Son",
         "ariaLabel": "Son de notification",
@@ -268,7 +254,6 @@
       }
     },
     "permissions": {
-      "title": "Autorisations",
       "revokeHint": "Pour révoquer, modifiez les paramètres de votre navigateur.",
       "deniedHint": "Activer depuis les paramètres du navigateur",
       "granted": "Accordée",
@@ -304,6 +289,7 @@
     "model": {
       "label": "Modèle par défaut",
       "description": "Modèle par défaut pour les nouvelles sessions",
+      "claudeOnly": "S'applique aux chats Claude Code ; {{harness}} choisit son propre modèle.",
       "defaultRecommended": "Par défaut (recommandé)",
       "syncToDefault": {
         "label": "Synchroniser les changements de modèle avec le réglage par défaut",
@@ -334,7 +320,6 @@
     "openDocs": "Ouvrir la doc"
   },
   "ide": {
-    "sectionTitle": "Intégration à l'IDE",
     "attachEditorContext": {
       "label": "Joindre le fichier de l'éditeur par défaut",
       "description": "Chaque session démarre avec le fichier ouvert ou la sélection en pièce jointe. Si vous désactivez cette option, la puce reste affichée mais démarre désactivée : cliquez dessus pour joindre le fichier le temps de la session."
@@ -351,12 +336,6 @@
     }
   },
   "office": {
-    "messages": "Messages",
-    "chatDetails": "More chat settings",
-    "editorDetails": "Editor context",
-    "appearanceDetails": "Layout and scrolling",
-    "connectionDetails": "CLI paths and diagnostics",
-    "aboutDetails": "About, installation and privacy",
     "connectionAction": "Connection settings"
   },
   "connection": {
@@ -406,7 +385,6 @@
     "installing": "Installation… cela peut prendre quelques minutes.",
     "installNote": "Installe {{package}}, construit depuis le dépôt GitHub du projet, dans le dossier propre à AI Bridge.",
     "installFailed": "Échec de l'installation : {{error}}",
-    "claudeConnection": "Connexion Claude Code (API, MCP)",
     "source": {
       "setting": "Votre emplacement",
       "env": "AI_BRIDGE_HARNESS_COMMAND",

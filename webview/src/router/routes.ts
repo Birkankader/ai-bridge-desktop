@@ -7,9 +7,10 @@ import {
   InformationCircleIcon,
   ArrowsRightLeftIcon,
   BellIcon,
-  LockClosedIcon,
   CodeBracketSquareIcon,
   CpuChipIcon,
+  ChatBubbleLeftRightIcon,
+  ServerStackIcon,
 } from '@heroicons/react/24/outline';
 import type { ComponentType, SVGProps } from 'react';
 // Imported from the parameter module rather than WorkingDirContext: that
@@ -29,9 +30,10 @@ export enum IconName {
   INFORMATION_CIRCLE = 'InformationCircleIcon',
   ARROWS_RIGHT_LEFT = 'ArrowsRightLeftIcon',
   BELL = 'BellIcon',
-  LOCK_CLOSED = 'LockClosedIcon',
   CODE_BRACKET_SQUARE = 'CodeBracketSquareIcon',
   CPU_CHIP = 'CpuChipIcon',
+  CHAT_BUBBLE = 'ChatBubbleLeftRightIcon',
+  SERVER_STACK = 'ServerStackIcon',
 }
 
 /**
@@ -51,16 +53,20 @@ export enum Route {
   // thing carried across is this URL.
   DIFF = 'diff/:tool_use_id',
   SETTINGS = 'settings',
+  // Where every "open settings" entry point lands (the IDE action, the gear,
+  // the palette): the first category. Not a category of its own.
   SETTINGS_GENERAL = 'settings/general',
-  SETTINGS_APPEARANCE = 'settings/appearance',
+  // One route per settings category, in the order of the settings catalog.
   SETTINGS_MODEL = 'settings/model',
+  SETTINGS_CHAT = 'settings/chat',
   SETTINGS_PERMISSIONS = 'settings/permissions',
-  SETTINGS_CLI = 'settings/cli',
+  SETTINGS_EDITOR = 'settings/editor',
+  SETTINGS_APPEARANCE = 'settings/appearance',
+  SETTINGS_MCP = 'settings/mcp',
+  SETTINGS_NOTIFICATIONS = 'settings/notifications',
+  SETTINGS_CLAUDE_CODE = 'settings/claude-code',
   SETTINGS_ADVANCED = 'settings/advanced',
-  SETTINGS_BROWSER = 'settings/browser',
-  SETTINGS_IDE = 'settings/ide',
   SETTINGS_ABOUT = 'settings/about',
-  SETTINGS_PRIVACY = 'settings/privacy',
   SWITCH_ACCOUNT = 'switch-account',
 }
 
@@ -81,7 +87,6 @@ export interface RouteMeta {
   label: string;
   icon: IconName | null;
   description?: string;
-  scopeSupport?: 'both' | 'none';
 }
 
 /**
@@ -126,73 +131,58 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   },
   [Route.SETTINGS_GENERAL]: {
     path: '/settings/general',
-    label: 'General',
+    label: 'Settings',
     icon: IconName.COG,
-    description: 'General settings',
-    scopeSupport: 'both',
-  },
-  [Route.SETTINGS_APPEARANCE]: {
-    path: '/settings/appearance',
-    label: 'Appearance',
-    icon: IconName.SWATCH,
-    description: 'Theme and display settings',
-    scopeSupport: 'both',
   },
   [Route.SETTINGS_MODEL]: {
     path: '/settings/model',
     label: 'Model',
     icon: IconName.CPU_CHIP,
-    description: 'Default model and switching behavior',
-    scopeSupport: 'both',
+  },
+  [Route.SETTINGS_CHAT]: {
+    path: '/settings/chat',
+    label: 'Chat',
+    icon: IconName.CHAT_BUBBLE,
   },
   [Route.SETTINGS_PERMISSIONS]: {
     path: '/settings/permissions',
     label: 'Permissions',
     icon: IconName.SHIELD_CHECK,
-    description: 'Tool approval settings',
-    scopeSupport: 'both',
   },
-  [Route.SETTINGS_CLI]: {
-    path: '/settings/cli',
-    label: 'CLI',
+  [Route.SETTINGS_EDITOR]: {
+    path: '/settings/editor',
+    label: 'Editor',
+    icon: IconName.CODE_BRACKET_SQUARE,
+  },
+  [Route.SETTINGS_APPEARANCE]: {
+    path: '/settings/appearance',
+    label: 'Appearance',
+    icon: IconName.SWATCH,
+  },
+  [Route.SETTINGS_MCP]: {
+    path: '/settings/mcp',
+    label: 'MCP servers',
+    icon: IconName.SERVER_STACK,
+  },
+  [Route.SETTINGS_NOTIFICATIONS]: {
+    path: '/settings/notifications',
+    label: 'Notifications',
+    icon: IconName.BELL,
+  },
+  [Route.SETTINGS_CLAUDE_CODE]: {
+    path: '/settings/claude-code',
+    label: 'Claude Code',
     icon: IconName.COMMAND_LINE,
-    description: 'Claude CLI configuration',
-    scopeSupport: 'both',
   },
   [Route.SETTINGS_ADVANCED]: {
     path: '/settings/advanced',
     label: 'Advanced',
     icon: IconName.ADJUSTMENTS,
-    description: 'Debug and advanced options',
-    scopeSupport: 'both',
-  },
-  [Route.SETTINGS_BROWSER]: {
-    path: '/settings/browser',
-    label: 'Browser',
-    icon: IconName.BELL,
-    description: 'Browser-only options',
-    scopeSupport: 'none',
-  },
-  [Route.SETTINGS_IDE]: {
-    path: '/settings/ide',
-    label: 'IDE',
-    icon: IconName.CODE_BRACKET_SQUARE,
-    description: 'IDE integration options',
-    scopeSupport: 'none',
   },
   [Route.SETTINGS_ABOUT]: {
     path: '/settings/about',
     label: 'About',
     icon: IconName.INFORMATION_CIRCLE,
-    description: 'Version and information',
-    scopeSupport: 'none',
-  },
-  [Route.SETTINGS_PRIVACY]: {
-    path: '/settings/privacy',
-    label: 'Privacy',
-    icon: IconName.LOCK_CLOSED,
-    description: 'Privacy settings',
-    scopeSupport: 'none',
   },
 };
 
@@ -208,9 +198,10 @@ export const ICON_COMPONENTS: Record<IconName, ComponentType<SVGProps<SVGSVGElem
   [IconName.INFORMATION_CIRCLE]: InformationCircleIcon,
   [IconName.ARROWS_RIGHT_LEFT]: ArrowsRightLeftIcon,
   [IconName.BELL]: BellIcon,
-  [IconName.LOCK_CLOSED]: LockClosedIcon,
   [IconName.CODE_BRACKET_SQUARE]: CodeBracketSquareIcon,
   [IconName.CPU_CHIP]: CpuChipIcon,
+  [IconName.CHAT_BUBBLE]: ChatBubbleLeftRightIcon,
+  [IconName.SERVER_STACK]: ServerStackIcon,
 };
 
 /**
@@ -355,22 +346,4 @@ export function isSettingsRoute(route: Route): boolean {
  */
 export function isSwitchAccountRoute(route: Route): boolean {
   return route === Route.SWITCH_ACCOUNT;
-}
-
-/**
- * List of settings submenu routes
- */
-export const SETTINGS_SUB_ROUTES: Route[] = [
-  Route.SETTINGS_GENERAL,
-  Route.SETTINGS_APPEARANCE,
-  Route.SETTINGS_CLI,
-];
-
-/** Legacy deep links keep their destination controls and saved scope values. */
-export function settingsGroupForRoute(route: Route): Route {
-  if (route === Route.SETTINGS_APPEARANCE) return route;
-  if ([Route.SETTINGS_GENERAL, Route.SETTINGS_MODEL, Route.SETTINGS_PERMISSIONS, Route.SETTINGS_IDE, Route.SETTINGS].includes(route)) {
-    return Route.SETTINGS_GENERAL;
-  }
-  return Route.SETTINGS_CLI;
 }

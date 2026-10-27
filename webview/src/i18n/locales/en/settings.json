@@ -1,10 +1,10 @@
 {
   "search": {
     "label": "Find a setting",
-    "placeholder": "Search settings: RAM, permissions, Enter, diff…",
+    "placeholder": "Search all settings: model, Enter, diff, MCP…",
     "results": "Matching settings",
     "empty": "No matching settings",
-    "connectionScope": "Scope shown in the connection section"
+    "open": "Open"
   },
   "density": {
     "label": "Interface density",
@@ -15,7 +15,6 @@
   "layout": {
     "title": "Settings",
     "back": "Back",
-    "toggleMenu": "Toggle menu",
     "close": "Close"
   },
   "save": {
@@ -28,25 +27,20 @@
     "failedFor": "Could not save {{label}}. Reopen Settings to check the value."
   },
   "nav": {
-    "general": "Chat",
-    "appearance": "Appearance",
     "model": "Model",
+    "chat": "Chat",
     "permissions": "Permissions",
-    "privacy": "Privacy",
-    "cli": "Connection",
-    "browser": "Browser",
-    "ide": "IDE",
-    "account": "Account & Pool",
-    "usage": "Usage",
-    "tunnel": "Tunnel",
-    "releases": "Installation and updates",
+    "editor": "Editor",
+    "appearance": "Appearance",
+    "mcp": "MCP servers",
+    "notifications": "Notifications",
+    "claudeCode": "Claude Code",
+    "advanced": "Advanced",
     "about": "About"
   },
   "scope": {
-    "global": "User Settings (Global)",
-    "globalShort": "User (Global)",
-    "project": "Project Settings (Local)",
-    "projectShort": "Project (Local)",
+    "global": "All projects",
+    "project": "This project",
     "projectDisabledTooltip": "Open a project to use project settings"
   },
   "general": {
@@ -142,7 +136,6 @@
     }
   },
   "appearance": {
-    "title": "Appearance",
     "theme": {
       "colorTheme": {
         "label": "Color Theme",
@@ -169,7 +162,6 @@
       "description": "Fold long lines in diffs and tool output instead of scrolling sideways."
     },
     "scrolling": {
-      "sectionTitle": "Scrolling",
       "autoScrollThreshold": {
         "label": "Auto-scroll resume distance",
         "description": "Scrolling further than this many pixels from the bottom pauses auto-scroll so you can read freely. It resumes once you scroll back within that distance. Smaller means you must return closer to re-engage. Default {{value}}.",
@@ -195,7 +187,6 @@
     }
   },
   "advanced": {
-    "title": "Advanced",
     "debugging": {
       "sectionTitle": "Debugging",
       "debugMode": {
@@ -215,21 +206,17 @@
     }
   },
   "permissions": {
-    "heading": "Permissions",
     "notSet": "Not set (use global)",
     "bypassMode": {
-      "sectionTitle": "Bypass Mode",
       "label": "Disable Bypass Mode",
       "description": "Prevent bypass permissions mode from being activated"
     },
     "defaultMode": {
-      "sectionTitle": "Default Input Mode",
       "label": "Default Input Mode",
       "description": "Initial permission mode when opening a new session"
     }
   },
   "about": {
-    "heading": "About",
     "versionInfo": {
       "title": "Version Information",
       "pluginVersion": "Plugin Version",
@@ -256,7 +243,6 @@
   },
   "browser": {
     "notifications": {
-      "title": "Notifications",
       "sound": {
         "label": "Sound",
         "ariaLabel": "Notification Sound",
@@ -268,7 +254,6 @@
       }
     },
     "permissions": {
-      "title": "Permissions",
       "revokeHint": "To revoke, change in your browser settings.",
       "deniedHint": "Enable from browser settings",
       "granted": "Granted",
@@ -304,6 +289,7 @@
     "model": {
       "label": "Default Model",
       "description": "Default model for new sessions",
+      "claudeOnly": "Applies to Claude Code chats; {{harness}} picks its own model.",
       "defaultRecommended": "Default (recommended)",
       "syncToDefault": {
         "label": "Sync model changes to default",
@@ -334,7 +320,6 @@
     "openDocs": "Open docs"
   },
   "ide": {
-    "sectionTitle": "IDE integration",
     "attachEditorContext": {
       "label": "Attach the editor file by default",
       "description": "Start each session with the open file or selection attached. Turn this off and the chip still appears, but starts switched off — click it to attach for that session."
@@ -351,12 +336,6 @@
     }
   },
   "office": {
-    "messages": "Messages",
-    "chatDetails": "More chat settings",
-    "editorDetails": "Editor context",
-    "appearanceDetails": "Layout and scrolling",
-    "connectionDetails": "CLI paths and diagnostics",
-    "aboutDetails": "About, installation and privacy",
     "connectionAction": "Connection settings"
   },
   "connection": {
@@ -406,7 +385,6 @@
     "installing": "Installing… this can take a few minutes.",
     "installNote": "Installs {{package}}, built from the project's GitHub repository, into AI Bridge's own folder.",
     "installFailed": "Install failed: {{error}}",
-    "claudeConnection": "Claude Code connection (API, MCP)",
     "source": {
       "setting": "Your location",
       "env": "AI_BRIDGE_HARNESS_COMMAND",

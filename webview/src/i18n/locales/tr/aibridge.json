@@ -56,7 +56,7 @@
     "owner": "Sahibi ve geliştiricisi",
     "description": "AI Bridge, Claude Code ile JetBrains IDE içinde çalışmanızı sağlayan bağımsız bir geliştirme alanıdır. Kod bağlamını paylaşın, değişiklikleri inceleyin ve görevlerinizi aynı çalışma alanından yönetin.",
     "helpTitle": "Yerel yardım",
-    "help": "Hesap ayarlarından Claude hesabınızı veya yapılandırdığınız sağlayıcıyı bağlayın, projenizi seçip mesaj gönderin. Arama ile geçmiş mesajları bulun; yer imleri ve karar notları kaydedin. Kaynaklar bölümü çalışan görevleri ve eşzamanlı görev sınırını gösterir. Düşük kaynak modu gizli görünümleri duraklatırken arka uç görevleri devam eder.",
+    "help": "Claude Code ayarlarından Claude hesabınızı veya yapılandırdığınız sağlayıcıyı bağlayın, projenizi seçip mesaj gönderin. Arama ile geçmiş mesajları bulun; yer imleri ve karar notları kaydedin. Kaynaklar bölümü çalışan görevleri ve eşzamanlı görev sınırını gösterir. Düşük kaynak modu gizli görünümleri duraklatırken arka uç görevleri devam eder.",
     "privacyTitle": "Gizlilik",
     "localDataTitle": "Bu cihazdaki veriler",
     "localData": "AI Bridge; ayarları, taslakları, yer imlerini, notları ve yerel tanılama kayıtlarını bu cihazda saklar. Claude kendi kimlik bilgilerini ve konuşma dosyalarını ayrı yönetir. Tanılama kayıtları ancak siz dışa aktardığınızda veya kopyaladığınızda paylaşılır.",

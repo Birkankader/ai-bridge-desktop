@@ -63,7 +63,7 @@ function AppContent() {
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />
         <Route path="/settings" element={<Navigate to="/settings/general" replace />} />
         <Route path="/settings/*" element={<SettingsPage />} />
-        <Route path="/switch-account" element={<Navigate to={"/settings/cli" + location.search} state={location.state} replace />} />
+        <Route path="/switch-account" element={<Navigate to={"/settings/claude-code" + location.search} state={location.state} replace />} />
         <Route path="*" element={<Navigate to="/sessions/new" replace />} />
       </Routes>
 

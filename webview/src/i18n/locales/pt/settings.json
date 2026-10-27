@@ -1,10 +1,10 @@
 {
   "search": {
     "label": "Encontrar uma configuração",
-    "placeholder": "Pesquisar configurações: RAM, permissões, Enter, diff…",
+    "placeholder": "Pesquisar todas as configurações: modelo, Enter, diff, MCP…",
     "results": "Configurações correspondentes",
     "empty": "Nenhuma configuração correspondente",
-    "connectionScope": "Escopo mostrado na seção de conexão"
+    "open": "Abrir"
   },
   "density": {
     "label": "Densidade da interface",
@@ -15,7 +15,6 @@
   "layout": {
     "title": "Configurações",
     "back": "Voltar",
-    "toggleMenu": "Alternar menu",
     "close": "Fechar"
   },
   "save": {
@@ -28,25 +27,20 @@
     "failedFor": "Não foi possível salvar {{label}}. Reabra as configurações para verificar o valor."
   },
   "nav": {
-    "general": "Chat",
-    "appearance": "Aparência",
     "model": "Modelo",
+    "chat": "Chat",
     "permissions": "Permissões",
-    "privacy": "Privacidade",
-    "cli": "Conexão",
-    "browser": "Navegador",
-    "ide": "IDE",
-    "account": "Conta e grupos",
-    "usage": "Uso",
-    "tunnel": "Túnel",
-    "releases": "Installation and updates",
+    "editor": "Editor",
+    "appearance": "Aparência",
+    "mcp": "Servidores MCP",
+    "notifications": "Notificações",
+    "claudeCode": "Claude Code",
+    "advanced": "Avançado",
     "about": "Sobre"
   },
   "scope": {
-    "global": "Configurações do Usuário (Global)",
-    "globalShort": "Usuário (Global)",
-    "project": "Configurações do Projeto (Local)",
-    "projectShort": "Projeto (Local)",
+    "global": "Todos os projetos",
+    "project": "Este projeto",
     "projectDisabledTooltip": "Abra um projeto para usar configurações de projeto"
   },
   "general": {
@@ -142,7 +136,6 @@
     }
   },
   "appearance": {
-    "title": "Aparência",
     "theme": {
       "colorTheme": {
         "label": "Tema de Cores",
@@ -169,7 +162,6 @@
       "description": "Dobrar as linhas longas dos diffs e saídas de ferramentas em vez de rolar na horizontal."
     },
     "scrolling": {
-      "sectionTitle": "Rolagem",
       "autoScrollThreshold": {
         "label": "Distância para retomar a rolagem automática",
         "description": "Rolar além desta quantidade de pixels a partir do final pausa a rolagem automática para que você possa ler livremente. Ela é retomada assim que você voltar para dentro dessa distância. Um valor menor significa que você precisa voltar mais perto para reengajar. Padrão {{value}}.",
@@ -195,7 +187,6 @@
     }
   },
   "advanced": {
-    "title": "Avançado",
     "debugging": {
       "sectionTitle": "Depuração",
       "debugMode": {
@@ -215,21 +206,17 @@
     }
   },
   "permissions": {
-    "heading": "Permissões",
     "notSet": "Não definido (usar global)",
     "bypassMode": {
-      "sectionTitle": "Modo de Contorno",
       "label": "Desativar Modo de Contorno",
       "description": "Impede que o modo de contorno de permissões seja ativado"
     },
     "defaultMode": {
-      "sectionTitle": "Modo de Entrada Padrão",
       "label": "Modo de Entrada Padrão",
       "description": "Modo de permissão inicial ao abrir uma nova sessão"
     }
   },
   "about": {
-    "heading": "Sobre",
     "versionInfo": {
       "title": "Informações de Versão",
       "pluginVersion": "Versão do Plugin",
@@ -256,7 +243,6 @@
   },
   "browser": {
     "notifications": {
-      "title": "Notificações",
       "sound": {
         "label": "Som",
         "ariaLabel": "Som de Notificação",
@@ -268,7 +254,6 @@
       }
     },
     "permissions": {
-      "title": "Permissões",
       "revokeHint": "Para revogar, altere nas configurações do seu navegador.",
       "deniedHint": "Ative nas configurações do navegador",
       "granted": "Concedido",
@@ -304,6 +289,7 @@
     "model": {
       "label": "Modelo Padrão",
       "description": "Modelo padrão para novas sessões",
+      "claudeOnly": "Vale para os chats do Claude Code; {{harness}} escolhe o próprio modelo.",
       "defaultRecommended": "Padrão (recomendado)",
       "syncToDefault": {
         "label": "Sincronizar as mudanças de modelo com o padrão",
@@ -334,7 +320,6 @@
     "openDocs": "Abrir documentação"
   },
   "ide": {
-    "sectionTitle": "Integração com o IDE",
     "attachEditorContext": {
       "label": "Anexar o arquivo do editor por padrão",
       "description": "Cada sessão começa com o arquivo aberto ou a seleção anexados. Se você desativar, a etiqueta continua aparecendo, mas começa desligada — clique nela para anexar naquela sessão."
@@ -351,12 +336,6 @@
     }
   },
   "office": {
-    "messages": "Messages",
-    "chatDetails": "More chat settings",
-    "editorDetails": "Editor context",
-    "appearanceDetails": "Layout and scrolling",
-    "connectionDetails": "CLI paths and diagnostics",
-    "aboutDetails": "About, installation and privacy",
     "connectionAction": "Connection settings"
   },
   "connection": {
@@ -406,7 +385,6 @@
     "installing": "Instalando… isso pode levar alguns minutos.",
     "installNote": "Instala {{package}}, compilado a partir do repositório GitHub do projeto, na pasta própria do AI Bridge.",
     "installFailed": "A instalação falhou: {{error}}",
-    "claudeConnection": "Conexão do Claude Code (API, MCP)",
     "source": {
       "setting": "Seu local",
       "env": "AI_BRIDGE_HARNESS_COMMAND",

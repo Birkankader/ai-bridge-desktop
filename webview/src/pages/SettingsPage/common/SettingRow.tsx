@@ -2,10 +2,8 @@ import type { ReactNode } from 'react';
 import { SettingDescription } from './SettingDescription';
 import { SettingBadge, SettingBadgeVariant } from '@/components';
 import { useTranslation } from '@/i18n';
-import { SettingsTarget } from '../SettingsSearch';
 
 interface SettingRowProps {
-  settingId?: string;
   label: string;
   /**
    * ReactNode rather than string so a row can end its description with an
@@ -28,10 +26,10 @@ interface SettingRowProps {
 }
 
 export function SettingRow(props: SettingRowProps) {
-  const { label, description, badge, isOverridden, children, settingId } = props;
+  const { label, description, badge, isOverridden, children } = props;
   const { t } = useTranslation('settings');
 
-  const content = (
+  return (
     <div className="workbench-setting-row flex flex-col md:flex-row gap-4 md:gap-0 md:items-center md:justify-between py-3 border-b border-border-default">
       <div className="flex-1 me-4">
         <div className="flex items-center gap-1.5">
@@ -58,5 +56,4 @@ export function SettingRow(props: SettingRowProps) {
       </div>
     </div>
   );
-  return settingId ? <SettingsTarget id={settingId}>{content}</SettingsTarget> : content;
 }

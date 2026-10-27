@@ -143,12 +143,6 @@
 .workbench-welcome-brand .workbench-mark { width: 56px; height: 56px; }
 .workbench-welcome-brand h1 { color: var(--text-primary); font-size: 18px; font-weight: 600; letter-spacing: -.025em; }
 .workbench-welcome-hint { max-width: 280px; margin-top: 18px; text-align: center; line-height: 1.7; color: var(--text-tertiary); font-size: 13px; }
-.workbench-settings-details { border-top: 1px solid var(--border-default); margin-top: 20px; }
-.workbench-settings-details > summary { padding: 16px 0; color: var(--text-secondary); font-size: 13px; cursor: pointer; }
-.workbench-settings-details > summary:focus-visible { outline: 2px solid var(--border-focus); }
-.workbench-settings-details > div { padding-top: 4px; }
-.workbench-settings-group > div > h2:first-child { display: none; }
-
 
 .workbench-settings { container-type: inline-size; }
 .workbench-settings-header { flex-shrink: 0; min-height: 52px; padding: 10px 16px; background: var(--surface-raised); }
@@ -164,7 +158,6 @@
 }
 .workbench-settings-nav li button[aria-current='page'] svg { color: var(--accent-primary); }
 .workbench-settings-content { max-width: 1080px; margin-inline: auto; padding: 28px 32px 48px; }
-.workbench-settings-content > div > h2:first-child { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.025em; margin-bottom: 24px; }
 .workbench-setting-section { margin-bottom: 20px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-raised); }
 .workbench-setting-section-heading { padding: 18px 20px 0; margin-bottom: 8px; }
 .workbench-section-title { font-size: 14px; line-height: 1.5; letter-spacing: -.01em; }
@@ -172,6 +165,11 @@
 .workbench-setting-section-body { padding: 0 20px; }
 .workbench-setting-row { padding-block: 18px; gap: 16px; border-color: var(--border-subtle); }
 .workbench-setting-row:last-child { border-bottom: 0; }
+/* Each setting sits in its own frame (data-setting-id), so its row is always that
+   frame's last child: draw the divider between frames instead. */
+.workbench-setting-entry:not(:last-child) > .workbench-setting-row { border-bottom: 1px solid var(--border-subtle); }
+.workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -10px; color: var(--text-tertiary); font-size: 11px; }
+.workbench-setting-crumb:hover { color: var(--text-primary); text-decoration: underline; }
 .workbench-setting-row > div:first-child { min-width: 0; }
 .workbench-setting-row label { font-weight: 500; font-size: 13px; }
 .workbench-setting-row input:not([type='checkbox']):not([type='range']),

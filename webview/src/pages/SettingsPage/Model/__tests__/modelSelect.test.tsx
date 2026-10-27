@@ -39,7 +39,12 @@ vi.mock('@/contexts/FableProbeContext', () => ({
   shouldProbeFable: () => false,
 }));
 
-import { ModelSettings } from '../index';
+import { HarnessRow } from '../HarnessRow';
+import { DefaultModelRow } from '../DefaultModelRow';
+import { SyncModelRow } from '../SyncModelRow';
+
+/** The rows the Model page shows above the harness list. */
+const ModelSettings = () => <><HarnessRow /><DefaultModelRow /><SyncModelRow /></>;
 
 /** The catalog a real account serves, Fable row included. */
 const CATALOG: ModelInfo[] = [
@@ -128,13 +133,18 @@ describe('Settings > Model — agent harness', () => {
     expect(updateSettingMock).toHaveBeenCalledWith('harness', 'opencode');
   });
 
-  it("hides Claude's default model rows while a harness serves the catalog", () => {
+  it("keeps Claude's model rows visible but disabled, with the reason, while a harness serves the catalog", () => {
     // Writing a harness model id into Claude's native `model` would break the
-    // next Claude chat, so the row that writes it is not offered.
+    // next Claude chat, so the rows that write it cannot be changed here. They
+    // stay on screen so the setting can still be found and its value read.
     mockAppSettings = { syncModelToDefault: true, harness: 'opencode' };
+    mockClaudeSettings = { model: 'opus[1m]' };
     mockModels = [{ value: 'opencode/big-pickle', displayName: 'Big Pickle', description: '' } as ModelInfo];
     render(<ModelSettings />);
-    expect(screen.queryByRole('button', { name: 'Default Model' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Default Model' })).toBeDisabled();
+    expect(modelTriggerLabel()).toContain('opus[1m]');
+    expect(screen.getByRole('switch', { name: 'Sync model changes to default' })).toBeDisabled();
+    expect(screen.getAllByText(/Applies to Claude Code chats; OpenCode picks its own model/)).toHaveLength(2);
     expect(screen.getByText(/OpenCode starts on its own default model/)).toBeTruthy();
   });
 });

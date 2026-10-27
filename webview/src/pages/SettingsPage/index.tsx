@@ -1,16 +1,9 @@
 import { useRouter, Route } from '@/router';
-import { ROUTE_META, settingsGroupForRoute } from '@/router/routes';
-import { useTranslation } from '@/i18n';
-import { SettingsDetails } from './SettingsDetails';
-import { ConnectionSettings } from './ConnectionSettings';
+import { ROUTE_META } from '@/router/routes';
 import { useStaticDocumentTitle } from '@/hooks';
 import { SettingsLayout } from './SettingsLayout';
-import { GeneralSettings } from './General';
-import { AppearanceSettings } from './Appearance';
-import { ModelSettings } from './Model';
-import { PermissionsSettings } from './Permissions';
-import { IdeSettings } from './Ide';
-import { SettingsTarget } from './SettingsSearch';
+import { SettingsSearchProvider } from './SettingsSearch';
+import { categoryForRoute } from './catalog';
 import { useLoadScopeSettings } from '@/contexts/SettingsContext';
 import { useLoadScopeClaudeSettings } from '@/contexts/ClaudeSettingsContext';
 
@@ -41,42 +34,20 @@ export function settingsTabTitle(asOverlay: boolean): string {
 }
 
 /**
- * Settings main component: renders the settings page for the current route
+ * Settings: the category the URL names, or the first one for the landing route.
  */
 export function SettingsPage({ asOverlay = false }: SettingsPageProps = {}) {
   const { route } = useRouter();
-  const { t } = useTranslation('settings');
 
   useStaticDocumentTitle(settingsTabTitle(asOverlay));
   // The rows edit one scope at a time, so they need that scope's own values.
   useLoadScopeSettings();
   useLoadScopeClaudeSettings();
 
-  const renderContent = () => {
-    switch (settingsGroupForRoute(route)) {
-      case Route.SETTINGS_APPEARANCE:
-        return <SettingsTarget id="appearance"><AppearanceSettings /></SettingsTarget>;
-      case Route.SETTINGS_CLI:
-        return <SettingsTarget id="connection"><ConnectionSettings key={route} /></SettingsTarget>;
-      default:
-        return <div>
-          <h2 className="text-xl font-semibold text-text-primary mb-6">{t('nav.general')}</h2>
-          <div className="workbench-settings-group">
-            <ModelSettings />
-            <GeneralSettings />
-            <SettingsTarget id="permissions"><PermissionsSettings /></SettingsTarget>
-          </div>
-          <SettingsDetails title={t('office.editorDetails')} initiallyOpen={route === Route.SETTINGS_IDE}>
-            <IdeSettings />
-          </SettingsDetails>
-        </div>;
-    }
-  };
-
   return (
-    <SettingsLayout>
-      {renderContent()}
-    </SettingsLayout>
+    <SettingsSearchProvider>
+      <SettingsLayout category={categoryForRoute(route)} />
+    </SettingsSearchProvider>
   );
 }
 

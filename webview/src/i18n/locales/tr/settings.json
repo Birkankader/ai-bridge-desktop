@@ -1,10 +1,10 @@
 {
   "search": {
     "label": "Ayar bul",
-    "placeholder": "Ayarlarda ara: RAM, izin, Enter, diff…",
+    "placeholder": "Tüm ayarlarda ara: model, Enter, diff, MCP…",
     "results": "Eşleşen ayarlar",
     "empty": "Eşleşen ayar bulunamadı",
-    "connectionScope": "Kapsam bağlantı bölümünde gösterilir"
+    "open": "Aç"
   },
   "density": {
     "label": "Arayüz yoğunluğu",
@@ -15,7 +15,6 @@
   "layout": {
     "title": "Ayarlar",
     "back": "Geri",
-    "toggleMenu": "Menüyü aç/kapat",
     "close": "Kapat"
   },
   "save": {
@@ -28,25 +27,20 @@
     "failedFor": "{{label}} kaydedilemedi. Değeri kontrol etmek için Ayarlar'ı yeniden açın."
   },
   "nav": {
-    "general": "Sohbet",
-    "appearance": "Görünüm",
     "model": "Model",
+    "chat": "Sohbet",
     "permissions": "İzinler",
-    "privacy": "Gizlilik",
-    "cli": "Bağlantı",
-    "browser": "Tarayıcı",
-    "ide": "IDE",
-    "account": "Hesaplar ve havuzlar",
-    "usage": "Kullanım",
-    "tunnel": "Tünel",
-    "releases": "Kurulum ve güncellemeler",
+    "editor": "Editör",
+    "appearance": "Görünüm",
+    "mcp": "MCP sunucuları",
+    "notifications": "Bildirimler",
+    "claudeCode": "Claude Code",
+    "advanced": "Gelişmiş",
     "about": "Hakkında"
   },
   "scope": {
-    "global": "Kullanıcı ayarları (genel)",
-    "globalShort": "Kullanıcı (genel)",
-    "project": "Proje ayarları (yerel)",
-    "projectShort": "Proje (yerel)",
+    "global": "Tüm projeler",
+    "project": "Bu proje",
     "projectDisabledTooltip": "Proje ayarlarını kullanmak için bir proje açın"
   },
   "general": {
@@ -142,7 +136,6 @@
     }
   },
   "appearance": {
-    "title": "Görünüm",
     "theme": {
       "colorTheme": {
         "label": "Renk teması",
@@ -169,7 +162,6 @@
       "description": "Değişikliklerde ve araç çıktılarında uzun satırları yatay kaydırma yerine alt satıra geçirir."
     },
     "scrolling": {
-      "sectionTitle": "Kaydırma",
       "autoScrollThreshold": {
         "label": "Otomatik kaydırmaya dönme mesafesi",
         "description": "Ekranın altından bu piksel mesafesini aşınca rahatça okuyabilmeniz için otomatik kaydırma durur. Bu mesafeye geri geldiğinizde devam eder. Daha küçük bir değer, yeniden başlaması için alta daha fazla yaklaşmanızı gerektirir. Varsayılan: {{value}}.",
@@ -195,7 +187,6 @@
     }
   },
   "advanced": {
-    "title": "Gelişmiş",
     "debugging": {
       "sectionTitle": "Hata ayıklama",
       "debugMode": {
@@ -215,21 +206,17 @@
     }
   },
   "permissions": {
-    "heading": "İzinler",
     "notSet": "Belirtilmedi (genel ayarı kullan)",
     "bypassMode": {
-      "sectionTitle": "İzinleri atlama modu",
       "label": "İzinleri atlama modunu devre dışı bırak",
       "description": "İzinleri atlama modunun etkinleştirilmesini engeller"
     },
     "defaultMode": {
-      "sectionTitle": "Varsayılan giriş modu",
       "label": "Varsayılan giriş modu",
       "description": "Yeni oturum açılırken kullanılacak başlangıç izin modu"
     }
   },
   "about": {
-    "heading": "Hakkında",
     "versionInfo": {
       "title": "Sürüm bilgileri",
       "pluginVersion": "Eklenti sürümü",
@@ -256,7 +243,6 @@
   },
   "browser": {
     "notifications": {
-      "title": "Bildirimler",
       "sound": {
         "label": "Ses",
         "ariaLabel": "Bildirim sesi",
@@ -268,7 +254,6 @@
       }
     },
     "permissions": {
-      "title": "İzinler",
       "revokeHint": "İzni geri almak için tarayıcı ayarlarınızı değiştirin.",
       "deniedHint": "Tarayıcı ayarlarından etkinleştirin",
       "granted": "İzin verildi",
@@ -304,6 +289,7 @@
     "model": {
       "label": "Varsayılan model",
       "description": "Yeni oturumlarda kullanılacak varsayılan model",
+      "claudeOnly": "Claude Code sohbetleri için geçerli; {{harness}} kendi modelini seçer.",
       "defaultRecommended": "Varsayılan (önerilen)",
       "syncToDefault": {
         "label": "Model değişikliklerini varsayılana da uygula",
@@ -334,7 +320,6 @@
     "openDocs": "Belgeleri aç"
   },
   "ide": {
-    "sectionTitle": "IDE entegrasyonu",
     "attachEditorContext": {
       "label": "Editördeki dosyayı varsayılan olarak ekle",
       "description": "Her oturuma açık dosya veya seçimi ekleyerek başlar. Kapatırsanız bağlam etiketi görünmeye devam eder ancak kapalı başlar; o oturuma eklemek için etikete tıklayın."
@@ -351,12 +336,6 @@
     }
   },
   "office": {
-    "messages": "Mesajlar",
-    "chatDetails": "Diğer sohbet ayarları",
-    "editorDetails": "Editör bağlamı",
-    "appearanceDetails": "Yerleşim ve kaydırma",
-    "connectionDetails": "CLI yolları ve tanılama",
-    "aboutDetails": "Hakkında, kurulum ve gizlilik",
     "connectionAction": "Bağlantı ayarları"
   },
   "connection": {
@@ -406,7 +385,6 @@
     "installing": "Kuruluyor… bu birkaç dakika sürebilir.",
     "installNote": "{{package}} paketini (projenin GitHub deposundan derlenir) AI Bridge'in kendi klasörüne kurar.",
     "installFailed": "Kurulum başarısız: {{error}}",
-    "claudeConnection": "Claude Code bağlantısı (API, MCP)",
     "source": {
       "setting": "Girdiğiniz konum",
       "env": "AI_BRIDGE_HARNESS_COMMAND",

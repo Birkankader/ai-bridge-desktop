@@ -1,10 +1,10 @@
 {
   "search": {
     "label": "یافتن تنظیم",
-    "placeholder": "جست‌وجو در تنظیمات: RAM، مجوزها، Enter، diff…",
+    "placeholder": "جست‌وجو در همه تنظیمات: مدل، Enter، diff، MCP…",
     "results": "تنظیمات منطبق",
     "empty": "تنظیم منطبقی یافت نشد",
-    "connectionScope": "دامنه در بخش اتصال نشان داده می‌شود"
+    "open": "باز کردن"
   },
   "density": {
     "label": "تراکم رابط کاربری",
@@ -15,7 +15,6 @@
   "layout": {
     "title": "تنظیمات",
     "back": "بازگشت",
-    "toggleMenu": "تغییر نمایش منو",
     "close": "بستن"
   },
   "save": {
@@ -28,25 +27,20 @@
     "failedFor": "{{label}} ذخیره نشد. برای بررسی مقدار، تنظیمات را دوباره باز کنید."
   },
   "nav": {
-    "general": "گفتگو",
-    "appearance": "ظاهر",
     "model": "مدل",
+    "chat": "گفتگو",
     "permissions": "مجوزها",
-    "privacy": "حریم خصوصی",
-    "cli": "اتصال",
-    "browser": "مرورگر",
-    "ide": "IDE",
-    "account": "حساب و گروه",
-    "usage": "مصرف",
-    "tunnel": "تونل",
-    "releases": "Installation and updates",
+    "editor": "ویرایشگر",
+    "appearance": "ظاهر",
+    "mcp": "سرورهای MCP",
+    "notifications": "اعلان‌ها",
+    "claudeCode": "Claude Code",
+    "advanced": "پیشرفته",
     "about": "درباره"
   },
   "scope": {
-    "global": "تنظیمات کاربر (سراسری)",
-    "globalShort": "کاربر (سراسری)",
-    "project": "تنظیمات پروژه (محلی)",
-    "projectShort": "پروژه (محلی)",
+    "global": "همه پروژه‌ها",
+    "project": "این پروژه",
     "projectDisabledTooltip": "برای استفاده از تنظیمات پروژه، یک پروژه را باز کنید"
   },
   "general": {
@@ -142,7 +136,6 @@
     }
   },
   "appearance": {
-    "title": "ظاهر",
     "theme": {
       "colorTheme": {
         "label": "پوسته رنگی",
@@ -169,7 +162,6 @@
       "description": "به‌جای پیمایش افقی، خط‌های بلند در تفاوت‌ها و خروجی ابزارها را بشکن."
     },
     "scrolling": {
-      "sectionTitle": "اسکرول",
       "autoScrollThreshold": {
         "label": "فاصله ازسرگیری اسکرول خودکار",
         "description": "اگر بیش از این تعداد پیکسل از پایین به بالا اسکرول کنید، اسکرول خودکار متوقف می‌شود تا آزادانه بخوانید. به‌محض بازگشت به همین فاصله، دوباره از سر گرفته می‌شود. مقدار کمتر یعنی باید نزدیک‌تر برگردید تا دوباره فعال شود. پیش‌فرض {{value}}.",
@@ -195,7 +187,6 @@
     }
   },
   "advanced": {
-    "title": "پیشرفته",
     "debugging": {
       "sectionTitle": "اشکال‌زدایی",
       "debugMode": {
@@ -215,21 +206,17 @@
     }
   },
   "permissions": {
-    "heading": "مجوزها",
     "notSet": "تنظیم نشده (استفاده از سراسری)",
     "bypassMode": {
-      "sectionTitle": "حالت دورزدن",
       "label": "غیرفعال‌سازی حالت دورزدن",
       "description": "جلوگیری از فعال شدن حالت دورزدن مجوزها"
     },
     "defaultMode": {
-      "sectionTitle": "حالت ورودی پیش‌فرض",
       "label": "حالت ورودی پیش‌فرض",
       "description": "حالت مجوز اولیه هنگام باز کردن یک نشست جدید"
     }
   },
   "about": {
-    "heading": "درباره",
     "versionInfo": {
       "title": "اطلاعات نسخه",
       "pluginVersion": "نسخه پلاگین",
@@ -256,7 +243,6 @@
   },
   "browser": {
     "notifications": {
-      "title": "اعلان‌ها",
       "sound": {
         "label": "صدا",
         "ariaLabel": "صدای اعلان",
@@ -268,7 +254,6 @@
       }
     },
     "permissions": {
-      "title": "مجوزها",
       "revokeHint": "برای لغو، آن را در تنظیمات مرورگر خود تغییر دهید.",
       "deniedHint": "از تنظیمات مرورگر فعال کنید",
       "granted": "اعطا شده",
@@ -304,6 +289,7 @@
     "model": {
       "label": "مدل پیش‌فرض",
       "description": "مدل پیش‌فرض برای نشست‌های جدید",
+      "claudeOnly": "برای گفتگوهای Claude Code اعمال می‌شود؛ {{harness}} مدل خودش را انتخاب می‌کند.",
       "defaultRecommended": "پیش‌فرض (توصیه‌شده)",
       "syncToDefault": {
         "label": "همگام‌سازی تغییرات مدل با تنظیم پیش‌فرض",
@@ -334,7 +320,6 @@
     "openDocs": "باز کردن مستندات"
   },
   "ide": {
-    "sectionTitle": "یکپارچگی با محیط توسعه",
     "attachEditorContext": {
       "label": "پیوست خودکار فایل ویرایشگر",
       "description": "هر گفتگو با فایل باز یا بخش انتخاب‌شده به‌صورت پیوست آغاز می‌شود. اگر آن را خاموش کنید، نشان همچنان دیده می‌شود اما خاموش آغاز می‌شود — برای پیوست در همان گفتگو روی آن کلیک کنید."
@@ -351,12 +336,6 @@
     }
   },
   "office": {
-    "messages": "Messages",
-    "chatDetails": "More chat settings",
-    "editorDetails": "Editor context",
-    "appearanceDetails": "Layout and scrolling",
-    "connectionDetails": "CLI paths and diagnostics",
-    "aboutDetails": "About, installation and privacy",
     "connectionAction": "Connection settings"
   },
   "connection": {
@@ -406,7 +385,6 @@
     "installing": "در حال نصب… ممکن است چند دقیقه طول بکشد.",
     "installNote": "{{package}} را که از مخزن GitHub پروژه ساخته می‌شود، در پوشهٔ خود AI Bridge نصب می‌کند.",
     "installFailed": "نصب ناموفق بود: {{error}}",
-    "claudeConnection": "اتصال Claude Code (API، MCP)",
     "source": {
       "setting": "مکانی که وارد کردید",
       "env": "AI_BRIDGE_HARNESS_COMMAND",

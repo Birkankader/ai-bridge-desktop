@@ -21,7 +21,7 @@ function DensityControl() {
     if (next === 'inherit') await resetToGlobal(SettingKey.UI_DENSITY, { throwOnError: true });
     else await updateSettingWithScope(SettingKey.UI_DENSITY, next as 'compact' | 'comfortable', scope, { throwOnError: true });
   }, t('density.label'));
-  return <SettingRow settingId="density" label={t('density.label')} description={t('density.description')}
+  return <SettingRow label={t('density.label')} description={t('density.description')}
     isOverridden={isOverridden(SettingKey.UI_DENSITY)}>
     <Select value={saved.value} ariaLabel={t('density.label')} disabled={saved.state === 'saving'}
       options={[

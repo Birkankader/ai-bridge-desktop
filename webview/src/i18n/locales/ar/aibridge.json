@@ -56,7 +56,7 @@
     "owner": "Owner and developer",
     "description": "AI Bridge brings Claude Code into your JetBrains IDE. Share code context, review proposed changes and organize development tasks in one workspace.",
     "helpTitle": "Local help",
-    "help": "Connect your Claude account or configured provider in Account settings, choose a project and send a message. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
+    "help": "Connect your Claude account or configured provider in Claude Code settings, choose a project and send a message. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
     "privacyTitle": "Privacy",
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",

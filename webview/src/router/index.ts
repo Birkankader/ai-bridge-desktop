@@ -4,7 +4,6 @@ export {
   IconName,
   ROUTE_META,
   ICON_COMPONENTS,
-  SETTINGS_SUB_ROUTES,
   pathToRoute,
   routeToPath,
   parseSessionIdFromPath,
