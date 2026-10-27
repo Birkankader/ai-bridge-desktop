@@ -111,6 +111,11 @@
       "label": "نماذج لا ترى الصور",
       "description": "تُرسل الصور إلى هذه النماذج كنص: النص المقروء بالتعرّف الضوئي، والتخطيط، والألوان. * تطابق أي شيء.",
       "placeholder": "مثال: glm-5.3-flash, glm-*"
+    },
+    "chatCompletionsImageModels": {
+      "label": "الصور عبر /v1/chat/completions",
+      "description": "لهذه النماذج، يُرسل الطلب الذي يحمل صورة إلى /v1/chat/completions في البوابة. * تطابق أي شيء.",
+      "placeholder": "مثال: GLM-5.3-Flash"
     }
   },
   "diffView": {

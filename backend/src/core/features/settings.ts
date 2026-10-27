@@ -7,6 +7,7 @@ import { adoptLegacyProjectSettings } from './legacy-data';
 import { validTaskTemplates } from '../../shared/task-template';
 import { isReasoningEffort } from './reasoning-effort';
 import { MAX_TEXT_ONLY_MODELS, validTextOnlyModels } from './text-only-models';
+import { MAX_MODEL_LIST_ENTRIES, validModelList } from './model-list';
 import {
   DiffSurface,
   BrowserDiffPresentation,
@@ -93,6 +94,8 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   webTools: false,
   // Models that do not read images; their images go as a text description.
   textOnlyModels: [],
+  // Models whose gateway reads images only on /v1/chat/completions.
+  chatCompletionsImageModels: ['GLM-5.3-Flash', 'GLM-5.3-Flash-Low'],
   taskTemplates: [],
   contextWarningTokens: 32000,
   attachEditorContext: true,
@@ -159,6 +162,7 @@ const COMMENT_MAP: Record<string, string> = {
   computerUse: 'Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. Off by default.',
   webTools: 'Experimental. true gives the agent web page and shader tools (open_page, page_layout, page_click, render_shader...) through a local MCP server. They run in a headless Chrome or Edge on this computer, drawing on the CPU. Off by default.',
   textOnlyModels: 'Models that do not read images, e.g. ["glm-5.3-flash"]. * matches anything ("glm-*", or "*" for every model). Images sent to these models, and computer-use screenshots, go as a text description (OCR text, layout, colors) instead of the image.',
+  chatCompletionsImageModels: 'Models whose gateway (ANTHROPIC_BASE_URL) reads images only on its OpenAI-compatible /v1/chat/completions, e.g. ["GLM-5.3-Flash"]. * matches anything. A request to these models that carries an image goes there, translated both ways by a local proxy; every other request goes to /v1/messages unchanged.',
   lowResourceMode: 'Pause hidden chat rendering and offscreen message updates; running tasks continue.',
   taskTemplates: 'Saved project task templates: prompt, model, effort and explicit file references (maximum 50).',
   contextWarningTokens: 'Approximate context warning threshold in tokens (1000–1000000).',
@@ -516,6 +520,9 @@ function validateSetting(key: string, value: unknown): string | null {
     }
     case 'textOnlyModels':
       if (!validTextOnlyModels(value)) return `textOnlyModels must be a list of at most ${MAX_TEXT_ONLY_MODELS} model ids`;
+      break;
+    case 'chatCompletionsImageModels':
+      if (!validModelList(value)) return `chatCompletionsImageModels must be a list of at most ${MAX_MODEL_LIST_ENTRIES} model ids`;
       break;
     case 'taskTemplates':
       if (!validTaskTemplates(value)) return 'Invalid task templates (maximum 50 templates)';

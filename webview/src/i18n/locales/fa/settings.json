@@ -111,6 +111,11 @@
       "label": "مدل‌هایی که تصویر نمی‌بینند",
       "description": "تصاویر برای این مدل‌ها به‌صورت متن فرستاده می‌شوند: متنی که OCR می‌خواند، چیدمان و رنگ‌ها. * با هر چیزی مطابقت دارد.",
       "placeholder": "مثلاً glm-5.3-flash, glm-*"
+    },
+    "chatCompletionsImageModels": {
+      "label": "تصاویر از راه /v1/chat/completions",
+      "description": "برای این مدل‌ها، درخواستِ دارای تصویر به /v1/chat/completions درگاه می‌رود. * با هر چیزی مطابقت دارد.",
+      "placeholder": "مثلاً GLM-5.3-Flash"
     }
   },
   "diffView": {

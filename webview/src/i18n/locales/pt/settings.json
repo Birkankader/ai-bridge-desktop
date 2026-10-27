@@ -111,6 +111,11 @@
       "label": "Modelos que não veem imagens",
       "description": "As imagens enviadas a esses modelos vão como texto: o texto lido por OCR, o layout e as cores. * corresponde a tudo.",
       "placeholder": "ex.: glm-5.3-flash, glm-*"
+    },
+    "chatCompletionsImageModels": {
+      "label": "Imagens por /v1/chat/completions",
+      "description": "Para esses modelos, uma solicitação com imagem vai para /v1/chat/completions do gateway. * corresponde a tudo.",
+      "placeholder": "ex.: GLM-5.3-Flash"
     }
   },
   "diffView": {

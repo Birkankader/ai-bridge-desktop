@@ -31,6 +31,8 @@ export enum SettingKey {
   WEB_TOOLS = 'webTools',
   // Models that do not read images; their images are sent as a text description.
   TEXT_ONLY_MODELS = 'textOnlyModels',
+  // Models whose gateway reads images only on /v1/chat/completions; their image requests go there.
+  CHAT_COMPLETIONS_IMAGE_MODELS = 'chatCompletionsImageModels',
 
   // Appearance. In JetBrains mode, THEME=SYSTEM ("System (IDE)") also re-points
   // the color tokens at the colors the IDE's applied theme resolves to, so the
@@ -261,6 +263,7 @@ export interface SettingsState {
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
+  [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: string[];
   [SettingKey.CLI_PATH]: string | null;
   [SettingKey.NODE_PATH]: string | null;
   [SettingKey.THEME]: ThemeMode;
@@ -307,6 +310,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.COMPUTER_USE]: false,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
+  [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: ['GLM-5.3-Flash', 'GLM-5.3-Flash-Low'],
   [SettingKey.CLI_PATH]: null,
   [SettingKey.NODE_PATH]: null,
   [SettingKey.THEME]: ThemeMode.SYSTEM,

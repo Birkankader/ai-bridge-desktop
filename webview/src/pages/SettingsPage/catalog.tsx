@@ -9,6 +9,7 @@ import { HarnessRow } from './Model/HarnessRow';
 import { DefaultModelRow } from './Model/DefaultModelRow';
 import { SyncModelRow } from './Model/SyncModelRow';
 import { TextOnlyModelsRow } from './Model/TextOnlyModelsRow';
+import { ChatCompletionsImageModelsRow } from './Model/ChatCompletionsImageModelsRow';
 import { HarnessStatusSection } from './Harnesses';
 import { ResponseLanguageRow } from './Chat/ResponseLanguageRow';
 import { SendKeyRow } from './Chat/SendKeyRow';
@@ -131,6 +132,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'text-only-models', category: 'model', kind: 'row', component: TextOnlyModelsRow,
     label: 'general.textOnlyModels.label', description: 'general.textOnlyModels.description',
     keywords: 'görsel resim image vision metin textOnlyModels' },
+  { id: 'chat-completions-image-models', category: 'model', kind: 'row', component: ChatCompletionsImageModelsRow,
+    label: 'general.chatCompletionsImageModels.label', description: 'general.chatCompletionsImageModels.description',
+    keywords: 'görsel resim image vision openai gateway ağ geçidi glm chat completions chatCompletionsImageModels' },
   { id: 'harness-status', category: 'model', kind: 'panel', component: HarnessStatusSection,
     label: 'harnesses.title', description: 'harnesses.description',
     keywords: 'agent ajan opencode deepseek kur install güncelle update sürüm version' },

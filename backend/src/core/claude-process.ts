@@ -29,6 +29,7 @@ import { resolveSessionHarness } from './features/harness-sessions';
 import { harnessLaunch } from './harness-launch';
 import { agentMcpArgs, agentMcpBridgeEnv } from './features/agent-mcp-launch';
 import { isTextOnlyModel, validTextOnlyModels } from './features/text-only-models';
+import { chatCompletionsImageEnv } from './features/chat-completions-image-proxy';
 import { imageBlocks } from './features/image-summary';
 import { harnessCommandEnv } from './features/harness-locator';
 import { isAcpHarness, type HarnessId } from '../shared';
@@ -612,9 +613,21 @@ async function ensureClaudeProcessInternal(
   // may be unknown here, and the bridge describes what this side could not.
   const textOnlyList = validTextOnlyModels(appSettings.textOnlyModels) && appSettings.textOnlyModels.length > 0
     ? appSettings.textOnlyModels : null;
+  // A model whose gateway reads images only on /v1/chat/completions: the CLI
+  // talks to the local proxy, which sends its image requests there.
+  let imageRouteEnv: Record<string, string> | null = null;
+  if (!isAcpHarness(harness)) {
+    const claudeEnv = claudeSettings.env !== null && typeof claudeSettings.env === 'object' ? claudeSettings.env as Record<string, unknown> : {};
+    try {
+      imageRouteEnv = await chatCompletionsImageEnv(appSettings.chatCompletionsImageModels, { ...process.env, ...claudeEnv });
+    } catch (error) {
+      console.error('[node-backend]', 'Image proxy could not start; the CLI talks to the gateway directly:', error);
+    }
+  }
   const extras: unknown[] = [computerUse, webTools];
   if ((computerUse || webTools) && textOnly) extras.push('text-only');
   if (isAcpHarness(harness) && textOnlyList) extras.push(textOnlyList);
+  if (imageRouteEnv) extras.push(imageRouteEnv.ANTHROPIC_BASE_URL);
   const extrasFingerprint = JSON.stringify(extras);
   const contextEnv = recoveryState.recovery.budget.launchEnv();
   const contextFingerprint = JSON.stringify(contextEnv);
@@ -708,7 +721,9 @@ async function ensureClaudeProcessInternal(
   // spawnAuthed strips inherited OAuth tokens (e.g. from Claude Desktop spawning the IDE) so
   // the CLI falls through to its refreshable keychain auth. Centralized in Claude so chat and
   // `auth status` strip identically; user-pinned / ANTHROPIC_API_KEY env is preserved there.
-  const proc = await spawnWithCliLaunchSettings({ env: contextEnv, ...commitAttribution(claudeSettings) }, async (launchSettings) => {
+  // The image proxy's ANTHROPIC_BASE_URL goes in --settings too: there it ranks
+  // above an ANTHROPIC_BASE_URL in the user's or the project's settings.json.
+  const proc = await spawnWithCliLaunchSettings({ env: { ...contextEnv, ...imageRouteEnv }, ...commitAttribution(claudeSettings) }, async (launchSettings) => {
     const args = [...buildClaudeArgs(sessionFlag, targetSessionId, inputMode, resolvedModel),
       ...launchSettings.args, ...reasoning.args];
     if (isAcpHarness(harness)) {
@@ -749,6 +764,7 @@ async function ensureClaudeProcessInternal(
         ...buildCheckpointingEnv(claudeSettings),
         ...reasoning.env,
         ...contextEnv,
+        ...imageRouteEnv,
         ...launchSettings.env,
       },
       // win32: route this long-lived chat CLI through a Job Object wrapper so its

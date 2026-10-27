@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseModelList } from '../TextOnlyModelsRow';
+import { parseModelList } from '../ModelListRow';
 
 describe('parseModelList', () => {
   it('splits on commas, trims, and drops empties and repeats', () => {

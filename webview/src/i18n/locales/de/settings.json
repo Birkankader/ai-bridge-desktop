@@ -111,6 +111,11 @@
       "label": "Modelle ohne Bildverständnis",
       "description": "Bilder an diese Modelle gehen als Text: per OCR gelesener Text, Layout und Farben. * passt auf alles.",
       "placeholder": "z. B. glm-5.3-flash, glm-*"
+    },
+    "chatCompletionsImageModels": {
+      "label": "Bilder über /v1/chat/completions",
+      "description": "Für diese Modelle geht eine Anfrage mit Bild an /v1/chat/completions des Gateways. * passt auf alles.",
+      "placeholder": "z. B. GLM-5.3-Flash"
     }
   },
   "diffView": {

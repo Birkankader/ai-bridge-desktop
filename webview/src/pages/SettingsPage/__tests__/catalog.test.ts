@@ -17,7 +17,7 @@ const ids = (entries: SettingEntry[]) => entries.map((entry) => entry.id);
 // Every row component in the category folders. The row layout itself and the
 // building blocks several entries share are not settings of their own.
 const rowModules = import.meta.glob('../*/*Row{,s}.tsx', { eager: true }) as Record<string, Record<string, unknown>>;
-const SHARED_BUILDING_BLOCKS = new Set(['SettingRow', 'MessageColorRow', 'PathSettingRow']);
+const SHARED_BUILDING_BLOCKS = new Set(['SettingRow', 'MessageColorRow', 'PathSettingRow', 'ModelListRow']);
 
 describe('settings catalog', () => {
   it('has the ten categories in order, each on its own route', () => {

@@ -111,6 +111,11 @@
       "label": "Resim görmeyen modeller",
       "description": "Bu modellere giden resimler metin olarak gider: OCR'ın okuduğu yazı, yerleşim ve renkler. * her şeyle eşleşir.",
       "placeholder": "örn. glm-5.3-flash, glm-*"
+    },
+    "chatCompletionsImageModels": {
+      "label": "Resimleri /v1/chat/completions ile gönder",
+      "description": "Bu modellere resimli istekler gateway'in /v1/chat/completions adresine gider. * her şeyle eşleşir.",
+      "placeholder": "örn. GLM-5.3-Flash"
     }
   },
   "diffView": {
