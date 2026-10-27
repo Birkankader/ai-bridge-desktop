@@ -5,7 +5,7 @@ import { MessageType } from '@/shared';
 
 /**
  * Raw account payload returned by GET_ACCOUNT (ClaudeAuthStatus + profile API
- * additions). Mirrors the shape both AuthContext and the account modal consume.
+ * additions).
  */
 export interface AccountData {
   loggedIn?: boolean;
@@ -31,9 +31,8 @@ interface RawAccountResponse {
 
 /**
  * Shared GET_ACCOUNT query — the single source of truth for CLI auth/account
- * status across AuthContext and the account modal. Any number of consumers that
- * read `[MessageType.GET_ACCOUNT]` share one in-flight request and one cache
- * entry, so the previously-duplicated GET_ACCOUNT fan-out collapses to one call.
+ * status. Any number of consumers that read `[MessageType.GET_ACCOUNT]` share
+ * one in-flight request and one cache entry.
  *
  * Two distinct failure modes are kept apart — this is the core of the
  * "reauthenticate repeatedly" fix (#178):
@@ -48,19 +47,20 @@ interface RawAccountResponse {
  */
 export function useAccountQuery(): UseQueryResult<AccountQueryResult, Error> {
   const { isConnected, send } = useBridgeContext();
-  const { workingDirectory } = useWorkingDir();
+  // Absent in tests that mock the context: load as before.
+  const { workingDirectory, loadsChatData = true } = useWorkingDir();
 
   // Key by workingDir and pass it along, so `auth status` reports the profile for the
   // active project (the backend resolves CLAUDE_CONFIG_DIR per project). (#123)
   return useQuery<AccountQueryResult, Error>({
     queryKey: [MessageType.GET_ACCOUNT, workingDirectory],
-    enabled: isConnected,
+    enabled: isConnected && loadsChatData,
     // The live account can change OUTSIDE the GUI (e.g. `claude` login or
-    // `ai-bridge account use` in a terminal), which nothing reports. Override the global
-    // staleTime:Infinity / refetchOnWindowFocus:false so returning to the IDE
-    // re-runs `claude auth status` and the GUI reflects the current account.
+    // `ai-bridge account use` in a terminal), which nothing reports. Returning to
+    // the IDE re-runs `claude auth status` through AuthContext's focus listener,
+    // the one focus policy: refetching on focus here as well ran it twice.
     staleTime: 0,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     refetchOnReconnect: true,
     queryFn: async () => {
       const result = (await send(MessageType.GET_ACCOUNT, {

@@ -9,10 +9,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { DiffSurface } from '@/types/settings';
 
-const getDiffPreview = vi.fn();
-const api = { tools: { getDiffPreview } };
-vi.mock('@/contexts/ApiContext', () => ({ useApi: () => api }));
-
 const openDiffReview = vi.fn();
 vi.mock('../useOpenDiffReview', () => ({ useOpenDiffReview: () => openDiffReview }));
 
@@ -40,20 +36,16 @@ vi.mock('../useDiffOverlayAllowed', () => ({
 
 import { useAutoOpenDiffReview, resetOpenedDiffReviews } from '../useAutoOpenDiffReview';
 
-/** A change exists for this request — the shape is irrelevant, its presence is not. */
-const SOME_PREVIEW = { filePath: '/repo/cart.js' };
-
 /**
  * Let the hook's open finish.
  *
- * It awaits the preview before deciding, so a single microtask tick returns
- * while the open is still pending — asserting "did not open" at that point
- * passes against a hook that is about to. A macrotask clears the whole chain.
+ * It waits a tick before asking, so a single microtask tick returns while the
+ * open is still pending — asserting "did not open" at that point passes against
+ * a hook that is about to. A macrotask clears the whole chain.
  */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 beforeEach(() => {
-  getDiffPreview.mockReset().mockResolvedValue(SOME_PREVIEW);
   openDiffReview.mockReset().mockResolvedValue({ kind: 'opened' });
   // The case this hook exists for: a browser drawing the built-in page, in a
   // tab of its own.
@@ -86,14 +78,22 @@ describe('useAutoOpenDiffReview', () => {
     await waitFor(() => expect(onOverlay).toHaveBeenCalledWith('toolu_1'));
   });
 
-  // A command, a read, an MCP call. The prompt is the whole interaction.
+  // A command, a read, an MCP call. The prompt is the whole interaction: one
+  // request, answered with no surface, and no overlay.
   it('opens nothing when the request has no change to show', async () => {
-    getDiffPreview.mockResolvedValue(null);
+    openDiffReview.mockResolvedValue({ kind: 'none' });
+    const onOverlay = vi.fn();
 
-    renderHook(() => useAutoOpenDiffReview('toolu_1', undefined));
+    const { unmount } = renderHook(() => useAutoOpenDiffReview('toolu_1', onOverlay));
+    await waitFor(() => expect(openDiffReview).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(onOverlay).not.toHaveBeenCalled();
+    unmount();
 
-    await waitFor(() => expect(getDiffPreview).toHaveBeenCalled());
-    expect(openDiffReview).not.toHaveBeenCalled();
+    // Not claimed: a later prompt under the same id that does hold a change opens.
+    openDiffReview.mockResolvedValue({ kind: 'opened' });
+    renderHook(() => useAutoOpenDiffReview('toolu_1', onOverlay));
+    await waitFor(() => expect(openDiffReview).toHaveBeenCalledTimes(2));
   });
 
   /*
@@ -101,8 +101,8 @@ describe('useAutoOpenDiffReview', () => {
    *
    * The surface is the built-in one in a browser tab — the case this hook is
    * the only opener for — so an open here could not be anyone else standing in.
-   * It must not even ask for the preview: that request is what claims the id,
-   * and claiming it would block the click that is now the only way in.
+   * It must not even ask: that request is what claims the id, and claiming it
+   * would block the click that is now the only way in.
    */
   it('opens nothing when the user turned the automatic open off', async () => {
     autoOpenEnabled.mockReturnValue(false);
@@ -111,7 +111,6 @@ describe('useAutoOpenDiffReview', () => {
 
     await settle();
     expect(openDiffReview).not.toHaveBeenCalled();
-    expect(getDiffPreview).not.toHaveBeenCalled();
   });
 
   // The overlay is the one surface the backend never opens, so if the setting
@@ -150,6 +149,18 @@ describe('useAutoOpenDiffReview', () => {
    * — it starts empty on the second mount — and the reason the set of opened
    * requests lives at module scope.
    */
+  // The effect runs, is cleaned up and runs again before anything settles. The
+  // run that asks must be the one still mounted, or its overlay is dropped.
+  it('asks once and mounts the overlay when StrictMode runs the effect twice', async () => {
+    openDiffReview.mockResolvedValue({ kind: 'overlay', toolUseId: 'toolu_1' });
+    const onOverlay = vi.fn();
+
+    renderHook(() => useAutoOpenDiffReview('toolu_1', onOverlay), { reactStrictMode: true });
+
+    await waitFor(() => expect(onOverlay).toHaveBeenCalledExactlyOnceWith('toolu_1'));
+    expect(openDiffReview).toHaveBeenCalledTimes(1);
+  });
+
   it('opens once when the effect runs twice for the same request', async () => {
     const { unmount } = renderHook(() => useAutoOpenDiffReview('toolu_1', undefined));
     await waitFor(() => expect(openDiffReview).toHaveBeenCalledTimes(1));
@@ -222,6 +233,6 @@ describe('useAutoOpenDiffReview', () => {
     renderHook(() => useAutoOpenDiffReview(undefined, undefined));
 
     await settle();
-    expect(getDiffPreview).not.toHaveBeenCalled();
+    expect(openDiffReview).not.toHaveBeenCalled();
   });
 });

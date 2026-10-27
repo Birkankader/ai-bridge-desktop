@@ -45,8 +45,10 @@ export function ModelTag() {
   const { controlResponse } = useCliConfig();
   const switchModel = useModelSwitch();
   const currentModel = useCurrentModel();
-  const { cliVersion } = useVersionInfo();
   const { probedAvailable } = useFableProbe();
+  // The version only gates the Fable fallback, which needs a confirmed probe
+  // first. The probe runs from the model picker, which loads the version itself.
+  const { cliVersion } = useVersionInfo({ enabled: probedAvailable === true });
 
   // Memoized on the CLI response so the fallback-augmented array keeps a stable
   // reference across renders (the rotate effect below depends on `models`).

@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
-import {NavigateOptions, useNavigate, useSearchParams} from 'react-router-dom';
+import {NavigateOptions, useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useApi } from '@/contexts/ApiContext';
-import { Route, routeToPath, withWorkingDir } from '@/router/routes';
+import { Route, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
 import { MessageType } from '@/shared';
 import { WORKING_DIR_PARAM_KEY } from './workingDirParam';
 import { ascend, readAscentFromUrl } from './rootUpParam';
@@ -28,6 +28,12 @@ interface WorkingDirContextValue {
    * so the user cannot navigate above their IDE project.
    */
   ideRoot: string | null;
+  /**
+   * False on screens that show no conversation, the project selector and a diff
+   * window, so the chat's per-project data (CLI catalog, account, Claude
+   * settings, session list, IDE root) is not fetched for them.
+   */
+  loadsChatData: boolean;
 }
 
 const WorkingDirContext = createContext<WorkingDirContextValue | null>(null);
@@ -45,6 +51,9 @@ export function WorkingDirProvider(props: Props) {
   const api = useApi();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const screen = pathToRoute(pathname);
+  const loadsChatData = screen !== Route.PROJECT_SELECTOR && screen !== Route.DIFF;
   // Strip trailing slashes so a path coming in via the URL (e.g. from the
   // native folder dialog, which on macOS appends "/") matches the
   // sessions-index `projectPath` values (which never have one). Without this,
@@ -94,7 +103,7 @@ export function WorkingDirProvider(props: Props) {
   // Resolve IDE root for the current workingDirectory. The bridge replies with
   // the project base path on JetBrains hosts and null on browser hosts.
   useEffect(() => {
-    if (!isConnected) return;
+    if (!isConnected || !loadsChatData) return;
     let cancelled = false;
     const unsubscribe = subscribe(MessageType.IDE_ROOT, (message) => {
       if (cancelled) return;
@@ -108,13 +117,14 @@ export function WorkingDirProvider(props: Props) {
       cancelled = true;
       unsubscribe();
     };
-  }, [isConnected, workingDirectory, send, subscribe]);
+  }, [isConnected, loadsChatData, workingDirectory, send, subscribe]);
 
   const value: WorkingDirContextValue = {
     workingDirectory,
     setWorkingDirectory,
     rootDir,
     ideRoot,
+    loadsChatData,
   };
 
   return (

@@ -40,8 +40,9 @@ export function useResolvedTaskOutputFile(task: WorkflowTask): string | undefine
     enabled: !!taskId && !!workingDirectory,
     // The runtime directory may not exist yet in the first instant after
     // launch — keep checking while running and still unresolved, same cadence
-    // as the transcript refetch below it.
-    refetchInterval: task.status === 'running' ? 2000 : false,
+    // as the transcript refetch below it. A found path does not move, so the
+    // checking stops there.
+    refetchInterval: (query) => (task.status === 'running' && !query.state.data ? 2000 : false),
     staleTime: 2000,
   });
 

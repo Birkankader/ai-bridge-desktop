@@ -138,7 +138,40 @@ describe('CliConfigProvider startup and explicit refresh', () => {
     expect(send.mock.calls[1][1]).toEqual({ workingDir: workingDirectory, refresh: false });
   });
 
-  it('does not cancel and duplicate an explicit probe when the palette reopens', async () => {
+  it('leaves a catalog under 30 s old alone when the palette opens', async () => {
+    mount(client);
+    await waitFor(() => expect(current.isLoading).toBe(false));
+    const loadedAt = client.getQueryState([MessageType.GET_CLI_CONFIG, workingDirectory])!.dataUpdatedAt;
+    vi.spyOn(Date, 'now').mockReturnValue(loadedAt + 29_000);
+
+    try {
+      await act(async () => { await current.revalidate(); });
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+    }
+
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('refetches an older catalog on palette open without forcing a CLI respawn', async () => {
+    mount(client);
+    await waitFor(() => expect(current.isLoading).toBe(false));
+    const loadedAt = client.getQueryState([MessageType.GET_CLI_CONFIG, workingDirectory])!.dataUpdatedAt;
+    send.mockResolvedValueOnce({ controlResponse: config('new-skill') });
+    vi.spyOn(Date, 'now').mockReturnValue(loadedAt + 31_000);
+
+    try {
+      await act(async () => { await current.revalidate(); });
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+    }
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][1]).toEqual({ workingDir: workingDirectory, refresh: false });
+    await waitFor(() => expect(current.controlResponse).toEqual(config('new-skill')));
+  });
+
+  it('does not cancel and duplicate an explicit probe when refresh repeats', async () => {
     mount(client);
     await waitFor(() => expect(current.isLoading).toBe(false));
     const pending = deferred<{ controlResponse: CliConfigControlResponse }>();

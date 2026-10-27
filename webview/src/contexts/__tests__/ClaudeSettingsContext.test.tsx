@@ -22,11 +22,18 @@ vi.mock('@/contexts/WorkingDirContext', () => ({
   useWorkingDir: () => ({ workingDirectory: '/proj', setWorkingDirectory: vi.fn(), ideRoot: null }),
 }));
 
-import { ClaudeSettingsProvider, useClaudeSettings } from '../ClaudeSettingsContext';
+import { ClaudeSettingsProvider, useClaudeSettings, useLoadScopeClaudeSettings } from '../ClaudeSettingsContext';
 
 function Consumer() {
   const { settings } = useClaudeSettings();
   return <span data-testid="ready">{settings ? 'ready' : 'no'}</span>;
+}
+
+/** What the settings page does: it edits one scope, so it loads that scope. */
+function ScopeConsumer() {
+  useLoadScopeClaudeSettings();
+  const { scopeSettings } = useClaudeSettings();
+  return <span>{Object.keys(scopeSettings).length}</span>;
 }
 
 function makeWrapper() {
@@ -52,7 +59,7 @@ describe('ClaudeSettingsContext', () => {
     changedHandler = null;
   });
 
-  it('dedupes GET_CLAUDE_SETTINGS across consumers: merged once + scope once, regardless of consumer count', async () => {
+  it('dedupes GET_CLAUDE_SETTINGS across consumers and skips the scope read nobody shows', async () => {
     const Wrapper = makeWrapper();
     render(
       <>
@@ -64,9 +71,26 @@ describe('ClaudeSettingsContext', () => {
     );
 
     await waitFor(() => expect(mergedGets().length).toBe(1));
-    // Three consumers, yet exactly one merged + one scope request hit the backend.
+    // Three consumers, yet exactly one merged request; the chat needs no scope view.
+    await act(async () => {});
     expect(mergedGets().length).toBe(1);
-    expect(scopeGets().length).toBe(1);
+    expect(scopeGets().length).toBe(0);
+  });
+
+  it('reads the selected scope once while the settings page is mounted', async () => {
+    const Wrapper = makeWrapper();
+    render(
+      <>
+        <Consumer />
+        <ScopeConsumer />
+        <ScopeConsumer />
+      </>,
+      { wrapper: Wrapper },
+    );
+
+    await waitFor(() => expect(scopeGets().length).toBe(1));
+    expect(scopeGets()[0][1]).toEqual({ workingDir: '/proj', scope: 'global' });
+    expect(mergedGets().length).toBe(1);
   });
 
   it('applies a CLAUDE_SETTINGS_CHANGED push without firing another merged GET', async () => {

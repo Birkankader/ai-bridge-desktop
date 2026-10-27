@@ -57,6 +57,15 @@ describe('useOpenDiffReview', () => {
     expect(adapterOpenDiff).not.toHaveBeenCalled();
   });
 
+  // A command, a read, an MCP call, or a request answered meanwhile.
+  it('reports nothing to show when the backend names no surface', async () => {
+    isJetBrains.mockReturnValue(false);
+    openReview.mockResolvedValue({});
+
+    expect(await open()('toolu_1')).toEqual({ kind: 'none' });
+    expect(adapterOpenDiff).not.toHaveBeenCalled();
+  });
+
   /**
    * The one surface the backend cannot open: the webview owns the screen an
    * overlay covers, so the answer comes back for the caller to mount.

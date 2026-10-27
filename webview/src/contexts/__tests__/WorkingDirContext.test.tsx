@@ -22,7 +22,7 @@ vi.mock('@/contexts/ApiContext', () => ({ useApi: () => api }));
 import { ROOT_UP_PARAM_KEY, WorkingDirProvider, useWorkingDir } from '../WorkingDirContext';
 
 function Probe() {
-  const { workingDirectory, rootDir, ideRoot } = useWorkingDir();
+  const { workingDirectory, rootDir, ideRoot, loadsChatData } = useWorkingDir();
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
@@ -33,6 +33,7 @@ function Probe() {
       <span data-testid="workingDirectory">{workingDirectory ?? 'null'}</span>
       <span data-testid="rootDir">{rootDir ?? 'null'}</span>
       <span data-testid="ideRoot">{ideRoot ?? 'null'}</span>
+      <span data-testid="loadsChatData">{String(loadsChatData)}</span>
       <span data-testid="location">{location.pathname + location.search}</span>
     </>
   );
@@ -144,11 +145,23 @@ describe('WorkingDirProvider - IDE root', () => {
     expect(bridge.subscribe).toHaveBeenCalledWith(MessageType.IDE_ROOT, expect.any(Function));
   });
 
-  it('asks without a directory when there is none (project selector)', () => {
-    renderAt('/');
+  // Only the chat's working-directory dropdown reads the IDE root.
+  it.each(['/', '/diff/toolu_1?workingDir=/a/b'])('asks nothing on a screen without a chat (%s)', (entry) => {
+    renderAt(entry);
 
-    expect(bridge.send).toHaveBeenCalledExactlyOnceWith(MessageType.GET_IDE_ROOT, {});
+    expect(text('loadsChatData')).toBe('false');
+    expect(bridge.send).not.toHaveBeenCalled();
+    expect(bridge.subscribe).not.toHaveBeenCalled();
   });
+
+  it.each(['/sessions/new?workingDir=/a/b', '/session-panel?workingDir=/a/b', '/settings/general?workingDir=/a/b'])(
+    'loads chat data where a chat, its list or its settings are shown (%s)',
+    (entry) => {
+      renderAt(entry);
+
+      expect(text('loadsChatData')).toBe('true');
+    },
+  );
 
   it('does not ask, nor subscribe, while the bridge is disconnected', () => {
     bridge.isConnected = false;

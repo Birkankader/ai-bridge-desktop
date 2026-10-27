@@ -24,6 +24,17 @@ describe('runtime task state', () => {
     expect(mocks.send).not.toHaveBeenCalledWith(MessageType.GET_RUNTIME_RESOURCES);
   });
 
+  it('asks for nothing until there is a session', async () => {
+    const { rerender } = renderHook(({ sessionId }) => useRuntimeTask(sessionId), { initialProps: { sessionId: null as string | null } });
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.subscribe).toHaveBeenCalledWith(MessageType.TASK_QUEUE_CHANGED, expect.any(Function));
+
+    rerender({ sessionId: 'new-session' });
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.GET_RUNTIME_TASKS, { sessionId: 'new-session' });
+  });
+
   it('keeps a new session queued until admission and clears it on cancel', async () => {
     const { result, rerender } = renderHook(({ sessionId }) => useRuntimeTask(sessionId), { initialProps: { sessionId: '' } });
     await push({ limit: 1, tasks: [queued] });

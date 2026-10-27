@@ -164,7 +164,8 @@ describe('forkSessionHandler', () => {
 
     expect(vi.mocked(connections.broadcastToAll)).toHaveBeenCalledWith(
       MessageType.SESSIONS_UPDATED,
-      { action: 'upsert', session: { sessionId: ackOf(connections)!.sessionId } },
+      // The directory lets tabs listing other projects skip the reload.
+      { action: 'upsert', session: { sessionId: ackOf(connections)!.sessionId, sessionDir: '/repo' } },
     );
   });
 

@@ -14,7 +14,12 @@ import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient
 // (which is ThemeMode.SYSTEM) and is not overwritten by a bridge response.
 let mockConnected = false;
 const mockSend = vi.fn<(type: string, payload?: Record<string, unknown>) => Promise<unknown>>(() => new Promise(() => { /* never resolves */ }));
-const mockSubscribe = vi.fn(() => () => { /* unsubscribe noop */ });
+type PushHandler = (message: { payload?: Record<string, unknown> }) => void;
+const subscribed = new Map<string, PushHandler>();
+const mockSubscribe = vi.fn((type: string, handler: PushHandler) => {
+  subscribed.set(type, handler);
+  return () => { /* unsubscribe noop */ };
+});
 
 vi.mock('../BridgeContext', () => ({
   useBridgeContext: () => ({
@@ -428,7 +433,13 @@ describe('Modern Technical theme transitions', () => {
     mockConnected = true;
     let savedTheme = ThemeMode.MODERN_TECHNICAL;
     mockSend.mockImplementation(async (type, payload) => {
-      if (type === 'SAVE_SETTINGS') savedTheme = payload?.value as ThemeMode;
+      if (type === 'SAVE_SETTINGS') {
+        savedTheme = payload?.value as ThemeMode;
+        // Like the backend: the merged view is broadcast before the save is acknowledged.
+        subscribed.get('SETTINGS_CHANGED')?.({
+          payload: { settings: { theme: savedTheme }, overrides: [], workingDir: '/test/workspace' },
+        });
+      }
       return { status: 'ok', settings: { theme: savedTheme }, overrides: [] };
     });
     function Picker() {

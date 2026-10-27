@@ -18,8 +18,16 @@ export interface UseMcpServersReturn {
   loading: boolean;
   refreshing: boolean;
   error: string | null;
+  /** Read the list again. Every read re-runs each server's health check. */
   fetch: () => Promise<void>;
+  /**
+   * `reconnect`, `addServer` and `removeServer` leave the list to the caller's
+   * {@link fetch}: an edit is a remove and an add, and adding several servers is
+   * several adds, so refreshing after each step ran the health checks once per
+   * step. The caller reads the list once the whole action is done.
+   */
   reconnect: (name: string) => Promise<McpServer | null>;
+  /** Shows the toggle at once and reads the list again by itself. */
   setEnabled: (name: string, enabled: boolean) => Promise<void>;
   addServer: (name: string, config: Record<string, unknown>, scope: string) => Promise<void>;
   removeServer: (name: string, scope: string) => Promise<void>;
@@ -76,7 +84,6 @@ export function useMcpServers(): UseMcpServersReturn {
       );
       return res.server ?? null;
     },
-    onSuccess: () => { void invalidate(); },
   });
 
   const setEnabledMutation = useMutation({
@@ -118,7 +125,6 @@ export function useMcpServers(): UseMcpServersReturn {
       const res = await send<{ status: string; error?: string }>(MessageType.ADD_MCP_SERVER, { name, config, scope, workingDir });
       if (res.status !== 'ok') throw new Error(res.error ?? 'Failed to add MCP server');
     },
-    onSuccess: () => { void invalidate(); },
   });
 
   const removeServerMutation = useMutation({
@@ -126,7 +132,6 @@ export function useMcpServers(): UseMcpServersReturn {
       const res = await send<{ status: string; error?: string }>(MessageType.REMOVE_MCP_SERVER, { name, scope, workingDir });
       if (res.status !== 'ok') throw new Error(res.error ?? 'Failed to remove MCP server');
     },
-    onSuccess: () => { void invalidate(); },
   });
 
   const clearAuthMutation = useMutation({

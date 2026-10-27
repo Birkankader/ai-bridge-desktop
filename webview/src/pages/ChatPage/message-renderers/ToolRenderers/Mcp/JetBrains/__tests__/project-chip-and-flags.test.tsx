@@ -25,6 +25,7 @@ const setCwd = (workingDirectory: string | null, ideRoot: string | null = null) 
         rootDir: workingDirectory,
         ideRoot,
         setWorkingDirectory: vi.fn(),
+        loadsChatData: true,
     });
 
 function renderChip(input: Record<string, unknown>) {

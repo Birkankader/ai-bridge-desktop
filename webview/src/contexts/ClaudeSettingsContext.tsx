@@ -7,7 +7,10 @@ import { MessageType } from '@/shared';
 
 interface ClaudeSettingsContextValue {
   settings: ClaudeSettingsState;
+  /** One scope's own values; loaded only while {@link useLoadScopeClaudeSettings} is mounted. */
   scopeSettings: Partial<ClaudeSettingsState>;
+  /** Keep {@link scopeSettings} loaded until the returned function is called. */
+  loadScopeSettings: () => () => void;
   isLoading: boolean;
   overrides: string[];
   scope: 'global' | 'project';
@@ -95,9 +98,17 @@ interface ClaudeSettingsProviderProps {
 
 export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps) {
   const { isConnected, send, subscribe } = useBridgeContext();
-  const { workingDirectory } = useWorkingDir();
+  // Absent in tests that mock the context: load as before.
+  const { workingDirectory, loadsChatData = true } = useWorkingDir();
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<'global' | 'project'>('global');
+  // Only the settings page shows one scope's own values; the rest of the app
+  // reads the merged view, so a chat tab never fetches them.
+  const [scopeReaders, setScopeReaders] = useState(0);
+  const loadScopeSettings = useCallback(() => {
+    setScopeReaders((count) => count + 1);
+    return () => setScopeReaders((count) => count - 1);
+  }, []);
   // Scopes share an effective value, so serialize both scopes for one directory/key.
   // Other fields can save independently without a failed write rolling them back.
   const writes = useRef(new Map<string, SettingWrites>());
@@ -134,13 +145,13 @@ export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps
   const mergedQuery = useQuery<ClaudeSettingsResponse>({
     queryKey: mergedKey,
     queryFn: () => readSettings('merged', workingDirectory),
-    enabled: isConnected,
+    enabled: isConnected && loadsChatData,
   });
 
   const scopeQuery = useQuery<ClaudeSettingsResponse>({
     queryKey: scopeKey,
     queryFn: () => readSettings(scope, workingDirectory),
-    enabled: isConnected,
+    enabled: isConnected && scopeReaders > 0,
   });
 
   const settings = mergedQuery.data?.settings ?? DEFAULT_CLAUDE_SETTINGS;
@@ -315,6 +326,7 @@ export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps
     <ClaudeSettingsContext.Provider value={{
       settings,
       scopeSettings,
+      loadScopeSettings,
       isLoading,
       overrides,
       scope,
@@ -335,6 +347,12 @@ export function useClaudeSettings(): ClaudeSettingsContextValue {
     throw new Error('useClaudeSettings must be used within a ClaudeSettingsProvider');
   }
   return context;
+}
+
+/** Load the selected scope's own Claude settings while the caller is mounted (the settings page). */
+export function useLoadScopeClaudeSettings(): void {
+  const { loadScopeSettings } = useClaudeSettings();
+  useEffect(() => loadScopeSettings(), [loadScopeSettings]);
 }
 
 /**

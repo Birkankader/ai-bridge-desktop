@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBridge } from './useBridge';
 import { MessageType } from '@/shared';
 
@@ -8,10 +9,21 @@ interface AgentTranscriptData {
 }
 
 /**
+ * The least time between two reads of a running agent's transcript. Stats ticks
+ * land several times a second, and each read sends the whole transcript.
+ */
+const REFRESH_MIN_MS = 2000;
+
+/**
  * Load one workflow agent's full transcript for the Background tasks detail
  * modal (issue #347). `fingerprint` should change whenever the agent's live
- * stats (tokens/tools/durationMs) change, so a running agent's transcript
- * refetches as WORKFLOW_PROGRESS updates arrive — no separate polling needed.
+ * stats (tokens/tools/durationMs) change, so a running agent's transcript is
+ * read again as WORKFLOW_PROGRESS updates arrive — no separate polling needed.
+ *
+ * The cache key is the agent alone. A key per fingerprint made every tick a new
+ * entry: a fresh read each time, with no throttle and the old copies kept for
+ * the cache lifetime. A change now re-reads the one entry, at most once per
+ * {@link REFRESH_MIN_MS}, and the last change is always followed by a read.
  */
 export function useAgentTranscript(
   transcriptDir: string | undefined,
@@ -19,9 +31,58 @@ export function useAgentTranscript(
   fingerprint?: string | number,
 ) {
   const { send } = useBridge();
+  const queryClient = useQueryClient();
+
+  // The agent and stats the cache was last asked to reflect.
+  const seen = useRef<{ transcriptDir?: string; agentId?: string; fingerprint?: string | number }>({});
+  // Whether stats changed since the last read was started, and the pending read.
+  const stale = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Bumped when the agent changes or the hook unmounts, so a read that lands
+  // afterwards schedules nothing more.
+  const generation = useRef(0);
+
+  useEffect(() => {
+    const previous = seen.current;
+    seen.current = { transcriptDir, agentId, fingerprint };
+    // Another agent, or its first stats: the query's own load covers it.
+    if (previous.transcriptDir !== transcriptDir || previous.agentId !== agentId) return;
+    if (previous.fingerprint === undefined || previous.fingerprint === fingerprint) return;
+
+    stale.current = true;
+    if (timer.current) return;
+    const filters = { queryKey: ['agent-transcript', transcriptDir, agentId], exact: true };
+    const current = generation.current;
+    const schedule = () => {
+      const loadedAt = queryClient.getQueryState(filters.queryKey)?.dataUpdatedAt ?? 0;
+      timer.current = setTimeout(() => {
+        timer.current = undefined;
+        // A read under way began before the change, so its answer may predate
+        // it. Count the wait from when it lands, then read once more.
+        if (queryClient.isFetching(filters)) {
+          void queryClient.refetchQueries(filters, { cancelRefetch: false }).finally(() => {
+            if (generation.current === current && !timer.current) schedule();
+          });
+          return;
+        }
+        if (!stale.current) return;
+        stale.current = false;
+        void queryClient.invalidateQueries(filters, { cancelRefetch: false });
+      }, Math.max(0, loadedAt + REFRESH_MIN_MS - Date.now()));
+    };
+    schedule();
+  }, [queryClient, transcriptDir, agentId, fingerprint]);
+
+  // A pending read belongs to the agent it was scheduled for.
+  useEffect(() => () => {
+    generation.current++;
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    stale.current = false;
+  }, [transcriptDir, agentId]);
 
   return useQuery({
-    queryKey: ['agent-transcript', transcriptDir, agentId, fingerprint],
+    queryKey: ['agent-transcript', transcriptDir, agentId],
     queryFn: async (): Promise<AgentTranscriptData> => {
       const res = await send<{
         status: string;
@@ -33,8 +94,7 @@ export function useAgentTranscript(
       return { entries: res.entries ?? [], truncated: !!res.truncated };
     },
     enabled: !!transcriptDir && !!agentId,
-    // A short stale window throttles refetch when WORKFLOW_PROGRESS ticks land
-    // several times a second, while still following the workflow closely.
-    staleTime: 2000,
+    // Reopening the modal within the window shows the copy already held.
+    staleTime: REFRESH_MIN_MS,
   });
 }

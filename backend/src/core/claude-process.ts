@@ -1579,10 +1579,13 @@ async function handleStreamEvent(
         // follow this turn's result and context even when enqueueing waits.
         releaseFinishedTask = () => limiter.release(targetSessionId, event.is_error === true ? 'failed' : 'completed', finishedTaskId);
       }
+      // Every tab hears this at the end of every turn. `sessionDir` lets a tab
+      // listing another project skip it instead of reloading its whole list.
       await connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
         action: 'upsert',
         session: {
           sessionId: event.session_id ?? targetSessionId,
+          sessionDir: workingDir,
         },
       });
 

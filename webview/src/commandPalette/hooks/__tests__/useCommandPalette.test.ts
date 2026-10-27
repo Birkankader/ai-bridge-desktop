@@ -10,7 +10,7 @@ vi.mock('../../CommandPaletteProvider', () => ({
   useCommandPaletteRegistry: vi.fn(),
 }));
 
-// Mock useCliConfig so the hook can trigger a refresh on panel open (issue #176)
+// Mock useCliConfig so the hook can revalidate the catalog on panel open (issue #176)
 // without a real CliConfigProvider / React Query client.
 vi.mock('@/contexts/CliConfigContext', () => ({
   useCliConfig: vi.fn(),
@@ -19,7 +19,7 @@ vi.mock('@/contexts/CliConfigContext', () => ({
 import { useCommandPaletteRegistry } from '../../CommandPaletteProvider';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 
-const mockRefresh = vi.fn();
+const mockRevalidate = vi.fn();
 
 const mockSections: PanelSection[] = [
   {
@@ -58,7 +58,8 @@ describe('useCommandPalette', () => {
     vi.mocked(useCliConfig).mockReturnValue({
       controlResponse: null,
       isLoading: false,
-      refresh: mockRefresh,
+      refresh: vi.fn(),
+      revalidate: mockRevalidate,
     });
   });
 
@@ -645,27 +646,27 @@ describe('useCommandPalette', () => {
   });
 
   // ──────────────────────────────────────────────────────
-  // panel-open refresh — reopening the panel refetches the CLI config so
-  // runtime-added skills/commands appear without a manual reload (issue #176).
-  // The cached list stays visible until the refetch resolves.
+  // panel-open revalidation — opening the panel re-asks for the CLI config so
+  // skills/commands added on disk appear without a manual reload (issue #176).
+  // The context decides whether the catalog is old enough to refetch.
   // ──────────────────────────────────────────────────────
 
-  describe('panel-open refresh (issue #176)', () => {
-    it('refreshes CLI config when the panel opens via the slash button', () => {
+  describe('panel-open revalidation (issue #176)', () => {
+    it('revalidates CLI config when the panel opens via the slash button', () => {
       const { result } = renderHook(() =>
         useCommandPalette({ onChange, textareaRef }),
       );
 
-      expect(mockRefresh).not.toHaveBeenCalled();
+      expect(mockRevalidate).not.toHaveBeenCalled();
 
       act(() => {
         result.current.handleSlashButtonClick();
       });
 
-      expect(mockRefresh).toHaveBeenCalledTimes(1);
+      expect(mockRevalidate).toHaveBeenCalledTimes(1);
     });
 
-    it('refreshes CLI config when the panel opens via typing "/"', () => {
+    it('revalidates CLI config when the panel opens via typing "/"', () => {
       const { result } = renderHook(() =>
         useCommandPalette({ onChange, textareaRef }),
       );
@@ -674,10 +675,10 @@ describe('useCommandPalette', () => {
         result.current.detectSlashCommand('/');
       });
 
-      expect(mockRefresh).toHaveBeenCalledTimes(1);
+      expect(mockRevalidate).toHaveBeenCalledTimes(1);
     });
 
-    it('does not refresh again while the panel stays open', () => {
+    it('does not revalidate again while the panel stays open', () => {
       const { result } = renderHook(() =>
         useCommandPalette({ onChange, textareaRef }),
       );
@@ -685,12 +686,12 @@ describe('useCommandPalette', () => {
       act(() => {
         result.current.detectSlashCommand('/');
       });
-      // Typing more of the command keeps the panel open — no second refresh.
+      // Typing more of the command keeps the panel open — no second revalidation.
       act(() => {
         result.current.detectSlashCommand('/re');
       });
 
-      expect(mockRefresh).toHaveBeenCalledTimes(1);
+      expect(mockRevalidate).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -31,10 +31,11 @@ interface AuthProviderProps {
  *
  * Used to (a) gate chat entry for logged-out users and (b) auto-hide the inline
  * login CTA once the user is authenticated. Re-checks on window focus so a login
- * that completes in the browser is reflected without a manual refresh.
+ * that completes in a terminal is reflected without a manual refresh; this
+ * listener is the only focus trigger (`useAccountQuery` does not refetch on focus).
  *
- * Backed by the shared `useAccountQuery` so this provider and the account modal
- * share one GET_ACCOUNT request/cache instead of each fetching independently.
+ * Backed by the shared `useAccountQuery`, whose cache the CLI config provider
+ * also watches for identity changes.
  */
 export function AuthProvider(props: AuthProviderProps) {
   const { children } = props;

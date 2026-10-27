@@ -8,8 +8,18 @@ import { MessageType } from '@/shared';
 interface CliConfigContextValue {
   controlResponse: CliConfigControlResponse | null;
   isLoading: boolean;
+  /** Respawn the CLI for a new catalog (`/reload`, an identity change). */
   refresh: () => Promise<void>;
+  /** Re-ask the backend when the catalog is older than {@link CATALOG_FRESH_MS}; never respawns by itself. */
+  revalidate: () => Promise<void>;
 }
+
+/**
+ * How long a loaded catalog counts as current for {@link CliConfigContextValue.revalidate}.
+ * Matches the backend's own cache lifetime (`loadCliConfig.ts`), so a revalidation
+ * inside the window would only be answered from that cache anyway.
+ */
+const CATALOG_FRESH_MS = 30_000;
 
 const CliConfigContext = createContext<CliConfigContextValue | null>(null);
 
@@ -46,17 +56,18 @@ function configIdentity(type: string, data: unknown): string | undefined {
 export function CliConfigProvider(props: Props) {
   const { children } = props;
   const { isConnected, send } = useBridge();
-  const { workingDirectory } = useWorkingDir();
+  // Absent in tests that mock the context: load as before.
+  const { workingDirectory, loadsChatData = true } = useWorkingDir();
   const queryClient = useQueryClient();
   const forcedRefresh = useRef<{ workingDirectory: string | null } | null>(null);
 
   // Key by workingDir so each project's commands/skills are cached separately
   // (the backend is shared across IDE projects). A new webview can reuse the
   // backend's config instead of starting another CLI merely because a tab opened.
-  // Only an explicit refresh (palette open or /reload) bypasses that cache.
+  // Only an explicit refresh (/reload, an identity change) bypasses that cache.
   const { data, isPending } = useQuery<CliConfigControlResponse | null>({
     queryKey: [MessageType.GET_CLI_CONFIG, workingDirectory],
-    enabled: isConnected,
+    enabled: isConnected && loadsChatData,
     queryFn: async () => {
       const refresh = forcedRefresh.current?.workingDirectory === workingDirectory;
       if (refresh) forcedRefresh.current = null;
@@ -98,6 +109,16 @@ export function CliConfigProvider(props: Props) {
       // a force flag behind for a later unrelated mount or project navigation.
       if (forcedRefresh.current === request) forcedRefresh.current = null;
     }
+  }, [queryClient, workingDirectory]);
+
+  // Opening the palette picks up skills and commands added on disk since the
+  // last load (issue #176). Forcing a respawn on every open started a CLI each
+  // time; a plain refetch lets the backend answer from its cache instead.
+  const revalidate = useCallback(async () => {
+    const queryKey = [MessageType.GET_CLI_CONFIG, workingDirectory];
+    const loadedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+    if (Date.now() - loadedAt < CATALOG_FRESH_MS) return;
+    await queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
   }, [queryClient, workingDirectory]);
 
   useEffect(() => {
@@ -163,7 +184,7 @@ export function CliConfigProvider(props: Props) {
 
   return (
     <CliConfigContext.Provider
-      value={{ controlResponse: data ?? null, isLoading: isPending, refresh }}
+      value={{ controlResponse: data ?? null, isLoading: isPending, refresh, revalidate }}
     >
       {children}
     </CliConfigContext.Provider>

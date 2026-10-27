@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { ReactNode, useState } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 
 const { mockSend } = vi.hoisted(() => ({ mockSend: vi.fn() }));
@@ -68,5 +68,30 @@ describe('AuthContext', () => {
     mockSend.mockResolvedValueOnce({ status: 'ok', account: { loggedIn: true } });
     await act(async () => { result.current.refetch(); });
     await waitFor(() => expect(result.current.loggedIn).toBe(true));
+  });
+
+  // Each check spawns `claude auth status`. Returning to the IDE fires both a
+  // visibility change (react-query's focus signal) and a window focus event.
+  it('runs one auth check when the window regains focus', async () => {
+    mockSend.mockResolvedValue({ status: 'ok', account: { loggedIn: true } });
+    const { result } = renderHook(() => useAuthContext(), { wrapper: Wrapper });
+    await waitFor(() => expect(result.current.loggedIn).toBe(true));
+    expect(mockSend).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers();
+    try {
+      // Async act: react-query starts its focus refetch a microtask later.
+      await act(async () => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+        window.dispatchEvent(new Event('focus'));
+      });
+      expect(mockSend).toHaveBeenCalledTimes(1);
+      await act(async () => { vi.advanceTimersByTime(1000); });
+    } finally {
+      vi.useRealTimers();
+      focusManager.setFocused(undefined);
+    }
+    await waitFor(() => expect(mockSend).toHaveBeenCalledTimes(2));
   });
 });

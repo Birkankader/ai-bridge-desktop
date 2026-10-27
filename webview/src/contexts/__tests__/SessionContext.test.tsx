@@ -263,6 +263,71 @@ describe('SessionContext', () => {
     });
   });
 
+  // The backend broadcasts an upsert to every tab at the end of every turn.
+  // A tab must only reload its list for a session that can appear in it.
+  describe('SESSIONS_UPDATED - cross-tab list sync', () => {
+    function emitSessionsUpdated(payload: unknown) {
+      const calls = (mockSubscribe.mock.calls as unknown as [string, (message: unknown) => void][])
+        .filter(([type]) => type === MessageType.SESSIONS_UPDATED);
+      const handler = calls[calls.length - 1][1];
+      act(() => handler({ type: MessageType.SESSIONS_UPDATED, payload }));
+    }
+
+    async function renderLoaded() {
+      mockSessionsIndex.mockResolvedValue({ sessions: mockSessionDtos });
+      let capturedCtx: ReturnType<typeof useSessionContext> | null = null;
+      render(
+        <SessionProvider>
+          <TestConsumer onMount={(ctx) => { capturedCtx = ctx; }} />
+        </SessionProvider>
+      );
+      await act(async () => {
+        await capturedCtx?.loadSessions();
+      });
+      await waitFor(() => expect(capturedCtx?.sessions).toHaveLength(2));
+      mockSessionsIndex.mockClear();
+      return () => capturedCtx!;
+    }
+
+    it('ignores a turn that ended in another project', async () => {
+      await renderLoaded();
+
+      emitSessionsUpdated({ action: 'upsert', session: { sessionId: 'elsewhere', sessionDir: '/other/project' } });
+
+      expect(mockSessionsIndex).not.toHaveBeenCalled();
+    });
+
+    it('reloads for a session new to the listed directory', async () => {
+      await renderLoaded();
+
+      emitSessionsUpdated({ action: 'upsert', session: { sessionId: 'new-one', sessionDir: '/test/workspace' } });
+
+      await waitFor(() => expect(mockSessionsIndex).toHaveBeenCalledTimes(1));
+    });
+
+    it.each([
+      [true, 1],
+      [false, 0],
+    ])('reloads for a nested directory only when nested sessions are listed (nested: %s)', async (nested, reloads) => {
+      mockSettings = { settings: { includeNestedSessions: nested }, isLoading: false };
+      await renderLoaded();
+
+      emitSessionsUpdated({ action: 'upsert', session: { sessionId: 'deep', sessionDir: '/test/workspace/sub' } });
+
+      await act(async () => {});
+      expect(mockSessionsIndex).toHaveBeenCalledTimes(reloads);
+    });
+
+    it('moves a listed session to the top without reloading', async () => {
+      const ctx = await renderLoaded();
+
+      emitSessionsUpdated({ action: 'upsert', session: { sessionId: 'session-2', sessionDir: '/test/workspace' } });
+
+      await waitFor(() => expect(ctx().sessions.map((s) => s.id)).toEqual(['session-2', 'session-1']));
+      expect(mockSessionsIndex).not.toHaveBeenCalled();
+    });
+  });
+
   // Titles are settled by reading transcripts, so a page is a count of files
   // opened. These fix the contract that makes that saving real: ask for one
   // page, continue from where the backend stopped, and fetch the rest only when

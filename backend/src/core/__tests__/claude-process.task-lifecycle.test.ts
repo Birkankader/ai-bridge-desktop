@@ -108,6 +108,11 @@ describe('CLI result and close task admission', () => {
     await flush();
     expect(next).not.toHaveBeenCalled();
     expect(limiter.get(first.id)?.state).toBe('running');
+    // The directory lets tabs listing other projects skip reloading their lists.
+    expect(connections.broadcastToAll).toHaveBeenCalledWith('SESSIONS_UPDATED', {
+      action: 'upsert',
+      session: { sessionId: session, sessionDir: '/project' },
+    });
     sessions.resolve();
     await vi.waitFor(() => expect(broadcast).toHaveBeenCalledWith(session, 'CLI_EVENT', event));
     expect(next).not.toHaveBeenCalled();

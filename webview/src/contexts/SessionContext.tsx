@@ -15,7 +15,7 @@ import { toTitle } from '../mappers/sessionTransformer';
 import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir } from '../router/routes';
 import { InputMode, getAvailableModes, resolveConfiguredInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
 import {isJetBrains} from "@/config/environment.ts";
-import { MessageType, isAcpHarness } from '@/shared';
+import { MessageType, isAcpHarness, isInsideWorkingDir, isSameWorkingDir } from '@/shared';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
 import { requestMessageNavigation } from '@/pages/ChatPage/performance/messageNavigation';
@@ -139,7 +139,8 @@ interface SessionProviderProps {
 
 export function SessionProvider({ children }: SessionProviderProps) {
   const { subscribe, isConnected, send } = useBridgeContext();
-  const { workingDirectory, setWorkingDirectory, rootDir } = useWorkingDir();
+  // `loadsChatData` is absent in tests that mock the context: list as before.
+  const { workingDirectory, setWorkingDirectory, rootDir, loadsChatData = true } = useWorkingDir();
   // Reading the setting only widens the listing scope; without a provider the
   // default (off) is the correct answer, so this must not hard-require one.
   const settingsContext = useSettingsOrNull();
@@ -331,6 +332,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
       return;
     }
 
+    // A diff window lists no sessions.
+    if (!loadsChatData) return;
+
     // Scope is not known yet; loading now would list the wrong set of
     // directories and be redone. This effect re-runs when the setting lands.
     if (settingsPending) {
@@ -358,7 +362,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending]);
+  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, loadsChatData]);
 
   /**
    * Fetch a further range and append it.
@@ -397,36 +401,49 @@ export function SessionProvider({ children }: SessionProviderProps) {
   // No limit: ask for everything that is left, in one request.
   const loadAllSessions = useCallback(() => appendSessions(undefined), [appendSessions]);
 
+  // Read by the SESSIONS_UPDATED handler, which decides between patching the
+  // list and reloading it before touching state.
+  const sessionsRef = useRef(sessions);
+  sessionsRef.current = sessions;
+
   // Subscribe to SESSIONS_UPDATED for cross-tab session list sync
   useEffect(() => {
+    // A row keeps its class, so its getters survive the patch.
+    const patched = (s: SessionMetaDto, fields: Partial<SessionMetaDto>) =>
+      Object.assign(Object.create(Object.getPrototypeOf(s)), s, fields) as SessionMetaDto;
+    // Whether a session in [dir] can appear in this list at all.
+    const isListed = (dir: string) => rootDir !== null
+      && (isSameWorkingDir(dir, rootDir) || (includeNested && isInsideWorkingDir(dir, rootDir)));
+
     const unsubscribe = subscribe(MessageType.SESSIONS_UPDATED, (message) => {
-      const { action, session } = message.payload as { action: string; session: { sessionId: string; title?: string } };
+      const { action, session } = message.payload as {
+        action: string;
+        session: { sessionId: string; title?: string; sessionDir?: string };
+      };
       if (action === 'rename' && session?.sessionId && session.title) {
         setSessions(prev => prev.map(s =>
-          s.id === session.sessionId
-            ? Object.assign(Object.create(Object.getPrototypeOf(s)), s, { title: session.title })
-            : s
+          s.id === session.sessionId ? patched(s, { title: session.title }) : s
         ));
       } else if (action === 'upsert' && session?.sessionId) {
-        setSessions(prev => {
-          const exists = prev.find(s => s.id === session.sessionId);
-          if (exists) {
-            return prev.map(s =>
-              s.id === session.sessionId
-                ? { ...s, updatedAt: new Date() }
-                : s
-            );
-          }
-          // Session created in another tab — refresh everything via loadSessions
-          loadSessions();
-          return prev;
-        });
+        // Every turn in every tab ends with an upsert. One from a directory this
+        // list does not cover would never show up here, so reloading for it
+        // would only repeat the request this tab already made.
+        if (session.sessionDir && !isListed(session.sessionDir)) return;
+        if (sessionsRef.current.some(s => s.id === session.sessionId)) {
+          const now = new Date();
+          setSessions(prev => sortSessions(prev.map(s =>
+            s.id === session.sessionId ? patched(s, { updatedAt: now }) : s
+          )));
+        } else {
+          // New here (started or forked in some tab): only a reload has its row.
+          void loadSessions();
+        }
       } else if (action === 'delete' && session?.sessionId) {
         setSessions(prev => prev.filter(s => s.id !== session.sessionId));
       }
     });
     return unsubscribe;
-  }, [subscribe, loadSessions]);
+  }, [subscribe, loadSessions, rootDir, includeNested]);
 
   const resetToNewSession = useCallback(() => {
     // URL change is the SSOT — SessionLoader reacts to clear state + reset

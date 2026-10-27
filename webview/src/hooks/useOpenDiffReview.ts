@@ -7,7 +7,9 @@ import { ReviewTarget } from '@/shared';
 /** How a caller should present the review, once the backend has chosen a surface. */
 export type OpenDiffResult =
   | { kind: 'opened' }
-  | { kind: 'overlay'; toolUseId: string };
+  | { kind: 'overlay'; toolUseId: string }
+  /** No change behind the request: not a file edit, or already answered. */
+  | { kind: 'none' };
 
 /**
  * Open the review for a pending file-edit request, wherever it belongs.
@@ -33,6 +35,9 @@ export function useOpenDiffReview(): (toolUseId: string) => Promise<OpenDiffResu
   return useCallback(
     async (toolUseId: string): Promise<OpenDiffResult> => {
       const { target } = await api.tools.openReview(toolUseId);
+
+      // The backend names a surface only when it has a change to show.
+      if (!target) return { kind: 'none' };
 
       if (target === ReviewTarget.BUILT_IN_OVERLAY) {
         return { kind: 'overlay', toolUseId };

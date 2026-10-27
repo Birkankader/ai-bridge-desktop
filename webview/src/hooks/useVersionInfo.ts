@@ -39,14 +39,18 @@ interface UseVersionInfoReturn {
  * A single shared React Query (`[GET_VERSION]`) is the one source of truth: About,
  * the command palette footer, and useUpdateAvailable all read the same cache entry,
  * so the version is fetched once and `refresh()` (invalidate) updates every consumer.
+ *
+ * `enabled: false` reads only what another consumer already loaded: the backend
+ * answers by running `claude --version`, so an always-mounted consumer that needs
+ * the version only now and then should not ask on every page load.
  */
-export function useVersionInfo(): UseVersionInfoReturn {
+export function useVersionInfo({ enabled = true }: { enabled?: boolean } = {}): UseVersionInfoReturn {
   const { isConnected, send } = useBridgeContext();
   const queryClient = useQueryClient();
 
   const query = useQuery<VersionInfo, Error>({
     queryKey: [MessageType.GET_VERSION],
-    enabled: isConnected,
+    enabled: isConnected && enabled,
     queryFn: async () => {
       const result = (await send(MessageType.GET_VERSION)) as RawVersionResponse;
       if (result?.status === 'ok') {

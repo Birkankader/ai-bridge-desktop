@@ -22,7 +22,8 @@ export function AgentTranscriptBody(props: Props) {
   const { t } = useTranslation('chat');
 
   // Changes whenever the agent's live stats change, so a running agent's
-  // transcript refetches as WORKFLOW_PROGRESS updates arrive (see useAgentTranscript).
+  // transcript is read again as WORKFLOW_PROGRESS updates arrive (throttled in
+  // useAgentTranscript).
   const fingerprint = agent ? `${agent.tokens}:${agent.tools}:${Math.floor(agent.durationMs / 2000)}` : undefined;
 
   const { data, isPending, isError } = useAgentTranscript(transcriptDir, agent?.agentId, fingerprint);

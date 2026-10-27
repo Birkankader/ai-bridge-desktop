@@ -72,10 +72,21 @@ export const ChatInput = memo(function ChatInput() {
   const chatStream = useChatStreamContext();
   const { handleSubmit: onSubmit, isStreaming, isBusy, stop: onStop } = chatStream;
   const { input: value, setInput: onChange } = useChatInputState();
-  const inputHistory = useInputHistory({ workingDirectory, sessionId: currentSessionId });
-  const { pushToHistory, navigateUp, navigateDown, resetHistory } = inputHistory;
   const valueRef = useRef(value);
   valueRef.current = value;
+  // The first Up press of a session loads its history; the prompt shows when the
+  // page lands, unless the composer was edited in the meantime.
+  const recallLoadedPrompt = useCallback((text: string, draft: string) => {
+    if (valueRef.current !== draft) return false;
+    onChange(text);
+    requestAnimationFrame(() => {
+      const target = textareaRef.current;
+      if (target) setCaretOffset(target, 0);
+    });
+    return true;
+  }, [onChange, textareaRef]);
+  const inputHistory = useInputHistory({ workingDirectory, sessionId: currentSessionId, onRecall: recallLoadedPrompt });
+  const { pushToHistory, navigateUp, navigateDown, resetHistory } = inputHistory;
   const { confirmDialog, confirm } = useConfirmDialog();
 
   const bridge = useBridgeContext();

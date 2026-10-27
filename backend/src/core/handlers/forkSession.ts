@@ -153,7 +153,7 @@ export async function forkSessionHandler(
     // The session list is what the user checks to see the branch exists.
     await connections.broadcastToAll(MessageType.SESSIONS_UPDATED, {
       action: 'upsert',
-      session: { sessionId: forkedSessionId },
+      session: { sessionId: forkedSessionId, sessionDir: workingDir },
     });
   } catch (err) {
     await fail(err instanceof Error ? err.message : String(err));

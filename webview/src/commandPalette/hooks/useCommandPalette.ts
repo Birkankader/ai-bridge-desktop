@@ -19,7 +19,7 @@ interface UseCommandPaletteOptions {
 
 export function useCommandPalette({ onChange, textareaRef, onCompleteInline }: UseCommandPaletteOptions) {
   const { sections } = useCommandPaletteRegistry();
-  const { refresh: refreshCliConfig } = useCliConfig();
+  const { revalidate: revalidateCliConfig } = useCliConfig();
 
   // --- Panel state (from useSlashCommandPanel) ---
   const [filterQuery, setFilterQuery] = useState('');
@@ -40,12 +40,12 @@ export function useCommandPalette({ onChange, textareaRef, onCompleteInline }: U
   // item must leave it alone.
   const openedByButtonRef = useRef(false);
 
-  // Refetch the CLI config each time the panel opens so runtime-added skills/
-  // commands (e.g. after /reload) show up without a manual reload. The cached
-  // list stays visible until the refetch resolves — no flicker (issue #176).
+  // Revalidate the CLI config when the panel opens so skills/commands added on
+  // disk show up without a manual /reload. A catalog loaded in the last 30 s is
+  // kept as is; the cached list stays visible while a refetch runs (issue #176).
   useEffect(() => {
-    if (showSlashCommands) void refreshCliConfig();
-  }, [showSlashCommands, refreshCliConfig]);
+    if (showSlashCommands) void revalidateCliConfig();
+  }, [showSlashCommands, revalidateCliConfig]);
 
   const filteredSections = useMemo(() => {
     const query = filterQuery.toLowerCase();

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import type { WorkflowTask } from '@/shared';
 
 const sendMock = vi.fn();
@@ -57,6 +57,35 @@ describe('useResolvedTaskOutputFile', () => {
     expect(sendMock).toHaveBeenCalledWith(MessageType.FIND_BG_TASK_OUTPUT_PATH, {
       taskId: 'a1e4a6',
       workingDir: '/private/tmp/ccg-demo',
+    });
+  });
+
+  describe('while the task runs', () => {
+    const task = makeTask({ outputFile: undefined, taskId: 'a1e4a6' });
+
+    it('keeps looking until the path exists', async () => {
+      sendMock.mockResolvedValueOnce({ path: null }).mockResolvedValue({ path: '/tmp/tasks/a1e4a6.output' });
+      const client = createTestQueryClient();
+      const { result } = renderHook(() => useResolvedTaskOutputFile(task), { wrapper: makeQueryWrapper(client) });
+
+      await waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1));
+      expect(result.current).toBeUndefined();
+      await waitFor(() => expect(result.current).toBe('/tmp/tasks/a1e4a6.output'), { timeout: 3000 });
+      expect(sendMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops looking once the path is found', async () => {
+      vi.useFakeTimers();
+      try {
+        sendMock.mockResolvedValue({ path: '/tmp/tasks/a1e4a6.output' });
+        const client = createTestQueryClient();
+        renderHook(() => useResolvedTaskOutputFile(task), { wrapper: makeQueryWrapper(client) });
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+        expect(sendMock).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

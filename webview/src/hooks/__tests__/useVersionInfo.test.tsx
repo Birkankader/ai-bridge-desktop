@@ -75,6 +75,24 @@ describe('useVersionInfo', () => {
     expect(keys).toContain(MessageType.GET_VERSION);
   });
 
+  it('when disabled, asks nothing but shows what another consumer loaded', async () => {
+    mockSend.mockResolvedValue(okResponse);
+    const client = createTestQueryClient();
+    let lazy: VersionReturn | null = null;
+    function LazyProbe() {
+      lazy = useVersionInfo({ enabled: false });
+      return null;
+    }
+    const view = render(<LazyProbe />, { wrapper: makeQueryWrapper(client) });
+    await act(async () => {});
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(lazy!.cliVersion).toBeNull();
+
+    view.rerender(<><LazyProbe /><Probe /></>);
+    await waitFor(() => expect(lazy!.cliVersion).toBe('2.1.179'));
+    expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps placeholder values when the response is not ok', async () => {
     mockSend.mockResolvedValue({ status: 'error', error: 'boom' });
     renderHook();

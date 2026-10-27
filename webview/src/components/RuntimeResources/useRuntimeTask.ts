@@ -36,6 +36,13 @@ export function useRuntimeTask(sessionId: string | null) {
         setQueuedMessages(previous => previous.every(item => ids.has(item.userMessageId)) ? previous : previous.filter(item => ids.has(item.userMessageId)));
       }
     });
+    // Every task belongs to a session, so without one (a new chat, the project
+    // selector, a diff window) the reply could only be empty. The subscriptions
+    // above stay: a first message queued before its session id lands is a push.
+    if (!sessionId) {
+      restoring = false;
+      return () => { alive = false; unsubscribe(); unsubscribeMessages(); };
+    }
     void send<RuntimeTaskSnapshot & { queuedMessages?: QueuedMessage[] }>(MessageType.GET_RUNTIME_TASKS, { sessionId }).then((result) => {
       if (alive) setLoadError(null);
       if (alive && revision === 0 && Array.isArray(result?.tasks)) setSnapshot(result);

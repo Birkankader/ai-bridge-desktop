@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { useApi } from '@/contexts/ApiContext';
 import { useAutoOpenDiffEnabled } from './useIdeDiffAvailable';
 import { useOpenDiffReview, type OpenDiffResult } from './useOpenDiffReview';
 
@@ -32,16 +31,17 @@ export function resetOpenedDiffReviews(): void {
  * existed a browser user had to click the file name to see what they were
  * approving.
  *
- * Whether to open is not decided here. The hook asks for the change and opens
- * only if there is one, which is the same test the backend applies
- * (resolveDiffPreview returning null is what stops it there). Reading a tool
- * name list here instead would be a second copy of that rule, free to drift.
+ * Whether to open is not decided here. The hook asks the backend to open the
+ * review, and the backend opens one only if the request holds a change (a
+ * command, a read or an MCP call has none), answering with no surface otherwise.
+ * Reading a tool name list here instead would be a second copy of that rule,
+ * free to drift. The request carries only the id: the backend reads the change
+ * itself, so nothing is downloaded just to see whether there is one.
  */
 export function useAutoOpenDiffReview(
   toolUseId: string | undefined,
   onOverlay: ((toolUseId: string) => void) | undefined,
 ): void {
-  const api = useApi();
   const openDiffReview = useOpenDiffReview();
   const autoOpen = useAutoOpenDiffEnabled();
 
@@ -63,18 +63,20 @@ export function useAutoOpenDiffReview(
 
     let cancelled = false;
     void (async () => {
-      // No change to show means this is not a file edit — a command, a read, an
-      // MCP call. Those get the prompt and nothing else.
-      const preview = await api.tools.getDiffPreview(toolUseId).catch(() => null);
-      if (cancelled || !preview) return;
-
-      // Claimed only once we know we are opening, so a prompt that turns out to
-      // have no diff does not mark itself done and block a later real one under
-      // the same id.
-      if (openedRequests.has(toolUseId)) return;
+      // A tick first, so a run that is cleaned up at once (StrictMode's second
+      // mount) stands down before it claims anything or sends a request.
+      await Promise.resolve();
+      if (cancelled || openedRequests.has(toolUseId)) return;
       openedRequests.add(toolUseId);
 
       const result = await latest.current.open(toolUseId);
+      // No change to show means this is not a file edit — a command, a read, an
+      // MCP call. Those get the prompt and nothing else. The claim is released
+      // so a prompt with no diff does not block a later real one under the id.
+      if (result.kind === 'none') {
+        openedRequests.delete(toolUseId);
+        return;
+      }
       // The overlay is mounted by whoever owns the screen it covers, so it comes
       // back as something for the caller to do rather than something done.
       if (!cancelled && result.kind === 'overlay') {
@@ -85,5 +87,5 @@ export function useAutoOpenDiffReview(
     return () => {
       cancelled = true;
     };
-  }, [api, toolUseId, autoOpen]);
+  }, [toolUseId, autoOpen]);
 }

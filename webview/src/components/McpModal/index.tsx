@@ -58,11 +58,6 @@ export function McpModal(props: Props) {
     await fetch();
   }
 
-  async function handleToggle(name: string, enabled: boolean): Promise<void> {
-    await setEnabled(name, enabled);
-    await fetch();
-  }
-
   async function handleRemove(name: string, scope: string): Promise<void> {
     await removeServer(name, scope);
     setView({ kind: 'list' });
@@ -214,7 +209,7 @@ export function McpModal(props: Props) {
                 onEdit={(s) => setView({ kind: 'edit', name: s.name })}
                 onReconnect={handleReconnect}
                 onClearAuth={clearAuth}
-                onToggleEnabled={handleToggle}
+                onToggleEnabled={setEnabled}
                 onRemove={handleRemove}
               />
             )}

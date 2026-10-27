@@ -23,6 +23,24 @@ function promptTextOf(entry: Record<string, unknown>): string {
   return getTextContent(entry as unknown as LoadedMessageDto);
 }
 
+/**
+ * The prompts sent here followed by the fetched ones, newest first.
+ *
+ * The first page is fetched on demand, so it can arrive after prompts were sent
+ * from this composer, and the CLI writes each prompt to the transcript as it takes
+ * it. The newest fetched prompts can therefore repeat the oldest local ones; the
+ * longest such run is left out once.
+ */
+function joinHistory(localSent: string[], fetched: string[]): string[] {
+  for (let skip = 0; skip < localSent.length; skip++) {
+    const older = localSent.slice(skip);
+    if (older.length <= fetched.length && older.every((text, i) => fetched[i] === text)) {
+      return [...localSent, ...fetched.slice(older.length)];
+    }
+  }
+  return [...localSent, ...fetched];
+}
+
 interface PromptHistoryResponse {
   status: string;
   entries?: Record<string, unknown>[];
@@ -34,6 +52,13 @@ interface PromptHistoryResponse {
 interface UseInputHistoryArgs {
   workingDirectory: string | null | undefined;
   sessionId: string | null;
+  /**
+   * Shows a prompt that arrived after the Up press asking for it: the press that
+   * starts the first fetch has nothing to show yet. `draft` is the composer text
+   * at that press, which Down returns to. Returns whether it was shown; a composer
+   * edited in the meantime should keep its text.
+   */
+  onRecall?: (text: string, draft: string) => boolean;
 }
 
 interface UseInputHistoryReturn {
@@ -60,15 +85,20 @@ interface UseInputHistoryReturn {
  * way this hook used to, therefore produced an empty or near-empty list for any
  * resumed session.
  *
- * Pages arrive newest-first and are appended as the user walks back, so opening a
- * session costs one small request instead of the whole prompt list (which reaches
- * 21MB for a session whose prompts carry pasted screenshots).
+ * Nothing is fetched until the first Up press that reaches the history: opening a
+ * session costs no request (the backend reads the whole transcript to answer one).
+ * Pages then arrive newest-first and are appended as the user walks back, never the
+ * whole prompt list (which reaches 21MB for a session whose prompts carry pasted
+ * screenshots).
  */
 export function useInputHistory({
   workingDirectory,
   sessionId,
+  onRecall,
 }: UseInputHistoryArgs): UseInputHistoryReturn {
   const { send } = useBridge();
+  const onRecallRef = useRef(onRecall);
+  onRecallRef.current = onRecall;
 
   // Prompts fetched from the backend, newest first.
   const [fetched, setFetched] = useState<string[]>([]);
@@ -89,6 +119,17 @@ export function useInputHistory({
   // Guards against a page from a session the user has already left being applied
   // to the session they moved to.
   const loadedSessionRef = useRef<string | null>(null);
+  // Whether the newest page was asked for in this session.
+  const requestedRef = useRef(false);
+  // The composer text of an Up press that found nothing loaded yet, until the
+  // first page answers it.
+  const pendingRecallRef = useRef<string | null>(null);
+
+  // A first page that failed is asked for again by the next Up press.
+  const forgetFirstRequest = useCallback(() => {
+    requestedRef.current = false;
+    pendingRecallRef.current = null;
+  }, []);
 
   const fetchPage = useCallback(async (targetSessionId: string, beforeUuid?: string) => {
     if (!workingDirectory || loadingRef.current) return;
@@ -99,8 +140,11 @@ export function useInputHistory({
         sessionId: targetSessionId,
         beforeUuid,
       });
-      if (res.status !== 'ok') return;
       if (loadedSessionRef.current !== targetSessionId) return;
+      if (res.status !== 'ok') {
+        if (!beforeUuid) forgetFirstRequest();
+        return;
+      }
 
       // The backend sends the entries untouched, in transcript order. Reverse to
       // newest-first (the order Up walks) and take the text here, where display
@@ -113,20 +157,28 @@ export function useInputHistory({
       hasMoreRef.current = !!res.hasMore;
       cursorRef.current = res.oldestUuid;
       setFetched(prev => (beforeUuid ? [...prev, ...texts] : texts));
+
+      const draft = pendingRecallRef.current;
+      pendingRecallRef.current = null;
+      if (draft !== null && texts.length > 0 && onRecallRef.current?.(texts[0], draft)) {
+        setUnsavedDraft(draft);
+        setHistoryIndex(0);
+      }
     } catch {
       // A failed page leaves the history at whatever already loaded. Nothing to
       // report to the user: the arrow key simply stops finding older prompts.
+      if (!beforeUuid && loadedSessionRef.current === targetSessionId) forgetFirstRequest();
     } finally {
       loadingRef.current = false;
     }
-  }, [workingDirectory, send]);
+  }, [workingDirectory, send, forgetFirstRequest]);
 
   // The session this hook last reacted to. `undefined` means "not yet mounted",
   // which is distinct from `null` (mounted on a session that does not exist yet).
   const previousSessionRef = useRef<string | null | undefined>(undefined);
 
-  // Load the newest page when the session changes, and drop everything the
-  // previous session had.
+  // Drop everything the previous session had when the session changes. Its
+  // history is fetched on the first Up press that needs it.
   useEffect(() => {
     const previous = previousSessionRef.current;
     previousSessionRef.current = sessionId;
@@ -140,7 +192,10 @@ export function useInputHistory({
     // the backend for a transcript that either does not have it yet or has it
     // already — a lost entry or a duplicated one. A session born here has no
     // history but what was typed here, so leave it alone.
-    if (previous === null && sessionId) return;
+    if (previous === null && sessionId) {
+      requestedRef.current = true;
+      return;
+    }
 
     setFetched([]);
     setLocalSent([]);
@@ -149,27 +204,35 @@ export function useInputHistory({
     cursorRef.current = undefined;
     hasMoreRef.current = false;
     loadingRef.current = false;
-
-    if (!sessionId || !workingDirectory) return;
-    void fetchPage(sessionId);
-  }, [sessionId, workingDirectory, fetchPage]);
+    requestedRef.current = false;
+    pendingRecallRef.current = null;
+  }, [sessionId, workingDirectory]);
 
   const pushToHistory = useCallback((value: string) => {
     setLocalSent(prev => [value, ...prev]);
     setHistoryIndex(-1);
     setUnsavedDraft('');
+    pendingRecallRef.current = null;
   }, []);
 
   const resetHistory = useCallback(() => {
     setHistoryIndex(-1);
     setUnsavedDraft('');
+    pendingRecallRef.current = null;
   }, []);
 
-  const history = [...localSent, ...fetched];
+  const history = joinHistory(localSent, fetched);
 
   const navigateUp = useCallback((currentValue: string): string | null => {
-    const combined = [...localSent, ...fetched];
+    const combined = joinHistory(localSent, fetched);
     const newIndex = historyIndex + 1;
+
+    if (!requestedRef.current && sessionId && workingDirectory) {
+      requestedRef.current = true;
+      // With nothing to show, the page that lands answers this press.
+      if (newIndex >= combined.length) pendingRecallRef.current = currentValue;
+      void fetchPage(sessionId);
+    }
     if (newIndex >= combined.length) return null;
 
     if (historyIndex === -1) setUnsavedDraft(currentValue);
@@ -186,7 +249,7 @@ export function useInputHistory({
     }
 
     return combined[newIndex];
-  }, [localSent, fetched, historyIndex, sessionId, fetchPage]);
+  }, [localSent, fetched, historyIndex, sessionId, workingDirectory, fetchPage]);
 
   const navigateDown = useCallback((): string | null => {
     if (historyIndex === -1) return null;
@@ -195,8 +258,7 @@ export function useInputHistory({
     setHistoryIndex(newIndex);
     if (newIndex === -1) return unsavedDraft;
 
-    const combined = [...localSent, ...fetched];
-    return combined[newIndex];
+    return joinHistory(localSent, fetched)[newIndex];
   }, [localSent, fetched, historyIndex, unsavedDraft]);
 
   return {

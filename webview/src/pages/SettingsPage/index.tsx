@@ -11,6 +11,8 @@ import { ModelSettings } from './Model';
 import { PermissionsSettings } from './Permissions';
 import { IdeSettings } from './Ide';
 import { SettingsTarget } from './SettingsSearch';
+import { useLoadScopeSettings } from '@/contexts/SettingsContext';
+import { useLoadScopeClaudeSettings } from '@/contexts/ClaudeSettingsContext';
 
 interface SettingsPageProps {
   /**
@@ -46,6 +48,9 @@ export function SettingsPage({ asOverlay = false }: SettingsPageProps = {}) {
   const { t } = useTranslation('settings');
 
   useStaticDocumentTitle(settingsTabTitle(asOverlay));
+  // The rows edit one scope at a time, so they need that scope's own values.
+  useLoadScopeSettings();
+  useLoadScopeClaudeSettings();
 
   const renderContent = () => {
     switch (settingsGroupForRoute(route)) {

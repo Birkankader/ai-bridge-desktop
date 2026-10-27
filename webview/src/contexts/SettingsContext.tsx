@@ -15,7 +15,10 @@ import { applyDensity } from '@/utils/density';
 
 interface SettingsContextValue {
   settings: SettingsState;
+  /** One scope's own values; loaded only while {@link useLoadScopeSettings} is mounted. */
   scopeSettings: Partial<SettingsState>;
+  /** Keep {@link scopeSettings} loaded until the returned function is called. */
+  loadScopeSettings: () => () => void;
   isLoading: boolean;
   overrides: string[];
   scope: 'global' | 'project';
@@ -88,6 +91,13 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const queryClient = useQueryClient();
   const [scope, setScope] = useState<'global' | 'project'>('global');
   const [settingsFileProblem, setSettingsFileProblem] = useState<SettingsFileProblem | null>(null);
+  // Only the settings page shows one scope's own values; the rest of the app
+  // reads the merged view, so a chat tab never fetches them.
+  const [scopeReaders, setScopeReaders] = useState(0);
+  const loadScopeSettings = useCallback(() => {
+    setScopeReaders((count) => count + 1);
+    return () => setScopeReaders((count) => count - 1);
+  }, []);
 
   const mergedQuery = useQuery<SettingsResponse>({
     queryKey: [MessageType.GET_SETTINGS, 'merged', workingDirectory],
@@ -107,7 +117,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const scopeQuery = useQuery<SettingsResponse>({
     queryKey: [MessageType.GET_SETTINGS, scope, workingDirectory],
     queryFn: () => send<SettingsResponse>(MessageType.GET_SETTINGS, { workingDir: workingDirectory, scope }),
-    enabled: isConnected,
+    enabled: isConnected && scopeReaders > 0,
   });
 
   const settings = mergedQuery.data?.settings ?? DEFAULT_SETTINGS;
@@ -368,7 +378,9 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
         if (!isConnected) throw new Error('Not connected');
         const response = await send<SettingsResponse>(MessageType.SAVE_SETTINGS, { key, value, scope: targetScope, workingDir: workingDirectory });
         if (response?.status === 'error') throw new Error(response.error || 'Save failed');
-        await queryClient.invalidateQueries({ queryKey: [MessageType.GET_SETTINGS] });
+        // SETTINGS_CHANGED, sent before this ACK, already put the merged view in
+        // the cache. Only the scope that was written needs reading again.
+        await queryClient.invalidateQueries({ queryKey: [MessageType.GET_SETTINGS, targetScope, workingDirectory], exact: true });
       } catch (error) {
         // Roll back only this value, without undoing other concurrent saves.
         queryClient.setQueryData<SettingsResponse>(mergedKey, current => {
@@ -397,7 +409,8 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     try {
       const response = await send<SettingsResponse>(MessageType.SAVE_SETTINGS, { key, value: null, scope: 'project', workingDir: workingDirectory });
       if (response?.status === 'error') throw new Error(response.error || 'Save failed');
-      queryClient.invalidateQueries({ queryKey: [MessageType.GET_SETTINGS] });
+      // The merged view arrived with SETTINGS_CHANGED; re-read the project layer.
+      void queryClient.invalidateQueries({ queryKey: [MessageType.GET_SETTINGS, 'project', workingDirectory], exact: true });
     } catch (error) {
       console.warn('Failed to reset setting to global:', error);
       toast.error(i18n.t('aibridge:errors.saveSettings'));
@@ -413,6 +426,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     <SettingsContext.Provider value={{
       settings,
       scopeSettings,
+      loadScopeSettings,
       isLoading,
       overrides,
       scope,
@@ -436,6 +450,12 @@ export function useSettings(): SettingsContextValue {
     throw new Error('useSettings must be used within a SettingsProvider');
   }
   return context;
+}
+
+/** Load the selected scope's own settings while the caller is mounted (the settings page). */
+export function useLoadScopeSettings(): void {
+  const { loadScopeSettings } = useSettings();
+  useEffect(() => loadScopeSettings(), [loadScopeSettings]);
 }
 
 /**
