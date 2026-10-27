@@ -196,6 +196,17 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>0.13 (2026-10-27)</h3>
+            <ul>
+                <li>Images through /v1/chat/completions: a new setting on the Model page for gateways whose /v1/messages cannot read images. For the models you list (* matches anything; GLM-5.3-Flash and GLM-5.3-Flash-Low are listed by default), a message with an image goes to the gateway's /v1/chat/completions instead, through a local proxy on 127.0.0.1 that translates the request and the answer, tool calls included. Text-only requests and other models reach the gateway as before.</li>
+                <li>Settings: ten pages named after what they change (Model, Chat, Permissions, Editor, Appearance, MCP servers, Notifications, Claude Code, Advanced, About), with nothing folded away. Search finds every setting by its label, description, page or setting key, in your language and in English. Rows are more compact, and a narrow panel shows the categories as a strip above the page.</li>
+                <li>Header: the more (⋮) menu lets you dock its items beside it again. Settings, Background tasks, Scheduled messages, Resources &amp; tasks and MCP Servers can each be docked, undocked and reordered.</li>
+                <li>Removed: account pools and the automatic switch to another account, the remote tunnel, the voice setting, and the Debug Mode and Log Level switches, which nothing read. Values they stored stay in settings.js. Saved accounts still work through the ai-bridge account command, and signing in stays claude auth login in a terminal.</li>
+                <li>Settings: saving no longer drops settings.js keys this version does not know; they are written back as they were.</li>
+                <li>Faster start: a new chat makes fewer requests, and the GUI no longer runs claude auth status at startup and on every window focus. A login, logout or account switch in the CLI is noticed from its config file and refreshes the model and command lists.</li>
+                <li>Windows: the backend no longer starts WSL at launch when ~/.nvm/nvm.sh exists.</li>
+                <li>Fixes: dropdowns in Settings open again; since 0.11 their list was drawn behind the Settings window. The right-click menu in Settings shows in front of it too, and Escape closes only that menu.</li>
+            </ul>
             <h3>0.12 (2026-10-25)</h3>
             <ul>
                 <li>MCP: sign in to a server and sign out of it from the MCP panel. AI Bridge runs the same claude mcp login and claude mcp logout commands you would run in a terminal, shows the authorization link and takes the redirect URL you paste back. Without a terminal session it shows the command to run instead. After Clear authentication the server shows as signed out and offers sign-in again.</li>
