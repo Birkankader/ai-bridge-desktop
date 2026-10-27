@@ -67,7 +67,7 @@ function liveCredentialsFilePath(): string {
  * is the legacy global config: it sits at the homedir root by default, or inside
  * CLAUDE_CONFIG_DIR when that is set (NOT inside the `~/.claude` dir).
  */
-function globalConfigFilePath(): string {
+export function globalConfigFilePath(): string {
   return join(process.env.CLAUDE_CONFIG_DIR ?? homedir(), '.claude.json');
 }
 

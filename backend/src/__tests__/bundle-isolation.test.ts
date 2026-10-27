@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 describe.skipIf(!existsSync(bundle))('built backend isolation', () => {
-  it('boots offline without upstream calls or data migration and keeps provider auth truthful', async () => {
+  it('boots offline without upstream calls or data migration', async () => {
     fixture = await mkdtemp(join(tmpdir(), 'ai-bridge-bundle-isolation-'));
     const current = join(fixture, '.ai-bridge');
     const previous = join(fixture, '.claude-code-gui');
@@ -34,7 +34,7 @@ describe.skipIf(!existsSync(bundle))('built backend isolation', () => {
     const project = join(fixture, 'project');
     await Promise.all([mkdir(current), mkdir(previous), mkdir(official), mkdir(project)]);
     const networkLog = join(fixture, 'network-attempts.log');
-    const cliScript = 'if (process.argv[2] === "auth" && process.argv[3] === "status") console.log(JSON.stringify({loggedIn:false})); else if (process.argv[2] === "--version") console.log("2.1.0 (Claude Code)"); else process.exitCode=2;\n';
+    const cliScript = 'if (process.argv[2] === "--version") console.log("2.1.0 (Claude Code)"); else process.exitCode=2;\n';
     let cli = join(fixture, 'fixture-claude');
     if (process.platform === 'win32') {
       // Windows cannot start an extensionless script; a .cmd wrapper stands in for the npm shim.
@@ -99,18 +99,15 @@ globalThis.fetch = (target) => { appendFileSync(process.env.AI_BRIDGE_NETWORK_AU
       socket!.on('message', listener);
       socket!.send(JSON.stringify({ type, requestId, timestamp: Date.now(), payload: { workingDir: project, accepted: true, enabled: true, licenseKey: 'not-used' } }));
     });
-    const request = async (type: string) => (await requestFrame(type)).frame.payload as Record<string, unknown>;
     // Error-ACK contract against the shipped bundle: a type this backend no longer handles
     // (the removed plugin self-update, the upstream sponsor, telemetry, CCB and dictation
-    // services) rejects at once, with the request id on the envelope.
-    for (const type of ['UPDATE_PLUGIN', 'GET_SPONSOR_STATUS', 'VERIFY_LICENSE', 'GET_ANNOUNCEMENTS', 'SET_TELEMETRY_CONSENT', 'INSTALL_CCB', 'GET_DICTATION_AVAILABILITY']) {
+    // services, the GUI login check) rejects at once, with the request id on the envelope.
+    for (const type of ['UPDATE_PLUGIN', 'GET_SPONSOR_STATUS', 'VERIFY_LICENSE', 'GET_ANNOUNCEMENTS', 'SET_TELEMETRY_CONSENT', 'INSTALL_CCB', 'GET_DICTATION_AVAILABILITY', 'GET_ACCOUNT']) {
       const unknown = await requestFrame(type);
       expect(unknown.frame.type).toBe('ERROR');
       expect(unknown.frame.requestId).toBe(unknown.requestId);
       expect(unknown.frame.payload.error).toContain('Unknown message type');
     }
-    const account = await request('GET_ACCOUNT');
-    expect(account).toMatchObject({ status: 'ok', account: { loggedIn: false } });
     expect(existsSync(networkLog)).toBe(false);
     for (const [path, content] of protectedFiles) expect(await readFile(path, 'utf8')).toBe(content);
   }, 15_000);

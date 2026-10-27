@@ -31,14 +31,7 @@ interface Props {
  * reasoning preferences must not cause another metadata process on each save. */
 function configIdentity(type: string, data: unknown): string | undefined {
   if (!data || typeof data !== 'object') return undefined;
-  const value = data as Record<string, unknown>;
-  if (type === MessageType.GET_ACCOUNT) {
-    const account = (value.account ?? {}) as Record<string, unknown>;
-    return JSON.stringify([
-      value.loggedIn, account.authMethod, account.email, account.orgId, account.subscriptionType,
-    ]);
-  }
-  const settings = value.settings as Record<string, unknown> | undefined;
+  const settings = (data as Record<string, unknown>).settings as Record<string, unknown> | undefined;
   if (!settings) return undefined;
   const env = settings.env as Record<string, unknown> | undefined;
   if (type === MessageType.GET_SETTINGS) {
@@ -55,7 +48,7 @@ function configIdentity(type: string, data: unknown): string | undefined {
 
 export function CliConfigProvider(props: Props) {
   const { children } = props;
-  const { isConnected, send } = useBridge();
+  const { isConnected, send, subscribe } = useBridge();
   // Absent in tests that mock the context: load as before.
   const { workingDirectory, loadsChatData = true } = useWorkingDir();
   const queryClient = useQueryClient();
@@ -125,7 +118,6 @@ export function CliConfigProvider(props: Props) {
     if (!isConnected) return;
     const identities = new Map<string, string>();
     const keys = [
-      [MessageType.GET_ACCOUNT, workingDirectory],
       [MessageType.GET_SETTINGS, 'merged', workingDirectory],
       [MessageType.GET_CLAUDE_SETTINGS, 'merged', workingDirectory],
     ];
@@ -156,10 +148,15 @@ export function CliConfigProvider(props: Props) {
       }
     };
 
-    // Observe the queries already maintained by Auth/Settings providers. Their
-    // first successful loads only seed the comparison, avoiding a second CLI
-    // initialization during startup. Repeated auth focus checks do nothing
-    // until the actual identity changes (including a login outside the GUI).
+    const onIdentityChanged = () => {
+      void refreshIdentity().catch((error) => {
+        console.warn('[CliConfigContext] Failed to refresh changed CLI identity:', error);
+      });
+    };
+
+    // Observe the queries the Settings providers already maintain. Their first
+    // successful loads only seed the comparison, avoiding a second CLI
+    // initialization during startup; a save that keeps the identity does nothing.
     const unsubscribe = queryClient.getQueryCache().subscribe(({ query }) => {
       const key = query.queryKey;
       const watched = keys.some((candidate) => candidate.length === key.length
@@ -170,17 +167,17 @@ export function CliConfigProvider(props: Props) {
       if (next === undefined) return;
       const previous = identities.get(type);
       identities.set(type, next);
-      if (previous !== undefined && previous !== next) {
-        void refreshIdentity().catch((error) => {
-          console.warn('[CliConfigContext] Failed to refresh changed CLI identity:', error);
-        });
-      }
+      if (previous !== undefined && previous !== next) onIdentityChanged();
     });
+    // A login, logout or account switch, also one made in a terminal. The
+    // backend has already dropped the catalogues it loaded for the old account.
+    const unsubscribeAccount = subscribe(MessageType.CLI_ACCOUNT_CHANGED, onIdentityChanged);
     return () => {
       active = false;
       unsubscribe();
+      unsubscribeAccount();
     };
-  }, [isConnected, queryClient, refresh, workingDirectory]);
+  }, [isConnected, queryClient, refresh, subscribe, workingDirectory]);
 
   return (
     <CliConfigContext.Provider

@@ -159,6 +159,10 @@ export enum MessageType {
   PROBE_FABLE_AVAILABILITY = 'PROBE_FABLE_AVAILABILITY',
   /** Read the CLI control configuration (slash commands, etc.). */
   GET_CLI_CONFIG = 'GET_CLI_CONFIG',
+  /** The account the Claude CLI is signed in with changed (login, logout or
+   *  switch), so a catalogue loaded before it may be stale. No payload.
+   *  outbound backend→webview */
+  CLI_ACCOUNT_CHANGED = 'CLI_ACCOUNT_CHANGED',
 
   // -- Community conversation search and user annotations --
   SEARCH_CONVERSATIONS = 'SEARCH_CONVERSATIONS',
@@ -166,9 +170,7 @@ export enum MessageType {
   GET_CONVERSATION_ANNOTATIONS = 'GET_CONVERSATION_ANNOTATIONS',
   SAVE_CONVERSATION_ANNOTATION = 'SAVE_CONVERSATION_ANNOTATION',
 
-  // -- Account / usage / version --
-  /** Read the signed-in Claude account info. */
-  GET_ACCOUNT = 'GET_ACCOUNT',
+  // -- Harnesses, versions and CLI updates --
   /** Install state of every agent harness (Claude Code, OpenCode, DeepSeek Harness) for the Connection page. inbound webview→backend */
   GET_HARNESS_STATUS = 'GET_HARNESS_STATUS',
   /** Install an ACP harness's npm package into ~/.ai-bridge/harnesses after the user clicked Install. ACKs at once; the outcome follows as HARNESS_INSTALL_STATUS. inbound webview→backend */

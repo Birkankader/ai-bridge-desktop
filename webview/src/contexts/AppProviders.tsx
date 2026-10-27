@@ -14,7 +14,6 @@ import { SettingsProvider, useSettings } from './SettingsContext';
 import { ZoomProvider } from './ZoomContext';
 import { SettingKey, NO_PAGINATION_LIMIT } from '@/types/settings';
 import { ClaudeSettingsProvider, useClaudeSettings } from './ClaudeSettingsContext';
-import { AuthProvider } from './AuthContext';
 import { CliConfigProvider } from './CliConfigContext';
 import { FableProbeProvider } from './FableProbeContext';
 import { ChatInputFocusProvider } from './ChatInputFocusContext';
@@ -331,17 +330,15 @@ export function AppProviders({ children }: AppProvidersProps) {
               <SettingsProvider>
                 <ZoomProvider>
                 <ClaudeSettingsProvider>
-                  <AuthProvider>
-                    <SessionProvider>
-                      <WorkflowStateProvider>
-                        <ScheduledMessagesProvider>
-                          <AutoResumeOverrideProvider>
-                            <ChatProviderBridge>{children}</ChatProviderBridge>
-                          </AutoResumeOverrideProvider>
-                        </ScheduledMessagesProvider>
-                      </WorkflowStateProvider>
-                    </SessionProvider>
-                  </AuthProvider>
+                  <SessionProvider>
+                    <WorkflowStateProvider>
+                      <ScheduledMessagesProvider>
+                        <AutoResumeOverrideProvider>
+                          <ChatProviderBridge>{children}</ChatProviderBridge>
+                        </AutoResumeOverrideProvider>
+                      </ScheduledMessagesProvider>
+                    </WorkflowStateProvider>
+                  </SessionProvider>
                 </ClaudeSettingsProvider>
                 </ZoomProvider>
               </SettingsProvider>

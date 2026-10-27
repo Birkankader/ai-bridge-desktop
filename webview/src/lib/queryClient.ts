@@ -6,9 +6,8 @@ import { QueryClient } from '@tanstack/react-query';
  * Data-fetching strategy: the backend pushes change events (e.g.
  * `SETTINGS_CHANGED`, `CLAUDE_SETTINGS_CHANGED`) over the bridge, so caches are
  * invalidated/updated reactively rather than by time- or focus-based refetch.
- * Hence `staleTime: Infinity` and focus/reconnect refetch are disabled here;
- * individual queries that genuinely need focus refetch (e.g. auth status) opt
- * back in per-hook.
+ * Hence `staleTime: Infinity` and focus/reconnect refetch are disabled here.
+ * A login made outside the GUI arrives the same way, as `CLI_ACCOUNT_CHANGED`.
  *
  * The single shared client is what makes Context the single data source: any
  * number of consumers reading the same queryKey share one in-flight request and

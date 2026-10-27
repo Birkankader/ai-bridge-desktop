@@ -169,8 +169,8 @@ Every IPC message `type` passed between webview↔backend (and Node↔Kotlin) us
 
 - **Where it is defined**: `webview/src/shared/message-type.ts` ↔ `backend/src/shared/message-type.ts` (mirrored directories, 1:1 sync required — see `shared/CLAUDE.md`). The webview imports from `@/shared`, the backend from `../shared` (adjusted to the path depth).
 - **Kotlin mirror**: Kotlin names the same types through `object MessageType` in `src/main/kotlin/com/birkankader/aibridge/bridge/MessageType.kt` (one `const val` per member, value = name) and uses it for JSON-RPC methods and notifications. `MessageTypeParityTest` reads both TS copies and fails when the object or either copy drifts.
-- **Member name = string value**: `MessageType.GET_ACCOUNT === 'GET_ACCOUNT'`. The wire format and the code read the same and can be grepped the same way. This is the mechanism that enforces the "one word per action" principle above at the IPC boundary.
-- **Forbidden**: plain strings such as `send('GET_ACCOUNT')`. Always use `send(MessageType.GET_ACCOUNT)`.
+- **Member name = string value**: `MessageType.GET_SETTINGS === 'GET_SETTINGS'`. The wire format and the code read the same and can be grepped the same way. This is the mechanism that enforces the "one word per action" principle above at the IPC boundary.
+- **Forbidden**: plain strings such as `send('GET_SETTINGS')`. Always use `send(MessageType.GET_SETTINGS)`.
 - **When adding a new message type**: add a member to the enum and document **the meaning of each value in an English comment** (direction: inbound webview→backend / outbound backend→webview / Node↔Kotlin / logging channel). Apply the same change to both `shared` directories and to the Kotlin `MessageType` object.
 - **Scope**: everywhere a message `type` is used — `bridge.request`/`send`/`subscribe`/`waitFor`, backend routing `switch...case`, `connections.sendTo`/`broadcast`, JSON-RPC `method`, logging channels (`LOG_BATCH`), etc. However, sub-classifications inside the `payload` that are not the message envelope (`type`) (e.g. `CLI_ERROR` in a CLI_EVENT payload) are out of scope.
 

@@ -1,35 +1,13 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { LoadedMessageDto } from '../../../../types';
 import { LoadedMessageType, toInstance } from '../../../../dto/common';
 
-// AuthErrorRenderer reads the auth context; without a provider it throws. Mock the
-// context (as LoginCta's own test does) so the renderer can be unit-tested in
-// isolation, with the login state and its check time driven per test.
-const { authState, ctaProps } = vi.hoisted(() => ({
-  authState: { loggedIn: false as boolean | null, checkedAt: 0 },
-  ctaProps: { authFailedAt: undefined as number | undefined },
-}));
-
-vi.mock('@/contexts', () => ({
-  useAuthContext: () => ({
-    loggedIn: authState.loggedIn,
-    checkedAt: authState.checkedAt,
-    refetch: vi.fn(),
-  }),
-}));
-
 vi.mock('../../LoginCta', () => ({
-  LoginCta: (props: { authFailedAt?: number }) => {
-    ctaProps.authFailedAt = props.authFailedAt;
-    return <button data-testid="login-cta">Connection settings</button>;
-  },
+  LoginCta: () => <button data-testid="login-cta">Connection settings</button>,
 }));
 
 import { AuthErrorRenderer } from '../AuthErrorRenderer';
-
-const FAILED_AT_ISO = '2026-08-29T10:00:00.000Z';
-const FAILED_AT = Date.parse(FAILED_AT_ISO);
 
 function authErrorMessage(overrides: Record<string, unknown> = {}): LoadedMessageDto {
   return toInstance(LoadedMessageDto, {
@@ -41,18 +19,12 @@ function authErrorMessage(overrides: Record<string, unknown> = {}): LoadedMessag
     isApiErrorMessage: true,
     apiErrorStatus: 401,
     error: 'authentication_failed',
-    timestamp: FAILED_AT_ISO,
+    timestamp: '2026-08-29T10:00:00.000Z',
     ...overrides,
   });
 }
 
 describe('AuthErrorRenderer', () => {
-  beforeEach(() => {
-    authState.loggedIn = false;
-    authState.checkedAt = 0;
-    ctaProps.authFailedAt = undefined;
-  });
-
   it('renders the error text', () => {
     render(<AuthErrorRenderer message={authErrorMessage()} />);
     expect(screen.getByText(/failed to authenticate/i)).toBeInTheDocument();
@@ -63,43 +35,19 @@ describe('AuthErrorRenderer', () => {
     expect(screen.getByTestId('login-cta')).toBeInTheDocument();
   });
 
+  // The failure stands as the API reported it: the line once turned green when a
+  // later `claude auth status` still claimed a revoked token was logged in.
   it('shows the red status dot', () => {
     const { container } = render(<AuthErrorRenderer message={authErrorMessage()} />);
     expect(container.querySelector('.text-state-error-fg')).not.toBeNull();
-  });
-
-
-  // The reported bug: `claude auth status` still answered loggedIn:true after the
-  // token was revoked, so the line rendered a green dot next to "401 OAuth access
-  // token has been revoked".
-  it('keeps the dot red when the logged-in state predates the failure', () => {
-    authState.loggedIn = true;
-    authState.checkedAt = FAILED_AT - 1;
-    const { container } = render(<AuthErrorRenderer message={authErrorMessage()} />);
-    expect(container.querySelector('.text-state-error-fg')).not.toBeNull();
     expect(container.querySelector('.text-green-500')).toBeNull();
-  });
-
-  it('keeps an API failure visible even after an account status check', () => {
-    authState.loggedIn = true;
-    authState.checkedAt = FAILED_AT + 1;
-    const { container } = render(<AuthErrorRenderer message={authErrorMessage()} />);
-    expect(container.querySelector('.text-green-500')).toBeNull();
-    expect(container.querySelector('.text-state-error-fg')).not.toBeNull();
-  });
-
-  it('keeps the failure standing when the entry carries no usable timestamp', () => {
-    authState.loggedIn = true;
-    authState.checkedAt = Number.MAX_SAFE_INTEGER;
-    const { container } = render(<AuthErrorRenderer message={authErrorMessage({ timestamp: undefined })} />);
-    expect(container.querySelector('.text-state-error-fg')).not.toBeNull();
   });
 
   // Verbatim entry the CLI wrote to its JSONL transcript (session 4b4c26d7,
   // 2026-08-06), trimmed only of the unrelated `usage` block. Guards the fields
-  // this renderer depends on — `timestamp` above all — against drift in the CLI's
-  // own output, which no hand-written fixture would catch.
-  describe('on a real CLI transcript entry', () => {
+  // this renderer depends on against drift in the CLI's own output, which no
+  // hand-written fixture would catch.
+  it('renders a real CLI transcript entry', () => {
     const REAL_ENTRY = {
       parentUuid: '5e60f390-2ac3-4727-94bb-6eab2dff8165',
       isSidechain: false,
@@ -121,13 +69,8 @@ describe('AuthErrorRenderer', () => {
       isApiErrorMessage: true,
       apiErrorStatus: 401,
     };
-
-
-    it('reports logged out while `auth status` still claims otherwise', () => {
-      authState.loggedIn = true;
-      authState.checkedAt = Date.parse('2026-08-06T03:00:00.000Z');
-      const { container } = render(<AuthErrorRenderer message={toInstance(LoadedMessageDto, REAL_ENTRY)} />);
-      expect(container.querySelector('.text-state-error-fg')).not.toBeNull();
-    });
+    const { container } = render(<AuthErrorRenderer message={toInstance(LoadedMessageDto, REAL_ENTRY)} />);
+    expect(screen.getByText(/OAuth access token has expired/)).toBeInTheDocument();
+    expect(container.querySelector('.text-state-error-fg')).not.toBeNull();
   });
 });

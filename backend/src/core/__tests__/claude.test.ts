@@ -125,7 +125,7 @@ describe('Claude', () => {
 
   // Regression for issue #99: on Windows the `claude` launcher is a .cmd/.ps1
   // wrapper that execFile cannot run without a shell, so `claude auth status`
-  // (GET_ACCOUNT) failed with ENOENT and the user was stuck on the login screen
+  // (then the GUI login check) failed with ENOENT and the user was stuck on the login screen
   // even while already authenticated. spawn() already ran through a shell on
   // win32; exec() must do the same so the two stay symmetric.
   describe('shell handling across platforms', () => {

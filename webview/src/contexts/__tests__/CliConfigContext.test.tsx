@@ -6,13 +6,29 @@ import { MessageType } from '@/shared';
 import type { CliConfigControlResponse } from '@/types/slashCommand';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
 
-const { send } = vi.hoisted(() => ({ send: vi.fn() }));
+const { send, handlers } = vi.hoisted(() => ({
+  send: vi.fn(),
+  handlers: new Map<string, Set<() => void>>(),
+}));
 let isConnected = true;
 let workingDirectory: string | null = 'C:\\Projects\\AI Bridge';
 
 vi.mock('@/hooks/useBridge', () => ({
-  useBridge: () => ({ isConnected, send }),
+  useBridge: () => ({
+    isConnected,
+    send,
+    subscribe: (type: string, handler: () => void) => {
+      if (!handlers.has(type)) handlers.set(type, new Set());
+      handlers.get(type)!.add(handler);
+      return () => { handlers.get(type)!.delete(handler); };
+    },
+  }),
 }));
+
+/** The backend broadcast [type] to every page. */
+function push(type: string) {
+  for (const handler of handlers.get(type) ?? []) handler();
+}
 vi.mock('@/contexts/WorkingDirContext', () => ({
   useWorkingDir: () => ({ workingDirectory }),
 }));
@@ -238,17 +254,14 @@ describe('CliConfigProvider startup and explicit refresh', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('does not duplicate startup for initial account/settings loads or unchanged focus checks', async () => {
+  it('does not duplicate startup for initial settings loads or saves that keep the identity', async () => {
     mount(client);
     await waitFor(() => expect(current.isLoading).toBe(false));
-    const accountKey = [MessageType.GET_ACCOUNT, workingDirectory];
     const settingsKey = [MessageType.GET_SETTINGS, 'merged', workingDirectory];
     const nativeKey = [MessageType.GET_CLAUDE_SETTINGS, 'merged', workingDirectory];
     await act(async () => {
-      client.setQueryData(accountKey, { loggedIn: true, account: { email: 'first@example.test' } });
       client.setQueryData(settingsKey, { settings: { cliPath: null, reasoningEffort: 'low' } });
       client.setQueryData(nativeKey, { settings: { env: { REGION: 'one', PROFILE: 'two' }, model: 'opus' } });
-      client.setQueryData(accountKey, { loggedIn: true, account: { email: 'first@example.test' } });
       client.setQueryData(settingsKey, { settings: { cliPath: null, reasoningEffort: 'max', theme: 'dark' } });
       client.setQueryData(nativeKey, { settings: { env: { PROFILE: 'two', REGION: 'one' }, model: 'sonnet' } });
       await Promise.resolve();
@@ -257,14 +270,11 @@ describe('CliConfigProvider startup and explicit refresh', () => {
   });
 
   it.each([
-    [MessageType.GET_ACCOUNT, { loggedIn: false, account: null }, { loggedIn: true, account: { email: 'new@example.test' } }],
     [MessageType.GET_SETTINGS, { settings: { cliPath: null } }, { settings: { cliPath: 'C:\\Claude\\claude.exe' } }],
     [MessageType.GET_SETTINGS, { settings: {} }, { settings: { env: { CLAUDE_CONFIG_DIR: 'C:\\Profiles\\Two' } } }],
     [MessageType.GET_CLAUDE_SETTINGS, { settings: { env: { REGION: 'one' } } }, { settings: { env: { REGION: 'two' } } }],
   ])('refreshes the catalog when the effective %s identity changes', async (type, initial, changed) => {
-    const key = type === MessageType.GET_ACCOUNT
-      ? [type, workingDirectory]
-      : [type, 'merged', workingDirectory];
+    const key = [type, 'merged', workingDirectory];
     client.setQueryData(key, initial);
     mount(client);
     await waitFor(() => expect(current.isLoading).toBe(false));
@@ -277,9 +287,20 @@ describe('CliConfigProvider startup and explicit refresh', () => {
     expect(send.mock.calls[1][1]).toEqual({ workingDir: workingDirectory, refresh: true });
   });
 
-  it('refreshes after an older in-flight probe when account identity changes mid-initialize', async () => {
-    const accountKey = [MessageType.GET_ACCOUNT, workingDirectory];
-    client.setQueryData(accountKey, { loggedIn: true, account: { email: 'old@example.test' } });
+  // A login, logout or switch, in the GUI's terminal or any other.
+  it('refreshes the catalog when the backend reports a CLI account change', async () => {
+    mount(client);
+    await waitFor(() => expect(current.isLoading).toBe(false));
+    send.mockResolvedValueOnce({ controlResponse: config('new-account') });
+
+    await act(async () => { push(MessageType.CLI_ACCOUNT_CHANGED); });
+
+    await waitFor(() => expect(current.controlResponse).toEqual(config('new-account')));
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][1]).toEqual({ workingDir: workingDirectory, refresh: true });
+  });
+
+  it('refreshes after an older in-flight probe when the CLI account changes mid-initialize', async () => {
     const initial = deferred<{ controlResponse: CliConfigControlResponse }>();
     send.mockReturnValueOnce(initial.promise);
     mount(client);
@@ -287,7 +308,7 @@ describe('CliConfigProvider startup and explicit refresh', () => {
     send.mockResolvedValueOnce({ controlResponse: config('new-account') });
 
     await act(async () => {
-      client.setQueryData(accountKey, { loggedIn: true, account: { email: 'new@example.test' } });
+      push(MessageType.CLI_ACCOUNT_CHANGED);
       expect(send).toHaveBeenCalledTimes(1);
       initial.resolve({ controlResponse: config('old-account') });
     });
@@ -298,13 +319,21 @@ describe('CliConfigProvider startup and explicit refresh', () => {
   });
 
   it('ignores identity updates belonging to other projects', async () => {
-    const key = [MessageType.GET_ACCOUNT, 'D:\\OtherProject'];
-    client.setQueryData(key, { loggedIn: true, account: { email: 'old@example.test' } });
+    const key = [MessageType.GET_SETTINGS, 'merged', 'D:\\OtherProject'];
+    client.setQueryData(key, { settings: { cliPath: null } });
     mount(client);
     await waitFor(() => expect(current.isLoading).toBe(false));
     await act(async () => {
-      client.setQueryData(key, { loggedIn: true, account: { email: 'new@example.test' } });
+      client.setQueryData(key, { settings: { cliPath: 'D:\\Claude\\claude.exe' } });
     });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops listening for account changes when it unmounts', async () => {
+    const { unmount } = mount(client);
+    await waitFor(() => expect(current.isLoading).toBe(false));
+    expect(handlers.get(MessageType.CLI_ACCOUNT_CHANGED)?.size).toBe(1);
+    unmount();
+    expect(handlers.get(MessageType.CLI_ACCOUNT_CHANGED)?.size).toBe(0);
   });
 });

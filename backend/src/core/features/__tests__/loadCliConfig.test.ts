@@ -3,6 +3,7 @@ import { performance } from 'perf_hooks';
 import { EventEmitter } from 'events';
 import { Readable, Writable } from 'stream';
 import type { ChildProcess } from 'child_process';
+import { join } from 'path';
 
 vi.mock('../../claude', () => ({
   Claude: {
@@ -15,9 +16,12 @@ vi.mock('../../claude', () => ({
     killTreeNonBlocking: vi.fn(),
   },
 }));
+// The account watch is tested on its own; here it must not watch the real home.
+vi.mock('../cliAccountWatch', () => ({ watchCliAccount: vi.fn() }));
 
 import { Claude } from '../../claude';
-import { loadCliConfig, parseCliConfigResponse, _resetCliConfigCache } from '../loadCliConfig';
+import { watchCliAccount } from '../cliAccountWatch';
+import { forgetCliConfig, loadCliConfig, parseCliConfigResponse, _resetCliConfigCache } from '../loadCliConfig';
 
 function makeFakeProc(stdoutPayload?: string): ChildProcess {
   const proc = new EventEmitter() as unknown as ChildProcess;
@@ -142,6 +146,36 @@ describe('loadCliConfig', () => {
       expect((await b)?.response.response.commands[0].name).toBe('account-b');
       expect((await loadCliConfig('/project/a'))?.response.response.commands[0].name).toBe('account-b');
       expect(Claude.spawnAuthed).toHaveBeenCalledTimes(2);
+    });
+
+    it('watches the CLI config file of the config dir in use', async () => {
+      vi.mocked(Claude.spawnAuthed).mockImplementation(async () => makeFakeProc(controlResponse('skill')));
+      vi.stubEnv('CLAUDE_CONFIG_DIR', join('/fixture', 'account-a'));
+      await loadCliConfig('/project/a');
+      expect(watchCliAccount).toHaveBeenLastCalledWith(join('/fixture', 'account-a', '.claude.json'));
+    });
+
+    // After an account change: neither a snapshot nor a probe started under the
+    // old account may answer for the new one.
+    it('forgetCliConfig makes the next load probe again rather than reuse or join the old one', async () => {
+      vi.mocked(Claude.spawnAuthed).mockImplementationOnce(async () => makeFakeProc(controlResponse('cached')));
+      await loadCliConfig('/project/a');
+      forgetCliConfig();
+
+      const old = makeFakeProc();
+      vi.mocked(Claude.spawnAuthed).mockResolvedValueOnce(old);
+      const before = loadCliConfig('/project/a');
+      await vi.waitFor(() => expect(Claude.spawnAuthed).toHaveBeenCalledTimes(2));
+      forgetCliConfig();
+      vi.mocked(Claude.spawnAuthed).mockImplementationOnce(async () => makeFakeProc(controlResponse('new')));
+      const after = await loadCliConfig('/project/a');
+      expect(Claude.spawnAuthed).toHaveBeenCalledTimes(3);
+      expect(after?.response.response.commands[0].name).toBe('new');
+
+      old.stdout!.emit('data', Buffer.from(controlResponse('old')));
+      expect((await before)?.response.response.commands[0].name).toBe('old');
+      expect((await loadCliConfig('/project/a'))?.response.response.commands[0].name).toBe('new');
+      expect(Claude.spawnAuthed).toHaveBeenCalledTimes(3);
     });
   });
 

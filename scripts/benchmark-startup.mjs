@@ -27,7 +27,6 @@ function payloadFor(type) {
     GET_CLAUDE_SETTINGS: { settings: {}, overrides: [] },
     GET_SESSIONS: { sessions: [], hasMore: false, nextOffset: 0 },
     GET_CLI_CONFIG: { controlResponse: { commands: [], models: [], agents: [] } },
-    GET_ACCOUNT: { loggedIn: false, account: null },
     GET_ACCOUNTS: { accounts: [] },
     GET_RUNTIME_TASKS: { tasks: [], limit: 1 },
     GET_SCHEDULED_MESSAGES: { messages: [] },

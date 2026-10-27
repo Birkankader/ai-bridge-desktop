@@ -45,7 +45,6 @@ import { openDevToolsHandler } from './openDevTools';
 import { getVersionHandler } from './getVersion';
 import { getCliUpdateInfoHandler } from './getCliUpdateInfo';
 import { updateCliHandler } from './updateCli';
-import { getAccountHandler } from './getAccount';
 import { reclaimSessionHandler } from './reclaimSession';
 import {
   scheduleMessageHandler,
@@ -254,9 +253,6 @@ export async function handleMessage(
       await updateCliHandler(connectionId, message, connections, bridge);
       break;
 
-    case MessageType.GET_ACCOUNT:
-      await getAccountHandler(connectionId, message, connections, bridge);
-      break;
     case MessageType.RECLAIM_SESSION:
       await reclaimSessionHandler(connectionId, message, connections, bridge);
       break;

@@ -4,6 +4,8 @@ import { Claude } from '../claude';
 import { harnessLaunch } from '../harness-launch';
 import { harnessCommandEnv } from './harness-locator';
 import { isAcpHarness, type HarnessId } from '../../shared';
+import { watchCliAccount } from './cliAccountWatch';
+import { globalConfigFilePath } from './live-credentials';
 
 export interface SlashCommandInfo {
   name: string;
@@ -109,6 +111,9 @@ export async function loadCliConfig(
   // No await before the dedup check below: simultaneous requests must find each other.
   const harness: HarnessId = isAcpHarness(options.harness) ? options.harness : 'claude';
   const cacheKey = JSON.stringify([workingDir, Claude.command, process.env.CLAUDE_CONFIG_DIR ?? '', Claude.env?.PATH ?? '', harness]);
+  // The catalogue depends on who is signed in, so a change of account forgets it
+  // (see forgetCliConfig). The file is the one for the config dir applied now.
+  watchCliAccount(globalConfigFilePath());
   // A refresh bypasses a completed snapshot, not a probe already in flight.
   // Separate IDE tabs have separate React Query clients and can refresh together.
   const pending = pendingByWorkingDir.get(cacheKey);
@@ -136,10 +141,19 @@ export async function loadCliConfig(
   }
 }
 
-/** Test-only: clear the workingDir cache between test cases. */
-export function _resetCliConfigCache(): void {
+/**
+ * Forget every loaded catalogue, for when the CLI's account changed. A probe
+ * still running was started under the old account: its callers get its answer,
+ * but it is not cached, and the next request starts a probe of its own.
+ */
+export function forgetCliConfig(): void {
   cacheByWorkingDir.clear();
   pendingByWorkingDir.clear();
+}
+
+/** Test-only: clear the workingDir cache between test cases. */
+export function _resetCliConfigCache(): void {
+  forgetCliConfig();
 }
 
 async function loadCliConfigInternal(workingDir: string, harness: HarnessId = 'claude'): Promise<CliConfigControlResponse | null> {

@@ -9,6 +9,8 @@ import { registerAutoResumeHook } from './core/features/auto-resume';
 import { resetLegacyAutoResumeDefault } from './core/features/settings-migration';
 import { importLegacyDataDir } from './core/features/legacy-data';
 import { cliConfigWarmupDir, warmCliConfig } from './core/handlers/getCliConfig';
+import { forgetCliConfig } from './core/features/loadCliConfig';
+import { onCliAccountChanged, stopCliAccountWatches } from './core/features/cliAccountWatch';
 import { isJetBrainsMode, serverPort, serverHost, webviewDir } from './config/environment';
 import { parseResolveDiffParams, resolveDiffReview } from './core/features/resolveDiff';
 import { refreshReviewAgainstDisk } from './core/features/refreshReview';
@@ -427,6 +429,14 @@ async function main() {
   });
   settingsWatcher.startGlobalWatchers();
 
+  // A login, logout or account switch changes what the CLI's catalogue holds
+  // (models, commands). Forget the ones loaded under the old account and tell
+  // the open pages, so each chat on screen loads its catalogue again.
+  onCliAccountChanged(() => {
+    forgetCliConfig();
+    void connections.broadcastToAll(MessageType.CLI_ACCOUNT_CHANGED);
+  });
+
   let shuttingDown = false;
   async function shutdown(signal: string) {
     if (shuttingDown) return;
@@ -446,6 +456,7 @@ async function main() {
     });
     console.error('[node-backend]', `${signal} received, shutting down...`);
     stopSettingsWatcher();
+    stopCliAccountWatches();
     await connections.shutdownAll();
     close();
 
