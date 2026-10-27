@@ -70,7 +70,7 @@ describe('findSettings', () => {
   const find = (query: string, t = en) => ids(findSettings(query, t, SETTINGS_ENTRIES));
 
   it('finds the rows the old nine-entry list could not', () => {
-    expect(find('log level')).toEqual(['log-level']);
+    expect(find('devtools')).toEqual(['dev-tools']);
     expect(find('terminal')).toContain('terminal-app');
     expect(find('sound')).toContain('notification-sound');
     expect(find('bypass')).toContain('disable-bypass');
@@ -86,15 +86,19 @@ describe('findSettings', () => {
   });
 
   it('matches Turkish and English words whichever language is on screen', () => {
-    expect(find('günlük', en)).toContain('log-level');
-    expect(find('log level', tr)).toEqual(['log-level']);
+    expect(find('bellek', en)).toContain('low-resource');
+    expect(find('low resource', tr)[0]).toBe('low-resource');
     expect(find('tema', tr)[0]).toBe('theme');
     expect(find('theme', tr)[0]).toBe('theme');
   });
 
   it('matches the page and box a setting sits on', () => {
-    expect(find('debugging')).toEqual(['debug-mode', 'log-level', 'dev-tools']);
-    expect(find('hata ayıklama', tr)).toEqual(['debug-mode', 'log-level', 'dev-tools']);
+    // Ranked by how well each label matches, so compare as sets.
+    const diffView = new Set(['diff-auto-open', 'diff-surface', 'diff-presentation']);
+    expect(new Set(find('diff view').slice(0, 3))).toEqual(diffView);
+    expect(new Set(find('değişiklik görünümü', tr))).toEqual(diffView);
+    expect(find('debugging')).toEqual(['dev-tools']);
+    expect(find('hata ayıklama', tr)).toEqual(['dev-tools']);
   });
 
   it('ignores case and Turkish diacritics, and needs every word', () => {

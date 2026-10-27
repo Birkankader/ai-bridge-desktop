@@ -18,7 +18,7 @@
 | **MCP servers** | The MCP server list |
 | **Notifications** | Desktop notifications and sound (in a browser) |
 | **Claude Code** | `CLAUDE_CONFIG_DIR`, the CLI version and update, CLI path, Node path, the API connection |
-| **Advanced** | Low resource mode and the **Debugging** box (debug mode, log level, developer tools) |
+| **Advanced** | Low resource mode, developer tools |
 | **About** | Version information, license, privacy |
 
 Every setting is on the page from the start; nothing is hidden behind a section you have to unfold.
@@ -28,10 +28,10 @@ Every setting is on the page from the start; nothing is hidden behind a section 
 Type in the box under the header:
 
 - It matches a setting's **name**, its **description**, the **page and box** it sits in, and its **key** — `fileSuggestion`, `CLAUDE_CONFIG_DIR` and `lowResourceMode` all work.
-- It matches **English and Turkish** words whichever interface language is on, so `günlük` finds Log Level in English and `theme` finds Tema in Turkish. Accents don't matter: `yogunluk` finds Yoğunluk.
+- It matches **English and Turkish** words whichever interface language is on, so `bellek` finds Low resource mode in English and `theme` finds Tema in Turkish. Accents don't matter: `yogunluk` finds Yoğunluk.
 - The setting named after what you typed comes first: `model` puts Default Model on top.
-- Each result shows **where it lives** above it, e.g. **Advanced › Debugging**, and the setting itself, ready to change. You don't have to leave the results to flip a switch.
-- Click the **Advanced › Debugging** line to open that page. The setting is outlined and its control has focus.
+- Each result shows **where it lives** above it, e.g. **Editor › Diff View**, and the setting itself, ready to change. You don't have to leave the results to flip a switch.
+- Click the **Editor › Diff View** line to open that page. The setting is outlined and its control has focus.
 - **Esc** clears the search.
 
 ### All projects / This project

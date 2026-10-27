@@ -51,7 +51,7 @@ A titled box groups **several related items**. Building a whole `section + title
 just to add one input is a UI-misuse anti-pattern. Add it as a single `SettingRow`.
 
 - Rows get their box from the catalog: consecutive entries with the same `group` share one titled box
-  (e.g. Editor's Diff View, Advanced's Debugging); entries without a group share an untitled one.
+  (e.g. Editor's Diff View); entries without a group share an untitled one.
   Give a `group` only when it would hold two or more rows.
 - Good examples: [HostModeRow](./Editor/HostModeRow.tsx), [ClaudeConfigDirRow](./ClaudeCode/ClaudeConfigDirRow.tsx)
   — each is a single `SettingRow` and one catalog entry.

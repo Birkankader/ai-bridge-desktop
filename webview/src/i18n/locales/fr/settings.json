@@ -186,25 +186,6 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
-  "advanced": {
-    "debugging": {
-      "sectionTitle": "Débogage",
-      "debugMode": {
-        "label": "Mode débogage",
-        "description": "Activer la journalisation de débogage et les diagnostics",
-        "notSet": "Non défini (utiliser le paramètre global)"
-      },
-      "logLevel": {
-        "label": "Niveau de journalisation",
-        "description": "Niveau de journalisation minimum à afficher",
-        "notSet": "Non défini (utiliser le paramètre global)",
-        "debug": "Débogage",
-        "info": "Info",
-        "warning": "Avertissement",
-        "error": "Erreur"
-      }
-    }
-  },
   "permissions": {
     "notSet": "Non défini (utiliser le paramètre global)",
     "bypassMode": {

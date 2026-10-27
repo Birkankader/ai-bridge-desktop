@@ -59,10 +59,6 @@ export enum SettingKey {
   // '#RRGGBB' for the navigator dots; null uses USER_MESSAGE_COLOR.
   MESSAGE_NAVIGATOR_COLOR = 'messageNavigatorColor',
 
-  // Advanced
-  DEBUG_MODE = 'debugMode',
-  LOG_LEVEL = 'logLevel',
-
   // Terminal
   TERMINAL_APP = 'terminalApp',
 
@@ -244,16 +240,6 @@ export enum UiDirection {
   RTL = 'rtl',
 }
 
-/**
- * Log level enum
- */
-export enum LogLevel {
-  DEBUG = 'debug',
-  INFO = 'info',
-  WARN = 'warn',
-  ERROR = 'error',
-}
-
 /** Sentinel {@link SettingKey.OPEN_FILES_WITH} value selecting the custom editor. */
 export const OPEN_FILES_WITH_CUSTOM_VALUE = '$custom';
 
@@ -288,8 +274,6 @@ export interface SettingsState {
   [SettingKey.MESSAGE_NAVIGATOR]: boolean;
   [SettingKey.USER_MESSAGE_COLOR]: string | null;
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: string | null;
-  [SettingKey.DEBUG_MODE]: boolean;
-  [SettingKey.LOG_LEVEL]: LogLevel;
   [SettingKey.TERMINAL_APP]: string | null;
   [SettingKey.OPEN_FILES_WITH]: string | null;
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: OpenFileWithCustom | null;
@@ -336,8 +320,6 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.MESSAGE_NAVIGATOR]: true,
   [SettingKey.USER_MESSAGE_COLOR]: null,
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: null,
-  [SettingKey.DEBUG_MODE]: false,
-  [SettingKey.LOG_LEVEL]: LogLevel.INFO,
   [SettingKey.TERMINAL_APP]: null,
   [SettingKey.OPEN_FILES_WITH]: null,
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: null,

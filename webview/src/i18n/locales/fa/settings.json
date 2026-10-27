@@ -186,25 +186,6 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
-  "advanced": {
-    "debugging": {
-      "sectionTitle": "اشکال‌زدایی",
-      "debugMode": {
-        "label": "حالت اشکال‌زدایی",
-        "description": "فعال‌سازی لاگ‌گیری و تشخیص اشکال‌زدایی",
-        "notSet": "تنظیم نشده (استفاده از سراسری)"
-      },
-      "logLevel": {
-        "label": "سطح لاگ",
-        "description": "حداقل سطح لاگ برای نمایش",
-        "notSet": "تنظیم نشده (استفاده از سراسری)",
-        "debug": "اشکال‌زدایی",
-        "info": "اطلاعات",
-        "warning": "هشدار",
-        "error": "خطا"
-      }
-    }
-  },
   "permissions": {
     "notSet": "تنظیم نشده (استفاده از سراسری)",
     "bypassMode": {

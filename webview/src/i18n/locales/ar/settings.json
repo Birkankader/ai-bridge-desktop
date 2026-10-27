@@ -186,25 +186,6 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
-  "advanced": {
-    "debugging": {
-      "sectionTitle": "تصحيح الأخطاء",
-      "debugMode": {
-        "label": "وضع التصحيح",
-        "description": "تفعيل تسجيل التصحيح والتشخيصات",
-        "notSet": "غير معيّن (استخدام الإعداد العام)"
-      },
-      "logLevel": {
-        "label": "مستوى السجل",
-        "description": "الحد الأدنى لمستوى السجل المراد عرضه",
-        "notSet": "غير معيّن (استخدام الإعداد العام)",
-        "debug": "تصحيح",
-        "info": "معلومات",
-        "warning": "تحذير",
-        "error": "خطأ"
-      }
-    }
-  },
   "permissions": {
     "notSet": "غير معيّن (استخدام الإعداد العام)",
     "bypassMode": {

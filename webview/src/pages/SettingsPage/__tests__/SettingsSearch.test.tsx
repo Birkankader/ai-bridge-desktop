@@ -69,11 +69,12 @@ describe('settings search', () => {
 
   it('stays put for a result on the page already open, and focuses its control', async () => {
     renderSettings();
-    fireEvent.change(search(), { target: { value: 'log level' } });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Advanced › Debugging' })));
+    fireEvent.change(search(), { target: { value: 'ram' } });
+    const results = screen.getByRole('region', { name: 'Matching settings' });
+    await act(async () => fireEvent.click(within(results).getByRole('button', { name: 'Advanced' })));
 
     expect(navigate).not.toHaveBeenCalled();
-    const control = screen.getByRole('button', { name: 'Log Level' });
+    const control = screen.getByRole('switch', { name: 'Low resource mode' });
     expect(document.activeElement).toBe(control);
     expect(control.closest('[data-setting-id]')?.className).toContain('workbench-setting-match');
   });

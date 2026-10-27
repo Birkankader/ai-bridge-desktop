@@ -40,8 +40,6 @@ class SettingsManager {
         "theme" to """Theme: "system" | "light" | "dark" | "modern-technical"""",
         "fontSize" to "Font size (8~32)",
         "lineHeight" to "Chat message line spacing (line-height multiplier, 0.5~10)",
-        "debugMode" to "Enable debug mode",
-        "logLevel" to """Log level: "debug" | "info" | "warn" | "error"""",
         "terminalApp" to """Terminal program (null = OS default terminal)""",
         "hostMode" to """Where the chat opens: "editor-tab" | "tool-window""""
     )
@@ -259,8 +257,6 @@ class SettingsManager {
             "theme" to JsonPrimitive("system"),
             "fontSize" to JsonPrimitive(13),
             "lineHeight" to JsonPrimitive(1.6),
-            "debugMode" to JsonPrimitive(false),
-            "logLevel" to JsonPrimitive("info"),
             "terminalApp" to JsonNull,
             "hostMode" to JsonPrimitive("editor-tab")
         )

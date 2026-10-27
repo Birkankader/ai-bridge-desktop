@@ -127,30 +127,6 @@ describe('settings', () => {
       expect(wide.status).toBe('ok');
     });
 
-    it('should reject non-boolean debugMode', async () => {
-      const result = await saveSettingToFile('debugMode', 'true');
-      expect(result.status).toBe('error');
-      expect(result.error).toContain('must be a boolean');
-    });
-
-    it('should accept boolean debugMode', async () => {
-      const result = await saveSettingToFile('debugMode', true);
-      expect(result.status).toBe('ok');
-    });
-
-    it('should reject invalid logLevel', async () => {
-      const result = await saveSettingToFile('logLevel', 'verbose');
-      expect(result.status).toBe('error');
-      expect(result.error).toContain('logLevel must be one of');
-    });
-
-    it('should accept valid logLevel values', async () => {
-      for (const level of ['debug', 'info', 'warn', 'error']) {
-        const result = await saveSettingToFile('logLevel', level);
-        expect(result.status).toBe('ok');
-      }
-    });
-
     it('should accept null cliPath', async () => {
       const result = await saveSettingToFile('cliPath', null);
       expect(result.status).toBe('ok');
@@ -592,6 +568,17 @@ describe('settings', () => {
       expect(reread.theme).toBe('dark');
     });
 
+    it('keeps debugMode and logLevel from a build that still had them', async () => {
+      const reread = await saveAndReread(`export default {
+  debugMode: true,
+  logLevel: "debug",
+};`);
+
+      expect(reread.debugMode).toBe(true);
+      expect(reread.logLevel).toBe('debug');
+      expect(reread.fontSize).toBe(14);
+    });
+
     it('keeps an unknown key whose name is not a bare identifier', async () => {
       const reread = await saveAndReread(`export default { "some-key": [1, "two"], other: null };`);
 
@@ -643,8 +630,6 @@ describe('settings', () => {
         messageNavigator: true,
         userMessageColor: null,
         messageNavigatorColor: null,
-        debugMode: false,
-        logLevel: 'info',
         terminalApp: null,
         openFilesWith: null,
         openFilesWithCustom: null,
@@ -693,8 +678,8 @@ export default {
   // Theme
   theme: "dark",
   fontSize: 16,
-  debugMode: true,
-  logLevel: "debug",
+  softWrap: true,
+  hostMode: "tool-window",
   terminalApp: null,
 };
 `);
@@ -703,8 +688,8 @@ export default {
 
       expect(result.theme).toBe('dark');
       expect(result.fontSize).toBe(16);
-      expect(result.debugMode).toBe(true);
-      expect(result.logLevel).toBe('debug');
+      expect(result.softWrap).toBe(true);
+      expect(result.hostMode).toBe('tool-window');
     });
 
     it('should handle file with block comments', async () => {
@@ -766,7 +751,7 @@ export default {
       const result = await readSettingsFile();
       expect(result.theme).toBe('dark');
       expect(result.fontSize).toBe(13); // default
-      expect(result.debugMode).toBe(false); // default
+      expect(result.softWrap).toBe(false); // default
     });
 
     it('should return defaults on parse error', async () => {
@@ -786,8 +771,6 @@ export default {
         messageNavigator: true,
         userMessageColor: null,
         messageNavigatorColor: null,
-        debugMode: false,
-        logLevel: 'info',
         terminalApp: null,
         openFilesWith: null,
         openFilesWithCustom: null,

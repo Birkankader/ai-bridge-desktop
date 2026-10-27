@@ -123,14 +123,14 @@ class JsSettingsParserTest {
                   cliPath: null,
                   theme: "dark",
                   fontSize: 16,
-                  debugMode: true,
+                  softWrap: true,
                 };
             """.trimIndent()
             val result = JsSettingsParser.parse(input)
             assertEquals(JsonNull, result["cliPath"])
             assertEquals(JsonPrimitive("dark"), result["theme"])
             assertEquals(JsonPrimitive(16), result["fontSize"])
-            assertEquals(JsonPrimitive(true), result["debugMode"])
+            assertEquals(JsonPrimitive(true), result["softWrap"])
         }
 
         @Test
@@ -187,7 +187,7 @@ class JsSettingsParserTest {
                 export default {
                   theme: "dark",
                   fontSize: 16,
-                  debugMode: false,
+                  softWrap: false,
                 };
             """.trimIndent()
             val parsed = JsSettingsParser.parse(input)

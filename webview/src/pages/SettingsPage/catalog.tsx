@@ -49,8 +49,6 @@ import { CliPathRow } from './ClaudeCode/CliPathRow';
 import { NodePathRow } from './ClaudeCode/NodePathRow';
 import { UserEnvironment } from './UserEnvironment';
 import { LowResourceRow } from './Advanced/LowResourceRow';
-import { DebugModeRow } from './Advanced/DebugModeRow';
-import { LogLevelRow } from './Advanced/LogLevelRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
 import { VersionInfoSection } from './About/VersionInfoSection';
 import { AboutAppSection } from './About/AboutAppSection';
@@ -273,15 +271,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'low-resource', category: 'advanced', kind: 'row', component: LowResourceRow,
     label: 'aibridge:performance.title', description: 'aibridge:performance.description',
     keywords: 'ram cpu bellek memory performans performance düşük kaynak low resource lowResourceMode' },
-  { id: 'debug-mode', category: 'advanced', group: 'advanced.debugging.sectionTitle', kind: 'row', component: DebugModeRow,
-    label: 'advanced.debugging.debugMode.label', description: 'advanced.debugging.debugMode.description',
-    keywords: 'hata ayıklama debug tanılama diagnostics debugMode' },
-  { id: 'log-level', category: 'advanced', group: 'advanced.debugging.sectionTitle', kind: 'row', component: LogLevelRow,
-    label: 'advanced.debugging.logLevel.label', description: 'advanced.debugging.logLevel.description',
-    keywords: 'günlük log seviye level debug logLevel' },
-  { id: 'dev-tools', category: 'advanced', group: 'advanced.debugging.sectionTitle', kind: 'row', component: DevToolsRow,
+  { id: 'dev-tools', category: 'advanced', kind: 'row', component: DevToolsRow,
     label: 'ide.devTools.label', description: 'ide.devTools.description',
-    keywords: 'devtools geliştirici araçları developer tools console konsol f12 inspect' },
+    keywords: 'devtools geliştirici araçları developer tools console konsol f12 inspect hata ayıklama debug debugging' },
 
   // About
   { id: 'version-info', category: 'about', kind: 'panel', component: VersionInfoSection,

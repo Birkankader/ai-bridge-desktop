@@ -186,25 +186,6 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
-  "advanced": {
-    "debugging": {
-      "sectionTitle": "Debugging",
-      "debugMode": {
-        "label": "Debug Mode",
-        "description": "Enable debug logging and diagnostics",
-        "notSet": "Not set (use global)"
-      },
-      "logLevel": {
-        "label": "Log Level",
-        "description": "Minimum log level to display",
-        "notSet": "Not set (use global)",
-        "debug": "Debug",
-        "info": "Info",
-        "warning": "Warning",
-        "error": "Error"
-      }
-    }
-  },
   "permissions": {
     "notSet": "Not set (use global)",
     "bypassMode": {

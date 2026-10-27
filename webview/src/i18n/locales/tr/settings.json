@@ -186,25 +186,6 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
-  "advanced": {
-    "debugging": {
-      "sectionTitle": "Hata ayıklama",
-      "debugMode": {
-        "label": "Hata ayıklama modu",
-        "description": "Hata ayıklama günlüklerini ve tanı araçlarını etkinleştirir",
-        "notSet": "Belirtilmedi (genel ayarı kullan)"
-      },
-      "logLevel": {
-        "label": "Günlük düzeyi",
-        "description": "Gösterilecek en düşük günlük düzeyi",
-        "notSet": "Belirtilmedi (genel ayarı kullan)",
-        "debug": "Hata ayıklama",
-        "info": "Bilgi",
-        "warning": "Uyarı",
-        "error": "Hata"
-      }
-    }
-  },
   "permissions": {
     "notSet": "Belirtilmedi (genel ayarı kullan)",
     "bypassMode": {

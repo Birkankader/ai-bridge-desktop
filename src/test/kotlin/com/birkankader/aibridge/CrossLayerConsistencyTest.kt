@@ -47,7 +47,7 @@ class CrossLayerConsistencyTest {
               // Theme
               theme: "dark",
               fontSize: 16,
-              debugMode: true,
+              softWrap: true,
             };
         """.trimIndent()
 
@@ -55,7 +55,7 @@ class CrossLayerConsistencyTest {
 
         assertEquals("dark", result["theme"]?.toString()?.trim('"'))
         assertEquals("16", result["fontSize"]?.toString())
-        assertEquals("true", result["debugMode"]?.toString())
+        assertEquals("true", result["softWrap"]?.toString())
     }
 
     @Test

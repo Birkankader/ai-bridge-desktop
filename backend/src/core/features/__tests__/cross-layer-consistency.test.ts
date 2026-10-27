@@ -32,10 +32,10 @@ const JS_SETTINGS_FIXTURES = [
   // Theme
   theme: "dark",
   fontSize: 16,
-  debugMode: true,
+  softWrap: true,
 };`,
-    expectedKeys: ['theme', 'fontSize', 'debugMode'],
-    expectedValues: { theme: 'dark', fontSize: 16, debugMode: true },
+    expectedKeys: ['theme', 'fontSize', 'softWrap'],
+    expectedValues: { theme: 'dark', fontSize: 16, softWrap: true },
   },
   {
     name: 'settings with null and string values',

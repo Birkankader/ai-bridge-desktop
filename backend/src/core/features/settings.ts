@@ -64,8 +64,6 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   messageNavigator: true,
   userMessageColor: null,
   messageNavigatorColor: null,
-  debugMode: false,
-  logLevel: 'info',
   terminalApp: null,
   openFilesWith: null,
   openFilesWithCustom: null,
@@ -142,8 +140,6 @@ const COMMENT_MAP: Record<string, string> = {
   messageNavigator: 'Show one dot per sent message at the start edge of the chat; clicking a dot scrolls to that message.',
   userMessageColor: 'Color of your own messages as "#RRGGBB". null follows the theme accent.',
   messageNavigatorColor: 'Color of the message navigator dots as "#RRGGBB". null uses userMessageColor.',
-  debugMode: 'Enable debug mode',
-  logLevel: 'Log level: "debug" | "info" | "warn" | "error"',
   terminalApp: 'Terminal program (null = OS default terminal)',
   openFilesWith: 'Program to open files with (null = OS default, "$custom" = use openFilesWithCustom)',
   openFilesWithCustom: 'Custom program to open files: { path, arguments } (%TARGET_PATH% in arguments is replaced with the file path)',
@@ -420,16 +416,6 @@ function validateSetting(key: string, value: unknown): string | null {
       }
       break;
     }
-    case 'debugMode':
-      if (typeof value !== 'boolean') {
-        return `${key} must be a boolean`;
-      }
-      break;
-    case 'logLevel':
-      if (!['debug', 'info', 'warn', 'error'].includes(value as string)) {
-        return 'logLevel must be one of "debug", "info", "warn", "error"';
-      }
-      break;
     case 'cliPath':
       if (value !== null && typeof value !== 'string') {
         return 'cliPath must be a string or null';

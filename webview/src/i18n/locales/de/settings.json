@@ -186,25 +186,6 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
-  "advanced": {
-    "debugging": {
-      "sectionTitle": "Debugging",
-      "debugMode": {
-        "label": "Debug-Modus",
-        "description": "Debug-Protokollierung und Diagnose aktivieren",
-        "notSet": "Nicht festgelegt (global verwenden)"
-      },
-      "logLevel": {
-        "label": "Protokollstufe",
-        "description": "Minimale anzuzeigende Protokollstufe",
-        "notSet": "Nicht festgelegt (global verwenden)",
-        "debug": "Debug",
-        "info": "Info",
-        "warning": "Warnung",
-        "error": "Fehler"
-      }
-    }
-  },
   "permissions": {
     "notSet": "Nicht festgelegt (global verwenden)",
     "bypassMode": {

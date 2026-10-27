@@ -186,25 +186,6 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
-  "advanced": {
-    "debugging": {
-      "sectionTitle": "Depuração",
-      "debugMode": {
-        "label": "Modo de Depuração",
-        "description": "Ativar registro de depuração e diagnósticos",
-        "notSet": "Não definido (usar global)"
-      },
-      "logLevel": {
-        "label": "Nível de Registro",
-        "description": "Nível mínimo de registro a exibir",
-        "notSet": "Não definido (usar global)",
-        "debug": "Depuração",
-        "info": "Informação",
-        "warning": "Aviso",
-        "error": "Erro"
-      }
-    }
-  },
   "permissions": {
     "notSet": "Não definido (usar global)",
     "bypassMode": {
