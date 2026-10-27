@@ -104,11 +104,11 @@ class MessageTypeParityTest {
         val names = tsMembers(webviewEnum).map { it.first }.toSet()
         val kotlin = kotlinMembers().keys
 
-        val removed = listOf("UPDATE_PLUGIN", "GET_PLUGIN_UPDATES", "APPLY_DIFF", "REJECT_DIFF", "FOLDER_SELECTED")
+        val removed = listOf("UPDATE_PLUGIN", "GET_PLUGIN_UPDATES", "APPLY_DIFF", "REJECT_DIFF", "FOLDER_SELECTED", "LOG_LINE")
         assertEquals(emptyList<String>(), removed.filter { it in names }, "removed types are back in the TS enum")
         assertEquals(emptyList<String>(), removed.filter { it in kotlin }, "removed types are back in Kotlin MessageType")
 
-        val added = listOf("NATIVE_DROP", "LOG_LINE")
+        val added = listOf("NATIVE_DROP")
         assertEquals(emptyList<String>(), added.filter { it !in names }, "added types are missing from the TS enum")
         assertEquals(emptyList<String>(), added.filter { it !in kotlin }, "added types are missing from Kotlin MessageType")
     }

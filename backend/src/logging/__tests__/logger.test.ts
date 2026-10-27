@@ -4,7 +4,7 @@ import { join } from 'path';
 import { inspect } from 'util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger, formatLogArg, parseLogSource } from '../logger';
-import type { LogWebSocketServer } from '../log-ws';
+import { FileLogger } from '../file-logger';
 
 // ES2020 lib typings have neither Error `cause` nor AggregateError, so build them through loose types.
 function errorWithCause(message: string, cause: unknown): Error {
@@ -252,7 +252,7 @@ describe('Logger console interception', () => {
 
   it('never throws when recording fails, and reports the failure on the original console', () => {
     const original = vi.mocked(console.error);
-    logger.setLogWs({ broadcast: () => { throw new Error('socket gone'); }, close: async () => {} } as unknown as LogWebSocketServer);
+    vi.spyOn(FileLogger.prototype, 'write').mockImplementation(() => { throw new Error('disk gone'); });
     logger.interceptConsole();
 
     expect(() => console.error('[x]', 'still fine')).not.toThrow();
@@ -260,37 +260,33 @@ describe('Logger console interception', () => {
     expect(original).toHaveBeenCalledWith('[x]', 'still fine');
     expect(original).toHaveBeenCalledWith(
       '[node-backend] logger failed to record a console call:',
-      expect.stringContaining('socket gone'),
+      expect.stringContaining('disk gone'),
     );
   });
 
   it('keeps recording after a failure (the re-entrancy guard is released)', async () => {
-    let fail = true;
-    logger.setLogWs({
-      broadcast: () => { if (fail) throw new Error('socket gone'); },
-      close: async () => {},
-    } as unknown as LogWebSocketServer);
+    vi.spyOn(FileLogger.prototype, 'write').mockImplementationOnce(() => { throw new Error('disk gone'); });
     logger.interceptConsole();
 
     console.log('[x]', 'first');
-    fail = false;
     console.log('[x]', 'second');
 
     expect(await readLog()).toContain(' LOG [x] second\n');
   });
 
   it('does not recurse when a console call is made while recording', async () => {
-    logger.setLogWs({
-      broadcast: () => { console.error('[x]', 'from inside broadcast'); },
-      close: async () => {},
-    } as unknown as LogWebSocketServer);
+    const write = FileLogger.prototype.write;
+    vi.spyOn(FileLogger.prototype, 'write').mockImplementationOnce(function (this: FileLogger, line: string) {
+      console.error('[x]', 'from inside write');
+      write.call(this, line);
+    });
     logger.interceptConsole();
 
     expect(() => console.error('[x]', 'outer')).not.toThrow();
 
     const log = await readLog();
     expect(log).toContain('outer');
-    expect(log).not.toContain('from inside broadcast');
+    expect(log).not.toContain('from inside write');
   });
 
   it('restoreConsole puts the originals back and stops recording', async () => {

@@ -558,11 +558,8 @@ export enum MessageType {
   // Logging channel (webview LogForwarder → backend log-ws)
   //
   // A dedicated WebSocket channel separate from the IPCMessage envelope, used
-  // to ship batched client-side log entries to the backend and to stream
-  // backend log lines back to `/logs` subscribers.
+  // to ship batched client-side log entries to the backend.
   // ───────────────────────────────────────────────────────────────────────
   /** A batch of forwarded client (webview) log entries. */
   LOG_BATCH = 'LOG_BATCH',
-  /** One backend log line pushed to every `/logs` subscriber, as `{ type, line }` (no payload envelope). outbound backend→log viewer */
-  LOG_LINE = 'LOG_LINE',
 }

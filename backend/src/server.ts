@@ -381,9 +381,6 @@ async function main() {
     jetbrainsBridge.reportFileSaved(filePath);
   });
 
-  // 4. Give the logger a reference to LogWS
-  logger.setLogWs(logWs);
-
   // Print PORT as the first line of stdout. The wrapper (JetBrains plugin or ccg standalone
   // launcher) reads it and starts the follow-up connections. Even if the user runs
   // `node backend.mjs` directly, it is just one line of noise with no side effects.

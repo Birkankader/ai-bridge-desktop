@@ -13,8 +13,6 @@ interface Options {
   diskBytes?: number;
   socketBytes?: number;
   spoolRoot?: string;
-  /** Non-awaitable diagnostic producers may explicitly choose to close instead. */
-  overflow?: 'wait' | 'close';
   onPressureChange?: (pressured: boolean) => void;
   onError: (error: Error) => void;
 }
@@ -140,10 +138,6 @@ export class BudgetedWebSocketSender {
     if (this.socket.readyState !== 1) return this.dispose();
     const frame = { data, bytes: 64 + data.length * 2, diskBytes: 4 + Buffer.byteLength(data, 'utf8') };
     if (!this.admissions.length && this.admit(frame)) return Promise.resolve();
-    if (this.options.overflow === 'close') {
-      this.fail(new Error('Log WebSocket buffer quota exceeded; log delivery stopped'));
-      return this.disposal!;
-    }
     const pending = new Promise<void>(resolve => this.admissions.push({ frame, resolve }));
     this.updatePressure();
     this.schedulePump();

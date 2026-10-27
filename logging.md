@@ -8,7 +8,7 @@ Records all `console.*` output from the backend and the WebView to a file.
 |----------|------|------|
 | `FileLogger` | `backend/src/logging/file-logger.ts` | File writing, rotation (50 MB per file), size cap (256 MB in total) |
 | `LogWebSocketServer` | `backend/src/logging/log-ws.ts` | Dedicated `/logs` WebSocket, receives WebView logs |
-| `Logger` | `backend/src/logging/logger.ts` | Facade. Integrates console interception + FileLogger + LogWS |
+| `Logger` | `backend/src/logging/logger.ts` | Facade. Integrates console interception + FileLogger; writes the webview batches from LogWS |
 | `LogForwarder` | `webview/src/api/logging/LogForwarder.ts` | Captures WebView console.* → sends batches to the backend |
 | `LifecycleJournal` | `backend/src/logging/lifecycle-journal.ts` | One short line per backend lifecycle event in `lifecycle.log` |
 
@@ -72,7 +72,7 @@ Example:
 | Path | Purpose |
 |------|------|
 | `/ws` | Chat/streaming (existing) |
-| `/logs` | Logs only (WebView → backend log transmission + real-time log broadcast) |
+| `/logs` | Logs only, one way: WebView → backend. Nothing is sent back; read `server.log` |
 
 ## Rules
 
@@ -81,7 +81,7 @@ Example:
 - **Re-entrancy prevention**: calling console from inside the Logger causes infinite recursion, so it is blocked with the `isIntercepting` flag
 - **No log loss during rotation**: every line goes through one write queue, which rotates before the line that would overflow the file. The queue is capped at 2 MB; if it overflows, file logging stops with one error on stderr while console output continues.
 - **Graceful shutdown**: `close()` waits for the queue to drain, then closes the file
-- **Initialization order**: `initLogger()` → `interceptConsole()` → start the server → `setLogWs()` (while LogWS is not yet set, logs are only written to the file)
+- **Initialization order**: `initLogger()` → `interceptConsole()` → start the server (the `/logs` socket opens with it)
 
 ## Rotation
 
@@ -99,8 +99,7 @@ main() {
   initLogger()           // 1. Initialize FileLogger immediately
   logger.init()          // 2. Create the log directory + open the WriteStream
   logger.interceptConsole()  // 3. From here on, capture all console.*
-  // ... start the server ...
-  logger.setLogWs(logWs)    // 4. Set the LogWS reference (WS broadcasting starts after this)
+  // ... start the server (with the /logs socket, whose batches go to logger.handleWebViewLogs) ...
 }
 ```
 

@@ -1,6 +1,6 @@
 import { inspect, types } from 'util';
 import { FileLogger } from './file-logger';
-import { LogWebSocketServer, LogEntry } from './log-ws';
+import type { LogEntry } from './log-ws';
 
 const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
 type ConsoleMethod = (typeof CONSOLE_METHODS)[number];
@@ -163,7 +163,6 @@ export function parseLogSource(args: unknown[]): { source: string; messageArgs: 
 
 export class Logger {
   private readonly fileLogger: FileLogger;
-  private logWs: LogWebSocketServer | null = null;
   // Bound originals: what an intercepted call forwards to.
   private originalConsole: Record<string, (...args: unknown[]) => void> = {};
   // The exact functions that were on `console`, so restoreConsole() puts them back untouched.
@@ -177,10 +176,6 @@ export class Logger {
 
   async init(): Promise<void> {
     await this.fileLogger.init();
-  }
-
-  setLogWs(logWs: LogWebSocketServer): void {
-    this.logWs = logWs;
   }
 
   interceptConsole(): void {
@@ -231,9 +226,6 @@ export class Logger {
     for (const entry of entries) {
       const line = this.formatLine(entry.level, entry.source, entry.sessionId, entry.message, entry.timestamp);
       this.fileLogger.write(line);
-      if (this.logWs) {
-        this.logWs.broadcast(line);
-      }
     }
   }
 
@@ -245,9 +237,6 @@ export class Logger {
   ): void {
     const line = this.formatLine(level, source, sessionId, message);
     this.fileLogger.write(line);
-    if (this.logWs) {
-      this.logWs.broadcast(line);
-    }
   }
 
   private formatLine(
@@ -263,7 +252,6 @@ export class Logger {
   }
 
   async close(): Promise<void> {
-    await this.logWs?.close();
     await this.fileLogger.close();
   }
 }

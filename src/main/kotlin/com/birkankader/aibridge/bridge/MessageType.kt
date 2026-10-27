@@ -172,5 +172,4 @@ object MessageType {
     // --- Logging channel (webview LogForwarder -> backend log-ws) ---
 
     const val LOG_BATCH = "LOG_BATCH"
-    const val LOG_LINE = "LOG_LINE"
 }

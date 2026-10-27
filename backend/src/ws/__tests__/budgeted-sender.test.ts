@@ -58,11 +58,11 @@ describe('BudgetedWebSocketSender', () => {
     await Promise.all(senders.map(sender => sender.dispose()));
     rmSync(root, { recursive: true, force: true });
   });
-  function create(socket = new Socket(), memoryBytes = 256, diskBytes = 512, overflow: 'wait' | 'close' = 'wait') {
+  function create(socket = new Socket(), memoryBytes = 256, diskBytes = 512) {
     const onError = vi.fn();
     const onPressureChange = vi.fn();
     const sender = new BudgetedWebSocketSender(socket, {
-      memoryBytes, socketBytes: 128, diskBytes, spoolRoot: root, overflow, onError, onPressureChange,
+      memoryBytes, socketBytes: 128, diskBytes, spoolRoot: root, onError, onPressureChange,
     });
     senders.push(sender);
     return { socket, sender, onError, onPressureChange };
@@ -294,19 +294,6 @@ describe('BudgetedWebSocketSender', () => {
     await sender.dispose();
     expect(onError).toHaveBeenCalledOnce();
     expect(socket.sent).toEqual(['first']);
-  });
-
-  it('reports log overflow explicitly instead of retaining an unbounded waiting queue', async () => {
-    const { socket, sender, onError } = create(new Socket(), 256, 256, 'close');
-    await sender.send('first');
-    for (let i = 0; i < 16; i++) await sender.send('x'.repeat(80));
-    await until(() => onError.mock.calls.length > 0, 'log capacity error');
-    await sender.dispose();
-    expect(onError).toHaveBeenCalledOnce();
-    expect(socket.sent).toEqual(['first']);
-    expect(sender.pendingMemoryBytes).toBe(0);
-    expect(sender.pendingDiskBytes).toBe(0);
-    expect(readdirSync(root)).toEqual([]);
   });
 
   it('rejects a corrupt spool record without allocating its claimed length', async () => {
