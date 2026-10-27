@@ -20,7 +20,7 @@ Geliştirici ve yayıncı: **Birkan Kader**. Sürüm: **0.12**.
 
 JetBrains **Settings / Preferences → Plugins → dişli → Manage Plugin Repositories…** üzerinden `https://birkankader.com/plugins/ai-bridge/updatePlugins.xml` adresini bir kez ekleyin. Eklentiyi bu depodan kurabilir veya mevcut eklenti kurulumunu **Update** ile güncelleyebilirsiniz. **Update Plugins Automatically** açıksa güncellemeler otomatik indirilip sonraki IDE yeniden başlatmasında uygulanır.
 
-Diskten kurulum için [güncelleme deposundaki](https://birkankader.com/plugins/ai-bridge/release.json) `pluginFile` alanında belirtilen ZIP'i indirin ve **Install Plugin from Disk…** ile seçin. ZIP'i açmayın. Türkçe için eklenti içindeki **Settings → General → Language → Türkçe** seçin.
+Diskten kurulum için [güncelleme deposundaki](https://birkankader.com/plugins/ai-bridge/release.json) `pluginFile` alanında belirtilen ZIP'i indirin ve **Install Plugin from Disk…** ile seçin. ZIP'i açmayın. Türkçe için eklenti içindeki **Settings → Appearance → Interface Language → Türkçe** seçin.
 
 Paket ve arayüz adı **AI Bridge**, plugin ID `com.birkankader.ai-bridge`. AI Bridge, 0.1 sürümünden itibaren yeni bir eklenti olarak kurulur; sürüm numaraları 0.1'den yeniden başladı. 0.39 ve önceki derlemeler farklı bir plugin ID kullandığı için yerinde güncellenmez: AI Bridge'i kurduktan sonra eski eklentiyi kaldırın.
 

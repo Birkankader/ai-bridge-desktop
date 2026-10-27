@@ -8,7 +8,7 @@ Chat messages now have an **adjustable line spacing** setting. If the default
 spacing felt too tight to read comfortably, you can now loosen it (or tighten it)
 to taste.
 
-You'll find the control in **Settings → Appearance → Theme**, right below
+You'll find the control in **Settings → Appearance**, right below
 **Font Size**.
 
 ## What you see

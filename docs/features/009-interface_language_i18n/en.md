@@ -8,7 +8,7 @@ The whole GUI can now render in your language. Settings, the chat screen, tool
 cards, dialogs, the session list, notifications — everything the app draws is
 translated, across **9 languages**.
 
-A new **Settings → General → Interface Language** option controls it, and it's
+A new **Settings → Appearance → Interface Language** option controls it, and it's
 kept **separate from Claude's response language** (the existing "Language"
 setting). Two different things:
 
@@ -35,12 +35,15 @@ UI falls back to English instead of failing.
 
 ## What you see
 
-In **Settings → General**:
+In **Settings → Chat**:
 
 - **Language** is now a text box. If you've never set it, it's empty with an
   "English" placeholder (Claude's default); if you had a value, it's shown as-is
   and is never overwritten when you update the plugin.
-- **Interface Language** is a new dropdown right below it. Options are labelled in
+
+In **Settings → Appearance**:
+
+- **Interface Language** is a new dropdown. Options are labelled in
   each language's own name (Türkçe, Deutsch, Русский, العربية, …). Pick one and the
   UI switches immediately — the sidebar/tool window, chat, dialogs, and every
   screen follow.

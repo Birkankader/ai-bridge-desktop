@@ -10,7 +10,7 @@ From this release you can **choose whether it opens by itself.**
 
 ## Where to turn it off
 
-**Settings → General → Diff View → Open the diff automatically.**
+**Settings → Editor → Diff View → Open the diff automatically.**
 
 It sits at the top of the Diff View section. The two rows below it say where the diff opens, so this one — whether it opens at all — comes first.
 

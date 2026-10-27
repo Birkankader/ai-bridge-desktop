@@ -18,9 +18,9 @@ Pick either one and RTL turns on for you automatically — no extra step needed.
 
 ## What you see
 
-In **Settings → General**:
+In **Settings → Appearance**:
 
-- A new **"Enable RTL(Right-to-left)"** toggle sits right below **Interface
+- A new **"Enable RTL(Right-to-left)"** toggle sits on the same page as **Interface
   Language**. Turn it on and the whole app flips direction immediately: text
   alignment, icons that imply direction (back arrows, chevrons), dropdown/menu
   positioning, and the settings sidebar's slide-in direction all mirror to

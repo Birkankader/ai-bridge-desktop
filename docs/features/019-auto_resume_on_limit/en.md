@@ -29,11 +29,11 @@ What the banner shows depends on **when your quota resets**:
 
 ## The setting
 
-The default lives in **Settings → General → "Auto-resume on usage limit"**. It's **off by default**.
+The default lives in **Settings → Chat → "Auto-resume on usage limit"**. It's **off by default**.
 
-![Settings → General showing the "Auto-resume on usage limit" toggle with its Sponsor (S) badge](./assets/settings-toggle.png)
+![Settings showing the "Auto-resume on usage limit" toggle with its Sponsor (S) badge](./assets/settings-toggle.png)
 
-*Settings → General in the upstream screenshot. AI Bridge removes the Sponsor badge; the toggle is available to everyone.*
+*The upstream screenshot. AI Bridge removes the Sponsor badge; the toggle is available to everyone, in Settings → Chat.*
 
 This toggle sets the **default that every new session inherits**.
 

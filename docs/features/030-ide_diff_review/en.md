@@ -85,11 +85,11 @@ it, and sees the real state then.
 
 ## Turning it off
 
-**Settings → IDE → Show Claude's edits in the IDE diff viewer.** With it off, no
-diff tab opens in the IDE.
+**Settings → Editor → Diff View → Review edits in → Built-in diff viewer.** With
+that choice, no diff tab opens in the IDE.
 
 > A later release changed what this setting means, from whether you see a diff
-> to **where** you see one. Turning it off now shows the diff in the chat
+> to **where** you see one. The built-in viewer now shows the diff in the chat
 > instead, so the change is never hidden either way. See
 > [Fix the proposed code where you are reading it](../042-editable_diff_review/en.md).
 

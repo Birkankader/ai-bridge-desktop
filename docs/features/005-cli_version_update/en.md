@@ -4,13 +4,13 @@
 
 ## What's new
 
-Claude Code with GUI now shows the **installed Claude Code CLI version** and lets you **update it right from Settings → About** — no dropping to a terminal.
+Claude Code with GUI now shows the **installed Claude Code CLI version** and lets you **update it right from Settings → Claude Code** — no dropping to a terminal.
 
 The key detail: it updates the CLI **the same way you installed it**. If you installed with volta, it runs `volta install`; with npm, `npm install -g`; with the native installer, `claude update`; with Homebrew or WinGet, their upgrade command. So the CLI you actually run gets updated in place — it never quietly installs a second copy with the wrong package manager.
 
 ## Where to find it
 
-- **Settings → About → Claude Code Version** — shows the current version, with an **Update** control on its left when a newer version is available.
+- **Settings → Claude Code → Claude Code Version** — shows the current version, with an **Update** control on its left when a newer version is available.
 - **Slash command panel footer** — the `Claude Code <version>` text is now clickable to re-check the version (same as the refresh button in About). The plugin version next to it is unrelated and stays plain text.
 
 ## Updating

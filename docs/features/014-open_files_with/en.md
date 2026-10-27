@@ -19,7 +19,7 @@ find macOS's own Terminal.app.
 
 ## What you see
 
-The setting lives at **Settings → CLI**, at the top.
+The setting lives at **Settings → Editor**.
 
 - **When a JetBrains IDE is attached** (a JCEF webview, or a browser tab opened
   from an IDE session): the value is fixed to that IDE and not editable — a

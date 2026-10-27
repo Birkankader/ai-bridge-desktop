@@ -49,10 +49,10 @@ next to each other.
 
 ## Prefer this screen inside the IDE too?
 
-Turn off **Settings → IDE → Show Claude's edits in the IDE diff viewer**.
+Set **Settings → Editor → Diff View → Review edits in** to **Built-in diff viewer**.
 
 That setting used to decide whether you saw a diff at all. Now it decides
-**where** you see one: on, in the IDE's diff tab; off, in the chat. Either way
+**where** you see one: in the IDE's diff tab, or in the chat. Either way
 the change is never hidden.
 
 ![The IDE settings screen with the diff viewer row in the list](./assets/ide-settings.png)

@@ -20,7 +20,7 @@ Two improvements to the `@` file-mention picker in the chat input:
 ## What you see
 
 - **Submodule files just appear** in the `@` list — no configuration needed.
-- **A custom command** can be set at **Settings → General → `fileSuggestion`**.
+- **A custom command** can be set at **Settings → Chat → `fileSuggestion`**.
   Type a shell command (for example `git ls-files --recurse-submodules`) and it
   builds the `@` index; leave it empty to use the built-in index. This is the
   same value as the `fileSuggestion` setting in `settings.json`, so you can edit

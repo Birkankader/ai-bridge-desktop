@@ -32,7 +32,7 @@ No terminal or DevTools needed.
 | WebView (front-end) log | In the chat input type `/`, search **Copy plugin front log** and press Enter. The tab's console log since start-up is copied to the clipboard. | UI problems in one chat tab |
 | Backend log | Open `~/.ai-bridge/logs/server.log` (Windows `%USERPROFILE%\.ai-bridge\logs\server.log`) with **File → Open…** in the IDE or from your file manager; `lifecycle.log` next to it lists backend starts, exits and restarts. | The CLI, sessions, an unresponsive panel |
 | IDE log | **Help → Show Log in Explorer / Finder / Files** opens the folder with `idea.log`; in JetBrains mode every backend stderr line is logged there too, prefixed `[Node.js]`. | Crashes, freezes, Java stack traces |
-| Live console | JetBrains: **Settings → IDE integration → Developer tools → Open**. Browser (standalone): the browser's own developer tools. | Watching while reproducing |
+| Live console | JetBrains: **Settings → Advanced → Developer tools → Open**. Browser (standalone): the browser's own developer tools. | Watching while reproducing |
 
 The bug report template (`.github/ISSUE_TEMPLATE/bug-report.yml`) asks for the same three logs.
 

@@ -16,13 +16,13 @@
   - The **X button** in the top-right corner
   - The **Esc key**
   - Clicking the **backdrop** (outside the overlay)
-- Closing it returns you to your original session **in one step**, no matter which Settings sub-screen (Account, Usage, etc.) you were on.
+- Closing it returns you to your original session **in one step**, no matter which Settings page you were on.
 
 ### Choose how Settings open (overlay / new tab)
 
 The overlay is the default, but if you prefer the old behavior of **opening Settings in a dedicated tab**, you can switch back.
 
-- Pick **Overlay** or **New tab** under **Settings → General → "Open settings as"**. (Default: Overlay)
+- Pick **Overlay** or **New tab** under **Settings → Appearance → "Open Settings as"**. (Default: Overlay)
 - With **New tab**, Settings opens full-screen in a separate editor tab.
 
 ## Good to know

@@ -23,7 +23,7 @@ You can keep typing normally — the tag works quietly in the background and onl
 
 Some files you open — like `.env` or other secrets — are listed in `.gitignore` and you may not want their contents leaving your machine.
 
-Go to **Settings → General → `Respect .gitignore for editor context`** and turn it on. While enabled, when the file you're viewing is gitignored, only its **path** is shared with Claude — the file's **contents are stripped out**. The tag still shows so you stay aware of it.
+Go to **Settings → Chat → `Respect .gitignore for editor context`** and turn it on. While enabled, when the file you're viewing is gitignored, only its **path** is shared with Claude — the file's **contents are stripped out**. The tag still shows so you stay aware of it.
 
 This setting is **off by default**, so nothing changes unless you opt in. It can be set per scope (global / project) like other settings.
 

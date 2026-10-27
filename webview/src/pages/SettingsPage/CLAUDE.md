@@ -23,11 +23,20 @@ A new setting with no counterpart in the reference should be made in the **simpl
   description `Home directory for Claude's config. Same as the CLAUDE_CONFIG_DIR environment variable.`
 - Avoid verbose multi-sentence descriptions (listing the scope of behavior, additional remarks, etc.).
 
-## 3. Add new settings to General
+## 3. Put a new setting where a user would look for it
 
-Unless instructed otherwise, put new settings items in the [General](./General/index.tsx) section.
-Place them in another section (CLI, Appearance, Privacy, etc.) only when they clearly belong to that section's domain — and even then,
-take "when in doubt, General" as the default.
+Settings are split into ten categories, listed in [catalog.tsx](./catalog.tsx): Model, Chat, Permissions, Editor,
+Appearance, MCP servers, Notifications, Claude Code, Advanced, About. There is no catch-all page.
+
+- Pick the category a user would open first when looking for the setting. Ask "what does this change?":
+  what Claude replies or reads → Chat, how a file or diff opens → Editor, what the screen looks like → Appearance,
+  the CLI binary and its environment → Claude Code. Advanced is for diagnostics and the rare switch most users never touch.
+- Add the row component in that category's folder **and** an entry for it in `SETTINGS_ENTRIES` in `catalog.tsx`.
+  The page and the search both render from that list, so a row with no entry is neither shown nor found.
+  `catalog.test.ts` fails when a `*Row.tsx` is missing from the catalog.
+- Give the entry `keywords` for the words a user might type instead of the label, in English and Turkish, plus the
+  setting key (e.g. `'ram cpu bellek memory performance lowResourceMode'`). Label, description, box title and
+  category name are already searched in the current language and in English.
 
 ## 4. For naming, use the user's wording as-is
 
@@ -38,13 +47,15 @@ Do not arbitrarily alter labels or key names. Use the text of the words the user
 
 ## 5. Do not create a new section for a single item
 
-Create a `SettingSection` (title + box) **only to group several related items**.
-Building a whole `section + title + description + input` set just to add one input is
-a UI-misuse anti-pattern. Add it as a single `SettingRow` inside an existing section.
+A titled box groups **several related items**. Building a whole `section + title + description + input` set
+just to add one input is a UI-misuse anti-pattern. Add it as a single `SettingRow`.
 
-- Good examples: [HostModeRow](./General/HostModeRow.tsx), [ClaudeConfigDirRow](./General/ClaudeConfigDirRow.tsx)
-  — both are a single `SettingRow` inside the General section.
-- Anti-pattern: wrapping each item in a new `<SettingSection title="...">`.
+- Rows get their box from the catalog: consecutive entries with the same `group` share one titled box
+  (e.g. Editor's Diff View, Advanced's Debugging); entries without a group share an untitled one.
+  Give a `group` only when it would hold two or more rows.
+- Good examples: [HostModeRow](./Editor/HostModeRow.tsx), [ClaudeConfigDirRow](./ClaudeCode/ClaudeConfigDirRow.tsx)
+  — each is a single `SettingRow` and one catalog entry.
+- Anti-pattern: wrapping a row in its own `<SettingSection title="...">`.
 
 ## 6. No save buttons — input is saving
 
@@ -56,10 +67,16 @@ Except in special cases, do not introduce a Save button. **Input = save** must h
 
 ## Component patterns
 
-- Split each settings item into a component in its own file (e.g. `XxxRow.tsx`) and compose them in the section's `index.tsx`.
-- For common layout, use `SettingSection` / `SettingRow` from [common](./common).
+- Split each settings item into a component in its own file (e.g. `XxxRow.tsx`) and list it in `catalog.tsx`.
+  There is no per-category `index.tsx`: [CategoryPage](./CategoryPage.tsx) lays out a category's entries and
+  [SearchResults](./SearchResults.tsx) shows matching ones, so a row must render on its own, outside any section.
+- A row renders a `SettingRow` (`kind: 'row'`). Something larger that cannot be one row, such as the MCP server list,
+  is a `kind: 'panel'` entry: it gets its own box on the page and an Open button in search results.
+- For common layout, use `SettingSection` / `SettingRow` from [common](./common). `SettingRow` keeps the control beside
+  the label and wraps it below only when the two do not fit, so do not add width breakpoints to a row.
 - For global/local (global/project) scope, `ScopeTabs` synchronizes the scope of both `useSettings` and `useClaudeSettings`,
-  so an item reads the `scope` of either one and saves according to the current tab.
+  so an item reads the `scope` of either one and saves according to the current tab. The tabs show only on categories
+  marked `scoped` in the catalog; mark a category `scoped` when any of its rows saves per project.
 - Style only with Tailwind classes. Inline `style={{}}` is forbidden.
 - For props declarations, named exports, splitting into a folder beyond 100 lines, etc., follow the project root conventions.
 
