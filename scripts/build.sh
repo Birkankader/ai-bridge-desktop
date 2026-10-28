@@ -347,7 +347,9 @@ case "${1:-}" in
     # when it puts the file next to the app). Only this build lists the sidecar
     # (tauri.bundle.conf.json); dev, test and clippy builds never see it.
     echo "=== Helper program (ai-bridge-agent-tools, release) ==="
-    desktop_cargo build --release -p ai-bridge-agent-tools
+    # Its build.rs then links the Visual C++ runtime statically, as the Tauri CLI has tauri-build do for
+    # the app, so the installed app and its helper start without the Visual C++ Redistributable.
+    STATIC_VCRUNTIME=true desktop_cargo build --release -p ai-bridge-agent-tools
     triple="$(desktop_host_triple)"
     if [[ -z "$triple" ]]; then
       echo "Could not read the host target triple from rustc -vV" >&2
