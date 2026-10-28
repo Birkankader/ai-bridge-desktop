@@ -35,7 +35,7 @@ vi.mock('../SessionHeader/NewTabButton', () => ({ NewTabButton: () => <div data-
 import { SessionHeader } from '../SessionHeader';
 
 const projects = (over: Partial<ProjectsList> = {}): ProjectsList => ({
-  projects: [], setProjects: vi.fn(), homeDir: null, favoritePaths: [], setFavoritePaths: vi.fn(),
+  projects: [], setProjects: vi.fn(), homeDir: null, userName: null, favoritePaths: [], setFavoritePaths: vi.fn(),
   projectMeta: [], setProjectMeta: vi.fn(), isLoading: false, loadFailed: false, ...over,
 });
 

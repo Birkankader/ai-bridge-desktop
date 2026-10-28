@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, renderHook, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 
 const bridge = vi.hoisted(() => ({
@@ -26,6 +26,9 @@ function Probe() {
   return (
     <>
       <button onClick={() => navigate('/sessions/new?workingDir=/c/d')}>switch directory</button>
+      {/* window.location follows by hand: the provider reads it, and a MemoryRouter does not move it. */}
+      <button onClick={() => { window.history.pushState({}, '', '/settings/mcp'); navigate('/settings/mcp'); }}>open settings</button>
+      <button onClick={() => { window.history.pushState({}, '', '/sessions/new'); navigate('/sessions/new'); }}>open chat</button>
       <span data-testid="navigationType">{navigationType}</span>
       <span data-testid="workingDirectory">{workingDirectory ?? 'null'}</span>
       <span data-testid="rootDir">{rootDir ?? 'null'}</span>
@@ -171,6 +174,29 @@ describe('WorkingDirProvider - routing guard', () => {
 
   it('leaves the project selector alone while there is no working directory', () => {
     renderAt('/');
+
+    expect(text('location')).toBe('/');
+  });
+
+  it.each(['/settings/general', '/settings/mcp'])('leaves the settings page %s alone without a working directory: settings need no project', (path) => {
+    renderAt(path);
+
+    expect(text('location')).toBe(path);
+    expect(text('workingDirectory')).toBe('null');
+  });
+
+  it('lets the project selector open settings, and stays there', () => {
+    renderAt('/');
+
+    fireEvent.click(screen.getByText('open settings'));
+
+    expect(text('location')).toBe('/settings/mcp');
+  });
+
+  it('still sends a chat page without a working directory back to the project selector after settings were open', () => {
+    renderAt('/settings/general');
+
+    fireEvent.click(screen.getByText('open chat'));
 
     expect(text('location')).toBe('/');
   });

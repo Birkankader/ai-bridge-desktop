@@ -22,6 +22,8 @@ export interface ProjectsList {
   projects: Project[];
   setProjects: Dispatch<SetStateAction<Project[]>>;
   homeDir: string | null;
+  /** The operating system's login name of the user, or null when the backend sent none (or an empty one). */
+  userName: string | null;
   favoritePaths: string[];
   setFavoritePaths: Dispatch<SetStateAction<string[]>>;
   projectMeta: ProjectMeta[];
@@ -34,8 +36,8 @@ export interface ProjectsList {
 
 /**
  * The project list the project selector shows: GET_PROJECTS answered by a
- * PROJECTS_LIST push, with the home directory, the pins and the display aliases
- * that ride along.
+ * PROJECTS_LIST push, with the home directory, the user's name, the pins and the
+ * display aliases that ride along.
  *
  * One hook for every reader of that list — the selector page and the shell's
  * session rail — so the request and its payload are described once. [enabled]
@@ -46,6 +48,7 @@ export function useProjectsList(enabled = true): ProjectsList {
   const { send, isConnected, subscribe } = useBridgeContext();
   const [projects, setProjects] = useState<Project[]>([]);
   const [homeDir, setHomeDir] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
   const [favoritePaths, setFavoritePaths] = useState<string[]>([]);
   const [projectMeta, setProjectMeta] = useState<ProjectMeta[]>([]);
   const [isLoading, setIsLoading] = useState(enabled);
@@ -64,6 +67,8 @@ export function useProjectsList(enabled = true): ProjectsList {
       if (cancelled) return;
       setProjects((message.payload?.projects as Project[] | undefined) ?? []);
       setHomeDir((message.payload?.homeDir as string | undefined) ?? null);
+      // An empty name is as good as none: the backend sends "" when the system gave no login name.
+      setUserName((message.payload?.userName as string | undefined) || null);
       setFavoritePaths((message.payload?.favoritePaths as string[] | undefined) ?? []);
       setProjectMeta((message.payload?.projectMeta as ProjectMeta[] | undefined) ?? []);
       setIsLoading(false);
@@ -84,7 +89,7 @@ export function useProjectsList(enabled = true): ProjectsList {
   }, [enabled, isConnected, send, subscribe]);
 
   return {
-    projects, setProjects, homeDir, favoritePaths, setFavoritePaths,
+    projects, setProjects, homeDir, userName, favoritePaths, setFavoritePaths,
     projectMeta, setProjectMeta, isLoading, loadFailed,
   };
 }

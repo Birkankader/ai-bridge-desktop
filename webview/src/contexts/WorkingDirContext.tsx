@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, ReactNode } from 're
 import {NavigateOptions, useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useApi } from '@/contexts/ApiContext';
-import { Route, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
+import { Route, isSettingsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
 import { WORKING_DIR_PARAM_KEY } from './workingDirParam';
 import { ascend, readAscentFromUrl } from './rootUpParam';
 import { readWorkspaceFromSearch } from './workspaceParam';
@@ -55,6 +55,9 @@ export function WorkingDirProvider(props: Props) {
   const { pathname } = useLocation();
   const screen = pathToRoute(pathname);
   const loadsChatData = screen !== Route.PROJECT_SELECTOR && screen !== Route.DIFF;
+  // Settings belong to the app, not to a project: they open with none (the user
+  // menu offers them on the project selector too), so the guard below leaves them be.
+  const onSettingsPage = isSettingsRoute(screen);
   // Strip trailing slashes so a path coming in via the URL (e.g. from the
   // native folder dialog, which on macOS appends "/") matches the
   // sessions-index `projectPath` values (which never have one). Without this,
@@ -84,10 +87,11 @@ export function WorkingDirProvider(props: Props) {
     }
 
     // "Other pages" without workingDir params => redirect "Project Select Page".
-    if (!isOnProjectSelector && !dir) {
+    // The settings pages are the exception: they need no project.
+    if (!isOnProjectSelector && !dir && !onSettingsPage) {
       navigate(routeToPath(Route.PROJECT_SELECTOR), { replace: true, ...options });
     }
-  }, [navigate]);
+  }, [navigate, onSettingsPage]);
 
   // Routing guard: ensure workingDir and pathname are consistent
   useEffect(() => {

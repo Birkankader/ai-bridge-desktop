@@ -35,17 +35,28 @@ describe('useProjectsList', () => {
 
     act(() => {
       listeners.get(MessageType.PROJECTS_LIST)!({
-        payload: { projects: [PROJECT], homeDir: String.raw`C:\Users\me`, favoritePaths: [PROJECT.path], projectMeta: [{ path: PROJECT.path, name: 'Bridge' }] },
+        payload: { projects: [PROJECT], homeDir: String.raw`C:\Users\me`, userName: 'me', favoritePaths: [PROJECT.path], projectMeta: [{ path: PROJECT.path, name: 'Bridge' }] },
       });
     });
 
     expect(result.current.isLoading).toBe(false);
     expect(result.current.projects).toEqual([PROJECT]);
     expect(result.current.homeDir).toBe(String.raw`C:\Users\me`);
+    expect(result.current.userName).toBe('me');
     expect(result.current.favoritePaths).toEqual([PROJECT.path]);
     expect(result.current.projectMeta).toEqual([{ path: PROJECT.path, name: 'Bridge' }]);
     // One answer is enough: the subscription is released.
     expect(listeners.has(MessageType.PROJECTS_LIST)).toBe(false);
+  });
+
+  it('has no user name until the push brings one, and treats an empty or missing one as none', async () => {
+    const { result } = renderHook(() => useProjectsList());
+    expect(result.current.userName).toBeNull();
+    await waitFor(() => expect(listeners.has(MessageType.PROJECTS_LIST)).toBe(true));
+
+    act(() => { listeners.get(MessageType.PROJECTS_LIST)!({ payload: { projects: [], userName: '' } }); });
+    expect(result.current.userName).toBeNull();
+    expect(result.current.isLoading).toBe(false);
   });
 
   it('subscribes before it asks, so the answer cannot arrive unheard', async () => {

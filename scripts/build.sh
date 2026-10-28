@@ -324,8 +324,10 @@ case "${1:-}" in
     # servers). `tauri dev` builds only the app, which looks for the helper in its own folder.
     desktop_cargo build -p ai-bridge-agent-tools
     # The webview's own dev server (webview/package.json `dev`), started as a plain node process so
-    # it can be stopped from here. `tauri dev` waits for devUrl (http://localhost:5173).
-    node "$ROOT/webview/node_modules/vite/bin/vite.js" "$ROOT/webview" &
+    # it can be stopped from here. `tauri dev` waits for devUrl (http://localhost:5173). It runs in
+    # webview/ like `pnpm dev`: Tailwind reads tailwind.config.js and its content globs from the current
+    # folder, so started from anywhere else the dev CSS has no utility classes.
+    (cd "$ROOT/webview" && exec node ./node_modules/vite/bin/vite.js) &
     vite_pid=$!
     trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
     pnpm -C "$ROOT/desktop" exec tauri dev "${@:2}"

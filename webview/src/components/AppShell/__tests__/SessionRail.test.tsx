@@ -59,7 +59,7 @@ vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({
 import { SessionRail } from '../SessionRail';
 
 const emptyProjects: ProjectsList = {
-  projects: [], setProjects: vi.fn(), homeDir: null, favoritePaths: [], setFavoritePaths: vi.fn(),
+  projects: [], setProjects: vi.fn(), homeDir: null, userName: null, favoritePaths: [], setFavoritePaths: vi.fn(),
   projectMeta: [], setProjectMeta: vi.fn(), isLoading: false, loadFailed: false,
 };
 
@@ -350,10 +350,36 @@ describe('SessionRail — new chat, projects, settings', () => {
     expect(screen.getByRole('region', { name: 'Projects' })).toBeInTheDocument();
   });
 
-  it('opens settings through the same helper every other entry point uses', () => {
+  it('opens settings through the same helper every other entry point uses, from the user menu', () => {
     renderRail();
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
     expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
+  });
+
+  it('offers settings and the MCP servers before any project is chosen', () => {
+    dirCtx = { workingDirectory: null, rootDir: null };
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'MCP servers' }));
+    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_MCP);
+  });
+
+  it('names the user in the menu button: the login name the project list carried, else the home folder\'s name', () => {
+    renderRail({ projects: { ...emptyProjects, userName: 'ada', homeDir: '/home/lovelace' } });
+    expect(screen.getByRole('button', { name: 'ada' })).toHaveAttribute('aria-haspopup', 'menu');
+    document.body.innerHTML = '';
+
+    renderRail({ projects: { ...emptyProjects, homeDir: '/home/lovelace' } });
+    expect(screen.getByRole('button', { name: 'lovelace' })).toBeInTheDocument();
+  });
+
+  it('closes itself after a menu action when it is a drawer', () => {
+    const drawer = renderRail({ narrow: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    expect(drawer.hideRail).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -469,11 +495,13 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     expect(link).toHaveAccessibleName('personel-website');
   });
 
-  it('has the foot rows (the scheduled-messages and background-task rows need their contexts; see RailFooter)', () => {
+  it('has one user menu at the foot instead of a row each (the scheduled-messages and background-task items need their contexts; see RailUserMenu)', () => {
     renderRail();
-    for (const name of [/MCP servers/, /^Settings/]) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument();
-    }
+    expect(screen.queryByRole('button', { name: /MCP servers/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Settings/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const menu = screen.getByRole('menu', { name: 'Menu' });
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'MCP servers']);
   });
 });
 

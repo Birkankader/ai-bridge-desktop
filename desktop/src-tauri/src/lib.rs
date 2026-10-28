@@ -50,11 +50,23 @@ fn updater_config(config: &tauri::Config) -> UpdaterConfig {
 ///
 /// 1. bring over the previous installation's data, before anything writes into `~/.ai-bridge`
 ///    (the logger creates it), so users keep their settings, accounts and chat titles;
-/// 2. open the log files and the panic hook, which write the first "starting" line.
+/// 2. open the log files and the panic hook, which write the first "starting" line;
+/// 3. make the home folder the working directory. A window without a project falls back to the
+///    process's own directory (and a CLI started without a folder, such as `claude mcp list` for
+///    the MCP settings page, inherits it): `desktop/src-tauri` in development, the install folder
+///    once installed. `claude` started in a fresh terminal works in the home folder, so the app
+///    does too. This comes after the logger so that a failure is written down.
 fn start_primary_instance(paths: &Paths) {
     import_legacy_data_dir(paths.home());
     logging::init(&paths.logs_dir());
     logging::install_panic_hook();
+    if let Err(error) = std::env::set_current_dir(paths.home()) {
+        tracing::warn!(
+            %error,
+            home = %paths.home().display(),
+            "could not make the home folder the working directory; windows without a project keep the folder the app started in"
+        );
+    }
 }
 
 pub fn run() {

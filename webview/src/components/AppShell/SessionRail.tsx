@@ -20,7 +20,7 @@ import { useTranslation } from '@/i18n';
 import { useAppShell, useSessionActivity } from './AppShellContext';
 import { RailSessionRow, type RailSessionStatus } from './RailSessionRow';
 import { RailToggleButton } from './RailToggleButton';
-import { RailFooter } from './RailFooter';
+import { RailUserMenu } from './RailUserMenu';
 import { OdakMark } from './OdakMark';
 import {
   NEW_CHAT_EVENT,
@@ -43,9 +43,10 @@ const LOAD_MORE_THRESHOLD_PX = 200;
  * It reuses what the session dropdown and the project selector already run: the
  * dropdown's list hook (grouping, rename, delete, paging), the session context's
  * `switchSession` for a click, the working-directory dropdown as the project
- * switcher, and the selector page's project list for "Other projects". It adds
- * no request of its own beyond that project list, which waits until the rail has
- * been on screen.
+ * switcher, and the selector page's project list for "Other projects" (the
+ * user's name for the menu at the foot rides along with it). It adds no request
+ * of its own beyond that project list, which waits until the rail has been on
+ * screen.
  */
 export function SessionRail() {
   const { t } = useTranslation('shell');
@@ -53,7 +54,7 @@ export function SessionRail() {
   const { t: tw } = useTranslation('workspaces');
   const shell = useAppShell();
   const { railVisible, narrow, hideRail, showRail, railId, projects: projectsList } = shell;
-  const { projects, homeDir, projectMeta } = projectsList;
+  const { projects, homeDir, userName, projectMeta } = projectsList;
   const {
     switchSession, resetToNewSession, isLoading, currentSessionId, sessionsServiceError,
   } = useSessionContext();
@@ -418,7 +419,7 @@ export function SessionRail() {
         )}
       </div>
 
-      <RailFooter onNavigate={closeIfDrawer} />
+      <RailUserMenu userName={userName} homeDir={homeDir} onNavigate={closeIfDrawer} />
       {confirmDialog}
     </nav>
   );

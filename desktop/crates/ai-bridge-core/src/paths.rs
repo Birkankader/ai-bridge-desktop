@@ -4,6 +4,7 @@
 //! renamed or moved. [`Paths`] is the one place that knows the home directory, so tests point it
 //! at a temporary folder instead of the real one.
 
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 /// Name of the data directory under the home directory.
@@ -52,6 +53,13 @@ impl Paths {
         &self.home
     }
 
+    /// The operating-system login name, which the sidebar's user menu shows: `USERNAME` on Windows,
+    /// `USER` then `LOGNAME` elsewhere, else the name of the home folder, else `""`. It is only a
+    /// label, so a machine that tells us nothing yields an empty string, not an error.
+    pub fn user_name(&self) -> String {
+        user_name_from(|name| std::env::var_os(name), &self.home, cfg!(windows))
+    }
+
     /// `~/.ai-bridge`
     pub fn data_dir(&self) -> PathBuf {
         self.home.join(DATA_DIR_NAME)
@@ -94,5 +102,109 @@ impl Paths {
         self.inherited_claude_config_dir
             .clone()
             .unwrap_or_else(|| self.home.join(".claude"))
+    }
+}
+
+/// [`Paths::user_name`] with the environment passed in, so the rule is tested without touching the
+/// real one. The first variable that holds more than whitespace wins, trimmed; Windows reads only
+/// `USERNAME` (a `USER` there belongs to a POSIX shell, not to the login).
+fn user_name_from(lookup: impl Fn(&str) -> Option<OsString>, home: &Path, windows: bool) -> String {
+    let variables: &[&str] = if windows {
+        &["USERNAME"]
+    } else {
+        &["USER", "LOGNAME"]
+    };
+    let trimmed = |text: &OsStr| text.to_string_lossy().trim().to_owned();
+    variables
+        .iter()
+        .filter_map(|variable| lookup(variable))
+        .map(|value| trimmed(&value))
+        .find(|name| !name.is_empty())
+        .or_else(|| {
+            home.file_name()
+                .map(trimmed)
+                .filter(|name| !name.is_empty())
+        })
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An environment that holds exactly `pairs`.
+    fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(variable, _)| *variable == name)
+                .map(|(_, value)| OsString::from(*value))
+        }
+    }
+
+    fn name(pairs: &[(&str, &str)], windows: bool) -> String {
+        user_name_from(env(pairs), Path::new("/home/ada"), windows)
+    }
+
+    #[test]
+    fn windows_reads_username_and_ignores_the_posix_variables() {
+        assert_eq!(
+            name(&[("USERNAME", "Birkan"), ("USER", "posix")], true),
+            "Birkan"
+        );
+        // A POSIX shell's USER is not the login: only the home folder is left.
+        assert_eq!(
+            name(&[("USER", "posix"), ("LOGNAME", "posix")], true),
+            "ada"
+        );
+    }
+
+    #[test]
+    fn posix_prefers_user_then_logname_and_ignores_username() {
+        assert_eq!(name(&[("USER", "ada"), ("LOGNAME", "other")], false), "ada");
+        assert_eq!(name(&[("LOGNAME", "grace")], false), "grace");
+        assert_eq!(
+            name(&[("USERNAME", "windows"), ("LOGNAME", "grace")], false),
+            "grace"
+        );
+        assert_eq!(
+            user_name_from(
+                env(&[("USERNAME", "windows")]),
+                Path::new("/home/linus"),
+                false
+            ),
+            "linus"
+        );
+    }
+
+    #[test]
+    fn blank_values_are_skipped_and_the_name_is_trimmed() {
+        assert_eq!(
+            name(&[("USER", ""), ("LOGNAME", " grace ")], false),
+            "grace"
+        );
+        assert_eq!(
+            name(&[("USER", "  \t"), ("LOGNAME", "grace")], false),
+            "grace"
+        );
+        assert_eq!(name(&[("USERNAME", "  Birkan\n")], true), "Birkan");
+    }
+
+    #[test]
+    fn the_home_folder_name_is_the_last_resort() {
+        assert_eq!(name(&[], false), "ada");
+        assert_eq!(name(&[("USER", " "), ("LOGNAME", "")], false), "ada");
+        assert_eq!(name(&[("USERNAME", " ")], true), "ada");
+        assert_eq!(
+            user_name_from(env(&[]), Path::new("/home/ada/"), false),
+            "ada",
+            "a trailing separator does not hide it"
+        );
+    }
+
+    #[test]
+    fn nothing_known_is_an_empty_string() {
+        assert_eq!(user_name_from(env(&[]), Path::new("/"), false), "");
+        assert_eq!(user_name_from(env(&[]), Path::new(""), true), "");
     }
 }

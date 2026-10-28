@@ -53,7 +53,7 @@ const projectsList: ProjectsList = {
     { name: 'site', path: SITE, sessionCount: 2, lastModified: '2026-10-26T10:00:00Z', createdAt: '' },
     { name: 'postkit', path: '/home/me/postkit', sessionCount: 1, lastModified: '2026-10-20T10:00:00Z', createdAt: '' },
   ],
-  setProjects: vi.fn(), homeDir: null, favoritePaths: [], setFavoritePaths: vi.fn(), projectMeta: [], setProjectMeta: vi.fn(),
+  setProjects: vi.fn(), homeDir: null, userName: null, favoritePaths: [], setFavoritePaths: vi.fn(), projectMeta: [], setProjectMeta: vi.fn(),
   isLoading: false, loadFailed: false,
 };
 const shell: AppShellValue = {

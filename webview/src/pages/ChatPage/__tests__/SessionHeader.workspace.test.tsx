@@ -24,7 +24,7 @@ vi.mock('@/components/ConversationTools/ConversationToolsButton', () => ({ Conve
 import { ShellHeader } from '../SessionHeader/ShellHeader';
 
 const projects: ProjectsList = {
-  projects: [], setProjects: vi.fn(), homeDir: null, favoritePaths: [], setFavoritePaths: vi.fn(),
+  projects: [], setProjects: vi.fn(), homeDir: null, userName: null, favoritePaths: [], setFavoritePaths: vi.fn(),
   projectMeta: [], setProjectMeta: vi.fn(), isLoading: false, loadFailed: false,
 };
 const shell: AppShellValue = {

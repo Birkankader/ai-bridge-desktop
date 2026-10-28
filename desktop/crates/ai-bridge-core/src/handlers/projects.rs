@@ -8,13 +8,16 @@ use crate::router::{Ctx, HandlerResult};
 use serde_json::Value;
 use std::path::{Component, Path};
 
-/// `GET_PROJECTS`: `PROJECTS_LIST { projects, homeDir, favoritePaths, projectMeta }`, then
-/// `ACK { requestId }`.
+/// `GET_PROJECTS`: `PROJECTS_LIST { projects, homeDir, userName, favoritePaths, projectMeta }`,
+/// then `ACK { requestId }`.
 ///
 /// The project picker has no active project, so the GLOBAL Claude config directory is used.
 /// The home directory travels alongside the list, never folded into the entries: `path` stays
 /// exactly as the CLI recorded it and the webview shortens it to `~` for display only. Pinned paths
 /// and aliases ride along for the same reason: they are not a property of any one entry.
+/// `userName` is the operating-system login name (`""` when nothing is known) that the sidebar's
+/// user menu shows; the sidebar already asks for this list, so it rides along instead of costing a
+/// request of its own.
 pub(super) async fn get_projects(ctx: Ctx, request: Envelope) -> HandlerResult {
     let config_dir = ctx.services.settings.claude_config_dir(None).await;
     let projects = get_projects_list(&config_dir).await;
@@ -34,6 +37,7 @@ pub(super) async fn get_projects(ctx: Ctx, request: Envelope) -> HandlerResult {
                 "homeDir",
                 ctx.services.paths.home().display().to_string().into(),
             ),
+            ("userName", ctx.services.paths.user_name().into()),
             (
                 "favoritePaths",
                 serde_json::to_value(favorite_paths).unwrap_or_default(),
@@ -228,7 +232,13 @@ mod tests {
         let keys: Vec<_> = payload.as_object().unwrap().keys().cloned().collect();
         assert_eq!(
             keys,
-            vec!["projects", "homeDir", "favoritePaths", "projectMeta"]
+            vec![
+                "projects",
+                "homeDir",
+                "userName",
+                "favoritePaths",
+                "projectMeta"
+            ]
         );
         assert_eq!(payload["projects"][0]["path"], "/work/app");
         assert_eq!(payload["projects"][0]["name"], "app");
@@ -237,6 +247,10 @@ mod tests {
             payload["homeDir"],
             json!(rig.paths.home().display().to_string())
         );
+        // The login name comes from the real environment, so only its shape is pinned here; the
+        // rule behind it is tested in paths.rs. A machine that knows nothing sends "", never null.
+        assert!(payload["userName"].is_string());
+        assert_eq!(payload["userName"], json!(rig.paths.user_name()));
         assert_eq!(payload["favoritePaths"], json!([]));
         assert_eq!(payload["projectMeta"], json!([]));
 
