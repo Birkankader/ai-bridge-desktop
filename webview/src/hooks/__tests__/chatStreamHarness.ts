@@ -18,7 +18,7 @@ export interface MockBridge {
     send: Mock<ChatStreamBridge['send']>;
     subscribe: Mock<ChatStreamBridge['subscribe']>;
   };
-  /** Deliver one backend message on a channel, as the WebSocket would. */
+  /** Deliver one backend message on a channel, as the host would. */
   emit: (type: string, payload: Record<string, unknown>) => void;
   /** Handlers currently subscribed to a channel. */
   liveHandlerCount: (type: string) => number;

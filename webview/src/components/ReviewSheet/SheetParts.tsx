@@ -1,0 +1,277 @@
+import { createContext, useContext, type ReactNode } from 'react';
+import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/20/solid';
+import { useTranslation } from '@/i18n';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
+import { useChatWorkspace } from '@/contexts/WorkspacesContext';
+import { projectOfFile } from '@/workspaces/groupByProject';
+import { ProjectTag } from '@/components/Workspaces/ProjectTag';
+import type { GitState, WorkspaceProject } from '@/workspaces/types';
+import { directoryHint } from '@/pages/ChatPage/message-renderers/stepSummary';
+import { reviewShortcutLabel } from './reviewShortcuts';
+
+/**
+ * What the frame gives the panes it holds: the id that names the dialog, a place
+ * to say "Escape is mine right now" (a note being written, the explanation box),
+ * and the way to close.
+ */
+export interface SheetContextValue {
+  titleId: string;
+  /** Register a handler for Escape; it returns true when it used the key. Returns the unregister function. */
+  registerEscape(handler: () => boolean): () => void;
+  close(): void;
+}
+
+export const SheetContext = createContext<SheetContextValue | null>(null);
+
+export function useSheet(): SheetContextValue {
+  const value = useContext(SheetContext);
+  if (!value) throw new Error('useSheet must be used within the review sheet');
+  return value;
+}
+
+/** One file (or proposal) of the review, as the file bar and the stepper list it. */
+export interface SheetPill {
+  key: string;
+  /** The file name. */
+  label: string;
+  /** The full path, for the tooltip. */
+  title: string;
+  added: number;
+  removed: number;
+  /** A word after the counts, such as "next" or "waiting". */
+  tag?: string;
+}
+
+/**
+ * A run of consecutive pills that belong to one project (board 2E), with what
+ * the project's header says about it. Present only when the files of the review
+ * span several projects.
+ */
+export interface SheetPillGroup {
+  key: string;
+  /** The project, or null for files that lie in none of the workspace's projects. */
+  project: WorkspaceProject | null;
+  /** Position of the group's first pill in {@link SheetNav.pills}. */
+  from: number;
+  count: number;
+  /** The project's branch and uncommitted changes, when the backend could say. */
+  git?: GitState;
+}
+
+/** The files of the review and which one is on screen. */
+export interface SheetNav {
+  pills: readonly SheetPill[];
+  index: number;
+  onSelect(index: number): void;
+  /** The pills grouped by project. Absent when the review sits in one project. */
+  groups?: readonly SheetPillGroup[];
+}
+
+/** The group the file at [index] belongs to, if the review is grouped. */
+export function groupOfIndex(nav: SheetNav | undefined, index: number): SheetPillGroup | undefined {
+  return nav?.groups?.find((group) => index >= group.from && index < group.from + group.count);
+}
+
+/**
+ * A path split for the title: the file name, and a hint for the folder it is in.
+ * The hint is the one the permission card gives (directoryHint): the folder
+ * relative to the project when the file is inside it, so the card and the sheet
+ * name a file's place in the same words.
+ */
+export function splitPath(filePath: string, workingDirectory?: string | null): { name: string; dir: string } {
+  const normal = filePath.replace(/\\/g, '/');
+  const name = normal.slice(normal.lastIndexOf('/') + 1);
+  return { name, dir: directoryHint(filePath, workingDirectory) };
+}
+
+interface HeaderProps {
+  kicker: string;
+  filePath: string;
+  added: number;
+  removed: number;
+  nav?: SheetNav;
+  /** False for a pane that is mounted but hidden: only the one on screen names the dialog. */
+  titled?: boolean;
+}
+
+/** The sheet's top row: close, which file and whose change, how big, and the file stepper. */
+export function SheetHeader({ kicker, filePath, added, removed, nav, titled = true }: HeaderProps) {
+  const { t } = useTranslation('review');
+  const { titleId, close } = useSheet();
+  const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
+  const group = groupOfIndex(nav, nav?.index ?? 0);
+  // In a workspace the file's project is named whichever way the sheet was opened: the
+  // grouped session review knows it already, a pending edit is looked up from its path.
+  const chatWorkspace = useChatWorkspace();
+  const project = group
+    ? group.project
+    : chatWorkspace && chatWorkspace.projects.length > 1 ? projectOfFile(filePath, chatWorkspace.projects) : null;
+  const { name, dir } = splitPath(filePath, project?.path ?? workingDirectory);
+  const count = nav?.pills.length ?? 0;
+
+  return (
+    <header className="flex items-center gap-[12px] border-b border-border-default py-[12px] ps-[12px] pe-[20px]">
+      <button
+        type="button"
+        onClick={close}
+        aria-label={t('sheet.close')}
+        title={t('sheet.close')}
+        className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+      >
+        <XMarkIcon className="h-[16px] w-[16px]" aria-hidden />
+      </button>
+
+      <div className="flex min-w-0 flex-col gap-px">
+        <span className="text-[12px] text-text-secondary">{kicker}</span>
+        <h2
+          id={titled ? titleId : undefined}
+          dir="ltr"
+          className="m-0 flex items-baseline gap-[8px] whitespace-nowrap font-mono text-[18px] font-medium text-text-primary"
+        >
+          {project && (
+            <span className="self-center">
+              <ProjectTag name={project.name} colorIndex={project.colorIndex} title={project.path} />
+            </span>
+          )}
+          <span className="truncate">{name}</span>
+          {dir && (
+            <span className="truncate text-[12.5px] font-normal text-text-secondary" title={filePath}>
+              {dir}
+            </span>
+          )}
+        </h2>
+      </div>
+
+      <span className="flex-1" />
+
+      <span
+        dir="ltr"
+        className="inline-flex shrink-0 gap-[6px] font-mono text-[12.5px]"
+        aria-label={t('stat.label', { added, removed })}
+      >
+        <span style={{ color: 'var(--diff-add-text)' }}>+{added}</span>
+        <span style={{ color: 'var(--diff-delete-text)' }}>−{removed}</span>
+      </span>
+
+      {nav && count > 1 && (
+        <div className="inline-flex shrink-0 items-center gap-[2px] text-[13px] tabular-nums" role="group" aria-label={t('stepper.label')}>
+          <button
+            type="button"
+            disabled={nav.index <= 0}
+            onClick={() => nav.onSelect(nav.index - 1)}
+            aria-label={t('stepper.previous')}
+            title={`${t('stepper.previous')} (${reviewShortcutLabel('previous-file')})`}
+            className="grid h-[32px] w-[32px] place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent"
+          >
+            <ChevronLeftIcon className="h-[16px] w-[16px] rtl:-scale-x-100" aria-hidden />
+          </button>
+          <span className="px-[4px]" dir="ltr" aria-live="polite">
+            {t('stepper.position', { current: nav.index + 1, total: count })}
+          </span>
+          <button
+            type="button"
+            disabled={nav.index >= count - 1}
+            onClick={() => nav.onSelect(nav.index + 1)}
+            aria-label={t('stepper.next')}
+            title={`${t('stepper.next')} (${reviewShortcutLabel('next-file')})`}
+            className="grid h-[32px] w-[32px] place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent"
+          >
+            <ChevronRightIcon className="h-[16px] w-[16px] rtl:-scale-x-100" aria-hidden />
+          </button>
+        </div>
+      )}
+    </header>
+  );
+}
+
+/**
+ * The row under the header: the files of the review as pills, and on the far
+ * side [aside] (how far the reviewer has got). Absent when there is nothing to
+ * put in either end.
+ */
+export function SheetSubBar({ nav, aside }: { nav?: SheetNav; aside?: ReactNode }) {
+  const { t } = useTranslation('review');
+  const { t: tw } = useTranslation('workspaces');
+  const many = nav !== undefined && nav.pills.length > 1;
+  if (!many && !aside) return null;
+
+  const grouped = many && nav.groups !== undefined && nav.groups.length > 1;
+
+  const pillButton = (pill: SheetPill, position: number) => (
+    <button
+      key={pill.key}
+      type="button"
+      title={pill.title}
+      aria-current={position === nav?.index ? 'true' : undefined}
+      onClick={() => nav?.onSelect(position)}
+      className={`inline-flex h-[28px] items-center gap-[8px] rounded-[7px] border px-[10px] font-mono text-[12.5px] ${
+        position === nav?.index
+          ? 'border-accent-primary bg-accent-primary-subtle text-text-primary'
+          : 'border-border-default text-text-secondary hover:bg-surface-hover'
+      }`}
+    >
+      <span dir="ltr">{pill.label}</span>
+      <span className="inline-flex gap-[4px]" dir="ltr" aria-hidden>
+        <span style={{ color: 'var(--diff-add-text)' }}>+{pill.added}</span>
+        <span style={{ color: 'var(--diff-delete-text)' }}>−{pill.removed}</span>
+      </span>
+      {pill.tag && <span className="font-sans text-[12px]">{pill.tag}</span>}
+    </button>
+  );
+
+  return (
+    <div className="flex flex-wrap items-center gap-[8px] border-b border-border-subtle px-[20px] py-[8px] text-[13px]">
+      {grouped && (
+        <nav className="flex min-w-0 flex-1 flex-col gap-[8px]" aria-label={t('files.label')}>
+          {nav.groups?.map((group) => (
+            <section
+              key={group.key}
+              aria-label={group.project ? tw('review.group', { project: group.project.name }) : tw('review.groupOutside')}
+              data-testid="review-project-group"
+              className="flex min-w-0 flex-wrap items-center gap-[8px]"
+            >
+              <ProjectGroupHeader group={group} />
+              {nav.pills.slice(group.from, group.from + group.count).map((pill, offset) => pillButton(pill, group.from + offset))}
+            </section>
+          ))}
+        </nav>
+      )}
+      {many && !grouped && (
+        <nav className="flex min-w-0 flex-wrap items-center gap-[8px]" aria-label={t('files.label')}>
+          {nav.pills.map((pill, position) => pillButton(pill, position))}
+        </nav>
+      )}
+      <span className="flex-1" />
+      {aside}
+    </div>
+  );
+}
+
+/** A project header in the grouped file bar: its tag, its branch and how many changes are not committed. */
+function ProjectGroupHeader({ group }: { group: SheetPillGroup }) {
+  const { t: tw } = useTranslation('workspaces');
+  const { project, git } = group;
+  return (
+    <span className="inline-flex items-center gap-[8px]">
+      {project ? (
+        <ProjectTag name={project.name} colorIndex={project.colorIndex} title={project.path} />
+      ) : (
+        <span className="text-[12px] font-semibold text-text-secondary">{tw('review.groupOutside')}</span>
+      )}
+      {git?.branch && (
+        <span className="inline-flex items-center gap-[4px] text-[12px] text-text-secondary">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <circle cx="5" cy="4" r="1.6" /><circle cx="5" cy="12" r="1.6" /><circle cx="11" cy="6" r="1.6" />
+            <path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3" />
+          </svg>
+          {git.branch}
+        </span>
+      )}
+      {git && (
+        <span className="text-[12px] text-text-secondary">
+          {git.changedFiles > 0 ? tw('review.git', { count: git.changedFiles }) : tw('review.gitClean')}
+        </span>
+      )}
+    </span>
+  );
+}

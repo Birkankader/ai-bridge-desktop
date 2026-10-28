@@ -1,0 +1,108 @@
+{
+  "sheet": {
+    "label": "Review changes",
+    "close": "Close review",
+    "kickerProposal": "Claude's proposal, not applied yet",
+    "loading": "Loading the change..."
+  },
+  "unavailable": {
+    "title": "Nothing left to review here",
+    "description": "This request was already answered, or the conversation that asked it is gone."
+  },
+  "stat": {
+    "label": "{{added}} lines added, {{removed}} lines removed"
+  },
+  "stepper": {
+    "label": "Move between files",
+    "previous": "Previous file",
+    "next": "Next file",
+    "position": "{{current}} / {{total}}"
+  },
+  "files": {
+    "label": "Files in this review",
+    "next": "next",
+    "waiting": "waiting",
+    "declined": "declined"
+  },
+  "progress": {
+    "open": "{{done}} of {{total}} answered. Accept applies the rest.",
+    "done": "All {{total}} answered."
+  },
+  "proposal": {
+    "noChange": "This proposal changes nothing in the file."
+  },
+  "hunk": {
+    "label": "Change {{number}}, line {{line}}",
+    "labelNoLine": "Change {{number}}",
+    "line": "line {{line}}",
+    "lineRemoved": "removed at line {{line}}",
+    "notes_one": "{{count}} note",
+    "notes_other": "{{count}} notes",
+    "accept": "Accept",
+    "reject": "Reject",
+    "accepted": "Accepted",
+    "rejected": "Rejected",
+    "undo": "Undo",
+    "acceptAria": "Accept change {{number}}",
+    "rejectAria": "Reject change {{number}}",
+    "undoAria": "Undo the answer for change {{number}}"
+  },
+  "lines": {
+    "label": "Lines of change {{number}}",
+    "hint": "Up and down arrows move between lines. Enter writes a note on the selected line.",
+    "showMore_one": "Show {{count}} more line",
+    "showMore_other": "Show {{count}} more lines"
+  },
+  "row": {
+    "added": "added",
+    "removed": "removed",
+    "unchanged": "unchanged",
+    "aria": "Line {{line}}, {{kind}}: {{text}}"
+  },
+  "note": {
+    "add": "Add a note on line {{line}}",
+    "title": "Note to Claude, line {{line}}",
+    "titleRemoved": "Note to Claude, removed line {{line}}",
+    "placeholder": "What should Claude change here?",
+    "hint": "Notes go to Claude with “Reject and explain”.",
+    "save": "Add note",
+    "update": "Update note",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "remove": "Remove"
+  },
+  "explain": {
+    "title": "Tell Claude why",
+    "placeholder": "What should Claude do differently?",
+    "withNotes_one": "{{count}} line note is sent with this.",
+    "withNotes_other": "{{count}} line notes are sent with this.",
+    "noNotes": "No line notes yet. You can add them on any line of the diff.",
+    "cancel": "Cancel",
+    "submit": "Reject"
+  },
+  "footer": {
+    "edit": "Edit proposal",
+    "stopEditing": "Back to review",
+    "allowAll": "Allow all edits this session",
+    "reject": "Reject and explain",
+    "accept": "Accept",
+    "acceptNone": "Every change is rejected, so there is nothing to accept."
+  },
+  "session": {
+    "kicker": "Already made by Claude in this conversation",
+    "readOnly": "Read-only",
+    "edit": "Edit {{number}} of {{total}}",
+    "status": {
+      "applied": "Applied",
+      "declined": "Declined",
+      "failed": "Failed",
+      "pending": "Waiting for your answer"
+    },
+    "notLoaded": "The record of these edits is not loaded in this conversation yet. Scroll up in the conversation to load earlier messages.",
+    "unavailable": "This change cannot be shown as a diff from what the conversation recorded.",
+    "newFile": "Claude created this file.",
+    "noLineNumbers": "Where this edit sits in the file was not recorded, so line numbers are left out.",
+    "writeUnknownPrevious": "Claude wrote this file in full and the version it replaced was not recorded, so there is no diff to show. The text it wrote is below, unmarked.",
+    "notebookCell": "Claude wrote this notebook cell. The cell it replaced was not recorded, so the new source is shown without a diff."
+  }
+}

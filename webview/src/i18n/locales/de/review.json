@@ -1,0 +1,108 @@
+{
+  "sheet": {
+    "label": "Änderungen prüfen",
+    "close": "Prüfung schließen",
+    "kickerProposal": "Claudes Vorschlag, noch nicht angewendet",
+    "loading": "Änderung wird geladen ..."
+  },
+  "unavailable": {
+    "title": "Hier gibt es nichts mehr zu prüfen",
+    "description": "Diese Anfrage wurde bereits beantwortet, oder die Unterhaltung, die sie gestellt hat, gibt es nicht mehr."
+  },
+  "stat": {
+    "label": "{{added}} Zeilen hinzugefügt, {{removed}} Zeilen entfernt"
+  },
+  "stepper": {
+    "label": "Zwischen Dateien wechseln",
+    "previous": "Vorherige Datei",
+    "next": "Nächste Datei",
+    "position": "{{current}} / {{total}}"
+  },
+  "files": {
+    "label": "Dateien dieser Prüfung",
+    "next": "als Nächstes",
+    "waiting": "wartet",
+    "declined": "abgelehnt"
+  },
+  "progress": {
+    "open": "{{done}} von {{total}} beantwortet. „Annehmen“ wendet den Rest an.",
+    "done": "Alle {{total}} Änderungen sind beantwortet."
+  },
+  "proposal": {
+    "noChange": "Dieser Vorschlag ändert nichts an der Datei."
+  },
+  "hunk": {
+    "label": "Änderung {{number}}, Zeile {{line}}",
+    "labelNoLine": "Änderung {{number}}",
+    "line": "Zeile {{line}}",
+    "lineRemoved": "entfernt bei Zeile {{line}}",
+    "notes_one": "{{count}} Notiz",
+    "notes_other": "{{count}} Notizen",
+    "accept": "Annehmen",
+    "reject": "Ablehnen",
+    "accepted": "Angenommen",
+    "rejected": "Abgelehnt",
+    "undo": "Rückgängig",
+    "acceptAria": "Änderung {{number}} annehmen",
+    "rejectAria": "Änderung {{number}} ablehnen",
+    "undoAria": "Antwort zu Änderung {{number}} rückgängig machen"
+  },
+  "lines": {
+    "label": "Zeilen von Änderung {{number}}",
+    "hint": "Pfeil nach oben und unten wechselt zwischen Zeilen. Eingabe schreibt eine Notiz zur ausgewählten Zeile.",
+    "showMore_one": "{{count}} weitere Zeile anzeigen",
+    "showMore_other": "{{count}} weitere Zeilen anzeigen"
+  },
+  "row": {
+    "added": "hinzugefügt",
+    "removed": "entfernt",
+    "unchanged": "unverändert",
+    "aria": "Zeile {{line}}, {{kind}}: {{text}}"
+  },
+  "note": {
+    "add": "Notiz zu Zeile {{line}} hinzufügen",
+    "title": "Notiz an Claude, Zeile {{line}}",
+    "titleRemoved": "Notiz an Claude, entfernte Zeile {{line}}",
+    "placeholder": "Was soll Claude hier ändern?",
+    "hint": "Notizen gehen mit „Ablehnen und erklären“ an Claude.",
+    "save": "Notiz hinzufügen",
+    "update": "Notiz aktualisieren",
+    "cancel": "Abbrechen",
+    "edit": "Bearbeiten",
+    "remove": "Entfernen"
+  },
+  "explain": {
+    "title": "Claude sagen, warum",
+    "placeholder": "Was soll Claude anders machen?",
+    "withNotes_one": "{{count}} Zeilennotiz wird mitgeschickt.",
+    "withNotes_other": "{{count}} Zeilennotizen werden mitgeschickt.",
+    "noNotes": "Noch keine Zeilennotizen. Du kannst sie an jeder Zeile des Diffs hinzufügen.",
+    "cancel": "Abbrechen",
+    "submit": "Ablehnen"
+  },
+  "footer": {
+    "edit": "Vorschlag bearbeiten",
+    "stopEditing": "Zurück zur Prüfung",
+    "allowAll": "Alle Bearbeitungen in dieser Sitzung erlauben",
+    "reject": "Ablehnen und erklären",
+    "accept": "Annehmen",
+    "acceptNone": "Alle Änderungen sind abgelehnt, es gibt nichts anzunehmen."
+  },
+  "session": {
+    "kicker": "Bereits von Claude in dieser Unterhaltung vorgenommen",
+    "readOnly": "Schreibgeschützt",
+    "edit": "Bearbeitung {{number}} von {{total}}",
+    "status": {
+      "applied": "Angewendet",
+      "declined": "Abgelehnt",
+      "failed": "Fehlgeschlagen",
+      "pending": "Wartet auf deine Antwort"
+    },
+    "notLoaded": "Der Verlauf dieser Bearbeitungen ist in dieser Unterhaltung noch nicht geladen. Scrolle nach oben, um frühere Nachrichten zu laden.",
+    "unavailable": "Aus dem, was die Unterhaltung aufgezeichnet hat, lässt sich diese Änderung nicht als Diff darstellen.",
+    "newFile": "Claude hat diese Datei erstellt.",
+    "noLineNumbers": "Wo diese Bearbeitung in der Datei sitzt, wurde nicht aufgezeichnet, daher fehlen die Zeilennummern.",
+    "writeUnknownPrevious": "Claude hat diese Datei komplett geschrieben, und die ersetzte Version wurde nicht aufgezeichnet, daher gibt es kein Diff. Der geschriebene Text steht unten, unmarkiert.",
+    "notebookCell": "Claude hat diese Notebook-Zelle geschrieben. Die ersetzte Zelle wurde nicht aufgezeichnet, daher wird der neue Quelltext ohne Diff gezeigt."
+  }
+}

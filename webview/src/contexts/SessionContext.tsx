@@ -9,12 +9,12 @@ import { useWorkingDir } from './WorkingDirContext';
 import { useSettingsOrNull } from './SettingsContext';
 import { SettingKey } from '@/types/settings';
 import { useClaudeSettings } from './ClaudeSettingsContext';
-import { getAdapter, onBridgeReady } from '../adapters';
+import { getAdapter } from '../adapters';
 import { getLogForwarder } from '../api/logging';
 import { toTitle } from '../mappers/sessionTransformer';
-import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir } from '../router/routes';
+import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir, withWorkspace } from '../router/routes';
+import { useWorkspacesOrNull } from './WorkspacesContext';
 import { InputMode, getAvailableModes, resolveConfiguredInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
-import {isJetBrains} from "@/config/environment.ts";
 import { MessageType, isAcpHarness, isInsideWorkingDir, isSameWorkingDir } from '@/shared';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
@@ -31,6 +31,11 @@ interface SessionContextValue {
   sessionState: SessionState;
   isLoading: boolean;
   workingDirectory: string | null;
+  /**
+   * The workspace this window works in, or null in a plain project window. A new
+   * chat started here is sent with it, so the backend maps the chat to the workspace.
+   */
+  workspaceId: string | null;
 
   // Input mode
   inputMode: InputMode;
@@ -96,6 +101,14 @@ interface SessionContextValue {
 export const SESSION_PAGE_SIZE = 30;
 
 /**
+ * Moving between sessions replaces the history entry instead of adding one.
+ *
+ * A desktop window has no address bar and no back button of its own, but the engine still
+ * answers a back gesture (Alt+Left, a mouse button) by leaving the app's page.
+ */
+const REPLACE_HISTORY = true;
+
+/**
  * Newest first, with rows the list does not show removed.
  *
  * The backend already filters and orders, but pages arrive separately and are
@@ -140,7 +153,15 @@ interface SessionProviderProps {
 export function SessionProvider({ children }: SessionProviderProps) {
   const { subscribe, isConnected, send } = useBridgeContext();
   // `loadsChatData` is absent in tests that mock the context: list as before.
-  const { workingDirectory, setWorkingDirectory, rootDir, loadsChatData = true } = useWorkingDir();
+  const { workingDirectory, setWorkingDirectory, rootDir, loadsChatData = true, workspaceId = null } = useWorkingDir();
+  const workspaces = useWorkspacesOrNull();
+  // Read by the SESSIONS_UPDATED handler, which should not be rebuilt when the map changes.
+  const workspaceSessionsRef = useRef(workspaces?.sessions);
+  workspaceSessionsRef.current = workspaces?.sessions;
+  const visibleWorkspacesRef = useRef(workspaces?.visible);
+  visibleWorkspacesRef.current = workspaces?.visible;
+  const windowWorkspaceIdRef = useRef(workspaceId);
+  windowWorkspaceIdRef.current = workspaceId;
   // Reading the setting only widens the listing scope; without a provider the
   // default (off) is the correct answer, so this must not hard-require one.
   const settingsContext = useSettingsOrNull();
@@ -157,6 +178,8 @@ export function SessionProvider({ children }: SessionProviderProps) {
   const settingsPending = settingsContext?.isLoading ?? false;
   const { settings: claudeSettings } = useClaudeSettings();
   const api = useApi();
+  // The workspace's chats are asked for by naming it; a project window asks as it always has.
+  const workspaceArg = useMemo(() => (workspaceId ? [workspaceId] as const : [] as const), [workspaceId]);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -279,16 +302,6 @@ export function SessionProvider({ children }: SessionProviderProps) {
     setSessionInputMode(null);
   }, [currentSessionId]);
 
-  // In JetBrains, re-initialize the IDE adapter after the kotlinBridgeReady event
-  useEffect(() => {
-    const handleBridgeReady = () => {
-      onBridgeReady();
-    };
-
-    window.addEventListener('kotlinBridgeReady', handleBridgeReady);
-    return () => window.removeEventListener('kotlinBridgeReady', handleBridgeReady);
-  }, []);
-
   // Navigation helpers
   //
   // A session runs in the directory it was recorded under, which is not always
@@ -303,18 +316,19 @@ export function SessionProvider({ children }: SessionProviderProps) {
   ) => {
     if (handoff?.messageUuid) requestMessageNavigation({ sessionId, messageUuid: handoff.messageUuid });
     const dir = sessionDir ?? workingDirectory;
-    const path = withWorkingDir(sessionToPath(sessionId), dir);
-    navigate(withRootDir(path, rootDir, dir), { replace: isJetBrains(), state: handoff });
-  }, [navigate, workingDirectory, rootDir]);
+    // The window stays in its workspace: the chat opened from its list is one of its own.
+    const path = withWorkspace(withWorkingDir(sessionToPath(sessionId), dir), workspaceId);
+    navigate(withRootDir(path, rootDir, dir), { replace: REPLACE_HISTORY, state: handoff });
+  }, [navigate, workingDirectory, rootDir, workspaceId]);
 
   // Clearing the conversation starts a new session in the SAME place the user
   // was working, so the anchor rides along too. Dropping it would silently
   // collapse the view onto the sub-project, which reads as having entered that
   // project directly and loses the wider tree the user was browsing.
   const navigateToNewSession = useCallback(() => {
-    const path = withWorkingDir(routeToPath(Route.NEW_SESSION), workingDirectory);
-    navigate(withRootDir(path, rootDir, workingDirectory), { replace: isJetBrains() });
-  }, [navigate, workingDirectory, rootDir]);
+    const path = withWorkspace(withWorkingDir(routeToPath(Route.NEW_SESSION), workingDirectory), workspaceId);
+    navigate(withRootDir(path, rootDir, workingDirectory), { replace: REPLACE_HISTORY });
+  }, [navigate, workingDirectory, rootDir, workspaceId]);
 
   // loadSessions - using new API
   const loadSessions = useCallback(async () => {
@@ -346,9 +360,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
       setIsLoading(true);
       console.log('[SessionContext] Loading sessions from:', rootDir, 'nested:', includeNested);
 
-      const result = await api.sessions.index(rootDir, includeNested, {
+      const result = await api.sessions.index(rootDir, includeNested && !workspaceId, {
         limit: SESSION_PAGE_SIZE,
-      });
+      }, ...workspaceArg);
       setSessions(sortSessions(result.sessions));
       setNextSessionOffset(result.hasMore ? result.nextOffset : null);
       setSessionsServiceError(result.serviceError ?? null);
@@ -362,7 +376,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
     } finally {
       setIsLoading(false);
     }
-  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, loadsChatData]);
+  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, loadsChatData, workspaceId, workspaceArg]);
 
   /**
    * Fetch a further range and append it.
@@ -377,10 +391,10 @@ export function SessionProvider({ children }: SessionProviderProps) {
     loadingMoreRef.current = true;
     try {
       setIsLoading(true);
-      const result = await api.sessions.index(rootDir, includeNested, {
+      const result = await api.sessions.index(rootDir, includeNested && !workspaceId, {
         offset: nextSessionOffset,
         limit,
-      });
+      }, ...workspaceArg);
       // Concatenate before sorting: a page is newest-first within itself but
       // the ranges only line up once they are merged.
       setSessions(prev => sortSessions([...prev, ...result.sessions]));
@@ -391,7 +405,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       loadingMoreRef.current = false;
       setIsLoading(false);
     }
-  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, nextSessionOffset]);
+  }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, nextSessionOffset, workspaceId, workspaceArg]);
 
   const loadMoreSessions = useCallback(
     () => appendSessions(SESSION_PAGE_SIZE),
@@ -413,7 +427,11 @@ export function SessionProvider({ children }: SessionProviderProps) {
       Object.assign(Object.create(Object.getPrototypeOf(s)), s, fields) as SessionMetaDto;
     // Whether a session in [dir] can appear in this list at all.
     const isListed = (dir: string) => rootDir !== null
-      && (isSameWorkingDir(dir, rootDir) || (includeNested && isInsideWorkingDir(dir, rootDir)));
+      && (isSameWorkingDir(dir, rootDir) || (includeNested && !workspaceId && isInsideWorkingDir(dir, rootDir)));
+    const isWorkspaceChat = (sessionId: string) => {
+      const owner = workspaceSessionsRef.current?.[sessionId];
+      return owner !== undefined && (visibleWorkspacesRef.current ?? []).some((workspace) => workspace.id === owner);
+    };
 
     const unsubscribe = subscribe(MessageType.SESSIONS_UPDATED, (message) => {
       const { action, session } = message.payload as {
@@ -429,6 +447,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
         // list does not cover would never show up here, so reloading for it
         // would only repeat the request this tab already made.
         if (session.sessionDir && !isListed(session.sessionDir)) return;
+        // A project window does not list the chats of a workspace, so one of them
+        // finishing a turn is not news here (the reload would come back without it).
+        if (!workspaceId && isWorkspaceChat(session.sessionId)) return;
         if (sessionsRef.current.some(s => s.id === session.sessionId)) {
           const now = new Date();
           setSessions(prev => sortSessions(prev.map(s =>
@@ -443,16 +464,54 @@ export function SessionProvider({ children }: SessionProviderProps) {
       }
     });
     return unsubscribe;
-  }, [subscribe, loadSessions, rootDir, includeNested]);
+  }, [subscribe, loadSessions, rootDir, includeNested, workspaceId]);
+
+  // WORKSPACES_UPDATED (and this window's own link, create and delete) changes which chats are
+  // listed under a workspace. A project window's list leaves those out, so it follows:
+  //  * rows that are now mapped to a listed workspace go at once;
+  //  * chats that came back to the project (their mapping left the map, or their workspace was
+  //    hidden or deleted) are not in the list, so it is fetched again, when the workspace's main
+  //    project is one this list covers.
+  // A workspace window lists its own chats; one whose workspace is gone leaves for its project
+  // (WorkspacesProvider), and that changes the list scope, which loads it afresh.
+  const seenWorkspacesRef = useRef<{ sessions: Record<string, string>; visible: readonly { id: string; mainProject?: string }[] } | null>(null);
+  const workspaceSessions = workspaces?.sessions;
+  const visibleWorkspaces = workspaces?.visible;
+  useEffect(() => {
+    if (!workspaceSessions || !visibleWorkspaces) return;
+    const before = seenWorkspacesRef.current;
+    seenWorkspacesRef.current = { sessions: workspaceSessions, visible: visibleWorkspaces };
+    if (workspaceId) return;
+
+    const listedNow = new Set(visibleWorkspaces.map((workspace) => workspace.id));
+    const isListedElsewhere = (sessionId: string) => {
+      const owner = workspaceSessions[sessionId];
+      return owner !== undefined && listedNow.has(owner);
+    };
+    setSessions(prev => (prev.some(s => isListedElsewhere(s.id)) ? prev.filter(s => !isListedElsewhere(s.id)) : prev));
+
+    if (!before || !rootDir) return;
+    const covers = (dir: string | undefined) => dir !== undefined
+      && (isSameWorkingDir(dir, rootDir) || (includeNested && isInsideWorkingDir(dir, rootDir)));
+    const mainOf = new Map(before.visible.map((workspace) => [workspace.id, workspace.mainProject] as const));
+    const returned = [...mainOf].some(([id, main]) => {
+      if (!covers(main)) return false;
+      // The workspace itself is no longer listed (hidden or deleted)...
+      if (!listedNow.has(id)) return true;
+      // ...or a chat of it left it.
+      return Object.entries(before.sessions).some(([sessionId, owner]) => owner === id && workspaceSessions[sessionId] !== id);
+    });
+    if (returned) void loadSessions();
+  }, [workspaceSessions, visibleWorkspaces, workspaceId, rootDir, includeNested, loadSessions]);
 
   const resetToNewSession = useCallback(() => {
     // URL change is the SSOT — SessionLoader reacts to clear state + reset
     navigateToNewSession();
 
-    api.sessions.create().catch(error => {
+    api.sessions.create(workspaceId).catch(error => {
       console.error('[SessionContext] Failed to clear CLI session:', error);
     });
-  }, [api.sessions, navigateToNewSession]);
+  }, [api.sessions, navigateToNewSession, workspaceId]);
 
   const openNewTab = useCallback(() => {
     getAdapter().openNewTab().catch(error => {
@@ -522,7 +581,13 @@ export function SessionProvider({ children }: SessionProviderProps) {
       ...(isAcpHarness(harness) ? { harness } : {}),
     });
     newlyCreatedSessionIds.current.add(sessionId);
-    setSessions(prev => [newSession, ...prev]);
+    // A chat that belongs to a listed workspace other than this window's own is listed under that
+    // workspace; putting it in this list would show it where the user asked not to see it.
+    const owner = workspaceSessionsRef.current?.[sessionId];
+    const listedElsewhere = owner !== undefined
+      && owner !== windowWorkspaceIdRef.current
+      && (visibleWorkspacesRef.current ?? []).some((workspace) => workspace.id === owner);
+    if (!listedElsewhere) setSessions(prev => [newSession, ...prev]);
 
     // addNewSession is called right after the user picks a mode, so
     // skip the mode reset caused by the URL change
@@ -552,6 +617,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
     sessionState,
     isLoading,
     workingDirectory,
+    workspaceId,
     inputMode,
     requestedInputMode,
     setInputMode,

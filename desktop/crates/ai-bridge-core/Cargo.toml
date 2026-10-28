@@ -1,0 +1,103 @@
+[package]
+name = "ai-bridge-core"
+description = "AI Bridge Desktop core: protocol, router, host trait, settings. No Tauri dependency."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+build = "build.rs"
+
+[dependencies]
+async-trait.workspace = true
+dirs.workspace = true
+notify.workspace = true
+# `Promise.allSettled` of the server details (src/mcp/manager): `join_all`. Already in Cargo.lock
+# (tokio's and reqwest's dependency graph), so no new version.
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# `claude mcp login` needs a pseudo-terminal (src/mcp/login; node-pty in the Node backend). 0.9.0 builds
+# on Rust 1.88 and has a ConPTY backend on Windows.
+portable-pty = "0.9"
+# The registry search, the URL probe of a failing server and the HTTP/SSE MCP clients (src/mcp). The
+# 0.13.5 already in Cargo.lock (through Tauri) without TLS; here with rustls on the `ring` provider,
+# which builds with the MSVC toolchain alone (aws-lc-rs would need NASM on Windows). No stream
+# feature is needed: bodies are read with `Response::chunk`.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+# The crypto provider reqwest's `rustls-no-provider` asks the process to install (src/mcp/http).
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The workflow tracker parses the CLI's task result text and the `<task-notification>` envelope
+# (src/tasks/workflow). Already in Cargo.lock (tracing-subscriber's env-filter), so no new version.
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+# The rows of a dsh profile patch (`cordis.patch.yml`), copied into the acp profile (src/harness/dsh_patch;
+# the `yaml` package in the Node code). A fork of the archived serde_yaml; keeps tags.
+serde_yaml_ng = "0.10"
+# The local server of the chat-completions image proxy (src/image_proxy; `node:http` in the Node code). The
+# hyper 1.12, hyper-util and http-body-util already in Cargo.lock through reqwest, with the server half on.
+bytes = "1"
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+# PNG, JPEG and GIF decoding for the image summaries (src/images/summary: pngjs, jpeg-js and omggif in
+# the Node code) and PNG encoding in the agent tools. No other format, no rayon.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
+# Base64 of the image attachments (Buffer.from(text, "base64") in the Node code). Already in Cargo.lock.
+base64 = "0.22"
+# The context budget names its cache file by a SHA-256 of the provider scope (the Node code hashed it
+# the same way). Already in Cargo.lock through Tauri, so no new version.
+sha2 = "0.10"
+thiserror.workspace = true
+# `net` for the image proxy's listener (src/image_proxy).
+tokio = { workspace = true, features = ["net"] }
+tracing.workspace = true
+# `new URL(...)` of the Node code: the sign-in URL check, the SSE endpoint, the registry query string.
+# Already in Cargo.lock through Tauri, so no new version.
+url = "2"
+uuid.workspace = true
+
+# Process groups and signals for the CLI driver (src/cli); the Windows counterpart is below.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Job Objects, Toolhelp snapshots and the console code pages (src/cli). An existing major of
+# windows-sys (it is already in Cargo.lock through Tauri's dependencies), so no new crate version.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Wdk_System_Threading",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    # PlaySoundW of winmm: the notification sounds (src/apps/sounds).
+    "Win32_Media_Audio",
+    "Win32_Security",
+    # Handle information for the file identity and change time (src/search/fs: the search cache key,
+    # the background output reader).
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    # ExpandEnvironmentStringsW: REG_EXPAND_SZ values of the user environment (src/user_env/registry).
+    "Win32_System_Environment",
+    "Win32_System_JobObjects",
+    "Win32_System_ProcessStatus",
+    # The uninstall registry: the editors installed on this machine (src/apps/registry).
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    # SendMessageTimeoutW: WM_SETTINGCHANGE "Environment" after a save (src/user_env/registry).
+    "Win32_UI_WindowsAndMessaging",
+] }
+# Windows.Media.Ocr called natively for the image summaries (src/images/ocr; PowerShell in the Node
+# code). The 0.61 already in Cargo.lock through Tauri's dependencies.
+windows = { version = "0.61", features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage",
+    "Storage_Streams",
+    "Win32_System_WinRT",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

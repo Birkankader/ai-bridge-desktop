@@ -39,9 +39,12 @@
     "about": "Sobre"
   },
   "scope": {
+    "label": "Onde as alterações se aplicam",
     "global": "Todos os projetos",
     "project": "Este projeto",
-    "projectDisabledTooltip": "Abra um projeto para usar configurações de projeto"
+    "projectDisabledTooltip": "Abra um projeto para usar configurações de projeto",
+    "globalOnly": "Vale para todos os projetos: um projeto não pode escolher um programa para o AI Bridge executar.",
+    "editInGlobal": "Alterar em Todos os projetos"
   },
   "general": {
     "language": {
@@ -62,24 +65,18 @@
       "description": "Quando ativado, use Ctrl/Cmd+Enter para enviar mensagens em vez de apenas Enter. Isso permite que Enter crie novas linhas."
     },
     "respectGitignore": {
-      "label": "Respeitar o .gitignore no contexto do editor",
-      "description": "Quando ativado, o conteúdo de arquivos ignorados pelo .gitignore é excluído do contexto do editor — apenas o caminho do arquivo é enviado."
+      "label": "Respeitar o .gitignore na lista de arquivos do @",
+      "description": "Quando ativado, os arquivos que correspondem aos padrões do .gitignore não aparecem nas sugestões de arquivos do @."
     },
     "fileCheckpointing": {
       "label": "Pontos de verificação de arquivos",
       "description": "Salva um instantâneo dos arquivos antes de o Claude editá-los, para que o retrocesso de código possa restaurá-los."
     },
-    "hostMode": {
-      "label": "Localização Preferida",
-      "description": "Onde o Claude abre por padrão.",
-      "sidebar": "Barra lateral",
-      "panel": "Painel"
-    },
     "openSettings": {
       "label": "Abrir Configurações como",
-      "description": "Mostrar Configurações como sobreposição ou em uma nova aba.",
-      "overlay": "Sobreposição",
-      "newTab": "Nova aba"
+      "descriptionDesktop": "Mostrar Configurações nesta janela ou em uma nova janela.",
+      "sameWindow": "Nesta janela",
+      "newWindow": "Em uma nova janela"
     },
     "chatPagination": {
       "label": "Paginar histórico do chat",
@@ -123,21 +120,6 @@
     "autoOpen": {
       "label": "Abrir a diferença automaticamente",
       "description": "Abre a alteração proposta assim que a permissão é solicitada. Desativado, aparece apenas o aviso de aprovação e a diferença abre ao clicar no nome do arquivo nele."
-    },
-    "surface": {
-      "label": "Revisar as alterações em",
-      "description": "Onde uma alteração de arquivo proposta é aberta para você vê-la enquanto decide.",
-      "noIde": "O visualizador integrado, já que nenhum IDE está hospedando este aplicativo. Inicie-o pelo seu IDE para usar o visualizador de diferenças do próprio IDE.",
-      "ide": "Visualizador de diferenças do IDE",
-      "builtIn": "Visualizador de diferenças integrado"
-    },
-    "presentation": {
-      "label": "Abrir o visualizador integrado como",
-      "description": "Como o visualizador de diferenças integrado abre. Em um IDE, a sobreposição exige que o chat esteja em um painel.",
-      "builtInOnly": "Aplica-se quando as alterações são revisadas no visualizador integrado.",
-      "newTab": "Nova aba",
-      "overlay": "Sobreposição",
-      "sidebarOnlyNewTab": "Uma barra lateral é estreita demais para revisar um diff por cima, então ele abre como aba do editor. Mova o chat para um painel para escolher."
     }
   },
   "appearance": {
@@ -146,7 +128,6 @@
         "label": "Tema de Cores",
         "description": "Escolha o tema de cores da interface",
         "notSet": "Não definido (usar global)",
-        "systemIde": "Sistema (IDE)",
         "systemOs": "Sistema (SO)",
         "light": "Claro",
         "dark": "Escuro"
@@ -205,9 +186,9 @@
   "about": {
     "versionInfo": {
       "title": "Informações de Versão",
-      "pluginVersion": "Versão do Plugin",
+      "pluginVersion": "Versão do aplicativo",
       "cliVersion": "Versão do {{appName}}",
-      "ide": "IDE / Navegador",
+      "ide": "Visualização web",
       "os": "Sistema operacional",
       "notDetected": "não detectado",
       "refreshVersion": "Atualizar versão",
@@ -238,21 +219,12 @@
         "emptyDescription": "Nenhum som do sistema detectado. Selecione Desativado para silenciar as notificações.",
         "errorDescription": "Não foi possível carregar os sons do sistema: {{error}}"
       }
-    },
-    "permissions": {
-      "revokeHint": "Para revogar, altere nas configurações do seu navegador.",
-      "deniedHint": "Ative nas configurações do navegador",
-      "granted": "Concedido",
-      "denied": "Negado",
-      "request": "Solicitar"
     }
   },
   "cli": {
     "openFilesWith": {
       "label": "Abrir arquivos com",
       "description": "Qual programa abre uma referência de arquivo clicada no chat.",
-      "jetbrainsDescription": "Os arquivos abrem no seu IDE conectado.",
-      "jetbrainsFallback": "IDE conectado",
       "systemDefault": "Padrão do sistema",
       "configureCustom": "Configurar editor personalizado…",
       "pathPlaceholder": "Caminho para o executável",
@@ -263,8 +235,6 @@
       "app": {
         "label": "Aplicativo de Terminal",
         "description": "Aplicativo de terminal usado ao executar 'Abrir Claude no Terminal'",
-        "jetbrainsDescription": "O terminal integrado do IDE JetBrains é sempre usado.",
-        "jetbrainsValue": "Terminal integrado do JetBrains",
         "detecting": "Detectando terminais...",
         "systemDefault": "Padrão do Sistema",
         "defaultSuffix": "{{label}} (Padrão)",
@@ -291,11 +261,6 @@
       "label": "Caminho do CLI",
       "description": "Caminho para o executável do Claude CLI (deixe vazio para detecção automática)",
       "placeholder": "Detecção automática"
-    },
-    "nodePath": {
-      "label": "Caminho do Node",
-      "description": "Caminho para o executável do Node.js que executa o backend (deixe vazio para detecção automática). Entra em vigor após reiniciar.",
-      "placeholder": "Detecção automática"
     }
   },
   "badges": {
@@ -306,18 +271,9 @@
     "openDocs": "Abrir documentação"
   },
   "ide": {
-    "attachEditorContext": {
-      "label": "Anexar o arquivo do editor por padrão",
-      "description": "Cada sessão começa com o arquivo aberto ou a seleção anexados. Se você desativar, a etiqueta continua aparecendo, mas começa desligada — clique nela para anexar naquela sessão."
-    },
-    "focusInputOnEditorContext": {
-      "label": "Focar o campo de chat após anexar o caminho do arquivo",
-      "description": "Ao pressionar Alt+K no editor, move o foco para o campo de chat depois de inserir o caminho do arquivo."
-    },
     "devTools": {
       "label": "Ferramentas de desenvolvedor",
       "description": "Abra o DevTools do navegador incorporado do chat em uma janela separada. Não há atalho de teclado para isso — abra por aqui.",
-      "unavailable": "Disponível ao executar dentro de um IDE. No navegador, use o DevTools do seu próprio navegador.",
       "action": "Abrir"
     }
   },

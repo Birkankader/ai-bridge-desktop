@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
-import { MessageType } from '@/shared';
 
 const bridge = vi.hoisted(() => ({
   isConnected: true,
   send: vi.fn(),
   subscribe: vi.fn(),
   unsubscribe: vi.fn(),
-  /** The IDE_ROOT handler the provider registered most recently. */
-  ideRootHandler: null as null | ((message: IPCMessage) => void),
 }));
 const api = vi.hoisted(() => ({ setWorkingDir: vi.fn() }));
 
@@ -22,7 +19,7 @@ vi.mock('@/contexts/ApiContext', () => ({ useApi: () => api }));
 import { ROOT_UP_PARAM_KEY, WorkingDirProvider, useWorkingDir } from '../WorkingDirContext';
 
 function Probe() {
-  const { workingDirectory, rootDir, ideRoot, loadsChatData } = useWorkingDir();
+  const { workingDirectory, rootDir, loadsChatData } = useWorkingDir();
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
@@ -32,7 +29,6 @@ function Probe() {
       <span data-testid="navigationType">{navigationType}</span>
       <span data-testid="workingDirectory">{workingDirectory ?? 'null'}</span>
       <span data-testid="rootDir">{rootDir ?? 'null'}</span>
-      <span data-testid="ideRoot">{ideRoot ?? 'null'}</span>
       <span data-testid="loadsChatData">{String(loadsChatData)}</span>
       <span data-testid="location">{location.pathname + location.search}</span>
     </>
@@ -56,19 +52,11 @@ function renderAt(entry: string) {
 
 const text = (testId: string) => screen.getByTestId(testId).textContent;
 
-function pushIdeRoot(ideRoot: unknown) {
-  act(() => { bridge.ideRootHandler!({ type: MessageType.IDE_ROOT, payload: { ideRoot }, timestamp: 0 }); });
-}
-
 beforeEach(() => {
   bridge.isConnected = true;
   bridge.send.mockReset().mockResolvedValue({ status: 'ok' });
   bridge.unsubscribe.mockReset();
-  bridge.ideRootHandler = null;
-  bridge.subscribe.mockReset().mockImplementation((_type: string, handler: (message: IPCMessage) => void) => {
-    bridge.ideRootHandler = handler;
-    return bridge.unsubscribe;
-  });
+  bridge.subscribe.mockReset().mockReturnValue(bridge.unsubscribe);
   api.setWorkingDir.mockReset();
 });
 
@@ -137,127 +125,12 @@ describe('WorkingDirProvider - rootDir', () => {
   });
 });
 
-describe('WorkingDirProvider - IDE root', () => {
-  it('asks for the IDE root with the working directory once connected', () => {
-    renderAt('/sessions/new?workingDir=/a/b');
-
-    expect(bridge.send).toHaveBeenCalledExactlyOnceWith(MessageType.GET_IDE_ROOT, { workingDir: '/a/b' });
-    expect(bridge.subscribe).toHaveBeenCalledWith(MessageType.IDE_ROOT, expect.any(Function));
-  });
-
-  // Only the chat's working-directory dropdown reads the IDE root.
-  it.each(['/', '/diff/toolu_1?workingDir=/a/b'])('asks nothing on a screen without a chat (%s)', (entry) => {
-    renderAt(entry);
-
-    expect(text('loadsChatData')).toBe('false');
-    expect(bridge.send).not.toHaveBeenCalled();
-    expect(bridge.subscribe).not.toHaveBeenCalled();
-  });
-
-  it.each(['/sessions/new?workingDir=/a/b', '/session-panel?workingDir=/a/b', '/settings/general?workingDir=/a/b'])(
-    'loads chat data where a chat, its list or its settings are shown (%s)',
-    (entry) => {
-      renderAt(entry);
-
-      expect(text('loadsChatData')).toBe('true');
-    },
-  );
-
-  it('does not ask, nor subscribe, while the bridge is disconnected', () => {
-    bridge.isConnected = false;
-
+describe('WorkingDirProvider - the host', () => {
+  it('asks the host nothing and listens to nothing of its own', () => {
     renderAt('/sessions/new?workingDir=/a/b');
 
     expect(bridge.send).not.toHaveBeenCalled();
     expect(bridge.subscribe).not.toHaveBeenCalled();
-  });
-
-  it('asks as soon as the bridge connects', () => {
-    bridge.isConnected = false;
-    const view = renderAt('/sessions/new?workingDir=/a/b');
-    expect(bridge.send).not.toHaveBeenCalled();
-
-    bridge.isConnected = true;
-    view.rerender(
-      <MemoryRouter initialEntries={['/sessions/new?workingDir=/a/b']}>
-        <WorkingDirProvider>
-          <Probe />
-        </WorkingDirProvider>
-      </MemoryRouter>,
-    );
-
-    expect(bridge.send).toHaveBeenCalledExactlyOnceWith(MessageType.GET_IDE_ROOT, { workingDir: '/a/b' });
-  });
-
-  it('starts without an IDE root, then follows what the IDE pushes', () => {
-    renderAt('/sessions/new?workingDir=/a/b');
-    expect(text('ideRoot')).toBe('null');
-
-    pushIdeRoot('/a');
-    expect(text('ideRoot')).toBe('/a');
-
-    pushIdeRoot('/other');
-    expect(text('ideRoot')).toBe('/other');
-  });
-
-  it('treats an empty push (browser host: no ancestor cap) as no IDE root', () => {
-    renderAt('/sessions/new?workingDir=/a/b');
-    pushIdeRoot('/a');
-    expect(text('ideRoot')).toBe('/a');
-
-    pushIdeRoot('');
-
-    expect(text('ideRoot')).toBe('null');
-  });
-
-  it.each([null, undefined, 42, {}])('treats a non-string push (%j) as no IDE root', value => {
-    renderAt('/sessions/new?workingDir=/a/b');
-    pushIdeRoot('/a');
-
-    pushIdeRoot(value);
-
-    expect(text('ideRoot')).toBe('null');
-  });
-
-  it('keeps the current IDE root and swallows the failure (logged, not an unhandled rejection) when GET_IDE_ROOT fails', async () => {
-    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    bridge.send.mockRejectedValue(new Error('Bridge disconnected'));
-    renderAt('/sessions/new?workingDir=/a/b');
-    pushIdeRoot('/a');
-
-    await vi.waitFor(() => expect(warned).toHaveBeenCalledWith(expect.stringContaining('GET_IDE_ROOT failed'), expect.any(Error)));
-    // An unhandled rejection would surface on a later turn of the event loop, and vitest fails the run on one.
-    await new Promise(resolve => setTimeout(resolve, 0));
-
-    expect(text('ideRoot')).toBe('/a');
-  });
-
-  it('stops listening on unmount', () => {
-    const view = renderAt('/sessions/new?workingDir=/a/b');
-    expect(bridge.unsubscribe).not.toHaveBeenCalled();
-
-    view.unmount();
-
-    expect(bridge.unsubscribe).toHaveBeenCalledOnce();
-  });
-
-  it('re-asks for the new directory when the URL changes, and the old listener stops writing', () => {
-    renderAt('/sessions/new?workingDir=/a/b');
-    const staleHandler = bridge.ideRootHandler!;
-    bridge.send.mockClear();
-
-    fireEvent.click(screen.getByText('switch directory'));
-
-    expect(text('workingDirectory')).toBe('/c/d');
-    expect(bridge.unsubscribe).toHaveBeenCalledOnce();
-    expect(bridge.send).toHaveBeenCalledExactlyOnceWith(MessageType.GET_IDE_ROOT, { workingDir: '/c/d' });
-    expect(bridge.ideRootHandler).not.toBe(staleHandler);
-
-    act(() => { staleHandler({ type: MessageType.IDE_ROOT, payload: { ideRoot: '/stale' }, timestamp: 0 }); });
-    expect(text('ideRoot')).toBe('null');
-
-    pushIdeRoot('/c');
-    expect(text('ideRoot')).toBe('/c');
   });
 });
 

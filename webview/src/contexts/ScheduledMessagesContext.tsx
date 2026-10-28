@@ -121,6 +121,11 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
   );
 }
 
+/** The reservations when a provider is mounted, null otherwise (a rail under test, a window with none). */
+export function useScheduledMessagesOrNull(): ScheduledMessagesValue | null {
+  return useContext(ScheduledMessagesContext);
+}
+
 export function useScheduledMessages(): ScheduledMessagesValue {
   const ctx = useContext(ScheduledMessagesContext);
   if (!ctx) throw new Error('useScheduledMessages must be used within a ScheduledMessagesProvider');

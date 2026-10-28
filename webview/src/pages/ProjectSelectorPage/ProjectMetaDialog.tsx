@@ -17,9 +17,8 @@ interface Props {
  * projectBadge.ts and ProjectRow's displayName prop): neither field is ever
  * written to the real folder or to ~/.claude/projects.
  *
- * Built the same way as RenameTabDialog rather than using the platform's own
- * rename affordance, for the same reason: this page also renders in a
- * plain browser, where no IDE popup exists at all.
+ * Drawn in the page rather than reached for from the platform: a webview has no
+ * rename popup of its own.
  */
 export function ProjectMetaDialog(props: Props) {
   const { realName, initialName, initialDescription, onConfirm, onCancel } = props;

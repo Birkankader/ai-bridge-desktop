@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { ChatMessageRow } from './ChatMessageRow';
 import { groupIntoSendSections } from './groupIntoSendSections';
 import { foldApiRetries } from './foldApiRetries';
+import { groupStepRuns } from './groupStepRuns';
+import { StepGroup } from './StepGroup';
 import { ProjectSelectorPage } from '@/pages/ProjectSelectorPage';
 import { useSessionContext } from '../../contexts/SessionContext';
 import { useChatStreamContext } from '../../contexts/ChatStreamContext';
@@ -10,7 +12,6 @@ import './streaming.css';
 import { ApiRetryIndicator } from "./StreamingIndicator/ApiRetryIndicator.tsx";
 import { RecoveryIndicator } from "./StreamingIndicator/RecoveryIndicator.tsx";
 import { EmptyState } from './EmptyState';
-import { isJetBrains } from '@/config/environment';
 import { LoadedMessageDto, getTextContent } from '../../types';
 import { LoadedMessageType } from '../../dto/common';
 import { parseUserContent } from './message-renderers/utils/parseUserContent';
@@ -65,6 +66,8 @@ export function ChatMessageArea(props: Props) {
 
   // Above the early returns below: hooks cannot run conditionally.
   const sections = useMemo(() => groupIntoSendSections(mergedMessages), [mergedMessages]);
+  // Runs of consecutive tool-only replies are drawn as one card of steps.
+  const bodies = useMemo(() => sections.map(section => groupStepRuns(section.body)), [sections]);
   const fold = useSectionFold();
   // Rewind and fork are answered from the whole transcript, so they are worked
   // out here and handed down rather than recomputed inside each send's menu.
@@ -90,14 +93,6 @@ export function ChatMessageArea(props: Props) {
 
   // No working directory: show ProjectSelector or loading
   if (!workingDirectory) {
-    // In JetBrains JCEF workingDir is always provided, so this branch is never reached (defensive)
-    if (isJetBrains()) {
-      return (
-        <div className="h-full flex items-center justify-center">
-          <p className="text-text-tertiary text-sm">{t('chatMessageArea.loadingWorkingDirectory')}</p>
-        </div>
-      );
-    }
     return <ProjectSelectorPage />;
   }
 
@@ -108,7 +103,10 @@ export function ChatMessageArea(props: Props) {
 
   // Render messages with widgets
   return (
-    <div ref={containerRef} className="flex-1 text-xs">
+    // `mt-auto`, not `flex-1`: a short conversation sits at the bottom of the
+    // column, directly above the composer, as on board 2A. (`justify-end` on the
+    // scroll container would make the top of a long one unreachable.)
+    <div ref={containerRef} className="mt-auto text-xs">
       {(isLoadingMore || hasMore) && (
         <div className="flex justify-center py-4">
           {isLoadingMore ? (
@@ -144,7 +142,7 @@ export function ChatMessageArea(props: Props) {
       */}
       <SectionFoldContext.Provider value={fold}>
       <SendActionsContext.Provider value={sendActions}>
-      {sections.map(section => (
+      {sections.map((section, sectionIndex) => (
         /*
           `data-send-section` is how the fold measures this section's reply
           before dropping it — see `useSectionFold`. It has to be an attribute
@@ -181,9 +179,16 @@ export function ChatMessageArea(props: Props) {
             since plenty of entries draw nothing.
           */}
           <div data-section-body style={{ display: fold.isCollapsed(section.key) ? 'none' : undefined }}>
-            {section.body.map(message => (
-              <ChatMessageRow key={message.uuid} message={message} sessionId={currentSessionId} onRetry={onRetry}
+            {bodies[sectionIndex].map(item => item.kind === 'message' ? (
+              <ChatMessageRow key={item.message.uuid} message={item.message} sessionId={currentSessionId} onRetry={onRetry}
                 enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
+            ) : (
+              <StepGroup key={`steps-${item.messages[0].uuid}`} first={item.messages[0]} stepCount={item.stepCount}>
+                {item.messages.map(message => (
+                  <ChatMessageRow key={message.uuid} message={message} sessionId={currentSessionId} onRetry={onRetry} plain
+                    enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
+                ))}
+              </StepGroup>
             ))}
           </div>
           {fold.isCollapsed(section.key) && section.body.length > 0 && (

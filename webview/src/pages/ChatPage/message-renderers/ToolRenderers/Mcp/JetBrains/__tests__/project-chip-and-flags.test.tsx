@@ -19,11 +19,10 @@ const mockWd = vi.mocked(useWorkingDirOrNull);
 
 // rootDir defaults to workingDirectory: these cases browse the directory they
 // are working in, which is when the anchor and the session's cwd coincide.
-const setCwd = (workingDirectory: string | null, ideRoot: string | null = null) =>
+const setCwd = (workingDirectory: string | null) =>
     mockWd.mockReturnValue({
         workingDirectory,
         rootDir: workingDirectory,
-        ideRoot,
         setWorkingDirectory: vi.fn(),
         loadsChatData: true,
     });
@@ -55,12 +54,6 @@ describe('ProjectPathChip (#1 — confirm which project)', () => {
     it('matches ignoring a trailing slash', () => {
         setCwd('/tmp/p');
         renderChip({projectPath: '/tmp/p/'});
-        expect(screen.getByText('current project')).toBeInTheDocument();
-    });
-
-    it('matches the IDE project root even when the session cwd is a subdir', () => {
-        setCwd('/tmp/p/sub', '/tmp/p');
-        renderChip({projectPath: '/tmp/p'});
         expect(screen.getByText('current project')).toBeInTheDocument();
     });
 

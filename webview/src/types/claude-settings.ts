@@ -36,7 +36,7 @@ export interface ClaudeSettingsState {
   ultracode?: boolean | null; // official key: xhigh effort plus standing dynamic-workflow orchestration; null = off
   disableWorkflows?: boolean; // CLI-owned: when true, the Workflows feature (and ultracode) is unavailable
   language?: string | null; // official key: Claude's preferred response language (e.g. 'korean')
-  respectGitignore?: boolean; // official key: honour .gitignore when resolving file context
+  respectGitignore?: boolean; // official key: leave files that .gitignore lists out of the @ file list
   /**
    * Official key: snapshot edited files so a code rewind can restore them.
    * Defaults to `true` in Claude's own schema, so an absent value reads as ON —

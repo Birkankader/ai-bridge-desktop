@@ -350,5 +350,40 @@
   "imageSummary": {
     "label": "{{file}} · als Text gesendet",
     "title": "Das Modell sieht keine Bilder, daher wurde dieses Bild als Textbeschreibung gesendet. Zum Anzeigen klicken."
+  },
+  "step": {
+    "sentence": {
+      "read": "{{target}} gelesen",
+      "edit": "{{target}} bearbeitet",
+      "write": "{{target}} geschrieben",
+      "bash": "{{target}} ausgeführt",
+      "grep": "Nach {{target}} gesucht",
+      "glob": "Dateien zu {{target}} aufgelistet",
+      "webFetch": "{{target}} abgerufen",
+      "webSearch": "Im Web nach {{target}} gesucht",
+      "todo": "To-do-Liste aktualisiert",
+      "agent": "Agent ausgeführt: {{target}}",
+      "skill": "Skill {{target}} verwendet",
+      "toolSearch": "Werkzeuge nachgeschlagen",
+      "enterPlan": "Planmodus betreten",
+      "mcp": "{{target}} aufgerufen",
+      "generic": "{{target}} verwendet"
+    },
+    "result": {
+      "running": "Läuft",
+      "noResult": "Kein Ergebnis",
+      "declined": "Abgelehnt",
+      "failed": "Fehlgeschlagen",
+      "applied": "Angewendet",
+      "appliedAt": "Angewendet {{time}}",
+      "lines": "Zeilen {{from}}–{{to}}",
+      "todoProgress": "{{done}} / {{total}} erledigt",
+      "lineCount_one": "{{count}} Zeile",
+      "lineCount_other": "{{count}} Zeilen",
+      "results_one": "{{count}} Treffer",
+      "results_other": "{{count}} Treffer",
+      "files_one": "{{count}} Datei",
+      "files_other": "{{count}} Dateien"
+    }
   }
 }

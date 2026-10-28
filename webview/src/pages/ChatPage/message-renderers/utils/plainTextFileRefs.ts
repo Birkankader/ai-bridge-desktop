@@ -30,7 +30,7 @@ const MASK_SLOT = new RegExp(`${NUL}(\\d+)${NUL}`, 'g');
 
 /**
  * Turn bare plain-text source references in assistant markdown into clickable
- * links, so they open in the IDE via {@link MarkdownFileLink} just like an
+ * links, so they open in the editor via {@link MarkdownFileLink} just like an
  * explicit markdown link. Recognizes a slash-bearing path with a file extension
  * followed by a line locator — `src/app.ts:42`, `src/app.ts:42:7`,
  * `src/example/File.java#L10-L25` — and rewrites it to

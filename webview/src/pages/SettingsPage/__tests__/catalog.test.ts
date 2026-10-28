@@ -93,10 +93,8 @@ describe('findSettings', () => {
   });
 
   it('matches the page and box a setting sits on', () => {
-    // Ranked by how well each label matches, so compare as sets.
-    const diffView = new Set(['diff-auto-open', 'diff-surface', 'diff-presentation']);
-    expect(new Set(find('diff view').slice(0, 3))).toEqual(diffView);
-    expect(new Set(find('değişiklik görünümü', tr))).toEqual(diffView);
+    expect(find('diff view')[0]).toBe('diff-auto-open');
+    expect(find('değişiklik görünümü', tr)).toEqual(['diff-auto-open']);
     expect(find('debugging')).toEqual(['dev-tools']);
     expect(find('hata ayıklama', tr)).toEqual(['dev-tools']);
   });

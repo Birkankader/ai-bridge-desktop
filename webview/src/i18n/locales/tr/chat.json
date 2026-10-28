@@ -7,8 +7,8 @@
       "prompt": "Bu projenin amacını, mimarisini ve temel giriş noktalarını açıkla. Dosyalarda değişiklik yapma."
     },
     "review": {
-      "label": "Seçili kodu incele",
-      "prompt": "Eklenen editör bağlamındaki kodu doğruluk, anlaşılırlık ve olası hatalar açısından incele. Kod eklenmemişse hangi kodu inceleyeceğini bana sor. Henüz dosyaları değiştirme."
+      "label": "Bir dosyayı incele",
+      "prompt": "Belirttiğim dosyadaki kodu doğruluk, anlaşılırlık ve olası hatalar açısından incele. Dosya belirtmediysem hangi kodu inceleyeceğini bana sor. Henüz dosyaları değiştirme."
     },
     "plan": {
       "label": "Bir değişiklik planla",
@@ -44,17 +44,6 @@
   },
   "inputBanner": {
     "close": "Kapat"
-  },
-  "connectionLost": {
-    "offline": "İnternet bağlantısı yok. Ağ bekleniyor{{dots}}",
-    "reconnecting": "Arka uç bağlantısı kesildi. Yeniden bağlanılıyor{{dots}}",
-    "retryingIn": "Arka uç bağlantısı kesildi. Sonraki deneme {{seconds}} sn içinde",
-    "retryNow": "Şimdi yeniden dene"
-  },
-  "browserPermission": {
-    "enableFromSettings": "Tarayıcı ayarlarından etkinleştir",
-    "allow": "İzin ver",
-    "dismiss": "Kapat"
   },
   "streamError": {
     "authDiagnosis": {
@@ -137,14 +126,13 @@
       "newChat": "Yeni konuşma",
       "noMatchingSessions": "Eşleşen oturum yok",
       "noSessionsYet": "Henüz oturum yok",
-      "wslHostMismatch": "Bu proje WSL içinde. Önceki konuşmaları görmek için WSL kabuğunuzdan açın (`ai-bridge` komutunu çalıştırın)."
+      "wslHostMismatch": "Bu proje WSL içinde olduğu için Windows uygulaması önceki konuşmalarını gösteremez. Projeyi bir Windows sürücüsünden açın veya WSL kabuğunuzda Claude Code’u kullanın."
     },
     "workingDir": {
       "switchDisabledTitle": "Etkin oturum varken çalışma dizini değiştirilemez",
       "switchTitle": "Çalışma dizinini değiştir",
       "draftBadge": "Taslak",
       "draftBadgeTitle": "Yeni ekle ile seçildi. Burada oturum başlattığınızda kalıcı çalışma dizini olur.",
-      "ideRootTitle": "IDE proje kökü",
       "loading": "Yükleniyor…",
       "noWorkingDirectoriesFound": "Çalışma dizini bulunamadı",
       "browseAll": "Tümüne göz at…",
@@ -284,7 +272,6 @@
     "thinking": "Düşünce"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "Çalışma dizini yükleniyor...",
     "loadingEarlierMessages": "Önceki mesajlar yükleniyor…",
     "loadOlderMessages": "Önceki mesajları yükle"
   },
@@ -430,21 +417,31 @@
   "suggestedCommands": {
     "placeholder": "{{agent}}’a sor veya komutlar için / yaz…",
     "welcome": "Görevini anlat, bir dosya ekle veya aşağıdan Komutlar'ı aç.",
-    "explain": "Seçili kodun nasıl çalıştığını ve önemli tasarım kararlarını açıkla.",
-    "refactor": "Seçili kodu davranışını koruyarak sadeleştir. Yaptığın değişiklikleri açıkla.",
-    "test": "Seçili kod için projenin mevcut test altyapısını kullanarak anlamlı testler ekle.",
-    "fix": "Seçili koddaki sorunları bul ve düzelt. Nedenini açıkla ve düzeltmeyi doğrula."
-  },
-  "codeSelection": {
-    "code": "Seçili kod",
-    "file": "Açık dosya",
-    "remove": "{{kind}} ekini çıkar",
-    "include": "{{kind}} ekini dahil et",
-    "hint": "Kod seç → sağ tık → Send to AI Bridge. Kısayol: Alt+K."
+    "explain": "Belirttiğim dosyadaki kodun nasıl çalıştığını ve arkasındaki önemli tasarım kararlarını açıkla.",
+    "refactor": "Belirttiğim dosyadaki kodu davranışını koruyarak sadeleştir. Yaptığın değişiklikleri açıkla.",
+    "test": "Belirttiğim dosyadaki kod için projenin mevcut test altyapısını kullanarak anlamlı testler ekle.",
+    "fix": "Belirttiğim dosyadaki kodda sorun ara ve düzelt. Nedenini açıkla ve düzeltmeyi doğrula."
   },
   "messageNavigator": {
     "label": "Mesajlarım",
     "item": "Mesaj {{index}}: {{preview}}",
     "attachmentOnly": "Ek"
+  },
+  "entry": {
+    "now": "Şimdi",
+    "steps_one": "{{count}} adım",
+    "steps_other": "{{count}} adım"
+  },
+  "changes": {
+    "summary_one": "{{count}} dosya değişti",
+    "summary_other": "{{count}} dosya değişti",
+    "statLabel": "{{added}} satır eklendi, {{removed}} satır silindi",
+    "waiting": "{{count}} bekliyor",
+    "pending": "Seni bekliyor",
+    "review": "İncele",
+    "reviewLabel": "Bu sohbetteki değişiklikleri incele"
+  },
+  "emptyState": {
+    "hint": "Görevini anlat, ataçla bir dosya ekle ya da komutlar için / yaz."
   }
 }

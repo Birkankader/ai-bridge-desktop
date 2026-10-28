@@ -103,6 +103,11 @@ export function WorkflowStateProvider({ children }: { children: ReactNode }) {
   return <WorkflowStateContext.Provider value={value}>{children}</WorkflowStateContext.Provider>;
 }
 
+/** The background tasks when a provider is mounted, null otherwise (a rail under test, a window with none). */
+export function useWorkflowStateOrNull(): WorkflowStateValue | null {
+  return useContext(WorkflowStateContext);
+}
+
 export function useWorkflowState(): WorkflowStateValue {
   const ctx = useContext(WorkflowStateContext);
   if (!ctx) throw new Error('useWorkflowState must be used within a WorkflowStateProvider');

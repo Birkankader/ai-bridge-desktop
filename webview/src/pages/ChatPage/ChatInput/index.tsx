@@ -18,25 +18,30 @@ import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
 import { EscapeStreak } from './hooks/escapeStreak';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useAttachments } from './hooks/useAttachments';
+import { useDesktopDropHighlight } from './hooks/useDesktopDropHighlight';
 import { clipboardCarriesImage } from './clipboardCarriesImage';
 import { AttachmentPreview } from './AttachmentPreview';
-import { IdeSelectionTag } from './IdeSelectionTag';
-import { useIdeSelectionContext } from '@/contexts/IdeSelectionContext';
 import { ContextWindowTag } from './ContextWindowTag';
 import { DragOverlay } from './DragOverlay';
 import { AttachMenu } from './AttachMenu';
 import { ModelSwitchOverlay, SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
+import { ModelTag } from './ModelTag';
+import { EffortChip } from './EffortChip';
 import { EFFORT_CYCLE_EVENT } from '@/commandPalette/sections/model/EffortItem';
 import { THINKING_TOGGLE_EVENT } from '@/commandPalette/sections/model/ThinkingItem';
 import { OPEN_SESSION_DROPDOWN_EVENT, OPEN_SCHEDULE_SEND_EVENT } from '@/commandPalette/sections/context/items';
 import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useEffort } from '@/hooks/useEffort';
-import { useMention } from './hooks/useMention';
-import { useEditorContext } from '@/hooks/useEditorContext';
+import { useMention, type LinkOutcome } from './hooks/useMention';
+import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
+import { buildLinkProjectInput } from '@/workspaces/linkRequest';
+import type { WorkspaceProject } from '@/workspaces/types';
 import { MentionDropdown } from './MentionDropdown';
 import { isMobile } from '@/config/environment';
 import { shouldSubmitOnEnter } from './shouldSubmitOnEnter';
+import { escapeIsOwnedElsewhere } from './escapeOwner';
+import { useEscapeLayer } from '@/components/escapeLayer';
 import { isComposerLocked } from './composerLock';
 import { arrowRecallsHistory } from './caretAtEdge';
 import { basename } from './basename';
@@ -64,7 +69,9 @@ interface NativeDropEntry {
 // every streamed frame. Everything it shows comes from contexts and hooks.
 export const ChatInput = memo(function ChatInput() {
   const { t } = useTranslation('chat');
-  const agent = agentName(useChatHarness());
+  const { t: tw } = useTranslation('workspaces');
+  const harness = useChatHarness();
+  const agent = agentName(harness);
   const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer } = useChatInputFocus();
   const labels = useComposerLabels();
   const composerId = useId();
@@ -93,9 +100,8 @@ export const ChatInput = memo(function ChatInput() {
   const { subscribe } = bridge;
   const [isFocused, setIsFocused] = useState(false);
   const paletteWasOpenRef = useRef(false);
-  // Known path tokens (e.g. `src/file.ts#L10-L25`) inserted via Alt+K /
-  // EDITOR_CONTEXT, highlighted as chips in the composer. Reset on submit and
-  // session switch (where `value` returns to '').
+  // Known path tokens (e.g. `src/file.ts`) inserted by an @-mention, highlighted as chips in the
+  // composer. Reset on submit and session switch (where `value` returns to '').
   const [pathTokens, setPathTokens] = useState<string[]>([]);
 
   const {
@@ -136,6 +142,11 @@ export const ChatInput = memo(function ChatInput() {
   const modePanelRef = useRef<HTMLDivElement>(null);
   const [showSchedulePopover, setShowSchedulePopover] = useState(false);
 
+  // Each of these takes Escape for itself while open; the question waiting in the
+  // stream stands aside for them (see escapeLayer). The model picker and the
+  // effort list announce themselves.
+  useEscapeLayer(showAttachMenu || showModePanel || showSchedulePopover);
+
   useEffect(() => {
     if (showAttachMenu || showModelSwitch || showModePanel || showSchedulePopover) setCollapsed(false);
   }, [showAttachMenu, showModelSwitch, showModePanel, showSchedulePopover, setCollapsed]);
@@ -163,9 +174,8 @@ export const ChatInput = memo(function ChatInput() {
     };
   }, [showModePanel]);
 
-  // Native (IDE/Swing) drag-and-drop bridge: Kotlin → Node backend → IPC NATIVE_DROP_ENTRIES.
-  // Currently unused (CefDragHandler forwards drops to the page as HTML5 events instead),
-  // but kept as a fallback path for sources that don't surface paths in dataTransfer.
+  // Files dropped on the window from the operating system: the host receives them (the window has
+  // dragDropEnabled) and pushes their paths as NATIVE_DROP_ENTRIES to the window that got the drop.
   useEffect(() => {
     return subscribe(MessageType.NATIVE_DROP_ENTRIES, (message) => {
       const entries = (message.payload?.entries as NativeDropEntry[] | undefined) ?? [];
@@ -180,12 +190,9 @@ export const ChatInput = memo(function ChatInput() {
     });
   }, [subscribe, addFileAttachment, addFolderAttachment]);
 
-  // Catch native file drops anywhere in the JCEF surface, not just the chat input box.
-  // The Kotlin CefDragHandler returns false so CEF forwards the drag as HTML5 events;
-  // without window-level dragover/drop preventDefault, CEF's default action navigates
-  // the tab to `file://...` (which the popup blocker rewrites to about:blank#blocked).
-  // On drop we also fire NATIVE_DROP_FLUSH so the backend releases the OS paths that
-  // CefDragHandler stashed at drag-enter — the page's dataTransfer can't carry them.
+  // Catch HTML5 file drags anywhere in the window, not just the chat input box. Without
+  // window-level dragover/drop preventDefault, the engine's default action navigates the
+  // window to `file://...`.
   useEffect(() => {
     const isFileDrag = (e: DragEvent) =>
       !!e.dataTransfer && (
@@ -208,11 +215,8 @@ export const ChatInput = memo(function ChatInput() {
       if (!isFileDrag(e)) return;
       e.preventDefault();
       setIsDragOver(false);
-      // Image drops are handled here; file/folder paths are released by NATIVE_DROP_FLUSH.
+      // Image drops are handled here; file/folder paths arrive as NATIVE_DROP_ENTRIES.
       handleDrop(e as unknown as ReactDragEvent);
-      bridge
-        .send(MessageType.NATIVE_DROP_FLUSH, {})
-        .catch((error) => console.warn('[ChatInput] NATIVE_DROP_FLUSH failed', error));
     };
     window.addEventListener('dragover', handleWindowDragOver);
     window.addEventListener('dragleave', handleWindowDragLeave);
@@ -222,7 +226,11 @@ export const ChatInput = memo(function ChatInput() {
       window.removeEventListener('dragleave', handleWindowDragLeave);
       window.removeEventListener('drop', handleWindowDrop);
     };
-  }, [handleDrop, bridge, setIsDragOver]);
+  }, [handleDrop, setIsDragOver]);
+
+  // In the desktop app the host owns file drops, so the highlight comes from its
+  // drag events; the drop itself arrives as NATIVE_DROP_ENTRIES (above).
+  useDesktopDropHighlight(setIsDragOver);
 
   // Hook up the command palette "Attach file..." item
   useEffect(() => {
@@ -281,6 +289,8 @@ export const ChatInput = memo(function ChatInput() {
   const disabled = isComposerLocked(sessionState, chatStream.error, workingDirectory);
 
   const modeConfig = INPUT_MODES[mode];
+  // The loose modes keep their red edge; every other mode leaves the card neutral (board 2A).
+  const dangerMode = mode === 'bypass' || mode === 'auto';
 
   // IME composition truth (ref-only) shared between this keydown handler and the
   // RichInput editor. Under JCEF the native `isComposing` flag is unreliable.
@@ -304,13 +314,45 @@ export const ChatInput = memo(function ChatInput() {
   const paletteRef = useRef(palette);
   paletteRef.current = palette;
 
+  // In a workspace, `@` searches every project of the chat; and where the backend knows
+  // workspaces, it also offers files of known projects the chat does not have, which
+  // choosing links to the chat first (board 2F).
+  const workspaces = useWorkspacesOrNull();
+  const chatWorkspace = workspaces?.chatWorkspace ?? null;
+  const acrossProjects = chatWorkspace && chatWorkspace.projects.length > 1 ? chatWorkspace.projects : undefined;
+  // No ACP harness takes extra roots, so linked projects are used only with Claude Code: a harness
+  // chat is not offered projects to link, and says why (the footer of the menu, and the banner).
+  const harnessIgnoresLinks = harness !== 'claude' && workspaces?.status === 'ready';
+  const linkProjectToChat = workspaces?.status === 'ready' && harness === 'claude' ? workspaces.linkProject : undefined;
+  const reserveSessionId = chatStream.reserveSessionId;
+  const onLinkProject = useCallback(
+    async (project: WorkspaceProject, options: { saveAsWorkspace: boolean }): Promise<LinkOutcome> => {
+      const sessionId = reserveSessionId?.() ?? null;
+      if (!linkProjectToChat || !sessionId || !workingDirectory) return { ok: false, error: tw('mention.linkUnavailable') };
+      const result = await linkProjectToChat(
+        buildLinkProjectInput({
+          sessionId,
+          workingDirectory,
+          ownProjects: chatWorkspace?.projects ?? [],
+          project,
+          saveAsWorkspace: options.saveAsWorkspace,
+        }),
+        { newChat: currentSessionId === null },
+      );
+      if (result.ok) return { ok: true };
+      return { ok: false, error: result.unsupported ? tw('dialog.unsupported') : result.error };
+    },
+    [linkProjectToChat, reserveSessionId, workingDirectory, chatWorkspace, currentSessionId, tw],
+  );
+
   const mention = useMention({
     workingDirectory,
     value,
     onChange,
     inputRef: textareaRef,
-    // @-mention selection inserts an inline path token (same chip set as Alt+K
-    // editor-context inserts), then restores the caret just past the token.
+    projects: acrossProjects,
+    onLinkProject: linkProjectToChat ? onLinkProject : undefined,
+    // @-mention selection inserts an inline path token, then restores the caret just past the token.
     onInsertMention: (token, caretOffset, nextValue) => {
       setPathTokens(prev => (prev.includes(token) ? prev : [...prev, token]));
       // Picking a file settles the mention, so hand the shared slot back: a
@@ -324,23 +366,10 @@ export const ChatInput = memo(function ChatInput() {
     },
   });
 
-  // Editor actions attach selected code without changing the question.
-  // File-only payloads still insert a path reference at the composer caret.
-  // shouldFocus is controlled by the focusInputOnEditorContext user setting (default true).
-  const { attachSelection } = useIdeSelectionContext();
-  useEditorContext({
-    onAttachSelection: selection => {
-      attachSelection(selection);
-      if (appSettings.focusInputOnEditorContext ?? true) focusComposer();
-    },
-    value,
-    onChange,
-    textareaRef,
-    currentWorkingDir: workingDirectory ?? '',
-    shouldFocus: appSettings.focusInputOnEditorContext ?? true,
-    onInsertToken: (token) =>
-      setPathTokens(prev => (prev.includes(token) ? prev : [...prev, token])),
-  });
+  // The @-mention list and the slash-command list close on Escape themselves
+  // (in the editor's key handler); announce them so the question waiting in the
+  // stream does not take the same key.
+  useEscapeLayer(mention.isActive || palette.showSlashCommands);
 
   // Text handed over from outside the composer (context menu quote, palette
   // quick requests) goes after the draft, never over it.
@@ -403,11 +432,11 @@ export const ChatInput = memo(function ChatInput() {
 
   // Focus textarea when window/document gains focus.
   // Only restore focus when nothing else is already focused (activeElement is
-  // body). The left session panel runs in a separate JCEF window; switching
-  // between the two fires window 'focus' here repeatedly, and unconditionally
-  // grabbing focus would let the editor tab keep stealing it back from the
-  // panel — a focus ping-pong. Guarding on document.body keeps the
-  // "return-to-IDE restores the input" intent without the tug-of-war.
+  // body). Switching between windows fires window 'focus' here repeatedly, and
+  // unconditionally grabbing focus would let the composer keep stealing it back
+  // from a field the user is typing in — a focus ping-pong. Guarding on
+  // document.body keeps the "returning to the window restores the input" intent
+  // without the tug-of-war.
   useEffect(() => {
     const handleFocus = () => {
       if (document.activeElement === document.body) {
@@ -494,8 +523,8 @@ export const ChatInput = memo(function ChatInput() {
         setShowAttachMenu(false);
         return;
       }
-      if (showSchedulePopover || showModePanel || showModelSwitch
-        || document.querySelector('[data-escape-layer], [role="dialog"], [aria-modal="true"]')) return;
+      // Also a question waiting in the stream: see escapeOwner.
+      if (showSchedulePopover || showModePanel || showModelSwitch || escapeIsOwnedElsewhere()) return;
 
       if (isInterruptible) {
         e.preventDefault();
@@ -697,7 +726,7 @@ export const ChatInput = memo(function ChatInput() {
   const hasValue = !!value.trim() || attachments.length > 0;
 
   return (
-    <div className="workbench-composer-wrap max-w-[44rem] mx-auto px-4" data-collapsed={isCollapsed}>
+    <div className="workbench-composer-wrap max-w-column mx-auto px-4" data-composer data-collapsed={isCollapsed}>
       {isCollapsed && <div className="workbench-composer-collapsed">
         <button type="button" className="flex flex-1 min-w-0 items-center gap-2 text-start"
           aria-expanded={false} aria-controls={composerId} onClick={focusComposer}>
@@ -719,25 +748,39 @@ export const ChatInput = memo(function ChatInput() {
           onClose={dismissAutoFallback}
         />
       )}
+      {/* A workspace window on a harness: the linked projects are not shared with the agent. */}
+      {harnessIgnoresLinks && chatWorkspace && (
+        <InputBanner message={tw('harness.linkedProjectsClaudeOnly')} />
+      )}
       {/* Main input container — drag/drop is handled across the whole panel by a window-level listener. */}
       <div
+        data-danger={dangerMode || undefined}
         className={`
-          workbench-composer relative rounded-lg border bg-surface-raised
+          workbench-composer relative border bg-surface-raised
           transition-colors duration-150
-          ${isDragOver ? 'border-border-focus bg-accent-primary/5' : isFocused ? `${modeConfig.borderColorFocused} outline outline-4 ${modeConfig.outline}` : modeConfig.borderColor}
+          ${isDragOver
+            ? 'border-border-focus bg-accent-primary/5'
+            : isFocused
+              ? (dangerMode ? `${modeConfig.borderColorFocused} outline outline-4 ${modeConfig.outline}` : 'border-border-focus outline outline-4 outline-accent-primary/15')
+              : (dangerMode ? modeConfig.borderColor : 'border-border-strong')}
         `}
       >
         {/* Mention dropdown. Shares this slot with the slash command panel;
             the panel yields whenever the caret is in an @token (issue #236),
             so the two never render at once. */}
         {mention.isActive && (
-          <div className="absolute bottom-full start-0 w-full z-20">
+          // Above the changes bar (and the rest of the footer) it opens over, with a
+          // little air over the composer's edge like the other popovers.
+          <div data-mention-dropdown className="absolute bottom-full start-0 z-30 mb-2 w-full">
             <MentionDropdown
               results={mention.results}
               selectedIndex={mention.selectedIndex}
               isLoading={mention.isLoading}
               onSelect={mention.selectResult}
               onClose={mention.close}
+              groups={mention.groups}
+              link={mention.link}
+              note={harnessIgnoresLinks ? tw('harness.linkedProjectsClaudeOnly') : undefined}
             />
           </div>
         )}
@@ -748,7 +791,7 @@ export const ChatInput = memo(function ChatInput() {
             the panel on caret-in-@token; this also covers the paths that open
             it without a caret (e.g. the "/" toolbar button). */}
         {palette.showSlashCommands && !mention.isActive && (
-          <div className="absolute bottom-full start-0 w-full z-20">
+          <div className="absolute bottom-full start-0 z-30 mb-2 w-full">
             <CommandPalettePanel
               sections={palette.filteredSections}
               selectedSectionIndex={palette.selectedSectionIndex}
@@ -761,10 +804,11 @@ export const ChatInput = memo(function ChatInput() {
           </div>
         )}
 
-        {/* Model switch panel */}
+        {/* Model switch panel. Its chip is in this card's bottom row now (it was in the
+            header), so the list opens upward from the card, as the composer placement does. */}
         {showModelSwitch && (
           <ModelSwitchOverlay
-            placement="header"
+            placement="composer"
             autoSelectQuery={modelSwitchQuery}
             onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); }}
           />
@@ -804,7 +848,6 @@ export const ChatInput = memo(function ChatInput() {
 
         {/* Composer area. The mic button overlaps the input's top-right corner,
             so this is the relative positioning anchor. */}
-        <IdeSelectionTag />
         <div className="relative py-1">
           <RichInput
             ref={textareaRef}
@@ -815,7 +858,9 @@ export const ChatInput = memo(function ChatInput() {
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             onPaste={handleRichPaste}
-            placeholder={isActive ? t('chatInput.placeholder.queueMessage') : t('suggestedCommands.placeholder', { agent })}
+            placeholder={acrossProjects
+              ? tw(isActive ? 'composer.queuePlaceholder' : 'composer.placeholder', { agent })
+              : isActive ? t('chatInput.placeholder.queueMessage') : t('suggestedCommands.placeholder', { agent })}
             disabled={disabled}
             ariaLabel={t('chatInput.ariaLabel', { agent })}
             highlightTokens={pathTokens}
@@ -837,17 +882,40 @@ export const ChatInput = memo(function ChatInput() {
 
         {isEffortSaving && <p role="status" className="px-3 pb-1 text-xs text-text-tertiary">{t('common:effortControl.saving')}</p>}
         {effortError && <p role="alert" className="px-3 pb-1 text-xs text-state-error-fg">{effortError}</p>}
-        {/* Divider */}
-        <div className="border-t border-border-subtle" />
 
-        {/* Bottom bar: mode tag + file tags + action buttons */}
-        <div className="workbench-composer-toolbar flex items-center justify-between px-[5px] py-[3px]">
-          {/* Left: mode tag + file tags.
-              min-w-0 must allow shrinking so that, when narrow, the tags are
-              truncated with an ellipsis instead of wrapping (issue #217). */}
+        {/* Bottom row (board 2A): attach and the model, effort and permission-mode
+            chips at the start; commands, the context ring and send at the end.
+            min-w-0 must allow shrinking so that, when narrow, the chips are
+            truncated with an ellipsis instead of wrapping (issue #217). */}
+        <div className="workbench-composer-toolbar flex items-center justify-between">
           <div className="flex items-center gap-0.5 xs:gap-1 min-w-0">
+            {/* The attach menu opens from this button, upward, so it anchors here. */}
+            <div className="relative shrink-0">
+              <AttachMenu
+                addImageAttachment={addImageAttachment}
+                addFileAttachment={addFileAttachment}
+                addFolderAttachment={addFolderAttachment}
+                isOpen={showAttachMenu}
+                onClose={() => setShowAttachMenu(false)}
+              />
+              <button
+                type="button"
+                className="workbench-composer-control"
+                onClick={() => setShowAttachMenu(prev => !prev)}
+                title={t('chatInput.actionButtons.attachFile')}
+                aria-label={t('chatInput.actionButtons.attachFile')}
+                aria-haspopup="menu"
+                aria-expanded={showAttachMenu}
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                </svg>
+              </button>
+            </div>
+            <ModelTag />
+            <EffortChip />
             {/* Anchor to the composer so narrow desktop panels also constrain the menu. */}
-            <div className="flex items-center" ref={modePanelRef}>
+            <div className="flex items-center min-w-0" ref={modePanelRef}>
               {showModePanel && (
                 <div className="absolute bottom-full start-0 z-30 mb-2 w-[320px] max-w-full">
                   <ModeSelectPanel
@@ -859,19 +927,16 @@ export const ChatInput = memo(function ChatInput() {
               )}
               <InputModeTag mode={mode} onClick={() => setShowModePanel((v) => !v)} />
             </div>
-            <ContextWindowTag />
-            {/* IDE context tag: shows the currently open file/selection and toggles whether it is included */}
           </div>
 
-          {/* Right: model tag + action buttons + attach dropdown menu.
-              The model tag truncates when narrow (min-w-0); the action buttons must
-              always stay whole, so shrink-0 protects them (issue #217). */}
-          <div className="flex items-center gap-0.5 xs:gap-1 min-w-0">
+          {/* The commands button and the send controls must always stay whole, so
+              shrink-0 protects them (issue #217). */}
+          <div className="flex items-center gap-0.5 xs:gap-1 shrink-0">
             {/* The one way into commands and settings; typing "/" opens the same
                 panel. The panel closes itself on any press outside it, this
                 button included, so a press that found it open only closes it. */}
             <Tooltip content={labels.commandsHint} placement="top">
-              <button type="button" className="workbench-composer-command" aria-label={labels.commands}
+              <button type="button" className="workbench-composer-control" aria-label={labels.commands}
                 aria-haspopup="menu" aria-expanded={palette.showSlashCommands}
                 onMouseDown={(e) => {
                   e.preventDefault();
@@ -882,27 +947,16 @@ export const ChatInput = memo(function ChatInput() {
                   paletteWasOpenRef.current = false;
                 }}>
                 <AdjustmentsHorizontalIcon className="w-4 h-4 shrink-0" />
-                <span className="max-xs:hidden">{labels.commands}</span>
               </button>
             </Tooltip>
-            <div className="relative shrink-0">
-            <AttachMenu
-              addImageAttachment={addImageAttachment}
-              addFileAttachment={addFileAttachment}
-              addFolderAttachment={addFolderAttachment}
-              isOpen={showAttachMenu}
-              onClose={() => setShowAttachMenu(false)}
-            />
+            <ContextWindowTag />
             <ActionButtons
-              mode={mode}
               isActive={isActive}
               disabled={disabled || isEffortSaving || isSubmitting}
               hasValue={hasValue}
-              onAttach={() => setShowAttachMenu(prev => !prev)}
               onSubmit={() => { void submitDraft(); }}
               onStop={onStop}
             />
-          </div>
           </div>
         </div>
       </div>

@@ -5,20 +5,11 @@
     "cancel": "إلغاء",
     "close": "إغلاق"
   },
-  "renameTabDialog": {
-    "title": "إعادة تسمية علامة التبويب",
-    "placeholder": "سمِّ علامة التبويب هذه",
-    "hint": "اتركه فارغًا للعودة إلى استخدام عنوان المحادثة."
-  },
   "zoomIndicator": {
     "label": "مستوى التكبير",
     "zoomOut": "تصغير",
     "zoomIn": "تكبير",
     "reset": "إعادة تعيين"
-  },
-  "forbidden": {
-    "title": "403 · الوصول مرفوض",
-    "detail": "هذا الجهاز غير مقترن. افتح AI Bridge على الجهاز المضيف للاتصال."
   },
   "contextChip": {
     "removeContext": "إزالة السياق"
@@ -187,7 +178,8 @@
     "globalHint": "Applies as the default for new messages.",
     "unsupported": "The selected model does not advertise available thinking levels.",
     "saving": "Saving…",
-    "saveFailed": "Could not save the thinking level. Try again."
+    "saveFailed": "Could not save the thinking level. Try again.",
+    "chipLabel": "الجهد: {{level}}"
   },
   "contextMenu": {
     "label": "إجراءات",

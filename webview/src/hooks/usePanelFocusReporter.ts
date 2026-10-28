@@ -4,14 +4,14 @@ import { resolvePanelId } from '@/api/bridge/resolvePanelId';
 import { MessageType } from '@/shared';
 
 /**
- * Report this webview's panel as the last-focused one so the backend routes
- * panel-scoped pushes (editor-context / ide-selection file badge) to only this
- * panel instead of broadcasting to every open Claude panel sharing a workingDir.
+ * Report this window as the last-focused one so the host routes window-scoped
+ * pushes to only this window instead of broadcasting to every open window sharing a
+ * workingDir.
  *
- * Fire-and-forget over `sendRaw`: the backend does not ACK PANEL_FOCUSED, so a
+ * Fire-and-forget over `sendRaw`: the host does not ACK PANEL_FOCUSED, so a
  * request/response send would just time out. sendRaw returns false (drops the
  * message) while disconnected — the connection-ready re-report below (and any later
- * focus event) covers a panel that opened already-focused before the socket was open.
+ * focus event) covers a window that opened already-focused before the connection was up.
  *
  * Mounted once at the app level; cleans up its listeners on unmount.
  */
@@ -34,26 +34,23 @@ export function usePanelFocusReporter(): void {
       }
     };
 
-    // A single reporter fired by every "this panel became active" signal. JCEF
-    // opens each editor tab as its own browser, but several panels can share ONE
-    // IDE window, so window 'focus' does NOT fire when the user switches between
-    // two already-visible panels — it would leave lastFocused stuck on the
-    // last-OPENED tab. focusin (an input/element gained focus) and pointerdown (a
-    // click anywhere in the panel) catch that intra-window switch, so the file
-    // badge follows the panel the user actually interacted with.
+    // A single reporter fired by every "this window became active" signal. Window 'focus'
+    // alone can miss a switch between two already-visible windows, which would leave
+    // lastFocused stuck on the last-OPENED one. focusin (an input/element gained focus) and
+    // pointerdown (a click anywhere in the window) catch that switch, so pushes follow the
+    // window the user actually interacted with.
     const onFocus = () => report();
     window.addEventListener('focus', onFocus);
     document.addEventListener('focusin', onFocus);
     document.addEventListener('pointerdown', onFocus);
 
-    // Re-assert focus on (re)connect while focused so a panel that opened
-    // already-focused before the socket was ready still registers, and a
-    // reconnect re-establishes which panel is active.
+    // Re-assert focus on connect while focused so a window that opened
+    // already-focused before the connection was ready still registers.
     const unsubscribe = bridge.onConnectionChange((connected) => {
       if (connected && document.hasFocus()) report();
     });
 
-    // A panel that opens already-focused registers immediately.
+    // A window that opens already-focused registers immediately.
     if (document.hasFocus()) report();
 
     return () => {

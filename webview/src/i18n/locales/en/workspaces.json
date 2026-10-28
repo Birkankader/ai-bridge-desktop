@@ -1,0 +1,110 @@
+{
+  "newWorkspace": "New workspace",
+  "dialog": {
+    "createTitle": "Create a workspace",
+    "editTitle": "Edit workspace",
+    "purpose": "Work on connected projects in one chat. Claude reads and edits all of them in the same context.",
+    "editPurpose": "Rename it, change the linked projects, or turn the CLAUDE.md switch on or off.",
+    "close": "Close",
+    "nameLabel": "Name",
+    "namePlaceholder": "e.g. App and website",
+    "projectsLabel": "Projects",
+    "main": "Main project",
+    "linked": "linked",
+    "mainChoice": "Main project",
+    "removeProject": "Remove {{project}} from the workspace",
+    "addProject": "Add a project",
+    "addProjectHint": "pick a known project or a folder",
+    "knownProjects": "Known projects",
+    "noOtherProjects": "No other known projects.",
+    "pickFolder": "Choose a folder…",
+    "rule": "Chats are saved in the main project, and commands run there by default. The main project can't change later; you can add and remove linked projects whenever you like.",
+    "claudeMdTitle": "Also read the linked projects' CLAUDE.md files",
+    "claudeMdHint": "Each linked project's own instructions go to Claude too.",
+    "cliToggle": "Command line equivalent",
+    "cliCopy": "Copy",
+    "cliCopied": "Copied",
+    "cliShellPowerShell": "PowerShell",
+    "cliShellSh": "Shell",
+    "cliNote": "In a terminal, this command starts the same setup. The environment variable is included only while the CLAUDE.md switch is on.",
+    "summary_one": "{{count}} project",
+    "summary_other": "{{count}} projects",
+    "needName": "Give the workspace a name.",
+    "needLinked": "Add at least one linked project.",
+    "cancel": "Cancel",
+    "create": "Create workspace",
+    "save": "Save changes",
+    "delete": "Delete workspace",
+    "deleteConfirmTitle": "Delete “{{name}}”?",
+    "deleteConfirmBody": "Its chats are listed under {{project}} again. Nothing on disk is deleted.",
+    "deleteConfirm": "Delete",
+    "deleteCancel": "Keep it",
+    "errorFallback": "The workspace could not be saved.",
+    "unsupported": "This version of the app can't manage workspaces yet."
+  },
+  "list": {
+    "heading": "Workspaces",
+    "empty": "No workspaces yet. Create one to work on connected projects in a single chat.",
+    "edit": "Edit",
+    "editLabel": "Edit workspace {{name}}",
+    "delete": "Delete",
+    "deleteLabel": "Delete workspace {{name}}"
+  },
+  "rail": {
+    "heading": "Workspaces",
+    "switcher": "Workspace: {{name}}. Change",
+    "workspaceChats": "Chats in this workspace",
+    "noChats": "No chats in this workspace yet."
+  },
+  "picker": {
+    "heading": "Workspaces",
+    "projects": "Projects",
+    "search": "Search workspaces or projects",
+    "noMatches": "No workspace or project matches.",
+    "membership_one": "Workspace: {{names}}",
+    "membership_other": "Workspaces: {{names}}",
+    "chats_one": "{{count}} chat",
+    "chats_other": "{{count}} chats",
+    "membershipChats": "{{membership}}, {{chats}}",
+    "note": "A project can be in several workspaces. Chats are listed in the workspace they started in; opening a project on its own shows only its own chats."
+  },
+  "header": {
+    "workspace": "Workspace"
+  },
+  "permission": {
+    "runsIn": "Runs in",
+    "fileIn": "File in",
+    "fullCommand": "Full command"
+  },
+  "changes": {
+    "summaryProjects_one": "{{count}} file changed in {{projects}} projects",
+    "summaryProjects_other": "{{count}} files changed in {{projects}} projects"
+  },
+  "composer": {
+    "placeholder": "Ask {{agent}}. Use @ to pick files from any project in this workspace, / for commands…",
+    "queuePlaceholder": "Add a message to the queue. Use @ to pick files from any project in this workspace…"
+  },
+  "mention": {
+    "inChat": "in this chat",
+    "notLinked": "not linked to this chat",
+    "linkAndAdd": "Link and add",
+    "linking": "Linking…",
+    "explain": "If you link {{project}}, it is added to this chat. Claude can read and edit its files too; the chat continues with the linked project from the next message.",
+    "cli": "On the command line:",
+    "saveAsWorkspace": "Save as a workspace",
+    "linkFailed": "Couldn't link the project: {{error}}",
+    "linkUnavailable": "Linking isn't available right now."
+  },
+  "harness": {
+    "linkedProjectsClaudeOnly": "Linked projects are used only with Claude Code; this chat's agent works in the main project alone."
+  },
+  "review": {
+    "kickerProjects_one": "Changes in this session, in {{count}} project",
+    "kickerProjects_other": "Changes in this session, in {{count}} projects",
+    "group": "{{project}} files",
+    "groupOutside": "Outside the workspace",
+    "git_one": "{{count}} change, not committed",
+    "git_other": "{{count}} changes, not committed",
+    "gitClean": "Nothing uncommitted"
+  }
+}

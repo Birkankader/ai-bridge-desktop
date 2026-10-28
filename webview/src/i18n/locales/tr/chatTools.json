@@ -238,5 +238,40 @@
   "imageSummary": {
     "label": "{{file}} · metin olarak gönderildi",
     "title": "Model resim görmediği için bu resim metin açıklaması olarak gönderildi. Göstermek için tıklayın."
+  },
+  "step": {
+    "sentence": {
+      "read": "{{target}} okundu",
+      "edit": "{{target}} düzenlendi",
+      "write": "{{target}} yazıldı",
+      "bash": "{{target}} çalıştırıldı",
+      "grep": "{{target}} arandı",
+      "glob": "{{target}} desenine uyan dosyalar listelendi",
+      "webFetch": "{{target}} getirildi",
+      "webSearch": "Web'de {{target}} arandı",
+      "todo": "Yapılacaklar güncellendi",
+      "agent": "Ajan çalıştırıldı: {{target}}",
+      "skill": "{{target}} becerisi kullanıldı",
+      "toolSearch": "Araçlar arandı",
+      "enterPlan": "Plan moduna girildi",
+      "mcp": "{{target}} çağrıldı",
+      "generic": "{{target}} kullanıldı"
+    },
+    "result": {
+      "running": "Çalışıyor",
+      "noResult": "Sonuç yok",
+      "declined": "Reddedildi",
+      "failed": "Başarısız",
+      "applied": "Uygulandı",
+      "appliedAt": "Uygulandı {{time}}",
+      "lines": "satır {{from}}–{{to}}",
+      "todoProgress": "{{done}} / {{total}} tamam",
+      "lineCount_one": "{{count}} satır",
+      "lineCount_other": "{{count}} satır",
+      "results_one": "{{count}} sonuç",
+      "results_other": "{{count}} sonuç",
+      "files_one": "{{count}} dosya",
+      "files_other": "{{count}} dosya"
+    }
   }
 }

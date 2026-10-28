@@ -8,6 +8,7 @@ import { useChatInputFocus } from '@/contexts/ChatInputFocusContext';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
 import { isMobile } from '@/config/environment';
 import { useTranslation } from '@/i18n';
+import { useEscapeLayer } from '@/components/escapeLayer';
 
 export function SessionDropdown() {
   const { t } = useTranslation('chat');
@@ -27,6 +28,7 @@ export function SessionDropdown() {
     hasMoreSessions,
   } = useSessionList();
   const [isOpen, setIsOpen] = useState(false);
+  useEscapeLayer(isOpen);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Session names remain in the menu; do not repeat a prompt in the fixed bar.

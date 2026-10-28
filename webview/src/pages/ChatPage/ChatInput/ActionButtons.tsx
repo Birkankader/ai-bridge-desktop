@@ -1,55 +1,37 @@
-import { InputMode, INPUT_MODES } from '../../../types/chatInput';
 import { useTranslation } from '@/i18n';
 
 interface Props {
-  mode: InputMode;
   isActive: boolean;
   disabled: boolean;
   hasValue: boolean;
-  onAttach?: () => void;
   onSubmit: () => void;
   onStop?: () => void;
 }
 
+/**
+ * The composer's send and stop controls (the attach button sits at the start of
+ * the bottom row, beside the chips).
+ *
+ * Send is pine, whatever the permission mode: the mode is named by its chip and,
+ * for the loose ones, by the composer's border. Stop is solid ink, as on board
+ * 2A. While a reply runs, a draft with text shows both, so it can be queued.
+ */
 export function ActionButtons(props: Props) {
-  const {
-    mode,
-    isActive,
-    disabled,
-    hasValue,
-    onAttach,
-    onSubmit,
-    onStop,
-  } = props;
+  const { isActive, disabled, hasValue, onSubmit, onStop } = props;
   const { t } = useTranslation('chat');
-  const config = INPUT_MODES[mode];
 
   return (
-    <div className="flex items-center gap-1.5 pb-[1px]">
-      <div className="flex items-center gap-0.5">
-        {/* Paperclip (attach) button */}
-        <button
-            type="button"
-            className="flex items-center justify-center w-6 h-6 rounded-full text-text-tertiary hover:text-text-secondary hover:bg-surface-hover"
-            onClick={onAttach}
-            title={t('chatInput.actionButtons.attachFile')}
-        >
-          <svg className="w-[14px] h-[14px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
-          </svg>
-        </button>
-      </div>
-
-      {/* Send/stop button */}
+    <div className="flex items-center gap-1.5">
       {isActive && onStop && (
         <button
           type="button"
           onClick={onStop}
-          className={`flex items-center justify-center workbench-send w-[26px] h-[26px] rounded-md ${config.sendButtonBg} text-text-inverse transition-colors`}
+          className="workbench-send flex h-8 w-8 items-center justify-center rounded-[9px] bg-text-primary text-surface-base transition-opacity hover:opacity-85"
           title={t('chatInput.actionButtons.stopGenerating')}
+          aria-label={t('chatInput.actionButtons.stopGenerating')}
         >
-          <svg className="w-5 h-5" viewBox="0 0 16 16" fill="currentColor">
-            <rect x="4" y="4" width="8" height="8" rx="1" />
+          <svg className="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="9" height="9" rx="1.5" />
           </svg>
         </button>
       )}
@@ -59,16 +41,17 @@ export function ActionButtons(props: Props) {
           onClick={onSubmit}
           disabled={disabled || !hasValue}
           className={`
-            flex items-center justify-center workbench-send w-[26px] h-[26px] rounded-md transition-colors
-            ${config.sendButtonBg} text-text-inverse
+            workbench-send flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors
+            bg-accent-primary text-accent-primary-fg hover:bg-accent-primary-hover
             ${disabled || !hasValue
               ? 'opacity-40 cursor-not-allowed'
               : 'opacity-100'
             }
           `}
           title={t('chatInput.actionButtons.sendMessage')}
+          aria-label={t('chatInput.actionButtons.sendMessage')}
         >
-          <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 19V5" />
             <path d="M5 12l7-7 7 7" />
           </svg>

@@ -6,6 +6,7 @@ import {cn} from "@/utils/cn.ts";
 import {ToolUseBlockDto} from "@/dto/message/ContentBlockDto";
 import {useToolStatus, useToolDeclined, type ToolStatus} from "./toolStatus";
 import {useSoftWrapToggle} from "@/pages/ChatPage/message-renderers/components/useSoftWrapToggle";
+import {useInsideStep} from "./stepContext";
 
 /**
  * The tool_use block currently being rendered. ToolRenderer provides it so deep
@@ -20,6 +21,8 @@ export function useCurrentToolUse(): ToolUseBlockDto | undefined {
 
 export * from './RendererProps';
 export * from './toolStatus';
+export * from './stepContext';
+export * from './promptOwned';
 
 /**
  * A user's denial decision, shown in the error colour the way the CLI shows it,
@@ -71,6 +74,23 @@ export const ToolWrapper = (props: {
         : status === 'error' || status === 'declined' ? 'text-state-error-fg'
         : status === 'progress' ? 'text-text-secondary animate-pulse'
         : 'text-text-tertiary';
+    // Drawn inside an expanded step: the step's own line carries the status mark
+    // and the indent, so this is just the detail.
+    const insideStep = useInsideStep();
+
+    if (insideStep) {
+        return (
+            <div className={cn('group pb-1', groupClassName)}>
+                <div className="min-w-0">
+                    <div className={cn(`mt-0.5`, className)} onClick={onClick}>
+                        {children}
+                    </div>
+                    {declined && <DeclinedNote text={declined} />}
+                </div>
+                {message?.context && <ContextPills context={message.context} />}
+            </div>
+        );
+    }
 
     return (
         <div className={cn(`group pt-2 pb-4 ps-6 pe-3`, groupClassName)}>

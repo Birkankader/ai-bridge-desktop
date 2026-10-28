@@ -18,6 +18,8 @@ import {isMcpToolName} from "./ToolRenderers/Mcp/Generic/cursorMcp";
 import {StreamSafeErrorBoundary} from "@/components/StreamSafeErrorBoundary";
 import { useTranslation } from '@/i18n';
 import {ToolRenderFailure} from './ToolRenderFailure';
+import {ToolStep} from './ToolStep';
+import {isStepTool} from './stepSummary';
 
 interface ToolRendererProps {
     toolUse: ToolUseBlockDto;
@@ -78,7 +80,12 @@ export const ToolRenderer: React.FC<ToolRendererProps> = ({toolUse, message}) =>
                 }
             >
                 <ToolUseContext.Provider value={toolUse}>
-                    {body}
+                    {/* Most tools are a side step in the reply: one compact line that
+                        opens to the renderer's full detail. The few whose content the
+                        user reads as the answer (a question, a plan) keep their card. */}
+                    {isStepTool(toolUse.name)
+                        ? <ToolStep toolUse={toolUse} toolResult={toolResult} status={status}>{body}</ToolStep>
+                        : body}
                 </ToolUseContext.Provider>
             </ToolDeclinedContext.Provider>
         </ToolStatusContext.Provider>

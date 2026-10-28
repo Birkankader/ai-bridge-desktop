@@ -1,11 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// `start()` opens the /logs control socket; the history buffer under test has
+// `start()` reaches the Bridge for the IPC connection; the history buffer under test has
 // nothing to do with it, so stub the transport out entirely.
-vi.mock('../../bridge/authToken', () => ({
-  ensureAuthTokenReady: () => new Promise(() => {}), // never resolves — no socket
-  authSubprotocols: () => [],
-  isRemoteBlocked: () => false,
+vi.mock('../../bridge/Bridge', () => ({
+  getBridge: () => ({ isConnected: false, onConnectionChange: () => () => {}, sendRaw: () => false }),
 }));
 
 import { LogForwarder } from '../LogForwarder';

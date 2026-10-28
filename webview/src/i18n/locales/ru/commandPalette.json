@@ -13,6 +13,7 @@
     "mentionFile": "Упомянуть файл из этого проекта...",
     "clearConversation": "Очистить разговор",
     "resumeConversation": "Возобновить разговор",
+    "toggleSidebar": "Показать/скрыть боковую панель",
     "showBackgroundTasks": "Рабочий процесс: показать фоновые задачи",
     "scheduleSend": "Запланировать сообщение..."
   },
@@ -60,13 +61,16 @@
     "generalConfig": "Общая конфигурация..."
   },
   "support": {
-    "copyFrontLog": "Скопировать журнал фронтенда плагина",
-    "copyFrontLogDone": "Журнал фронтенда скопирован ({{count}} строк)",
-    "copyFrontLogFailed": "Нет журнала фронтенда для копирования",
+    "copyFrontLog": "Скопировать журнал интерфейса",
+    "copyFrontLogDone_one": "Журнал интерфейса скопирован ({{count}} строка)",
+    "copyFrontLogDone_few": "Журнал интерфейса скопирован ({{count}} строки)",
+    "copyFrontLogDone_many": "Журнал интерфейса скопирован ({{count}} строк)",
+    "copyFrontLogDone_other": "Журнал интерфейса скопирован ({{count}} строки)",
+    "copyFrontLogFailed": "Нет журнала интерфейса для копирования",
     "viewHelpDocs": "Открыть справочную документацию",
-    "restartPlugin": "Перезапустить плагин",
+    "restartPlugin": "Перезапустить бэкенд",
     "restartConfirm": {
-      "title": "Перезапустить плагин?",
+      "title": "Перезапустить бэкенд?",
       "message": "Незавершённая работа будет прервана.",
       "confirmLabel": "Перезапустить"
     }

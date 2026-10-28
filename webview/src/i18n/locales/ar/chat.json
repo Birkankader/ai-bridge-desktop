@@ -7,8 +7,8 @@
       "prompt": "اشرح غرض هذا المشروع وبنيته ونقاط الدخول الرئيسية فيه. لا تغيّر أي ملفات."
     },
     "review": {
-      "label": "راجع الشيفرة المحددة",
-      "prompt": "راجع الشيفرة في سياق المحرر المرفق من حيث الصحة والوضوح والأخطاء المحتملة. إذا لم تُرفق أي شيفرة، فاسألني عن الشيفرة التي يجب مراجعتها. لا تعدّل الملفات بعد."
+      "label": "راجع ملفًا",
+      "prompt": "راجع الشيفرة في الملف الذي أذكره من حيث الصحة والوضوح والأخطاء المحتملة. إذا لم أذكر ملفًا، فاسألني عن الشيفرة التي يجب مراجعتها. لا تعدّل الملفات بعد."
     },
     "plan": {
       "label": "خطّط لتغيير",
@@ -56,17 +56,6 @@
   },
   "inputBanner": {
     "close": "إغلاق"
-  },
-  "connectionLost": {
-    "offline": "لا يوجد اتصال بالإنترنت. جارٍ انتظار الشبكة{{dots}}",
-    "reconnecting": "انقطع الاتصال بالخلفية. جارٍ إعادة الاتصال{{dots}}",
-    "retryingIn": "انقطع الاتصال بالخلفية. المحاولة التالية خلال {{seconds}} ث",
-    "retryNow": "إعادة المحاولة الآن"
-  },
-  "browserPermission": {
-    "enableFromSettings": "التفعيل من إعدادات المتصفح",
-    "allow": "سماح",
-    "dismiss": "تجاهل"
   },
   "streamError": {
     "authDiagnosis": {
@@ -149,14 +138,13 @@
       "newChat": "محادثة جديدة",
       "noMatchingSessions": "لا توجد جلسات مطابقة",
       "noSessionsYet": "لا توجد جلسات بعد",
-      "wslHostMismatch": "هذا المشروع داخل WSL. افتحه من صدفة WSL (شغّل `ai-bridge`) لعرض المحادثات السابقة."
+      "wslHostMismatch": "هذا المشروع داخل WSL، لذا لا يستطيع تطبيق Windows عرض محادثاته السابقة. افتح المشروع من قرص Windows أو استخدم Claude Code في صدفة WSL."
     },
     "workingDir": {
       "switchDisabledTitle": "لا يمكن تبديل دليل العمل أثناء نشاط الجلسة",
       "switchTitle": "تبديل دليل العمل",
       "draftBadge": "مسودة",
       "draftBadgeTitle": "تم اختياره عبر إضافة جديد — يصبح دليل عمل دائمًا بمجرد بدء جلسة هنا.",
-      "ideRootTitle": "جذر مشروع IDE",
       "loading": "جارٍ التحميل…",
       "noWorkingDirectoriesFound": "لم يتم العثور على أدلة عمل",
       "browseAll": "تصفح الكل…",
@@ -320,7 +308,6 @@
     "thinking": "التفكير"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "جارٍ تحميل دليل العمل...",
     "loadingEarlierMessages": "جارٍ تحميل الرسائل السابقة…",
     "loadOlderMessages": "تحميل الرسائل الأقدم"
   },
@@ -424,17 +411,10 @@
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
-    "explain": "Explain how the selected code works and the important decisions behind it.",
-    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
-    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
-    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
-  },
-  "codeSelection": {
-    "code": "Selected code",
-    "file": "Open file",
-    "remove": "Remove {{kind}} from your question",
-    "include": "Include {{kind}} in your question",
-    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+    "explain": "اشرح كيف تعمل الشيفرة في الملف الذي أذكره والقرارات المهمة وراءها.",
+    "refactor": "بسّط الشيفرة في الملف الذي أذكره مع الحفاظ على سلوكها. اشرح تغييراتك.",
+    "test": "أضف اختبارات مفيدة للشيفرة في الملف الذي أذكره باستخدام إطار الاختبار الموجود في المشروع.",
+    "fix": "ابحث عن المشكلات في الشيفرة في الملف الذي أذكره وأصلحها. اشرح السبب وتحقق من الإصلاح."
   },
   "apiRecovery": {
     "waiting": {
@@ -486,5 +466,30 @@
     "label": "رسائلي",
     "item": "الرسالة {{index}}: {{preview}}",
     "attachmentOnly": "مرفق"
+  },
+  "entry": {
+    "now": "الآن",
+    "steps_one": "خطوة واحدة",
+    "steps_other": "{{count}} خطوة",
+    "steps_few": "{{count}} خطوات",
+    "steps_many": "{{count}} خطوة",
+    "steps_zero": "لا خطوات",
+    "steps_two": "خطوتان"
+  },
+  "changes": {
+    "summary_one": "تغيّر ملف واحد",
+    "summary_other": "تغيّر {{count}} ملف",
+    "summary_few": "تغيّرت {{count}} ملفات",
+    "summary_many": "تغيّر {{count}} ملفًا",
+    "summary_zero": "لا ملفات متغيرة",
+    "summary_two": "تغيّر ملفان",
+    "statLabel": "أُضيف {{added}} سطر وحُذف {{removed}}",
+    "waiting": "{{count}} بانتظار الرد",
+    "pending": "بانتظارك",
+    "review": "مراجعة",
+    "reviewLabel": "مراجعة تغييرات هذه المحادثة"
+  },
+  "emptyState": {
+    "hint": "صِف مهمتك، أو أرفق ملفًا بالمشبك، أو اكتب / لعرض الأوامر."
   }
 }

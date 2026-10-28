@@ -75,7 +75,7 @@ export function AttachMenu(props: Props) {
   return (
     <div ref={menuRef}>
       {isOpen && (
-        <div className="absolute bottom-full end-0 mb-1 w-40 py-1 bg-surface-overlay border border-border-default rounded-md shadow-lg z-30">
+        <div className="absolute bottom-full start-0 mb-1 w-40 py-1 bg-surface-overlay border border-border-default rounded-md shadow-lg z-30">
           <button onClick={handleAttachImage} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>

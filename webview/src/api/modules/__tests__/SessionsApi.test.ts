@@ -94,7 +94,7 @@ describe('SessionsApi', () => {
         sessions: [],
         serviceError: {
           type: MessageType.WSL_HOST_MISMATCH,
-          reason: 'This project is inside WSL. Open the GUI from your WSL shell (run `ai-bridge`).',
+          reason: 'This project is inside WSL, so the Windows app cannot list its past conversations. Open the project from a Windows drive, or use Claude Code in your WSL shell.',
         },
       });
 

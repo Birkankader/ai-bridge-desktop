@@ -1,4 +1,4 @@
-import { WorkbenchMark } from '@/components/WorkbenchMark';
+import { OdakMark } from '@/components/AppShell/OdakMark';
 import { APP_NAME } from '@/config/app';
 import { useTranslation } from '@/i18n';
 import { useSessionContext } from '@/contexts/SessionContext';
@@ -12,11 +12,10 @@ export const EmptyState = () => {
   return (
     <div className="workbench-empty h-full flex flex-col items-center justify-center">
       <div className="workbench-welcome-brand">
-        <WorkbenchMark />
+        <OdakMark className="h-12 w-12" />
         <h1>{APP_NAME}</h1>
       </div>
-      <p className="workbench-welcome-hint">{t('suggestedCommands.welcome')}</p>
-      <p className="workbench-selection-hint">{t('codeSelection.hint')}</p>
+      <p className="workbench-welcome-hint">{t('emptyState.hint')}</p>
       <div className="workbench-starters" aria-label={t('starters.label')}>
         {(['explain', 'review', 'plan'] as const).map(id => <button key={id} type="button"
           onClick={() => insertIntoComposer(t(`starters.${id}.prompt`))}>

@@ -8,8 +8,8 @@ interface Props extends HTMLProps<HTMLButtonElement> {
 }
 
 /**
- * A single item in the composer's bottom row (permission mode, context usage,
- * attached file, model).
+ * A chip in the composer's bottom row (permission mode, model, effort): a quiet
+ * 28px control that gains a background on hover, as on board 2A.
  *
  * `whitespace-nowrap` + `min-w-0` keep the row intact when space runs out: a
  * tag shrinks and ellipsizes instead of wrapping onto a second line and pushing
@@ -25,12 +25,13 @@ export function Tag(props: Props) {
         <button
             type={type}
             className={`
-                inline-flex items-center gap-1 px-2 py-[2px] rounded
-                text-[0.8461rem] font-medium transition-colors
+                inline-flex h-[28px] items-center gap-[4px] ps-[10px] pe-[8px] rounded-[7px]
+                text-[1rem] font-normal transition-colors
                 min-w-0 whitespace-nowrap
+                focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus
                 ${disabled
                     ? 'text-text-tertiary cursor-default'
-                    : 'text-text-secondary cursor-pointer hover:bg-surface-hover'
+                    : 'text-text-primary cursor-pointer hover:bg-surface-hover'
                 }
                 ${className}
             `}

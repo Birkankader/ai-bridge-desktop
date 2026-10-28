@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # resolve-python.sh — find a Python 3 interpreter for the repo's build scripts.
-# Sourced by scripts/build.sh (source-zip, update-repo-test) and distribution/release_site.sh.
+# Sourced by scripts/build.sh (source-zip).
 #
 # resolve_python [MIN_MINOR]
 #   Sets the PYTHON array to the first of `python3`, `python`, `py -3` that runs Python

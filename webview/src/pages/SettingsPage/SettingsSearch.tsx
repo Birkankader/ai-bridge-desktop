@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
+import { MagnifyingGlassIcon } from '@heroicons/react/20/solid';
 import { useRouter } from '@/router';
 import { useTranslation } from '@/i18n';
 import { categoryById, categoryForRoute, type SettingEntry } from './catalog';
@@ -54,22 +55,28 @@ export function SettingsSearchInput() {
   const { query, setQuery } = useSettingsSearch();
 
   return (
-    <div className="workbench-settings-search border-b border-border-default px-4 py-2">
-      <input
-        type="search"
-        value={query}
-        aria-label={t('search.label')}
-        placeholder={t('search.placeholder')}
-        className="w-full rounded border border-border-default bg-surface-base px-3 py-2 text-sm text-text-primary"
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          // The first Escape clears the search; only the next one closes settings.
-          if (event.key === 'Escape' && query) {
-            event.stopPropagation();
-            setQuery('');
-          }
-        }}
-      />
+    <div className="workbench-settings-search border-b border-border-default px-4 py-2.5">
+      <div className="relative">
+        <MagnifyingGlassIcon
+          className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary"
+          aria-hidden
+        />
+        <input
+          type="search"
+          value={query}
+          aria-label={t('search.label')}
+          placeholder={t('search.placeholder')}
+          className="h-9 w-full rounded-lg border border-border-default bg-surface-raised ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary"
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // The first Escape clears the search; only the next one closes settings.
+            if (event.key === 'Escape' && query) {
+              event.stopPropagation();
+              setQuery('');
+            }
+          }}
+        />
+      </div>
     </div>
   );
 }

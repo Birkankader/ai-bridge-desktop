@@ -7,6 +7,7 @@ import { useTranslation } from '@/i18n';
 import { ScheduleSendPopover } from '../ChatInput/ScheduleSendPopover';
 import { formatAbsolute, relativeParts } from './formatSchedule';
 import { useNow } from '@/hooks/useNow';
+import { useEscapeLayer } from '@/components/escapeLayer';
 
 function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; now: number }) {
   const { t } = useTranslation('chat');
@@ -80,6 +81,7 @@ export function ScheduledMessagesPanel() {
   const panelRef = useRef<HTMLDivElement>(null);
   // Tick once a second while the panel is open so the relative labels stay live.
   const now = useNow(panelOpen);
+  useEscapeLayer(panelOpen);
 
   // Move focus into the panel on open so Escape acts on it; restore on close.
   useEffect(() => {

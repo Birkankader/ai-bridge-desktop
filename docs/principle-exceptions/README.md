@@ -1,6 +1,6 @@
 # Record of principle exceptions
 
-> Last updated: 2026-09-05
+> Last updated: 2026-10-27
 > Do not record the revision history by editing this file; check it with `git log`.
 
 The **★ Core Principles** in `CLAUDE.md` are principles. They are different from laws that must be obeyed without exception, but they are a baseline to follow as far as possible, and the default is always "keep them".
@@ -35,3 +35,7 @@ NNN-short-topic.md      NNN = issue or PR number
   Use the undocumented `control_request{subtype:"mcp_status"}` as the first choice for listing MCP servers
 - [356-rewind-and-fork-hidden-cli-flags.md](./356-rewind-and-fork-hidden-cli-flags.md) —
   Implement rewind and fork with CLI flags not shown in `--help` (`--rewind-files`, `--resume-session-at`)
+- [25-initialize-control-request.md](./25-initialize-control-request.md) —
+  Read the model and command lists from the undocumented `control_request{subtype:"initialize"}`
+- [270-reload-plugins-side-question-control-requests.md](./270-reload-plugins-side-question-control-requests.md) —
+  Run `/reload-plugins` and `/btw` through the undocumented `reload_plugins` and `side_question` control requests

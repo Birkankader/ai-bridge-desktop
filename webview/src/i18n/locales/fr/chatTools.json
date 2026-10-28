@@ -350,5 +350,40 @@
   "imageSummary": {
     "label": "{{file}} · envoyée en texte",
     "title": "Le modèle ne voit pas les images : cette image a été envoyée comme description textuelle. Cliquez pour l'afficher."
+  },
+  "step": {
+    "sentence": {
+      "read": "A lu {{target}}",
+      "edit": "A modifié {{target}}",
+      "write": "A écrit {{target}}",
+      "bash": "A exécuté {{target}}",
+      "grep": "A recherché {{target}}",
+      "glob": "A listé les fichiers correspondant à {{target}}",
+      "webFetch": "A récupéré {{target}}",
+      "webSearch": "A recherché sur le web {{target}}",
+      "todo": "A mis à jour la liste de tâches",
+      "agent": "A lancé un agent : {{target}}",
+      "skill": "A utilisé la compétence {{target}}",
+      "toolSearch": "A cherché des outils",
+      "enterPlan": "Mode plan activé",
+      "mcp": "A appelé {{target}}",
+      "generic": "A utilisé {{target}}"
+    },
+    "result": {
+      "running": "En cours",
+      "noResult": "Aucun résultat",
+      "declined": "Refusé",
+      "failed": "Échec",
+      "applied": "Appliqué",
+      "appliedAt": "Appliqué à {{time}}",
+      "lines": "lignes {{from}}–{{to}}",
+      "todoProgress": "{{done}} / {{total}} faites",
+      "lineCount_one": "{{count}} ligne",
+      "lineCount_other": "{{count}} lignes",
+      "results_one": "{{count}} résultat",
+      "results_other": "{{count}} résultats",
+      "files_one": "{{count}} fichier",
+      "files_other": "{{count}} fichiers"
+    }
   }
 }

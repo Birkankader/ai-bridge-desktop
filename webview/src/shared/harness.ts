@@ -2,12 +2,10 @@
  * Agent runtimes ("harnesses") a chat can run on.
  *
  * `claude` is the Claude Code CLI itself. The others are third-party agents that
- * speak the Agent Client Protocol (ACP) over stdio; the backend runs them through
- * its ACP bridge, which presents them to the rest of the plugin as a Claude-style
+ * speak the Agent Client Protocol (ACP) over stdio; the host runs them through
+ * its ACP bridge, which presents them to the rest of the app as a Claude-style
  * stream-json process. Each one is started with the official command its own
  * users would type in a terminal — nothing here depends on an SDK.
- *
- * Mirrored 1:1 between backend/src/shared and webview/src/shared.
  */
 export const HARNESS_IDS = ['claude', 'opencode', 'deepseek'] as const;
 export type HarnessId = typeof HARNESS_IDS[number];

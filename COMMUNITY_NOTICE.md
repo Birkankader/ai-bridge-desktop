@@ -10,30 +10,59 @@ This is a modified local distribution, prepared on 2026-09-08 from
 Original authorship, copyright notices and the GNU Affero General Public License
 version 3 are retained; see `LICENSE` and the upstream source headers.
 
-The UI and JetBrains descriptor display name is AI Bridge.
+The display name of the application is AI Bridge.
 
 AI Bridge modifications and release preparation: 2026-09-08, Birkan Kader.
 This software is distributed under GNU AGPL v3 without warranty.
 
-The corresponding modified source is supplied alongside the plugin. Keep this
-notice, LICENSE, and the matching source available when sharing the distribution.
-This release uses its own plugin ID, `com.birkankader.ai-bridge`,
-namespace and settings directory (`~/.ai-bridge`). It installs independently of upstream versions
-and does not automatically migrate or remove their data. No upstream sponsor,
-telemetry, announcement or plugin-update service is used.
+## From a JetBrains plugin to a desktop app
 
-Build from this directory with JDK 17, Node.js and the pinned pnpm version:
+AI Bridge began as a JetBrains plugin (Kotlin, a JCEF web view and a Node.js
+backend). Version 0.13 moved it to a desktop application: a Tauri shell, a Rust
+backend and the same React interface, in one process. The plugin, the Node.js
+backend and the `ai-bridge` terminal launcher were retired with that move; the
+last tree that has their source is commit `e74c71a` of the repository. Plugin
+users keep the last plugin version, which gets no further releases.
+
+The corresponding modified source is supplied alongside the installer, as
+`ai-bridge-desktop-<version>-source.zip`. Keep this notice, LICENSE, and the
+matching source available when sharing the distribution.
+The desktop application has the identifier `com.birkankader.ai-bridge.desktop`;
+the plugin used the plugin ID `com.birkankader.ai-bridge`. Both use the
+settings directory (`~/.ai-bridge`). AI Bridge installs independently of upstream
+versions and does not automatically migrate or remove their data. No upstream
+sponsor, telemetry, announcement or update service is used; the application asks
+only birkankader.com for newer versions of itself.
+
+Build from this directory with Rust 1.88, Node.js and the pinned pnpm version
+(Python 3 is needed for the source archive):
 
 ```sh
-bash ./scripts/build.sh be-install
 bash ./scripts/build.sh wv-install
-bash ./scripts/build.sh be-lint
 bash ./scripts/build.sh wv-lint
-bash ./scripts/build.sh be-test --maxWorkers=2
-bash ./scripts/build.sh wv-test --maxWorkers=2
-bash ./scripts/build.sh test --max-workers=2
-bash ./scripts/build.sh dist
+bash ./scripts/build.sh wv-test
+bash ./scripts/build.sh desktop-lint
+bash ./scripts/build.sh desktop-test
+bash ./scripts/build.sh desktop-build
 ```
 
-The build requires no private upstream build keys. A fresh build fetches the
-declared IntelliJ SDK and JetBrains Runtime. Current release validation is recorded in `docs/reports/AI_BRIDGE_0.1_TR.md`.
+The build requires no private upstream build keys, and no signing key (a key is
+needed only to sign an update for publication). A fresh build fetches the Rust
+crates and npm packages pinned by `desktop/Cargo.lock` and the pnpm lockfiles.
+Release validation of the plugin era is recorded in
+`docs/reports/AI_BRIDGE_0.1_TR.md`; the design of the desktop application is in
+`docs/desktop/ARCHITECTURE.md`.
+
+## Bundled fonts
+
+The AI Bridge interface ships three typefaces, unmodified, from the
+[@fontsource](https://fontsource.org) packages. Each is licensed under the
+SIL Open Font License, Version 1.1; the license text is in
+`webview/public/licenses/fonts-OFL.txt` and is served with the app at
+`/licenses/fonts-OFL.txt`.
+
+| Typeface | Used for | Package | Copyright |
+|---|---|---|---|
+| Literata | Claude's prose | `@fontsource/literata` 5.3.0 | Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata) |
+| Instrument Sans | interface text | `@fontsource/instrument-sans` 5.3.0 | Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans) |
+| DM Mono | code | `@fontsource/dm-mono` 5.3.0 | Copyright 2020 The DM Mono Project Authors (https://www.github.com/googlefonts/dm-mono) |

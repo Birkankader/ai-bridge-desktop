@@ -1,12 +1,13 @@
 ---
 name: pr-checklist
 description: >-
-  Pre-PR review checklist for the AI Bridge JetBrains plugin project. Verifies a
+  Pre-PR review checklist for the AI Bridge desktop app project. Verifies a
   change is ready to open a pull request against main — rebased onto the latest
-  main, feature docs written for feature PRs, no marketplace-forbidden Internal/
-  Deprecated JetBrains APIs, all three test layers passing, the project's core
-  principles (CLI equivalence, original-data preservation, consistent naming)
-  respected, and the lessons learned during the work recorded to memory.
+  main, feature docs written for feature PRs, the layers' lint and tests
+  passing (webview, Rust, scripts), the project's core principles (CLI
+  equivalence, original-data preservation, consistent naming, the Host trait,
+  business logic only in the core) respected, the public contracts untouched,
+  and the lessons learned during the work recorded to memory.
   Use before opening or updating a PR. Trigger on: before opening a PR,
   pre-PR review, pre-contribution check, review my PR, pre-PR, is the PR ready?,
   open a PR, ready for PR, PR checklist, contribution check, PR öncesi kontrol.
@@ -38,7 +39,7 @@ git fetch origin
 git rebase origin/main
 ```
 
-- If there are conflicts after the rebase, resolve them and run the 3-layer build/tests again.
+- If there are conflicts after the rebase, resolve them and run the lint and test commands of item 4 again.
 - If the branch has already been pushed, point out that a force-push (`--force-with-lease`) is needed after the rebase.
 
 ### 2. Feature Docs for Feature PRs (required)
@@ -51,18 +52,7 @@ Feature docs are English-only — do not add translated copies in other language
 ls docs/features/          # check the next number (NNN)
 ```
 
-### 3. No Marketplace-Forbidden APIs (required)
-
-JetBrains **Internal APIs** (`@ApiStatus.Internal`, classes inside `impl` packages) are **forbidden** —
-the Marketplace Plugin Verifier flags them as errors and publication is rejected. Avoid **Deprecated APIs** too (they produce warnings).
-If a native feature needs a risky API, work around it with reflection or a public alternative API.
-
-```bash
-# Static check (the same family of greps as the local precheck skill)
-grep -rn "@ApiStatus.Internal\|StartupManager\|PluginManagerConfigurable" src/main/kotlin --include="*.kt"
-```
-
-### 3.5. Commit Subject of 72 Characters (required, on every commit)
+### 3. Commit Subject of 72 Characters (required, on every commit)
 
 **This item is enforced when committing, not right before the PR.** If you only discover it here, the commits have already been pushed,
 so you have to rewrite the messages and force-push — and that rewrite has actually caused an incident before (the branch was reset onto
@@ -87,17 +77,21 @@ ls .git/hooks/commit-msg 2>/dev/null || echo "No hook — if this is a fresh clo
 A subject usually gets too long because it **tries to fit two things into one line** (`A, and B`). In that case, do not shorten it —
 **move the detail into the body or split the commit.**
 
-### 4. 3-Layer Tests + lint + build Pass (required)
+### 4. Lint + Tests + Build Pass (required)
 
-Unless stated otherwise, "tests" means **all 3 layers: WebView / Backend / Kotlin**.
+Unless stated otherwise, "tests" means **every layer the change touches: WebView / Rust / scripts**.
 All development follows TDD (test first → confirm it fails → implement).
 
 ```bash
-bash ./scripts/build.sh wv-test
 bash ./scripts/build.sh wv-lint
-bash ./scripts/build.sh be-lint
-bash ./scripts/build.sh full-build
+bash ./scripts/build.sh wv-test
+bash ./scripts/build.sh desktop-lint
+bash ./scripts/build.sh desktop-test
+bash ./scripts/build.sh script-test    # when scripts/ changed
+bash ./scripts/build.sh desktop-build  # when packaging, the sidecar or the updater changed (Windows)
 ```
+
+CI runs the first five on Ubuntu and Windows, so a change that passes only on the developer's OS is not done.
 
 ### 5. Guaranteed Behavior Across OSes/Environments (Cross-Platform) (required)
 
@@ -105,28 +99,42 @@ Any code with even a slight chance of touching the OS must work safely on **all 
 In particular, **Windows is not a single environment** — treat `cmd` / PowerShell / **WSL** / **WSL2** each as a separate shell,
 and check any new external command against this all-environment checklist. Review from a pessimistic point of view.
 
-- **Paths**: use `path.join()` instead of hardcoding `/`. Normalize case when comparing paths (Windows/APFS insensitive vs. Linux sensitive).
-- **Shell commands**: avoid Unix-only commands (`which`, `chmod`, `kill`, POSIX pipes). **Avoiding shell tokenization** is an established pattern in this project.
-- **Environment variables**: `HOME` (Unix) vs. `USERPROFILE`/`HOMEDIR` (Windows). Never use one on its own.
-- **Line endings**: do not hardcode `\n`; account for Windows `\r\n`. Use `os.tmpdir()` for temporary directories, and watch out for executable extensions (`.sh` vs. `.cmd`/`.bat`).
-- **Processes**: Unix signals (`SIGTERM`/`SIGKILL`) are not supported on Windows — branching is required.
-- **WSL/WSL2**: watch out for **PATH asymmetry** when locating `claude`/`node`. Inherit `.bashrc` through a login shell (`bash -lic`) to obtain the PATH.
+- **Paths**: build them with `Path`/`PathBuf` joins instead of hardcoding `/` or `\`. Normalize case when comparing paths (Windows/APFS insensitive vs. Linux sensitive).
+- **Shell commands**: avoid Unix-only commands (`which`, `chmod`, `kill`, POSIX pipes). **Avoiding shell tokenization** (pass arguments, not a command line) is an established pattern in this project.
+- **Environment variables**: `HOME` (Unix) vs. `USERPROFILE` (Windows). Never use one on its own; `Paths::from_env` is the one place that knows.
+- **Line endings**: do not hardcode `\n`; account for Windows `\r\n`. Use `std::env::temp_dir()` for temporary directories, and watch out for executable extensions (`.sh` vs. `.cmd`/`.bat`/`.exe`).
+- **Processes**: Unix signals (`SIGTERM`/`SIGKILL`) do not exist on Windows (the core uses a Job Object there and a process group elsewhere) — branch with `cfg` and test both sides.
+- **WSL/WSL2**: a project inside WSL arrives as a UNC path the Windows app cannot run the CLI in (the app says so); watch out for **PATH asymmetry** when locating `claude`.
+- **No program runs that was not chosen**: a project folder or a click must not start an executable the user did not pick (ARCHITECTURE section 5, rules 6 and 7).
 
 ### 6. Adherence to the Project's Own Principles (required)
 
-- **CLI equivalence & no dependency on the official SDK/internal protocols**: use official `claude` CLI commands as the baseline. Imitate only the UX of reference apps.
-- **Original data preservation**: forward original structures such as JSONL entries to the WebView without editing or renaming them (range splitting is allowed).
-- **Consistent naming**: the same verb for the same operation. IPC `type` uses the `MessageType` enum (no string literals).
+- **CLI equivalence & no dependency on the official SDK/internal protocols**: use official `claude` CLI commands as the baseline. Imitate only the UX of reference apps. An undocumented protocol needs a recorded exception (`docs/principle-exceptions/`) and the user's decision.
+- **Original data preservation**: forward original structures such as JSONL entries to the WebView without editing or renaming them (range splitting is allowed). CLI payloads stay `serde_json::Value` in Rust.
+- **Consistent naming**: the same verb for the same operation. IPC `type` uses the `MessageType` enum (no string literals); a new member goes into `webview/src/shared/message-type.ts` only (the Rust enum is generated from it) with an English comment, plus a handler in `desktop/crates/ai-bridge-core/src/handlers/`.
+- **The Host trait**: the core never touches the windowing system, a dialog, the OS opener or a file watcher itself; it goes through `trait Host`, and every implementation provides every capability (only genuine no-ops stay no-ops).
+- **No code duplication**: business logic lives in `ai-bridge-core`, not in the app crate and not in the webview.
 
-### 7. PR Body / Commit Messages (required)
+### 7. Public Contracts and Secrets (required)
+
+- The update feed URL `https://birkankader.com/apps/ai-bridge/latest.json`, the identifier `com.birkankader.ai-bridge.desktop`, the `latest.json` and `<ver>/` layout, the artifact names (`ai-bridge-desktop-<ver>-windows-<arch>-setup.exe`, `.sig`, `-source.zip`) and the `~/.ai-bridge` names are unchanged. Any change to them is a separate, deliberate decision of the user.
+- `tauri.conf.json` has no `version` (the single source is `[workspace.package]` in `desktop/Cargo.toml`).
+- No private key, token, `.env` file or personal path is in the diff. `desktop/src-tauri/tauri.updater.conf.json` may hold the public key only.
+
+```bash
+git diff origin/main..HEAD --stat
+git diff origin/main..HEAD -- desktop/src-tauri/tauri.conf.json desktop/src-tauri/tauri.updater.conf.json scripts/release-desktop.sh
+```
+
+### 8. PR Body / Commit Messages (required)
 
 - Write the **PR body in English**. (Non-English bodies, e.g. Korean, are not allowed.)
-- Commit messages are in English + conventional style (`fix:`, `feat:`, `refactor:`, `docs:`, `chore:` …). The 72-character limit on the first line is covered in **item 3.5** — if you first discover it here, it is already too late.
+- Commit messages are in English + conventional style (`fix:`, `feat:`, `refactor:`, `docs:`, `chore:` …). The 72-character limit on the first line is covered in **item 3** — if you first discover it here, it is already too late.
 - The PR body clearly explains **what** was changed and **why**.
 - If the change resolves an issue, **a closing keyword is required** — `Closes #N` / `Fixes #N`.
   A `(#N)` reference alone does not close the issue automatically. If it was left out before pushing, add it with `git commit --amend`.
 
-### 7.1. Milestone Cross-Check (agents only)
+### 8.1. Milestone Cross-Check (agents only)
 
 > This item is **the maintainer's release-management procedure**. Assigning milestones requires write access to the repository,
 > so external contributors cannot perform it and are not required to. The lookup/change commands are kept only in local operations docs.
@@ -142,7 +150,7 @@ If the PR resolves an issue, cross-check the PR against that issue's milestone.
 - If the attached milestone **has not been released yet, leave it as it is even if it differs from the current patch.**
   It may have been deliberately deferred to the next minor, so do not change it on your own.
 
-### 8. Record Lessons Learned to Memory (required, agents only)
+### 9. Record Lessons Learned to Memory (required, agents only)
 
 > This item is **an agent's work discipline**. It is not a procedure required of external contributors, so
 > it is not placed in CONTRIBUTING.md (the public contribution guide).

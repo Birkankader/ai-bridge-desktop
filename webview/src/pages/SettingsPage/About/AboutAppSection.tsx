@@ -2,7 +2,7 @@ import { SettingSection, SettingRow } from '../common';
 import { useTranslation } from '@/i18n';
 import { APP_NAME, APP_OWNER } from '@/config/app';
 
-/** Who makes AI Bridge, how to install it, and its license. */
+/** Who makes AI Bridge, what it does, and its license. */
 export function AboutAppSection() {
   const { t } = useTranslation('aibridge');
 
@@ -16,7 +16,6 @@ export function AboutAppSection() {
       </SettingSection>
       <SettingSection title={t('independence.helpTitle')}>
         <p className="py-4 text-sm leading-relaxed text-text-secondary">{t('independence.help')}</p>
-        <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('independence.installInstructions')}</p>
       </SettingSection>
       <SettingSection title={t('independence.creditsTitle')}>
         <p className="py-4 text-sm leading-relaxed text-text-secondary">{t('independence.credits')}</p>

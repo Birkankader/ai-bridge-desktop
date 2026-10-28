@@ -7,36 +7,11 @@ import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useWorkingDir } from '@/contexts';
 import { MessageType, abbreviateHomeDir, isSameWorkingDir } from '@/shared';
 import { useTranslation } from '@/i18n';
-
-interface Project {
-  name: string;
-  path: string;
-  sessionCount: number;
-  lastModified: string;
-  createdAt: string;
-}
-
-/** A display-only alias/note overlay for one project (never the real name). */
-interface ProjectMeta {
-  path: string;
-  name?: string;
-  description?: string;
-}
-
-/**
- * The alias set for [path] if any, keyed by working directory rather than by
- * string equality: an alias is stored as the path was spelled when set, and
- * the same directory can arrive spelled differently later (Windows case, or
- * the other separator).
- */
-function metaFor(projectMeta: ProjectMeta[], path: string): ProjectMeta | undefined {
-  return projectMeta.find((entry) => isSameWorkingDir(entry.path, path));
-}
-
-/** What the picker shows for [project] — the alias when set, else the real folder name. */
-function displayNameOf(project: Project, projectMeta: ProjectMeta[]): string {
-  return metaFor(projectMeta, project.path)?.name || project.name;
-}
+import { useProjectsList, metaFor, displayNameOf, type Project, type ProjectMeta } from '@/hooks/useProjectsList';
+import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
+import { WorkspacesSection } from '@/components/Workspaces/WorkspacesSection';
+import { useStaticDocumentTitle } from '@/hooks/useStaticDocumentTitle';
+import { APP_NAME } from '@/config/app';
 
 /**
  * [projects] ordered by the chosen timestamp, newest first.
@@ -102,20 +77,24 @@ export function filterProjects(
 }
 
 export function ProjectSelectorPage() {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [homeDir, setHomeDir] = useState<string | null>(null);
-  const [favoritePaths, setFavoritePaths] = useState<string[]>([]);
-  const [projectMeta, setProjectMeta] = useState<ProjectMeta[]>([]);
+  // The native window title follows document.title (the host copies it). A window that comes back here from
+  // a chat would otherwise keep that chat's name.
+  useStaticDocumentTitle(APP_NAME);
+  const {
+    projects, setProjects, homeDir, favoritePaths, setFavoritePaths,
+    projectMeta, setProjectMeta, isLoading, loadFailed,
+  } = useProjectsList();
   // Lazy initializer so localStorage is read once, not on every render.
   const [sortOrder, setSortOrder] = useState<ProjectSortOrder>(() => readSortOrder());
-  const [isLoading, setIsLoading] = useState(true);
-  // A flag rather than the message, so the text follows a language switch.
-  const [loadFailed, setLoadFailed] = useState(false);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const { send, isConnected, subscribe } = useBridgeContext();
+  const { send } = useBridgeContext();
   const { setWorkingDirectory } = useWorkingDir();
   const { t } = useTranslation('projectSelector');
+  const { t: tw } = useTranslation('workspaces');
+  // Only a backend that knows workspaces gets the entry point; without one this page is as it was.
+  const workspaces = useWorkspacesOrNull();
+  const canCreateWorkspace = workspaces?.status === 'ready' && projects.length > 0;
   const searchRef = useRef<HTMLInputElement>(null);
 
   // The host's folder dialog answers on the ACK: { path } is the chosen folder, or
@@ -130,38 +109,6 @@ export function ProjectSelectorPage() {
       console.error('[ProjectSelectorPage] Folder dialog failed:', error);
     }
   };
-
-  useEffect(() => {
-    if (!isConnected) {
-      return;
-    }
-
-    const fetchProjects = async () => {
-      try {
-        setIsLoading(true);
-        setLoadFailed(false);
-
-        // Subscribe to PROJECTS_LIST response
-        const unsubscribe = subscribe(MessageType.PROJECTS_LIST, (message) => {
-          const projectsList = (message.payload?.projects as Project[]) || [];
-          setProjects(projectsList);
-          setHomeDir((message.payload?.homeDir as string | undefined) ?? null);
-          setFavoritePaths((message.payload?.favoritePaths as string[] | undefined) ?? []);
-          setProjectMeta((message.payload?.projectMeta as ProjectMeta[] | undefined) ?? []);
-          setIsLoading(false);
-          unsubscribe();
-        });
-
-        // Request projects list
-        await send(MessageType.GET_PROJECTS, {});
-      } catch {
-        setLoadFailed(true);
-        setIsLoading(false);
-      }
-    };
-
-    fetchProjects();
-  }, [isConnected, send, subscribe]);
 
   const visible = useMemo(
     () =>
@@ -285,7 +232,7 @@ export function ProjectSelectorPage() {
 
   if (isLoading) {
     return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-surface-base">
+      <div className="absolute inset-0 flex items-center justify-center bg-surface-base">
         <div className="text-center">
           <div className="animate-spin w-6 h-6 border-2 border-border-strong border-t-text-secondary rounded-full mx-auto mb-3" />
           <p className="text-text-tertiary text-sm">{t('loading')}</p>
@@ -296,7 +243,7 @@ export function ProjectSelectorPage() {
 
   if (loadFailed) {
     return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-surface-base">
+      <div className="absolute inset-0 flex items-center justify-center bg-surface-base">
         <div className="text-center">
           <p className="text-state-error-fg text-sm mb-2">{t('errors.loadFailed')}</p>
           <button
@@ -312,7 +259,7 @@ export function ProjectSelectorPage() {
 
   if (projects.length === 0) {
     return (
-      <div className="fixed inset-0 z-40 flex items-center justify-center bg-surface-base">
+      <div className="absolute inset-0 flex items-center justify-center bg-surface-base">
         <div className="text-center max-w-md px-4 w-full">
           <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-surface-overlay flex items-center justify-center">
             <svg className="w-6 h-6 text-text-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -332,7 +279,7 @@ export function ProjectSelectorPage() {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-surface-base">
+    <div className="absolute inset-0 flex flex-col bg-surface-base">
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 pt-6 min-h-0">
         {/* Search on the left, the one action we have on the right */}
         <div className="flex items-center gap-3">
@@ -364,6 +311,15 @@ export function ProjectSelectorPage() {
           >
             {t('addProject')}
           </button>
+          {canCreateWorkspace && (
+            <button
+              type="button"
+              onClick={() => workspaces?.openCreateDialog()}
+              className="flex-shrink-0 rounded border border-accent-primary bg-accent-primary px-4 py-2 text-sm font-semibold text-accent-primary-fg transition-colors hover:bg-accent-primary-hover"
+            >
+              {tw('newWorkspace')}
+            </button>
+          )}
         </div>
 
         <div className="mt-3 border-t border-border-default" />
@@ -380,6 +336,7 @@ export function ProjectSelectorPage() {
           thin scrollbar this app already uses for the slash-command panel.
         */}
         <div className="project-picker-list min-h-0 flex-1 overflow-y-auto py-3 pe-3">
+          <WorkspacesSection query={query} />
           {visible.length === 0 ? (
             <p className="py-10 text-center text-sm text-text-tertiary">{t('noMatches')}</p>
           ) : (

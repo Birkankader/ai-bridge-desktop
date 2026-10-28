@@ -1,6 +1,0 @@
-# The helper ships to machines that may not have the Visual C++ runtime
-# (vcruntime140.dll). A missing DLL stops an exe before main, with a loader error
-# dialog, so the CRT is linked in. Cargo reads this file from the working directory:
-# esbuild.mjs and build.sh run cargo here.
-[target.'cfg(all(windows, target_env = "msvc"))']
-rustflags = ["-C", "target-feature=+crt-static"]

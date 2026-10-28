@@ -68,7 +68,7 @@ vi.mock('../WorkingDirContext', () => ({
   }),
 }));
 
-// The settings object the backend has delivered so far. Before the WebSocket
+// The settings object the backend has delivered so far. Before the host
 // connects there is no `permissions` block at all — tests flip this to simulate
 // settings arriving late, which is exactly the race that broke #264.
 let mockClaudeSettings: { permissions: Record<string, unknown> } = { permissions: {} };
@@ -574,10 +574,10 @@ describe('SessionContext', () => {
       capturedCtx?.switchSession('session-1');
     });
 
-    // In jsdom isJetBrains()=false → replace: false
+    // A desktop window has no back button of its own: moving between sessions replaces the entry
     expect(mockNavigate).toHaveBeenCalledWith(
       expect.stringContaining('/sessions/session-1'),
-      expect.objectContaining({ replace: false })
+      expect.objectContaining({ replace: true })
     );
     await waitFor(() => {
       expect(capturedCtx?.sessionState).toBe('idle');
@@ -657,7 +657,7 @@ describe('SessionContext', () => {
     expect(mockSessionsDestroy).toHaveBeenCalledWith('session-1', '/test/workspace');
     expect(mockNavigate).toHaveBeenLastCalledWith(
       expect.stringContaining('/sessions/new'),
-      expect.objectContaining({ replace: false })
+      expect.objectContaining({ replace: true })
     );
     await waitFor(() => {
       expect(capturedCtx?.sessionState).toBe('idle');
@@ -729,7 +729,7 @@ describe('SessionContext', () => {
       });
     });
 
-    // #264: settings only arrive once the WebSocket is connected, so while the screen is
+    // #264: settings only arrive once the host is connected, so while the screen is
     // first drawn the permissions block is entirely empty. The value shown then does not mean
     // "settings are empty" but "not known yet", so the moment settings arrive — however late —
     // their default must show up on screen.

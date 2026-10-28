@@ -6,40 +6,19 @@ import { SettingsSearchProvider } from './SettingsSearch';
 import { categoryForRoute } from './catalog';
 import { useLoadScopeSettings } from '@/contexts/SettingsContext';
 import { useLoadScopeClaudeSettings } from '@/contexts/ClaudeSettingsContext';
-
-interface SettingsPageProps {
-  /**
-   * True when rendered inside {@link SettingsOverlay} (the "Open Settings as:
-   * Overlay" mode) rather than as a page of its own. The overlay leaves the
-   * underlying tab in place, so the page must not claim the tab title.
-   */
-  asOverlay?: boolean;
-}
-
-/**
- * The tab label this screen should report to the IDE.
- *
- * As a page of its own it claims the tab: without a title the JetBrains editor
- * tab falls back to the raw URL (e.g. "localhost:PORT/settings...").
- *
- * As an overlay it claims nothing — the settings sit *on top of* the chat,
- * which still owns the tab. Renaming it to "Settings" would relabel a tab the
- * user never navigated away from, and since the IDE derives the editor tab's
- * title (and its persisted label) from document.title, the wrong name outlives
- * the overlay. `useStaticDocumentTitle` ignores an empty string, so returning
- * one leaves the existing title untouched.
- */
-export function settingsTabTitle(asOverlay: boolean): string {
-  return asOverlay ? '' : ROUTE_META[Route.SETTINGS].label;
-}
+import { useCloseSettingsOnEscape } from './useCloseSettingsOnEscape';
 
 /**
  * Settings: the category the URL names, or the first one for the landing route.
+ *
+ * A page of the app shell: the rail stays beside it and it fills the main area. It is a page
+ * of its own, so it claims the window title, and Escape leaves it.
  */
-export function SettingsPage({ asOverlay = false }: SettingsPageProps = {}) {
+export function SettingsPage() {
   const { route } = useRouter();
+  useCloseSettingsOnEscape(true);
 
-  useStaticDocumentTitle(settingsTabTitle(asOverlay));
+  useStaticDocumentTitle(ROUTE_META[Route.SETTINGS].label);
   // The rows edit one scope at a time, so they need that scope's own values.
   useLoadScopeSettings();
   useLoadScopeClaudeSettings();
@@ -50,5 +29,3 @@ export function SettingsPage({ asOverlay = false }: SettingsPageProps = {}) {
     </SettingsSearchProvider>
   );
 }
-
-export { SettingsOverlay } from './SettingsOverlay';

@@ -5,34 +5,26 @@ export const isDev = () => import.meta.env.DEV;
 export const isProd = () => import.meta.env.PROD;
 
 // ── Runtime environment ──────────────────────────────────────────
-// Cache: iterating getOwnPropertyNames(window) has a cost, so the first
-// detection result is cached to guarantee the environment doesn't change mid-session
+// AI Bridge runs as one thing: a Tauri desktop app. A page opened anywhere else (a plain browser)
+// has no host to talk to; main.tsx shows a notice there instead of starting.
+//
+// Cache: once the marker is seen it never goes away, so the first positive result is kept to
+// guarantee the answer does not change mid-session. A negative result is not cached.
 let _cachedRuntime: ClientEnv | null = null;
 
-export function detectRuntime(): ClientEnv {
-  // Reuse the cache once JETBRAINS is confirmed (only definite positive results are cached)
-  if (_cachedRuntime === ClientEnv.JETBRAINS) return _cachedRuntime;
-
-  if (typeof window !== 'undefined') {
-    // Signal 1: marker Kotlin injects in onLoadStart, before the page's JS runs
-    if (window.__JCEF__ === true) {
-      _cachedRuntime = ClientEnv.JETBRAINS;
-      return ClientEnv.JETBRAINS;
-    }
-    // Signal 2: registering a JBCefJSQuery automatically injects non-enumerable cefQuery_* functions into window
-    const hasCefQuery = Object.getOwnPropertyNames(window).some(key => key.startsWith('cefQuery_'));
-    if (hasCefQuery) {
-      _cachedRuntime = ClientEnv.JETBRAINS;
-      return ClientEnv.JETBRAINS;
-    }
+/**
+ * True when the page is hosted by Tauri. Tauri injects `__TAURI_INTERNALS__` into every page it
+ * hosts before the page's JS runs. It is what the IPC (`invoke`) and the window metadata read, so a
+ * page without it cannot talk to the host at all.
+ */
+export function isDesktop(): boolean {
+  if (_cachedRuntime === ClientEnv.DESKTOP) return true;
+  if (typeof window !== 'undefined' && window.__TAURI_INTERNALS__ !== undefined) {
+    _cachedRuntime = ClientEnv.DESKTOP;
+    return true;
   }
-
-  // BROWSER is not cached — the JCEF marker may be injected later, so allow re-detection
-  return ClientEnv.BROWSER;
+  return false;
 }
-
-export const isJetBrains = () => detectRuntime() === ClientEnv.JETBRAINS;
-export const isBrowser = () => detectRuntime() === ClientEnv.BROWSER;
 
 /** @internal test-only: reset cached runtime for isolation between test cases */
 export function _resetRuntimeCache() {
@@ -46,29 +38,11 @@ export function isMobile(): boolean {
 
 /**
  * True when the client OS is macOS. Used to label the send-modifier as Cmd (⌘)
- * instead of Ctrl. Browser-only (no SSR): reads `navigator.platform`, falling
- * back to the user-agent string on engines that leave `platform` empty.
+ * instead of Ctrl. Reads `navigator.platform`, falling back to the user-agent
+ * string on engines that leave `platform` empty.
  */
 export function isMac(): boolean {
   const platform = navigator.platform ?? '';
   if (platform) return platform.toUpperCase().includes('MAC');
   return /mac/i.test(navigator.userAgent);
-}
-
-// ── IDE theme ─────────────────────────────────────────
-// Only meaningful in the JetBrains JCEF environment. Kotlin injects the LAF value into
-// window.__IDE_THEME__ at page load, and dispatches an 'ide-theme-changed' event when the LAF changes.
-
-/** Returns the IDE LAF theme hint if available, otherwise null. */
-export function getIdeTheme(): 'dark' | 'light' | null {
-  if (typeof window === 'undefined') return null;
-  const v = window.__IDE_THEME__;
-  return v === 'dark' || v === 'light' ? v : null;
-}
-
-/** Subscribe to IDE LAF changes. Returns an unsubscribe function. */
-export function subscribeIdeTheme(cb: () => void): () => void {
-  if (typeof window === 'undefined') return () => { /* no-op */ };
-  window.addEventListener('ide-theme-changed', cb);
-  return () => window.removeEventListener('ide-theme-changed', cb);
 }

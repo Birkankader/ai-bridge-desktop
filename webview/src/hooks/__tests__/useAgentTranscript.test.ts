@@ -7,6 +7,12 @@ vi.mock('@/hooks/useBridge', () => ({
   useBridge: () => ({ send: sendMock }),
 }));
 
+// The window's project, or null in a window without one (the project selector).
+let workingDirectory: string | null = null;
+vi.mock('@/contexts/WorkingDirContext', () => ({
+  useWorkingDirOrNull: () => (workingDirectory === null ? null : { workingDirectory }),
+}));
+
 import { useAgentTranscript } from '../useAgentTranscript';
 import { MessageType } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
@@ -14,6 +20,24 @@ import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests
 describe('useAgentTranscript', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    workingDirectory = null;
+  });
+
+  // A project may set its own CLAUDE_CONFIG_DIR, and the transcripts are under it: the backend
+  // names that directory from the project the request is about.
+  it("sends the window's project so the backend reads that project's config directory", async () => {
+    workingDirectory = '/work/proj';
+    sendMock.mockResolvedValue({ status: 'ok', entries: [], truncated: false });
+    const client = createTestQueryClient();
+    const { result } = renderHook(() => useAgentTranscript('/x/y', 'a1'), { wrapper: makeQueryWrapper(client) });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(sendMock).toHaveBeenCalledWith(MessageType.GET_AGENT_TRANSCRIPT, {
+      transcriptDir: '/x/y',
+      agentId: 'a1',
+      workingDir: '/work/proj',
+    });
   });
 
   it('requests the transcript with transcriptDir/agentId and returns entries', async () => {

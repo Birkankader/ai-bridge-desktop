@@ -68,7 +68,8 @@ const LAYOUT_CLASSES = [
   // Own composer geometry here. Styling just [contenteditable] in a parent
   // leaves the mirror behind, changing both line wraps and caret alignment.
   'w-full px-[12px] py-[4px] min-h-[var(--composer-input-min-height,68px)] max-h-[var(--composer-input-max-height,200px)]',
-  'text-base leading-normal',
+  // The board's 15px / 1.5 (at the default 13px root).
+  'text-[1.1538rem] leading-[1.5]',
   'whitespace-pre-wrap break-words',
 ] as const;
 

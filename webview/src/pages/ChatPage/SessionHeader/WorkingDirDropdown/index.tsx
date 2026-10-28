@@ -13,18 +13,36 @@ import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useTranslation } from '@/i18n';
 import { isMobile } from '@/config/environment';
 import { useSettings } from '@/contexts/SettingsContext';
+import { WorkspacePickerSection } from '@/components/Workspaces/WorkspacePickerSection';
+import type { ChatWorkspace } from '@/workspaces/types';
 import { SettingKey } from '@/types/settings';
 
-export function WorkingDirDropdown() {
+interface WorkingDirDropdownProps {
+  /** `rail` is the project switcher at the head of the session rail. */
+  variant?: 'icon' | 'rail';
+  /** Rail variant: the project's name as the rail shows it (an alias, if one is set). */
+  label?: string;
+  /** Rail variant: the line under the name. */
+  hint?: string;
+  /** Rail variant: the workspace this window works in; the switcher shows it in place of the project. */
+  workspace?: ChatWorkspace | null;
+}
+
+export function WorkingDirDropdown({ variant = 'icon', label, hint, workspace }: WorkingDirDropdownProps = {}) {
   const { t } = useTranslation('chat');
   const { isConnected, send, subscribe } = useBridgeContext();
-  const { workingDirectory, rootDir, ideRoot } = useWorkingDir();
+  const { workingDirectory, rootDir, workspaceId } = useWorkingDir();
   const { settings, updateSettingWithScope } = useSettings();
   const includeNested = settings[SettingKey.INCLUDE_NESTED_SESSIONS] ?? false;
   const { sessionState } = useSessionContext();
   const navigate = useNavigate();
 
   const [isOpen, setIsOpen] = useState(false);
+  // The picker's search field; a fresh menu starts with it empty.
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (!isOpen) setQuery('');
+  }, [isOpen]);
   const [entries, setEntries] = useState<WorkingDirEntry[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -81,12 +99,9 @@ export function WorkingDirDropdown() {
   // entry — rather than re-rooting on the session's own directory, which would
   // look identical to having entered that sub-project directly.
   const classified = useMemo(
-    () => classifyWorkingDirs(entries, rootDir, ideRoot),
-    [entries, rootDir, ideRoot],
+    () => classifyWorkingDirs(entries, rootDir),
+    [entries, rootDir],
   );
-
-  const showOffRootIndicator =
-    !!ideRoot && !!workingDirectory && ideRoot !== workingDirectory;
 
   const onNavigate = useCallback(() => setIsOpen(false), []);
 
@@ -116,11 +131,14 @@ export function WorkingDirDropdown() {
   // On mobile the menu anchors to the viewport edges instead of this toggle, so
   // the positioning context has to be dropped — same as SessionDropdown.
   return (
-    <div className={isMobile() ? '' : 'relative'} ref={containerRef}>
+    <div className={`${isMobile() ? '' : 'relative'} ${variant === 'rail' ? 'w-full' : ''}`} ref={containerRef}>
       <WorkingDirToggle
+        variant={variant}
+        label={label}
+        hint={hint}
+        workspace={workspace}
         isOpen={isOpen}
         disabled={isSessionActive}
-        showOffRootIndicator={showOffRootIndicator}
         title={
           isSessionActive
             ? t('sessionHeader.workingDir.switchDisabledTitle')
@@ -134,7 +152,6 @@ export function WorkingDirDropdown() {
           classified={classified}
           currentPath={rootDir}
           selectedPath={workingDirectory}
-          ideRoot={ideRoot}
           isLoading={isLoading && entries.length === 0}
           isRefreshing={isLoading}
           onRefresh={fetchProjects}
@@ -144,6 +161,11 @@ export function WorkingDirDropdown() {
           }
           onNavigate={onNavigate}
           onAddWorkingDir={onAddWorkingDir}
+          workspaceSection={<WorkspacePickerSection onNavigate={onNavigate} query={query} />}
+          query={query}
+          onQueryChange={setQuery}
+          // A workspace window lists its own chats and no nested ones.
+          showIncludeNested={!workspaceId}
         />
       )}
     </div>

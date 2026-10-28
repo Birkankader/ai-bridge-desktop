@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBridge } from './useBridge';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { MessageType } from '@/shared';
 
 interface AgentTranscriptData {
@@ -20,7 +21,7 @@ const REFRESH_MIN_MS = 2000;
  * stats (tokens/tools/durationMs) change, so a running agent's transcript is
  * read again as WORKFLOW_PROGRESS updates arrive — no separate polling needed.
  *
- * The cache key is the agent alone. A key per fingerprint made every tick a new
+ * The cache key is the agent (and the project it is read for) alone. A key per fingerprint made every tick a new
  * entry: a fresh read each time, with no throttle and the old copies kept for
  * the cache lifetime. A change now re-reads the one entry, at most once per
  * {@link REFRESH_MIN_MS}, and the last change is always followed by a read.
@@ -32,6 +33,10 @@ export function useAgentTranscript(
 ) {
   const { send } = useBridge();
   const queryClient = useQueryClient();
+  // The project this window works in. The transcript lives under that project's Claude config
+  // directory, which the backend can only name from the project (each project may set its own
+  // CLAUDE_CONFIG_DIR); without it the backend reads the global one.
+  const workingDir = useWorkingDirOrNull()?.workingDirectory ?? undefined;
 
   // The agent and stats the cache was last asked to reflect.
   const seen = useRef<{ transcriptDir?: string; agentId?: string; fingerprint?: string | number }>({});
@@ -51,7 +56,7 @@ export function useAgentTranscript(
 
     stale.current = true;
     if (timer.current) return;
-    const filters = { queryKey: ['agent-transcript', transcriptDir, agentId], exact: true };
+    const filters = { queryKey: ['agent-transcript', transcriptDir, agentId, workingDir], exact: true };
     const current = generation.current;
     const schedule = () => {
       const loadedAt = queryClient.getQueryState(filters.queryKey)?.dataUpdatedAt ?? 0;
@@ -71,7 +76,7 @@ export function useAgentTranscript(
       }, Math.max(0, loadedAt + REFRESH_MIN_MS - Date.now()));
     };
     schedule();
-  }, [queryClient, transcriptDir, agentId, fingerprint]);
+  }, [queryClient, transcriptDir, agentId, fingerprint, workingDir]);
 
   // A pending read belongs to the agent it was scheduled for.
   useEffect(() => () => {
@@ -82,14 +87,14 @@ export function useAgentTranscript(
   }, [transcriptDir, agentId]);
 
   return useQuery({
-    queryKey: ['agent-transcript', transcriptDir, agentId],
+    queryKey: ['agent-transcript', transcriptDir, agentId, workingDir],
     queryFn: async (): Promise<AgentTranscriptData> => {
       const res = await send<{
         status: string;
         entries?: Record<string, unknown>[];
         truncated?: boolean;
         error?: string;
-      }>(MessageType.GET_AGENT_TRANSCRIPT, { transcriptDir, agentId });
+      }>(MessageType.GET_AGENT_TRANSCRIPT, { transcriptDir, agentId, ...(workingDir ? { workingDir } : {}) });
       if (res.status !== 'ok') throw new Error(res.error ?? 'Failed to load transcript');
       return { entries: res.entries ?? [], truncated: !!res.truncated };
     },

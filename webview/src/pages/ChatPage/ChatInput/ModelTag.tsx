@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { Tag } from '@/pages/ChatPage/ChatInput/Tag';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useCliConfig } from '@/contexts/CliConfigContext';
@@ -32,7 +33,8 @@ function fallbackModelLabel(current: string): string {
 }
 
 /**
- * Always-on indicator of the current session model in the session header. Clicking (or ⌘/Ctrl+Shift+M) opens the existing
+ * Always-on indicator of the current session model, a chip in the composer's
+ * bottom row (board 2A). Clicking (or ⌘/Ctrl+Shift+M) opens the existing
  * `ModelSwitchOverlay`; ⌘/Ctrl+Shift+. rotates to the next model.
  *
  * The label is the real model name resolved from the CLI model info
@@ -112,6 +114,7 @@ export function ModelTag() {
           name stays available in the tag's tooltip. */}
       <span className="hidden xs:inline truncate max-w-[12rem]">{label}</span>
       <span className="inline xs:hidden truncate max-w-[6rem]">{label.split(' ')[0]}</span>
+      <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />
     </Tag>
   );
 }

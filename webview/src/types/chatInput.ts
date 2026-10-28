@@ -90,7 +90,7 @@ export const INPUT_MODES: Record<InputMode, InputModeConfig> = {
     id: 'auto_edit',
     icon: 'robot',
     label: 'Edit automatically',
-    description: 'Claude will edit your selected text or the whole file',
+    description: 'Claude will make file edits without asking for approval',
     borderColor: 'border-gray-400/50',
     borderColorFocused: 'border-gray-400',
     outline: 'outline-gray-400/15',

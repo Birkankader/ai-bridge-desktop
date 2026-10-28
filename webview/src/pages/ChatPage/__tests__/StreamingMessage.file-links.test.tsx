@@ -14,7 +14,7 @@ vi.mock('@/adapters', async (importOriginal) => ({
 // Provide a working directory so relative links resolve; keep the rest of the module.
 vi.mock('@/contexts/WorkingDirContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/WorkingDirContext')>()),
-  useWorkingDirOrNull: () => ({ workingDirectory: '/wd', setWorkingDirectory: () => {}, ideRoot: null }),
+  useWorkingDirOrNull: () => ({ workingDirectory: '/wd', setWorkingDirectory: () => {} }),
 }));
 
 describe('StreamingMessage — local file links open in the IDE', () => {

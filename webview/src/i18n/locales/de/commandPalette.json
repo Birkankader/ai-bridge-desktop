@@ -13,6 +13,7 @@
     "mentionFile": "Datei aus diesem Projekt erwähnen...",
     "clearConversation": "Unterhaltung löschen",
     "resumeConversation": "Unterhaltung fortsetzen",
+    "toggleSidebar": "Seitenleiste ein-/ausblenden",
     "showBackgroundTasks": "Workflow: Hintergrundaufgaben anzeigen",
     "scheduleSend": "Nachricht planen..."
   },
@@ -60,13 +61,14 @@
     "generalConfig": "Allgemeine Konfiguration..."
   },
   "support": {
-    "copyFrontLog": "Frontend-Log des Plugins kopieren",
-    "copyFrontLogDone": "Frontend-Log kopiert ({{count}} Zeilen)",
-    "copyFrontLogFailed": "Kein Frontend-Log zum Kopieren vorhanden",
+    "copyFrontLog": "UI-Log kopieren",
+    "copyFrontLogDone_one": "UI-Log kopiert ({{count}} Zeile)",
+    "copyFrontLogDone_other": "UI-Log kopiert ({{count}} Zeilen)",
+    "copyFrontLogFailed": "Kein UI-Log zum Kopieren vorhanden",
     "viewHelpDocs": "Hilfedokumente ansehen",
-    "restartPlugin": "Plugin neu starten",
+    "restartPlugin": "Backend neu starten",
     "restartConfirm": {
-      "title": "Plugin neu starten?",
+      "title": "Backend neu starten?",
       "message": "Laufende Arbeiten werden unterbrochen.",
       "confirmLabel": "Neu starten"
     }

@@ -115,14 +115,14 @@ export function SelectMenu(props: Props) {
         ref={menuRef}
         role="listbox"
         aria-activedescendant={activeIndex >= 0 ? `${OPTION_ID_PREFIX}${activeIndex}` : undefined}
-        className="fixed max-h-72 overflow-y-auto rounded-lg border border-border-default bg-surface-raised py-1 shadow-xl"
+        className="fixed max-h-72 overflow-y-auto rounded-xl border border-border-default bg-surface-raised p-1 shadow-token-lg"
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: pos?.minWidth ?? 0, zIndex }}
       >
         {onQueryChange && (
           // Sticky so it survives scrolling a long list, and stopPropagation on
           // keys so typing here never reaches the trigger's Arrow/Enter handling
           // — otherwise a space in the query would commit an option.
-          <div className="sticky top-0 z-10 bg-surface-raised px-2 pb-1">
+          <div className="sticky top-0 z-10 bg-surface-raised px-1 pb-1 pt-0.5">
             <input
               type="text"
               autoFocus
@@ -130,7 +130,7 @@ export function SelectMenu(props: Props) {
               placeholder={searchPlaceholder}
               onChange={(e) => onQueryChange(e.target.value)}
               onKeyDown={onSearchKeyDown}
-              className="w-full rounded border border-border-default bg-surface-overlay px-2 py-1 text-sm text-text-primary placeholder-text-tertiary"
+              className="w-full rounded-lg border border-border-default bg-surface-base px-2.5 py-1.5 text-sm text-text-primary placeholder-text-tertiary"
             />
           </div>
         )}
@@ -151,7 +151,7 @@ export function SelectMenu(props: Props) {
               aria-selected={isSelected}
               onClick={() => onSelect(option.value)}
               onMouseEnter={() => onActivate(index)}
-              className={`flex w-full items-center justify-between gap-2 px-3 py-1.5 text-start text-sm transition-colors ${
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-start text-sm transition-colors ${
                 isActive ? 'bg-surface-hover' : ''
               } ${isSelected ? 'text-text-primary' : 'text-text-secondary'} ${
                 option.italic ? 'italic text-text-tertiary' : ''

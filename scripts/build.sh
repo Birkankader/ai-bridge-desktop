@@ -5,20 +5,22 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Python 3 lookup (python3, python, py -3) for source-zip and update-repo-test.
+# Python 3 lookup (python3, python, py -3) for source-zip.
 # shellcheck source=scripts/resolve-python.sh
 source "$ROOT/scripts/resolve-python.sh"
+# The updater configuration checks and release-desktop (functions only; nothing runs on source).
+# shellcheck source=scripts/release-desktop.sh
+source "$ROOT/scripts/release-desktop.sh"
 
 # ─── Build environment resolution (single decision point) ───────────────────
 # Maps each build command to a build environment, which selects which root .env
-# file the backend (esbuild) and webview (vite) load:
+# file the webview (vite) and the desktop build load:
 #
-#   production   → dist, build-plugin, release-site (.env.production)
-#   staging      → run-ide, run-ide-installed    (.env.staging)
-#   development  → everything else               (.env.development)
+#   production   → desktop-build            (.env.production)
+#   development  → everything else         (.env.development)
 #
 # An explicit BUILD_ENV in the caller's environment always wins, so a developer
-# can force any environment for any command (e.g. BUILD_ENV=production be-build).
+# can force any environment for any command (e.g. BUILD_ENV=production desktop-dev).
 resolve_build_env() {
   local command_name="$1"
   if [[ -n "${BUILD_ENV:-}" ]]; then
@@ -26,9 +28,8 @@ resolve_build_env() {
     return
   fi
   case "$command_name" in
-    dist|build-plugin|release-site) echo "production" ;;
-    run-ide|run-ide-installed)    echo "staging" ;;
-    *)                            echo "development" ;;
+    desktop-build) echo "production" ;;
+    *)             echo "development" ;;
   esac
 }
 
@@ -39,22 +40,18 @@ export BUILD_ENV
 # ─── Build-time .env loading ────────────────────────────────────────────────
 # The root .env is the single source of build-time env. We load the resolved
 # environment's file (then plain .env as a fallback) and export its keys into the
-# environment, so the backend (esbuild) and webview (vite) receive them through
-# process.env — the single channel.
-#
-# Build-time injection is OPT-IN via a leading underscore: only keys named
-# `_FOO` are collected into BUILD_INJECT_KEYS and baked into the backend bundle
-# (esbuild replaces `process.env._FOO` with the literal value). Plain keys stay
-# runtime-only. The webview (vite) filters by its own prefix (VITE_/AI_BRIDGE_PUBLIC_).
-export BUILD_INJECT_KEYS=""
+# environment, so the webview (vite) and the Rust build receive them through
+# process.env — the single channel. The webview (vite) filters by its own prefix
+# (VITE_/AI_BRIDGE_PUBLIC_); everything else reaches only the processes started here.
 
-# Load a single .env file: export each KEY=VALUE line (skipping comments/blanks)
-# and record its key name. The first file to define a key wins, so an ambient or
-# environment-specific value is never clobbered by the plain .env fallback.
+# Load a single .env file: export each KEY=VALUE line (skipping comments/blanks).
+# The first file to define a key wins, so an ambient or environment-specific value
+# is never clobbered by the plain .env fallback.
 load_env_file() {
   local file="$1"
   [[ -f "$file" ]] || return 0
   while IFS= read -r raw || [[ -n "$raw" ]]; do
+    raw="${raw%$'\r'}"
     # Strip leading whitespace and an optional leading `export `.
     local line="${raw#"${raw%%[![:space:]]*}"}"
     line="${line#export }"
@@ -68,20 +65,6 @@ load_env_file() {
     key="${key%"${key##*[![:space:]]}"}"
     val="${val%\"}"; val="${val#\"}"
     val="${val%\'}"; val="${val#\'}"
-    # Only keys with a leading underscore are baked into the backend bundle at
-    # build time (esbuild define). The underscore is the opt-in convention for
-    # build-time injection — everything else stays runtime-only. So adding a
-    # plain key to .env never silently bakes it into the bundle.
-    case "$key" in
-      _*)
-        case " $BUILD_INJECT_KEYS " in
-          *" $key "*) ;;
-          *) BUILD_INJECT_KEYS="$BUILD_INJECT_KEYS $key" ;;
-        esac
-        ;;
-    esac
-    # Export every key regardless: vite (loadEnv) reads its prefixed vars
-    # (VITE_/AI_BRIDGE_PUBLIC_) from process.env, so the webview build needs them too.
     if [[ -z "${!key:-}" ]]; then
       export "$key=$val"
     fi
@@ -100,92 +83,213 @@ usage() {
   cat <<'HELP'
 Usage: bash ./scripts/build.sh <command>
 
-Backend (backend/):
-  be-install     pnpm install
-  be-build       pnpm build
-  be-lint        pnpm lint: tsc, then ESLint
-  be-dev         pnpm dev
-  be-preview     Serve the built backend (uses PORT / WEBVIEW_DIR)
-  be-test        pnpm test
-  be-test-cov    pnpm test:coverage (coverage report)
-  be-native-test cargo test for the native win32 helper (Windows only)
-  be-bench-runtime Measure process-tree resource sampling (synthetic local workload)
-
-WebView (webview/):
+WebView (webview/, the UI):
   wv-install     pnpm install
   wv-update-browserslist Refresh the caniuse-lite (browserslist) DB in the lockfile
   wv-build       pnpm build
   wv-lint        pnpm lint: tsc, then ESLint
   wv-tsc         tsc
-  wv-dev         pnpm dev
+  wv-dev         pnpm dev (the Vite dev server)
   wv-test        pnpm test (extra args go to vitest, e.g. a path filter)
   wv-test-watch  pnpm test:watch
   wv-test-cov    pnpm test:coverage (coverage report)
   wv-test-ui     pnpm test:ui (browser dashboard)
-  wv-bench-startup Measure built WebView startup in Chromium (fixture backend)
   wv-bench-stream Replay 100/1000/10000-entry streaming fixtures
-  ide-perf-launch Prepare/launch/stop an isolated Windows IDE performance sandbox
-  ide-bench      Measure startup and a synthetic conversation inside the sandbox JCEF
-  ide-bench-check Check the JCEF benchmark script syntax without opening an IDE
-  ide-sampler-test Validate IDE resource aggregation and process identity guards
-  ide-fixture-test Validate full conversation loading and streamed fixture events
 
-CLI / ai-bridge (cli/):
-  cli-test       Run bats test suite (passes extra args to bats)
-  standalone-tgz Create dist/ai-bridge-standalone-v<ver>.tgz
-                   (backend + webview for Standalone mode; requires be-build + wv-build)
-  ai-bridge-cli-tgz    Create dist/ai-bridge-cli-v<ver>.tar.gz from cli/{bin,lib,commands,locales,uninstall.sh}
+Desktop (Tauri app, desktop/; Rust backend, UI from webview/):
+  desktop-dev    Vite dev server (webview/) in the background + `tauri dev`; extra args go to tauri
+  desktop-build  wv-build + helper program + `tauri build` -> dist/ai-bridge-desktop-<ver>-<os>-<arch>-setup.exe
+                   (Windows NSIS installer; needs Rust 1.88+ MSVC; first build is slow)
+                   The helper (ai-bridge-agent-tools) is built in release and bundled as a Tauri
+                   sidecar through desktop/src-tauri/tauri.bundle.conf.json.
+                   Updates: when desktop/src-tauri/tauri.updater.conf.json exists (the public key and
+                   the feed; make it from tauri.updater.conf.json.example) it is merged in, and the
+                   app checks that feed. Without the file the build has no update feed. With the file
+                   and TAURI_SIGNING_PRIVATE_KEY (the key text or the path of its file; and
+                   TAURI_SIGNING_PRIVATE_KEY_PASSWORD) set, the installer is also signed:
+                   dist/...-setup.exe.sig. The key is read from the environment only.
+  desktop-test   cargo test --workspace + cargo clippy --all-targets -D warnings (extra args go to cargo test)
+  desktop-lint   cargo fmt --check + cargo clippy --all-targets -D warnings
+  desktop-version
+                 Write the app version, `[workspace.package] version` in desktop/Cargo.toml, into
+                   desktop/package.json and webview/package.json; --check only compares (the other
+                   desktop-* commands run that check)
 
-Plugin (Gradle):
-  build          gradlew build
-  run-ide        gradlew runIde (AI_BRIDGE_DEV_MODE=true)
-                   PLATFORM_VERSION=<ver> overrides IDE version
-                   PLATFORM_TYPE=<IC|RD> picks the IDE product (default IC)
-                   e.g. PLATFORM_VERSION=2026.1.2 ./scripts/build.sh run-ide
-                        PLATFORM_VERSION=2025.3.2 ./scripts/build.sh run-ide
-                        PLATFORM_TYPE=RD PLATFORM_VERSION=2026.1.2 ./scripts/build.sh run-ide
-                   Each version gets an isolated sandbox under build/idea-sandbox/.
-  run-ide-installed
-                 Launch a cached IDE directly with a pre-built plugin zip installed.
-                   Useful when source compilation against the target IDE fails
-                   (e.g. forward-compat testing on a newer IDE without bumping build chain).
-                   Requires: PLATFORM_VERSION=<ver> and an existing
-                   build/distributions/*.zip from a previous buildPlugin run.
-  build-plugin   gradlew buildPlugin
-  source-zip     Package the corresponding tracked/added source (Python 3: python3, python or py -3)
-  release-site   Build, verify and prepare a custom update repository in the
-                   personel-website checkout; pass <website-path> [--publish]
-                   --publish pushes release files to main and triggers Netlify
-                   Needs JDK 17 and Python 3.11+.
-  update-repo-test
-                 Test custom update repository archive and version validation (Python 3.11+)
-  clean          gradlew clean
-  test           gradlew test (extra args go to gradle, e.g. --tests '*FooTest*')
-  test-cov       gradlew koverHtmlReport (Kotlin coverage)
-  verify-plugin  gradlew verifyPlugin (runs JetBrains Plugin Verifier across
-                   the pluginVerification.ides matrix in build.gradle.kts)
+Source and release:
+  source-zip     Package the corresponding source of the desktop app (AGPL) as
+                   dist/ai-bridge-desktop-<ver>-source.zip (Python 3: python3, python or py -3),
+                   then run source-zip-check on it; a zip that fails is deleted
+  source-zip-check <zip>
+                 Check that <zip> holds exactly the files source-zip packs from this checkout (the
+                   same git ls-files list: none missing, and no file entry that is not in it;
+                   directory entries do not count), that the scripts its build.sh sources or runs
+                   and the ones script-test runs are among them, and that `bash ./scripts/build.sh -h`
+                   runs from it, unpacked into a temporary folder. An archive that fails is deleted:
+                   the check names what is missing or extra and exits 1. No installs, a few seconds.
+  release-desktop <website-checkout> --notes <file>
+                 PREPARE: build the signed installer and the source zip and stage them, with
+                   latest.json (the update feed), in <website>/public/apps/ai-bridge/<ver>/,
+                   uncommitted, for you to review. Refuses on a website checkout with uncommitted
+                   changes, on untracked files here, without TAURI_SIGNING_PRIVATE_KEY and
+                   tauri.updater.conf.json, and when the built .sig does not carry the version
+                   (version:<ver> in its signed comment). Keeps a byte copy of latest.json as
+                   dist/release-<ver>.feed.json for the publish run. Changes no git state.
+  release-desktop <website-checkout> --publish
+                 PUBLISH exactly what the prepare run staged: no build, no --notes. Refuses unless
+                   the website's only uncommitted changes are that release (the <ver>/ folder with
+                   its setup, .sig and source zip, and latest.json), <ver> is the version of
+                   desktop/Cargo.toml, the three files are byte for byte this repository's dist/
+                   files, the .sig carries exactly one version field, the version, latest.json is
+                   byte for byte the prepare run's dist/release-<ver>.feed.json, has exactly the keys
+                   the prepare run writes (notes a string, pub_date an RFC 3339 date-time) and lists
+                   no other platform, git hides no file of public/apps/ai-bridge (assume-unchanged,
+                   skip-worktree), and the website is on main, level with origin/main, with one push
+                   URL that is its fetch URL (no pushurl or pushInsteadOf elsewhere). Then commits
+                   only those files (the website's hooks run), checks the commit holds exactly those
+                   files byte for byte (else undoes its commit, never one that is not its own, and
+                   stops), and pushes exactly that checked commit to main.
 
-Combined:
-  full-build     be-build + wv-build + gradlew build
-  dist           be-build + wv-build + gradlew buildPlugin
-  all            be-build + wv-build + gradlew build + runIde
-  clear-cache    Delete build caches/outputs
+Scripts:
+  script-test    Run every scripts/test/*.test.sh: release-desktop, the updater configuration,
+                   source-zip and the secret key scan of the precheck skill
+
+Maintenance:
+  clear-cache    Delete build outputs: desktop/target, webview/dist, webview/node_modules/.vite, dist/
 HELP
 }
 
-case "${1:-}" in
-  # --- Backend ---
-  be-install)     pnpm -C "$ROOT/backend" install ;;
-  be-build)       pnpm -C "$ROOT/backend" build ;;
-  be-lint)        pnpm -C "$ROOT/backend" lint ;;
-  be-dev)         pnpm -C "$ROOT/backend" dev ;;
-  be-preview)     node "$ROOT/backend/dist/backend.mjs" ;;
-  be-test)        pnpm -C "$ROOT/backend" test "${@:2}" ;;
-  be-test-cov)    pnpm -C "$ROOT/backend" test:coverage ;;
-  be-bench-runtime) pnpm -C "$ROOT/backend" exec tsx bench/runtime-resources.ts "${@:2}" ;;
-  # In the crate, so cargo reads its .cargo/config.toml (the static CRT) as the build does.
-  be-native-test) (cd "$ROOT/backend/native/win-job" && cargo test --release --locked "${@:2}") ;;
+# ─── Desktop (Tauri) helpers ────────────────────────────────────────────────
+# The app version has one source: `[workspace.package] version` in desktop/Cargo.toml, as semver
+# (three segments, Cargo and the Tauri bundler need them). Every crate takes it with
+# `version.workspace = true`, and Tauri reads the app crate's version because tauri.conf.json has no
+# "version" of its own. The two package.json files carry a copy; desktop-version writes it and the
+# other desktop-* commands only check it (desktop_sync_version --check).
+DESKTOP_CARGO_TOML="desktop/Cargo.toml"
+DESKTOP_VERSION_FILES=(
+  "desktop/package.json"
+  "webview/package.json"
+)
 
+# The version in desktop/Cargo.toml's [workspace.package] table.
+desktop_semver() {
+  local version
+  version="$(sed -nE '/^\[workspace\.package\]/,/^\[/{s/^version[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p;}' \
+    "$ROOT/$DESKTOP_CARGO_TOML" | head -1)"
+  if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "$DESKTOP_CARGO_TOML: [workspace.package] version must be x.y.z (found '${version:-none}')" >&2
+    return 1
+  fi
+  echo "$version"
+}
+
+# The workspace members' manifests, relative to the repository root.
+desktop_crate_manifests() {
+  local members member
+  members="$(sed -nE 's/^members[[:space:]]*=[[:space:]]*\[(.*)\].*/\1/p' "$ROOT/$DESKTOP_CARGO_TOML" | head -1)"
+  for member in ${members//,/ }; do
+    member="${member//\"/}"
+    echo "desktop/$member/Cargo.toml"
+  done
+}
+
+# The top-level "version" key of a package.json.
+desktop_file_version() {
+  sed -nE 's/^  "version": "([^"]*)".*/\1/p' "$ROOT/$1" | head -1
+}
+
+# desktop_sync_version [--check]
+# Write mode copies the Cargo version into the package.json files. Both modes fail when a crate has its
+# own version or tauri.conf.json sets one (either would override the single source).
+desktop_sync_version() {
+  local want file have tmp manifest status=0
+  want="$(desktop_semver)" || return 1
+
+  while IFS= read -r manifest; do
+    if [[ ! -f "$ROOT/$manifest" ]]; then
+      echo "$manifest: workspace member not found" >&2
+      status=1
+    elif ! grep -qE '^version\.workspace[[:space:]]*=[[:space:]]*true' "$ROOT/$manifest"; then
+      echo "$manifest must use 'version.workspace = true' (the version lives in $DESKTOP_CARGO_TOML)" >&2
+      status=1
+    fi
+  done < <(desktop_crate_manifests)
+
+  if grep -qE '^  "version"[[:space:]]*:' "$ROOT/desktop/src-tauri/tauri.conf.json"; then
+    echo "desktop/src-tauri/tauri.conf.json must not set \"version\": Tauri reads the app crate's Cargo version" >&2
+    status=1
+  fi
+
+  for file in "${DESKTOP_VERSION_FILES[@]}"; do
+    have="$(desktop_file_version "$file")"
+    if [[ "$have" == "$want" ]]; then
+      continue
+    fi
+    if [[ -z "$have" ]]; then
+      echo "$file has no top-level \"version\" line" >&2
+      status=1
+      continue
+    fi
+    if [[ "${1:-}" == "--check" ]]; then
+      echo "$file has version '$have', $DESKTOP_CARGO_TOML has $want (run: bash ./scripts/build.sh desktop-version)" >&2
+      status=1
+      continue
+    fi
+    tmp="$ROOT/$file.tmp"
+    # -b: keep a CRLF checkout's line endings (MSYS sed drops the CR in text mode).
+    sed -b -E "s/^  \"version\": \"[^\"]*\"/  \"version\": \"$want\"/" "$ROOT/$file" > "$tmp"
+    mv "$tmp" "$ROOT/$file"
+    echo "$file: version $have -> $want"
+  done
+  return $status
+}
+
+# Cargo reads .cargo/config.toml from the working directory, not from --manifest-path, and these
+# commands never cd. The same setting through the environment (Rust 1.88 is the machine's toolchain
+# and Tauri 2.12 needs 1.90, so pick the newest crate versions that still build on rust-version).
+desktop_cargo() {
+  CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback cargo "$1" --manifest-path "$ROOT/desktop/Cargo.toml" "${@:2}"
+}
+
+# The Tauri CLI is pinned in desktop/package.json; install it when it is not there yet.
+desktop_cli_ready() {
+  if [[ ! -d "$ROOT/desktop/node_modules/@tauri-apps/cli" ]]; then
+    pnpm -C "$ROOT/desktop" install --frozen-lockfile
+  fi
+}
+
+# The Rust target triple of this machine (`host:` of rustc -vV), the suffix Tauri expects on a sidecar.
+desktop_host_triple() {
+  rustc -vV | tr -d '\r' | sed -n 's/^host: //p'
+}
+
+# ─── Source archive helpers ─────────────────────────────────────────────────
+
+# source_zip_files <root>: the files the corresponding-source archive holds, as names relative to
+# <root>, each ended by a NUL: the tracked and not-yet-tracked files that git does not ignore, without
+# the build outputs and installs that must never be in it even if an ignore rule is lost, and only
+# those that exist. `source-zip` packs this list and `source-zip-check` looks every entry of it up in
+# the archive, so the two cannot disagree about what the archive is made of.
+source_zip_files() {
+  local root="$1" listing name
+  listing="$(mktemp)"
+  if ! git -C "$root" ls-files -z --cached --others --exclude-standard > "$listing"; then
+    rm -f "$listing"
+    return 1
+  fi
+  while IFS= read -r -d '' name; do
+    case "$name" in
+      dist/* | desktop/target/* | desktop/src-tauri/binaries/* | desktop/src-tauri/gen/* | webview/dist/*) continue ;;
+    esac
+    case "/$name/" in
+      */node_modules/* | */.git/*) continue ;;
+    esac
+    [[ -f "$root/$name" ]] || continue
+    printf '%s\0' "$name"
+  done < "$listing"
+  rm -f "$listing"
+}
+
+case "${1:-}" in
   # --- WebView ---
   wv-install)     pnpm -C "$ROOT/webview" install ;;
   wv-update-browserslist) pnpm -C "$ROOT/webview" update caniuse-lite && pnpm -C "$ROOT/webview" install --frozen-lockfile ;;
@@ -197,211 +301,269 @@ case "${1:-}" in
   wv-test-watch)  pnpm -C "$ROOT/webview" test:watch ;;
   wv-test-cov)    pnpm -C "$ROOT/webview" test:coverage ;;
   wv-test-ui)     pnpm -C "$ROOT/webview" test:ui ;;
-  wv-bench-startup) node "$ROOT/scripts/benchmark-startup.mjs" "${@:2}" ;;
   wv-bench-stream) AI_BRIDGE_STREAM_BENCHMARK=1 pnpm -C "$ROOT/webview" test src/pages/ChatPage/performance/__tests__/streamingReplay.benchmark.test.ts --maxWorkers=1 --reporter=default "${@:2}" ;;
 
-  # --- CLI / ai-bridge packaging ---
-  cli-test)
-    bash "$ROOT/cli/run-tests.sh" "${@:2}"
+  # --- Desktop (Tauri) ---
+  desktop-version)
+    desktop_sync_version "${@:2}"
     ;;
-  standalone-tgz)
-    version=$(grep -E '"version"' "$ROOT/backend/package.json" | head -1 \
-              | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
-    if [[ -z "$version" ]]; then
-      echo "Could not read version from backend/package.json" >&2; exit 1
+  desktop-test)
+    desktop_sync_version --check
+    desktop_cargo test --workspace "${@:2}"
+    desktop_cargo clippy --workspace --all-targets -- -D warnings
+    ;;
+  desktop-lint)
+    desktop_sync_version --check
+    desktop_cargo fmt --all -- --check
+    desktop_cargo clippy --workspace --all-targets -- -D warnings
+    ;;
+  desktop-dev)
+    desktop_sync_version --check
+    desktop_cli_ready
+    # The helper program a chat starts next to the app (the ACP bridge, the computer-use and web MCP
+    # servers). `tauri dev` builds only the app, which looks for the helper in its own folder.
+    desktop_cargo build -p ai-bridge-agent-tools
+    # The webview's own dev server (webview/package.json `dev`), started as a plain node process so
+    # it can be stopped from here. `tauri dev` waits for devUrl (http://localhost:5173).
+    node "$ROOT/webview/node_modules/vite/bin/vite.js" "$ROOT/webview" &
+    vite_pid=$!
+    trap 'kill "$vite_pid" 2>/dev/null || true' EXIT
+    pnpm -C "$ROOT/desktop" exec tauri dev "${@:2}"
+    ;;
+  desktop-build)
+    case "$(uname -s)" in
+      MINGW*|MSYS*|CYGWIN*) ;;
+      *) echo "desktop-build produces the Windows NSIS installer for now (tauri.conf.json bundle.targets)." >&2; exit 1 ;;
+    esac
+    desktop_sync_version --check
+    desktop_cli_ready
+    target_dir="${CARGO_TARGET_DIR:-$ROOT/desktop/target}"
+    echo "=== WebView build ==="
+    pnpm -C "$ROOT/webview" build
+    # The installed app starts its helper from its own folder. Tauri ships it as a sidecar: the file
+    # must be there, named with the target triple, before `tauri build` (it strips the triple again
+    # when it puts the file next to the app). Only this build lists the sidecar
+    # (tauri.bundle.conf.json); dev, test and clippy builds never see it.
+    echo "=== Helper program (ai-bridge-agent-tools, release) ==="
+    desktop_cargo build --release -p ai-bridge-agent-tools
+    triple="$(desktop_host_triple)"
+    if [[ -z "$triple" ]]; then
+      echo "Could not read the host target triple from rustc -vV" >&2
+      exit 1
     fi
-    if [[ ! -f "$ROOT/backend/dist/backend.mjs" ]]; then
-      echo "backend/dist/backend.mjs not found. Run 'be-build' first." >&2; exit 1
-    fi
-    if [[ ! -f "$ROOT/backend/dist/account-cli.mjs" ]]; then
-      echo "backend/dist/account-cli.mjs not found. Run 'be-build' first." >&2; exit 1
-    fi
-    if [[ ! -f "$ROOT/backend/dist/agent-tools.mjs" ]]; then
-      echo "backend/dist/agent-tools.mjs not found. Run 'be-build' first." >&2; exit 1
-    fi
-    if [[ ! -d "$ROOT/backend/dist/node_modules/@lydell/node-pty" ]]; then
-      echo "backend/dist/node_modules (node-pty runtime) not found. Run 'be-build' first." >&2; exit 1
-    fi
-    if [[ ! -d "$ROOT/webview/dist" ]]; then
-      echo "webview/dist not found. Run 'wv-build' first." >&2; exit 1
-    fi
-    mkdir -p "$ROOT/dist"
-    stage="$ROOT/dist/.stage-standalone-v$version"
-    rm -rf "$stage"
-    mkdir -p "$stage/webview"
-    cp "$ROOT/backend/dist/backend.mjs" "$stage/"
-    cp "$ROOT/backend/dist/account-cli.mjs" "$stage/"
-    cp "$ROOT/backend/dist/agent-tools.mjs" "$stage/"
-    cp "$ROOT/backend/dist/win-job-wrapper.ps1" "$stage/"
-    cp "$ROOT/backend/dist/win-bash-env.sh" "$stage/"
-    # Optional: be-build leaves the native helper out on a machine without a
-    # Rust toolchain, and Windows then uses the PowerShell fallbacks.
-    assets=(account-cli.mjs agent-tools.mjs backend.mjs win-job-wrapper.ps1 win-bash-env.sh)
-    if [[ -f "$ROOT/backend/dist/ai-bridge-job.exe" ]]; then
-      cp "$ROOT/backend/dist/ai-bridge-job.exe" "$stage/"
-      assets+=(ai-bridge-job.exe)
+    exe=""
+    case "$triple" in *windows*) exe=".exe" ;; esac
+    mkdir -p "$ROOT/desktop/src-tauri/binaries"
+    cp "$target_dir/release/ai-bridge-agent-tools$exe" "$ROOT/desktop/src-tauri/binaries/ai-bridge-agent-tools-$triple$exe"
+    echo "=== Tauri build (Rust release + NSIS installer) ==="
+    # The configurations merged over tauri.conf.json, in order (`tauri build` takes --config more than
+    # once). A signature from an earlier build must not be taken for this one's.
+    config_args=(--config src-tauri/tauri.bundle.conf.json)
+    rm -f "$target_dir"/release/bundle/nsis/*-setup.exe.sig
+    if [[ -f "$ROOT/$UPDATER_CONF_REL" ]]; then
+      # The public key and the feed: every build that has this file checks that feed. Committing it
+      # is intended (a public key is public), so it is merged whether or not this machine can sign.
+      updater_conf_check "$ROOT/$UPDATER_CONF_REL"
+      config_args+=(--config src-tauri/tauri.updater.conf.json)
+      if updater_signing_key_present; then
+        # Only a build that can sign asks for the update archive, so everyone else's build works
+        # without the private key. The file is a build output (desktop/target/ is ignored).
+        mkdir -p "$ROOT/desktop/target"
+        echo '{ "bundle": { "createUpdaterArtifacts": true } }' > "$ROOT/desktop/target/tauri.updater-artifacts.conf.json"
+        config_args+=(--config target/tauri.updater-artifacts.conf.json)
+        echo "Updates: feed and public key from $UPDATER_CONF_REL; the installer is signed."
+      else
+        echo "Updates: feed and public key from $UPDATER_CONF_REL; no signing key is set, so nothing is signed."
+      fi
     else
-      echo "WARNING: backend/dist/ai-bridge-job.exe not found; Windows will use the PowerShell fallbacks." >&2
+      echo "Updates: $UPDATER_CONF_REL does not exist, so this build has no update feed."
     fi
-    # node-pty runtime (native addon + worker files for six platforms) beside the bundle:
-    # backend.mjs keeps @lydell/node-pty external and resolves it from here.
-    cp -R "$ROOT/backend/dist/node_modules" "$stage/"
-    find "$stage/node_modules" -name spawn-helper -exec chmod 755 {} +
-    assets+=(node_modules)
-    cp -R "$ROOT/webview/dist/." "$stage/webview/"
-    out="$ROOT/dist/ai-bridge-standalone-v$version.tgz"
-    tar -czf "$out" -C "$stage" "${assets[@]}" webview
-    rm -rf "$stage"
-    echo "Created: $out"
-    ;;
-  ai-bridge-cli-tgz)
-    version=$(grep -E '"version"' "$ROOT/backend/package.json" | head -1 \
-              | sed -E 's/.*"version"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/')
-    if [[ -z "$version" ]]; then
-      echo "Could not read version from backend/package.json" >&2; exit 1
+    # `devtools` keeps Settings -> Developer tools working in the installed app.
+    pnpm -C "$ROOT/desktop" exec tauri build --features devtools "${config_args[@]}" "${@:2}"
+    version="$(desktop_semver)"
+    # shellcheck disable=SC2012  # newest match by mtime; the names are the bundler's own
+    installer="$(ls -t "$target_dir"/release/bundle/nsis/*_"$version"_*-setup.exe 2>/dev/null | head -1)"
+    if [[ -z "$installer" ]]; then
+      echo "No NSIS installer for version $version under $target_dir/release/bundle/nsis/" >&2
+      exit 1
     fi
+    # "AI Bridge_0.13.0_x64-setup.exe" -> the architecture between the version and "-setup".
+    arch="${installer##*_}"; arch="${arch%-setup.exe}"
     mkdir -p "$ROOT/dist"
-    stage="$ROOT/dist/.stage-ai-bridge-cli-v$version"
-    rm -rf "$stage"
-    mkdir -p "$stage"
-    cp -R "$ROOT/cli/bin" "$stage/"
-    cp -R "$ROOT/cli/lib" "$stage/"
-    cp -R "$ROOT/cli/commands" "$stage/"
-    cp -R "$ROOT/cli/locales" "$stage/"
-    cp "$ROOT/cli/uninstall.sh" "$stage/"
-    chmod +x "$stage/bin/ai-bridge" "$stage/uninstall.sh"
-    out="$ROOT/dist/ai-bridge-cli-v$version.tar.gz"
-    tar -czf "$out" -C "$stage" .
-    rm -rf "$stage"
+    out="$ROOT/dist/ai-bridge-desktop-$version-windows-$arch-setup.exe"
+    rm -f "$out.sig"
+    cp "$installer" "$out"
     echo "Created: $out"
-    ;;
-
-  # --- Plugin (Gradle) ---
-  ide-perf-launch) node "$ROOT/scripts/ide-performance-launch.mjs" "${@:2}" ;;
-  ide-bench)      node "$ROOT/scripts/benchmark-jcef.mjs" "${@:2}" ;;
-  ide-bench-check) node --check "$ROOT/scripts/benchmark-jcef.mjs" ;;
-  ide-sampler-test) node --test "$ROOT/scripts/jcef-resource-sampler.test.mjs" ;;
-  ide-fixture-test) node --test "$ROOT/scripts/jcef-conversation-fixture.test.mjs" ;;
-  build)          "$ROOT/gradlew" -p "$ROOT" build ;;
-  run-ide)
-    if [[ -n "${PLATFORM_VERSION:-}" ]]; then
-      echo "=== runIde on IntelliJ ${PLATFORM_VERSION} ==="
-      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde "-PplatformVersion=${PLATFORM_VERSION}"
-    else
-      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde
-    fi
-    ;;
-  run-ide-installed)
-    if [[ -z "${PLATFORM_VERSION:-}" ]]; then
-      echo "PLATFORM_VERSION is required (e.g. PLATFORM_VERSION=2026.1.2)" >&2
+    if [[ -f "$installer.sig" ]]; then
+      cp "$installer.sig" "$out.sig"
+      echo "Created: $out.sig"
+    elif updater_signing_key_present && [[ -f "$ROOT/$UPDATER_CONF_REL" ]]; then
+      echo "A signing key is set but the bundler wrote no ${installer##*/}.sig." >&2
       exit 1
     fi
-    plugin_zip=$(ls -t "$ROOT/build/distributions"/*.zip 2>/dev/null | head -1)
-    if [[ -z "$plugin_zip" ]]; then
-      echo "No plugin zip found in build/distributions/. Run 'build-plugin' first." >&2
-      exit 1
-    fi
-    ide_root=$(find "$HOME/.gradle/caches" -type d -name "idea-${PLATFORM_VERSION}*" 2>/dev/null | head -1)
-    if [[ -z "$ide_root" ]] || [[ ! -x "$ide_root/MacOS/idea" ]]; then
-      echo "IDE ${PLATFORM_VERSION} not found in Gradle cache." >&2
-      echo "Run 'PLATFORM_VERSION=${PLATFORM_VERSION} ./scripts/build.sh run-ide' once to trigger download" >&2
-      echo "(compile may fail — that's OK, the IDE binary will still be cached)." >&2
-      exit 1
-    fi
-    sandbox="$ROOT/build/idea-installed-sandbox/IU-${PLATFORM_VERSION}"
-    mkdir -p "$sandbox/config" "$sandbox/system" "$sandbox/plugins" "$sandbox/log"
-    echo "=== Installing $(basename "$plugin_zip") into 2026 sandbox ==="
-    rm -rf "$sandbox/plugins"/ai-bridge 2>/dev/null || true
-    unzip -q -o "$plugin_zip" -d "$sandbox/plugins"
-
-    # macOS rejects launching IntelliJ binaries that aren't inside a proper .app
-    # bundle. Wrap the gradle-cache Contents/ directory in a symlinked .app.
-    app_wrapper="$sandbox/IDE.app"
-    rm -rf "$app_wrapper"
-    mkdir -p "$app_wrapper"
-    ln -s "$ide_root" "$app_wrapper/Contents"
-
-    # Inject sandbox paths via idea.properties (read by IDEA_PROPERTIES env var).
-    cat > "$sandbox/idea.properties" <<EOF
-idea.config.path=$sandbox/config
-idea.system.path=$sandbox/system
-idea.plugins.path=$sandbox/plugins
-idea.log.path=$sandbox/log
-EOF
-
-    echo "=== Launching IDE ${PLATFORM_VERSION} ==="
-    echo "    sandbox: $sandbox"
-    echo "    app:     $app_wrapper"
-    echo "    log:     $sandbox/log/idea.log"
-    IDEA_PROPERTIES="$sandbox/idea.properties" open -n -a "$app_wrapper"
-    echo "    status:  open command issued (IDE launches asynchronously via LaunchServices)"
     ;;
-  build-plugin)   "$ROOT/gradlew" -p "$ROOT" buildPlugin ;;
-  release-site)   bash "$ROOT/distribution/release_site.sh" "${@:2}" ;;
-  update-repo-test) resolve_python 11; "${PYTHON[@]}" -m unittest discover -s "$ROOT/distribution" -p 'test_*.py' ;;
+
+  # --- Source ---
   source-zip)
+    version="$(desktop_semver)"
     resolve_python
-    "${PYTHON[@]}" - "$ROOT" <<'PY'
+    # The files to pack: tracked and not-yet-tracked files that git does not ignore (source_zip_files).
+    # source-zip-check reads the very same list, to find every one of them in the archive.
+    zip_list="$(mktemp)"
+    trap 'rm -f "$zip_list"' EXIT
+    source_zip_files "$ROOT" > "$zip_list"
+    "${PYTHON[@]}" - "$ROOT" "$version" "$zip_list" <<'PY'
 import pathlib
-import re
-import subprocess
 import sys
 import zipfile
 
 root = pathlib.Path(sys.argv[1])
-version = re.search(r'^pluginVersion=(.+)$', (root / 'gradle.properties').read_text(), re.M).group(1)
-paths = subprocess.check_output(
-    ['git', '-C', str(root), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-).decode().split('\0')
-# Tracked files already include the vendored CLI test runner
-# (cli/test/bats-core), so there is no submodule to expand here.
-output = root / 'dist' / f'ai-bridge-{version}-source.zip'
+version = sys.argv[2]
+names = pathlib.Path(sys.argv[3]).read_bytes().decode('utf-8').split('\0')
+output = root / 'dist' / f'ai-bridge-desktop-{version}-source.zip'
 output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
-    for name in sorted(set(paths)):
-        path = root / name
-        if name and path.is_file():
-            archive.write(path, f'ai-bridge-source/{name}')
+    for name in sorted(set(names)):
+        if name:
+            archive.write(root / name, f'ai-bridge-source/{name}')
 print(f'Created: {output}')
 PY
+    # The archive is only worth publishing if it can build itself: a file the build scripts need that
+    # an ignore rule kept out of it (the release scripts once were) is found here, not by whoever
+    # unpacks it. The same script as `source-zip-check`, so a test can run it on any zip.
+    "$BASH" "$ROOT/scripts/build.sh" source-zip-check "$ROOT/dist/ai-bridge-desktop-$version-source.zip"
     ;;
-  clean)          "$ROOT/gradlew" -p "$ROOT" clean ;;
-  test)           "$ROOT/gradlew" -p "$ROOT" test "${@:2}" ;;
-  test-cov)       "$ROOT/gradlew" -p "$ROOT" koverHtmlReport ;;
-  verify-plugin)  "$ROOT/gradlew" -p "$ROOT" verifyPlugin ;;
 
-  # --- Combined ---
-  full-build)
-    echo "=== Backend build ==="
-    pnpm -C "$ROOT/backend" build
-    echo "=== WebView build ==="
-    pnpm -C "$ROOT/webview" build
-    echo "=== Plugin build ==="
-    "$ROOT/gradlew" -p "$ROOT" build
-    ;;
-  dist)
-    echo "=== Backend build ==="
-    pnpm -C "$ROOT/backend" build
-    echo "=== WebView build ==="
-    pnpm -C "$ROOT/webview" build
-    echo "=== Plugin buildPlugin ==="
-    "$ROOT/gradlew" -p "$ROOT" buildPlugin
-    ;;
-  all)
-    echo "=== Backend build ==="
-    pnpm -C "$ROOT/backend" build
-    echo "=== WebView build ==="
-    pnpm -C "$ROOT/webview" build
-    echo "=== Plugin build ==="
-    "$ROOT/gradlew" -p "$ROOT" build
-    echo "=== RunIde ==="
-    if [[ -n "${PLATFORM_VERSION:-}" ]]; then
-      echo "    on IntelliJ ${PLATFORM_VERSION}"
-      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde "-PplatformVersion=${PLATFORM_VERSION}"
-    else
-      AI_BRIDGE_DEV_MODE=true "$ROOT/gradlew" -p "$ROOT" runIde
+  source-zip-check)
+    zip_file="${2:-}"
+    if [[ -z "$zip_file" || ! -f "$zip_file" ]]; then
+      echo "Usage: bash ./scripts/build.sh source-zip-check <zip>  (a source zip made by source-zip)" >&2
+      exit 2
     fi
+    resolve_python
+    unpacked="$(mktemp -d)"
+    zip_list="$(mktemp)"
+    trap 'rm -rf "$unpacked" "$zip_list"' EXIT
+    # Exactly the packed list, first: every file source-zip packs from this checkout (the same git ls-files
+    # call and filters, source_zip_files) is in the archive, and every file entry of the archive is one
+    # of them (directory entries do not count). The first is what the build needs and the scripts do not
+    # name: webview/package.json, the updater example that a script test reads, and the like; the second
+    # keeps a file out of the corresponding source that nobody packed. An archive made from another
+    # checkout is compared with this one's files and fails.
+    if ! source_zip_files "$ROOT" > "$zip_list"; then
+      echo "source-zip-check: git cannot list the files of $ROOT, so ${zip_file##*/} cannot be checked against them (it was kept)." >&2
+      exit 1
+    fi
+    # Presence, second: the files the archive's build.sh needs, against its own contents. They come
+    # from the text of the scripts (the `source`/`$ROOT/...sh` lines of build.sh and of what it names)
+    # and from the glob of the script-test arm, read in this checkout: a test script that is here and
+    # not in the archive is exactly what a stale ignore rule produces.
+    if ! "${PYTHON[@]}" - "$ROOT" "$zip_file" "$unpacked" "$zip_list" <<'PY'
+import pathlib
+import re
+import sys
+import zipfile
+
+root = pathlib.Path(sys.argv[1])
+archive = pathlib.Path(sys.argv[2])
+unpacked = pathlib.Path(sys.argv[3])
+packed = {n for n in pathlib.Path(sys.argv[4]).read_bytes().decode('utf-8').split('\0') if n}
+prefix = 'ai-bridge-source/'
+
+try:
+    with zipfile.ZipFile(archive) as opened:
+        entries = [n for n in opened.namelist() if not n.endswith('/')]
+        members = {n[len(prefix):] for n in entries if n.startswith(prefix)}
+        opened.extractall(unpacked)
+except (zipfile.BadZipFile, OSError) as error:
+    print(f'{archive.name} cannot be unpacked: {error}', file=sys.stderr)
+    sys.exit(1)
+top = unpacked / 'ai-bridge-source'
+
+# A shell file's references to other shell files of the repository: `source "$ROOT/scripts/x.sh"`,
+# `"$ROOT/x.sh"`, and the same with $REPO (the test scripts' name for the root). Comments are skipped.
+reference = re.compile(r'(?<![\w$])\$\{?(?:ROOT|REPO)\}?"?/([A-Za-z0-9_./-]+\.sh)\b')
+
+def references(path):
+    found = []
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+        if not line.lstrip().startswith('#'):
+            found += reference.findall(line)
+    return found
+
+# name -> why it is missing. A file the build scripts name or run gets that reason, which says more than
+# the general one that it was packed.
+problems = {}
+for name in packed - members:
+    problems[name] = 'packed by source-zip, absent from the archive'
+# The other direction: a file entry (a directory entry is not one) that is not in the packed list, under
+# the archive's folder or outside it.
+for entry in entries:
+    if not (entry.startswith(prefix) and entry[len(prefix):] in packed):
+        problems[entry] = 'in the archive, not packed by source-zip'
+queue = [('scripts/build.sh', 'the archive has no build script')]
+build = top / 'scripts' / 'build.sh'
+if 'scripts/build.sh' in members:
+    # The scripts script-test runs: the glob of its arm, expanded in this checkout.
+    arm = re.search(r'for\s+\w+\s+in\s+"?\$\{?ROOT\}?"?/(\S*\*\S*?)\s*;', build.read_text(encoding='utf-8', errors='replace'))
+    if arm is None:
+        problems['scripts/build.sh'] = 'the list of scripts that script-test runs was not found in it'
+    else:
+        wanted = sorted(p.relative_to(root).as_posix() for p in root.glob(arm.group(1)) if p.is_file())
+        if not wanted:
+            problems[arm.group(1)] = 'script-test has nothing to run in this checkout'
+        queue += [(name, 'run by script-test') for name in wanted]
+
+seen = set()
+while queue:
+    name, why = queue.pop()
+    if name in seen:
+        continue
+    seen.add(name)
+    if name not in members:
+        problems[name] = why
+        continue
+    queue += [(ref, f'named by {name}') for ref in references(top / name)]
+
+if problems:
+    print('The archive is not exactly what source-zip packs, or lacks scripts its build needs:', file=sys.stderr)
+    for name in sorted(problems):
+        print(f'  {name} ({problems[name]})', file=sys.stderr)
+    sys.exit(1)
+PY
+    then
+      rm -f "$zip_file"
+      echo "source-zip-check: ${zip_file##*/} is not exactly the files source-zip packs, with the scripts its build.sh needs, so it was deleted." >&2
+      echo "  A file that git ignores is not packed; see: git check-ignore -v <file> and .gitignore (scripts/ is a whitelist)." >&2
+      echo "  A file entry that source-zip did not pack was added to the archive afterwards; make the archive again with source-zip." >&2
+      exit 1
+    fi
+    # Running: the archive's own build.sh starts and prints its help (it sources its scripts first).
+    if ! help_text="$(cd "$unpacked/ai-bridge-source" && "$BASH" ./scripts/build.sh -h 2>&1)" || [[ "$help_text" != *"Usage: bash ./scripts/build.sh"* ]]; then
+      rm -f "$zip_file"
+      echo "source-zip-check: 'bash ./scripts/build.sh -h' does not work in an unpacked ${zip_file##*/}, so it was deleted:" >&2
+      printf '%s\n' "$help_text" | head -20 | sed 's/^/  /' >&2
+      exit 1
+    fi
+    zip_count="$(tr -cd '\0' < "$zip_list" | wc -c | tr -d '[:space:]')"
+    echo "source-zip-check: ${zip_file##*/} holds exactly the $zip_count files source-zip packs, holds every script its build.sh needs, and build.sh -h runs in it."
     ;;
+
+  release-desktop)
+    release_desktop "$ROOT" "$(desktop_semver)" "${@:2}"
+    ;;
+
+  # --- Scripts ---
+  script-test)
+    script_test_status=0
+    for script_test in "$ROOT"/scripts/test/*.test.sh; do
+      echo "=== ${script_test##*/} ==="
+      bash "$script_test" || script_test_status=1
+    done
+    exit "$script_test_status"
+    ;;
+
+  # --- Maintenance ---
   clear-cache)
     "$ROOT/clear-cache.sh"
     ;;

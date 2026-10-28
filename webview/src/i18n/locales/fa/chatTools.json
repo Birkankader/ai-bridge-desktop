@@ -350,5 +350,40 @@
   "imageSummary": {
     "label": "{{file}} · به‌صورت متن فرستاده شد",
     "title": "مدل تصویر نمی‌بیند، پس این تصویر به‌صورت توضیح متنی فرستاده شد. برای نمایش کلیک کنید."
+  },
+  "step": {
+    "sentence": {
+      "read": "{{target}} خوانده شد",
+      "edit": "{{target}} ویرایش شد",
+      "write": "{{target}} نوشته شد",
+      "bash": "{{target}} اجرا شد",
+      "grep": "جستجوی {{target}}",
+      "glob": "فایل‌های مطابق {{target}} فهرست شد",
+      "webFetch": "{{target}} دریافت شد",
+      "webSearch": "جستجوی وب برای {{target}}",
+      "todo": "فهرست کارها به‌روز شد",
+      "agent": "عامل اجرا شد: {{target}}",
+      "skill": "مهارت {{target}} استفاده شد",
+      "toolSearch": "ابزارها جستجو شد",
+      "enterPlan": "وارد حالت برنامه‌ریزی شد",
+      "mcp": "{{target}} فراخوانی شد",
+      "generic": "{{target}} استفاده شد"
+    },
+    "result": {
+      "running": "در حال اجرا",
+      "noResult": "بدون نتیجه",
+      "declined": "رد شد",
+      "failed": "ناموفق",
+      "applied": "اعمال شد",
+      "appliedAt": "اعمال شد {{time}}",
+      "lines": "خط‌های {{from}}–{{to}}",
+      "todoProgress": "{{done}} از {{total}} انجام شد",
+      "lineCount_one": "{{count}} خط",
+      "lineCount_other": "{{count}} خط",
+      "results_one": "{{count}} نتیجه",
+      "results_other": "{{count}} نتیجه",
+      "files_one": "{{count}} فایل",
+      "files_other": "{{count}} فایل"
+    }
   }
 }

@@ -1,0 +1,28 @@
+{
+  "rail": {
+    "label": "Chats",
+    "hide": "Hide sidebar",
+    "show": "Show sidebar",
+    "newChat": "New chat",
+    "chooseProject": "Choose a project",
+    "noProject": "Pick a project to see its chats.",
+    "noSessions": "No chats in this project yet.",
+    "otherProjects": "Other projects",
+    "projects": "Projects",
+    "waiting": "Waiting for you",
+    "running": "Running",
+    "openInNewWindow": "Open in new window",
+    "moreActions": "More actions: {{title}}",
+    "settings": "Settings",
+    "noMatches": "No chats match.",
+    "scheduled": "Scheduled messages",
+    "backgroundTasks": "Background tasks",
+    "mcpServers": "MCP servers",
+    "tasksRunning": "{{count}} running",
+    "tasksDone": "{{count}} done"
+  },
+  "header": {
+    "newChat": "New chat",
+    "project": "Project"
+  }
+}

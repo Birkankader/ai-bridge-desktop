@@ -1,39 +1,32 @@
 // webview/src/api/bridge/resolvePanelId.ts
 
-import { isJetBrains } from '../../config/environment';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
-// Module-level in-memory panelId for the browser. Unique per JS context — a new
-// tab, HOWEVER it was opened (new-tab button, Cmd+click, duplicate), is a new
-// context — and stable across re-renders within one page load. A reload mints a
-// new one, which is correct: a reload is a fresh connection and focus is
-// re-reported.
-let browserPanelId: string | null = null;
+// Module-level in-memory id for a page whose window metadata cannot be read. Unique per JS context
+// and stable across re-renders within one page load.
+let mintedPanelId: string | null = null;
 
 /**
- * Resolve a stable panelId identifying THIS webview panel, used to route
- * panel-scoped backend pushes (editor-context / ide-selection file badge,
- * NATIVE_DROP) back to the exact panel. panelId identity is INDEPENDENT of the
- * #204 pairing flow — every tab must get its own regardless of how it was opened.
+ * Resolve a stable panelId identifying THIS window, used to route window-scoped host pushes
+ * (NATIVE_DROP_ENTRIES and the like) back to the exact window.
  *
- *   - JCEF: Kotlin embeds a stable `?panelId=<uuid>` per IDE panel and re-injects
- *     it on reload, so the URL param is authoritative.
- *   - Browser: `window.open` COPIES both the opener's URL and its sessionStorage
- *     into a new tab, so NEITHER can distinguish tabs — every tab would inherit
- *     the opener's id and collide in the backend's 1:1 panelId→connection index.
- *     A module-level in-memory id is unique per JS context instead, so each
- *     browser tab gets its own no matter how it was opened.
+ * The window label: the host names every window it opens, and the label survives a reload, so it is
+ * the stable id; it is also what the host itself calls the window. A page without window metadata
+ * (Tauri not initialised for it) falls back to an id minted once per page load.
  */
 export function resolvePanelId(): string {
-  if (isJetBrains()) {
-    const fromUrl = new URLSearchParams(window.location.search).get('panelId');
-    if (fromUrl) return fromUrl;
+  try {
+    const label = getCurrentWindow().label;
+    if (label) return label;
+  } catch {
+    // No window metadata (Tauri not initialised for this page): fall through to a minted id.
   }
-  if (browserPanelId) return browserPanelId;
-  browserPanelId = crypto.randomUUID();
-  return browserPanelId;
+  if (mintedPanelId) return mintedPanelId;
+  mintedPanelId = crypto.randomUUID();
+  return mintedPanelId;
 }
 
-/** @internal test-only: reset the in-memory browser panelId (simulates a new tab). */
+/** @internal test-only: reset the minted panelId. */
 export function _resetPanelIdCache(): void {
-  browserPanelId = null;
+  mintedPanelId = null;
 }

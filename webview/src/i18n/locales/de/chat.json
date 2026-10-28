@@ -7,8 +7,8 @@
       "prompt": "Erkläre den Zweck, die Architektur und die wichtigsten Einstiegspunkte dieses Projekts. Ändere keine Dateien."
     },
     "review": {
-      "label": "Ausgewählten Code prüfen",
-      "prompt": "Prüfe den Code im angehängten Editor-Kontext auf Korrektheit, Verständlichkeit und mögliche Fehler. Wenn kein Code angehängt ist, frag mich, welchen Code du prüfen sollst. Bearbeite noch keine Dateien."
+      "label": "Eine Datei prüfen",
+      "prompt": "Prüfe den Code in der Datei, die ich nenne, auf Korrektheit, Verständlichkeit und mögliche Fehler. Wenn ich keine Datei genannt habe, frag mich, welchen Code du prüfen sollst. Bearbeite noch keine Dateien."
     },
     "plan": {
       "label": "Eine Änderung planen",
@@ -44,17 +44,6 @@
   },
   "inputBanner": {
     "close": "Schließen"
-  },
-  "connectionLost": {
-    "offline": "Keine Internetverbindung. Warte auf Netzwerk{{dots}}",
-    "reconnecting": "Backend getrennt. Verbinde erneut{{dots}}",
-    "retryingIn": "Backend getrennt. Nächster Versuch in {{seconds}} s",
-    "retryNow": "Jetzt erneut versuchen"
-  },
-  "browserPermission": {
-    "enableFromSettings": "In den Browsereinstellungen aktivieren",
-    "allow": "Erlauben",
-    "dismiss": "Verwerfen"
   },
   "streamError": {
     "authDiagnosis": {
@@ -137,14 +126,13 @@
       "newChat": "Neuer Chat",
       "noMatchingSessions": "Keine passenden Sitzungen",
       "noSessionsYet": "Noch keine Sitzungen",
-      "wslHostMismatch": "Dieses Projekt liegt in WSL. Öffne es aus deiner WSL-Shell (`ai-bridge` ausführen), um frühere Unterhaltungen zu sehen."
+      "wslHostMismatch": "Dieses Projekt liegt in WSL, daher kann die Windows-App seine früheren Unterhaltungen nicht anzeigen. Öffne das Projekt von einem Windows-Laufwerk oder nutze Claude Code in deiner WSL-Shell."
     },
     "workingDir": {
       "switchDisabledTitle": "Arbeitsverzeichnis kann nicht gewechselt werden, während eine Sitzung aktiv ist",
       "switchTitle": "Arbeitsverzeichnis wechseln",
       "draftBadge": "Entwurf",
       "draftBadgeTitle": "Über „Neu hinzufügen“ ausgewählt — wird zu einem dauerhaften Arbeitsverzeichnis, sobald du hier eine Sitzung startest.",
-      "ideRootTitle": "IDE-Projektstamm",
       "loading": "Wird geladen…",
       "noWorkingDirectoriesFound": "Keine Arbeitsverzeichnisse gefunden",
       "browseAll": "Alle durchsuchen…",
@@ -288,7 +276,6 @@
     "thinking": "Denkt nach"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "Arbeitsverzeichnis wird geladen...",
     "loadingEarlierMessages": "Frühere Nachrichten werden geladen…",
     "loadOlderMessages": "Ältere Nachrichten laden"
   },
@@ -388,17 +375,10 @@
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
-    "explain": "Explain how the selected code works and the important decisions behind it.",
-    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
-    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
-    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
-  },
-  "codeSelection": {
-    "code": "Selected code",
-    "file": "Open file",
-    "remove": "Remove {{kind}} from your question",
-    "include": "Include {{kind}} in your question",
-    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+    "explain": "Erkläre, wie der Code in der Datei, die ich nenne, funktioniert und welche wichtigen Entscheidungen dahinterstehen.",
+    "refactor": "Vereinfache den Code in der Datei, die ich nenne, und behalte sein Verhalten bei. Erkläre deine Änderungen.",
+    "test": "Füge sinnvolle Tests für den Code in der Datei, die ich nenne, hinzu und nutze dafür das vorhandene Test-Framework des Projekts.",
+    "fix": "Finde und behebe Probleme im Code der Datei, die ich nenne. Erkläre die Ursache und überprüfe die Korrektur."
   },
   "apiRecovery": {
     "waiting": {
@@ -450,5 +430,22 @@
     "label": "Meine Nachrichten",
     "item": "Nachricht {{index}}: {{preview}}",
     "attachmentOnly": "Anhang"
+  },
+  "entry": {
+    "now": "Jetzt",
+    "steps_one": "{{count}} Schritt",
+    "steps_other": "{{count}} Schritte"
+  },
+  "changes": {
+    "summary_one": "{{count}} Datei geändert",
+    "summary_other": "{{count}} Dateien geändert",
+    "statLabel": "{{added}} Zeilen hinzugefügt, {{removed}} entfernt",
+    "waiting": "{{count}} wartend",
+    "pending": "Wartet auf dich",
+    "review": "Prüfen",
+    "reviewLabel": "Änderungen dieser Unterhaltung prüfen"
+  },
+  "emptyState": {
+    "hint": "Beschreibe deine Aufgabe, hänge mit der Büroklammer eine Datei an oder tippe / für Befehle."
   }
 }

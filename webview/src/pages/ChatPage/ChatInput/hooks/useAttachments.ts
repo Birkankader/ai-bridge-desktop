@@ -118,12 +118,10 @@ export function useAttachments(): UseAttachmentsReturn {
     e.preventDefault();
     setIsDragOver(false);
 
-    // Only handle images here. Native file/folder paths are routed through the
-    // NATIVE_DROP_FLUSH RPC (Kotlin CefDragHandler → backend stash → IPC), which
-    // gives canonical OS paths. Reading them off `dataTransfer` here causes
-    // duplicates: IDE project-tree drops put the user-project path in text/plain
-    // *and* deliver a sandbox-mirror path via CefDragHandler — two different
-    // strings for the same file, so the dedup guard can't collapse them.
+    // Only handle images here. Native file/folder paths arrive from the host as
+    // NATIVE_DROP_ENTRIES, which gives canonical OS paths. Reading them off
+    // `dataTransfer` here would attach the same file twice, under two different
+    // strings.
     const files = e.dataTransfer.files;
     for (const file of Array.from(files)) {
       if (file.type.startsWith('image/')) {

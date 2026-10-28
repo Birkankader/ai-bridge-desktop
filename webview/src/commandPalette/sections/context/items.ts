@@ -2,6 +2,7 @@ import { IconType } from '@/types/commandPalette';
 import { i18n } from '@/i18n';
 import { StaticItem } from '../../types';
 import { enKeyword } from '../../enKeyword';
+import { createToggleSidebarItem } from './ToggleSidebarItem';
 
 /**
  * Fired when the user runs `/resume`. The session dropdown opens (browse/resume
@@ -57,6 +58,7 @@ export const getContextItems = (): StaticItem[] => [
       window.dispatchEvent(new CustomEvent(OPEN_SESSION_DROPDOWN_EVENT));
     },
   }),
+  createToggleSidebarItem(),
   // Search-only: surfaces when the user types `/workflows` (mirrors the CLI's
   // /workflows). Opens the Background tasks panel — a local action, no message
   // is sent to Claude.

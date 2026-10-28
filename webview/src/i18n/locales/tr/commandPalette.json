@@ -13,6 +13,7 @@
     "mentionFile": "Bu projeden dosya seç…",
     "clearConversation": "Konuşmayı temizle",
     "resumeConversation": "Konuşmaya devam et",
+    "toggleSidebar": "Kenar çubuğunu aç/kapat",
     "showBackgroundTasks": "İş akışı: Arka plan görevlerini göster",
     "scheduleSend": "Mesaj planla…"
   },
@@ -60,13 +61,14 @@
     "generalConfig": "Genel ayarlar…"
   },
   "support": {
-    "copyFrontLog": "Eklenti arayüz günlüğünü kopyala",
-    "copyFrontLogDone": "Arayüz günlüğü kopyalandı ({{count}} satır)",
+    "copyFrontLog": "Arayüz günlüğünü kopyala",
+    "copyFrontLogDone_one": "Arayüz günlüğü kopyalandı ({{count}} satır)",
+    "copyFrontLogDone_other": "Arayüz günlüğü kopyalandı ({{count}} satır)",
     "copyFrontLogFailed": "Kopyalanacak arayüz günlüğü yok",
     "viewHelpDocs": "Yardım belgelerini aç",
-    "restartPlugin": "Eklentiyi yeniden başlat",
+    "restartPlugin": "Arka ucu yeniden başlat",
     "restartConfirm": {
-      "title": "Eklenti yeniden başlatılsın mı?",
+      "title": "Arka uç yeniden başlatılsın mı?",
       "message": "Devam eden çalışmalar kesilecek.",
       "confirmLabel": "Yeniden başlat"
     }

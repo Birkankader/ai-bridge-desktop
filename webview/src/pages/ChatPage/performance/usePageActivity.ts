@@ -1,6 +1,9 @@
 import { useDeferredValue, useSyncExternalStore } from 'react';
 
-/** Sent by the JCEF holder's native showing/load listeners; browser tabs use Page Visibility. */
+/**
+ * Dispatched by a host that tells the page it was shown or hidden without the document
+ * knowing; Page Visibility is the signal everywhere else. (The desktop host does not send it.)
+ */
 export const PANEL_VISIBILITY_EVENT = 'ai-bridge-panel-visibility';
 
 export function isPageActive(): boolean {

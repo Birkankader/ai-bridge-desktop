@@ -4,6 +4,15 @@ import { MessageType, buildSessionPermissionUpdate, type Hunk, type AcceptedRang
 export interface PermissionResponse { status: 'resolved' | 'held' }
 
 /**
+ * What became of a review answer sent with {@link ToolsApi.resolveDiff}.
+ *
+ * `answered`: the decision reached the CLI and the request is settled.
+ * `held`: the file moved under the review, so the backend kept the request open
+ * and sent nothing -- the reviewer has to refresh and answer again.
+ */
+export interface ResolveDiffResult { outcome: 'answered' | 'held' }
+
+/**
  * The backend acknowledged a review answer with status `error`: it could not
  * hand the decision to the CLI (the session is gone), so nobody has been told.
  *
@@ -83,7 +92,7 @@ export class ToolsApi {
    * Separate from {@link approve} because it is a different answer, not an
    * option on the same one: it changes what the CLI will do next, so a caller
    * has to mean it. The rules come from the shared builder rather than being
-   * assembled here, so the chat prompt and the IDE's review panel install the
+   * assembled here, so the chat prompt and the review sheet install the
    * same thing when the user picks the same option.
    */
   async approveForSession(
@@ -152,8 +161,8 @@ export class ToolsApi {
    * The webview does not choose the surface. It sends the id and the backend
    * decides, because only the backend knows which session the review belongs to
    * and only that session knows the working directory a project's setting is
-   * merged for. Choosing here as well is what opened the IDE's viewer and the
-   * built-in page for the same edit at once (#359).
+   * merged for. Choosing here as well is what opened two surfaces for the same
+   * edit at once (#359).
    *
    * Only the id travels: the contents are held backend-side for that request,
    * so what is shown is the text the backend diffed rather than something
@@ -172,7 +181,7 @@ export class ToolsApi {
 
   /**
    * The change behind a pending permission request, for drawing the review
-   * diff here rather than in the IDE.
+   * diff in the webview.
    *
    * Null once the request has been answered — the fetch lost a race with the
    * decision, which is not an error and leaves nothing to draw.
@@ -188,7 +197,7 @@ export class ToolsApi {
   /**
    * Answer a permission request from the review diff drawn here.
    *
-   * The same message the IDE's diff sends, so both surfaces settle a request
+   * The same message from every review surface, so they all settle a request
    * the same way. [editedContent] is the proposed side as the reviewer left it
    * and, when present, is what gets written (#305); omit it when they did not
    * edit, so an untouched review lets Claude's own call through.
@@ -197,6 +206,11 @@ export class ToolsApi {
    * the request but could not deliver the decision to the CLI. `request`
    * resolves such an ACK like any other, so without this check the caller would
    * treat the review as settled.
+   *
+   * Resolves `held` when the backend refused to answer because the file moved
+   * under the review: that is an acknowledged request and NOT a settled one, so
+   * the caller keeps the review open. An ACK that names no outcome (an older
+   * backend) is an answered one.
    */
   async resolveDiff(params: {
     toolUseId: string;
@@ -206,14 +220,14 @@ export class ToolsApi {
     editedContent?: string;
     /** Install the session rule alongside this approval (#393). */
     allowAllEditsThisSession?: boolean;
-  }): Promise<void> {
-    const response = await this.bridge.request<{ status?: string; error?: string } | undefined>(
-      MessageType.RESOLVE_DIFF,
-      { ...params },
-    );
+  }): Promise<ResolveDiffResult> {
+    const response = await this.bridge.request<
+      { status?: string; error?: string; outcome?: string } | undefined
+    >(MessageType.RESOLVE_DIFF, { ...params });
     if (response?.status === 'error') {
       throw new AnswerNotDeliveredError(response.error || 'The answer could not be delivered');
     }
+    return { outcome: response?.outcome === 'held' ? 'held' : 'answered' };
   }
 
   /**

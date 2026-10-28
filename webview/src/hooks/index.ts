@@ -1,5 +1,4 @@
 export { useBridge } from './useBridge';
-export { useReconnectStatus } from './useReconnectStatus';
 export { useChatStream } from './useChatStream';
 export { useSession } from './useSession';
 export { useTheme } from './useTheme';
@@ -10,4 +9,3 @@ export { useAwaitingNotifications } from './useAwaitingNotifications';
 export { useNavigateToLogin, useLoginReturn } from './useNavigateToLogin';
 export type { LoadedMessage } from './useChatStream';
 export type { AttachedContext } from './useContext';
-export * from './useEditorContext';

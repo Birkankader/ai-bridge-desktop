@@ -1,5 +1,6 @@
 import { useCallback, useEffect, type RefObject } from 'react';
 import { isMobile } from '@/config/environment';
+import { isEscapeLayerOpen, useCardEscape } from '@/components/escapeLayer';
 // Shared with the caret-boundary keys, which need the same answer about the
 // same events — see the helper for why the composed path is read.
 import { isTypingTarget } from '@/utils/typingTarget';
@@ -35,6 +36,9 @@ export function useApprovalKeyboard(params: UseApprovalKeyboardParams) {
       e.preventDefault();
       handleTextSubmit();
     } else if (e.key === 'Escape') {
+      // Another layer open over the card owns the key (the window listener below
+      // reads the same thing), not this box.
+      if (isEscapeLayerOpen()) return;
       e.preventDefault();
       onCancel();
     } else if (e.key === 'ArrowUp') {
@@ -46,17 +50,18 @@ export function useApprovalKeyboard(params: UseApprovalKeyboardParams) {
     }
   }, [optionCount, handleTextSubmit, onCancel, setFocusedIndex]);
 
+  // Escape: cancel, but only when nothing else that takes Escape is open and the
+  // key is aimed at the card (focus inside it, or nowhere).
+  useCardEscape(panelRef, onCancel);
+
   useEffect(() => {
     const handleKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-      if (e.defaultPrevented || document.querySelector('[data-escape-layer], [role="dialog"], [aria-modal="true"]')) return;
+      // While a layer is open (a picker, the drawer, a dialog) every key is its
+      // own: a digit must not approve a request the user cannot see answered.
+      if (e.defaultPrevented || isEscapeLayerOpen()) return;
+      if (e.key === 'Escape') return;
       const isInputFocused = isTypingTarget(e);
-
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onCancel();
-        return;
-      }
 
       if (selectionDisabled) return;
 
@@ -98,7 +103,7 @@ export function useApprovalKeyboard(params: UseApprovalKeyboardParams) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [panelRef, optionCount, focusedIndex, handleOptionClick, onCancel, setFocusedIndex, selectionDisabled]);
+  }, [panelRef, optionCount, focusedIndex, handleOptionClick, setFocusedIndex, selectionDisabled]);
 
   return { handleInputKeyDown };
 }

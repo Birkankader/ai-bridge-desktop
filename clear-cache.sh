@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
-# clear-cache.sh - delete all build caches/outputs
+# clear-cache.sh - delete the build outputs of the desktop app and its webview.
+# Deletes only the folders listed below, inside this checkout. It never touches ~/.ai-bridge
+# (user data) or anything else in the home directory.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
+# Refuse to run from anything that is not this repository's root.
+if [ ! -f "$ROOT/desktop/Cargo.toml" ] || [ ! -d "$ROOT/webview" ]; then
+  echo "clear-cache.sh: $ROOT is not the AI Bridge repository root" >&2
+  exit 1
+fi
+
 echo "=== Clearing build caches ==="
 
 dirs=(
-  "$ROOT/.gradle"
-  "$ROOT/build"
-  "$ROOT/.kotlin"
-  "$ROOT/out"
-  "$ROOT/.vite"
+  "$ROOT/desktop/target"
   "$ROOT/webview/dist"
-  "$ROOT/backend/dist"
-  "$ROOT/src/main/resources/webview"
-  "$ROOT/src/main/resources/backend"
+  "$ROOT/webview/node_modules/.vite"
+  "$ROOT/dist"
 )
 
 for d in "${dirs[@]}"; do
@@ -24,9 +27,5 @@ for d in "${dirs[@]}"; do
     rm -rf "$d"
   fi
 done
-
-# TypeScript build info
-find "$ROOT" -name '*.tsbuildinfo' -not -path '*/node_modules/*' -delete 2>/dev/null && \
-  echo "  rm: *.tsbuildinfo" || true
 
 echo "=== Done ==="

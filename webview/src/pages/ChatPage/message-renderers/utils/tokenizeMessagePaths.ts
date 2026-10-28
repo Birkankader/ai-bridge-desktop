@@ -1,3 +1,5 @@
+import { unquoteMention } from '@/utils/mentionToken';
+
 /**
  * A contiguous run of a submitted user message, classified for chip rendering.
  * `isPath` runs are `@`-prefixed file/folder mentions that render as clickable
@@ -21,8 +23,12 @@ export interface MessageSegment {
  *
  * Folder mentions end in `/`, which is intentionally NOT in the excluded set,
  * so `@src/utils/` keeps its trailing slash.
+ *
+ * A path with whitespace is written quoted, `@"my docs/a b.md"` (the composer's
+ * `formatMention`; the CLI reads `@"…"` as one token). That form is tried first and
+ * is a whole token whatever it holds, spaces and trailing punctuation included.
  */
-const PATH_TOKEN_PATTERN = /@\S*[^\s.,;:!?)\]}]/g;
+const PATH_TOKEN_PATTERN = /@"[^"\n]+"|@\S*[^\s.,;:!?)\]}]/g;
 
 /**
  * Tokenize a submitted user message into ordered {@link MessageSegment}s.
@@ -69,7 +75,7 @@ export function tokenizeMessagePaths(text: string): MessageSegment[] {
 export const LINE_ANCHOR = /#L(\d+)(?:C(\d+))?(?:-L\d+(?:C\d+)?)?$/;
 
 /**
- * Normalize an `@`-path token into the path to open in the IDE.
+ * Normalize an `@`-path token into the path to open in the editor.
  *
  * Strips the leading `@` and any trailing line range (`#L10` or `#L10-L25`).
  * A folder token keeps its trailing `/` so the caller can detect folders and
@@ -79,9 +85,7 @@ export const LINE_ANCHOR = /#L(\d+)(?:C(\d+))?(?:-L\d+(?:C\d+)?)?$/;
  * @example pathFromToken('@src/utils/')          // 'src/utils/'
  */
 export function pathFromToken(token: string): string {
-  return token
-    .replace(/^@/, '')
-    .replace(LINE_ANCHOR, '');
+  return unquoteMention(token).replace(LINE_ANCHOR, '');
 }
 
 /**
@@ -93,7 +97,7 @@ export function pathFromToken(token: string): string {
  * @example lineFromToken('@src/file.ts')         // undefined
  */
 export function lineFromToken(token: string): number | undefined {
-  const match = LINE_ANCHOR.exec(token);
+  const match = LINE_ANCHOR.exec(unquoteMention(token));
   return match ? Number(match[1]) : undefined;
 }
 
@@ -107,8 +111,8 @@ export function isFolderToken(token: string): boolean {
 
 /**
  * Resolve a mention path (relative to the project) into an absolute path for
- * `openFile`. The IDE's file lookup (Kotlin `findFileByPath`) needs an absolute
- * path, and the backend forwards the path verbatim, so the webview must combine
+ * `openFile`. The host's file lookup needs an absolute
+ * path, and the host forwards the path verbatim, so the webview must combine
  * the relative mention with the working directory here.
  *
  * Already-absolute paths pass through unchanged — POSIX (leading `/`) or

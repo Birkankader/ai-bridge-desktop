@@ -1,4 +1,4 @@
-import { CHAT_HEADER_HEIGHT } from '../layout';
+import { useChatHeaderHeight } from '../layout';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckIcon } from '@heroicons/react/24/outline';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
@@ -18,6 +18,7 @@ import {
 import type { ModelInfo } from '@/types/slashCommand';
 import { useTranslation } from '@/i18n';
 import { EffortSelect } from '@/components/EffortSlider/EffortSelect';
+import { useEscapeLayer } from '@/components/escapeLayer';
 
 export const SWITCH_MODEL_EVENT = 'switch-model';
 
@@ -46,6 +47,7 @@ interface ModelSwitchOverlayProps {
 }
 
 export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'composer' }: ModelSwitchOverlayProps) {
+  const headerHeight = useChatHeaderHeight();
   const { t } = useTranslation('chat');
   const { appendMessage } = useChatStreamContext();
   const switchModel = useModelSwitch();
@@ -63,6 +65,9 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
   // never made (issue #217).
   const currentInfo = resolveModelInfo(models, currentModel, { allowDefaultFallback: false });
   const isMac = navigator.platform.toUpperCase().includes('MAC');
+  // Mounted only while open, and it closes on Escape itself: the card waiting in the
+  // stream must leave that Escape to it.
+  useEscapeLayer(true);
 
   // Past the promo window the catalog omits Fable for many accounts that can
   // still run `--model fable`, so probe (once, non-blocking) whether THIS account
@@ -143,7 +148,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
       // with its height, so the room above it is exactly that edge minus the
       // margin we keep from the top of the window.
       const room = placement === 'header'
-        ? window.innerHeight - CHAT_HEADER_HEIGHT - VIEWPORT_PADDING * 2
+        ? window.innerHeight - headerHeight - VIEWPORT_PADDING * 2
         : panel.getBoundingClientRect().bottom - VIEWPORT_PADDING;
       setMaxHeight(Math.max(MIN_PANEL_HEIGHT, Math.min(MAX_PANEL_HEIGHT, room)));
     };
@@ -151,7 +156,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
     // Re-measure when the row count changes the panel's own geometry.
-  }, [models.length, placement]);
+  }, [models.length, placement, headerHeight]);
 
   // Once the list scrolls, the current model is off-screen whenever it sits
   // past the visible rows — the picker would open showing no ticked row and
@@ -168,11 +173,12 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
       ref={panelRef}
       style={{
         position: placement === 'header' ? 'fixed' : 'absolute',
-        top: placement === 'header' ? CHAT_HEADER_HEIGHT + VIEWPORT_PADDING : undefined,
+        top: placement === 'header' ? headerHeight + VIEWPORT_PADDING : undefined,
         bottom: placement === 'header' ? undefined : '100%',
-        insetInlineStart: placement === 'header' ? VIEWPORT_PADDING : 0,
+        // Clear of the session rail, which the shell publishes as a variable.
+        insetInlineStart: placement === 'header' ? `calc(var(--shell-rail-offset, 0px) + ${VIEWPORT_PADDING}px)` : 0,
         marginBottom: placement === 'header' ? 0 : '12px',
-        width: placement === 'header' ? 'calc(100% - 16px)' : '100%',
+        width: placement === 'header' ? 'calc(100% - var(--shell-rail-offset, 0px) - 16px)' : '100%',
         maxWidth: placement === 'header' ? 420 : undefined,
         // See MAX_PANEL_HEIGHT: capped to the room above the composer so a long
         // catalog scrolls inside the panel instead of running off the top of

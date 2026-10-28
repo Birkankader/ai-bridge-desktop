@@ -9,9 +9,8 @@
  * `C:\repo\packages\ui` under `C:\repo`, which is exactly the monorepo case the
  * dropdown exists to show.
  *
- * `backend/src/bridge/rpc-routing.ts` already normalizes this way for RPC
- * routing; these helpers apply the same rule to the working-dir tree so the two
- * cannot disagree about whether one directory sits inside another.
+ * These helpers apply one rule to the working-dir tree, so every caller agrees
+ * about whether one directory sits inside another.
  */
 
 /**
@@ -25,10 +24,10 @@ export function normalizeWorkingDirPath(path: string): string {
 
 /**
  * Whether [path] came from a Windows host, judged from the path itself rather
- * than from the running process. These helpers run in both the Node backend and
- * the browser webview, and the webview may be a browser on one OS driving a
- * backend on another (a remote browser) — so the host we are executing on says
- * nothing about the paths we are comparing. A drive letter or a backslash does.
+ * than from the running process. The paths come from files the CLI wrote, possibly
+ * on another OS (a transcript copied over, a WSL project) — so the OS we are
+ * executing on says nothing about the paths we are comparing. A drive letter or a
+ * backslash does.
  */
 function isWindowsPath(path: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(path) || path.includes('\\');

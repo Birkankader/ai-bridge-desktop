@@ -7,8 +7,8 @@
       "prompt": "هدف، معماری و نقاط ورود اصلی این پروژه را توضیح بده. هیچ فایلی را تغییر نده."
     },
     "review": {
-      "label": "بازبینی کد انتخاب‌شده",
-      "prompt": "کد موجود در زمینهٔ ویرایشگرِ پیوست‌شده را از نظر درستی، خوانایی و خطاهای احتمالی بازبینی کن. اگر کدی پیوست نشده است، از من بپرس کدام کد را بازبینی کنی. هنوز فایلی را ویرایش نکن."
+      "label": "بازبینی یک فایل",
+      "prompt": "کد فایلی را که مشخص می‌کنم از نظر درستی، خوانایی و خطاهای احتمالی بازبینی کن. اگر فایلی مشخص نکرده‌ام، از من بپرس کدام کد را بازبینی کنی. هنوز فایلی را ویرایش نکن."
     },
     "plan": {
       "label": "برنامه‌ریزی یک تغییر",
@@ -44,17 +44,6 @@
   },
   "inputBanner": {
     "close": "بستن"
-  },
-  "connectionLost": {
-    "offline": "اتصال اینترنت وجود ندارد. در انتظار شبکه{{dots}}",
-    "reconnecting": "بک‌اند قطع شد. در حال اتصال مجدد{{dots}}",
-    "retryingIn": "بک‌اند قطع شد. تلاش بعدی تا {{seconds}} ثانیه دیگر",
-    "retryNow": "اکنون دوباره تلاش کنید"
-  },
-  "browserPermission": {
-    "enableFromSettings": "از تنظیمات مرورگر فعال کنید",
-    "allow": "اجازه دادن",
-    "dismiss": "بستن"
   },
   "streamError": {
     "authDiagnosis": {
@@ -137,14 +126,13 @@
       "newChat": "گفتگوی جدید",
       "noMatchingSessions": "هیچ نشست مطابقی یافت نشد",
       "noSessionsYet": "هنوز نشستی وجود ندارد",
-      "wslHostMismatch": "این پروژه در WSL است. آن را از پوسته WSL باز کنید (`ai-bridge` را اجرا کنید) تا گفتگوهای گذشته را ببینید."
+      "wslHostMismatch": "این پروژه در WSL است، بنابراین برنامهٔ ویندوز نمی‌تواند گفتگوهای گذشتهٔ آن را نشان دهد. پروژه را از یک درایو ویندوز باز کنید یا Claude Code را در پوستهٔ WSL خود به کار ببرید."
     },
     "workingDir": {
       "switchDisabledTitle": "در حین فعال بودن یک نشست، نمی‌توان دایرکتوری کاری را تغییر داد",
       "switchTitle": "تغییر دایرکتوری کاری",
       "draftBadge": "پیش‌نویس",
       "draftBadgeTitle": "از طریق «افزودن جدید» انتخاب شده — با شروع یک نشست اینجا، به دایرکتوری کاری دائمی تبدیل می‌شود.",
-      "ideRootTitle": "ریشه پروژه IDE",
       "loading": "در حال بارگذاری…",
       "noWorkingDirectoriesFound": "هیچ دایرکتوری کاری یافت نشد",
       "browseAll": "مرور همه…",
@@ -288,7 +276,6 @@
     "thinking": "در حال فکر کردن"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "در حال بارگذاری دایرکتوری کاری...",
     "loadingEarlierMessages": "در حال بارگذاری پیام‌های قبلی…",
     "loadOlderMessages": "بارگذاری پیام‌های قدیمی‌تر"
   },
@@ -388,17 +375,10 @@
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
-    "explain": "Explain how the selected code works and the important decisions behind it.",
-    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
-    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
-    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
-  },
-  "codeSelection": {
-    "code": "Selected code",
-    "file": "Open file",
-    "remove": "Remove {{kind}} from your question",
-    "include": "Include {{kind}} in your question",
-    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+    "explain": "نحوهٔ کار کد فایلی را که مشخص می‌کنم و تصمیم‌های مهم پشت آن را توضیح بده.",
+    "refactor": "کد فایلی را که مشخص می‌کنم با حفظ رفتارش ساده‌سازی کن. تغییراتت را توضیح بده.",
+    "test": "برای کد فایلی که مشخص می‌کنم، با چارچوب آزمون موجود پروژه، تست‌های معنادار اضافه کن.",
+    "fix": "مشکلات کد فایلی را که مشخص می‌کنم پیدا و رفع کن. علت را توضیح بده و رفع مشکل را راستی‌آزمایی کن."
   },
   "apiRecovery": {
     "waiting": {
@@ -450,5 +430,22 @@
     "label": "پیام‌های من",
     "item": "پیام {{index}}: {{preview}}",
     "attachmentOnly": "پیوست"
+  },
+  "entry": {
+    "now": "اکنون",
+    "steps_one": "{{count}} گام",
+    "steps_other": "{{count}} گام"
+  },
+  "changes": {
+    "summary_one": "{{count}} فایل تغییر کرد",
+    "summary_other": "{{count}} فایل تغییر کرد",
+    "statLabel": "{{added}} خط افزوده شد، {{removed}} خط حذف شد",
+    "waiting": "{{count}} در انتظار",
+    "pending": "منتظر شماست",
+    "review": "بررسی",
+    "reviewLabel": "بررسی تغییرات این گفتگو"
+  },
+  "emptyState": {
+    "hint": "کارتان را شرح دهید، با گیره فایل پیوست کنید یا برای دستورها / بنویسید."
   }
 }

@@ -305,7 +305,7 @@ export function ScheduleSendPopover(props: Props) {
         type="button"
         onClick={() => void handleSubmit()}
         disabled={!canSubmit || submitting}
-        className="rounded-md bg-accent-claude px-3 py-1.5 text-[0.85rem] font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-md bg-accent-primary px-3 py-1.5 text-[0.85rem] font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t(isEdit ? 'scheduleSend.updateSubmit' : 'scheduleSend.submit')}
       </button>

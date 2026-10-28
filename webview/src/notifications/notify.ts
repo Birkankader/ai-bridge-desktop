@@ -1,4 +1,7 @@
 import { api } from '@/api/ClaudeCodeApi';
+import { getBridge } from '@/api/bridge/Bridge';
+import { parseSessionIdFromPath } from '@/router';
+import { MessageType } from '@/shared';
 import { NOTIFICATION_TEMPLATES } from './templates';
 import {
   NotificationKind,
@@ -8,68 +11,54 @@ import {
 } from './types';
 
 /**
- * Emits a desktop notification for the given event kind.
+ * Emits an operating-system notification for the given event kind.
  *
- * Silently no-ops in environments where the Notification API is unavailable
- * (e.g. JCEF inside the JetBrains IDE) or when permission has not been
- * granted yet, so callers can invoke it unconditionally.
+ * The webview never constructs a `Notification` itself: the desktop host draws the operating
+ * system's own notification (and flags the taskbar), so the webview only asks for it with
+ * SHOW_NOTIFICATION. There is no permission to wait for. Callers can invoke it unconditionally.
  *
- * As of Phase 1.5 the notification itself is always created with
- * `silent: true` — sound playback is delegated to the Node.js backend via
- * `PLAY_SYSTEM_SOUND` so we can play a specific OS sound consistently
- * across browsers (the browser `silent: false` path is too unreliable on
- * Chrome/macOS). When `soundSelection !== SOUND_OFF`, the selected
- * `soundId` is sent to the backend in fire-and-forget fashion.
+ * Sound playback is delegated to the host via `PLAY_SYSTEM_SOUND` so a specific OS sound plays
+ * consistently. When `soundSelection !== SOUND_OFF`, the selected `soundId` is sent to the host in
+ * fire-and-forget fashion.
  */
-
-const activeNotifications = new Set<Notification>();
-
 export function notify(
   kind: NotificationKind,
   ctx: NotificationContext,
   soundSelection: SoundSelection,
 ): void {
   if (typeof window === 'undefined') return;
-  if (!('Notification' in window)) return;
-  if (Notification.permission !== 'granted') return;
 
   const template = NOTIFICATION_TEMPLATES[kind];
-
-  let n: Notification;
-  try {
-    n = new Notification(template.title(ctx), {
-      body: template.body(),
-      icon: template.icon,
-      // Always silence the browser's own sound channel — sound is played by
-      // the backend (Phase 1.5) so we don't double up.
-      silent: true,
-    });
-  } catch {
-    // Some platforms (e.g. some mobile Safari versions) throw when constructing
-    // a Notification directly. Treat construction failure as a no-op.
-    return;
-  }
-
-  if (soundSelection !== SOUND_OFF) {
-    api.sounds.play(soundSelection).catch((err: unknown) => {
-      // Sound playback is best-effort; do not propagate failure to the caller.
-      console.warn('[notify] PLAY_SYSTEM_SOUND failed:', err);
-    });
-  }
-
-  activeNotifications.add(n);
-  n.onclick = () => {
-    window.focus();
-    n.close();
-  };
-  n.onclose = () => {
-    activeNotifications.delete(n);
-  };
+  notifyDesktop(template.title(ctx), template.body(), ctx, soundSelection);
 }
 
-if (typeof window !== 'undefined' && 'addEventListener' in window) {
-  window.addEventListener('beforeunload', () => {
-    activeNotifications.forEach((n) => n.close());
-    activeNotifications.clear();
+function playSound(soundSelection: SoundSelection): void {
+  if (soundSelection === SOUND_OFF) return;
+  api.sounds.play(soundSelection).catch((err: unknown) => {
+    // Sound playback is best-effort; do not propagate failure to the caller.
+    console.warn('[notify] PLAY_SYSTEM_SOUND failed:', err);
   });
+}
+
+/**
+ * Ask the desktop host for an operating-system notification. Fire-and-forget: the host does not
+ * answer, and a notification that cannot be sent is not worth failing the caller for.
+ *
+ * `sessionId` is the conversation the notification is about, so the host can bring that window
+ * forward when it is clicked. The caller's context names it when it knows; otherwise it is read
+ * off the route this window is showing.
+ */
+function notifyDesktop(
+  title: string,
+  body: string,
+  ctx: NotificationContext,
+  soundSelection: SoundSelection,
+): void {
+  const sessionId = ctx.sessionId ?? parseSessionIdFromPath(window.location.pathname);
+  getBridge().sendRaw({
+    type: MessageType.SHOW_NOTIFICATION,
+    payload: { title, body, ...(sessionId ? { sessionId } : {}) },
+    timestamp: Date.now(),
+  });
+  playSound(soundSelection);
 }

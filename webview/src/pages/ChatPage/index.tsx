@@ -1,21 +1,23 @@
-import { CHAT_HEADER_HEIGHT } from './layout';
+import { useChatHeaderHeight } from './layout';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { ChatInput } from './ChatInput';
 import { SessionHeader } from './SessionHeader';
 import { ChatMessageArea } from './ChatMessageArea';
+import { PromptOwnedToolContext } from './message-renderers/ToolRenderers/common/promptOwned';
+import { PromptDock } from './PromptDock';
+import { ChangesBar } from './changes/ChangesBar';
+import { useSessionChanges } from './changes/useSessionChanges';
 import { PermissionBanner } from './PermissionBanner';
 import { AskUserQuestionInputPanel } from './AskUserQuestionInputPanel';
 import { AcceptPlanPanel } from './AcceptPlanPanel';
 import { BannerArea } from './BannerArea';
-import { ConnectionLostBanner } from './ConnectionLostBanner';
 import { SettingsFileWarningBanner } from './SettingsFileWarningBanner';
+import { UpdateBanner } from '@/components/AppUpdate/UpdateBanner';
 import { ChatActivityStatus } from './ChatActivityStatus';
-import { BrowserPermissionBanner } from './BrowserPermissionBanner';
 import { BackgroundTasksPanel } from './BackgroundTasksPanel';
 import { ScheduledMessagesPanel, ScheduledMessageEditOverlay } from './ScheduledMessagesPanel';
 import { McpModal } from '@/components/McpModal';
-import { DiffOverlay } from '../DiffPage/DiffOverlay';
 import { CHAT_FOOTER_ID } from './chatFooter';
 import { OPEN_MCP_MODAL_EVENT } from '@/commandPalette/sections/customize/items';
 import { MCP_SERVERS_QUERY_KEY } from '@/hooks/useMcpServers';
@@ -47,6 +49,7 @@ import { AutoResumeProvider } from '@/contexts/AutoResumeContext';
 import { MessageNavigator } from './messageNavigator/MessageNavigator';
 import { isPlainTranscriptClick, pressedControl, pressedTranscript } from './composerFocusOnPress';
 import { markHistoryCommitted } from '@/performance/startupDiagnostics';
+import { usePublishSessionWaiting } from '@/components/AppShell/AppShellContext';
 
 export function ChatPage() {
   return (
@@ -58,18 +61,13 @@ export function ChatPage() {
 
 function ChatPageContent() {
   const { t } = useTranslation('chat');
+  const headerHeight = useChatHeaderHeight();
   // ENV-based API access does not require a Claude account login.
 
   // McpModal loads its servers on demand. Eager discovery boots extra CLI
   // processes (and configured servers) while the user is sending a first chat.
   const queryClient = useQueryClient();
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
-  // The review being shown over this screen, when the settings ask for an
-  // overlay rather than a tab. Null the rest of the time, which is every host
-  // that opens a window of its own — there the review is not this screen's to
-  // hold. Carries the tool call rather than the change: the page fetches that
-  // itself, exactly as it does in a tab.
-  const [diffOverlayToolUseId, setDiffOverlayToolUseId] = useState<string | null>(null);
 
   useEffect(() => {
     const handler = () => {
@@ -182,6 +180,9 @@ function ChatPageContent() {
     [visibleMessages, mergeToolResults],
   );
   useEffect(() => { markHistoryCommitted(); }, [mergedMessages]);
+  // The files changed so far, for the bar above the composer. Nothing is running
+  // or waiting once the stream has stopped, so an unanswered call is then a dead one.
+  const sessionChanges = useSessionChanges(mergedMessages, !isStreaming);
 
   // Scroll preservation on older-page prepend.
   //
@@ -289,6 +290,9 @@ function ChatPageContent() {
     pendingPlanApproval: pendingPlan !== null,
     pendingUserAnswer: pendingUserAnswer !== null,
   });
+  // The session rail marks this conversation as waiting on the user with the
+  // same answer the activity line below passes to ChatActivityStatus.
+  usePublishSessionWaiting(!!(pendingUserAnswer || pendingPlan || pendingPermission));
 
   const loadMore = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -371,32 +375,70 @@ function ChatPageContent() {
 
   return (
     <ChatHarnessContext.Provider value={harness}>
-    <div className="flex flex-col w-full h-full bg-surface-base text-text-primary fixed start-0 top-0" onMouseDown={handleContainerMouseDown}>
-      {/* The transcript starts below the fixed toolbar. */}
-      <div className="fixed w-full top-0 bg-surface-base z-30" style={{ height: CHAT_HEADER_HEIGHT }}>
+    <div className="flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}>
+      {/* This root fills the box it is given: the app shell's main area, or the window when there
+          is no shell. (It used to be fixed to the viewport, which put it under the session rail.) */}
+      {/* The transcript starts below the toolbar. */}
+      <div className="absolute inset-x-0 top-0 bg-surface-base z-30" style={{ height: headerHeight }}>
         <SessionHeader />
       </div>
 
       <BannerArea>
 
-        <ConnectionLostBanner />
         <SettingsFileWarningBanner />
-        <BrowserPermissionBanner />
+        <UpdateBanner />
 
       </BannerArea>
 
       {/* Messages Area. The wrapper gives the navigator a box that does not scroll. */}
       <div className="relative flex flex-col flex-1 min-h-0 w-full">
-      <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="workbench-transcript flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base z-0" style={{ paddingTop: CHAT_HEADER_HEIGHT }}>
-        <ChatMessageArea
-          isStreaming={isStreaming && !pendingUserAnswer && !pendingPlan && !pendingPermission}
-          mergedMessages={mergedMessages}
-          hasMore={hasMoreOlder}
-          isLoadingMore={isLoadingMore}
-          onLoadMore={loadMore}
-        />
+      <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="workbench-transcript flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base z-0" style={{ paddingTop: headerHeight }}>
+        {/* The conversation column: centred, 736px of content at most (768px with the gutters). */}
+        <div className="mx-auto flex w-full max-w-column flex-1 flex-col">
+          {/* The open question is drawn as the card below, so its tool call is
+              withheld from the stream (see PromptOwnedToolContext). */}
+          <PromptOwnedToolContext.Provider value={pendingUserAnswer?.toolUse.id ?? null}>
+            <ChatMessageArea
+              isStreaming={isStreaming && !pendingUserAnswer && !pendingPlan && !pendingPermission}
+              mergedMessages={mergedMessages}
+              hasMore={hasMoreOlder}
+              isLoadingMore={isLoadingMore}
+              onLoadMore={loadMore}
+            />
+          </PromptOwnedToolContext.Provider>
 
-        <div id="scroll-bottom-marker" />
+          {/* A question waiting on the user is the last entry of the stream, and
+              stays pinned to the bottom of this area while it is open. The same
+              panels as ever, in the same order of precedence; only where they sit
+              changed (they used to replace the composer). */}
+          {(pendingUserAnswer || pendingPlan || pendingPermission) && (
+            <PromptDock>
+              {pendingUserAnswer ? (
+                <AskUserQuestionInputPanel
+                    toolUse={pendingUserAnswer.toolUse}
+                    controlRequestId={pendingUserAnswer.controlRequestId}
+                    onDismiss={() => dismiss(pendingUserAnswer.toolUse.id)}
+                    onRestore={() => restore(pendingUserAnswer.toolUse.id, pendingUserAnswer.controlRequestId)}
+                />
+              ) : pendingPlan ? (
+                <AcceptPlanPanel
+                    pending={pendingPlan}
+                    onApprove={approvePlan}
+                    onDeny={denyPlan}
+                />
+              ) : pendingPermission ? (
+                <PermissionBanner
+                    permission={pendingPermission}
+                    onApprove={() => approvePermission(pendingPermission.controlRequestId)}
+                    onApproveForSession={() => approveForSession(pendingPermission.controlRequestId)}
+                    onDeny={(reason) => denyPermission(pendingPermission.controlRequestId, reason)}
+                />
+              ) : null}
+            </PromptDock>
+          )}
+
+          <div id="scroll-bottom-marker" />
+        </div>
       </div>
       <MessageNavigator messages={mergedMessages} scrollContainerRef={scrollContainerRef} />
       </div>
@@ -417,45 +459,17 @@ function ChatPageContent() {
               </button>
           )}
           <QueueStatusBanner key={currentSessionId} />
-          {pendingUserAnswer ? (
-              <AskUserQuestionInputPanel
-                  toolUse={pendingUserAnswer.toolUse}
-                  controlRequestId={pendingUserAnswer.controlRequestId}
-                  onDismiss={() => dismiss(pendingUserAnswer.toolUse.id)}
-                  onRestore={() => restore(pendingUserAnswer.toolUse.id, pendingUserAnswer.controlRequestId)}
-              />
-          ) : pendingPlan ? (
-              <AcceptPlanPanel
-                  pending={pendingPlan}
-                  onApprove={approvePlan}
-                  onDeny={denyPlan}
-              />
-          ) : pendingPermission ? (
-              <PermissionBanner
-                  permission={pendingPermission}
-                  onApprove={() => approvePermission(pendingPermission.controlRequestId)}
-                  onApproveForSession={() => approveForSession(pendingPermission.controlRequestId)}
-                  onDeny={(reason) => denyPermission(pendingPermission.controlRequestId, reason)}
-                  onOpenDiffOverlay={setDiffOverlayToolUseId}
-              />
-          ) : (
-              <ChatInput />
-          )}
+          {/* Max width and gutters of the composer, so the bar and the card line up. */}
+          <div className="mx-auto w-full max-w-column px-4">
+            <ChangesBar changes={sessionChanges} />
+          </div>
+          <ChatInput />
         </div>
 
       <BackgroundTasksPanel />
       <ScheduledMessagesPanel />
       <ScheduledMessageEditOverlay />
       {mcpModalOpen && <McpModal onClose={() => setMcpModalOpen(false)} />}
-      {/* Only while its question is still open: a prompt that has been answered
-          — here, from the overlay itself, or anywhere else — takes the review
-          with it, the same way closing the tab does on the other surfaces. */}
-      {diffOverlayToolUseId && pendingPermission?.toolUseId === diffOverlayToolUseId && (
-        <DiffOverlay
-          toolUseId={diffOverlayToolUseId}
-          onClose={() => setDiffOverlayToolUseId(null)}
-        />
-      )}
 
     </div>
     </ChatHarnessContext.Provider>

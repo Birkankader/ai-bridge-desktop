@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDeferredView } from '../DeferredView';
-import { SettingsOverlay } from '@/pages/SettingsPage/SettingsOverlay';
+import { useCloseSettingsOnEscape } from '@/pages/SettingsPage/useCloseSettingsOnEscape';
 
 vi.mock('@/api/errorReporting', () => ({ reportClientError: vi.fn() }));
 
 function pendingView() {
-  let resolve!: (module: { default: (props: { asOverlay?: boolean }) => JSX.Element }) => void;
-  const promise = new Promise<{ default: (props: { asOverlay?: boolean }) => JSX.Element }>(yes => { resolve = yes; });
+  let resolve!: (module: { default: (props: { withDraft?: boolean }) => JSX.Element }) => void;
+  const promise = new Promise<{ default: (props: { withDraft?: boolean }) => JSX.Element }>(yes => { resolve = yes; });
   return { promise, resolve };
 }
 
@@ -26,7 +26,7 @@ describe('deferred optional views', () => {
       return <>
         <input aria-label="Chat draft" defaultValue="Unsent message" />
         <button onClick={() => setOpen(true)}>Open settings</button>
-        {open && <Settings asOverlay />}
+        {open && <Settings withDraft />}
       </>;
     }
     render(<Frame />);
@@ -38,9 +38,9 @@ describe('deferred optional views', () => {
     fireEvent.change(draft, { target: { value: 'Still editing while settings loads' } });
 
     await act(async () => {
-      pending.resolve({ default: props => <div>{props.asOverlay ? 'Settings overlay' : 'Settings page'}</div> });
+      pending.resolve({ default: props => <div>{props.withDraft ? 'Settings beside a draft' : 'Settings page'}</div> });
     });
-    expect(screen.getByText('Settings overlay')).toBeInTheDocument();
+    expect(screen.getByText('Settings beside a draft')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Chat draft' })).toBe(draft);
     expect(draft).toHaveValue('Still editing while settings loads');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -63,15 +63,16 @@ describe('deferred optional views', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('can close a settings overlay with Escape before its chunk is available', async () => {
+  it('can leave settings with Escape before their chunk is available', async () => {
     const pending = pendingView();
     const Settings = createDeferredView(() => pending.promise);
     function Frame() {
       const location = useLocation();
+      useCloseSettingsOnEscape(true);
       return <>
         <input aria-label="Chat draft" defaultValue="Preserved after closing" />
         <span>{location.pathname}</span>
-        {location.state?.backgroundLocation && <SettingsOverlay><Settings asOverlay /></SettingsOverlay>}
+        {location.pathname.startsWith('/settings') && <Settings withDraft />}
       </>;
     }
     render(

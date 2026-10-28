@@ -382,5 +382,52 @@
   "imageSummary": {
     "label": "{{file}} · أُرسلت كنص",
     "title": "النموذج لا يرى الصور، لذا أُرسلت هذه الصورة كوصف نصي. انقر لعرضه."
+  },
+  "step": {
+    "sentence": {
+      "read": "قرأ {{target}}",
+      "edit": "عدّل {{target}}",
+      "write": "كتب {{target}}",
+      "bash": "شغّل {{target}}",
+      "grep": "بحث عن {{target}}",
+      "glob": "عرض الملفات المطابقة لـ {{target}}",
+      "webFetch": "جلب {{target}}",
+      "webSearch": "بحث في الويب عن {{target}}",
+      "todo": "حدّث قائمة المهام",
+      "agent": "شغّل وكيلًا: {{target}}",
+      "skill": "استخدم المهارة {{target}}",
+      "toolSearch": "بحث عن أدوات",
+      "enterPlan": "دخل وضع التخطيط",
+      "mcp": "استدعى {{target}}",
+      "generic": "استخدم {{target}}"
+    },
+    "result": {
+      "running": "قيد التشغيل",
+      "noResult": "لا نتيجة",
+      "declined": "مرفوض",
+      "failed": "فشل",
+      "applied": "طُبّق",
+      "appliedAt": "طُبّق {{time}}",
+      "lines": "الأسطر {{from}}–{{to}}",
+      "todoProgress": "{{done}} / {{total}} منجزة",
+      "lineCount_one": "سطر واحد",
+      "lineCount_other": "{{count}} سطر",
+      "lineCount_few": "{{count}} أسطر",
+      "lineCount_many": "{{count}} سطرًا",
+      "lineCount_zero": "لا أسطر",
+      "lineCount_two": "سطران",
+      "results_one": "نتيجة واحدة",
+      "results_other": "{{count}} نتيجة",
+      "results_few": "{{count}} نتائج",
+      "results_many": "{{count}} نتيجة",
+      "results_zero": "لا نتائج",
+      "results_two": "نتيجتان",
+      "files_one": "ملف واحد",
+      "files_other": "{{count}} ملف",
+      "files_few": "{{count}} ملفات",
+      "files_many": "{{count}} ملفًا",
+      "files_zero": "لا ملفات",
+      "files_two": "ملفان"
+    }
   }
 }

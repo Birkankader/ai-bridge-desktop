@@ -102,7 +102,7 @@ export function useMcpServerAuthentication(name: string): UseMcpServerAuthentica
     };
   }, [name, requestCancel]);
 
-  // The backend ties a run to the WebSocket connection and ends it when that closes (a backend
+  // The backend ties a run to the window's connection and ends it when that closes (a backend
   // restart does the same), so no push will ever follow for a run that was going when the
   // connection dropped. Once the connection is back, show that run as interrupted instead of
   // leaving "Completing sign-in…" up for good. Nothing is cancelled: the new connection has

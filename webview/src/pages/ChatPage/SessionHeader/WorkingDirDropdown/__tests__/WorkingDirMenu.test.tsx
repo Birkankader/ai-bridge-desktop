@@ -33,10 +33,9 @@ const ALL = [
 
 function renderMenu(overrides: Partial<Parameters<typeof WorkingDirMenu>[0]> = {}) {
   const props = {
-    classified: classifyWorkingDirs(ALL, REPO, REPO),
+    classified: classifyWorkingDirs(ALL, REPO),
     currentPath: REPO,
     selectedPath: REPO,
-    ideRoot: REPO,
     isLoading: false,
     isRefreshing: false,
     onRefresh: vi.fn(),

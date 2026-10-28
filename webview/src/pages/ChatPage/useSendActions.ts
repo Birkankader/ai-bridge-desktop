@@ -18,8 +18,8 @@ import type { SendActionsValue } from './SendActionsContext';
  * time the user arrives the shared history is already on disk. Opening it goes
  * through `addNewSession`, the same door every locally created session uses:
  * that is what registers the branch in the list, keeps `rootDir` on the URL, and
- * respects the host's history rule — JetBrains replaces rather than pushes, so a
- * second `navigate()` here would leave an extra entry behind in the IDE only.
+ * respects the app's history rule — moving between sessions replaces rather than
+ * pushes, so a second `navigate()` here would leave an extra entry behind.
  *
  * The send being forked from rides along as `promptText` and lands in the
  * composer. The branch stops just before it, so without it the user would have

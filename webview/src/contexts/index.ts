@@ -8,6 +8,7 @@ export { SettingsProvider, useSettings, SettingsContext } from './SettingsContex
 export { ClaudeSettingsProvider, useClaudeSettings, ClaudeSettingsContext } from './ClaudeSettingsContext';
 export { ChatInputFocusProvider, useChatInputFocus } from './ChatInputFocusContext';
 export { WorkingDirProvider, useWorkingDir } from './WorkingDirContext';
+export { WorkspacesProvider, useWorkspaces, useWorkspacesOrNull, useChatWorkspace } from './WorkspacesContext';
 export { CliConfigProvider, useCliConfig } from './CliConfigContext';
 export { FableProbeProvider, useFableProbe, shouldProbeFable } from './FableProbeContext';
 export * from './ChatInputStateContext';

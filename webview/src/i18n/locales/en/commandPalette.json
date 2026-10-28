@@ -13,6 +13,7 @@
     "mentionFile": "Mention file from this project...",
     "clearConversation": "Clear conversation",
     "resumeConversation": "Resume conversation",
+    "toggleSidebar": "Toggle sidebar",
     "showBackgroundTasks": "Workflow: Show background tasks",
     "scheduleSend": "Schedule a message..."
   },
@@ -60,13 +61,14 @@
     "generalConfig": "General config..."
   },
   "support": {
-    "copyFrontLog": "Copy plugin front log",
-    "copyFrontLogDone": "Front-end log copied ({{count}} lines)",
-    "copyFrontLogFailed": "No front-end log to copy",
+    "copyFrontLog": "Copy UI log",
+    "copyFrontLogDone_one": "UI log copied ({{count}} line)",
+    "copyFrontLogDone_other": "UI log copied ({{count}} lines)",
+    "copyFrontLogFailed": "No UI log to copy",
     "viewHelpDocs": "View help docs",
-    "restartPlugin": "Restart plugin",
+    "restartPlugin": "Restart backend",
     "restartConfirm": {
-      "title": "Restart plugin?",
+      "title": "Restart backend?",
       "message": "In-progress work will be interrupted.",
       "confirmLabel": "Restart"
     }

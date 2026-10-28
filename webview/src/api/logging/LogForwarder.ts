@@ -1,5 +1,5 @@
 import { MessageType } from '@/shared';
-import { authSubprotocols, ensureAuthTokenReady, isRemoteBlocked } from '../bridge/authToken';
+import { getBridge } from '../bridge/Bridge';
 import { stringifyBounded } from './stringifyBounded';
 
 enum LogLevel {
@@ -44,17 +44,43 @@ const MAX_HISTORY_BYTES = 32 * 1024 * 1024;
 const MAX_ARG_CHARS = 256 * 1024;
 const FLUSH_INTERVAL_MS = 500;
 /**
- * First delay before reopening the `/logs` socket, doubling per failed attempt
- * up to {@link MAX_RECONNECT_DELAY_MS}. A backend that is down should not be
- * hammered twice a second forever, and the socket has nothing to say until it
- * is back, so a long gap costs nothing. The counter resets on every successful
- * connection, so a healthy backend that drops once is retried promptly again.
+ * After the IPC transport reports that it could not deliver a batch, the next batch waits
+ * twice as long as the one before (starting at twice {@link FLUSH_INTERVAL_MS}), up to this.
  */
-const RECONNECT_DELAY_MS = 2000;
-const MAX_RECONNECT_DELAY_MS = 30_000;
+const MAX_FLUSH_BACKOFF_MS = 30_000;
+/** What the Bridge and the Tauri connector put first when they warn about a message that was not sent. */
+const TRANSPORT_WARNING_TAGS = ['[Bridge]', '[TauriConnector]'];
 
+/**
+ * Whether a console call is the transport saying that it could not deliver one of our own
+ * `LOG_BATCH` messages (`[Bridge] sendRaw failed: LOG_BATCH ...`, `[TauriConnector] IPC command
+ * failed: LOG_BATCH ...`). Forwarding such a line would make the failure produce the log line that
+ * is the next batch that fails.
+ */
+function isLogBatchTransportFailure(args: unknown[]): boolean {
+  const first = args[0];
+  if (typeof first !== 'string' || !TRANSPORT_WARNING_TAGS.some((tag) => first.startsWith(tag))) return false;
+  return args.some((arg) => typeof arg === 'string' && arg.includes(MessageType.LOG_BATCH));
+}
+
+/**
+ * Forwards the console to the host's log files: each batch is sent as a LOG_BATCH message through the
+ * Bridge (Tauri IPC), with the entries in `payload`.
+ */
 export class LogForwarder {
-  private ws: WebSocket | null = null;
+  /** Stops listening for the IPC connection to come up. */
+  private unsubscribeConnection: (() => void) | null = null;
+  /** True while a batch is being handed to the Bridge (see {@link flushOverIpc}). */
+  private flushing = false;
+  /**
+   * The transport reported a failed batch since the last one was handed over. The
+   * report arrives after `invoke` rejects, i.e. after {@link flushing} is long cleared.
+   */
+  private failedSinceLastSend = false;
+  /** Consecutive batches the transport failed to deliver; drives the backoff. */
+  private failureStreak = 0;
+  /** No batch leaves before this time (`Date.now()`), set after a failed batch. */
+  private retryAt = 0;
   private buffer: LogEntry[] = [];
   /** Full session history for investigation; drained only via window.ccgLogs. */
   private history: Array<LogEntry | undefined> = [];
@@ -62,9 +88,6 @@ export class LogForwarder {
   /** Running estimate of retained history bytes, to trim without re-measuring. */
   private historyBytes: number = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  /** Failed connection attempts since the last successful open; drives the backoff. */
-  private reconnectAttempt = 0;
   private disposed: boolean = false;
   private started = false;
   private originalConsole: Record<string, (...args: unknown[]) => void> = {};
@@ -76,7 +99,7 @@ export class LogForwarder {
     this.started = true;
     this.interceptConsole();
     this.exposeInvestigationApi();
-    this.connect();
+    this.connectOverIpc();
   }
 
   /**
@@ -139,17 +162,8 @@ export class LogForwarder {
       clearTimeout(this.flushTimer);
       this.flushTimer = null;
     }
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
-    if (this.ws) {
-      this.ws.onopen = null;
-      this.ws.onclose = null;
-      this.ws.onerror = null;
-      this.ws.close();
-      this.ws = null;
-    }
+    this.unsubscribeConnection?.();
+    this.unsubscribeConnection = null;
     for (const method of CONSOLE_METHODS) {
       if (console[method] === this.interceptedConsole[method]) {
         console[method] = this.originalConsole[method];
@@ -162,57 +176,13 @@ export class LogForwarder {
     this.sessionId = sessionId;
   }
 
-  /**
-   * Reopen the socket after a failure, waiting longer after each consecutive
-   * one. `reconnectAttempt` is reset by {@link connect}'s `onopen`, so a socket
-   * that ever succeeds starts over at the shortest delay.
-   */
-  private scheduleReconnect(): void {
-    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
-    const delay = Math.min(RECONNECT_DELAY_MS * 2 ** this.reconnectAttempt, MAX_RECONNECT_DELAY_MS);
-    this.reconnectAttempt++;
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      this.connect();
-    }, delay);
-  }
-
-  private connect(): void {
-    // Never open a doomed/forbidden logs socket (unpaired remote device). Logging
-    // is best-effort — silently stay disconnected.
-    if (this.disposed || isRemoteBlocked()) return;
-
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/logs`;
-
-    // The /logs control channel requires the same per-launch auth token, carried
-    // as the `ai-bridge-auth` subprotocol. The token may only be available after the
-    // async pairing exchange, so resolve it first — and never construct a socket
-    // with an empty token ('' subprotocol is invalid and throws).
-    void ensureAuthTokenReady().then((token) => {
-      if (this.disposed || isRemoteBlocked()) return;
-      if (!token) {
-        // No token yet (pairing pending/failed) — retry later, best-effort.
-        this.scheduleReconnect();
-        return;
-      }
-      const ws = new WebSocket(wsUrl, authSubprotocols());
-      // Retain connecting sockets too, so unmount can close them before open.
-      this.ws = ws;
-      ws.onopen = () => {
-        this.reconnectAttempt = 0;
-        this.flush();
-      };
-      ws.onclose = () => {
-        this.ws = null;
-        if (!this.disposed && !isRemoteBlocked()) {
-          this.scheduleReconnect();
-        }
-      };
-      ws.onerror = () => {
-        // onclose is called automatically
-      };
+  private connectOverIpc(): void {
+    if (this.disposed) return;
+    const bridge = getBridge();
+    this.unsubscribeConnection = bridge.onConnectionChange((connected) => {
+      if (connected) this.flush();
     });
+    if (bridge.isConnected) this.flush();
   }
 
   private interceptConsole(): void {
@@ -241,10 +211,17 @@ export class LogForwarder {
           message,
           timestamp: Date.now(),
         };
-        this.buffer.push(entry);
-
-        if (this.buffer.length > MAX_QUEUE_SIZE) {
-          this.buffer = this.buffer.slice(-MAX_QUEUE_SIZE);
+        // The transport telling us a batch of ours failed is news to the backoff, not a log line to
+        // send: queueing it would answer every failure with another batch to fail. It is still in the
+        // console and in the investigation history.
+        const transportFailure = isLogBatchTransportFailure(args);
+        if (transportFailure) {
+          this.noteBatchFailure();
+        } else {
+          this.buffer.push(entry);
+          if (this.buffer.length > MAX_QUEUE_SIZE) {
+            this.buffer = this.buffer.slice(-MAX_QUEUE_SIZE);
+          }
         }
 
         this.history.push(entry);
@@ -260,7 +237,11 @@ export class LogForwarder {
           this.history = this.history.slice(this.historyHead);
           this.historyHead = 0;
         }
-        this.scheduleFlush();
+        // A line logged while a batch is being handed over (the Bridge warning about a failed send) waits
+        // for the next flush that something else triggers; scheduling one here would make a send that
+        // keeps failing log, flush and fail again every interval. The asynchronous report of a failed
+        // send gets no flush of its own either (see above).
+        if (!this.flushing && !transportFailure) this.scheduleFlush();
       };
       this.interceptedConsole[method] = intercept;
       console[method] = intercept;
@@ -274,19 +255,61 @@ export class LogForwarder {
   }
 
   private scheduleFlush(): void {
-    if (this.flushTimer !== null || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (this.flushTimer !== null || !this.canSend()) return;
+    // After a failed batch the wait is the backoff, not the usual interval.
+    const delay = Math.max(FLUSH_INTERVAL_MS, this.retryAt - Date.now());
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
       this.flush();
-    }, FLUSH_INTERVAL_MS);
+    }, delay);
+  }
+
+  /**
+   * The transport could not deliver the last batch. That batch is gone (logging is best-effort), and
+   * the next one waits {@link MAX_FLUSH_BACKOFF_MS}-capped, doubling per consecutive failure, so a
+   * broken IPC is tried a handful of times a minute instead of twice a second.
+   */
+  private noteBatchFailure(): void {
+    this.failedSinceLastSend = true;
+    this.failureStreak++;
+    const delay = Math.min(FLUSH_INTERVAL_MS * 2 ** this.failureStreak, MAX_FLUSH_BACKOFF_MS);
+    this.retryAt = Date.now() + delay;
+  }
+
+  /** Whether a batch can leave right now: the IPC connection is up. */
+  private canSend(): boolean {
+    return getBridge().isConnected;
   }
 
   private flush(): void {
     if (this.buffer.length === 0) return;
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (!this.canSend()) return;
+    // Still backing off after a failed batch: what is logged meanwhile waits in the buffer.
+    if (Date.now() < this.retryAt) {
+      this.scheduleFlush();
+      return;
+    }
 
-    const entries = this.buffer.splice(0);
-    this.ws.send(JSON.stringify({ type: MessageType.LOG_BATCH, entries }));
+    this.flushOverIpc(this.buffer.splice(0));
+  }
+
+  /**
+   * One batch as a fire-and-forget LOG_BATCH message, with the entries under `payload`. A batch the
+   * Bridge refuses, or that `invoke` later rejects, is dropped: logging is best-effort and must never
+   * feed itself, and the failure it reports is recognised in the console hook and answered with a
+   * backoff.
+   */
+  private flushOverIpc(entries: LogEntry[]): void {
+    // The previous batch went unreported (a failure would have arrived long before this flush), so
+    // the transport works again: start the backoff over.
+    if (!this.failedSinceLastSend) this.failureStreak = 0;
+    this.failedSinceLastSend = false;
+    this.flushing = true;
+    try {
+      getBridge().sendRaw({ type: MessageType.LOG_BATCH, payload: { entries }, timestamp: Date.now() });
+    } finally {
+      this.flushing = false;
+    }
   }
 }
 

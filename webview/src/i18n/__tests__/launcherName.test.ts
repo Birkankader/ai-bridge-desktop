@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { resources } from './allCatalogs';
 
 /**
- * The terminal launcher the CLI installs is `ai-bridge` (cli/bin/ai-bridge).
+ * There is no terminal launcher any more: AI Bridge is a desktop app, and the `ai-bridge` command
+ * (and upstream's `ccg` before it) is gone.
  *
- * Two hints tell a Windows user whose project lives in WSL to start the GUI
- * from their WSL shell. A hint that names the upstream `ccg` sends them to a
- * command that does not exist on their machine, which is a dead end exactly
- * when they are already stuck. Keep every language pointing at the real name.
+ * The hint tells a Windows user whose project lives in WSL that the app cannot read it. A hint
+ * that still sends them to a command that does not exist is a dead end exactly when they are
+ * already stuck. Keep every language free of both names.
  */
 
 const locales = Object.keys(resources).sort();
@@ -35,21 +35,21 @@ describe('launcher name in user-facing strings', () => {
     expect(locales.length).toBeGreaterThan(0);
   });
 
-  it('never tells the user to run `ccg`', () => {
+  it('never tells the user to run `ccg` or `ai-bridge`', () => {
     const offenders = locales
       .flatMap(stringsOf)
-      .filter((entry) => /`ccg`/.test(entry.value))
+      .filter((entry) => /`(ccg|ai-bridge)`/.test(entry.value))
       .map((entry) => entry.path);
 
     expect(offenders).toEqual([]);
   });
 
-  it.each(locales)('%s names the installed launcher in both WSL hints', (locale) => {
+  it.each(locales)('%s has one WSL hint, and it names no launcher', (locale) => {
     const hints = stringsOf(locale).filter((entry) => entry.path.endsWith('wslHostMismatch'));
 
-    expect(hints).toHaveLength(2);
+    expect(hints).toHaveLength(1);
     for (const hint of hints) {
-      expect(hint.value, hint.path).toContain('`ai-bridge`');
+      expect(hint.value, hint.path).not.toMatch(/`(ccg|ai-bridge)`/);
     }
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isPlainTranscriptClick, pressedControl, pressedTranscript } from '../composerFocusOnPress';
+import { isPlainTranscriptClick, pressedControl, pressedPromptDock, pressedTranscript } from '../composerFocusOnPress';
 
 function mount(html: string): HTMLElement {
   document.body.innerHTML = html;
@@ -48,5 +48,16 @@ describe('composer focus on press', () => {
     expect(onPress(text, plain(collapsed), { detail: 2 })).toBe(false);
     expect(onPress(text, plain(collapsed), { button: 2 })).toBe(false);
     expect(onPress(document.getElementById('b')!, plain(collapsed))).toBe(false);
+  });
+
+  it('keeps focus where it is for a click on the blank part of the card of a waiting question', () => {
+    mount('<div data-chat-scroll><p id="text">hello</p><div data-prompt-dock><section id="card"><h2 id="heading">Run this command?</h2></section></div></div>');
+    expect(onPress(document.getElementById('heading')!, pressedPromptDock)).toBe(true);
+    expect(onPress(document.getElementById('text')!, pressedPromptDock)).toBe(false);
+
+    const plain = (event: MouseEvent) => isPlainTranscriptClick(event, collapsed);
+    // The card sits inside the transcript, yet a plain click on it must not hand focus to the composer.
+    expect(onPress(document.getElementById('card')!, plain)).toBe(false);
+    expect(onPress(document.getElementById('text')!, plain)).toBe(true);
   });
 });

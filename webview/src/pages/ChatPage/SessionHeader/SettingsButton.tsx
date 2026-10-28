@@ -9,9 +9,9 @@ export function SettingsButton() {
   // the one English tooltip once this icon sat beside the translated dock items.
   const { t } = useTranslation('chat');
 
-  // openSettingsAt applies the user's "Open Settings as" preference (overlay
-  // over the running session, or a dedicated tab) — the same helper every other
-  // entry point into settings uses, so they cannot drift apart.
+  // openSettingsAt applies the user's "Open Settings as" preference (this window,
+  // or a window of its own) — the same helper every other entry point into
+  // settings uses, so they cannot drift apart.
   const handleClick = () => {
     void openSettingsAt(Route.SETTINGS_GENERAL);
   };

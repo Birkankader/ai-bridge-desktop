@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { PermissionBanner } from '../PermissionBanner';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
 
@@ -8,13 +8,18 @@ vi.mock('../../../contexts/ChatStreamContext', () => ({
   useChatStreamContext: () => ({ stop: mockStop }),
 }));
 
+// The project the conversation is in: the card shows a file's directory relative to it.
+let workingDirectory: string | null = null;
+vi.mock('@/contexts/WorkingDirContext', () => ({
+  useWorkingDirOrNull: () => (workingDirectory ? { workingDirectory } : null),
+}));
+
 // What opening the review resolves to. The panel does not choose the surface —
 // one hook does, for every entry point — so here it stands in as "a review was
-// opened", and the overlay case is the one the panel still has work to do for.
-let openResult: { kind: 'opened' } | { kind: 'overlay'; toolUseId: string } = { kind: 'opened' };
+// opened".
 const openDiffReview = vi.fn(async (toolUseId: string) => {
   void toolUseId;
-  return openResult;
+  return { kind: 'opened' } as const;
 });
 vi.mock('../../../hooks/useOpenDiffReview', () => ({
   useOpenDiffReview: () => openDiffReview,
@@ -25,8 +30,7 @@ vi.mock('../../../hooks/useOpenDiffReview', () => ({
 // because the panel is what tells it which request to open.
 const autoOpen = vi.fn();
 vi.mock('../../../hooks/useAutoOpenDiffReview', () => ({
-  useAutoOpenDiffReview: (toolUseId: string | undefined, onOverlay: unknown) =>
-    autoOpen(toolUseId, onOverlay),
+  useAutoOpenDiffReview: (toolUseId: string | undefined) => autoOpen(toolUseId),
 }));
 
 const mockPermission: PendingPermission = {
@@ -42,7 +46,7 @@ beforeEach(() => {
   mockStop.mockClear();
   openDiffReview.mockClear();
   autoOpen.mockClear();
-  openResult = { kind: 'opened' };
+  workingDirectory = null;
 });
 
 describe('PermissionBanner', () => {
@@ -332,20 +336,94 @@ const writePermission: PendingPermission = {
   description: 'Write file: /tmp/ccg-demo/src/cart.js',
 };
 
-function renderBanner(
-  p: PendingPermission = writePermission,
-  onOpenDiffOverlay?: (toolUseId: string) => void,
-) {
+function renderBanner(p: PendingPermission = writePermission) {
   render(
     <PermissionBanner
       permission={p}
       onApprove={vi.fn()}
       onApproveForSession={vi.fn()}
       onDeny={vi.fn()}
-      onOpenDiffOverlay={onOpenDiffOverlay}
     />,
   );
 }
+
+describe('PermissionBanner — the card says what it is about', () => {
+  it('shows the command a shell tool will run, with the description Claude gave it', () => {
+    render(
+      <PermissionBanner
+        permission={{ ...mockPermission, input: { command: 'bash ./scripts/build.sh wv-test', description: 'Runs the tests' } }}
+        onApprove={vi.fn()}
+        onApproveForSession={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Runs the tests')).toBeInTheDocument();
+    expect(screen.getByText('bash ./scripts/build.sh wv-test')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Run this command?' })).toBeInTheDocument();
+  });
+
+  it('names a file tool\'s file in the title and says where it lives under it, without repeating the path in a block', () => {
+    workingDirectory = '/repo';
+    const { container, rerender } = render(
+      <PermissionBanner
+        permission={{ ...mockPermission, toolName: 'Edit', input: { file_path: '/repo/src/a.ts' } }}
+        onApprove={vi.fn()}
+        onApproveForSession={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+    // The title is the file; the line under it is the directory, relative to the project.
+    expect(screen.getByRole('button', { name: 'a.ts' })).toBeInTheDocument();
+    expect(screen.getByText('src/')).toBeInTheDocument();
+    // The whole path is a tooltip, and appears nowhere as text.
+    expect(screen.getByRole('button', { name: 'a.ts' })).toHaveAttribute('title', '/repo/src/a.ts');
+    expect(screen.getByText('src/')).toHaveAttribute('title', '/repo/src/a.ts');
+    expect(screen.queryByText('/repo/src/a.ts')).not.toBeInTheDocument();
+    expect(container.querySelector('pre')).toBeNull();
+
+    rerender(
+      <PermissionBanner
+        permission={{ ...mockPermission, toolName: 'mcp__server__tool', input: { file_path: '/secret' } }}
+        onApprove={vi.fn()}
+        onApproveForSession={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText('/secret')).not.toBeInTheDocument();
+  });
+
+  it('shows a Windows absolute path as the file name and a short directory hint, not three lines of path', () => {
+    workingDirectory = 'C:\\Users\\me\\proj';
+    const filePath = 'C:\\Users\\me\\AppData\\Local\\Temp\\scratch\\odak-demo\\src\\auth.ts';
+    render(
+      <PermissionBanner
+        permission={{ ...mockPermission, toolName: 'Edit', input: { file_path: filePath } }}
+        onApprove={vi.fn()}
+        onApproveForSession={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'auth.ts' })).toHaveAttribute('title', filePath);
+    // Outside the project: the last directories behind an ellipsis.
+    expect(screen.getByText('…/odak-demo/src/')).toBeInTheDocument();
+    expect(screen.queryByText(filePath)).not.toBeInTheDocument();
+  });
+
+  it('shows a file at the top of the project with no directory line', () => {
+    workingDirectory = '/repo';
+    render(
+      <PermissionBanner
+        permission={{ ...mockPermission, toolName: 'Write', input: { file_path: '/repo/README.md' } }}
+        onApprove={vi.fn()}
+        onApproveForSession={vi.fn()}
+        onDeny={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'README.md' })).toBeInTheDocument();
+    expect(screen.queryByText('/')).not.toBeInTheDocument();
+    expect(screen.queryByText('./')).not.toBeInTheDocument();
+  });
+});
 
 describe('PermissionBanner — the file name links to the review', () => {
   it('renders the file name as a link and keeps the rest of the title as text', () => {
@@ -375,29 +453,6 @@ describe('PermissionBanner — the file name links to the review', () => {
     expect(mockStop).not.toHaveBeenCalled();
   });
 
-  it('hands the overlay back to the screen when that is the chosen surface', async () => {
-    // The panel cannot mount an overlay over the screen it sits in, so it asks
-    // the page to. Every other surface opens a window of its own and there is
-    // nothing to hand back.
-    openResult = { kind: 'overlay', toolUseId: 'toolu_1' };
-    const onOpenDiffOverlay = vi.fn();
-    renderBanner(writePermission, onOpenDiffOverlay);
-
-    fireEvent.click(screen.getByRole('button', { name: 'cart.js' }));
-
-    await waitFor(() => expect(onOpenDiffOverlay).toHaveBeenCalledWith('toolu_1'));
-  });
-
-  it('asks for no overlay when the review opened in a window of its own', async () => {
-    const onOpenDiffOverlay = vi.fn();
-    renderBanner(writePermission, onOpenDiffOverlay);
-
-    fireEvent.click(screen.getByRole('button', { name: 'cart.js' }));
-
-    await waitFor(() => expect(openDiffReview).toHaveBeenCalled());
-    expect(onOpenDiffOverlay).not.toHaveBeenCalled();
-  });
-
   it('leaves a title with no file name alone', () => {
     // Bash has no file to link to; its title must render as it always did.
     renderBanner({ ...writePermission, toolName: 'Bash', input: { command: 'ls' } });
@@ -406,15 +461,12 @@ describe('PermissionBanner — the file name links to the review', () => {
   });
 
   /*
-   * The review also opens on its own, the way the IDE opens it. Whether it
-   * should is decided inside the hook; what the panel owes it is the request to
-   * open and the way back for an overlay — without the latter the auto-opened
-   * overlay would have nothing to mount it.
+   * The review also opens on its own. Whether it should is decided inside the
+   * hook; what the panel owes it is the request to open.
    */
-  it('points the auto-open at this request, with a way back for an overlay', () => {
-    const onOpenDiffOverlay = vi.fn();
-    renderBanner(writePermission, onOpenDiffOverlay);
+  it('points the auto-open at this request', () => {
+    renderBanner(writePermission);
 
-    expect(autoOpen).toHaveBeenCalledWith(writePermission.toolUseId, onOpenDiffOverlay);
+    expect(autoOpen).toHaveBeenCalledWith(writePermission.toolUseId);
   });
 });

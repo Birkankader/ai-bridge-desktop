@@ -87,6 +87,106 @@ describe('buildMentionToken', () => {
     const result = new MentionResult({ relativePath: 'src/utils/', type: MentionItemType.Directory });
     expect(buildMentionToken(result)).toBe('@src/utils/');
   });
+
+  // The CLI ends an unquoted @ token at whitespace; it reads @"..." as one token.
+  it('quotes a file whose path has a space, so the CLI attaches it', () => {
+    const result = new MentionResult({ relativePath: 'docs/my notes.md', type: MentionItemType.File });
+    expect(buildMentionToken(result)).toBe('@"docs/my notes.md"');
+  });
+
+  it('quotes a folder with its slash inside the quotes', () => {
+    const result = new MentionResult({ relativePath: 'my docs', type: MentionItemType.Directory });
+    expect(buildMentionToken(result)).toBe('@"my docs/"');
+  });
+});
+
+describe('useMention — a path with a space', () => {
+  it('writes the quoted token into the composer and reports that same token for highlighting', async () => {
+    projectFiles = [{ relativePath: 'docs/my notes.md', type: 'file' }];
+    const onChange = vi.fn();
+    const onInsertMention = vi.fn();
+    const { result } = renderMention({ value: 'read @notes', onChange, onInsertMention });
+
+    act(() => {
+      result.current.detectMention('read @notes', 11);
+    });
+    await waitFor(() => expect(result.current.results.length).toBe(1));
+    act(() => {
+      result.current.selectResult(0);
+    });
+
+    expect(onChange).toHaveBeenCalledWith('read @"docs/my notes.md" ');
+    expect(onInsertMention).toHaveBeenCalledWith(
+      '@"docs/my notes.md"',
+      'read @"docs/my notes.md" '.length,
+      'read @"docs/my notes.md" ',
+    );
+  });
+
+  it('keeps the menu open while the user types a quoted query with spaces, and searches for the words', async () => {
+    projectFiles = [{ relativePath: 'my docs/a b.md', type: 'file' }];
+    const onChange = vi.fn();
+    const { result } = renderMention({ value: '@"my d', onChange, onInsertMention: vi.fn() });
+
+    act(() => {
+      result.current.detectMention('@"my d', 6);
+    });
+    expect(result.current.isActive).toBe(true);
+    await waitFor(() => expect(result.current.results.length).toBe(1));
+    expect(sendMock).toHaveBeenCalledWith(
+      MessageType.LIST_PROJECT_FILES,
+      expect.objectContaining({ query: 'my d' }),
+    );
+  });
+
+  it('replaces the typed quote along with the query when a result is chosen', async () => {
+    projectFiles = [{ relativePath: 'my docs/a b.md', type: 'file' }];
+    const onChange = vi.fn();
+    const onInsertMention = vi.fn();
+    const { result } = renderMention({ value: 'see @"my d', onChange, onInsertMention });
+
+    act(() => {
+      result.current.detectMention('see @"my d', 10);
+    });
+    await waitFor(() => expect(result.current.results.length).toBe(1));
+    act(() => {
+      result.current.selectResult(0);
+    });
+
+    expect(onChange).toHaveBeenCalledWith('see @"my docs/a b.md" ');
+    expect(onInsertMention).toHaveBeenCalledWith('@"my docs/a b.md"', 'see @"my docs/a b.md" '.length, 'see @"my docs/a b.md" ');
+  });
+
+  it('ends the mention at the closing quote', async () => {
+    projectFiles = [{ relativePath: 'my docs/a b.md', type: 'file' }];
+    const { result } = renderMention({ value: '@"my docs/a b.md" ', onChange: vi.fn(), onInsertMention: vi.fn() });
+
+    act(() => {
+      result.current.detectMention('@"my d', 6);
+    });
+    expect(result.current.isActive).toBe(true);
+    act(() => {
+      result.current.detectMention('@"my docs/a b.md" ', 18);
+    });
+    expect(result.current.isActive).toBe(false);
+  });
+
+  it('completes a path with a space with Tab by opening a quote, so the mention stays one token', async () => {
+    projectFiles = [{ relativePath: 'my docs', type: 'directory' }];
+    const onChange = vi.fn();
+    const { result } = renderMention({ value: '@my', onChange, onInsertMention: vi.fn() });
+
+    act(() => {
+      result.current.detectMention('@my', 3);
+    });
+    await waitFor(() => expect(result.current.results.length).toBe(1));
+    const preventDefault = vi.fn();
+    act(() => {
+      result.current.handleKeyDown({ key: 'Tab', preventDefault } as unknown as Parameters<typeof result.current.handleKeyDown>[0]);
+    });
+
+    expect(onChange).toHaveBeenCalledWith('@"my docs/');
+  });
 });
 
 // ---------------------------------------------------------------------------

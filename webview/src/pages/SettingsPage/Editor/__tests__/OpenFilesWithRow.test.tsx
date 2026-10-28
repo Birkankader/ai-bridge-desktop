@@ -4,8 +4,6 @@ import { SettingKey, OPEN_FILES_WITH_CUSTOM_VALUE } from '@/types/settings';
 
 const updateSettingMock = vi.fn();
 let mockSettings: Record<string, unknown> = {};
-let mockIdeAttached = false;
-let mockIdeProduct = '';
 const sendMock = vi.fn();
 
 vi.mock('@/contexts/SettingsContext', () => ({
@@ -14,8 +12,6 @@ vi.mock('@/contexts/SettingsContext', () => ({
   useSettings: () => ({
     settings: mockSettings,
     updateSetting: updateSettingMock,
-    ideAttached: mockIdeAttached,
-    ideProduct: mockIdeProduct,
   }),
 }));
 
@@ -35,30 +31,10 @@ beforeEach(() => {
     [SettingKey.OPEN_FILES_WITH]: null,
     [SettingKey.OPEN_FILES_WITH_CUSTOM]: null,
   };
-  mockIdeAttached = false;
-  mockIdeProduct = '';
 });
 
 describe('OpenFilesWithRow (CLI)', () => {
-  it('fixes to the attached IDE product name, with no picker or detection round-trip', () => {
-    mockIdeAttached = true;
-    mockIdeProduct = 'WebStorm';
-    render(<OpenFilesWithRow />);
-
-    expect(screen.getByText('WebStorm')).toBeInTheDocument();
-    expect(sendMock).not.toHaveBeenCalled();
-  });
-
-  it('falls back to a generic label when the IDE product is unknown', () => {
-    mockIdeAttached = true;
-    mockIdeProduct = '';
-    render(<OpenFilesWithRow />);
-
-    // jetbrainsFallback ("Connected IDE") is shown instead of an empty value.
-    expect(screen.getByText('Connected IDE')).toBeInTheDocument();
-  });
-
-  it('shows a picker with system default + detected editors when standalone', async () => {
+  it('shows a picker with system default + detected editors', async () => {
     render(<OpenFilesWithRow />);
 
     expect(await screen.findByText('System default')).toBeInTheDocument();

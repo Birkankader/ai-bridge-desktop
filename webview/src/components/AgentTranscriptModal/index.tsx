@@ -12,6 +12,7 @@ import { AgentTabList } from './AgentTabList';
 import { AgentTranscriptBody } from './AgentTranscriptBody';
 import { AgentOutputTranscriptBody } from './AgentOutputTranscriptBody';
 import { BackgroundTaskOutputBody } from './BackgroundTaskOutputBody';
+import { useEscapeLayer } from '@/components/escapeLayer';
 
 interface Props {
   task: WorkflowTask;
@@ -41,6 +42,8 @@ export function AgentTranscriptModal(props: Props) {
   const { t } = useTranslation('chat');
   const [selectedAgentId, setSelectedAgentId] = useState<string | undefined>(task.agents[0]?.agentId);
   const dialogRef = useRef<HTMLDivElement>(null);
+  // It closes on Escape itself; a question waiting in the stream leaves the key to it.
+  useEscapeLayer(true);
   const isRunning = task.status === 'running';
   const now = useNow(isRunning);
   const { cancelTask } = useBackgroundTaskActions();

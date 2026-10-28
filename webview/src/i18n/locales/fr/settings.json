@@ -39,9 +39,12 @@
     "about": "À propos"
   },
   "scope": {
+    "label": "Où s'appliquent les changements",
     "global": "Tous les projets",
     "project": "Ce projet",
-    "projectDisabledTooltip": "Ouvrez un projet pour utiliser les paramètres du projet"
+    "projectDisabledTooltip": "Ouvrez un projet pour utiliser les paramètres du projet",
+    "globalOnly": "S'applique à tous les projets : un projet ne peut pas choisir un programme qu'AI Bridge exécute.",
+    "editInGlobal": "Modifier dans Tous les projets"
   },
   "general": {
     "language": {
@@ -62,24 +65,18 @@
       "description": "Lorsque cette option est activée, utilisez Ctrl/Cmd+Entrée pour envoyer les invites au lieu de simplement Entrée. Cela permet à Entrée de créer de nouvelles lignes."
     },
     "respectGitignore": {
-      "label": "Respecter .gitignore pour le contexte de l'éditeur",
-      "description": "Lorsque activé, le contenu des fichiers ignorés par .gitignore est exclu du contexte de l'éditeur — seul le chemin du fichier est envoyé."
+      "label": "Respecter .gitignore dans la liste de fichiers @",
+      "description": "Lorsque activé, les fichiers qui correspondent aux motifs de .gitignore n'apparaissent pas dans les suggestions de fichiers @."
     },
     "fileCheckpointing": {
       "label": "Points de restauration des fichiers",
       "description": "Enregistre un instantané des fichiers avant que Claude ne les modifie, afin que le retour en arrière du code puisse les restaurer."
     },
-    "hostMode": {
-      "label": "Emplacement préféré",
-      "description": "Où Claude s'ouvre par défaut.",
-      "sidebar": "Barre latérale",
-      "panel": "Panneau"
-    },
     "openSettings": {
       "label": "Ouvrir les paramètres en tant que",
-      "description": "Afficher les paramètres en superposition ou dans un nouvel onglet.",
-      "overlay": "Superposition",
-      "newTab": "Nouvel onglet"
+      "descriptionDesktop": "Afficher les paramètres dans cette fenêtre ou dans une nouvelle fenêtre.",
+      "sameWindow": "Dans cette fenêtre",
+      "newWindow": "Dans une nouvelle fenêtre"
     },
     "chatPagination": {
       "label": "Paginer l'historique des conversations",
@@ -123,21 +120,6 @@
     "autoOpen": {
       "label": "Ouvrir le diff automatiquement",
       "description": "Ouvre la modification proposée dès que l'autorisation est demandée. Désactivé, seule l'invite d'approbation s'affiche et le diff s'ouvre en cliquant sur le nom du fichier qu'elle contient."
-    },
-    "surface": {
-      "label": "Examiner les modifications dans",
-      "description": "L'endroit où s'ouvre une modification de fichier proposée, pour que vous la voyiez avant de décider.",
-      "noIde": "L'outil de diff intégré, car aucun IDE n'héberge cette application. Démarrez-la depuis votre IDE pour utiliser l'outil de diff de l'IDE.",
-      "ide": "Outil de diff de l'IDE",
-      "builtIn": "Outil de diff intégré"
-    },
-    "presentation": {
-      "label": "Ouvrir l'outil intégré en tant que",
-      "description": "Comment l'outil de diff intégré s'ouvre. Dans un IDE, la superposition nécessite que le chat soit dans un panneau.",
-      "builtInOnly": "S'applique lorsque les modifications sont examinées dans l'outil de diff intégré.",
-      "newTab": "Nouvel onglet",
-      "overlay": "Superposition",
-      "sidebarOnlyNewTab": "Une barre latérale est trop étroite pour relire un diff par-dessus, il s'ouvre donc dans un onglet d'éditeur. Déplacez le chat dans un panneau pour choisir."
     }
   },
   "appearance": {
@@ -146,7 +128,6 @@
         "label": "Thème de couleur",
         "description": "Choisissez le thème de couleur de l'interface",
         "notSet": "Non défini (utiliser le paramètre global)",
-        "systemIde": "Système (IDE)",
         "systemOs": "Système (OS)",
         "light": "Clair",
         "dark": "Sombre"
@@ -205,9 +186,9 @@
   "about": {
     "versionInfo": {
       "title": "Informations de version",
-      "pluginVersion": "Version du plugin",
+      "pluginVersion": "Version de l’application",
       "cliVersion": "Version de {{appName}}",
-      "ide": "IDE / Navigateur",
+      "ide": "Vue web",
       "os": "Système d'exploitation",
       "notDetected": "non détecté",
       "refreshVersion": "Actualiser la version",
@@ -238,21 +219,12 @@
         "emptyDescription": "Aucun son système détecté. Sélectionnez Désactivé pour couper les notifications.",
         "errorDescription": "Impossible de charger les sons système : {{error}}"
       }
-    },
-    "permissions": {
-      "revokeHint": "Pour révoquer, modifiez les paramètres de votre navigateur.",
-      "deniedHint": "Activer depuis les paramètres du navigateur",
-      "granted": "Accordée",
-      "denied": "Refusée",
-      "request": "Demander"
     }
   },
   "cli": {
     "openFilesWith": {
       "label": "Ouvrir les fichiers avec",
       "description": "Le programme qui ouvre une référence de fichier cliquée dans le chat.",
-      "jetbrainsDescription": "Les fichiers s'ouvrent dans votre IDE connecté.",
-      "jetbrainsFallback": "IDE connecté",
       "systemDefault": "Par défaut du système",
       "configureCustom": "Configurer un éditeur personnalisé…",
       "pathPlaceholder": "Chemin vers l'exécutable",
@@ -263,8 +235,6 @@
       "app": {
         "label": "Application de terminal",
         "description": "Application de terminal utilisée lors de l'exécution de « Ouvrir Claude dans le terminal »",
-        "jetbrainsDescription": "Le terminal intégré de l'IDE JetBrains est toujours utilisé.",
-        "jetbrainsValue": "Terminal intégré JetBrains",
         "detecting": "Détection des terminaux...",
         "systemDefault": "Par défaut du système",
         "defaultSuffix": "{{label}} (Par défaut)",
@@ -291,11 +261,6 @@
       "label": "Chemin du CLI",
       "description": "Chemin vers l'exécutable Claude CLI (laisser vide pour la détection automatique)",
       "placeholder": "Détection automatique"
-    },
-    "nodePath": {
-      "label": "Chemin Node",
-      "description": "Chemin vers l'exécutable Node.js qui exécute le backend (laisser vide pour la détection automatique). Prend effet après redémarrage.",
-      "placeholder": "Détection automatique"
     }
   },
   "badges": {
@@ -306,18 +271,9 @@
     "openDocs": "Ouvrir la doc"
   },
   "ide": {
-    "attachEditorContext": {
-      "label": "Joindre le fichier de l'éditeur par défaut",
-      "description": "Chaque session démarre avec le fichier ouvert ou la sélection en pièce jointe. Si vous désactivez cette option, la puce reste affichée mais démarre désactivée : cliquez dessus pour joindre le fichier le temps de la session."
-    },
-    "focusInputOnEditorContext": {
-      "label": "Focaliser la saisie de chat après l'ajout d'un chemin de fichier",
-      "description": "Lorsque vous appuyez sur Alt+K dans l'éditeur, déplace le focus vers la saisie de chat après l'insertion du chemin de fichier."
-    },
     "devTools": {
       "label": "Outils de développement",
       "description": "Ouvre les DevTools du navigateur intégré pour le chat, dans une fenêtre séparée. Il n'existe pas de raccourci clavier pour cela — ouvrez-les depuis ici.",
-      "unavailable": "Disponible lors de l'exécution dans un IDE. Dans un navigateur, utilisez les outils de développement propres à votre navigateur.",
       "action": "Ouvrir"
     }
   },

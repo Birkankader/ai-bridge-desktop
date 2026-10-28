@@ -1,5 +1,5 @@
 /** Local, opt-in diagnostics. No prompts, paths, tokens or remote telemetry. */
-export type StartupMilestone = 'module-ready' | 'websocket-connected' | 'composer-mounted'
+export type StartupMilestone = 'module-ready' | 'bridge-connected' | 'composer-mounted'
   | 'composer-editable' | 'send-ready' | 'history-received' | 'history-committed';
 
 export function createStartupRecorder(now: () => number, timeOrigin: number) {

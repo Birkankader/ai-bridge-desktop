@@ -96,7 +96,7 @@ export function toLocalFileHref(path: string): string {
 
 /**
  * Collapse `.`/`..` segments in an already-resolved path (POSIX- or
- * Windows-drive-rooted, or relative) so the IDE file lookup gets a clean path,
+ * Windows-drive-rooted, or relative) so the host's file lookup gets a clean path,
  * e.g. `/wd/../foo.ts` → `/foo.ts`, `C:/wd/../foo.ts` → `C:/foo.ts`. Backslashes
  * are treated as separators; the result uses forward slashes. A leading `..` is
  * preserved only for relative paths (there is nothing above the root to pop).

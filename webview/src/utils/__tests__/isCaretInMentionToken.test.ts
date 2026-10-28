@@ -61,4 +61,15 @@ describe('isCaretInMentionToken', () => {
       expect(isCaretInMentionToken('', 0)).toBe(false);
     });
   });
+
+  describe('a quoted mention, @"path with spaces"', () => {
+    it('is true while the caret is in the quotes, spaces included', () => {
+      expect(isCaretInMentionToken('/review @"my docs/a b', 21)).toBe(true);
+      expect(isCaretInMentionToken('@"', 2)).toBe(true);
+    });
+
+    it('is false once the closing quote is behind the caret', () => {
+      expect(isCaretInMentionToken('/review @"my docs/a b.md" ', 26)).toBe(false);
+    });
+  });
 });

@@ -3,9 +3,9 @@ import Tippy from "@tippyjs/react/headless";
 
 /**
  * Hover tooltip rendered in JS (Tippy headless), NOT the native HTML `title`
- * attribute. Native `title` tooltips do not render inside the JCEF WebView the
- * plugin embeds in JetBrains IDEs (Chromium-embedded, Linux/Wayland), so every
- * tooltip must go through this component to work in both the browser and the IDE.
+ * attribute. Native `title` tooltips do not render in every embedded webview
+ * (they never did inside the Chromium-embedded view the old IDE plugin used), so every
+ * tooltip goes through this component and looks the same everywhere.
  *
  * Tippy clones `children` to attach its ref (no wrapper DOM node), so the child's
  * own layout — `truncate`, flex, click handlers — is preserved. `children` must

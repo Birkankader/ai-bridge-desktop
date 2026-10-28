@@ -31,12 +31,12 @@ export const ToggleSwitch = (props: Props) => {
         e.stopPropagation();
         onChange(!checked);
       }}
-      className={`relative inline-flex flex-shrink-0 items-center rounded-full transition-colors ${trackClass} ${
-        checked ? 'bg-accent-primary' : 'bg-surface-pressed'
+      className={`relative inline-flex flex-shrink-0 items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ${trackClass} ${
+        checked ? 'bg-accent-primary' : 'bg-[color:var(--toggle-off)]'
       } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
     >
       <span
-        className={`inline-block transform rounded-full bg-surface-base transition-transform ${knobClass} ${
+        className={`inline-block transform rounded-full bg-[color:var(--toggle-knob)] shadow-token-sm transition-transform ${knobClass} ${
           checked ? knobOn : knobOff
         }`}
       />

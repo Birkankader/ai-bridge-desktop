@@ -19,7 +19,7 @@ vi.mock('@/contexts/BridgeContext', () => ({
 }));
 
 vi.mock('@/contexts/WorkingDirContext', () => ({
-  useWorkingDir: () => ({ workingDirectory: '/proj', setWorkingDirectory: vi.fn(), ideRoot: null }),
+  useWorkingDir: () => ({ workingDirectory: '/proj', setWorkingDirectory: vi.fn() }),
 }));
 
 import { ClaudeSettingsProvider, useClaudeSettings, useLoadScopeClaudeSettings } from '../ClaudeSettingsContext';

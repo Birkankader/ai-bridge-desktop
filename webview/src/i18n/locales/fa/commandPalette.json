@@ -13,6 +13,7 @@
     "mentionFile": "اشاره به فایلی از این پروژه...",
     "clearConversation": "پاک کردن گفتگو",
     "resumeConversation": "ازسرگیری گفتگو",
+    "toggleSidebar": "نمایش/پنهان کردن نوار کناری",
     "showBackgroundTasks": "جریان کاری: نمایش کارهای پس‌زمینه",
     "scheduleSend": "زمان‌بندی پیام..."
   },
@@ -60,13 +61,14 @@
     "generalConfig": "پیکربندی عمومی..."
   },
   "support": {
-    "copyFrontLog": "کپی گزارش رابط کاربری پلاگین",
-    "copyFrontLogDone": "گزارش رابط کاربری کپی شد ({{count}} خط)",
+    "copyFrontLog": "کپی گزارش رابط کاربری",
+    "copyFrontLogDone_one": "گزارش رابط کاربری کپی شد ({{count}} خط)",
+    "copyFrontLogDone_other": "گزارش رابط کاربری کپی شد ({{count}} خط)",
     "copyFrontLogFailed": "گزارش رابط کاربری برای کپی وجود ندارد",
     "viewHelpDocs": "مشاهده مستندات راهنما",
-    "restartPlugin": "راه‌اندازی مجدد پلاگین",
+    "restartPlugin": "راه‌اندازی مجدد بک‌اند",
     "restartConfirm": {
-      "title": "پلاگین راه‌اندازی مجدد شود؟",
+      "title": "بک‌اند راه‌اندازی مجدد شود؟",
       "message": "کارهای در حال انجام متوقف خواهند شد.",
       "confirmLabel": "راه‌اندازی مجدد"
     }

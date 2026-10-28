@@ -12,7 +12,22 @@ import { openSettingsAt } from '@/utils/openSettingsAt';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useWorkflowState } from '@/contexts/WorkflowStateContext';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
+import {
+  NEW_CHAT_EVENT,
+  TOGGLE_RAIL_EVENT,
+  isNewChatShortcut,
+  isNewWindowShortcut,
+  isSearchShortcut,
+  isToggleRailShortcut,
+  type NewChatEventDetail,
+} from '@/components/AppShell/railState';
+import {
+  REVIEW_SHEET_COMMANDS,
+  dispatchReviewCommand,
+  matchReviewShortcut,
+} from '@/components/ReviewSheet/reviewShortcuts';
 import { ROTATE_MODEL_EVENT } from '@/pages/ChatPage/ChatInput/ModelTag';
+import { OPEN_SESSION_DROPDOWN_EVENT } from './sections/context/items';
 import { PanelSection } from '@/types/commandPalette';
 import type { SlashCommandInfo } from '@/types/slashCommand';
 import { CommandPaletteServices } from './types';
@@ -194,12 +209,54 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
     }
 
     // Register non-command keyboard shortcuts
+    // Ctrl/Cmd+N is "New chat", as on the rail's row. The rail answers the event
+    // when it is on screen with a project open; a window with no rail (nothing
+    // answers) opens a window of its own instead, as the key always did.
+    keyboardReg.register({
+      id: 'new-chat',
+      match: isNewChatShortcut,
+      execute: async () => {
+        const detail: NewChatEventDetail = { handled: false };
+        window.dispatchEvent(new CustomEvent<NewChatEventDetail>(NEW_CHAT_EVENT, { detail }));
+        if (detail.handled) return;
+        try {
+          await servicesRef.current.adapter.openNewTab();
+        } catch (error) {
+          console.error('[CommandPalette] Failed to open new tab:', error);
+        }
+      },
+    });
+
+    // Straight to the adapter rather than through the top bar's button: inside
+    // the app shell the bar has no such button (the rail has "new chat").
     keyboardReg.register({
       id: 'new-tab',
-      match: (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === 'n',
+      match: isNewWindowShortcut,
       execute: async () => {
-        const newTabButton = document.getElementById('new-tab-button');
-        if (newTabButton) newTabButton.click();
+        try {
+          await servicesRef.current.adapter.openNewTab();
+        } catch (error) {
+          console.error('[CommandPalette] Failed to open new tab:', error);
+        }
+      },
+    });
+
+    // The rail's chat search: the same request `/resume` makes.
+    keyboardReg.register({
+      id: 'search-sessions',
+      match: isSearchShortcut,
+      execute: async () => {
+        window.dispatchEvent(new CustomEvent(OPEN_SESSION_DROPDOWN_EVENT));
+      },
+    });
+
+    // Show or hide the session rail. The palette item and this binding both
+    // arrive at the shell as the same event.
+    keyboardReg.register({
+      id: 'toggle-sidebar',
+      match: isToggleRailShortcut,
+      execute: async () => {
+        window.dispatchEvent(new CustomEvent(TOGGLE_RAIL_EVENT));
       },
     });
 
@@ -228,6 +285,17 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
         window.dispatchEvent(new CustomEvent(ROTATE_MODEL_EVENT));
       },
     });
+
+    // The review sheet's keys: accept, reject, next and previous file. Each
+    // matches only while the sheet is open and outside a text field, and reaches
+    // the sheet as one event, so the keys keep their ordinary meaning otherwise.
+    for (const command of REVIEW_SHEET_COMMANDS) {
+      keyboardReg.register({
+        id: `review-sheet-${command}`,
+        match: (e: KeyboardEvent) => matchReviewShortcut(e) === command,
+        execute: async () => dispatchReviewCommand(command),
+      });
+    }
 
     return { registry: reg, keyboardRegistry: keyboardReg };
   }, []);

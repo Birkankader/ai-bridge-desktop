@@ -16,6 +16,11 @@ concurrency:
   group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+env:
+  # The toolchain the desktop app builds with (rust-version in desktop/Cargo.toml is 1.88).
+  # Tauri 2.12 needs a newer one, so the toolchain stays here until the app moves.
+  RUST_VERSION: 1.88.0
+
 jobs:
   test:
     name: test (${{ matrix.os }})
@@ -38,7 +43,6 @@ jobs:
         run: git config --global core.autocrlf false
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        id: checkout
         with:
           persist-credentials: false
 
@@ -47,64 +51,64 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      # The version comes from "packageManager" (backend and webview pin the same one).
+      # The version comes from "packageManager" (webview and desktop pin the same one).
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
-          package_json_file: backend/package.json
+          package_json_file: webview/package.json
           cache: true
-          cache_dependency_path: |
-            backend/pnpm-lock.yaml
-            webview/pnpm-lock.yaml
+          cache_dependency_path: webview/pnpm-lock.yaml
 
-      # gradle/gradle-daemon-jvm.properties asks for a JDK 17 on the machine.
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+      - name: Install Rust ${{ env.RUST_VERSION }}
+        id: rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master; toolchain is set below
         with:
-          distribution: temurin
-          java-version: 17
-          cache: gradle
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt, clippy
+
+      # What Tauri's webview (WebKitGTK), tray and bundler link against on Linux.
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf
+
+      # The registry downloads and the build output. ~/.cargo/bin stays out: it holds the toolchain proxies.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            desktop/target
+          key: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('desktop/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
 
       # pnpm installs with --frozen-lockfile when CI is set, so a stale lockfile fails here.
-      - name: Install dependencies
+      - name: Install webview dependencies
         id: install
-        run: |
-          bash ./scripts/build.sh be-install
-          bash ./scripts/build.sh wv-install
+        run: bash ./scripts/build.sh wv-install
 
       # Every step below runs even when an earlier one failed, so one run reports
       # every broken layer; each still needs the dependencies it uses.
-      - name: Lint backend
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bash ./scripts/build.sh be-lint
-
       - name: Lint webview
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bash ./scripts/build.sh wv-lint
-
-      # The bundle and, on Windows, the native helper some backend tests check.
-      - name: Build backend
-        id: be-build
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bash ./scripts/build.sh be-build
-
-      # The Windows helper tests skip themselves when the helper is missing (a
-      # backend built without Rust); here it must exist, so they really run.
-      - name: Native helper built
-        if: ${{ !cancelled() && runner.os == 'Windows' && steps.be-build.outcome == 'success' }}
-        run: test -f backend/dist/ai-bridge-job.exe
-
-      - name: Backend tests
-        if: ${{ !cancelled() && steps.be-build.outcome == 'success' }}
-        run: bash ./scripts/build.sh be-test
 
       - name: Webview tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bash ./scripts/build.sh wv-test
 
-      - name: CLI tests
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        run: bash ./scripts/build.sh cli-test
+      - name: Lint desktop
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        run: bash ./scripts/build.sh desktop-lint
 
-      # Gradle builds the backend and webview itself before the Kotlin tests.
-      - name: Kotlin tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bash ./scripts/build.sh test
+      - name: Desktop tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
+        run: bash ./scripts/build.sh desktop-test
+
+      # release-desktop and the updater configuration checks, against temporary git repositories
+      # (the real builds are replaced there, so no key or network is needed).
+      - name: Script tests
+        if: ${{ !cancelled() }}
+        run: bash ./scripts/build.sh script-test

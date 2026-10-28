@@ -17,6 +17,9 @@ describe('independent local settings', () => {
     expect(screen.getByText(/stores its settings, drafts, bookmarks/)).toBeInTheDocument();
     expect(screen.getByText(/Messages, selected files and tool requests/)).toBeInTheDocument();
     expect(screen.getByText(/does not send product telemetry/)).toBeInTheDocument();
+    // The one request AI Bridge makes of its own, and how to stop it.
+    expect(screen.getByText(/asks birkankader.com for the latest version number once/)).toBeInTheDocument();
+    expect(screen.queryByText(/automatic plugin update service/)).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
     expect(send).not.toHaveBeenCalled();

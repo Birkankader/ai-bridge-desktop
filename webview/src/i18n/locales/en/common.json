@@ -5,20 +5,11 @@
     "cancel": "Cancel",
     "close": "Close"
   },
-  "renameTabDialog": {
-    "title": "Rename tab",
-    "placeholder": "Name this tab",
-    "hint": "Leave it empty to go back to using the conversation title."
-  },
   "zoomIndicator": {
     "label": "Zoom level",
     "zoomOut": "Zoom out",
     "zoomIn": "Zoom in",
     "reset": "Reset"
-  },
-  "forbidden": {
-    "title": "403 · Forbidden",
-    "detail": "This device isn’t paired. Open AI Bridge on the host computer to connect."
   },
   "contextChip": {
     "removeContext": "Remove context"
@@ -183,7 +174,8 @@
     "globalHint": "Applies as the default for new messages.",
     "unsupported": "The selected model does not advertise available thinking levels.",
     "saving": "Saving…",
-    "saveFailed": "Could not save the thinking level. Try again."
+    "saveFailed": "Could not save the thinking level. Try again.",
+    "chipLabel": "Effort: {{level}}"
   },
   "contextMenu": {
     "label": "Actions",

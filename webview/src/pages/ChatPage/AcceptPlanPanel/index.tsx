@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { ClipboardDocumentListIcon } from '@heroicons/react/24/outline';
 import { OptionItem } from '../ApprovalPanel/OptionButton';
 import { ApprovalPanel } from '../ApprovalPanel';
 import { useChatStreamContext } from '../../../contexts/ChatStreamContext';
@@ -50,6 +51,7 @@ export function AcceptPlanPanel(props: Props) {
       busy={pending.status === 'sending'}
       error={pending.error}
       title={t('acceptPlan.title')}
+      icon={<ClipboardDocumentListIcon />}
       subtitle={t('acceptPlan.subtitle')}
       options={options}
       onOptionSelect={handleOptionSelect}

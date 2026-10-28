@@ -81,7 +81,7 @@ describe('usePanelFocusReporter', () => {
   it('swallows a pre-connect sendRaw throw (socket not open yet)', () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     sendRawMock.mockImplementation(() => {
-      throw new Error('WebSocket is not connected');
+      throw new Error('Tauri IPC is not connected');
     });
     renderHook(() => usePanelFocusReporter());
 

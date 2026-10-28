@@ -85,21 +85,28 @@ describe('ToolsApi', () => {
     };
 
     it('sends RESOLVE_DIFF with the answer', async () => {
-      vi.mocked(bridge.request).mockResolvedValue({ status: 'ok', outcome: 'applied' });
+      vi.mocked(bridge.request).mockResolvedValue({ status: 'ok', outcome: 'answered' });
       await api.resolveDiff(params);
       expect(bridge.request).toHaveBeenCalledWith(MessageType.RESOLVE_DIFF, params);
     });
 
-    it('resolves when the backend acknowledges the answer with status ok', async () => {
-      vi.mocked(bridge.request).mockResolvedValue({ status: 'ok', outcome: 'applied' });
-      await expect(api.resolveDiff(params)).resolves.toBeUndefined();
+    it('resolves answered when the backend acknowledges the answer with status ok', async () => {
+      vi.mocked(bridge.request).mockResolvedValue({ status: 'ok', outcome: 'answered' });
+      await expect(api.resolveDiff(params)).resolves.toEqual({ outcome: 'answered' });
     });
 
     it('resolves on an ACK that carries no status, as the older backends send', async () => {
       // `request` resolves undefined for an ACK without a payload; that was a
       // success before the backend could say otherwise.
       vi.mocked(bridge.request).mockResolvedValue(undefined);
-      await expect(api.resolveDiff(params)).resolves.toBeUndefined();
+      await expect(api.resolveDiff(params)).resolves.toEqual({ outcome: 'answered' });
+    });
+
+    it('resolves held when the backend kept the request open because the file moved', async () => {
+      // An acknowledged request that is NOT a settled one: reading it as
+      // answered is what closed the review with its question still open.
+      vi.mocked(bridge.request).mockResolvedValue({ status: 'ok', outcome: 'held' });
+      await expect(api.resolveDiff(params)).resolves.toEqual({ outcome: 'held' });
     });
 
     it('rejects with AnswerNotDeliveredError when the ACK carries status error (X1)', async () => {

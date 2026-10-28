@@ -1,10 +1,11 @@
 import { WorkbenchMark } from '@/components/WorkbenchMark';
-import { ModelTag } from '../ChatInput/ModelTag';
 import { SessionDropdown } from './SessionDropdown';
 import { WorkingDirDropdown } from './WorkingDirDropdown';
 import { Dock } from './dock/Dock';
 import { OverflowMenu } from './dock/OverflowMenu';
 import { NewTabButton } from './NewTabButton';
+import { ShellHeader } from './ShellHeader';
+import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
 import { ConversationToolsButton } from '@/components/ConversationTools/ConversationToolsButton';
 import { useDocumentTitle } from '@/hooks';
 import { useSessionContext } from '@/contexts/SessionContext';
@@ -18,6 +19,12 @@ export function SessionHeader() {
   const { selection } = useNotificationSound();
   const harness = useChatHarness();
   useDocumentTitle(currentSession?.title || null, currentSessionId === null, isStreaming, selection, error);
+  const shell = useAppShellOrNull();
+
+  // Inside the app shell the rail holds the session list, the project switcher
+  // and the new-chat action, so the two-row toolbar gives way to the shell's
+  // single quiet row. Everywhere else the toolbar is as it was.
+  if (shell) return <ShellHeader />;
 
   return (
     <div className="workbench-session-header">
@@ -25,7 +32,6 @@ export function SessionHeader() {
         <div className="workbench-session-identity">
           <WorkbenchMark />
           <span className="workbench-session-name">{agentName(harness)}</span>
-          <ModelTag />
         </div>
         <div className="flex items-center gap-1 shrink-0">
           <ConversationToolsButton />

@@ -7,8 +7,8 @@ let installedCleanup: (() => void) | null = null;
 export function installPageLifecycle(): () => void {
   installedCleanup?.();
   const onPageHide = (event: PageTransitionEvent) => {
-    // A cached page can resume with the same React tree. Hiding a tool window
-    // or background tab also must not stop an active conversation.
+    // A cached page can resume with the same React tree. Hiding or minimizing
+    // the window also must not stop an active conversation.
     if (event.persisted) return;
     getLogForwarder()?.dispose();
     disconnectBridge();

@@ -2,6 +2,7 @@ import { BridgeClient, getBridgeClient } from './bridge/BridgeClient';
 import { SessionsApi } from './modules/SessionsApi';
 import { ToolsApi } from './modules/ToolsApi';
 import { SoundsApi } from './modules/SoundsApi';
+import { WorkspacesApi } from './modules/WorkspacesApi';
 
 /**
  * API configuration options
@@ -38,6 +39,7 @@ export class ClaudeCodeApi {
   readonly sessions: SessionsApi;
   readonly tools: ToolsApi;
   readonly sounds: SoundsApi;
+  readonly workspaces: WorkspacesApi;
 
   constructor(configOrBridge?: ApiConfig | BridgeClient, bridge?: BridgeClient) {
     // Handle both constructor signatures for backwards compatibility
@@ -55,6 +57,7 @@ export class ClaudeCodeApi {
     this.sessions = new SessionsApi(this.bridge, getConfig);
     this.tools = new ToolsApi(this.bridge);
     this.sounds = new SoundsApi(this.bridge);
+    this.workspaces = new WorkspacesApi(this.bridge);
   }
 
   /**

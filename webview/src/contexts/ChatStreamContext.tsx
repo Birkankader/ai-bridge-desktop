@@ -8,13 +8,27 @@ import { useClaudeSettings } from './ClaudeSettingsContext';
 import { LoadedMessageDto, Context, Attachment, SessionState } from '../types';
 import { InputMode, InputModeValues, CLI_FLAG_TO_INPUT_MODE } from '../types/chatInput';
 import { isAutoModeAvailable, reconcileSessionModel } from '../types/models';
-import { AUTO_CONTINUE_PROMPT, MessageType, matchControlRequestCommand } from '@/shared';
+import { AUTO_CONTINUE_PROMPT, MessageType, UPDATE_INSTALLING_REASON, matchControlRequestCommand } from '@/shared';
+import { i18n } from '@/i18n';
 import { useControlRequestCommand } from '../hooks/useControlRequestCommand';
-import type { IdeSelectionPayload } from '../hooks/useIdeSelection';
-import { injectIdeContext, InjectedSelectionKey } from '../hooks/ideContextTag';
 import { useRuntimeTask } from '@/components/RuntimeResources/useRuntimeTask';
 import type { QueuedMessage, RuntimeTask } from '@/shared/runtime-resources';
+import { readKeptPendingSession } from './workspaceParam';
 import { SCHEDULED_DELIVERY_USER_EVENT, type ScheduledDeliveryUserDetail } from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
+
+/**
+ * Whether a reservation made at one place in the history still holds at the place [key] / [state]
+ * describe. It holds at the place it was made, and at the place a move of the window led to when the
+ * move names the id it keeps (linking a project and saving it as a workspace replaces the place, see
+ * KEEP_PENDING_SESSION_KEY): the first send must go out under the id the link was made for, and the
+ * prewarmed CLI is that id's. Following a move re-keys the reservation.
+ */
+function reservationHolds(pending: { id: string; locationKey: string }, key: string, state: unknown): boolean {
+  if (pending.locationKey === key) return true;
+  if (readKeptPendingSession(state) !== pending.id) return false;
+  pending.locationKey = key;
+  return true;
+}
 
 interface SendMessageOptions {
   /** Identifies a scheduled delivery locally, without changing provider data. */
@@ -41,6 +55,10 @@ interface SendMessagePayload {
   // process has exited (set_model can't reach a dead process). Omitted when no
   // explicit model is selected (CLI uses its default).
   model?: string;
+  // The workspace a chat started in. Sent while this window works in one; the
+  // backend maps the chat to it on the first send and the chat's own mapping
+  // decides from then on, so sending it again later is harmless.
+  workspaceId?: string;
 }
 
 /**
@@ -73,8 +91,12 @@ interface ChatStreamContextType {
   /** Resolves true only after the backend admits the prompt to its task queue. */
   sendMessage: (content: string, inputMode: InputMode, context?: Context[], attachments?: Attachment[], options?: SendMessageOptions) => Promise<boolean>;
   handleSubmit: (e: React.FormEvent | undefined, inputMode: InputMode, attachments?: Attachment[]) => Promise<boolean>;
-  /** Run a slash command the CLI only accepts as a control_request (#270). */
-  runControlRequestCommand: (command: string, inputMode: InputMode) => void;
+  /**
+   * Run a slash command the CLI only accepts as a control_request (#270). Resolves true when the
+   * command was admitted (the request was sent, or its text fallback was accepted), false when it
+   * was refused: nothing ran, so the caller keeps what the person typed.
+   */
+  runControlRequestCommand: (command: string, inputMode: InputMode) => Promise<boolean>;
   stop: () => void;
   /** Resume a reply a temporary API failure interrupted, where it stopped. */
   continue: () => void;
@@ -83,6 +105,12 @@ interface ChatStreamContextType {
   clearError: () => void;
   /** Start the CLI ahead of the send while the composer holds a draft. */
   prewarm: () => void;
+  /**
+   * The id this chat has or will have: the open session's, or the one reserved for
+   * the chat's first send. What a project is linked to before that send is
+   * addressed with it. Null where there is no project to run in.
+   */
+  reserveSessionId: () => string | null;
 
   resetStreamState: () => void;
   // From useChatStream (message manipulation)
@@ -149,18 +177,6 @@ interface ChatStreamProviderProps {
   children: ReactNode;
   setInput: (value: string) => void;
   inputRef: React.MutableRefObject<string>;
-  /**
-   * Live IDE selection + include toggle, fed by IdeSelectionProvider (a sibling
-   * nested below). Read inside sendMessage to prepend the IDE-context tag
-   * without re-rendering this provider's consumers on every selection change.
-   */
-  currentSelectionRef?: React.MutableRefObject<IdeSelectionPayload | null>;
-  includeSelectionRef?: React.MutableRefObject<boolean>;
-  /**
-   * Mirror of the native `respectGitignore` setting. Kept as a ref so sendMessage
-   * stays stable across settings changes (no re-render of ChatStream consumers).
-   */
-  respectGitignoreRef?: React.MutableRefObject<boolean>;
 }
 
 /**
@@ -170,7 +186,7 @@ interface ChatStreamProviderProps {
  * ChatStreamContext subscribers (e.g. MessageBubble, ChatMessageArea).
  */
 export function ChatStreamProvider(props: ChatStreamProviderProps) {
-  const { children, setInput, inputRef, currentSelectionRef, includeSelectionRef, respectGitignoreRef } = props;
+  const { children, setInput, inputRef } = props;
   const bridge = useBridgeContext();
   const session = useSessionContext();
   const {
@@ -199,16 +215,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   // The last inputMode sent. Compared with the mode the CLI reports as in effect to detect an auto downgrade.
   const lastSentModeRef = useRef<InputMode | null>(null);
 
-  // The IDE selection injected on the previous send, so an unchanged context is
-  // not re-prepended to every consecutive message (duplicate gate).
-  const injectedSelectionRef = useRef<{
-    sessionId: string;
-    workingDir: string | null;
-    lastInjected: InjectedSelectionKey | null;
-    nextSequence: number;
-    admittedSequence: number;
-  } | null>(null);
-
   // Initialize useChatStream with bridge and callbacks
   const chatStream = useChatStream({
     bridge: {
@@ -225,9 +231,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       session.setSessionState(SessionState.Idle);
     },
     onError: (error: Error) => {
-      // Admission can precede CLI spawn/stdin failure. The selection may never
-      // have reached Claude, so a retry must be allowed to inject it again.
-      injectedSelectionRef.current = null;
       console.error('[ChatStreamContext] Stream error:', error);
       session.setSessionState(SessionState.Error);
     },
@@ -280,7 +283,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
   useEffect(() => {
     if (runtimeTaskChange && ['cancelled', 'failed'].includes(runtimeTaskChange.state)) {
-      injectedSelectionRef.current = null;
       if (!runtimeTask) chatStreamStop();
     }
   }, [runtimeTask, runtimeTaskChange, chatStreamStop]);
@@ -358,7 +360,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     setIsThinkingExpanded(false);
     setSessionModel(null);
     prePlanModeRef.current = null;
-    injectedSelectionRef.current = null;
     setHasMoreOlder(false);
     setOldestLoadedUuid(null);
   }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, session.currentSessionId, forkHandoff?.promptText]);
@@ -377,17 +378,20 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const pendingNewSessionRef = useRef<{ id: string; locationKey: string; workingDir: string | null; announced: boolean } | null>(null);
   const locationKeyRef = useRef(location.key);
   locationKeyRef.current = location.key;
+  const locationStateRef = useRef(location.state);
+  locationStateRef.current = location.state;
   useEffect(() => {
     const pending = pendingNewSessionRef.current;
-    if (pending && (session.currentSessionId || pending.locationKey !== location.key || pending.workingDir !== session.workingDirectory)) {
+    if (!pending) return;
+    if (session.currentSessionId || pending.workingDir !== session.workingDirectory || !reservationHolds(pending, location.key, location.state)) {
       pendingNewSessionRef.current = null;
     }
-  }, [session.currentSessionId, session.workingDirectory, location.key]);
+  }, [session.currentSessionId, session.workingDirectory, location.key, location.state]);
 
   const reservePendingSession = useCallback(() => {
     const current = sessionRef.current;
     const pending = pendingNewSessionRef.current;
-    if (pending && pending.locationKey === locationKeyRef.current && pending.workingDir === current.workingDirectory) {
+    if (pending && pending.workingDir === current.workingDirectory && reservationHolds(pending, locationKeyRef.current, locationStateRef.current)) {
       return pending;
     }
     const reserved = { id: crypto.randomUUID(), locationKey: locationKeyRef.current, workingDir: current.workingDirectory, announced: false };
@@ -436,28 +440,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     async (content: string, inputMode: InputMode, context?: Context[], attachments?: Attachment[], options?: SendMessageOptions): Promise<boolean> => {
       const { sessionId, isNewSession } = resolveSendSession(content);
       const currentSession = sessionRef.current;
-      if (injectedSelectionRef.current?.sessionId !== sessionId || injectedSelectionRef.current?.workingDir !== currentSession.workingDirectory) {
-        injectedSelectionRef.current = {
-          sessionId, workingDir: currentSession.workingDirectory,
-          lastInjected: null, nextSequence: 0, admittedSequence: 0,
-        };
-      }
-      const selectionScope = injectedSelectionRef.current;
-      const selectionSequence = ++selectionScope.nextSequence;
-
-      // Prepend the IDE-context tag (open file / selection) when the toggle is on
-      // and a selection is available. parseUserContent() turns the tag back into a
-      // context chip in the UI bubble, while the CLI sees the same hint. Gated on
-      // slash commands and duplicate selections inside injectIdeContext.
-      const { content: injectedContent, injected } = injectIdeContext({
-        content,
-        selection: currentSelectionRef?.current ?? null,
-        // Absent ref → treat as excluded, mirroring the pre-settings chip state.
-        includeSelection: includeSelectionRef?.current ?? false,
-        lastInjected: selectionScope.lastInjected,
-        respectGitignore: respectGitignoreRef?.current ?? false,
-      });
-      content = injectedContent;
 
       // Keep an optimistic copy; pending sends appear in the queue banner.
       const userUuid = addUserMessage(content, context, attachments, runtimeTaskRef.current !== null);
@@ -487,6 +469,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         // default with the strictest mode.
         inputMode: currentSession.requestedInputMode ?? undefined,
         model: sessionModel ?? undefined,
+        workspaceId: currentSession.workspaceId ?? undefined,
       };
 
       // The backend acknowledges admission immediately and broadcasts whether
@@ -494,22 +477,16 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       const admission = { sessionId, stopped: false };
       admissionsRef.current.add(admission);
       try {
-        const response = await bridge.send<{ status?: string; error?: string; taskId?: unknown; queued?: boolean } | undefined>(MessageType.SEND_MESSAGE, payload);
+        const response = await bridge.send<{ status?: string; error?: string; reason?: string; taskId?: unknown; queued?: boolean } | undefined>(MessageType.SEND_MESSAGE, payload);
         if (response?.status === 'error') {
+          // An update is being installed: nothing was sent, and the draft stays where it is.
+          if (response.reason === UPDATE_INSTALLING_REASON) throw new Error(i18n.t('aibridge:updates.refusedSend'));
           throw new Error(response.error || 'The backend rejected the message.');
         }
         // An empty/absent response is not proof that a scheduled message was
         // admitted. Queued work also has a task id and is owned by the backend.
         if (typeof response?.taskId !== 'string' || !response.taskId) {
           throw new Error('The backend did not confirm message admission.');
-        }
-        // Rejected sends did not deliver this context. An older delayed ACK
-        // must not overwrite a newer selection or a different chat's scope.
-        // Queued admission is not delivery: cancellation can still discard it.
-        // Include the context conservatively until a send starts immediately.
-        if (injected && response.queued !== true && injectedSelectionRef.current === selectionScope && selectionSequence > selectionScope.admittedSequence) {
-          selectionScope.lastInjected = injected;
-          selectionScope.admittedSequence = selectionSequence;
         }
         if (admission.stopped) requestStop(sessionId);
         return true;
@@ -526,34 +503,41 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         admissionsRef.current.delete(admission);
       }
     },
-    [addUserMessage, bridge, resolveSendSession, sessionModel, reportSendError, requestStop, currentSelectionRef, includeSelectionRef, respectGitignoreRef]
+    [addUserMessage, bridge, resolveSendSession, sessionModel, reportSendError, requestStop]
   );
 
   // Run one of the slash commands the CLI won't take as text over stream-json.
   // Shared by the composer (typed) and the command palette (picked), so both
   // routes press the same button rather than drifting apart.
+  //
+  // Resolves true when the command was admitted: the control request went to the
+  // CLI, or its text fallback was accepted. False when neither was (the core
+  // refuses both while an update is being installed): nothing ran, so the caller
+  // keeps the draft, and no echo row claims a command that never ran.
   const runControlRequestCommand = useCallback(
-    (command: string, inputMode: InputMode) => {
-      // Echo the command, but without opening an assistant turn: the CLI answers
-      // a control_request with a single control_response and never sends the
-      // `result` that ends a turn, so a streaming placeholder would spin forever.
-      addCommandEcho(command);
-
+    async (command: string, inputMode: InputMode): Promise<boolean> => {
       // Resolve the session the same way sendMessage does, so running a command
       // as the first action in an empty chat starts a CLI instead of finding no
       // stdin and falling back to the text the CLI refuses.
       const { sessionId } = resolveSendSession(command);
 
-      // Undeliverable request → send as text after all, so the user gets the
-      // CLI's own answer rather than nothing at all.
-      dispatchControlRequestCommand(command, {
+      const result = await dispatchControlRequestCommand(command, {
         sessionId,
         workingDir: session.workingDirectory ?? '',
         inputMode,
         model: sessionModel ?? undefined,
-      }).then((result) => {
-        if (result && !result.sent) sendMessage(command, inputMode);
       });
+      if (!result) return false;
+      // Undeliverable request → send as text after all, so the user gets the
+      // CLI's own answer rather than nothing at all. That send shows the command
+      // as the message it is, and tells the person why when it is refused.
+      if (!result.sent) return sendMessage(command, inputMode);
+
+      // Echo the command, but without opening an assistant turn: the CLI answers
+      // a control_request with a single control_response and never sends the
+      // `result` that ends a turn, so a streaming placeholder would spin forever.
+      addCommandEcho(command);
+      return true;
     },
     [addCommandEcho, dispatchControlRequestCommand, resolveSendSession, sendMessage, session, sessionModel]
   );
@@ -573,12 +557,12 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       // CLI accepts for the same work instead (#270). Anything else — including
       // `/context` and `/usage`, which the CLI does list for us — falls through
       // to normal delivery untouched.
-      if (matchControlRequestCommand(trimmedInput)) {
-        runControlRequestCommand(trimmedInput, inputMode);
-        setInput('');
-        return true;
-      }
-      const admission = sendMessage(trimmedInput, inputMode, undefined, attachments);
+      // The draft is cleared only for a command that was admitted, as for any
+      // other send (below): while an update is being installed the core refuses
+      // both the request and its text fallback, and what was typed stays.
+      const admission = matchControlRequestCommand(trimmedInput)
+        ? runControlRequestCommand(trimmedInput, inputMode)
+        : sendMessage(trimmedInput, inputMode, undefined, attachments);
       const sessionId = sessionRef.current.currentSessionId ?? pendingNewSessionRef.current?.id;
       const accepted = await admission;
       // Keep rejected drafts intact; a late ACK must not erase newer typing or
@@ -617,10 +601,17 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       workingDir: current.workingDirectory,
       inputMode: current.requestedInputMode ?? undefined,
       model: sessionModel ?? undefined,
+      workspaceId: current.workspaceId ?? undefined,
     }).catch((error) => {
       console.warn('[ChatStreamContext] Prewarm request failed:', error);
     });
   }, [bridge, reservePendingSession, sessionModel]);
+
+  const reserveSessionId = useCallback((): string | null => {
+    const current = sessionRef.current;
+    if (current.currentSessionId) return current.currentSessionId;
+    return current.workingDirectory ? reservePendingSession().id : null;
+  }, [reservePendingSession]);
 
   // continue: send auto-continue message via --resume
   const continueGeneration = useCallback(() => {
@@ -671,6 +662,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     retry,
     clearError: chatStreamClearError,
     prewarm,
+    reserveSessionId,
 
     resetStreamState: chatStreamResetStreamState,
 
@@ -727,6 +719,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     retry,
     chatStreamClearError,
     prewarm,
+    reserveSessionId,
     sessionModel,
     resetForSessionSwitch,
     hasMoreOlder,

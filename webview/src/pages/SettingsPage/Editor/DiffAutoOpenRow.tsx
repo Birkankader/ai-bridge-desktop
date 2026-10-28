@@ -1,7 +1,7 @@
 import { SettingRow } from '../common';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { useSettings } from '@/contexts/SettingsContext';
-import { useAutoOpenDiffEnabled } from '@/hooks/useIdeDiffAvailable';
+import { useAutoOpenDiffEnabled } from '@/hooks/useAutoOpenDiffEnabled';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 

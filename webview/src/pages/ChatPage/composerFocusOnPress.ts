@@ -35,6 +35,15 @@ export function pressedTranscript(event: Event): boolean {
 }
 
 /**
+ * Whether the press landed in the card of a question waiting on the user (the
+ * approval prompt drawn at the end of the stream). Its blank areas are part of
+ * the card, not of the transcript, so a click there keeps focus where it is.
+ */
+export function pressedPromptDock(event: Event): boolean {
+  return pathOf(event).some(node => node.hasAttribute('data-prompt-dock'));
+}
+
+/**
  * Whether a click in the transcript is a plain click that may hand focus to the
  * composer.
  *
@@ -44,5 +53,5 @@ export function pressedTranscript(event: Event): boolean {
 export function isPlainTranscriptClick(event: MouseEvent, selection: Selection | null): boolean {
   if (event.button !== 0 || event.detail > 1) return false;
   if (selection && !selection.isCollapsed) return false;
-  return !pressedControl(event);
+  return !pressedControl(event) && !pressedPromptDock(event);
 }

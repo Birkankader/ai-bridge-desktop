@@ -11,6 +11,13 @@ import {ThinkingStreamingMessage} from "@/pages/ChatPage/ThinkingStreamingMessag
 import { parseContextUsage } from '@/utils/parseContextUsage';
 import { ContextUsageCard } from './components/ContextUsageCard';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
+import { useTranslation } from '@/i18n';
+import { EntryFrame } from '../EntryFrame';
+import { useInStepGroup } from './ToolRenderers/common/stepContext';
+import { isStepTool } from './stepSummary';
+
+/** Claude's prose: the reading face, at the board's size. */
+const PROSE_CLASS = 'streaming-message--prose text-text-primary text-[1.3077rem]';
 
 interface AssistantMessageRendererProps {
   message: LoadedMessageDto;
@@ -21,6 +28,8 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
   message,
 }) => {
   const harness = useChatHarness();
+  const { t } = useTranslation('chat');
+  const inStepGroup = useInStepGroup();
   const content = message.message?.content;
   // Merge adjacent text blocks so a single logical block streamed as multiple
   // text blocks renders as one markdown document (issue #155). Non-text blocks
@@ -58,16 +67,15 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
     return <ApiErrorRenderer message={message} />;
   }
 
-  return (
+  const reply = (
       <div className="workbench-assistant-message">
-        {hasContent && <div className="workbench-message-author"><span className="workbench-author-dot" aria-hidden="true" />{agentName(harness)}</div>}
         {hasContent ? (
             <>
               {typeof content === 'string' ? (
                   <StreamingMessage
                       content={content}
                       isStreaming={message.isStreaming ?? false}
-                      className="text-text-primary text-[1rem] leading-relaxed"
+                      className={PROSE_CLASS}
                       message={message}
                   />
               ) : (
@@ -107,7 +115,7 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
                               key={`${message.uuid}-text-${index}`}
                               content={block.text}
                               isStreaming={message.isStreaming ?? false}
-                              className="text-text-primary text-[1rem] leading-relaxed"
+                              className={PROSE_CLASS}
                               message={message}
                           />
                       );
@@ -129,5 +137,22 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
 
         {/*{message.context && <ContextPills context={message.context} />}*/}
       </div>
+  );
+
+  // A member of a step card: the card draws the gutter once for the whole run.
+  if (inStepGroup || !hasContent) return reply;
+
+  // "N steps" counts the compact lines. A tool that keeps its full card (a question to
+  // answer, a plan) is not a step, so a message made of those is Claude's, not "1 step".
+  const toolOnly = blocks.length > 0 && blocks.every(
+    block => block.type === ContentBlockType.ToolUse && isStepTool((block as ToolUseBlockDto).name),
+  );
+  return (
+    <EntryFrame
+      timestamp={message.timestamp}
+      label={toolOnly ? t('entry.steps', { count: blocks.length }) : agentName(harness)}
+    >
+      {reply}
+    </EntryFrame>
   );
 };

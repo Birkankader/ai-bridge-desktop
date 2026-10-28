@@ -350,5 +350,40 @@
   "imageSummary": {
     "label": "{{file}} · sent as text",
     "title": "The model can't see images, so this image was sent as a text description. Click to show it."
+  },
+  "step": {
+    "sentence": {
+      "read": "Read {{target}}",
+      "edit": "Edited {{target}}",
+      "write": "Wrote {{target}}",
+      "bash": "Ran {{target}}",
+      "grep": "Searched for {{target}}",
+      "glob": "Listed files matching {{target}}",
+      "webFetch": "Fetched {{target}}",
+      "webSearch": "Searched the web for {{target}}",
+      "todo": "Updated the to-do list",
+      "agent": "Ran an agent: {{target}}",
+      "skill": "Used the skill {{target}}",
+      "toolSearch": "Looked up tools",
+      "enterPlan": "Entered plan mode",
+      "mcp": "Called {{target}}",
+      "generic": "Used {{target}}"
+    },
+    "result": {
+      "running": "Running",
+      "noResult": "No result",
+      "declined": "Declined",
+      "failed": "Failed",
+      "applied": "Applied",
+      "appliedAt": "Applied {{time}}",
+      "lines": "lines {{from}}–{{to}}",
+      "todoProgress": "{{done}} / {{total}} done",
+      "lineCount_one": "{{count}} line",
+      "lineCount_other": "{{count}} lines",
+      "results_one": "{{count}} result",
+      "results_other": "{{count}} results",
+      "files_one": "{{count}} file",
+      "files_other": "{{count}} files"
+    }
   }
 }

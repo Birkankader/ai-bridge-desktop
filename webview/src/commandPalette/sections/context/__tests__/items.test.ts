@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { getContextItems } from '../items';
+import { TOGGLE_RAIL_EVENT } from '@/components/AppShell/railState';
 import { StaticItem } from '../../../types';
 import type { CommandPaletteServices } from '../../../types';
 
@@ -31,6 +32,32 @@ describe('contextItems — open-workflows', () => {
     await wf.execute();
 
     expect(openPanel).toHaveBeenCalledTimes(1);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('contextItems — toggle-sidebar', () => {
+  it('is a plain palette item that shows its shortcut', () => {
+    const item = byId('toggle-sidebar');
+    expect(item).toBeDefined();
+    expect(item.label).toBe('Toggle sidebar');
+    expect(item.searchOnly).toBeFalsy();
+    expect(item.keywords).toContain('sidebar');
+    expect(item.valueComponent).toBeDefined();
+  });
+
+  it('asks the app shell to show or hide the rail, and sends nothing to Claude', async () => {
+    const heard = vi.fn();
+    const sendMessage = vi.fn();
+    window.addEventListener(TOGGLE_RAIL_EVENT, heard);
+    try {
+      const item = byId('toggle-sidebar');
+      item._bind(() => ({ chatStream: { sendMessage } }) as unknown as CommandPaletteServices);
+      await item.execute();
+    } finally {
+      window.removeEventListener(TOGGLE_RAIL_EVENT, heard);
+    }
+    expect(heard).toHaveBeenCalledTimes(1);
     expect(sendMessage).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,255 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useReducer,
+  type ReactNode,
+} from 'react';
+import { useBridgeContext } from './BridgeContext';
+import {
+  MessageType,
+  type AppUpdateInfo,
+  type AppUpdateProgress,
+  type CheckForUpdateResult,
+  type InstallBusyReason,
+  type InstallUpdateRequest,
+  type InstallUpdateResult,
+} from '@/shared';
+
+/**
+ * Updating AI Bridge itself, as every window sees it: the newest version a check found, the user's
+ * "not now" for that version, and how an install that was started is going. The host pushes
+ * UPDATE_AVAILABLE and UPDATE_PROGRESS to every window, so a window that did not ask follows along.
+ *
+ * Nothing here downloads anything: that starts only with {@link AppUpdateValue.installAndRestart},
+ * which is the click on "Install and restart".
+ */
+
+/** Where an install is. `busy` and `failed` end it: the app did not restart. */
+export type InstallPhase = 'idle' | 'starting' | 'downloading' | 'installing' | 'busy' | 'failed';
+
+export interface InstallState {
+  phase: InstallPhase;
+  /** Bytes received so far, while downloading. */
+  downloaded?: number;
+  /** The size of the download, when the server said. */
+  total?: number;
+  /** Why it failed. */
+  error?: string;
+  /** With `phase: 'busy'`: the work that made it wait. */
+  busyReason?: InstallBusyReason;
+  /** With `busyReason: 'backgroundTasks'`: how many tasks are running. */
+  backgroundTasks?: number;
+}
+
+/** What "Check now" found. */
+export type CheckOutcome =
+  | { kind: 'available'; update: AppUpdateInfo }
+  | { kind: 'up-to-date'; currentVersion: string }
+  | { kind: 'not-configured' }
+  | { kind: 'error'; error: string };
+
+export interface AppUpdateValue {
+  /** The newest update a check found (start-up check or "Check now"), if any. */
+  available: AppUpdateInfo | null;
+  /** The banner is shown: an update exists and the user did not dismiss that version. */
+  bannerVisible: boolean;
+  install: InstallState;
+  /** Hide the banner for the version on offer, until the app is started again. */
+  dismiss: () => void;
+  /**
+   * Download, install and restart (INSTALL_UPDATE). Refused while a reply is running, a CLI update, a
+   * harness install or an MCP sign-in is, and while CLIs have background tasks running - unless
+   * `allowBackgroundTasks` ("Install anyway"), which ends those.
+   */
+  installAndRestart: (options?: InstallUpdateRequest) => Promise<void>;
+  /** Ask the feed now (CHECK_FOR_UPDATE). Never rejects. */
+  checkNow: () => Promise<CheckOutcome>;
+}
+
+/** Remembered per window for the life of the window, so a reload keeps "not now" and a restart ends it. */
+export const DISMISSED_VERSION_KEY = 'ai-bridge-update-dismissed-version';
+
+function readDismissed(): string | null {
+  try {
+    return sessionStorage.getItem(DISMISSED_VERSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissed(version: string) {
+  try {
+    sessionStorage.setItem(DISMISSED_VERSION_KEY, version);
+  } catch {
+    // Private mode or blocked storage: the dismissal then lasts as long as this page.
+  }
+}
+
+interface State {
+  available: AppUpdateInfo | null;
+  dismissedVersion: string | null;
+  install: InstallState;
+}
+
+type Action =
+  | { type: 'announced'; update: AppUpdateInfo }
+  | { type: 'cleared' }
+  | { type: 'dismissed'; version: string }
+  | { type: 'install-started' }
+  | { type: 'install-refused'; phase: 'failed'; error?: string }
+  | { type: 'install-busy'; reason?: InstallBusyReason; count?: number }
+  | { type: 'progress'; progress: AppUpdateProgress };
+
+const IDLE: InstallState = { phase: 'idle' };
+
+/** A stop for running work. A host that names no reason (an older one) was waiting for a reply. */
+function busyState(reason: InstallBusyReason | undefined, count: number | undefined): InstallState {
+  const busyReason = reason ?? 'reply';
+  return busyReason === 'backgroundTasks'
+    ? { phase: 'busy', busyReason, backgroundTasks: count }
+    : { phase: 'busy', busyReason };
+}
+
+function reducer(state: State, action: Action): State {
+  switch (action.type) {
+    case 'announced':
+      return { ...state, available: action.update };
+    case 'cleared':
+      return { ...state, available: null };
+    case 'dismissed':
+      return { ...state, dismissedVersion: action.version };
+    case 'install-started':
+      return { ...state, install: { phase: 'starting' } };
+    case 'install-refused':
+      return { ...state, install: { phase: action.phase, error: action.error } };
+    case 'install-busy':
+      return { ...state, install: busyState(action.reason, action.count) };
+    case 'progress': {
+      const { progress } = action;
+      if (progress.phase === 'installing') return { ...state, install: { phase: 'installing' } };
+      if (progress.phase === 'busy') return { ...state, install: busyState(progress.reason, progress.count) };
+      if (progress.phase === 'failed') return { ...state, install: { phase: 'failed', error: progress.error } };
+      if (typeof progress.downloaded !== 'number') return state;
+      return {
+        ...state,
+        install: { phase: 'downloading', downloaded: progress.downloaded, total: progress.total },
+      };
+    }
+  }
+}
+
+const AppUpdateContext = createContext<AppUpdateValue | null>(null);
+
+/** The update an `available: true` answer describes. */
+function infoOf(result: AppUpdateInfo): AppUpdateInfo {
+  return { version: result.version, currentVersion: result.currentVersion, notes: result.notes, date: result.date };
+}
+
+export function AppUpdateProvider({ children }: { children: ReactNode }) {
+  const { send, subscribe, isConnected } = useBridgeContext();
+  const [state, dispatch] = useReducer(reducer, undefined, (): State => ({
+    available: null,
+    dismissedVersion: readDismissed(),
+    install: IDLE,
+  }));
+
+  useEffect(() => {
+    const offAvailable = subscribe(MessageType.UPDATE_AVAILABLE, (message) => {
+      const update = message.payload as AppUpdateInfo | undefined;
+      if (update?.version) dispatch({ type: 'announced', update });
+    });
+    const offProgress = subscribe(MessageType.UPDATE_PROGRESS, (message) => {
+      dispatch({ type: 'progress', progress: (message.payload ?? {}) as AppUpdateProgress });
+    });
+    return () => {
+      offAvailable();
+      offProgress();
+    };
+  }, [subscribe]);
+
+  // The push went to the windows that were open when the check found the update. A window that opens
+  // later, or is reloaded, asks what is known (nothing is asked of the feed).
+  useEffect(() => {
+    if (!isConnected) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await send<CheckForUpdateResult>(MessageType.CHECK_FOR_UPDATE, { cached: true });
+        if (cancelled || result?.status !== 'ok' || result.available !== true) return;
+        dispatch({ type: 'announced', update: infoOf(result) });
+      } catch {
+        // Nothing known is the same as nothing to offer.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [isConnected, send]);
+
+  const dismiss = useCallback(() => {
+    const version = state.available?.version;
+    if (!version) return;
+    writeDismissed(version);
+    dispatch({ type: 'dismissed', version });
+  }, [state.available?.version]);
+
+  const installAndRestart = useCallback(async (options?: InstallUpdateRequest) => {
+    dispatch({ type: 'install-started' });
+    try {
+      // A plain install sends no payload; "Install anyway" says what it gives up.
+      const result = options?.allowBackgroundTasks
+        ? await send<InstallUpdateResult>(MessageType.INSTALL_UPDATE, { allowBackgroundTasks: true })
+        : await send<InstallUpdateResult>(MessageType.INSTALL_UPDATE);
+      if (result.status === 'busy') dispatch({ type: 'install-busy', reason: result.reason, count: result.count });
+      else if (result.status === 'error') dispatch({ type: 'install-refused', phase: 'failed', error: result.error });
+      // 'ok': the install runs; its progress arrives as UPDATE_PROGRESS.
+    } catch (error) {
+      dispatch({
+        type: 'install-refused',
+        phase: 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }, [send]);
+
+  const checkNow = useCallback(async (): Promise<CheckOutcome> => {
+    try {
+      const result = await send<CheckForUpdateResult>(MessageType.CHECK_FOR_UPDATE);
+      if (result.status === 'disabled') return { kind: 'not-configured' };
+      if (result.status === 'error') return { kind: 'error', error: result.error };
+      if (result.available) {
+        const update = infoOf(result);
+        dispatch({ type: 'announced', update });
+        return { kind: 'available', update };
+      }
+      // The host forgot the update it had announced, so this window does too.
+      dispatch({ type: 'cleared' });
+      return { kind: 'up-to-date', currentVersion: result.currentVersion };
+    } catch (error) {
+      return { kind: 'error', error: error instanceof Error ? error.message : String(error) };
+    }
+  }, [send]);
+
+  const value = useMemo<AppUpdateValue>(() => ({
+    available: state.available,
+    bannerVisible: state.available !== null && state.dismissedVersion !== state.available.version,
+    install: state.install,
+    dismiss,
+    installAndRestart,
+    checkNow,
+  }), [state, dismiss, installAndRestart, checkNow]);
+
+  return <AppUpdateContext.Provider value={value}>{children}</AppUpdateContext.Provider>;
+}
+
+export function useAppUpdate(): AppUpdateValue {
+  const value = useContext(AppUpdateContext);
+  if (!value) throw new Error('useAppUpdate must be used within an AppUpdateProvider');
+  return value;
+}
+
+/** The update state when a provider is mounted, null otherwise (pages that only show a banner). */
+export function useAppUpdateOrNull(): AppUpdateValue | null {
+  return useContext(AppUpdateContext);
+}

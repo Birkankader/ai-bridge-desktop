@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   NotificationKind,
+  isUserAway,
   notify,
   type SoundSelection,
 } from '@/notifications';
@@ -20,7 +21,8 @@ interface AwaitingSignals {
  * transitions into a state that needs the user's attention (currently:
  * pending tool-permission, plan-approval, or user-question prompts).
  *
- * Triggers only while the tab is hidden — if the user is already viewing
+ * Triggers only while the user is away (the tab is hidden, or in the desktop app
+ * the window is not the focused one) — if the user is already viewing
  * the session, both the OS notification and the unread badge would be
  * redundant noise. The favicon is restored by useDocumentTitle's
  * visibilitychange handler, which reads the DOM directly so any source can
@@ -47,7 +49,7 @@ export function useAwaitingNotifications(
   const wasPendingPermissionRef = useRef(false);
   useEffect(() => {
     const isPending = signals.pendingPermission;
-    if (isPending && !wasPendingPermissionRef.current && document.hidden) {
+    if (isPending && !wasPendingPermissionRef.current && isUserAway()) {
       setUnreadFavicon();
       notify(
         NotificationKind.AWAITING_PERMISSION,
@@ -61,7 +63,7 @@ export function useAwaitingNotifications(
   const wasPendingPlanRef = useRef(false);
   useEffect(() => {
     const isPending = signals.pendingPlanApproval;
-    if (isPending && !wasPendingPlanRef.current && document.hidden) {
+    if (isPending && !wasPendingPlanRef.current && isUserAway()) {
       setUnreadFavicon();
       notify(
         NotificationKind.AWAITING_PLAN_APPROVAL,
@@ -75,7 +77,7 @@ export function useAwaitingNotifications(
   const wasPendingUserAnswerRef = useRef(false);
   useEffect(() => {
     const isPending = signals.pendingUserAnswer;
-    if (isPending && !wasPendingUserAnswerRef.current && document.hidden) {
+    if (isPending && !wasPendingUserAnswerRef.current && isUserAway()) {
       setUnreadFavicon();
       notify(
         NotificationKind.AWAITING_USER_INPUT,

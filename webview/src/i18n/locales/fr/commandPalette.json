@@ -13,6 +13,7 @@
     "mentionFile": "Mentionner un fichier de ce projet...",
     "clearConversation": "Effacer la conversation",
     "resumeConversation": "Reprendre la conversation",
+    "toggleSidebar": "Afficher/masquer la barre latérale",
     "showBackgroundTasks": "Workflow : afficher les tâches en arrière-plan",
     "scheduleSend": "Planifier un message..."
   },
@@ -60,13 +61,15 @@
     "generalConfig": "Configuration générale..."
   },
   "support": {
-    "copyFrontLog": "Copier le journal front-end du plugin",
-    "copyFrontLogDone": "Journal front-end copié ({{count}} lignes)",
-    "copyFrontLogFailed": "Aucun journal front-end à copier",
+    "copyFrontLog": "Copier le journal de l’interface",
+    "copyFrontLogDone_one": "Journal de l’interface copié ({{count}} ligne)",
+    "copyFrontLogDone_many": "Journal de l’interface copié ({{count}} de lignes)",
+    "copyFrontLogDone_other": "Journal de l’interface copié ({{count}} lignes)",
+    "copyFrontLogFailed": "Aucun journal de l’interface à copier",
     "viewHelpDocs": "Consulter la documentation d'aide",
-    "restartPlugin": "Redémarrer le plugin",
+    "restartPlugin": "Redémarrer le backend",
     "restartConfirm": {
-      "title": "Redémarrer le plugin ?",
+      "title": "Redémarrer le backend ?",
       "message": "Le travail en cours sera interrompu.",
       "confirmLabel": "Redémarrer"
     }

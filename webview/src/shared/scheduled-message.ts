@@ -12,10 +12,9 @@
  * hook the higher layer registers.
  *
  * Field names are preserved verbatim end-to-end (data-preservation rule in
- * CLAUDE.md): no renaming or structural editing between backend and webview.
+ * CLAUDE.md): no renaming or structural editing between host and webview.
  *
- * NOTE: This file is mirrored 1:1 in `webview/src/shared/scheduled-message.ts`.
- * Any edit here MUST be copied there (see `shared/CLAUDE.md`).
+ * NOTE: This is the only copy of this file (see `shared/CLAUDE.md`).
  */
 
 /**

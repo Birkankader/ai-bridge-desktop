@@ -122,7 +122,7 @@ describe('text handed to the composer', () => {
     mount();
     const input = screen.getByRole('textbox');
     if (draft) fireEvent.input(input, { target: { textContent: draft } });
-    const request = 'Explain how the selected code works and the important decisions behind it.';
+    const request = 'Explain how the code in the file I mention works and the important decisions behind it.';
     act(() => insertIntoComposer(request));
     await waitFor(() => expect(input.textContent).toBe(draft ? draft + '\n\n' + request : request));
     expect(sendCalls()).toHaveLength(0);

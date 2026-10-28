@@ -1,0 +1,28 @@
+{
+  "rail": {
+    "label": "گفتگوها",
+    "hide": "پنهان کردن نوار کناری",
+    "show": "نمایش نوار کناری",
+    "newChat": "گفتگوی جدید",
+    "chooseProject": "یک پروژه انتخاب کنید",
+    "noProject": "برای دیدن گفتگوهای یک پروژه، آن را انتخاب کنید.",
+    "noSessions": "هنوز گفتگویی در این پروژه نیست.",
+    "otherProjects": "پروژه‌های دیگر",
+    "projects": "پروژه‌ها",
+    "waiting": "منتظر شماست",
+    "running": "در حال اجرا",
+    "openInNewWindow": "باز کردن در پنجرهٔ جدید",
+    "moreActions": "اقدامات بیشتر: {{title}}",
+    "settings": "تنظیمات",
+    "noMatches": "هیچ گفتگویی مطابقت ندارد.",
+    "scheduled": "پیام‌های زمان‌بندی‌شده",
+    "backgroundTasks": "وظایف پس‌زمینه",
+    "mcpServers": "سرورهای MCP",
+    "tasksRunning": "{{count}} در حال اجرا",
+    "tasksDone": "{{count}} تمام‌شده"
+  },
+  "header": {
+    "newChat": "گفتگوی جدید",
+    "project": "پروژه"
+  }
+}

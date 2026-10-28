@@ -1,0 +1,297 @@
+//! The message handlers ported from `backend/src/core/handlers`.
+//!
+//! R0 covers what the app needs to open on the project selector with real data: the connection
+//! lifecycle (`CLIENT_INFO`, `CLIENT_ERROR`, `PANEL_FOCUSED`), settings (app and Claude, including
+//! the Claude config directory), the project list with its pins and aliases, About's version
+//! info, and the thin handlers that call the [`crate::Host`]. Every other type falls to the router's
+//! unknown-type path until its milestone ports it.
+
+mod app_update;
+mod background;
+mod chat;
+mod cli_config;
+mod cli_update;
+mod client;
+mod connection;
+mod conversation;
+mod files;
+mod harness;
+mod host_actions;
+mod logging;
+mod mcp;
+mod projects;
+mod restart;
+mod review;
+mod rewind;
+mod scheduled;
+mod sessions;
+mod settings;
+mod tasks;
+mod version;
+mod workspaces;
+
+use crate::protocol::MessageType;
+use crate::router::{Ctx, Router};
+use serde_json::{Map, Value};
+
+/// Register every handler this build has. Mirrors the `switch` of `handlers/index.ts`.
+pub fn register_all(router: &mut Router) {
+    router
+        // MCP servers
+        .register(MessageType::GET_MCP_SERVERS, mcp::get_mcp_servers)
+        .register(MessageType::RECONNECT_MCP_SERVER, mcp::reconnect_mcp_server)
+        .register(
+            MessageType::AUTHENTICATE_MCP_SERVER,
+            mcp::authenticate_mcp_server,
+        )
+        .register(
+            MessageType::CANCEL_MCP_SERVER_AUTHENTICATION,
+            mcp::cancel_mcp_server_authentication,
+        )
+        .register(
+            MessageType::CLEAR_MCP_SERVER_AUTH,
+            mcp::clear_mcp_server_auth,
+        )
+        .register(
+            MessageType::SET_MCP_SERVER_ENABLED,
+            mcp::set_mcp_server_enabled_handler,
+        )
+        .register(
+            MessageType::SUBMIT_MCP_OAUTH_CALLBACK_URL,
+            mcp::submit_mcp_oauth_callback_url,
+        )
+        .register(MessageType::ADD_MCP_SERVER, mcp::add_mcp_server_handler)
+        .register(
+            MessageType::REMOVE_MCP_SERVER,
+            mcp::remove_mcp_server_handler,
+        )
+        .register(
+            MessageType::SEARCH_MCP_REGISTRY,
+            mcp::search_mcp_registry_handler,
+        )
+        .register(MessageType::GET_MCP_SERVER_TOOLS, mcp::get_mcp_server_tools)
+        // connection lifecycle
+        .register(MessageType::CLIENT_INFO, client::client_info)
+        .register(MessageType::CLIENT_ERROR, client::client_error)
+        .register(MessageType::LOG_BATCH, logging::log_batch)
+        .register(MessageType::PANEL_FOCUSED, client::panel_focused)
+        // settings
+        .register(MessageType::GET_SETTINGS, settings::get_settings)
+        .register(MessageType::SAVE_SETTINGS, settings::save_settings)
+        .register(
+            MessageType::GET_CLAUDE_SETTINGS,
+            settings::get_claude_settings,
+        )
+        .register(
+            MessageType::SAVE_CLAUDE_SETTINGS,
+            settings::save_claude_settings,
+        )
+        .register(
+            MessageType::GET_CLAUDE_CONFIG_DIR,
+            settings::get_claude_config_dir,
+        )
+        .register(
+            MessageType::SAVE_CLAUDE_CONFIG_DIR,
+            settings::save_claude_config_dir,
+        )
+        // projects
+        .register(MessageType::GET_PROJECTS, projects::get_projects)
+        .register(
+            MessageType::SET_PROJECT_FAVORITE,
+            projects::set_project_favorite,
+        )
+        .register(MessageType::SET_PROJECT_META, projects::set_project_meta)
+        .register(MessageType::DELETE_PROJECT, projects::delete_project)
+        // chat: one CLI per session
+        .register(MessageType::SEND_MESSAGE, chat::send_message)
+        .register(MessageType::STOP_SESSION, chat::stop_session)
+        .register(MessageType::PREWARM_SESSION, chat::prewarm_session)
+        .register(MessageType::SET_MODEL, chat::set_model)
+        .register(MessageType::SET_PERMISSION_MODE, chat::set_permission_mode)
+        .register(
+            MessageType::SEND_CONTROL_REQUEST,
+            chat::send_control_request,
+        )
+        .register(MessageType::TOOL_RESPONSE, chat::tool_response)
+        .register(MessageType::CREATE_SESSION, chat::create_session)
+        .register(MessageType::RECLAIM_SESSION, chat::reclaim_session)
+        // sessions and history
+        .register(MessageType::GET_SESSIONS, sessions::get_sessions)
+        .register(MessageType::LOAD_SESSION, sessions::load_session)
+        .register(MessageType::LOAD_OLDER_MESSAGES, sessions::load_session)
+        .register(
+            MessageType::LOAD_PROMPT_HISTORY,
+            sessions::load_prompt_history,
+        )
+        .register(MessageType::DELETE_SESSION, sessions::delete_session)
+        .register(MessageType::RENAME_SESSION, sessions::rename_session)
+        // the agent runtimes behind the ACP bridge: where each is, and installing one
+        .register(MessageType::GET_HARNESS_STATUS, harness::get_harness_status)
+        .register(MessageType::INSTALL_HARNESS, harness::install_harness)
+        // the claude CLI
+        .register(MessageType::GET_CLI_CONFIG, cli_config::get_cli_config)
+        .register(
+            MessageType::GET_DETECTED_CLI_PATH,
+            cli_config::get_detected_cli_path,
+        )
+        // about
+        .register(MessageType::GET_VERSION, version::get_version)
+        // updating the CLI, and whether the account can still select Fable
+        .register(
+            MessageType::GET_CLI_UPDATE_INFO,
+            cli_update::get_cli_update_info,
+        )
+        .register(MessageType::UPDATE_CLI, cli_update::update_cli)
+        .register(
+            MessageType::PROBE_FABLE_AVAILABILITY,
+            cli_update::probe_fable_availability,
+        )
+        // updating AI Bridge itself: ask the feed, and install after the user's click
+        .register(MessageType::CHECK_FOR_UPDATE, app_update::check_for_update)
+        .register(MessageType::INSTALL_UPDATE, app_update::install_update)
+        // the Windows user environment and the connection test
+        .register(
+            MessageType::GET_WINDOWS_USER_ENV,
+            connection::get_windows_user_env,
+        )
+        .register(
+            MessageType::SAVE_WINDOWS_USER_ENV,
+            connection::save_windows_user_env,
+        )
+        .register(MessageType::TEST_CONNECTION, connection::test_connection)
+        // the task queue and the resource panel
+        .register(
+            MessageType::GET_RUNTIME_RESOURCES,
+            tasks::get_runtime_resources,
+        )
+        .register(MessageType::GET_RUNTIME_TASKS, tasks::get_runtime_tasks)
+        .register(
+            MessageType::SET_TASK_CONCURRENCY,
+            tasks::set_task_concurrency,
+        )
+        .register(MessageType::STEER_QUEUED_TASK, tasks::steer_queued_task)
+        .register(
+            MessageType::REORDER_QUEUED_TASKS,
+            tasks::reorder_queued_tasks,
+        )
+        .register(MessageType::MERGE_QUEUED_TASKS, tasks::merge_queued_tasks)
+        .register(MessageType::CANCEL_QUEUED_TASK, tasks::cancel_queued_task)
+        .register(MessageType::STOP_RUNTIME_TASK, tasks::stop_runtime_task)
+        // scheduled messages ("send later")
+        .register(MessageType::SCHEDULE_MESSAGE, scheduled::schedule_message)
+        .register(
+            MessageType::CANCEL_SCHEDULED_MESSAGE,
+            scheduled::cancel_scheduled_message,
+        )
+        .register(
+            MessageType::UPDATE_SCHEDULED_MESSAGE,
+            scheduled::update_scheduled_message,
+        )
+        .register(
+            MessageType::GET_SCHEDULED_MESSAGES,
+            scheduled::get_scheduled_messages,
+        )
+        .register(
+            MessageType::SCHEDULED_MESSAGE_DELIVERED,
+            scheduled::scheduled_message_delivered,
+        )
+        // rewinding the files of a send, and branching a conversation at one
+        .register(MessageType::REWIND_CODE, rewind::rewind_code)
+        .register(MessageType::FORK_SESSION, rewind::fork_session)
+        // conversation search, bookmarks and notes
+        .register(
+            MessageType::SEARCH_CONVERSATIONS,
+            conversation::search_conversations,
+        )
+        .register(
+            MessageType::CANCEL_CONVERSATION_SEARCH,
+            conversation::cancel_conversation_search,
+        )
+        .register(
+            MessageType::GET_CONVERSATION_ANNOTATIONS,
+            conversation::get_conversation_annotations,
+        )
+        .register(
+            MessageType::SAVE_CONVERSATION_ANNOTATION,
+            conversation::save_conversation_annotation,
+        )
+        // background tasks: agent transcripts and live output
+        .register(
+            MessageType::GET_AGENT_TRANSCRIPT,
+            background::get_agent_transcript,
+        )
+        .register(
+            MessageType::WATCH_BACKGROUND_TASK_OUTPUT,
+            background::watch_background_task_output,
+        )
+        .register(
+            MessageType::UNWATCH_BACKGROUND_TASK_OUTPUT,
+            background::unwatch_background_task_output,
+        )
+        .register(
+            MessageType::FIND_BG_TASK_OUTPUT_PATH,
+            background::find_background_task_output_path_handler,
+        )
+        // host actions
+        .register(MessageType::OPEN_URL, host_actions::open_url)
+        .register(MessageType::OPEN_NEW_TAB, host_actions::open_new_tab)
+        .register(MessageType::OPEN_SESSION, host_actions::open_session)
+        .register(MessageType::OPEN_DIFF_TAB, host_actions::open_diff_tab)
+        .register(MessageType::CLOSE_DIFF_TAB, host_actions::close_diff_tab)
+        .register(
+            MessageType::SHOW_NOTIFICATION,
+            host_actions::show_notification,
+        )
+        .register(MessageType::RESTART_BACKEND, restart::restart_backend)
+        .register(MessageType::OPEN_SETTINGS, host_actions::open_settings)
+        .register(MessageType::OPEN_TERMINAL, host_actions::open_terminal)
+        .register(MessageType::OPEN_DEV_TOOLS, host_actions::open_dev_tools)
+        .register(
+            MessageType::OPEN_FOLDER_DIALOG,
+            host_actions::open_folder_dialog,
+        )
+        .register(MessageType::PICK_FILES, host_actions::pick_files)
+        // the review of a proposed edit: preview, partial approval, base refresh
+        .register(MessageType::OPEN_DIFF, review::open_diff)
+        .register(MessageType::GET_DIFF_PREVIEW, review::get_diff_preview)
+        .register(MessageType::RESOLVE_DIFF, review::resolve_diff)
+        .register(
+            MessageType::REFRESH_DIFF_PREVIEW,
+            review::refresh_diff_preview,
+        )
+        // files, editors, terminals and sounds
+        .register(MessageType::LIST_PROJECT_FILES, files::list_project_files)
+        .register(MessageType::OPEN_FILE, files::open_file)
+        .register(
+            MessageType::GET_AVAILABLE_EDITORS,
+            files::get_available_editors,
+        )
+        .register(
+            MessageType::GET_AVAILABLE_TERMINALS,
+            files::get_available_terminals,
+        )
+        .register(MessageType::LIST_SYSTEM_SOUNDS, files::list_system_sounds)
+        .register(MessageType::PLAY_SYSTEM_SOUND, files::play_system_sound)
+        // workspaces: a main project and its linked projects driven as one chat
+        .register(MessageType::GET_WORKSPACES, workspaces::get_workspaces)
+        .register(MessageType::CREATE_WORKSPACE, workspaces::create_workspace)
+        .register(MessageType::UPDATE_WORKSPACE, workspaces::update_workspace)
+        .register(MessageType::DELETE_WORKSPACE, workspaces::delete_workspace)
+        .register(MessageType::LINK_PROJECT, workspaces::link_project)
+        .register(MessageType::GET_GIT_STATE, workspaces::get_git_state);
+}
+
+/// A JSON object from `(key, value)` pairs, in order.
+pub(crate) fn fields<const N: usize>(pairs: [(&str, Value); N]) -> Map<String, Value> {
+    pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()
+}
+
+/// `payload.scope === 'project'`: any other value, or none, means the global scope.
+pub(crate) fn is_project_scope(env: &crate::Envelope) -> bool {
+    env.payload_str("scope") == Some("project")
+}
+
+/// Register this window's interest in a project's settings files; released when it goes away.
+pub(crate) fn watch_project(ctx: &Ctx, working_dir: &str) {
+    ctx.services.watch_project(&ctx.connection, working_dir);
+}

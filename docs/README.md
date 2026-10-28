@@ -1,14 +1,23 @@
 # AI Bridge documentation
 
-Index of everything under `docs/`. For the product overview see the Turkish [README](../README.md); to contribute see [CONTRIBUTING.md](../CONTRIBUTING.md) and the agent rules in [CLAUDE.md](../CLAUDE.md) / [AGENTS.md](../AGENTS.md).
+Index of everything under `docs/`. For the product overview see the [README](../README.md); to contribute see [CONTRIBUTING.md](../CONTRIBUTING.md) and the agent rules in [CLAUDE.md](../CLAUDE.md) / [AGENTS.md](../AGENTS.md).
+
+## The desktop app (`desktop/`)
+
+AI Bridge is a Tauri desktop app. These documents are its design and the record of what moved over from the JetBrains plugin.
+
+| Document | What it covers |
+|---|---|
+| [ARCHITECTURE.md](./desktop/ARCHITECTURE.md) | The shape of the app: crates and folders, the IPC transport, the `Host` trait, porting rules, the milestones R0–R6 and what each decided |
+| [PARITY.md](./desktop/PARITY.md) | The checklist of every message the Node backend answered and where it landed in Rust, what was dropped with the plugin, and the behaviour that had to survive |
+| [Odak design boards](./desktop/design/README.md) | The static mockups of the interface the user chose (rail, chat column, review sheet, workspaces) |
 
 ## For users
 
 | Document | What it covers |
 |---|---|
-| [Feature guides](./features/CLAUDE.md) | One guide per feature, written for users, in the style of release notes |
+| [Feature guides](./features/CLAUDE.md) | One guide per feature, written for users, in the style of release notes. Most were written while the product was a JetBrains plugin; the IDE-only features (editor context, IDE diff viewer, tool-window modes) were dropped in the desktop app, see [PARITY.md](./desktop/PARITY.md) |
 | [Troubleshooting](./troubleshooting/en/README.md) | Known problems and workarounds (en, es, de, fr) |
-| [Marketplace description (English)](./marketplaces/jetbrains/en.md) · [Turkish](./marketplaces/jetbrains/tr.md) | The plugin description. `en.md` is rendered into the plugin descriptor at build time |
 | [Message queue](./MESSAGE_QUEUE_TR.md) | Sending messages while a task runs (Turkish) |
 | [API recovery](./API_RECOVERY_TR.md) | Auto-continue after API errors and the context budget (Turkish) |
 
@@ -18,18 +27,25 @@ Index of everything under `docs/`. For the product overview see the Turkish [REA
 |---|---|
 | [docs/CLAUDE.md](./CLAUDE.md) | Writing rules for docs |
 | [Principle exceptions](./principle-exceptions/README.md) | Recorded exceptions to the project principles and how to add one |
-| [Build-time environment injection](./build-env-injection.md) | How `.env` values reach the backend and WebView bundles |
-| [Logging](../logging.md) | Log files, rotation and how to view logs |
-| [Releasing](../distribution/README_TR.md) | Releasing through the update repository (Turkish) |
-| [`ai-bridge` launcher](../cli/README.md) | The standalone terminal launcher |
-| [IDEA 2023 validation](./VALIDATION-0.34.md) | IDEA 2023 compatibility record |
+| [Logging](../logging.md) | Log files (`desktop.log`, `webview.log`), rotation, levels and how to view logs |
+| [Releasing](../.claude/skills/deploy/SKILL.md) | `release-desktop`, the update feed and the signing key. The checks before a release are in the [precheck](../.claude/skills/precheck/SKILL.md) skill; the design is in [ARCHITECTURE.md](./desktop/ARCHITECTURE.md) section 9.5 |
+| [Build-time environment](../.env.example) | The `.env` files `scripts/build.sh` loads and what they may hold |
 | [Improvement report](./IYILESTIRME_RAPORU_TR.md) | October 2026 usability and performance report (Turkish) |
-| [performance/](./performance/) | Benchmark JSON the reports cite |
 | [img/](./img/) | Screenshots used by the docs |
 
-## Reports (`reports/`)
+## Plugin-era records (history)
 
-Engineering plans and results from earlier releases, kept as written — Turkish unless noted — with the product names of their time: Swttch, Claude Code Workspace, AI Bridge.
+Kept as written. They describe the JetBrains plugin, which was retired when AI Bridge became a desktop app (the last plugin source is commit `e74c71a`).
+
+| Document | What it covers |
+|---|---|
+| [Plugin description (English)](./marketplaces/jetbrains/en.md) · [Turkish](./marketplaces/jetbrains/tr.md) | The plugin's description text |
+| [IDEA 2023 validation](./VALIDATION-0.34.md) | IDEA 2023 compatibility record |
+| [performance/](./performance/) | Benchmark JSON (JCEF) the reports cite |
+
+## Reports (`reports/`) — history
+
+Engineering plans and results from earlier releases, kept as written and never edited — Turkish unless noted — with the product names of their time: Swttch, Claude Code Workspace, AI Bridge.
 
 | Report | Subject |
 |---|---|

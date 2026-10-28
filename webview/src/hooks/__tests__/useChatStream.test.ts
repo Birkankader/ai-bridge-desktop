@@ -46,7 +46,7 @@ function createMockBridge() {
         };
       }),
     },
-    // Helper to simulate Kotlin events
+    // Helper to simulate host events
     emit: (type: string, payload: Record<string, unknown>) => {
       const msg: IPCMessage = { type, payload, timestamp: Date.now() };
       handlers.get(type)?.forEach(h => h(msg));

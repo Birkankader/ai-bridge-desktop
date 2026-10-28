@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useAutoOpenDiffEnabled } from './useIdeDiffAvailable';
+import { useAutoOpenDiffEnabled } from './useAutoOpenDiffEnabled';
 import { useOpenDiffReview, type OpenDiffResult } from './useOpenDiffReview';
 
 /*
@@ -23,36 +23,25 @@ export function resetOpenedDiffReviews(): void {
 /**
  * Open the review as soon as a file-edit request arrives, without being asked.
  *
- * This is what the IDE already does: the backend opens a diff tab the moment the
- * permission prompt goes up (see openDiffTabForPermission), so an IDE user is
- * looking at the change while they answer. In a browser that same backend call
- * lands on a no-op bridge — the comment there says "the webview opens its own
- * tab or overlay", and this is that half, which had been missing. Until it
- * existed a browser user had to click the file name to see what they were
- * approving.
+ * The user is looking at the change while they answer, instead of having to click the file
+ * name to see what they are approving.
  *
- * Whether to open is not decided here. The hook asks the backend to open the
- * review, and the backend opens one only if the request holds a change (a
+ * Whether to open is not decided here. The hook asks the host to open the
+ * review, and the host opens one only if the request holds a change (a
  * command, a read or an MCP call has none), answering with no surface otherwise.
  * Reading a tool name list here instead would be a second copy of that rule,
- * free to drift. The request carries only the id: the backend reads the change
+ * free to drift. The request carries only the id: the host reads the change
  * itself, so nothing is downloaded just to see whether there is one.
  */
-export function useAutoOpenDiffReview(
-  toolUseId: string | undefined,
-  onOverlay: ((toolUseId: string) => void) | undefined,
-): void {
+export function useAutoOpenDiffReview(toolUseId: string | undefined): void {
   const openDiffReview = useOpenDiffReview();
   const autoOpen = useAutoOpenDiffEnabled();
 
-  // Held in a ref so the effect below depends on the request alone. Both of
-  // these change identity on renders that have nothing to do with a new
-  // request, and depending on them would re-run the open.
-  const latest = useRef<{
-    open: (id: string) => Promise<OpenDiffResult>;
-    onOverlay?: (id: string) => void;
-  }>({ open: openDiffReview, onOverlay });
-  latest.current = { open: openDiffReview, onOverlay };
+  // Held in a ref so the effect below depends on the request alone. The hook
+  // changes identity on renders that have nothing to do with a new request, and
+  // depending on it would re-run the open.
+  const latest = useRef<{ open: (id: string) => Promise<OpenDiffResult> }>({ open: openDiffReview });
+  latest.current = { open: openDiffReview };
 
   useEffect(() => {
     if (!toolUseId) return;
@@ -76,11 +65,6 @@ export function useAutoOpenDiffReview(
       if (result.kind === 'none') {
         openedRequests.delete(toolUseId);
         return;
-      }
-      // The overlay is mounted by whoever owns the screen it covers, so it comes
-      // back as something for the caller to do rather than something done.
-      if (!cancelled && result.kind === 'overlay') {
-        latest.current.onOverlay?.(result.toolUseId);
       }
     })();
 

@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import type { LoadedMessageDto } from '@/types';
+import { isOnlyOwnedByPromptCard, usePromptOwnedToolId } from './message-renderers/ToolRenderers/common/promptOwned';
 import { ConversationAnnotationButton } from '@/components/ConversationTools/ConversationAnnotationButton';
 import { MessageBubble } from './MessageBubble';
 import { SectionKeyContext } from './SectionFoldContext';
@@ -11,6 +12,8 @@ interface Props {
   onRetry: (messageId: string) => void;
   enabled: boolean;
   sectionKey?: string;
+  /** A row inside a step card: no bookmark button and no room kept for one. */
+  plain?: boolean;
   onDebugMessage: (message: LoadedMessageDto) => void;
 }
 
@@ -20,10 +23,16 @@ interface Props {
  * focus, selection, visibility and context subscriptions still update normally.
  */
 export const ChatMessageRow = memo(function ChatMessageRow({
-  message, sessionId, onRetry, enabled, sectionKey, onDebugMessage,
+  message, sessionId, onRetry, enabled, sectionKey, plain = false, onDebugMessage,
 }: Props) {
+  // A reply that is only the question the open card asks has nothing left to
+  // draw once the card is its one rendering: no row, rather than an empty one
+  // with a time, a label and a bookmark beside nothing.
+  const promptOwnedId = usePromptOwnedToolId();
+  if (isOnlyOwnedByPromptCard(message, promptOwnedId)) return null;
+
   const head = sectionKey !== undefined;
-  const annotated = head || message.type === 'assistant';
+  const annotated = !plain && (head || message.type === 'assistant');
   const body = message.message?.content;
   // Tool/reasoning cards own expansion and running-task state; retain them.
   // Completed plain replies can be recreated from their original message.

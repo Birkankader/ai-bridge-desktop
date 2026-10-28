@@ -18,11 +18,11 @@ export const loadCatalog = createCatalogLoader(modules);
 const backend = createCatalogBackend(modules, loadCatalog);
 
 /**
- * Namespaces read outside React (`i18n.t('ns:key')` in toasts, permission specs, notifications)
+ * Namespaces read outside React (`i18n.t('ns:key')` in toasts, notifications)
  * must be preloaded: i18next returns the bare key for a namespace that was never loaded. Page
  * namespaces load through useTranslation when the page renders.
  */
-export const preloadedNamespaces: readonly string[] = ['common', 'commandPalette', 'notifications', 'permissions', 'aibridge'];
+export const preloadedNamespaces: readonly string[] = ['common', 'commandPalette', 'notifications', 'aibridge'];
 
 function initialLocale() {
   try { return toLocale(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)); }

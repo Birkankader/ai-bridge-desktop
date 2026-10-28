@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Odak: değişiklik incelemesi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Literata:opsz,wght@7..72,400;7..72,500;7..72,600&amp;display=swap">
+<style>
+/* Odak review: the conversation dims, a sheet slides over 72% from the right; one file at a time, notes go to Claude. */
+:root {
+  --chrome: #EDF0F3;
+  --ground: #F5F7F9;
+  --card: #FFFFFF;
+  --ink: #1B2430;
+  --muted: #556070;
+  --line: #DCE1E7;
+  --pine: #1F6B57;
+  --pine-dark: #17523F;
+  --pine-soft: #E2EFEA;
+  --wait: #8A5300;
+  --wait-soft: #FBF0DC;
+  --add: #1D6B42;
+  --del: #A82A1E;
+  --user-bg: #E7ECF1;
+  --serif: "Literata", Georgia, "Times New Roman", serif;
+  --ui: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "DM Mono", Consolas, "Cascadia Mono", monospace;
+}
+body { margin: 0; }
+a { color: var(--pine); }
+a:hover { color: var(--pine-dark); }
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+.app { height: 100vh; min-height: 720px; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font-family: var(--ui); font-size: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.spacer { flex: 1; }
+kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; background: var(--card); }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--user-bg); border-radius: 4px; padding: 1px 5px; }
+
+.titlebar { height: 40px; flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: var(--chrome); border-bottom: 1px solid var(--line); position: relative; z-index: 3; }
+.tb-left { display: flex; align-items: center; gap: 8px; padding-left: 8px; }
+.tb-center { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tb-title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-proj { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; background: var(--card); }
+.tb-right { display: flex; justify-content: flex-end; align-items: center; height: 100%; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.mark-bg { fill: #1F6B57; }
+.icon-btn { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--muted); flex: none; }
+.icon-btn:hover { background: rgba(27, 36, 48, 0.07); color: var(--ink); }
+.icon-btn:disabled { color: #A9B1BC; cursor: default; }
+.win { width: 46px; height: 40px; display: grid; place-items: center; color: var(--ink); }
+.win:hover { background: rgba(27, 36, 48, 0.08); }
+.win.close:hover { background: #C42B1C; color: #FFFFFF; }
+
+.body { flex: 1; display: flex; min-height: 0; position: relative; }
+
+.rail { width: 248px; flex: none; background: var(--chrome); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; padding: 12px 10px; }
+.rail-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 13px; }
+.rail-search kbd { margin-left: auto; }
+.proj-switch { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; text-align: left; width: 100%; }
+.proj-name { font-weight: 600; font-size: 14px; display: block; }
+.proj-branch { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.new-chat { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--pine-dark); font-weight: 600; font-size: 13px; }
+.new-chat kbd { margin-left: auto; font-weight: 400; }
+.group { display: flex; flex-direction: column; gap: 2px; }
+.group-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 8px 4px; }
+.sess { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 8px; text-decoration: none; color: var(--ink); border: 1px solid transparent; }
+.sess.active { background: var(--card); border-color: var(--line); }
+.sess-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sess-title { font-size: 13px; font-weight: 500; line-height: 1.35; }
+.sess-sub { font-size: 12px; color: var(--muted); }
+.sess-sub.wait { color: var(--wait); font-weight: 600; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 5px; background: transparent; border: 1.5px solid #9AA4B1; }
+.dot-wait { background: #C27A0E; border-color: #C27A0E; }
+.dot-run { background: var(--pine); border-color: var(--pine); }
+.proj-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; font-size: 13px; }
+.badge { margin-left: auto; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
+.badge-review { color: #3E4AA8; background: #E6E8F7; }
+.badge-err { color: var(--del); background: #FBE6E3; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.scroll { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 20px 24px 14px; }
+.column { width: 100%; max-width: 736px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.entry { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
+.gutter { display: flex; flex-direction: column; gap: 2px; padding-top: 3px; font-size: 12px; color: var(--muted); }
+.gutter time { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
+.user-msg { background: var(--user-bg); border-radius: 12px; padding: 11px 16px; font-size: 15px; line-height: 1.55; }
+.user-msg p { margin: 0; }
+.prose { font-family: var(--serif); font-size: 17px; line-height: 1.62; margin: 0; }
+.prose code { font-size: 0.8em; }
+.pending { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; font-size: 14px; }
+
+.scrim { position: absolute; inset: 0; background: rgba(27, 36, 48, 0.32); }
+.sheet { position: absolute; top: 0; right: 0; bottom: 0; width: 72%; min-width: 640px; background: var(--card); border-left: 1px solid var(--line); box-shadow: -24px 0 56px rgba(27, 36, 48, 0.16); display: flex; flex-direction: column; }
+.sheet-head { display: flex; align-items: center; gap: 12px; padding: 12px 20px 12px 12px; border-bottom: 1px solid var(--line); }
+.sheet-file { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sheet-kicker { font-size: 12px; color: var(--muted); }
+.sheet-file h2 { margin: 0; display: flex; align-items: baseline; gap: 8px; font-family: var(--mono); font-weight: 500; font-size: 18px; white-space: nowrap; }
+.sheet-file .path { font-size: 12.5px; color: var(--muted); }
+.stat { font-family: var(--mono); font-size: 12.5px; display: inline-flex; gap: 6px; }
+.add { color: var(--add); }
+.del { color: var(--del); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 2px; gap: 2px; background: #F3F5F7; }
+.seg button { height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(27, 36, 48, 0.14); }
+.stepper { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stepper span { padding: 0 4px; }
+
+.sheet-sub { display: flex; align-items: center; gap: 8px; padding: 9px 20px; border-bottom: 1px solid #E9EDF1; font-size: 13px; flex-wrap: wrap; }
+.file-pill { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; color: var(--muted); }
+.file-pill[aria-current="true"] { border-color: var(--pine); color: var(--ink); background: var(--pine-soft); }
+.file-pill .tag { font-family: var(--ui); font-size: 12px; }
+.progress { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); }
+.pips { display: inline-flex; gap: 3px; }
+.pip { width: 26px; height: 4px; border-radius: 2px; background: var(--line); }
+.pip.done { background: var(--pine); }
+
+.diff { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px; display: flex; flex-direction: column; gap: 12px; background: var(--ground); }
+.hunk { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex: none; }
+.hunk-head { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 8px 0 14px; background: #F7F9FA; border-bottom: 1px solid #E9EDF1; font-size: 13px; }
+.hunk-head .where { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hunk-head .what { font-weight: 600; }
+.hunk-head .notes { display: inline-flex; align-items: center; gap: 5px; color: var(--pine-dark); font-size: 12.5px; font-weight: 600; }
+.accepted { display: inline-flex; align-items: center; gap: 5px; color: var(--pine-dark); font-weight: 600; font-size: 12.5px; }
+.btn-xs { height: 26px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--line); background: var(--card); }
+.btn-xs:hover { background: #F2F4F6; }
+.btn-xs.accept { background: var(--pine); color: #FFFFFF; border-color: var(--pine); }
+.btn-xs.accept:hover { background: var(--pine-dark); }
+.btn-xs.plain { border-color: transparent; color: var(--muted); }
+.lines { overflow-x: auto; }
+.ln { display: grid; grid-template-columns: 44px 44px 22px minmax(0, 1fr); font-family: var(--mono); font-size: 12.5px; line-height: 20px; min-width: max-content; }
+.ln .n { color: #687280; text-align: right; padding-right: 10px; font-variant-numeric: tabular-nums; }
+.ln .sg { text-align: center; color: var(--muted); }
+.ln .c { white-space: pre; padding-right: 20px; }
+.ln.add { background: #E6F3EA; }
+.ln.add .n { background: #D4EADC; color: #2C5E43; }
+.ln.add .sg { color: var(--add); font-weight: 600; }
+.ln.del { background: #F9DEDA; }
+.ln.del .n { background: #F1CBC5; color: #82302A; }
+.ln.del .sg { color: var(--del); font-weight: 600; }
+.note { padding: 10px 16px 10px 110px; background: #FAFBFC; border-top: 1px solid #E9EDF1; border-bottom: 1px solid #E9EDF1; display: flex; flex-direction: column; gap: 6px; }
+.note-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--pine-dark); }
+.note textarea { width: 100%; border: 1px solid #B9C9C1; border-radius: 8px; padding: 7px 10px; font: 13.5px/1.45 var(--ui); color: var(--ink); background: var(--card); resize: none; outline: none; box-shadow: 0 0 0 3px var(--pine-soft); }
+.note-actions { display: flex; align-items: center; gap: 6px; }
+.note-actions .hint { font-size: 12px; color: var(--muted); margin-right: auto; }
+
+.sheet-foot { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+.btn-lg { height: 38px; padding: 0 16px; border-radius: 9px; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 10px; }
+.btn-ghost { color: var(--ink); padding: 0 10px; }
+.btn-ghost:hover { background: #F2F4F6; }
+.btn-quiet { background: var(--card); border: 1px solid var(--line); }
+.btn-quiet:hover { background: #F4F6F8; }
+.btn-primary { background: var(--pine); color: #FFFFFF; }
+.btn-primary:hover { background: var(--pine-dark); }
+.btn-primary kbd { background: transparent; color: #DDEDE7; border-color: rgba(255, 255, 255, 0.35); }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.check input { width: 16px; height: 16px; accent-color: #1F6B57; margin: 0; }
+
+@media (max-width: 900px) {
+  .rail { display: none; }
+  .tb-proj { display: none; }
+  .sheet { width: 100%; min-width: 0; }
+  .seg { display: none; }
+  .note { padding-left: 16px; }
+}
+</style>
+</helmet>
+<div class="app">
+  <header class="titlebar">
+    <div class="tb-left">
+      <button class="icon-btn" aria-label="Kenar çubuğunu daralt"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"></rect><path d="M6 2.5v11"></path></svg></button>
+      <span class="brand"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect class="mark-bg" width="18" height="18" rx="5"></rect><path d="M4 12.5c1.4-4.2 8.6-4.2 10 0M4 12.5h10" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round"></path></svg>AI Bridge</span>
+    </div>
+    <div class="tb-center">
+      <span class="tb-title">Ayarlar aramasında kısa etiket önce</span>
+      <span class="tb-proj">ai-bridge</span>
+    </div>
+    <div class="tb-right">
+      <button class="icon-btn" aria-label="Oturum işlemleri" style="margin-right: 6px"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"></circle><circle cx="8" cy="8" r="1.3"></circle><circle cx="12.5" cy="8" r="1.3"></circle></svg></button>
+      <button class="win" aria-label="Simge durumuna küçült"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0 5h10"></path></svg></button>
+      <button class="win" aria-label="Ekranı kapla"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1"></rect></svg></button>
+      <button class="win close" aria-label="Kapat"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9"></path></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" aria-label="Oturumlar">
+      <button class="rail-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg>Ara ve komutlar<kbd>Ctrl K</kbd></button>
+      <button class="proj-switch" aria-label="Proje değiştir: ai-bridge">
+        <span style="flex: 1; min-width: 0">
+          <span class="proj-name">ai-bridge</span>
+          <span class="proj-branch"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3"></path></svg>Ai-Bridge-UI-Refactor</span>
+        </span>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="color: #7C8694"><path d="M4 6l4 4 4-4"></path></svg>
+      </button>
+      <button class="new-chat"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>Yeni sohbet<kbd>Ctrl N</kbd></button>
+      <div class="group">
+        <div class="group-label">Bugün</div>
+        <a class="sess active" href="#" aria-current="page"><span class="dot dot-wait"></span><span class="sess-text"><span class="sess-title">Ayarlar aramasında kısa etiket önce</span><span class="sess-sub wait">Düzenleme incelemende</span></span></a>
+        <a class="sess" href="#"><span class="dot dot-run"></span><span class="sess-text"><span class="sess-title">Tauri kabuğu: pencere ve tepsi</span><span class="sess-sub">Çalışıyor, cargo tauri dev</span></span></a>
+      </div>
+      <div class="group">
+        <div class="group-label">Daha önce</div>
+        <a class="sess" href="#"><span class="dot"></span><span class="sess-text"><span class="sess-title">Görüntü proxy'si: office gateway denemesi</span><span class="sess-sub">Dün</span></span></a>
+        <a class="sess" href="#"><span class="dot"></span><span class="sess-text"><span class="sess-title">Bağlam çubuğu yuvarlaması</span><span class="sess-sub">2 gün önce</span></span></a>
+      </div>
+      <div class="group">
+        <div class="group-label">Diğer projeler</div>
+        <a class="proj-row" href="#">personel-website<span class="badge badge-review">1 inceleme</span></a>
+        <a class="proj-row" href="#">postkit<span class="badge badge-err">Sınırda, 15:30</span></a>
+      </div>
+    </nav>
+
+    <main class="main" aria-hidden="true">
+      <div class="scroll">
+        <div class="column">
+          <article class="entry">
+            <div class="gutter"><time>14:02</time><span>Sen</span></div>
+            <div class="user-msg"><p>Ayarlar aramasında <code>path</code> yazınca Düzenleyici sayfasındaki “Focus chat input after attaching file path” satırı CLI Path'in önüne geçiyor. Puan eşitse kısa etiket önce gelsin, bir de test ekle.</p></div>
+          </article>
+          <article class="entry">
+            <div class="gutter"><time>14:03</time><span>Claude</span></div>
+            <p class="prose">Sıralama <code>findSettings</code> içinde. Eşit puanda katalog sırası korunuyor ve Düzenleyici sayfası Claude Code'dan önce geldiği için uzun etiket öne çıkıyor. Eşitlikte etiket uzunluğuna bakan ikinci bir ölçüt ekleyeceğim.</p>
+          </article>
+          <article class="entry">
+            <div class="gutter"><time>14:05</time><span>Şimdi</span></div>
+            <div class="pending">Claude <code>catalog.tsx</code> için bir düzenleme önerdi. İnceleme açık.</div>
+          </article>
+        </div>
+      </div>
+    </main>
+
+    <div class="scrim"></div>
+
+    <section class="sheet" aria-labelledby="odak-sheet-title">
+      <header class="sheet-head">
+        <button class="icon-btn" aria-label="İncelemeyi kapat"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
+        <div class="sheet-file">
+          <span class="sheet-kicker">Claude'un önerisi, henüz uygulanmadı</span>
+          <h2 id="odak-sheet-title">catalog.tsx<span class="path">webview/src/pages/SettingsPage/</span></h2>
+        </div>
+        <span class="spacer"></span>
+        <span class="stat" aria-label="5 satır eklendi, 3 satır silindi"><span class="add">+5</span><span class="del">−3</span></span>
+        <div class="seg" role="group" aria-label="Fark görünümü">
+          <button aria-pressed="true">Tek sütun</button>
+          <button aria-pressed="false">Yan yana</button>
+        </div>
+        <div class="stepper">
+          <button class="icon-btn" aria-label="Önceki dosya" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 4L6 8l4 4"></path></svg></button>
+          <span>1 / 2</span>
+          <button class="icon-btn" aria-label="Sonraki dosya"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 4l4 4-4 4"></path></svg></button>
+        </div>
+      </header>
+
+      <div class="sheet-sub">
+        <button class="file-pill" aria-current="true">catalog.tsx<span class="stat"><span class="add">+5</span><span class="del">−3</span></span></button>
+        <button class="file-pill">__tests__/catalog.test.ts<span class="stat"><span class="add">+12</span><span class="del">−0</span></span><span class="tag">sırada</span></button>
+        <span class="spacer"></span>
+        <span class="progress">1 parça kabul edildi, 2 parça kaldı<span class="pips" aria-hidden="true"><span class="pip done"></span><span class="pip"></span><span class="pip"></span></span></span>
+      </div>
+
+      <div class="diff">
+        <section class="hunk" aria-label="Parça 1, satır 325">
+          <div class="hunk-head">
+            <span class="where">satır 325</span><span class="what">Match türü eklendi</span>
+            <span class="spacer"></span>
+            <span class="accepted"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"></path></svg>Kabul edildi</span>
+            <button class="btn-xs plain">Geri al</button>
+          </div>
+          <div class="lines">
+            <div class="ln add"><span class="n"></span><span class="n">325</span><span class="sg">+</span><span class="c">type Match = { entry: SettingEntry; order: number; score: number; labelLength: number };</span></div>
+            <div class="ln"><span class="n">325</span><span class="n">326</span><span class="sg"></span><span class="c">const normalize = (value: string) =&gt;</span></div>
+          </div>
+        </section>
+
+        <section class="hunk" aria-label="Parça 2, satır 349">
+          <div class="hunk-head">
+            <span class="where">satır 349</span><span class="what">Belge yorumu</span>
+            <span class="spacer"></span>
+            <button class="btn-xs">Reddet</button>
+            <button class="btn-xs accept">Kabul et</button>
+          </div>
+          <div class="lines">
+            <div class="ln"><span class="n">349</span><span class="n">350</span><span class="sg"></span><span class="c"> * the id, in the language on screen and in English: a user following an English</span></div>
+            <div class="ln"><span class="n">350</span><span class="n">351</span><span class="sg"></span><span class="c"> * guide finds the setting while the UI is in Turkish, and the other way round.</span></div>
+            <div class="ln del"><span class="n">351</span><span class="n"></span><span class="sg">−</span><span class="c"> * Ties keep the catalog's order, which is the order of the pages.</span></div>
+            <div class="ln add"><span class="n"></span><span class="n">352</span><span class="sg">+</span><span class="c"> * Ties go to the shorter label, then to the catalog's order.</span></div>
+            <div class="ln"><span class="n">352</span><span class="n">353</span><span class="sg"></span><span class="c"> */</span></div>
+            <div class="ln"><span class="n">353</span><span class="n">354</span><span class="sg"></span><span class="c">export function findSettings(query: string, t: TFunction, entries = availableEntries()): SettingEntry[] {</span></div>
+          </div>
+        </section>
+
+        <section class="hunk" aria-label="Parça 3, satır 366">
+          <div class="hunk-head">
+            <span class="where">satır 366</span><span class="what">Eşitlikte etiket uzunluğu</span>
+            <span class="notes"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"></path></svg>1 not</span>
+            <span class="spacer"></span>
+            <button class="btn-xs">Reddet</button>
+            <button class="btn-xs accept">Kabul et</button>
+          </div>
+          <div class="lines">
+            <div class="ln"><span class="n">366</span><span class="n">367</span><span class="sg"></span><span class="c">      const scores = words.map((word) =&gt; wordScore(word, label, keywords, rest));</span></div>
+            <div class="ln"><span class="n">367</span><span class="n">368</span><span class="sg"></span><span class="c">      if (scores.includes(0)) return null;</span></div>
+            <div class="ln del"><span class="n">368</span><span class="n"></span><span class="sg">−</span><span class="c">      return { entry, order, score: scores.reduce((sum, score) =&gt; sum + score, 0) };</span></div>
+            <div class="ln add"><span class="n"></span><span class="n">369</span><span class="sg">+</span><span class="c">      const score = scores.reduce((sum, value) =&gt; sum + value, 0);</span></div>
+            <div class="ln add"><span class="n"></span><span class="n">370</span><span class="sg">+</span><span class="c">      return { entry, order, score, labelLength: label.length };</span></div>
+          </div>
+          <div class="note">
+            <div class="note-head"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z"></path></svg>Claude'a not, satır 370</div>
+            <label for="odak-note" class="sr">Satır 370 için not</label>
+            <textarea id="odak-note" rows="1">label burada iki dilin birleşimi. Uzunluğu ekrandaki etiketten ölç: labelOf(entry, t).length</textarea>
+            <div class="note-actions">
+              <span class="hint">Notlar “Reddet ve açıkla” ile Claude'a gider.</span>
+              <button class="btn-xs plain">Vazgeç</button>
+              <button class="btn-xs">Notu ekle</button>
+            </div>
+          </div>
+          <div class="lines">
+            <div class="ln"><span class="n">369</span><span class="n">371</span><span class="sg"></span><span class="c">    })</span></div>
+            <div class="ln del"><span class="n">370</span><span class="n"></span><span class="sg">−</span><span class="c">    .filter((match): match is { entry: SettingEntry; order: number; score: number } =&gt; match !== null)</span></div>
+            <div class="ln del"><span class="n">371</span><span class="n"></span><span class="sg">−</span><span class="c">    .sort((a, b) =&gt; b.score - a.score || a.order - b.order)</span></div>
+            <div class="ln add"><span class="n"></span><span class="n">372</span><span class="sg">+</span><span class="c">    .filter((match): match is Match =&gt; match !== null)</span></div>
+            <div class="ln add"><span class="n"></span><span class="n">373</span><span class="sg">+</span><span class="c">    .sort((a, b) =&gt; b.score - a.score || a.labelLength - b.labelLength || a.order - b.order)</span></div>
+            <div class="ln"><span class="n">372</span><span class="n">374</span><span class="sg"></span><span class="c">    .map((match) =&gt; match.entry);</span></div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="sheet-foot">
+        <button class="btn-lg btn-ghost"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"></path></svg>Öneriyi düzenle</button>
+        <label class="check" for="odak-allow-all"><input type="checkbox" id="odak-allow-all">Bu oturumda tüm düzenlemelere izin ver</label>
+        <span class="spacer"></span>
+        <button class="btn-lg btn-quiet">Reddet ve açıkla</button>
+        <button class="btn-lg btn-primary">Kabul et<kbd>Ctrl Enter</kbd></button>
+      </footer>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900} }'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

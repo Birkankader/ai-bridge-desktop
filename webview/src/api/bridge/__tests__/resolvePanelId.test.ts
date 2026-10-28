@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// resolvePanelId identifies THIS webview panel for panel-scoped routing. Its
-// behavior differs by environment, so isJetBrains is mocked per describe block.
-const isJetBrainsMock = vi.hoisted(() => vi.fn());
-vi.mock('../../../config/environment', () => ({
-  isJetBrains: isJetBrainsMock,
+// resolvePanelId identifies THIS window for window-scoped routing: the Tauri window label, or an id
+// minted once per page load when the page has no window metadata.
+const windowLabelMock = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({ get label() { return windowLabelMock(); } }),
 }));
 
 import { resolvePanelId, _resetPanelIdCache } from '../resolvePanelId';
@@ -29,29 +29,37 @@ afterEach(() => {
 });
 
 describe('resolvePanelId', () => {
-  describe('JCEF (Kotlin embeds ?panelId=)', () => {
-    beforeEach(() => isJetBrainsMock.mockReturnValue(true));
-
-    it('returns the URL query panelId and does not generate one', () => {
-      setSearch('/?panelId=jcef-uuid');
+  describe('the Tauri window label', () => {
+    it('returns the window label and does not generate an id', () => {
+      windowLabelMock.mockReturnValue('diff-toolu_1');
       const uuidSpy = vi.spyOn(crypto, 'randomUUID');
 
-      expect(resolvePanelId()).toBe('jcef-uuid');
+      expect(resolvePanelId()).toBe('diff-toolu_1');
       expect(uuidSpy).not.toHaveBeenCalled();
     });
 
-    it('falls back to a generated id if the URL param is somehow absent', () => {
-      vi.spyOn(crypto, 'randomUUID').mockReturnValue(GEN_UUID_1);
-      expect(resolvePanelId()).toBe(GEN_UUID_1);
+    it('ignores a ?panelId= in the URL: the label is the identity', () => {
+      windowLabelMock.mockReturnValue('main');
+      setSearch('/?panelId=copied-from-somewhere');
+
+      expect(resolvePanelId()).toBe('main');
     });
   });
 
-  describe('browser (window.open copies URL + sessionStorage)', () => {
-    beforeEach(() => isJetBrainsMock.mockReturnValue(false));
+  describe('a page without window metadata', () => {
+    beforeEach(() => {
+      windowLabelMock.mockImplementation(() => {
+        throw new TypeError("Cannot read properties of undefined (reading 'metadata')");
+      });
+    });
 
-    it('IGNORES an inherited URL panelId and mints its OWN in-memory id', () => {
-      // A new tab opened via window.open carries the opener's ?panelId=; it must
-      // NOT be reused, or two tabs would collide in the backend's 1:1 index.
+    it('mints an id', () => {
+      vi.spyOn(crypto, 'randomUUID').mockReturnValue(GEN_UUID_1);
+
+      expect(resolvePanelId()).toBe(GEN_UUID_1);
+    });
+
+    it('ignores a ?panelId= in the URL and mints its own in-memory id', () => {
       setSearch('/?panelId=copied-from-opener');
       vi.spyOn(crypto, 'randomUUID').mockReturnValue(GEN_UUID_1);
 
@@ -72,25 +80,25 @@ describe('resolvePanelId', () => {
       expect(uuidSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('does NOT persist to sessionStorage (it would be copied into a new tab)', () => {
+    it('does NOT persist to sessionStorage', () => {
       vi.spyOn(crypto, 'randomUUID').mockReturnValue(GEN_UUID_1);
       resolvePanelId();
       expect(sessionStorage.length).toBe(0);
     });
 
-    it('a fresh JS context (a new tab) mints a DIFFERENT id', () => {
+    it('a fresh JS context (a new page load) mints a DIFFERENT id', () => {
       vi.spyOn(crypto, 'randomUUID')
         .mockReturnValueOnce(GEN_UUID_1)
         .mockReturnValueOnce(GEN_UUID_2);
 
-      const tab1 = resolvePanelId();
-      // A new tab = a new JS context = reset module-level state.
+      const first = resolvePanelId();
+      // A new page load = a new JS context = reset module-level state.
       _resetPanelIdCache();
-      const tab2 = resolvePanelId();
+      const second = resolvePanelId();
 
-      expect(tab1).toBe(GEN_UUID_1);
-      expect(tab2).toBe(GEN_UUID_2);
-      expect(tab1).not.toBe(tab2);
+      expect(first).toBe(GEN_UUID_1);
+      expect(second).toBe(GEN_UUID_2);
+      expect(first).not.toBe(second);
     });
   });
 });

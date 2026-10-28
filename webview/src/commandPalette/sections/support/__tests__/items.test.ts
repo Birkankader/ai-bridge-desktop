@@ -21,10 +21,10 @@ describe('supportItems', () => {
     vi.restoreAllMocks();
   });
 
-  it('exposes a "Restart plugin" item', () => {
+  it('exposes a "Restart backend" item', () => {
     const restart = byId('restart-plugin');
     expect(restart).toBeDefined();
-    expect(restart.label).toBe('Restart plugin');
+    expect(restart.label).toBe('Restart backend');
     expect(restart.disabled).toBe(false);
   });
 
@@ -44,10 +44,10 @@ describe('supportItems', () => {
 
   // Diagnostics aid, not an everyday action: it stays out of the default list and
   // only surfaces once the user searches for it.
-  it('exposes a search-only "Copy plugin front log" item above the help docs entry', () => {
+  it('exposes a search-only "Copy UI log" item above the help docs entry', () => {
     const copyLogs = byId('copy-front-log');
     expect(copyLogs).toBeDefined();
-    expect(copyLogs.label).toBe('Copy plugin front log');
+    expect(copyLogs.label).toBe('Copy UI log');
     expect(copyLogs.disabled).toBe(false);
     expect(copyLogs.searchOnly).toBe(true);
 
@@ -76,6 +76,17 @@ describe('supportItems', () => {
     await byId('copy-front-log').execute();
 
     expect(success).toHaveBeenCalledTimes(1);
+    // The count goes to the toast, which picks the plural form with it.
+    expect(success).toHaveBeenCalledWith('UI log copied (12 lines)');
+  });
+
+  it('says "1 line", not "1 lines", when the log had one line', async () => {
+    vi.spyOn(CopyLogs, 'copyFrontendLogs').mockResolvedValue({ ok: true, lineCount: 1 });
+    const success = vi.spyOn(toast, 'success').mockReturnValue('t1');
+
+    await byId('copy-front-log').execute();
+
+    expect(success).toHaveBeenCalledWith('UI log copied (1 line)');
   });
 
   it('tells the user when there was nothing to copy', async () => {

@@ -121,3 +121,19 @@ describe('splitIntoSegments', () => {
     ]);
   });
 });
+
+describe('a quoted mention token', () => {
+  it('is highlighted whole, the quotes and the spaces inside them included', () => {
+    const token = '@"D:\\My Projects\\site\\a b.md"';
+    expect(splitIntoSegments(`read ${token} now`, [token])).toEqual([
+      { text: 'read ', isToken: false },
+      { text: token, isToken: true },
+      { text: ' now', isToken: false },
+    ]);
+  });
+
+  it('stops being highlighted when the user edits the token', () => {
+    const token = '@"my docs/a b.md"';
+    expect(splitIntoSegments('@"my docs/a b.m"', [token])).toEqual([{ text: '@"my docs/a b.m"', isToken: false }]);
+  });
+});

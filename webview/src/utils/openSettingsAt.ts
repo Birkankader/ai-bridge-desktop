@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS, OpenSettingsMode, SettingKey, type SettingsState } fr
 
 /**
  * Opens a settings page at a specific target, honouring the user's
- * "Open Settings as" preference (General → overlay vs new tab).
+ * "Open Settings as" preference (this window vs a window of its own).
  *
  * Use this for EVERY programmatic jump into settings — a help action, a
  * "configure this" link, a command-palette entry. Opening a tab unconditionally
@@ -23,13 +23,13 @@ import { DEFAULT_SETTINGS, OpenSettingsMode, SettingKey, type SettingsState } fr
  * cache is written only on local edits (see SettingsContext's
  * writeLocalStorageSettings call sites), so it goes stale whenever settings
  * change through any other path (initial backend load, SETTINGS_CHANGED
- * push). In JetBrains each editor tab is its own JCEF browser with its own
- * localStorage, so a tab that never itself changed a setting would keep
- * reading a stale cached mode forever (issue #280). The module variable below
+ * push). Each window has its own webview with its own localStorage, so a window
+ * that never itself changed a setting would keep reading a stale cached mode
+ * forever (issue #280). The module variable below
  * has no such gap because it mirrors the same `settings` the UI renders from.
  */
 
-/** Window event asking the app shell to open settings as an overlay. */
+/** Window event asking the app shell to open settings in this window. */
 export const OPEN_SETTINGS_OVERLAY_EVENT = 'open-settings-overlay';
 
 export interface OpenSettingsOverlayDetail {

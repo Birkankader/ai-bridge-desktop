@@ -6,6 +6,7 @@ import { getBridge } from '@/api/bridge/Bridge';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/queryClient';
 import { BridgeProvider, useBridgeContext } from './BridgeContext';
+import { AppUpdateProvider } from './AppUpdateContext';
 import { ApiProvider, useApiContext } from './ApiContext';
 import { SessionProvider, useSessionContext } from './SessionContext';
 import { ChatStreamProvider, useChatStreamContext } from './ChatStreamContext';
@@ -13,15 +14,14 @@ import { ThemeProvider } from './ThemeContext';
 import { SettingsProvider, useSettings } from './SettingsContext';
 import { ZoomProvider } from './ZoomContext';
 import { SettingKey, NO_PAGINATION_LIMIT } from '@/types/settings';
-import { ClaudeSettingsProvider, useClaudeSettings } from './ClaudeSettingsContext';
+import { ClaudeSettingsProvider } from './ClaudeSettingsContext';
 import { CliConfigProvider } from './CliConfigContext';
 import { FableProbeProvider } from './FableProbeContext';
 import { ChatInputFocusProvider } from './ChatInputFocusContext';
 import { ChatInputStateProvider } from './ChatInputStateContext';
-import { IdeSelectionProvider } from './IdeSelectionContext';
-import type { IdeSelectionPayload } from '@/hooks/useIdeSelection';
 import { WorkingDirProvider, useWorkingDir, readWorkingDirFromUrl } from './WorkingDirContext';
 import { WorkflowStateProvider } from './WorkflowStateContext';
+import { WorkspacesProvider } from './WorkspacesContext';
 import { ScheduledMessagesProvider } from './ScheduledMessagesContext';
 import { AutoResumeOverrideProvider } from './AutoResumeOverrideContext';
 import { CommandPaletteProvider } from '../commandPalette/CommandPaletteProvider';
@@ -231,12 +231,14 @@ export function SessionLoader({ children }: { children: ReactNode }) {
  * Combined provider wrapper for the entire application.
  *
  * Hierarchy:
- * 1. BridgeProvider - Kotlin IPC bridge (foundation)
+ * 1. BridgeProvider - Tauri IPC bridge (foundation)
+ * 1a. AppUpdateProvider - the newest AI Bridge a check found, and an install in progress (depends on Bridge)
  * 2. BrowserRouter - react-router path-based routing
  * 3. ApiProvider - ClaudeCodeApi initialization (depends on Bridge)
  * 4. WorkingDirProvider - Working directory management (depends on Bridge + Api)
+ * 4a. WorkspacesProvider - Workspaces and the chat's projects (depends on Bridge + Api + the URL)
  * 5. CliConfigProvider - CLI config (control_response) cache (depends on Bridge + WorkingDir)
- * 6. SettingsProvider - IDE settings (terminal, theme, etc.) (depends on Bridge)
+ * 6. SettingsProvider - app settings (terminal, theme, etc.) (depends on Bridge)
  * 6a. ZoomProvider - UI zoom level + on-screen indicator (depends on Settings)
  * 7. ClaudeSettingsProvider - Claude Code settings (~/.claude/settings.json) (depends on Bridge)
  * 8. SessionProvider - Session management (depends on Bridge + WorkingDir + Settings)
@@ -267,24 +269,6 @@ function ChatProviderBridge(props: ChatProviderBridgeProps) {
   const inputRef = useRef('');
   const setInputCallbackRef = useRef<(value: string) => void>(() => {});
 
-  // Shared IDE-context refs: IdeSelectionProvider writes the live selection /
-  // toggle here, ChatStreamProvider reads them inside its stable sendMessage so
-  // it can prepend the context tag without re-rendering its consumers on every
-  // IDE selection change. Mirrors the inputRef bridge above.
-  const currentSelectionRef = useRef<IdeSelectionPayload | null>(null);
-  // Starts excluded to match the chip: until IdeSelectionProvider seeds this
-  // from the `attachEditorContext` setting, a send must not attach a file the
-  // user may have meant to keep back (#237).
-  const includeSelectionRef = useRef(false);
-
-  // Mirror of the native `respectGitignore` setting kept as a ref so sendMessage
-  // stays stable (no ChatStreamProvider re-render on settings changes).
-  const respectGitignoreRef = useRef(false);
-  const { settings: claudeSettings } = useClaudeSettings();
-  useEffect(() => {
-    respectGitignoreRef.current = claudeSettings.respectGitignore ?? false;
-  }, [claudeSettings.respectGitignore]);
-
   const setInput = useCallback((value: string) => {
     setInputCallbackRef.current(value);
   }, []);
@@ -293,26 +277,18 @@ function ChatProviderBridge(props: ChatProviderBridgeProps) {
     <ChatStreamProvider
       setInput={setInput}
       inputRef={inputRef}
-      currentSelectionRef={currentSelectionRef}
-      includeSelectionRef={includeSelectionRef}
-      respectGitignoreRef={respectGitignoreRef}
     >
       <ChatInputStateProvider
         inputRef={inputRef}
         setInputCallbackRef={setInputCallbackRef}
       >
-        <IdeSelectionProvider
-          currentSelectionRef={currentSelectionRef}
-          includeSelectionRef={includeSelectionRef}
-        >
-          <CommandPaletteProvider>
-            <ThemeProvider>
-              <ChatInputFocusProvider>
-                <SessionLoader>{children}</SessionLoader>
-              </ChatInputFocusProvider>
-            </ThemeProvider>
-          </CommandPaletteProvider>
-        </IdeSelectionProvider>
+        <CommandPaletteProvider>
+          <ThemeProvider>
+            <ChatInputFocusProvider>
+              <SessionLoader>{children}</SessionLoader>
+            </ChatInputFocusProvider>
+          </ThemeProvider>
+        </CommandPaletteProvider>
       </ChatInputStateProvider>
     </ChatStreamProvider>
   );
@@ -323,8 +299,10 @@ export function AppProviders({ children }: AppProvidersProps) {
     <BridgeProvider>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
+          <AppUpdateProvider>
           <ApiProvider>
             <WorkingDirProvider>
+              <WorkspacesProvider>
               <CliConfigProvider>
               <FableProbeProvider>
               <SettingsProvider>
@@ -344,8 +322,10 @@ export function AppProviders({ children }: AppProvidersProps) {
               </SettingsProvider>
               </FableProbeProvider>
             </CliConfigProvider>
+              </WorkspacesProvider>
             </WorkingDirProvider>
           </ApiProvider>
+          </AppUpdateProvider>
         </BrowserRouter>
       </QueryClientProvider>
     </BridgeProvider>

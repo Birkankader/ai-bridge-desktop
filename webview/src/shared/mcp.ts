@@ -1,8 +1,7 @@
 /**
  * Shared MCP (Model Context Protocol) server management types.
  *
- * NOTE: This file is mirrored 1:1 in `webview/src/shared/mcp.ts`.
- * Any edit here MUST be copied there (see `shared/CLAUDE.md`).
+ * NOTE: This is the only copy of this file (see `shared/CLAUDE.md`).
  */
 
 /** Runtime connection status of an MCP server. Source: `claude mcp list/get` or control protocol. */

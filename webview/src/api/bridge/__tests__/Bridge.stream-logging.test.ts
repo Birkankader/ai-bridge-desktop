@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bridge } from '../Bridge';
-import { IDLE_RECONNECT_STATUS, type Connector, type RawMessageHandler } from '../Connector';
+import type { Connector, RawMessageHandler } from '../Connector';
 import { LogForwarder } from '../../logging/LogForwarder';
 import { MessageType } from '@/shared';
-vi.mock('../authToken', () => ({ ensureAuthTokenReady: () => new Promise(() => {}), authSubprotocols: () => [], isRemoteBlocked: () => false }));
 let receive: RawMessageHandler;
 let forwarder: LogForwarder;
 let bridge: Bridge;
@@ -15,7 +14,6 @@ beforeEach(() => {
     isConnected: true, connect: async () => {}, ensureReady: async () => {}, disconnect: () => {},
     send: message => { sent.push(message); }, onConnectionChange: () => () => {},
     onMessage: handler => { receive = handler; return () => {}; },
-    reconnectStatus: IDLE_RECONNECT_STATUS, onReconnectStatusChange: () => () => {}, retryNow: () => {},
   };
   bridge = new Bridge(connector);
 });

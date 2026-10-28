@@ -1,5 +1,5 @@
 /**
- * The backend acks an OPEN_FILE request with `{ ok, reason? }` so the webview can
+ * The host acks an OPEN_FILE request with `{ ok, reason? }` so the webview can
  * tell a successful open from a failed one (e.g. the path is not on disk). Throw
  * on failure — carrying the path and reason — so the click handler can surface a
  * toast instead of the open silently doing nothing.

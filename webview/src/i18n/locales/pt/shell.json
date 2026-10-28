@@ -1,0 +1,28 @@
+{
+  "rail": {
+    "label": "Chats",
+    "hide": "Ocultar barra lateral",
+    "show": "Mostrar barra lateral",
+    "newChat": "Novo chat",
+    "chooseProject": "Escolher um projeto",
+    "noProject": "Escolha um projeto para ver os chats dele.",
+    "noSessions": "Ainda não há chats neste projeto.",
+    "otherProjects": "Outros projetos",
+    "projects": "Projetos",
+    "waiting": "Aguardando você",
+    "running": "Em execução",
+    "openInNewWindow": "Abrir em nova janela",
+    "moreActions": "Mais ações: {{title}}",
+    "settings": "Configurações",
+    "noMatches": "Nenhuma conversa corresponde.",
+    "scheduled": "Mensagens agendadas",
+    "backgroundTasks": "Tarefas em segundo plano",
+    "mcpServers": "Servidores MCP",
+    "tasksRunning": "{{count}} em execução",
+    "tasksDone": "{{count}} concluídas"
+  },
+  "header": {
+    "newChat": "Novo chat",
+    "project": "Projeto"
+  }
+}

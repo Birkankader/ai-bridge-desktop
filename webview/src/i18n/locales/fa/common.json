@@ -5,20 +5,11 @@
     "cancel": "لغو",
     "close": "بستن"
   },
-  "renameTabDialog": {
-    "title": "تغییر نام برگه",
-    "placeholder": "نامی برای این برگه",
-    "hint": "برای بازگشت به عنوان گفتگو، آن را خالی بگذارید."
-  },
   "zoomIndicator": {
     "label": "سطح بزرگ‌نمایی",
     "zoomOut": "کوچک‌نمایی",
     "zoomIn": "بزرگ‌نمایی",
     "reset": "بازنشانی"
-  },
-  "forbidden": {
-    "title": "۴۰۳ · دسترسی ممنوع",
-    "detail": "این دستگاه جفت نشده است. برای اتصال، AI Bridge را روی رایانه میزبان باز کنید."
   },
   "contextChip": {
     "removeContext": "حذف زمینه"
@@ -183,7 +174,8 @@
     "globalHint": "Applies as the default for new messages.",
     "unsupported": "The selected model does not advertise available thinking levels.",
     "saving": "Saving…",
-    "saveFailed": "Could not save the thinking level. Try again."
+    "saveFailed": "Could not save the thinking level. Try again.",
+    "chipLabel": "میزان تلاش: {{level}}"
   },
   "contextMenu": {
     "label": "کارها",

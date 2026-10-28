@@ -7,6 +7,8 @@ interface Props {
   marker: string;
   /** What to show in that slot, e.g. "cart.js". */
   file: string;
+  /** Shown on hover: the full path behind the short name. */
+  fileTitle?: string;
   onOpen: () => void;
 }
 
@@ -20,7 +22,7 @@ interface Props {
  * names no file renders as it always did.
  */
 export function TitleWithFileLink(props: Props): ReactNode {
-  const { template, marker, file, onOpen } = props;
+  const { template, marker, file, fileTitle, onOpen } = props;
 
   const at = template.indexOf(marker);
   if (at === -1) return template;
@@ -30,6 +32,7 @@ export function TitleWithFileLink(props: Props): ReactNode {
       {template.slice(0, at)}
       <button
         type="button"
+        title={fileTitle || undefined}
         onClick={() => onOpen()}
         className="text-accent-primary underline underline-offset-2 hover:text-accent-primary-hover cursor-pointer bg-transparent p-0 border-none font-inherit"
       >

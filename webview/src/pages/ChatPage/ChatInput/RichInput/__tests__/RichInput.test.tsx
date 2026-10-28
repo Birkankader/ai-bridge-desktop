@@ -454,8 +454,8 @@ describe('RichInput — mirror/editable wrap parity (issue #329)', () => {
     'py-[4px]',
     'min-h-[var(--composer-input-min-height,68px)]',
     'max-h-[var(--composer-input-max-height,200px)]',
-    'text-base',
-    'leading-normal',
+    'text-[1.1538rem]',
+    'leading-[1.5]',
     'whitespace-pre-wrap',
     'break-words',
   ];

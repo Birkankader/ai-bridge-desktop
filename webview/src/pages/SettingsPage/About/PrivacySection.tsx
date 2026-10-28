@@ -10,7 +10,8 @@ export function PrivacySection() {
       <p className="py-2 text-sm leading-relaxed text-text-secondary">{t('independence.localData')}</p>
       <h3 className="pt-2 text-sm font-medium text-text-primary">{t('independence.networkTitle')}</h3>
       <p className="py-2 text-sm leading-relaxed text-text-secondary">{t('independence.network')}</p>
-      <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('independence.noTelemetry')}</p>
+      <p className="py-2 text-sm leading-relaxed text-text-secondary">{t('independence.noTelemetry')}</p>
+      <p className="pb-4 text-sm leading-relaxed text-text-secondary">{t('independence.updateCheck')}</p>
     </SettingSection>
   );
 }

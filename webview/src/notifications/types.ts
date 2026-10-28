@@ -16,6 +16,11 @@ export enum NotificationKind {
 
 export interface NotificationContext {
   sessionTitle: string | null;
+  /**
+   * The conversation the notification is about. Optional: the notification falls back to the session
+   * its route names.
+   */
+  sessionId?: string | null;
 }
 
 export interface NotificationTemplate {
@@ -23,13 +28,12 @@ export interface NotificationTemplate {
   // Resolved lazily so the translation lookup happens at notify() time (after
   // i18n init / on the current locale), not when this module is first loaded.
   body: () => string;
-  icon: string;
 }
 
 /**
  * Sentinel value indicating "no sound on notification".
  *
- * Any other string value is interpreted as a backend-issued `soundId`
+ * Any other string value is interpreted as a host-issued `soundId`
  * (see `SystemSound.id` and the `PLAY_SYSTEM_SOUND` RPC).
  */
 export const SOUND_OFF = 'off' as const;

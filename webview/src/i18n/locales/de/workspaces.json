@@ -1,0 +1,110 @@
+{
+  "newWorkspace": "Neuer Arbeitsbereich",
+  "dialog": {
+    "createTitle": "Arbeitsbereich erstellen",
+    "editTitle": "Arbeitsbereich bearbeiten",
+    "purpose": "Arbeiten Sie an verbundenen Projekten in einem Chat. Claude liest und bearbeitet alle im selben Kontext.",
+    "editPurpose": "Benennen Sie ihn um, ändern Sie die verknüpften Projekte oder schalten Sie die CLAUDE.md-Option ein oder aus.",
+    "close": "Schließen",
+    "nameLabel": "Name",
+    "namePlaceholder": "z. B. App und Website",
+    "projectsLabel": "Projekte",
+    "main": "Hauptprojekt",
+    "linked": "verknüpft",
+    "mainChoice": "Hauptprojekt",
+    "removeProject": "{{project}} aus dem Arbeitsbereich entfernen",
+    "addProject": "Projekt hinzufügen",
+    "addProjectHint": "ein bekanntes Projekt oder einen Ordner wählen",
+    "knownProjects": "Bekannte Projekte",
+    "noOtherProjects": "Keine weiteren bekannten Projekte.",
+    "pickFolder": "Ordner wählen…",
+    "rule": "Chats werden im Hauptprojekt gespeichert, und Befehle laufen standardmäßig dort. Das Hauptprojekt lässt sich später nicht mehr ändern; verknüpfte Projekte können Sie jederzeit hinzufügen und entfernen.",
+    "claudeMdTitle": "Auch die CLAUDE.md-Dateien der verknüpften Projekte lesen",
+    "claudeMdHint": "Die eigenen Anweisungen jedes verknüpften Projekts gehen ebenfalls an Claude.",
+    "cliToggle": "Entsprechung in der Befehlszeile",
+    "cliCopy": "Kopieren",
+    "cliCopied": "Kopiert",
+    "cliShellPowerShell": "PowerShell",
+    "cliShellSh": "Shell",
+    "cliNote": "In einem Terminal startet dieser Befehl dieselbe Konfiguration. Die Umgebungsvariable ist nur enthalten, solange die CLAUDE.md-Option eingeschaltet ist.",
+    "summary_one": "{{count}} Projekt",
+    "summary_other": "{{count}} Projekte",
+    "needName": "Geben Sie dem Arbeitsbereich einen Namen.",
+    "needLinked": "Fügen Sie mindestens ein verknüpftes Projekt hinzu.",
+    "cancel": "Abbrechen",
+    "create": "Arbeitsbereich erstellen",
+    "save": "Änderungen speichern",
+    "delete": "Arbeitsbereich löschen",
+    "deleteConfirmTitle": "„{{name}}“ löschen?",
+    "deleteConfirmBody": "Seine Chats erscheinen wieder unter {{project}}. Auf dem Datenträger wird nichts gelöscht.",
+    "deleteConfirm": "Löschen",
+    "deleteCancel": "Behalten",
+    "errorFallback": "Der Arbeitsbereich konnte nicht gespeichert werden.",
+    "unsupported": "Diese Version der App kann Arbeitsbereiche noch nicht verwalten."
+  },
+  "list": {
+    "heading": "Arbeitsbereiche",
+    "empty": "Noch keine Arbeitsbereiche. Erstellen Sie einen, um an verbundenen Projekten in einem Chat zu arbeiten.",
+    "edit": "Bearbeiten",
+    "editLabel": "Arbeitsbereich {{name}} bearbeiten",
+    "delete": "Löschen",
+    "deleteLabel": "Arbeitsbereich {{name}} löschen"
+  },
+  "rail": {
+    "heading": "Arbeitsbereiche",
+    "switcher": "Arbeitsbereich: {{name}}. Wechseln",
+    "workspaceChats": "Chats in diesem Arbeitsbereich",
+    "noChats": "In diesem Arbeitsbereich gibt es noch keine Chats."
+  },
+  "picker": {
+    "heading": "Arbeitsbereiche",
+    "projects": "Projekte",
+    "search": "Arbeitsbereiche oder Projekte suchen",
+    "noMatches": "Kein Arbeitsbereich und kein Projekt passt.",
+    "membership_one": "Arbeitsbereich: {{names}}",
+    "membership_other": "Arbeitsbereiche: {{names}}",
+    "chats_one": "{{count}} Chat",
+    "chats_other": "{{count}} Chats",
+    "membershipChats": "{{membership}}, {{chats}}",
+    "note": "Ein Projekt kann in mehreren Arbeitsbereichen sein. Chats erscheinen in dem Arbeitsbereich, in dem sie begonnen wurden; öffnet man ein Projekt allein, sieht man nur seine eigenen Chats."
+  },
+  "header": {
+    "workspace": "Arbeitsbereich"
+  },
+  "permission": {
+    "runsIn": "Läuft in",
+    "fileIn": "Datei in",
+    "fullCommand": "Vollständiger Befehl"
+  },
+  "changes": {
+    "summaryProjects_one": "{{count}} Datei in {{projects}} Projekten geändert",
+    "summaryProjects_other": "{{count}} Dateien in {{projects}} Projekten geändert"
+  },
+  "composer": {
+    "placeholder": "{{agent}} fragen. Mit @ wählen Sie Dateien aus jedem Projekt dieses Arbeitsbereichs, mit / Befehle…",
+    "queuePlaceholder": "Nachricht zur Warteschlange hinzufügen. Mit @ wählen Sie Dateien aus jedem Projekt dieses Arbeitsbereichs…"
+  },
+  "mention": {
+    "inChat": "in diesem Chat",
+    "notLinked": "nicht mit diesem Chat verknüpft",
+    "linkAndAdd": "Verknüpfen und hinzufügen",
+    "linking": "Wird verknüpft…",
+    "explain": "Wenn Sie {{project}} verknüpfen, wird es diesem Chat hinzugefügt. Claude kann dann auch dessen Dateien lesen und bearbeiten; der Chat läuft ab der nächsten Nachricht mit dem verknüpften Projekt weiter.",
+    "cli": "In der Befehlszeile:",
+    "saveAsWorkspace": "Als Arbeitsbereich speichern",
+    "linkFailed": "Das Projekt konnte nicht verknüpft werden: {{error}}",
+    "linkUnavailable": "Verknüpfen ist derzeit nicht verfügbar."
+  },
+  "harness": {
+    "linkedProjectsClaudeOnly": "Verknüpfte Projekte werden nur mit Claude Code genutzt; der Agent dieses Chats arbeitet allein im Hauptprojekt."
+  },
+  "review": {
+    "kickerProjects_one": "Änderungen in dieser Sitzung, in {{count}} Projekt",
+    "kickerProjects_other": "Änderungen in dieser Sitzung, in {{count}} Projekten",
+    "group": "Dateien in {{project}}",
+    "groupOutside": "Außerhalb des Arbeitsbereichs",
+    "git_one": "{{count}} Änderung, nicht committet",
+    "git_other": "{{count}} Änderungen, nicht committet",
+    "gitClean": "Nichts Uncommittetes"
+  }
+}

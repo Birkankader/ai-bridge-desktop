@@ -17,6 +17,7 @@ import { InterruptedMessageRenderer } from './InterruptedMessageRenderer';
 import { PeerAgentMessageRenderer } from './PeerAgentMessageRenderer';
 import { NotificationLine } from './NotificationMessageRenderer';
 import { MessageBox } from './components/MessageBox';
+import { EntryFrame } from '../EntryFrame';
 import { IfVisible, hasVisibleGlyph } from './components/IfVisible';
 import { toolResultText } from './ToolRenderers/common/toolStatus';
 import { useCliConfig } from '@/contexts/CliConfigContext';
@@ -131,14 +132,14 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
   if (hasVisibleGlyph(parsedContent.commandName)) {
     return (
       <IfVisible extra={allContexts.length > 0 || imageBlocks.length > 0} debugId={debugId}>
-        <div className="workbench-user-send group py-2 px-4">
+        <EntryFrame timestamp={message.timestamp} label={t('messageAuthor')} className="workbench-user-send group py-2">
           <div className="flex items-start gap-2">
             {/* `relative` anchors the corner menu and the fold arrow to the bubble — see below. */}
             <div className="relative min-w-0">
               {/* Folds the reply below this send; see `SendFoldToggle`. */}
               <SendFoldToggle />
               <MessageBox>
-                <div className="text-text-primary/80 text-[1rem] leading-relaxed whitespace-pre-wrap break-words">
+                <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
                   <span className="text-text-primary/50">{'/'}</span>{parsedContent.commandName}
                   {parsedContent.text && (
                     <span className="text-text-primary/50">{' '}{parsedContent.text}</span>
@@ -152,7 +153,7 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
             </div>
             <MessageActions copied={copied} onCopy={handleCopy} />
           </div>
-        </div>
+        </EntryFrame>
       </IfVisible>
     );
   }
@@ -207,8 +208,13 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
 
   return (
     <IfVisible extra={imageBlocks.length > 0 || imageSummaries.length > 0 || allContexts.length > 0} debugId={debugId}>
-      <div className="workbench-user-message workbench-user-send group pt-2 pb-4 px-4 space-y-2.5">
-        {hasVisibleGlyph(parsedContent.text) && <div className="workbench-message-author">{t('messageAuthor')}</div>}
+      <EntryFrame
+        timestamp={message.timestamp}
+        label={t('messageAuthor')}
+        hideGutter={!hasVisibleGlyph(parsedContent.text)}
+        className="workbench-user-message workbench-user-send group pt-2 pb-4"
+      >
+      <div className="space-y-2.5">
         <div className="workbench-user-row flex items-start">
           {/*
             `relative` so the menu can hang off the bubble's own top-right
@@ -222,7 +228,7 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
             {/* Folds the reply below this send; see `SendFoldToggle`. */}
             <SendFoldToggle />
             <MessageBox>
-              <div className="text-text-primary/80 text-[1rem] leading-[1.5] whitespace-pre-wrap break-words">
+              <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
                 {tokenizeMessagePaths(parsedContent.text).map((seg, idx) =>
                   seg.isPath ? (
                     <MessagePathChip key={idx} token={seg.text} />
@@ -247,6 +253,7 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
 
         {allContexts.length > 0 && <ContextPills context={allContexts} />}
       </div>
+      </EntryFrame>
     </IfVisible>
   );
 };

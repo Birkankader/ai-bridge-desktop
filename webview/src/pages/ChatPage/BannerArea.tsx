@@ -1,4 +1,4 @@
-import { CHAT_HEADER_HEIGHT } from './layout';
+import { useChatHeaderHeight } from './layout';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 interface Props {
@@ -7,6 +7,7 @@ interface Props {
 
 export function BannerArea(props: Props) {
   const { children } = props;
+  const headerHeight = useChatHeaderHeight();
   const bannerRef = useRef<HTMLDivElement>(null);
   const [bannerHeight, setBannerHeight] = useState(0);
 
@@ -23,7 +24,7 @@ export function BannerArea(props: Props) {
 
   return (
     <div className="relative w-full">
-      <div ref={bannerRef} className="fixed start-0 w-full z-20" style={{ top: CHAT_HEADER_HEIGHT }}>
+      <div ref={bannerRef} className="absolute start-0 w-full z-20" style={{ top: headerHeight }}>
         {children}
       </div>
       {bannerHeight > 0 && (

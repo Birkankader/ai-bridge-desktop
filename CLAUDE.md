@@ -6,13 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**AI Bridge** (plugin ID `com.birkankader.ai-bridge`, Kotlin package `com.birkankader.aibridge`, version in `gradle.properties`) is a Claude Code GUI plugin for JetBrains IDEs. The goal is to provide the same UX as Cursor's Claude Code extension inside the JetBrains environment.
+**AI Bridge** is a desktop app (Tauri 2: a Rust backend and a React WebView in one process) that gives the Claude Code CLI a GUI. The goal is to provide the same UX as Cursor's Claude Code extension in an app of its own. Application identifier `com.birkankader.ai-bridge.desktop`; the version has one source, `[workspace.package] version` in `desktop/Cargo.toml`.
 
-It is an independent fork of Swttch v0.30.1 (formerly "Claude Code with GUI", `claude-code-gui`); releases up to 0.39 used another plugin ID and the `claude-code-for-acme` data directory. See [COMMUNITY_NOTICE.md](./COMMUNITY_NOTICE.md). The repository is `github.com/Birkankader/ai-bridge`; older names remain in historical reports ([docs/reports/](./docs/reports/)) and in upstream issue links (`github.com/Swttch/swttch`).
+It is an independent fork of Swttch v0.30.1 (formerly "Claude Code with GUI", `claude-code-gui`). Until the move to the desktop app it was a JetBrains plugin with the plugin ID `com.birkankader.ai-bridge`, and releases up to 0.39 used another plugin ID and the `claude-code-for-acme` data directory. See [COMMUNITY_NOTICE.md](./COMMUNITY_NOTICE.md). The repository is `github.com/Birkankader/ai-bridge`; older names remain in historical reports ([docs/reports/](./docs/reports/)) and in upstream issue links (`github.com/Swttch/swttch`).
+
+The plugin and the standalone browser mode were retired in 0.13 (desktop). The last tree that has their source is commit `e74c71a`: read an old file with `git show e74c71a:<path>`. The shape of the desktop app is decided in [docs/desktop/ARCHITECTURE.md](./docs/desktop/ARCHITECTURE.md), the checklist of what moved is [docs/desktop/PARITY.md](./docs/desktop/PARITY.md), and the Odak design boards are in [docs/desktop/design/](./docs/desktop/design/README.md).
 
 ## ★ Core Principles — CLI Equivalence & Independence from Official Support (top priority, must not be violated)
 
-This project exists because **the official JetBrains Claude Code plugin is cruder than the official Cursor extension and is not being updated, so we build a better one ourselves**. Therefore the following are **the baseline for every feature design**. (New contributors and agents must internalize these before working on any feature.)
+This project exists because **the official JetBrains Claude Code plugin is cruder than the official Cursor extension and is not being updated, so we build a better one ourselves** (today as a desktop app). Therefore the following are **the baseline for every feature design**. (New contributors and agents must internalize these before working on any feature.)
 
 1. **CLI equivalence**: "Anything an existing user can do in the CLI (`claude ...`) must also be possible in the GUI." When designing a feature, **first ask "Which command does a CLI user run to do this?"**, and make that official command the reference interface.
 
@@ -20,7 +22,7 @@ This project exists because **the official JetBrains Claude Code plugin is crude
 
 3. **Imitate only the UX of reference products**: What we follow from reference products such as Cursor is **the screens and features (UX)**, not **the internal implementation means** used to build them. Example: even if Cursor uses the undocumented internal protocol `control_request{subtype:"mcp_status"}` to query MCP status, we implement that screen with the official `claude mcp list` command.
 
-4. **Communication we control directly is our own asset**: Our direct control of claude over stdin/stdout (`control_request` interrupt/set_model etc., `backend/src/core/claude-process.ts`) is **not** a "dependency on the official SDK library" — **it is communication we implemented ourselves**. Improving its completeness is the right thing to do — but **do not depend on undocumented subtypes; use them only as auxiliary optimizations, and always guarantee the official CLI command fallback as the first priority**.
+4. **Communication we control directly is our own asset**: Our direct control of claude over stdin/stdout (`control_request` interrupt/set_model etc., in `desktop/crates/ai-bridge-core/src/cli/` and `chat/`) is **not** a "dependency on the official SDK library" — **it is communication we implemented ourselves**. Improving its completeness is the right thing to do — but **do not depend on undocumented subtypes; use them only as auxiliary optimizations, and always guarantee the official CLI command fallback as the first priority**.
 
 > Stability criterion: **the output contract of official commands that users run directly in the terminal** (e.g. the text output of `claude mcp list`) > **undocumented inter-program internal protocols**. Even if the latter looks more convenient because it is more "structured", the former takes precedence, both for stability and for our philosophy.
 
@@ -38,87 +40,73 @@ The exceptions recorded so far are:
 
 - [Use the undocumented `control_request{subtype:"mcp_status"}` to query the MCP server list](./docs/principle-exceptions/363-mcp-status-control-request.md) — violates items 2 and 3 above. Adopted on the condition that the official `claude mcp list` path is always kept alive as a fallback ([#363](https://github.com/Swttch/swttch/issues/363))
 - [Implement rewind and fork with CLI flags that are not listed in `--help`](./docs/principle-exceptions/356-rewind-and-fork-hidden-cli-flags.md) — violates item 2 above. There is no alternative, because `/rewind` does not support non-interactive mode. Since there is no fallback, if the flags disappear, do not try to revive the feature — hide the menu instead ([#356](https://github.com/Swttch/swttch/issues/356))
+- [Read the model and command lists from the undocumented `control_request{subtype:"initialize"}`](./docs/principle-exceptions/25-initialize-control-request.md) — violates item 2 above. There is no alternative: no CLI command lists models or commands for a program. If it stops working the pickers show empty lists while chat keeps working; there is no made-up catalogue ([#25](https://github.com/Swttch/swttch/pull/25))
+- [Run `/reload-plugins` and `/btw` through the undocumented `reload_plugins` and `side_question` control requests](./docs/principle-exceptions/270-reload-plugins-side-question-control-requests.md) — violates item 2 above. There is no alternative, because the CLI refuses both commands over stream-json. When the request cannot be delivered the command still goes out as text, so the CLI's own refusal is shown ([#270](https://github.com/Swttch/swttch/issues/270))
 
 ## Architecture
 
-Consists of 3 layers:
+One process, three layers (the full picture is [docs/desktop/ARCHITECTURE.md](./docs/desktop/ARCHITECTURE.md) §1–§3):
 
-1. **Node.js Backend (the only backend)** - Runs the Claude Code CLI, session/settings/file I/O, WebSocket server
-2. **WebView UI** - Chat/session/diff card UI, a faithful implementation of the Cursor UX (communicates with Node.js over WebSocket)
-3. **Bridge (per-environment adapter)** - BrowserBridge (browser) / KotlinBridge (JetBrains IDE native APIs)
+1. **Rust core (`ai-bridge-core`, the only backend)** - Runs the Claude Code CLI, session/settings/file I/O, MCP, the router that turns a `MessageType` into a handler. No Tauri dependency, so it is unit-tested without a window.
+2. **WebView UI (`webview/`)** - Chat/session/diff card UI, a faithful implementation of the Cursor UX. It talks to the core over Tauri IPC: one command, `ipc_message`, carries every request, and one event, `ipc-push`, carries every response and push (`TauriConnector`). There is no server, port, pairing code or auth token.
+3. **Host (per-environment adapter)** - `trait Host` in the core, implemented by `DesktopHost` in the app crate (`desktop/src-tauri`): windows, dialogs, notifications, the OS opener, file watching, the updater.
+
+| Path | What lives there |
+|------|------|
+| `desktop/crates/ai-bridge-core/` | The core: protocol, router, `Host` trait, CLI driver, sessions, settings, MCP, files, review, scheduler, workspaces, logging handlers |
+| `desktop/src-tauri/` | The app crate: IPC commands, `DesktopHost`, windows and their restore, single instance, `desktop.log`, the updater plugin, `tauri.conf.json` |
+| `desktop/crates/ai-bridge-agent-tools/` | The helper program `ai-bridge-agent-tools` (computer-use and web MCP servers, the ACP bridge); bundled as a Tauri sidecar by `desktop-build` |
+| `webview/` | The React UI, built by Vite into Tauri's `frontendDist`; shared names and types in `webview/src/shared/` |
+| `scripts/` | `build.sh` (the only entry point), `release-desktop.sh`, `resolve-python.sh`, `test/` |
+| `docs/` | Documentation; `docs/desktop/` is the design of the desktop app |
+| `ignore/` | Local-only files (not tracked by git), including the plan file |
 
 ## Implementation Criteria
 
-When implementation options diverge, Cursor UX is the primary criterion. Priority: Cursor UX > JetBrains conventions
+When implementation options diverge, Cursor UX is the primary criterion. Priority: Cursor UX > the operating system's conventions
 
 ## Technical Constraints
 
-- The WebView uses JCEF (Swing UI is forbidden, except for permission dialogs)
-- The agent runtime is separated into a process outside the IDE
+- The WebView is the operating system's web view (WebView2 on Windows, WebKit on macOS and Linux), driven by Tauri. No UI is built from native widgets; the exceptions are the operating system's own dialogs (file pickers, notifications)
+- The agent runtime is the `claude` CLI, a separate process that the Rust core starts and owns; it is never linked into the app
 - Event-driven, streaming-first design
 
-## Single-Backend Architecture
+## One-Process Architecture
 
-Regardless of the client's runtime environment, the WebView always communicates with the Node.js backend over WebSocket.
+The WebView always communicates with the Rust core over Tauri IPC, in the same process. There is one environment where the real product runs: the desktop app. (The browser mode and the JetBrains mode are retired; a page opened in a plain browser has no host to talk to and shows a notice.)
 
-| Client environment | Bootstrap | Backend | Bridge |
-|----------------|-----------|--------|--------|
-| Browser | Vite dev server | Node.js WebSocket server | BrowserBridge (no-op, etc.) |
-| JetBrains IDE | Kotlin spawns Node.js → localhost:PORT | Node.js WebSocket server | KotlinBridge (IDE API) |
+### Division of Labour
 
-**Both environments are environments where the real product runs.** The browser environment is not development-only; it is a standalone distribution target.
+- **The Rust core is the only backend**: All business logic (sessions, settings, Claude CLI, file I/O) is handled in `ai-bridge-core`
+- **The Host is an adapter**: Only features that must differ per environment (windows, dialogs, notifications, file watching, the updater) are abstracted behind the `Host` trait
+- **The app crate is thin**: It owns the IPC transport, the windows, the single-instance rule and `DesktopHost`. The WebView does not call operating-system APIs; it sends a message, and when the core needs the environment it calls the Host
 
-### Execution Mode Terms
+### ★ The Host Trait Is the Only Two-Way Path Between Environment and Core (must not be violated)
 
-| Term | Meaning |
-|------|------|
-| **JetBrains mode** | The IDE spawns the Node.js backend and connects through the JCEF WebView. Enabled by the `JETBRAINS_MODE=true` environment variable. |
-| **Standalone mode** | The Node.js backend runs outside the IDE and is accessed from a regular browser. Applied automatically when `JETBRAINS_MODE` is not set. Two bootstrap paths: ① the Vite dev server for development, ② the `ai-bridge` command (terminal launcher, `cli/`) on the user's machine. |
+(While the plugin existed this section was "The Bridge Is the Only Two-Way Path Between Environment and Backend", and some code comments still cite that title. `trait Host` is the Bridge, renamed.)
 
-Distribution artifacts (all from `scripts/build.sh`; `<ver>` = `pluginVersion` in `gradle.properties`, kept equal to `backend/package.json` and `webview/package.json`):
+The Host is the mechanism that **mediates between the runtime environment and the core by normalizing the formats of both sides**. The core never touches the windowing system, the OS opener, a dialog, a notification or the file-watching API directly: it asks `trait Host` (`desktop/crates/ai-bridge-core/src/host.rs`). The two sides do not know each other directly and talk only through it. `DesktopHost` (`desktop/src-tauri/src/host.rs`) implements it for Tauri, and a recording fake (`ai-bridge-core::testing::RecordingHost`) implements it in tests.
 
-| Artifact | Command | Purpose |
-|------|------|------|
-| `build/distributions/ai-bridge-<ver>.zip` | `build-plugin` / `dist` | JetBrains mode plugin; name from `rootProject.name` in `settings.gradle.kts`. `release-site` publishes it as `ai-bridge-<ver>-<sha12>.zip` |
-| `dist/ai-bridge-standalone-v<ver>.tgz` | `standalone-tgz` | Standalone runtime (backend + webview) the `ai-bridge` CLI downloads |
-| `dist/ai-bridge-cli-v<ver>.tar.gz` | `ai-bridge-cli-tgz` | The `ai-bridge` launcher |
-| `dist/ai-bridge-<ver>-source.zip` | `source-zip` | Corresponding source (AGPL), published next to the plugin |
-
-> **Do not rename these files.** `cli/lib/runtime.sh` downloads `ai-bridge-standalone-v<ver>.tgz` under exactly this name and the `ai-bridge` CLI already installed on users' machines has it hardcoded, so a rename breaks runtime downloads for existing users. `distribution/release_site.sh` reads `build/distributions/ai-bridge-<ver>.zip`.
-
-### Core Principles
-
-- **Node.js is the only backend**: All business logic (sessions, settings, Claude CLI, file I/O) is handled in Node.js
-- **Bridge is an ORM adapter**: Only features that must differ per environment (editor tabs, diff viewer, etc.) are abstracted behind the Bridge interface
-- **Kotlin is an implementation that sits behind Node.js**: The WebView does not communicate with Kotlin directly. When Node.js needs an IDE-native feature, it calls the Bridge (Kotlin)
-
-### ★ The Bridge Is the Only Two-Way Path Between Environment and Backend (must not be violated)
-
-The Bridge is the mechanism that **mediates between the runtime environment and the Node backend by normalizing the formats of both sides**. As with MCP, the two sides do not know each other directly and talk only through the Bridge.
-
-**Direction is not part of the Bridge's definition. Everything coming in and everything going out passes through the Bridge.**
+**Direction is not part of the Host's definition. Everything the core does to the environment, and everything the environment tells the core, passes through the Host.**
 
 | Direction | Rule |
 |------|------|
-| Environment → Backend | **The only path** by which the environment (JetBrains, etc.) delivers anything to the backend **is the Bridge** |
-| Backend → Environment | **The only way** the backend controls the environment **is the Bridge** |
+| Environment → Core | **The only path** by which the environment (the window system, the file system, the updater) delivers anything to the core **is the Host** (for example a file watch's callback) |
+| Core → Environment | **The only way** the core controls the environment **is the Host** |
 
-#### Every Bridge Implements the Same Capabilities
+(The WebView's own messages are not the environment: they are the product's protocol and reach the core through the IPC transport and the router.)
 
-The capabilities declared in the `Bridge` interface must be **achieved by every implementation, without exception**. A `BrowserBridge` opting out with "there is no IDE, so we can't do this" is a violation of the principle. Finding **by what means that capability can be achieved** in that environment is the job of the Bridge implementation.
+#### Every Host Implements the Same Capabilities
 
-- JetBrains: **receives, translates, and forwards** what the IDE already knows (VFS events, etc.)
-- Terminal (standalone): there is no host to mediate, so it **achieves the capability directly with the means available in that environment**
-
-Do not misread the second case as "the Bridge does the work on its own". It fulfills the same contract in each environment's own way, and this is the mechanism that lets the backend **not need to know which environment it is attached to**.
+The capabilities declared in the `Host` trait must be **achieved by every implementation, without exception**. A host opting out with "this environment can't do that" is a violation of the principle. Finding **by what means that capability can be achieved** in that environment is the job of the Host implementation, so the core **does not need to know which environment it is attached to**.
 
 > **Why this principle was created**: In #359, file change detection was wired directly into the JetBrains path only, and was not added to the Bridge interface. As a result, **the feature was entirely missing for standalone users**, and nobody noticed until it was reviewed in the browser. Had it been put on the interface, `BrowserBridge` could not have gotten away without implementing it — the interface is a mechanism that exposes missing pieces, and we did not use it.
 
-**Only genuine no-ops stay no-ops.** Something like "open an editor tab", whose very concept exists only inside the IDE, is correctly a no-op in the browser. In contrast, **a capability that is meaningful in every environment, such as "knowing that a file changed", cannot be left as a no-op.** Deciding question: *"Does a user of that environment lose out if this capability is missing?"* If so, it is not a no-op — it is unimplemented.
+**Only genuine no-ops stay no-ops.** Something whose very concept exists only in another environment (the Host's `refresh_files`, `notify_review_base_changed` and `redraw_review`: the desktop has no editor buffers and no host-drawn review) is correctly a no-op. In contrast, **a capability that is meaningful in every environment, such as "knowing that a file changed" (`watch_file`), cannot be left as a no-op.** Deciding question: *"Does a user of that environment lose out if this capability is missing?"* If so, it is not a no-op — it is unimplemented. The update methods (`updates_configured`, `check_update`, `download_update`, `install_update`) default to "not configured": that is the answer of a host without an updater, and it is the one thing they may not do differently.
 
 ### No Code Duplication
 
-Since Node.js is the only backend, there is no need for dual implementations of business logic. Do not implement business logic in Kotlin.
+Since the Rust core is the only backend, business logic is written once, in `ai-bridge-core`. Do not implement business logic in the app crate (`desktop/src-tauri`) or in the WebView: the app crate maps the core's `Host` calls onto Tauri, and the WebView filters, sorts and formats what the core sends.
 
 ## Original Data Preservation Principle
 
@@ -129,9 +117,9 @@ The original data structures produced by the Claude Code CLI (JSONL entries, ses
 ### Rules
 
 1. **No renaming of keys/values**: Do not rename original field names in intermediate layers. (e.g. `title` → ~~`firstPrompt`~~, `createdAt` → ~~`created`~~)
-2. **No editing of entry structure**: The intermediate forwarding layer (the Node.js backend) must not edit the structure of individual entries or pick out fields and drop the rest. Edits that send only a subset of the original fields "because they aren't needed right now" are exactly what this principle targets.
+2. **No editing of entry structure**: The intermediate forwarding layer (the Rust core) must not edit the structure of individual entries or pick out fields and drop the rest. Edits that send only a subset of the original fields "because they aren't needed right now" are exactly what this principle targets.
 3. **No information loss**: Do not remove fields from the forwarding path, even if the current UI does not use them. Preserve their potential for future use.
-4. **Data type conversion is allowed**: Type mapping between languages (e.g. JSON → Kotlin data class → JSON) is allowed, but key names and structure must not change in the process.
+4. **Data type conversion is allowed**: Type mapping between languages (e.g. JSON → a Rust value → JSON) is allowed, but key names and structure must not change in the process. Payloads that come from the CLI are carried as `serde_json::Value`, never re-modelled into structs that drop fields.
 
 ### Exception for Range Splitting (Pagination / Views)
 
@@ -150,7 +138,7 @@ For performance, it is allowed to **send data in split ranges instead of all at 
 
 | Layer | Role | Allowed | Not allowed |
 |------|------|-------------|---------------|
-| Node.js backend (dev-bridge) | Forward the original | Type conversion, serialization, range splitting (pagination) / narrowing to the current conversation view — provided entry structure is preserved + complete access is guaranteed | Field renaming, editing entry structure, omissions that make data inaccessible |
+| Rust core (`ai-bridge-core`) | Forward the original | Type conversion, serialization, range splitting (pagination) / narrowing to the current conversation view — provided entry structure is preserved + complete access is guaranteed | Field renaming, editing entry structure, omissions that make data inaccessible |
 | WebView (React) | Final consumer | Filtering, sorting, processing for display | — |
 
 ## Consistent Naming Principle
@@ -159,53 +147,75 @@ Names that refer to the same purpose and the same action use **the same word** c
 
 ### Rules
 
-1. **One word per action.** Use the same verb everywhere for the same operation — method names, IPC message types, variable names, RPC handler names, and so on. When reading along a pipeline, a change of word leads readers to mistake it for a different operation. (e.g. ~~`create()` → `NEW_SESSION`~~ → `create()` → `CREATE_SESSION`)
-2. **Different words for different actions.** Operations with different meanings, such as "reset the session in the current tab" and "open a new editor tab", must not share the same name.
+1. **One word per action.** Use the same verb everywhere for the same operation — method names, IPC message types, variable names, handler names, and so on. When reading along a pipeline, a change of word leads readers to mistake it for a different operation. (e.g. ~~`create()` → `NEW_SESSION`~~ → `create()` → `CREATE_SESSION`)
+2. **Different words for different actions.** Operations with different meanings, such as "reset the session in the current window" and "open a new window", must not share the same name.
 3. **Use clear verbs.** Use CRUD verbs (`create`, `get`, `update`, `delete`) or clear action verbs (`load`, `clear`, `open`, `stop`). Avoid ambiguous words such as `new` and `change`.
 
 ### IPC Message Types Use the `MessageType` Enum (Single Source)
 
-Every IPC message `type` passed between webview↔backend (and Node↔Kotlin) uses the `MessageType` enum instead of plain string literals.
+Every IPC message `type` passed between webview↔core uses the `MessageType` enum instead of plain string literals.
 
-- **Where it is defined**: `webview/src/shared/message-type.ts` ↔ `backend/src/shared/message-type.ts` (mirrored directories, 1:1 sync required — see `shared/CLAUDE.md`). The webview imports from `@/shared`, the backend from `../shared` (adjusted to the path depth).
-- **Kotlin mirror**: Kotlin names the same types through `object MessageType` in `src/main/kotlin/com/birkankader/aibridge/bridge/MessageType.kt` (one `const val` per member, value = name) and uses it for JSON-RPC methods and notifications. `MessageTypeParityTest` reads both TS copies and fails when the object or either copy drifts.
-- **Member name = string value**: `MessageType.GET_SETTINGS === 'GET_SETTINGS'`. The wire format and the code read the same and can be grepped the same way. This is the mechanism that enforces the "one word per action" principle above at the IPC boundary.
-- **Forbidden**: plain strings such as `send('GET_SETTINGS')`. Always use `send(MessageType.GET_SETTINGS)`.
-- **When adding a new message type**: add a member to the enum and document **the meaning of each value in an English comment** (direction: inbound webview→backend / outbound backend→webview / Node↔Kotlin / logging channel). Apply the same change to both `shared` directories and to the Kotlin `MessageType` object.
-- **Scope**: everywhere a message `type` is used — `bridge.request`/`send`/`subscribe`/`waitFor`, backend routing `switch...case`, `connections.sendTo`/`broadcast`, JSON-RPC `method`, logging channels (`LOG_BATCH`), etc. However, sub-classifications inside the `payload` that are not the message envelope (`type`) (e.g. `CLI_ERROR` in a CLI_EVENT payload) are out of scope.
+- **Where it is defined**: `webview/src/shared/message-type.ts` is the single source, and there is no other copy. The Rust enum `MessageType` (`desktop/crates/ai-bridge-core/src/protocol/`) is generated from that file at build time by `desktop/crates/ai-bridge-core/build.rs`, which fails the build when a member's value differs from its name or a name appears twice; a Rust test compares the generated enum with the file member for member. The webview imports from `@/shared`. See `webview/src/shared/CLAUDE.md`.
+- **Member name = string value**: `MessageType.GET_SETTINGS === 'GET_SETTINGS'`, and `MessageType::GET_SETTINGS` in Rust. The wire format and the code read the same and can be grepped the same way. This is the mechanism that enforces the "one word per action" principle above at the IPC boundary.
+- **Forbidden**: plain strings such as `send('GET_SETTINGS')` (and `"GET_SETTINGS"` in the core's production code). Always use `send(MessageType.GET_SETTINGS)`.
+- **When adding a new message type**: add a member to `message-type.ts` and document **the meaning of each value in an English comment** (direction: inbound webview→host / outbound host→webview / fire-and-forget / logging channel); then register a handler for it in `desktop/crates/ai-bridge-core/src/handlers/` (or none, for a push the core only sends). Nothing else needs to be copied.
+- **Scope**: everywhere a message `type` is used — `bridge.request`/`send`/`subscribe`/`waitFor`, the router's `register(MessageType::X, …)`, pushes, logging channels (`LOG_BATCH`), etc. However, sub-classifications inside the `payload` that are not the message envelope (`type`) (e.g. `CLI_ERROR` in a CLI_EVENT payload) are out of scope.
 
 ## User Data Directory (`~/.ai-bridge`) — Do Not Rename
 
-User data is stored in `~/.ai-bridge` (`join(homedir(), '.ai-bridge')` in the backend; there is no override variable) and per project in `<project>/.ai-bridge/settings.json`. **These are not our files; they are the user's assets.**
+User data is stored in `~/.ai-bridge` (the home directory plus `.ai-bridge`, `Paths::data_dir` in `desktop/crates/ai-bridge-core/src/paths.rs`; there is no override variable) and per project in `<project>/.ai-bridge/settings.json`. **These are not our files; they are the user's assets.**
 
 | Path | Contents |
 |------|------|
 | `settings.js` | Global settings |
-| `accounts.json`, `accounts/<id>.json` | Saved Claude accounts (credential snapshots, permission `600`) |
-| `projects.json`, `scheduled-messages.json`, `conversation-annotations.json` | Project list, scheduled messages, message bookmarks and notes |
+| `accounts.json`, `accounts/<id>.json` | Saved Claude accounts of plugin-era releases (credential snapshots, permission `600`). The legacy import copies them; the desktop app does not use them |
+| `projects.json`, `workspaces.json`, `scheduled-messages.json`, `conversation-annotations.json` | Project list, workspaces (a main project plus linked projects, and which sessions belong to them), scheduled messages, message bookmarks and notes |
+| `desktop-state.json` | The windows that were open when the app last quit (`version`, and per window its page `route`, `x`, `y`, `width`, `height` in physical pixels and `maximized`), brought back at the next start. Never a review window. A file the app cannot read is kept as `desktop-state.json.bad` and the app starts with one window |
 | `profile.json` | Per-install pseudonymous id from older releases. Nothing reads or writes it now; it stays like the rest |
 | `harnesses/`, `harness-sessions/` | Installed ACP harnesses and their conversations |
 | `context-limits/`, `task-limits/` | Budget caches |
 | `logs/` | Diagnostic logs ([logging.md](./logging.md)) |
-| `cli-registry/`, `win-job-cache/`, `mcp/`, `bin/`, `auth-secret` | Process registry, Windows job helper cache, generated MCP configs, cloudflared from releases that had the tunnel, the launcher's auth secret |
-| `runtimes/<ver>/` | Standalone runtimes installed by the `ai-bridge` CLI (`AI_BRIDGE_HOME`, default `~/.ai-bridge`, relocates only the CLI installation) |
+| `cli-registry/`, `mcp/`, `bin/` | Process registry of the running `claude` processes, generated MCP configs, and the Windows bash environment script (`bin/win-bash-env.sh`; releases that had the tunnel also kept cloudflared there) |
+| `cli-settings/` | Launch settings files (`claude --settings <file>`, one private `ai-bridge-cli-settings-*` folder per chat process, deleted when the process ends). Written here only on Windows, when the system temp path holds a `%` that `cmd.exe` would expand (`cli/launch_settings.rs`); otherwise they live in the temp folder and this one stays absent or empty |
+| `win-job-cache/`, `auth-secret`, `runtimes/<ver>/` | Left by plugin-era releases and the retired `ai-bridge` launcher (the Windows job helper cache, the launcher's auth secret, standalone runtimes). The desktop app does not use them and does not delete them |
 | `<Claude project dir>/.ai-bridge-session-titles.json` | Chat titles typed in the GUI, next to Claude's transcripts |
 
 ### Data carried over from the previous identity
 
-Releases up to 0.39 stored their data under `claude-code-for-acme` names. `backend/src/core/features/legacy-data.ts` carries it over without touching the old files:
+Releases up to 0.39 stored their data under `claude-code-for-acme` names. `desktop/crates/ai-bridge-core/src/settings/legacy_data.rs` carries it over without touching the old files:
 
-- `importLegacyDataDir` copies `~/.claude-code-for-acme` into `~/.ai-bridge` once, before anything writes `~/.ai-bridge`, skipping `logs`, `cli-registry`, `win-job-cache`, `runtimes`, `bin`, `mcp` and `auth-secret`. The `.legacy-data-imported` marker stops it from running again; nothing is moved or deleted.
-- `adoptLegacyProjectSettings` copies `<project>/.claude-code-for-acme/settings.json` to `<project>/.ai-bridge/settings.json` on first use, only when the new file is absent.
-- `adoptLegacySessionTitles` does the same for `.claude-code-for-acme-session-titles.json` → `.ai-bridge-session-titles.json`.
+- `import_legacy_data_dir` copies `~/.claude-code-for-acme` into `~/.ai-bridge` once, before anything writes `~/.ai-bridge`, skipping `logs`, `cli-registry`, `win-job-cache`, `runtimes`, `bin`, `mcp` and `auth-secret`. The `.legacy-data-imported` marker stops it from running again; nothing is moved or deleted.
+- The same file copies `<project>/.claude-code-for-acme/settings.json` to `<project>/.ai-bridge/settings.json` on first use, only when the new file is absent.
+- The same file does the same for `.claude-code-for-acme-session-titles.json` → `.ai-bridge-session-titles.json`.
 
 ### Rules
 
 - Do not rename or move `~/.ai-bridge`. If the path changes, every user loses their logins, settings and chat titles.
-- `ai-bridge uninstall` (`cli/uninstall.sh`) removes only what the launcher installed there (`bin/ai-bridge`, `lib/`, `commands/`, `locales/`, `uninstall.sh`, `.ai-bridge-version`, `runtimes/`) and its PATH block; every other path in the table above stays. Deleting the whole directory takes `--purge`, which asks first.
+- The Windows uninstaller deletes at most the install folder and the `%APPDATA%` and `%LOCALAPPDATA%` folders of the application identifier; it never touches `~/.ai-bridge` (a test pins `installMode: currentUser`, no custom NSIS script and the identifier). Deleting `~/.ai-bridge` is the user's own act.
 - If it ever has to be moved, do not mix it into other work — handle it in a **separate PR**. Start not with a move but with **copying and then reading from both locations in parallel**, keep the old-path fallback across several versions, and if migration fails, keep working silently with the old path. The legacy import above is the model.
-- The launcher is **`ai-bridge`** (`cli/bin/ai-bridge`) with `AI_BRIDGE_*` variables (`AI_BRIDGE_HOME`, `AI_BRIDGE_RELEASE_REPO`, `AI_BRIDGE_VERSION`, …). Users type the command and put it on their PATH, and `cli/install.sh` documents the variables — they are public contracts, do not rename them.
-- Upstream Swttch names (the `ccg` launcher, `CCG_*` variables, the `claude-code-gui` data directory) are not used; tests assert that upstream variables are ignored (`independent-services.test.ts`, `bundle-isolation.test.ts`). Leave the remaining `ccg` mentions in comments and fixtures alone — renaming them is not brand cleanup. User-facing text names `ai-bridge`.
+- Upstream Swttch names (the `ccg` launcher, `CCG_*` variables, the `claude-code-gui` data directory) are not used. Leave the remaining `ccg` mentions in comments and fixtures alone — renaming them is not brand cleanup. User-facing text names AI Bridge.
+- The retired `ai-bridge` launcher and its `AI_BRIDGE_*` install variables (`AI_BRIDGE_HOME`, `AI_BRIDGE_RELEASE_REPO`, …) no longer get new versions; a user who installed it keeps it, and its `uninstall` still works from the installed copy. The public contracts of the desktop app are the next section's.
+
+## Distribution Artifacts and Public Contracts
+
+All artifacts come from `scripts/build.sh`. `<ver>` is `[workspace.package] version` in `desktop/Cargo.toml` (`x.y.z`); `desktop-version` copies it into `desktop/package.json` and `webview/package.json`, and `desktop/src-tauri/tauri.conf.json` must not set a `version`.
+
+| Artifact | Command | Purpose |
+|------|------|------|
+| `dist/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe` | `desktop-build` | The Windows installer (NSIS, per user, no admin prompt; `<arch>` is `x64` or `arm64`). Built on Windows only |
+| `dist/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe.sig` | `desktop-build` | The updater signature of that installer. Written only by a build that has `desktop/src-tauri/tauri.updater.conf.json` and `TAURI_SIGNING_PRIVATE_KEY` |
+| `dist/ai-bridge-desktop-<ver>-source.zip` | `source-zip` | Corresponding source (AGPL), published next to the installer |
+| `<website>/public/apps/ai-bridge/latest.json` | `release-desktop` | The update feed (Tauri's static JSON format) |
+| `<website>/public/apps/ai-bridge/<ver>/` | `release-desktop` | The versioned folder: the three `dist/` files above |
+| `dist/release-<ver>.feed.json` | `release-desktop` (prepare) | A byte copy of the `latest.json` the prepare run wrote, which the publish run compares the staged `latest.json` with. Local, never published |
+
+A release takes two runs, with the user's review between them. `release-desktop <website-checkout> --notes <file>` prepares: it builds, writes the folder and `latest.json` into the website checkout's `public/apps/ai-bridge/` (served at `https://birkankader.com/apps/ai-bridge/`) and leaves them uncommitted; it refuses while this repository has untracked files, without a signing key, and when the built `.sig` does not carry `version:<ver>` in its signed comment (installed apps would refuse that update); it also keeps `dist/release-<ver>.feed.json`, a byte copy of the `latest.json` it wrote. `release-desktop <website-checkout> --publish` then publishes exactly what that run left: no build, no `--notes`, and it refuses unless git hides no file of `public/apps/ai-bridge` (assume-unchanged, skip-worktree), the website's only uncommitted changes are the new `<ver>/` folder (setup, `.sig`, source zip) and `latest.json`, `<ver>` and the feed's `version` are the version of `desktop/Cargo.toml`, the three files are byte for byte this repository's `dist/` files, the `.sig` carries the version (exactly one `version:` field), `latest.json` is byte for byte the record, has exactly the keys the prepare run writes (`notes` a string, `pub_date` an RFC 3339 date-time) and lists no other platform, and the website is on `main`, level with `origin/main`, with one push URL that is its fetch URL (no `pushurl` or `pushInsteadOf` sends the push elsewhere). It commits only that folder (the website's own git hooks run), reads the commit back with `git cat-file blob` (exactly those four files, byte for byte; otherwise it undoes its own commit, with a compare-and-swap that leaves a HEAD that has moved meanwhile alone, and stops; if git itself cannot read a file back or cannot list the commit's changes it does the same and reports git's own error, not a mismatch; if `git rev-list` fails it undoes nothing and reports git's error, not a hook) and pushes exactly that verified commit as an object (`<id>^{commit}:refs/heads/main`: a bare id would push a branch named like it), then reads origin's `main` back and fails, naming both ids, if origin holds another commit. See [scripts/release-desktop.sh](./scripts/release-desktop.sh) and the `/deploy` skill.
+
+> **The update feed URL and the application identifier are public contracts. Never move or rename them.** Installed apps poll `https://birkankader.com/apps/ai-bridge/latest.json`, and the updater matches the identifier `com.birkankader.ai-bridge.desktop` (`desktop/src-tauri/tauri.conf.json`); changing either strands every installed copy. The same goes for the versioned folder layout above, which `latest.json` points into.
+
+**Signing key.** The private key is the user's: they make it once with `pnpm -C desktop tauri signer generate -w <a path outside the repository>`, and it **never enters the repository**. `release-desktop` reads it from the environment variables `TAURI_SIGNING_PRIVATE_KEY` (the key text, or the path of its file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; there is no `..._PATH` variant. The public key and the feed live in `desktop/src-tauri/tauri.updater.conf.json`, which the user copies from `tauri.updater.conf.json.example`, pastes the public key into and commits. Without that file the build still works and the app has updates switched off.
+
+The plugin's update repository (`https://birkankader.com/plugins/ai-bridge/`) and the standalone runtime archives stopped getting new versions with 0.13; plugin users keep the last plugin version. The installer is not code-signed with a certificate, so Windows SmartScreen warns until the user has one.
 
 ## State Machine
 
@@ -215,16 +225,17 @@ Idle → Streaming → Waiting Permission → Has Diff → Error
 
 | Term | Description |
 |------|------|
-| **Top bar** | The area element at the top of the chat screen that contains the new tab button and the session dropdown toggle button |
-| **Session dropdown toggle button** | The dropdown toggle button on the left side of the top bar that shows the current session's title |
-| **Session dropdown** | The dropdown menu that opens when the session dropdown toggle button is clicked |
-| **New tab button** | The plus button on the right side of the top bar. When clicked, it opens a new Claude Code editor tab in the IDE |
+| **Top bar** | The row at the top of the conversation column. In the app shell (every chat screen) it is `ShellHeader`: the session title, a chip naming the project or workspace, and the conversation-tools, dock and more-menu buttons. The older two-row toolbar (`SessionHeader`, with the session dropdown and the new tab button) is drawn only where there is no shell |
+| **Session rail** | The collapsible 248px rail on the left of the app shell: "New chat", the current project's sessions, the project switcher, Settings. Inside the shell it does the work of the session dropdown |
+| **Session dropdown toggle button** | The dropdown toggle on the left of the toolbar's second row that shows the current session's title (toolbar only) |
+| **Session dropdown** | The dropdown menu that opens when the session dropdown toggle button is clicked (toolbar only) |
+| **New tab button** | The plus button at the end of the toolbar's second row (`NewTabButton`). The name is historical: the desktop app has windows, not tabs. A click sends `OPEN_NEW_TAB`, and the host opens a new AI Bridge window on a new chat of the same project (`Host::open_new_window`). In the shell, `Ctrl+N` starts a new chat in the current window and `Ctrl+Shift+N` opens a new window |
 | **Initialized session** | The state in which not even the first message has been started yet, so no session has been created |
 | **Input banner** | The notice line that appears directly above the chat input (generic component `InputBanner`). Distinct from the top banner (`BannerArea`) at the very top of the screen. Composed of text on the left + actions on the right + an X close button at the far right. Used for notices such as the auto mode fallback |
 
 ## Build Commands
 
-All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `cd`, `pnpm`, or `./gradlew` commands directly.
+All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `cd`, `pnpm`, `cargo` or `tauri` commands directly.
 
 > **Important**: Run `bash ./scripts/build.sh -h` to see the full list of commands.
 
@@ -232,40 +243,45 @@ All builds are run through `bash ./scripts/build.sh <command>`. Do not compose `
 
 | Command | Purpose |
 |------|------|
-| `bash ./scripts/build.sh be-build` | Build the backend |
-| `bash ./scripts/build.sh wv-build` | Build the webview |
-| `bash ./scripts/build.sh build` | Build the plugin |
-| `bash ./scripts/build.sh full-build` | Full build (be + wv + plugin) |
-| `bash ./scripts/build.sh dist` | Build for distribution (be + wv + buildPlugin) |
-| `bash ./scripts/build.sh run-ide` | Run the IDE for testing |
-| `bash ./scripts/build.sh clear-cache` | Reset build caches/outputs |
-| `bash ./scripts/build.sh be-lint` | Backend TypeScript check and ESLint |
-| `bash ./scripts/build.sh be-test [path]` | Backend tests (vitest) |
-| `bash ./scripts/build.sh wv-lint` | WebView TypeScript check and ESLint |
-| `bash ./scripts/build.sh wv-test [path]` | WebView tests |
+| `bash ./scripts/build.sh wv-install` | `pnpm install` for the webview |
 | `bash ./scripts/build.sh wv-update-browserslist` | Refresh the caniuse-lite (browserslist) DB in the webview lockfile |
-| `bash ./scripts/build.sh test [--tests '*FooTest*']` | Kotlin tests |
-| `bash ./scripts/build.sh cli-test [file.bats]` | `ai-bridge` CLI and repo-script tests (bats) |
-| `bash ./scripts/build.sh verify-plugin` | Plugin Verifier over the configured IDE matrix |
-| `bash ./scripts/build.sh standalone-tgz` | Standalone runtime archive (needs `be-build` + `wv-build`) |
-| `bash ./scripts/build.sh source-zip` | Corresponding-source archive |
-| `bash ./scripts/build.sh release-site <website-checkout> [--publish]` | Prepare (or publish) the update repository; see [distribution/README_TR.md](./distribution/README_TR.md) |
-| `bash ./scripts/build.sh all` | Full build + run the IDE |
+| `bash ./scripts/build.sh wv-build` | Build the webview |
+| `bash ./scripts/build.sh wv-lint` | WebView TypeScript check and ESLint |
+| `bash ./scripts/build.sh wv-tsc` | WebView TypeScript check only |
+| `bash ./scripts/build.sh wv-dev` | The Vite dev server |
+| `bash ./scripts/build.sh wv-test [path]` | WebView tests (vitest); extra arguments go to vitest |
+| `bash ./scripts/build.sh wv-test-watch` | WebView tests in watch mode |
+| `bash ./scripts/build.sh wv-test-cov` | WebView tests with a coverage report |
+| `bash ./scripts/build.sh wv-test-ui` | WebView tests, browser dashboard |
+| `bash ./scripts/build.sh wv-bench-stream` | Replay 100/1000/10000-entry streaming fixtures |
+| `bash ./scripts/build.sh desktop-dev` | Vite dev server in the background + `tauri dev` (also builds the helper program) |
+| `bash ./scripts/build.sh desktop-build` | Webview build + helper program (sidecar) + `tauri build` → `dist/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe` (and `.sig` when a signing key is set). The first build is slow |
+| `bash ./scripts/build.sh desktop-test [args]` | `cargo test --workspace` + `cargo clippy --workspace --all-targets -D warnings`; extra arguments go to `cargo test` |
+| `bash ./scripts/build.sh desktop-lint` | `cargo fmt --check` + `cargo clippy --workspace --all-targets -D warnings` |
+| `bash ./scripts/build.sh desktop-version` | Write the app version from `desktop/Cargo.toml` into `desktop/package.json` and `webview/package.json` (`--check` only compares; the other `desktop-*` commands run that check) |
+| `bash ./scripts/build.sh source-zip` | Corresponding-source archive `dist/ai-bridge-desktop-<ver>-source.zip` (Python 3). It then runs `source-zip-check` on the zip and deletes a zip that fails |
+| `bash ./scripts/build.sh source-zip-check <zip>` | Check that a source zip holds exactly the files `source-zip` packs from this checkout (none missing, and no file entry that is not in that list; directory entries do not count; the scripts its `build.sh` sources or runs, `script-test`'s included, are among them) and that `bash ./scripts/build.sh -h` runs from the unpacked copy. An archive that fails is deleted: the check names what is missing or extra and exits 1 |
+| `bash ./scripts/build.sh release-desktop <website-checkout> --notes <file>` | Prepare a release: build the signed installer and the source zip and stage them, with `latest.json`, uncommitted in the website checkout for review. See the `/deploy` skill |
+| `bash ./scripts/build.sh release-desktop <website-checkout> --publish` | Publish exactly what the prepare run staged (no build, no `--notes`): commit only the release folder, read the commit back, and push exactly that verified commit to the website's `main` |
+| `bash ./scripts/build.sh script-test` | Run every `scripts/test/*.test.sh`: `release-desktop`, the updater configuration, `source-zip` and the secret key scan of the `precheck` skill. Run it after any change to `scripts/` |
+| `bash ./scripts/build.sh clear-cache` | Delete build outputs: `desktop/target`, `webview/dist`, `webview/node_modules/.vite`, `dist/` |
 
 ### Toolchain
 
-- **JDK 17** — `gradle/gradle-daemon-jvm.properties` (`toolchainVersion=17`) makes Gradle run its daemon on a local JDK 17 (auto-detected, e.g. `~/.jdks`) whatever `JAVA_HOME` points to; `kotlin { jvmToolchain(17) }` compiles for 17.
-- **Python 3** — `source-zip`, `update-repo-test`, `release-site` (3.11+ for the last two). `scripts/resolve-python.sh` tries `python3`, `python`, `py -3` and skips candidates that are not a working Python 3 (e.g. the Windows Store `python3` alias).
-- **pnpm** pinned in `packageManager`; **Node.js** 22.13+ (pnpm 11 needs it; 24 in development and CI).
-- **Windows**: run `build.sh` from Git Bash (`bash` in PowerShell may start WSL). `build.gradle.kts` and a few other files are committed with CRLF — edit them without changing line endings. Shell scripts are LF everywhere (`.gitattributes`): GNU bash on Linux and macOS rejects a CR at the end of a line.
-- **CI** — `.github/workflows/ci.yml` runs `be-lint`, `wv-lint`, `be-build`, `be-test`, `wv-test`, `cli-test` and `test` through `build.sh` on Ubuntu and Windows (Node 24, the `packageManager` pnpm, Temurin JDK 17).
+- **Rust 1.88** (pinned). `rust-version = "1.88"` in `desktop/Cargo.toml` and `RUST_VERSION: 1.88.0` in CI; do not change the toolchain. `desktop/.cargo/config.toml` sets `incompatible-rust-versions = "fallback"` (and `build.sh` sets the same through the environment, because Cargo reads that file from the working directory), so Cargo picks the newest crate versions that still build on 1.88. On Windows it is the MSVC toolchain
+- **Tauri 2.11** (`@tauri-apps/cli` 2.11.5, exact, in `desktop/package.json`). Tauri 2.12 needs Rust 1.90, so stay on 2.11; `tauri-plugin-updater` 2.12.0 is the newest that builds with it
+- **pnpm** pinned in `packageManager` (`webview/package.json` and `desktop/package.json` name the same one); **Node.js** 22.13+ (pnpm 11 needs it; 24 in development and CI; `release-desktop` and the updater configuration check also read JSON with `node -e`)
+- **Python 3** — `source-zip` and `release-desktop` (it writes `latest.json`). `scripts/resolve-python.sh` tries `python3`, `python`, `py -3` and skips candidates that are not a working Python 3 (e.g. the Windows Store `python3` alias)
+- **Windows**: run `build.sh` from Git Bash (`bash` in PowerShell may start WSL). Shell scripts (`*.sh`) and `desktop/crates/ai-bridge-core/src/chat/win-bash-env.sh` are LF everywhere (`.gitattributes`): GNU bash on Linux and macOS rejects a CR at the end of a line. Some source files are CRLF in the working tree: `git ls-files --eol -co --exclude-standard | grep crlf` lists them (today for example `webview/src/types/settings.ts`, the two crate manifests `desktop/crates/ai-bridge-core/Cargo.toml` and `desktop/crates/ai-bridge-agent-tools/Cargo.toml`, `desktop/crates/ai-bridge-core/src/lib.rs`, `services.rs` and `handlers/mod.rs`). Edit them without changing line endings: `sed -i` and text-mode rewrites turn every line into LF and produce a whole-file diff, so check with `git diff --stat <file>`
+- **Linux** builds need the packages `ci.yml` installs (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libssl-dev`, `patchelf`); there is no Linux or macOS installer yet, but the code builds and is tested there
+- **CI** — `.github/workflows/ci.yml` runs `wv-install`, `wv-lint`, `wv-test`, `desktop-lint`, `desktop-test` and `script-test` through `build.sh` on Ubuntu and Windows (Node 24, the `packageManager` pnpm, Rust 1.88.0 with rustfmt and clippy). Actions are pinned by commit SHA
 
 ### Agent Behavior Guidelines
 
 1. **When building/testing**: always use `bash ./scripts/build.sh`
-2. **No `cd`**: the script handles paths internally with `pnpm -C` and `gradlew -p`
+2. **No `cd`**: the script handles paths internally with `pnpm -C` and `cargo --manifest-path`
 3. **When a new command is needed**: propose adding a case to `scripts/build.sh`
-4. **Prefix every shell command with `bash`**: e.g. `bash ./scripts/build.sh build`, `bash -c "ls -la"`, etc.
+4. **Prefix every shell command with `bash`**: e.g. `bash ./scripts/build.sh desktop-test`, `bash -c "ls -la"`, etc.
 
 ## Local Skills
 
@@ -277,76 +293,15 @@ Project-local skills live in `.claude/skills/`. Prefer **project-local skills** 
 |------|-----------|--------------|
 | `/build` | `.claude/skills/build/SKILL.md` | "build", "compile", "derle" |
 | `/precheck` | `.claude/skills/precheck/SKILL.md` | "precheck", "pre-deploy check", "pre-release review", "ön kontrol" |
-| `/deploy` | `.claude/skills/deploy/SKILL.md` | "deploy", "release", "publish", "publish to marketplace", "yayınla", "sürüm çıkar" |
-| `/release-monitor` | `.claude/skills/release-monitor/SKILL.md` | "release monitoring", "release-monitor", "marketplace monitoring", "check approval", "sürüm takibi" |
-| `/cc-gui-reporter` | `.claude/skills/cc-gui-reporter/SKILL.md` | "check marketplace", "check reviews/comments/replies", "unanswered", "unresolved bugs", "status", "report", "triage", "rapor", "durum" |
+| `/deploy` | `.claude/skills/deploy/SKILL.md` | "deploy", "release", "publish", "ship a version", "yayınla", "sürüm çıkar" |
+| `/release-monitor` | `.claude/skills/release-monitor/SKILL.md` | "release monitoring", "release-monitor", "is the release live", "update feed", "sürüm takibi" |
+| `/cc-gui-reporter` | `.claude/skills/cc-gui-reporter/SKILL.md` | "status", "report", "triage", "unanswered", "unresolved bugs", "check issues", "rapor", "durum" |
 | `/pr-checklist` | `.claude/skills/pr-checklist/SKILL.md` | "before opening a PR", "pre-PR review", "PR checklist", "PR öncesi kontrol" |
 | `/add-locale` | `.claude/skills/add-locale/SKILL.md` | "add language", "add locale", "translate the UI", "dil ekle", "çeviri ekle" |
 
-All seven are tracked (whitelisted in `.gitignore`). AI Bridge ships through its own update repository, so `/deploy` and `/release-monitor` work on `scripts/build.sh release-site` and the live feed at `https://birkankader.com/plugins/ai-bridge/`; nothing is pushed or published without the user's explicit go-ahead.
+All seven are tracked (whitelisted in `.gitignore`). AI Bridge ships through its own update feed, so `/deploy` and `/release-monitor` work on `scripts/build.sh release-desktop` and the live feed at `https://birkankader.com/apps/ai-bridge/latest.json`; nothing is pushed or published without the user's explicit go-ahead.
 
 Data collection for `/cc-gui-reporter` is handled by `./ignore/cc-gui-report.sh` (the user can run it directly; read-only. Not tracked by git — `ignore/` folder).
-
-## JetBrains SDK API Usage Cautions
-
-Every release runs the JetBrains **Plugin Verifier** (`verify-plugin`, also part of `release-site`); the Marketplace runs the same check on every upload.
-
-- Using a **Deprecated API** → warning
-- Using an **Internal API** → error, publication may be rejected
-- Be careful with classes that may be internal/deprecated, such as `EnvironmentUtil`
-- Never use `@ApiStatus.Internal` or classes inside `impl` packages
-- Before publishing, always build with `bash ./scripts/build.sh dist` and check the Plugin Verifier results
-
-## JetBrains Marketplace Approval Guidelines (v1.3, 2026-03-31)
-
-> AI Bridge is currently distributed through its own update repository (`https://birkankader.com/plugins/ai-bridge/updatePlugins.xml`, see [distribution/README_TR.md](./distribution/README_TR.md)), not the Marketplace. These guidelines remain the bar for every release and apply in full if the plugin is submitted there.
-
-All of the criteria below must be met when publishing. Violations may delay or block approval.
-
-### 1. Plugin Content
-
-| Item | Requirement |
-|------|---------|
-| **Logo** | The default IntelliJ template logo is forbidden. Must not resemble JetBrains product logos. **40x40px SVG** required |
-| **Name** | Must be unique. Max 30 characters. Only Latin letters/digits/symbols allowed. Must not include JetBrains product names such as "Plugin", "IntelliJ", "JetBrains". Starting with "A" or "." to manipulate search ranking is forbidden. Avoid using "Support" or "Integration" on their own |
-| **Vendor** | Vendor website and email must be valid. Impersonation/false representation is forbidden |
-| **Description** | English required (primary language). Correct formatting/spelling/grammar. Media must display correctly |
-| **Change notes** | Placeholder text ("Add change notes here") is forbidden. Include only relevant information |
-| **Links** | All external links must be valid. Only links related to the plugin/author are allowed |
-| **Assets** | Infringing JetBrains brand assets is forbidden. Copyright/trademark infringement is forbidden |
-
-### 2. Plugin Functionality
-
-| Item | Requirement |
-|------|---------|
-| **Compatibility** | Compatible with at least 1 JetBrains product. Must be installable on the declared compatible products/versions |
-| **Plugin Verifier** | Binary compatibility verification is required for every upload. **No Internal API usage violations** |
-| **Security** | Must have no security vulnerabilities or privacy issues |
-| **Performance** | Must not severely degrade JetBrains product performance |
-| **No interference** | Modifying/hiding/intercepting/interfering with JetBrains product functionality (including licensing, subscriptions, trials, and upgrade flows) is forbidden |
-| **Data collection** | **Explicit user consent is required** when processing personal/statistical/telemetry data. No data transmission while the plugin is disabled |
-| **No search manipulation** | Manipulating search results or disrupting Marketplace functionality through metadata/marketing assets is forbidden |
-
-### 3. Legal Requirements
-
-- Agreement to the Developer Agreement is required
-- A Developer EULA is required for every plugin
-- Plugins under an open-source license **must link to the source code**
-- **A Privacy Policy is required** when collecting personal information
-- A trader/non-trader status declaration under EEA consumer protection law is required
-
-### Agent Checklist (verify before publishing)
-
-Before running a deployment (`/deploy`), check the following items:
-
-- [ ] Logo: 40x40px SVG, not similar to JetBrains logos
-- [ ] Name: 30 characters or fewer, no JetBrains product names
-- [ ] Description: English first, no broken links/images
-- [ ] Change notes: actual changes listed, not placeholders
-- [ ] All external links valid
-- [ ] Plugin Verifier passes (0 Internal API violations)
-- [ ] Privacy Policy link present if personal information is collected
-- [ ] Source code link present (open source)
 
 ## Logging System
 

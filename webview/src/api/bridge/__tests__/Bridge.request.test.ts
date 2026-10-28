@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bridge } from '../Bridge';
-import { IDLE_RECONNECT_STATUS, type Connector, type RawMessageHandler } from '../Connector';
+import type { Connector, RawMessageHandler } from '../Connector';
 import { MessageType } from '@/shared';
 
-// Bridge pulls WebSocketConnector in at module scope; keep it away from the real token logic.
-vi.mock('../authToken', () => ({ ensureAuthTokenReady: () => new Promise(() => {}), authSubprotocols: () => [], isRemoteBlocked: () => false }));
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -40,7 +38,6 @@ beforeEach(() => {
     send: message => sendImpl(message),
     onConnectionChange: () => () => {},
     onMessage: handler => { receive = handler; return () => {}; },
-    reconnectStatus: IDLE_RECONNECT_STATUS, onReconnectStatusChange: () => () => {}, retryNow: () => {},
   };
   bridge = new Bridge(connector);
 });
@@ -206,7 +203,7 @@ describe('Bridge.request - while the connection is down', () => {
 
   it('rejects with "No bridge available" when the connection never becomes ready, and sends nothing', async () => {
     isConnected = false;
-    ensureReady = () => Promise.reject(new Error('WebSocket connection timeout'));
+    ensureReady = () => Promise.reject(new Error('Tauri connector disconnected'));
 
     await expect(bridge.request(MessageType.GET_VERSION)).rejects.toThrow('No bridge available');
 
@@ -217,7 +214,7 @@ describe('Bridge.request - while the connection is down', () => {
 
 describe('Bridge.request - send failures and teardown', () => {
   it('rejects with the original error, records lastError and leaves no pending request behind', async () => {
-    const failure = new Error('WebSocket is not connected');
+    const failure = new Error('Tauri IPC is not connected');
     sendImpl = () => { throw failure; };
 
     await expect(bridge.request(MessageType.GET_VERSION)).rejects.toBe(failure);
@@ -256,19 +253,19 @@ describe('Bridge.request - send failures and teardown', () => {
 
 describe('Bridge.waitFor', () => {
   it('resolves with the first matching payload and unsubscribes', async () => {
-    const waiting = bridge.waitFor<{ n: number }>(MessageType.IDE_ROOT);
-    expect(handlerCount(MessageType.IDE_ROOT)).toBe(1);
+    const waiting = bridge.waitFor<{ n: number }>(MessageType.PROJECTS_LIST);
+    expect(handlerCount(MessageType.PROJECTS_LIST)).toBe(1);
 
-    receive({ type: MessageType.IDE_ROOT, payload: { n: 1 }, timestamp: 0 });
-    receive({ type: MessageType.IDE_ROOT, payload: { n: 2 }, timestamp: 0 });
+    receive({ type: MessageType.PROJECTS_LIST, payload: { n: 1 }, timestamp: 0 });
+    receive({ type: MessageType.PROJECTS_LIST, payload: { n: 2 }, timestamp: 0 });
 
     await expect(waiting).resolves.toEqual({ n: 1 });
-    expect(handlerCount(MessageType.IDE_ROOT)).toBe(0);
+    expect(handlerCount(MessageType.PROJECTS_LIST)).toBe(0);
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('ignores messages of other types', async () => {
-    const waiting = bridge.waitFor<{ n: number }>(MessageType.IDE_ROOT);
+    const waiting = bridge.waitFor<{ n: number }>(MessageType.PROJECTS_LIST);
     let settled = false;
     void waiting.then(() => { settled = true; }, () => { settled = true; });
 
@@ -276,21 +273,21 @@ describe('Bridge.waitFor', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(settled).toBe(false);
 
-    receive({ type: MessageType.IDE_ROOT, payload: { n: 1 }, timestamp: 0 });
+    receive({ type: MessageType.PROJECTS_LIST, payload: { n: 1 }, timestamp: 0 });
     await expect(waiting).resolves.toEqual({ n: 1 });
   });
 
   it('rejects on timeout and unsubscribes, so nothing leaks', async () => {
-    const waiting = bridge.waitFor(MessageType.IDE_ROOT, 100);
-    const outcome = expect(waiting).rejects.toThrow(`Timeout waiting for ${MessageType.IDE_ROOT}`);
-    expect(handlerCount(MessageType.IDE_ROOT)).toBe(1);
+    const waiting = bridge.waitFor(MessageType.PROJECTS_LIST, 100);
+    const outcome = expect(waiting).rejects.toThrow(`Timeout waiting for ${MessageType.PROJECTS_LIST}`);
+    expect(handlerCount(MessageType.PROJECTS_LIST)).toBe(1);
 
     await vi.advanceTimersByTimeAsync(99);
-    expect(handlerCount(MessageType.IDE_ROOT)).toBe(1);
+    expect(handlerCount(MessageType.PROJECTS_LIST)).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
 
     await outcome;
-    expect(handlerCount(MessageType.IDE_ROOT)).toBe(0);
+    expect(handlerCount(MessageType.PROJECTS_LIST)).toBe(0);
   });
 });
 
@@ -298,11 +295,11 @@ describe('Bridge.subscribe', () => {
   it('keeps delivering to the other handlers when one of them throws', () => {
     const before = vi.fn();
     const after = vi.fn();
-    bridge.subscribe(MessageType.IDE_ROOT, before);
-    bridge.subscribe(MessageType.IDE_ROOT, () => { throw new Error('handler bug'); });
-    bridge.subscribe(MessageType.IDE_ROOT, after);
+    bridge.subscribe(MessageType.PROJECTS_LIST, before);
+    bridge.subscribe(MessageType.PROJECTS_LIST, () => { throw new Error('handler bug'); });
+    bridge.subscribe(MessageType.PROJECTS_LIST, after);
 
-    expect(() => receive({ type: MessageType.IDE_ROOT, payload: { n: 1 }, timestamp: 0 })).not.toThrow();
+    expect(() => receive({ type: MessageType.PROJECTS_LIST, payload: { n: 1 }, timestamp: 0 })).not.toThrow();
 
     expect(before).toHaveBeenCalledOnce();
     expect(after).toHaveBeenCalledOnce();
@@ -311,11 +308,11 @@ describe('Bridge.subscribe', () => {
   it('stops delivering after unsubscribe and leaves other subscribers alone', () => {
     const kept = vi.fn();
     const dropped = vi.fn();
-    bridge.subscribe(MessageType.IDE_ROOT, kept);
-    const unsubscribe = bridge.subscribe(MessageType.IDE_ROOT, dropped);
+    bridge.subscribe(MessageType.PROJECTS_LIST, kept);
+    const unsubscribe = bridge.subscribe(MessageType.PROJECTS_LIST, dropped);
 
     unsubscribe();
-    receive({ type: MessageType.IDE_ROOT, payload: {}, timestamp: 0 });
+    receive({ type: MessageType.PROJECTS_LIST, payload: {}, timestamp: 0 });
 
     expect(dropped).not.toHaveBeenCalled();
     expect(kept).toHaveBeenCalledOnce();
@@ -323,10 +320,10 @@ describe('Bridge.subscribe', () => {
 
   it('delivers an unaddressed message unchanged (same payload object)', () => {
     const handler = vi.fn();
-    bridge.subscribe(MessageType.IDE_ROOT, handler);
-    const payload = { ideRoot: '/proj' };
+    bridge.subscribe(MessageType.PROJECTS_LIST, handler);
+    const payload = { projects: ['/proj'] };
 
-    receive({ type: MessageType.IDE_ROOT, payload, timestamp: 7 });
+    receive({ type: MessageType.PROJECTS_LIST, payload, timestamp: 7 });
 
     expect(handler.mock.calls[0]![0].payload).toBe(payload);
   });

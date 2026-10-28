@@ -7,8 +7,8 @@
       "prompt": "Объясни назначение, архитектуру и основные точки входа этого проекта. Не изменяй файлы."
     },
     "review": {
-      "label": "Проверить выбранный код",
-      "prompt": "Проверь код из прикреплённого контекста редактора на корректность, понятность и возможные ошибки. Если код не прикреплён, спроси меня, какой код проверить. Пока не изменяй файлы."
+      "label": "Проверить файл",
+      "prompt": "Проверь код в указанном мной файле на корректность, понятность и возможные ошибки. Если я не указал файл, спроси меня, какой код проверить. Пока не изменяй файлы."
     },
     "plan": {
       "label": "Спланировать изменение",
@@ -50,17 +50,6 @@
   },
   "inputBanner": {
     "close": "Закрыть"
-  },
-  "connectionLost": {
-    "offline": "Нет подключения к интернету. Ожидание сети{{dots}}",
-    "reconnecting": "Бэкенд отключён. Переподключение{{dots}}",
-    "retryingIn": "Бэкенд отключён. Следующая попытка через {{seconds}} с",
-    "retryNow": "Повторить сейчас"
-  },
-  "browserPermission": {
-    "enableFromSettings": "Включить в настройках браузера",
-    "allow": "Разрешить",
-    "dismiss": "Закрыть"
   },
   "streamError": {
     "authDiagnosis": {
@@ -143,14 +132,13 @@
       "newChat": "Новый чат",
       "noMatchingSessions": "Нет подходящих сессий",
       "noSessionsYet": "Пока нет сессий",
-      "wslHostMismatch": "Этот проект находится в WSL. Откройте его из оболочки WSL (выполните `ai-bridge`), чтобы увидеть прошлые беседы."
+      "wslHostMismatch": "Этот проект находится в WSL, поэтому приложение для Windows не может показать его прошлые беседы. Откройте проект с диска Windows или используйте Claude Code в оболочке WSL."
     },
     "workingDir": {
       "switchDisabledTitle": "Нельзя сменить рабочий каталог, пока сессия активна",
       "switchTitle": "Сменить рабочий каталог",
       "draftBadge": "Черновик",
       "draftBadgeTitle": "Выбран через «Добавить новый» — станет постоянным рабочим каталогом после начала сессии здесь.",
-      "ideRootTitle": "Корень проекта IDE",
       "loading": "Загрузка…",
       "noWorkingDirectoriesFound": "Рабочие каталоги не найдены",
       "browseAll": "Просмотреть все…",
@@ -304,7 +292,6 @@
     "thinking": "Думает"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "Загрузка рабочего каталога...",
     "loadingEarlierMessages": "Загрузка более ранних сообщений…",
     "loadOlderMessages": "Загрузить более старые сообщения"
   },
@@ -406,17 +393,10 @@
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
-    "explain": "Explain how the selected code works and the important decisions behind it.",
-    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
-    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
-    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
-  },
-  "codeSelection": {
-    "code": "Selected code",
-    "file": "Open file",
-    "remove": "Remove {{kind}} from your question",
-    "include": "Include {{kind}} in your question",
-    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+    "explain": "Объясни, как работает код в указанном мной файле и какие важные решения за ним стоят.",
+    "refactor": "Упрости код в указанном мной файле, сохранив его поведение. Объясни свои изменения.",
+    "test": "Добавь содержательные тесты для кода в указанном мной файле, используя существующий в проекте фреймворк тестирования.",
+    "fix": "Найди и исправь проблемы в коде указанного мной файла. Объясни причину и проверь исправление."
   },
   "apiRecovery": {
     "waiting": {
@@ -468,5 +448,26 @@
     "label": "Мои сообщения",
     "item": "Сообщение {{index}}: {{preview}}",
     "attachmentOnly": "Вложение"
+  },
+  "entry": {
+    "now": "Сейчас",
+    "steps_one": "{{count}} шаг",
+    "steps_other": "{{count}} шага",
+    "steps_few": "{{count}} шага",
+    "steps_many": "{{count}} шагов"
+  },
+  "changes": {
+    "summary_one": "Изменён {{count}} файл",
+    "summary_other": "Изменено {{count}} файла",
+    "summary_few": "Изменено {{count}} файла",
+    "summary_many": "Изменено {{count}} файлов",
+    "statLabel": "Добавлено строк: {{added}}, удалено: {{removed}}",
+    "waiting": "Ожидает: {{count}}",
+    "pending": "Ждёт вас",
+    "review": "Проверить",
+    "reviewLabel": "Проверить изменения в этом разговоре"
+  },
+  "emptyState": {
+    "hint": "Опишите задачу, прикрепите файл скрепкой или введите /, чтобы увидеть команды."
   }
 }

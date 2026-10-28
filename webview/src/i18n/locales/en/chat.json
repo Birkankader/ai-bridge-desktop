@@ -7,8 +7,8 @@
       "prompt": "Explain this project's purpose, architecture and main entry points. Do not change any files."
     },
     "review": {
-      "label": "Review selected code",
-      "prompt": "Review the code in the attached editor context for correctness, clarity and potential bugs. If no code is attached, ask me which code to review. Do not edit files yet."
+      "label": "Review a file",
+      "prompt": "Review the code in the file I mention for correctness, clarity and potential bugs. If I have not mentioned a file, ask me which code to review. Do not edit files yet."
     },
     "plan": {
       "label": "Plan a change",
@@ -41,17 +41,6 @@
   },
   "inputBanner": {
     "close": "Close"
-  },
-  "connectionLost": {
-    "offline": "No internet connection. Waiting for network{{dots}}",
-    "reconnecting": "Backend disconnected. Reconnecting{{dots}}",
-    "retryingIn": "Backend disconnected. Next try in {{seconds}}s",
-    "retryNow": "Retry now"
-  },
-  "browserPermission": {
-    "enableFromSettings": "Enable from browser settings",
-    "allow": "Allow",
-    "dismiss": "Dismiss"
   },
   "streamError": {
     "authDiagnosis": {
@@ -134,14 +123,13 @@
       "newChat": "New Chat",
       "noMatchingSessions": "No matching sessions",
       "noSessionsYet": "No sessions yet",
-      "wslHostMismatch": "This project is in WSL. Open it from your WSL shell (run `ai-bridge`) to see past conversations."
+      "wslHostMismatch": "This project is in WSL, so the Windows app cannot show its past conversations. Open the project from a Windows drive, or use Claude Code in your WSL shell."
     },
     "workingDir": {
       "switchDisabledTitle": "Cannot switch working directory while a session is active",
       "switchTitle": "Switch working directory",
       "draftBadge": "Draft",
       "draftBadgeTitle": "Picked via Add new — becomes a permanent working directory once you start a session here.",
-      "ideRootTitle": "IDE project root",
       "loading": "Loading…",
       "noWorkingDirectoriesFound": "No working directories found",
       "browseAll": "Browse all…",
@@ -281,7 +269,6 @@
     "thinking": "Thinking"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "Loading working directory...",
     "loadingEarlierMessages": "Loading earlier messages…",
     "loadOlderMessages": "Load older messages"
   },
@@ -427,21 +414,31 @@
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file, or open Commands below.",
-    "explain": "Explain how the selected code works and the important decisions behind it.",
-    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
-    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
-    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
-  },
-  "codeSelection": {
-    "code": "Selected code",
-    "file": "Open file",
-    "remove": "Remove {{kind}} from your question",
-    "include": "Include {{kind}} in your question",
-    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+    "explain": "Explain how the code in the file I mention works and the important decisions behind it.",
+    "refactor": "Simplify the code in the file I mention while preserving its behavior. Explain your changes.",
+    "test": "Add meaningful tests for the code in the file I mention using the project’s existing test framework.",
+    "fix": "Find and fix problems in the code in the file I mention. Explain the cause and verify the fix."
   },
   "messageNavigator": {
     "label": "My messages",
     "item": "Message {{index}}: {{preview}}",
     "attachmentOnly": "Attachment"
+  },
+  "entry": {
+    "now": "Now",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps"
+  },
+  "changes": {
+    "summary_one": "{{count}} file changed",
+    "summary_other": "{{count}} files changed",
+    "statLabel": "{{added}} lines added, {{removed}} removed",
+    "waiting": "{{count}} waiting",
+    "pending": "Waiting for you",
+    "review": "Review",
+    "reviewLabel": "Review the changes in this conversation"
+  },
+  "emptyState": {
+    "hint": "Describe your task, attach a file with the paperclip, or type / for commands."
   }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tokenizeMessagePaths, pathFromToken, lineFromToken, resolveFilePath } from '../tokenizeMessagePaths';
+import { tokenizeMessagePaths, pathFromToken, lineFromToken, isFolderToken, resolveFilePath } from '../tokenizeMessagePaths';
 
 describe('resolveFilePath', () => {
   it('joins a relative path with the working directory into an absolute path', () => {
@@ -158,5 +158,41 @@ describe('lineFromToken', () => {
 
   it('returns undefined for a folder token', () => {
     expect(lineFromToken('@src/utils/')).toBeUndefined();
+  });
+});
+
+describe('a quoted mention, @"path with spaces" (the form the composer writes for a path with whitespace)', () => {
+  it('is one path token, spaces and all, with the text around it plain', () => {
+    expect(tokenizeMessagePaths('read @"D:\\Documents\\My Projects\\site\\docs\\kurulum.md" please')).toEqual([
+      { text: 'read ', isPath: false },
+      { text: '@"D:\\Documents\\My Projects\\site\\docs\\kurulum.md"', isPath: true },
+      { text: ' please', isPath: false },
+    ]);
+  });
+
+  it('keeps a trailing dot or a folder slash inside the quotes', () => {
+    expect(tokenizeMessagePaths('see @"my docs/notes." and @"my docs/"')).toEqual([
+      { text: 'see ', isPath: false },
+      { text: '@"my docs/notes."', isPath: true },
+      { text: ' and ', isPath: false },
+      { text: '@"my docs/"', isPath: true },
+    ]);
+  });
+
+  it('still reads the plain form next to it', () => {
+    expect(tokenizeMessagePaths('@a.ts and @"b c.ts"')).toEqual([
+      { text: '@a.ts', isPath: true },
+      { text: ' and ', isPath: false },
+      { text: '@"b c.ts"', isPath: true },
+    ]);
+  });
+
+  it('gives the path inside the quotes to the chip: no @, no quotes, no line anchor', () => {
+    expect(pathFromToken('@"my docs/a b.md"')).toBe('my docs/a b.md');
+    expect(pathFromToken('@"my docs/a b.md#L12"')).toBe('my docs/a b.md');
+    expect(lineFromToken('@"my docs/a b.md#L12-L20"')).toBe(12);
+    expect(lineFromToken('@"my docs/a b.md"')).toBeUndefined();
+    expect(isFolderToken('@"my docs/"')).toBe(true);
+    expect(isFolderToken('@"my docs/a b.md"')).toBe(false);
   });
 });

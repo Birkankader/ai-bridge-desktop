@@ -1,0 +1,21 @@
+//! Computer use: screenshot, mouse and keyboard tools and the window tree, as a stdio MCP server.
+//!
+//! * [`driver`] - the OS interface and the key and scale helpers.
+//! * [`server`] - the tools ([`server::ComputerUse`]).
+//! * [`window_layout`] - a window's controls as text.
+//! * `win_driver` / `win_tree` - Windows: user32 and gdi32 called directly, UI Automation for the tree.
+//! * [`posix_driver`] - macOS and Linux: the external commands of the Node code.
+
+pub mod driver;
+pub mod posix_driver;
+pub mod server;
+#[cfg(windows)]
+pub mod win_driver;
+#[cfg(windows)]
+pub mod win_jab;
+#[cfg(windows)]
+pub mod win_tree;
+pub mod window_layout;
+
+pub use driver::{create_driver, Driver};
+pub use server::{ComputerUse, COMPUTER_USE_SERVER_NAME};

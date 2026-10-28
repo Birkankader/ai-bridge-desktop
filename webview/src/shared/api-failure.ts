@@ -3,8 +3,7 @@
  * automatic recovery and the webview's rendering of the same failure can never
  * disagree about what is temporary.
  *
- * NOTE: This file is mirrored 1:1 in `webview/src/shared/api-failure.ts`.
- * Any edit here MUST be copied there (see `shared/CLAUDE.md`).
+ * NOTE: This is the only copy of this file (see `shared/CLAUDE.md`).
  */
 
 /**

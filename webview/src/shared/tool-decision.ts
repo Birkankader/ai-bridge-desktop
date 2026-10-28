@@ -6,7 +6,7 @@
  * neutral "Declined" note instead of a red error — and because the marker lives
  * in the persisted content, the distinction survives a reload.
  *
- * Mirrored 1:1 in `webview/src/shared/` and `backend/src/shared/` (see CLAUDE.md).
+ * The Rust core writes the same marker (`chat/tool_decision.rs`); the two must agree byte for byte.
  */
 // A leading zero-width sentinel (U+200B) makes this marker practically impossible
 // for a real tool output / error string to reproduce by accident, closing the

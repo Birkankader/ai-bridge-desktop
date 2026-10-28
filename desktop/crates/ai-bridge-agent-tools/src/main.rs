@@ -1,0 +1,122 @@
+//! ai-bridge-agent-tools - helper processes the app starts next to a chat.
+//!
+//! Replaces `agent-tools.mjs` of the Node backend, with the same subcommands and flags:
+//!
+//! ```text
+//! ai-bridge-agent-tools computer-use-mcp [--text-screenshots]
+//!     A stdio MCP server exposing screenshot / mouse / keyboard tools. --text-screenshots: for a model
+//!     that does not read images, screenshots come back as a text description.
+//!
+//! ai-bridge-agent-tools web-mcp [--text-screenshots]
+//!     A stdio MCP server with web page and shader tools in a headless Chrome or Edge.
+//!
+//! ai-bridge-agent-tools acp-bridge --harness <id> [claude flags...]
+//!     Runs a third-party agent over the Agent Client Protocol while speaking the Claude CLI's
+//!     stream-json protocol on stdio (the app starts it in place of `claude`).
+//! ```
+//!
+//! Each runs as its own child process, under the same supervision (job object, process group) as the CLI
+//! it stands beside. The protocol is on stdin and stdout, so nothing else may print there: diagnostics
+//! go to stderr.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use ai_bridge_agent_tools::computer_use::{create_driver, ComputerUse};
+use ai_bridge_agent_tools::mcp::serve;
+use ai_bridge_agent_tools::stop::stop_requested;
+use ai_bridge_agent_tools::web::{WebTools, WebToolsOptions};
+use tokio::io::BufReader;
+
+/// How long the requests still running when stdin ends are given to answer. The client that closes stdin is
+/// going away, so this is short; it lets the last answer out after a client's final request.
+const DRAIN: Duration = Duration::from_secs(2);
+
+/// The same for the web server, whose first call starts a browser: that takes up to 20 s for the
+/// browser to say where it listens and up to 30 s for it to answer, and stopping it halfway would
+/// leave a browser nobody owns. A call that is not a start takes the time it takes, up to this.
+const WEB_DRAIN: Duration = Duration::from_secs(60);
+
+const USAGE: &str = "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|web-mcp> [...]";
+
+async fn run_computer_use(text_screenshots: bool) -> i32 {
+    let driver = match create_driver() {
+        Ok(driver) => driver,
+        Err(error) => {
+            eprintln!("[agent-tools] {error}");
+            return 1;
+        }
+    };
+    let server = Arc::new(ComputerUse::new(driver, text_screenshots));
+    let code = tokio::select! {
+        result = serve(server.clone(), BufReader::new(tokio::io::stdin()), tokio::io::stdout(), DRAIN) => match result {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("[agent-tools] {error}");
+                1
+            }
+        },
+        () = stop_requested() => 0,
+    };
+    server.close();
+    code
+}
+
+async fn run_web(text_screenshots: bool) -> i32 {
+    let tools = Arc::new(WebTools::new(WebToolsOptions {
+        text_screenshots,
+        ..Default::default()
+    }));
+    let code = tokio::select! {
+        result = serve(tools.clone(), BufReader::new(tokio::io::stdin()), tokio::io::stdout(), WEB_DRAIN) => match result {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("[agent-tools] {error}");
+                1
+            }
+        },
+        () = stop_requested() => 0,
+    };
+    // The browser is asked to close; if it takes more than 5 seconds it is ended outright.
+    if tokio::time::timeout(Duration::from_secs(5), tools.close())
+        .await
+        .is_err()
+    {
+        tools.kill();
+    }
+    code
+}
+
+#[tokio::main]
+async fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some((tool, rest)) = args.split_first() else {
+        eprintln!("{USAGE}");
+        std::process::exit(2);
+    };
+    let text_screenshots = rest.iter().any(|arg| arg == "--text-screenshots");
+    let code = match tool.as_str() {
+        "acp-bridge" => ai_bridge_agent_tools::acp::run(rest).await,
+        "computer-use-mcp" => run_computer_use(text_screenshots).await,
+        "web-mcp" => run_web(text_screenshots).await,
+        _ => {
+            eprintln!("{USAGE}");
+            2
+        }
+    };
+    // A read of stdin may still be blocked in a helper thread; leave without waiting for it.
+    std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The first call of the web server starts a browser (20 s to say where it listens, 30 s to
+    // answer); the end of stdin must not stop it halfway, which leaves a browser nobody owns.
+    #[test]
+    fn the_web_server_waits_for_a_browser_that_is_starting() {
+        assert!(WEB_DRAIN >= Duration::from_secs(20 + 30));
+        assert!(WEB_DRAIN > DRAIN);
+    }
+}

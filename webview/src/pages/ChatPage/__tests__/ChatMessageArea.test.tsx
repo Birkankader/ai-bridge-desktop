@@ -6,7 +6,6 @@ import { ChatMessageArea } from '../ChatMessageArea';
 import type { LoadedMessageDto } from '../../../types';
 import type { AnyContentBlockDto } from '../../../dto';
 import { LoadedMessageType, MessageRole } from '../../../dto/common';
-import { _resetRuntimeCache } from '@/config/environment';
 import { mergeToolResults } from '../mergeToolResults';
 
 // Mock contexts
@@ -94,32 +93,16 @@ describe('ChatMessageArea', () => {
     vi.clearAllMocks();
     // Mock scrollIntoView
     Element.prototype.scrollIntoView = vi.fn();
-    // Clear JCEF detection and runtime cache
-    delete (window as unknown as { cefQuery_test_1?: unknown }).cefQuery_test_1;
-    _resetRuntimeCache();
     // Reset context defaults
     mockSessionContext.workingDirectory = null;
     mockChatStreamContext.messages = [];
   });
 
-  it('shows ProjectSelector when no working directory in browser environment', () => {
+  it('shows ProjectSelector when no working directory', () => {
     renderArea();
 
     expect(screen.getByTestId('project-selector')).toBeInTheDocument();
     expect(screen.getByText('Select Project')).toBeInTheDocument();
-  });
-
-  it('shows loading message when no working directory in JCEF environment', () => {
-    // Simulate a JCEF environment: a non-enumerable cefQuery_* function exists
-    Object.defineProperty(window, 'cefQuery_test_1', {
-      value: () => {},
-      configurable: true,
-    });
-
-    renderArea();
-
-    expect(screen.getByText('Loading working directory...')).toBeInTheDocument();
-    expect(screen.queryByTestId('project-selector')).not.toBeInTheDocument();
   });
 
   it('shows empty state message when no messages with working directory', () => {

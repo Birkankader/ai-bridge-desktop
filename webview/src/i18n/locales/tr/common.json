@@ -5,20 +5,11 @@
     "cancel": "Vazgeç",
     "close": "Kapat"
   },
-  "renameTabDialog": {
-    "title": "Sekmeyi yeniden adlandır",
-    "placeholder": "Sekmeye ad ver",
-    "hint": "Konuşma başlığını kullanmaya dönmek için boş bırakın."
-  },
   "zoomIndicator": {
     "label": "Yakınlaştırma düzeyi",
     "zoomOut": "Uzaklaştır",
     "zoomIn": "Yakınlaştır",
     "reset": "Sıfırla"
-  },
-  "forbidden": {
-    "title": "403 · Erişim engellendi",
-    "detail": "Bu cihaz eşleştirilmemiş. Bağlanmak için AI Bridge’i ana bilgisayarda açın."
   },
   "contextChip": {
     "removeContext": "Bağlamı kaldır"
@@ -183,7 +174,8 @@
     "globalHint": "Yeni mesajlarda varsayılan düzey olarak uygulanır.",
     "unsupported": "Seçili model kullanılabilir düşünme düzeyleri bildirmiyor.",
     "saving": "Kaydediliyor…",
-    "saveFailed": "Düşünme düzeyi kaydedilemedi. Tekrar deneyin."
+    "saveFailed": "Düşünme düzeyi kaydedilemedi. Tekrar deneyin.",
+    "chipLabel": "Efor: {{level}}"
   },
   "contextMenu": {
     "label": "İşlemler",

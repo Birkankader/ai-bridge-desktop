@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/ai-bridge-agent-tools"]
+  }
+}

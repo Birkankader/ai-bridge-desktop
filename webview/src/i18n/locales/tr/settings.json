@@ -39,9 +39,12 @@
     "about": "Hakkında"
   },
   "scope": {
+    "label": "Değişikliklerin geçerli olduğu yer",
     "global": "Tüm projeler",
     "project": "Bu proje",
-    "projectDisabledTooltip": "Proje ayarlarını kullanmak için bir proje açın"
+    "projectDisabledTooltip": "Proje ayarlarını kullanmak için bir proje açın",
+    "globalOnly": "Tüm projeler için geçerli: bir proje, AI Bridge'in çalıştıracağı programı seçemez.",
+    "editInGlobal": "Tüm projeler sekmesinde düzenle"
   },
   "general": {
     "language": {
@@ -62,24 +65,18 @@
       "description": "Açıldığında istemleri yalnızca Enter yerine Ctrl/Cmd+Enter ile gönderirsiniz. Enter tuşu yeni satır ekler."
     },
     "respectGitignore": {
-      "label": "Editör bağlamında .gitignore kurallarını uygula",
-      "description": "Açıldığında .gitignore kapsamındaki dosyaların içeriği editör bağlamına eklenmez; yalnızca dosya yolu gönderilir."
+      "label": "@ dosya listesinde .gitignore kurallarını uygula",
+      "description": "Açıldığında .gitignore kalıplarıyla eşleşen dosyalar @ dosya önerilerinde gösterilmez."
     },
     "fileCheckpointing": {
       "label": "Dosya kontrol noktaları",
       "description": "Claude düzenlemeden önce dosyaların anlık görüntüsünü alır; böylece kodu geri sararak dosyaları geri yükleyebilirsiniz."
     },
-    "hostMode": {
-      "label": "Tercih edilen konum",
-      "description": "Claude'un varsayılan olarak açılacağı yer.",
-      "sidebar": "Kenar çubuğu",
-      "panel": "Panel"
-    },
     "openSettings": {
       "label": "Ayarları açma biçimi",
-      "description": "Ayarları mevcut ekranın üzerinde veya yeni sekmede gösterir.",
-      "overlay": "Ekran üzerinde",
-      "newTab": "Yeni sekme"
+      "descriptionDesktop": "Ayarları bu pencerede veya yeni bir pencerede gösterir.",
+      "sameWindow": "Bu pencerede",
+      "newWindow": "Yeni pencerede"
     },
     "chatPagination": {
       "label": "Sohbet geçmişini sayfalara böl",
@@ -123,21 +120,6 @@
     "autoOpen": {
       "label": "Değişiklik görünümünü otomatik aç",
       "description": "İzin istendiğinde önerilen değişikliği açar. Kapatırsanız yalnızca onay istemi gösterilir; içindeki dosya adına tıklayarak değişiklik görünümünü açabilirsiniz."
-    },
-    "surface": {
-      "label": "Düzenlemeleri inceleme yeri",
-      "description": "Karar verirken görebilmeniz için önerilen dosya düzenlemesinin nerede açılacağı.",
-      "noIde": "Uygulama bir IDE içinde çalışmadığından yerleşik görüntüleyici kullanılır. IDE'nin değişiklik görüntüleyicisini kullanmak için uygulamayı IDE'nizden başlatın.",
-      "ide": "IDE değişiklik görüntüleyicisi",
-      "builtIn": "Yerleşik değişiklik görüntüleyicisi"
-    },
-    "presentation": {
-      "label": "Yerleşik görüntüleyiciyi açma biçimi",
-      "description": "Yerleşik değişiklik görüntüleyicisinin nasıl açılacağı. IDE içinde ekran üzerinde açılabilmesi için sohbetin bir panelde olması gerekir.",
-      "builtInOnly": "Düzenlemeler yerleşik görüntüleyicide incelendiğinde uygulanır.",
-      "newTab": "Yeni sekme",
-      "overlay": "Ekran üzerinde",
-      "sidebarOnlyNewTab": "Kenar çubuğu değişiklikleri üzerinde incelemek için fazla dardır; bu yüzden editör sekmesi açılır. Seçim yapabilmek için sohbeti bir panele taşıyın."
     }
   },
   "appearance": {
@@ -146,7 +128,6 @@
         "label": "Renk teması",
         "description": "Arayüzün renk temasını seçin",
         "notSet": "Belirtilmedi (genel ayarı kullan)",
-        "systemIde": "Sistem (IDE)",
         "systemOs": "Sistem (işletim sistemi)",
         "light": "Açık",
         "dark": "Koyu"
@@ -205,9 +186,9 @@
   "about": {
     "versionInfo": {
       "title": "Sürüm bilgileri",
-      "pluginVersion": "Eklenti sürümü",
+      "pluginVersion": "Uygulama sürümü",
       "cliVersion": "{{appName}} sürümü",
-      "ide": "IDE / Tarayıcı",
+      "ide": "Web görünümü",
       "os": "İşletim sistemi",
       "notDetected": "algılanamadı",
       "refreshVersion": "Sürüm bilgisini yenile",
@@ -238,21 +219,12 @@
         "emptyDescription": "Sistem sesi bulunamadı. Bildirimleri sessize almak için Kapalı'yı seçin.",
         "errorDescription": "Sistem sesleri yüklenemedi: {{error}}"
       }
-    },
-    "permissions": {
-      "revokeHint": "İzni geri almak için tarayıcı ayarlarınızı değiştirin.",
-      "deniedHint": "Tarayıcı ayarlarından etkinleştirin",
-      "granted": "İzin verildi",
-      "denied": "Reddedildi",
-      "request": "İzin iste"
     }
   },
   "cli": {
     "openFilesWith": {
       "label": "Dosyaları açacak uygulama",
       "description": "Sohbette tıklanan dosya bağlantılarını hangi programın açacağı.",
-      "jetbrainsDescription": "Dosyalar bağlı IDE'nizde açılır.",
-      "jetbrainsFallback": "Bağlı IDE",
       "systemDefault": "Sistem varsayılanı",
       "configureCustom": "Özel editör ayarla…",
       "pathPlaceholder": "Çalıştırılabilir dosyanın yolu",
@@ -263,8 +235,6 @@
       "app": {
         "label": "Terminal uygulaması",
         "description": "Claude'u terminalde aç işlemi için kullanılacak terminal uygulaması",
-        "jetbrainsDescription": "Her zaman JetBrains IDE'nin yerleşik terminali kullanılır.",
-        "jetbrainsValue": "JetBrains yerleşik terminali",
         "detecting": "Terminaller algılanıyor…",
         "systemDefault": "Sistem varsayılanı",
         "defaultSuffix": "{{label}} (Varsayılan)",
@@ -291,11 +261,6 @@
       "label": "CLI yolu",
       "description": "Claude CLI çalıştırılabilir dosyasının yolu (otomatik algılama için boş bırakın)",
       "placeholder": "Otomatik algıla"
-    },
-    "nodePath": {
-      "label": "Node yolu",
-      "description": "Arka ucu çalıştıran Node.js dosyasının yolu (otomatik algılama için boş bırakın). Yeniden başlatıldıktan sonra uygulanır.",
-      "placeholder": "Otomatik algıla"
     }
   },
   "badges": {
@@ -306,18 +271,9 @@
     "openDocs": "Belgeleri aç"
   },
   "ide": {
-    "attachEditorContext": {
-      "label": "Editördeki dosyayı varsayılan olarak ekle",
-      "description": "Her oturuma açık dosya veya seçimi ekleyerek başlar. Kapatırsanız bağlam etiketi görünmeye devam eder ancak kapalı başlar; o oturuma eklemek için etikete tıklayın."
-    },
-    "focusInputOnEditorContext": {
-      "label": "Dosya yolu eklendikten sonra sohbet girişine odaklan",
-      "description": "Editörde Alt+K tuşlarına bastığınızda, dosya yolunu ekledikten sonra odağı sohbet girişine taşır."
-    },
     "devTools": {
       "label": "Geliştirici araçları",
       "description": "Sohbetin yerleşik tarayıcısına ait DevTools'u ayrı pencerede açar. Bunun için klavye kısayolu yoktur; buradan açabilirsiniz.",
-      "unavailable": "IDE içinde çalışırken kullanılabilir. Tarayıcıda, tarayıcınızın kendi geliştirici araçlarını kullanın.",
       "action": "Aç"
     }
   },

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { SettingDescription } from './SettingDescription';
+import { GlobalOnlyNote } from './GlobalOnlyNote';
 import { SettingBadge, SettingBadgeVariant } from '@/components';
 import { useTranslation } from '@/i18n';
 
@@ -22,11 +23,20 @@ interface SettingRowProps {
    * {@link useIsOverriddenByProject} computes it.
    */
   isOverridden?: boolean;
+  /**
+   * Say that this setting exists in the global scope only, under the row. A setting
+   * that names a program to run does (see GLOBAL_ONLY_SETTING_KEYS): on the
+   * project tab the row stays and shows the global value, read-only, and this is
+   * the note that tells why, with a button to the tab where it can be changed.
+   * The row passes it while the project tab is the one open, and makes its own
+   * controls read-only in the same breath.
+   */
+  globalOnlyNote?: boolean;
   children: ReactNode;
 }
 
 export function SettingRow(props: SettingRowProps) {
-  const { label, description, badge, isOverridden, children } = props;
+  const { label, description, badge, isOverridden, globalOnlyNote, children } = props;
   const { t } = useTranslation('settings');
 
   // Label on the left, control on the right. The control wraps below only when
@@ -41,6 +51,7 @@ export function SettingRow(props: SettingRowProps) {
           {isOverridden && <SettingBadge variant={SettingBadgeVariant.ProjectOverride} />}
         </div>
         {description && <SettingDescription>{description}</SettingDescription>}
+        {globalOnlyNote && <GlobalOnlyNote />}
       </div>
       <div className="workbench-setting-control flex-shrink-0">
         {isOverridden ? (

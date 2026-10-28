@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { Bridge } from '../../api/bridge/Bridge';
-import { IDLE_RECONNECT_STATUS, type ConnectionChangeHandler, type Connector, type RawMessageHandler } from '../../api/bridge/Connector';
+import type { ConnectionChangeHandler, Connector, RawMessageHandler } from '../../api/bridge/Connector';
 import { MessageType } from '@/shared';
 
 // useBridge reads the process-wide singleton; hand it a real Bridge over a connector the test drives.
@@ -11,7 +11,6 @@ vi.mock('../../api/bridge/Bridge', async importOriginal => {
   const actual = await importOriginal<typeof import('../../api/bridge/Bridge')>();
   return { ...actual, getBridge: () => holder.bridge };
 });
-vi.mock('../../api/bridge/authToken', () => ({ ensureAuthTokenReady: () => new Promise(() => {}), authSubprotocols: () => [], isRemoteBlocked: () => false }));
 
 import { useBridge } from '../useBridge';
 
@@ -37,7 +36,6 @@ function createBridge(): Bridge {
     send: message => sendImpl(message),
     onConnectionChange: handler => { connectionHandlers.add(handler); return () => { connectionHandlers.delete(handler); }; },
     onMessage: handler => { receive = handler; return () => {}; },
-    reconnectStatus: IDLE_RECONNECT_STATUS, onReconnectStatusChange: () => () => {}, retryNow: () => {},
   };
   return new Bridge(connector);
 }
@@ -129,7 +127,7 @@ describe('useBridge send', () => {
 
   it('records lastError and re-throws the original error when the request fails', async () => {
     isConnected = true;
-    const failure = new Error('WebSocket is not connected');
+    const failure = new Error('Tauri IPC is not connected');
     sendImpl = () => { throw failure; };
     const { result } = renderHook(() => useBridge());
 
@@ -231,13 +229,13 @@ describe('useBridge subscribe', () => {
     const { result } = renderHook(() => useBridge());
     const handler = vi.fn();
 
-    const unsubscribe = result.current.subscribe(MessageType.IDE_ROOT, handler);
-    receive({ type: MessageType.IDE_ROOT, payload: { ideRoot: '/p' }, timestamp: 1 });
+    const unsubscribe = result.current.subscribe(MessageType.PROJECTS_LIST, handler);
+    receive({ type: MessageType.PROJECTS_LIST, payload: { projects: ['/p'] }, timestamp: 1 });
     receive({ type: MessageType.CLI_EVENT, payload: {}, timestamp: 2 });
-    expect(handler).toHaveBeenCalledExactlyOnceWith({ type: MessageType.IDE_ROOT, payload: { ideRoot: '/p' }, timestamp: 1 });
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ type: MessageType.PROJECTS_LIST, payload: { projects: ['/p'] }, timestamp: 1 });
 
     unsubscribe();
-    receive({ type: MessageType.IDE_ROOT, payload: {}, timestamp: 3 });
+    receive({ type: MessageType.PROJECTS_LIST, payload: {}, timestamp: 3 });
     expect(handler).toHaveBeenCalledOnce();
   });
 });

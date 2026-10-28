@@ -1,8 +1,7 @@
 /**
  * Shared types for Claude Code CLI version detection + updating.
  *
- * NOTE: This file is mirrored 1:1 in `webview/src/shared/cli-update.ts`.
- * Any edit here MUST be copied there (see `shared/CLAUDE.md`).
+ * NOTE: This is the only copy of this file (see `shared/CLAUDE.md`).
  */
 
 /**

@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { ChatStreamProvider, useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { MessageType, type RuntimeTask } from '@/shared';
 import { InputModeValues } from '@/types/chatInput';
-import type { IdeSelectionPayload } from '@/hooks/useIdeSelection';
 import { useScheduledDelivery } from '@/hooks/useScheduledDelivery/useScheduledDelivery';
 import { SCHEDULED_DELIVERY_USER_EVENT, type ScheduledDeliveryUserDetail } from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
 import { StreamErrorBanner } from '@/pages/ChatPage/StreamErrorBanner';
@@ -28,12 +27,10 @@ describe('chat admission queue integration', () => {
   let sequence: number;
   const emit = (type: string, payload: Record<string, unknown>) => listeners.get(type)?.forEach((listener) => listener({ type, payload, timestamp: Date.now() }));
   const pushTasks = (changedTask?: RuntimeTask) => emit(MessageType.TASK_QUEUE_CHANGED, { limit: 1, tasks: [...tasks], changedTask });
-  const selectionRef: { current: IdeSelectionPayload | null } = { current: null };
   const draftRef = { current: '' };
   const setInput = vi.fn((value: string) => { draftRef.current = value; });
-  const Wrapper = ({ children }: { children: ReactNode }) => <ChatStreamProvider setInput={setInput} inputRef={draftRef} currentSelectionRef={selectionRef} includeSelectionRef={{ current: true }}>{children}<StreamErrorBanner /></ChatStreamProvider>;
+  const Wrapper = ({ children }: { children: ReactNode }) => <ChatStreamProvider setInput={setInput} inputRef={draftRef}>{children}<StreamErrorBanner /></ChatStreamProvider>;
   beforeEach(() => {
-    selectionRef.current = null;
     draftRef.current = "";
     vi.clearAllMocks(); listeners = new Map(); tasks = []; sequence = 0; mocks.session.currentSessionId = null;
     mocks.session.addNewSession.mockImplementation((id) => { mocks.session.currentSessionId = id; });
@@ -170,64 +167,6 @@ describe('chat admission queue integration', () => {
     expect(mocks.session.addNewSession).toHaveBeenCalledOnce();
     expect(new Set(sends.map(([, payload]) => payload.sessionId)).size).toBe(1);
     expect(sends.map(([, payload]) => payload.content)).toEqual(['first', 'second', 'third']);
-  });
-
-  it('suppresses IDE selection only after admitted delivery, scoped to the current session', async () => {
-    mocks.session.currentSessionId = 'first-session';
-    selectionRef.current = {
-      absolutePath: '/project/file.ts', relativePath: 'file.ts', workingDir: '/project',
-      startLine: 1, endLine: 1, selectedText: 'const selected = 1;', isGitignored: false,
-    };
-    const { result, rerender } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
-    await act(async () => { await Promise.resolve(); });
-    mocks.send.mockResolvedValueOnce({ status: 'error', error: 'Queue full' });
-    await act(async () => { expect(await result.current.sendMessage('retry me', InputModeValues.ASK_BEFORE_EDIT)).toBe(false); });
-    mocks.send.mockResolvedValueOnce({ queued: false, taskId: 'started-selection' });
-    await act(async () => { expect(await result.current.sendMessage('retry me', InputModeValues.ASK_BEFORE_EDIT)).toBe(true); });
-    await act(async () => { await result.current.sendMessage('same chat', InputModeValues.ASK_BEFORE_EDIT); });
-    mocks.session.currentSessionId = 'second-session';
-    act(() => { rerender(); });
-    await act(async () => { await result.current.sendMessage('new chat', InputModeValues.ASK_BEFORE_EDIT); });
-    const sends = mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE);
-    expect(sends[0][1].content).toContain('<ide_selection>');
-    expect(sends[1][1].content).toContain('<ide_selection>');
-    expect(sends[2][1].content).toBe('same chat');
-    expect(sends[3][1].content).toContain('<ide_selection>');
-  });
-
-  it('does not suppress undelivered IDE selection from a queued or cancelled prompt', async () => {
-    mocks.session.currentSessionId = 'queued-session';
-    selectionRef.current = {
-      absolutePath: '/project/file.ts', relativePath: 'file.ts', workingDir: '/project',
-      startLine: 1, endLine: 1, selectedText: 'const selected = 1;', isGitignored: false,
-    };
-    const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
-    await act(async () => { await Promise.resolve(); });
-    await act(async () => { await result.current.sendMessage('queued first', InputModeValues.ASK_BEFORE_EDIT); });
-    await act(async () => { await result.current.sendMessage('queued second', InputModeValues.ASK_BEFORE_EDIT); });
-    const cancelled = { ...tasks[0], state: 'cancelled' as const };
-    await act(async () => { tasks = []; pushTasks(cancelled); });
-    await act(async () => { await result.current.sendMessage('after cancellation', InputModeValues.ASK_BEFORE_EDIT); });
-    const sends = mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE);
-    expect(sends).toHaveLength(3);
-    for (const [, payload] of sends) expect(payload.content).toContain('<ide_selection>');
-  });
-
-  it('reinjects IDE selection after admitted work fails before delivery', async () => {
-    mocks.session.currentSessionId = 'failed-session';
-    selectionRef.current = {
-      absolutePath: '/project/file.ts', relativePath: 'file.ts', workingDir: '/project',
-      startLine: 1, endLine: 1, selectedText: 'const selected = 1;', isGitignored: false,
-    };
-    const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
-    await act(async () => { await Promise.resolve(); });
-    mocks.send.mockResolvedValueOnce({ queued: false, taskId: 'admitted-before-write' });
-    await act(async () => { await result.current.sendMessage('first attempt', InputModeValues.ASK_BEFORE_EDIT); });
-    await act(async () => { emit(MessageType.SERVICE_ERROR, { error: 'EPIPE' }); });
-    await act(async () => { await result.current.sendMessage('retry after pipe failure', InputModeValues.ASK_BEFORE_EDIT); });
-    const sends = mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE);
-    expect(sends).toHaveLength(2);
-    for (const [, payload] of sends) expect(payload.content).toContain('<ide_selection>');
   });
 
   it('scheduled delivery waits for real ChatStreamContext task admission and retains a rejected reservation', async () => {

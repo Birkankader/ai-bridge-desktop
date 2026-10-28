@@ -1,0 +1,28 @@
+{
+  "rail": {
+    "label": "Sohbetler",
+    "hide": "Kenar çubuğunu gizle",
+    "show": "Kenar çubuğunu göster",
+    "newChat": "Yeni sohbet",
+    "chooseProject": "Bir proje seç",
+    "noProject": "Sohbetlerini görmek için bir proje seç.",
+    "noSessions": "Bu projede henüz sohbet yok.",
+    "otherProjects": "Diğer projeler",
+    "projects": "Projeler",
+    "waiting": "Seni bekliyor",
+    "running": "Çalışıyor",
+    "openInNewWindow": "Yeni pencerede aç",
+    "moreActions": "Diğer işlemler: {{title}}",
+    "settings": "Ayarlar",
+    "noMatches": "Eşleşen sohbet yok.",
+    "scheduled": "Planlı mesajlar",
+    "backgroundTasks": "Arka plan görevleri",
+    "mcpServers": "MCP sunucuları",
+    "tasksRunning": "{{count}} çalışıyor",
+    "tasksDone": "{{count}} bitti"
+  },
+  "header": {
+    "newChat": "Yeni sohbet",
+    "project": "Proje"
+  }
+}

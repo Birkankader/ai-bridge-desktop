@@ -16,11 +16,11 @@ export function InputModeTag({ mode, onClick }: InputModeTagProps) {
 
   return (
       <Tag title={t(`modes.${mode}.description`, { defaultValue: config.description })} onClick={onClick}>
-        <ModeIcon mode={mode} className="w-5 h-5" />
+        <ModeIcon mode={mode} className="w-[20px] h-[20px]" />
         <span className="max-xs:hidden">{label}</span>
         <span className="xs:hidden">{label.split(' ')[0]} {label.split(' ')[1] ? '...' : ''}</span>
         {/* The one toolbar control that opens a list says so. */}
-        <ChevronDownIcon className="w-3.5 h-3.5 shrink-0 opacity-60" aria-hidden="true" />
+        <ChevronDownIcon className="w-[14px] h-[14px] shrink-0 opacity-60" aria-hidden="true" />
       </Tag>
   );
 }

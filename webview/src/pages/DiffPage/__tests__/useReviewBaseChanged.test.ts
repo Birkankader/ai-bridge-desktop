@@ -126,6 +126,87 @@ describe('useReviewBaseChanged', () => {
     expect(result.current.change?.reason).toBe('no-longer-applies');
   });
 
+  it('raises the banner for a rebuild that fails when none was up, as a reopened review needs', async () => {
+    // Nothing was pushed because nobody was listening when the file moved. The
+    // rebuild at open time is the first the review hears of it.
+    refreshDiffPreview.mockResolvedValue({
+      outcome: 'unrebuildable',
+      reason: 'no-longer-applies',
+      preview: null,
+    });
+    const { result } = renderHook(() => useReviewBaseChanged('t-reopened', vi.fn()));
+    expect(result.current.change).toBeNull();
+
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.change).toEqual({
+      blockedApproval: false,
+      overlapsAccepted: true,
+      reason: 'no-longer-applies',
+    });
+  });
+
+  it('says nothing about a review that was answered while the rebuild was asked for', async () => {
+    refreshDiffPreview.mockResolvedValue({ outcome: 'unknown', preview: null });
+    const { result } = renderHook(() => useReviewBaseChanged('t-answered', vi.fn()));
+
+    let resolved: unknown = 'unset';
+    await act(async () => {
+      resolved = await result.current.refresh();
+    });
+
+    expect(resolved).toBeNull();
+    expect(result.current.change).toBeNull();
+
+    // And a banner that is up is not rewritten into a different complaint.
+    act(() => emit({ toolUseId: 't-answered', reason: 'changed' }));
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.change?.reason).toBe('changed');
+  });
+
+  describe('markHeld', () => {
+    it('raises the banner for an approval the backend held', () => {
+      const { result } = renderHook(() => useReviewBaseChanged('t-held', vi.fn()));
+
+      act(() => result.current.markHeld());
+
+      expect(result.current.change).toEqual({
+        blockedApproval: true,
+        reason: 'changed',
+        overlapsAccepted: true,
+      });
+    });
+
+    it('marks a notice that is already up as the one that blocked, keeping its reason', () => {
+      const { result } = renderHook(() => useReviewBaseChanged('t-held-2', vi.fn()));
+      act(() => emit({ toolUseId: 't-held-2', reason: 'unreadable', overlapsAccepted: false }));
+
+      act(() => result.current.markHeld());
+
+      expect(result.current.change).toEqual({
+        blockedApproval: true,
+        reason: 'unreadable',
+        overlapsAccepted: false,
+      });
+    });
+
+    it('goes away with the rebuild, like any other banner', async () => {
+      refreshDiffPreview.mockResolvedValue({ outcome: 'refreshed', preview: preview('now\n') });
+      const { result } = renderHook(() => useReviewBaseChanged('t-held-3', vi.fn()));
+      act(() => result.current.markHeld());
+
+      await act(async () => {
+        await result.current.refresh();
+      });
+
+      expect(result.current.change).toBeNull();
+    });
+  });
+
   it('reports an unreadable file as unreadable', async () => {
     refreshDiffPreview.mockResolvedValue({
       outcome: 'unrebuildable',

@@ -107,6 +107,13 @@ export default {
           'label-fg': 'var(--tool-label-fg)',
         },
       },
+      // The conversation column of the Odak boards: 736px of content, centred. The
+      // transcript, the composer and the banners share it so they line up, and each
+      // keeps its own 16px gutter (px-4), hence 768px here. In px, like the rail's
+      // 248px: in rem it was 598px, because this app's root font is 13px.
+      maxWidth: {
+        column: '768px',
+      },
       boxShadow: {
         'token-sm': 'var(--shadow-sm)',
         'token-md': 'var(--shadow-md)',
@@ -118,6 +125,14 @@ export default {
       fontFamily: {
         'ide-ui': 'var(--ide-font-ui)',
         'ide-code': 'var(--ide-font-code)',
+        // Claude's prose (Literata). Defined with the theme; the message
+        // renderers adopt `font-prose` in R4b.
+        prose: 'var(--ide-font-prose)',
+        // Tailwind's own `font-sans` / `font-mono` resolve to the theme's
+        // families too, so the utilities already in the components pick up
+        // Instrument Sans and DM Mono instead of the platform defaults.
+        sans: 'var(--ide-font-ui)',
+        mono: 'var(--ide-font-code)',
       },
       animation: {
         'fade-in': 'fadeIn 0.2s ease-out',

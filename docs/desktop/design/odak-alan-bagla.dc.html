@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Odak: sohbete proje bağla</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Literata:opsz,wght@7..72,400;7..72,500;7..72,600&amp;display=swap">
+<style>
+/* Odak: one calm reading column. Here the @ menu finds a file in a project the chat cannot see yet and offers to link it. */
+:root {
+  --chrome: #EDF0F3;
+  --ground: #F5F7F9;
+  --card: #FFFFFF;
+  --ink: #1B2430;
+  --muted: #556070;
+  --line: #DCE1E7;
+  --pine: #1F6B57;
+  --pine-dark: #17523F;
+  --pine-soft: #E2EFEA;
+  --wait: #8A5300;
+  --wait-soft: #FBF0DC;
+  --wait-line: #E8CF9F;
+  --add: #1D6B42;
+  --del: #A82A1E;
+  --user-bg: #E7ECF1;
+  --serif: "Literata", Georgia, "Times New Roman", serif;
+  --ui: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "DM Mono", Consolas, "Cascadia Mono", monospace;
+}
+body { margin: 0; }
+a { color: var(--pine); }
+a:hover { color: var(--pine-dark); }
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--pine); outline-offset: 2px; }
+.app { height: 100vh; min-height: 720px; display: flex; flex-direction: column; background: var(--ground); color: var(--ink); font-family: var(--ui); font-size: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.spacer { flex: 1; }
+kbd { font-family: var(--mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; background: var(--card); }
+code { font-family: var(--mono); font-size: 0.86em; background: var(--user-bg); border-radius: 4px; padding: 1px 5px; }
+
+.titlebar { height: 40px; flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: var(--chrome); border-bottom: 1px solid var(--line); }
+.tb-left { display: flex; align-items: center; gap: 8px; padding-left: 8px; }
+.tb-center { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tb-title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-proj { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; background: var(--card); }
+.tb-right { display: flex; justify-content: flex-end; align-items: center; height: 100%; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.mark-bg { fill: #1F6B57; }
+.icon-btn { width: 32px; height: 32px; display: inline-grid; place-items: center; border-radius: 8px; color: var(--muted); }
+.icon-btn:hover { background: rgba(27, 36, 48, 0.07); color: var(--ink); }
+.win { width: 46px; height: 40px; display: grid; place-items: center; color: var(--ink); }
+.win:hover { background: rgba(27, 36, 48, 0.08); }
+.win.close:hover { background: #C42B1C; color: #FFFFFF; }
+
+.body { flex: 1; display: flex; min-height: 0; position: relative; }
+
+.rail { width: 248px; flex: none; background: var(--chrome); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; padding: 12px 10px 12px; }
+.rail-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted); font-size: 13px; }
+.rail-search kbd { margin-left: auto; }
+.proj-switch { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; text-align: left; width: 100%; }
+.proj-switch:hover { background: rgba(27, 36, 48, 0.06); }
+.proj-name { font-weight: 600; font-size: 14px; display: block; }
+.proj-branch { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+.new-chat { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--pine-dark); font-weight: 600; font-size: 13px; }
+.new-chat:hover { background: var(--pine-soft); }
+.new-chat kbd { margin-left: auto; font-weight: 400; }
+.group { display: flex; flex-direction: column; gap: 2px; }
+.group-label { font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 8px 4px; }
+.sess { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 8px; text-decoration: none; color: var(--ink); border: 1px solid transparent; }
+.sess:hover { background: rgba(27, 36, 48, 0.05); color: var(--ink); }
+.sess.active { background: var(--card); border-color: var(--line); }
+.sess-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.sess-title { font-size: 13px; font-weight: 500; line-height: 1.35; }
+.sess-sub { font-size: 12px; color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-top: 5px; background: transparent; border: 1.5px solid #9AA4B1; }
+.dot-run { background: var(--pine); border-color: var(--pine); }
+.dot-done { background: #9AA4B1; border-color: #9AA4B1; }
+.proj-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; font-size: 13px; }
+.proj-row:hover { background: rgba(27, 36, 48, 0.05); color: var(--ink); }
+.sq { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.proj-row .meta { margin-left: auto; font-size: 12px; color: var(--muted); }
+.proj-row.here { background: rgba(27, 36, 48, 0.06); font-weight: 600; }
+.ws-glyph { flex: none; }
+.badge-wait { color: var(--wait); background: var(--wait-soft); }
+.badge { margin-left: auto; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
+.badge-review { color: #3E4AA8; background: #E6E8F7; }
+.badge-err { color: var(--del); background: #FBE6E3; }
+.rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--line); padding-top: 10px; }
+.foot-row { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 8px; border-radius: 8px; font-size: 13px; text-align: left; width: 100%; }
+.foot-row:hover { background: rgba(27, 36, 48, 0.06); }
+.foot-row .meta { margin-left: auto; font-size: 12px; color: var(--muted); }
+.foot-row .meta.warn { color: var(--wait); font-weight: 600; }
+.foot-ico { color: var(--muted); display: grid; }
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.scroll { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; padding: 24px 24px 14px; }
+.column { width: 100%; max-width: 736px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.entry { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: start; }
+.gutter { display: flex; flex-direction: column; gap: 2px; padding-top: 3px; font-size: 12px; color: var(--muted); }
+.gutter time { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
+.user-msg { background: var(--user-bg); border-radius: 12px; padding: 11px 16px; font-size: 15px; line-height: 1.55; }
+.user-msg p { margin: 0; }
+.prose { font-family: var(--serif); font-size: 17px; line-height: 1.62; margin: 0; text-wrap: pretty; }
+.prose code { font-size: 0.8em; }
+
+.steps { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.steps li + li { border-top: 1px solid #E9EDF1; }
+.step { width: 100%; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 12px; text-align: left; font-size: 13.5px; }
+.step:hover { background: #F7F9FA; }
+.step-ico { color: var(--muted); display: grid; }
+.step-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.step-main b { font-weight: 600; font-family: var(--mono); font-size: 12.5px; }
+.step-path { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+.step-res { margin-left: auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.step-chev { color: #8A94A2; display: grid; }
+.stat { font-family: var(--mono); font-size: 12px; display: inline-flex; gap: 6px; }
+.add { color: var(--add); }
+.del { color: var(--del); }
+
+.dock { flex: none; padding: 0 24px 16px; }
+.dock-inner { max-width: 736px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.changes { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); font-size: 13px; }
+.changes .ico { color: var(--muted); display: grid; }
+.btn-small { height: 26px; padding: 0 12px; border-radius: 7px; font-size: 13px; font-weight: 600; background: var(--pine-soft); color: var(--pine-dark); }
+.btn-small:hover { background: #D3E7DF; }
+.comp-wrap { position: relative; }
+.composer { background: var(--card); border: 1px solid var(--pine); border-radius: 14px; padding: 12px 10px 8px 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 0 0 3px rgba(31, 107, 87, 0.12); }
+.composer textarea { border: 0; resize: none; font: 15px/1.5 var(--ui); color: var(--ink); background: transparent; width: 100%; padding: 0; outline: none; }
+.comp-bar { display: flex; align-items: center; gap: 6px; }
+.chip { height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 8px 0 10px; border-radius: 7px; font-size: 13px; color: var(--ink); }
+.chip:hover { background: #EEF1F4; }
+.chip .chev { color: #7C8694; display: grid; }
+.ctx { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); height: 28px; padding: 0 8px; border-radius: 7px; font-variant-numeric: tabular-nums; }
+.ctx:hover { background: #EEF1F4; }
+.send { width: 32px; height: 32px; border-radius: 9px; background: var(--pine); color: #FFFFFF; display: grid; place-items: center; }
+.send:hover { background: var(--pine-dark); }
+
+.ptag { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 6px; font: 600 11.5px/1 var(--ui); white-space: nowrap; }
+.ptag::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
+.p-ab { color: #17523F; background: #E2EFEA; }
+.p-pw { color: #1E5A85; background: #E4EEF6; }
+.p-pk { color: #6B4A12; background: #F4ECDD; }
+
+.mention { position: absolute; left: 0; bottom: calc(100% + 8px); width: min(620px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 2px 4px rgba(27, 36, 48, 0.05), 0 18px 44px rgba(27, 36, 48, 0.16); overflow: hidden; }
+.m-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #E9EDF1; font-size: 13px; color: var(--muted); }
+.m-head b { color: var(--ink); font-weight: 600; font-family: var(--mono); font-size: 12.5px; }
+.m-list { list-style: none; margin: 0; padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.m-group { display: flex; align-items: center; gap: 8px; padding: 8px 8px 6px; font-size: 12.5px; color: var(--muted); }
+.m-group .m-note { display: inline-flex; align-items: center; gap: 5px; }
+.m-group .m-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.m-row { width: 100%; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; text-align: left; font-size: 13.5px; }
+.m-row:hover { background: #F4F6F8; }
+.m-row .m-ico { color: var(--muted); display: grid; }
+.m-row .m-name { font-family: var(--mono); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.m-row .m-dir { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.m-row.on { background: #EAF3EF; box-shadow: inset 0 0 0 1px #BFD9CE; }
+.m-act { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; color: var(--pine-dark); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.m-act kbd { color: var(--pine-dark); border-color: #BFD9CE; background: #F5FAF8; }
+.m-sep { height: 1px; background: #E9EDF1; margin: 6px 4px; }
+.m-foot { border-top: 1px solid #E9EDF1; background: #F8FAFB; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.m-explain { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.5; color: var(--ink); margin: 0; }
+.m-explain .ico { color: #1E5A85; display: grid; padding-top: 2px; }
+.m-save { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.m-save input { width: 16px; height: 16px; margin: 0; accent-color: var(--pine); }
+.m-save .muted { color: var(--muted); }
+.m-cli { margin-top: -4px; padding-left: 26px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-keys { display: flex; gap: 16px; font-size: 12px; color: var(--muted); padding-top: 2px; }
+.m-keys span { display: inline-flex; align-items: center; gap: 6px; }
+
+@media (max-width: 900px) {
+  .rail { display: none; }
+  .tb-proj { display: none; }
+  .entry { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .gutter { flex-direction: row; gap: 8px; }
+  .chip.mode { display: none; }
+  .m-cli { display: none; }
+}
+</style>
+</helmet>
+<div class="app">
+  <header class="titlebar">
+    <div class="tb-left">
+      <button class="icon-btn" aria-label="Kenar çubuğunu daralt"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"></rect><path d="M6 2.5v11"></path></svg></button>
+      <span class="brand"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect class="mark-bg" width="18" height="18" rx="5"></rect><path d="M4 12.5c1.4-4.2 8.6-4.2 10 0M4 12.5h10" stroke="#FFFFFF" stroke-width="1.6" fill="none" stroke-linecap="round"></path></svg>AI Bridge</span>
+    </div>
+    <div class="tb-center">
+      <span class="tb-title">README kurulum bölümü</span>
+      <span class="tb-proj">ai-bridge</span>
+    </div>
+    <div class="tb-right">
+      <button class="icon-btn" aria-label="Oturum işlemleri" style="margin-right: 6px"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.3"></circle><circle cx="8" cy="8" r="1.3"></circle><circle cx="12.5" cy="8" r="1.3"></circle></svg></button>
+      <button class="win" aria-label="Simge durumuna küçült"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0 5h10"></path></svg></button>
+      <button class="win" aria-label="Ekranı kapla"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9" rx="1"></rect></svg></button>
+      <button class="win close" aria-label="Kapat"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9"></path></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="rail" aria-label="Oturumlar">
+      <button class="rail-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg>Ara ve komutlar<kbd>Ctrl K</kbd></button>
+
+      <button class="proj-switch" aria-label="Proje değiştir: ai-bridge">
+        <span style="flex: 1; min-width: 0">
+          <span class="proj-name">ai-bridge</span>
+          <span class="proj-branch"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="5" cy="4" r="1.6"></circle><circle cx="5" cy="12" r="1.6"></circle><circle cx="11" cy="6" r="1.6"></circle><path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3"></path></svg>Ai-Bridge-UI-Refactor</span>
+        </span>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="color: #7C8694"><path d="M4 6l4 4 4-4"></path></svg>
+      </button>
+
+      <button class="new-chat"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M8 3v10M3 8h10"></path></svg>Yeni sohbet<kbd>Ctrl N</kbd></button>
+
+      <div class="group">
+        <div class="group-label">Bugün</div>
+        <a class="sess active" href="#" aria-current="page"><span class="dot"></span><span class="sess-text"><span class="sess-title">README kurulum bölümü</span><span class="sess-sub">Sıra sende</span></span></a>
+        <a class="sess" href="#"><span class="dot dot-run"></span><span class="sess-text"><span class="sess-title">Tauri kabuğu: pencere ve tepsi</span><span class="sess-sub">Çalışıyor, cargo tauri dev</span></span></a>
+        <a class="sess" href="#"><span class="dot dot-done"></span><span class="sess-text"><span class="sess-title">Ayarlar aramasında kısa etiket önce</span><span class="sess-sub">Tamamlandı, 14:09</span></span></a>
+      </div>
+
+      <div class="group">
+        <div class="group-label">Daha önce</div>
+        <a class="sess" href="#"><span class="dot"></span><span class="sess-text"><span class="sess-title">Görüntü proxy'si: office gateway denemesi</span><span class="sess-sub">Dün</span></span></a>
+      </div>
+
+      <div class="group">
+        <div class="group-label">Çalışma alanları</div>
+        <a class="proj-row" href="#"><svg class="ws-glyph" width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><rect x="6" y="1.5" width="10.5" height="10.5" rx="3" fill="#8C6420"></rect><rect x="1.5" y="6" width="10.5" height="10.5" rx="3" fill="#1E5A85" stroke="#EDF0F3" stroke-width="1.5"></rect></svg>Site ve postkit<span class="meta">Dün</span></a>
+      </div>
+
+      <div class="group">
+        <div class="group-label">Diğer projeler</div>
+        <a class="proj-row" href="#"><span class="sq" style="background: #1E5A85"></span>personel-website<span class="badge badge-review">1 inceleme</span></a>
+        <a class="proj-row" href="#"><span class="sq" style="background: #6B4A12"></span>postkit<span class="badge badge-err">Sınırda, 15:30</span></a>
+      </div>
+
+      <div class="rail-foot">
+        <button class="foot-row"><span class="foot-ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M8 5v3.2l2 1.3"></path></svg></span>Planlı mesaj<span class="meta">Yarın 09:00</span></button>
+        <button class="foot-row"><span class="foot-ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 2 5l6 3 6-3-6-3zM2 8l6 3 6-3M2 11l6 3 6-3"></path></svg></span>Arka plan görevleri<span class="meta">1 bitti</span></button>
+        <button class="foot-row"><span class="foot-ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M6 2v3M10 2v3M4.5 5h7v2.5a3.5 3.5 0 0 1-7 0V5zM8 11v3"></path></svg></span>MCP sunucuları<span class="meta warn">3 / 4</span></button>
+        <button class="foot-row"><span class="foot-ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4h6M12.5 4h1M2.5 8h1M7 8h6.5M2.5 12h7M13 12h0.5"></path><circle cx="10.5" cy="4" r="1.5"></circle><circle cx="5.2" cy="8" r="1.5"></circle><circle cx="11.3" cy="12" r="1.5"></circle></svg></span>Ayarlar</button>
+      </div>
+    </nav>
+
+    <main class="main">
+      <div class="scroll">
+        <div class="column">
+          <article class="entry">
+            <div class="gutter"><time>15:02</time><span>Sen</span></div>
+            <div class="user-msg"><p>README'deki kurulum bölümünü sadeleştir. Önce güncelleme deposunu eklemeyi anlatsın, diskten kurulum ikinci sırada kalsın.</p></div>
+          </article>
+
+          <article class="entry">
+            <div class="gutter"><time>15:04</time><span>2 adım</span></div>
+            <ul class="steps">
+              <li><button class="step" aria-expanded="false"><span class="step-ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h5l3 3v9H4z"></path><path d="M9 2v3h3"></path></svg></span><span class="step-main"><b>README.md</b> okundu</span><span class="step-res">satır 15–40</span><span class="step-chev"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 4l4 4-4 4"></path></svg></span></button></li>
+              <li><button class="step" aria-expanded="false"><span class="step-ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"></path></svg></span><span class="step-main"><b>README.md</b> düzenlendi <span class="stat"><span class="add">+7</span><span class="del">−5</span></span></span><span class="step-res">Onaylandı 15:04</span><span class="step-chev"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 4l4 4-4 4"></path></svg></span></button></li>
+            </ul>
+          </article>
+
+          <article class="entry">
+            <div class="gutter"><time>15:05</time><span>Claude</span></div>
+            <p class="prose">Kurulum artık iki adım: önce depo adresi, sonra diskten kurulum. Aynı metnin sitede bir kopyası varsa ona buradan erişemiyorum; site bu sohbetin projesinde değil.</p>
+          </article>
+        </div>
+      </div>
+
+      <div class="dock">
+        <div class="dock-inner">
+          <div class="changes">
+            <span class="ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h5l3 3v9H4z"></path><path d="M6.5 8h3M8 6.5v3M6.5 11.5h3"></path></svg></span>
+            <span>1 dosya değişti</span>
+            <span class="stat"><span class="add">+7</span><span class="del">−5</span></span>
+            <span class="spacer"></span>
+            <button class="btn-small">İncele</button>
+          </div>
+
+          <div class="comp-wrap">
+            <section class="mention" aria-label="Dosya ekle: projects">
+              <div class="m-head">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg>
+                <span><b>projects</b> için dosyalar</span>
+                <span class="spacer"></span>
+                <span>Bilinen 3 projede arandı</span>
+              </div>
+              <ul class="m-list" role="listbox" aria-label="Eşleşen dosyalar">
+                <li class="m-group" role="presentation"><span class="ptag p-ab">ai-bridge</span><span class="m-note">bu sohbette</span><span class="m-count">3</span></li>
+                <li role="presentation"><button class="m-row" role="option" aria-selected="false"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h5l3 3v9H4z"></path><path d="M9 2v3h3"></path></svg></span><span class="m-name">projects-store.ts</span><span class="m-dir">backend/src/core/features</span></button></li>
+                <li role="presentation"><button class="m-row" role="option" aria-selected="false"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h5l3 3v9H4z"></path><path d="M9 2v3h3"></path></svg></span><span class="m-name">getProjectsList.ts</span><span class="m-dir">backend/src/core/features</span></button></li>
+                <li role="presentation"><button class="m-row" role="option" aria-selected="false"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h5l3 3v9H4z"></path><path d="M9 2v3h3"></path></svg></span><span class="m-name">getProjects.ts</span><span class="m-dir">backend/src/core/handlers</span></button></li>
+                <li class="m-sep" role="presentation"></li>
+                <li class="m-group" role="presentation">
+                  <span class="ptag p-pw">personel-website</span>
+                  <span class="m-note"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6.5 9.5l3-3M5 8l-1.5 1.5a2.5 2.5 0 0 0 3.5 3.5L8.5 11.5M11 8l1.5-1.5A2.5 2.5 0 0 0 9 3L7.5 4.5"></path><path d="M2.5 2.5l11 11"></path></svg>bu sohbete bağlı değil</span>
+                  <span class="m-count">1</span>
+                </li>
+                <li role="presentation"><button class="m-row on" role="option" aria-selected="true"><span class="m-ico"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M4 2h5l3 3v9H4z"></path><path d="M9 2v3h3"></path></svg></span><span class="m-name">projects.ts</span><span class="m-dir">src/data</span><span class="m-act">Bağla ve ekle<kbd>Enter</kbd></span></button></li>
+              </ul>
+              <div class="m-foot">
+                <p class="m-explain">
+                  <span class="ico"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6.5 9.5l3-3M5 8l-1.5 1.5a2.5 2.5 0 0 0 3.5 3.5L8.5 11.5M11 8l1.5-1.5A2.5 2.5 0 0 0 9 3L7.5 4.5"></path></svg></span>
+                  <span>Bağlarsan personel-website bu sohbete eklenir. Claude oradaki dosyaları da okuyup düzenleyebilir; sohbet bir sonraki mesajdan itibaren iki projeyle sürer.</span>
+                </p>
+                <div class="m-cli">Komut satırında: --add-dir C:\Users\you\Projects\personel-website</div>
+                <div class="m-save">
+                  <input id="bagla-kaydet" type="checkbox" checked>
+                  <label for="bagla-kaydet">Çalışma alanı olarak kaydet <span class="muted">ai-bridge ve personel-website</span></label>
+                </div>
+                <div class="m-keys">
+                  <span><kbd>↑</kbd><kbd>↓</kbd>seç</span>
+                  <span><kbd>Enter</kbd>bağla ve ekle</span>
+                  <span><kbd>Esc</kbd>kapat</span>
+                </div>
+              </div>
+            </section>
+
+            <div class="composer">
+              <label for="bagla-msg" class="sr">Mesaj</label>
+              <textarea id="bagla-msg" rows="2">Sitedeki kurulum metnini de buna göre güncelle @projects</textarea>
+              <div class="comp-bar">
+                <button class="icon-btn" aria-label="Görsel, dosya veya klasör ekle"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M13 7.5l-5 5a3 3 0 0 1-4.2-4.2l5.3-5.3a2 2 0 0 1 2.8 2.8L6.6 11a1 1 0 0 1-1.4-1.4L10 4.8"></path></svg></button>
+                <button class="chip" aria-label="Model: Opus 5.5">Opus 5.5<span class="chev"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></span></button>
+                <button class="chip" aria-label="Efor: Yüksek">Yüksek<span class="chev"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></span></button>
+                <button class="chip mode" aria-label="İzin modu: Düzenlemeden önce sor">Düzenlemeden önce sor<span class="chev"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg></span></button>
+                <span class="spacer"></span>
+                <button class="ctx" aria-label="Bağlam: yüzde 12 kullanıldı, 24 bin / 200 bin token"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke="#DCE1E7" stroke-width="2"></circle><circle cx="8" cy="8" r="6" stroke="#1F6B57" stroke-width="2" stroke-dasharray="4.5 37.7" transform="rotate(-90 8 8)"></circle></svg>%12</button>
+                <button class="send" aria-label="Gönder"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"></path></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900} }'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

@@ -57,8 +57,10 @@ function flatten(catalog: Catalog, prefix = ''): Map<string, string> {
 /**
  * Plural categories i18next asks for, per shipped language. `Intl.PluralRules`
  * also reports a CLDR `many` category for Spanish/French/Portuguese at
- * million-scale counts; no UI count here reaches that, and every shipped catalog
- * uses the one/other pair, so that is what the check enforces.
+ * million-scale counts; almost no UI count reaches that, so the catalogs use the
+ * one/other pair and that is what the check enforces. The one count that can
+ * (the lines of the UI log, `support.copyFrontLogDone`) carries `many` as well,
+ * and `copyLogPlurals.test.ts` pins it.
  * Languages with a single plural form get the English pair by default.
  */
 const PLURAL_CATEGORIES: Record<string, readonly string[]> = {

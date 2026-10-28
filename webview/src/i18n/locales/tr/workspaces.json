@@ -1,0 +1,110 @@
+{
+  "newWorkspace": "Yeni çalışma alanı",
+  "dialog": {
+    "createTitle": "Çalışma alanı oluştur",
+    "editTitle": "Çalışma alanını düzenle",
+    "purpose": "Birbirine bağlı projeleri tek sohbette çalıştır. Claude hepsini aynı bağlamda okur ve düzenler.",
+    "editPurpose": "Adını değiştir, bağlı projeleri düzenle ya da CLAUDE.md anahtarını aç veya kapat.",
+    "close": "Kapat",
+    "nameLabel": "Ad",
+    "namePlaceholder": "Örn. Uygulama ve site",
+    "projectsLabel": "Projeler",
+    "main": "Ana proje",
+    "linked": "Bağlı",
+    "mainChoice": "Ana proje",
+    "removeProject": "{{project}} projesini çalışma alanından çıkar",
+    "addProject": "Proje ekle",
+    "addProjectHint": "bilinen bir proje ya da bir klasör seç",
+    "knownProjects": "Bilinen projeler",
+    "noOtherProjects": "Başka bilinen proje yok.",
+    "pickFolder": "Klasör seç…",
+    "rule": "Sohbetler ana projede saklanır ve komutlar varsayılan olarak orada çalışır. Ana proje sonradan değişmez; bağlı projeleri istediğin zaman ekleyip çıkarabilirsin.",
+    "claudeMdTitle": "Bağlı projelerin CLAUDE.md dosyalarını da oku",
+    "claudeMdHint": "Her bağlı projenin kendi talimatları da Claude'a gider.",
+    "cliToggle": "Komut satırı karşılığı",
+    "cliCopy": "Kopyala",
+    "cliCopied": "Kopyalandı",
+    "cliShellPowerShell": "PowerShell",
+    "cliShellSh": "Kabuk",
+    "cliNote": "Terminalde aynı kurulumu bu komutla açarsın. Ortam değişkeni yalnız CLAUDE.md anahtarı açıkken eklenir.",
+    "summary_one": "{{count}} proje",
+    "summary_other": "{{count}} proje",
+    "needName": "Çalışma alanına bir ad ver.",
+    "needLinked": "En az bir bağlı proje ekle.",
+    "cancel": "İptal",
+    "create": "Çalışma alanını oluştur",
+    "save": "Değişiklikleri kaydet",
+    "delete": "Çalışma alanını sil",
+    "deleteConfirmTitle": "“{{name}}” silinsin mi?",
+    "deleteConfirmBody": "Sohbetleri yine {{project}} altında listelenir. Diskteki hiçbir şey silinmez.",
+    "deleteConfirm": "Sil",
+    "deleteCancel": "Vazgeç",
+    "errorFallback": "Çalışma alanı kaydedilemedi.",
+    "unsupported": "Uygulamanın bu sürümü henüz çalışma alanlarını yönetemiyor."
+  },
+  "list": {
+    "heading": "Çalışma alanları",
+    "empty": "Henüz çalışma alanı yok. Birbirine bağlı projeleri tek sohbette çalıştırmak için bir alan oluştur.",
+    "edit": "Düzenle",
+    "editLabel": "{{name}} çalışma alanını düzenle",
+    "delete": "Sil",
+    "deleteLabel": "{{name}} çalışma alanını sil"
+  },
+  "rail": {
+    "heading": "Çalışma alanları",
+    "switcher": "Çalışma alanı: {{name}}. Değiştir",
+    "workspaceChats": "Bu alandaki sohbetler",
+    "noChats": "Bu alanda henüz sohbet yok."
+  },
+  "picker": {
+    "heading": "Çalışma alanları",
+    "projects": "Projeler",
+    "search": "Alan veya proje ara",
+    "noMatches": "Eşleşen alan ya da proje yok.",
+    "membership_one": "Alan: {{names}}",
+    "membership_other": "Alanlar: {{names}}",
+    "chats_one": "{{count}} sohbet",
+    "chats_other": "{{count}} sohbet",
+    "membershipChats": "{{membership}}, {{chats}}",
+    "note": "Bir proje birden çok çalışma alanında olabilir. Sohbetler başladıkları alanda listelenir; projeyi tek başına açınca yalnızca kendi sohbetleri görünür."
+  },
+  "header": {
+    "workspace": "Çalışma alanı"
+  },
+  "permission": {
+    "runsIn": "Çalışacağı yer",
+    "fileIn": "Dosyanın yeri",
+    "fullCommand": "Tam komut"
+  },
+  "changes": {
+    "summaryProjects_one": "{{projects}} projede {{count}} dosya değişti",
+    "summaryProjects_other": "{{projects}} projede {{count}} dosya değişti"
+  },
+  "composer": {
+    "placeholder": "{{agent}} ile konuş. @ ile bu çalışma alanındaki her projeden dosya seçebilirsin, / komutlar için…",
+    "queuePlaceholder": "Sıraya mesaj ekle. @ ile bu çalışma alanındaki her projeden dosya seçebilirsin…"
+  },
+  "mention": {
+    "inChat": "bu sohbette",
+    "notLinked": "bu sohbete bağlı değil",
+    "linkAndAdd": "Bağla ve ekle",
+    "linking": "Bağlanıyor…",
+    "explain": "{{project}} projesini bağlarsan bu sohbete eklenir. Claude oradaki dosyaları da okuyup düzenleyebilir; sohbet bir sonraki mesajdan itibaren bağlı projeyle sürer.",
+    "cli": "Komut satırında:",
+    "saveAsWorkspace": "Çalışma alanı olarak kaydet",
+    "linkFailed": "Proje bağlanamadı: {{error}}",
+    "linkUnavailable": "Bağlama şu anda kullanılamıyor."
+  },
+  "harness": {
+    "linkedProjectsClaudeOnly": "Bağlı projeler yalnızca Claude Code ile kullanılır; bu sohbetin ajanı yalnızca ana projede çalışır."
+  },
+  "review": {
+    "kickerProjects_one": "Bu oturumdaki değişiklikler, {{count}} projede",
+    "kickerProjects_other": "Bu oturumdaki değişiklikler, {{count}} projede",
+    "group": "{{project}} dosyaları",
+    "groupOutside": "Çalışma alanının dışında",
+    "git_one": "{{count}} değişiklik, commit edilmedi",
+    "git_other": "{{count}} değişiklik, commit edilmedi",
+    "gitClean": "Commit edilmemiş bir şey yok"
+  }
+}

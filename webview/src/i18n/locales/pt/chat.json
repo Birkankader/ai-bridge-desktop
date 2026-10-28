@@ -7,8 +7,8 @@
       "prompt": "Explique o propósito, a arquitetura e os principais pontos de entrada deste projeto. Não altere nenhum arquivo."
     },
     "review": {
-      "label": "Revisar o código selecionado",
-      "prompt": "Revise o código do contexto do editor anexado quanto a correção, clareza e possíveis bugs. Se nenhum código estiver anexado, pergunte qual código devo revisar. Ainda não edite arquivos."
+      "label": "Revisar um arquivo",
+      "prompt": "Revise o código do arquivo que eu mencionar quanto a correção, clareza e possíveis bugs. Se eu não tiver mencionado um arquivo, pergunte qual código devo revisar. Ainda não edite arquivos."
     },
     "plan": {
       "label": "Planejar uma alteração",
@@ -44,17 +44,6 @@
   },
   "inputBanner": {
     "close": "Fechar"
-  },
-  "connectionLost": {
-    "offline": "Sem conexão com a internet. Aguardando a rede{{dots}}",
-    "reconnecting": "Backend desconectado. Reconectando{{dots}}",
-    "retryingIn": "Backend desconectado. Próxima tentativa em {{seconds}} s",
-    "retryNow": "Tentar agora"
-  },
-  "browserPermission": {
-    "enableFromSettings": "Ativar nas configurações do navegador",
-    "allow": "Permitir",
-    "dismiss": "Dispensar"
   },
   "streamError": {
     "authDiagnosis": {
@@ -137,14 +126,13 @@
       "newChat": "Novo Chat",
       "noMatchingSessions": "Nenhuma sessão correspondente",
       "noSessionsYet": "Ainda não há sessões",
-      "wslHostMismatch": "Este projeto está no WSL. Abra-o pelo seu shell do WSL (execute `ai-bridge`) para ver as conversas anteriores."
+      "wslHostMismatch": "Este projeto está no WSL, então o aplicativo do Windows não consegue mostrar as conversas anteriores dele. Abra o projeto a partir de uma unidade do Windows ou use o Claude Code no seu shell do WSL."
     },
     "workingDir": {
       "switchDisabledTitle": "Não é possível trocar o diretório de trabalho enquanto uma sessão está ativa",
       "switchTitle": "Trocar diretório de trabalho",
       "draftBadge": "Rascunho",
       "draftBadgeTitle": "Escolhido via Adicionar novo — torna-se um diretório de trabalho permanente ao iniciar uma sessão aqui.",
-      "ideRootTitle": "Raiz do projeto do IDE",
       "loading": "Carregando…",
       "noWorkingDirectoriesFound": "Nenhum diretório de trabalho encontrado",
       "browseAll": "Procurar todos…",
@@ -288,7 +276,6 @@
     "thinking": "Pensando"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "Carregando diretório de trabalho...",
     "loadingEarlierMessages": "Carregando mensagens anteriores…",
     "loadOlderMessages": "Carregar mensagens mais antigas"
   },
@@ -388,17 +375,10 @@
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
-    "explain": "Explain how the selected code works and the important decisions behind it.",
-    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
-    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
-    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
-  },
-  "codeSelection": {
-    "code": "Selected code",
-    "file": "Open file",
-    "remove": "Remove {{kind}} from your question",
-    "include": "Include {{kind}} in your question",
-    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+    "explain": "Explique como funciona o código do arquivo que eu mencionar e as decisões importantes por trás dele.",
+    "refactor": "Simplifique o código do arquivo que eu mencionar, preservando seu comportamento. Explique suas alterações.",
+    "test": "Adicione testes relevantes para o código do arquivo que eu mencionar, usando o framework de testes que o projeto já utiliza.",
+    "fix": "Encontre e corrija problemas no código do arquivo que eu mencionar. Explique a causa e verifique a correção."
   },
   "apiRecovery": {
     "waiting": {
@@ -450,5 +430,22 @@
     "label": "Minhas mensagens",
     "item": "Mensagem {{index}}: {{preview}}",
     "attachmentOnly": "Anexo"
+  },
+  "entry": {
+    "now": "Agora",
+    "steps_one": "{{count}} passo",
+    "steps_other": "{{count}} passos"
+  },
+  "changes": {
+    "summary_one": "{{count}} arquivo alterado",
+    "summary_other": "{{count}} arquivos alterados",
+    "statLabel": "{{added}} linhas adicionadas, {{removed}} removidas",
+    "waiting": "{{count}} aguardando",
+    "pending": "Aguardando você",
+    "review": "Revisar",
+    "reviewLabel": "Revisar as alterações desta conversa"
+  },
+  "emptyState": {
+    "hint": "Descreva sua tarefa, anexe um arquivo com o clipe ou digite / para ver os comandos."
   }
 }

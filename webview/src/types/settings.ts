@@ -1,7 +1,7 @@
 import { AUTO_SCROLL_THRESHOLD_DEFAULT } from '@/utils/autoScroll';
 import type { TaskTemplate } from '@/shared/task-template';
 import { ZOOM_DEFAULT } from '@/utils/zoom';
-import { DiffSurface, BrowserDiffPresentation, type AcpHarnessId, type HarnessId } from '@/shared';
+import type { AcpHarnessId, HarnessId } from '@/shared';
 
 /**
  * Chat message line-height (unitless multiplier). Matches the CSS default in
@@ -14,7 +14,12 @@ export const LINE_HEIGHT_MAX = 10;
 export const LINE_HEIGHT_STEP = 0.1;
 
 /**
- * Setting key definitions, kept in sync with the Kotlin SettingsManager (settings.js file based)
+ * Setting key definitions (settings.js file based; the host keeps the file's other keys as they are).
+ *
+ * Keys that earlier releases wrote and the app no longer shows or writes are not members of this
+ * enum, but they may still be in a user's settings.js and the host leaves them there:
+ * `hostMode`, `diffSurface`, `browserDiffPresentation`, `showDiffInIde`, `attachEditorContext` and
+ * `focusInputOnEditorContext` (the JetBrains plugin and the browser mode are retired).
  */
 export enum SettingKey {
   // CLI
@@ -34,11 +39,8 @@ export enum SettingKey {
   // Models whose gateway reads images only on /v1/chat/completions; their image requests go there.
   CHAT_COMPLETIONS_IMAGE_MODELS = 'chatCompletionsImageModels',
 
-  // Appearance. In JetBrains mode, THEME=SYSTEM ("System (IDE)") also re-points
-  // the color tokens at the colors the IDE's applied theme resolves to, so the
-  // chat renders flush with the IDE surface (issue #267); LIGHT/DARK keep our
-  // own palette. In browser mode SYSTEM is "System (OS)" and only follows
-  // prefers-color-scheme, since no IDE colors are injected there.
+  // Appearance. THEME=SYSTEM ("System (OS)") follows prefers-color-scheme;
+  // LIGHT/DARK keep our own palette.
   THEME = 'theme',
   FONT_SIZE = 'fontSize',
   UI_DENSITY = 'uiDensity',
@@ -53,6 +55,9 @@ export enum SettingKey {
   // scroll stays the default reading mode (issue #179).
   SOFT_WRAP = 'softWrap',
   LOW_RESOURCE_MODE = 'lowResourceMode',
+  // Look for a newer AI Bridge once, shortly after it starts. Global only: it is decided before any
+  // project is open. Nothing is downloaded until the user chooses to install.
+  CHECK_FOR_UPDATES_ON_START = 'checkForUpdatesOnStart',
   // Column of dots at the transcript's start edge, one per user send; a click
   // scrolls to that send.
   MESSAGE_NAVIGATOR = 'messageNavigator',
@@ -64,17 +69,14 @@ export enum SettingKey {
   // Terminal
   TERMINAL_APP = 'terminalApp',
 
-  // Which program opens clicked file references (browser env; null = OS default,
+  // Which program opens clicked file references (null = OS default,
   // '$custom' = use the custom editor below)
   OPEN_FILES_WITH = 'openFilesWith',
 
   // Custom "open files with" program: { path, arguments }
   OPEN_FILES_WITH_CUSTOM = 'openFilesWithCustom',
 
-  // Host
-  HOST_MODE = 'hostMode',
-
-  // Settings screen open mode
+  // Where the settings screen opens: this window or a window of its own
   OPEN_SETTINGS_AS = 'openSettingsAs',
 
   // Chat history paging
@@ -89,8 +91,8 @@ export enum SettingKey {
   UI_DIRECTION = 'uiDirection',
 
   // ── GUI-only keys migrated out of the native ~/.claude/settings.json ────────
-  // (not part of Claude Code's official settings schema; see backend
-  //  settings-migration.ts). They now live in ~/.ai-bridge/settings.js.
+  // (not part of Claude Code's official settings schema). They live in
+  // ~/.ai-bridge/settings.js.
 
   // GUI interface display language (e.g. 'korean'); null → English. This is our
   // own i18n, unrelated to Claude's response language (a native key).
@@ -99,18 +101,8 @@ export enum SettingKey {
   // When true, Ctrl/Cmd+Enter sends and plain Enter inserts a newline.
   USE_CTRL_ENTER_TO_SEND = 'useCtrlEnterToSend',
 
-  // When true, move focus to the chat input after inserting a file path (Alt+K).
-  FOCUS_INPUT_ON_EDITOR_CONTEXT = 'focusInputOnEditorContext',
-
   // Auto-resume on usage-limit reset; seeds the limit banner default.
   AUTO_RESUME_ON_LIMIT = 'autoResumeOnLimit',
-
-  // Seeds the editor-context chip's state at the START of a session (/clear, reset,
-  // new session). Like the model or permission mode, it is a starting value only:
-  // clicking the chip mid-session changes that session alone and is never written
-  // back here. Anything other than an explicit `false` counts as enabled, so a
-  // missing or unreadable value leaves the feature on rather than silently off.
-  ATTACH_EDITOR_CONTEXT = 'attachEditorContext',
 
   // Whether the review opens by itself when the permission prompt goes up, or
   // waits for the user to click the file name in that prompt. Only about the
@@ -118,20 +110,6 @@ export enum SettingKey {
   // it to show. False leaves the prompt on its own, which is what people who
   // read the prompt rather than the diff asked for (#349).
   AUTO_OPEN_DIFF_ON_PERMISSION = 'autoOpenDiffOnPermission',
-
-  // Where a proposed file edit is shown for review while the permission prompt
-  // is up, so the user can see WHAT they are approving instead of just the file
-  // name. See {@link DiffSurface} for what each value means.
-  DIFF_SURFACE = 'diffSurface',
-
-  // How the built-in diff appears in a browser. Browser-only: an IDE shows it in
-  // an editor tab, which is not one of these. See {@link BrowserDiffPresentation}.
-  BROWSER_DIFF_PRESENTATION = 'browserDiffPresentation',
-
-  // [Legacy] Superseded by DIFF_SURFACE, which says WHERE to draw the diff rather
-  // than only whether the IDE may. Kept so the migration can read the old value
-  // (false meant "not in the IDE" = BUILT_IN) and then clear it.
-  SHOW_DIFF_IN_IDE = 'showDiffInIde',
 
   // Header dock arrangement: which overflow-menu items show as icons next to the
   // ⋮ button, and in what order. Global-only by product decision (the dock is
@@ -202,25 +180,14 @@ export const NO_PAGINATION_LIMIT = 1_000_000;
 
 /**
  * How the Settings screen opens from the gear button:
- * - overlay: a modal over the current session (keeps a running session mounted)
- * - new-tab: a dedicated editor tab / browser tab (the legacy openSettings path)
+ * - overlay: the settings page of this window (keeps a running session mounted)
+ * - new-tab: a window of its own
+ *
+ * The stored values keep the names settings files already hold.
  */
 export enum OpenSettingsMode {
   OVERLAY = 'overlay',
   NEW_TAB = 'new-tab',
-}
-
-// Defined in shared/ because the backend decides on them too (whether to ask the
-// IDE for a diff at all), and re-exported here so callers reach every setting
-// value through this module the way they do for the enums declared above.
-export { DiffSurface, BrowserDiffPresentation };
-
-/**
- * Where the chat opens (host), kept in sync with Kotlin HostMode / backend hostMode.
- */
-export enum HostMode {
-  EDITOR_TAB = 'editor-tab',
-  TOOL_WINDOW = 'tool-window',
 }
 
 /**
@@ -274,26 +241,21 @@ export interface SettingsState {
   [SettingKey.AUTO_SCROLL_THRESHOLD]: number;
   [SettingKey.SOFT_WRAP]: boolean;
   [SettingKey.LOW_RESOURCE_MODE]: boolean;
+  [SettingKey.CHECK_FOR_UPDATES_ON_START]: boolean;
   [SettingKey.MESSAGE_NAVIGATOR]: boolean;
   [SettingKey.USER_MESSAGE_COLOR]: string | null;
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: string | null;
   [SettingKey.TERMINAL_APP]: string | null;
   [SettingKey.OPEN_FILES_WITH]: string | null;
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: OpenFileWithCustom | null;
-  [SettingKey.HOST_MODE]: HostMode;
   [SettingKey.OPEN_SETTINGS_AS]: OpenSettingsMode;
   [SettingKey.CHAT_PAGINATION]: boolean;
   [SettingKey.INCLUDE_NESTED_SESSIONS]: boolean;
   [SettingKey.UI_DIRECTION]: UiDirection;
   [SettingKey.UI_LANGUAGE]: string | null;
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: boolean;
-  [SettingKey.FOCUS_INPUT_ON_EDITOR_CONTEXT]: boolean;
   [SettingKey.AUTO_RESUME_ON_LIMIT]: boolean;
-  [SettingKey.ATTACH_EDITOR_CONTEXT]: boolean;
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: boolean;
-  [SettingKey.DIFF_SURFACE]: DiffSurface;
-  [SettingKey.BROWSER_DIFF_PRESENTATION]: BrowserDiffPresentation;
-  [SettingKey.SHOW_DIFF_IN_IDE]: boolean | null;
   [SettingKey.DOCK_LAYOUT]: DockLayout;
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: boolean;
   [SettingKey.TASK_TEMPLATES]: TaskTemplate[];
@@ -321,26 +283,21 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.AUTO_SCROLL_THRESHOLD]: AUTO_SCROLL_THRESHOLD_DEFAULT,
   [SettingKey.SOFT_WRAP]: false,
   [SettingKey.LOW_RESOURCE_MODE]: true,
+  [SettingKey.CHECK_FOR_UPDATES_ON_START]: true,
   [SettingKey.MESSAGE_NAVIGATOR]: true,
   [SettingKey.USER_MESSAGE_COLOR]: null,
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: null,
   [SettingKey.TERMINAL_APP]: null,
   [SettingKey.OPEN_FILES_WITH]: null,
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: null,
-  [SettingKey.HOST_MODE]: HostMode.EDITOR_TAB,
   [SettingKey.OPEN_SETTINGS_AS]: OpenSettingsMode.OVERLAY,
   [SettingKey.CHAT_PAGINATION]: true,
   [SettingKey.INCLUDE_NESTED_SESSIONS]: false,
   [SettingKey.UI_DIRECTION]: UiDirection.LTR,
   [SettingKey.UI_LANGUAGE]: null,
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
-  [SettingKey.FOCUS_INPUT_ON_EDITOR_CONTEXT]: true,
   [SettingKey.AUTO_RESUME_ON_LIMIT]: true,
-  [SettingKey.ATTACH_EDITOR_CONTEXT]: true,
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,
-  [SettingKey.DIFF_SURFACE]: DiffSurface.IDE,
-  [SettingKey.BROWSER_DIFF_PRESENTATION]: BrowserDiffPresentation.NEW_TAB,
-  [SettingKey.SHOW_DIFF_IN_IDE]: null,
   [SettingKey.DOCK_LAYOUT]: { order: [], visible: [] },
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: true,
   [SettingKey.TASK_TEMPLATES]: [],

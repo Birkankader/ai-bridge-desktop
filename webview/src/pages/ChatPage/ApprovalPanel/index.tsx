@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { OptionButton, OptionItem } from './OptionButton';
 import { useApprovalKeyboard } from './useApprovalKeyboard';
 import {
@@ -16,11 +16,17 @@ interface Props {
    * plain wording for the collapsed bar, which is a single button.
    */
   title: ReactNode;
+  /** The glyph in the amber tile at the card's start: what kind of thing is asked. */
+  icon?: ReactNode;
   busy?: boolean;
   error?: string;
   /** Plain-text heading for the collapsed bar. Defaults to [title]. */
   collapsedTitle?: string;
   subtitle?: string;
+  /** The subtitle is a file path (or part of one): drawn in the code font, left to right. */
+  subtitleIsPath?: boolean;
+  /** Hover text for the subtitle, e.g. the full path behind a shortened one. */
+  subtitleTitle?: string;
   /** Optional highlighted note shown under the title (e.g. a usage warning). */
   notice?: string;
   /**
@@ -38,7 +44,8 @@ interface Props {
 
 export function ApprovalPanel(props: Props) {
   const { t } = useTranslation('chat');
-  const { title, busy = false, error, collapsedTitle, subtitle, notice, preview, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder'), onTextSubmit, onCancel } = props;
+  const titleId = useId();
+  const { title, icon, busy = false, error, collapsedTitle, subtitle, subtitleIsPath = false, subtitleTitle, notice, preview, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder'), onTextSubmit, onCancel } = props;
 
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [feedbackText, setFeedbackText] = useState('');
@@ -89,24 +96,40 @@ export function ApprovalPanel(props: Props) {
 
   if (collapsed) {
     return (
-      <div ref={panelRef} className="w-full max-w-[44rem] mx-auto px-4 pb-[20px] pt-2">
+      <div ref={panelRef} className="w-full">
         <CollapsedSummaryBar title={collapsedTitle ?? (typeof title === 'string' ? title : '')} onExpand={expand} />
       </div>
     );
   }
 
   return (
-    <div ref={panelRef} className="max-w-[44rem] mx-auto px-4 pb-[20px] pt-2">
-      <div className="rounded-lg border border-border-default bg-surface-raised overflow-hidden">
+    <div ref={panelRef}>
+      {/* The card of board 2A: amber edge (it is waiting on you), a serif heading,
+          the thing being asked about, and large answers. */}
+      <section
+        aria-labelledby={titleId}
+        className="flex flex-col gap-3.5 rounded-[14px] border border-state-pending-border bg-surface-raised p-[18px] pb-4 shadow-token-md"
+      >
         {/* Header */}
-        <div className="px-2 py-2.5 mb-0.5 flex items-start gap-2">
+        <div className="flex items-start gap-3">
+          {icon && (
+            <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-state-pending-bg text-state-pending-fg [&>svg]:h-4 [&>svg]:w-4">
+              {icon}
+            </span>
+          )}
           <div className="min-w-0 flex-1">
-            <p className="text-[1.0769rem] font-semibold text-text-primary leading-snug">{title}</p>
+            <h2 id={titleId} className="m-0 font-prose text-[1.4615rem] font-semibold leading-[1.3] text-text-primary">{title}</h2>
             {subtitle && (
-              <p className="text-[1rem] text-text-secondary mt-1">{subtitle}</p>
+              <p
+                title={subtitleTitle}
+                dir={subtitleIsPath ? 'ltr' : undefined}
+                className={`m-0 mt-[2px] break-words text-[1.0385rem] text-text-secondary ${subtitleIsPath ? 'font-mono text-[0.9615rem]' : ''}`}
+              >
+                {subtitle}
+              </p>
             )}
             {notice && (
-              <p className="text-[0.9230rem] text-text-secondary mt-2 px-2.5 py-2 rounded-[4px] bg-surface-hover border border-border-subtle">
+              <p className="mt-2 rounded-[4px] border border-border-subtle bg-surface-hover px-2.5 py-2 text-[0.9230rem] text-text-secondary">
                 {notice}
               </p>
             )}
@@ -114,17 +137,18 @@ export function ApprovalPanel(props: Props) {
           <CollapseToggle collapsed={false} onToggle={toggleCollapsed} />
         </div>
 
-        {error && <p role="alert" className="px-3 pb-2 text-sm text-state-error-fg">{error}</p>}
-        {busy && <p role="status" className="px-3 pb-2 text-sm text-text-secondary">{t('aibridge:conversationTools.saving')}</p>}
-        {preview && <div className="px-2 pb-2">{preview}</div>}
+        {error && <p role="alert" className="m-0 text-sm text-state-error-fg">{error}</p>}
+        {busy && <p role="status" className="m-0 text-sm text-text-secondary">{t('aibridge:conversationTools.saving')}</p>}
+        {preview}
 
         {/* Option list */}
-        <div className="px-2 flex flex-col gap-[7px]">
+        <div className="flex flex-col gap-1.5">
           {options.map((opt, idx) => (
             <OptionButton
               key={opt.key}
               option={opt}
               disabled={busy}
+              primary={idx === 0}
               isFocused={focusedIndex === idx}
               onClick={() => handleOptionClick(idx)}
               onFocus={() => setFocusedIndex(idx)}
@@ -143,20 +167,20 @@ export function ApprovalPanel(props: Props) {
               onChange={e => setFeedbackText(e.target.value)}
               onKeyDown={handleInputKeyDown}
               placeholder={textareaPlaceholder}
-              className="w-full bg-transparent text-[1rem] px-2.5 py-[5px] text-text-primary placeholder-text-tertiary focus:outline-none border border-border-strong/20 rounded-[4px] text-start font-normal transition-colors duration-100 resize-none overflow-hidden"
+              className="w-full resize-none overflow-hidden rounded-[9px] border border-border-default bg-transparent px-3.5 py-2 text-start text-[1.0769rem] font-normal text-text-primary placeholder-text-tertiary transition-colors duration-100 focus:border-border-focus focus:outline-none"
             />
           )}
         </div>
 
         {/* Footer */}
-        <div className="px-2 pb-2 pt-0.5">
+        <div>
           <EscToCancelHint
             label={t('approvalPanel.escToCancel')}
             onCancel={() => { if (!busy) onCancel(); }}
-            className="text-[0.8461rem] text-text-secondary"
+            className="text-[0.9230rem] text-text-secondary"
           />
         </div>
-      </div>
+      </section>
     </div>
   );
 }

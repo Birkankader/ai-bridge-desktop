@@ -1,0 +1,108 @@
+{
+  "sheet": {
+    "label": "Revisar alterações",
+    "close": "Fechar revisão",
+    "kickerProposal": "Proposta do Claude, ainda não aplicada",
+    "loading": "Carregando a alteração..."
+  },
+  "unavailable": {
+    "title": "Não há mais nada para revisar aqui",
+    "description": "Este pedido já foi respondido ou a conversa que o fez não existe mais."
+  },
+  "stat": {
+    "label": "{{added}} linhas adicionadas, {{removed}} linhas removidas"
+  },
+  "stepper": {
+    "label": "Navegar entre arquivos",
+    "previous": "Arquivo anterior",
+    "next": "Próximo arquivo",
+    "position": "{{current}} / {{total}}"
+  },
+  "files": {
+    "label": "Arquivos desta revisão",
+    "next": "a seguir",
+    "waiting": "aguardando",
+    "declined": "recusado"
+  },
+  "progress": {
+    "open": "{{done}} de {{total}} respondidos. Aceitar aplica o restante.",
+    "done": "Todas as {{total}} alterações foram respondidas."
+  },
+  "proposal": {
+    "noChange": "Esta proposta não altera nada no arquivo."
+  },
+  "hunk": {
+    "label": "Alteração {{number}}, linha {{line}}",
+    "labelNoLine": "Alteração {{number}}",
+    "line": "linha {{line}}",
+    "lineRemoved": "removido na linha {{line}}",
+    "notes_one": "{{count}} nota",
+    "notes_other": "{{count}} notas",
+    "accept": "Aceitar",
+    "reject": "Recusar",
+    "accepted": "Aceito",
+    "rejected": "Recusado",
+    "undo": "Desfazer",
+    "acceptAria": "Aceitar a alteração {{number}}",
+    "rejectAria": "Recusar a alteração {{number}}",
+    "undoAria": "Desfazer a resposta da alteração {{number}}"
+  },
+  "lines": {
+    "label": "Linhas da alteração {{number}}",
+    "hint": "As setas para cima e para baixo se movem entre linhas. Enter escreve uma nota na linha selecionada.",
+    "showMore_one": "Mostrar mais {{count}} linha",
+    "showMore_other": "Mostrar mais {{count}} linhas"
+  },
+  "row": {
+    "added": "adicionada",
+    "removed": "removida",
+    "unchanged": "sem alteração",
+    "aria": "Linha {{line}}, {{kind}}: {{text}}"
+  },
+  "note": {
+    "add": "Adicionar uma nota na linha {{line}}",
+    "title": "Nota para o Claude, linha {{line}}",
+    "titleRemoved": "Nota para o Claude, linha removida {{line}}",
+    "placeholder": "O que o Claude deve mudar aqui?",
+    "hint": "As notas vão para o Claude com “Recusar e explicar”.",
+    "save": "Adicionar nota",
+    "update": "Atualizar nota",
+    "cancel": "Cancelar",
+    "edit": "Editar",
+    "remove": "Remover"
+  },
+  "explain": {
+    "title": "Diga ao Claude por quê",
+    "placeholder": "O que o Claude deve fazer de outra forma?",
+    "withNotes_one": "{{count}} nota de linha é enviada junto.",
+    "withNotes_other": "{{count}} notas de linha são enviadas junto.",
+    "noNotes": "Ainda não há notas de linha. Você pode adicioná-las em qualquer linha do diff.",
+    "cancel": "Cancelar",
+    "submit": "Recusar"
+  },
+  "footer": {
+    "edit": "Editar proposta",
+    "stopEditing": "Voltar à revisão",
+    "allowAll": "Permitir todas as edições nesta sessão",
+    "reject": "Recusar e explicar",
+    "accept": "Aceitar",
+    "acceptNone": "Todas as alterações foram recusadas, não há nada para aceitar."
+  },
+  "session": {
+    "kicker": "Já feito pelo Claude nesta conversa",
+    "readOnly": "Somente leitura",
+    "edit": "Edição {{number}} de {{total}}",
+    "status": {
+      "applied": "Aplicada",
+      "declined": "Recusada",
+      "failed": "Falhou",
+      "pending": "Aguardando sua resposta"
+    },
+    "notLoaded": "O registro dessas edições ainda não foi carregado nesta conversa. Role para cima para carregar mensagens anteriores.",
+    "unavailable": "Com o que a conversa registrou, não é possível mostrar esta alteração como diff.",
+    "newFile": "O Claude criou este arquivo.",
+    "noLineNumbers": "Não foi registrado onde esta edição fica no arquivo, então os números de linha foram omitidos.",
+    "writeUnknownPrevious": "O Claude escreveu este arquivo por inteiro e a versão substituída não foi registrada, então não há diff para mostrar. O texto que ele escreveu está abaixo, sem marcações.",
+    "notebookCell": "O Claude escreveu esta célula do notebook. A célula substituída não foi registrada, então o novo código é mostrado sem diff."
+  }
+}

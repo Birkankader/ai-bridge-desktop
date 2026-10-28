@@ -13,6 +13,7 @@
     "mentionFile": "الإشارة إلى ملف من هذا المشروع...",
     "clearConversation": "مسح المحادثة",
     "resumeConversation": "استئناف المحادثة",
+    "toggleSidebar": "إظهار/إخفاء الشريط الجانبي",
     "showBackgroundTasks": "مهمة سير العمل: عرض المهام الخلفية",
     "scheduleSend": "جدولة رسالة..."
   },
@@ -60,13 +61,18 @@
     "generalConfig": "الإعدادات العامة..."
   },
   "support": {
-    "copyFrontLog": "نسخ سجل واجهة الإضافة",
-    "copyFrontLogDone": "تم نسخ سجل الواجهة ({{count}} سطر)",
+    "copyFrontLog": "نسخ سجل الواجهة",
+    "copyFrontLogDone_zero": "تم نسخ سجل الواجهة (لا أسطر)",
+    "copyFrontLogDone_one": "تم نسخ سجل الواجهة (سطر واحد)",
+    "copyFrontLogDone_two": "تم نسخ سجل الواجهة (سطران)",
+    "copyFrontLogDone_few": "تم نسخ سجل الواجهة ({{count}} أسطر)",
+    "copyFrontLogDone_many": "تم نسخ سجل الواجهة ({{count}} سطرًا)",
+    "copyFrontLogDone_other": "تم نسخ سجل الواجهة ({{count}} سطر)",
     "copyFrontLogFailed": "لا يوجد سجل واجهة لنسخه",
     "viewHelpDocs": "عرض وثائق المساعدة",
-    "restartPlugin": "إعادة تشغيل الإضافة",
+    "restartPlugin": "إعادة تشغيل الخلفية",
     "restartConfirm": {
-      "title": "إعادة تشغيل الإضافة؟",
+      "title": "إعادة تشغيل الخلفية؟",
       "message": "سيتم مقاطعة العمل الجاري.",
       "confirmLabel": "إعادة التشغيل"
     }

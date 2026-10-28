@@ -1,0 +1,446 @@
+{
+  "computerUse": [
+    {
+      "name": "screenshot",
+      "description": "Capture the primary screen. Returns a PNG scaled to fit 1280x800; every other tool takes coordinates in this image's pixels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "cursor_position",
+      "description": "Report the mouse position in screenshot pixels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "mouse_move",
+      "description": "Move the mouse.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "Target x, in screenshot pixels"
+          },
+          "y": {
+            "type": "number",
+            "description": "Target y, in screenshot pixels"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "name": "left_click",
+      "description": "Left-click, optionally after moving to (x, y).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "Target x in screenshot pixels. Omit to click where the cursor is."
+          },
+          "y": {
+            "type": "number",
+            "description": "Target y in screenshot pixels. Omit to click where the cursor is."
+          },
+          "modifiers": {
+            "type": "string",
+            "description": "Keys held during the click, e.g. \"ctrl\" or \"ctrl+shift\"."
+          }
+        }
+      }
+    },
+    {
+      "name": "right_click",
+      "description": "Right-click, optionally after moving to (x, y).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "Target x in screenshot pixels. Omit to click where the cursor is."
+          },
+          "y": {
+            "type": "number",
+            "description": "Target y in screenshot pixels. Omit to click where the cursor is."
+          },
+          "modifiers": {
+            "type": "string",
+            "description": "Keys held during the click, e.g. \"ctrl\" or \"ctrl+shift\"."
+          }
+        }
+      }
+    },
+    {
+      "name": "middle_click",
+      "description": "Middle-click, optionally after moving to (x, y).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "Target x in screenshot pixels. Omit to click where the cursor is."
+          },
+          "y": {
+            "type": "number",
+            "description": "Target y in screenshot pixels. Omit to click where the cursor is."
+          },
+          "modifiers": {
+            "type": "string",
+            "description": "Keys held during the click, e.g. \"ctrl\" or \"ctrl+shift\"."
+          }
+        }
+      }
+    },
+    {
+      "name": "double_click",
+      "description": "Double-click, optionally after moving to (x, y).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "Target x in screenshot pixels. Omit to click where the cursor is."
+          },
+          "y": {
+            "type": "number",
+            "description": "Target y in screenshot pixels. Omit to click where the cursor is."
+          },
+          "modifiers": {
+            "type": "string",
+            "description": "Keys held during the click, e.g. \"ctrl\" or \"ctrl+shift\"."
+          }
+        }
+      }
+    },
+    {
+      "name": "triple_click",
+      "description": "Triple-click (select a line), optionally after moving to (x, y).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number",
+            "description": "Target x in screenshot pixels. Omit to click where the cursor is."
+          },
+          "y": {
+            "type": "number",
+            "description": "Target y in screenshot pixels. Omit to click where the cursor is."
+          },
+          "modifiers": {
+            "type": "string",
+            "description": "Keys held during the click, e.g. \"ctrl\" or \"ctrl+shift\"."
+          }
+        }
+      }
+    },
+    {
+      "name": "left_click_drag",
+      "description": "Press the left button at (start_x, start_y), drag to (x, y) and release.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "start_x": {
+            "type": "number"
+          },
+          "start_y": {
+            "type": "number"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "start_x",
+          "start_y",
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "name": "scroll",
+      "description": "Scroll the mouse wheel, optionally after moving to (x, y).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "left",
+              "right"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "description": "Wheel notches, 1-20 (default 3)."
+          }
+        },
+        "required": [
+          "direction"
+        ]
+      }
+    },
+    {
+      "name": "type",
+      "description": "Type text into the focused window, as if from the keyboard.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "key",
+      "description": "Press a key or combination, e.g. \"enter\", \"ctrl+c\", \"alt+tab\", \"ctrl+shift+t\".",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keys": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "keys"
+        ]
+      }
+    },
+    {
+      "name": "window_layout",
+      "description": "Describe a desktop window's controls in text, from the tree the app shows to accessibility tools: each control with a ref, its type, name, automation id, state and box in screenshot pixels, then the layout slips found (siblings a few pixels out of line, controls cut off by their container, overlaps). Reads WPF, WinForms, JavaFX, Qt and Win32 apps, and Java Swing when the Java Access Bridge is on; the window may be behind others. Games and other GPU-drawn windows (Unity, Unreal) show no controls; use the screenshot for those.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "string",
+            "description": "A part of the window's title, or its process id. Default: the window in front."
+          },
+          "max_elements": {
+            "type": "number",
+            "description": "How many elements to list at most, 20-1000 (default 200)."
+          }
+        }
+      }
+    },
+    {
+      "name": "wait",
+      "description": "Wait before the next action, e.g. for a window to open.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "seconds": {
+            "type": "number",
+            "description": "0.1-30"
+          }
+        },
+        "required": [
+          "seconds"
+        ]
+      }
+    }
+  ],
+  "web": [
+    {
+      "name": "open_page",
+      "description": "Open a web page in a headless browser (the Chrome or Edge on this computer; no GPU needed) and describe it: each visible element with its ref, box and styles, the layout slips found (almost-aligned siblings with the styles that differ, cut-off text, elements out of their parent, overlaps, sideways scroll) and console errors. Use it to check a page you build, e.g. a dev server at http://localhost:5173. Call it again to reload.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "An http(s) or file URL, a local HTML file path, or host:port such as localhost:5173."
+          },
+          "width": {
+            "type": "number",
+            "description": "Viewport width in CSS pixels, 320-3840 (default 1280)."
+          },
+          "height": {
+            "type": "number",
+            "description": "Viewport height in CSS pixels, 200-2400 (default 800)."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      }
+    },
+    {
+      "name": "page_layout",
+      "description": "Describe the open page again as open_page does, e.g. after a click or after your change reached it (a dev server with hot reload updates it by itself), or one part of it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "Describe only this element and what is inside it: a ref from page_layout (such as e12) or a CSS selector."
+          },
+          "max_elements": {
+            "type": "number",
+            "description": "How many elements to list at most, 20-1000 (default 200)."
+          }
+        }
+      }
+    },
+    {
+      "name": "page_screenshot",
+      "description": "Capture the open page, or one element of it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "Capture only this element: a ref from page_layout (such as e12) or a CSS selector."
+          },
+          "full_page": {
+            "type": "boolean",
+            "description": "The whole page rather than the viewport."
+          }
+        }
+      }
+    },
+    {
+      "name": "page_click",
+      "description": "Click an element of the open page, in its middle, as a user would; it is scrolled into view first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The element to click: a ref from page_layout (such as e12) or a CSS selector."
+          }
+        },
+        "required": [
+          "target"
+        ]
+      }
+    },
+    {
+      "name": "page_type",
+      "description": "Type text into an input, textarea or editable element of the open page.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The field: a ref from page_layout (such as e12) or a CSS selector."
+          },
+          "text": {
+            "type": "string"
+          },
+          "clear": {
+            "type": "boolean",
+            "description": "Replace what the field holds (default true); false adds to the end."
+          },
+          "submit": {
+            "type": "boolean",
+            "description": "Press Enter afterwards."
+          }
+        },
+        "required": [
+          "target",
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "page_evaluate",
+      "description": "Run a JavaScript expression in the open page and return its value as JSON (a promise is awaited), e.g. to read app state, scroll, or check computed styles.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "expression": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ]
+      }
+    },
+    {
+      "name": "page_console",
+      "description": "The console messages, uncaught errors and failed requests of the open page since it was opened.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "render_shader",
+      "description": "Compile and draw a GLSL fragment shader over the whole canvas on the CPU (WebGL2 with SwiftShader; no GPU needed) and report what it drew: compile errors with their lines, each channel's range, values outside 0-1, NaN, and exact samples. Takes a Shadertoy shader (mainImage with iTime, iResolution, iMouse), GLSL ES 3.00 (#version 300 es) or GLSL ES 1.00 (gl_FragColor); u_time, u_resolution, u_mouse and time, resolution, mouse are set too.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fragment": {
+            "type": "string",
+            "description": "The fragment shader source."
+          },
+          "width": {
+            "type": "number",
+            "description": "1-1024 (default 256)."
+          },
+          "height": {
+            "type": "number",
+            "description": "1-1024 (default 256)."
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Times in seconds to draw a frame at, up to 8 (default [0])."
+          },
+          "mouse": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "[x, y] in pixels from the bottom-left (default the center)."
+          },
+          "uniforms": {
+            "type": "object",
+            "description": "Values for other uniforms by name: a number, boolean, or array for vectors and matrices."
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "description": "More [x, y] fragCoord points to report exactly (the center and corners always are)."
+          }
+        },
+        "required": [
+          "fragment"
+        ]
+      }
+    }
+  ]
+}

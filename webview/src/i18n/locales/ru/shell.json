@@ -1,0 +1,28 @@
+{
+  "rail": {
+    "label": "Чаты",
+    "hide": "Скрыть боковую панель",
+    "show": "Показать боковую панель",
+    "newChat": "Новый чат",
+    "chooseProject": "Выберите проект",
+    "noProject": "Выберите проект, чтобы увидеть его чаты.",
+    "noSessions": "В этом проекте пока нет чатов.",
+    "otherProjects": "Другие проекты",
+    "projects": "Проекты",
+    "waiting": "Ждёт вас",
+    "running": "Выполняется",
+    "openInNewWindow": "Открыть в новом окне",
+    "moreActions": "Другие действия: {{title}}",
+    "settings": "Настройки",
+    "noMatches": "Нет подходящих чатов.",
+    "scheduled": "Запланированные сообщения",
+    "backgroundTasks": "Фоновые задачи",
+    "mcpServers": "MCP-серверы",
+    "tasksRunning": "Выполняется: {{count}}",
+    "tasksDone": "Завершено: {{count}}"
+  },
+  "header": {
+    "newChat": "Новый чат",
+    "project": "Проект"
+  }
+}

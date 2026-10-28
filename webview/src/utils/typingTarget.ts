@@ -41,3 +41,26 @@ export function typingTargetOf(event: { composedPath?: () => EventTarget[]; targ
   }
   return null;
 }
+
+/** The text in an editable or text field, whichever kind it is. */
+export function typedTextOf(target: HTMLElement): string {
+  const text = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement ? target.value : target.textContent;
+  return text ?? '';
+}
+
+/**
+ * Whether the user is in the middle of typing a draft somewhere other than
+ * [self] (a non-empty text field or editable has focus).
+ *
+ * The cards that wait on the user now sit in the conversation while the composer
+ * stays usable, so one can appear while a message is being written. Taking focus
+ * then would send the next keystrokes (a space is enough) at the card's first
+ * answer, so the card's courtesy focus on mount yields to a draft in progress.
+ */
+export function draftInProgressElsewhere(self: HTMLElement | null): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || active === self) return false;
+  const target = typingTargetOf({ target: active });
+  if (!target) return false;
+  return typedTextOf(target).trim() !== '';
+}

@@ -60,7 +60,6 @@ describe('namespaces read outside React are preloaded', () => {
 
   it('finds the lookups it is meant to guard (the scan is not vacuous)', () => {
     const found = outOfReactLookups();
-    expect([...(found.get('src/permissions/specs.ts') ?? [])]).toEqual(['permissions']);
     expect(found.get('src/notifications/templates.ts')).toEqual(new Set(['notifications']));
     expect([...found.keys()].some((file) => file.startsWith('src/pages/'))).toBe(false);
   });

@@ -1,0 +1,69 @@
+[package]
+name = "ai-bridge-agent-tools"
+description = "AI Bridge Desktop: helper programs the app starts next to a chat (the ACP bridge and the computer-use and web MCP servers)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+name = "ai_bridge_agent_tools"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ai-bridge-agent-tools"
+path = "src/main.rs"
+
+[dependencies]
+ai-bridge-core.workspace = true
+async-trait.workspace = true
+base64 = "0.22"
+# The account's own profile folder for the browser (`os.userInfo().homedir`), as the core crate finds it.
+dirs.workspace = true
+# The WebSocket of the DevTools Protocol (src/web/cdp), to the browser's own 127.0.0.1 port: no TLS.
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
+# Scaling a screenshot to the size the model sees and writing it as PNG (src/computer_use).
+image = { version = "0.25", default-features = false, features = ["png"] }
+# The failure texts of a harness's turn (src/acp/translate), as the Node code's regular expressions.
+regex = "1"
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["io-std", "net", "signal"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect"] }
+# `pathToFileURL` of the Node code.
+url = "2"
+uuid.workspace = true
+# The core logs through `tracing` (the agent's stderr, a line that is not JSON); the ACP bridge prints
+# those on its own stderr, where the app reads diagnostics (src/acp).
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+# Signal 0 and SIGKILL for the browser's processes, and the effective user id (--no-sandbox for root).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# user32/gdi32 for the input and the capture (a long-lived PowerShell with Add-Type in the Node code),
+# UI Automation for the window tree. The 0.61 already in Cargo.lock through Tauri's dependencies.
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+# The browser tests match the Node tests' regular expressions. Already in Cargo.lock.
+regex = "1"
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util", "io-std", "net"] }

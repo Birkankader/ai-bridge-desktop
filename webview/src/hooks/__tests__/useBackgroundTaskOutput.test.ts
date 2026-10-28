@@ -11,6 +11,12 @@ const subscribeMock = vi.fn((type: string, handler: (message: { type: string; pa
   return unsubscribeMock;
 });
 
+// The window's project, or null in a window without one.
+let workingDirectory: string | null = null;
+vi.mock('@/contexts/WorkingDirContext', () => ({
+  useWorkingDirOrNull: () => (workingDirectory === null ? null : { workingDirectory }),
+}));
+
 // Mutable so a test can take the connection down and bring it back.
 let isConnected = true;
 vi.mock('@/hooks/useBridge', () => ({
@@ -30,6 +36,39 @@ describe('useBackgroundTaskOutput', () => {
     vi.clearAllMocks();
     handlers.clear();
     isConnected = true;
+    workingDirectory = null;
+  });
+
+  // A project may set its own CLAUDE_CONFIG_DIR; the file is allowed under that project's one.
+  it("sends the window's project with the watch, again when the watch is renewed", () => {
+    workingDirectory = '/work/proj';
+    renderHook(() => useBackgroundTaskOutput('/x/y.output'));
+
+    expect(sendRawMock).toHaveBeenCalledWith(MessageType.WATCH_BACKGROUND_TASK_OUTPUT, {
+      outputFile: '/x/y.output',
+      workingDir: '/work/proj',
+    });
+
+    // An append that does not continue the held text renews the watch for a snapshot.
+    sendRawMock.mockClear();
+    const handler = handlers.get(MessageType.BACKGROUND_TASK_OUTPUT_CHANGED);
+    act(() =>
+      handler?.({
+        type: MessageType.BACKGROUND_TASK_OUTPUT_CHANGED,
+        payload: { outputFile: '/x/y.output', kind: 'append', offset: 5, endOffset: 9, text: 'more' },
+      }),
+    );
+    expect(sendRawMock).toHaveBeenCalledWith(MessageType.WATCH_BACKGROUND_TASK_OUTPUT, {
+      outputFile: '/x/y.output',
+      workingDir: '/work/proj',
+    });
+  });
+
+  it('sends no project when the window has none', () => {
+    renderHook(() => useBackgroundTaskOutput('/x/y.output'));
+
+    expect(sendRawMock).toHaveBeenCalledWith(MessageType.WATCH_BACKGROUND_TASK_OUTPUT, { outputFile: '/x/y.output' });
+    expect(Object.keys(sendRawMock.mock.calls[0][1] as object)).toEqual(['outputFile']);
   });
 
   it('starts loading and does nothing when outputFile is undefined', () => {

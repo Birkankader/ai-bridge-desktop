@@ -39,9 +39,32 @@ export function ContextWindowTag() {
         </div>
       )}
     >
-      <div className="flex items-center max-xs:hidden px-2 py-[2px] text-[0.8461rem] font-medium text-text-tertiary whitespace-nowrap">
-        {t('chatInput.contextWindow.used', { percent })}
+      <div
+        role="img"
+        aria-label={t('chatInput.contextWindow.used', { percent })}
+        className="flex h-7 items-center gap-1.5 whitespace-nowrap px-2 text-[0.9615rem] tabular-nums text-text-secondary max-xs:hidden"
+      >
+        <ContextRing percent={percent} />
+        <span aria-hidden="true">{`${percent}%`}</span>
       </div>
     </Tippy>
+  );
+}
+
+/** How full the context is, as a ring: a track and an arc of the used share (board 2A). */
+function ContextRing({ percent }: { percent: number }) {
+  const radius = 6;
+  const circumference = 2 * Math.PI * radius;
+  const used = Math.max(0, Math.min(100, percent));
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+      <circle cx="8" cy="8" r={radius} stroke="rgb(var(--border-default-rgb))" strokeWidth="2" />
+      <circle
+        cx="8" cy="8" r={radius}
+        stroke="rgb(var(--accent-primary-rgb))" strokeWidth="2"
+        strokeDasharray={`${(circumference * used) / 100} ${circumference}`}
+        transform="rotate(-90 8 8)"
+      />
+    </svg>
   );
 }

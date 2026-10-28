@@ -1,0 +1,28 @@
+{
+  "rail": {
+    "label": "المحادثات",
+    "hide": "إخفاء الشريط الجانبي",
+    "show": "إظهار الشريط الجانبي",
+    "newChat": "محادثة جديدة",
+    "chooseProject": "اختر مشروعًا",
+    "noProject": "اختر مشروعًا لعرض محادثاته.",
+    "noSessions": "لا توجد محادثات في هذا المشروع بعد.",
+    "otherProjects": "مشاريع أخرى",
+    "projects": "المشاريع",
+    "waiting": "بانتظارك",
+    "running": "قيد التشغيل",
+    "openInNewWindow": "فتح في نافذة جديدة",
+    "moreActions": "مزيد من الإجراءات: {{title}}",
+    "settings": "الإعدادات",
+    "noMatches": "لا توجد محادثات مطابقة.",
+    "scheduled": "الرسائل المجدولة",
+    "backgroundTasks": "المهام الخلفية",
+    "mcpServers": "خوادم MCP",
+    "tasksRunning": "{{count}} قيد التشغيل",
+    "tasksDone": "{{count}} مكتملة"
+  },
+  "header": {
+    "newChat": "محادثة جديدة",
+    "project": "المشروع"
+  }
+}

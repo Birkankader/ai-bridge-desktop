@@ -1,0 +1,101 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApprovalPanel } from '../ApprovalPanel';
+
+const options = [
+  { key: '1', label: 'Yes' },
+  { key: '2', label: 'Yes, allow all commands this session' },
+  { key: '3', label: 'No' },
+];
+
+function renderCard(overrides: Partial<Parameters<typeof ApprovalPanel>[0]> = {}) {
+  const props = {
+    title: 'Run this command?',
+    subtitle: 'Runs the settings page tests',
+    icon: <svg data-testid="card-icon" />,
+    preview: <pre>bash ./scripts/build.sh wv-test</pre>,
+    options,
+    onOptionSelect: vi.fn(),
+    onCancel: vi.fn(),
+    ...overrides,
+  };
+  render(<ApprovalPanel {...props} />);
+  return props;
+}
+
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = '';
+});
+
+describe('the ask card', () => {
+  it('is a region named by its heading, with what is asked and the thing it is about', () => {
+    renderCard();
+    const heading = screen.getByRole('heading', { name: 'Run this command?' });
+    expect(screen.getByRole('region', { name: 'Run this command?' })).toContainElement(heading);
+    expect(screen.getByText('Runs the settings page tests')).toBeInTheDocument();
+    expect(screen.getByText('bash ./scripts/build.sh wv-test')).toBeInTheDocument();
+    expect(screen.getByTestId('card-icon')).toBeInTheDocument();
+  });
+
+  it('keeps the same three answers with the same names, and only the first is the solid one', () => {
+    renderCard();
+    const first = screen.getByRole('button', { name: '1 Yes' });
+    const second = screen.getByRole('button', { name: '2 Yes, allow all commands this session' });
+    const third = screen.getByRole('button', { name: '3 No' });
+    expect(first.className).toContain('bg-accent-primary');
+    expect(second.className).not.toContain('bg-accent-primary');
+    expect(third.className).not.toContain('bg-accent-primary');
+    // The Enter hint is decoration: it must not change what a screen reader announces.
+    expect(first.querySelector('kbd')).toHaveAttribute('aria-hidden', 'true');
+    expect(second.querySelector('kbd')).toBeNull();
+  });
+
+  it('answers by click and by number key as before', () => {
+    const props = renderCard();
+    fireEvent.click(screen.getByRole('button', { name: '2 Yes, allow all commands this session' }));
+    expect(props.onOptionSelect).toHaveBeenLastCalledWith(1);
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    fireEvent.keyDown(window, { key: '3' });
+    expect(props.onOptionSelect).toHaveBeenLastCalledWith(2);
+  });
+
+  it('takes focus on the first answer when it appears, so Enter answers at once', () => {
+    renderCard();
+    expect(screen.getByRole('button', { name: '1 Yes' })).toHaveFocus();
+  });
+
+  describe('now that the composer stays while the card is up', () => {
+    function composerWith(text: string) {
+      const composer = document.createElement('div');
+      composer.setAttribute('contenteditable', 'plaintext-only');
+      composer.setAttribute('role', 'textbox');
+      composer.tabIndex = 0;
+      composer.textContent = text;
+      document.body.appendChild(composer);
+      composer.focus();
+      return composer;
+    }
+
+    it('does not take focus from a draft being typed, so the next keystroke cannot answer', () => {
+      const composer = composerWith('queue this for later');
+      expect(composer).toHaveFocus();
+      renderCard();
+      expect(composer).toHaveFocus();
+      expect(screen.getByRole('button', { name: '1 Yes' })).not.toHaveFocus();
+    });
+
+    it('still takes focus from an empty composer', () => {
+      composerWith('');
+      renderCard();
+      expect(screen.getByRole('button', { name: '1 Yes' })).toHaveFocus();
+    });
+
+    it('leaves a number typed into the draft in the draft', () => {
+      const composer = composerWith('queue this');
+      const props = renderCard();
+      fireEvent.keyDown(composer, { key: '1' });
+      expect(props.onOptionSelect).not.toHaveBeenCalled();
+    });
+  });
+});

@@ -100,8 +100,26 @@
 }
 
 /* ============================================
-   Semantic Color Tokens — Light (default :root)
-   ============================================ */
+   Semantic Color Tokens — Odak, light (default :root)
+   ============================================
+
+   The palette is Odak (docs/desktop/design/, board 2A): cool grey grounds, ink
+   text, pine as the one accent. The semantic names are the old ones, so no
+   component changes; only what they resolve to did.
+
+     Odak name   -> semantic token
+     --chrome    -> surface-sunken   (rail, wells, inputs)
+     --ground    -> surface-base     (the page)
+     --card      -> surface-raised / surface-overlay
+     --ink       -> text-primary
+     --muted     -> text-secondary   (text-tertiary sits one step lighter)
+     --line      -> border-default
+     --pine      -> accent-primary / text-link / border-focus
+     --wait      -> state-warning / state-pending
+
+   Every text token clears WCAG AA (4.5:1) on every surface it is drawn on
+   (theme/__tests__/odakContrast.css.test.ts keeps it so). Light is the default
+   and the `.dark` block below carries the same roles. */
 :root {
   /* Tell the UA to paint its built-in widgets (scrollbars, form controls,
      spellcheck underlines) with the light palette. Without this the browser
@@ -115,104 +133,113 @@
      Tailwind utilities can apply `/NN` opacity modifiers. The legacy hex name
      is kept as an `rgb(...)` derivative — identical color, still valid for
      direct `var(--surface-base)` use and `--ide-*` aliases. */
-  --surface-base-rgb:    255 255 255;
+  --surface-base-rgb:    245 247 249;
   --surface-base:        rgb(var(--surface-base-rgb));
-  --surface-raised-rgb:  250 250 250;
+  --surface-raised-rgb:  255 255 255;
   --surface-raised:      rgb(var(--surface-raised-rgb));
   --surface-overlay-rgb: 255 255 255;
   --surface-overlay:     rgb(var(--surface-overlay-rgb));
-  --surface-sunken-rgb:  242 242 242;
+  --surface-sunken-rgb:  237 240 243;
   --surface-sunken:      rgb(var(--surface-sunken-rgb));
-  --surface-hover-rgb:   245 245 245;
+  --surface-hover-rgb:   232 236 240;
   --surface-hover:       rgb(var(--surface-hover-rgb));
-  --surface-pressed-rgb: 235 235 235;
+  --surface-pressed-rgb: 224 229 235;
   --surface-pressed:     rgb(var(--surface-pressed-rgb));
-  --surface-selected: var(--ide-selection-bg, #E7F1FC);
-  --surface-tooltip-rgb: 58 58 58;
+  --surface-selected: var(--ide-selection-bg, #E2EFEA);
+  --surface-tooltip-rgb: 27 36 48;
   --surface-tooltip:     rgb(var(--surface-tooltip-rgb));
-  --text-on-selected: var(--ide-selection-fg, #1E1E1E);
+  --text-on-selected: var(--ide-selection-fg, #1B2430);
 
   /* Text */
-  --text-primary-rgb:   30 30 30;
+  --text-primary-rgb:   27 36 48;
   --text-primary:       rgb(var(--text-primary-rgb));
-  --text-secondary-rgb: 92 92 92;
+  --text-secondary-rgb: 85 96 112;
   --text-secondary:     rgb(var(--text-secondary-rgb));
-  --text-tertiary-rgb:  120 120 120;
+  --text-tertiary-rgb:  92 102 117;
   --text-tertiary:      rgb(var(--text-tertiary-rgb));
-  --text-disabled-rgb:  181 181 181;
+  --text-disabled-rgb:  154 164 177;
   --text-disabled:      rgb(var(--text-disabled-rgb));
   --text-inverse-rgb:   255 255 255;
   --text-inverse:       rgb(var(--text-inverse-rgb));
-  --text-link-rgb:      53 116 240;
+  --text-link-rgb:      31 107 87;
   --text-link:          rgb(var(--text-link-rgb));
   --text-on-tooltip-rgb: 255 255 255;
   --text-on-tooltip:    rgb(var(--text-on-tooltip-rgb));
 
   /* Border */
-  --border-subtle-rgb:  237 237 237;
+  --border-subtle-rgb:  233 237 241;
   --border-subtle:      rgb(var(--border-subtle-rgb));
-  --border-default-rgb: 224 224 224;
+  --border-default-rgb: 220 225 231;
   --border-default:     rgb(var(--border-default-rgb));
-  --border-strong-rgb:  209 209 209;
+  --border-strong-rgb:  205 212 220;
   --border-strong:      rgb(var(--border-strong-rgb));
-  --border-focus-rgb:   53 116 240;
+  --border-focus-rgb:   31 107 87;
   --border-focus:       rgb(var(--border-focus-rgb));
-  --border-divider-rgb: 229 229 229;
+  --border-divider-rgb: 226 231 236;
   --border-divider:     rgb(var(--border-divider-rgb));
 
-  /* Accent (IntelliJ Blue) */
-  --accent-primary-rgb:         53 116 240;
+  /* Accent (Odak pine) */
+  --accent-primary-rgb:         31 107 87;
   --accent-primary:             rgb(var(--accent-primary-rgb));
-  --accent-primary-hover-rgb:   47 105 216;
+  --accent-primary-hover-rgb:   23 82 63;
   --accent-primary-hover:       rgb(var(--accent-primary-hover-rgb));
-  --accent-primary-pressed-rgb: 38 92 192;
+  --accent-primary-pressed-rgb: 17 66 50;
   --accent-primary-pressed:     rgb(var(--accent-primary-pressed-rgb));
   --accent-primary-fg-rgb:      255 255 255;
   --accent-primary-fg:          rgb(var(--accent-primary-fg-rgb));
-  --accent-primary-subtle:  #E7F1FC;
-  --accent-claude-rgb:          217 119 87;
+  --accent-primary-subtle:  #E2EFEA;
+  /* Claude's own terracotta, drawn as text, as a badge tint and as a button
+     fill. Light is the brick end so white on it and it on its own 20% tint
+     both clear 4.5:1; dark is the salmon end for text on dark surfaces. */
+  --accent-claude-rgb:          154 62 34;
   --accent-claude:              rgb(var(--accent-claude-rgb));
-  --accent-claude-hover-rgb:    197 104 74;
+  --accent-claude-hover-rgb:    130 50 26;
   --accent-claude-hover:        rgb(var(--accent-claude-hover-rgb));
 
-  /* State — Success */
-  --state-success-bg:     #E8F5E9;
-  --state-success-fg-rgb: 46 125 50;
+  /* State — Success (Odak --add) */
+  --state-success-bg:     #E3F1E9;
+  --state-success-fg-rgb: 29 107 66;
   --state-success-fg:     rgb(var(--state-success-fg-rgb));
-  --state-success-border: #A5D6A7;
+  --state-success-border: #B6D8C3;
 
-  /* State — Warning */
-  --state-warning-bg:     #FFF8E1;
-  --state-warning-fg-rgb: 178 115 0;
+  /* State — Warning (Odak --wait: amber, the colour of "needs you") */
+  --state-warning-bg:     #FBF0DC;
+  --state-warning-fg-rgb: 138 83 0;
   --state-warning-fg:     rgb(var(--state-warning-fg-rgb));
-  --state-warning-border: #FFE082;
+  --state-warning-border: #E8CF9F;
 
-  /* State — Error */
-  --state-error-bg:     #FFEBEE;
-  --state-error-fg-rgb: 198 40 40;
+  /* State — Error (Odak --del) */
+  --state-error-bg:     #FBE6E3;
+  --state-error-fg-rgb: 168 42 30;
   --state-error-fg:     rgb(var(--state-error-fg-rgb));
-  --state-error-border: #EF9A9A;
+  --state-error-border: #EBB8B2;
 
-  /* State — Info */
-  --state-info-bg:     #E3F2FD;
-  --state-info-fg-rgb: 21 101 192;
+  /* State — Info (Odak review badge) */
+  --state-info-bg:     #E6E8F7;
+  --state-info-fg-rgb: 62 74 168;
   --state-info-fg:     rgb(var(--state-info-fg-rgb));
-  --state-info-border: #90CAF9;
+  --state-info-border: #C2C8EA;
 
-  /* State — Pending */
-  --state-pending-bg:     #FFF3E0;
-  --state-pending-fg-rgb: 230 81 0;
+  /* State — Pending: waiting on the user, so the same amber as Warning */
+  --state-pending-bg:     #FBF0DC;
+  --state-pending-fg-rgb: 138 83 0;
   --state-pending-fg:     rgb(var(--state-pending-fg-rgb));
-  --state-pending-border: #FFCC80;
+  --state-pending-border: #E8CF9F;
 
   /* Overlay (always alpha, never opacity-modulated) */
-  --overlay-scrim: rgba(0, 0, 0, 0.35);
-  --overlay-dim:   rgba(0, 0, 0, 0.05);
+  --overlay-scrim: rgba(27, 36, 48, 0.38);
+  --overlay-dim:   rgba(27, 36, 48, 0.04);
 
   /* Shadow */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+  --shadow-sm: 0 1px 2px rgba(27, 36, 48, 0.05);
+  --shadow-md: 0 4px 14px rgba(27, 36, 48, 0.09);
+  --shadow-lg: 0 12px 32px rgba(27, 36, 48, 0.14);
+
+  /* Switch: the off track and the knob. The off track has to be told from the
+     card it sits on (3:1, WCAG 1.4.11), which the neutral surfaces are not; on is
+     the accent. theme/__tests__/odakDiffContrast.css.test.ts keeps both. */
+  --toggle-off: #84909F;
+  --toggle-knob: #FFFFFF;
 
   /* Legacy aliases (being phased out gradually) */
   --ide-bg:     var(--surface-base);
@@ -225,47 +252,27 @@
   --ide-bg-secondary: var(--surface-raised);
   --ide-text-secondary: var(--text-secondary);
 
-  --ide-font-ui:   -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --ide-font-code: 'JetBrains Mono', Consolas, Monaco, monospace;
+  /* Type. The three families are bundled (theme/fonts.css) because the desktop
+     app's CSP allows no remote origin; the tails are what a platform without
+     them (or a script they do not cover, such as Arabic) falls back to.
+     UI text is Instrument Sans, code is DM Mono, and Claude's prose is Literata
+     (the prose token is defined here; the message renderers adopt it in R4b). */
+  --ide-font-ui:   'Instrument Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --ide-font-code: 'DM Mono', 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  --ide-font-prose: 'Literata', Georgia, 'Times New Roman', serif;
 
   /* Markdown */
-  --md-inline-code-bg: rgba(175, 184, 193, 0.2);
-  --md-inline-code-fg: rgba(36, 41, 47, 0.7);
-  --md-code-block-bg: rgba(0, 0, 0, 0.06);
-  --md-code-copy-btn-bg: rgba(0, 0, 0, 0.08);
-  --md-code-copy-btn-bg-hover: rgba(0, 0, 0, 0.16);
-  --md-code-copy-btn-fg: #1e1e1e;
-  --md-blockquote-bg: rgba(0, 0, 0, 0.03);
-  --md-table-border: rgba(0, 0, 0, 0.15);
+  --md-inline-code-bg: #E7ECF1;
+  --md-inline-code-fg: #1B2430;
+  --md-code-block-bg: #EDF0F3;
+  --md-code-copy-btn-bg: rgba(27, 36, 48, 0.08);
+  --md-code-copy-btn-bg-hover: rgba(27, 36, 48, 0.16);
+  --md-code-copy-btn-fg: #1B2430;
+  --md-blockquote-bg: rgba(27, 36, 48, 0.04);
+  --md-table-border: rgba(27, 36, 48, 0.16);
 
   /* Tool call rows (IN/OUT labels) */
-  --tool-label-fg: rgba(30, 30, 30, 0.45);
-
-  /* Own-palette snapshot for IDE theme sync (issue #267).
-     The `html.ide-theme-sync` block below falls back to these when the IDE
-     theme does not define a given color. They must be declared per palette
-     (here and in `.dark`) so the fallback matches the active palette — a
-     literal in that block would leak light values into dark mode.
-
-     These are literals, NOT `var(--surface-base-rgb)` etc. The sync block
-     redefines those same tokens using this alias as its fallback, so pointing
-     back at them would be a cycle — CSS then treats the whole chain as invalid
-     and the token resolves to nothing. Keep these in sync with the values
-     above. */
-  --own-surface-base-rgb:    255 255 255;
-  --own-surface-raised-rgb:  250 250 250;
-  --own-surface-overlay-rgb: 255 255 255;
-  --own-surface-sunken-rgb:  242 242 242;
-  --own-surface-hover-rgb:   245 245 245;
-  --own-surface-pressed-rgb: 235 235 235;
-  --own-surface-tooltip-rgb: 58 58 58;
-  --own-text-primary-rgb:    30 30 30;
-  --own-text-on-tooltip-rgb: 255 255 255;
-  --own-text-link-rgb:       53 116 240;
-  --own-border-default-rgb:  224 224 224;
-  --own-border-divider-rgb:  229 229 229;
-  --own-border-focus-rgb:    53 116 240;
-  --own-accent-primary-rgb:  53 116 240;
+  --tool-label-fg: rgb(var(--text-tertiary-rgb));
 }
 
 /* ============================================
@@ -277,98 +284,103 @@
      scrollbar seen on Windows/Linux Chromium & JCEF in dark mode (issue #200). */
   color-scheme: dark;
 
-  --surface-base-rgb:    26 26 26;
+  --surface-base-rgb:    22 27 33;
   --surface-base:        rgb(var(--surface-base-rgb));
-  --surface-raised-rgb:  30 30 33;
+  --surface-raised-rgb:  30 36 44;
   --surface-raised:      rgb(var(--surface-raised-rgb));
-  --surface-overlay-rgb: 37 37 38;
+  --surface-overlay-rgb: 36 43 52;
   --surface-overlay:     rgb(var(--surface-overlay-rgb));
-  --surface-sunken-rgb:  20 20 20;
+  --surface-sunken-rgb:  16 20 25;
   --surface-sunken:      rgb(var(--surface-sunken-rgb));
-  --surface-hover-rgb:   42 42 45;
+  --surface-hover-rgb:   40 47 57;
   --surface-hover:       rgb(var(--surface-hover-rgb));
-  --surface-pressed-rgb: 50 50 54;
+  --surface-pressed-rgb: 50 58 70;
   --surface-pressed:     rgb(var(--surface-pressed-rgb));
-  --surface-selected: var(--ide-selection-bg, #2a3548);
-  --surface-tooltip-rgb: 58 58 58;
+  --surface-selected: var(--ide-selection-bg, #1F3A33);
+  --surface-tooltip-rgb: 56 65 78;
   --surface-tooltip:     rgb(var(--surface-tooltip-rgb));
-  --text-on-selected: var(--ide-selection-fg, #FFFFFF);
+  --text-on-selected: var(--ide-selection-fg, #E8ECF1);
 
-  --text-primary-rgb:   255 255 255;
+  --text-primary-rgb:   232 236 241;
   --text-primary:       rgb(var(--text-primary-rgb));
-  --text-secondary-rgb: 161 161 170;
+  --text-secondary-rgb: 172 182 196;
   --text-secondary:     rgb(var(--text-secondary-rgb));
-  --text-tertiary-rgb:  113 113 122;
+  --text-tertiary-rgb:  154 164 178;
   --text-tertiary:      rgb(var(--text-tertiary-rgb));
-  --text-disabled-rgb:  82 82 91;
+  --text-disabled-rgb:  88 98 112;
   --text-disabled:      rgb(var(--text-disabled-rgb));
-  --text-inverse-rgb:   30 30 30;
+  --text-inverse-rgb:   16 20 25;
   --text-inverse:       rgb(var(--text-inverse-rgb));
-  --text-link-rgb:      90 141 238;
+  --text-link-rgb:      110 196 168;
   --text-link:          rgb(var(--text-link-rgb));
-  --text-on-tooltip-rgb: 255 255 255;
+  --text-on-tooltip-rgb: 240 243 247;
   --text-on-tooltip:    rgb(var(--text-on-tooltip-rgb));
 
-  --border-subtle-rgb:  39 39 42;
+  --border-subtle-rgb:  34 41 50;
   --border-subtle:      rgb(var(--border-subtle-rgb));
-  --border-default-rgb: 63 63 70;
+  --border-default-rgb: 46 54 65;
   --border-default:     rgb(var(--border-default-rgb));
-  --border-strong-rgb:  82 82 91;
+  --border-strong-rgb:  66 77 91;
   --border-strong:      rgb(var(--border-strong-rgb));
-  --border-focus-rgb:   90 141 238;
+  --border-focus-rgb:   94 190 160;
   --border-focus:       rgb(var(--border-focus-rgb));
-  --border-divider-rgb: 42 42 45;
+  --border-divider-rgb: 38 45 55;
   --border-divider:     rgb(var(--border-divider-rgb));
 
-  --accent-primary-rgb:         53 116 240;
+  /* Accent: pine lifted until it reads on the dark surfaces as text and fills.
+     White on this pine would be 3.3:1, so the foreground is the ground colour. */
+  --accent-primary-rgb:         70 185 154;
   --accent-primary:             rgb(var(--accent-primary-rgb));
-  --accent-primary-hover-rgb:   74 130 242;
+  --accent-primary-hover-rgb:   100 205 175;
   --accent-primary-hover:       rgb(var(--accent-primary-hover-rgb));
-  --accent-primary-pressed-rgb: 45 107 224;
+  --accent-primary-pressed-rgb: 54 160 130;
   --accent-primary-pressed:     rgb(var(--accent-primary-pressed-rgb));
-  --accent-primary-fg-rgb:      255 255 255;
+  --accent-primary-fg-rgb:      16 20 25;
   --accent-primary-fg:          rgb(var(--accent-primary-fg-rgb));
-  --accent-primary-subtle:  rgba(53, 116, 240, 0.15);
-  --accent-claude-rgb:          217 119 87;
+  --accent-primary-subtle:  rgba(70, 185, 154, 0.16);
+  --accent-claude-rgb:          240 165 135;
   --accent-claude:              rgb(var(--accent-claude-rgb));
-  --accent-claude-hover-rgb:    197 104 74;
+  --accent-claude-hover-rgb:    246 185 160;
   --accent-claude-hover:        rgb(var(--accent-claude-hover-rgb));
 
-  --state-success-bg:     rgba(34, 197, 94, 0.15);
-  --state-success-fg-rgb: 74 222 128;
+  --state-success-bg:     rgba(108, 204, 150, 0.14);
+  --state-success-fg-rgb: 108 204 150;
   --state-success-fg:     rgb(var(--state-success-fg-rgb));
-  --state-success-border: rgba(34, 197, 94, 0.40);
+  --state-success-border: rgba(108, 204, 150, 0.38);
 
-  --state-warning-bg:     rgba(245, 158, 11, 0.15);
-  --state-warning-fg-rgb: 251 191 36;
+  --state-warning-bg:     rgba(235, 175, 85, 0.14);
+  --state-warning-fg-rgb: 235 175 85;
   --state-warning-fg:     rgb(var(--state-warning-fg-rgb));
-  --state-warning-border: rgba(245, 158, 11, 0.40);
+  --state-warning-border: rgba(235, 175, 85, 0.38);
 
-  --state-error-bg:     rgba(239, 68, 68, 0.15);
-  --state-error-fg-rgb: 248 113 113;
+  --state-error-bg:     rgba(242, 135, 122, 0.14);
+  --state-error-fg-rgb: 242 135 122;
   --state-error-fg:     rgb(var(--state-error-fg-rgb));
-  --state-error-border: rgba(239, 68, 68, 0.40);
+  --state-error-border: rgba(242, 135, 122, 0.38);
 
-  --state-info-bg:     rgba(59, 130, 246, 0.15);
-  --state-info-fg-rgb: 96 165 250;
+  --state-info-bg:     rgba(142, 154, 238, 0.14);
+  --state-info-fg-rgb: 142 154 238;
   --state-info-fg:     rgb(var(--state-info-fg-rgb));
-  --state-info-border: rgba(59, 130, 246, 0.40);
+  --state-info-border: rgba(142, 154, 238, 0.38);
 
-  --state-pending-bg:     rgba(245, 158, 11, 0.15);
-  --state-pending-fg-rgb: 251 191 36;
+  --state-pending-bg:     rgba(235, 175, 85, 0.14);
+  --state-pending-fg-rgb: 235 175 85;
   --state-pending-fg:     rgb(var(--state-pending-fg-rgb));
-  --state-pending-border: rgba(245, 158, 11, 0.40);
+  --state-pending-border: rgba(235, 175, 85, 0.38);
 
-  --overlay-scrim: rgba(0, 0, 0, 0.55);
-  --overlay-dim:   rgba(255, 255, 255, 0.05);
+  --overlay-scrim: rgba(4, 7, 10, 0.62);
+  --overlay-dim:   rgba(255, 255, 255, 0.04);
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.40);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.50);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.60);
 
+  --toggle-off: #6B778A;
+  --toggle-knob: #E8ECF1;
+
   /* Markdown */
-  --md-inline-code-bg: rgba(127, 251, 255, 0.17);
-  --md-inline-code-fg: rgba(127, 251, 255, 0.8);
+  --md-inline-code-bg: rgba(232, 236, 241, 0.10);
+  --md-inline-code-fg: #E8ECF1;
   /* Lightens the surface rather than darkening it. Layering black over a dark
      background barely moves it: rgba(0,0,0,.15) over #1a1a1a resolved to
      #161616, a 1.04:1 contrast — the block read as a slightly darker patch of
@@ -378,141 +390,14 @@
      copy and the boundary disappeared with it. At 0.05 white the block sits at
      1.135:1, matching what light mode already had. */
   --md-code-block-bg: rgba(255, 255, 255, 0.05);
-  --md-code-copy-btn-bg: rgba(255, 255, 255, 0.18);
-  --md-code-copy-btn-bg-hover: rgba(255, 255, 255, 0.32);
-  --md-code-copy-btn-fg: #ffffff;
+  --md-code-copy-btn-bg: rgba(255, 255, 255, 0.16);
+  --md-code-copy-btn-bg-hover: rgba(255, 255, 255, 0.28);
+  --md-code-copy-btn-fg: #E8ECF1;
   --md-blockquote-bg: rgba(255, 255, 255, 0.03);
-  --md-table-border: rgba(255, 255, 255, 0.3);
+  --md-table-border: rgba(255, 255, 255, 0.2);
 
   /* Tool call rows (IN/OUT labels) */
-  --tool-label-fg: rgba(228, 228, 231, 0.45);
-
-  /* Own-palette snapshot for IDE theme sync — dark counterpart. Literals for
-     the same reason as in `:root` (a `var()` back-reference would cycle).
-     Keep in sync with the dark values above. */
-  --own-surface-base-rgb:    26 26 26;
-  --own-surface-raised-rgb:  30 30 33;
-  --own-surface-overlay-rgb: 37 37 38;
-  --own-surface-sunken-rgb:  20 20 20;
-  --own-surface-hover-rgb:   42 42 45;
-  --own-surface-pressed-rgb: 50 50 54;
-  --own-surface-tooltip-rgb: 58 58 58;
-  --own-text-primary-rgb:    255 255 255;
-  --own-text-on-tooltip-rgb: 255 255 255;
-  --own-text-link-rgb:       90 141 238;
-  --own-border-default-rgb:  63 63 70;
-  --own-border-divider-rgb:  42 42 45;
-  --own-border-focus-rgb:    90 141 238;
-  --own-accent-primary-rgb:  53 116 240;
-}
-
-/* ============================================
-   IDE Theme Sync (issue #267)
-   ============================================
-
-   When the user picks the "System (IDE)" theme (JetBrains mode only), the
-   semantic tokens above are re-pointed at colors the IDE resolved at runtime.
-   That dropdown option is the whole opt-in — deferring to the IDE's theme means
-   taking its colors, not just its light/dark bit — so there is no separate
-   toggle. Picking Light or Dark keeps our own palette.
-
-   How this stays theme-agnostic
-   -----------------------------
-   JetBrains themes are open-ended — bundled presets, marketplace themes and
-   hand-written `.theme.json` files all exist, so they cannot be enumerated.
-   Nothing here knows a theme name. ClaudeCodePanel.kt reads whatever colors
-   the *currently applied* LAF resolves to and injects them as `--ai-bridge-ide-*`
-   on <html>, re-injecting on every LAF change. Any theme therefore works with
-   no per-theme code.
-
-   Why an override layer instead of editing the tokens in place
-   ------------------------------------------------------------
-   This block only applies under `html.ide-theme-sync`, which SettingsContext
-   adds when the theme is SYSTEM in JetBrains mode AND Kotlin actually injected
-   colors (`data-ide-colors="available"`). In browser/standalone mode, or if the
-   color read failed, the selector never matches and the palette above is
-   untouched.
-
-   Fallbacks must not be hard-coded
-   --------------------------------
-   A theme may define only some of these colors, so every declaration needs a
-   fallback for the rest. That fallback CANNOT be a literal: `:root` and `.dark`
-   hold different values, and writing the light literal here made dark mode
-   render dark-on-dark text when a theme supplied only a background (caught in
-   browser testing, not by the unit tests). Instead each token is captured into
-   a `--own-*` alias in the `:root`/`.dark` blocks above, and the fallback
-   points at that alias — so it resolves to whichever palette is active.
-
-   Component code needs no changes: every component already consumes these
-   semantic tokens, so re-pointing them here propagates everywhere. Keep new
-   components on the semantic tokens and they inherit IDE sync for free —
-   never read `--ai-bridge-ide-*` directly from a component. */
-html.ide-theme-sync[data-ide-colors='available'] {
-  /* Surface — the editor background is what the WebView sits flush against,
-     since the chat is hosted in an editor tab. */
-  --surface-base-rgb:    var(--ai-bridge-ide-editor-bg-rgb, var(--own-surface-base-rgb));
-  --surface-base:        rgb(var(--surface-base-rgb));
-  --surface-raised-rgb:  var(--ai-bridge-ide-panel-bg-rgb, var(--own-surface-raised-rgb));
-  --surface-raised:      rgb(var(--surface-raised-rgb));
-  --surface-overlay-rgb: var(--ai-bridge-ide-panel-bg-rgb, var(--own-surface-overlay-rgb));
-  --surface-overlay:     rgb(var(--surface-overlay-rgb));
-  --surface-sunken-rgb:  var(--ai-bridge-ide-input-bg-rgb, var(--own-surface-sunken-rgb));
-  --surface-sunken:      rgb(var(--surface-sunken-rgb));
-  /* Hover is a translucent wash, not a fixed color.
-     The IDE exposes no usable flat hover background (`List.hoverBackground` is
-     near-white even on dark themes — see ideColorsScript() in
-     ClaudeCodePanel.kt), and a fixed value cannot work here either: our own
-     dark hover (42 42 45) is within ~3 per channel of the IDE panel surface
-     (43 45 48), so hovered rows in the model overlay were invisible while the
-     same token read fine on the darker editor surface behind the settings
-     sidebar. Compositing over whatever surface is underneath keeps the contrast
-     constant on every IDE theme, light or dark. `-rgb` stays on our own channel
-     values so Tailwind opacity utilities still resolve. */
-  /* Hover/pressed are DERIVED from the IDE panel surface, not taken from the
-     IDE and not left on our own fixed values.
-     - Taken from the IDE: `List.hoverBackground` is near-white even on dark
-       themes (#edf3ff), so it painted hovered rows white.
-     - Left on our own: our dark hover (42 42 45) sits within ~3 per channel of
-       the IDE panel surface (43 45 48), so rows in the model overlay were
-       indistinguishable while the same token read fine on the darker editor
-       surface behind the settings sidebar.
-     `color-mix` against white/black shifts the actual IDE surface by a fixed
-     amount, so the step stays visible on any theme. These must set the `-rgb`
-     channel vars too: Tailwind compiles `bg-surface-hover` to
-     `rgb(var(--surface-hover-rgb) / <alpha>)` and never reads the plain name. */
-  --surface-hover-rgb:   var(--ai-bridge-ide-hover-bg-rgb, var(--own-surface-hover-rgb));
-  --surface-hover:       rgb(var(--surface-hover-rgb));
-  --surface-pressed-rgb: var(--ai-bridge-ide-pressed-bg-rgb, var(--own-surface-pressed-rgb));
-  --surface-pressed:     rgb(var(--surface-pressed-rgb));
-
-  --surface-tooltip-rgb: var(--ai-bridge-ide-tooltip-bg-rgb, var(--own-surface-tooltip-rgb));
-  --surface-tooltip:     rgb(var(--surface-tooltip-rgb));
-
-  /* Text */
-  --text-primary-rgb:   var(--ai-bridge-ide-editor-fg-rgb, var(--own-text-primary-rgb));
-  --text-primary:       rgb(var(--text-primary-rgb));
-  --text-on-tooltip-rgb: var(--ai-bridge-ide-tooltip-fg-rgb, var(--own-text-on-tooltip-rgb));
-  --text-on-tooltip:    rgb(var(--text-on-tooltip-rgb));
-  --text-link-rgb:      var(--ai-bridge-ide-link-rgb, var(--own-text-link-rgb));
-  --text-link:          rgb(var(--text-link-rgb));
-
-  /* Border */
-  --border-default-rgb: var(--ai-bridge-ide-border-rgb, var(--own-border-default-rgb));
-  --border-default:     rgb(var(--border-default-rgb));
-  --border-divider-rgb: var(--ai-bridge-ide-separator-rgb, var(--ai-bridge-ide-border-rgb, var(--own-border-divider-rgb)));
-  --border-divider:     rgb(var(--border-divider-rgb));
-  --border-focus-rgb:   var(--ai-bridge-ide-border-focus-rgb, var(--own-border-focus-rgb));
-  --border-focus:       rgb(var(--border-focus-rgb));
-
-  /* Accent — the IDE's focus color drives our primary accent. `-hover` and
-     `-pressed` are intentionally left on our own values: the IDE exposes no
-     stable per-state accent variants, and deriving them here would guess. */
-  --accent-primary-rgb: var(--ai-bridge-ide-accent-rgb, var(--own-accent-primary-rgb));
-  --accent-primary:     rgb(var(--accent-primary-rgb));
-
-  /* Panel chrome (defined further down) follows the same IDE surfaces. */
-  --panel-bg: var(--surface-overlay);
-  --hover-bg: var(--surface-hover);
+  --tool-label-fg: rgb(var(--text-tertiary-rgb));
 }
 
 html, body, #root {
@@ -537,26 +422,44 @@ body {
 
 /* ============================================
    Diff Viewer (semantic-token wired)
-   ============================================ */
-.diff-viewer {
+   ============================================
+
+   The Odak add and remove colours (board 2B), shared by everything that draws a
+   diff: the review sheet (`.review-sheet`) and the classes below. Solid colours,
+   not tints laid over whatever is behind, so the pair a reader sees is the pair
+   the contrast test measures (theme/__tests__/odakDiffContrast.css.test.ts):
+   the code text on the row, the line numbers on their gutter, the sign on the
+   row. Code text stays ink; the colour is carried by the row and the gutter, not
+   by the characters. */
+.diff-viewer,
+.review-sheet {
   --diff-bg: var(--surface-raised);
-  --diff-gutter-bg: #F2F2F2;
-  --diff-gutter-text: var(--text-tertiary);
-  --diff-add-bg: rgba(46, 125, 50, 0.10);
-  --diff-add-text: #1B5E20;
-  --diff-delete-bg: rgba(198, 40, 40, 0.10);
-  --diff-delete-text: #B71C1C;
+  --diff-gutter-bg: #F5F7F9;
+  --diff-gutter-text: #5C6675;
+  --diff-add-bg: #E6F3EA;
+  --diff-add-gutter-bg: #D4EADC;
+  --diff-add-gutter-text: #2C5E43;
+  --diff-add-text: #1D6B42;
+  --diff-delete-bg: #F9DEDA;
+  --diff-delete-gutter-bg: #F1CBC5;
+  --diff-delete-gutter-text: #82302A;
+  --diff-delete-text: #A82A1E;
   --diff-normal-text: var(--text-primary);
 }
 
-.dark .diff-viewer {
+.dark .diff-viewer,
+.dark .review-sheet {
   --diff-bg: var(--surface-raised);
-  --diff-gutter-bg: #252525;
-  --diff-gutter-text: var(--text-tertiary);
-  --diff-add-bg: rgba(34, 197, 94, 0.12);
-  --diff-add-text: #4ADE80;
-  --diff-delete-bg: rgba(239, 68, 68, 0.12);
-  --diff-delete-text: #F87171;
+  --diff-gutter-bg: #1E242C;
+  --diff-gutter-text: #9AA4B2;
+  --diff-add-bg: #263A38;
+  --diff-add-gutter-bg: #2F4B44;
+  --diff-add-gutter-text: #A5E0C0;
+  --diff-add-text: #6CCC96;
+  --diff-delete-bg: #3B3036;
+  --diff-delete-gutter-bg: #513C3F;
+  --diff-delete-gutter-text: #F7B8AE;
+  --diff-delete-text: #F5998D;
   --diff-normal-text: var(--text-primary);
 }
 
@@ -785,22 +688,22 @@ body {
   --toggle-height: 20px;
   --toggle-border-radius: 10px;
   --toggle-on-bg: var(--accent-primary);
-  --toggle-off-bg: #D1D1D1;
+  --toggle-off-bg: #C9D0D8;
   --toggle-knob-size: 16px;
   --toggle-knob-color: #FFFFFF;
 
   /* Scrollbar (Slash Commands section) */
   --scrollbar-width: 6px;
   --scrollbar-track: transparent;
-  --scrollbar-thumb: #C0C0C0;
-  --scrollbar-thumb-hover: #A0A0A0;
+  --scrollbar-thumb: #C3CAD3;
+  --scrollbar-thumb-hover: #A5AEBA;
 }
 
 .dark {
-  --item-text-color: #bfbfbf;
-  --toggle-off-bg: #3C3C3C;
-  --scrollbar-thumb: #4A4A4A;
-  --scrollbar-thumb-hover: #5A5A5A;
+  --item-text-color: #C5CDD8;
+  --toggle-off-bg: #3A4452;
+  --scrollbar-thumb: #3E4856;
+  --scrollbar-thumb-hover: #4F5B6B;
 }
 
 /* Custom scrollbar for slash command panel */

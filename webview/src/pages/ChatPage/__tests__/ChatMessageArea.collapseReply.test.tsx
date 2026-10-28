@@ -6,7 +6,6 @@ import { ChatMessageArea } from '../ChatMessageArea';
 import type { LoadedMessageDto } from '../../../types';
 import { LoadedMessageType, MessageRole } from '../../../dto/common';
 import { i18n } from '@/i18n';
-import { _resetRuntimeCache } from '@/config/environment';
 
 /**
  * Read from the same catalogue the component renders from, rather than repeated
@@ -143,8 +142,6 @@ function foldArrowOn(sendText: string): HTMLElement {
 beforeEach(() => {
   vi.clearAllMocks();
   Element.prototype.scrollIntoView = vi.fn();
-  delete (window as unknown as { cefQuery_test_1?: unknown }).cefQuery_test_1;
-  _resetRuntimeCache();
   mockSessionContext.workingDirectory = '/test/path';
   mockChatStreamContext.messages = [];
   // The console.log on every bubble click is deliberate production behaviour

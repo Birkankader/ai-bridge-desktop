@@ -38,8 +38,9 @@ export class ControlRequestSlashCommand extends SlashCommand {
     // Keep the user's arguments when they typed the command out (`/btw why?`);
     // fall back to the bare command when it was picked from the palette.
     const message = currentInput.startsWith(this.label) ? currentInput : this.label;
-    chatStream.runControlRequestCommand(message, session.inputMode);
-    chatStream.setInput('');
+    // Cleared only when the command was admitted: a refused one (an update is being installed)
+    // ran nothing, and what was typed stays.
+    if (await chatStream.runControlRequestCommand(message, session.inputMode)) chatStream.setInput('');
   }
 }
 

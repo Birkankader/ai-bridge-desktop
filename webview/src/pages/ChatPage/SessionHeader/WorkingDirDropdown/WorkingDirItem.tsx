@@ -14,7 +14,6 @@ interface Props {
    */
   depth: number;
   isCurrent: boolean;
-  isIdeRoot: boolean;
   /**
    * Synthesized current row — the user picked the folder but no Claude session
    * has been started there yet. Replaces the session-count slot with a "Draft"
@@ -33,6 +32,11 @@ interface Props {
   isExpanded: boolean;
   onToggle: () => void;
   onNavigate: () => void;
+  /**
+   * The line under the name saying which workspaces the project is in and how many chats it has
+   * ("Workspace: AI Bridge and site, 4 chats", board 2G). Absent for a project that is in none.
+   */
+  membership?: string;
 }
 
 /** Indent of the depth-0 row, matching the menu's own horizontal padding. */
@@ -121,13 +125,13 @@ export function WorkingDirItem(props: Props) {
     entry,
     depth,
     isCurrent,
-    isIdeRoot,
     isDraft,
     isScaffold,
     hasChildren,
     isExpanded,
     onToggle,
     onNavigate,
+    membership,
   } = props;
   const { t } = useTranslation('chat');
   const href = withWorkingDir(routeToPath(Route.NEW_SESSION), entry.path);
@@ -166,6 +170,15 @@ export function WorkingDirItem(props: Props) {
     />
   );
 
+  const label = membership ? (
+    <span className="min-w-0 flex-1">
+      <span className="block whitespace-nowrap">{entry.name}</span>
+      <span className="block whitespace-nowrap text-[11px] font-normal text-text-tertiary">{membership}</span>
+    </span>
+  ) : (
+    <span className="flex-1 whitespace-nowrap">{entry.name}</span>
+  );
+
   if (isScaffold) {
     return (
       <div
@@ -188,12 +201,7 @@ export function WorkingDirItem(props: Props) {
       >
         {chevron}
         {folderIcon}
-        {isIdeRoot && (
-          <span className="text-accent-default" title={t('sessionHeader.workingDir.ideRootTitle')} aria-hidden="true">
-            ★
-          </span>
-        )}
-        <span className="flex-1 whitespace-nowrap">{entry.name}</span>
+        {label}
         <CountSlot entry={entry} isDraft={isDraft} t={t} />
       </div>
     );
@@ -214,12 +222,7 @@ export function WorkingDirItem(props: Props) {
     >
       {chevron}
       {folderIcon}
-      {isIdeRoot && (
-        <span className="text-accent-default" title={t('sessionHeader.workingDir.ideRootTitle')} aria-hidden="true">
-          ★
-        </span>
-      )}
-      <span className="flex-1 whitespace-nowrap">{entry.name}</span>
+      {label}
       <CountSlot entry={entry} isDraft={isDraft} t={t} />
     </Link>
   );

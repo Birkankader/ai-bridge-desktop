@@ -18,8 +18,6 @@ export interface ClassifiedWorkingDirs {
   /** Working directories that share the same direct parent as [current]. */
   siblings: WorkingDirEntry[];
   descendants: WorkingDirEntry[];
-  /** IDE root pinned to the top of the ancestor stack (even with 0 sessions). */
-  ideRootEntry: WorkingDirEntry | null;
   /**
    * True when [current] was synthesized as a fallback because the user picked
    * a folder via "Add new" but has not started a Claude session there yet —
@@ -34,23 +32,18 @@ export function parentPathOf(path: string): string {
 
 /**
  * Partition all known working directories (from getProjectsList) relative to
- * the [current] working directory, capped by [ideRoot] when present.
+ * the [current] working directory.
  *
  * - ancestors:   directories that contain [current], shallow → deep.
  * - current:     the entry matching [current] exactly, or null.
  * - siblings:    entries sharing [current]'s direct parent path (excluding
- *                [current] itself and the IDE root which is rendered as the
- *                anchor). This is what lets a user jump from `cli/` to
+ *                [current] itself). This is what lets a user jump from `cli/` to
  *                `webview/` without first navigating up to the parent.
  * - descendants: every working dir nested under [current], at any depth.
- * - ideRootEntry: the IDE root entry, always surfaced so the user can jump
- *                home even when the IDE root itself never hosted a Claude
- *                session.
  */
 export function classifyWorkingDirs(
   all: WorkingDirEntry[],
   current: string | null,
-  ideRoot: string | null,
 ): ClassifiedWorkingDirs {
   if (!current) {
     return {
@@ -58,19 +51,9 @@ export function classifyWorkingDirs(
       current: null,
       siblings: [],
       descendants: [],
-      ideRootEntry: null,
       currentIsDraft: false,
     };
   }
-
-  const ideRootEntry = ideRoot
-    ? (all.find((e) => isSameWorkingDir(e.path, ideRoot)) ?? {
-        name: workingDirName(ideRoot),
-        path: ideRoot,
-        sessionCount: 0,
-        lastModified: new Date(0).toISOString(),
-      })
-    : null;
 
   // Fall back to a synthesized entry when [current] has no Claude session yet
   // (e.g. the user just picked the folder via "Add new"). The dropdown should
@@ -90,11 +73,6 @@ export function classifyWorkingDirs(
 
   const ancestors = all
     .filter((e) => isInsideWorkingDir(current, e.path))
-    .filter((e) =>
-      ideRoot ? isSameWorkingDir(e.path, ideRoot) || isInsideWorkingDir(e.path, ideRoot) : true,
-    )
-    // IDE root is rendered separately as the anchor — exclude here to dedupe.
-    .filter((e) => !ideRoot || !isSameWorkingDir(e.path, ideRoot))
     .sort((a, b) => a.path.length - b.path.length);
 
   // Sibling working directories share a common PARENT working directory —
@@ -112,8 +90,6 @@ export function classifyWorkingDirs(
             !isSameWorkingDir(e.path, current) &&
             isSameWorkingDir(parentPathOf(e.path), currentParent),
         )
-        // Suppress the IDE root from sibling slot — it's already the anchor.
-        .filter((e) => !ideRoot || !isSameWorkingDir(e.path, ideRoot))
         .sort((a, b) => a.path.localeCompare(b.path))
     : [];
 
@@ -130,7 +106,6 @@ export function classifyWorkingDirs(
     current: currentEntry,
     siblings,
     descendants,
-    ideRootEntry,
     currentIsDraft,
   };
 }

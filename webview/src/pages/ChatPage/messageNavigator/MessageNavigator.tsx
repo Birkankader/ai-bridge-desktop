@@ -5,7 +5,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
 import { requestMessageNavigation } from '../performance/messageNavigation';
-import { CHAT_HEADER_HEIGHT } from '../layout';
+import { useChatHeaderHeight } from '../layout';
 import { navigableSends } from './navigableSends';
 
 interface Props {
@@ -25,6 +25,7 @@ const READING_LINE = 0.4;
  */
 export function MessageNavigator({ messages, scrollContainerRef }: Props) {
   const { t } = useTranslation('chat');
+  const headerHeight = useChatHeaderHeight();
   const { settings } = useSettings();
   const { currentSessionId } = useSessionContext();
   const sends = useMemo(() => navigableSends(messages), [messages]);
@@ -100,7 +101,7 @@ export function MessageNavigator({ messages, scrollContainerRef }: Props) {
 
   return (
     // Starts below the fixed toolbar that overlays the top of the transcript.
-    <nav className="message-navigator" style={{ top: CHAT_HEADER_HEIGHT }} aria-label={t('messageNavigator.label')}>
+    <nav className="message-navigator" style={{ top: headerHeight }} aria-label={t('messageNavigator.label')}>
       <div ref={listRef} className="message-navigator__list">
         {sends.map((send, index) => {
           const label = t('messageNavigator.item', {

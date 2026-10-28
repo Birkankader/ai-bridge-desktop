@@ -34,8 +34,8 @@ List the namespaces (these are the English source files):
 
 ```
 ls webview/src/i18n/locales/en/
-# aibridge chat chatTools commandPalette common notifications permissions
-# projectSelector sessionPanel settings
+# aibridge chat chatTools commandPalette common notifications projectSelector
+# review settings shell workspaces
 ```
 
 Create `webview/src/i18n/locales/<locale>/<namespace>.json` for **every** file in
@@ -54,7 +54,7 @@ Rules — same as the shipped locales:
   categories (e.g. Russian: `_one`/`_few`/`_many`) may add those suffix keys — that
   is correct even though it means more keys than English for those entries.
 - **Do NOT translate**: the brand "Claude Code", ALL-CAPS env vars
-  (`CLAUDE_CONFIG_DIR`), file paths, URLs, acronyms (CLI, MCP, IDE, OS, URL),
+  (`CLAUDE_CONFIG_DIR`), file paths, URLs, acronyms (CLI, MCP, OS, URL, WSL),
   code identifiers, model names/IDs, shell commands, keyboard tokens (`Cmd+K`).
 - Natural, concise UI phrasing. Match the tone of the existing locales.
 - Every file must be **valid JSON**.
@@ -99,7 +99,7 @@ console.log(miss?`❌ ${miss} problems`:`✅ ${L} matches en`);
 
 - **Type check** — `bash ./scripts/build.sh wv-lint` (must be clean).
 - **Tests** — `bash ./scripts/build.sh wv-test`.
-- **Eyeball it** — run the standalone dev server, open Settings → Appearance →
+- **Eyeball it** — run the app (`bash ./scripts/build.sh desktop-dev`), open Settings → Appearance →
   Interface Language, pick the new language, and click through the app.
 
 ## Notes

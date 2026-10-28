@@ -1,27 +1,30 @@
 # Logging System
 
-Records all `console.*` output from the backend and the WebView to a file.
+Records what the Rust side of the app does and all `console.*` output of the WebView to files.
 
 ## Structure
 
 | Component | File | Role |
 |----------|------|------|
-| `FileLogger` | `backend/src/logging/file-logger.ts` | File writing, rotation (50 MB per file), size cap (256 MB in total) |
-| `LogWebSocketServer` | `backend/src/logging/log-ws.ts` | Dedicated `/logs` WebSocket, receives WebView logs |
-| `Logger` | `backend/src/logging/logger.ts` | Facade. Integrates console interception + FileLogger; writes the webview batches from LogWS |
-| `LogForwarder` | `webview/src/api/logging/LogForwarder.ts` | Captures WebView console.* → sends batches to the backend |
-| `LifecycleJournal` | `backend/src/logging/lifecycle-journal.ts` | One short line per backend lifecycle event in `lifecycle.log` |
+| `logging::init`, `RotatingFile` | `desktop/src-tauri/src/logging.rs` | Opens the two log files, builds the `tracing` subscriber and the level filter, rotates by size (5 MB per file, the last 3 rotations kept), installs the panic hook |
+| `LOG_BATCH` handler | `desktop/crates/ai-bridge-core/src/handlers/logging.rs` | Receives the WebView's batches over IPC and writes each entry through `tracing` with the target `webview` (at most 1,000 entries per batch, 32,768 characters per message) |
+| `LogForwarder` | `webview/src/api/logging/LogForwarder.ts` | Captures WebView `console.*` → sends batches as `LOG_BATCH` |
+
+The Rust code logs with the `tracing` crate (`tracing::info!` and friends); there is no logging code of its own beyond the file writer.
 
 ## Log File Location
 
 ```
 ~/.ai-bridge/logs/
-  server.log                                  ← active log
-  server-20260313T153000123Z-4242-0.log       ← archive (timestamp, pid, sequence)
-  lifecycle.log                               ← backend starts, exits and restarts
+  desktop.log          ← active log of the Rust side
+  desktop.log.1        ← rotations: .1 is the newest, .3 the oldest
+  desktop.log.2
+  desktop.log.3
+  webview.log          ← active log of the WebView console
+  webview.log.1 … .3
 ```
 
-Windows: `%USERPROFILE%\.ai-bridge\logs\`. Installations of 0.39 or older logged to `~/.claude-code-for-acme/logs/`; those logs are not carried over.
+Windows: `%USERPROFILE%\.ai-bridge\logs\`. Installations of 0.39 or older logged to `~/.claude-code-for-acme/logs/`; those logs are not carried over. The JetBrains plugin wrote `server.log` and `lifecycle.log` here; the desktop app neither writes nor deletes them.
 
 ## Viewing Logs
 
@@ -29,12 +32,12 @@ No terminal or DevTools needed.
 
 | Log | How to open it | Best for |
 |-----|----------------|----------|
-| WebView (front-end) log | In the chat input type `/`, search **Copy plugin front log** and press Enter. The tab's console log since start-up is copied to the clipboard. | UI problems in one chat tab |
-| Backend log | Open `~/.ai-bridge/logs/server.log` (Windows `%USERPROFILE%\.ai-bridge\logs\server.log`) with **File → Open…** in the IDE or from your file manager; `lifecycle.log` next to it lists backend starts, exits and restarts. | The CLI, sessions, an unresponsive panel |
-| IDE log | **Help → Show Log in Explorer / Finder / Files** opens the folder with `idea.log`; in JetBrains mode every backend stderr line is logged there too, prefixed `[Node.js]`. | Crashes, freezes, Java stack traces |
-| Live console | JetBrains: **Settings → Advanced → Developer tools → Open**. Browser (standalone): the browser's own developer tools. | Watching while reproducing |
+| UI (front-end) log | In the chat input type `/` (or press **Commands**), search **Copy UI log** and press Enter. The window's console log since start-up is copied to the clipboard. | UI problems in one window |
+| App log | Open `~/.ai-bridge/logs/desktop.log` (Windows `%USERPROFILE%\.ai-bridge\logs\desktop.log`) from your file manager or an editor. | The CLI, sessions, updates, an unresponsive window |
+| WebView log | `~/.ai-bridge/logs/webview.log` holds the same console output as **Copy UI log**, from every window, with the session id of each line. | Problems that need the console history of a window that is already closed |
+| Live console | **Settings → Advanced → Developer tools** opens the DevTools of the web view. A debug build, and `bash ./scripts/build.sh desktop-dev`, also print the Rust lines to the terminal that started them. | Watching while reproducing |
 
-The bug report template (`.github/ISSUE_TEMPLATE/bug-report.yml`) asks for the same three logs.
+The bug report template (`.github/ISSUE_TEMPLATE/bug-report.yml`) asks for the app version, your OS, `claude --version` and an excerpt of `desktop.log`.
 
 ## Click-to-log a chat message
 
@@ -46,16 +49,18 @@ problem is in — no DevTools needed.
   (`ChatMessageArea.tsx`, `onDebugMessage`). The full list is included on purpose:
   it shows where the clicked entry sits and how tool results were merged into it.
 - `LogForwarder` intercepts that `console.log`, so the same text reaches
-  `~/.ai-bridge/logs/server.log` with source `[webview]` and the session id — the
+  `~/.ai-bridge/logs/webview.log` with source `[webview]` and the session id — the
   click output is in the log file even when the console is never opened.
 - The jump-to-message button on a pinned bubble stops the click, so scrolling back
   to a message does not add a log line of its own.
 - Each non-string argument is serialized up to 256 KB and cut with a
   `…[truncated: over 262144 characters]` marker, so clicking in a long session
-  cannot freeze the page. The newest entries also stay readable in the browser
+  cannot freeze the page. The newest entries also stay readable in the web view's
   console through `window.ccgLogs.text()` / `.copy()` (32 MB cap).
 
 ## Log Format
+
+`webview.log` keeps one line per console entry:
 
 ```
 {ISO timestamp} {LEVEL} [{source}][{sessionId?}] {message}
@@ -63,43 +68,45 @@ problem is in — no DevTools needed.
 
 Example:
 ```
-2026-03-13T14:30:22.123Z ERROR [node-backend] WebSocket server listening on port 3456
 2026-03-13T14:31:00.345Z LOG [webview][abc123] SessionDropdown rendered
 ```
 
-## WebSocket Channels
+The timestamp is the page's own, the level is the console's (`LOG`, `INFO`, `WARN`, `ERROR`, `DEBUG`), and the session id is left out when the page had none.
 
-| Path | Purpose |
-|------|------|
-| `/ws` | Chat/streaming (existing) |
-| `/logs` | Logs only, one way: WebView → backend. Nothing is sent back; read `server.log` |
+`desktop.log` is written as `tracing` prints it: a timestamp, the level, the Rust module that logged, the message and any `name=value` fields. The first line of a run names the version and the folder:
+
+```
+{ISO timestamp}  INFO {module path}: AI Bridge Desktop starting version=… dir=…
+```
+
+## Levels
+
+- **The Rust side** logs at `info` by default. Set the environment variable `AI_BRIDGE_LOG` before the app starts to change it: `AI_BRIDGE_LOG=debug`, or per module `AI_BRIDGE_LOG=ai_bridge_core=trace,info` (the syntax of `tracing`'s `EnvFilter`). A value that cannot be read falls back to `info`.
+- **The WebView's lines** are never filtered by that level. The page chooses what it logs, and a debug line dropped here could not be recovered when a bug report needs it. `webview.log` takes every level the page sent.
+
+## IPC
+
+The WebView does not write the files itself. `LogForwarder` batches the console output and sends it as `LOG_BATCH`, a fire-and-forget message (no reply) from the WebView to the core. A batch is bounded (1,000 entries, 32,768 characters per message, longer text is cut with a `[truncated: …]` marker and extra entries are dropped with one warning), so a runaway page cannot fill the disk through one message.
 
 ## Rules
 
-- **No external logging libraries**: implemented directly on `fs/promises` file handles
-- **Console interception must keep the original functions**: in JetBrains mode, Kotlin reads stderr, so the original `console.error` etc. must still write to stderr
-- **Re-entrancy prevention**: calling console from inside the Logger causes infinite recursion, so it is blocked with the `isIntercepting` flag
-- **No log loss during rotation**: every line goes through one write queue, which rotates before the line that would overflow the file. The queue is capped at 2 MB; if it overflows, file logging stops with one error on stderr while console output continues.
-- **Graceful shutdown**: `close()` waits for the queue to drain, then closes the file
-- **Initialization order**: `initLogger()` → `interceptConsole()` → start the server (the `/logs` socket opens with it)
-
-## Rotation
-
-- **Trigger**: before a line would push `server.log` past 50 MB (and at start-up when it already is)
-- **Archive filename**: `server-{timestamp}-{pid}-{sequence}.log` (timestamp: ISO 8601 with `:` and `.` removed)
-- **Retention limit**: the oldest archives are deleted until the archives plus a full 50 MB for the live file fit in 256 MB
-- **Buffering during rotation**: the write queue above — there is no separate rotation buffer
+- **One subscriber, installed once** at start-up, after the import of the previous installation's data (nothing may write into `~/.ai-bridge` before that import) and only in the primary instance: a second launch must leave no trace.
+- **Logging never fails the app**: without a writable log folder the app runs with stderr logging only (a `desktop.log` that cannot be opened is reported on stderr).
+- **Rotation never loses a line**: every line goes through the file's lock, which rotates before the line that would overflow it. A rename that fails (another program has the file open) leaves the current file in place: a large log is better than a lost line.
+- **Bounded folder**: two files, each at most 5 MB plus three rotations of 5 MB, so at most about 40 MB, without a cleanup job.
+- **Panics are logged** with their location before the default hook prints them.
 
 ## Initialization Flow
 
-### Backend (`server.ts`)
+### Rust (`desktop/src-tauri/src/lib.rs`)
 
 ```
-main() {
-  initLogger()           // 1. Initialize FileLogger immediately
-  logger.init()          // 2. Create the log directory + open the WriteStream
-  logger.interceptConsole()  // 3. From here on, capture all console.*
-  // ... start the server (with the /logs socket, whose batches go to logger.handleWebViewLogs) ...
+setup() {
+  // the single-instance plugin has already let this instance through
+  import_legacy_data_dir(home)   // 1. before anything writes ~/.ai-bridge (the logger creates it)
+  logging::init(logs_dir)        // 2. open desktop.log and webview.log, install the subscriber
+  logging::install_panic_hook()  // 3. log panics with their location
+  // ... build the host and the services, open the first window
 }
 ```
 

@@ -80,6 +80,7 @@ export class SessionsApi {
     workingDir?: string,
     includeNested?: boolean,
     range?: SessionListRange,
+    workspaceId?: string | null,
   ): Promise<SessionListResult> {
     const dir = workingDir ?? this.getConfig().workingDir;
     const response = await this.bridge.request<GetSessionsResponse>(
@@ -87,6 +88,10 @@ export class SessionsApi {
       {
         workingDir: dir,
         includeNested: includeNested ?? false,
+        // Only a workspace window asks for a workspace's chats (`workingDir` is then
+        // its main project). Without it the backend leaves out the chats of every
+        // visible workspace, so a project lists only its own.
+        ...(workspaceId ? { workspaceId } : {}),
         // Left off entirely when unpaged, so the backend keeps returning the
         // whole list exactly as it did before paging existed.
         ...(range?.offset !== undefined ? { offset: range.offset } : {}),
@@ -130,9 +135,12 @@ export class SessionsApi {
   /**
    * Create a new session
    * POST /sessions
+   *
+   * [workspaceId] is sent when the chat starts in a workspace; a chat in a plain
+   * project sends the same empty payload as always.
    */
-  async create(): Promise<void> {
-    await this.bridge.request(MessageType.CREATE_SESSION, {});
+  async create(workspaceId?: string | null): Promise<void> {
+    await this.bridge.request(MessageType.CREATE_SESSION, workspaceId ? { workspaceId } : {});
   }
 
   /**

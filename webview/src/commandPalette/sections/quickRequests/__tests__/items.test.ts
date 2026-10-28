@@ -14,7 +14,7 @@ describe('quick requests', () => {
     window.removeEventListener(INSERT_INTO_COMPOSER_EVENT, inserted);
 
     expect((inserted.mock.calls[0][0] as CustomEvent).detail).toEqual({
-      text: 'Explain how the selected code works and the important decisions behind it.',
+      text: 'Explain how the code in the file I mention works and the important decisions behind it.',
     });
   });
 });

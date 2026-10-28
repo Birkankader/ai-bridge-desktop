@@ -2,12 +2,10 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 
-const backendPort = process.env.BACKEND_PORT ?? '19846';
-
 // Only variables with these prefixes are exposed to client code via
-// import.meta.env. An unprefixed value (e.g. a backend secret in the root .env)
+// import.meta.env. An unprefixed value (e.g. a secret in the root .env)
 // is never read here, so it can never reach the webview bundle. Prefix presence
-// = browser exposure.
+// = webview exposure.
 const ENV_PREFIX = ['VITE_', 'AI_BRIDGE_PUBLIC_'];
 
 export default defineConfig(({ mode }) => {
@@ -28,33 +26,15 @@ export default defineConfig(({ mode }) => {
   },
   plugins: [react()],
   base: '/',
+  // The dev server of `desktop-dev`: Tauri's `devUrl` (desktop/src-tauri/tauri.conf.json) points at this port.
+  // The app talks to its host over Tauri IPC, so there is nothing to proxy.
   server: {
     host: true,
     port: 5173,
-    proxy: {
-      // Proxy WebSocket requests to the Node.js backend
-      '/ws': {
-        target: `ws://localhost:${backendPort}`,
-        ws: true,
-      },
-      '/logs': {
-        target: `ws://localhost:${backendPort}`,
-        ws: true,
-      },
-      // Proxy the HTTP endpoints to the backend too — without this vite returns 404.
-      // /pair: pairing code <-> token exchange (the only auth path for a remote device). If it
-      // isn't proxied, even a correct code fails with 404 from the dev server.
-      // /version: backend health/version check.
-      '/pair': {
-        target: `http://localhost:${backendPort}`,
-      },
-      '/version': {
-        target: `http://localhost:${backendPort}`,
-      },
-    },
   },
   build: {
-    // IDEA 2023.1 bundles Chromium 104 in JCEF.
+    // The floor the code is transpiled for. The desktop webviews (WebView2, WebKit) are newer;
+    // raising it is a separate decision.
     target: "chrome104",
     cssTarget: "chrome104",
     outDir: 'dist',

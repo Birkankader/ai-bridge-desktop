@@ -1,0 +1,362 @@
+//! Test doubles: a recording [`Sink`], a recording [`Host`] and a rig that wires them to real
+//! [`Services`] over a temporary home directory. No window, no network, no real `claude`.
+
+use crate::host::{
+    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, UpdateCheck,
+    UpdateProgress, WatchHandle,
+};
+use crate::paths::Paths;
+use crate::protocol::Envelope;
+use crate::router::{Router, Sink, SinkError};
+use crate::services::{AppInfo, Services};
+use async_trait::async_trait;
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+/// Everything the core pushed, in order.
+#[derive(Default)]
+pub(crate) struct RecordingSink {
+    sent: Mutex<Vec<(String, Envelope)>>,
+    broadcasts: Mutex<Vec<Envelope>>,
+}
+
+impl RecordingSink {
+    /// What was sent to one connection, oldest first.
+    pub(crate) fn sent_to(&self, connection: &str) -> Vec<Envelope> {
+        self.sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(to, _)| to == connection)
+            .map(|(_, envelope)| envelope.clone())
+            .collect()
+    }
+
+    pub(crate) fn broadcasts(&self) -> Vec<Envelope> {
+        self.broadcasts.lock().unwrap().clone()
+    }
+}
+
+impl Sink for RecordingSink {
+    fn send_to(&self, connection: &str, envelope: Envelope) -> Result<(), SinkError> {
+        self.sent
+            .lock()
+            .unwrap()
+            .push((connection.to_owned(), envelope));
+        Ok(())
+    }
+
+    fn broadcast(&self, envelope: Envelope) -> Result<(), SinkError> {
+        self.broadcasts.lock().unwrap().push(envelope);
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum HostCall {
+    OpenFile(String, Option<u32>, Option<u32>, Option<String>),
+    OpenDiffWindow(String, Option<String>),
+    CloseDiffWindow(String),
+    WatchFile(PathBuf),
+    OpenNewWindow(Option<String>),
+    OpenSession(String, Option<String>),
+    SetWindowTitle(String, String),
+    OpenSettings(Option<String>, Option<String>),
+    OpenTerminal(String),
+    OpenDevtools(Option<String>),
+    OpenUrl(String),
+    PickFiles(PickMode, bool),
+    ShowNotification(String, String, Option<String>),
+    SaveWindowState,
+    CheckUpdate,
+    DownloadUpdate,
+    InstallUpdate,
+}
+
+/// A [`Host`] that records every call and can be told to fail or to pick some paths.
+///
+/// Its updater is off until [`RecordingHost::set_updater`] gives it answers: then
+/// `updates_configured` is true and the three update calls answer as told.
+#[derive(Default)]
+pub(crate) struct RecordingHost {
+    calls: Mutex<Vec<HostCall>>,
+    failure: Mutex<Option<HostError>>,
+    picked: Mutex<Vec<String>>,
+    updater: Mutex<Option<UpdaterScript>>,
+}
+
+/// What a recording host's updater answers.
+#[derive(Clone)]
+pub(crate) struct UpdaterScript {
+    pub check: HostResult<UpdateCheck>,
+    pub download: HostResult<()>,
+    pub install: HostResult<()>,
+    /// Reported to the `progress` callback of a download, in order.
+    pub chunks: Vec<DownloadProgress>,
+    /// Called as each of `DownloadUpdate`, `SaveWindowState` and `InstallUpdate` happens (after it
+    /// is recorded): a test starts work in the middle of an install, or looks at the gate.
+    pub on_call: Option<OnCall>,
+}
+
+/// What an [`UpdaterScript`] calls as an update call happens.
+pub(crate) type OnCall = Arc<dyn Fn(&HostCall) + Send + Sync>;
+
+impl Default for UpdaterScript {
+    fn default() -> Self {
+        Self {
+            check: Ok(UpdateCheck::UpToDate),
+            download: Ok(()),
+            install: Ok(()),
+            chunks: Vec::new(),
+            on_call: None,
+        }
+    }
+}
+
+impl RecordingHost {
+    pub(crate) fn calls(&self) -> Vec<HostCall> {
+        self.calls.lock().unwrap().clone()
+    }
+
+    pub(crate) fn fail_with(&self, error: HostError) {
+        *self.failure.lock().unwrap() = Some(error);
+    }
+
+    pub(crate) fn set_picked(&self, paths: Vec<String>) {
+        *self.picked.lock().unwrap() = paths;
+    }
+
+    /// Give the host an updater that answers as `script` says.
+    pub(crate) fn set_updater(&self, script: UpdaterScript) {
+        *self.updater.lock().unwrap() = Some(script);
+    }
+
+    fn updater_script(&self) -> Option<UpdaterScript> {
+        self.updater.lock().unwrap().clone()
+    }
+
+    /// Tell the script's `on_call` that `call` happened.
+    fn notify(&self, call: &HostCall) {
+        if let Some(on_call) = self.updater_script().and_then(|script| script.on_call) {
+            on_call(call);
+        }
+    }
+
+    fn record(&self, call: HostCall) -> HostResult<()> {
+        self.calls.lock().unwrap().push(call);
+        match self.failure.lock().unwrap().clone() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+}
+
+#[async_trait]
+impl Host for RecordingHost {
+    async fn open_file(
+        &self,
+        path: &str,
+        line: Option<u32>,
+        column: Option<u32>,
+        working_dir: Option<&str>,
+    ) -> HostResult<()> {
+        self.record(HostCall::OpenFile(
+            path.into(),
+            line,
+            column,
+            working_dir.map(Into::into),
+        ))
+    }
+
+    async fn open_diff_window(
+        &self,
+        tool_use_id: &str,
+        working_dir: Option<&str>,
+    ) -> HostResult<()> {
+        self.record(HostCall::OpenDiffWindow(
+            tool_use_id.into(),
+            working_dir.map(Into::into),
+        ))
+    }
+
+    async fn close_diff_window(&self, tool_use_id: &str) -> HostResult<()> {
+        self.record(HostCall::CloseDiffWindow(tool_use_id.into()))
+    }
+
+    async fn watch_file(&self, path: PathBuf, _on_changed: FileChanged) -> HostResult<WatchHandle> {
+        self.record(HostCall::WatchFile(path))?;
+        Ok(WatchHandle::inert())
+    }
+
+    async fn open_new_window(&self, working_dir: Option<&str>) -> HostResult<()> {
+        self.record(HostCall::OpenNewWindow(working_dir.map(Into::into)))
+    }
+
+    async fn open_session(&self, session_id: &str, working_dir: Option<&str>) -> HostResult<()> {
+        self.record(HostCall::OpenSession(
+            session_id.into(),
+            working_dir.map(Into::into),
+        ))
+    }
+
+    async fn set_window_title(&self, panel_id: &str, name: &str) -> HostResult<()> {
+        self.record(HostCall::SetWindowTitle(panel_id.into(), name.into()))
+    }
+
+    async fn open_settings(&self, working_dir: Option<&str>, path: Option<&str>) -> HostResult<()> {
+        self.record(HostCall::OpenSettings(
+            working_dir.map(Into::into),
+            path.map(Into::into),
+        ))
+    }
+
+    async fn open_terminal(&self, working_dir: &str) -> HostResult<()> {
+        self.record(HostCall::OpenTerminal(working_dir.into()))
+    }
+
+    async fn open_devtools(&self, panel_id: Option<&str>) -> HostResult<()> {
+        self.record(HostCall::OpenDevtools(panel_id.map(Into::into)))
+    }
+
+    async fn open_url(&self, url: &str) -> HostResult<()> {
+        self.record(HostCall::OpenUrl(url.into()))
+    }
+
+    async fn pick_files(&self, mode: PickMode, multiple: bool) -> HostResult<Vec<String>> {
+        self.record(HostCall::PickFiles(mode, multiple))?;
+        Ok(self.picked.lock().unwrap().clone())
+    }
+
+    async fn show_notification(
+        &self,
+        title: &str,
+        body: &str,
+        session_id: Option<&str>,
+    ) -> HostResult<()> {
+        self.record(HostCall::ShowNotification(
+            title.into(),
+            body.into(),
+            session_id.map(Into::into),
+        ))
+    }
+
+    async fn save_window_state(&self) -> HostResult<()> {
+        let recorded = self.record(HostCall::SaveWindowState);
+        self.notify(&HostCall::SaveWindowState);
+        recorded
+    }
+
+    fn updates_configured(&self) -> bool {
+        self.updater_script().is_some()
+    }
+
+    async fn check_update(&self) -> HostResult<UpdateCheck> {
+        self.calls.lock().unwrap().push(HostCall::CheckUpdate);
+        match self.updater_script() {
+            Some(script) => script.check,
+            None => Ok(UpdateCheck::NotConfigured),
+        }
+    }
+
+    async fn download_update(&self, progress: UpdateProgress) -> HostResult<()> {
+        self.calls.lock().unwrap().push(HostCall::DownloadUpdate);
+        self.notify(&HostCall::DownloadUpdate);
+        let script = self
+            .updater_script()
+            .ok_or_else(|| HostError::Rejected(crate::host::UPDATES_NOT_CONFIGURED.into()))?;
+        for chunk in script.chunks {
+            progress(chunk);
+        }
+        script.download
+    }
+
+    async fn install_update(&self) -> HostResult<()> {
+        self.calls.lock().unwrap().push(HostCall::InstallUpdate);
+        self.notify(&HostCall::InstallUpdate);
+        self.updater_script()
+            .ok_or_else(|| HostError::Rejected(crate::host::UPDATES_NOT_CONFIGURED.into()))?
+            .install
+    }
+}
+
+/// Services over a temporary home directory, with a recording sink and host.
+pub(crate) struct TestRig {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    pub(crate) paths: Paths,
+    pub(crate) sink: Arc<RecordingSink>,
+    pub(crate) host: Arc<RecordingHost>,
+    pub(crate) services: Arc<Services>,
+}
+
+impl TestRig {
+    /// Must be called inside a Tokio runtime (the services spawn their watcher onto it).
+    pub(crate) fn new() -> Self {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path().to_path_buf();
+        let home = root.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let paths = Paths::new(&home);
+        let sink = Arc::new(RecordingSink::default());
+        let host = Arc::new(RecordingHost::default());
+        // No Windows registry in a test: a restart of the core reads the user environment again.
+        let services = Services::with_user_env(
+            paths.clone(),
+            host.clone(),
+            sink.clone(),
+            AppInfo {
+                version: "0.0.0-test".into(),
+                client_info: "AI Bridge Desktop (test)".into(),
+            },
+            crate::chat::ChatConfig::default(),
+            Arc::new(crate::user_env::UserEnv::unsupported()),
+        );
+        Self {
+            _dir: dir,
+            root,
+            paths,
+            sink,
+            host,
+            services,
+        }
+    }
+
+    /// A router with every handler this build registers.
+    pub(crate) fn router(&self) -> Arc<Router> {
+        let mut router = Router::new(self.services.clone());
+        crate::handlers::register_all(&mut router);
+        Arc::new(router)
+    }
+
+    /// The `cliPath` of the global settings. A project's own `cliPath` is ignored (a project cannot
+    /// name a program for the app to run), so this is the only way a test chooses the CLI.
+    pub(crate) fn set_cli_path(&self, cli: &str) {
+        std::fs::create_dir_all(self.paths.data_dir()).unwrap();
+        std::fs::write(
+            self.paths.settings_file(),
+            format!(
+                "export default {{ cliPath: {} }};\n",
+                serde_json::to_string(cli).unwrap()
+            ),
+        )
+        .unwrap();
+    }
+
+    /// A project folder (with `.ai-bridge` and `.claude` inside) under the rig's temp directory.
+    pub(crate) fn project_dir(&self, name: &str) -> String {
+        let dir = self.root.join(name);
+        std::fs::create_dir_all(dir.join(".ai-bridge")).unwrap();
+        std::fs::create_dir_all(dir.join(".claude")).unwrap();
+        dir.display().to_string()
+    }
+}
+
+/// An inbound message as the webview sends it.
+pub(crate) fn envelope(kind: &str, request_id: Option<&str>, payload: Value) -> Envelope {
+    let mut message = serde_json::json!({ "type": kind, "payload": payload });
+    if let Some(id) = request_id {
+        message["requestId"] = id.into();
+    }
+    Envelope::from_value(message).expect("a valid envelope")
+}

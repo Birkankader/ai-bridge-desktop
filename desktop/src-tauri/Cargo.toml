@@ -1,0 +1,46 @@
+[package]
+name = "ai-bridge-desktop"
+description = "AI Bridge Desktop: the Tauri app around ai-bridge-core."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+default-run = "ai-bridge-desktop"
+
+[lib]
+name = "ai_bridge_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# The focused window's DevTools (Settings -> Developer tools). Debug builds have them anyway;
+# desktop-build turns this on so the installed app keeps the button.
+devtools = ["tauri/devtools"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+ai-bridge-core.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+tauri = { version = "~2.11", features = [] }
+# Native file and folder dialogs (Host::pick_files) and OS notifications (Host::show_notification).
+# Used from Rust only: the webview reaches them through PICK_FILES / SHOW_NOTIFICATION, so no
+# capability grants the webview these plugins' own commands.
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+# Updates of the app itself (Host::check_update / download_update / install_update). The newest release
+# that builds with Tauri 2.11 on Rust 1.88: 2.12.0 asks for tauri ^2.10 and rust 1.77, while 2.13 and
+# later ask for tauri ^2.12 (which needs Rust 1.90). Used from Rust only, and registered only when the
+# build was given a public key (tauri.updater.conf.json); the webview is granted none of its commands.
+tauri-plugin-updater = "~2.12"
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -278,4 +278,48 @@ describe('SessionLoader when the session load fails', () => {
     );
     logged.mockRestore();
   });
+
+  /*
+   * A window restored from desktop-state.json opens on `sessions/<id>` for a conversation that was
+   * deleted since. The page must not sit on an empty chat or loop: the core answers SESSION_LOADED
+   * with `notFound`, and the loader moves the window to a new chat of the same project.
+   */
+  describe('a window restored onto a conversation that no longer exists', () => {
+    function notFound(sessionId: string) {
+      act(() => {
+        state.listeners.get(MessageType.SESSION_LOADED)?.({ payload: { sessionId, messages: [], notFound: true } });
+      });
+    }
+
+    it('moves to a new chat of the same project, once, without loading it as an empty history', () => {
+      state.sessionId = 'deleted-since';
+      render(<SessionLoader><span>chat</span></SessionLoader>);
+      expect(state.load).toHaveBeenCalledExactlyOnceWith('deleted-since', '/fixture/project', undefined);
+
+      notFound('deleted-since');
+
+      expect(state.navigateToNewSession).toHaveBeenCalledTimes(1);
+      expect(state.loadMessages).not.toHaveBeenCalled();
+      expect(state.toastError).not.toHaveBeenCalled();
+    });
+
+    it('does not do that for a conversation this window just created (its history is not written yet)', () => {
+      state.created.add('fresh');
+      state.sessionId = 'fresh';
+      render(<SessionLoader><span>chat</span></SessionLoader>);
+
+      notFound('fresh');
+
+      expect(state.navigateToNewSession).not.toHaveBeenCalled();
+    });
+
+    it('ignores a not-found answer for a conversation the window has already left', () => {
+      state.sessionId = 'other';
+      render(<SessionLoader><span>chat</span></SessionLoader>);
+
+      notFound('deleted-since');
+
+      expect(state.navigateToNewSession).not.toHaveBeenCalled();
+    });
+  });
 });

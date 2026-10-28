@@ -14,34 +14,30 @@ export function ScopeTabs() {
         setClaudeScope(newScope);
     };
 
+    // A segmented control (board 2B's "seg"): the scope is a choice between two
+    // views of the same page, not two pages, so it reads as one control.
     return (
-        <div className="flex items-center border-b border-border-default pt-2 px-2">
-            <button
-                type="button"
-                aria-pressed={scope === 'global'}
-                onClick={() => handleScopeChange('global')}
-                className={`px-3 py-2 text-[0.8461rem] rounded-t-md font-medium transition-colors ${
-                    scope === 'global'
-                        ? 'text-text-primary bg-surface-tooltip/50'
-                        : 'text-text-disabled hover:text-text-secondary'
-                }`}
-            >
-                {t('scope.global')}
-            </button>
-            <button
-                type="button"
-                aria-pressed={scope === 'project'}
-                onClick={() => handleScopeChange('project')}
-                disabled={!workingDirectory}
-                className={`px-3 py-2 text-[0.8461rem] rounded-t-md font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                    scope === 'project'
-                        ? 'text-text-primary bg-surface-tooltip/50'
-                        : 'text-text-disabled hover:text-text-secondary'
-                }`}
-                title={!workingDirectory ? t('scope.projectDisabledTooltip') : undefined}
-            >
-                {t('scope.project')}
-            </button>
+        <div className="workbench-settings-scope">
+            <div className="workbench-settings-scope-group" role="group" aria-label={t('scope.label')}>
+                <button
+                    type="button"
+                    aria-pressed={scope === 'global'}
+                    onClick={() => handleScopeChange('global')}
+                    className="transition-colors"
+                >
+                    {t('scope.global')}
+                </button>
+                <button
+                    type="button"
+                    aria-pressed={scope === 'project'}
+                    onClick={() => handleScopeChange('project')}
+                    disabled={!workingDirectory}
+                    className="transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    title={!workingDirectory ? t('scope.projectDisabledTooltip') : undefined}
+                >
+                    {t('scope.project')}
+                </button>
+            </div>
         </div>
     );
 }

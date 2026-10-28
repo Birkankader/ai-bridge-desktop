@@ -1,3 +1,5 @@
+import { findMentionAtCaret } from './mentionToken';
+
 /**
  * True when the caret sits inside an `@mention` token — i.e. the user is
  * currently picking a file rather than typing the command itself.
@@ -10,24 +12,12 @@
  * mention wins while the caret is in its token, the command panel wins
  * everywhere else.
  *
- * The trigger rules mirror {@link useMention.detectMention} exactly — an `@`
- * must start a line or follow a space, and a whitespace character ends the
- * query. Keep the two in sync: a mention the dropdown would not offer must not
+ * The trigger rules are {@link findMentionAtCaret}'s, the same ones
+ * `useMention.detectMention` applies: an `@` must start a line or follow a space,
+ * and a whitespace character ends the query, except after `@"` where the query
+ * runs to the closing quote. A mention the dropdown would not offer must not
  * displace the command panel either.
  */
 export function isCaretInMentionToken(value: string, caretPosition: number): boolean {
-  const textBeforeCaret = value.slice(0, caretPosition);
-
-  const lastAtIndex = textBeforeCaret.lastIndexOf('@');
-  if (lastAtIndex === -1) return false;
-
-  // `@` must begin a line or follow a space, so emails ("fred@example.com")
-  // and other glued-on markers never count as mentions.
-  const charBeforeAt = lastAtIndex > 0 ? value[lastAtIndex - 1] : null;
-  const isValidTrigger = charBeforeAt === null || charBeforeAt === ' ' || charBeforeAt === '\n';
-  if (!isValidTrigger) return false;
-
-  // Any whitespace after the `@` settles the mention — the caret has moved on.
-  const queryText = textBeforeCaret.slice(lastAtIndex + 1);
-  return !/\s/.test(queryText);
+  return findMentionAtCaret(value, caretPosition) !== null;
 }

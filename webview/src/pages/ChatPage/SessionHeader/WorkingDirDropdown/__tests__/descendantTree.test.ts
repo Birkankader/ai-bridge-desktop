@@ -37,7 +37,7 @@ const ALL: WorkingDirEntry[] = [
 
 describe('classifyWorkingDirs — descendants at any depth', () => {
   it('includes monorepo sub-projects nested deeper than one level', () => {
-    const { descendants } = classifyWorkingDirs(ALL, REPO, REPO);
+    const { descendants } = classifyWorkingDirs(ALL, REPO);
 
     expect(descendants.map((e) => e.path)).toEqual([
       `${REPO}/packages/active-cli-sdk`,
@@ -47,7 +47,7 @@ describe('classifyWorkingDirs — descendants at any depth', () => {
   });
 
   it('does not treat a sibling sharing the name prefix as a descendant', () => {
-    const { descendants } = classifyWorkingDirs(ALL, REPO, REPO);
+    const { descendants } = classifyWorkingDirs(ALL, REPO);
 
     // `<repo>-worktrees` starts with the repo path as a string but is not
     // inside it. Matching on `startsWith(path)` alone would swallow it.
@@ -56,7 +56,7 @@ describe('classifyWorkingDirs — descendants at any depth', () => {
   });
 
   it('leaves unrelated working dirs out of the tree', () => {
-    const { descendants, ancestors, siblings } = classifyWorkingDirs(ALL, REPO, REPO);
+    const { descendants, ancestors, siblings } = classifyWorkingDirs(ALL, REPO);
     const shown = [...descendants, ...ancestors, ...siblings].map((e) => e.path);
 
     expect(shown).not.toContain('/private/tmp');
@@ -66,7 +66,7 @@ describe('classifyWorkingDirs — descendants at any depth', () => {
 });
 
 describe('buildDisplayNodes — descendant tree shape', () => {
-  const classified = classifyWorkingDirs(ALL, REPO, REPO);
+  const classified = classifyWorkingDirs(ALL, REPO);
   const nodes = buildDisplayNodes(classified, REPO);
   const rows = nodes.map((n) => ({
     path: n.entry.path,
@@ -118,7 +118,7 @@ describe('buildDisplayNodes — unbounded depth', () => {
   it('keeps every level distinct no matter how deep the nesting runs', () => {
     const deep = `${REPO}/a/b/c/d/e/f/g/h`;
     const all = [entry(REPO, 1), entry(deep, 1)];
-    const nodes = buildDisplayNodes(classifyWorkingDirs(all, REPO, REPO), REPO);
+    const nodes = buildDisplayNodes(classifyWorkingDirs(all, REPO), REPO);
 
     // One row per path segment below the root, each one level deeper. A fixed
     // indent palette used to clamp here, collapsing the deepest levels onto a
@@ -154,7 +154,7 @@ describe('buildDisplayNodes — the deep fixture from ignore/make-deep-tree-fixt
     entry(at(7)),
     entry(`${DEEP_ROOT}/webview`),
   ];
-  const nodes = buildDisplayNodes(classifyWorkingDirs(all, DEEP_ROOT, DEEP_ROOT), DEEP_ROOT);
+  const nodes = buildDisplayNodes(classifyWorkingDirs(all, DEEP_ROOT), DEEP_ROOT);
 
   it('renders all seven levels, each at its own depth', () => {
     expect(nodes.map((n) => n.depth)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 1]);
@@ -178,7 +178,7 @@ describe('buildDisplayNodes — a freshly picked working dir', () => {
     // still a real, clickable destination — unlike a scaffold path segment —
     // so the row must be flagged draft and keep its normal tone.
     const fresh = `${REPO}/packages/brand-new-untouched-package`;
-    const nodes = buildDisplayNodes(classifyWorkingDirs(ALL, fresh, REPO), fresh);
+    const nodes = buildDisplayNodes(classifyWorkingDirs(ALL, fresh), fresh);
     const row = nodes.find((n) => n.entry.path === fresh);
 
     expect(row?.isDraft).toBe(true);
@@ -190,7 +190,7 @@ describe('buildDisplayNodes — a freshly picked working dir', () => {
 describe('buildDisplayNodes — anchor and highlight are separate', () => {
   const NESTED = `${REPO}/packages/active-cli-sdk`;
   // Browsing the repo root while a session nested under it is open.
-  const classified = classifyWorkingDirs(ALL, REPO, REPO);
+  const classified = classifyWorkingDirs(ALL, REPO);
   const nodes = buildDisplayNodes(classified, REPO, NESTED);
 
   it('keeps the tree rooted at the directory being browsed', () => {
@@ -239,7 +239,7 @@ describe('indentStyle — indentation without a ceiling', () => {
 });
 
 describe('visibleUnder — folding subtrees', () => {
-  const classified = classifyWorkingDirs(ALL, REPO, REPO);
+  const classified = classifyWorkingDirs(ALL, REPO);
   const nodes = buildDisplayNodes(classified, REPO);
   const names = (set: Set<string>) => visibleUnder(nodes, set).map((n) => n.entry.name);
 

@@ -8,6 +8,7 @@ import type { WorkflowTask } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { AgentTranscriptModal } from '@/components/AgentTranscriptModal';
 import { WorkflowTaskSummary, WorkflowAgentsTable } from './WorkflowTaskSummary';
+import { useEscapeLayer } from '@/components/escapeLayer';
 
 function WorkflowTaskRow({
     task,
@@ -81,6 +82,7 @@ export function BackgroundTasksPanel() {
     const transcriptTask = transcriptToolUseId ? getByToolUseId(transcriptToolUseId) ?? null : null;
     const panelRef = useRef<HTMLDivElement>(null);
     const now = useNow(panelOpen && runningTasks.length > 0);
+    useEscapeLayer(panelOpen);
 
     const { cancelTask } = useBackgroundTaskActions();
 

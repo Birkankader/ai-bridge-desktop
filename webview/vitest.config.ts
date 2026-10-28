@@ -18,11 +18,14 @@ export default defineConfig({
     // streaming.css is opted back in so RTL-exception tests can assert real
     // computed styles (direction/unicode-bidi) on rendered code/katex nodes
     // instead of just checking class/data-attribute presence.
-    // index.css is opted back in so ideThemeSync.css.test.ts can read it via
-    // `?raw` and assert the IDE-theme-sync fallback chains (issue #267);
-    // excluded, the import silently yields '' and the guards pass vacuously.
+    // index.css is opted back in so the theme tests (odakContrast, bootPlaceholder, ...) can
+    // read it via `?raw`; excluded, the import silently yields '' and their guards pass
+    // vacuously.
+    // fonts.css and the @fontsource weight sheets are opted in for the same
+    // reason: theme/__tests__/fonts.css.test.ts compares the first against the
+    // second, and an excluded sheet would read as '' and pass vacuously.
     css: {
-      include: [/streaming\.css/, /index\.css/],
+      include: [/streaming\.css/, /index\.css/, /theme\/fonts\.css/, /@fontsource\/[^/]+\/\d+\.css/],
     },
     reporters: ['default', 'html'],
     outputFile: {

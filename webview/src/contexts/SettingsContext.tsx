@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SettingsState, DEFAULT_SETTINGS, SettingKey, ThemeMode, UiDirection } from '@/types/settings';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
-import { isJetBrains, isMobile, getIdeTheme, subscribeIdeTheme } from '@/config/environment';
+import { isMobile } from '@/config/environment';
 import { applyZoom, MOBILE_BASE_ZOOM, ZOOM_DEFAULT } from '@/utils/zoom';
 import { isMessageColor, messageColorChannels } from '@/utils/messageColors';
 import { MessageType } from '@/shared';
 import { setCurrentSettings } from '@/utils/openSettingsAt';
-import { isShadowedByProject } from '@/utils/settingsScope';
+import { isGlobalOnlySetting, isShadowedByProject } from '@/utils/settingsScope';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
 import { applyDensity } from '@/utils/density';
@@ -32,12 +32,6 @@ interface SettingsContextValue {
    *  refuses to overwrite the file, so the UI raises this before the user's
    *  first save fails. */
   settingsFileProblem: SettingsFileProblem | null;
-  /** Whether an IDE (Kotlin RPC) host is attached to this backend — true even for a
-   *  browser tab opened from an IDE session. Settings that defer to the IDE (e.g.
-   *  which program opens files) present as fixed/disabled when this is true. */
-  ideAttached: boolean;
-  /** The attached IDE's product name (e.g. "WebStorm"), or '' when none. */
-  ideProduct: string;
 }
 
 /** A global settings file that exists but cannot be read or parsed. */
@@ -53,8 +47,6 @@ interface SettingsResponse {
   settings?: SettingsState;
   overrides?: string[];
   error?: string;
-  ideAttached?: boolean;
-  ideProduct?: string;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -122,8 +114,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   const settings = mergedQuery.data?.settings ?? DEFAULT_SETTINGS;
   const overrides = mergedQuery.data?.overrides ?? [];
-  const ideAttached = mergedQuery.data?.ideAttached ?? false;
-  const ideProduct = mergedQuery.data?.ideProduct ?? '';
   const scopeSettings = scopeQuery.data?.settings ?? {};
   const isLoading = mergedQuery.isLoading && !mergedQuery.data;
   const uiDensity = settings[SettingKey.UI_DENSITY];
@@ -205,10 +195,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   // Apply theme to <html> element. Toggles `.dark` class based on theme setting.
   // - LIGHT: explicit light, no `.dark` class
   // - DARK: explicit dark, `.dark` class on
-  // - SYSTEM:
-  //     * JetBrains: follow IDE LAF (window.__IDE_THEME__) and 'ide-theme-changed' event.
-  //       Fall back to matchMedia when LAF hint is missing (e.g. before Kotlin injects it).
-  //     * Standalone: follow prefers-color-scheme as before.
+  // - SYSTEM: follow the operating system (prefers-color-scheme).
   useEffect(() => {
     const theme = settings[SettingKey.THEME];
     document.documentElement.classList.toggle('modern-technical', theme === ThemeMode.MODERN_TECHNICAL);
@@ -225,65 +212,12 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       return;
     }
 
-    // SYSTEM mode
+    // SYSTEM mode: detect prefers-color-scheme and subscribe to changes
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
-
-    if (isJetBrains()) {
-      // JetBrains: prefer IDE LAF hint, fall back to matchMedia when missing.
-      const resolve = () => {
-        const ide = getIdeTheme();
-        if (ide === 'dark') return applyDark();
-        if (ide === 'light') return applyLight();
-        return mq.matches ? applyDark() : applyLight();
-      };
-      resolve();
-      const mqHandler = (e: MediaQueryListEvent) => {
-        // Only react to matchMedia when IDE hint is unavailable.
-        if (getIdeTheme() !== null) return;
-        if (e.matches) applyDark();
-        else applyLight();
-      };
-      mq.addEventListener('change', mqHandler);
-      const unsubscribeIde = subscribeIdeTheme(resolve);
-      return () => {
-        mq.removeEventListener('change', mqHandler);
-        unsubscribeIde();
-      };
-    }
-
-    // Standalone: detect prefers-color-scheme and subscribe to changes
     if (mq.matches) applyDark(); else applyLight();
     const handler = (e: MediaQueryListEvent) => (e.matches ? applyDark() : applyLight());
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
-  }, [settings]);
-
-  // Apply IDE theme sync to <html> element (issue #267). Toggles the
-  // `ide-theme-sync` class, which is what makes the `--ai-bridge-ide-*` variables
-  // Kotlin injects actually take effect (see index.css).
-  //
-  // This is what THEME=SYSTEM means in JetBrains mode, where the dropdown labels
-  // it "System (IDE)": deferring to the IDE's theme means taking its actual
-  // colors, not just its light/dark bit. There is deliberately no separate
-  // opt-in — a second switch beside a dropdown that already says "follow the
-  // IDE" would be two controls for one intent, and picking LIGHT or DARK is
-  // already how a user says "use our palette, not the IDE's".
-  //
-  // JetBrains only: in browser mode no colors are injected, so SYSTEM keeps
-  // meaning "System (OS)" — follow prefers-color-scheme for light/dark and stay
-  // on our own palette. The `.dark` toggle above runs independently either way,
-  // so `--ai-bridge-ide-*` misses fall back to the light or dark value that matches
-  // the resolved theme.
-  useEffect(() => {
-    const apply = () => {
-      const enabled = settings[SettingKey.THEME] === ThemeMode.SYSTEM && isJetBrains();
-      document.documentElement.classList.toggle('ide-theme-sync', enabled);
-    };
-    apply();
-    // Kotlin re-injects colors on every LAF change; re-running keeps the class
-    // correct if the attribute only appears once colors are first injected.
-    const unsubscribe = subscribeIdeTheme(apply);
-    return unsubscribe;
   }, [settings]);
 
   // Apply UI mirroring to <html> element. Toggles the `dir` attribute based on
@@ -372,7 +306,10 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   );
 
   const updateSettingWithScope = useCallback(
-    async <K extends keyof SettingsState>(key: K, value: SettingsState[K], targetScope: 'global' | 'project', options?: { throwOnError?: boolean }) => {
+    async <K extends keyof SettingsState>(key: K, value: SettingsState[K], requestedScope: 'global' | 'project', options?: { throwOnError?: boolean }) => {
+      // A setting that names a program to run is global only, whichever tab the
+      // page is on (see GLOBAL_ONLY_SETTING_KEYS).
+      const targetScope = isGlobalOnlySetting(key as string) ? 'global' : requestedScope;
       const { mergedKey, previous, next } = applyOptimistic(key, value, targetScope);
       try {
         if (!isConnected) throw new Error('Not connected');
@@ -436,8 +373,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       resetToGlobal,
       refreshSettings,
       settingsFileProblem,
-      ideAttached,
-      ideProduct,
     }}>
       {children}
     </SettingsContext.Provider>

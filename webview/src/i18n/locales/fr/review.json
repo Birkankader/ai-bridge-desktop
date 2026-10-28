@@ -1,0 +1,108 @@
+{
+  "sheet": {
+    "label": "Relire les modifications",
+    "close": "Fermer la relecture",
+    "kickerProposal": "Proposition de Claude, pas encore appliquée",
+    "loading": "Chargement de la modification..."
+  },
+  "unavailable": {
+    "title": "Il n'y a plus rien à relire ici",
+    "description": "Cette demande a déjà reçu une réponse, ou la conversation qui l'a faite n'existe plus."
+  },
+  "stat": {
+    "label": "{{added}} lignes ajoutées, {{removed}} lignes supprimées"
+  },
+  "stepper": {
+    "label": "Passer d'un fichier à l'autre",
+    "previous": "Fichier précédent",
+    "next": "Fichier suivant",
+    "position": "{{current}} / {{total}}"
+  },
+  "files": {
+    "label": "Fichiers de cette relecture",
+    "next": "suivant",
+    "waiting": "en attente",
+    "declined": "refusé"
+  },
+  "progress": {
+    "open": "{{done}} sur {{total}} traités. Accepter applique le reste.",
+    "done": "Les {{total}} modifications sont traitées."
+  },
+  "proposal": {
+    "noChange": "Cette proposition ne change rien dans le fichier."
+  },
+  "hunk": {
+    "label": "Modification {{number}}, ligne {{line}}",
+    "labelNoLine": "Modification {{number}}",
+    "line": "ligne {{line}}",
+    "lineRemoved": "supprimé à la ligne {{line}}",
+    "notes_one": "{{count}} note",
+    "notes_other": "{{count}} notes",
+    "accept": "Accepter",
+    "reject": "Refuser",
+    "accepted": "Accepté",
+    "rejected": "Refusé",
+    "undo": "Annuler",
+    "acceptAria": "Accepter la modification {{number}}",
+    "rejectAria": "Refuser la modification {{number}}",
+    "undoAria": "Annuler la réponse à la modification {{number}}"
+  },
+  "lines": {
+    "label": "Lignes de la modification {{number}}",
+    "hint": "Les flèches haut et bas passent d'une ligne à l'autre. Entrée écrit une note sur la ligne sélectionnée.",
+    "showMore_one": "Afficher {{count}} ligne de plus",
+    "showMore_other": "Afficher {{count}} lignes de plus"
+  },
+  "row": {
+    "added": "ajoutée",
+    "removed": "supprimée",
+    "unchanged": "inchangée",
+    "aria": "Ligne {{line}}, {{kind}} : {{text}}"
+  },
+  "note": {
+    "add": "Ajouter une note sur la ligne {{line}}",
+    "title": "Note pour Claude, ligne {{line}}",
+    "titleRemoved": "Note pour Claude, ligne supprimée {{line}}",
+    "placeholder": "Que doit changer Claude ici ?",
+    "hint": "Les notes sont envoyées à Claude avec « Refuser et expliquer ».",
+    "save": "Ajouter la note",
+    "update": "Mettre à jour la note",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "remove": "Retirer"
+  },
+  "explain": {
+    "title": "Dire à Claude pourquoi",
+    "placeholder": "Que doit faire Claude autrement ?",
+    "withNotes_one": "{{count}} note de ligne est envoyée avec.",
+    "withNotes_other": "{{count}} notes de ligne sont envoyées avec.",
+    "noNotes": "Pas encore de note de ligne. Vous pouvez en ajouter sur n'importe quelle ligne du diff.",
+    "cancel": "Annuler",
+    "submit": "Refuser"
+  },
+  "footer": {
+    "edit": "Modifier la proposition",
+    "stopEditing": "Retour à la relecture",
+    "allowAll": "Autoriser toutes les modifications pendant cette session",
+    "reject": "Refuser et expliquer",
+    "accept": "Accepter",
+    "acceptNone": "Toutes les modifications sont refusées, il n'y a rien à accepter."
+  },
+  "session": {
+    "kicker": "Déjà effectué par Claude dans cette conversation",
+    "readOnly": "Lecture seule",
+    "edit": "Modification {{number}} sur {{total}}",
+    "status": {
+      "applied": "Appliquée",
+      "declined": "Refusée",
+      "failed": "Échouée",
+      "pending": "En attente de votre réponse"
+    },
+    "notLoaded": "L'historique de ces modifications n'est pas encore chargé dans cette conversation. Faites défiler vers le haut pour charger les messages précédents.",
+    "unavailable": "Ce que la conversation a enregistré ne permet pas d'afficher cette modification sous forme de diff.",
+    "newFile": "Claude a créé ce fichier.",
+    "noLineNumbers": "L'emplacement de cette modification dans le fichier n'a pas été enregistré, donc les numéros de ligne sont omis.",
+    "writeUnknownPrevious": "Claude a écrit ce fichier en entier et la version remplacée n'a pas été enregistrée, il n'y a donc pas de diff à montrer. Le texte écrit est ci-dessous, sans marques.",
+    "notebookCell": "Claude a écrit cette cellule de notebook. La cellule remplacée n'a pas été enregistrée, donc la nouvelle source est affichée sans diff."
+  }
+}

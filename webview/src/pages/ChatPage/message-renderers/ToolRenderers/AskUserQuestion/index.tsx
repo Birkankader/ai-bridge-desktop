@@ -1,9 +1,13 @@
-import { Container, LabelValue, RendererProps, ToolHeader, ToolWrapper } from "../common";
+import { Container, LabelValue, RendererProps, ToolHeader, ToolWrapper, isOwnedByPromptCard, usePromptOwnedToolId } from "../common";
 import { useTranslation } from "@/i18n";
 
 export function AskUserQuestionRenderer(props: RendererProps) {
     const { t } = useTranslation('chatTools');
     const toolUse = props.toolUse;
+    const ownedId = usePromptOwnedToolId();
+    // The question is on screen as the card at the end of the stream; a bare
+    // tool line above it would only say its name.
+    if (isOwnedByPromptCard(toolUse, ownedId)) return null;
     const input = toolUse.input as { questions?: Array<{ question: string }> } | undefined;
     const toolResult = props.toolResult as
         | { message?: { content: Array<{ content: string }> } }

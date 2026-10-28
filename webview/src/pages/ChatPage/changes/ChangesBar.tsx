@@ -1,0 +1,146 @@
+import { useId, useMemo, useState } from 'react';
+import { ChevronDownIcon, DocumentPlusIcon } from '@heroicons/react/20/solid';
+import { useReviewSheet } from '@/components/ReviewSheet';
+import { useTranslation } from '@/i18n';
+import { cn } from '@/utils/cn';
+import { basenameOf, directoryOf } from '../message-renderers/stepSummary';
+import { summarizeSessionChanges, type SessionFileChange } from './sessionChanges';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
+import { useChatWorkspace } from '@/contexts/WorkspacesContext';
+import { ProjectTag } from '@/components/Workspaces/ProjectTag';
+import { groupFilesByProject, projectOfFile } from '@/workspaces/groupByProject';
+
+interface Props {
+  changes: readonly SessionFileChange[];
+}
+
+function Stat({ added, removed, label }: { added: number; removed: number; label: string }) {
+  return (
+    <span dir="ltr" role="img" aria-label={label} className="inline-flex shrink-0 gap-[6px] font-mono text-[0.923rem]">
+      <span aria-hidden="true" className="text-state-success-fg">{`+${added}`}</span>
+      <span aria-hidden="true" className="text-state-error-fg">{`−${removed}`}</span>
+    </span>
+  );
+}
+
+/**
+ * The slim bar above the composer (board 2A): how many files this conversation
+ * has changed and by how many lines, with "Review" to open the review sheet.
+ *
+ * The count reads as a button too: it unfolds the list of files, and a click on
+ * one opens the sheet on that file. A file still waiting for an answer opens
+ * its proposal instead, where it can be accepted or rejected.
+ *
+ * Draws nothing until Claude has changed (or proposed to change) a file.
+ */
+export function ChangesBar({ changes }: Props) {
+  const { t } = useTranslation('chat');
+  const { t: tw } = useTranslation('workspaces');
+  const sheet = useReviewSheet();
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
+
+  const summary = useMemo(() => summarizeSessionChanges(changes), [changes]);
+  const files = useMemo(() => changes.filter(change => change.status !== 'rejected'), [changes]);
+
+  // In a workspace the bar says how many projects the changes reach.
+  const chatWorkspace = useChatWorkspace();
+  const touched = useMemo(
+    () => (chatWorkspace
+      ? groupFilesByProject(files, chatWorkspace.projects).flatMap(group => (group.project ? [group.project] : []))
+      : []),
+    [chatWorkspace, files],
+  );
+  const acrossProjects = touched.length > 1;
+
+  if (summary.files === 0) return null;
+
+  const openFile = (change: SessionFileChange) => {
+    if (change.status === 'pending') {
+      // The newest call for the file is the one still waiting.
+      const waiting = change.toolUseIds[change.toolUseIds.length - 1];
+      if (waiting) sheet.openProposal(waiting);
+      return;
+    }
+    sheet.openSessionChanges([...changes], change.path);
+  };
+
+  return (
+    <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-[1rem]">
+      <div className="flex h-[34px] items-center gap-[10px] ps-[6px] pe-[6px]">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          onClick={() => setOpen(value => !value)}
+          className="flex h-[28px] min-w-0 flex-1 items-center gap-[10px] rounded-md ps-[6px] pe-[4px] text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        >
+          <DocumentPlusIcon className="h-[16px] w-[16px] shrink-0 text-text-secondary" aria-hidden="true" />
+          <span className="truncate">
+            {acrossProjects
+              ? tw('changes.summaryProjects', { count: summary.files, projects: touched.length })
+              : t('changes.summary', { count: summary.files })}
+          </span>
+          {acrossProjects && touched.map(project => (
+            <ProjectTag key={project.path} name={project.name} colorIndex={project.colorIndex} title={project.path} />
+          ))}
+          <Stat
+            added={summary.added}
+            removed={summary.removed}
+            label={t('changes.statLabel', { added: summary.added, removed: summary.removed })}
+          />
+          {summary.pending > 0 && (
+            <span className="shrink-0 rounded-full bg-state-pending-bg px-[8px] py-px text-[0.923rem] font-semibold text-state-pending-fg">
+              {t('changes.waiting', { count: summary.pending })}
+            </span>
+          )}
+          <ChevronDownIcon
+            className={cn('ms-auto h-[14px] w-[14px] shrink-0 text-text-tertiary transition-transform', open && 'rotate-180')}
+            aria-hidden="true"
+          />
+        </button>
+        <button
+          type="button"
+          onClick={() => sheet.openSessionChanges([...changes])}
+          aria-label={t('changes.reviewLabel')}
+          className="h-[26px] shrink-0 rounded-[7px] bg-accent-primary-subtle px-[12px] text-[0.9615rem] font-semibold text-text-link transition-colors hover:bg-surface-pressed focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        >
+          {t('changes.review')}
+        </button>
+      </div>
+      {open && (
+        <ul id={listId} className="m-0 max-h-[160px] list-none overflow-y-auto border-t border-border-subtle p-0">
+          {files.map(change => {
+            const owner = acrossProjects && chatWorkspace ? projectOfFile(change.path, chatWorkspace.projects) : null;
+            return (
+            <li key={change.path}>
+              <button
+                type="button"
+                onClick={() => openFile(change)}
+                className="flex h-[32px] w-full items-center gap-[10px] px-[12px] text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+              >
+                {owner && <ProjectTag name={owner.name} colorIndex={owner.colorIndex} title={owner.path} />}
+                <span dir="ltr" className="min-w-0 truncate">
+                  <b className="font-mono text-[0.9615rem] font-semibold">{basenameOf(change.path)}</b>
+                  <span className="ms-[8px] text-[0.9615rem] text-text-secondary">{directoryOf(change.path, owner?.path ?? workingDirectory)}</span>
+                </span>
+                <span className="ms-auto flex shrink-0 items-center gap-[10px]">
+                  {change.status === 'pending' && (
+                    <span className="text-[0.923rem] font-semibold text-state-pending-fg">{t('changes.pending')}</span>
+                  )}
+                  <Stat
+                    added={change.added}
+                    removed={change.removed}
+                    label={t('changes.statLabel', { added: change.added, removed: change.removed })}
+                  />
+                </span>
+              </button>
+            </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

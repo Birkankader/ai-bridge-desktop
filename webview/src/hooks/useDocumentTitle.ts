@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   NotificationKind,
+  isUserAway,
   notify,
   type SoundSelection,
 } from '@/notifications';
@@ -14,23 +15,18 @@ import {
 /**
  * Hook to update the document title based on the current session and streaming state.
  *
- * Streaming state is communicated to the JetBrains IDE via a JCEF JS bridge
- * (`window.__notifyStreamingState`), NOT via document.title encoding
- * (Chromium normalizes tab characters in titles, breaking delimiter-based parsing).
- *
- * Also swaps the browser favicon to an unread variant when streaming ends
- * while the tab is hidden, and restores it when the tab becomes visible. In
- * the same condition, fires an OS desktop notification (no-op in JCEF, where
- * the Notification API is unavailable). When the stream ends with an error,
- * fires STREAM_ERROR instead of SESSION_COMPLETE so the user can tell at a
- * glance whether the response succeeded.
+ * Also swaps the favicon to an unread variant when streaming ends
+ * while the window is away, and restores it when the window becomes visible. In
+ * the same condition, fires an OS desktop notification. When the stream ends with
+ * an error, fires STREAM_ERROR instead of SESSION_COMPLETE so the user can tell at
+ * a glance whether the response succeeded.
  *
  * @param title - The current session title, or null while loading / on reset session.
  * @param isResetSession - True when the current URL is /sessions/new (currentSessionId === null),
  *   meaning this is a confirmed reset session with no active conversation. In this case, even
  *   when title is null, document.title is explicitly set to APP_NAME. When false and title is
- *   null, the cached tab title is preserved (mid-load protection: avoids flashing "Claude Code"
- *   while EditorTabStateService restores the real title).
+ *   null, the cached title is preserved (mid-load protection: avoids flashing "Claude Code"
+ *   while the real title restores).
  * @param isStreaming - Whether a Claude response is currently streaming.
  * @param soundSelection - The user's notification-sound preference (see `useNotificationSound`).
  * @param error - The current stream error (or null) from `useChatStreamContext`.
@@ -60,13 +56,13 @@ export function useDocumentTitle(
   }, [error]);
 
   useEffect(() => {
-    // Push the session title to the IDE tab.
+    // Push the session title to the window.
     // - title present: always reflect it.
     // - title null + isResetSession=true (/sessions/new): confirmed reset session,
     //   explicitly set APP_NAME (fixes "/clear" leaving stale title — bug 2).
     // - title null + isResetSession=false: session is still loading mid-navigation;
-    //   do NOT touch document.title to preserve the cached tab title that
-    //   EditorTabStateService restored (avoids "Claude Code" flash mid-load).
+    //   do NOT touch document.title to preserve the cached title
+    //   (avoids "Claude Code" flash mid-load).
     if (title) {
       document.title = title;
     } else if (isResetSession) {
@@ -74,17 +70,9 @@ export function useDocumentTitle(
     }
   }, [title, isResetSession]);
 
-  // Notify JCEF of streaming state changes
+  // Detect streaming end while the user is away (window hidden or unfocused) → show unread favicon + desktop notification
   useEffect(() => {
-    const notifyJcef = (window as unknown as Record<string, unknown>).__notifyStreamingState;
-    if (typeof notifyJcef === 'function') {
-      (notifyJcef as (state: string) => void)(isStreaming ? 'streaming' : 'idle');
-    }
-  }, [isStreaming]);
-
-  // Detect streaming end while tab is hidden → show unread favicon + desktop notification
-  useEffect(() => {
-    if (!isStreaming && wasStreamingRef.current && document.hidden) {
+    if (!isStreaming && wasStreamingRef.current && isUserAway()) {
       setUnreadFavicon();
       notify(
         errorRef.current ? NotificationKind.STREAM_ERROR : NotificationKind.SESSION_COMPLETE,

@@ -1,0 +1,28 @@
+{
+  "rail": {
+    "label": "Chats",
+    "hide": "Seitenleiste ausblenden",
+    "show": "Seitenleiste einblenden",
+    "newChat": "Neuer Chat",
+    "chooseProject": "Projekt wählen",
+    "noProject": "Wählen Sie ein Projekt, um dessen Chats zu sehen.",
+    "noSessions": "In diesem Projekt gibt es noch keine Chats.",
+    "otherProjects": "Weitere Projekte",
+    "projects": "Projekte",
+    "waiting": "Wartet auf Sie",
+    "running": "Läuft",
+    "openInNewWindow": "In neuem Fenster öffnen",
+    "moreActions": "Weitere Aktionen: {{title}}",
+    "settings": "Einstellungen",
+    "noMatches": "Keine passenden Chats.",
+    "scheduled": "Geplante Nachrichten",
+    "backgroundTasks": "Hintergrundaufgaben",
+    "mcpServers": "MCP-Server",
+    "tasksRunning": "{{count}} laufen",
+    "tasksDone": "{{count}} fertig"
+  },
+  "header": {
+    "newChat": "Neuer Chat",
+    "project": "Projekt"
+  }
+}

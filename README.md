@@ -1,75 +1,72 @@
 # AI Bridge
 
-Claude Code'u JetBrains IDE'nizde kullanın. Kod tabanını keşfedin, değişiklikleri planlayın ve önerilen düzenlemeleri IDE içinde inceleyin. Sohbetleri, kod bağlamını ve görevlerinizi aynı çalışma alanından yönetin.
+A desktop app for [Claude Code](https://www.anthropic.com/claude-code). It gives the `claude` CLI a graphical interface with the UX of Cursor's Claude Code extension: chat with your codebase, plan changes, review proposed edits before they are applied, and keep sessions, projects and tasks in one place.
 
-Geliştirici ve yayıncı: **Birkan Kader**. Sürüm: **0.13**.
+Developer and publisher: **Birkan Kader**. Version: **0.13.0**.
 
-Ürün açıklaması: [Türkçe](docs/marketplaces/jetbrains/tr.md) · [English](docs/marketplaces/jetbrains/en.md).
+AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interface in one process, drawn by the operating system's web view. It started as a JetBrains plugin and became a standalone desktop app in 0.13; the plugin and the browser mode are retired (the last plugin source is commit `e74c71a`).
 
-## Özellikler
+## Features
 
-- Sekmelerin yanında kalıcı **+** düğmesi ve Türkçe arayüz.
-- Düşük kaynak modu ve uzun sohbetlerde azaltılmış ekran güncellemeleri.
-- Proje bazında görev kuyruğu, eşzamanlılık sınırı ve yerel CPU/RAM paneli.
-- Konuşmalarda arama, yer imleri ve karar notları.
-- Görev şablonları ve gönderim öncesi bağlam önizlemesi.
-- Model menüsünden düşünme düzeyi seçimi; değişiklik sonraki mesajda uygulanır.
-- Zamanlanmış mesajlar ve varsayılan olarak açık limit sonrası otomatik devam. Kaydedilmiş kapalı tercihler korunur.
+- A session rail with the current project's chats, a project switcher and several windows.
+- Workspaces: a main project plus linked projects in one chat, with review grouped by project.
+- A review sheet for proposed edits: step through the files, approve or decline hunks, add line comments.
+- Permission prompts inline in the conversation.
+- MCP server management, scheduled messages, and automatic continue after a usage limit resets (on by default).
+- A task queue with a concurrency limit and a local CPU and memory panel; a low resource mode.
+- Search across conversations, bookmarks and decision notes.
+- Thinking effort chosen from the model menu (applies to the next message).
+- Nine interface languages (English, Türkçe, Deutsch, Español, Français, Português, Русский, فارسی, العربية).
 
-## Kurulum
+Everything goes through the official `claude` CLI: whatever you can do with `claude ...` in a terminal can be done here, and AI Bridge depends on no Claude SDK library.
 
-JetBrains **Settings / Preferences → Plugins → dişli → Manage Plugin Repositories…** üzerinden `https://birkankader.com/plugins/ai-bridge/updatePlugins.xml` adresini bir kez ekleyin. Eklentiyi bu depodan kurabilir veya mevcut eklenti kurulumunu **Update** ile güncelleyebilirsiniz. **Update Plugins Automatically** açıksa güncellemeler otomatik indirilip sonraki IDE yeniden başlatmasında uygulanır.
+## Install (Windows)
 
-Diskten kurulum için [güncelleme deposundaki](https://birkankader.com/plugins/ai-bridge/release.json) `pluginFile` alanında belirtilen ZIP'i indirin ve **Install Plugin from Disk…** ile seçin. ZIP'i açmayın. Türkçe için eklenti içindeki **Settings → Appearance → Interface Language → Türkçe** seçin.
+1. Download the setup, `ai-bridge-desktop-<version>-windows-<arch>-setup.exe` (`x64` or `arm64`), from `https://birkankader.com/apps/ai-bridge/<version>/`. The current version and the exact address of its setup are in the update feed, [latest.json](https://birkankader.com/apps/ai-bridge/latest.json).
+2. Run it. It installs for your user only (no administrator prompt), adds a Start menu entry and an uninstaller, and sets up the WebView2 runtime if your system does not have it.
 
-Paket ve arayüz adı **AI Bridge**, plugin ID `com.birkankader.ai-bridge`. AI Bridge, 0.1 sürümünden itibaren yeni bir eklenti olarak kurulur; sürüm numaraları 0.1'den yeniden başladı. 0.39 ve önceki derlemeler farklı bir plugin ID kullandığı için yerinde güncellenmez: AI Bridge'i kurduktan sonra eski eklentiyi kaldırın.
+The installer is not signed with a code-signing certificate yet, so Windows SmartScreen may show a warning. Updates are different: every update archive is signed, and the app verifies the signature against the public key it was built with before it installs anything.
 
-Özel ayarlar `~/.ai-bridge` ve proje içindeki `.ai-bridge` altında saklanır. İlk açılışta önceki kimliğin (0.39 ve öncesi) `~/.claude-code-for-acme` dizinindeki ayarlar, kayıtlı hesaplar, harness sohbetleri, proje ayarları ve sohbet adları buraya bir kez kopyalanır; eski dosyalar taşınmaz ve silinmez. Claude'un kendi hesap ve konuşma kayıtları kullanılmaya devam eder. Claude sağlayıcısının giriş ve kullanım koşulları geçerlidir.
+**Updates.** About a quarter of a minute after it starts, the app asks the feed above for the latest version number (a plain web request, no account or identifier). When there is a newer version a banner offers "Install and restart"; nothing is downloaded or installed until you click it. Turn the check off in Settings → About → Updates.
 
-Güncellemeler aynı plugin ID ile özel depodan dağıtılır. Yeni sürüm yayınlama komutu ve kurulum ayrıntıları: [dağıtım rehberi](distribution/README_TR.md).
+macOS and Linux: there is no installer yet. The code builds and its tests run on both (see CI), so you can [build from source](#build-from-source).
 
-## Kaynaktan derleme
+## First run
 
-JDK 17, Node.js ve package.json içindeki sabit pnpm sürümü gerekir. Gradle, `gradle/gradle-daemon-jvm.properties` sayesinde `JAVA_HOME` başka bir sürümü gösterse de yerelde kurulu JDK 17'yi kullanır. `source-zip` için Python 3 gerekir (`python3`, `python` veya `py -3`). Windows'ta komutları Git Bash'te çalıştırın. Komutları depo kökünde çalıştırın:
+- Install the Claude Code CLI and sign in to it in a terminal. Check that `claude --version` works. AI Bridge has no account of its own and does not log you in: it runs your installed `claude`, which keeps its own credentials. The CLI path can be set in Settings if `claude` is not on your `PATH`.
+- Start AI Bridge, choose a project folder and send a message.
+- Settings are kept in `~/.ai-bridge` (and per project in `<project>/.ai-bridge`). On the first start the app copies, once, what an installation of 0.39 or older left in `~/.claude-code-for-acme`: settings, harness conversations, project settings and chat titles. The old files are neither moved nor deleted. Claude's own account and conversation files are used as they are. The terms of the Claude provider apply.
+- Diagnostic logs are in `~/.ai-bridge/logs/`; see [logging.md](logging.md).
+
+## Build from source
+
+You need Rust 1.88 (the MSVC toolchain on Windows), Node.js 22.13 or newer, the pnpm version pinned in `packageManager`, and Python 3 for `source-zip` (`python3`, `python` or `py -3`). On Windows run the commands in Git Bash. Run them from the repository root:
 
 ```sh
-bash ./scripts/build.sh be-install
 bash ./scripts/build.sh wv-install
-bash ./scripts/build.sh be-lint
 bash ./scripts/build.sh wv-lint
-bash ./scripts/build.sh be-test --maxWorkers=2
-bash ./scripts/build.sh wv-test --maxWorkers=2
-bash ./scripts/build.sh test --max-workers=2
-bash ./scripts/build.sh dist
-bash ./scripts/build.sh verify-plugin
+bash ./scripts/build.sh wv-test
+bash ./scripts/build.sh desktop-lint
+bash ./scripts/build.sh desktop-test
+bash ./scripts/build.sh desktop-dev      # run the app in development
+bash ./scripts/build.sh desktop-build    # build the installer (Windows)
 bash ./scripts/build.sh source-zip
 ```
 
-Derleme çıktıları:
+Build outputs:
 
-| Dosya | Komut | İçerik |
+| File | Command | Contents |
 |---|---|---|
-| `build/distributions/ai-bridge-<sürüm>.zip` | `dist` / `build-plugin` | JetBrains eklentisi |
-| `dist/ai-bridge-standalone-v<sürüm>.tgz` | `standalone-tgz` | Tarayıcıda çalışan bağımsız mod (backend + webview) |
-| `dist/ai-bridge-cli-v<sürüm>.tar.gz` | `ai-bridge-cli-tgz` | `ai-bridge` terminal başlatıcısı |
-| `dist/ai-bridge-<sürüm>-source.zip` | `source-zip` | Eşleşen kaynak kodu |
+| `dist/ai-bridge-desktop-<version>-windows-<arch>-setup.exe` | `desktop-build` | The Windows installer |
+| `dist/ai-bridge-desktop-<version>-windows-<arch>-setup.exe.sig` | `desktop-build` | Its update signature (only when a signing key is set) |
+| `dist/ai-bridge-desktop-<version>-source.zip` | `source-zip` | The corresponding source |
 
-Bu dosya adları dağıtım sözleşmesinin parçasıdır; `ai-bridge` CLI ve güncelleme deposu dosyaları bu adlarla arar.
+`bash ./scripts/build.sh -h` lists every command. A build made without `desktop/src-tauri/tauri.updater.conf.json` has no update feed and never checks for updates. How the project is put together: [docs/desktop/ARCHITECTURE.md](docs/desktop/ARCHITECTURE.md).
 
-## Lisans
+## License
 
-GNU AGPL v3. [Lisans metni](LICENSE) ve [kaynak/telif bildirimleri](COMMUNITY_NOTICE.md) dağıtıma dahildir. Eşleşen kaynak kodu kurulum ZIP'iyle birlikte sunulur. Bu yazılım garanti verilmeden sağlanır.
+GNU AGPL v3. The [license text](LICENSE) and the [source and copyright notices](COMMUNITY_NOTICE.md) are part of the distribution. The corresponding source is published next to the installer as `ai-bridge-desktop-<version>-source.zip` and is on GitHub at [Birkankader/ai-bridge](https://github.com/Birkankader/ai-bridge). The software is provided without warranty.
 
-Düşünme düzeyinin kullanımı ve doğrulama kapsamı: [EFFORT_VERIFICATION_TR.md](docs/reports/EFFORT_VERIFICATION_TR.md).
+AI Bridge is an independent fork of [Swttch](https://github.com/Swttch/swttch) v0.30.1 and is not an official Anthropic or Swttch product.
 
-Otomatik devam düzeltmesi ve testleri: [AUTO_RESUME_FIX_TR.md](docs/reports/AUTO_RESUME_FIX_TR.md).
-
-Windows başlangıç düzeltmeleri ve süre günlükleri: [WINDOWS_STARTUP_TR.md](docs/reports/WINDOWS_STARTUP_TR.md).
-
-Windows ilk mesaj donması için inceleme ve düzeltmeler: [FIRST_SEND_FREEZE_TR.md](docs/reports/FIRST_SEND_FREEZE_TR.md).
-
-Tüm belgeler ve eski raporlar: [docs/README.md](docs/README.md).
-
-## IDE compatibility
-
-Distributable builds target IntelliJ IDEA 2023.1 (build 231) and Java 17. Kotlin API/language compatibility is pinned to 1.8 to match the minimum IDE runtime. Run `bash ./scripts/build.sh verify-plugin` for the configured compatibility matrix. Java 21 remains unnecessary for running this plugin on the 2023 IDE line.
+All documentation: [docs/README.md](docs/README.md). To contribute: [CONTRIBUTING.md](CONTRIBUTING.md).

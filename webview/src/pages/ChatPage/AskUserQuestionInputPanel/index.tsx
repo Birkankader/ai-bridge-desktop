@@ -5,6 +5,8 @@ import { PendingAskUserQuestion } from '@/hooks/usePendingAskUserQuestion';
 import { useApi } from '@/contexts/ApiContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { isMobile } from '@/config/environment';
+import { useCardEscape } from '@/components/escapeLayer';
+import { draftInProgressElsewhere } from '@/utils/typingTarget';
 import { useFormState } from './useFormState';
 import { TabBar } from './TabBar';
 import { OptionList } from './OptionList';
@@ -39,6 +41,9 @@ export const AskUserQuestionInputPanel = (props: Props) => {
   const api = useApi();
   const { stop } = useChatStreamContext();
   const panelRef = useRef<HTMLDivElement>(null);
+  // Both the open card and its collapsed bar sit inside this, so Escape is
+  // aimed at the card either way (panelRef is only the open card).
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const questions = toolUse.input.questions;
 
@@ -57,21 +62,17 @@ export const AskUserQuestionInputPanel = (props: Props) => {
     onDismiss();
   }, [toolUse.id, controlRequestId, api, onDismiss, onRestore, stop]);
 
-  // Esc: deny (capture phase)
-  useEffect(() => {
-    const handler = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        handleCancel();
-      }
-    };
-    window.addEventListener('keydown', handler, true);
-    return () => window.removeEventListener('keydown', handler, true);
-  }, [handleCancel]);
+  // Esc: deny and stop, but only when nothing else that takes Escape is open
+  // (a picker, the drawer, a dialog, a mention list) and the key is aimed at the
+  // card: focus inside it, or nowhere. Typing in the composer is not a request
+  // to cancel the question.
+  useCardEscape(rootRef, handleCancel);
 
-  // Auto-focus panel on mount
+  // Auto-focus panel on mount, unless a draft is being written somewhere else:
+  // the card appears while the composer is in use, and taking focus then would
+  // send the next keystrokes to the card.
   useEffect(() => {
+    if (draftInProgressElsewhere(panelRef.current)) return;
     panelRef.current?.focus();
   }, []);
 
@@ -106,18 +107,19 @@ export const AskUserQuestionInputPanel = (props: Props) => {
 
   if (collapsed) {
     return (
-      <div className="w-full max-w-[44rem] mx-auto px-4 pb-[14px] pt-2">
+      <div ref={rootRef} className="w-full">
         <CollapsedSummaryBar title={summaryTitle} onExpand={expand} />
       </div>
     );
   }
 
   return (
-    <div className="max-w-[44rem] mx-auto px-4 pb-[14px] pt-2">
+    <div ref={rootRef}>
+      {/* The card of board 2A (see ApprovalPanel): amber edge, it is waiting on you. */}
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="relative rounded-lg border bg-surface-raised border-border-default outline-none"
+        className="relative rounded-[14px] border border-state-pending-border bg-surface-raised shadow-token-md outline-none"
       >
         {/* Tab bar */}
         <div className="px-3 pt-2">
@@ -133,7 +135,7 @@ export const AskUserQuestionInputPanel = (props: Props) => {
           </div>
           {questionText && (
             <div className="mt-4">
-              <p className="text-text-primary text-[1rem]">{questionText}</p>
+              <p className="m-0 font-prose text-[1.3077rem] font-semibold leading-[1.3] text-text-primary">{questionText}</p>
             </div>
           )}
         </div>

@@ -7,8 +7,8 @@
       "prompt": "Explique l’objectif, l’architecture et les principaux points d’entrée de ce projet. Ne modifie aucun fichier."
     },
     "review": {
-      "label": "Examiner le code sélectionné",
-      "prompt": "Examine le code du contexte d’éditeur joint pour en vérifier l’exactitude, la clarté et les bugs potentiels. Si aucun code n’est joint, demande-moi quel code examiner. Ne modifie pas encore de fichiers."
+      "label": "Examiner un fichier",
+      "prompt": "Examine le code du fichier que je mentionne pour en vérifier l’exactitude, la clarté et les bugs potentiels. Si je n’ai mentionné aucun fichier, demande-moi quel code examiner. Ne modifie pas encore de fichiers."
     },
     "plan": {
       "label": "Planifier une modification",
@@ -44,17 +44,6 @@
   },
   "inputBanner": {
     "close": "Fermer"
-  },
-  "connectionLost": {
-    "offline": "Aucune connexion Internet. En attente du réseau{{dots}}",
-    "reconnecting": "Backend déconnecté. Reconnexion{{dots}}",
-    "retryingIn": "Backend déconnecté. Prochaine tentative dans {{seconds}} s",
-    "retryNow": "Réessayer maintenant"
-  },
-  "browserPermission": {
-    "enableFromSettings": "Activer depuis les paramètres du navigateur",
-    "allow": "Autoriser",
-    "dismiss": "Ignorer"
   },
   "streamError": {
     "authDiagnosis": {
@@ -137,14 +126,13 @@
       "newChat": "Nouvelle conversation",
       "noMatchingSessions": "Aucune session correspondante",
       "noSessionsYet": "Aucune session pour le moment",
-      "wslHostMismatch": "Ce projet est dans WSL. Ouvrez-le depuis votre shell WSL (exécutez `ai-bridge`) pour voir les conversations passées."
+      "wslHostMismatch": "Ce projet est dans WSL, donc l’application Windows ne peut pas afficher ses conversations passées. Ouvrez le projet depuis un lecteur Windows ou utilisez Claude Code dans votre shell WSL."
     },
     "workingDir": {
       "switchDisabledTitle": "Impossible de changer de répertoire de travail pendant qu'une session est active",
       "switchTitle": "Changer de répertoire de travail",
       "draftBadge": "Brouillon",
       "draftBadgeTitle": "Choisi via Ajouter un nouveau — devient un répertoire de travail permanent une fois qu'une session y est démarrée.",
-      "ideRootTitle": "Racine du projet IDE",
       "loading": "Chargement…",
       "noWorkingDirectoriesFound": "Aucun répertoire de travail trouvé",
       "browseAll": "Parcourir tout…",
@@ -288,7 +276,6 @@
     "thinking": "Réflexion"
   },
   "chatMessageArea": {
-    "loadingWorkingDirectory": "Chargement du répertoire de travail...",
     "loadingEarlierMessages": "Chargement des messages précédents…",
     "loadOlderMessages": "Charger les messages plus anciens"
   },
@@ -388,17 +375,10 @@
   "suggestedCommands": {
     "placeholder": "Ask {{agent}} or type / for commands…",
     "welcome": "Describe your task, attach a file or choose a command below.",
-    "explain": "Explain how the selected code works and the important decisions behind it.",
-    "refactor": "Simplify the selected code while preserving its behavior. Explain your changes.",
-    "test": "Add meaningful tests for the selected code using the project’s existing test framework.",
-    "fix": "Find and fix problems in the selected code. Explain the cause and verify the fix."
-  },
-  "codeSelection": {
-    "code": "Selected code",
-    "file": "Open file",
-    "remove": "Remove {{kind}} from your question",
-    "include": "Include {{kind}} in your question",
-    "hint": "Select code → right-click → Send to AI Bridge. Shortcut: Alt+K."
+    "explain": "Explique comment fonctionne le code du fichier que je mentionne et les décisions importantes qui le sous-tendent.",
+    "refactor": "Simplifie le code du fichier que je mentionne en conservant son comportement. Explique tes modifications.",
+    "test": "Ajoute des tests pertinents pour le code du fichier que je mentionne, avec le framework de test déjà utilisé par le projet.",
+    "fix": "Trouve et corrige les problèmes dans le code du fichier que je mentionne. Explique la cause et vérifie la correction."
   },
   "apiRecovery": {
     "waiting": {
@@ -450,5 +430,22 @@
     "label": "Mes messages",
     "item": "Message {{index}} : {{preview}}",
     "attachmentOnly": "Pièce jointe"
+  },
+  "entry": {
+    "now": "Maintenant",
+    "steps_one": "{{count}} étape",
+    "steps_other": "{{count}} étapes"
+  },
+  "changes": {
+    "summary_one": "{{count}} fichier modifié",
+    "summary_other": "{{count}} fichiers modifiés",
+    "statLabel": "{{added}} lignes ajoutées, {{removed}} supprimées",
+    "waiting": "{{count}} en attente",
+    "pending": "En attente de votre réponse",
+    "review": "Examiner",
+    "reviewLabel": "Examiner les modifications de cette conversation"
+  },
+  "emptyState": {
+    "hint": "Décrivez votre tâche, joignez un fichier avec le trombone ou tapez / pour les commandes."
   }
 }

@@ -5,20 +5,11 @@
     "cancel": "Abbrechen",
     "close": "Schließen"
   },
-  "renameTabDialog": {
-    "title": "Tab umbenennen",
-    "placeholder": "Diesen Tab benennen",
-    "hint": "Leer lassen, um wieder den Unterhaltungstitel zu verwenden."
-  },
   "zoomIndicator": {
     "label": "Zoomstufe",
     "zoomOut": "Verkleinern",
     "zoomIn": "Vergrößern",
     "reset": "Zurücksetzen"
-  },
-  "forbidden": {
-    "title": "403 · Zugriff verweigert",
-    "detail": "Dieses Gerät ist nicht gekoppelt. AI Bridge auf dem Host-Computer öffnen, um zu verbinden."
   },
   "contextChip": {
     "removeContext": "Kontext entfernen"
@@ -183,7 +174,8 @@
     "globalHint": "Applies as the default for new messages.",
     "unsupported": "The selected model does not advertise available thinking levels.",
     "saving": "Saving…",
-    "saveFailed": "Could not save the thinking level. Try again."
+    "saveFailed": "Could not save the thinking level. Try again.",
+    "chipLabel": "Aufwand: {{level}}"
   },
   "contextMenu": {
     "label": "Aktionen",

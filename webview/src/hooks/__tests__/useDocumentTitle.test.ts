@@ -20,6 +20,11 @@ function setHidden(hidden: boolean) {
     configurable: true,
     get: () => hidden,
   });
+  // A window the user is looking at is visible AND has the focus; jsdom's own answer to hasFocus() is no.
+  Object.defineProperty(document, 'hasFocus', {
+    configurable: true,
+    value: () => !hidden,
+  });
 }
 
 beforeEach(() => {
@@ -34,6 +39,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setHidden(false);
+  delete (document as unknown as { hasFocus?: unknown }).hasFocus;
 });
 
 describe('useDocumentTitle', () => {

@@ -86,11 +86,8 @@ export const ProjectPathChip = () => {
 
     const norm = (p: string) => p.replace(/\/+$/, '');
     const current = norm(path);
-    const matches = !!wd && (
-        (!!wd.workingDirectory && norm(wd.workingDirectory) === current)
-        || (!!wd.ideRoot && norm(wd.ideRoot) === current)
-    );
-    const known = !!wd && (!!wd.workingDirectory || !!wd.ideRoot);
+    const matches = !!wd && !!wd.workingDirectory && norm(wd.workingDirectory) === current;
+    const known = !!wd && !!wd.workingDirectory;
 
     if (matches) {
         return (

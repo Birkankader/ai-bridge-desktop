@@ -13,6 +13,7 @@
     "mentionFile": "Mencionar archivo de este proyecto...",
     "clearConversation": "Borrar conversación",
     "resumeConversation": "Reanudar conversación",
+    "toggleSidebar": "Mostrar u ocultar barra lateral",
     "showBackgroundTasks": "Flujo de trabajo: Mostrar tareas en segundo plano",
     "scheduleSend": "Programar un mensaje..."
   },
@@ -60,13 +61,15 @@
     "generalConfig": "Configuración general..."
   },
   "support": {
-    "copyFrontLog": "Copiar el registro del frontend del plugin",
-    "copyFrontLogDone": "Registro del frontend copiado ({{count}} líneas)",
-    "copyFrontLogFailed": "No hay registro del frontend que copiar",
+    "copyFrontLog": "Copiar el registro de la interfaz",
+    "copyFrontLogDone_one": "Registro de la interfaz copiado ({{count}} línea)",
+    "copyFrontLogDone_many": "Registro de la interfaz copiado ({{count}} de líneas)",
+    "copyFrontLogDone_other": "Registro de la interfaz copiado ({{count}} líneas)",
+    "copyFrontLogFailed": "No hay registro de la interfaz que copiar",
     "viewHelpDocs": "Ver documentación de ayuda",
-    "restartPlugin": "Reiniciar plugin",
+    "restartPlugin": "Reiniciar backend",
     "restartConfirm": {
-      "title": "¿Reiniciar el plugin?",
+      "title": "¿Reiniciar el backend?",
       "message": "El trabajo en curso se interrumpirá.",
       "confirmLabel": "Reiniciar"
     }

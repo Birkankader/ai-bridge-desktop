@@ -7,7 +7,6 @@ import { layerZIndex, topLayerDepth, useDismissableLayer } from '../Dialog';
 import { insertIntoComposer, quoteForReply } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { ContextMenuAction, ContextMenuEntry, ContextMenuItem, SEPARATOR, contextMenuEntries } from './contextMenuEntries';
 import { messageTextFor } from './messageTextSource';
-import { requestNativePaste } from './nativePaste';
 
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number', '']);
 const CODE_BLOCK = '[data-streamdown="code-block"], pre';
@@ -93,7 +92,7 @@ function isEditingHost(element: HTMLElement): boolean {
 /**
  * The app's own right-click menu, in place of the browser's.
  *
- * Inside the IDE the browser's menu is Chromium's page menu — Back, Forward,
+ * The webview's own menu is Chromium's page menu — Back, Forward,
  * Reload, Print, View Source — none of which mean anything in a chat panel, and
  * in English whatever the UI language. This draws a short menu for what is under
  * the pointer instead: editing commands in a text field, copy and quote for a
@@ -182,7 +181,6 @@ export function ContextMenuHost() {
         return;
       case ContextMenuAction.Paste: {
         field?.focus();
-        if (requestNativePaste()) return;
         try {
           const text = await navigator.clipboard.readText();
           if (text) document.execCommand('insertText', false, text);

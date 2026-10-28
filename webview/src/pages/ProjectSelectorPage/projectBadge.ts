@@ -74,3 +74,19 @@ export function projectBadgeStyle(key: string): { backgroundColor: string; color
     color: 'hsl(0 0% 100%)',
   };
 }
+
+/**
+ * The quiet version of the badge, for a dense list (the session rail): the
+ * project's hue as a light tint with a dark letter of the same hue, so it reads
+ * as a mark beside the name instead of a block of solid colour. Dark text on
+ * the tint clears WCAG AA for every hue, which white on a mid-lightness fill
+ * does not (yellow and green fall short), and the badge stays legible on a dark
+ * rail because the pair carries its own contrast.
+ */
+export function projectBadgeSoftStyle(key: string): { backgroundColor: string; color: string } {
+  const hue = projectBadgeHue(key);
+  return {
+    backgroundColor: `hsl(${hue} 60% 88%)`,
+    color: `hsl(${hue} 65% 20%)`,
+  };
+}

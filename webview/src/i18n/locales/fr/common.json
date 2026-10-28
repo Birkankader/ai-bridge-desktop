@@ -5,20 +5,11 @@
     "cancel": "Annuler",
     "close": "Fermer"
   },
-  "renameTabDialog": {
-    "title": "Renommer l'onglet",
-    "placeholder": "Nommer cet onglet",
-    "hint": "Laissez vide pour revenir au titre de la conversation."
-  },
   "zoomIndicator": {
     "label": "Niveau de zoom",
     "zoomOut": "Zoom arrière",
     "zoomIn": "Zoom avant",
     "reset": "Réinitialiser"
-  },
-  "forbidden": {
-    "title": "403 · Accès refusé",
-    "detail": "Cet appareil n'est pas appairé. Ouvrez AI Bridge sur l'ordinateur hôte pour vous connecter."
   },
   "contextChip": {
     "removeContext": "Supprimer le contexte"
@@ -183,7 +174,8 @@
     "globalHint": "Applies as the default for new messages.",
     "unsupported": "The selected model does not advertise available thinking levels.",
     "saving": "Saving…",
-    "saveFailed": "Could not save the thinking level. Try again."
+    "saveFailed": "Could not save the thinking level. Try again.",
+    "chipLabel": "Effort : {{level}}"
   },
   "contextMenu": {
     "label": "Actions",

@@ -1,0 +1,83 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MessageType } from '@/shared';
+
+/**
+ * A newer AI Bridge is offered on every screen of the shell. The conversation draws it in its own
+ * BannerArea, under its header, so the shell must not draw a second one there; every other screen
+ * (the project selector, Settings) gets it from the shell.
+ */
+
+vi.mock('../SessionRail', () => ({ SessionRail: () => <nav aria-label="rail" /> }));
+
+type Handler = (message: { payload?: unknown }) => void;
+const handlers = new Map<string, Set<Handler>>();
+vi.mock('@/contexts/BridgeContext', () => ({
+  useBridgeContext: () => ({
+    isConnected: true,
+    send: vi.fn().mockResolvedValue({ status: 'ok' }),
+    subscribe: (type: string, handler: Handler) => {
+      if (!handlers.has(type)) handlers.set(type, new Set());
+      handlers.get(type)!.add(handler);
+      return () => handlers.get(type)!.delete(handler);
+    },
+  }),
+}));
+
+import { AppUpdateProvider } from '@/contexts/AppUpdateContext';
+import { AppShell } from '../AppShell';
+
+function renderShell(path: string) {
+  return render(
+    <AppUpdateProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/" element={<div>selector</div>} />
+            <Route path="/sessions/new" element={<div>chat</div>} />
+            <Route path="/settings/about" element={<div>settings</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </AppUpdateProvider>,
+  );
+}
+
+const announce = () =>
+  act(() => {
+    handlers.get(MessageType.UPDATE_AVAILABLE)?.forEach((handler) => handler({ payload: { version: '0.14.0', currentVersion: '0.13.0' } }));
+  });
+
+beforeEach(() => {
+  handlers.clear();
+  sessionStorage.clear();
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    writable: true,
+    value: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+  });
+});
+afterEach(cleanup);
+
+describe('the update banner in the shell', () => {
+  it('is on the project selector', () => {
+    renderShell('/');
+    expect(screen.queryByTestId('update-banner')).toBeNull();
+    announce();
+    expect(screen.getByTestId('update-banner')).toHaveTextContent('AI Bridge 0.14.0 is available');
+    expect(screen.getByText('selector')).toBeInTheDocument();
+  });
+
+  it('is on Settings', () => {
+    renderShell('/settings/about');
+    announce();
+    expect(screen.getAllByTestId('update-banner')).toHaveLength(1);
+  });
+
+  it('is left to the conversation on a chat route', () => {
+    renderShell('/sessions/new');
+    announce();
+    expect(screen.queryByTestId('update-banner')).toBeNull();
+  });
+});

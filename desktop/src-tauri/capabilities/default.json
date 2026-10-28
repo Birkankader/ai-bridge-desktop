@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Core IPC for the app's own windows (the bundled UI). No remote origin is granted anything.",
+  "windows": ["*"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,110 @@
+{
+  "newWorkspace": "Nuevo espacio de trabajo",
+  "dialog": {
+    "createTitle": "Crear un espacio de trabajo",
+    "editTitle": "Editar espacio de trabajo",
+    "purpose": "Trabaja con proyectos conectados en un solo chat. Claude los lee y los edita todos en el mismo contexto.",
+    "editPurpose": "Cámbiale el nombre, modifica los proyectos vinculados o activa o desactiva el interruptor de CLAUDE.md.",
+    "close": "Cerrar",
+    "nameLabel": "Nombre",
+    "namePlaceholder": "p. ej. App y sitio web",
+    "projectsLabel": "Proyectos",
+    "main": "Proyecto principal",
+    "linked": "vinculado",
+    "mainChoice": "Proyecto principal",
+    "removeProject": "Quitar {{project}} del espacio de trabajo",
+    "addProject": "Añadir un proyecto",
+    "addProjectHint": "elige un proyecto conocido o una carpeta",
+    "knownProjects": "Proyectos conocidos",
+    "noOtherProjects": "No hay otros proyectos conocidos.",
+    "pickFolder": "Elegir una carpeta…",
+    "rule": "Los chats se guardan en el proyecto principal y los comandos se ejecutan allí por defecto. El proyecto principal no se puede cambiar después; puedes añadir y quitar proyectos vinculados cuando quieras.",
+    "claudeMdTitle": "Leer también los archivos CLAUDE.md de los proyectos vinculados",
+    "claudeMdHint": "Las instrucciones propias de cada proyecto vinculado también llegan a Claude.",
+    "cliToggle": "Equivalente en la línea de comandos",
+    "cliCopy": "Copiar",
+    "cliCopied": "Copiado",
+    "cliShellPowerShell": "PowerShell",
+    "cliShellSh": "Shell",
+    "cliNote": "En una terminal, este comando inicia la misma configuración. La variable de entorno solo se incluye mientras el interruptor de CLAUDE.md está activado.",
+    "summary_one": "{{count}} proyecto",
+    "summary_other": "{{count}} proyectos",
+    "needName": "Ponle un nombre al espacio de trabajo.",
+    "needLinked": "Añade al menos un proyecto vinculado.",
+    "cancel": "Cancelar",
+    "create": "Crear espacio de trabajo",
+    "save": "Guardar cambios",
+    "delete": "Eliminar espacio de trabajo",
+    "deleteConfirmTitle": "¿Eliminar «{{name}}»?",
+    "deleteConfirmBody": "Sus chats vuelven a aparecer en {{project}}. No se borra nada del disco.",
+    "deleteConfirm": "Eliminar",
+    "deleteCancel": "Conservarlo",
+    "errorFallback": "No se pudo guardar el espacio de trabajo.",
+    "unsupported": "Esta versión de la aplicación todavía no puede gestionar espacios de trabajo."
+  },
+  "list": {
+    "heading": "Espacios de trabajo",
+    "empty": "Todavía no hay espacios de trabajo. Crea uno para trabajar con proyectos conectados en un solo chat.",
+    "edit": "Editar",
+    "editLabel": "Editar el espacio de trabajo {{name}}",
+    "delete": "Eliminar",
+    "deleteLabel": "Eliminar el espacio de trabajo {{name}}"
+  },
+  "rail": {
+    "heading": "Espacios de trabajo",
+    "switcher": "Espacio de trabajo: {{name}}. Cambiar",
+    "workspaceChats": "Chats de este espacio de trabajo",
+    "noChats": "Aún no hay chats en este espacio de trabajo."
+  },
+  "picker": {
+    "heading": "Espacios de trabajo",
+    "projects": "Proyectos",
+    "search": "Buscar espacios de trabajo o proyectos",
+    "noMatches": "Ningún espacio de trabajo ni proyecto coincide.",
+    "membership_one": "Espacio de trabajo: {{names}}",
+    "membership_other": "Espacios de trabajo: {{names}}",
+    "chats_one": "{{count}} chat",
+    "chats_other": "{{count}} chats",
+    "membershipChats": "{{membership}}, {{chats}}",
+    "note": "Un proyecto puede estar en varios espacios de trabajo. Los chats se listan en el espacio donde empezaron; al abrir un proyecto solo, se ven únicamente sus propios chats."
+  },
+  "header": {
+    "workspace": "Espacio de trabajo"
+  },
+  "permission": {
+    "runsIn": "Se ejecuta en",
+    "fileIn": "Archivo en",
+    "fullCommand": "Comando completo"
+  },
+  "changes": {
+    "summaryProjects_one": "{{count}} archivo cambiado en {{projects}} proyectos",
+    "summaryProjects_other": "{{count}} archivos cambiados en {{projects}} proyectos"
+  },
+  "composer": {
+    "placeholder": "Pregunta a {{agent}}. Usa @ para elegir archivos de cualquier proyecto de este espacio de trabajo, / para comandos…",
+    "queuePlaceholder": "Añade un mensaje a la cola. Usa @ para elegir archivos de cualquier proyecto de este espacio de trabajo…"
+  },
+  "mention": {
+    "inChat": "en este chat",
+    "notLinked": "no vinculado a este chat",
+    "linkAndAdd": "Vincular y añadir",
+    "linking": "Vinculando…",
+    "explain": "Si vinculas {{project}}, se añade a este chat. Claude también puede leer y editar sus archivos; el chat sigue con el proyecto vinculado a partir del siguiente mensaje.",
+    "cli": "En la línea de comandos:",
+    "saveAsWorkspace": "Guardar como espacio de trabajo",
+    "linkFailed": "No se pudo vincular el proyecto: {{error}}",
+    "linkUnavailable": "Ahora mismo no se puede vincular."
+  },
+  "harness": {
+    "linkedProjectsClaudeOnly": "Los proyectos vinculados solo se usan con Claude Code; el agente de este chat trabaja únicamente en el proyecto principal."
+  },
+  "review": {
+    "kickerProjects_one": "Cambios de esta sesión, en {{count}} proyecto",
+    "kickerProjects_other": "Cambios de esta sesión, en {{count}} proyectos",
+    "group": "Archivos de {{project}}",
+    "groupOutside": "Fuera del espacio de trabajo",
+    "git_one": "{{count}} cambio, sin confirmar",
+    "git_other": "{{count}} cambios, sin confirmar",
+    "gitClean": "Nada sin confirmar"
+  }
+}

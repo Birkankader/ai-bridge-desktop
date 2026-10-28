@@ -1,0 +1,4 @@
+# The machine's toolchain is Rust 1.88 and must not be changed; Tauri 2.12 needs 1.90, so
+# let Cargo pick the newest release of every crate that still builds on rust-version.
+[resolver]
+incompatible-rust-versions = "fallback"

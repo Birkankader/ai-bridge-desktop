@@ -17,7 +17,7 @@ vi.mock('@/contexts/BridgeContext', () => ({
 }));
 
 vi.mock('@/contexts/WorkingDirContext', () => ({
-  useWorkingDir: () => ({ workingDirectory: '/repo', rootDir: '/repo', ideRoot: '/repo' }),
+  useWorkingDir: () => ({ workingDirectory: '/repo', rootDir: '/repo' }),
 }));
 
 vi.mock('@/contexts/SettingsContext', () => ({

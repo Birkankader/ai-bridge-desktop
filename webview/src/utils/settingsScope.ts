@@ -1,6 +1,35 @@
 import { useCallback } from 'react';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { useClaudeSettingsOrNull } from '@/contexts/ClaudeSettingsContext';
+import { SettingKey } from '@/types/settings';
+
+/**
+ * Settings that exist in the global scope only, the backend's `LAUNCH_KEYS` and `APP_WIDE_KEYS`
+ * (`settings/defaults.rs`):
+ *
+ * - The ones whose value names a program for AI Bridge to run. A project's own
+ *   settings file belongs to the repository, and a cloned repository must not
+ *   be able to make an "Open file" or "Open terminal" click start any
+ *   executable it likes (docs/desktop/ARCHITECTURE.md, porting rule 6).
+ * - `checkForUpdatesOnStart`, which is decided once at the start, before any
+ *   project is open, and is about the app and not a chat.
+ *
+ * The backend ignores them in a project file; the settings UI offers them in
+ * the global scope only.
+ */
+export const GLOBAL_ONLY_SETTING_KEYS: readonly string[] = [
+  SettingKey.CLI_PATH,
+  SettingKey.TERMINAL_APP,
+  SettingKey.OPEN_FILES_WITH,
+  SettingKey.OPEN_FILES_WITH_CUSTOM,
+  SettingKey.HARNESS_PATHS,
+  SettingKey.CHECK_FOR_UPDATES_ON_START,
+];
+
+/** Whether [key] can only be set globally (see {@link GLOBAL_ONLY_SETTING_KEYS}). */
+export function isGlobalOnlySetting(key: string | undefined): boolean {
+  return key !== undefined && GLOBAL_ONLY_SETTING_KEYS.includes(key);
+}
 
 /**
  * Whether a save leaves the effective value untouched because a project setting
@@ -43,6 +72,8 @@ export function useIsOverriddenByProject(): (key: string | undefined) => boolean
   return useCallback(
     (key: string | undefined) => {
       if (!key) return false;
+      // A project cannot set these at all, so nothing it holds can shadow them.
+      if (isGlobalOnlySetting(key)) return false;
       // On the project tab the value on screen is already the winning one, so
       // there is nothing to flag — this is about editing the scope that loses.
       if (scope !== 'global') return false;

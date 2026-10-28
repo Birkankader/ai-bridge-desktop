@@ -23,12 +23,12 @@ describe('local startup diagnostics', () => {
   it('keeps the first milestone through StrictMode, reconnects and later renders', () => {
     let clock = 10;
     const recorder = createStartupRecorder(() => clock, 1234);
-    recorder.mark('websocket-connected');
+    recorder.mark('bridge-connected');
     clock = 500;
-    recorder.mark('websocket-connected');
+    recorder.mark('bridge-connected');
     recorder.mark('send-ready');
     expect(recorder.snapshot()).toMatchObject({ id: 'page-1234', documentStartMs: 0,
-      milestones: { 'websocket-connected': 10, 'send-ready': 500 } });
+      milestones: { 'bridge-connected': 10, 'send-ready': 500 } });
   });
 
   it('bounds long-task history while preserving aggregate counts and protects snapshots', () => {

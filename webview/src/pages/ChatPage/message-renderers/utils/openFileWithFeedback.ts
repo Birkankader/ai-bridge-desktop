@@ -3,7 +3,7 @@ import { getAdapter } from '@/adapters';
 import { i18n } from '@/i18n';
 
 /**
- * Open a file in the host (the IDE's editor, or the browser host's equivalent)
+ * Open a file in the host (the "open files with" editor, or the OS default)
  * and tell the user when that did not work.
  *
  * Shared by the tool renderers whose rows are clickable paths. A click on a

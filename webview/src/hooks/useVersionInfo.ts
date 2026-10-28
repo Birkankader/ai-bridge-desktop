@@ -7,10 +7,12 @@ interface VersionInfo {
   pluginVersion: string;
   cliVersion: string | null;
   requiresRestart: boolean;
-  /** IDE product+version+build, or the browser in standalone mode. Null when unknown. */
+  /** The webview's user agent, as the window reported it. Null when unknown. */
   clientInfo: string | null;
   /** OS product name, version and build as resolved by the backend. Null when unknown. */
   osInfo: string | null;
+  /** Whether this build has an update feed (offline: nothing is asked of the feed to know). */
+  updatesConfigured: boolean;
 }
 
 interface RawVersionResponse {
@@ -20,6 +22,7 @@ interface RawVersionResponse {
   requiresRestart?: boolean;
   clientInfo?: string | null;
   osInfo?: string | null;
+  updatesConfigured?: boolean;
   error?: string | null;
 }
 
@@ -29,6 +32,8 @@ interface UseVersionInfoReturn {
   requiresRestart: boolean;
   clientInfo: string | null;
   osInfo: string | null;
+  /** Whether this build has an update feed; null until the first answer, so nothing flashes before it. */
+  updatesConfigured: boolean | null;
   isLoading: boolean;
   refresh: () => Promise<void>;
 }
@@ -60,6 +65,7 @@ export function useVersionInfo({ enabled = true }: { enabled?: boolean } = {}): 
           requiresRestart: result.requiresRestart ?? true,
           clientInfo: result.clientInfo ?? null,
           osInfo: result.osInfo ?? null,
+          updatesConfigured: result.updatesConfigured ?? false,
         };
       }
       throw new Error(result?.error ?? 'Failed to load version info');
@@ -78,6 +84,7 @@ export function useVersionInfo({ enabled = true }: { enabled?: boolean } = {}): 
     requiresRestart: query.data?.requiresRestart ?? true,
     clientInfo: query.data?.clientInfo ?? null,
     osInfo: query.data?.osInfo ?? null,
+    updatesConfigured: query.data ? query.data.updatesConfigured : null,
     // isFetching (not isLoading) so the refresh spinner keeps spinning on manual
     // refetch, not just the very first load. Preserves the prior fetchVersion UX.
     isLoading: query.isFetching,

@@ -1,0 +1,25 @@
+# Odak design boards
+
+Static HTML mockups of the design the user chose on 2026-10-27 (concept 2, "Odak", plus the workspace round). They are
+the visual reference for milestones R4 and R5 ([ARCHITECTURE.md §9](../ARCHITECTURE.md#9-milestones)). The live canvas
+with the user's comments is https://claude.ai/artifact/GxCPVbNTXjwSpBSDzyaTsk; these copies are what implementers read.
+
+Open a file in a browser to see it at 1440×900. The text is demo content in Turkish (the user's language); the app's
+strings still come from the i18n catalogs.
+
+| Board | File | Screen |
+|---|---|---|
+| 2A | `odak-calisma.dc.html` | working moment: rail, one column, tool steps, inline permission card, changes bar, composer |
+| 2B | `odak-inceleme.dc.html` | review sheet over 72% of the window: file stepper, unified diff, line comment, reject/accept |
+| 2C | `odak-alan-olustur.dc.html` | create a workspace: name, main project, linked projects, "read linked CLAUDE.md" |
+| 2D | `odak-alan-calisma.dc.html` | working in a workspace: project tags on paths and steps, permission card naming the place |
+| 2E | `odak-alan-inceleme.dc.html` | review across two projects, files grouped by project |
+| 2F | `odak-alan-bagla.dc.html` | `@` a file in an unlinked project, link it mid-chat |
+| 2G | `odak-alan-secici.dc.html` | workspace and project picker, workspaces above projects |
+
+`workspaces-brief.md` is the brief the workspace boards were drawn from: the model, the tag colours and the glyph.
+
+Design tokens (light), from the boards' `:root`: `--chrome:#EDF0F3; --ground:#F5F7F9; --card:#FFFFFF; --ink:#1B2430;
+--muted:#556070; --line:#DCE1E7; --pine:#1F6B57; --pine-dark:#17523F; --pine-soft:#E2EFEA; --wait:#8A5300;
+--wait-soft:#FBF0DC`. Type: Literata (Claude's prose), Instrument Sans (UI), DM Mono (code). Layout: 248px rail,
+736px column.

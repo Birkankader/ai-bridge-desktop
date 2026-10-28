@@ -44,7 +44,7 @@ body:
     id: scope
     attributes:
       label: Affected Area
-      description: Which part of the plugin does this relate to? Feel free to skip if you're unsure.
+      description: Which part of the app does this relate to? Feel free to skip if you're unsure.
       multiple: true
       options:
         - Chat UI
@@ -53,9 +53,10 @@ body:
         - Permissions
         - File / Image Attachment
         - Streaming / Rendering
-        - Backend (Node.js)
-        - JetBrains Integration (Kotlin)
-        - Browser Environment
+        - Review (diff sheet)
+        - Workspaces
+        - Backend (Rust core)
+        - Desktop app (windows, tray, installer, updates)
         - Other
 
   - type: textarea
@@ -64,7 +65,7 @@ body:
       label: Screenshots / References
       description: |
         Mockups or sketches are great, and so is a screenshot of another tool doing it well
-        (Cursor, the CLI, another plugin). Seeing a working example is often the fastest way for us
+        (Cursor, the CLI, another app). Seeing a working example is often the fastest way for us
         to get it right.
 
   - type: textarea

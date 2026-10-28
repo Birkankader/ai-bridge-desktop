@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { ChatBubbleLeftIcon, CheckIcon, PlusIcon } from '@heroicons/react/20/solid';
+import { useTranslation } from '@/i18n';
+import type { HunkDecision } from '@/pages/DiffPage/useHunkDecisions';
+import type { DiffCard, DiffRow } from './diffRows';
+import { noteKey, type LineNote, type LineNotes } from './lineNotes';
+import './reviewSheet.css';
+
+/** How the reviewer's answer for a card is read and changed. */
+export interface CardDecisions {
+  decisionFor(index: number): HunkDecision | undefined;
+  keep(index: number): void;
+  undo(index: number): void;
+  reset(index: number): void;
+}
+
+interface Props {
+  cards: readonly DiffCard[];
+  /** Absent for a read-only diff: no per-card controls. */
+  decisions?: CardDecisions;
+  /** Absent where notes make no sense (an edit already made). */
+  notes?: LineNotes;
+  /** An answer is on its way; the controls that change one are off. */
+  disabled?: boolean;
+  /** Whether the line numbers mean positions in the file. False for a diff of two snippets, which names no line. */
+  numbered?: boolean;
+}
+
+/** Rows drawn per card before the rest wait behind a button; a rewritten file can run to thousands. */
+const ROW_LIMIT = 300;
+
+/**
+ * The change as cards, one per block the reviewer decides on (board 2B).
+ *
+ * Each card has a header — where it is, how much it changes, the reviewer's
+ * answer — and its lines in DM Mono: the file as it is on disk and as it would
+ * be, side by side in two number columns, removed lines and added lines tinted.
+ *
+ * The arrow keys move between lines of a card and Enter writes a note on the
+ * one selected, so notes do not depend on a pointer.
+ */
+export function DiffCards({ cards, decisions, notes, disabled = false, numbered = true }: Props) {
+  return (
+    <div className="flex flex-col gap-3">
+      {cards.map((card, position) => (
+        <DiffCardView
+          key={card.block.index}
+          card={card}
+          number={position + 1}
+          decision={decisions?.decisionFor(card.block.index)}
+          decisions={decisions}
+          notes={notes}
+          disabled={disabled}
+          numbered={numbered}
+        />
+      ))}
+    </div>
+  );
+}
+
+interface CardProps {
+  card: DiffCard;
+  number: number;
+  decision: HunkDecision | undefined;
+  decisions?: CardDecisions;
+  notes?: LineNotes;
+  disabled: boolean;
+  numbered: boolean;
+}
+
+function DiffCardView({ card, number, decision, decisions, notes, disabled, numbered }: CardProps) {
+  const { t } = useTranslation('review');
+  const id = useId();
+  const [limit, setLimit] = useState(ROW_LIMIT);
+  const [active, setActive] = useState<number | null>(null);
+  const linesRef = useRef<HTMLDivElement>(null);
+
+  const rows = card.rows.slice(0, limit);
+  const hidden = card.rows.length - rows.length;
+  const index = card.block.index;
+  const cardNotes = notes ? notes.notes.filter((n) => card.rows.some((r) => anchorOf(r)?.key === noteKey(n.side, n.line))) : [];
+
+  const openNoteFor = useCallback(
+    (row: DiffRow) => {
+      const anchor = anchorOf(row);
+      if (!notes || !anchor) return;
+      notes.openComposer({ side: anchor.side, line: anchor.line, excerpt: row.text });
+    },
+    [notes],
+  );
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive((current) => {
+        const last = rows.length - 1;
+        if (current === null) return event.key === 'ArrowDown' ? 0 : last;
+        return Math.max(0, Math.min(last, current + (event.key === 'ArrowDown' ? 1 : -1)));
+      });
+    } else if (event.key === 'Enter' && active !== null && notes) {
+      event.preventDefault();
+      openNoteFor(rows[active]);
+    }
+  };
+
+  // Keep the selected line in view while the arrow keys move it.
+  useEffect(() => {
+    if (active === null) return;
+    document.getElementById(`${id}-row-${active}`)?.scrollIntoView?.({ block: 'nearest' });
+  }, [active, id]);
+
+  const where = card.lineIsRemoved ? t('hunk.lineRemoved', { line: card.line }) : t('hunk.line', { line: card.line });
+
+  return (
+    <section
+      className="review-hunk"
+      data-decision={decision ?? 'open'}
+      data-testid="review-hunk"
+      aria-label={numbered ? t('hunk.label', { number, line: card.line }) : t('hunk.labelNoLine', { number })}
+    >
+      <div className="review-hunk-head">
+        <span className="tabular-nums text-text-secondary text-[12.5px]" dir="auto">
+          {numbered ? where : t('hunk.labelNoLine', { number })}
+        </span>
+        <span dir="ltr" className="inline-flex gap-1.5 font-mono text-[12.5px]" aria-label={t('stat.label', { added: card.added, removed: card.removed })}>
+          <span style={{ color: 'var(--diff-add-text)' }}>+{card.added}</span>
+          <span style={{ color: 'var(--diff-delete-text)' }}>−{card.removed}</span>
+        </span>
+        {cardNotes.length > 0 && (
+          <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-primary">
+            <ChatBubbleLeftIcon className="h-3.5 w-3.5" aria-hidden />
+            {t('hunk.notes', { count: cardNotes.length })}
+          </span>
+        )}
+        <span className="flex-1" />
+        {decisions && (
+          <HunkAnswer
+            number={number}
+            decision={decision}
+            disabled={disabled}
+            onKeep={() => decisions.keep(index)}
+            onUndo={() => decisions.undo(index)}
+            onReset={() => decisions.reset(index)}
+          />
+        )}
+      </div>
+
+      {notes && (
+        <span id={`${id}-hint`} className="sr-only">
+          {t('lines.hint')}
+        </span>
+      )}
+      <div
+        ref={linesRef}
+        className="review-lines"
+        role="listbox"
+        tabIndex={0}
+        aria-label={t('lines.label', { number })}
+        aria-describedby={notes ? `${id}-hint` : undefined}
+        aria-activedescendant={active !== null ? `${id}-row-${active}` : undefined}
+        onKeyDown={onKeyDown}
+        onBlur={() => setActive(null)}
+      >
+        {rows.map((row, position) => {
+          const anchor = anchorOf(row);
+          const note = notes && anchor ? notes.noteAt(anchor.side, anchor.line) : undefined;
+          const composing = notes?.composer && anchor && notes.composer.side === anchor.side && notes.composer.line === anchor.line;
+          return (
+            <div key={position}>
+              <div
+                id={`${id}-row-${position}`}
+                role="option"
+                aria-selected={active === position}
+                aria-label={rowLabel(t, row)}
+                className={`review-ln ${row.kind === 'context' ? '' : row.kind}`}
+                onClick={() => {
+                  linesRef.current?.focus({ preventScroll: true });
+                  setActive(position);
+                }}
+              >
+                <span className="n">{row.oldNo ?? ''}</span>
+                <span className="n">{row.newNo ?? ''}</span>
+                <span className="sg" aria-hidden>{row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}</span>
+                <span className="c">{row.text}</span>
+                {notes && anchor && (
+                  <button
+                    type="button"
+                    className="note-btn"
+                    tabIndex={-1}
+                    aria-label={t('note.add', { line: anchor.line })}
+                    title={t('note.add', { line: anchor.line })}
+                    disabled={disabled}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openNoteFor(row);
+                    }}
+                  >
+                    <PlusIcon className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                )}
+              </div>
+              {note && !composing && notes && <SavedNote note={note} notes={notes} />}
+              {composing && notes && anchor && (
+                <NoteComposer
+                  line={anchor.line}
+                  removed={anchor.side === 'old'}
+                  initial={note?.text ?? ''}
+                  notes={notes}
+                />
+              )}
+            </div>
+          );
+        })}
+        {hidden > 0 && (
+          <button
+            type="button"
+            className="block w-full border-t border-border-subtle bg-surface-base px-4 py-2 text-start text-[12.5px] font-semibold text-accent-primary hover:bg-surface-hover"
+            onClick={() => setLimit((current) => current + ROW_LIMIT)}
+          >
+            {t('lines.showMore', { count: hidden })}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** The side and line a note on [row] would attach to: the proposal's line, or the removed one. */
+function anchorOf(row: DiffRow): { side: 'old' | 'new'; line: number; key: string } | null {
+  if (row.kind === 'del' && row.oldNo !== null) return { side: 'old', line: row.oldNo, key: noteKey('old', row.oldNo) };
+  if (row.newNo !== null) return { side: 'new', line: row.newNo, key: noteKey('new', row.newNo) };
+  return null;
+}
+
+function rowLabel(t: (key: string, options?: Record<string, unknown>) => string, row: DiffRow): string {
+  const kind = row.kind === 'add' ? t('row.added') : row.kind === 'del' ? t('row.removed') : t('row.unchanged');
+  const line = row.kind === 'del' ? row.oldNo : row.newNo;
+  return line === null ? `${kind}: ${row.text}` : t('row.aria', { line, kind, text: row.text });
+}
+
+interface AnswerProps {
+  number: number;
+  decision: HunkDecision | undefined;
+  disabled: boolean;
+  onKeep: () => void;
+  onUndo: () => void;
+  onReset: () => void;
+}
+
+/** The right end of a card header: Reject and Accept, or what was answered and how to take it back. */
+function HunkAnswer({ number, decision, disabled, onKeep, onUndo, onReset }: AnswerProps) {
+  const { t } = useTranslation('review');
+
+  if (decision === undefined) {
+    return (
+      <>
+        <button
+          type="button"
+          className="h-[26px] rounded-md border border-border-default bg-surface-raised px-2.5 text-[12.5px] font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
+          disabled={disabled}
+          aria-label={t('hunk.rejectAria', { number })}
+          onClick={onUndo}
+        >
+          {t('hunk.reject')}
+        </button>
+        <button
+          type="button"
+          className="h-[26px] rounded-md border border-accent-primary bg-accent-primary px-2.5 text-[12.5px] font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
+          disabled={disabled}
+          aria-label={t('hunk.acceptAria', { number })}
+          onClick={onKeep}
+        >
+          {t('hunk.accept')}
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <span
+        className={`inline-flex items-center gap-1 text-[12.5px] font-semibold ${
+          decision === 'keep' ? 'text-accent-primary' : 'text-text-secondary'
+        }`}
+      >
+        {decision === 'keep' && <CheckIcon className="h-3.5 w-3.5" aria-hidden />}
+        {decision === 'keep' ? t('hunk.accepted') : t('hunk.rejected')}
+      </span>
+      <button
+        type="button"
+        className="h-[26px] rounded-md px-2.5 text-[12.5px] font-semibold text-text-secondary hover:bg-surface-hover disabled:opacity-50"
+        disabled={disabled}
+        aria-label={t('hunk.undoAria', { number })}
+        onClick={onReset}
+      >
+        {t('hunk.undo')}
+      </button>
+    </>
+  );
+}
+
+function SavedNote({ note, notes }: { note: LineNote; notes: LineNotes }) {
+  const { t } = useTranslation('review');
+  return (
+    <div className="review-note" data-testid="review-note">
+      <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-accent-primary">
+        <ChatBubbleLeftIcon className="h-3.5 w-3.5" aria-hidden />
+        {note.side === 'old' ? t('note.titleRemoved', { line: note.line }) : t('note.title', { line: note.line })}
+        <span className="flex-1" />
+        <button
+          type="button"
+          className="h-[24px] rounded-md px-2 text-[12px] font-semibold text-text-secondary hover:bg-surface-hover"
+          onClick={() => notes.openComposer({ side: note.side, line: note.line, excerpt: note.excerpt })}
+        >
+          {t('note.edit')}
+        </button>
+        <button
+          type="button"
+          className="h-[24px] rounded-md px-2 text-[12px] font-semibold text-text-secondary hover:bg-surface-hover"
+          onClick={() => notes.removeNote(note.id)}
+        >
+          {t('note.remove')}
+        </button>
+      </div>
+      <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-[1.45] text-text-primary" dir="auto">{note.text}</p>
+    </div>
+  );
+}
+
+function NoteComposer({ line, removed, initial, notes }: { line: number; removed: boolean; initial: string; notes: LineNotes }) {
+  const { t } = useTranslation('review');
+  const [text, setText] = useState(initial);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const labelId = useId();
+
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+
+  const title = removed ? t('note.titleRemoved', { line }) : t('note.title', { line });
+
+  return (
+    <div className="review-note" data-testid="review-note-composer">
+      <div id={labelId} className="flex items-center gap-1.5 text-[12.5px] font-semibold text-accent-primary">
+        <ChatBubbleLeftIcon className="h-3.5 w-3.5" aria-hidden />
+        {title}
+      </div>
+      <textarea
+        ref={field}
+        rows={2}
+        value={text}
+        dir="auto"
+        aria-labelledby={labelId}
+        placeholder={t('note.placeholder')}
+        className="w-full resize-none rounded-lg border border-border-default bg-surface-raised px-2.5 py-1.5 text-[13.5px] leading-[1.45] text-text-primary outline-none focus:border-border-focus focus:ring-2 focus:ring-accent-primary-subtle"
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          // Enter alone is a new line; the modifier saves, as it sends in the composer.
+          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault();
+            event.stopPropagation();
+            notes.saveNote(text);
+          }
+        }}
+      />
+      <div className="flex items-center gap-1.5">
+        <span className="me-auto text-[12px] text-text-secondary">{t('note.hint')}</span>
+        <button
+          type="button"
+          className="h-[26px] rounded-md px-2.5 text-[12.5px] font-semibold text-text-secondary hover:bg-surface-hover"
+          onClick={notes.closeComposer}
+        >
+          {t('note.cancel')}
+        </button>
+        <button
+          type="button"
+          className="h-[26px] rounded-md border border-border-default bg-surface-raised px-2.5 text-[12.5px] font-semibold text-text-primary hover:bg-surface-hover"
+          onClick={() => notes.saveNote(text)}
+        >
+          {initial ? t('note.update') : t('note.save')}
+        </button>
+      </div>
+    </div>
+  );
+}

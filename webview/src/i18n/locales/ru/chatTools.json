@@ -366,5 +366,46 @@
   "imageSummary": {
     "label": "{{file}} · отправлено текстом",
     "title": "Модель не видит изображения, поэтому это изображение отправлено текстовым описанием. Нажмите, чтобы показать."
+  },
+  "step": {
+    "sentence": {
+      "read": "Прочитан {{target}}",
+      "edit": "Изменён {{target}}",
+      "write": "Записан {{target}}",
+      "bash": "Выполнено {{target}}",
+      "grep": "Поиск {{target}}",
+      "glob": "Список файлов по шаблону {{target}}",
+      "webFetch": "Загружено {{target}}",
+      "webSearch": "Поиск в интернете: {{target}}",
+      "todo": "Список задач обновлён",
+      "agent": "Запущен агент: {{target}}",
+      "skill": "Использован навык {{target}}",
+      "toolSearch": "Поиск инструментов",
+      "enterPlan": "Включён режим плана",
+      "mcp": "Вызван {{target}}",
+      "generic": "Использован {{target}}"
+    },
+    "result": {
+      "running": "Выполняется",
+      "noResult": "Нет результата",
+      "declined": "Отклонено",
+      "failed": "Ошибка",
+      "applied": "Применено",
+      "appliedAt": "Применено в {{time}}",
+      "lines": "строки {{from}}–{{to}}",
+      "todoProgress": "{{done}} из {{total}} выполнено",
+      "lineCount_one": "{{count}} строка",
+      "lineCount_other": "{{count}} строки",
+      "lineCount_few": "{{count}} строки",
+      "lineCount_many": "{{count}} строк",
+      "results_one": "{{count}} результат",
+      "results_other": "{{count}} результата",
+      "results_few": "{{count}} результата",
+      "results_many": "{{count}} результатов",
+      "files_one": "{{count}} файл",
+      "files_other": "{{count}} файла",
+      "files_few": "{{count}} файла",
+      "files_many": "{{count}} файлов"
+    }
   }
 }

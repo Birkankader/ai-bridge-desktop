@@ -1,28 +1,26 @@
 /**
  * MessageType — the single source of truth for every IPC message `type` that
- * travels over the WebSocket bridge between the webview and the Node.js backend.
+ * travels over Tauri IPC between the webview and the Rust host.
  *
  * Use `MessageType.X` instead of bare string literals everywhere a message
  * `type` is produced or consumed (`bridge.request`, `send`, `subscribe`,
- * `waitFor`, backend routing `switch`, `connections.sendTo`, ...). The member
- * name equals its string value so a value reads identically to the wire format
- * and stays greppable.
+ * `waitFor`, ...). The member name equals its string value so a value reads
+ * identically to the wire format and stays greppable.
  *
  * Naming rule (CLAUDE.md "consistent naming"): one action → one word across all
- * layers. The backend handler, the webview call site, and this enum all share
+ * layers. The host handler, the webview call site, and this enum all share
  * the same token.
  *
- * NOTE: This file is mirrored 1:1 between `webview/src/shared/` and
- * `backend/src/shared/` (see `shared/CLAUDE.md`), and its members are mirrored
- * by the Kotlin `MessageType` object
- * (`src/main/kotlin/com/birkankader/aibridge/bridge/MessageType.kt`, checked by
- * `MessageTypeParityTest`). Add or remove a member in all three.
+ * NOTE: This file is the only copy. The Rust core generates its `MessageType`
+ * enum from it at build time (`desktop/crates/ai-bridge-core/build.rs`), so
+ * adding or removing a member here is the whole change; the core then needs a
+ * handler for it, or none (see `shared/CLAUDE.md`).
  */
 export enum MessageType {
   API_RECOVERY_STATUS = 'API_RECOVERY_STATUS',
   CONTEXT_BUDGET = 'CONTEXT_BUDGET',
   // ───────────────────────────────────────────────────────────────────────
-  // Inbound — webview → backend (request/response via ACK, or fire-and-forget)
+  // Inbound — webview → host (request/response via ACK, or fire-and-forget)
   // ───────────────────────────────────────────────────────────────────────
 
   // -- Chat session lifecycle & messaging --
@@ -127,7 +125,7 @@ export enum MessageType {
   /** A watched background Bash task's output log changed on disk — carries the full current text. outbound backend→webview */
   BACKGROUND_TASK_OUTPUT_CHANGED = 'BACKGROUND_TASK_OUTPUT_CHANGED',
 
-  // -- IDE settings (terminal/theme/etc., ~/.claude GUI settings) --
+  // -- GUI settings (terminal/theme/etc., ~/.ai-bridge/settings.js) --
   /** Read merged or scope-specific GUI settings. */
   GET_SETTINGS = 'GET_SETTINGS',
   /** Persist a single GUI setting at a given scope (global/project). */
@@ -141,9 +139,9 @@ export enum MessageType {
   GET_CLAUDE_SETTINGS = 'GET_CLAUDE_SETTINGS',
   /** Persist a single Claude Code setting at a given scope. */
   SAVE_CLAUDE_SETTINGS = 'SAVE_CLAUDE_SETTINGS',
-  /** Read the effective CLAUDE_CONFIG_DIR: active value, per-scope plugin settings, and the value inherited from the environment at startup. inbound webview→backend */
+  /** Read the effective CLAUDE_CONFIG_DIR: active value, per-scope app settings, and the value inherited from the environment at startup. inbound webview→backend */
   GET_CLAUDE_CONFIG_DIR = 'GET_CLAUDE_CONFIG_DIR',
-  /** Persist CLAUDE_CONFIG_DIR into the plugin settings `env` map at a scope (global/project) and re-apply it. inbound webview→backend */
+  /** Persist CLAUDE_CONFIG_DIR into the app settings `env` map at a scope (global/project) and re-apply it. inbound webview→backend */
   SAVE_CLAUDE_CONFIG_DIR = 'SAVE_CLAUDE_CONFIG_DIR',
   /** Set the active model for the session/CLI. */
   SET_MODEL = 'SET_MODEL',
@@ -178,72 +176,83 @@ export enum MessageType {
   /** Outcome of INSTALL_HARNESS: { harness, status: 'installed' | 'failed', error? }. outbound backend→webview */
   HARNESS_INSTALL_STATUS = 'HARNESS_INSTALL_STATUS',
 
-  /** Read the plugin/backend version info. */
+  /** Read the app/host version info. */
   GET_VERSION = 'GET_VERSION',
   /** Detect the CLI install method + query npm for available versions (stable/latest). inbound webview→backend */
   GET_CLI_UPDATE_INFO = 'GET_CLI_UPDATE_INFO',
   /** Run the install-method-specific update command for the Claude Code CLI. inbound webview→backend */
   UPDATE_CLI = 'UPDATE_CLI',
 
-  // -- Diff review (request side) --
-  /** Open a proposed diff in the IDE diff viewer. */
-  OPEN_DIFF = 'OPEN_DIFF',
+  // -- Updating AI Bridge itself --
   /**
-   * Close the review diff opened for a permission request, whichever way the
-   * user answered. It only dismisses the preview of a question already answered;
-   * nothing is written or discarded.
+   * Ask the update feed whether a newer AI Bridge exists. Downloads nothing. inbound webview→backend
+   * ACK `{ status: 'ok', available: boolean, version?, currentVersion, notes?, date? }`, or
+   * `{ status: 'disabled', reason: 'not-configured' }` when this build has no update feed, or
+   * `{ status: 'error', error }`. A check that finds an update also pushes UPDATE_AVAILABLE to every window.
+   * With `{ cached: true }` it asks nothing of the feed and answers with what the last check found
+   * (`available: false` when none did), so a window that opened or reloaded after the push learns of the update.
    */
-  CLOSE_DIFF = 'CLOSE_DIFF',
+  CHECK_FOR_UPDATE = 'CHECK_FOR_UPDATE',
+  /**
+   * Download the update the last check found, end the app's Claude processes, install it and restart. Sent
+   * only after the user chose "Install and restart". inbound webview→backend
+   * ACK `{ status: 'ok' }` when the install starts (progress follows as UPDATE_PROGRESS), `{ status: 'busy' }`
+   * while a reply is streaming or a turn is queued (nothing is installed), or `{ status: 'error', error }`.
+   */
+  INSTALL_UPDATE = 'INSTALL_UPDATE',
+  /**
+   * A check found a newer AI Bridge: `{ version, currentVersion, notes?, date? }`. Sent by the check at start-up
+   * and by "Check now". outbound backend→webview, to every window
+   */
+  UPDATE_AVAILABLE = 'UPDATE_AVAILABLE',
+  /**
+   * Progress of INSTALL_UPDATE: `{ downloaded, total? }` (bytes) while downloading, then `{ phase: 'installing' }`.
+   * It stops with `{ phase: 'busy' }` when a reply started meanwhile (the download is kept) or
+   * `{ phase: 'failed', error }`. outbound backend→webview, to every window
+   */
+  UPDATE_PROGRESS = 'UPDATE_PROGRESS',
+
+  // -- Diff review (request side) --
+  /**
+   * Open the review of a proposed edit for a pending permission request. The ACK names
+   * the surface in `target`, or none when the request holds no change to show.
+   */
+  OPEN_DIFF = 'OPEN_DIFF',
   /**
    * inbound webview→backend: fetch the stored preview for a pending permission
    * request, so the webview can draw the review diff itself.
    *
-   * The IDE reads the same preview through OPEN_DIFF; this is the door for
-   * hosts that have no IDE diff to open, where the review would otherwise be
-   * unavailable entirely.
+   * The change itself stays host-side, keyed by the request: only the id
+   * travels, so what is drawn is the text the host diffed.
    */
   GET_DIFF_PREVIEW = 'GET_DIFF_PREVIEW',
   /**
-   * Node→Kotlin: open our own diff page in an editor tab, for a review the IDE's
-   * viewer is not drawing (the `diffSurface` setting names the built-in one).
+   * WebView→Rust: the webview sends it (payload `{ toolUseId, workingDir? }`,
+   * ACKed with `status`) and the host opens a diff window for that request.
    *
-   * Distinct from OPEN_DIFF, which hands the change to the IDE's diff viewer and
-   * gets an answer back through its own controls. This one only opens a tab
-   * pointed at a WebView route; the page inside fetches the change itself with
-   * GET_DIFF_PREVIEW and answers with RESOLVE_DIFF, exactly as it does in a
-   * browser.
+   * Distinct from OPEN_DIFF, which asks for the review in the app's own window.
+   * This one only opens a window pointed at a WebView route; the page inside
+   * fetches the change itself with GET_DIFF_PREVIEW and answers with RESOLVE_DIFF.
    */
   OPEN_DIFF_TAB = 'OPEN_DIFF_TAB',
   /**
-   * Node→Kotlin: close the editor tab opened by OPEN_DIFF_TAB, once the request
-   * it was reviewing has been answered — from that page or anywhere else.
-   *
-   * Distinct from CLOSE_DIFF, which dismisses the IDE viewer's preview.
+   * WebView→Rust, fire-and-forget: close the window opened by OPEN_DIFF_TAB, once
+   * the request it was reviewing has been answered. The webview sends it (payload
+   * `{ toolUseId }`) and the host closes that diff window.
    */
   CLOSE_DIFF_TAB = 'CLOSE_DIFF_TAB',
   /**
-   * Node↔Kotlin: the IDE reporting which hunks of a pending edit the user kept,
-   * so the backend can amend the tool call to just that subset (#109). Sent
-   * from the diff viewer's own controls; an empty selection means a refusal.
-   *
-   * The webview's own review diff answers through the same message.
+   * The reviewer's answer: which hunks of a pending edit the user kept, so the
+   * host can amend the tool call to just that subset (#109). An empty selection
+   * means a refusal. inbound webview→backend
    */
   RESOLVE_DIFF = 'RESOLVE_DIFF',
   /**
    * outbound backend→webview: a pending permission request was answered
-   * elsewhere (the IDE's diff review), so the chat prompt for it should close
-   * instead of asking a question that is already settled.
+   * elsewhere (the review sheet, or a diff window), so the chat prompt for it
+   * should close instead of asking a question that is already settled.
    */
   PERMISSION_RESOLVED = 'PERMISSION_RESOLVED',
-  /**
-   * Kotlin→Node: a file was saved in the IDE. Sent for every save; the backend
-   * decides whether it matters by checking it against the files currently under
-   * review.
-   *
-   * The IDE is the only host that can see a save as it happens, which is why
-   * this comes from Kotlin rather than a watcher of ours (#359).
-   */
-  FILE_SAVED = 'FILE_SAVED',
   /**
    * outbound backend→webview: the file a pending review is about has changed on
    * disk since the review was built, so the proposal is now stated against
@@ -253,10 +262,8 @@ export enum MessageType {
    * meantime, which is the data loss in #359. The review surface shows this and
    * offers to rebuild against the current file.
    *
-   * Sent to BOTH surfaces, because either may be the one drawing the review:
-   * broadcast to every webview connection, and handed to the bridge for a host
-   * drawing its own diff. Each ignores what is not theirs — the payload names
-   * the tool_use_id it belongs to.
+   * Broadcast to every webview connection; each ignores what is not theirs — the
+   * payload names the tool_use_id it belongs to.
    */
   REVIEW_BASE_CHANGED = 'REVIEW_BASE_CHANGED',
   /**
@@ -267,21 +274,11 @@ export enum MessageType {
    * content and an approval afterwards is stated against what is really there.
    */
   REFRESH_DIFF_PREVIEW = 'REFRESH_DIFF_PREVIEW',
-  /**
-   * Node→Kotlin: redraw the IDE's own diff for a review that has been rebuilt
-   * against the current file.
-   *
-   * Carries the rebuilt change rather than only an id, because the IDE's viewer
-   * is opened with contents — it has no store of its own to re-read. The
-   * webview's equivalent is REFRESH_DIFF_PREVIEW, which it asks for itself; the
-   * IDE is told, because the button that asked lives on its side (#359).
-   */
-  REDRAW_REVIEW = 'REDRAW_REVIEW',
 
-  // -- Editor / file / project navigation --
-  /** Open a file in an IDE editor tab. */
+  // -- File / window / project navigation --
+  /** Open a file with the "open files with" editor (the OS default when none is chosen). */
   OPEN_FILE = 'OPEN_FILE',
-  /** Open a new Claude Code editor tab in the IDE. */
+  /** Open a new chat window. */
   OPEN_NEW_TAB = 'OPEN_NEW_TAB',
   /** Open a specific session (focus/route to it). */
   OPEN_SESSION = 'OPEN_SESSION',
@@ -290,22 +287,18 @@ export enum MessageType {
   /** Open a terminal at the working directory. */
   OPEN_TERMINAL = 'OPEN_TERMINAL',
   /**
-   * Open the IDE's embedded-browser DevTools for the chat webview, in its own
-   * window. JetBrains mode only — a browser has its own DevTools, so the browser
-   * bridge treats it as a no-op (the settings button that sends it is disabled
-   * when no IDE is attached).
+   * Open the DevTools of the window that asked.
    *
-   * Reachable ONLY from the settings screen. The plugin deliberately binds no
-   * key to it: F12 used to, which meant the chat swallowed the IDE's own F12
-   * shortcuts (Alt+F12 opens the Terminal tool window in WebStorm) with no way
-   * to turn it off — issue #333.
+   * Reachable ONLY from the settings screen. No key is bound to it: F12 used to
+   * be, which meant the chat swallowed shortcuts that belong to the system or the
+   * page, with no way to turn it off — issue #333.
    */
   OPEN_DEV_TOOLS = 'OPEN_DEV_TOOLS',
-  /** Open a URL in the external browser. */
+  /** Open a URL in the operating system's browser. */
   OPEN_URL = 'OPEN_URL',
   /**
    * Pick one folder (to open as a project / working dir) with the host's native
-   * picker, through the bridge's `pickFiles({ mode: 'folders', multiple: false })`.
+   * picker, in folder mode with a single choice.
    * The ACK carries `{ path: string | null }` — null when cancelled. Waits on the
    * user, so callers use the dialog timeout.
    * inbound webview→backend.
@@ -314,9 +307,8 @@ export enum MessageType {
   /** List files under the project for autocomplete/mentions. */
   LIST_PROJECT_FILES = 'LIST_PROJECT_FILES',
   /**
-   * Native file/folder picker (`bridge.pickFiles`); the ACK carries `{ paths }`.
-   * Waits on the user, so the JetBrains RPC and the webview request use the dialog
-   * timeout.
+   * Native file/folder picker; the ACK carries `{ paths }`.
+   * Waits on the user, so the webview request uses the dialog timeout.
    */
   PICK_FILES = 'PICK_FILES',
   /** List recent/known projects. */
@@ -337,24 +329,57 @@ export enum MessageType {
    * the updated overlay comes back on the ACK.
    */
   SET_PROJECT_META = 'SET_PROJECT_META',
-  /** Resolve the IDE project root containing the working directory. */
-  GET_IDE_ROOT = 'GET_IDE_ROOT',
+  /**
+   * List the saved workspaces (main project + linked projects passed as
+   * `--add-dir`) and the `{ sessionId: workspaceId }` map. Hidden workspaces
+   * (made by linking a project mid-chat without saving) are included with
+   * `hidden: true`; the UI keeps them out of its lists.
+   * inbound webview→backend; ACK `{ status, workspaces, sessions }`.
+   */
+  GET_WORKSPACES = 'GET_WORKSPACES',
+  /**
+   * Create a workspace from `{ name, mainProject, linkedProjects,
+   * readLinkedClaudeMd? }`. inbound webview→backend; ACK `{ status, workspace }`
+   * or `{ status: 'error', error }`.
+   */
+  CREATE_WORKSPACE = 'CREATE_WORKSPACE',
+  /**
+   * Rename a workspace or change its linked projects / CLAUDE.md switch:
+   * `{ id, name?, linkedProjects?, readLinkedClaudeMd? }`. The main project
+   * cannot change. inbound webview→backend; ACK as CREATE_WORKSPACE.
+   */
+  UPDATE_WORKSPACE = 'UPDATE_WORKSPACE',
+  /**
+   * Delete a workspace `{ id }`. Its chats are listed under the main project
+   * again; nothing on disk is deleted. inbound webview→backend.
+   */
+  DELETE_WORKSPACE = 'DELETE_WORKSPACE',
+  /**
+   * Link another project to a chat: `{ sessionId, workingDir, project,
+   * saveAsWorkspace?, name? }`. The next send restarts the CLI with `--resume`
+   * and the new `--add-dir` list. inbound webview→backend; ACK `{ status, workspace }`.
+   */
+  LINK_PROJECT = 'LINK_PROJECT',
+  /**
+   * Branch and change count of one project's git working tree:
+   * `{ workingDir }` → ACK `{ status, branch: string | null, changedFiles }`.
+   * inbound webview→backend.
+   */
+  GET_GIT_STATE = 'GET_GIT_STATE',
   /** Resolve the on-disk output path of a background task. */
   FIND_BG_TASK_OUTPUT_PATH = 'FIND_BG_TASK_OUTPUT_PATH',
 
   // -- Backend / process control --
-  /** Restart the Node.js backend process. */
+  /** Restart everything the host runs for the chats (the app itself keeps running). */
   RESTART_BACKEND = 'RESTART_BACKEND',
 
-  // -- Terminal / CLI & node path detection --
+  // -- Terminal / editor / CLI path detection --
   /** List terminal emulators available on the host. */
   GET_AVAILABLE_TERMINALS = 'GET_AVAILABLE_TERMINALS',
   /** inbound webview→backend: list code editors available on the host (for the "open files with" setting). */
   GET_AVAILABLE_EDITORS = 'GET_AVAILABLE_EDITORS',
   /** Detect the path to the `claude` CLI binary. */
   GET_DETECTED_CLI_PATH = 'GET_DETECTED_CLI_PATH',
-  /** Detect the path to the `node` binary. */
-  GET_DETECTED_NODE_PATH = 'GET_DETECTED_NODE_PATH',
 
   // -- MCP server management --
   /** List all MCP servers with status, scope, and config. inbound webview→backend */
@@ -387,13 +412,18 @@ export enum MessageType {
   LIST_SYSTEM_SOUNDS = 'LIST_SYSTEM_SOUNDS',
   /** Play a system notification sound. */
   PLAY_SYSTEM_SOUND = 'PLAY_SYSTEM_SOUND',
-
-  // -- Native drag & drop --
-  /** Flush buffered native-drop entries for the active drag. */
-  NATIVE_DROP_FLUSH = 'NATIVE_DROP_FLUSH',
+  /**
+   * Show an operating-system notification (AI Bridge Desktop). Payload:
+   * `{ title: string, body: string, sessionId?: string }`; `sessionId`, when present, is the
+   * conversation the notification is about, so the host can focus its window on a click.
+   * Fire-and-forget: the host does not ACK. The webview sends it instead of constructing a
+   * `Notification` itself, because the desktop host draws the toast and flags the taskbar.
+   * inbound webview→backend
+   */
+  SHOW_NOTIFICATION = 'SHOW_NOTIFICATION',
 
   // -- Panel focus routing --
-  /** The webview reports its IDE panel (JCEF tab) gained window focus, carrying { panelId }, so the backend routes panel-scoped pushes (editor-context / ide-selection) to only the last-focused panel instead of every open Claude panel. inbound webview→backend */
+  /** The webview reports its window gained focus, carrying { panelId } (the window label), so the host routes window-scoped pushes to the last-focused window. inbound webview→backend */
   PANEL_FOCUSED = 'PANEL_FOCUSED',
 
   // -- Client diagnostics --
@@ -403,7 +433,7 @@ export enum MessageType {
   CLIENT_ERROR = 'CLIENT_ERROR',
 
   // ───────────────────────────────────────────────────────────────────────
-  // Outbound — backend → webview (push events & request acknowledgements)
+  // Outbound — host → webview (push events & request acknowledgements)
   // ───────────────────────────────────────────────────────────────────────
 
   // -- Protocol envelopes --
@@ -411,8 +441,6 @@ export enum MessageType {
   ACK = 'ACK',
   /** Error response to a request, matched by `requestId`. */
   ERROR = 'ERROR',
-  /** Backend announces it is ready to accept requests. */
-  BRIDGE_READY = 'BRIDGE_READY',
 
   // -- Streaming (Claude CLI process → webview) --
   /** A streamed assistant turn has started. */
@@ -457,41 +485,16 @@ export enum MessageType {
   /** Structured diagnosis of an authentication failure. */
   AUTH_ERROR_DIAGNOSIS = 'AUTH_ERROR_DIAGNOSIS',
 
-  // -- IDE / editor push --
-  /** The resolved IDE project root for the current working directory. */
-  IDE_ROOT = 'IDE_ROOT',
-  /** The IDE's current editor context (open file/selection). */
-  EDITOR_CONTEXT = 'EDITOR_CONTEXT',
-  /**
-   * outbound backend→webview. The IDE's active editor / selection changed and is
-   * pushed automatically (not via an explicit action) so the composer can show a
-   * toggleable context chip. Distinct from EDITOR_CONTEXT, which inserts an
-   * @mention into the input on an explicit "Add to Claude" (Alt+K) action.
-   */
-  IDE_SELECTION = 'IDE_SELECTION',
+  // -- Native drop / project / workspace push --
   /** Resolved entries from a native file/folder drop. */
   NATIVE_DROP_ENTRIES = 'NATIVE_DROP_ENTRIES',
-  /**
-   * outbound backend→webview. The user picked "Rename Session..." on this tab's
-   * IDE context menu, and the webview should open its own rename prompt. The IDE
-   * action deliberately does no renaming itself: the platform's in-place popup is
-   * a Swing balloon, and over a JCEF browser it takes neither clicks nor
-   * keystrokes, so the tab's own UI has to ask instead (issue #301). Carries
-   * { currentName }, the label the tab is showing: once a tab has a name of its
-   * own the webview's document.title is still the conversation's, so only the
-   * IDE can say what the field should open on.
-   */
-  TAB_RENAME_REQUESTED = 'TAB_RENAME_REQUESTED',
-  /**
-   * The webview reports the name the user confirmed for this tab, carrying
-   * { name }. An empty name clears the manual name, returning the tab to
-   * following its conversation title. The IDE side owns the value: it is what
-   * persists to disk and what labels a restored tab before any webview has
-   * mounted. inbound webview→backend, then Node↔Kotlin
-   */
-  SET_TAB_NAME = 'SET_TAB_NAME',
   /** The project list payload in response to GET_PROJECTS. */
   PROJECTS_LIST = 'PROJECTS_LIST',
+  /**
+   * The workspace list changed: `{ workspaces, sessions }`, the same shape as
+   * the GET_WORKSPACES ACK. outbound backend→webview, to every window.
+   */
+  WORKSPACES_UPDATED = 'WORKSPACES_UPDATED',
 
   // -- Settings change push --
   /** GUI settings changed on disk/externally; clients should refresh. */
@@ -509,58 +512,10 @@ export enum MessageType {
   SETTINGS_FILE_STATUS = 'SETTINGS_FILE_STATUS',
 
   // ───────────────────────────────────────────────────────────────────────
-  // Node.js backend ↔ Kotlin (IDE-native JSON-RPC bridge channel)
+  // Logging channel (webview LogForwarder → host log files)
   //
-  // Dispatched between the backend and the KotlinBridge for IDE-only
-  // capabilities. The webview never sends these directly; many IDE actions
-  // (OPEN_FILE, OPEN_DIFF, CREATE_SESSION, ...) reuse the inbound members
-  // above as pass-through, so only the Kotlin-exclusive ones are listed here.
-  // ───────────────────────────────────────────────────────────────────────
-  /** Ask the IDE to refresh/sync the given file paths in its virtual file system. */
-  REFRESH_FILES = 'REFRESH_FILES',
-  /** Kotlin → backend notification registering the IDE project root paths. */
-  REGISTER_PROJECT_ROOTS = 'REGISTER_PROJECT_ROOTS',
-  /**
-   * Kotlin → Node notification: the OS paths of a native drag that entered a
-   * chat panel. The backend stashes them against `params.panelId` and replays
-   * them as NATIVE_DROP_ENTRIES when that panel's webview confirms the drop with
-   * NATIVE_DROP_FLUSH. params: { panelId: string, entries: NativeDropEntry[] }.
-   */
-  NATIVE_DROP = 'NATIVE_DROP',
-  /** Query the IDE whether a plugin restart is required (e.g. after an update). */
-  REQUIRES_RESTART = 'REQUIRES_RESTART',
-  /**
-   * Node → Kotlin notification carrying the current `hostMode` value
-   * (`editor-tab` | `tool-window`). The backend is the single source of truth for
-   * settings; on WSL2 the IDE-side JVM home and the Linux home diverge, so Kotlin
-   * cannot read the settings file reliably. The backend pushes this on RPC connect
-   * and whenever `hostMode` is saved, and Kotlin caches it for synchronous host
-   * routing. params: { hostMode: string }.
-   */
-  HOST_MODE_CHANGED = 'HOST_MODE_CHANGED',
-  /**
-   * Node → Kotlin notification carrying the global `uiLanguage` setting (the stored
-   * value, e.g. `turkish`, or null for the English default). Kotlin draws the
-   * loading and startup-error text before any page exists, so it caches this to
-   * use that language on the next start. Pushed on RPC connect and on a global
-   * `uiLanguage` save. params: { uiLanguage: string | null }.
-   */
-  UI_LANGUAGE_CHANGED = 'UI_LANGUAGE_CHANGED',
-  /**
-   * Kotlin → Node notification toggling the idle-shutdown gate ("keep backend
-   * running"). Kotlin pushes the desired state on every RPC (re)connect
-   * and on user toggle; the backend's parent watchdog flips the gate back off
-   * when the IDE process dies. params: { enabled: boolean }.
-   */
-  SET_KEEP_ALIVE = 'SET_KEEP_ALIVE',
-  /** Native host → authenticated RPC: drain owned processes before IDE exit. */
-  SHUTDOWN_BACKEND = 'SHUTDOWN_BACKEND',
-
-  // ───────────────────────────────────────────────────────────────────────
-  // Logging channel (webview LogForwarder → backend log-ws)
-  //
-  // A dedicated WebSocket channel separate from the IPCMessage envelope, used
-  // to ship batched client-side log entries to the backend.
+  // Batched client-side log entries, sent fire-and-forget through the Bridge with
+  // the entries under `payload`.
   // ───────────────────────────────────────────────────────────────────────
   /** A batch of forwarded client (webview) log entries. */
   LOG_BATCH = 'LOG_BATCH',

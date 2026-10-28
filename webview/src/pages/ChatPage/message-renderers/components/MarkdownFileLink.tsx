@@ -11,7 +11,7 @@ const MARKDOWN_LINK_CLASS = 'wrap-anywhere font-medium text-primary underline';
 
 /**
  * Assistant-markdown anchor renderer. A local file href (absolute or `./`/`../`,
- * optional `#Lnn`) renders as a clickable reference that opens the file in the IDE
+ * optional `#Lnn`) renders as a clickable reference that opens the file in the editor
  * at its line; anything else is a normal external link. Replaces Streamdown's
  * default link, whose modal would `window.open` a root-relative local href against
  * the webview origin (a dead localhost tab). `stopPropagation` keeps the click
@@ -64,5 +64,5 @@ export const MarkdownFileLink: React.FC<{ href?: string; children?: ReactNode }>
   return <span className={MARKDOWN_LINK_CLASS}>{children}</span>;
 };
 
-/** Streamdown `components` override that routes local file links to the IDE. */
+/** Streamdown `components` override that routes local file links to the host. */
 export const MARKDOWN_COMPONENTS = { a: MarkdownFileLink };

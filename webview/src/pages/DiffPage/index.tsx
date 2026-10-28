@@ -1,22 +1,15 @@
 import { WorkbenchMark } from '@/components/WorkbenchMark';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect } from 'react';
 // The same arrow CollapseToggle draws when collapsed, so the two states of this
 // header do not disagree about which way it points.
 import { ChevronUpIcon } from '@heroicons/react/20/solid';
 import { useParams } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import { useApi } from '@/contexts/ApiContext';
 import { useTranslation } from '@/i18n';
 import { useStaticDocumentTitle } from '@/hooks/useStaticDocumentTitle';
-import { useHunkDecisions } from './useHunkDecisions';
-import { changeBlocksOf } from './changeBlocks';
-import { useEditedProposal } from './useEditedProposal';
+import { useProposalReview } from './useProposalReview';
 import { SelectAllHunks } from './SelectAllHunks';
-import { parseDiffFromFile } from '@pierre/diffs';
-import { AnswerNotDeliveredError, type DiffPreview } from '@/api/modules/ToolsApi';
 import { DiffUnavailable } from './DiffUnavailable';
 import { useCloseDiffWindow } from './useCloseDiffWindow';
-import { useReviewBaseChanged } from './useReviewBaseChanged';
 import { BaseChangedBanner } from './BaseChangedBanner';
 import { CollapseToggle } from '../ChatPage/PromptPanelChrome/CollapseToggle';
 import { useCollapsiblePanel } from '../ChatPage/PromptPanelChrome/useCollapsiblePanel';
@@ -65,14 +58,12 @@ interface Props {
  * inside that cap, and dropped to a single column below 720px. Here the window
  * is the size, so those compromises are gone.
  *
- * The same page serves every host. An IDE opens it in an editor tab, a browser
- * in a tab or an overlay; all three arrive with nothing but a tool-call id and
- * fetch the rest, so none of them needs a variant of this component.
+ * The page arrives with nothing but a tool-call id and fetches the rest, so it
+ * needs no variants.
  */
 export function DiffPage(props: Props) {
   const params = useParams<{ tool_use_id?: string }>();
   const toolUseId = props.toolUseId ?? params.tool_use_id ?? '';
-  const api = useApi();
   const { t } = useTranslation('chat');
   const closeWindow = useCloseDiffWindow();
   const close = props.onClose ?? closeWindow;
@@ -99,197 +90,34 @@ export function DiffPage(props: Props) {
     onCollapsedChange?.(collapsed);
   }, [collapsed, onCollapsedChange]);
 
-  const [preview, setPreview] = useState<DiffPreview | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [resolving, setResolving] = useState(false);
-
-  useEffect(() => {
-    if (!toolUseId) {
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    void api.tools
-      .getDiffPreview(toolUseId)
-      .then((result) => {
-        if (!cancelled) setPreview(result);
-      })
-      .catch((error) => {
-        // A fetch that fails leaves nothing to review, which is what the
-        // unavailable view already says; without this the rejection went
-        // unhandled and the page kept whatever preview it had before.
-        console.error('[DiffPage] getDiffPreview failed', error);
-        if (!cancelled) setPreview(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [api, toolUseId]);
-
-  /*
-   * The file under this review can move while it is being read (#359).
-   *
-   * Redrawing from the refreshed preview resets the reviewer's picks, and that
-   * is deliberate: their decisions address line numbers on a base that just
-   * changed, so carrying them over would point at moved lines — the same class
-   * of mistake as the bug this guards against.
-   */
-  const baseChanged = useReviewBaseChanged(toolUseId, setPreview);
-
-  /**
-   * A short digest of the base, identifying WHICH content the review stands on.
-   *
-   * Used to remount the renderer when the review is rebuilt (see the key on
-   * ReviewDiffSurface). Not a hash for any security purpose — it only has to
-   * change when the text does, cheaply, on files that can run to thousands of
-   * lines.
-   */
-  const baseKey = useMemo(() => {
-    const text = preview?.oldContent ?? '';
-    let h = 0;
-    for (let i = 0; i < text.length; i++) {
-      h = (Math.imul(31, h) + text.charCodeAt(i)) | 0;
-    }
-    return `${text.length}:${h}`;
-  }, [preview?.oldContent]);
-
-  const hunks = useMemo(() => preview?.hunks ?? [], [preview]);
-  // The proposed side as the reviewer has it now, and which parts they typed
-  // into. The diff is rendered from this, so an edit survives resolving a block
-  // elsewhere in the file — rebuilding from the untouched proposal is what used
-  // to drop every edit but the last.
-  const edited = useEditedProposal(preview?.newContent ?? '', hunks);
-
-  /*
-   * The blocks the reviewer decides on, taken from what the RENDERER draws
-   * rather than from the backend's hunks.
-   *
-   * The two disagree: `computeHunks` merges edits that sit within three lines
-   * of each other, the renderer keeps them apart. Deciding by the backend's
-   * units left visible changes with no controls at all — four blocks on screen,
-   * two pairs of buttons.
-   */
-  const blocks = useMemo(() => {
-    if (!preview) return [];
-    const name = preview.filePath.split(/[\\/]/).pop() ?? preview.filePath;
-    return changeBlocksOf(
-      parseDiffFromFile(
-        { name, contents: preview.oldContent },
-        { name, contents: preview.newContent },
-      ),
-    );
-  }, [preview]);
-
-  const decisions = useHunkDecisions(blocks);
-
-  /*
-   * Reset puts one hunk back to untouched — both halves of that.
-   *
-   * The edit tracking is only half: dropping the "this hunk was typed into"
-   * mark leaves an ANSWERED hunk answered, so on a hunk that was accepted and
-   * never typed into (the ordinary case) Reset did nothing at all — the button
-   * was there, the reviewer pressed it, and the hunk stayed decided.
-   *
-   * Reopening the question is the other half, and it is what separates Reset
-   * from Back: Back keeps what was typed and only reopens, Reset discards the
-   * edit as well. Both have to reopen, or neither undoes anything visible.
-   */
-  const resetHunk = useCallback(
-    (index: number) => {
-      edited.resetHunk(index);
-      decisions.reset(index);
-    },
-    [edited, decisions],
-  );
-
-  /*
-   * Whether the reviewer can pick parts of this change.
-   *
-   * They cannot when the change has no separable blocks — a whole-file rewrite
-   * with nothing unchanged between edits. There is nothing to pick apart there,
-   * and offering controls that decide nothing would be worse than none.
-   */
-  const canPickHunks = blocks.length > 0;
-
-  /*
-   * The regions to write.
-   *
-   * With no split to work from, the whole proposal is the only region we can
-   * name — which is what this screen sent for every review before it could pick.
-   */
-  const acceptedRanges = useMemo(() => {
-    if (!preview) return [];
-    if (canPickHunks) return decisions.acceptedRanges;
-    return [
-      {
-        oldStart: 0,
-        oldEnd: lineCount(preview.oldContent),
-        newStart: 0,
-        newEnd: lineCount(preview.newContent),
-      },
-    ];
-  }, [preview, canPickHunks, decisions.acceptedRanges]);
-
+  // Fetching the change, the reviewer's decisions and typing, and answering all
+  // live in one hook, shared with the review sheet.
+  const {
+    preview,
+    loading,
+    resolving,
+    fileName,
+    baseChanged,
+    edited,
+    baseKey,
+    decisions,
+    canPickHunks,
+    resetHunk,
+    resolve: answer,
+  } = useProposalReview(toolUseId, close);
   const resolve = useCallback(
-    async (keepEdits: boolean, allowAllEditsThisSession = false) => {
-      if (!preview?.sessionId || !preview.controlRequestId) return;
-      setResolving(true);
-      try {
-        await api.tools.resolveDiff({
-          toolUseId,
-          controlRequestId: preview.controlRequestId,
-          sessionId: preview.sessionId,
-          // What the reviewer kept. Empty is a refusal, which is exactly what
-          // Reject means and also what unticking every hunk means.
-          acceptedRanges: keepEdits ? acceptedRanges : [],
-          // Reject discards any edit: refusing a change is not a way to write
-          // a different one.
-          editedContent: keepEdits && edited.isEdited ? edited.contents : undefined,
-          // "Allow all edits": answers this request as Confirm does, and stops
-          // the following ones being asked at all (#393). Offered here for the
-          // same reason it is offered in the IDE's review — a reviewer looking
-          // at a diff should not have to find the chat prompt to escape.
-          allowAllEditsThisSession,
-        });
-        // Answered, so the window has done its job. In an IDE the backend closes
-        // the tab; elsewhere this is what dismisses it.
-        close();
-      } catch (error) {
-        // Not answered, so the window stays: closing it is what tells the
-        // reviewer the decision was taken, and the request is still open. The
-        // buttons come back below. The two failures are worded apart because
-        // the next step differs -- an undelivered answer means the session
-        // itself is gone, a rejected request is worth simply pressing again.
-        console.error('[DiffPage] resolveDiff failed', error);
-        toast.error(
-          error instanceof AnswerNotDeliveredError
-            ? t('diffPage.answerNotDelivered')
-            : t('diffPage.resolveFailed'),
-        );
-      } finally {
-        setResolving(false);
-      }
+    (keepEdits: boolean, allowAllEditsThisSession = false) => {
+      void answer(keepEdits, allowAllEditsThisSession);
     },
-    [api, preview, toolUseId, close, t, acceptedRanges, edited.isEdited, edited.contents],
-  );
-
-  const fileName = useMemo(
-    () => (preview ? (preview.filePath.split(/[\\/]/).pop() ?? preview.filePath) : ''),
-    [preview],
+    [answer],
   );
 
   /*
    * Name the window after the file being reviewed.
    *
-   * One line covers both hosts: a browser tab reads document.title directly,
-   * and the JetBrains editor tab derives its label from it too (see
-   * useStaticDocumentTitle). Without this the tab wore the raw URL.
+   * The window title is document.title. Without this the window wore the raw URL.
    *
-   * The file name is not known at open time — the tab is addressed by tool call
+   * The file name is not known at open time — the window is addressed by tool call
    * and fetches the rest — so the label starts generic and narrows once the
    * change arrives, the way a chat tab does when its conversation is named.
    */
@@ -534,11 +362,4 @@ const DIFF_TITLE_FALLBACK = 'Diff view';
 export function diffTabTitle(fileName: string, isOverlay: boolean): string {
   if (isOverlay) return '';
   return fileName ? `${DIFF_TITLE_PREFIX}: ${fileName}` : DIFF_TITLE_FALLBACK;
-}
-
-/** Lines in [text], counting the way the backend's ranges do. */
-function lineCount(text: string): number {
-  if (text === '') return 0;
-  const withoutTrailing = text.endsWith('\n') ? text.slice(0, -1) : text;
-  return withoutTrailing.split('\n').length;
 }

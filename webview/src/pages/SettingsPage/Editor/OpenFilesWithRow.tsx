@@ -22,48 +22,29 @@ const TARGET_PATH = '%TARGET_PATH%';
 /**
  * "Open files with" — which program opens a file reference clicked in chat.
  *
- * When an IDE (Kotlin RPC) host is attached — a JCEF webview OR a browser tab
- * opened from an IDE session — the file always opens in that IDE, so the value is
- * fixed and shown as the product name (not editable). With no IDE attached
- * (standalone / dev browser) the user picks a detected editor, a custom program
- * (executable path + argument template), or the OS default (empty).
+ * The user picks a detected editor, a custom program (executable path + argument
+ * template), or the OS default (empty).
  */
 export function OpenFilesWithRow() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
-  const { settings, updateSetting, ideAttached, ideProduct } = useSettings();
+  const { settings, updateSetting, scope } = useSettings();
   const { send } = useBridge();
+
+  // The program to start is the global file's alone: the project tab shows it, read-only.
+  const readOnly = scope === 'project';
 
   const [editors, setEditors] = useState<EditorInfo[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // No picker when the IDE owns file opening — skip the detection round-trip.
-    if (ideAttached) {
-      setLoading(false);
-      return;
-    }
     send<{ editors?: EditorInfo[] } | undefined>(MessageType.GET_AVAILABLE_EDITORS, {})
       .then((res) => {
         setEditors(res?.editors ?? []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
-  }, [send, ideAttached]);
-
-  if (ideAttached) {
-    return (
-      <SettingRow
-        label={t('cli.openFilesWith.label')}
-        description={t('cli.openFilesWith.jetbrainsDescription')}
-        isOverridden={isOverridden(SettingKey.OPEN_FILES_WITH)}
-      >
-        <span className="text-sm text-text-tertiary">
-          {ideProduct || t('cli.openFilesWith.jetbrainsFallback')}
-        </span>
-      </SettingRow>
-    );
-  }
+  }, [send]);
 
   const openFilesWith = settings[SettingKey.OPEN_FILES_WITH];
   const custom = settings[SettingKey.OPEN_FILES_WITH_CUSTOM];
@@ -77,6 +58,7 @@ export function OpenFilesWithRow() {
   ];
 
   const handleSelectChange = (value: string) => {
+    if (readOnly) return;
     // A single write per change: the custom details (path/arguments) are saved
     // separately when the user edits them below. Writing OPEN_FILES_WITH and
     // OPEN_FILES_WITH_CUSTOM back-to-back here raced the settings-file write.
@@ -88,6 +70,7 @@ export function OpenFilesWithRow() {
   };
 
   const updateCustom = (patch: Partial<{ path: string; arguments: string }>) => {
+    if (readOnly) return;
     void updateSetting(SettingKey.OPEN_FILES_WITH_CUSTOM, {
       path: patch.path ?? custom?.path ?? '',
       arguments: patch.arguments ?? custom?.arguments ?? TARGET_PATH,
@@ -103,13 +86,14 @@ export function OpenFilesWithRow() {
   };
 
   const inputClass =
-    'bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary';
+    `bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`;
 
   return (
     <SettingRow
       label={t('cli.openFilesWith.label')}
       description={t('cli.openFilesWith.description')}
       isOverridden={isOverridden(SettingKey.OPEN_FILES_WITH)}
+      globalOnlyNote={readOnly}
     >
       {loading ? (
         <span className="text-sm text-text-tertiary">{t('cli.openFilesWith.detecting')}</span>
@@ -119,6 +103,7 @@ export function OpenFilesWithRow() {
             value={selectValue}
             options={options}
             ariaLabel={t('cli.openFilesWith.label')}
+            disabled={readOnly}
             onChange={handleSelectChange}
             className="bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary"
           />
@@ -128,6 +113,7 @@ export function OpenFilesWithRow() {
                 <input
                   type="text"
                   value={custom?.path ?? ''}
+                  readOnly={readOnly}
                   onChange={(e) => updateCustom({ path: e.target.value })}
                   placeholder={t('cli.openFilesWith.pathPlaceholder')}
                   className={`flex-1 ${inputClass}`}
@@ -135,7 +121,8 @@ export function OpenFilesWithRow() {
                 <button
                   type="button"
                   onClick={handleChoose}
-                  className="shrink-0 rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary hover:bg-surface-hover"
+                  disabled={readOnly}
+                  className="shrink-0 rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface-overlay"
                 >
                   {t('cli.openFilesWith.choose')}
                 </button>
@@ -143,6 +130,7 @@ export function OpenFilesWithRow() {
               <input
                 type="text"
                 value={custom?.arguments ?? TARGET_PATH}
+                readOnly={readOnly}
                 onChange={(e) => updateCustom({ arguments: e.target.value })}
                 placeholder={TARGET_PATH}
                 className={inputClass}

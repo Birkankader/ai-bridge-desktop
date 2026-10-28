@@ -5,14 +5,9 @@ import { AppProviders } from './contexts';
 import { I18nLocaleSync } from './i18n/I18nLocaleSync';
 import { ChatPage } from './pages/ChatPage';
 import { ProjectSelectorPage } from './pages/ProjectSelectorPage';
-import { SettingsOverlay } from './pages/SettingsPage/SettingsOverlay';
+import { AppShell } from './components/AppShell';
 import { createDeferredView } from './components/DeferredView';
 import type { DiffPage as DiffPageView } from './pages/DiffPage';
-import { RenameTabDialog } from './components/RenameTabDialog';
-import { useTabRenamePrompt } from './hooks/useTabRenamePrompt';
-import { ForbiddenNotice } from './components/ForbiddenNotice';
-import { isLoopbackHostname, isRemoteBlocked } from './api/bridge/authToken';
-import { usePairingStatus } from './hooks/usePairingStatus';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useZoomControls } from './hooks/useZoomControls';
@@ -24,10 +19,8 @@ import { useSettingsOverlayNavigation } from './hooks/useSettingsOverlayNavigati
 import { isDev } from './config/environment';
 import 'katex/dist/katex.min.css';
 
-// Chat is the first-use path. Settings and its editors load only when requested;
-// the overlay shell stays available while loading so Escape can still close it.
-const SettingsPage = createDeferredView<{ asOverlay?: boolean }>(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
-const SessionPanelPage = createDeferredView<Record<string, never>>(() => import('./pages/SessionPanelPage').then(module => ({ default: module.SessionPanelPage })));
+// Chat is the first-use path. Settings and its editors load only when requested.
+const SettingsPage = createDeferredView<Record<string, never>>(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
 
 function AppContent() {
@@ -35,17 +28,12 @@ function AppContent() {
   // CmdOrCtrl +/-/0 and CmdOrCtrl + wheel scale the whole UI (issue #169).
   useZoomControls();
   // Cmd+Arrow moves the caret to the line's or text's edge in every text field.
-  // JCEF's off-screen rendering drops the macOS binding these keys rely on.
   useCaretBoundaryKeys();
-  // Tell the backend which panel is active so panel-scoped pushes route here.
+  // Tell the host which window is active so window-scoped pushes route here.
   usePanelFocusReporter();
   // Lets non-React callers (toasts, palette items) open settings as an overlay.
   useSettingsOverlayNavigation();
-  // The IDE's "Rename Session..." tab menu asks us to prompt; it cannot draw a
-  // usable field over the browser itself.
-  const tabRename = useTabRenamePrompt();
   const location = useLocation();
-  const backgroundLocation = location.state?.backgroundLocation;
 
   return (
     <>
@@ -53,35 +41,22 @@ function AppContent() {
       <ZoomIndicator />
       <ContextMenuHost />
       {isDev() && <div className="fixed w-full top-0 border-t-2 border-t-fuchsia-500 z-50" />}
-      <Routes location={backgroundLocation ?? location}>
-        <Route path="/" element={<ProjectSelectorPage />} />
-        <Route path="/sessions/new" element={<ChatPage />} />
-        <Route path="/sessions/:current_session_id" element={<ChatPage />} />
-        <Route path="/session-panel" element={<SessionPanelPage />} />
-        {/* Its own window (IDE editor tab or browser tab), so it sits beside the
-            chat rather than inside it — see DiffPage. */}
+      <Routes location={location}>
+        {/* The chat screens share one shell: the session rail beside whichever of
+            these is showing. The project selector is the shell's empty state. */}
+        <Route element={<AppShell />}>
+          <Route path="/" element={<ProjectSelectorPage />} />
+          <Route path="/sessions/new" element={<ChatPage />} />
+          <Route path="/sessions/:current_session_id" element={<ChatPage />} />
+          {/* Settings are a page of the shell: its main area, with the rail beside it. */}
+          <Route path="/settings/*" element={<SettingsPage />} />
+        </Route>
+        {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />
         <Route path="/settings" element={<Navigate to="/settings/general" replace />} />
-        <Route path="/settings/*" element={<SettingsPage />} />
         <Route path="/switch-account" element={<Navigate to={"/settings/claude-code" + location.search} state={location.state} replace />} />
         <Route path="*" element={<Navigate to="/sessions/new" replace />} />
       </Routes>
-
-      {backgroundLocation && (
-        <SettingsOverlay>
-          <Routes>
-            <Route path="/settings/*" element={<SettingsPage asOverlay />} />
-          </Routes>
-        </SettingsOverlay>
-      )}
-
-      {tabRename.initialName !== null && (
-        <RenameTabDialog
-          initialName={tabRename.initialName}
-          onConfirm={tabRename.confirm}
-          onCancel={tabRename.cancel}
-        />
-      )}
 
       <Toaster
         position="top-center"
@@ -108,28 +83,6 @@ function AppContent() {
 }
 
 function App() {
-  // Access is blocked when EITHER the device is an unpaired remote (a non-loopback
-  // URL with no `?pair=` code) OR a pairing attempt did not succeed for any reason
-  // (expired / wrong / rate-limited / unreachable). usePairingStatus makes this
-  // reactive so a pairing that fails after mount flips us to the block. A LOCAL
-  // transient disconnect is NEVER blocked (isRemoteBlocked stays false).
-  //
-  // A failed pairing only blocks a REMOTE device. Locally the launcher owns the
-  // page and a failure means "this panel could not redeem the code", not "this
-  // device may not connect" — as when the IDE restores a split and both panes
-  // race for the same single-use code (#302). Blocking there stranded a pane on
-  // "403 · Forbidden" telling the user to scan a QR, on localhost. Local panels
-  // keep reconnecting instead, which is the same treatment a transient backend
-  // outage already gets.
-  const { state: pairingState } = usePairingStatus();
-  const blocked = isRemoteBlocked() || (pairingState === 'failed' && !isLoopbackHostname(window.location.hostname));
-
-  // Render ONLY the hard "403" block on an EMPTY template — do NOT mount the app
-  // providers, router, or chat UI (nothing to connect, nothing leaking behind).
-  if (blocked) {
-    return <ForbiddenNotice />;
-  }
-
   return (
     <ErrorBoundary>
       <AppProviders>

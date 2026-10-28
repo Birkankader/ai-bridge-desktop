@@ -1,5 +1,5 @@
 import {describe, it, expect, vi} from 'vitest';
-import {render, screen} from '@testing-library/react';
+import {fireEvent, render, screen} from '@testing-library/react';
 import {ToolRenderer} from '../ToolRenderer';
 import {ToolUseBlockDto, ContentBlockType} from '@/dto';
 import type {LoadedMessageDto} from '@/types';
@@ -100,9 +100,12 @@ describe('a declined tool is presented as a refusal, not as output', () => {
     // The control: an ordinary result still reaches its row, so the assertions
     // above are about the decline and not about results never rendering.
     it('still shows a normal result as output', () => {
-        render(
+        const {container} = render(
             <ToolRenderer toolUse={makeToolUse('CronList', {}, okResult('No scheduled jobs.'))} message={SETTLED} />,
         );
+        // A call that went fine is a closed step; the card's output is behind it.
+        expect(screen.queryByText(/No scheduled jobs\./)).not.toBeInTheDocument();
+        fireEvent.click(container.querySelector('[data-tool-step] > button') as HTMLButtonElement);
 
         expect(screen.getByText(/No scheduled jobs\./)).toBeInTheDocument();
         expect(screen.queryByText(/User declined to run this tool/)).not.toBeInTheDocument();

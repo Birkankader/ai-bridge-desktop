@@ -1,6 +1,0 @@
-allowBuilds:
-  esbuild: true
-# Ship node-pty's prebuilds for every platform we release (see esbuild.mjs).
-supportedArchitectures:
-  os: [current, win32, darwin, linux]
-  cpu: [current, x64, arm64]

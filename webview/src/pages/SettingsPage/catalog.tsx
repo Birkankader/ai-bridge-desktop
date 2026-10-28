@@ -1,9 +1,8 @@
 import type { ComponentType } from 'react';
 import type { TFunction } from 'i18next';
 import { Route } from '@/router';
-import { isBrowser, isJetBrains, isMac } from '@/config/environment';
+import { isMac } from '@/config/environment';
 import { APP_NAME } from '@/config/app';
-import { PERMISSION_SPECS } from '@/permissions';
 import { McpModal } from '@/components/McpModal';
 import { HarnessRow } from './Model/HarnessRow';
 import { DefaultModelRow } from './Model/DefaultModelRow';
@@ -22,14 +21,9 @@ import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
 import { DisableBypassRow } from './Permissions/DisableBypassRow';
-import { HostModeRow } from './Editor/HostModeRow';
 import { OpenFilesWithRow } from './Editor/OpenFilesWithRow';
 import { TerminalAppRow } from './Editor/TerminalAppRow';
-import { AttachEditorContextRow } from './Editor/AttachEditorContextRow';
-import { FocusInputRow } from './Editor/FocusInputRow';
 import { DiffAutoOpenRow } from './Editor/DiffAutoOpenRow';
-import { DiffSurfaceRow } from './Editor/DiffSurfaceRow';
-import { DiffPresentationRow } from './Editor/DiffPresentationRow';
 import { UiLanguageRow } from './Appearance/UiLanguageRow';
 import { ThemeRow } from './Appearance/ThemeRow';
 import { DensityRow } from './Appearance/DensityRow';
@@ -42,16 +36,17 @@ import { NavigatorColorRow } from './Appearance/NavigatorColorRow';
 import { AutoScrollRow } from './Appearance/AutoScrollRow';
 import { UiDirectionRow } from './Appearance/UiDirectionRow';
 import { OpenSettingsRow } from './Appearance/OpenSettingsRow';
-import { BrowserPermissionRows } from './Notifications/BrowserPermissionRows';
 import { NotificationSoundRow } from './Notifications/NotificationSoundRow';
 import { ClaudeConfigDirRow } from './ClaudeCode/ClaudeConfigDirRow';
 import { CliVersionRow } from './ClaudeCode/CliVersionRow';
 import { CliPathRow } from './ClaudeCode/CliPathRow';
-import { NodePathRow } from './ClaudeCode/NodePathRow';
 import { UserEnvironment } from './UserEnvironment';
 import { LowResourceRow } from './Advanced/LowResourceRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
 import { VersionInfoSection } from './About/VersionInfoSection';
+import { UpdateVersionRow } from './About/UpdateVersionRow';
+import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
+import { CheckForUpdatesRow } from './About/CheckForUpdatesRow';
 import { AboutAppSection } from './About/AboutAppSection';
 import { PrivacySection } from './About/PrivacySection';
 
@@ -74,7 +69,7 @@ export interface SettingsCategory {
   label: string;
   /** The page edits values per scope, so it shows the All projects / This project tabs. */
   scoped: boolean;
-  /** Left out where it means nothing (browser notifications inside an IDE). */
+  /** Left out where it means nothing. */
   available?: () => boolean;
 }
 
@@ -108,7 +103,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', scoped: true },
   { id: 'appearance', route: Route.SETTINGS_APPEARANCE, label: 'nav.appearance', scoped: true },
   { id: 'mcp', route: Route.SETTINGS_MCP, label: 'nav.mcp', scoped: false },
-  { id: 'notifications', route: Route.SETTINGS_NOTIFICATIONS, label: 'nav.notifications', scoped: false, available: isBrowser },
+  { id: 'notifications', route: Route.SETTINGS_NOTIFICATIONS, label: 'nav.notifications', scoped: false },
   { id: 'claudeCode', route: Route.SETTINGS_CLAUDE_CODE, label: 'nav.claudeCode', scoped: true },
   { id: 'advanced', route: Route.SETTINGS_ADVANCED, label: 'nav.advanced', scoped: true },
   { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', scoped: false },
@@ -177,30 +172,15 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'bypass atla izin güvenlik security disableBypassPermissionsMode' },
 
   // Editor
-  { id: 'host-mode', category: 'editor', kind: 'row', component: HostModeRow, available: isJetBrains,
-    label: 'general.hostMode.label', description: 'general.hostMode.description',
-    keywords: 'sekme tab tool window araç penceresi hostMode' },
   { id: 'open-files-with', category: 'editor', kind: 'row', component: OpenFilesWithRow,
     label: 'cli.openFilesWith.label', description: 'cli.openFilesWith.description',
     keywords: 'dosya aç open file editor editör vscode' },
   { id: 'terminal-app', category: 'editor', kind: 'row', component: TerminalAppRow,
     label: 'cli.terminal.app.label', description: 'cli.terminal.app.description',
     keywords: 'terminal uçbirim iterm kitty terminalApp' },
-  { id: 'attach-editor-context', category: 'editor', kind: 'row', component: AttachEditorContextRow,
-    label: 'ide.attachEditorContext.label', description: 'ide.attachEditorContext.description',
-    keywords: 'bağlam context seçim selection dosya ekle attach attachEditorContext' },
-  { id: 'focus-input', category: 'editor', kind: 'row', component: FocusInputRow,
-    label: 'ide.focusInputOnEditorContext.label', description: 'ide.focusInputOnEditorContext.description',
-    keywords: 'alt+k odak focus giriş input focusInputOnEditorContext' },
   { id: 'diff-auto-open', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffAutoOpenRow,
     label: 'diffView.autoOpen.label', description: 'diffView.autoOpen.description',
     keywords: 'diff fark otomatik aç review inceleme autoOpenDiffOnPermission' },
-  { id: 'diff-surface', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffSurfaceRow,
-    label: 'diffView.surface.label', description: 'diffView.surface.description',
-    keywords: 'diff fark ide yerleşik built-in review inceleme diffSurface' },
-  { id: 'diff-presentation', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffPresentationRow,
-    label: 'diffView.presentation.label', description: 'diffView.presentation.description',
-    keywords: 'diff fark overlay sekme tab review inceleme browserDiffPresentation' },
 
   // Appearance
   { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow,
@@ -237,7 +217,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     label: 'general.uiDirection.label',
     keywords: 'yön sağdan sola rtl ltr direction arapça farsça uiDirection' },
   { id: 'open-settings', category: 'appearance', kind: 'row', component: OpenSettingsRow,
-    label: 'general.openSettings.label', description: 'general.openSettings.description',
+    label: 'general.openSettings.label', description: 'general.openSettings.descriptionDesktop',
     keywords: 'ayarlar settings overlay sekme tab aç open openSettingsAs' },
 
   // MCP servers
@@ -246,10 +226,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'mcp server sunucu araç tool ekle add claude mcp list' },
 
   // Notifications
-  { id: 'desktop-notifications', category: 'notifications', kind: 'row', component: BrowserPermissionRows,
-    available: () => PERMISSION_SPECS.some((spec) => spec.available()),
-    label: 'permissions:notifications.label', description: 'permissions:notifications.description',
-    keywords: 'bildirim masaüstü notification desktop izin permission' },
   { id: 'notification-sound', category: 'notifications', kind: 'row', component: NotificationSoundRow,
     label: 'browser.notifications.sound.label', description: 'browser.notifications.sound.description',
     keywords: 'ses bildirim sound notification alarm' },
@@ -264,9 +240,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'cli-path', category: 'claudeCode', kind: 'row', component: CliPathRow,
     label: 'cli.path.label', description: 'cli.path.description',
     keywords: 'claude yol path çalıştırılabilir executable cli cliPath' },
-  { id: 'node-path', category: 'claudeCode', kind: 'row', component: NodePathRow,
-    label: 'cli.nodePath.label', description: 'cli.nodePath.description',
-    keywords: 'node nodejs yol path nodePath' },
   { id: 'api-connection', category: 'claudeCode', kind: 'panel', component: UserEnvironment,
     label: 'connection.title', description: 'connection.description',
     keywords: 'api anahtar key token bağlantı connection ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL ortam değişkeni environment' },
@@ -282,7 +255,17 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   // About
   { id: 'version-info', category: 'about', kind: 'panel', component: VersionInfoSection,
     label: 'about.versionInfo.title',
-    keywords: 'sürüm version eklenti plugin ide işletim sistemi os hata bildirimi bug report' },
+    keywords: 'sürüm version uygulama app web görünümü webview işletim sistemi os hata bildirimi bug report' },
+  // Updates of AI Bridge itself: one titled box of three rows.
+  { id: 'update-version', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateVersionRow,
+    label: 'aibridge:updates.version',
+    keywords: 'sürüm version güncelleme update kurulu installed' },
+  { id: 'check-updates-on-start', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesOnStartRow,
+    label: 'aibridge:updates.checkOnStartLabel', description: 'aibridge:updates.checkOnStartDescription',
+    keywords: 'güncelleme update otomatik açılış başlangıç start startup denetle kontrol checkForUpdatesOnStart' },
+  { id: 'check-for-updates', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesRow,
+    label: 'aibridge:updates.checkNow',
+    keywords: 'güncelle güncelleme update yeni sürüm new version yükle install yeniden başlat restart denetle kontrol' },
   { id: 'about-app', category: 'about', kind: 'panel', component: AboutAppSection,
     literalLabel: APP_NAME,
     keywords: 'hakkında about lisans license sahip owner yardım help kurulum install agpl' },

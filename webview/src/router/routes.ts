@@ -16,6 +16,7 @@ import type { ComponentType, SVGProps } from 'react';
 // Imported from the parameter module rather than WorkingDirContext: that
 // context pulls in the api/bridge layer, which would cycle back through here.
 import { ROOT_UP_PARAM_KEY, ascentBetween } from '@/contexts/rootUpParam';
+import { WORKSPACE_PARAM_KEY, readWorkspaceFromUrl } from '@/contexts/workspaceParam';
 
 /**
  * Icon name enum - every icon reference uses this enum
@@ -44,16 +45,12 @@ export enum Route {
   PROJECT_SELECTOR = '',
   NEW_SESSION = 'sessions/new',
   SESSION = 'sessions/:current_session_id',
-  // Dedicated view for the left session panel. It must use a prefix separate from '/sessions/'
-  // so that parseSessionIdFromPath doesn't mistake 'panel' for a session ID.
-  SESSION_PANEL = 'session-panel',
   // Reviewing one proposed file edit, addressed by the tool call that asked for
   // it. Its own route rather than a chat sub-view because it is opened as a
-  // window of its own — an IDE editor tab, or a browser tab — where the only
-  // thing carried across is this URL.
+  // window of its own, where the only thing carried across is this URL.
   DIFF = 'diff/:tool_use_id',
   SETTINGS = 'settings',
-  // Where every "open settings" entry point lands (the IDE action, the gear,
+  // Where every "open settings" entry point lands (the shortcut, the gear,
   // the palette): the first category. Not a category of its own.
   SETTINGS_GENERAL = 'settings/general',
   // One route per settings category, in the order of the settings catalog.
@@ -106,11 +103,6 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   [Route.SESSION]: {
     path: '/sessions/:current_session_id',
     label: 'Session',
-    icon: null
-  },
-  [Route.SESSION_PANEL]: {
-    path: '/session-panel',
-    label: 'Sessions',
     icon: null
   },
   [Route.DIFF]: {
@@ -282,7 +274,20 @@ export function withWorkingDir(path: string, workingDir?: string | null): string
   if (!dir) return path;
 
   const sep = path.includes('?') ? '&' : '?';
-  return `${path}${sep}workingDir=${encodeURIComponent(dir)}`;
+  const base = `${path}${sep}workingDir=${encodeURIComponent(dir)}`;
+  // Leaving the directory to the URL means staying where the window is, workspace
+  // included. Naming one is going to that project, which is not in the workspace.
+  return workingDir === undefined ? withWorkspace(base, readWorkspaceFromUrl()) : base;
+}
+
+/**
+ * Append `?workspace=` so the window keeps working in a workspace. Omitted
+ * without one, which keeps every project URL exactly as it was.
+ */
+export function withWorkspace(path: string, workspaceId: string | null | undefined): string {
+  if (!workspaceId) return path;
+  const sep = path.includes('?') ? '&' : '?';
+  return `${path}${sep}${WORKSPACE_PARAM_KEY}=${encodeURIComponent(workspaceId)}`;
 }
 
 /**

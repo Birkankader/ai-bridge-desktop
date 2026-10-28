@@ -5,20 +5,11 @@
     "cancel": "Отмена",
     "close": "Закрыть"
   },
-  "renameTabDialog": {
-    "title": "Переименовать вкладку",
-    "placeholder": "Назовите эту вкладку",
-    "hint": "Оставьте поле пустым, чтобы снова использовать название беседы."
-  },
   "zoomIndicator": {
     "label": "Масштаб",
     "zoomOut": "Уменьшить",
     "zoomIn": "Увеличить",
     "reset": "Сбросить"
-  },
-  "forbidden": {
-    "title": "403 · Доступ запрещён",
-    "detail": "Это устройство не сопряжено. Откройте AI Bridge на хост-компьютере, чтобы подключиться."
   },
   "contextChip": {
     "removeContext": "Удалить контекст"
@@ -185,7 +176,8 @@
     "globalHint": "Applies as the default for new messages.",
     "unsupported": "The selected model does not advertise available thinking levels.",
     "saving": "Saving…",
-    "saveFailed": "Could not save the thinking level. Try again."
+    "saveFailed": "Could not save the thinking level. Try again.",
+    "chipLabel": "Усилие: {{level}}"
   },
   "contextMenu": {
     "label": "Действия",

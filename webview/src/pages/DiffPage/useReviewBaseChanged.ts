@@ -52,6 +52,15 @@ export interface UseReviewBaseChangedResult {
    * guess a diff.
    */
   refresh: () => Promise<DiffPreview | null>;
+  /**
+   * Show the banner for an approval the backend just held.
+   *
+   * The backend also pushes a notice when it holds one, and that is what carries
+   * the reason; this is for the answer to the request itself, which arrives on
+   * its own and must not depend on the push having been seen. A notice that is
+   * already up keeps its reason and is marked as the one that blocked.
+   */
+  markHeld: () => void;
 }
 
 export function useReviewBaseChanged(
@@ -95,12 +104,16 @@ export function useReviewBaseChanged(
         setChange(null);
         return result.preview;
       }
+      // Answered in the meantime: there is no review left to explain, and a
+      // banner about a request that no longer exists would be the false one.
+      if (result.outcome === 'unknown') return null;
       // Unrebuildable. The banner stays, now carrying the backend's own reason,
       // because there is nothing to approve and the reviewer needs to know why.
       // The two reasons are NOT interchangeable: reporting a still-present file
-      // as unreadable is what QA caught.
+      // as unreadable is what QA caught. With no banner up yet -- a review
+      // opened after its file already moved -- this is what raises it.
       const why = result.reason === 'unreadable' ? 'unreadable' : 'no-longer-applies';
-      setChange((prev) => (prev ? { ...prev, reason: why } : prev));
+      setChange((prev) => ({ blockedApproval: false, overlapsAccepted: true, ...prev, reason: why }));
       return null;
     } catch (error) {
       // The rebuild request itself failed. The banner stays -- the base is still
@@ -113,5 +126,9 @@ export function useReviewBaseChanged(
     }
   }, [api, toolUseId, onRefreshed]);
 
-  return { change, refreshing, refresh };
+  const markHeld = useCallback(() => {
+    setChange((prev) => ({ reason: 'changed', overlapsAccepted: true, ...prev, blockedApproval: true }));
+  }, []);
+
+  return { change, refreshing, refresh, markHeld };
 }

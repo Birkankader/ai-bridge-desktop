@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { Route, routeToPath } from '@/router/routes';
@@ -7,6 +7,8 @@ import { WorkingDirItem } from './WorkingDirItem';
 import { useTranslation } from '@/i18n';
 import { isMobile } from '@/config/environment';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
+import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
+import { filterWorkspaces, matchesQuery, workspacesOfProject } from '@/workspaces/pickerFilter';
 import {
   isSameWorkingDir,
   relativeWorkingDir,
@@ -20,7 +22,6 @@ interface Props {
   currentPath: string | null;
   /** Which row is highlighted; differs from [currentPath] for a nested session. */
   selectedPath: string | null;
-  ideRoot: string | null;
   isLoading: boolean;
   /** A fetch is in flight; the refresh button spins and stops accepting clicks. */
   isRefreshing: boolean;
@@ -30,13 +31,25 @@ interface Props {
   onToggleIncludeNested: (next: boolean) => void;
   onNavigate: () => void;
   onAddWorkingDir: () => void;
+  /**
+   * The workspaces, drawn above the projects (board 2G). Absent where there are
+   * none to offer; the menu is then exactly the project tree.
+   */
+  workspaceSection?: ReactNode;
+  /** What the search field holds ("Alan veya proje ara", board 2G): the rows are the ones it matches. */
+  query?: string;
+  onQueryChange?: (query: string) => void;
+  /**
+   * Whether the "include nested folders" switch is offered. A workspace window lists its own chats and
+   * never nested ones, so the switch would do nothing there.
+   */
+  showIncludeNested?: boolean;
 }
 
 export interface DisplayNode {
   entry: WorkingDirEntry;
   depth: number;
   isCurrent: boolean;
-  isIdeRoot: boolean;
   isDraft: boolean;
   /**
    * Structural row reconstructed to carry the tree shape (e.g. `packages/`
@@ -121,7 +134,6 @@ function buildDescendantNodes(
         },
         depth,
         isCurrent: !!selected && isSameWorkingDir(path, selected),
-        isIdeRoot: false,
         isDraft: false,
         isScaffold: !entry,
         parentPath,
@@ -164,27 +176,13 @@ export function buildDisplayNodes(
   selectedPath?: string | null,
 ): DisplayNode[] {
   const selected = selectedPath ?? currentPath;
-  const { ancestors, current, siblings, descendants, ideRootEntry, currentIsDraft } = classified;
+  const { ancestors, current, siblings, descendants, currentIsDraft } = classified;
 
-  const topAnchor =
-    ideRootEntry ?? ancestors[0] ?? current ?? siblings[0] ?? descendants[0] ?? null;
+  const topAnchor = ancestors[0] ?? current ?? siblings[0] ?? descendants[0] ?? null;
   if (!topAnchor) return [];
   const baseDepth = pathSegments(topAnchor.path);
 
   const nodes: DisplayNode[] = [];
-
-  if (ideRootEntry && ideRootEntry.path !== currentPath) {
-    nodes.push({
-      entry: ideRootEntry,
-      depth: 0,
-      isCurrent: false,
-      isIdeRoot: true,
-      isDraft: false,
-      isScaffold: false,
-      parentPath: null,
-      hasChildren: false,
-    });
-  }
 
   ancestors.forEach((entry) => {
     const depth = Math.max(0, pathSegments(entry.path) - baseDepth);
@@ -192,7 +190,6 @@ export function buildDisplayNodes(
       entry,
       depth,
       isCurrent: false,
-      isIdeRoot: false,
       isDraft: false,
       isScaffold: false,
       parentPath: null,
@@ -213,7 +210,6 @@ export function buildDisplayNodes(
         entry,
         depth,
         isCurrent: entry.path === selected,
-        isIdeRoot: ideRootEntry?.path === entry.path,
         isDraft: isAnchorRow && currentIsDraft,
         isScaffold: false,
         parentPath: null,
@@ -266,8 +262,15 @@ export function WorkingDirMenu(props: Props) {
     onToggleIncludeNested,
     onNavigate,
     onAddWorkingDir,
+    workspaceSection,
+    query = '',
+    onQueryChange,
+    showIncludeNested = true,
   } = props;
   const { t } = useTranslation('chat');
+  const { t: tw, i18n } = useTranslation('workspaces');
+  const workspaces = useWorkspacesOrNull();
+  const listedWorkspaces = workspaces?.status === 'ready' ? workspaces.visible : null;
   const nodes = buildDisplayNodes(classified, currentPath, selectedPath);
 
   // Track only what is COLLAPSED, so "everything expanded" is the empty set —
@@ -283,7 +286,32 @@ export function WorkingDirMenu(props: Props) {
       return next;
     });
 
-  const visibleNodes = useMemo(() => visibleUnder(nodes, collapsed), [nodes, collapsed]);
+  const searching = query.trim() !== '';
+  // While searching the tree is a flat list of the projects that match: a folded or scaffold row
+  // would hide or stand in for the answer.
+  const visibleNodes = useMemo(
+    () =>
+      searching
+        ? nodes
+            .filter((node) => !node.isScaffold && matchesQuery(query, node.entry.name, node.entry.path))
+            .map((node) => ({ ...node, depth: 0, hasChildren: false }))
+        : visibleUnder(nodes, collapsed),
+    [nodes, collapsed, searching, query],
+  );
+
+  // "Workspace: AI Bridge and site, 4 chats" under a project that is in a workspace.
+  const separator = i18n?.language === 'ar' || i18n?.language === 'fa' ? '، ' : ', ';
+  const membershipOf = (entry: WorkingDirEntry): string | undefined => {
+    if (!listedWorkspaces) return undefined;
+    const names = workspacesOfProject(listedWorkspaces, entry.path).map((workspace) => workspace.name);
+    if (names.length === 0) return undefined;
+    const membership = tw('picker.membership', { count: names.length, names: names.join(separator) });
+    return entry.sessionCount > 0
+      ? tw('picker.membershipChats', { membership, chats: tw('picker.chats', { count: entry.sessionCount }) })
+      : membership;
+  };
+  const nothingMatches =
+    searching && visibleNodes.length === 0 && (listedWorkspaces === null || filterWorkspaces(listedWorkspaces, query).length === 0);
 
   const handleFooterClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -304,16 +332,31 @@ export function WorkingDirMenu(props: Props) {
       ].join(' ')}
       role="menu"
     >
-      <div className="flex items-center justify-end gap-2 px-2 py-1.5 border-b border-border-default">
-        <label className="flex items-center gap-1.5 text-[11px] text-text-tertiary cursor-pointer">
-          <span className="whitespace-nowrap">{t('sessionHeader.workingDir.includeNested')}</span>
-          <ToggleSwitch
-            checked={includeNested}
-            onChange={onToggleIncludeNested}
-            size="small"
-            ariaLabel={t('sessionHeader.workingDir.includeNested')}
+      {listedWorkspaces && onQueryChange && (
+        <div className="border-b border-border-default px-2 py-1.5">
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder={tw('picker.search')}
+            aria-label={tw('picker.search')}
+            className="w-full rounded border border-border-default bg-surface-base px-2 py-1 text-xs text-text-primary placeholder:text-text-tertiary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-border-focus"
           />
-        </label>
+        </div>
+      )}
+
+      <div className="flex items-center justify-end gap-2 px-2 py-1.5 border-b border-border-default">
+        {showIncludeNested && (
+          <label className="flex items-center gap-1.5 text-[11px] text-text-tertiary cursor-pointer">
+            <span className="whitespace-nowrap">{t('sessionHeader.workingDir.includeNested')}</span>
+            <ToggleSwitch
+              checked={includeNested}
+              onChange={onToggleIncludeNested}
+              size="small"
+              ariaLabel={t('sessionHeader.workingDir.includeNested')}
+            />
+          </label>
+        )}
 
         <button
           type="button"
@@ -327,7 +370,13 @@ export function WorkingDirMenu(props: Props) {
         </button>
       </div>
 
-      {isLoading && nodes.length === 0 ? (
+      {workspaceSection}
+
+      {nothingMatches ? (
+        <div role="status" className="px-2.5 py-3 text-xs text-text-tertiary text-center">
+          {tw('picker.noMatches')}
+        </div>
+      ) : isLoading && nodes.length === 0 ? (
         <div className="px-2.5 py-3 text-xs text-text-tertiary text-center">
           {t('sessionHeader.workingDir.loading')}
         </div>
@@ -343,13 +392,13 @@ export function WorkingDirMenu(props: Props) {
               entry={node.entry}
               depth={node.depth}
               isCurrent={node.isCurrent}
-              isIdeRoot={node.isIdeRoot}
               isDraft={node.isDraft}
               isScaffold={node.isScaffold}
               hasChildren={node.hasChildren}
               isExpanded={!collapsed.has(node.entry.path)}
               onToggle={() => toggle(node.entry.path)}
               onNavigate={onNavigate}
+              membership={node.isScaffold ? undefined : membershipOf(node.entry)}
             />
           ))}
         </div>
@@ -372,6 +421,12 @@ export function WorkingDirMenu(props: Props) {
           <span className="block text-center scale-90">{t('sessionHeader.workingDir.addNew')}</span>
         </button>
       </div>
+
+      {listedWorkspaces && (
+        <p className="m-0 border-t border-border-default px-2.5 py-2 text-[11px] leading-snug text-text-tertiary">
+          {tw('picker.note')}
+        </p>
+      )}
     </div>
   );
 }

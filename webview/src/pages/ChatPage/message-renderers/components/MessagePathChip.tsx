@@ -11,9 +11,9 @@ interface Props {
 
 /**
  * Renders an `@`-path mention from a submitted user message as a highlighted
- * chip. File mentions are clickable and open the file in the IDE. The mention
+ * chip. File mentions are clickable and open the file in the editor. The mention
  * path is relative to the project, so it is resolved against the working
- * directory into an absolute path before `openFile` (the IDE's file lookup
+ * directory into an absolute path before `openFile` (the host's file lookup
  * needs an absolute path). Folder mentions (trailing `/`) render as a
  * non-interactive chip because `openFile` only opens files.
  */

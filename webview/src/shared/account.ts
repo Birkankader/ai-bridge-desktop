@@ -6,8 +6,7 @@
  * from `~/.claude.json`'s `oauthAccount`; `subscriptionType`/`authMethod` come
  * from `claude auth status`. We never rename them on the way to the webview.
  *
- * NOTE: This file is mirrored 1:1 in `webview/src/shared/account.ts`.
- * Any edit here MUST be copied there (see `shared/CLAUDE.md`).
+ * NOTE: This is the only copy of this file (see `shared/CLAUDE.md`).
  */
 export interface StoredAccount {
   /** Stable account id: "acc:" + uuid. */

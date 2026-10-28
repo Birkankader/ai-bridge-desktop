@@ -52,6 +52,19 @@ describe('useVersionInfo', () => {
     expect(mockSend.mock.calls.filter((c) => c[0] === MessageType.GET_VERSION).length).toBe(1);
   });
 
+  it('says whether the build has an update feed, and null until it knows', async () => {
+    mockSend.mockResolvedValue({ ...okResponse, updatesConfigured: true });
+    renderHook();
+    expect(current?.updatesConfigured).toBeNull();
+    await waitFor(() => expect(current?.updatesConfigured).toBe(true));
+  });
+
+  it('reads a host that does not say as having no update feed', async () => {
+    mockSend.mockResolvedValue(okResponse);
+    renderHook();
+    await waitFor(() => expect(current?.updatesConfigured).toBe(false));
+  });
+
   it('does not fetch while disconnected', async () => {
     connected = false;
     mockSend.mockResolvedValue(okResponse);

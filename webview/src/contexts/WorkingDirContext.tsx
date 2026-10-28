@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, ReactNode } from 'react';
 import {NavigateOptions, useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useApi } from '@/contexts/ApiContext';
 import { Route, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
-import { MessageType } from '@/shared';
 import { WORKING_DIR_PARAM_KEY } from './workingDirParam';
 import { ascend, readAscentFromUrl } from './rootUpParam';
+import { readWorkspaceFromSearch } from './workspaceParam';
 
 interface WorkingDirContextValue {
   workingDirectory: string | null;
@@ -22,16 +22,16 @@ interface WorkingDirContextValue {
    */
   rootDir: string | null;
   /**
-   * IDE project root that contains the current [workingDirectory]. JetBrains
-   * hosts return `project.basePath`; browser hosts return null (no ancestor
-   * cap). Used by the working-directory dropdown to bound ancestor traversal
-   * so the user cannot navigate above their IDE project.
+   * The workspace this window works in (the `workspace` URL parameter), or null
+   * in a plain project window. When set, [workingDirectory] is the workspace's
+   * main project and the session list is the workspace's. Absent in a context
+   * built by hand (a test), where it reads as no workspace.
    */
-  ideRoot: string | null;
+  workspaceId?: string | null;
   /**
    * False on screens that show no conversation, the project selector and a diff
    * window, so the chat's per-project data (CLI catalog, account, Claude
-   * settings, session list, IDE root) is not fetched for them.
+   * settings, session list) is not fetched for them.
    */
   loadsChatData: boolean;
 }
@@ -44,10 +44,11 @@ interface Props {
 
 export { WORKING_DIR_PARAM_KEY, readWorkingDirFromUrl } from './workingDirParam';
 export { ROOT_UP_PARAM_KEY, ascend, ascentBetween } from './rootUpParam';
+export { WORKSPACE_PARAM_KEY, readWorkspaceFromUrl } from './workspaceParam';
 
 export function WorkingDirProvider(props: Props) {
   const { children } = props;
-  const { isConnected, send, subscribe } = useBridgeContext();
+  const { isConnected } = useBridgeContext();
   const api = useApi();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -72,7 +73,7 @@ export function WorkingDirProvider(props: Props) {
     ? ascend(workingDirectory, readAscentFromUrl(searchParams.toString()))
     : null;
 
-  const [ideRoot, setIdeRoot] = useState<string | null>(null);
+  const workspaceId = workingDirectory ? readWorkspaceFromSearch(searchParams.toString()) : null;
 
   const setWorkingDirectory = useCallback((dir: string | null, options: NavigateOptions = {}) => {
     const isOnProjectSelector = window.location.pathname === routeToPath(Route.PROJECT_SELECTOR);
@@ -100,30 +101,11 @@ export function WorkingDirProvider(props: Props) {
     }
   }, [api, workingDirectory]);
 
-  // Resolve IDE root for the current workingDirectory. The bridge replies with
-  // the project base path on JetBrains hosts and null on browser hosts.
-  useEffect(() => {
-    if (!isConnected || !loadsChatData) return;
-    let cancelled = false;
-    const unsubscribe = subscribe(MessageType.IDE_ROOT, (message) => {
-      if (cancelled) return;
-      const next = message.payload?.ideRoot;
-      setIdeRoot(typeof next === 'string' && next.length > 0 ? next : null);
-    });
-    send(MessageType.GET_IDE_ROOT, workingDirectory ? { workingDir: workingDirectory } : {}).catch((error) => {
-      console.warn('[WorkingDir] GET_IDE_ROOT failed; keeping the current ideRoot', error);
-    });
-    return () => {
-      cancelled = true;
-      unsubscribe();
-    };
-  }, [isConnected, loadsChatData, workingDirectory, send, subscribe]);
-
   const value: WorkingDirContextValue = {
     workingDirectory,
     setWorkingDirectory,
     rootDir,
-    ideRoot,
+    workspaceId,
     loadsChatData,
   };
 

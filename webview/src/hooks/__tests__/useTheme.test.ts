@@ -1,8 +1,7 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { ThemeMode } from '../../types';
 import { SettingKey } from '@/types/settings';
-import { _resetRuntimeCache } from '@/config/environment';
 
 // ---------------------------------------------------------------------------
 // useSettings mock — controls the theme value returned to useTheme
@@ -61,97 +60,21 @@ function installMatchMediaMock(initialMatches: boolean) {
 }
 
 // ---------------------------------------------------------------------------
-// Env helpers
-// ---------------------------------------------------------------------------
-
-function setJcefEnv(enabled: boolean) {
-  if (enabled) {
-    (window as unknown as { __JCEF__?: boolean }).__JCEF__ = true;
-  } else {
-    delete (window as unknown as { __JCEF__?: boolean }).__JCEF__;
-  }
-  _resetRuntimeCache();
-}
-
-function setIdeTheme(value: 'dark' | 'light' | null) {
-  const w = window as unknown as { __IDE_THEME__?: string };
-  if (value === null) {
-    delete w.__IDE_THEME__;
-  } else {
-    w.__IDE_THEME__ = value;
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Setup / teardown
 // ---------------------------------------------------------------------------
 
 beforeEach(() => {
   vi.clearAllMocks();
   currentTheme = ThemeMode.SYSTEM;
-  setJcefEnv(false);
-  setIdeTheme(null);
   installMatchMediaMock(false);
-});
-
-afterEach(() => {
-  setJcefEnv(false);
-  setIdeTheme(null);
 });
 
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('useTheme — SYSTEM mode in JetBrains', () => {
-  it('isDark = true when __IDE_THEME__ is "dark"', () => {
-    setJcefEnv(true);
-    setIdeTheme('dark');
-    currentTheme = ThemeMode.SYSTEM;
-
-    const { result } = renderHook(() => useTheme());
-    expect(result.current.isDark).toBe(true);
-  });
-
-  it('isDark = false when __IDE_THEME__ is "light"', () => {
-    setJcefEnv(true);
-    setIdeTheme('light');
-    currentTheme = ThemeMode.SYSTEM;
-
-    const { result } = renderHook(() => useTheme());
-    expect(result.current.isDark).toBe(false);
-  });
-
-  it('responds to ide-theme-changed events', () => {
-    setJcefEnv(true);
-    setIdeTheme('light');
-    currentTheme = ThemeMode.SYSTEM;
-
-    const { result } = renderHook(() => useTheme());
-    expect(result.current.isDark).toBe(false);
-
-    act(() => {
-      setIdeTheme('dark');
-      window.dispatchEvent(new Event('ide-theme-changed'));
-    });
-
-    expect(result.current.isDark).toBe(true);
-  });
-
-  it('falls back to matchMedia when __IDE_THEME__ is missing', () => {
-    setJcefEnv(true);
-    setIdeTheme(null);
-    installMatchMediaMock(true);
-    currentTheme = ThemeMode.SYSTEM;
-
-    const { result } = renderHook(() => useTheme());
-    expect(result.current.isDark).toBe(true);
-  });
-});
-
-describe('useTheme — SYSTEM mode in Standalone', () => {
+describe('useTheme — SYSTEM mode', () => {
   it('uses matchMedia (dark)', () => {
-    setJcefEnv(false);
     installMatchMediaMock(true);
     currentTheme = ThemeMode.SYSTEM;
 
@@ -160,28 +83,39 @@ describe('useTheme — SYSTEM mode in Standalone', () => {
   });
 
   it('uses matchMedia (light)', () => {
-    setJcefEnv(false);
     installMatchMediaMock(false);
     currentTheme = ThemeMode.SYSTEM;
 
     const { result } = renderHook(() => useTheme());
     expect(result.current.isDark).toBe(false);
   });
+
+  it('follows the OS when its scheme changes', () => {
+    installMatchMediaMock(false);
+    currentTheme = ThemeMode.SYSTEM;
+
+    const { result } = renderHook(() => useTheme());
+    expect(result.current.isDark).toBe(false);
+
+    act(() => {
+      matchMediaState.listeners.forEach(listener => listener({ matches: true } as MediaQueryListEvent));
+    });
+
+    expect(result.current.isDark).toBe(true);
+  });
 });
 
 describe('useTheme — explicit modes', () => {
-  it('DARK is dark regardless of env', () => {
-    setJcefEnv(true);
-    setIdeTheme('light');
+  it('DARK is dark regardless of the OS', () => {
+    installMatchMediaMock(false);
     currentTheme = ThemeMode.DARK;
 
     const { result } = renderHook(() => useTheme());
     expect(result.current.isDark).toBe(true);
   });
 
-  it('LIGHT is not dark regardless of env', () => {
-    setJcefEnv(true);
-    setIdeTheme('dark');
+  it('LIGHT is not dark regardless of the OS', () => {
+    installMatchMediaMock(true);
     currentTheme = ThemeMode.LIGHT;
 
     const { result } = renderHook(() => useTheme());

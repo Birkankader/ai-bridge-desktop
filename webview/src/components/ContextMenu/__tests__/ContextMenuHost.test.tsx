@@ -153,21 +153,4 @@ describe('ContextMenuHost', () => {
     expect(closeDialog).not.toHaveBeenCalled();
     expect(field).toHaveFocus();
   });
-
-  it('asks the IDE for its native paste instead of reading the clipboard inside JCEF', async () => {
-    const notify = vi.fn();
-    (window as unknown as { __notifyStreamingState?: (state: string) => void }).__notifyStreamingState = notify;
-    try {
-      transcript();
-      const field = screen.getByLabelText('field');
-      field.focus();
-      rightClick(field);
-      await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /^Paste/ })); });
-      expect(notify).toHaveBeenCalledWith('paste');
-      expect(clipboard.readText).not.toHaveBeenCalled();
-      expect(field).toHaveFocus();
-    } finally {
-      delete (window as unknown as { __notifyStreamingState?: unknown }).__notifyStreamingState;
-    }
-  });
 });

@@ -11,6 +11,7 @@ export {
   parseToolUseIdFromPath,
   diffToPath,
   withWorkingDir,
+  withWorkspace,
   isSettingsRoute,
   isSwitchAccountRoute,
   type RouteMeta,

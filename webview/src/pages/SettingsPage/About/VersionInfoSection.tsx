@@ -3,7 +3,7 @@ import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { useTranslation } from '@/i18n';
 
 /**
- * What a bug report asks for, without hunting through IDE menus (#320). The
+ * What a bug report asks for, without hunting through menus (#320). The
  * Claude Code version and its update live with the other Claude Code settings.
  */
 export function VersionInfoSection() {

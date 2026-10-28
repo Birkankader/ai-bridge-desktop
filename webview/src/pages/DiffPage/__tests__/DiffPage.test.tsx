@@ -34,10 +34,12 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
 
 const getDiffPreview = vi.fn();
-const resolveDiff = vi.fn(async (_params: ResolveDiffCall) => undefined);
+const answered = { outcome: 'answered' as const };
+const resolveDiff = vi.fn(async (_params: ResolveDiffCall) => answered);
+const refreshDiffPreview = vi.fn();
 // One stable object: the page refetches when `api` changes identity, so a fresh
 // literal per render would reload forever.
-const api = { tools: { getDiffPreview, resolveDiff } };
+const api = { tools: { getDiffPreview, resolveDiff, refreshDiffPreview } };
 vi.mock('@/contexts/ApiContext', () => ({
   useApi: () => api,
 }));
@@ -117,7 +119,9 @@ beforeEach(() => {
   getDiffPreview.mockReset();
   resolveDiff.mockReset();
   getDiffPreview.mockResolvedValue(preview);
-  resolveDiff.mockResolvedValue(undefined);
+  resolveDiff.mockResolvedValue(answered);
+  // Opening a review asks whether its base moved; here nothing is left to say.
+  refreshDiffPreview.mockReset().mockResolvedValue({ outcome: 'unknown', preview: null });
 });
 
 /** What the one expected call to resolveDiff carried. */
@@ -557,7 +561,7 @@ describe('DiffPage', () => {
 
     it('lets the reviewer answer again after a failure, and closes once it goes through', async () => {
       resolveDiff.mockRejectedValueOnce(new AnswerNotDeliveredError('gone'));
-      resolveDiff.mockResolvedValueOnce(undefined);
+      resolveDiff.mockResolvedValueOnce(answered);
       const onClose = vi.fn();
       const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
       render(<DiffPage toolUseId="toolu_1" onClose={onClose} />);
