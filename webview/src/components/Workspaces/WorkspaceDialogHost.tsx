@@ -2,8 +2,8 @@ import { lazy, Suspense } from 'react';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 
 /**
- * The dialog is loaded the first time it opens: it brings the project list, the
- * command-line builder and the folder dialog hookup, which most sessions never use.
+ * The dialog is loaded the first time it opens: it brings the project list and the
+ * folder dialog hookup, which most sessions never use.
  */
 const WorkspaceDialog = lazy(() => import('./WorkspaceDialog').then((module) => ({ default: module.WorkspaceDialog })));
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLAUDE_MD_ENV, addDirArg, buildCliCommand, quotePath, quotePowerShell, quoteSh, shellForPath } from '../cliCommand';
+import { addDirArg, quotePath, quotePowerShell, quoteSh, shellForPath } from '../cliCommand';
 
 describe('shellForPath', () => {
   it('reads Windows from a drive letter or a UNC share, anything else as POSIX', () => {
@@ -39,69 +39,8 @@ describe('quoting', () => {
     expect(quotePath('/a', 'powershell')).toBe("'/a'");
   });
 
-  it('writes --add-dir with that quoting: the footer of the @ menu and the dialog line agree', () => {
+  it('writes --add-dir with that quoting, as the footer of the @ menu shows it', () => {
     expect(addDirArg('D:\\Documents\\My Projects\\personel website')).toBe("--add-dir 'D:\\Documents\\My Projects\\personel website'");
     expect(addDirArg("/srv/it's here")).toBe("--add-dir '/srv/it'\\''s here'");
-  });
-});
-
-describe('buildCliCommand on Windows (PowerShell)', () => {
-  const input = {
-    mainProject: 'C:\\Users\\you\\Projects\\ai-bridge',
-    linkedProjects: ['C:\\Users\\you\\Projects\\personel-website', 'D:\\work\\postkit'],
-    readLinkedClaudeMd: true,
-  };
-
-  it('goes into the main project by literal path, sets the variable for the run, and removes it again', () => {
-    expect(buildCliCommand(input)).toBe(
-      `Set-Location -LiteralPath 'C:\\Users\\you\\Projects\\ai-bridge'; $env:${CLAUDE_MD_ENV}=1; claude --add-dir 'C:\\Users\\you\\Projects\\personel-website' --add-dir 'D:\\work\\postkit'; Remove-Item Env:${CLAUDE_MD_ENV}`,
-    );
-  });
-
-  it('leaves the variable, and its removal, out while the CLAUDE.md switch is off', () => {
-    expect(buildCliCommand({ ...input, readLinkedClaudeMd: false })).toBe(
-      "Set-Location -LiteralPath 'C:\\Users\\you\\Projects\\ai-bridge'; claude --add-dir 'C:\\Users\\you\\Projects\\personel-website' --add-dir 'D:\\work\\postkit'",
-    );
-  });
-
-  it('takes a folder with brackets, a dollar sign or a quote literally', () => {
-    const line = buildCliCommand({
-      mainProject: 'C:\\work\\app [v2]',
-      linkedProjects: ["C:\\cost$HOME\\it's"],
-      readLinkedClaudeMd: false,
-    });
-    expect(line).toBe("Set-Location -LiteralPath 'C:\\work\\app [v2]'; claude --add-dir 'C:\\cost$HOME\\it''s'");
-  });
-
-  it('is plain claude when nothing is linked', () => {
-    expect(buildCliCommand({ mainProject: 'C:\\a', linkedProjects: [], readLinkedClaudeMd: false })).toBe(
-      "Set-Location -LiteralPath 'C:\\a'; claude",
-    );
-  });
-});
-
-describe('buildCliCommand elsewhere (sh)', () => {
-  const input = {
-    mainProject: '/home/me/ai-bridge',
-    linkedProjects: ['/home/me/site', "/srv/it's here"],
-    readLinkedClaudeMd: true,
-  };
-
-  it('puts the variable in front of claude on the same line', () => {
-    expect(buildCliCommand(input)).toBe(
-      `cd '/home/me/ai-bridge' && ${CLAUDE_MD_ENV}=1 claude --add-dir '/home/me/site' --add-dir '/srv/it'\\''s here'`,
-    );
-  });
-
-  it('drops the variable while the switch is off', () => {
-    expect(buildCliCommand({ ...input, readLinkedClaudeMd: false })).toBe(
-      "cd '/home/me/ai-bridge' && claude --add-dir '/home/me/site' --add-dir '/srv/it'\\''s here'",
-    );
-  });
-
-  it('can be asked for the other shell explicitly', () => {
-    expect(buildCliCommand({ mainProject: '/a', linkedProjects: ['/b'], readLinkedClaudeMd: false }, 'powershell')).toBe(
-      "Set-Location -LiteralPath '/a'; claude --add-dir '/b'",
-    );
   });
 });

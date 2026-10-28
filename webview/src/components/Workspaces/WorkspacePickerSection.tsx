@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CheckIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 import { useTranslation } from '@/i18n';
 import { workspaceHref } from '@/workspaces/links';
@@ -19,13 +20,16 @@ interface Props {
  * The workspaces at the top of the project picker (board 2G): each with its glyph,
  * its name and its projects as tags, above the projects. Followed, a row makes
  * the window's context that workspace. The workspace this window is in carries a
- * check. Hidden workspaces are never listed.
+ * check. Hidden workspaces are never listed. "New workspace" opens the dialog on
+ * the window's project as the main project (in a workspace window, that
+ * workspace's own main project), since that is the project the user is in.
  *
  * Draws nothing until the backend has answered with workspaces it knows.
  */
 export function WorkspacePickerSection({ onNavigate, query = '' }: Props) {
   const { t } = useTranslation('workspaces');
   const workspaces = useWorkspacesOrNull();
+  const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
   if (!workspaces || workspaces.status !== 'ready') return null;
 
   const currentId = workspaces.windowWorkspace?.workspace.id ?? null;
@@ -80,7 +84,7 @@ export function WorkspacePickerSection({ onNavigate, query = '' }: Props) {
         type="button"
         onClick={() => {
           onNavigate();
-          workspaces.openCreateDialog();
+          workspaces.openCreateDialog(workingDirectory);
         }}
         className="flex w-full items-center gap-2.5 px-2.5 py-1.5 text-start text-xs font-semibold text-accent-primary-hover hover:bg-[var(--surface-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
       >

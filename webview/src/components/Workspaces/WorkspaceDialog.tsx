@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { InformationCircleIcon, XMarkIcon, PlusIcon, ChevronDownIcon, FolderIcon } from '@heroicons/react/24/outline';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { InformationCircleIcon, XMarkIcon, PlusIcon, FolderIcon } from '@heroicons/react/24/outline';
 import { Dialog } from '@/components/Dialog';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { useBridgeContext } from '@/contexts/BridgeContext';
@@ -8,9 +8,8 @@ import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { MessageType, isSameWorkingDir, workingDirName } from '@/shared';
-import { cn } from '@/utils/cn';
-import { buildCliCommand, shellForPath } from '@/workspaces/cliCommand';
 import { buildProjects } from '@/workspaces/projectTags';
+import type { WorkspaceProject } from '@/workspaces/types';
 import { useGitStates } from '@/workspaces/useGitStates';
 import { ProjectTag } from './ProjectTag';
 import { WorkspaceGlyph } from './WorkspaceGlyph';
@@ -20,16 +19,19 @@ interface Props {
   onClose: () => void;
 }
 
-const COPIED_FOR_MS = 2000;
+/** Which of the two project choosers is open: the one under the main project, or the one under the linked projects. */
+type Chooser = 'main' | 'linked';
 
 /**
  * The workspace dialog (board 2C), for creating a workspace and, with the main
  * project fixed, for editing one.
  *
- * The projects are a list with one main project (where the chats live and the CLI
- * starts) and the linked ones; "Add a project" offers the known projects and the
- * folder dialog. Under it the same setup is written as the command line a
- * terminal user would type, since the CLI is the reference interface.
+ * The main project (where the chats live and the CLI starts) is a field of its
+ * own, with the rule about it right under its label; the linked projects are a
+ * list below it. Both are chosen the same way: from the known projects or from
+ * the folder dialog. A workspace starts with the project the dialog was opened
+ * from, or with none, and cannot be created before a main project is chosen: a
+ * guess would be wrong whenever the user is thinking of another project.
  */
 export function WorkspaceDialog({ request, onClose }: Props) {
   const { t } = useTranslation('workspaces');
@@ -51,75 +53,68 @@ export function WorkspaceDialog({ request, onClose }: Props) {
   const [mainPath, setMainPath] = useState(existing?.mainProject ?? (request.mode === 'create' ? request.mainProject ?? '' : ''));
   const [others, setOthers] = useState<string[]>(existing?.linkedProjects ?? []);
   const [readClaudeMd, setReadClaudeMd] = useState(existing?.readLinkedClaudeMd ?? true);
-  const [adding, setAdding] = useState(false);
-  const [cliOpen, setCliOpen] = useState(true);
-  const [copied, setCopied] = useState(false);
+  const [chooser, setChooser] = useState<Chooser | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const nameRef = useRef<HTMLInputElement>(null);
   const cancelDeleteRef = useRef<HTMLButtonElement>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const ids = { name: useId(), cli: useId(), add: useId(), switchLabel: useId(), rule: useId() };
+  const ids = { name: useId(), mainChooser: useId(), linkedChooser: useId(), switchLabel: useId(), rule: useId() };
 
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
-
-  // A workspace started from no project in particular begins with the most recently used one.
+  /** The known projects, the most recently used first. */
   const recent = useMemo(
     () => [...known.projects].sort((a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime()),
     [known.projects],
   );
-  useEffect(() => {
-    if (!editing && !mainPath && recent.length > 0) setMainPath(recent[0].path);
-  }, [editing, mainPath, recent]);
 
   /** The projects in the order the workspace will keep them: the main one first. */
-  const ordered = useMemo(() => buildProjects(mainPath ? [mainPath, ...others] : others), [mainPath, others]);
-  const linked = ordered.filter((project) => !project.isMain).map((project) => project.path);
-  const git = useGitStates(ordered.map((project) => project.path));
+  const projects = useMemo(() => buildProjects(mainPath ? [mainPath, ...others] : others), [mainPath, others]);
+  // Without a main project the list holds only linked ones, whatever `isMain` says of its first entry.
+  const mainProject = mainPath ? projects[0] : null;
+  const linkedProjects = mainPath ? projects.slice(1) : projects;
+  const linked = linkedProjects.map((project) => project.path);
+  const git = useGitStates(projects.map((project) => project.path));
 
-  const addable = recent.filter((project) => !ordered.some((member) => isSameWorkingDir(member.path, project.path)));
-  const cliCommand = mainPath
-    ? buildCliCommand({ mainProject: mainPath, linkedProjects: linked, readLinkedClaudeMd: readClaudeMd })
-    : '';
+  const isMember = (path: string) => projects.some((member) => isSameWorkingDir(member.path, path));
+  /** What the main chooser offers: every known project but the current main one (a linked one may become main). */
+  const mainChoices = recent.filter((project) => !mainPath || !isSameWorkingDir(project.path, mainPath));
+  /** What the linked chooser offers: the known projects that are not in the workspace yet. */
+  const linkChoices = recent.filter((project) => !isMember(project.path));
 
   const trimmed = name.trim();
-  const problem = !trimmed ? t('dialog.needName') : linked.length === 0 ? t('dialog.needLinked') : null;
+  const problem = !trimmed
+    ? t('dialog.needName')
+    : !mainPath
+      ? t('dialog.needMain')
+      : linked.length === 0
+        ? t('dialog.needLinked')
+        : null;
+
+  const toggleChooser = (which: Chooser) => setChooser((open) => (open === which ? null : which));
 
   const addProject = (path: string) => {
-    if (!ordered.some((member) => isSameWorkingDir(member.path, path))) setOthers((current) => [...current, path]);
-    setAdding(false);
+    if (!isMember(path)) setOthers((current) => [...current, path]);
+    setChooser(null);
   };
 
   const removeProject = (path: string) => setOthers((current) => current.filter((other) => !isSameWorkingDir(other, path)));
 
-  /** Another project becomes the main one; the one that was main joins the linked projects. */
+  /** [path] becomes the main project, leaving the linked ones if it was among them. The old main project is replaced, not linked. */
   const chooseMain = (path: string) => {
-    if (isSameWorkingDir(path, mainPath)) return;
-    setOthers((current) => [...(mainPath ? [mainPath] : []), ...current.filter((other) => !isSameWorkingDir(other, path))]);
+    setOthers((current) => current.filter((other) => !isSameWorkingDir(other, path)));
     setMainPath(path);
+    setChooser(null);
   };
 
-  const pickFolder = async () => {
+  const pickFolder = async (onPick: (path: string) => void) => {
     try {
       const answer = await send<{ path?: string | null }>(MessageType.OPEN_FOLDER_DIALOG, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
       const picked = answer?.path;
-      if (typeof picked === 'string' && picked.length > 0) addProject(picked.replace(/\/+$/, '') || picked);
+      if (typeof picked === 'string' && picked.length > 0) onPick(picked.replace(/\/+$/, '') || picked);
     } catch (failure) {
       console.error('[WorkspaceDialog] Folder dialog failed:', failure);
     }
-  };
-
-  const copyCommand = async () => {
-    try {
-      await navigator.clipboard.writeText(cliCommand);
-    } catch {
-      return;
-    }
-    setCopied(true);
-    clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopied(false), COPIED_FOR_MS);
   };
 
   const submit = async (event: FormEvent) => {
@@ -163,9 +158,9 @@ export function WorkspaceDialog({ request, onClose }: Props) {
 
   const onEscape = useCallback(() => {
     if (confirmingDelete) setConfirmingDelete(false);
-    else if (adding) setAdding(false);
+    else if (chooser) setChooser(null);
     else onClose();
-  }, [confirmingDelete, adding, onClose]);
+  }, [confirmingDelete, chooser, onClose]);
 
   const title = editing ? t('dialog.editTitle') : t('dialog.createTitle');
 
@@ -179,7 +174,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
     >
       <form onSubmit={(event) => void submit(event)} className="flex min-h-0 flex-col" aria-describedby={ids.rule}>
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3.5 px-[22px] pb-1.5 pt-[22px]">
-          <WorkspaceGlyph size={30} projectCount={ordered.length} outline="rgb(var(--surface-raised-rgb))" className="mt-0.5" />
+          <WorkspaceGlyph size={30} projectCount={projects.length} outline="rgb(var(--surface-raised-rgb))" className="mt-0.5" />
           <div>
             <h2 className="m-0 font-prose text-[1.6923rem] font-semibold leading-tight">{title}</h2>
             <p className="m-0 mt-1 text-[1.0769rem] leading-normal text-text-secondary">
@@ -212,112 +207,100 @@ export function WorkspaceDialog({ request, onClose }: Props) {
             />
           </div>
 
-          <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-            <legend className="mb-1.5 p-0 text-[1rem] font-semibold">{t('dialog.projectsLabel')}</legend>
-            <ul className="m-0 list-none rounded-xl border border-border-default p-0">
-              {ordered.map((project) => {
-                const state = git.get(project.path);
-                return (
-                  <li key={project.path} className="grid grid-cols-[minmax(0,1fr)_auto_32px] items-center gap-3 border-b border-border-subtle py-[11px] pe-2.5 ps-3.5">
-                    <span className="flex min-w-0 flex-col gap-[5px]">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <ProjectTag name={project.name} colorIndex={project.colorIndex} />
-                        {project.isMain ? (
-                          <span className="text-[0.923rem] font-semibold text-accent-primary-hover">{t('dialog.main')}</span>
-                        ) : (
-                          <span className="text-[0.923rem] font-semibold text-text-secondary">{t('dialog.linked')}</span>
-                        )}
-                        {state?.branch && (
-                          <span className="inline-flex items-center gap-1 text-[0.923rem] text-text-secondary">
-                            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <circle cx="5" cy="4" r="1.6" /><circle cx="5" cy="12" r="1.6" /><circle cx="11" cy="6" r="1.6" />
-                              <path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3" />
-                            </svg>
-                            {state.branch}
-                          </span>
-                        )}
-                      </span>
-                      <span dir="ltr" title={project.path} className="truncate font-mono text-[0.923rem] text-text-secondary">{project.path}</span>
-                    </span>
-                    {!editing && ordered.length > 1 ? (
-                      <label className="inline-flex items-center gap-1.5 whitespace-nowrap text-[1rem]">
-                        <input
-                          type="radio"
-                          name={`${ids.name}-main`}
-                          checked={project.isMain}
-                          onChange={() => chooseMain(project.path)}
-                          className="m-0 h-4 w-4 accent-[#1F6B57]"
-                        />
-                        {t('dialog.mainChoice')}
-                      </label>
-                    ) : (
-                      <span aria-hidden="true" />
-                    )}
-                    {project.isMain ? (
-                      <span aria-hidden="true" />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => removeProject(project.path)}
-                        aria-label={t('dialog.removeProject', { project: project.name })}
-                        title={t('dialog.removeProject', { project: project.name })}
-                        className="grid h-8 w-8 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
-                      >
-                        <XMarkIcon width={14} height={14} aria-hidden="true" />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-              <li>
-                <button
-                  type="button"
-                  aria-expanded={adding}
-                  aria-controls={adding ? ids.add : undefined}
-                  onClick={() => setAdding((open) => !open)}
-                  className="flex w-full items-center gap-2 rounded-b-xl px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
-                >
-                  <PlusIcon width={16} height={16} aria-hidden="true" />
-                  {t('dialog.addProject')}
-                  <span className="ms-auto text-[0.9615rem] font-normal text-text-secondary">{t('dialog.addProjectHint')}</span>
-                </button>
-                {adding && (
-                  <div id={ids.add} className="border-t border-border-subtle">
-                    <ul className="m-0 max-h-48 list-none overflow-y-auto p-0" aria-label={t('dialog.knownProjects')}>
-                      {addable.length === 0 && (
-                        <li className="px-3.5 py-2.5 text-[0.9615rem] text-text-secondary">{t('dialog.noOtherProjects')}</li>
-                      )}
-                      {addable.map((project) => (
-                        <li key={project.path}>
-                          <button
-                            type="button"
-                            onClick={() => addProject(project.path)}
-                            className="flex w-full min-w-0 flex-col items-start gap-px px-3.5 py-2 text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
-                          >
-                            <span className="text-[1.0385rem] font-semibold">{project.name || workingDirName(project.path)}</span>
-                            <span dir="ltr" className="max-w-full truncate font-mono text-[0.923rem] text-text-secondary">{project.path}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+            <legend className="mb-1.5 p-0 text-[1rem] font-semibold">{t('dialog.main')}</legend>
+            <p id={ids.rule} className="m-0 flex items-start gap-2.5 text-[1rem] leading-normal text-text-secondary">
+              <InformationCircleIcon width={16} height={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+              <span>{t('dialog.rule')}</span>
+            </p>
+            <div className="overflow-hidden rounded-xl border border-border-default">
+              {mainProject ? (
+                <ProjectRow
+                  project={mainProject}
+                  branch={git.get(mainProject.path)?.branch}
+                  trailing={editing ? undefined : (
                     <button
                       type="button"
-                      onClick={() => void pickFolder()}
-                      className="flex w-full items-center gap-2 border-t border-border-subtle px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                      aria-expanded={chooser === 'main'}
+                      aria-controls={chooser === 'main' ? ids.mainChooser : undefined}
+                      onClick={() => toggleChooser('main')}
+                      className="h-8 rounded-lg px-2.5 text-[1rem] font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                     >
-                      <FolderIcon width={16} height={16} aria-hidden="true" />
-                      {t('dialog.pickFolder')}
+                      {t('dialog.changeMain')}
                     </button>
-                  </div>
-                )}
-              </li>
-            </ul>
+                  )}
+                />
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={chooser === 'main'}
+                  aria-controls={chooser === 'main' ? ids.mainChooser : undefined}
+                  onClick={() => toggleChooser('main')}
+                  className="flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                >
+                  <PlusIcon width={16} height={16} aria-hidden="true" />
+                  {t('dialog.chooseMain')}
+                  <span className="ms-auto text-[0.9615rem] font-normal text-text-secondary">{t('dialog.addProjectHint')}</span>
+                </button>
+              )}
+              {chooser === 'main' && (
+                <ProjectChooser
+                  id={ids.mainChooser}
+                  choices={mainChoices}
+                  onPick={chooseMain}
+                  onPickFolder={() => void pickFolder(chooseMain)}
+                />
+              )}
+            </div>
           </fieldset>
 
-          <p id={ids.rule} className="m-0 flex items-start gap-2.5 text-[1rem] leading-normal text-text-secondary">
-            <InformationCircleIcon width={16} height={16} aria-hidden="true" className="mt-0.5 shrink-0" />
-            <span>{t('dialog.rule')}</span>
-          </p>
+          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+            <legend className="mb-1.5 p-0 text-[1rem] font-semibold">{t('dialog.linkedLabel')}</legend>
+            <div className="overflow-hidden rounded-xl border border-border-default">
+              <ul className="m-0 list-none p-0">
+                {linkedProjects.map((project) => (
+                  <li key={project.path} className="border-b border-border-subtle">
+                    <ProjectRow
+                      project={project}
+                      branch={git.get(project.path)?.branch}
+                      trailing={(
+                        <button
+                          type="button"
+                          onClick={() => removeProject(project.path)}
+                          aria-label={t('dialog.removeProject', { project: project.name })}
+                          title={t('dialog.removeProject', { project: project.name })}
+                          className="grid h-8 w-8 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                        >
+                          <XMarkIcon width={14} height={14} aria-hidden="true" />
+                        </button>
+                      )}
+                    />
+                  </li>
+                ))}
+                <li>
+                  <button
+                    type="button"
+                    aria-expanded={chooser === 'linked'}
+                    aria-controls={chooser === 'linked' ? ids.linkedChooser : undefined}
+                    onClick={() => toggleChooser('linked')}
+                    className="flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                  >
+                    <PlusIcon width={16} height={16} aria-hidden="true" />
+                    {t('dialog.addProject')}
+                    <span className="ms-auto text-[0.9615rem] font-normal text-text-secondary">{t('dialog.addProjectHint')}</span>
+                  </button>
+                  {chooser === 'linked' && (
+                    <ProjectChooser
+                      id={ids.linkedChooser}
+                      choices={linkChoices}
+                      onPick={addProject}
+                      onPickFolder={() => void pickFolder(addProject)}
+                    />
+                  )}
+                </li>
+              </ul>
+            </div>
+          </fieldset>
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl border border-border-default px-3.5 py-3">
             <div>
@@ -325,39 +308,6 @@ export function WorkspaceDialog({ request, onClose }: Props) {
               <span className="text-[0.9615rem] text-text-secondary">{t('dialog.claudeMdHint')}</span>
             </div>
             <ToggleSwitch checked={readClaudeMd} onChange={setReadClaudeMd} ariaLabel={t('dialog.claudeMdTitle')} />
-          </div>
-
-          <div className="overflow-hidden rounded-xl border border-border-default">
-            <div className="flex items-center gap-2 pe-2.5">
-              <button
-                type="button"
-                aria-expanded={cliOpen}
-                aria-controls={ids.cli}
-                onClick={() => setCliOpen((open) => !open)}
-                className="flex flex-1 items-center gap-2 px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
-              >
-                <ChevronDownIcon width={14} height={14} aria-hidden="true" className={cn('transition-transform', !cliOpen && '-rotate-90 rtl:rotate-90')} />
-                {t('dialog.cliToggle')}
-              </button>
-              <button
-                type="button"
-                onClick={() => void copyCommand()}
-                disabled={!cliCommand}
-                className="h-[26px] rounded-[7px] border border-border-default bg-surface-raised px-2.5 text-[0.9615rem] font-semibold hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
-              >
-                {copied ? t('dialog.cliCopied') : t('dialog.cliCopy')}
-              </button>
-              <span role="status" className="sr-only">{copied ? t('dialog.cliCopied') : ''}</span>
-            </div>
-            {cliOpen && (
-              <div id={ids.cli}>
-                <pre dir="ltr" className="m-0 overflow-x-auto whitespace-pre-wrap break-all border-t border-border-subtle bg-surface-hover px-3.5 py-3 font-mono text-[0.923rem] leading-[1.7]">
-                  <span className="text-text-secondary"># {mainPath && shellForPath(mainPath) === 'powershell' ? t('dialog.cliShellPowerShell') : t('dialog.cliShellSh')}{'\n'}</span>
-                  <code data-testid="workspace-cli">{cliCommand}</code>
-                </pre>
-                <p className="m-0 bg-surface-hover px-3.5 pb-2.5 text-[0.9615rem] text-text-secondary">{t('dialog.cliNote')}</p>
-              </div>
-            )}
           </div>
         </div>
 
@@ -403,7 +353,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
               </button>
             ) : (
               <span className="text-[0.9615rem] text-text-secondary" aria-live="polite">
-                {problem && trimmed ? problem : t('dialog.summary', { count: ordered.length })}
+                {problem && trimmed ? problem : t('dialog.summary', { count: projects.length })}
               </span>
             )}
             <span className="flex-1" />
@@ -426,5 +376,79 @@ export function WorkspaceDialog({ request, onClose }: Props) {
         )}
       </form>
     </Dialog>
+  );
+}
+
+interface ProjectRowProps {
+  project: WorkspaceProject;
+  /** The project's git branch, when the backend could say it. */
+  branch?: string | null;
+  /** The row's one action at its end: remove, change; none for a project that is fixed. */
+  trailing?: ReactNode;
+}
+
+/** One project of the workspace: its tag, its git branch and its path, with [trailing] at the end. */
+function ProjectRow({ project, branch, trailing }: ProjectRowProps) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-[11px] pe-2.5 ps-3.5">
+      <span className="flex min-w-0 flex-col gap-[5px]">
+        <span className="flex flex-wrap items-center gap-2">
+          <ProjectTag name={project.name} colorIndex={project.colorIndex} />
+          {branch && (
+            <span className="inline-flex items-center gap-1 text-[0.923rem] text-text-secondary">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <circle cx="5" cy="4" r="1.6" /><circle cx="5" cy="12" r="1.6" /><circle cx="11" cy="6" r="1.6" />
+                <path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3" />
+              </svg>
+              {branch}
+            </span>
+          )}
+        </span>
+        <span dir="ltr" title={project.path} className="truncate font-mono text-[0.923rem] text-text-secondary">{project.path}</span>
+      </span>
+      {trailing}
+    </div>
+  );
+}
+
+interface ProjectChooserProps {
+  id: string;
+  /** The known projects to offer, in the order to list them. */
+  choices: ReadonlyArray<{ name: string; path: string }>;
+  onPick: (path: string) => void;
+  onPickFolder: () => void;
+}
+
+/** The known projects and "Choose a folder…", opened under a row: the same chooser for the main project and the linked ones. */
+function ProjectChooser({ id, choices, onPick, onPickFolder }: ProjectChooserProps) {
+  const { t } = useTranslation('workspaces');
+  return (
+    <div id={id} className="border-t border-border-subtle">
+      <ul className="m-0 max-h-48 list-none overflow-y-auto p-0" aria-label={t('dialog.knownProjects')}>
+        {choices.length === 0 && (
+          <li className="px-3.5 py-2.5 text-[0.9615rem] text-text-secondary">{t('dialog.noOtherProjects')}</li>
+        )}
+        {choices.map((project) => (
+          <li key={project.path}>
+            <button
+              type="button"
+              onClick={() => onPick(project.path)}
+              className="flex w-full min-w-0 flex-col items-start gap-px px-3.5 py-2 text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+            >
+              <span className="text-[1.0385rem] font-semibold">{project.name || workingDirName(project.path)}</span>
+              <span dir="ltr" className="max-w-full truncate font-mono text-[0.923rem] text-text-secondary">{project.path}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={onPickFolder}
+        className="flex w-full items-center gap-2 border-t border-border-subtle px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+      >
+        <FolderIcon width={16} height={16} aria-hidden="true" />
+        {t('dialog.pickFolder')}
+      </button>
+    </div>
   );
 }

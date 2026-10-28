@@ -15,6 +15,11 @@ const store = vi.hoisted(() => ({
 vi.mock('@/contexts/WorkspacesContext', () => ({
   useWorkspacesOrNull: () => store.value,
 }));
+// The project the window works in; null where there is no working-directory provider.
+const windowDir = vi.hoisted(() => ({ value: null as null | { workingDirectory: string | null; workspaceId?: string | null } }));
+vi.mock('@/contexts/WorkingDirContext', () => ({
+  useWorkingDirOrNull: () => windowDir.value,
+}));
 
 import { WorkspacePickerSection } from '../WorkspacePickerSection';
 import { WorkspacesSection } from '../WorkspacesSection';
@@ -41,6 +46,7 @@ const withRouter = (node: React.ReactNode) => <MemoryRouter>{node}</MemoryRouter
 beforeEach(() => {
   vi.clearAllMocks();
   store.value = null;
+  windowDir.value = null;
 });
 afterEach(cleanup);
 
@@ -97,6 +103,31 @@ describe('WorkspacePickerSection (board 2G)', () => {
     expect(onNavigate).toHaveBeenCalledTimes(2);
   });
 
+  it('starts the new workspace from the project of the window, as its main project', () => {
+    provide(all);
+    windowDir.value = { workingDirectory: 'D:\\Projects\\postkit' };
+    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
+    expect(openCreateDialog).toHaveBeenCalledTimes(1);
+    expect(openCreateDialog).toHaveBeenCalledWith('D:\\Projects\\postkit');
+  });
+
+  it('starts from the main project of the workspace when the window is in one', () => {
+    provide(all, {}, all[2]);
+    windowDir.value = { workingDirectory: 'D:\\Projects\\site', workspaceId: 'w3' };
+    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
+    expect(openCreateDialog).toHaveBeenCalledWith('D:\\Projects\\site');
+  });
+
+  it('starts from no project where the window has none', () => {
+    provide(all);
+    windowDir.value = { workingDirectory: null };
+    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
+    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
+    expect(openCreateDialog).toHaveBeenCalledWith(null);
+  });
+
   it('draws nothing without workspaces: no provider, an unsupported backend, or one still answering', () => {
     const { container, rerender } = render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
     expect(container).toBeEmptyDOMElement();
@@ -133,7 +164,8 @@ describe('WorkspacesSection (the Projects page)', () => {
     render(withRouter(<WorkspacesSection query="" />));
     expect(screen.getByText(/No workspaces yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
-    expect(openCreateDialog).toHaveBeenCalled();
+    // No project is open on the Projects page: the dialog starts with none, and the user chooses it.
+    expect(openCreateDialog).toHaveBeenCalledWith();
   });
 
   it('edits a workspace from its row', () => {

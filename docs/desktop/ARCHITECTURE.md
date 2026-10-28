@@ -329,7 +329,8 @@ the push, and the `ensure.rs` / argv change. Tests run on the fake CLI: it check
 restart on `LINK_PROJECT`, the session filter and round trips of a file with unknown keys.
 
 **R5b, UI** (boards 2C–2G, `docs/desktop/design/`):
-- the create dialog with the "Komut satırı karşılığı" line;
+- the create dialog (the board's "Komut satırı karşılığı" line was dropped later; the main project is a field of its own,
+  started from the project the dialog was opened on and never guessed);
 - workspace rows above projects in the rail and the picker, with the glyph;
 - the workspace chip in the header;
 - project tags on steps and paths (`[project] relative/path`, colours from the brief, assigned per project in a stable

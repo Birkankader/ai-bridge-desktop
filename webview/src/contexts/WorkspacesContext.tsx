@@ -32,7 +32,7 @@ export type WorkspacesStatus = 'loading' | 'ready' | 'unavailable';
 
 /** What the workspace dialog was opened for. */
 export type WorkspaceDialogRequest =
-  | { mode: 'create'; /** The project the new workspace starts from (the window's, usually). */ mainProject: string | null }
+  | { mode: 'create'; /** The project the new workspace starts from (the window's); null where none is open, and the dialog asks for it. */ mainProject: string | null }
   | { mode: 'edit'; workspaceId: string };
 
 export interface LinkProjectOptions {

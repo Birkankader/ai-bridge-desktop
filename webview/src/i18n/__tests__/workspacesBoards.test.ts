@@ -14,8 +14,9 @@ const tr = resources.tr.workspaces as {
 };
 
 describe('Turkish workspace copy matches the boards', () => {
-  it('2C draws the linked tag as "Bağlı"', () => {
-    expect(tr.dialog.linked).toBe('Bağlı');
+  it('2C names the two project fields "Ana proje" and "Bağlı projeler"', () => {
+    expect(tr.dialog.main).toBe('Ana proje');
+    expect(tr.dialog.linkedLabel).toBe('Bağlı projeler');
   });
 
   it('2G draws the picker search field, the membership lines and the footnote', () => {

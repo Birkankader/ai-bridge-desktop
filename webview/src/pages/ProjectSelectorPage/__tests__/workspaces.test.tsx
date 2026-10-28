@@ -67,6 +67,8 @@ describe('the Projects page and workspaces (board 2C)', () => {
     expect(buttons.length).toBeGreaterThanOrEqual(1);
     fireEvent.click(buttons[0]);
     expect(openCreateDialog).toHaveBeenCalledTimes(1);
+    // No project is open here, so none is offered as the main project.
+    expect(openCreateDialog).toHaveBeenCalledWith();
   });
 
   it('lists the visible workspaces above the projects, with an edit and a delete action each', async () => {

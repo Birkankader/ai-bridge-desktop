@@ -18,6 +18,8 @@ vi.mock('@/contexts/BridgeContext', () => ({
 
 vi.mock('@/contexts/WorkingDirContext', () => ({
   useWorkingDir: () => ({ workingDirectory: '/repo', rootDir: '/repo' }),
+  // The workspaces section of the menu starts "New workspace" from the window's project.
+  useWorkingDirOrNull: () => ({ workingDirectory: '/repo', rootDir: '/repo' }),
 }));
 
 vi.mock('@/contexts/SettingsContext', () => ({
