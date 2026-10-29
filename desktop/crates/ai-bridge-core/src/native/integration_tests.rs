@@ -983,7 +983,7 @@ async fn native_failed_queued_turn_never_ends_the_next_permission_wait() {
         let _ = first_seen.send(());
         let _ = fail.await;
         first
-            .write_all(b"HTTP/1.1 500 Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .write_all(b"HTTP/1.1 400 Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             .await
             .unwrap();
         drop(first);
@@ -1061,17 +1061,16 @@ async fn native_malformed_tool_arguments_are_never_executed_and_mixed_sse_is_pre
         hold: false,
         status: 200,
         content_type: "text/event-stream",
-    },Reply::final_text("resumed safely")])
+    },Reply::final_text("resumed safely"),Reply::final_text("after reload")])
     .await;
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-malformed");
     configure(&rig, &gateway, "malformed", &cwd);
-    assert!(rig
-        .services
+    rig.services
         .native
         .execute(turn("malformed", &cwd, "write"), "test")
         .await
-        .is_err());
+        .unwrap();
     let records = rig.services.native.store.read(&cwd, "malformed").unwrap();
     assert!(records
         .iter()
@@ -1079,9 +1078,24 @@ async fn native_malformed_tool_arguments_are_never_executed_and_mixed_sse_is_pre
     assert!(!records.iter().any(
         |r| r["event"]["type"] == "tool_intent" || r["event"]["type"] == "permission_requested"
     ));
-    assert!(!records
+    let provider_message = records
         .iter()
-        .any(|r| r["event"]["type"] == "provider_message"));
+        .find(|r| r["event"]["type"] == "provider_message")
+        .unwrap();
+    assert_eq!(
+        provider_message["event"]["message"]["tool_calls"][0]["function"]["arguments"], "{broken",
+        "the journal keeps the original provider call"
+    );
+    let result = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(result["event"]["isError"], true);
+    assert_eq!(result["event"]["outcome"], "not_started");
+    assert!(result["event"]["content"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("not valid JSON"));
     let roots = crate::native::tools::paths::canonical_roots(&[cwd.clone().into()]).unwrap();
     let accounting = rig
         .services
@@ -1095,8 +1109,8 @@ async fn native_malformed_tool_arguments_are_never_executed_and_mixed_sse_is_pre
         accounting["lastProviderUsage"]["model"],
         "company/arbitrary-model"
     );
-    assert!(accounting["lastProviderUsage"]["promptTokens"].is_null());
-    assert!(accounting["lastProviderUsage"]["completionTokens"].is_null());
+    assert_eq!(accounting["lastProviderUsage"]["promptTokens"], 12);
+    assert_eq!(accounting["lastProviderUsage"]["completionTokens"], 5);
     assert!(accounting["contextLimitTokens"].is_null());
     let reloaded = NativeRuntime::new(
         &rig.services.paths,
@@ -1111,14 +1125,17 @@ async fn native_malformed_tool_arguments_are_never_executed_and_mixed_sse_is_pre
         .await
         .unwrap();
     let requests = gateway.requests.lock().unwrap();
-    assert_eq!(requests.len(), 2);
-    let messages = requests[1]["messages"].as_array().unwrap();
-    assert!(!messages
+    assert_eq!(requests.len(), 3);
+    let messages = requests[2]["messages"].as_array().unwrap();
+    let assistant = messages
         .iter()
-        .any(|m| m.get("tool_calls").is_some() || m["role"] == "tool"));
+        .find(|message| message.get("tool_calls").is_some())
+        .unwrap();
+    assert_eq!(assistant["tool_calls"][0]["function"]["arguments"], "{}");
+    assert!(messages.iter().any(|message| message["role"] == "tool"));
     assert!(messages
         .iter()
-        .any(|m| m["content"] == "inspect and continue"));
+        .any(|message| message["content"] == "inspect and continue"));
 }
 
 #[tokio::test]
@@ -1247,7 +1264,7 @@ async fn native_context_overflow_compacts_automatically_once_and_retries() {
 async fn failed_automatic_compaction_keeps_the_conversation_usable() {
     let gateway = Gateway::new(vec![
         Reply::error(400, OVERFLOW_BODY),
-        Reply::error(500, r#"{"error":{"message":"summary endpoint failed"}}"#),
+        Reply::error(400, r#"{"error":{"message":"summary endpoint failed"}}"#),
         Reply::final_text("RECOVERED TURN"),
     ])
     .await;
@@ -1646,7 +1663,7 @@ async fn native_mcp_stdio_sampling_provider_failure_answers_the_server_and_never
     let (installed, _, name) = install_sampling_server(&rig, "normal").await;
     let gateway = Gateway::new(vec![
         Reply::tools(vec![("sample-1", &name, json!({}))]),
-        Reply::error(500, "boom"),
+        Reply::error(400, "boom"),
         Reply::final_text("done"),
     ])
     .await;
@@ -1701,4 +1718,216 @@ async fn native_mcp_stdio_sampling_is_cancelled_with_the_turn() {
         .find(|record| record["event"]["type"] == "mcp_sampling")
         .unwrap();
     assert_eq!(event["event"]["outcome"], "cancelled");
+}
+#[tokio::test]
+async fn native_retries_before_the_stream_and_records_the_wait() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-retry");
+    let session = "native-retry";
+    let gateway = Gateway::new(vec![
+        Reply::error(429, "rate limited; retry after 0 seconds"),
+        Reply::final_text("retried"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "retry")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let retry = records
+        .iter()
+        .find(|record| record["event"]["type"] == "provider_retry")
+        .unwrap();
+    assert_eq!(retry["event"]["attempt"], 1);
+    assert_eq!(retry["event"]["status"], 429);
+    assert_eq!(retry["event"]["reason"], "http");
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn native_returns_invalid_and_unknown_calls_to_the_model_and_sanitizes_history() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-invalid-calls");
+    let session = "native-invalid-calls";
+    let bad = Reply::frames(vec![json!({"choices":[{"index":0,"delta":{"tool_calls":[
+        {"index":0,"id":"bad-json","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"x"}},
+        {"index":1,"id":"bad-name","type":"function","function":{"name":"unknown_tool","arguments":"{}"}}
+    ]},"finish_reason":"tool_calls"}]})]);
+    let gateway = Gateway::new(vec![bad, Reply::final_text("recovered")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "try"), "invalid")
+        .await
+        .unwrap();
+    {
+        let requests = gateway.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        let assistant = requests[1]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["tool_calls"].is_array())
+            .unwrap();
+        assert_eq!(
+            assistant["tool_calls"][0]["function"]["arguments"], "{}",
+            "provider history must contain valid JSON even when the journal keeps the raw call"
+        );
+        assert!(requests[1]["messages"]
+            .to_string()
+            .contains("not valid JSON"));
+        assert!(requests[1]["messages"]
+            .to_string()
+            .contains("not available in this request snapshot"));
+    }
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let results = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "tool_result")
+        .collect::<Vec<_>>();
+    assert_eq!(results.len(), 2);
+    assert!(results
+        .iter()
+        .all(|record| record["event"]["isError"] == true
+            && record["event"]["outcome"] == "not_started"));
+    let original = records
+        .iter()
+        .find(|record| record["event"]["type"] == "provider_message")
+        .unwrap();
+    assert_eq!(
+        original["event"]["message"]["tool_calls"][0]["function"]["arguments"],
+        "{\"path\":\"x"
+    );
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn native_length_text_completes_with_a_truncation_notice() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-length-text");
+    let session = "native-length-text";
+    let truncated = Reply::frames(vec![
+        json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":"length"}]}),
+    ]);
+    let gateway = Gateway::new(vec![truncated]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "write"), "length")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records
+        .iter()
+        .any(|record| record["event"]["type"] == "response_truncated"));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn native_budget_exhaustion_ends_the_turn_without_an_error() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-budget");
+    let session = "native-budget";
+    let gateway = Gateway::new(vec![Reply::tools(vec![("list", "list_files", json!({}))])]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .config
+        .update(&json!({"requestBudget":1}))
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "list"), "budget")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records
+        .iter()
+        .any(|record| record["event"]["type"] == "turn_budget_exhausted"));
+    assert_eq!(
+        records.last().unwrap()["event"]["status"],
+        "budget_exhausted"
+    );
+}
+
+#[tokio::test]
+async fn native_command_timeout_is_returned_to_the_model_and_the_turn_continues() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-command-timeout");
+    let session = "native-command-timeout";
+    let command = if cfg!(windows) {
+        "Start-Sleep -Milliseconds 500"
+    } else {
+        "sleep 0.5"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "slow",
+            "run_command",
+            json!({"command":command,"timeout_ms":1}),
+        )]),
+        Reply::final_text("inspected"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "run");
+    let running = tokio::spawn(async move { native.execute(request, "timeout").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let result = records
+        .iter()
+        .find(|record| record["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(result["event"]["isError"], true);
+    assert_eq!(result["event"]["outcome"], "unknown");
+    assert_eq!(result["event"]["content"]["termination"], "timed_out");
+    assert_eq!(result["event"]["content"]["inspectionRequired"], true);
+    assert!(result["event"]["content"]["notice"]
+        .as_str()
+        .unwrap()
+        .contains("inspect"));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+#[tokio::test]
+async fn native_length_with_a_tool_call_never_executes_the_cut_call() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-length-call");
+    let session = "native-length-call";
+    let cut = Reply::frames(vec![json!({"choices":[{"index":0,"delta":{"tool_calls":[
+        {"index":0,"id":"cut-call","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"cut\",\"content\":\"partial"}}
+    ]},"finish_reason":"length"}]})]);
+    let gateway = Gateway::new(vec![cut, Reply::final_text("split it")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "write a large file"), "length-call")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let result = records
+        .iter()
+        .find(|record| record["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(result["event"]["isError"], true);
+    assert_eq!(result["event"]["outcome"], "not_started");
+    assert!(result["event"]["content"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("cut off"));
+    assert!(!records
+        .iter()
+        .any(|record| record["event"]["type"] == "tool_intent"
+            || record["event"]["type"] == "permission_requested"));
+    assert!(!std::path::Path::new(&cwd).join("cut").exists());
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
 }

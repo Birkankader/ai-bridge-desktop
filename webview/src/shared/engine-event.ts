@@ -12,9 +12,13 @@ export type EngineEvent =
   | { type: 'mcp_response'; serverId: string; configRevision: string; catalogueRevision?: string; toolCallId?: string; method: string; raw: unknown }
   | { type: 'mcp_uncertain'; toolCallId: string; serverId: string; serverName: string; originalToolName: string; configRevision: string; message: string }
   | { type: 'toolset_snapshot'; toolsetId: string; definitions: unknown[]; mcp: import('./native-mcp').NativeMcpToolRoute[] }
-  | { type: 'usage'; usage: unknown; requestId?: string; purpose?: 'chat' | 'compaction' }
-  | { type: 'provider_frame'; requestId?: string; purpose?: 'chat' | 'compaction' }
-  | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction'; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
+  | { type: 'usage'; usage: unknown; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
+  | { type: 'provider_frame'; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
+  | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
+  | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection' }
+  | { type: 'prompt_context'; rules: Array<{ path: string; bytes: number; truncated: boolean }>; skipped: Array<{ path: string; reason: string }> }
+  | { type: 'response_truncated'; messageId: string; message: string }
+  | { type: 'turn_budget_exhausted'; message: string }
   | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' }
   | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' }
   | { type: 'compaction_finished'; compactionId: string; status: 'cancelled' | 'failed'; error?: string; trigger?: 'manual' | 'automatic' }
@@ -36,7 +40,7 @@ export type EngineEvent =
   | { type: 'checkpoint_recorded'; checkpointId: string; mutationId: string; toolCallId: string }
   | { type: 'checkpoint_restore_started'; restoreId: string; checkpointId: string }
   | { type: 'checkpoint_restore_finished'; restoreId: string; checkpointId: string; status: import('./native-checkpoint').NativeRestoreStatus; files: import('./native-checkpoint').NativeRestoreFile[]; message: string }
-  | { type: 'turn_ended'; status: 'completed' | 'failed' | 'cancelled' };
+  | { type: 'turn_ended'; status: 'completed' | 'failed' | 'cancelled' | 'budget_exhausted' };
 
 export interface EngineEventEnvelope {
   schemaVersion: 1;
@@ -65,6 +69,7 @@ export interface NativeProviderProfile {
   credentialSource: 'stored' | 'environment';
   environmentVariable?: string;
   hasApiKey: boolean;
+  requestBudget: number;
 }
 
 /** These controls describe implemented native capabilities, independently of Claude/ACP. */

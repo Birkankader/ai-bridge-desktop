@@ -13,6 +13,9 @@ use std::{
 const MAX_FRAME: usize = 2 * 1024 * 1024;
 const MAX_RESPONSE: usize = 32 * 1024 * 1024;
 const MAX_ERROR_BODY: usize = 8 * 1024;
+const MAX_ATTEMPTS: usize = 4;
+const RETRY_CAP: Duration = Duration::from_secs(60);
+const RETRYABLE: [u16; 7] = [408, 429, 500, 502, 503, 504, 529];
 const CONTEXT_OVERFLOW: &str =
     "Provider rejected the request because it exceeds the model context window.";
 const OVERFLOW_MARKERS: [&str; 8] = [
@@ -36,6 +39,42 @@ pub fn context_overflow(error: &str) -> bool {
 pub async fn cancelled(cancel: &AtomicBool) {
     while !cancel.load(Ordering::SeqCst) {
         tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+/// `Retry-After` wins, then a "retry after N seconds" body, then jittered exponential backoff.
+/// Waits are capped at 60 seconds so a turn stays under user control.
+fn retry_delay(
+    headers: Option<&reqwest::header::HeaderMap>,
+    body: &str,
+    attempt: usize,
+) -> Duration {
+    let header = headers
+        .and_then(|headers| headers.get("retry-after"))
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok());
+    let from_body = || {
+        let lower = body.to_lowercase();
+        let at = lower.find("retry after")? + "retry after".len();
+        let digits = lower[at..]
+            .trim_start()
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect::<String>();
+        digits.parse::<u64>().ok()
+    };
+    let explicit = header.or_else(from_body);
+    let seconds = explicit.unwrap_or_else(|| 1u64 << (attempt.saturating_sub(1)).min(6));
+    let jitter = if explicit.is_some() {
+        0
+    } else {
+        u64::from(uuid::Uuid::new_v4().as_bytes()[0]) % 500
+    };
+    (Duration::from_secs(seconds) + Duration::from_millis(jitter)).min(RETRY_CAP)
+}
+async fn retry_wait(delay: Duration, cancel: &AtomicBool) -> Result<(), String> {
+    tokio::select! {
+        _ = tokio::time::sleep(delay) => Ok(()),
+        _ = cancelled(cancel) => Err("Cancelled".into()),
     }
 }
 
@@ -123,32 +162,68 @@ async fn stream_with(
     if let Some(max_tokens) = max_tokens {
         body["max_tokens"] = json!(max_tokens);
     }
-    let request = client
-        .post(profile.public["endpoint"].as_str().unwrap())
-        .bearer_auth(&profile.api_key)
-        .header("Content-Type", "application/json")
-        .body(body.to_string())
-        .send();
-    let mut response = tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result.map_err(|_|"Provider connection failed (URL and credentials redacted).")?};
-    if !response.status().is_success() {
-        let status = response.status().as_u16();
-        let mut body = Vec::new();
-        while body.len() < MAX_ERROR_BODY {
-            let chunk = tokio::select! {
-                _ = cancelled(&cancel) => return Err("Cancelled".into()),
-                chunk = response.chunk() => match chunk {
-                    Ok(Some(chunk)) => chunk,
-                    _ => break,
-                },
-            };
-            let take = chunk.len().min(MAX_ERROR_BODY - body.len());
-            body.extend_from_slice(&chunk[..take]);
+    let request_body = body.to_string();
+    let mut response = None;
+    for attempt in 1..=MAX_ATTEMPTS {
+        if cancel.load(Ordering::SeqCst) {
+            return Err("Cancelled".into());
         }
-        if mentions_overflow(&String::from_utf8_lossy(&body)) {
-            return Err(CONTEXT_OVERFLOW.into());
+        let request = client
+            .post(profile.public["endpoint"].as_str().unwrap())
+            .bearer_auth(&profile.api_key)
+            .header("Content-Type", "application/json")
+            .body(request_body.clone())
+            .send();
+        let candidate = tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result};
+        match candidate {
+            Ok(candidate) if candidate.status().is_success() => {
+                response = Some(candidate);
+                break;
+            }
+            Ok(candidate) => {
+                let status = candidate.status().as_u16();
+                let headers = candidate.headers().clone();
+                let mut error_body = Vec::new();
+                let mut candidate = candidate;
+                while error_body.len() < MAX_ERROR_BODY {
+                    let chunk = tokio::select! {
+                        _ = cancelled(&cancel) => return Err("Cancelled".into()),
+                        chunk = candidate.chunk() => match chunk {
+                            Ok(Some(chunk)) => chunk,
+                            _ => break,
+                        },
+                    };
+                    let take = chunk.len().min(MAX_ERROR_BODY - error_body.len());
+                    error_body.extend_from_slice(&chunk[..take]);
+                }
+                let text = String::from_utf8_lossy(&error_body).into_owned();
+                if mentions_overflow(&text) {
+                    return Err(CONTEXT_OVERFLOW.into());
+                }
+                if !RETRYABLE.contains(&status) || attempt == MAX_ATTEMPTS {
+                    return Err(format!("Provider returned HTTP {status}."));
+                }
+                let delay = retry_delay(Some(&headers), &text, attempt);
+                emit(
+                    json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(delay.as_millis() as u64).div_ceil(1000),"status":status,"reason":"http"}),
+                    None,
+                )?;
+                retry_wait(delay, &cancel).await?;
+            }
+            Err(_) => {
+                if attempt == MAX_ATTEMPTS {
+                    return Err("Provider connection failed (URL and credentials redacted).".into());
+                }
+                let delay = retry_delay(None, "", attempt);
+                emit(
+                    json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(delay.as_millis() as u64).div_ceil(1000),"status":Value::Null,"reason":"connection"}),
+                    None,
+                )?;
+                retry_wait(delay, &cancel).await?;
+            }
         }
-        return Err(format!("Provider returned HTTP {status}."));
     }
+    let mut response = response.ok_or("Provider did not return a response.")?;
     let request_id = response
         .headers()
         .get("x-request-id")
@@ -160,6 +235,7 @@ async fn stream_with(
     let mut calls: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
     let mut done = false;
     let mut finished = false;
+    let mut truncated = false;
     let mut finish_reason = String::new();
     while !done {
         let chunk = tokio::select! {_ = cancelled(&cancel)=>return Err("Cancelled".into()),r=response.chunk()=>r.map_err(|_|"Provider stream was interrupted.")?};
@@ -286,7 +362,7 @@ async fn stream_with(
                 if !choice["finish_reason"].is_null() {
                     if !matches!(
                         choice["finish_reason"].as_str(),
-                        Some("stop" | "tool_calls")
+                        Some("stop" | "tool_calls" | "length")
                     ) {
                         return Err(
                             "Provider stopped before a complete assistant/tool message.".into()
@@ -296,6 +372,7 @@ async fn stream_with(
                         return Err("Provider sent multiple completion boundaries.".into());
                     }
                     finish_reason = choice["finish_reason"].as_str().unwrap().into();
+                    truncated = finish_reason == "length";
                     finished = true;
                 }
             }
@@ -325,8 +402,10 @@ async fn stream_with(
         if id.is_empty() || name.is_empty() || !ids.insert(id.clone()) {
             return Err("Provider sent missing or duplicate tool IDs.".into());
         }
-        let _: Value =
-            serde_json::from_str(&args).map_err(|_| "Provider sent malformed tool arguments.")?;
+        if matches!(purpose, "compaction" | "sampling") {
+            let _: Value = serde_json::from_str(&args)
+                .map_err(|_| "Provider sent malformed tool arguments.")?;
+        }
         tool_calls
             .push(json!({"id":id,"type":"function","function":{"name":name,"arguments":args}}));
     }
@@ -334,12 +413,35 @@ async fn stream_with(
     if !tool_calls.is_empty() {
         message["tool_calls"] = json!(tool_calls);
     }
+    if truncated {
+        message["__nativeTruncated"] = json!(true);
+    }
     Ok(message)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retry_delays_prefer_explicit_waits_and_stay_bounded() {
+        let mut headers = reqwest::header::HeaderMap::new();
+        headers.insert(
+            "retry-after",
+            reqwest::header::HeaderValue::from_static("7"),
+        );
+        assert_eq!(
+            retry_delay(Some(&headers), "anything", 1),
+            Duration::from_secs(7)
+        );
+        assert_eq!(
+            retry_delay(None, "Rate limited; retry after 12 seconds", 1),
+            Duration::from_secs(12)
+        );
+        assert_eq!(retry_delay(None, "retry after 999", 1), RETRY_CAP);
+        let backoff = retry_delay(None, "", 3);
+        assert!(backoff >= Duration::from_secs(4) && backoff < Duration::from_millis(4500));
+        assert!(retry_delay(None, "", 40) <= RETRY_CAP);
+    }
     #[test]
     fn only_provider_context_overflow_text_is_classified() {
         for text in [

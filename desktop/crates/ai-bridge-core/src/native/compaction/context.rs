@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
-pub const BASE: &str = "You are AI Bridge, a coding assistant. Use the provided tools to inspect and change the workspace. Ask permission through tools for edits and commands. Never claim a command succeeded without its result.";
+pub use super::super::prompt::BASE;
 const INTERRUPTED: &str = "A previous tool operation was interrupted and may have affected workspace files or external systems. Inspect before acting; do not replay it automatically.";
 pub const MAX_SUMMARY: usize = 64 * 1024;
 
@@ -91,7 +91,7 @@ fn turns(records: &[Value]) -> Result<Vec<Turn>, String> {
                     if t.end.is_some()
                         || !matches!(
                             e["status"].as_str(),
-                            Some("completed" | "failed" | "cancelled")
+                            Some("completed" | "failed" | "cancelled" | "budget_exhausted")
                         )
                     {
                         return Err(invalid());
@@ -116,9 +116,7 @@ fn turns(records: &[Value]) -> Result<Vec<Turn>, String> {
                                 .ok_or_else(invalid)?;
                             if c["type"] != "function"
                                 || c["function"]["name"].as_str().is_none_or(|s| s.is_empty())
-                                || c["function"]["arguments"]
-                                    .as_str()
-                                    .is_none_or(|s| serde_json::from_str::<Value>(s).is_err())
+                                || c["function"]["arguments"].as_str().is_none()
                             {
                                 return Err(invalid());
                             }
@@ -201,6 +199,23 @@ fn notices(records: &[Value], end: u64) -> Vec<Value> {
     }).collect()
 }
 
+/// Provider history cannot carry malformed argument strings. The journal keeps the original;
+/// only the projected copy replaces invalid arguments with `{}` so the next request is accepted.
+fn provider_message(message: &Value) -> Value {
+    let mut message = message.clone();
+    if let Some(calls) = message["tool_calls"].as_array_mut() {
+        for call in calls {
+            let valid = call["function"]["arguments"]
+                .as_str()
+                .is_some_and(|args| serde_json::from_str::<Value>(args).is_ok());
+            if !valid {
+                call["function"]["arguments"] = json!("{}");
+            }
+        }
+    }
+    message
+}
+
 pub fn project(records: &[Value], summary: &Summary, end: u64) -> Vec<Value> {
     let mut out = vec![json!({"role":"system","content":BASE})];
     if summary.id.is_some() {
@@ -230,7 +245,7 @@ pub fn project(records: &[Value], summary: &Summary, end: u64) -> Vec<Value> {
                 out.push(json!({"role":"user","content":e["content"]}));
             }
             Some("provider_message") => {
-                let m = e["message"].clone();
+                let m = provider_message(&e["message"]);
                 if m["tool_calls"].as_array().is_some_and(|a| !a.is_empty()) {
                     if pending.take().is_some() {
                         out.push(json!({"role":"system","content":INTERRUPTED}));

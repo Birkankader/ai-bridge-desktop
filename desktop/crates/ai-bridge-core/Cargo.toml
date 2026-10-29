@@ -31,6 +31,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # The workflow tracker parses the CLI's task result text and the `<task-notification>` envelope
 # (src/tasks/workflow). Already in Cargo.lock (tracing-subscriber's env-filter), so no new version.
 regex = "1"
+# `.gitignore`-aware walking and glob filters for the native file tools (src/native/tools/files).
+ignore = "0.4"
+globset = "0.4"
 serde.workspace = true
 serde_json.workspace = true
 # The rows of a dsh profile patch (`cordis.patch.yml`), copied into the acp profile (src/harness/dsh_patch;

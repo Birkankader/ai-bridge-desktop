@@ -7,6 +7,7 @@ mod fork;
 #[cfg(test)]
 mod integration_tests;
 pub mod mcp;
+pub mod prompt;
 pub mod provider;
 pub mod store;
 pub mod tools;
@@ -66,6 +67,7 @@ pub struct Run {
     requests: std::sync::atomic::AtomicU64,
     limiter: crate::tasks::TaskLimiter,
     done: AtomicBool,
+    budget_exhausted: AtomicBool,
 }
 impl Run {
     fn cancel_execution(&self) {
@@ -468,6 +470,7 @@ impl NativeRuntime {
                 requests: std::sync::atomic::AtomicU64::new(0),
                 limiter: self.tasks.limiter().clone(),
                 done: AtomicBool::new(false),
+                budget_exhausted: AtomicBool::new(false),
             });
             lock(&self.runs).insert(turn.session_id.clone(), Arc::clone(&run));
             drop(activation);
@@ -530,6 +533,8 @@ impl NativeRuntime {
             let cancelled = run.cancel.load(Ordering::SeqCst);
             let status = if cancelled {
                 "cancelled"
+            } else if result.is_ok() && run.budget_exhausted.load(Ordering::SeqCst) {
+                "budget_exhausted"
             } else if result.is_ok() {
                 "completed"
             } else {
@@ -623,6 +628,12 @@ impl NativeRuntime {
             .as_u64()
             .unwrap();
         let plan_mode = run.plan_mode();
+        let prepared_prompt =
+            prompt::build(&turn.roots, profile.public["model"].as_str().unwrap_or(""));
+        emit(
+            json!({"type":"prompt_context","rules":prepared_prompt.rules,"skipped":prepared_prompt.skipped}),
+            None,
+        )?;
         let sampling = mcp::sampling::Context {
             runtime: Arc::clone(self),
             run: Arc::clone(run),
@@ -664,8 +675,17 @@ impl NativeRuntime {
             .filter_map(|r| r["event"]["toolCallId"].as_str().map(str::to_owned))
             .collect();
         let mut automatic_compaction = false;
-        for request_index in 0..32 {
-            run.requests.store(request_index+1,Ordering::SeqCst);
+        let request_budget = if run.child.is_some() {
+            32
+        } else {
+            profile.public["requestBudget"]
+                .as_u64()
+                .unwrap_or(100)
+                .clamp(1, 300) as usize
+        };
+        let mut invalid_calls = 0u32;
+        for request_index in 0..request_budget {
+            run.requests.store(request_index as u64+1,Ordering::SeqCst);
             if let Some(group)=run.group(){group.safe()?;}
             if let Some((group,_))=&run.child{group.safe()?;}
             if run.cancel.load(Ordering::SeqCst) {
@@ -673,7 +693,19 @@ impl NativeRuntime {
             }
             self.mcp.valid_turn(&clients,&turn.roots)?;
             let message_id = uuid::Uuid::new_v4().to_string();
-            let messages = store::messages(&lock(journal).records)?;
+            let mut messages = store::messages(&lock(journal).records)?;
+            let mut extra = prepared_prompt
+                .messages
+                .iter()
+                .skip(1)
+                .cloned()
+                .collect::<Vec<_>>();
+            extra.push(prompt::mode_message(if run.plan_mode() {
+                "plan"
+            } else {
+                "ask_before_edit"
+            }));
+            messages.splice(1..1, extra);
             if let Some((group,child))=&run.child {group.reserve_request(child,provider::context_bytes(&messages,&clients.snapshot.definitions))?;}
             let streamed = Arc::new(AtomicBool::new(false));
             let streamed_request = streamed.clone();
@@ -724,11 +756,38 @@ impl NativeRuntime {
                     }
                 }
             };
+            let truncated = message["__nativeTruncated"] == true;
+            let mut message = message;
+            if let Some(object) = message.as_object_mut() {
+                object.remove("__nativeTruncated");
+            }
             emit(
                 json!({"type":"assistant_message","messageId":message_id,"text":message["content"]}),
                 None,
             )?;
             emit(json!({"type":"provider_message","message":message}), None)?;
+            if truncated {
+                if let Some(calls) = message["tool_calls"].as_array().filter(|c| !c.is_empty()) {
+                    for call in calls {
+                        let id = call["id"].as_str().unwrap_or("truncated");
+                        let name = call["function"]["name"].as_str().unwrap_or("unknown");
+                        if !seen.insert(id.to_owned()) {
+                            return Err("Provider repeated a tool call ID; execution stopped.".into());
+                        }
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":"The provider response was cut off by its output limit. This call was not executed; retry it with smaller arguments or split the change."},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                    }
+                    if run.cancel.load(Ordering::SeqCst){return Err("Cancelled".into());}
+                    continue;
+                }
+                emit(
+                    json!({"type":"response_truncated","messageId":message_id,"message":"The provider response was cut off by its output limit. Send a message to continue; the partial text above is not a completed answer."}),
+                    None,
+                )?;
+                return Ok(());
+            }
             let Some(calls) = message["tool_calls"].as_array().filter(|c| !c.is_empty()) else {
                 if let Some(group)=run.group(){
                     let undelivered=group.undelivered();
@@ -736,7 +795,7 @@ impl NativeRuntime {
                         let results=group.join(&undelivered,true).await?;
                         group.safe()?;
                         group.deliver(results,"automatic")?;
-                        if request_index==31{return Err("Parent synthesis budget exhausted; child results remain saved".into());}
+                        if request_index+1==request_budget{break;}
                         continue;
                     }
                 }
@@ -748,10 +807,35 @@ impl NativeRuntime {
                 if !seen.insert(id.to_owned()) {
                     return Err("Provider repeated a tool call ID; execution stopped.".into());
                 }
+                let raw_args = call["function"]["arguments"].as_str().unwrap_or("");
+                let args: Value = match serde_json::from_str(raw_args) {
+                    Ok(args) => args,
+                    Err(_) => {
+                        invalid_calls += 1;
+                        let preview = raw_args.chars().take(200).collect::<String>();
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":format!("Tool arguments were not valid JSON: {preview}. Resend this call with complete JSON arguments.")},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        if invalid_calls > 3 {
+                            return Err("The model produced four consecutive invalid tool calls; execution stopped.".into());
+                        }
+                        continue;
+                    }
+                };
+                if !clients.snapshot.definitions.iter().any(|d|d["function"]["name"]==name) {
+                    invalid_calls += 1;
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":format!("Tool '{name}' is not available in this request snapshot. Use one of the provided tools.")},"isError":true,"outcome":"not_started"}),
+                        None,
+                    )?;
+                    if invalid_calls > 3 {
+                        return Err("The model produced four consecutive invalid tool calls; execution stopped.".into());
+                    }
+                    continue;
+                }
+                invalid_calls = 0;
                 if let Some((group,child))=&run.child{group.reserve_tool(child)?;}
-                let args: Value =
-                    serde_json::from_str(call["function"]["arguments"].as_str().unwrap())
-                        .map_err(|_| "Malformed tool arguments.")?;
                 if let Some((_,child))=&run.child {
                     let baseline=lock(&child.baseline_sha256).clone().ok_or("Child prepared baseline is missing")?;
                     if self.worktrees.verify_live_prepared(&child.worktree,&baseline)? != turn.roots[0] {
@@ -777,7 +861,6 @@ impl NativeRuntime {
                         .map(str::to_owned),
                     checkpoint: None,
                 };
-                if !clients.snapshot.definitions.iter().any(|d|d["function"]["name"]==name) {return Err("Tool is absent from this provider request snapshot".into());}
                 if matches!(name,"delegate_task"|"wait_for_tasks"|"cancel_task") {
                     if run.child.is_some(){return Err("Children cannot delegate".into());}
                     let existing=run.group();
@@ -923,7 +1006,25 @@ impl NativeRuntime {
                     }
                     Err(error) => Err(error),
                 };
-                if result.as_ref().is_ok_and(|v|v.get("termination").is_some_and(|v|!v.is_null())) || result.as_ref().is_err_and(|e|tools::uncertain_error(e)) {
+                let result = match result {
+                    Ok(mut value)
+                        if run.group().is_none()
+                            && matches!(
+                                value["termination"].as_str(),
+                                Some("timed_out" | "output_limit")
+                            ) =>
+                    {
+                        value["inspectionRequired"] = json!(true);
+                        value["notice"] = json!("The command was stopped after a timeout or output limit. Partial local effects may exist; inspect the files and the complete saved output before retrying. Do not repeat the same command unchanged.");
+                        Ok(value)
+                    }
+                    other => other,
+                };
+                let interrupted = result.as_ref().is_ok_and(|v| {
+                    v.get("termination").is_some_and(|v| !v.is_null())
+                        && v["inspectionRequired"] != true
+                }) || result.as_ref().is_err_and(|e| tools::uncertain_error(e));
+                if interrupted {
                     let captured=result.as_ref().cloned().unwrap_or_else(|error|json!({"error":error}));
                     let notice=format!("A dispatched native action has possible partial effects (termination: {}). Inspect its complete original output and checkpoint before acting; it will not be replayed. {}",captured["termination"],result.as_ref().err().map(String::as_str).unwrap_or(""));
                     emit(json!({"type":"delegation_effect_uncertain","toolCallId":id,"message":notice}),None)?;
@@ -931,7 +1032,10 @@ impl NativeRuntime {
                     if let Some(group)=run.group(){group.cancel_all();run.cancel.store(true,Ordering::SeqCst);}
                     return Err(result.as_ref().err().cloned().unwrap_or_else(||"Native action outcome is uncertain".into()));
                 }
-                let is_error = result.is_err();
+                let inspection = result
+                    .as_ref()
+                    .is_ok_and(|v| v["inspectionRequired"] == true);
+                let is_error = result.is_err() || inspection;
                 if let Err(error) = &result {
                     if error.starts_with("CHECKPOINT_FATAL:") {
                         return Err(error.clone());
@@ -949,15 +1053,23 @@ impl NativeRuntime {
                     }
                     Err(e) => json!({"error":e}),
                 };
-                emit(
-                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":value,"isError":is_error}),
-                    None,
-                )?;
+                let mut event = json!({"type":"tool_result","toolCallId":id,"name":name,"content":value,"isError":is_error});
+                if inspection {
+                    event["outcome"] = json!("unknown");
+                }
+                emit(event, None)?;
                 drop(effect_lease);
                 if run.cancel.load(Ordering::SeqCst){return Err("Cancelled".into());}
             }
         }
-        Err("Native turn reached its 32-request limit.".into())
+        run.budget_exhausted.store(true, Ordering::SeqCst);
+        self.emit(
+            journal,
+            &run.id,
+            json!({"type":"turn_budget_exhausted","message":"The turn reached its model-request budget. Send a message to continue; nothing was replayed."}),
+            None,
+        )?;
+        Ok(())
         }.await;
         #[cfg(test)]
         {

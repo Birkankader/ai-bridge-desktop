@@ -58,6 +58,30 @@ export function projectNativeEvent(messages: LoadedMessageDto[], envelope: Engin
         `${event.mcp ? `${event.mcp.serverName} · ${event.mcp.originalToolName}` : toolLabel(event.name)}${event.outcome === 'unknown' ? ` — ${i18n.t('native.toolOutcomeUnknown', { ns: 'chat' })}` : event.outcome === 'not_started' ? ` — ${i18n.t('native.toolNotStarted', { ns: 'chat' })}` : event.isError ? ` — ${i18n.t('native.toolError', { ns: 'chat' })}` : ''}\n\n\`\`\`\n${typeof event.content === 'string' ? event.content : JSON.stringify(event.content, null, 2)}\n\`\`\``);
       break;
     case 'error': upsert(`native-error:${envelope.seq}`, LoadedMessageType.Assistant, event.message); break;
+    case 'provider_retry': {
+      const text = event.reason === 'connection'
+        ? i18n.t('native.retryConnection', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) })
+        : i18n.t('native.retryNotice', { ns: 'chat', status: String(event.status), seconds: String(event.delaySeconds), attempt: String(event.attempt) });
+      upsert(`native-retry:${event.requestId}:${event.attempt}`, LoadedMessageType.System, text);
+      break;
+    }
+    case 'response_truncated':
+      upsert(`native-truncated:${event.messageId}`, LoadedMessageType.System, i18n.t('native.responseTruncated', { ns: 'chat' }));
+      break;
+    case 'turn_budget_exhausted':
+      upsert(`native-budget:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.budgetExhausted', { ns: 'chat' }));
+      break;
+    case 'prompt_context': {
+      if (event.rules.length === 0 && event.skipped.length === 0) break;
+      const loaded = event.rules.map(rule => rule.truncated ? `${rule.path} (${i18n.t('native.ruleTruncated', { ns: 'chat' })})` : rule.path);
+      const skipped = event.skipped.map(rule => `${rule.path} (${rule.reason})`);
+      const text = [
+        loaded.length ? i18n.t('native.rulesLoaded', { ns: 'chat', files: loaded.join(', ') }) : '',
+        skipped.length ? i18n.t('native.rulesSkipped', { ns: 'chat', files: skipped.join(', ') }) : '',
+      ].filter(Boolean).join('\n');
+      upsert('native-rules', LoadedMessageType.System, text);
+      break;
+    }
     case 'checkpoint_restore_finished':
       upsert(`native-restore:${event.restoreId}`, LoadedMessageType.System, event.message);
       break;

@@ -4,13 +4,14 @@ import { MessageType } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
 import { NativeApiKeyRow } from '../Model/NativeApiKeyRow';
 import { NativeEndpointRow } from '../Model/NativeEndpointRow';
+import { NativeBudgetRow } from '../Model/NativeBudgetRow';
 import { NativeModelRow } from '../Model/NativeModelRow';
 import { NativeProviderTestRow } from '../Model/NativeProviderTestRow';
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
 const profile = { protocol: 'openai_chat_completions', endpoint: 'https://gateway.test/custom/complete',
-  model: 'company/arbitrary-model', hasApiKey: true, credentialSource: 'stored' };
+  model: 'company/arbitrary-model', hasApiKey: true, credentialSource: 'stored', requestBudget: 100 };
 
 beforeEach(() => {
   send.mockReset().mockImplementation((type: string, payload?: Record<string, unknown>) => {
@@ -41,11 +42,17 @@ describe('native provider settings IPC', () => {
 
   it('saves exact endpoint/model globally without resending the key, and tests only the saved profile', async () => {
     const client = createTestQueryClient();
-    render(<><NativeEndpointRow /><NativeModelRow /><NativeProviderTestRow /></>, { wrapper: makeQueryWrapper(client) });
+    render(<><NativeEndpointRow /><NativeModelRow /><NativeBudgetRow /><NativeProviderTestRow /></>, { wrapper: makeQueryWrapper(client) });
     const endpoint = screen.getByLabelText('Endpoint URL');
     const model = screen.getByLabelText('AI Bridge model');
+    const budget = screen.getByLabelText('Model-request budget');
     await waitFor(() => expect(endpoint).toHaveValue(profile.endpoint));
     expect(model).toHaveValue(profile.model);
+    expect(budget).toHaveValue(100);
+    fireEvent.change(budget, { target: { value: '40' } }); fireEvent.blur(budget);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { requestBudget: 40 }));
+    fireEvent.change(budget, { target: { value: '500' } }); fireEvent.blur(budget);
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a whole number between 1 and 300.');
     fireEvent.change(endpoint, { target: { value: 'https://gateway.test/exact/chat' } }); fireEvent.blur(endpoint);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { endpoint: 'https://gateway.test/exact/chat' }));
     fireEvent.change(model, { target: { value: 'custom-no-catalog-model' } }); fireEvent.blur(model);

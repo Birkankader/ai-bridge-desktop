@@ -1,5 +1,6 @@
 use super::{bounded, paths, result_text, string, ToolContext};
 use crate::search::fs::{stamp_file, FileStamp};
+use globset::GlobMatcher;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -12,6 +13,7 @@ const MAX_FILE: usize = 2 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10000;
 const MAX_SEARCH_BYTES: usize = 8 * 1024 * 1024;
 const MAX_SCANNED_BYTES: usize = 128 * 1024 * 1024;
+const MAX_CONTEXT_LINES: usize = 5;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Encoding {
@@ -379,54 +381,88 @@ pub(crate) fn install(stage: &Staged, path: &Path, create: bool) -> Result<(), S
     }
 }
 
-fn walk(
+fn glob_matcher(value: Option<&Value>) -> Result<Option<GlobMatcher>, String> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let pattern = value.as_str().ok_or("glob must be a string")?;
+    if pattern.is_empty() || pattern.len() > 1024 {
+        return Err("glob must contain 1–1024 characters".into());
+    }
+    let matcher = globset::GlobBuilder::new(pattern)
+        .literal_separator(false)
+        .build()
+        .map_err(|_| "glob is not a valid pattern".to_string())?
+        .compile_matcher();
+    Ok(Some(matcher))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect(
     context: &ToolContext,
     roots: &[PathBuf],
-    directory: &Path,
+    path: &Path,
     recursive: bool,
+    depth: usize,
+    glob: Option<&GlobMatcher>,
     entries: &mut Vec<PathBuf>,
     visited: &mut usize,
-    depth: usize,
 ) -> Result<bool, String> {
     context.check_cancelled()?;
-    if depth >= 64 {
-        return Ok(true);
-    }
-    let directory = paths::revalidate(roots, directory, false)?;
-    let remaining = MAX_ENTRIES.saturating_sub(*visited);
-    let mut children = std::fs::read_dir(directory)
-        .map_err(|e| e.to_string())?
-        .take(remaining + 1)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| e.to_string())?;
-    children.sort_by_key(|entry| entry.file_name());
-    for child in children {
+    paths::revalidate(roots, path, false)?;
+    let base = path;
+    let mut builder = ignore::WalkBuilder::new(path);
+    builder
+        .hidden(false)
+        .follow_links(false)
+        .parents(true)
+        .git_ignore(true)
+        .git_global(true)
+        .git_exclude(true)
+        .ignore(true)
+        .require_git(false)
+        .threads(1)
+        .max_depth(Some(if recursive { depth.clamp(1, 64) } else { 1 }));
+    builder.filter_entry(|entry| {
+        !entry
+            .file_name()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(".git")
+    });
+    let mut limited = false;
+    let mut found = Vec::new();
+    for item in builder.build() {
         context.check_cancelled()?;
+        let Ok(entry) = item else {
+            continue;
+        };
+        if entry.depth() == 0 {
+            continue;
+        }
+        let path = entry.path();
+        if paths::reject_link(path).is_err() {
+            continue;
+        }
+        if let Some(glob) = glob {
+            let relative = path
+                .strip_prefix(base)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if !glob.is_match(&relative) {
+                continue;
+            }
+        }
         *visited += 1;
         if *visited > MAX_ENTRIES {
-            return Ok(true);
+            limited = true;
+            break;
         }
-        let path = child.path();
-        if context.isolated_worktree
-            && child
-                .file_name()
-                .to_string_lossy()
-                .eq_ignore_ascii_case(".git")
-        {
-            continue;
-        }
-        if paths::reject_link(&path).is_err() {
-            continue;
-        }
-        entries.push(path.clone());
-        if recursive
-            && child.file_type().map_err(|e| e.to_string())?.is_dir()
-            && walk(context, roots, &path, true, entries, visited, depth + 1)?
-        {
-            return Ok(true);
-        }
+        found.push(path.to_path_buf());
     }
-    Ok(false)
+    found.sort();
+    entries.extend(found);
+    Ok(limited)
 }
 
 pub(super) fn read_tool(
@@ -509,28 +545,36 @@ pub(super) fn read_tool(
         }
         return Ok(result);
     }
-    let recursive = if name == "search_files" {
-        true
-    } else {
-        match args.get("recursive") {
+    let depth = match args.get("depth") {
+        None => 64,
+        Some(value) => value
+            .as_u64()
+            .filter(|depth| (1..=64).contains(depth))
+            .ok_or("depth must be between 1 and 64")? as usize,
+    };
+    let explicit_depth = args.get("depth").is_some();
+    let recursive = name == "search_files"
+        || explicit_depth
+        || match args.get("recursive") {
             None => false,
             Some(v) => v.as_bool().ok_or("recursive must be boolean")?,
-        }
-    };
+        };
+    let glob = glob_matcher(args.get("glob"))?;
     let mut entries = Vec::new();
     let mut visited = 0;
     let limit = if path.is_file() {
         entries.push(path);
         false
     } else {
-        walk(
+        collect(
             context,
             roots,
             &path,
             recursive,
+            depth,
+            glob.as_ref(),
             &mut entries,
             &mut visited,
-            0,
         )?
     };
     if name == "list_files" {
@@ -547,10 +591,41 @@ pub(super) fn read_tool(
     if query.is_empty() || query.len() > 4096 {
         return Err("query must contain 1–4096 bytes".into());
     }
+    let regex_mode = args
+        .get("regex")
+        .map(|value| value.as_bool().ok_or("regex must be boolean"))
+        .transpose()?
+        .unwrap_or(false);
+    let case_insensitive = args
+        .get("case_insensitive")
+        .map(|value| value.as_bool().ok_or("case_insensitive must be boolean"))
+        .transpose()?
+        .unwrap_or(false);
+    let context_lines = args
+        .get("context_lines")
+        .map(|value| {
+            value
+                .as_u64()
+                .filter(|lines| *lines <= MAX_CONTEXT_LINES as u64)
+                .map(|lines| lines as usize)
+                .ok_or("context_lines must be between 0 and 5")
+        })
+        .transpose()?
+        .unwrap_or(0);
+    let pattern = if regex_mode {
+        query.to_owned()
+    } else {
+        regex::escape(query)
+    };
+    let expression = regex::RegexBuilder::new(&pattern)
+        .case_insensitive(case_insensitive)
+        .build()
+        .map_err(|_| "query is not a valid regular expression".to_string())?;
     let mut output = String::new();
     let mut limit = limit;
     let mut skipped = 0;
     let mut scanned = 0;
+    let mut matches = 0u64;
     for path in entries {
         context.check_cancelled()?;
         if !path.is_file() {
@@ -569,18 +644,28 @@ pub(super) fn read_tool(
             limit = true;
             break;
         }
-        for (i, line) in content.lines().enumerate() {
-            if line.contains(query) {
+        let lines = content.lines().collect::<Vec<_>>();
+        let mut last = 0usize;
+        for (index, line) in lines.iter().enumerate() {
+            if !expression.is_match(line) {
+                continue;
+            }
+            matches += 1;
+            let first = index.saturating_sub(context_lines).max(last);
+            let end = (index + context_lines + 1).min(lines.len());
+            for (shown, line) in lines.iter().enumerate().take(end).skip(first) {
+                let preview = bounded(line, 8192);
+                let separator = if shown == index { ':' } else { '-' };
                 output.push_str(&format!(
-                    "{}:{}:{}\n",
+                    "{}{separator}{}{separator}{preview}\n",
                     path.display(),
-                    i + 1,
-                    bounded(line, 8192)
+                    shown + 1,
                 ));
-                if output.len() >= MAX_SEARCH_BYTES {
-                    limit = true;
-                    break;
-                }
+            }
+            last = end;
+            if output.len() >= MAX_SEARCH_BYTES {
+                limit = true;
+                break;
             }
         }
         if output.len() >= MAX_SEARCH_BYTES {
@@ -590,5 +675,7 @@ pub(super) fn read_tool(
     let mut result = result_text(context, &output)?;
     result["searchLimitReached"] = json!(limit);
     result["skippedFiles"] = json!(skipped);
+    result["matchCount"] = json!(matches);
+    result["regex"] = json!(regex_mode);
     Ok(result)
 }

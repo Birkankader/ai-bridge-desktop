@@ -44,6 +44,14 @@ fn validate_profile(profile: &Value, require_complete: bool) -> Result<(), Strin
     {
         return Err("Enter the provider's exact model ID.".into());
     }
+    if let Some(budget) = profile.get("requestBudget") {
+        if !budget
+            .as_u64()
+            .is_some_and(|value| (1..=300).contains(&value))
+        {
+            return Err("The model-request budget must be between 1 and 300.".into());
+        }
+    }
     match profile["credentialSource"].as_str() {
         Some("stored") => {}
         Some("environment") => {
@@ -80,7 +88,7 @@ impl ProviderConfig {
                 Ok(value)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(
-                json!({"protocol":"openai_chat_completions","endpoint":"","model":"","credentialSource":"stored"}),
+                json!({"protocol":"openai_chat_completions","endpoint":"","model":"","credentialSource":"stored","requestBudget":100}),
             ),
             Err(_) => Err("Could not read native provider profile.".into()),
         }
@@ -96,6 +104,10 @@ impl ProviderConfig {
         };
         value.as_object_mut().unwrap().remove("apiKey");
         value["hasApiKey"] = json!(has);
+        value["requestBudget"] = json!(value
+            .get("requestBudget")
+            .and_then(Value::as_u64)
+            .unwrap_or(100));
         value
     }
     pub fn get(&self) -> Result<Value, String> {
@@ -118,6 +130,7 @@ impl ProviderConfig {
             "credentialSource",
             "environmentVariable",
             "apiKey",
+            "requestBudget",
         ] {
             if let Some(v) = patch.get(key) {
                 value[key] = v.clone();

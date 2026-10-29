@@ -341,7 +341,7 @@ async fn native_mcp_task_required_tool_is_unavailable_and_plan_has_no_client() {
         .await
         .unwrap();
     assert!(turn.snapshot.routes.is_empty());
-    assert_eq!(turn.snapshot.definitions.len(), 6);
+    assert_eq!(turn.snapshot.definitions.len(), 9);
     let d = service.get().unwrap();
     assert!(d["servers"][0]["exposedTools"][0]["unavailableReason"]
         .as_str()

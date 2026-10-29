@@ -3,6 +3,7 @@
 
 mod command;
 pub(crate) mod files;
+mod git;
 pub(crate) mod paths;
 #[cfg(test)]
 mod tests;
@@ -78,12 +79,15 @@ impl ToolExecutor {
 
     pub fn definitions() -> Vec<Value> {
         [
-            ("list_files", "List a workspace directory. Symlinks and reparse points are not traversed.", json!({"path":{"type":"string"},"recursive":{"type":"boolean"}}), vec![]),
-            ("read_file", "Read workspace text or a saved tool output. Use nextOffset as offset to read remaining UTF-8 bytes; limit defaults to 32768 bytes. Encoding is preserved for edits.", json!({"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":32768}}), vec!["path"]),
-            ("search_files", "Search workspace text files for a literal string, using Rust without external tools.", json!({"path":{"type":"string"},"query":{"type":"string"}}), vec!["query"]),
-            ("edit_file", "Propose one exact, unique text replacement. Requires approval and an unchanged base file.", json!({"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"}}), vec!["path","old_string","new_string"]),
+            ("list_files", "List a workspace directory. Honours .gitignore, .ignore and global excludes. Symlinks and reparse points are not traversed. glob filters with ** patterns; depth limits recursion (1–64).", json!({"path":{"type":"string"},"recursive":{"type":"boolean"},"glob":{"type":"string"},"depth":{"type":"integer","minimum":1,"maximum":64}}), vec![]),
+            ("read_file", "Read workspace text or a saved tool output before editing. Use nextOffset as offset to read remaining UTF-8 bytes; limit defaults to 32768 bytes. Encoding is preserved for edits.", json!({"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":32768}}), vec!["path"]),
+            ("search_files", "Search workspace text files. Honours .gitignore, .ignore and global excludes. query is literal unless regex is true; glob filters files and context_lines adds surrounding lines (0–5).", json!({"path":{"type":"string"},"query":{"type":"string"},"glob":{"type":"string"},"regex":{"type":"boolean"},"case_insensitive":{"type":"boolean"},"context_lines":{"type":"integer","minimum":0,"maximum":5}}), vec!["query"]),
+            ("edit_file", "Propose one exact, unique text replacement after reading the file. Requires approval and an unchanged base file. If the match fails, reread and prepare a new edit.", json!({"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"}}), vec!["path","old_string","new_string"]),
             ("write_file", "Propose replacing or creating one text file. Existing encoding and newline style are preserved. Parent must exist.", json!({"path":{"type":"string"},"content":{"type":"string"}}), vec!["path","content"]),
-            ("run_command", "Propose a shell command for explicit approval. Commands are not filesystem sandboxed and their file effects are not covered by native checkpoints. shell is powershell or cmd on Windows, sh or bash on Unix; cwd must be in the workspace.", json!({"command":{"type":"string"},"cwd":{"type":"string"},"shell":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1,"maximum":300000}}), vec!["command"]),
+            ("run_command", "Propose a shell command for explicit approval. Use it for tools, tests and builds, never for editing files. Commands are not filesystem sandboxed and their file effects are not covered by native checkpoints. shell is powershell or cmd on Windows, sh or bash on Unix; cwd must be in the workspace.", json!({"command":{"type":"string"},"cwd":{"type":"string"},"shell":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1,"maximum":300000}}), vec!["command"]),
+            ("git_status", "Read-only git status: branch and changed/untracked paths. No approval, no hooks or filters.", json!({}), vec![]),
+            ("git_diff", "Read-only git diff. No approval. Use path for one file and staged for the index.", json!({"path":{"type":"string"},"staged":{"type":"boolean"}}), vec![]),
+            ("git_log", "Read-only recent git commits. No approval. count is 1–100 and path limits the history to one path.", json!({"count":{"type":"integer","minimum":1,"maximum":100},"path":{"type":"string"}}), vec![]),
         ].into_iter().map(|(name, description, properties, required)| json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})).collect()
     }
 
@@ -96,18 +100,33 @@ impl ToolExecutor {
         context.check_cancelled()?;
         let object = args.as_object().ok_or("Tool arguments must be an object")?;
         let allowed: &[&str] = match name {
-            "list_files" => &["path", "recursive"],
+            "list_files" => &["path", "recursive", "glob", "depth"],
             "read_file" => &["path", "offset", "limit"],
-            "search_files" => &["path", "query"],
+            "search_files" => &[
+                "path",
+                "query",
+                "glob",
+                "regex",
+                "case_insensitive",
+                "context_lines",
+            ],
             "edit_file" => &["path", "old_string", "new_string"],
             "write_file" => &["path", "content"],
             "run_command" => &["command", "cwd", "shell", "timeout_ms"],
+            "git_status" => &[],
+            "git_diff" => &["path", "staged"],
+            "git_log" => &["path", "count"],
             _ => return Err(format!("Unknown native tool: {name}")),
         };
         if object.keys().any(|key| !allowed.contains(&key.as_str())) {
             return Err("Unknown tool argument".into());
         }
         let roots = paths::roots(context)?;
+        if matches!(name, "git_status" | "git_diff" | "git_log") {
+            return git::read(context, &roots, name, args)
+                .await
+                .map(PreparedTool::ReadOnly);
+        }
         if context.isolated_worktree {
             for key in ["path", "cwd"] {
                 if let Some(path) = object.get(key).and_then(Value::as_str) {

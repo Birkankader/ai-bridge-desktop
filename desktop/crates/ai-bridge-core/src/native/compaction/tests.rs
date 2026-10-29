@@ -246,7 +246,6 @@ async fn native_compaction_malformed_owned_tool_messages_fail_resume_without_val
 ) {
     for call in [
         json!({"id":"call"}),
-        json!({"id":"call","type":"function","function":{"name":"write_file","arguments":"{bad"}}),
         json!({"id":"call","type":"function","function":{"name":"","arguments":"{}"}}),
     ] {
         let mut records = vec![];
@@ -286,4 +285,40 @@ async fn native_compaction_malformed_owned_tool_messages_fail_resume_without_val
         assert!(rig.services.native.store.open(&cwd, "fixture").is_err());
         assert_eq!(std::fs::read(file).unwrap(), before);
     }
+    let mut records = vec![];
+    push(
+        &mut records,
+        "malformed",
+        json!({"type":"turn_started","content":"edit"}),
+    );
+    push(
+        &mut records,
+        "malformed",
+        json!({"type":"provider_message","message":{"role":"assistant","tool_calls":[
+            json!({"id":"call","type":"function","function":{"name":"write_file","arguments":"{bad"}})
+        ]}}),
+    );
+    push(
+        &mut records,
+        "malformed",
+        json!({"type":"tool_result","toolCallId":"call","content":{"ok":true}}),
+    );
+    push(
+        &mut records,
+        "malformed",
+        json!({"type":"turn_ended","status":"completed"}),
+    );
+    let messages = context::messages(&records).unwrap();
+    let projected = messages
+        .iter()
+        .find(|message| message["tool_calls"].is_array())
+        .unwrap();
+    assert_eq!(
+        projected["tool_calls"][0]["function"]["arguments"], "{}",
+        "invalid JSON is replaced only in the provider projection"
+    );
+    assert_eq!(
+        records[1]["event"]["message"]["tool_calls"][0]["function"]["arguments"],
+        "{bad"
+    );
 }

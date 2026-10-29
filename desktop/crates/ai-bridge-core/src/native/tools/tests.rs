@@ -31,7 +31,7 @@ async fn read(context: &ToolContext, name: &str, args: Value) -> Value {
     match ToolExecutor::new()
         .prepare(context, name, &args)
         .await
-        .unwrap()
+        .unwrap_or_else(|error| panic!("{name} failed: {error}"))
     {
         PreparedTool::ReadOnly(value) => value,
         _ => panic!("expected read"),
@@ -388,3 +388,121 @@ async fn approved_command_timeout_and_stop_end_the_process_tree() {
 }
 
 use std::time::Duration;
+#[tokio::test]
+async fn navigation_respects_gitignore_and_literal_or_regex_queries() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("src")).unwrap();
+    std::fs::create_dir_all(root.path().join("target")).unwrap();
+    std::fs::create_dir_all(root.path().join("node_modules")).unwrap();
+    std::fs::write(root.path().join(".gitignore"), "target/\nnode_modules/\n").unwrap();
+    std::fs::write(root.path().join("src/main.rs"), "fn main() { Helper(); }\n").unwrap();
+    std::fs::write(root.path().join("src/other.txt"), "visible text\n").unwrap();
+    std::fs::write(root.path().join("target/hidden.txt"), "hidden\n").unwrap();
+    std::fs::write(root.path().join("node_modules/hidden.txt"), "hidden\n").unwrap();
+    let ctx = context(root.path(), output.path());
+    let listing = read(&ctx, "list_files", json!({"path":".","recursive":true})).await;
+    let listed = listing["content"].as_str().unwrap().replace('\\', "/");
+    assert!(listed.contains("src/main.rs"));
+    assert!(!listed.contains("target"));
+    assert!(!listed.contains("node_modules"));
+    let globbed = read(
+        &ctx,
+        "list_files",
+        json!({"path":".","recursive":true,"glob":"**/*.rs"}),
+    )
+    .await;
+    let globbed = globbed["content"].as_str().unwrap().replace('\\', "/");
+    assert!(globbed.contains("src/main.rs"));
+    assert!(!globbed.contains("other.txt"));
+    let literal = read(&ctx, "search_files", json!({"path":".","query":"Helper"})).await;
+    assert!(literal["content"]
+        .as_str()
+        .unwrap()
+        .replace('\\', "/")
+        .contains("src/main.rs"));
+    let regex = read(
+        &ctx,
+        "search_files",
+        json!({"path":".","query":"fn\\s+\\w+","regex":true}),
+    )
+    .await;
+    assert!(regex["content"].as_str().unwrap().contains("fn main"));
+    let insensitive = read(
+        &ctx,
+        "search_files",
+        json!({"path":".","query":"helper","case_insensitive":true}),
+    )
+    .await;
+    assert!(insensitive["content"].as_str().unwrap().contains("Helper"));
+    let bad = ToolExecutor::new()
+        .prepare(
+            &ctx,
+            "search_files",
+            &json!({"path":".","query":"(","regex":true}),
+        )
+        .await;
+    assert!(bad.is_err());
+}
+
+#[tokio::test]
+async fn read_only_git_tools_report_status_log_and_diff() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if std::process::Command::new("git")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        return;
+    }
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .args(args)
+            .current_dir(root.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "add",
+        ".",
+    ]);
+    std::fs::write(root.path().join("file.txt"), "first\n").unwrap();
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "add",
+        ".",
+    ]);
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "initial",
+    ]);
+    let ctx = context(root.path(), output.path());
+    let status = read(&ctx, "git_status", json!({})).await;
+    assert!(!status["content"].as_str().unwrap().contains("file.txt"));
+    std::fs::write(root.path().join("file.txt"), "second\n").unwrap();
+    let diff = read(&ctx, "git_diff", json!({"path":"file.txt"})).await;
+    assert!(diff["content"].as_str().unwrap().contains("+second"));
+    let log = read(&ctx, "git_log", json!({"count":5})).await;
+    assert!(log["content"].as_str().unwrap().contains("initial"));
+}

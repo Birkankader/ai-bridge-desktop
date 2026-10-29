@@ -7,6 +7,7 @@ import { McpServersPanel } from './McpServersPanel';
 import { HarnessRow } from './Model/HarnessRow';
 import { NativeEndpointRow } from './Model/NativeEndpointRow';
 import { NativeModelRow } from './Model/NativeModelRow';
+import { NativeBudgetRow } from './Model/NativeBudgetRow';
 import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
 import { NativeProviderTestRow } from './Model/NativeProviderTestRow';
 import { DefaultModelRow } from './Model/DefaultModelRow';
@@ -127,6 +128,8 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'native ai bridge gateway ağ geçidi endpoint url openai_chat_completions global' },
   { id: 'native-model', category: 'model', kind: 'row', component: NativeModelRow,
     group: 'native.title', label: 'native.model', description: 'native.modelDescription', keywords: 'native model gateway global' },
+  { id: 'native-budget', category: 'model', kind: 'row', component: NativeBudgetRow,
+    group: 'native.title', label: 'native.requestBudget', description: 'native.requestBudgetDescription', keywords: 'native budget bütçe request istek limit' },
   { id: 'native-api-key', category: 'model', kind: 'row', component: NativeApiKeyRow,
     group: 'native.title', label: 'native.apiKey', description: 'native.apiKeyDescription', keywords: 'native api key anahtar token credential secret global' },
   { id: 'native-test', category: 'model', kind: 'row', component: NativeProviderTestRow,
