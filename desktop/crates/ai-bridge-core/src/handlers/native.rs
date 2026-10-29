@@ -397,9 +397,14 @@ pub(super) async fn capabilities(ctx: Ctx, request: Envelope) -> HandlerResult {
         ctx.error(&request, "Unknown runtime.");
         return Ok(());
     }
+    let mut capabilities = crate::engine::capabilities(runtime);
+    if runtime == "native" {
+        let profile = ctx.services.native.config.get().unwrap_or(Value::Null);
+        capabilities["attachments"] = json!(profile["imageInput"] == true);
+    }
     ctx.ack(
         &request,
-        json!({"runtimeId":runtime,"capabilities":crate::engine::capabilities(runtime)})
+        json!({"runtimeId":runtime,"capabilities":capabilities})
             .as_object()
             .unwrap()
             .clone(),

@@ -6,6 +6,8 @@ pub mod delegation;
 mod fork;
 #[cfg(test)]
 mod integration_tests;
+#[cfg(test)]
+mod live_eval_tests;
 pub mod mcp;
 pub mod prompt;
 pub mod provider;
@@ -19,6 +21,7 @@ use crate::{
     tasks::{Outcome, RuntimeTasks},
     Paths,
 };
+use base64::Engine as _;
 use mcp::ResourceRoute;
 use serde_json::{json, Value};
 use std::{
@@ -38,7 +41,43 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct Pending {
     request: String,
     call: String,
-    sender: oneshot::Sender<bool>,
+    sender: oneshot::Sender<Decision>,
+}
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Decision {
+    pub approved: bool,
+    pub session: bool,
+}
+#[derive(Default)]
+struct SessionGrants {
+    edits: bool,
+    mcp: HashSet<String>,
+    commands: HashSet<String>,
+}
+pub(crate) enum GrantKind<'a> {
+    Edits,
+    Mcp(&'a str),
+    Command(&'a str),
+}
+impl SessionGrants {
+    fn allows(&self, kind: &GrantKind<'_>) -> bool {
+        match kind {
+            GrantKind::Edits => self.edits,
+            GrantKind::Mcp(key) => self.mcp.contains(*key),
+            GrantKind::Command(key) => self.commands.contains(*key),
+        }
+    }
+    fn allow(&mut self, kind: &GrantKind<'_>) {
+        match kind {
+            GrantKind::Edits => self.edits = true,
+            GrantKind::Mcp(key) => {
+                self.mcp.insert((*key).to_owned());
+            }
+            GrantKind::Command(key) => {
+                self.commands.insert((*key).to_owned());
+            }
+        }
+    }
 }
 struct Lifecycle<'a> {
     runtime: &'a NativeRuntime,
@@ -115,6 +154,114 @@ impl LiveProcess for Run {
 type CleanupBarrier = (oneshot::Sender<()>, oneshot::Receiver<()>);
 #[cfg(test)]
 type ChildCaptureHook = Box<dyn FnOnce(&worktrees::WorktreeIntent) + Send>;
+const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+const MAX_IMAGES: usize = 4;
+
+fn save_attachments(
+    journal: &Mutex<store::Journal>,
+    attachments: &[Value],
+) -> Result<Vec<Value>, String> {
+    if attachments.is_empty() {
+        return Ok(vec![]);
+    }
+    if attachments.len() > MAX_IMAGES {
+        return Err(format!(
+            "At most {MAX_IMAGES} image attachments are allowed."
+        ));
+    }
+    let dir = lock(journal).dir.clone().join("images");
+    std::fs::create_dir_all(&dir).map_err(|_| "Image attachment storage is unavailable.")?;
+    let mut saved = Vec::with_capacity(attachments.len());
+    for attachment in attachments {
+        if attachment["type"] != "image" {
+            return Err("Only image attachments are supported.".into());
+        }
+        let mime = attachment["mimeType"]
+            .as_str()
+            .filter(|mime| {
+                matches!(
+                    *mime,
+                    "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+                )
+            })
+            .ok_or("Unsupported image attachment type.")?;
+        let base64 = attachment["base64"]
+            .as_str()
+            .ok_or("The image attachment has no data.")?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(base64)
+            .map_err(|_| "The image attachment is not valid base64.")?;
+        if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+            return Err("An image attachment must contain 1–10 MiB.".into());
+        }
+        let hash = mcp::digest(&bytes);
+        let extension = match mime {
+            "image/png" => "png",
+            "image/jpeg" => "jpg",
+            "image/gif" => "gif",
+            _ => "webp",
+        };
+        let file_name = format!("{hash}.{extension}");
+        let path = dir.join(&file_name);
+        if !path.exists() {
+            let mut options = std::fs::OpenOptions::new();
+            options.create_new(true).write(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options
+                .open(&path)
+                .map_err(|_| "Image attachment could not be stored.")?;
+            std::io::Write::write_all(&mut file, &bytes)
+                .and_then(|_| file.sync_all())
+                .map_err(|_| "Image attachment could not be stored.")?;
+        }
+        saved.push(json!({
+            "type":"image",
+            "fileName":attachment["fileName"].as_str().unwrap_or("image"),
+            "mimeType":mime,
+            "path":format!("images/{file_name}"),
+            "sha256":hash,
+            "bytes":bytes.len(),
+        }));
+    }
+    Ok(saved)
+}
+
+fn plan_steps(args: &Value) -> Result<Value, String> {
+    let steps = args
+        .get("steps")
+        .and_then(Value::as_array)
+        .ok_or("steps must be an array")?;
+    if steps.is_empty() || steps.len() > 20 {
+        return Err("steps must contain between 1 and 20 items".into());
+    }
+    let mut in_progress = 0;
+    for step in steps {
+        if step["step"]
+            .as_str()
+            .is_none_or(|text| text.trim().is_empty() || text.len() > 500)
+        {
+            return Err("each step must contain 1–500 bytes".into());
+        }
+        if !matches!(
+            step["status"].as_str(),
+            Some("pending" | "in_progress" | "done")
+        ) {
+            return Err("each step status must be pending, in_progress or done".into());
+        }
+        if step["status"] == "in_progress" {
+            in_progress += 1;
+        }
+    }
+    if in_progress > 1 {
+        return Err("at most one step may be in_progress".into());
+    }
+    Ok(json!(steps))
+}
+
 pub struct NativeRuntime {
     pub config: config::ProviderConfig,
     pub mcp: mcp::NativeMcp,
@@ -128,6 +275,9 @@ pub struct NativeRuntime {
     effects: Arc<workspace::Effects>,
     pub worktrees: worktrees::Worktrees,
     pub(crate) admission: Mutex<()>,
+    grants: Mutex<HashMap<String, SessionGrants>>,
+    budgets: Mutex<HashMap<String, (String, crate::chat::context_budget::ContextBudget)>>,
+    data_dir: PathBuf,
     #[cfg(test)]
     panic_after_delegation: AtomicBool,
     #[cfg(test)]
@@ -143,6 +293,7 @@ pub struct Turn {
     pub session_id: String,
     pub working_dir: String,
     pub content: String,
+    pub attachments: Vec<Value>,
     pub message_id: String,
     pub mode: Option<String>,
     pub roots: Vec<PathBuf>,
@@ -163,6 +314,9 @@ impl NativeRuntime {
             effects: Arc::default(),
             worktrees: worktrees::Worktrees::new(paths),
             admission: Mutex::default(),
+            grants: Mutex::default(),
+            budgets: Mutex::default(),
+            data_dir: paths.data_dir().to_path_buf(),
             #[cfg(test)]
             panic_after_delegation: AtomicBool::new(false),
             #[cfg(test)]
@@ -225,7 +379,7 @@ impl NativeRuntime {
                         if let Ok(child) = group.child(&id) {
                             if let Some(child_run) = lock(&self.runs).get(&child.session_id) {
                                 if let Some(p) = lock(&child_run.pending).take() {
-                                    let _ = p.sender.send(false);
+                                    let _ = p.sender.send(Decision::default());
                                 }
                             }
                         }
@@ -245,7 +399,26 @@ impl NativeRuntime {
         call: &str,
         approved: bool,
     ) -> Result<(), String> {
-        self.answer_inner(id, run, request, call, approved, false)
+        self.answer_scoped(id, run, request, call, approved, false)
+    }
+    /// `session` remembers this exact grant for the rest of the conversation.
+    pub fn answer_scoped(
+        &self,
+        id: &str,
+        run: &str,
+        request: &str,
+        call: &str,
+        approved: bool,
+        session: bool,
+    ) -> Result<(), String> {
+        self.answer_inner(
+            id,
+            run,
+            request,
+            call,
+            Decision { approved, session },
+            false,
+        )
     }
     fn answer_inner(
         &self,
@@ -253,7 +426,7 @@ impl NativeRuntime {
         run: &str,
         request: &str,
         call: &str,
-        approved: bool,
+        decision: Decision,
         child_allowed: bool,
     ) -> Result<(), String> {
         let runs = lock(&self.runs);
@@ -277,8 +450,22 @@ impl NativeRuntime {
             .take()
             .unwrap()
             .sender
-            .send(approved)
+            .send(decision)
             .map_err(|_| "This native permission request is stale.".into())
+    }
+    pub(crate) fn granted(&self, session: &str, kind: &GrantKind<'_>) -> bool {
+        lock(&self.grants)
+            .get(session)
+            .is_some_and(|grants| grants.allows(kind))
+    }
+    fn remember(&self, session: &str, kind: &GrantKind<'_>) {
+        lock(&self.grants)
+            .entry(session.to_owned())
+            .or_default()
+            .allow(kind);
+    }
+    pub fn forget_grants(&self, session: &str) {
+        lock(&self.grants).remove(session);
     }
     fn clear_run(&self, session: &str, run: &Arc<Run>) {
         let exact = lock(&self.runs)
@@ -439,6 +626,12 @@ impl NativeRuntime {
                 Some((group, _)) => group.profile.clone(),
                 None => Arc::new(self.config.load()?),
             };
+            if !turn.attachments.is_empty() && profile.public["imageInput"] != true {
+                return Err(
+                    "Enable image input in the AI Bridge provider settings before attaching images."
+                        .into(),
+                );
+            }
             let journal = match &child {
                 Some((_, child)) => child.journal.clone(),
                 None => Arc::new(Mutex::new(
@@ -617,8 +810,9 @@ impl NativeRuntime {
         if lock(journal).records.is_empty() {
             emit(json!({"type":"session_started"}), None)?;
         }
+        let saved_attachments = save_attachments(journal, &turn.attachments)?;
         emit(
-            json!({"type":"turn_started","messageId":turn.message_id,"content":turn.content}),
+            json!({"type":"turn_started","messageId":turn.message_id,"content":turn.content,"attachments":saved_attachments}),
             None,
         )?;
         if run.child.is_none() {
@@ -675,6 +869,32 @@ impl NativeRuntime {
             .filter_map(|r| r["event"]["toolCallId"].as_str().map(str::to_owned))
             .collect();
         let mut automatic_compaction = false;
+        let mut threshold_compaction = false;
+        let budget_key = format!(
+            "{}|{}",
+            profile.public["endpoint"].as_str().unwrap_or(""),
+            profile.public["model"].as_str().unwrap_or("")
+        );
+        let existing = { lock(&self.budgets).remove(&turn.session_id) };
+        let mut budget = match existing {
+            Some((key, budget)) if key == budget_key => budget,
+            _ => {
+                let mut budget = crate::chat::context_budget::ContextBudget::native(
+                    profile.public["model"].as_str().unwrap_or(""),
+                    profile.public["endpoint"].as_str().unwrap_or(""),
+                    &self.data_dir,
+                    profile.public["contextWindow"].as_i64(),
+                );
+                budget.load(None).await;
+                budget
+            }
+        };
+        self.sessions.broadcast_to_session(
+            &turn.session_id,
+            MessageType::CONTEXT_BUDGET,
+            budget.view().to_payload(),
+            None,
+        );
         let request_budget = if run.child.is_some() {
             32
         } else {
@@ -693,7 +913,7 @@ impl NativeRuntime {
             }
             self.mcp.valid_turn(&clients,&turn.roots)?;
             let message_id = uuid::Uuid::new_v4().to_string();
-            let mut messages = store::messages(&lock(journal).records)?;
+            let mut messages = store::messages_in(&lock(journal))?;
             let mut extra = prepared_prompt
                 .messages
                 .iter()
@@ -706,9 +926,45 @@ impl NativeRuntime {
                 "ask_before_edit"
             }));
             messages.splice(1..1, extra);
+            let estimated = (provider::context_bytes(
+                &messages,
+                &clients.snapshot.definitions,
+            ) / 4) as i64;
+            if !threshold_compaction
+                && !automatic_compaction
+                && run.child.is_none()
+                && run.group().is_none()
+                && budget.should_compact(estimated)
+            {
+                threshold_compaction = true;
+                match self
+                    .compaction
+                    .automatic(self, journal, run.cancel.clone(), profile, "threshold")
+                    .await
+                {
+                    Ok(()) => {
+                        budget.input_tokens = 0;
+                        budget.output_tokens = 0;
+                        budget.has_usage = false;
+                        lock(&self.budgets).insert(
+                            turn.session_id.clone(),
+                            (budget_key.clone(), budget.clone()),
+                        );
+                        continue;
+                    }
+                    Err(error) => {
+                        emit(
+                            json!({"type":"compaction_threshold_failed","message":format!("Proactive context compaction did not complete: {error}")}),
+                            None,
+                        )?;
+                    }
+                }
+            }
             if let Some((group,child))=&run.child {group.reserve_request(child,provider::context_bytes(&messages,&clients.snapshot.definitions))?;}
             let streamed = Arc::new(AtomicBool::new(false));
             let streamed_request = streamed.clone();
+            let usage_seen = Arc::new(Mutex::new(Value::Null));
+            let usage_seen_request = usage_seen.clone();
             let request = provider::stream(
                 profile,
                 messages,
@@ -716,6 +972,9 @@ impl NativeRuntime {
                 Arc::clone(&run.cancel),
                 |mut event, raw| {
                     if event["type"] == "provider_request" {event["toolsetId"]=json!(clients.snapshot.id);}
+                    if event["type"] == "usage" {
+                        *lock(&usage_seen_request) = event["usage"].clone();
+                    }
                     if event["type"] == "text_delta" {
                         streamed_request.store(true, Ordering::SeqCst);
                         event["messageId"] = json!(message_id);
@@ -727,6 +986,7 @@ impl NativeRuntime {
             let message = match attempted {
                 Ok(message) => message,
                 Err(error) => {
+                    budget.learn_error(&error);
                     // A summary without a user request only answers the provider's own context-window refusal.
                     let eligible = !automatic_compaction
                         && run.child.is_none()
@@ -744,10 +1004,19 @@ impl NativeRuntime {
                     automatic_compaction = true;
                     match self
                         .compaction
-                        .automatic(self, journal, run.cancel.clone(), profile)
+                        .automatic(self, journal, run.cancel.clone(), profile, "automatic")
                         .await
                     {
-                        Ok(()) => continue,
+                        Ok(()) => {
+                            budget.input_tokens = 0;
+                            budget.output_tokens = 0;
+                            budget.has_usage = false;
+                            lock(&self.budgets).insert(
+                                turn.session_id.clone(),
+                                (budget_key.clone(), budget.clone()),
+                            );
+                            continue;
+                        }
                         Err(compaction) => {
                             return Err(format!(
                                 "{error} Automatic context compaction did not complete: {compaction}"
@@ -756,6 +1025,22 @@ impl NativeRuntime {
                     }
                 }
             };
+            let usage = lock(&usage_seen).clone();
+            if let Some(prompt) = usage["prompt_tokens"].as_i64() {
+                budget.input_tokens = prompt.max(0);
+                budget.output_tokens = usage["completion_tokens"].as_i64().unwrap_or(0).max(0);
+                budget.has_usage = true;
+                self.sessions.broadcast_to_session(
+                    &turn.session_id,
+                    MessageType::CONTEXT_BUDGET,
+                    budget.view().to_payload(),
+                    None,
+                );
+                lock(&self.budgets).insert(
+                    turn.session_id.clone(),
+                    (budget_key.clone(), budget.clone()),
+                );
+            }
             let truncated = message["__nativeTruncated"] == true;
             let mut message = message;
             if let Some(object) = message.as_object_mut() {
@@ -831,6 +1116,33 @@ impl NativeRuntime {
                     )?;
                     if invalid_calls > 3 {
                         return Err("The model produced four consecutive invalid tool calls; execution stopped.".into());
+                    }
+                    continue;
+                }
+                if name == "update_plan" {
+                    match plan_steps(&args) {
+                        Ok(steps) => {
+                            invalid_calls = 0;
+                            emit(
+                                json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                                None,
+                            )?;
+                            emit(json!({"type":"plan_updated","steps":steps}), None)?;
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"status":"ok","steps":steps},"isError":false}),
+                                None,
+                            )?;
+                        }
+                        Err(error) => {
+                            invalid_calls += 1;
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                None,
+                            )?;
+                            if invalid_calls > 3 {
+                                return Err("The model produced four consecutive invalid tool calls; execution stopped.".into());
+                            }
+                        }
                     }
                     continue;
                 }
@@ -940,23 +1252,58 @@ impl NativeRuntime {
                             preview["workspace"]["worktreeId"] = json!(child.worktree.worktree_id);
                             preview["workspace"]["sourceCwd"] = json!(child.worktree.source_cwd);
                         }
+                        let command_key = if name == "run_command" {
+                            Some(format!(
+                                "{}|{}|{}",
+                                preview["shell"].as_str().unwrap_or(""),
+                                preview["cwd"].as_str().unwrap_or(""),
+                                preview["command"].as_str().unwrap_or("")
+                            ))
+                        } else {
+                            None
+                        };
+                        let grant = match name {
+                            "edit_file" | "write_file" => Some(GrantKind::Edits),
+                            "run_command" => command_key.as_deref().map(GrantKind::Command),
+                            _ => None,
+                        };
+                        let automatic = grant
+                            .as_ref()
+                            .is_some_and(|kind| self.granted(&turn.session_id, kind));
                         let request = uuid::Uuid::new_v4().to_string();
-                        let (tx, rx) = oneshot::channel();
-                        *lock(&run.pending) = Some(Pending {
-                            request: request.clone(),
-                            call: id.into(),
-                            sender: tx,
-                        });
-                        emit(
-                            json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
-                            None,
-                        )?;
-                        let approved = tokio::select! {_ = provider::cancelled(&run.cancel)=>false,decision=rx=>decision.unwrap_or(false)};
-                        lock(&run.pending).take();
-                        emit(
-                            json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved,"cancelled":run.cancel.load(Ordering::SeqCst)}),
-                            None,
-                        )?;
+                        let mut remember_session = false;
+                        let approved = if automatic {
+                            emit(
+                                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":"session"}),
+                                None,
+                            )?;
+                            true
+                        } else {
+                            let (tx, rx) = oneshot::channel();
+                            *lock(&run.pending) = Some(Pending {
+                                request: request.clone(),
+                                call: id.into(),
+                                sender: tx,
+                            });
+                            emit(
+                                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
+                                None,
+                            )?;
+                            let decision = tokio::select! {_ = provider::cancelled(&run.cancel)=>None,decision=rx=>decision.ok()};
+                            lock(&run.pending).take();
+                            let approved = decision.is_some_and(|decision| decision.approved);
+                            remember_session = decision.is_some_and(|decision| decision.session && decision.approved);
+                            emit(
+                                json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved,"cancelled":run.cancel.load(Ordering::SeqCst)}),
+                                None,
+                            )?;
+                            approved
+                        };
+                        if remember_session {
+                            if let Some(grant) = &grant {
+                                self.remember(&turn.session_id, grant);
+                            }
+                        }
                         if approved {
                             if let Some((group,child))=&run.child{group.status(child,"waiting_workspace")?;}
                             let effect_roots=run.child.as_ref().map(|(_,child)|lock(&child.effect_roots).clone()).unwrap_or_else(||turn.roots.clone());

@@ -392,6 +392,10 @@ impl Journal {
 pub fn messages(records: &[Value]) -> Result<Vec<Value>, String> {
     super::compaction::context::messages(records)
 }
+/// The provider view for a chat turn, including image attachments from this journal's folder.
+pub fn messages_in(journal: &Journal) -> Result<Vec<Value>, String> {
+    super::compaction::context::messages_in(&journal.records, &journal.dir)
+}
 
 #[cfg(test)]
 mod tests {

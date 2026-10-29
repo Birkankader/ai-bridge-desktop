@@ -509,7 +509,9 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
             .native
             .finish_native_delete(working_dir, session_id)
         {
-            Ok(()) => {}
+            Ok(()) => {
+                ctx.services.native.forget_grants(session_id);
+            }
             Err(error) => {
                 error_ack(&ctx, &request, error);
                 return Ok(());

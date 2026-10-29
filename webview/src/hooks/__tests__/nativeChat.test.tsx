@@ -72,7 +72,7 @@ describe('native chat over IPC', () => {
     for (const capability of ['attachments','modelSwitch'] as const) {
       expect(NATIVE_CAPABILITIES[capability]).toBe(false);
     }
-    expect(engineCapabilitiesFor('native', { read: false, attachments: true })).toMatchObject({ read: false, attachments: false, modelSwitch: false });
+    expect(engineCapabilitiesFor('native', { read: false, attachments: true })).toMatchObject({ read: false, attachments: true, modelSwitch: false });
   });
   it('keeps history and original records while showing a durable restore notice after reload', () => {
     const events = [envelope(1, { type: 'turn_started', messageId: 'u', content: 'Change files' }),

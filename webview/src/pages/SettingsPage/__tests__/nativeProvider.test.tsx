@@ -11,7 +11,7 @@ import { NativeProviderTestRow } from '../Model/NativeProviderTestRow';
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
 const profile = { protocol: 'openai_chat_completions', endpoint: 'https://gateway.test/custom/complete',
-  model: 'company/arbitrary-model', hasApiKey: true, credentialSource: 'stored', requestBudget: 100 };
+  model: 'company/arbitrary-model', hasApiKey: true, credentialSource: 'stored', requestBudget: 100, imageInput: false };
 
 beforeEach(() => {
   send.mockReset().mockImplementation((type: string, payload?: Record<string, unknown>) => {

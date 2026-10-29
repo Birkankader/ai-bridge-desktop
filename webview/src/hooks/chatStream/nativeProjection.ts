@@ -71,6 +71,15 @@ export function projectNativeEvent(messages: LoadedMessageDto[], envelope: Engin
     case 'turn_budget_exhausted':
       upsert(`native-budget:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.budgetExhausted', { ns: 'chat' }));
       break;
+    case 'plan_updated': {
+      const existing = next.find(message => message.uuid === 'native-plan');
+      const row: LoadedMessageDto = {
+        ...existing, type: LoadedMessageType.System, uuid: 'native-plan', sessionId: envelope.sessionId,
+        runtimeId: 'native', timestamp: envelope.timestamp, nativePlan: event,
+      };
+      next = existing ? next.map(message => message.uuid === 'native-plan' ? row : message) : [...next, row];
+      break;
+    }
     case 'prompt_context': {
       if (event.rules.length === 0 && event.skipped.length === 0) break;
       const loaded = event.rules.map(rule => rule.truncated ? `${rule.path} (${i18n.t('native.ruleTruncated', { ns: 'chat' })})` : rule.path);

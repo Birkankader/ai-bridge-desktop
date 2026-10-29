@@ -165,6 +165,7 @@ fn turn(session: &str, cwd: &str, text: &str) -> Turn {
         session_id: session.into(),
         working_dir: cwd.into(),
         content: text.into(),
+        attachments: vec![],
         message_id: uuid::Uuid::new_v4().to_string(),
         mode: None,
         roots: vec![cwd.into()],
@@ -1929,5 +1930,296 @@ async fn native_length_with_a_tool_call_never_executes_the_cut_call() {
         .any(|record| record["event"]["type"] == "tool_intent"
             || record["event"]["type"] == "permission_requested"));
     assert!(!std::path::Path::new(&cwd).join("cut").exists());
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+async fn wait_new_permission(rig: &TestRig, previous: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Some(event) = events(rig).into_iter().find(|event| {
+                event["event"]["type"] == "permission_requested"
+                    && event["event"]["requestId"] != previous
+            }) {
+                return event;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("No new permission: {:?}", events(rig)))
+}
+
+#[tokio::test]
+async fn native_update_plan_records_steps_without_approval() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-plan-tool");
+    let session = "native-plan-tool";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "plan-1",
+            "update_plan",
+            json!({"steps":[
+                {"step":"Inspect the parser","status":"done"},
+                {"step":"Apply the fix","status":"in_progress"}
+            ]}),
+        )]),
+        Reply::final_text("plan recorded"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "make a plan"), "plan")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let plan = records
+        .iter()
+        .find(|record| record["event"]["type"] == "plan_updated")
+        .unwrap();
+    assert_eq!(plan["event"]["steps"].as_array().unwrap().len(), 2);
+    assert_eq!(plan["event"]["steps"][1]["status"], "in_progress");
+    assert!(!records
+        .iter()
+        .any(|record| record["event"]["type"] == "permission_requested"));
+    let result = records
+        .iter()
+        .find(|record| record["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(result["event"]["isError"], false);
+    assert_eq!(result["event"]["content"]["status"], "ok");
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+fn answer_session(runtime: &NativeRuntime, record: &Value, approved: bool) -> Result<(), String> {
+    runtime.answer_scoped(
+        record["sessionId"].as_str().unwrap(),
+        record["runId"].as_str().unwrap(),
+        record["event"]["requestId"].as_str().unwrap(),
+        record["event"]["toolCallId"].as_str().unwrap(),
+        approved,
+        true,
+    )
+}
+
+#[tokio::test]
+async fn native_session_grant_is_exact_for_a_command_and_spans_turns() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-session-command");
+    let session = "native-session-command";
+    let command = if cfg!(windows) {
+        "Write-Output granted"
+    } else {
+        "printf granted"
+    };
+    let other = if cfg!(windows) {
+        "Write-Output other"
+    } else {
+        "printf other"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("one", "run_command", json!({"command":command}))]),
+        Reply::final_text("first done"),
+        Reply::tools(vec![("two", "run_command", json!({"command":command}))]),
+        Reply::final_text("second done"),
+        Reply::tools(vec![("three", "run_command", json!({"command":other}))]),
+        Reply::final_text("third done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "run once");
+    let running = tokio::spawn(async move { native.execute(first, "grant-1").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer_session(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+
+    let second = turn(session, &cwd, "run again");
+    rig.services
+        .native
+        .execute(second, "grant-2")
+        .await
+        .unwrap();
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_requested")
+            .count(),
+        1,
+        "the exact command must not ask twice"
+    );
+    assert!(events(&rig)
+        .iter()
+        .any(|event| event["event"]["type"] == "permission_granted"));
+
+    let native = rig.services.native.clone();
+    let third = turn(session, &cwd, "run another");
+    let running = tokio::spawn(async move { native.execute(third, "grant-3").await });
+    let second_permission =
+        wait_new_permission(&rig, permission["event"]["requestId"].as_str().unwrap()).await;
+    assert_ne!(
+        second_permission["event"]["requestId"],
+        permission["event"]["requestId"]
+    );
+    answer(&rig.services.native, &second_permission, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_requested")
+            .count(),
+        2,
+        "a different command still requires an answer"
+    );
+}
+
+#[tokio::test]
+async fn native_session_grant_auto_approves_later_file_edits() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-session-edits");
+    let session = "native-session-edits";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "one",
+            "write_file",
+            json!({"path":"a.txt","content":"a"}),
+        )]),
+        Reply::final_text("first"),
+        Reply::tools(vec![(
+            "two",
+            "write_file",
+            json!({"path":"b.txt","content":"b"}),
+        )]),
+        Reply::final_text("second"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "write a");
+    let running = tokio::spawn(async move { native.execute(first, "edit-1").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer_session(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&cwd).join("a.txt")).unwrap(),
+        "a"
+    );
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "write b"), "edit-2")
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&cwd).join("b.txt")).unwrap(),
+        "b"
+    );
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_requested")
+            .count(),
+        1
+    );
+}
+#[tokio::test]
+async fn native_image_attachment_is_saved_by_hash_and_read_back_as_openai_content() {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-image-attachment");
+    let session = "native-image-attachment";
+    let gateway = Gateway::new(vec![Reply::final_text("seen")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .config
+        .update(&json!({"imageInput":true}))
+        .unwrap();
+    let mut request = turn(session, &cwd, "What is in this image?");
+    request.attachments = vec![json!({
+        "type":"image","fileName":"dot.png","mimeType":"image/png","base64":PNG
+    })];
+    rig.services.native.execute(request, "image").await.unwrap();
+    {
+        let requests = gateway.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        let user = requests[0]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|message| message["role"] == "user")
+            .unwrap();
+        let blocks = user["content"].as_array().unwrap();
+        assert_eq!(blocks[0]["type"], "text");
+        assert_eq!(blocks[1]["type"], "image_url");
+        assert!(blocks[1]["image_url"]["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/png;base64,"));
+    }
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let started = records
+        .iter()
+        .find(|record| record["event"]["type"] == "turn_started")
+        .unwrap();
+    let attachment = &started["event"]["attachments"][0];
+    assert_eq!(attachment["type"], "image");
+    assert!(attachment.get("base64").is_none());
+    let relative = attachment["path"].as_str().unwrap();
+    assert!(relative.starts_with("images/"));
+    assert_eq!(attachment["sha256"].as_str().unwrap().len(), 64);
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    let bytes = std::fs::read(dir.join(relative)).unwrap();
+    assert_eq!(bytes.len(), attachment["bytes"].as_u64().unwrap() as usize);
+    let journal = rig.services.native.store.open(&cwd, session).unwrap();
+    let messages = crate::native::store::messages_in(&journal).unwrap();
+    let user = messages
+        .iter()
+        .rev()
+        .find(|message| message["role"] == "user")
+        .unwrap();
+    assert_eq!(user["content"][1]["type"], "image_url");
+}
+#[tokio::test]
+async fn native_proactive_compaction_runs_before_a_request_at_the_threshold() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-threshold-compaction");
+    let session = "native-threshold-compaction";
+    let gateway = Gateway::new(vec![
+        Reply::final_text("first"),
+        Reply::final_text("summary text"),
+        Reply::final_text("second"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    earlier_turns(&rig, &cwd, session, 3);
+    rig.services
+        .native
+        .config
+        .update(&json!({"contextWindow":1000}))
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "first"), "threshold-1")
+        .await
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "second"), "threshold-2")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 3);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let started = records
+        .iter()
+        .find(|record| {
+            record["event"]["type"] == "compaction_started"
+                && record["event"]["trigger"] == "threshold"
+        })
+        .expect("threshold compaction started");
+    assert_eq!(started["event"]["trigger"], "threshold");
+    assert!(records.iter().any(|record| {
+        record["event"]["type"] == "compaction_committed"
+            && record["event"]["trigger"] == "threshold"
+            && record["event"]["summary"] == "summary text"
+    }));
     assert_eq!(records.last().unwrap()["event"]["status"], "completed");
 }

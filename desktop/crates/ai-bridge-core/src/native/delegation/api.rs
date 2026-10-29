@@ -1,5 +1,6 @@
 //! Scoped task inspection and controls. Observation never creates execution work.
 use super::*;
+use crate::native::Decision;
 impl NativeRuntime {
     /// The tombstone closes admission before asynchronous stop/join begins.
     pub fn begin_native_delete(&self, cwd: &str, root: &str) -> Result<(), String> {
@@ -883,6 +884,16 @@ impl NativeRuntime {
         {
             return Err("Native task permission identity is stale".into());
         }
-        self.answer_inner(child, child_run, request, call, approved, true)
+        self.answer_inner(
+            child,
+            child_run,
+            request,
+            call,
+            Decision {
+                approved,
+                session: false,
+            },
+            true,
+        )
     }
 }

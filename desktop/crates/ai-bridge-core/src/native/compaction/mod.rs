@@ -410,7 +410,7 @@ impl Compactions {
         };
         let records = lock(journal).records.clone();
         let after = provider::context_bytes(
-            &context::project(&records, &candidate, u64::MAX),
+            &context::project(&records, &candidate, u64::MAX, None),
             &plan.definitions,
         );
         if after >= plan.before {
@@ -463,6 +463,7 @@ impl Compactions {
         journal: &Mutex<store::Journal>,
         cancel: Arc<AtomicBool>,
         profile: &config::Profile,
+        trigger: &str,
     ) -> Result<(), String> {
         let records = lock(journal).records.clone();
         let generation = runtime.mcp.generation()?;
@@ -475,7 +476,7 @@ impl Compactions {
         }
         let plan = context::plan(&records)?;
         let id = uuid::Uuid::new_v4().to_string();
-        runtime.emit(journal,&id,json!({"type":"compaction_started","compactionId":id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before,"toolsetId":plan.toolset_id,"trigger":"automatic"}),None)?;
+        runtime.emit(journal,&id,json!({"type":"compaction_started","compactionId":id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before,"toolsetId":plan.toolset_id,"trigger":trigger}),None)?;
         let result = async {
             let (summary, after) = self
                 .summarize(runtime, journal, &id, cancel.clone(), profile, &plan)
@@ -488,7 +489,7 @@ impl Compactions {
                     "Native MCP toolset changed during compaction; prior context retained".into(),
                 );
             }
-            runtime.emit(journal,&id,json!({"type":"compaction_committed","compactionId":id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"previousCompactionId":plan.previous.id,"sourceContextSha256":context::hash(&plan.source),"summary":summary,"beforeContextJsonBytes":plan.before,"afterContextJsonBytes":after,"compactedTurnCount":plan.compacted,"retainedTurnCount":plan.retained,"trigger":"automatic"}),None)
+            runtime.emit(journal,&id,json!({"type":"compaction_committed","compactionId":id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"previousCompactionId":plan.previous.id,"sourceContextSha256":context::hash(&plan.source),"summary":summary,"beforeContextJsonBytes":plan.before,"afterContextJsonBytes":after,"compactedTurnCount":plan.compacted,"retainedTurnCount":plan.retained,"trigger":trigger}),None)
         }
         .await;
         if let Err(error) = &result {
@@ -497,7 +498,7 @@ impl Compactions {
             } else {
                 "failed"
             };
-            let _ = runtime.emit(journal,&id,json!({"type":"compaction_finished","compactionId":id,"status":status,"error":error,"trigger":"automatic"}),None);
+            let _ = runtime.emit(journal,&id,json!({"type":"compaction_finished","compactionId":id,"status":status,"error":error,"trigger":trigger}),None);
         }
         result
     }

@@ -7,6 +7,7 @@ export type EngineEvent =
   | { type: 'tool_call'; toolCallId: string; name: string; arguments: Record<string, unknown> }
   | { type: 'permission_requested'; requestId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; preview: unknown }
   | { type: 'permission_resolved'; requestId: string; toolCallId: string; approved: boolean }
+  | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' }
   | { type: 'tool_started'; toolCallId: string; name: string }
   | { type: 'tool_result'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome?: 'completed' | 'error' | 'not_started' | 'unknown'; mcp?: import('./native-mcp').NativeMcpToolIdentity }
   | { type: 'mcp_response'; serverId: string; configRevision: string; catalogueRevision?: string; toolCallId?: string; method: string; raw: unknown }
@@ -19,9 +20,10 @@ export type EngineEvent =
   | { type: 'prompt_context'; rules: Array<{ path: string; bytes: number; truncated: boolean }>; skipped: Array<{ path: string; reason: string }> }
   | { type: 'response_truncated'; messageId: string; message: string }
   | { type: 'turn_budget_exhausted'; message: string }
-  | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' }
-  | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' }
-  | { type: 'compaction_finished'; compactionId: string; status: 'cancelled' | 'failed'; error?: string; trigger?: 'manual' | 'automatic' }
+  | { type: 'plan_updated'; steps: Array<{ step: string; status: 'pending' | 'in_progress' | 'done' }> }
+  | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' | 'threshold' }
+  | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' | 'threshold' }
+  | { type: 'compaction_finished'; compactionId: string; status: 'cancelled' | 'failed'; error?: string; trigger?: 'manual' | 'automatic' | 'threshold' }
   | { type: 'provider_message'; message: unknown }
   | { type: 'delegation_started'; group: import('./native-delegation').NativeTaskGroup }
   | { type: 'delegation_group_updated'; group: import('./native-delegation').NativeTaskGroup }
@@ -70,6 +72,8 @@ export interface NativeProviderProfile {
   environmentVariable?: string;
   hasApiKey: boolean;
   requestBudget: number;
+  contextWindow?: number | null;
+  imageInput: boolean;
 }
 
 /** These controls describe implemented native capabilities, independently of Claude/ACP. */
@@ -85,7 +89,9 @@ export type EngineCapabilities = { [Key in keyof typeof NATIVE_CAPABILITIES]: bo
 export function engineCapabilitiesFor(runtimeId: string, advertised?: unknown): EngineCapabilities {
   const record = advertised && typeof advertised === 'object' ? advertised as Record<string, unknown> : {};
   return Object.fromEntries(Object.entries(NATIVE_CAPABILITIES).map(([key, nativeDefault]) => {
-    const fallback = runtimeId === 'native' ? nativeDefault : true;
-    return [key, fallback && (typeof record[key] === 'boolean' ? record[key] : true)];
+    const value = typeof record[key] === 'boolean'
+      ? record[key]
+      : runtimeId === 'native' ? nativeDefault : true;
+    return [key, value];
   })) as EngineCapabilities;
 }

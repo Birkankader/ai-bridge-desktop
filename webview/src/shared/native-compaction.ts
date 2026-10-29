@@ -30,7 +30,7 @@ export interface NativeCompactionOperation {
   summary?: string;
   error?: string;
   /** Absent in older journals; those were started by the user. */
-  trigger?: 'manual' | 'automatic';
+  trigger?: 'manual' | 'automatic' | 'threshold';
 }
 
 export interface NativeCompactionState {

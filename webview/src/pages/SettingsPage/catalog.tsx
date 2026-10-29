@@ -8,6 +8,8 @@ import { HarnessRow } from './Model/HarnessRow';
 import { NativeEndpointRow } from './Model/NativeEndpointRow';
 import { NativeModelRow } from './Model/NativeModelRow';
 import { NativeBudgetRow } from './Model/NativeBudgetRow';
+import { NativeContextWindowRow } from './Model/NativeContextWindowRow';
+import { NativeImageInputRow } from './Model/NativeImageInputRow';
 import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
 import { NativeProviderTestRow } from './Model/NativeProviderTestRow';
 import { DefaultModelRow } from './Model/DefaultModelRow';
@@ -130,6 +132,10 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     group: 'native.title', label: 'native.model', description: 'native.modelDescription', keywords: 'native model gateway global' },
   { id: 'native-budget', category: 'model', kind: 'row', component: NativeBudgetRow,
     group: 'native.title', label: 'native.requestBudget', description: 'native.requestBudgetDescription', keywords: 'native budget bütçe request istek limit' },
+  { id: 'native-context-window', category: 'model', kind: 'row', component: NativeContextWindowRow,
+    group: 'native.title', label: 'native.contextWindow', description: 'native.contextWindowDescription', keywords: 'native context bağlam window pencere token limit' },
+  { id: 'native-image-input', category: 'model', kind: 'row', component: NativeImageInputRow,
+    group: 'native.title', label: 'native.imageInput', description: 'native.imageInputDescription', keywords: 'native image görsel vision multimodal input girdi' },
   { id: 'native-api-key', category: 'model', kind: 'row', component: NativeApiKeyRow,
     group: 'native.title', label: 'native.apiKey', description: 'native.apiKeyDescription', keywords: 'native api key anahtar token credential secret global' },
   { id: 'native-test', category: 'model', kind: 'row', component: NativeProviderTestRow,

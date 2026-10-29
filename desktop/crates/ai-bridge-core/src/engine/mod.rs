@@ -71,10 +71,12 @@ impl Engine {
         request: &str,
         call: &str,
         approved: bool,
+        session: bool,
     ) -> Option<Result<(), String>> {
-        self.native
-            .active(id)
-            .then(|| self.native.answer(id, run, request, call, approved))
+        self.native.active(id).then(|| {
+            self.native
+                .answer_scoped(id, run, request, call, approved, session)
+        })
     }
     pub async fn set_permission_mode(&self, id: &str, mode: &str) -> bool {
         if self.native.active(id) {

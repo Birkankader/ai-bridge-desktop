@@ -106,6 +106,45 @@ fn copy_outputs(references: &[(PathBuf, String)], output: &Path) -> Result<(), S
     }
     Ok(())
 }
+fn copy_images(references: &[String], source: &Path, destination: &Path) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    let mut total = 0u64;
+    for relative in references {
+        if !seen.insert(relative.clone()) {
+            continue;
+        }
+        let path = Path::new(relative);
+        if path.is_absolute()
+            || path
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err("A branch image attachment path is not a plain relative path.".into());
+        }
+        let from = source.join(path);
+        let metadata = std::fs::symlink_metadata(&from)
+            .map_err(|_| format!("An image attachment the branch needs is missing: {relative}"))?;
+        if !metadata.file_type().is_file() {
+            return Err(format!(
+                "An image attachment is not a regular file: {relative}"
+            ));
+        }
+        if metadata.len() > 10 * 1024 * 1024 {
+            return Err(format!(
+                "An image attachment is too large to copy: {relative}"
+            ));
+        }
+        let bytes = std::fs::read(&from)
+            .map_err(|_| format!("An image attachment could not be read: {relative}"))?;
+        total = total.saturating_add(bytes.len() as u64);
+        if total > 40 * 1024 * 1024 {
+            return Err("The branch's image attachments exceed the copy limit.".into());
+        }
+        write_file(&destination.join(path), &bytes)
+            .map_err(|_| format!("An image attachment could not be copied: {relative}"))?;
+    }
+    Ok(())
+}
 struct Temporary(PathBuf);
 impl Drop for Temporary {
     fn drop(&mut self) {
@@ -174,11 +213,21 @@ pub fn create(store: &Store, cwd: &str, session: &str, message_id: &str) -> Resu
         std::path::MAIN_SEPARATOR
     );
     let mut references = vec![];
+    let mut images = vec![];
     let mut branch = Vec::with_capacity(index);
     for record in &records[..index] {
         let kind = record["event"]["type"].as_str().unwrap_or("");
         if kind.starts_with("delegation_") || (delegated && kind.starts_with("compaction_")) {
             continue;
+        }
+        if kind == "turn_started" {
+            if let Some(attachments) = record["event"]["attachments"].as_array() {
+                for attachment in attachments {
+                    if let Some(path) = attachment["path"].as_str() {
+                        images.push(path.to_owned());
+                    }
+                }
+            }
         }
         let mut record = record.clone();
         record["sessionId"] = json!(new_id.clone());
@@ -189,6 +238,7 @@ pub fn create(store: &Store, cwd: &str, session: &str, message_id: &str) -> Resu
     }
     super::compaction::context::validate(&branch, Some(&new_id))?;
     copy_outputs(&references, &destination_output)?;
+    copy_images(&images, &source, &temporary.0)?;
     if let Ok(title) = std::fs::read(source.join("title.txt")) {
         write_file(&temporary.0.join("title.txt"), &title)
             .map_err(|_| "Could not copy the native conversation title.")?;

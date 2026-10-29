@@ -19,7 +19,7 @@ export function nativeEnvelope(seq: number, event: EngineEvent, runId = 'root-ru
 }
 export function nativeDetail(task = nativeTask()): NativeTaskDetail {
   return { task, prompt: 'Read parser.ts and report the exact grammar.', context: 'Only the parser is relevant.', roots: ['/workspace'],
-    provider: { protocol: 'openai_chat_completions', endpoint: 'https://gateway.test/v1/chat/completions', model: 'configured-model', credentialSource: 'environment', environmentVariable: 'DUMMY_KEY', hasApiKey: true, requestBudget: 100 },
+    provider: { protocol: 'openai_chat_completions', endpoint: 'https://gateway.test/v1/chat/completions', model: 'configured-model', credentialSource: 'environment', environmentVariable: 'DUMMY_KEY', hasApiKey: true, requestBudget: 100, imageInput: false },
     nativeRunActive: true, engineEvents: [nativeEnvelope(1, { type: 'turn_started', messageId: 'child-u', content: 'Independent task' }, task.childRunId, task.childSessionId),
       { ...nativeEnvelope(2, { type: 'assistant_message', messageId: 'child-a', text: 'Found a parser issue.' }, task.childRunId, task.childSessionId),
         provider: { protocol: 'openai_chat_completions', raw: { future_extension: { preserve: true } } } },

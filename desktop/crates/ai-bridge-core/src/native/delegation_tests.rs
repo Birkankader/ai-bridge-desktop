@@ -440,7 +440,7 @@ async fn native_delegation_real_children_permission_results_and_synthesis_limit_
                 text: "Lossy old summary".into(),
             };
             let projected =
-                super::super::compaction::context::project(&after, &summary, summary.cut);
+                super::super::compaction::context::project(&after, &summary, summary.cut, None);
             assert!(projected
                 .iter()
                 .any(|m| m["content"] == notice["event"]["message"]));

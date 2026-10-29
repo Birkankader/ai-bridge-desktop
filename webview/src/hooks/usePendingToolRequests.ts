@@ -130,7 +130,8 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
       const response = req.runId
         ? await getBridgeClient().request<{ status?: string; error?: string }>(MessageType.TOOL_RESPONSE, {
           sessionId: req.sessionId, runId: req.runId, controlRequestId: id, toolUseId: req.toolUseId,
-          approved: decision !== 'deny', ...(reason ? { reason } : {}),
+          approved: decision !== 'deny', ...(decision === 'session' ? { scope: 'session' } : {}),
+          ...(reason ? { reason } : {}),
         })
         : decision === 'deny'
         ? await api.tools.deny(req.toolUseId, id, reason, req.sessionId)

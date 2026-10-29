@@ -65,34 +65,59 @@ impl NativeRuntime {
         if let Some((_, child)) = &run.child {
             preview["workspace"] = json!({"kind":"worktree","worktreeId":child.worktree.worktree_id,"cwd":context.roots[0],"sourceCwd":child.worktree.source_cwd,"note":"MCP servers can address paths and services outside this worktree."});
         }
+        let grant_key = format!(
+            "{}:{}:{}:{}",
+            route.server.id, route.server.revision, route.catalogue, route.original
+        );
+        let automatic = self.granted(
+            &context.session_id,
+            &super::super::GrantKind::Mcp(&grant_key),
+        );
         let request = uuid::Uuid::new_v4().to_string();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        *lock(&run.pending) = Some(Pending {
-            request: request.clone(),
-            call: id.clone(),
-            sender: tx,
-        });
-        emit(
-            json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
-        )?;
-        let decision = tokio::select! {
-            _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
-            _=self.mcp.invalidated(clients,&context.roots)=>Err("Native MCP configuration changed; permission cancelled"),
-            approved=rx=>Ok(approved.unwrap_or(false))
-        };
-        lock(&run.pending).take();
-        let approved = decision.as_ref().is_ok_and(|v| *v);
-        emit(
-            json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
-        )?;
-        if !approved {
-            let invalidated = decision.is_err();
-            rejected(decision.err().unwrap_or("The user declined this MCP call"))?;
-            return if invalidated || run.cancel.load(Ordering::SeqCst) {
-                Err("MCP permission cancelled or stale".into())
-            } else {
-                Ok(())
+        let mut remember_session = false;
+        if automatic {
+            emit(
+                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":"session"}),
+            )?;
+        } else {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            *lock(&run.pending) = Some(Pending {
+                request: request.clone(),
+                call: id.clone(),
+                sender: tx,
+            });
+            emit(
+                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
+            )?;
+            let decision = tokio::select! {
+                _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
+                _=self.mcp.invalidated(clients,&context.roots)=>Err("Native MCP configuration changed; permission cancelled"),
+                approved=rx=>Ok(approved.unwrap_or_default())
             };
+            lock(&run.pending).take();
+            let approved = decision.as_ref().is_ok_and(|decision| decision.approved);
+            remember_session = decision
+                .as_ref()
+                .is_ok_and(|decision| decision.session && decision.approved);
+            emit(
+                json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
+            )?;
+            if !approved {
+                let invalidated = decision.is_err();
+                let error = decision.err().unwrap_or("The user declined this MCP call");
+                rejected(error)?;
+                return if invalidated || run.cancel.load(Ordering::SeqCst) {
+                    Err("MCP permission cancelled or stale".into())
+                } else {
+                    Ok(())
+                };
+            }
+        }
+        if remember_session {
+            self.remember(
+                &context.session_id,
+                &super::super::GrantKind::Mcp(&grant_key),
+            );
         }
         // The prepared route, schema, arguments and client are immutable and consumed once.
         if let Some((group, child)) = &run.child {
@@ -272,38 +297,61 @@ impl NativeRuntime {
         if let Some((_, child)) = &run.child {
             preview["workspace"] = json!({"kind":"worktree","worktreeId":child.worktree.worktree_id,"cwd":context.roots[0],"sourceCwd":child.worktree.source_cwd,"note":"MCP servers can address paths and services outside this worktree."});
         }
+        let grant_key = format!(
+            "resource:{}:{}:{}:{}",
+            route.server.id, route.server.revision, route.catalogue, route.uri
+        );
+        let automatic = self.granted(
+            &context.session_id,
+            &super::super::GrantKind::Mcp(&grant_key),
+        );
         let request = uuid::Uuid::new_v4().to_string();
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        *lock(&run.pending) = Some(Pending {
-            request: request.clone(),
-            call: id.clone(),
-            sender: tx,
-        });
-        emit(
-            json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":preview}),
-        )?;
-        let decision = tokio::select! {
-            _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
-            _=self.mcp.invalidated(clients,&context.roots)=>Err("Native MCP configuration changed; permission cancelled"),
-            approved=rx=>Ok(approved.unwrap_or(false))
-        };
-        lock(&run.pending).take();
-        let approved = decision.as_ref().is_ok_and(|v| *v);
-        emit(
-            json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
-        )?;
-        if !approved {
-            let invalidated = decision.is_err();
-            rejected(
-                decision
-                    .err()
-                    .unwrap_or("The user declined this MCP resource read"),
+        let mut remember_session = false;
+        if automatic {
+            emit(
+                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":"read_mcp_resource","preview":preview,"scope":"session"}),
             )?;
-            return if invalidated || run.cancel.load(Ordering::SeqCst) {
-                Err("MCP permission cancelled or stale".into())
-            } else {
-                Ok(())
+        } else {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            *lock(&run.pending) = Some(Pending {
+                request: request.clone(),
+                call: id.clone(),
+                sender: tx,
+            });
+            emit(
+                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":preview}),
+            )?;
+            let decision = tokio::select! {
+                _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
+                _=self.mcp.invalidated(clients,&context.roots)=>Err("Native MCP configuration changed; permission cancelled"),
+                approved=rx=>Ok(approved.unwrap_or_default())
             };
+            lock(&run.pending).take();
+            let approved = decision.as_ref().is_ok_and(|decision| decision.approved);
+            remember_session = decision
+                .as_ref()
+                .is_ok_and(|decision| decision.session && decision.approved);
+            emit(
+                json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
+            )?;
+            if !approved {
+                let invalidated = decision.is_err();
+                let error = decision
+                    .err()
+                    .unwrap_or("The user declined this MCP resource read");
+                rejected(error)?;
+                return if invalidated || run.cancel.load(Ordering::SeqCst) {
+                    Err("MCP resource permission cancelled or stale".into())
+                } else {
+                    Ok(())
+                };
+            }
+        }
+        if remember_session {
+            self.remember(
+                &context.session_id,
+                &super::super::GrantKind::Mcp(&grant_key),
+            );
         }
         if let Some((group, child)) = &run.child {
             group.status(child, "waiting_workspace")?;

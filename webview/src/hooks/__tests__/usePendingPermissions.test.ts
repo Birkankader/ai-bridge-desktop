@@ -370,6 +370,15 @@ describe('native permission IPC', () => {
     });
     expect(mockApprove).not.toHaveBeenCalled();
   });
+  it('sends a session scope only when the user chooses the session grant', async () => {
+    const { result } = renderHook(() => usePendingPermissions());
+    act(() => mockEmit(MessageType.ENGINE_EVENT, request()));
+    await act(async () => { expect(await result.current.approveForSession('native-request')).toBe(true); });
+    expect(mockBridge.request).toHaveBeenCalledWith(MessageType.TOOL_RESPONSE, {
+      sessionId: 'session-1', runId: 'native-run', controlRequestId: 'native-request',
+      toolUseId: 'native-tool', approved: true, scope: 'session',
+    });
+  });
   it('keeps a rejected stale answer visible and removes it when its run ends', async () => {
     mockBridge.request.mockResolvedValue({ status: 'error', error: 'Stale run' });
     const { result } = renderHook(() => usePendingPermissions());

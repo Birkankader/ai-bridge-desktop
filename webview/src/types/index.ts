@@ -54,6 +54,8 @@ export class LoadedMessageDto {
   nativeEvents?: EngineEventEnvelope[];
   /** A system notice, separate from native user/assistant turns and checkpoint targets. */
   nativeCompaction?: Extract<EngineEvent, { type: 'compaction_committed' }>;
+  /** The latest plan the model recorded for this native conversation. */
+  nativePlan?: Extract<EngineEvent, { type: 'plan_updated' }>;
   type!: LoadedMessageType;
   uuid?: string;
   timestamp?: string;

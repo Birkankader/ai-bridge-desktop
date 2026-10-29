@@ -109,6 +109,7 @@
     "toolError": "hata",
     "toolNotStarted": "başlatılmadı",
     "toolOutcomeUnknown": "sonuç belirsiz",
+    "plan": {"title":"Plan","apply":"Planı onayla ve uygula"},
     "retryNotice": "Sağlayıcı {{status}} · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
     "retryConnection": "Sağlayıcı bağlantısı kurulamadı · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
@@ -118,6 +119,7 @@
     "ruleTruncated": "kesildi",
     "allowOnce": "Bir kez izin ver",
     "deny": "Reddet",
+    "allowSession": "Bu oturum için izin ver",
     "mcpAllow": "{{server}} · {{tool}} için bir kez izin verilsin mi?",
     "mcpEffects": "Bu çağrı dış sistemleri etkileyebilir. MCP yürütmesi dosya sistemiyle yalıtılmamıştır; komutların ve MCP araçlarının etkileri dosya kontrol noktaları kapsamı dışındadır.",
     "mcpVersion": "Protokol {{version}} · yapılandırma {{revision}}",
@@ -665,6 +667,7 @@
     "summary": "Özeti incele",
     "notice": "Eski bağlam özetlendi",
     "noticeAutomatic": "Model isteği uzunluğu nedeniyle reddettiği için bağlam otomatik olarak özetlendi",
+      "noticeThreshold": "Model penceresinin altında kalmak için sonraki istekten önce bağlam özetlendi",
     "status": {
       "queued": "Özetleme sırada",
       "running": "Eski turlar özetleniyor…",

@@ -445,8 +445,12 @@ async fn admit_native(
     prompt: QueuedPrompt,
 ) -> Result<(), String> {
     let services = &ctx.services;
-    if prompt.attachments.as_ref().is_some_and(|a| !a.is_empty()) {
-        return Err("Native attachments are not supported yet.".into());
+    if prompt.attachments.as_ref().is_some_and(|attachments| {
+        attachments
+            .iter()
+            .any(|attachment| attachment["type"] != "image")
+    }) {
+        return Err("Native attachments currently support images only.".into());
     }
     services.native.config.load()?;
     // Validate the storage/workspace identity before acknowledging a queued send.
@@ -525,6 +529,7 @@ async fn admit_native(
                                 session_id: id.clone(),
                                 working_dir: cwd,
                                 content: prompt.content,
+                                attachments: prompt.attachments.unwrap_or_default(),
                                 message_id,
                                 mode: prompt.input_mode,
                                 roots,
@@ -958,6 +963,7 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
         control_request_id.as_deref().unwrap_or(""),
         &tool_use_id,
         payload.get("approved") == Some(&Value::Bool(true)),
+        payload.get("scope").and_then(Value::as_str) == Some("session"),
     ) {
         match result {
             Ok(()) => ctx.ack(&request, fields([("status", "ok".into())])),

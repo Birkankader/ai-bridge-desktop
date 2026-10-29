@@ -280,21 +280,26 @@ export function PermissionBanner(props: Props) {
     : null;
   const notice = isWorkflow ? t('permissionBanner.workflowNotice') : undefined;
 
+  const sessionGrantEligible = !!permission.runId && (
+    permission.toolName === 'edit_file' || permission.toolName === 'write_file'
+    || permission.toolName === 'run_command' || permission.toolName === 'read_mcp_resource'
+    || (permission.toolName.startsWith('mcp_') && permission.toolName !== 'mcp_sampling'));
   const options: OptionItem[] = useMemo(() => permission.runId ? [
-    { key: '1', label: t('native.allowOnce') },
-    { key: '2', label: t('native.deny') },
+    { key: 'once', label: t('native.allowOnce') },
+    ...(sessionGrantEligible ? [{ key: 'session', label: t('native.allowSession') }] : []),
+    { key: 'deny', label: t('native.deny') },
   ] : [
-    { key: '1', label: t('permissionBanner.yes') },
-    { key: '2', label: getSessionLabel(t, permission.toolName) },
-    { key: '3', label: t('permissionBanner.no') },
-  ], [t, permission.toolName, permission.runId]);
+    { key: 'yes', label: t('permissionBanner.yes') },
+    { key: 'session', label: getSessionLabel(t, permission.toolName) },
+    { key: 'no', label: t('permissionBanner.no') },
+  ], [t, permission.toolName, permission.runId, sessionGrantEligible]);
 
   const handleOptionSelect = useCallback((index: number) => {
-    if (index === 0) onApprove();
-    else if (permission.runId) onDeny();
-    else if (index === 1) onApproveForSession();
-    else if (index === 2) onDeny();
-  }, [onApprove, onApproveForSession, onDeny, permission.runId]);
+    const key = options[index]?.key;
+    if (key === 'once' || key === 'yes') onApprove();
+    else if (key === 'session') onApproveForSession();
+    else if (key === 'deny' || key === 'no') onDeny();
+  }, [onApprove, onApproveForSession, onDeny, options]);
 
   /**
    * Cancelling is "stop what you are doing", not "no to this one file".

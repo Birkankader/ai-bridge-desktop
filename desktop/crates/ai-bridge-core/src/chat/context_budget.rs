@@ -238,6 +238,35 @@ impl ContextBudget {
         }
     }
 
+    /// A native provider profile: the gateway endpoint and exact model decide the cache scope, and
+    /// the user may set a context window. There is no Claude model table here; only the learned
+    /// limit and the user setting are known.
+    pub fn native(
+        model: &str,
+        endpoint: &str,
+        data_dir: &Path,
+        configured_window: Option<i64>,
+    ) -> Self {
+        let scope = sha256_hex(&json!(["native", endpoint, model]).to_string());
+        Self {
+            configuration_key: scope.clone(),
+            model: model.to_owned(),
+            input_tokens: 0,
+            output_tokens: 0,
+            has_usage: false,
+            reported_window: None,
+            reported_output: None,
+            limits: HashMap::new(),
+            configured_window: configured_window.filter(|window| *window > 0),
+            configured_output: None,
+            env: Map::new(),
+            cache_file: data_dir
+                .join("context-limits")
+                .join(format!("{scope}.json")),
+            gateway: true,
+        }
+    }
+
     /// Restore the limits learned earlier and, for a reopened session, its last usage, so a
     /// preflight can run before the first API request. `session` is the session id and the folder
     /// of Claude's transcripts for its project. Never fails: the cache is optional, and a missing
@@ -647,6 +676,41 @@ mod tests {
     use super::*;
 
     const ERROR: &str = "API Error:400 This model's maximum context length is 126000 tokens. Your prompt contains at least 101011 input tokens.";
+
+    #[test]
+    fn native_budget_uses_the_configured_window_and_last_usage() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget = ContextBudget::native(
+            "model-x",
+            "https://gateway.example/v1",
+            dir.path(),
+            Some(100_000),
+        );
+        assert_eq!(budget.window(), 100_000);
+        assert!(!budget.should_compact(0), "no usage yet");
+        budget.input_tokens = 70_000;
+        budget.output_tokens = 1_000;
+        budget.has_usage = true;
+        assert_eq!(budget.compact_at(), 75_000);
+        assert!(budget.should_compact(4_000));
+        assert!(!budget.should_compact(0));
+        let unknown =
+            ContextBudget::native("model-x", "https://gateway.example/v1", dir.path(), None);
+        assert_eq!(unknown.window(), 0);
+        assert_eq!(unknown.compact_at(), 0);
+        assert!(!unknown.should_compact(1_000_000_000));
+    }
+
+    #[test]
+    fn native_budget_learns_an_error_limit_into_its_own_scope() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget =
+            ContextBudget::native("model-x", "https://gateway.example/v1", dir.path(), None);
+        budget.learn_error(ERROR);
+        assert_eq!(budget.window(), 126_000);
+        assert_eq!(budget.input_tokens, 101_011);
+        assert!(budget.has_usage);
+    }
 
     fn gateway_settings() -> Map<String, Value> {
         record(Some(&json!({ "env": {

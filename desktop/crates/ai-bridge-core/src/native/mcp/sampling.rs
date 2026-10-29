@@ -294,18 +294,19 @@ impl Handler {
         }
         let decision = tokio::select! {
             _ = provider::cancelled(&self.run.cancel) => None,
-            decision = rx => Some(decision.unwrap_or(false)),
+            decision = rx => decision.ok(),
         };
         drop(clear);
+        let approved = decision.is_some_and(|decision| decision.approved);
         self.emit(json!({
             "type":"permission_resolved",
             "requestId":approval,
             "toolCallId":approval,
-            "approved":decision == Some(true),
+            "approved":approved,
             "cancelled":self.run.cancel.load(Ordering::SeqCst),
         }))
         .map_err(Failure::refused)?;
-        if decision != Some(true) {
+        if !approved {
             let cancelled = self.run.cancel.load(Ordering::SeqCst);
             let message = if cancelled {
                 "The sampling request was cancelled."

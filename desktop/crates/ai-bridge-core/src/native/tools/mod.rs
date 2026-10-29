@@ -88,6 +88,7 @@ impl ToolExecutor {
             ("git_status", "Read-only git status: branch and changed/untracked paths. No approval, no hooks or filters.", json!({}), vec![]),
             ("git_diff", "Read-only git diff. No approval. Use path for one file and staged for the index.", json!({"path":{"type":"string"},"staged":{"type":"boolean"}}), vec![]),
             ("git_log", "Read-only recent git commits. No approval. count is 1–100 and path limits the history to one path.", json!({"count":{"type":"integer","minimum":1,"maximum":100},"path":{"type":"string"}}), vec![]),
+            ("update_plan", "Record the current multi-step plan for the user. Send the complete list each time; at most one step may be in_progress.", json!({"steps":{"type":"array","minItems":1,"maxItems":20,"items":{"type":"object","properties":{"step":{"type":"string","minLength":1,"maxLength":500},"status":{"type":"string","enum":["pending","in_progress","done"]}},"required":["step","status"],"additionalProperties":false}}}), vec!["steps"]),
         ].into_iter().map(|(name, description, properties, required)| json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})).collect()
     }
 
@@ -116,12 +117,18 @@ impl ToolExecutor {
             "git_status" => &[],
             "git_diff" => &["path", "staged"],
             "git_log" => &["path", "count"],
+            "update_plan" => &["steps"],
             _ => return Err(format!("Unknown native tool: {name}")),
         };
         if object.keys().any(|key| !allowed.contains(&key.as_str())) {
             return Err("Unknown tool argument".into());
         }
         let roots = paths::roots(context)?;
+        if name == "update_plan" {
+            return Ok(PreparedTool::ReadOnly(
+                json!({"status":"ok","steps":args["steps"]}),
+            ));
+        }
         if matches!(name, "git_status" | "git_diff" | "git_log") {
             return git::read(context, &roots, name, args)
                 .await
