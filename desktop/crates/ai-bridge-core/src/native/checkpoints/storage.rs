@@ -1,0 +1,409 @@
+use super::*;
+use std::io::Write;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileState {
+    pub exists: bool,
+    pub sha256: Option<String>,
+    pub byte_length: Option<u64>,
+    pub stamp: Option<crate::search::fs::FileStamp>,
+    pub readonly: bool,
+    pub mode: Option<u32>,
+}
+impl FileState {
+    #[cfg(test)]
+    pub fn capture(dir: &Path, path: &Path) -> Result<Self, String> {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() => {
+                paths::reject_link(path)?;
+                let (bytes, stamp) = files::snapshot(path)?;
+                Self::from_bytes(dir, path, Some(&bytes), Some(stamp))
+            }
+            Ok(_) => Err("Checkpoint target is not a regular file".into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Self::from_bytes(dir, path, None, None)
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+    pub fn from_bytes(
+        dir: &Path,
+        path: &Path,
+        bytes: Option<&[u8]>,
+        stamp: Option<crate::search::fs::FileStamp>,
+    ) -> Result<Self, String> {
+        Self::from_snapshot(Some(dir), path, bytes, stamp)
+    }
+    fn from_snapshot(
+        dir: Option<&Path>,
+        path: &Path,
+        bytes: Option<&[u8]>,
+        stamp: Option<crate::search::fs::FileStamp>,
+    ) -> Result<Self, String> {
+        let Some(bytes) = bytes else {
+            return Ok(Self {
+                exists: false,
+                sha256: None,
+                byte_length: None,
+                stamp: None,
+                readonly: false,
+                mode: None,
+            });
+        };
+        let hash = if let Some(dir) = dir {
+            save_blob(dir, bytes)?
+        } else {
+            files::hash(bytes)
+        };
+        let permissions = std::fs::metadata(path).ok().map(|m| m.permissions());
+        #[cfg(unix)]
+        let mode = permissions.as_ref().map(|p| {
+            use std::os::unix::fs::PermissionsExt;
+            p.mode()
+        });
+        #[cfg(not(unix))]
+        let mode = None;
+        Ok(Self {
+            exists: true,
+            sha256: Some(hash),
+            byte_length: Some(bytes.len() as u64),
+            stamp,
+            readonly: permissions.is_some_and(|p| p.readonly()),
+            mode,
+        })
+    }
+    /// Read-only receipt observation. Intended bytes/identity/permissions remain the authority;
+    /// an unrelated change between earlier checks and this read can never become a new endpoint.
+    pub fn verified_observation(&self, roots: &[PathBuf], path: &Path) -> Result<Self, String> {
+        paths::revalidate(roots, path, true)?;
+        let observed = match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() => {
+                paths::reject_link(path)?;
+                let (bytes, stamp) = files::snapshot(path)?;
+                let state = Self::from_snapshot(None, path, Some(&bytes), Some(stamp))?;
+                if state.stamp.as_ref()
+                    != Some(&crate::search::fs::stamp(path).map_err(|e| e.to_string())?)
+                {
+                    return Err("File changed while observing receipt permissions".into());
+                }
+                state
+            }
+            Ok(_) => return Err("Receipt target is not a regular file".into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Self::from_snapshot(None, path, None, None)?
+            }
+            Err(e) => return Err(e.to_string()),
+        };
+        if !observed.content_eq(self)
+            || observed.stamp.as_ref().map(|s| &s.identity)
+                != self.stamp.as_ref().map(|s| &s.identity)
+            || observed.readonly != self.readonly
+            || (self.mode.is_some() && observed.mode != self.mode)
+        {
+            return Err("File changed before its verified checkpoint receipt".into());
+        }
+        Ok(observed)
+    }
+    pub fn bytes(&self, dir: &Path) -> Result<Option<Vec<u8>>, String> {
+        if !self.exists {
+            if self.sha256.is_some() || self.stamp.is_some() || self.byte_length.is_some() {
+                return Err("Invalid absent checkpoint state".into());
+            }
+            return Ok(None);
+        }
+        let hash = self
+            .sha256
+            .as_deref()
+            .filter(|h| valid_hash(h))
+            .ok_or("Invalid checkpoint blob hash")?;
+        let path = dir.join("checkpoints/blobs").join(format!("{hash}.bin"));
+        paths::reject_link(&path)?;
+        let data = files::read_limited(&path, 2 * 1024 * 1024)?;
+        if data.len() > 2 * 1024 * 1024
+            || Some(data.len() as u64) != self.byte_length
+            || files::hash(&data) != hash
+        {
+            return Err("Checkpoint blob is corrupt or oversized".into());
+        }
+        files::decode(&data)?;
+        if self.stamp.is_none() {
+            return Err("Checkpoint identity is missing".into());
+        }
+        Ok(Some(data))
+    }
+    pub fn content_eq(&self, other: &Self) -> bool {
+        self.exists == other.exists
+            && self.sha256 == other.sha256
+            && self.byte_length == other.byte_length
+    }
+    pub fn chain_eq(&self, other: &Self) -> bool {
+        self.content_eq(other) && self.stamp == other.stamp
+    }
+    pub fn permissions(&self) -> Option<std::fs::Permissions> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            self.mode.map(std::fs::Permissions::from_mode)
+        }
+        #[cfg(not(unix))]
+        {
+            None
+        }
+    }
+    /// A read-only comparison does not persist new snapshots during preview/reconciliation.
+    pub fn matches(&self, roots: &[PathBuf], path: &Path, exact: bool) -> Result<bool, String> {
+        if paths::revalidate(roots, path, !self.exists)? != path {
+            return Ok(false);
+        }
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() && self.exists => {
+                if meta.permissions().readonly() {
+                    return Err("File is read-only".into());
+                }
+                let (bytes, stamp) = files::snapshot(path)?;
+                Ok(Some(files::hash(&bytes)) == self.sha256
+                    && Some(bytes.len() as u64) == self.byte_length
+                    && self.stamp.as_ref().is_some_and(|s| {
+                        if exact {
+                            s == &stamp
+                        } else {
+                            s.identity == stamp.identity
+                        }
+                    }))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(!self.exists),
+            Ok(_) => Ok(false),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+fn valid_hash(hash: &str) -> bool {
+    hash.len() == 64
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+fn private_options() -> std::fs::OpenOptions {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+}
+pub(super) fn sync_parent(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        std::fs::File::open(path.parent().ok_or("Missing storage parent")?)
+            .and_then(|f| f.sync_all())
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+fn save_blob(dir: &Path, bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() > 2 * 1024 * 1024 {
+        return Err("Checkpoint exceeds native text limit".into());
+    }
+    let hash = files::hash(bytes);
+    let parent = dir.join("checkpoints/blobs");
+    std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
+    let path = parent.join(format!("{hash}.bin"));
+    match private_options().open(&path) {
+        Ok(mut file) => {
+            file.write_all(bytes).map_err(|e| e.to_string())?;
+            fault(dir, "blob-sync")?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            sync_parent(&path)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            paths::reject_link(&path)?;
+            if std::fs::read(&path).map_err(|e| e.to_string())? != bytes {
+                return Err("Existing checkpoint blob is corrupt".into());
+            }
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .and_then(|f| f.sync_all())
+                .map_err(|e| e.to_string())?;
+        }
+        Err(e) => return Err(e.to_string()),
+    }
+    Ok(hash)
+}
+pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    let parent = path.parent().ok_or("Missing manifest parent")?;
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let temp = parent.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    let result = (|| {
+        let mut file = private_options().open(&temp).map_err(|e| e.to_string())?;
+        file.write_all(&serde_json::to_vec(value).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        fault(
+            parent
+                .parent()
+                .and_then(Path::parent)
+                .ok_or("Invalid manifest parent")?,
+            "manifest-sync",
+        )?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
+        std::fs::rename(&temp, path).map_err(|e| e.to_string())?;
+        sync_parent(path)
+    })();
+    let _ = std::fs::remove_file(temp);
+    result
+}
+pub(super) fn read_manifests<T: serde::de::DeserializeOwned>(
+    dir: &Path,
+    kind: &str,
+) -> Result<Vec<T>, String> {
+    let entries = match std::fs::read_dir(dir.join("checkpoints").join(kind)) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.to_string()),
+    };
+    let mut values = vec![];
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.path().extension().is_some_and(|e| e == "json") {
+            paths::reject_link(&entry.path())?;
+            let bytes = files::read_limited(&entry.path(), 16 * 1024 * 1024)?;
+            if bytes.len() > 16 * 1024 * 1024 {
+                return Err("Oversized checkpoint manifest".into());
+            }
+            values.push(serde_json::from_slice(&bytes).map_err(|_| "Corrupt checkpoint manifest")?);
+        }
+    }
+    Ok(values)
+}
+#[derive(Clone)]
+pub struct MutationContext {
+    pub dir: PathBuf,
+    pub session_id: String,
+    pub run_id: String,
+    pub tool_call_id: String,
+    pub turn_seq: u64,
+    pub intent_seq: u64,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Mutation {
+    pub schema_version: u8,
+    pub mutation_id: String,
+    pub session_id: String,
+    pub run_id: String,
+    pub tool_call_id: String,
+    pub turn_seq: u64,
+    pub intent_seq: u64,
+    pub canonical_root: PathBuf,
+    pub relative_path: PathBuf,
+    pub before: FileState,
+    pub after: FileState,
+    pub state: String,
+}
+impl Mutation {
+    pub fn path(&self) -> Result<PathBuf, String> {
+        paths::validate_input(&self.relative_path.to_string_lossy())?;
+        if self.relative_path.is_absolute() || self.relative_path.as_os_str().is_empty() {
+            return Err("Invalid checkpoint relative path".into());
+        }
+        Ok(self.canonical_root.join(&self.relative_path))
+    }
+}
+pub(crate) fn prepare_mutation(
+    context: &MutationContext,
+    roots: &[PathBuf],
+    path: &Path,
+    before: Option<&[u8]>,
+    stamp: Option<&crate::search::fs::FileStamp>,
+    after: &[u8],
+    staged: &files::Staged,
+) -> Result<Mutation, String> {
+    let root = roots
+        .iter()
+        .find(|r| path.starts_with(r))
+        .ok_or("No checkpoint root")?;
+    let mutation = Mutation {
+        schema_version: 1,
+        mutation_id: uuid::Uuid::new_v4().to_string(),
+        session_id: context.session_id.clone(),
+        run_id: context.run_id.clone(),
+        tool_call_id: context.tool_call_id.clone(),
+        turn_seq: context.turn_seq,
+        intent_seq: context.intent_seq,
+        canonical_root: root.clone(),
+        relative_path: path.strip_prefix(root).map_err(|e| e.to_string())?.into(),
+        before: FileState::from_bytes(&context.dir, path, before, stamp.cloned())?,
+        after: FileState::from_bytes(
+            &context.dir,
+            &staged.path,
+            Some(after),
+            Some(staged.stamp.clone()),
+        )?,
+        state: "prepared".into(),
+    };
+    write_json(
+        &context
+            .dir
+            .join("checkpoints/mutations")
+            .join(format!("{}.json", mutation.mutation_id)),
+        &mutation,
+    )?;
+    Ok(mutation)
+}
+pub(crate) fn finish_mutation(
+    context: &MutationContext,
+    mutation: &mut Mutation,
+    path: &Path,
+) -> Result<(), String> {
+    fault(&context.dir, "after-install")?;
+    let actual = mutation
+        .after
+        .verified_observation(std::slice::from_ref(&mutation.canonical_root), path)?;
+    mutation.after = actual;
+    mutation.state = "applied".into();
+    write_json(
+        &context
+            .dir
+            .join("checkpoints/mutations")
+            .join(format!("{}.json", mutation.mutation_id)),
+        mutation,
+    )?;
+    fault(&context.dir, "applied-receipt")
+}
+
+/// Per-session deterministic I/O fault injection; absent from production builds.
+pub(super) fn fault(dir: &Path, name: &str) -> Result<(), String> {
+    #[cfg(test)]
+    {
+        let marker = dir.join("checkpoints").join(format!(".fail-{name}"));
+        if marker.exists() {
+            std::fs::remove_file(marker).map_err(|e| e.to_string())?;
+            return Err(format!("Injected checkpoint failure: {name}"));
+        }
+    }
+    #[cfg(not(test))]
+    let _ = (dir, name);
+    Ok(())
+}
+pub(super) fn receipt_race(dir: &Path, path: &Path, point: &str) -> Result<(), String> {
+    #[cfg(test)]
+    {
+        let marker = dir
+            .join("checkpoints")
+            .join(format!(".tamper-{point}-receipt"));
+        if marker.exists() {
+            let bytes = std::fs::read(&marker).map_err(|e| e.to_string())?;
+            std::fs::remove_file(marker).map_err(|e| e.to_string())?;
+            std::fs::write(path, bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    #[cfg(not(test))]
+    let _ = (dir, path, point);
+    Ok(())
+}

@@ -21,6 +21,7 @@ import { ChatInputFocusProvider } from './ChatInputFocusContext';
 import { ChatInputStateProvider } from './ChatInputStateContext';
 import { WorkingDirProvider, useWorkingDir, readWorkingDirFromUrl } from './WorkingDirContext';
 import { WorkflowStateProvider } from './WorkflowStateContext';
+import { NativeTasksProvider } from './NativeTasksContext';
 import { WorkspacesProvider } from './WorkspacesContext';
 import { ScheduledMessagesProvider } from './ScheduledMessagesContext';
 import { AutoResumeOverrideProvider } from './AutoResumeOverrideContext';
@@ -28,7 +29,8 @@ import { CommandPaletteProvider } from '../commandPalette/CommandPaletteProvider
 import { useApi } from './ApiContext';
 import { SessionState } from '../types';
 import type { LoadedMessageDto } from '../types';
-import { MessageType } from '@/shared';
+import { MessageType, type EngineEventEnvelope } from '@/shared';
+import { projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
 import { isValidInputMode } from '@/types/chatInput';
 import { markStartup } from '@/performance/startupDiagnostics';
 
@@ -175,7 +177,9 @@ export function SessionLoader({ children }: { children: ReactNode }) {
   useEffect(() => {
     return subscribe(MessageType.SESSION_LOADED, (message) => {
       if (message.payload?.messages) {
-        const rawMessages = message.payload.messages as LoadedMessageDto[];
+        const rawMessages = message.payload.runtimeId === 'native' && Array.isArray(message.payload.engineEvents)
+          ? projectNativeHistory(message.payload.engineEvents as EngineEventEnvelope[])
+          : message.payload.messages as LoadedMessageDto[];
         const sid = message.payload?.sessionId as string | undefined;
         const prepend = message.payload?.prepend as boolean | undefined;
         const hasMore = message.payload?.hasMore as boolean | undefined;
@@ -303,25 +307,27 @@ export function AppProviders({ children }: AppProvidersProps) {
           <ApiProvider>
             <WorkingDirProvider>
               <WorkspacesProvider>
-              <CliConfigProvider>
               <FableProbeProvider>
               <SettingsProvider>
                 <ZoomProvider>
                 <ClaudeSettingsProvider>
                   <SessionProvider>
+                    <CliConfigProvider>
                     <WorkflowStateProvider>
+                    <NativeTasksProvider>
                       <ScheduledMessagesProvider>
                         <AutoResumeOverrideProvider>
                           <ChatProviderBridge>{children}</ChatProviderBridge>
                         </AutoResumeOverrideProvider>
                       </ScheduledMessagesProvider>
+                    </NativeTasksProvider>
                     </WorkflowStateProvider>
+                    </CliConfigProvider>
                   </SessionProvider>
                 </ClaudeSettingsProvider>
                 </ZoomProvider>
               </SettingsProvider>
               </FableProbeProvider>
-            </CliConfigProvider>
               </WorkspacesProvider>
             </WorkingDirProvider>
           </ApiProvider>

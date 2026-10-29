@@ -97,6 +97,12 @@ beforeEach(() => {
 });
 
 describe('a chat on a harness, in a workspace window', () => {
+  it('keeps native attachments unavailable with an explanation', () => {
+    mount('native');
+    const attach = screen.getByRole('button', { name: 'Attach file' });
+    expect(attach).toBeDisabled();
+    expect(attach).toHaveAttribute('title', 'Attachments are not available with AI Bridge yet; ask it to read a project file.');
+  });
   it('says above the composer that linked projects are used only with Claude Code', () => {
     mocks.workspaces = workspaces('ready', true);
     mount('opencode');

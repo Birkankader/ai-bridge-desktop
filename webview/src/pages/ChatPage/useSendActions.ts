@@ -30,7 +30,7 @@ import type { SendActionsValue } from './SendActionsContext';
  * It changes files on disk and says so — that is what separates it from the two
  * fork entries.
  */
-export function useSendActions(messages: LoadedMessageDto[]): SendActionsValue {
+export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoint?: (messageId: string) => void): SendActionsValue {
   const { t } = useTranslation('chat');
   const bridge = useBridgeContext();
   const { currentSessionId, workingDirectory, addNewSession, sessions } = useSessionContext();
@@ -49,8 +49,10 @@ export function useSendActions(messages: LoadedMessageDto[]): SendActionsValue {
   );
 
   const canRewind = useCallback(
-    (sendUuid: string) => canRewindTo(messages, sendByKey(sendUuid)),
-    [messages, sendByKey],
+    (sendUuid: string) => sendByKey(sendUuid)?.runtimeId === 'native'
+      ? !!openNativeCheckpoint && messages.some(message => message.nativeEvents?.some(frame => frame.event.type === 'turn_started' && frame.event.messageId === sendUuid))
+      : canRewindTo(messages, sendByKey(sendUuid)),
+    [messages, sendByKey, openNativeCheckpoint],
   );
 
   const openFork = useCallback(
@@ -70,10 +72,19 @@ export function useSendActions(messages: LoadedMessageDto[]): SendActionsValue {
         // The fork point is worked out by the backend, which holds the whole
         // transcript. Doing it here would only ever see the page on screen, and a
         // send near the top of a long conversation has its predecessor outside it.
-        const response = await bridge.send<{ status?: string; error?: string; sessionId?: string }>(
-          MessageType.FORK_SESSION,
-          { sessionId: currentSessionId, sendUuid: recorded, workingDir: workingDirectory },
-        );
+        // A native chat answers with its app-owned journal as the source, so it
+        // names the send by the recorded message id; a CLI chat names the uuid of
+        // the transcript entry.
+        const native = send?.runtimeId === 'native';
+        const response = await (native
+          ? bridge.send<{ status?: string; error?: string; sessionId?: string }>(
+              MessageType.FORK_NATIVE_SESSION,
+              { sessionId: currentSessionId, messageId: recorded, workingDir: workingDirectory },
+            )
+          : bridge.send<{ status?: string; error?: string; sessionId?: string }>(
+              MessageType.FORK_SESSION,
+              { sessionId: currentSessionId, sendUuid: recorded, workingDir: workingDirectory },
+            ));
         if (response?.status === 'error' || !response?.sessionId) {
           toast.error(response?.error || t('sendActions.forkFailed'));
           return;
@@ -153,13 +164,20 @@ export function useSendActions(messages: LoadedMessageDto[]): SendActionsValue {
 
   const rewindCode = useCallback(
     (sendUuid: string) => {
+      if (sendByKey(sendUuid)?.runtimeId === 'native') {
+        openNativeCheckpoint?.(sendUuid);
+        return;
+      }
       void runRewind(sendUuid);
     },
-    [runRewind],
+    [runRewind, sendByKey, openNativeCheckpoint],
   );
 
   const forkAndRewind = useCallback(
     (sendUuid: string) => {
+      // The combined flow needs one receipt covering both the restore and the
+      // branch; the native menu hides it until that exists.
+      if (sendByKey(sendUuid)?.runtimeId === 'native') return;
       // The files are restored first and the branch opens only if that worked.
       // Navigating first would leave the user in a new session looking at code
       // that was never put back, with the failure toast behind them.
@@ -167,11 +185,11 @@ export function useSendActions(messages: LoadedMessageDto[]): SendActionsValue {
         if (ok) openFork(sendUuid);
       });
     },
-    [runRewind, openFork],
+    [runRewind, openFork, sendByKey],
   );
 
   return useMemo(
-    () => ({ canFork, canRewind, rewindCode, forkConversation: openFork, forkAndRewind }),
-    [canFork, canRewind, rewindCode, openFork, forkAndRewind],
+    () => ({ canFork, canRewind, rewindCode, forkConversation: openFork, forkAndRewind, nativeRewind: !!openNativeCheckpoint }),
+    [canFork, canRewind, rewindCode, openFork, forkAndRewind, openNativeCheckpoint],
   );
 }

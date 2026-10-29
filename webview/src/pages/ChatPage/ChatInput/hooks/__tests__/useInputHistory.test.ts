@@ -41,6 +41,17 @@ async function loadFirstPage(result: Rendered) {
 }
 
 describe('useInputHistory', () => {
+  it('recalls native prompts directly from owned event records', async () => {
+    sendMock.mockResolvedValueOnce({ status: 'ok', hasMore: false, entries: [
+      { schemaVersion: 1, runtimeId: 'native', sessionId: 's1', runId: 'run-1', seq: 1,
+        timestamp: '2026-10-28T12:00:00Z', event: { type: 'turn_started', messageId: 'native-u', content: 'Native prompt' } },
+    ] });
+    const { result } = render();
+    await loadFirstPage(result);
+    let recalled: string | null = null;
+    act(() => { recalled = result.current.navigateUp(''); });
+    expect(recalled).toBe('Native prompt');
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     sendMock.mockResolvedValue(page([]));

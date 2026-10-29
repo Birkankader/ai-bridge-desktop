@@ -106,7 +106,7 @@ impl GateSlot {
 /// the process, and with it the CLI half way through the write.
 #[derive(Default)]
 pub struct GatedRuns {
-    running: Mutex<usize>,
+    running: Arc<Mutex<usize>>,
     gate: GateSlot,
 }
 
@@ -139,6 +139,15 @@ impl GatedRuns {
         Ok(GatedRun { runs: self })
     }
 
+    /// Owned registration for asynchronous work that outlives its admitting handler.
+    pub fn begin_owned(&self) -> Result<OwnedGatedRun, &'static str> {
+        let mut running = lock(&self.running);
+        if self.gate.is_up() {
+            return Err(INSTALLING);
+        }
+        *running += 1;
+        Ok(OwnedGatedRun(Arc::clone(&self.running)))
+    }
     /// How many runs are going.
     pub fn in_flight(&self) -> usize {
         *lock(&self.running)
@@ -154,6 +163,14 @@ pub struct GatedRun<'a> {
 impl Drop for GatedRun<'_> {
     fn drop(&mut self) {
         let mut running = lock(&self.runs.running);
+        *running = running.saturating_sub(1);
+    }
+}
+
+pub struct OwnedGatedRun(Arc<Mutex<usize>>);
+impl Drop for OwnedGatedRun {
+    fn drop(&mut self) {
+        let mut running = lock(&self.0);
         *running = running.saturating_sub(1);
     }
 }

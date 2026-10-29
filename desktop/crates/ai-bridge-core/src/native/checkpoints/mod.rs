@@ -1,0 +1,1053 @@
+//! Exact-byte, app-owned file checkpoints. Commands and MCP effects are deliberately outside this ledger.
+mod storage;
+#[cfg(test)]
+mod tests;
+use super::{
+    store,
+    tools::{files, paths},
+    NativeRuntime,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::{Duration, Instant},
+};
+pub use storage::MutationContext;
+use storage::*;
+pub(crate) use storage::{finish_mutation, prepare_mutation};
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+fn overlaps(a: &[PathBuf], b: &[PathBuf]) -> bool {
+    a.iter()
+        .any(|a| b.iter().any(|b| a.starts_with(b) || b.starts_with(a)))
+}
+struct Operation {
+    session: String,
+    roots: Vec<PathBuf>,
+    exclusive: bool,
+    compaction: bool,
+}
+#[derive(Default)]
+struct Gate {
+    operations: Mutex<HashMap<String, Operation>>,
+}
+pub struct OperationGuard {
+    gate: Arc<Gate>,
+    id: String,
+}
+impl Drop for OperationGuard {
+    fn drop(&mut self) {
+        lock(&self.gate.operations).remove(&self.id);
+    }
+}
+impl Gate {
+    fn reserve(
+        self: &Arc<Self>,
+        session: &str,
+        roots: &[PathBuf],
+        exclusive: bool,
+        compaction: bool,
+    ) -> Result<OperationGuard, String> {
+        let mut operations = lock(&self.operations);
+        if operations.values().any(|op| {
+            op.session == session || ((op.exclusive || exclusive) && overlaps(roots, &op.roots))
+        }) {
+            return Err("A native turn or file restore is running in this conversation or overlapping workspace.".into());
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        operations.insert(
+            id.clone(),
+            Operation {
+                session: session.into(),
+                roots: roots.to_vec(),
+                exclusive,
+                compaction,
+            },
+        );
+        Ok(OperationGuard {
+            gate: self.clone(),
+            id,
+        })
+    }
+    fn conflict(&self, session: &str, roots: &[PathBuf]) -> bool {
+        lock(&self.operations)
+            .values()
+            .any(|op| op.session == session || overlaps(roots, &op.roots))
+    }
+}
+#[derive(Clone)]
+struct PlannedFile {
+    path: PathBuf,
+    original: FileState,
+    target: FileState,
+}
+struct Preview {
+    session: String,
+    cwd: String,
+    checkpoint: String,
+    roots: Vec<PathBuf>,
+    seq: u64,
+    generation: String,
+    expires: Instant,
+    files: Vec<PlannedFile>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RestoreFile {
+    path: PathBuf,
+    #[serde(default)]
+    attempted: bool,
+    original: FileState,
+    target: FileState,
+    staged_identity: Option<crate::search::fs::FileStamp>,
+    applied_state: Option<FileState>,
+    #[serde(default)]
+    rollback_staged_identity: Option<crate::search::fs::FileStamp>,
+    rollback_state: Option<FileState>,
+    status: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Restore {
+    schema_version: u8,
+    restore_id: String,
+    session_id: String,
+    checkpoint_id: String,
+    journal_seq: u64,
+    roots: Vec<PathBuf>,
+    state: String,
+    files: Vec<RestoreFile>,
+    notice_recorded: bool,
+    error: Option<String>,
+}
+impl Restore {
+    fn path(&self, dir: &Path) -> Result<PathBuf, String> {
+        if uuid::Uuid::parse_str(&self.restore_id).is_err() {
+            return Err("Invalid restore ID".into());
+        }
+        Ok(dir
+            .join("checkpoints/restores")
+            .join(format!("{}.json", self.restore_id)))
+    }
+    fn save(&self, dir: &Path) -> Result<(), String> {
+        write_json(&self.path(dir)?, self)
+    }
+    fn rows(&self) -> Vec<Value> {
+        self.files
+            .iter()
+            .map(|f| json!({"path":f.path,"status":f.status}))
+            .collect()
+    }
+    fn response(&self) -> Value {
+        let mut value = json!({"restoreId":self.restore_id,"checkpointId":self.checkpoint_id,"status":if self.state=="resolved"{"completed"}else{&self.state},"files":self.rows()});
+        if let Some(e) = &self.error {
+            value["error"] = json!(e);
+        }
+        value
+    }
+    fn terminal(&self) -> bool {
+        matches!(
+            self.state.as_str(),
+            "completed" | "cancelled" | "failed" | "resolved"
+        )
+    }
+}
+pub struct Checkpoints {
+    gate: Arc<Gate>,
+    previews: Mutex<HashMap<String, Preview>>,
+    cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    root: PathBuf,
+}
+type Inspection = (PathBuf, Vec<Value>, Vec<Mutation>, Vec<Restore>);
+impl Checkpoints {
+    pub fn owned_file_paths(
+        &self,
+        journal_dir: &Path,
+        session: &str,
+        execution_root: &Path,
+    ) -> Result<Vec<PathBuf>, String> {
+        let mut paths = Vec::new();
+        for mutation in read_manifests::<Mutation>(journal_dir, "mutations")? {
+            if mutation.session_id != session || mutation.canonical_root != execution_root {
+                return Err(
+                    "Child checkpoint ownership does not match its execution worktree".into(),
+                );
+            }
+            let path = mutation.path()?;
+            if !path.starts_with(execution_root) {
+                return Err("Child checkpoint path escapes its worktree".into());
+            }
+            paths.push(path);
+        }
+        paths.sort();
+        paths.dedup();
+        Ok(paths)
+    }
+    pub fn new(paths: &crate::Paths) -> Self {
+        Self {
+            gate: Arc::default(),
+            previews: Mutex::default(),
+            cancels: Mutex::default(),
+            root: paths.data_dir().join("native-sessions"),
+        }
+    }
+    /// Shared admission boundary; ordinary turns in different sessions remain concurrent.
+    pub fn reserve_run(&self, session: &str, roots: &[PathBuf]) -> Result<OperationGuard, String> {
+        let guard = self.gate.reserve(session, roots, false, false)?;
+        self.check_recovery(roots, None)?;
+        Ok(guard)
+    }
+    pub fn reserve_delete(
+        &self,
+        session: &str,
+        roots: &[PathBuf],
+    ) -> Result<OperationGuard, String> {
+        let guard = self.gate.reserve(session, roots, true, false)?;
+        self.check_recovery(roots, None)?;
+        Ok(guard)
+    }
+    /// Admission and synchronous limiter enqueue share the gate mutex. Ordinary turns may
+    /// queue behind ordinary turns, but cannot queue behind a same-session compaction.
+    pub fn enqueue_native<T>(
+        &self,
+        session: &str,
+        roots: &[PathBuf],
+        enqueue: impl FnOnce() -> Result<T, String>,
+    ) -> Result<T, String> {
+        let operations = lock(&self.gate.operations);
+        if operations.values().any(|op| {
+            (op.compaction && op.session == session) || (op.exclusive && overlaps(roots, &op.roots))
+        }) {
+            return Err(
+                "A native compaction or file restore is running. Wait or cancel it before sending."
+                    .into(),
+            );
+        }
+        self.check_recovery(roots, None)?;
+        let result = enqueue();
+        drop(operations);
+        result
+    }
+    pub fn reserve_compaction(
+        &self,
+        session: &str,
+        roots: &[PathBuf],
+    ) -> Result<OperationGuard, String> {
+        let guard = self.gate.reserve(session, roots, false, true)?;
+        self.check_recovery(roots, None)?;
+        Ok(guard)
+    }
+    pub fn check_admission(&self, roots: &[PathBuf]) -> Result<(), String> {
+        if lock(&self.gate.operations)
+            .values()
+            .any(|op| op.exclusive && overlaps(roots, &op.roots))
+        {
+            return Err("A native file restore is running in this workspace.".into());
+        }
+        self.check_recovery(roots, None)
+    }
+    fn check_recovery(&self, roots: &[PathBuf], except: Option<&Path>) -> Result<(), String> {
+        let projects = match std::fs::read_dir(&self.root) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e.to_string()),
+        };
+        for project in projects {
+            for session in std::fs::read_dir(project.map_err(|e| e.to_string())?.path())
+                .map_err(|e| e.to_string())?
+            {
+                let dir = session.map_err(|e| e.to_string())?.path();
+                if except == Some(dir.as_path()) {
+                    continue;
+                }
+                let restores = read_manifests::<Restore>(&dir, "restores")?;
+                for restore in &restores {
+                    if !restore.terminal() && overlaps(roots, &restore.roots) {
+                        return Err("An unfinished file restore needs recovery before native work can continue.".into());
+                    }
+                }
+                for mutation in read_manifests::<Mutation>(&dir, "mutations")? {
+                    if mutation.state == "prepared"
+                        && overlaps(roots, std::slice::from_ref(&mutation.canonical_root))
+                        && !restores
+                            .iter()
+                            .any(|r| r.restore_id == mutation.mutation_id && r.state == "resolved")
+                    {
+                        let path = mutation.path()?;
+                        let scope = vec![mutation.canonical_root.clone()];
+                        if !mutation
+                            .before
+                            .matches(&scope, &path, true)
+                            .unwrap_or(false)
+                            && !mutation
+                                .after
+                                .matches(&scope, &path, false)
+                                .unwrap_or(false)
+                        {
+                            return Err("An uncertain native file mutation needs recovery before native work can continue.".into());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    fn inspect(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        roots: &[PathBuf],
+    ) -> Result<Inspection, String> {
+        if !runtime.store.exists(cwd, session) {
+            return Err("Native conversation not found".into());
+        }
+        let records = runtime.store.read(cwd, session)?;
+        let dir = runtime.store.directory(cwd, session)?;
+        let mut mutations = read_manifests::<Mutation>(&dir, "mutations")?;
+        for m in &mut mutations {
+            if m.schema_version != 1
+                || m.session_id != session
+                || !store::valid_id(&m.mutation_id)
+                || !roots.contains(&m.canonical_root)
+            {
+                return Err("Checkpoint workspace changed or manifest is invalid".into());
+            }
+            let path = m.path()?;
+            m.before.bytes(&dir)?;
+            m.after.bytes(&dir)?;
+            if m.state == "prepared" {
+                m.state = if m.before.matches(roots, &path, true).unwrap_or(false) {
+                    "not_applied"
+                } else if m.after.matches(roots, &path, false).unwrap_or(false) {
+                    receipt_race(&dir, &path, "mutation")?;
+                    match m.after.verified_observation(roots, &path) {
+                        Ok(actual) => {
+                            m.after = actual;
+                            "applied"
+                        }
+                        Err(_) => "uncertain",
+                    }
+                } else {
+                    "uncertain"
+                }
+                .into();
+            }
+            if !matches!(
+                m.state.as_str(),
+                "applied" | "not_applied" | "uncertain" | "acknowledged"
+            ) {
+                return Err("Unknown checkpoint mutation state".into());
+            }
+        }
+        let mut restores = read_manifests::<Restore>(&dir, "restores")?;
+        for r in &mut restores {
+            if r.schema_version != 1 || r.session_id != session || r.roots != roots {
+                return Err("Restore workspace changed or manifest is invalid".into());
+            }
+            r.path(&dir)?;
+            let terminal = r.terminal();
+            for f in &mut r.files {
+                paths::validate_input(
+                    &f.path
+                        .strip_prefix(
+                            roots
+                                .iter()
+                                .find(|root| f.path.starts_with(root))
+                                .ok_or("Restore path escapes workspace")?,
+                        )
+                        .map_err(|e| e.to_string())?
+                        .to_string_lossy(),
+                )?;
+                f.original.bytes(&dir)?;
+                f.target.bytes(&dir)?;
+                if !terminal {
+                    classify_file(f, roots);
+                }
+            }
+            if !terminal {
+                r.state =
+                    if lock(&self.cancels).contains_key(&format!("{session}/{}", r.restore_id)) {
+                        "running"
+                    } else {
+                        "recovery_required"
+                    }
+                    .into();
+            }
+        }
+        restores.sort_by_key(|r| r.journal_seq);
+        for mutation in &mut mutations {
+            if mutation.state == "uncertain"
+                && restores
+                    .iter()
+                    .any(|r| r.restore_id == mutation.mutation_id && r.state == "resolved")
+            {
+                mutation.state = "acknowledged".into();
+            }
+        }
+        mutations.sort_by_key(|m| m.intent_seq);
+        Ok((dir, records, mutations, restores))
+    }
+    /// Approved commands dispatched in a turn. Their file effects are outside this ledger.
+    fn commands(records: &[Value], run: &str) -> (Vec<Value>, bool) {
+        let mut out: Vec<Value> = Vec::new();
+        for record in records.iter().filter(|r| r["runId"] == run) {
+            let event = &record["event"];
+            if event["type"] == "tool_intent" && event["name"] == "run_command" && out.len() < 64 {
+                out.push(json!({"toolCallId":event["toolCallId"],"outcome":"unknown"}));
+            }
+        }
+        for record in records
+            .iter()
+            .filter(|r| r["runId"] == run && r["event"]["type"] == "tool_result")
+        {
+            let event = &record["event"];
+            let Some(id) = event["toolCallId"].as_str() else {
+                continue;
+            };
+            if let Some(row) = out.iter_mut().find(|c| c["toolCallId"] == id) {
+                row["outcome"] = json!(if event["outcome"] == "unknown" {
+                    "unknown"
+                } else if event["isError"] == true {
+                    "error"
+                } else {
+                    "success"
+                });
+            }
+        }
+        let unknown = out.iter().any(|c| c["outcome"] == "unknown");
+        (out, unknown)
+    }
+    pub fn get(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        roots: &[PathBuf],
+    ) -> Result<Value, String> {
+        let (_, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
+        let mut checkpoints = vec![];
+        for record in records
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_started")
+        {
+            let run = record["runId"].as_str().unwrap_or("");
+            let paths: std::collections::HashSet<_> = mutations
+                .iter()
+                .filter(|m| m.run_id == run && m.state == "applied")
+                .map(|m| m.relative_path.clone())
+                .collect();
+            if paths.is_empty() {
+                continue;
+            }
+            checkpoints.push(json!({"checkpointId":run,"runId":run,"messageId":record["event"]["messageId"],"turnSeq":record["seq"],"createdAt":record["timestamp"],"label":record["event"]["content"].as_str().unwrap_or("").chars().take(120).collect::<String>(),"fileCount":paths.len(),"commandCount":Self::commands(&records, run).0.len(),"status":"recorded"}));
+        }
+        let recovery=restores.iter().find(|r|r.state=="recovery_required").map(Restore::response).or_else(||mutations.iter().find(|m|m.state=="uncertain").map(|m|json!({"restoreId":m.mutation_id,"checkpointId":m.run_id,"status":"recovery_required","files":[{"path":m.path().ok(),"status":"conflicted"}],"error":"A file mutation was interrupted and its outcome is uncertain. Keep current files to acknowledge it."})));
+        Ok(
+            json!({"checkpoints":checkpoints,"restore":restores.last().map(Restore::response),"recovery":recovery}),
+        )
+    }
+    pub fn preview(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        checkpoint: &str,
+        roots: &[PathBuf],
+    ) -> Result<Value, String> {
+        let (dir, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
+        let selected = records
+            .iter()
+            .find(|r| r["event"]["type"] == "turn_started" && r["runId"] == checkpoint)
+            .ok_or("Checkpoint is not a recorded native user turn")?;
+        let turn = selected["seq"].as_u64().ok_or("Invalid checkpoint turn")?;
+        let seq = journal_seq(&records);
+        let mut conflicts = vec![];
+        if self.gate.conflict(session, roots) {
+            conflicts.push(json!({"path":"","reason":"A native turn or restore is running in an overlapping workspace."}));
+        }
+        if let Err(error) = self.check_recovery(roots, None) {
+            conflicts.push(json!({"path":"","reason":error}));
+        }
+        if mutations.iter().any(|m| m.state == "uncertain")
+            || restores.iter().any(|r| !r.terminal())
+        {
+            conflicts.push(json!({"path":"","reason":"Checkpoint recovery is required."}));
+        }
+        let mut operations = mutations
+            .iter()
+            .filter(|m| m.state == "applied" && m.intent_seq >= turn)
+            .map(|m| Ok((m.intent_seq, m.path()?, m.before.clone(), m.after.clone())))
+            .collect::<Result<Vec<_>, String>>()?;
+        for restore in &restores {
+            if restore.journal_seq >= turn {
+                for f in &restore.files {
+                    let endpoint = if restore.state == "completed" {
+                        f.applied_state.clone()
+                    } else if matches!(restore.state.as_str(), "cancelled" | "failed") {
+                        f.rollback_state.clone()
+                    } else {
+                        None
+                    };
+                    if let Some(endpoint) = endpoint {
+                        operations.push((
+                            restore.journal_seq + 1,
+                            f.path.clone(),
+                            f.original.clone(),
+                            endpoint,
+                        ));
+                    }
+                }
+            }
+        }
+        operations.sort_by_key(|o| o.0);
+        let mut folded: BTreeMap<PathBuf, (FileState, FileState)> = BTreeMap::new();
+        for (_, path, before, after) in operations {
+            if let Some((_, head)) = folded.get_mut(&path) {
+                if !head.chain_eq(&before) {
+                    conflicts.push(json!({"path":path,"reason":"An intervening file change breaks checkpoint continuity."}));
+                }
+                *head = after;
+            } else {
+                folded.insert(path, (before, after));
+            }
+        }
+        let mut display = vec![];
+        let mut plan = vec![];
+        for (path, (target, original)) in folded {
+            let conflict = match original.matches(roots, &path, true) {
+                Ok(true) => None,
+                Ok(false) => {
+                    Some("File identity or bytes changed outside this checkpoint".to_owned())
+                }
+                Err(e) => Some(e),
+            };
+            if let Some(reason) = &conflict {
+                conflicts.push(json!({"path":path,"reason":reason}));
+            }
+            let before = original.bytes(&dir)?.unwrap_or_default();
+            let after = target.bytes(&dir)?.unwrap_or_default();
+            if target.content_eq(&original) && conflict.is_none() {
+                continue;
+            }
+            let (before_text, encoding) = files::decode(&before)?;
+            let after_text = files::decode(&after)?.0;
+            display.push(json!({"path":path,"action":if target.exists{"modify"}else{"delete"},"beforeText":before_text,"afterText":after_text,"encoding":encoding_name(encoding),"beforeHash":original.sha256,"afterHash":target.sha256,"conflict":conflict}));
+            plan.push(PlannedFile {
+                path,
+                original,
+                target,
+            });
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let expires = Instant::now() + Duration::from_secs(300);
+        let can_restore = conflicts.is_empty() && !plan.is_empty();
+        if can_restore {
+            let mut previews = lock(&self.previews);
+            previews.retain(|_, p| p.expires > Instant::now());
+            if previews.len() >= 64 {
+                return Err(
+                    "Too many checkpoint previews; close an older preview and retry".into(),
+                );
+            }
+            previews.insert(
+                id.clone(),
+                Preview {
+                    session: session.into(),
+                    cwd: cwd.into(),
+                    checkpoint: checkpoint.into(),
+                    roots: roots.to_vec(),
+                    seq,
+                    generation: generation(&mutations, &restores)?,
+                    expires,
+                    files: plan,
+                },
+            );
+        }
+        let (commands, command_inspection_required) = Self::commands(&records, checkpoint);
+        Ok(
+            json!({"previewId":id,"checkpointId":checkpoint,"expiresAt":crate::time::iso_from_millis(crate::time::now_millis()+300_000),"journalSeq":seq,"files":display,"conflicts":conflicts,"canRestore":can_restore,"commands":commands,"commandInspectionRequired":command_inspection_required,"commandChangesExcluded":true,"mcpEffectsExcluded":true}),
+        )
+    }
+    pub fn cancel(&self, session: &str, id: &str) -> Result<Value, String> {
+        let cancels = lock(&self.cancels);
+        let key = format!("{session}/{id}");
+        if let Some(cancel) = cancels.get(&key) {
+            cancel.store(true, Ordering::SeqCst);
+            Ok(json!({"status":"cancelling"}))
+        } else {
+            Ok(json!({"status":"not_running"}))
+        }
+    }
+    pub async fn restore(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        id: &str,
+        roots: &[PathBuf],
+    ) -> Result<Value, String> {
+        while lock(&self.cancels).contains_key(&format!("{session}/{id}")) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let existing_dir = runtime.store.directory(cwd, session)?;
+        if let Some(existing) = read_manifests::<Restore>(&existing_dir, "restores")?
+            .into_iter()
+            .find(|r| r.restore_id == id && r.session_id == session && r.terminal())
+        {
+            return Ok(existing.response());
+        }
+        let _guard = self.gate.reserve(session, roots, true, false)?;
+        let (dir, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
+        if let Some(restore) = restores.iter().find(|r| r.restore_id == id) {
+            return Ok(restore.response());
+        }
+        self.check_recovery(roots, None)?;
+        let preview = lock(&self.previews)
+            .remove(id)
+            .ok_or("Checkpoint preview is expired, stale or already consumed")?;
+        if preview.session != session
+            || preview.cwd != cwd
+            || preview.roots != roots
+            || preview.expires <= Instant::now()
+            || preview.seq != journal_seq(&records)
+            || preview.generation != generation(&mutations, &restores)?
+        {
+            return Err("Checkpoint preview is stale; request a fresh preview".into());
+        }
+        let locks: Vec<_> = preview.files.iter().map(|f| files::lock(&f.path)).collect();
+        let mut guards = vec![];
+        for lock in &locks {
+            guards.push(lock.lock().await);
+        }
+        let mut restore = Restore {
+            schema_version: 1,
+            restore_id: id.into(),
+            session_id: session.into(),
+            checkpoint_id: preview.checkpoint,
+            journal_seq: preview.seq,
+            roots: roots.to_vec(),
+            state: "prepared".into(),
+            files: preview
+                .files
+                .into_iter()
+                .map(|f| RestoreFile {
+                    path: f.path,
+                    attempted: false,
+                    original: f.original,
+                    target: f.target,
+                    staged_identity: None,
+                    applied_state: None,
+                    rollback_staged_identity: None,
+                    rollback_state: None,
+                    status: "original".into(),
+                })
+                .collect(),
+            notice_recorded: false,
+            error: None,
+        };
+        let cancel = Arc::new(AtomicBool::new(false));
+        let key = format!("{session}/{id}");
+        lock(&self.cancels).insert(key.clone(), cancel.clone());
+        let result = self.apply(runtime, cwd, &dir, &mut restore, &cancel).await;
+        lock(&self.cancels).remove(&key);
+        result
+    }
+    async fn apply(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        dir: &Path,
+        restore: &mut Restore,
+        cancel: &AtomicBool,
+    ) -> Result<Value, String> {
+        let mut stages = vec![];
+        // Validate every destination and every blob before the first workspace mutation.
+        for f in &mut restore.files {
+            if !f.original.matches(&restore.roots, &f.path, true)? {
+                return Err("File changed after preview; no files were restored".into());
+            }
+            let stage = f
+                .target
+                .bytes(dir)?
+                .map(|b| files::stage(&f.path, &b, f.target.permissions()))
+                .transpose()?;
+            f.staged_identity = stage.as_ref().map(|s| s.stamp.clone());
+            stages.push(stage);
+        }
+        restore.save(dir)?;
+        self.event(runtime,cwd,restore,json!({"type":"checkpoint_restore_started","restoreId":restore.restore_id,"checkpointId":restore.checkpoint_id}))?;
+        tokio::task::yield_now().await;
+        let mut failure = None;
+        for (i, stage) in stages.iter().enumerate() {
+            if cancel.load(Ordering::SeqCst) {
+                failure = Some("Cancelled".to_owned());
+                break;
+            }
+            restore.files[i].status = "installing".into();
+            restore.files[i].attempted = true;
+            if let Err(error) = restore.save(dir) {
+                failure = Some(error);
+                break;
+            }
+            let file = &mut restore.files[i];
+            let result = (|| {
+                if !file.original.matches(&restore.roots, &file.path, true)? {
+                    return Err("File changed immediately before restore".into());
+                }
+                if let Some(stage) = stage {
+                    files::install(stage, &file.path, !file.original.exists)?;
+                } else {
+                    std::fs::remove_file(&file.path).map_err(|e| e.to_string())?;
+                }
+                sync_parent(&file.path)?;
+                fault(dir, "restore-after-install")?;
+                let mut expected = file.target.clone();
+                expected.stamp = file.staged_identity.clone();
+                let actual = expected.verified_observation(&restore.roots, &file.path)?;
+                file.applied_state = Some(actual);
+                file.status = "restored".into();
+                Ok(())
+            })();
+            if let Err(error) = result {
+                failure = Some(error);
+                break;
+            }
+            if let Err(error) = restore.save(dir) {
+                failure = Some(error);
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        if failure.is_none() && cancel.load(Ordering::SeqCst) {
+            failure = Some("Cancelled".into());
+        }
+        if let Some(error) = failure {
+            restore.error = Some(error.clone());
+            let rollback = self.rollback_files(dir, restore);
+            restore.state = if rollback.is_err() {
+                "recovery_required"
+            } else if cancel.load(Ordering::SeqCst) {
+                "cancelled"
+            } else {
+                "failed"
+            }
+            .into();
+            if let Err(e) = rollback {
+                restore.error = Some(format!("{error}; rollback stopped: {e}"));
+            }
+        } else {
+            restore.state = "completed".into();
+        }
+        restore.save(dir)?;
+        fault(dir, "restore-committed")?;
+        self.notice(runtime, cwd, dir, restore)?;
+        Ok(restore.response())
+    }
+    fn rollback_files(&self, dir: &Path, restore: &mut Restore) -> Result<(), String> {
+        for i in (0..restore.files.len()).rev() {
+            let f = &mut restore.files[i];
+            // Only an attempted prefix belongs to this transaction. An external edit to an
+            // untouched suffix must never prevent safe compensation of our earlier writes.
+            if !f.attempted {
+                continue;
+            }
+            classify_file(f, &restore.roots);
+            if f.status == "original" || f.status == "rolled_back" {
+                continue;
+            }
+            if f.status != "restored" {
+                return Err(format!(
+                    "{} changed outside the restore; backups retained",
+                    f.path.display()
+                ));
+            }
+            let expected = f
+                .applied_state
+                .as_ref()
+                .ok_or("Missing installed receipt")?;
+            if !expected.matches(&restore.roots, &f.path, true)? {
+                return Err("Installed file changed during rollback".into());
+            }
+            let expected = expected.clone();
+            let stage = f
+                .original
+                .bytes(dir)?
+                .map(|bytes| files::stage(&f.path, &bytes, f.original.permissions()))
+                .transpose()?;
+            f.rollback_staged_identity = stage.as_ref().map(|s| s.stamp.clone());
+            f.status = "rolling_back".into();
+            restore.save(dir)?;
+            let f = &mut restore.files[i];
+            if !expected.matches(&restore.roots, &f.path, true)? {
+                return Err("File changed during rollback staging".into());
+            }
+            if let Some(stage) = stage {
+                files::install(&stage, &f.path, !expected.exists)?;
+            } else {
+                std::fs::remove_file(&f.path).map_err(|e| e.to_string())?;
+            }
+            sync_parent(&f.path)?;
+            receipt_race(dir, &f.path, "rollback")?;
+            let mut expected = f.original.clone();
+            expected.stamp = f.rollback_staged_identity.clone();
+            let actual = expected.verified_observation(&restore.roots, &f.path)?;
+            f.rollback_state = Some(actual);
+            f.status = "rolled_back".into();
+            restore.save(dir)?;
+        }
+        Ok(())
+    }
+    fn event(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        r: &Restore,
+        event: Value,
+    ) -> Result<(), String> {
+        let journal = Mutex::new(runtime.store.open(cwd, &r.session_id)?);
+        runtime.emit(&journal, &r.restore_id, event, None)
+    }
+    fn notice(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        dir: &Path,
+        r: &mut Restore,
+    ) -> Result<(), String> {
+        if r.notice_recorded {
+            return Ok(());
+        }
+        let records = runtime.store.read(cwd, &r.session_id)?;
+        if !records.iter().any(|v| {
+            v["event"]["type"] == "checkpoint_restore_finished"
+                && v["event"]["restoreId"] == r.restore_id
+                && v["event"]["status"]
+                    == if r.state == "resolved" {
+                        "completed"
+                    } else {
+                        &r.state
+                    }
+        }) {
+            let message=format!("Workspace file restore {}: {}. Files: {}. Conversation history was retained. Command changes and MCP effects are outside checkpoint coverage. Inspect the current workspace before acting; never replay earlier tools automatically.",r.restore_id,r.state,r.files.iter().map(|f|f.path.to_string_lossy()).collect::<Vec<_>>().join(", "));
+            let message = if r.state == "resolved" {
+                format!("{message} The user kept current files; they may differ from earlier conversation and tool results.")
+            } else {
+                message
+            };
+            self.event(runtime,cwd,r,json!({"type":"checkpoint_restore_finished","restoreId":r.restore_id,"checkpointId":r.checkpoint_id,"status":if r.state=="resolved"{"completed"}else{&r.state},"files":r.rows(),"message":message}))?;
+        }
+        // A child notice is complete only once its verified parent also retained it.
+        if let Some(record) = runtime
+            .store
+            .read(cwd, &r.session_id)?
+            .iter()
+            .rev()
+            .find(|record| {
+                record["event"]["type"] == "checkpoint_restore_finished"
+                    && record["event"]["restoreId"] == r.restore_id
+            })
+        {
+            runtime.mirror_native_child_notice(cwd, &r.session_id, record)?;
+        }
+        r.notice_recorded = true;
+        r.save(dir)
+    }
+    /// Called under run ownership before opening the run journal. Finishes durable notices once.
+    pub fn reconcile(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        roots: &[PathBuf],
+    ) -> Result<(), String> {
+        if !runtime.store.exists(cwd, session) {
+            return Ok(());
+        }
+        let (dir, _, mutations, mut restores) = self.inspect(runtime, cwd, session, roots)?;
+        for mutation in mutations {
+            if mutation.state == "uncertain" {
+                return Err("An uncertain native file mutation requires recovery".into());
+            }
+            write_json(
+                &dir.join("checkpoints/mutations")
+                    .join(format!("{}.json", mutation.mutation_id)),
+                &mutation,
+            )?;
+        }
+        for restore in &mut restores {
+            if !restore.terminal() {
+                return Err("An unfinished file restore requires recovery".into());
+            }
+            self.notice(runtime, cwd, &dir, restore)?;
+        }
+        Ok(())
+    }
+    pub async fn resolve(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        id: &str,
+        resolution: &str,
+        roots: &[PathBuf],
+    ) -> Result<Value, String> {
+        if !matches!(resolution, "rollback" | "keep_current") {
+            return Err("Invalid checkpoint recovery resolution".into());
+        }
+        let _guard = self.gate.reserve(session, roots, true, false)?;
+        let (dir, records, mut mutations, mut restores) =
+            self.inspect(runtime, cwd, session, roots)?;
+        if resolution == "rollback" {
+            self.check_recovery(roots, Some(&dir))?;
+        }
+        if let Some(m) = mutations
+            .iter_mut()
+            .find(|m| m.mutation_id == id && m.state == "uncertain")
+        {
+            if resolution != "keep_current" {
+                return Err("An uncertain mutation cannot be rolled back safely; inspect the file and keep current files".into());
+            }
+            let mut r = Restore {
+                schema_version: 1,
+                restore_id: id.into(),
+                session_id: session.into(),
+                checkpoint_id: m.run_id.clone(),
+                journal_seq: journal_seq(&records),
+                roots: roots.to_vec(),
+                state: "resolved".into(),
+                files: vec![RestoreFile {
+                    path: m.path()?,
+                    attempted: false,
+                    original: m.before.clone(),
+                    target: m.after.clone(),
+                    staged_identity: None,
+                    applied_state: None,
+                    rollback_staged_identity: None,
+                    rollback_state: None,
+                    status: "kept_current".into(),
+                }],
+                notice_recorded: false,
+                error: None,
+            };
+            r.save(&dir)?;
+            fault(&dir, "resolution-intent")?;
+            m.state = "acknowledged".into();
+            write_json(
+                &dir.join("checkpoints/mutations")
+                    .join(format!("{}.json", m.mutation_id)),
+                m,
+            )?;
+            fault(&dir, "resolution-acknowledged")?;
+            self.notice(runtime, cwd, &dir, &mut r)?;
+            return Ok(r.response());
+        }
+        let r = restores
+            .iter_mut()
+            .find(|r| r.restore_id == id)
+            .ok_or("Restore recovery not found")?;
+        if r.terminal() {
+            return Ok(r.response());
+        }
+        let locks: Vec<_> = r.files.iter().map(|f| files::lock(&f.path)).collect();
+        let mut guards = vec![];
+        for lock in &locks {
+            guards.push(lock.lock().await);
+        }
+        if resolution == "keep_current" {
+            r.state = "resolved".into();
+            for f in &mut r.files {
+                f.status = "kept_current".into();
+            }
+        } else {
+            match self.rollback_files(&dir, r) {
+                Ok(()) => {
+                    r.state = "cancelled".into();
+                    r.error = None;
+                }
+                Err(error) => {
+                    r.state = "recovery_required".into();
+                    r.error = Some(error);
+                }
+            }
+        }
+        r.notice_recorded = false;
+        r.save(&dir)?;
+        self.notice(runtime, cwd, &dir, r)?;
+        let mut result = r.response();
+        if r.state == "resolved" {
+            result["status"] = json!("completed");
+        }
+        Ok(result)
+    }
+}
+fn journal_seq(records: &[Value]) -> u64 {
+    records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0)
+}
+fn generation(mutations: &[Mutation], restores: &[Restore]) -> Result<String, String> {
+    Ok(files::hash(
+        &serde_json::to_vec(&(mutations, restores)).map_err(|e| e.to_string())?,
+    ))
+}
+fn encoding_name(e: files::Encoding) -> &'static str {
+    match e {
+        files::Encoding::Utf8 => "utf-8",
+        files::Encoding::Utf8Bom => "utf-8-bom",
+        files::Encoding::Utf16Le => "utf-16le",
+        files::Encoding::Utf16Be => "utf-16be",
+    }
+}
+fn classify_file(f: &mut RestoreFile, roots: &[PathBuf]) {
+    if !f.attempted {
+        f.status = "original".into();
+        return;
+    }
+    if f.rollback_state.is_none()
+        && (f.status == "rolling_back" || f.rollback_staged_identity.is_some())
+    {
+        let mut state = f.original.clone();
+        state.stamp = f.rollback_staged_identity.clone();
+        if let Ok(observed) = state.verified_observation(roots, &f.path) {
+            f.rollback_state = Some(observed);
+            f.status = "rolled_back".into();
+            return;
+        }
+    }
+    if f.rollback_state
+        .as_ref()
+        .is_some_and(|s| s.matches(roots, &f.path, true).unwrap_or(false))
+    {
+        f.status = "rolled_back".into();
+        return;
+    }
+    if f.original.matches(roots, &f.path, true).unwrap_or(false) {
+        f.status = "original".into();
+        return;
+    }
+    let installed = if let Some(state) = &f.applied_state {
+        state.matches(roots, &f.path, true).unwrap_or(false)
+    } else {
+        let mut expected = f.target.clone();
+        expected.stamp = f.staged_identity.clone();
+        match expected.verified_observation(roots, &f.path) {
+            Ok(actual) => {
+                f.applied_state = Some(actual);
+                true
+            }
+            Err(_) => false,
+        }
+    };
+    if installed {
+        f.status = "restored".into();
+    } else {
+        f.status = "conflicted".into();
+    }
+}

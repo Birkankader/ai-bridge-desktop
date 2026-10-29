@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useRef, ReactNode } from 'react';
+import { createContext, lazy, Suspense, useContext, useMemo, useRef, useState, ReactNode } from 'react';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useChatInputState } from '@/contexts/ChatInputStateContext';
 import { useSessionContext } from '@/contexts/SessionContext';
@@ -28,13 +28,16 @@ import {
 } from '@/components/ReviewSheet/reviewShortcuts';
 import { ROTATE_MODEL_EVENT } from '@/pages/ChatPage/ChatInput/ModelTag';
 import { OPEN_SESSION_DROPDOWN_EVENT } from './sections/context/items';
-import { PanelSection } from '@/types/commandPalette';
+import { PanelItemType, PanelSection } from '@/types/commandPalette';
 import type { SlashCommandInfo } from '@/types/slashCommand';
 import { CommandPaletteServices } from './types';
 import { CommandPaletteRegistry } from './CommandPaletteRegistry';
 import { KeyboardRegistry } from './KeyboardRegistry';
 import { applyModelCapabilityFlags } from './applyModelCapabilityFlags';
 import { useTranslation } from '@/i18n';
+import { useSettings } from '@/contexts/SettingsContext';
+import { resolveChatHarness } from '@/hooks/useChatHarness';
+import { engineCapabilitiesFor } from '@/shared';
 import {
   ContextSection,
   QuickRequestsSection,
@@ -60,6 +63,8 @@ interface CommandPaletteRegistryContextValue {
   keyboardRegistry: KeyboardRegistry;
   sections: PanelSection[];
 }
+
+const NativeCompactionDialog = lazy(() => import('@/components/ConversationTools/NativeCompactionDialog').then(module => ({ default: module.NativeCompactionDialog })));
 
 const CommandPaletteRegistryContext = createContext<CommandPaletteRegistryContextValue | undefined>(undefined);
 
@@ -94,7 +99,12 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   const chatStream = useChatStreamContext();
   const chatInputState = useChatInputState();
   const session = useSessionContext();
+  const { settings } = useSettings();
+  const native = resolveChatHarness(session.currentSession, settings.harness, session.currentSessionHarness) === 'native';
   const { controlResponse } = useCliConfig();
+  const capabilities = engineCapabilitiesFor(native ? 'native' : 'claude', controlResponse?.response.response.capabilities);
+  const compactionAdvertised = controlResponse?.response.response.capabilities?.compaction === true;
+  const [compactionOpen, setCompactionOpen] = useState(false);
   const { confirmDialog, confirm } = useConfirmDialog();
   const workflowState = useWorkflowState();
   const currentModel = useCurrentModel();
@@ -305,7 +315,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
     return controlResponse?.response?.response?.commands ?? [];
   }, [controlResponse]);
 
-  const { i18n: i18nInstance } = useTranslation();
+  const { t, i18n: i18nInstance } = useTranslation();
   const language = i18nInstance.language;
   const registeredLanguage = useRef(language);
 
@@ -344,9 +354,14 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       sortedCommands.forEach((cmd, i) => { (cmd as { order: number }).order = i; });
       registry.registerSection(new SlashCommandsSection(), sortedCommands);
     }
-    const built = registry.buildSections();
+    const built = registry.buildSections().map(section => native ? { ...section,
+      items: [...section.items.filter(item => !['attach-file', 'manage-mcp', 'effort', 'thinking', 'toggle-fast-mode', 'toggle-auto-resume', ...(!capabilities.modelSwitch ? ['switch-model'] : [])].includes(item.id)
+        && section.id !== 'slashCommands'), ...(section.id === 'context' ? [{ id: 'compact-native-context', type: PanelItemType.Action as const,
+        label: t('chat:compaction.title'), disabled: !capabilities.compaction || !compactionAdvertised || !session.currentSessionId,
+        action: () => setCompactionOpen(true) }] : [])],
+    } : section);
     return built.map((s) => applyModelCapabilityFlags(s, { supportsEffort, supportsFastMode }));
-  }, [registry, commands, supportsEffort, supportsFastMode, language]);
+  }, [registry, commands, supportsEffort, supportsFastMode, language, native, capabilities.modelSwitch, capabilities.compaction, compactionAdvertised, session.currentSessionId, t]);
 
   const contextValue = useMemo<CommandPaletteRegistryContextValue>(
     () => ({ registry, keyboardRegistry, sections }),
@@ -356,6 +371,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   return (
     <CommandPaletteRegistryContext.Provider value={contextValue}>
       {confirmDialog}
+      {native && compactionOpen && <Suspense fallback={null}><NativeCompactionDialog onClose={() => setCompactionOpen(false)} /></Suspense>}
       {children}
     </CommandPaletteRegistryContext.Provider>
   );

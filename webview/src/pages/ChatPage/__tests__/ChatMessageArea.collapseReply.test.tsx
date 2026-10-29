@@ -69,6 +69,7 @@ vi.mock('../../../contexts/ChatStreamContext', () => ({
 
 vi.mock('@/contexts/CliConfigContext', () => ({
   useCliConfig: () => ({ controlResponse: null }),
+  useCliConfigOrNull: () => null,
 }));
 
 // The send menu's rewind entry talks to the backend through the bridge, and its

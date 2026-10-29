@@ -39,8 +39,8 @@ function menus(count = 1, key = 'send', fold: SectionFoldValue = { isCollapsed: 
   </SectionFoldContext.Provider>;
 }
 
-function LiveActions({ messages, children }: { messages: LoadedMessageDto[]; children: ReactNode }) {
-  const value = useSendActions(messages);
+function LiveActions({ messages, children, openNative }: { messages: LoadedMessageDto[]; children: ReactNode; openNative?: (messageId: string) => void }) {
+  const value = useSendActions(messages, openNative);
   return <SendActionsContext.Provider value={value}>{children}</SendActionsContext.Provider>;
 }
 
@@ -52,6 +52,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('SendActionMenu streaming subscriptions', () => {
+  it('offers native fork next to file rewind but never the combined row', async () => {
+    const user = userEvent.setup();
+    const value = { ...actions({ canFork: true, canRewind: true }), nativeRewind: true };
+    render(<SendActionsContext.Provider value={value}>{menus()}</SendActionsContext.Provider>);
+    await user.click(screen.getByRole('button', { name: menuLabel }));
+    expect(screen.getByRole('menuitem', { name: forkLabel })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: combinedLabel })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: label('restoreFilesToHere') }));
+    expect(value.rewindCode).toHaveBeenCalledWith('send-0');
+  });
   it('does no eligibility work for closed menus when the transcript context repeatedly changes', () => {
     // Keep this subtree stable: only the live context changes, as it does when
     // React.memo retains historical message bubbles during a streaming delta.
@@ -135,6 +145,25 @@ describe('SendActionMenu with real transcript actions', () => {
   const snapshot = (messageId: string): LoadedMessageDto => ({
     type: LoadedMessageType.FileHistorySnapshot, messageId, snapshot: { messageId, trackedFileBackups: {} },
   } as unknown as LoadedMessageDto);
+
+  it('branches a native recorded send through the native request and keeps CLI rewind out', async () => {
+    const user = userEvent.setup(); const openNative = vi.fn();
+    const messages = [prompt({ runtimeId: 'native', uuid: 'native-send-0' }), { type: LoadedMessageType.System, nativeEvents: [{ schemaVersion: 1, runtimeId: 'native', sessionId: 'session-a', runId: 'native-run', seq: 1,
+      timestamp: '2026-10-28T12:00:00Z', event: { type: 'turn_started', messageId: 'native-send-0', content: 'Original prompt' } }] } as LoadedMessageDto];
+    render(<LiveActions messages={messages} openNative={openNative}>{menus(1, 'native-send')}</LiveActions>);
+    await user.click(screen.getByRole('button', { name: menuLabel }));
+    expect(screen.getByRole('menuitem', { name: forkLabel })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: combinedLabel })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: label('restoreFilesToHere') }));
+    expect(openNative).toHaveBeenCalledWith('native-send-0');
+    expect(bridge.send).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: menuLabel }));
+    await user.click(screen.getByRole('menuitem', { name: forkLabel }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.FORK_NATIVE_SESSION,
+      { sessionId: 'session-a', messageId: 'native-send-0', workingDir: '/fixture' }));
+    await waitFor(() => expect(session.addNewSession).toHaveBeenCalledWith('forked-session', 'Original session', { promptText: 'Original prompt' }));
+  });
 
   it('updates a local send after SEND_RECORDED and honors a negative rewind override', async () => {
     const user = userEvent.setup();

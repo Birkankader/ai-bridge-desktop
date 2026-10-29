@@ -9,6 +9,8 @@ import { useTranslation } from '@/i18n';
 import { AgentTranscriptModal } from '@/components/AgentTranscriptModal';
 import { WorkflowTaskSummary, WorkflowAgentsTable } from './WorkflowTaskSummary';
 import { useEscapeLayer } from '@/components/escapeLayer';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
+import { NativeTasksPanel } from './NativeTasks';
 
 function WorkflowTaskRow({
     task,
@@ -71,6 +73,13 @@ function WorkflowTaskRow({
 }
 
 export function BackgroundTasksPanel() {
+    const native = useNativeTasks();
+    const { panelOpen, closePanel } = useWorkflowState();
+    if (native?.isNative) return panelOpen ? <NativeTasksPanel onClose={closePanel} /> : null;
+    return <LegacyBackgroundTasksPanel />;
+}
+
+function LegacyBackgroundTasksPanel() {
     const { t } = useTranslation('chat');
     const { panelOpen, closePanel, runningTasks, finishedTasks, clearFinished, dismissTask, focusedToolUseId, getByToolUseId } =
         useWorkflowState();

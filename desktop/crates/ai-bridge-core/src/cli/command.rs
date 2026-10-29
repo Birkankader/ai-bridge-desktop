@@ -67,6 +67,13 @@ pub struct CommandResult {
     pub stderr: String,
 }
 
+/// Exact subprocess bytes for protocols such as Git's NUL-delimited path lists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawCommandResult {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CommandErrorKind {
     /// An argument cannot be passed to `cmd.exe` intact.
@@ -191,6 +198,15 @@ impl Command {
     /// Run once and capture stdout and stderr. Fails on a non-zero exit, a timeout, an
     /// unstartable program or too much output, always with the captured text attached.
     pub async fn exec(&self) -> Result<CommandResult, CommandError> {
+        let result = self.exec_raw().await?;
+        Ok(CommandResult {
+            stdout: decode_console_output(&result.stdout),
+            stderr: decode_console_output(&result.stderr),
+        })
+    }
+
+    /// Run with the same process limits and cleanup, preserving stdout bytes exactly.
+    pub async fn exec_raw(&self) -> Result<RawCommandResult, CommandError> {
         let env = self.env();
         let platform = Platform::current();
         // A bare name is turned into the file PATH finds before anything is planned: see
@@ -199,7 +215,7 @@ impl Command {
             .resolved(&env, platform)
             .plan_exec(platform, &env, std::env::var("SHELL").ok().as_deref())
             .map_err(|e| CommandError::bare(e.into()))?;
-        run_plan(
+        run_plan_raw(
             &plan,
             &env,
             self.options.cwd.as_deref(),
@@ -268,6 +284,21 @@ pub async fn run_plan(
     timeout: Duration,
     max_buffer: usize,
 ) -> Result<CommandResult, CommandError> {
+    let result = run_plan_raw(plan, env, cwd, timeout, max_buffer).await?;
+    Ok(CommandResult {
+        stdout: decode_console_output(&result.stdout),
+        stderr: decode_console_output(&result.stderr),
+    })
+}
+
+/// The same bounded process runner without console decoding of successful output.
+pub async fn run_plan_raw(
+    plan: &LaunchPlan,
+    env: &Env,
+    cwd: Option<&Path>,
+    timeout: Duration,
+    max_buffer: usize,
+) -> Result<RawCommandResult, CommandError> {
     let started = start(
         plan,
         env,
@@ -310,12 +341,10 @@ pub async fn run_plan(
     let (stdout, out_overflow) = drain(out).await;
     let (stderr, err_overflow) = drain(err).await;
     cancelled.disarm();
-    let stdout = decode_console_output(&stdout);
-    let stderr = decode_console_output(&stderr);
     let fail = |kind| CommandError {
         kind,
-        stdout: stdout.clone(),
-        stderr: stderr.clone(),
+        stdout: decode_console_output(&stdout),
+        stderr: decode_console_output(&stderr),
     };
 
     if timed_out {
@@ -325,7 +354,7 @@ pub async fn run_plan(
         return Err(fail(CommandErrorKind::OutputTooLarge));
     }
     match status {
-        Ok(status) if status.success() => Ok(CommandResult { stdout, stderr }),
+        Ok(status) if status.success() => Ok(RawCommandResult { stdout, stderr }),
         Ok(status) => Err(fail(CommandErrorKind::Exited(status.code()))),
         Err(error) => Err(fail(CommandErrorKind::Spawn(error))),
     }

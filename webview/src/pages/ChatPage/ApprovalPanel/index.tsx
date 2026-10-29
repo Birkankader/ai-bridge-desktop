@@ -40,12 +40,14 @@ interface Props {
   textareaPlaceholder?: string;
   onTextSubmit?: (text: string) => Promise<boolean | void> | boolean | void;
   onCancel: () => void;
+  /** Embedded task dialogs own Escape themselves; closing them never denies a request. */
+  showCancelHint?: boolean;
 }
 
 export function ApprovalPanel(props: Props) {
   const { t } = useTranslation('chat');
   const titleId = useId();
-  const { title, icon, busy = false, error, collapsedTitle, subtitle, subtitleIsPath = false, subtitleTitle, notice, preview, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder'), onTextSubmit, onCancel } = props;
+  const { title, icon, busy = false, error, collapsedTitle, subtitle, subtitleIsPath = false, subtitleTitle, notice, preview, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder'), onTextSubmit, onCancel, showCancelHint = true } = props;
 
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [feedbackText, setFeedbackText] = useState('');
@@ -173,13 +175,13 @@ export function ApprovalPanel(props: Props) {
         </div>
 
         {/* Footer */}
-        <div>
+        {showCancelHint && <div>
           <EscToCancelHint
             label={t('approvalPanel.escToCancel')}
             onCancel={() => { if (!busy) onCancel(); }}
             className="text-[0.9230rem] text-text-secondary"
           />
-        </div>
+        </div>}
       </section>
     </div>
   );

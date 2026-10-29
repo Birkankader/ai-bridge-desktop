@@ -109,6 +109,8 @@
     "switchModel": "Не удалось сменить модель. Повторите попытку."
   },
   "runtime": {
+    "waiting": "Waiting for children; no execution slot held",
+    "resuming": "Waiting for capacity to resume",
     "title": "Ресурсы и задачи",
     "close": "Закрыть",
     "backend": "Бэкенд",

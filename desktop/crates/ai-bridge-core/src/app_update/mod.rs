@@ -58,7 +58,7 @@
 mod gate;
 
 pub use gate::{
-    refusal_fields, GateSlot, GatedRun, GatedRuns, InstallGate, INSTALLING,
+    refusal_fields, GateSlot, GatedRun, GatedRuns, InstallGate, OwnedGatedRun, INSTALLING,
     UPDATE_INSTALLING_REASON,
 };
 
@@ -512,6 +512,8 @@ fn unforceable_busy_reason(services: &Services) -> Option<BusyReason> {
         Some(BusyReason::HarnessInstall)
     } else if services.mcp.login.in_flight() > 0 {
         Some(BusyReason::McpSignIn)
+    } else if services.native.mcp.operations.in_flight() > 0 {
+        Some(BusyReason::McpConfig)
     } else if services.rewinds.in_flight() > 0 {
         Some(BusyReason::Rewind)
     } else if services.mcp.config_writes.in_flight() > 0 {

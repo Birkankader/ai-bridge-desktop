@@ -4,6 +4,7 @@ import { CommandLineIcon, DocumentTextIcon, PencilSquareIcon, PuzzlePieceIcon, W
 import { ApprovalPanel } from './ApprovalPanel';
 import { OptionItem } from './ApprovalPanel/OptionButton';
 import { TitleWithFileLink } from './PermissionBanner/TitleWithFileLink';
+import { NativePermissionPreview } from './PermissionBanner/NativePermissionPreview';
 import { useChatStreamContext } from '../../contexts/ChatStreamContext';
 import { useOpenDiffReview } from '../../hooks/useOpenDiffReview';
 import { useAutoOpenDiffReview } from '../../hooks/useAutoOpenDiffReview';
@@ -215,6 +216,15 @@ export function PermissionBanner(props: Props) {
   const openDiffReview = useOpenDiffReview();
   const { t } = useTranslation('chat');
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
+  const nativeProposal = permission.nativePreview && typeof permission.nativePreview === 'object' ? permission.nativePreview as Record<string, unknown> : null;
+  const nativeMcp = !!permission.runId && nativeProposal?.tool === 'mcp';
+  const nativeSampling = !!permission.runId && nativeProposal?.tool === 'mcp_sampling';
+  const nativeMcpTitle = nativeMcp ? t('native.mcpAllow', { server: String(nativeProposal.serverName), tool: String(nativeProposal.originalToolName) }) : undefined;
+  const nativeSamplingTitle = nativeSampling ? t('native.samplingAllow', {
+    server: String(nativeProposal.serverName),
+    model: String((nativeProposal.provider as Record<string, unknown> | undefined)?.model ?? ''),
+  }) : undefined;
+  const nativeTitle = nativeSamplingTitle ?? nativeMcpTitle;
   const chatWorkspace = useChatWorkspace();
   // In a workspace the card says which project the request acts in.
   const place = useMemo(
@@ -238,7 +248,7 @@ export function PermissionBanner(props: Props) {
 
   // Shown without being asked for. The file link below stays: it is how the
   // review is reached again after being closed.
-  useAutoOpenDiffReview(permission.toolUseId);
+  useAutoOpenDiffReview(permission.runId ? undefined : permission.toolUseId);
 
   /**
    * The file name links to the review, which the user may have closed while its
@@ -270,17 +280,21 @@ export function PermissionBanner(props: Props) {
     : null;
   const notice = isWorkflow ? t('permissionBanner.workflowNotice') : undefined;
 
-  const options: OptionItem[] = useMemo(() => [
+  const options: OptionItem[] = useMemo(() => permission.runId ? [
+    { key: '1', label: t('native.allowOnce') },
+    { key: '2', label: t('native.deny') },
+  ] : [
     { key: '1', label: t('permissionBanner.yes') },
     { key: '2', label: getSessionLabel(t, permission.toolName) },
     { key: '3', label: t('permissionBanner.no') },
-  ], [t, permission.toolName]);
+  ], [t, permission.toolName, permission.runId]);
 
   const handleOptionSelect = useCallback((index: number) => {
     if (index === 0) onApprove();
+    else if (permission.runId) onDeny();
     else if (index === 1) onApproveForSession();
     else if (index === 2) onDeny();
-  }, [onApprove, onApproveForSession, onDeny]);
+  }, [onApprove, onApproveForSession, onDeny, permission.runId]);
 
   /**
    * Cancelling is "stop what you are doing", not "no to this one file".
@@ -311,14 +325,14 @@ export function PermissionBanner(props: Props) {
     <ApprovalPanel
       busy={permission.status === 'sending'}
       error={permission.error || (permission.status === 'held' ? t('diffPage.baseChanged.outside') : undefined)}
-      title={title}
+      title={nativeTitle ?? title}
       icon={iconFor(permission.toolName)}
-      collapsedTitle={t(parts.key, { ...parts.values, file: parts.file })}
+      collapsedTitle={nativeTitle ?? t(parts.key, { ...parts.values, file: parts.file })}
       subtitle={subtitle}
       subtitleIsPath={!described && !!where}
       subtitleTitle={where ? parts.fullPath : undefined}
       notice={notice}
-      preview={placeRow ?? (preview && (
+      preview={permission.runId ? <NativePermissionPreview preview={permission.nativePreview} /> : placeRow ?? (preview && (
         <pre dir="ltr" className="m-0 flex max-h-40 gap-3 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border-subtle bg-surface-hover px-3 py-2.5 font-mono text-[1.0385rem] text-text-primary">
           <span className="shrink-0 font-sans text-[0.923rem] font-semibold leading-[1.6] text-text-secondary">{preview.label}</span>
           {preview.text}

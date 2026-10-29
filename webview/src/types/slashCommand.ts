@@ -14,6 +14,8 @@ export interface ControlResponse<T> {
 }
 
 export interface CliInitResponse {
+  /** Owned engine capability report; absent on original Claude initialize payloads. */
+  capabilities?: import('@/shared').EngineCapabilities;
   commands: SlashCommandInfo[];
   agents: AgentInfo[];
   output_style: string;

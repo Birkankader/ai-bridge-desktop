@@ -3,10 +3,12 @@ import { useApi } from '@/contexts/ApiContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { getBridgeClient } from '@/api/bridge/BridgeClient';
 import type { CliControlRequestEvent } from '@/types';
-import { MessageType } from '@/shared';
+import { MessageType, isEngineEventEnvelope } from '@/shared';
 import { i18n } from '@/i18n';
 
 export interface PendingToolRequest {
+  runId?: string;
+  nativePreview?: unknown;
   sessionId: string;
   controlRequestId: string;
   toolName: string;
@@ -57,6 +59,25 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
     });
     const offLoad = bridge.subscribe(MessageType.SESSION_LOADED, message => {
       const sessionId = message.payload?.sessionId as string | undefined;
+      if (sessionId && message.payload?.runtimeId === 'native' && Array.isArray(message.payload.engineEvents)) {
+        const outstanding = new Map<string, PendingToolRequest>();
+        if (message.payload.nativeRunActive === true) {
+          for (const frame of message.payload.engineEvents) {
+            if (!isEngineEventEnvelope(frame)) continue;
+            const { event, runId } = frame;
+            if (event.type === 'permission_requested' && acceptsTool(event.name)) {
+              outstanding.set(event.requestId, { sessionId, runId, controlRequestId: event.requestId,
+                toolUseId: event.toolCallId, toolName: event.name, input: event.arguments, nativePreview: event.preview });
+            } else if (event.type === 'permission_resolved') outstanding.delete(event.requestId);
+            else if (event.type === 'turn_ended') {
+              for (const [id, request] of outstanding) { if (request.runId === runId) outstanding.delete(id); }
+            }
+          }
+        }
+        for (const request of outstanding.values()) processed.current.delete(keyOf(sessionId, request.controlRequestId));
+        setRequests(previous => [...previous.filter(request => request.sessionId !== sessionId), ...outstanding.values()]);
+        return;
+      }
       const snapshot = message.payload?.pendingControlRequests as CliControlRequestEvent[] | undefined;
       if (!sessionId || message.payload?.prepend || !Array.isArray(snapshot)) return;
       const restored = snapshot.flatMap(event => {
@@ -66,6 +87,21 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
         return [request];
       });
       setRequests(prev => [...prev.filter(r => r.sessionId !== sessionId), ...restored]);
+    });
+    const offNative = bridge.subscribe(MessageType.ENGINE_EVENT, message => {
+      if (!isEngineEventEnvelope(message.payload)) return;
+      const { sessionId, runId, event } = message.payload;
+      if (event.type === 'permission_requested' && acceptsTool(event.name)) {
+        if (processed.current.has(keyOf(sessionId, event.requestId))) return;
+        setRequests(previous => previous.some(request => request.sessionId === sessionId && request.controlRequestId === event.requestId)
+          ? previous : [...previous, { sessionId, runId, controlRequestId: event.requestId,
+            toolUseId: event.toolCallId, toolName: event.name, input: event.arguments, nativePreview: event.preview }]);
+      } else if (event.type === 'permission_resolved') {
+        processed.current.add(keyOf(sessionId, event.requestId));
+        setRequests(previous => previous.filter(request => request.sessionId !== sessionId || request.controlRequestId !== event.requestId));
+      } else if (event.type === 'turn_ended') {
+        setRequests(previous => previous.filter(request => request.sessionId !== sessionId || request.runId !== runId));
+      }
     });
     const offResolved = bridge.subscribe(MessageType.PERMISSION_RESOLVED, message => {
       const sessionId = message.sessionId ?? sessionRef.current;
@@ -78,7 +114,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
       const sessionId = message.sessionId ?? sessionRef.current;
       setRequests(prev => prev.filter(r => r.sessionId !== sessionId));
     });
-    return () => { offEvent(); offLoad(); offResolved(); offEnd(); };
+    return () => { offEvent(); offLoad(); offNative(); offResolved(); offEnd(); };
   }, [acceptsTool]);
 
   const answer = useCallback(async (id: string, decision: 'approve' | 'session' | 'deny', reason?: string): Promise<boolean> => {
@@ -91,11 +127,17 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
       r.sessionId === req.sessionId && r.controlRequestId === id ? { ...r, ...patch } : r));
     update({ status: 'sending', error: undefined });
     try {
-      const response = decision === 'deny'
+      const response = req.runId
+        ? await getBridgeClient().request<{ status?: string; error?: string }>(MessageType.TOOL_RESPONSE, {
+          sessionId: req.sessionId, runId: req.runId, controlRequestId: id, toolUseId: req.toolUseId,
+          approved: decision !== 'deny', ...(reason ? { reason } : {}),
+        })
+        : decision === 'deny'
         ? await api.tools.deny(req.toolUseId, id, reason, req.sessionId)
         : decision === 'session'
           ? await api.tools.approveForSession(req.toolUseId, req.toolName, id, req.input, req.sessionId)
           : await api.tools.approve(req.toolUseId, id, req.input, req.sessionId);
+      if (response?.status === 'error') throw new Error('Permission response failed');
       if (response?.status === 'held') {
         update({ status: 'held' });
         return false;

@@ -449,6 +449,78 @@ export enum MessageType {
   STREAM_END = 'STREAM_END',
   /** Raw CLI stdout event envelope; the webview fans this out into the events below. */
   CLI_EVENT = 'CLI_EVENT',
+  /** Outbound core→webview: versioned AI Bridge runtime event, preserving optional raw provider frames. */
+  ENGINE_EVENT = 'ENGINE_EVENT',
+  /** Inbound webview→core: read the global native provider profile; credentials are never returned. */
+  GET_NATIVE_PROVIDER = 'GET_NATIVE_PROVIDER',
+  /** Inbound webview→host: read the active or most recent native delegation group, without execution. */
+  GET_NATIVE_TASKS = 'GET_NATIVE_TASKS',
+  /** Inbound webview→host: inspect one verified native child, its immutable seed and original journal. */
+  GET_NATIVE_TASK = 'GET_NATIVE_TASK',
+  /** Inbound webview→core: branch a native conversation before one recorded send, leaving the source untouched. */
+  FORK_NATIVE_SESSION = 'FORK_NATIVE_SESSION',
+  /** Inbound webview→host: page verified saved child changes by entry index, without executing work. */
+  GET_NATIVE_TASK_CHANGES = 'GET_NATIVE_TASK_CHANGES',
+  /** Inbound webview→host: page exact saved before/after bytes by opaque file ID and byte offset. */
+  GET_NATIVE_TASK_CHANGE_FILE = 'GET_NATIVE_TASK_CHANGE_FILE',
+  /** Inbound webview→host: open one verified retained child folder through the Host. */
+  OPEN_NATIVE_TASK_FOLDER = 'OPEN_NATIVE_TASK_FOLDER',
+  /** Inbound webview→core: list retained child worktree packages and their sizes; never deletes. */
+  GET_NATIVE_RETENTION = 'GET_NATIVE_RETENTION',
+  /** Inbound webview→core: permanently delete one user-selected retained child worktree package. */
+  DELETE_NATIVE_RETENTION = 'DELETE_NATIVE_RETENTION',
+  /** Inbound webview→host: cancel one exact native child and begin its owned cleanup. */
+  CANCEL_NATIVE_TASK = 'CANCEL_NATIVE_TASK',
+  /** Inbound webview→host: answer one exact live child permission through its subscribed root. */
+  ANSWER_NATIVE_TASK_PERMISSION = 'ANSWER_NATIVE_TASK_PERMISSION',
+  /** Inbound webview→core: read native context accounting and latest compaction status without a provider request. */
+  GET_NATIVE_COMPACTION = 'GET_NATIVE_COMPACTION',
+  /** Inbound webview→core: locally preview older turns eligible for native context compaction. */
+  PREVIEW_NATIVE_COMPACTION = 'PREVIEW_NATIVE_COMPACTION',
+  /** Inbound webview→core: admit and enqueue one native compaction using a server-owned previewId. */
+  COMPACT_NATIVE_CONTEXT = 'COMPACT_NATIVE_CONTEXT',
+  /** Inbound webview→core: cancel only the native compaction identified by compactionId. */
+  CANCEL_NATIVE_COMPACTION = 'CANCEL_NATIVE_COMPACTION',
+  /** Inbound webview→host: list native file checkpoints and pending restore/recovery state. */
+  GET_NATIVE_CHECKPOINTS = 'GET_NATIVE_CHECKPOINTS',
+  /** Inbound webview→host: preview current-to-restored native file changes without writing. */
+  PREVIEW_NATIVE_CHECKPOINT = 'PREVIEW_NATIVE_CHECKPOINT',
+  /** Inbound webview→host: execute the server-owned preview and return its durable result. */
+  RESTORE_NATIVE_CHECKPOINT = 'RESTORE_NATIVE_CHECKPOINT',
+  /** Inbound webview→host: cancel a native restore and safely roll back its applied prefix. */
+  CANCEL_NATIVE_CHECKPOINT_RESTORE = 'CANCEL_NATIVE_CHECKPOINT_RESTORE',
+  /** Inbound webview→host: resolve interrupted native restore by rollback or keeping current files. */
+  RESOLVE_NATIVE_CHECKPOINT_RESTORE = 'RESOLVE_NATIVE_CHECKPOINT_RESTORE',
+  /** Inbound webview→core: read the selected runtime's implemented capabilities, without starting an external CLI. */
+  GET_ENGINE_CAPABILITIES = 'GET_ENGINE_CAPABILITIES',
+  /** Inbound webview→core: read global native MCP config and cached discovery; never connects. */
+  GET_NATIVE_MCP_SERVERS = 'GET_NATIVE_MCP_SERVERS',
+  /** Inbound webview→core: read the retained MCP prompt catalogue; never connects or calls a server. */
+  GET_NATIVE_MCP_PROMPTS = 'GET_NATIVE_MCP_PROMPTS',
+  /** Inbound webview→core: fetch one retained MCP prompt's text from its exact enabled server revision. */
+  GET_NATIVE_MCP_PROMPT = 'GET_NATIVE_MCP_PROMPT',
+  /** Inbound webview→core: run the OAuth sign-in for one exact enabled HTTP/SSE server and rediscover it. */
+  AUTHENTICATE_NATIVE_MCP_SERVER = 'AUTHENTICATE_NATIVE_MCP_SERVER',
+  /** Inbound webview→core: cancel the in-flight native MCP OAuth sign-in for a server. */
+  CANCEL_NATIVE_MCP_AUTHENTICATION = 'CANCEL_NATIVE_MCP_AUTHENTICATION',
+  /** Inbound webview→core: create an inert, disabled global native MCP server. */
+  CREATE_NATIVE_MCP_SERVER = 'CREATE_NATIVE_MCP_SERVER',
+  /** Inbound webview→core: replace an exact native MCP revision and revoke its launch grant. */
+  UPDATE_NATIVE_MCP_SERVER = 'UPDATE_NATIVE_MCP_SERVER',
+  /** Inbound webview→core: delete an exact native MCP revision and cancel its work. */
+  DELETE_NATIVE_MCP_SERVER = 'DELETE_NATIVE_MCP_SERVER',
+  /** Inbound webview→core: explicitly authorize or revoke the exact native MCP launch configuration. */
+  SET_NATIVE_MCP_SERVER_ENABLED = 'SET_NATIVE_MCP_SERVER_ENABLED',
+  /** Inbound webview→core: explicitly connect and list tools for an enabled revision and client discoveryId. */
+  DISCOVER_NATIVE_MCP_SERVER = 'DISCOVER_NATIVE_MCP_SERVER',
+  /** Inbound webview→core: cancel only the discoveryId for this server, bypassing the serial request queue. */
+  CANCEL_NATIVE_MCP_DISCOVERY = 'CANCEL_NATIVE_MCP_DISCOVERY',
+  /** Outbound core→webview: invalidate native MCP cached configuration only; never trigger discovery. */
+  NATIVE_MCP_SERVERS_UPDATED = 'NATIVE_MCP_SERVERS_UPDATED',
+  /** Inbound webview→core: update the global native provider; omitted apiKey keeps it, null clears it. */
+  UPDATE_NATIVE_PROVIDER = 'UPDATE_NATIVE_PROVIDER',
+  /** Inbound webview→core: test the saved global native provider profile. */
+  TEST_NATIVE_PROVIDER = 'TEST_NATIVE_PROVIDER',
   /** Live progress of a background dynamic workflow; payload is a WorkflowTask. */
   WORKFLOW_PROGRESS = 'WORKFLOW_PROGRESS',
 

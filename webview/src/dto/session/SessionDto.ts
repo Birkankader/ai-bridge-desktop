@@ -3,7 +3,7 @@ import { AnyMessageDto } from '../message/MessageDto';
 import { transformMessages } from '../../mappers/messageTransformer';
 import { toTitle } from '../../mappers/sessionTransformer';
 import { To, ToDate, Rename } from '../decorators';
-import type { AcpHarnessId } from '../../shared';
+import type { HarnessId } from '../../shared';
 
 /**
  * Session metadata DTO
@@ -35,8 +35,8 @@ export class SessionMetaDto {
    * one currently being browsed — they differ once nested sessions are listed.
    */
   sessionDir?: string;
-  /** The third-party harness this conversation runs on; absent for Claude Code. */
-  harness?: AcpHarnessId;
+  /** The runtime this conversation started on; absent for historical Claude Code sessions. */
+  harness?: HarnessId;
 }
 
 /**

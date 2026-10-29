@@ -22,7 +22,17 @@ pub async fn harness_statuses(
     let rows = HARNESS_IDS.iter().map(|id| {
         let context = &context;
         async move {
-            if is_acp_harness(id) {
+            if *id == "native" {
+                HarnessStatus {
+                    harness: "native".into(),
+                    installed: true,
+                    source: None,
+                    location: None,
+                    version: None,
+                    error: None,
+                    installable: false,
+                }
+            } else if is_acp_harness(id) {
                 acp_harness_status(paths, id, context).await
             } else {
                 claude_status(cli, context).await

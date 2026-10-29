@@ -87,6 +87,8 @@ pub struct SpawnSpec {
     pub cwd: Option<PathBuf>,
     /// Stop reading stdout beyond these bounds; `None` is unbounded, as a chat is.
     pub stdout_limits: Option<StdoutLimits>,
+    /// Sensitive protocol children must never record stderr or malformed stdout text.
+    pub private_diagnostics: bool,
     tracked_by: Option<LiveChildren>,
     registration: Option<Registration>,
     /// Kept alive until the process has exited, then dropped (the `--settings` file).
@@ -110,6 +112,7 @@ impl SpawnSpec {
             env: Env::new(),
             cwd: None,
             stdout_limits: None,
+            private_diagnostics: false,
             tracked_by: None,
             registration: None,
             hold: Vec::new(),
@@ -379,6 +382,7 @@ impl CliChild {
             env,
             cwd,
             stdout_limits,
+            private_diagnostics,
             tracked_by,
             registration,
             hold,
@@ -403,15 +407,24 @@ impl CliChild {
         let diagnostics = Arc::new(Mutex::new(CliDiagnostics::new()));
         let overflowed = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
-        let (lines_tx, lines_rx) = mpsc::channel(STDOUT_BUFFER_LINES);
+        let (lines_tx, lines_rx) = mpsc::channel(if private_diagnostics {
+            1
+        } else {
+            STDOUT_BUFFER_LINES
+        });
         let stdout_task = tokio::spawn(read_stdout(
             stdout,
             lines_tx,
             Arc::clone(&diagnostics),
             stdout_limits,
             Arc::clone(&overflowed),
+            private_diagnostics,
         ));
-        let stderr_task = tokio::spawn(read_stderr(stderr, Arc::clone(&diagnostics)));
+        let stderr_task = tokio::spawn(read_stderr(
+            stderr,
+            Arc::clone(&diagnostics),
+            private_diagnostics,
+        ));
 
         if let Some(live) = &tracked_by {
             live.insert(kill.clone());
@@ -561,6 +574,7 @@ async fn read_stdout(
     diagnostics: Arc<Mutex<CliDiagnostics>>,
     limits: Option<StdoutLimits>,
     overflowed: Arc<std::sync::atomic::AtomicBool>,
+    private_diagnostics: bool,
 ) {
     let Some(stdout) = stdout else { return };
     let source: Box<dyn AsyncRead + Send + Unpin> = match limits {
@@ -581,6 +595,12 @@ async fn read_stdout(
                     let _ = tx.send(event).await;
                 }
                 Err(_) => {
+                    if private_diagnostics {
+                        let _ = tx
+                            .send(serde_json::json!({"__nativeProtocolError":true}))
+                            .await;
+                        return;
+                    }
                     let preview = lock(&diagnostics).preview(&line, now_ms());
                     if let Some(preview) = preview {
                         tracing::warn!("Non-JSON CLI output: {preview}");
@@ -602,13 +622,20 @@ async fn read_stdout(
     }
 }
 
-async fn read_stderr(stderr: Option<ChildStderr>, diagnostics: Arc<Mutex<CliDiagnostics>>) {
+async fn read_stderr(
+    stderr: Option<ChildStderr>,
+    diagnostics: Arc<Mutex<CliDiagnostics>>,
+    private_diagnostics: bool,
+) {
     let Some(mut stderr) = stderr else { return };
     let mut buffer = vec![0u8; STDERR_READ_BYTES];
     loop {
         match stderr.read(&mut buffer).await {
             Ok(0) | Err(_) => return,
             Ok(read) => {
+                if private_diagnostics {
+                    continue;
+                }
                 let text = String::from_utf8_lossy(&buffer[..read]);
                 let preview = lock(&diagnostics).stderr_chunk(&text, now_ms());
                 if let Some(preview) = preview {

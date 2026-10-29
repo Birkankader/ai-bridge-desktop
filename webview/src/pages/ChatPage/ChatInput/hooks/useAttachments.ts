@@ -16,13 +16,14 @@ export interface UseAttachmentsReturn {
   handleDrop: (e: React.DragEvent) => void;
 }
 
-export function useAttachments(): UseAttachmentsReturn {
+export function useAttachments({ enabled = true }: { enabled?: boolean } = {}): UseAttachmentsReturn {
   const { t } = useTranslation('chat');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
   const addImageAttachment = useCallback(async (file: File) => {
+    if (!enabled) { setError(t('native.attachmentsUnavailable')); return; }
     // Clear previous error
     setError(null);
 
@@ -63,9 +64,10 @@ export function useAttachments(): UseAttachmentsReturn {
     });
 
     setAttachments((prev) => [...prev, attachment]);
-  }, [t]);
+  }, [t, enabled]);
 
   const addFileAttachment = useCallback((absolutePath: string, fileName: string, size?: number) => {
+    if (!enabled) { setError(t('native.attachmentsUnavailable')); return; }
     const attachment = new FileAttachment({ fileName, absolutePath, size });
     setAttachments((prev) => {
       if (prev.some((att) => att instanceof FileAttachment && att.absolutePath === attachment.absolutePath)) {
@@ -73,9 +75,10 @@ export function useAttachments(): UseAttachmentsReturn {
       }
       return [...prev, attachment];
     });
-  }, []);
+  }, [enabled, t]);
 
   const addFolderAttachment = useCallback((absolutePath: string, folderName: string) => {
+    if (!enabled) { setError(t('native.attachmentsUnavailable')); return; }
     const attachment = new FolderAttachment({ folderName, absolutePath });
     setAttachments((prev) => {
       if (prev.some((att) => att instanceof FolderAttachment && att.absolutePath === attachment.absolutePath)) {
@@ -83,7 +86,7 @@ export function useAttachments(): UseAttachmentsReturn {
       }
       return [...prev, attachment];
     });
-  }, []);
+  }, [enabled, t]);
 
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));

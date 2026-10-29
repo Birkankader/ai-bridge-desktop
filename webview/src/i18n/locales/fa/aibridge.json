@@ -107,6 +107,8 @@
     "switchModel": "مدل تغییر نکرد. دوباره تلاش کنید."
   },
   "runtime": {
+    "waiting": "Waiting for children; no execution slot held",
+    "resuming": "Waiting for capacity to resume",
     "title": "منابع و کارها",
     "close": "بستن",
     "backend": "بک‌اند",

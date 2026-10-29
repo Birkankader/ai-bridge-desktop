@@ -19,6 +19,7 @@ mod harness;
 mod host_actions;
 mod logging;
 mod mcp;
+mod native;
 mod projects;
 mod restart;
 mod review;
@@ -37,6 +38,85 @@ use serde_json::{Map, Value};
 /// Register every handler this build has. Mirrors the `switch` of `handlers/index.ts`.
 pub fn register_all(router: &mut Router) {
     router
+        .register(MessageType::GET_NATIVE_TASKS, native::get_native_tasks)
+        .register(MessageType::GET_NATIVE_TASK, native::get_native_task)
+        .register(MessageType::FORK_NATIVE_SESSION, native::fork_session)
+        .register(
+            MessageType::GET_NATIVE_TASK_CHANGES,
+            native::get_native_task_changes,
+        )
+        .register(
+            MessageType::GET_NATIVE_TASK_CHANGE_FILE,
+            native::get_native_task_change_file,
+        )
+        .register(
+            MessageType::OPEN_NATIVE_TASK_FOLDER,
+            native::open_native_task_folder,
+        )
+        .register(MessageType::GET_NATIVE_RETENTION, native::get_retention)
+        .register(
+            MessageType::DELETE_NATIVE_RETENTION,
+            native::delete_retention,
+        )
+        .register(MessageType::CANCEL_NATIVE_TASK, native::cancel_native_task)
+        .register(
+            MessageType::ANSWER_NATIVE_TASK_PERMISSION,
+            native::answer_native_task_permission,
+        )
+        .register(MessageType::GET_NATIVE_MCP_SERVERS, native::get_mcp)
+        .register(MessageType::GET_NATIVE_MCP_PROMPTS, native::get_prompts)
+        .register(MessageType::GET_NATIVE_MCP_PROMPT, native::get_prompt)
+        .register(
+            MessageType::AUTHENTICATE_NATIVE_MCP_SERVER,
+            native::authenticate_mcp,
+        )
+        .register(
+            MessageType::CANCEL_NATIVE_MCP_AUTHENTICATION,
+            native::cancel_mcp_auth,
+        )
+        .register(MessageType::CREATE_NATIVE_MCP_SERVER, native::create_mcp)
+        .register(MessageType::UPDATE_NATIVE_MCP_SERVER, native::update_mcp)
+        .register(MessageType::DELETE_NATIVE_MCP_SERVER, native::delete_mcp)
+        .register(
+            MessageType::SET_NATIVE_MCP_SERVER_ENABLED,
+            native::enable_mcp,
+        )
+        .register(
+            MessageType::DISCOVER_NATIVE_MCP_SERVER,
+            native::discover_mcp,
+        )
+        .register(MessageType::CANCEL_NATIVE_MCP_DISCOVERY, native::cancel_mcp)
+        .register(MessageType::GET_NATIVE_COMPACTION, native::get_compaction)
+        .register(
+            MessageType::PREVIEW_NATIVE_COMPACTION,
+            native::preview_compaction,
+        )
+        .register(MessageType::COMPACT_NATIVE_CONTEXT, native::compact_context)
+        .register(
+            MessageType::CANCEL_NATIVE_COMPACTION,
+            native::cancel_compaction,
+        )
+        .register(MessageType::GET_NATIVE_PROVIDER, native::get)
+        .register(MessageType::GET_ENGINE_CAPABILITIES, native::capabilities)
+        .register(MessageType::UPDATE_NATIVE_PROVIDER, native::update)
+        .register(MessageType::TEST_NATIVE_PROVIDER, native::test)
+        .register(MessageType::GET_NATIVE_CHECKPOINTS, native::get_checkpoints)
+        .register(
+            MessageType::PREVIEW_NATIVE_CHECKPOINT,
+            native::preview_checkpoint,
+        )
+        .register(
+            MessageType::RESTORE_NATIVE_CHECKPOINT,
+            native::restore_checkpoint,
+        )
+        .register(
+            MessageType::CANCEL_NATIVE_CHECKPOINT_RESTORE,
+            native::cancel_checkpoint,
+        )
+        .register(
+            MessageType::RESOLVE_NATIVE_CHECKPOINT_RESTORE,
+            native::resolve_checkpoint,
+        )
         // MCP servers
         .register(MessageType::GET_MCP_SERVERS, mcp::get_mcp_servers)
         .register(MessageType::RECONNECT_MCP_SERVER, mcp::reconnect_mcp_server)

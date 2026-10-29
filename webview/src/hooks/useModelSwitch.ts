@@ -7,7 +7,8 @@ import { useBridge } from '@/hooks/useBridge';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
 import { SettingKey } from '@/types/settings';
-import { isAcpHarness, MessageType } from '@/shared';
+import { MessageType } from '@/shared';
+import { resolveChatHarness } from './useChatHarness';
 
 /**
  * Switches the model for the current session, and — when
@@ -21,13 +22,14 @@ import { isAcpHarness, MessageType } from '@/shared';
  */
 export function useModelSwitch(): (value: string) => Promise<void> {
   const { setSessionModel } = useChatStreamContext();
-  const { currentSessionId } = useSessionContext();
+  const { currentSessionId, currentSession, currentSessionHarness } = useSessionContext();
   const { send } = useBridge();
   const { settings } = useSettings();
   const { updateSetting: updateClaudeSetting } = useClaudeSettings();
 
   return useCallback(
     async (value: string) => {
+      if (resolveChatHarness(currentSession, settings[SettingKey.HARNESS], currentSessionHarness) === 'native') return;
       setSessionModel(value);
 
       const requests: Promise<unknown>[] = [];
@@ -36,7 +38,7 @@ export function useModelSwitch(): (value: string) => Promise<void> {
       }
       // The native `model` default belongs to Claude Code. A harness model id
       // (`opencode/big-pickle`) written there would break the next Claude chat.
-      if (settings[SettingKey.SYNC_MODEL_TO_DEFAULT] && !isAcpHarness(settings[SettingKey.HARNESS])) {
+      if (settings[SettingKey.SYNC_MODEL_TO_DEFAULT] && resolveChatHarness(currentSession, settings[SettingKey.HARNESS], currentSessionHarness) === 'claude') {
         requests.push(updateClaudeSetting('model', value));
       }
       try {
@@ -49,6 +51,6 @@ export function useModelSwitch(): (value: string) => Promise<void> {
         toast.error(i18n.t('aibridge:errors.switchModel'));
       }
     },
-    [setSessionModel, currentSessionId, send, settings, updateClaudeSetting],
+    [setSessionModel, currentSessionId, currentSession, currentSessionHarness, send, settings, updateClaudeSetting],
   );
 }

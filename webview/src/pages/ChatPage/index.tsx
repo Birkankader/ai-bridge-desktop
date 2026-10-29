@@ -2,6 +2,8 @@ import { useChatHeaderHeight } from './layout';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { ChatInput } from './ChatInput';
+import { NativeJournal } from './NativeJournal';
+import { NativeMcpNotices } from './NativeMcpNotices';
 import { SessionHeader } from './SessionHeader';
 import { ChatMessageArea } from './ChatMessageArea';
 import { PromptOwnedToolContext } from './message-renderers/ToolRenderers/common/promptOwned';
@@ -16,8 +18,10 @@ import { SettingsFileWarningBanner } from './SettingsFileWarningBanner';
 import { UpdateBanner } from '@/components/AppUpdate/UpdateBanner';
 import { ChatActivityStatus } from './ChatActivityStatus';
 import { BackgroundTasksPanel } from './BackgroundTasksPanel';
+import { NativeChildRequests, NativeDelegationCard } from './BackgroundTasksPanel/NativeTasks';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { ScheduledMessagesPanel, ScheduledMessageEditOverlay } from './ScheduledMessagesPanel';
-import { McpModal } from '@/components/McpModal';
+import { RuntimeMcpModal } from '@/components/McpModal/RuntimeMcpModal';
 import { CHAT_FOOTER_ID } from './chatFooter';
 import { OPEN_MCP_MODAL_EVENT } from '@/commandPalette/sections/customize/items';
 import { MCP_SERVERS_QUERY_KEY } from '@/hooks/useMcpServers';
@@ -61,6 +65,7 @@ export function ChatPage() {
 
 function ChatPageContent() {
   const { t } = useTranslation('chat');
+  const nativeTasks = useNativeTasks();
   const headerHeight = useChatHeaderHeight();
   // ENV-based API access does not require a Claude account login.
 
@@ -69,19 +74,9 @@ function ChatPageContent() {
   const queryClient = useQueryClient();
   const [mcpModalOpen, setMcpModalOpen] = useState(false);
 
-  useEffect(() => {
-    const handler = () => {
-      // Invalidate the cache when the modal opens, so it shows fresh state
-      void queryClient.invalidateQueries({ queryKey: MCP_SERVERS_QUERY_KEY });
-      setMcpModalOpen(true);
-    };
-    window.addEventListener(OPEN_MCP_MODAL_EVENT, handler);
-    return () => window.removeEventListener(OPEN_MCP_MODAL_EVENT, handler);
-  }, [queryClient]);
-
   const api = useApi();
   const { textareaRef, focus: focusInput } = useChatInputFocus();
-  const { currentSessionId, currentSession } = useSessionContext();
+  const { currentSessionId, currentSession, currentSessionHarness } = useSessionContext();
   const { isStreaming, hasMoreOlder, oldestLoadedUuid } = useChatStreamContext();
   const messages = useChatStreamMessages();
   // Always on: receive due scheduled-message deliveries pushed to this tab and
@@ -92,7 +87,15 @@ function ChatPageContent() {
   const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
   const { selection: soundSelection } = useNotificationSound();
   const { settings } = useSettings();
-  const harness = resolveChatHarness(currentSession, settings[SettingKey.HARNESS]);
+  const harness = resolveChatHarness(currentSession, settings[SettingKey.HARNESS], currentSessionHarness);
+  useEffect(() => {
+    const handler = () => {
+      if (harness !== 'native') void queryClient.invalidateQueries({ queryKey: MCP_SERVERS_QUERY_KEY });
+      setMcpModalOpen(true);
+    };
+    window.addEventListener(OPEN_MCP_MODAL_EVENT, handler);
+    return () => window.removeEventListener(OPEN_MCP_MODAL_EVENT, handler);
+  }, [queryClient, harness]);
   const autoScrollThreshold = clampAutoScrollThreshold(
     settings[SettingKey.AUTO_SCROLL_THRESHOLD] ?? AUTO_SCROLL_THRESHOLD_DEFAULT,
   );
@@ -286,13 +289,13 @@ function ChatPageContent() {
   }, []);
 
   useAwaitingNotifications(currentSession?.title ?? null, soundSelection, {
-    pendingPermission: pendingPermission !== null,
+    pendingPermission: pendingPermission !== null || !!nativeTasks?.pending.length,
     pendingPlanApproval: pendingPlan !== null,
     pendingUserAnswer: pendingUserAnswer !== null,
   });
   // The session rail marks this conversation as waiting on the user with the
   // same answer the activity line below passes to ChatActivityStatus.
-  usePublishSessionWaiting(!!(pendingUserAnswer || pendingPlan || pendingPermission));
+  usePublishSessionWaiting(!!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length));
 
   const loadMore = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -406,6 +409,7 @@ function ChatPageContent() {
               onLoadMore={loadMore}
             />
           </PromptOwnedToolContext.Provider>
+          {harness === 'native' && <><NativeDelegationCard /><NativeMcpNotices /><NativeJournal /></>}
 
           {/* A question waiting on the user is the last entry of the stream, and
               stays pinned to the bottom of this area while it is open. The same
@@ -448,7 +452,7 @@ function ChatPageContent() {
             in a portal and cannot see this from where it is, so it measures it.
             See CHAT_FOOTER_ID. */}
         <div id={CHAT_FOOTER_ID} className="relative shrink-0 w-full z-10 bg-surface-base">
-          <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission)} />
+          <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length)} />
           {showScrollButton && (
               <button
                   onClick={scrollToBottom}
@@ -459,6 +463,7 @@ function ChatPageContent() {
               </button>
           )}
           <QueueStatusBanner key={currentSessionId} />
+          <NativeChildRequests />
           {/* Max width and gutters of the composer, so the bar and the card line up. */}
           <div className="mx-auto w-full max-w-column px-4">
             <ChangesBar changes={sessionChanges} />
@@ -469,7 +474,7 @@ function ChatPageContent() {
       <BackgroundTasksPanel />
       <ScheduledMessagesPanel />
       <ScheduledMessageEditOverlay />
-      {mcpModalOpen && <McpModal onClose={() => setMcpModalOpen(false)} />}
+      {mcpModalOpen && <RuntimeMcpModal runtime={harness} onClose={() => setMcpModalOpen(false)} />}
 
     </div>
     </ChatHarnessContext.Provider>

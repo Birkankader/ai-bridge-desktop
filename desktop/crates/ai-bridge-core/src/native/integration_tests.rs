@@ -1,0 +1,1704 @@
+//! Real loopback HTTP/SSE, temporary home/workspace, real native tools, no external agent/API.
+#[path = "delegation_tests.rs"]
+mod delegation_tests;
+use super::{NativeRuntime, Turn};
+use crate::protocol::MessageType;
+use crate::testing::TestRig;
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+struct Reply {
+    body: String,
+    hold: bool,
+    status: u16,
+    content_type: &'static str,
+}
+impl Reply {
+    fn frames(frames: Vec<Value>) -> Self {
+        Self {
+            body: frames
+                .into_iter()
+                .map(|v| format!("event: gateway-extension\r\ndata: {v}\r\n\r\n"))
+                .collect::<String>()
+                + "data: [DONE]\r\n\r\n",
+            hold: false,
+            status: 200,
+            content_type: "text/event-stream",
+        }
+    }
+    fn error(status: u16, body: &str) -> Self {
+        Self {
+            body: body.into(),
+            hold: false,
+            status,
+            content_type: "application/json",
+        }
+    }
+    fn final_text(text: &str) -> Self {
+        Self::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"content":text},"finish_reason":"stop"}],"gateway_unknown":{"nested":[7,"kept"]}}),
+            json!({"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":5,"unknown_counter":99}}),
+        ])
+    }
+    fn tools(calls: Vec<(&str, &str, Value)>) -> Self {
+        let calls=calls.into_iter().enumerate().map(|(index,(id,name,args))|json!({"index":index,"id":id,"type":"function","function":{"name":name,"arguments":args.to_string()}})).collect::<Vec<_>>();
+        Self::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"tool_calls":calls},"finish_reason":"tool_calls"}],"unknown_top_level":"preserve"}),
+        ])
+    }
+}
+
+struct Gateway {
+    endpoint: String,
+    requests: Arc<Mutex<Vec<Value>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+impl Drop for Gateway {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+impl Gateway {
+    async fn new(replies: Vec<Reply>) -> Self {
+        Self::new_with_delay(replies, None).await
+    }
+    async fn new_with_delay(replies: Vec<Reply>, delay: Option<(usize, Duration)>) -> Self {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let endpoint = format!(
+            "http://{}/exact/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let seen = requests.clone();
+        let task = tokio::spawn(async move {
+            for (index, reply) in replies.into_iter().enumerate() {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let (headers, body) = request(&mut socket).await;
+                assert!(headers.starts_with("POST /exact/chat/completions HTTP/1.1"));
+                assert!(headers
+                    .to_ascii_lowercase()
+                    .contains("authorization: bearer mock-native-secret"));
+                seen.lock().unwrap().push(body);
+                if let Some((delayed, duration)) = delay {
+                    if index == delayed {
+                        tokio::time::sleep(duration).await;
+                    }
+                }
+                let length = reply.body.len() + if reply.hold { 100000 } else { 0 };
+                socket.write_all(format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nX-Request-Id: mock-request\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n",reply.status,if reply.status==200{"OK"}else{"Bad Request"},reply.content_type).as_bytes()).await.unwrap();
+                // Deliberately fragment UTF-8 and SSE delimiters at arbitrary byte boundaries.
+                // Tiny fragments exercise UTF-8/SSE boundaries; large bound tests use larger
+                // fragments so Windows delayed ACKs do not turn them into transport timing tests.
+                let fragment = if reply.body.len() > 32 * 1024 {
+                    4093
+                } else {
+                    7
+                };
+                for chunk in reply.body.as_bytes().chunks(fragment) {
+                    if socket.write_all(chunk).await.is_err() {
+                        break;
+                    }
+                    tokio::task::yield_now().await;
+                }
+                if reply.hold {
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                }
+            }
+        });
+        Self {
+            endpoint,
+            requests,
+            task,
+        }
+    }
+}
+
+async fn request(socket: &mut TcpStream) -> (String, Value) {
+    let mut bytes = Vec::new();
+    let mut buffer = [0; 8192];
+    let end = loop {
+        let n = socket.read(&mut buffer).await.unwrap();
+        assert!(n > 0);
+        bytes.extend_from_slice(&buffer[..n]);
+        if let Some(i) = bytes.windows(4).position(|b| b == b"\r\n\r\n") {
+            break i + 4;
+        }
+        assert!(bytes.len() < 4 * 1024 * 1024);
+    };
+    let headers = String::from_utf8(bytes[..end].to_vec()).unwrap();
+    let length = headers
+        .lines()
+        .find_map(|line| {
+            line.split_once(':')
+                .filter(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                .map(|(_, v)| v.trim().parse::<usize>().unwrap())
+        })
+        .unwrap();
+    while bytes.len() < end + length {
+        let n = socket.read(&mut buffer).await.unwrap();
+        assert!(n > 0);
+        bytes.extend_from_slice(&buffer[..n]);
+    }
+    (
+        headers,
+        serde_json::from_slice(&bytes[end..end + length]).unwrap(),
+    )
+}
+
+fn configure(rig: &TestRig, gateway: &Gateway, session: &str, cwd: &str) {
+    // A deliberately absent external agent proves this route has no CLI dependency.
+    rig.set_cli_path("definitely-absent-native-test-agent.exe");
+    rig.services.native.config.update(&json!({"endpoint":gateway.endpoint,"model":"company/arbitrary-model","apiKey":"mock-native-secret"})).unwrap();
+    rig.services.connections.add("native-window");
+    rig.services
+        .sessions
+        .subscribe("native-window", session, Some(cwd));
+}
+
+fn turn(session: &str, cwd: &str, text: &str) -> Turn {
+    Turn {
+        operation: None,
+        session_id: session.into(),
+        working_dir: cwd.into(),
+        content: text.into(),
+        message_id: uuid::Uuid::new_v4().to_string(),
+        mode: None,
+        roots: vec![cwd.into()],
+    }
+}
+
+fn events(rig: &TestRig) -> Vec<Value> {
+    rig.sink
+        .sent_to("native-window")
+        .into_iter()
+        .filter(|e| e.kind == MessageType::ENGINE_EVENT.as_str())
+        .filter_map(|e| e.payload)
+        .collect()
+}
+
+async fn wait_event(rig: &TestRig, kind: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let Some(e) = events(rig).into_iter().find(|e| e["event"]["type"] == kind) {
+                return e;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("No {kind} event: {:?}", events(rig)))
+}
+
+fn answer(runtime: &NativeRuntime, record: &Value, approved: bool) -> Result<(), String> {
+    runtime.answer(
+        record["sessionId"].as_str().unwrap(),
+        record["runId"].as_str().unwrap(),
+        record["event"]["requestId"].as_str().unwrap(),
+        record["event"]["toolCallId"].as_str().unwrap(),
+        approved,
+    )
+}
+
+#[tokio::test]
+async fn native_mcp_provider_permission_exactly_once_round_trip_and_raw_reload() {
+    use super::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    for mode in ["normal", "isError", "rpcError"] {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir(&format!("native-mcp-{mode}"));
+        let session = format!("native-mcp-{mode}");
+        let mcp = Mock::new(mode).await;
+        let s = create(&rig.services.native.mcp, &mcp.url);
+        enable(&rig.services.native.mcp, &s);
+        let name = model_name(s["id"].as_str().unwrap(), "external/mutate");
+        let gateway = Gateway::new(vec![
+            Reply::tools(vec![("external-call", &name, json!({"value":3}))]),
+            Reply::final_text("Observed the actual result"),
+        ])
+        .await;
+        configure(&rig, &gateway, &session, &cwd);
+        let native = rig.services.native.clone();
+        let request = turn(&session, &cwd, "Run the discovered tool");
+        let running = tokio::spawn(async move { native.execute(request, "mcp-task").await });
+        let permission = wait_event(&rig, "permission_requested").await;
+        assert_eq!(mcp.calls(), 0);
+        assert_eq!(permission["event"]["preview"]["tool"], "mcp");
+        assert_eq!(
+            permission["event"]["preview"]["originalToolName"],
+            "external/mutate"
+        );
+        assert_eq!(
+            permission["event"]["preview"]["arguments"],
+            json!({"value":3})
+        );
+        assert!(rig
+            .services
+            .native
+            .answer(
+                &session,
+                "wrong-run",
+                permission["event"]["requestId"].as_str().unwrap(),
+                "external-call",
+                true
+            )
+            .is_err());
+        assert_eq!(mcp.calls(), 0);
+        answer(&rig.services.native, &permission, true).unwrap();
+        running.await.unwrap().unwrap();
+        assert_eq!(mcp.calls(), 1);
+        let requests = gateway.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        let records = rig.services.native.store.read(&cwd, &session).unwrap();
+        assert_eq!(records, events(&rig));
+        let snapshot = records
+            .iter()
+            .find(|r| r["event"]["type"] == "toolset_snapshot")
+            .unwrap();
+        assert_eq!(requests[0]["tools"], snapshot["event"]["definitions"]);
+        assert_eq!(requests[1]["tools"], requests[0]["tools"]);
+        let result = records
+            .iter()
+            .find(|r| r["event"]["type"] == "tool_result")
+            .unwrap();
+        assert_eq!(
+            result["event"]["outcome"],
+            if mode == "rpcError" {
+                "error"
+            } else {
+                "completed"
+            }
+        );
+        assert_eq!(result["event"]["isError"], mode != "normal");
+        let raw = records
+            .iter()
+            .find(|r| r["event"]["method"] == "tools/call")
+            .unwrap();
+        assert!(raw["event"]["raw"].get("extension").is_some());
+        let state = rig
+            .services
+            .native
+            .compaction
+            .state(
+                &rig.services.native,
+                &cwd,
+                &session,
+                &super::tools::paths::canonical_roots(&[cwd.clone().into()]).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(state["accounting"]["toolsetSource"], "last_request");
+        assert_eq!(state["accounting"]["toolsetStale"], false);
+        assert_eq!(
+            state["accounting"]["contextJsonBytes"],
+            super::provider::context_bytes(
+                &super::store::messages(&records).unwrap(),
+                snapshot["event"]["definitions"].as_array().unwrap()
+            )
+        );
+        let before_requests = mcp.requests.lock().unwrap().len();
+        rig.services.native.mcp.mutate("update",&json!({"serverId":s["id"],"revision":s["revision"],"name":"Renamed fixture","config":s["config"]})).unwrap();
+        let stale = rig
+            .services
+            .native
+            .compaction
+            .state(
+                &rig.services.native,
+                &cwd,
+                &session,
+                &super::tools::paths::canonical_roots(&[cwd.clone().into()]).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(stale["accounting"]["toolsetStale"], true);
+        assert_eq!(mcp.requests.lock().unwrap().len(), before_requests);
+        assert_eq!(
+            rig.services.native.store.read(&cwd, &session).unwrap(),
+            records
+        );
+        let next = requests[1].to_string();
+        if mode != "rpcError" {
+            assert!(
+                next.contains("first")
+                    && next.contains("second")
+                    && next.contains("structuredContent")
+                    && next.contains("42")
+            );
+            assert!(!next.contains("BASE64_MUST_NOT_REACH_MODEL"));
+        }
+        let intent = records
+            .iter()
+            .position(|r| r["event"]["type"] == "tool_intent")
+            .unwrap();
+        let started = records
+            .iter()
+            .position(|r| r["event"]["type"] == "tool_started")
+            .unwrap();
+        let response = records
+            .iter()
+            .position(|r| r["event"]["method"] == "tools/call")
+            .unwrap();
+        assert!(intent < started && started < response);
+        assert!(mcp
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(h, _)| h.starts_with("DELETE ")));
+    }
+}
+
+#[tokio::test]
+async fn native_mcp_unknown_call_never_returns_to_model_and_notice_survives_reload() {
+    use super::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    for mode in [
+        "disconnect",
+        "hold",
+        "nullCall",
+        "badContent",
+        "badIsError",
+        "badRpcError",
+    ] {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-mcp-unknown");
+        let session = "native-mcp-unknown";
+        let mcp = Mock::new(mode).await;
+        let s = create(&rig.services.native.mcp, &mcp.url);
+        enable(&rig.services.native.mcp, &s);
+        let name = model_name(s["id"].as_str().unwrap(), "external/mutate");
+        let gateway = Gateway::new(vec![Reply::tools(vec![(
+            "uncertain-call",
+            &name,
+            json!({"value":1}),
+        )])])
+        .await;
+        configure(&rig, &gateway, session, &cwd);
+        let native = rig.services.native.clone();
+        let request = turn(session, &cwd, "Call external tool");
+        let running = tokio::spawn(async move { native.execute(request, "mcp-unknown").await });
+        let permission = wait_event(&rig, "permission_requested").await;
+        answer(&rig.services.native, &permission, true).unwrap();
+        if mode == "hold" {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while mcp.calls() == 0 {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+            rig.services.native.stop(session);
+        }
+        assert!(running.await.unwrap().is_err());
+        assert_eq!(mcp.calls(), 1);
+        assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+        let records = rig.services.native.store.read(&cwd, session).unwrap();
+        assert!(records
+            .iter()
+            .any(|r| r["event"]["type"] == "mcp_uncertain"));
+        assert!(records.iter().any(|r| r["event"]["outcome"] == "unknown"));
+        let messages = super::store::messages(&records).unwrap();
+        assert!(messages.iter().any(|m| m["role"] == "system"
+            && m["content"]
+                .as_str()
+                .is_some_and(|s| s.contains("unknown outcome") && s.contains("not be replayed"))));
+        assert!(super::compaction::context::plan(&records).is_err());
+    }
+}
+
+#[tokio::test]
+async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
+    use super::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    for behavior in ["deny", "disable", "plan"] {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-mcp-refusal");
+        let session = "native-mcp-refusal";
+        let mcp = Mock::new("normal").await;
+        let s = create(&rig.services.native.mcp, &mcp.url);
+        enable(&rig.services.native.mcp, &s);
+        let name = model_name(s["id"].as_str().unwrap(), "external/mutate");
+        let replies = if behavior == "plan" {
+            vec![Reply::final_text("Plan only")]
+        } else {
+            vec![
+                Reply::tools(vec![("refused-call", &name, json!({"value":1}))]),
+                Reply::final_text("Call refused"),
+            ]
+        };
+        let gateway = Gateway::new(replies).await;
+        configure(&rig, &gateway, session, &cwd);
+        let native = rig.services.native.clone();
+        let mut request = turn(session, &cwd, "External tool");
+        if behavior == "plan" {
+            request.mode = Some("plan".into());
+        }
+        let running = tokio::spawn(async move { native.execute(request, "mcp-refusal").await });
+        if behavior != "plan" {
+            let permission = wait_event(&rig, "permission_requested").await;
+            if behavior == "deny" {
+                answer(&rig.services.native, &permission, false).unwrap();
+            } else {
+                rig.services
+                    .native
+                    .mcp
+                    .mutate(
+                        "enable",
+                        &json!({"serverId":s["id"],"revision":s["revision"],"enabled":false}),
+                    )
+                    .unwrap();
+            }
+        }
+        let _ = running.await.unwrap();
+        assert_eq!(mcp.calls(), 0);
+        if behavior == "plan" {
+            assert!(mcp.requests.lock().unwrap().is_empty());
+            assert_eq!(
+                gateway.requests.lock().unwrap()[0]["tools"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                3 + super::delegation::definitions().len()
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn native_mcp_legacy_sse_approval_idle_does_not_expire_the_session() {
+    use super::mcp::{model_name, tests::Mock};
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-legacy");
+    let session = "native-mcp-legacy";
+    let mcp = Mock::new("legacy").await;
+    let s = rig
+        .services
+        .native
+        .mcp
+        .mutate(
+            "create",
+            &json!({"name":"Legacy fixture","config":{"type":"sse","url":mcp.url,"headers":{}}}),
+        )
+        .unwrap()["server"]
+        .clone();
+    super::mcp::tests::enable(&rig.services.native.mcp, &s);
+    let name = model_name(s["id"].as_str().unwrap(), "external/mutate");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("legacy-call", &name, json!({"value":1}))]),
+        Reply::final_text("Observed legacy result"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Use legacy SSE tool");
+    let running = tokio::spawn(async move { native.execute(request, "mcp-legacy").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    assert_eq!(mcp.calls(), 0);
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(61)).await;
+    tokio::time::resume();
+    answer(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(mcp.calls(), 1);
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    assert!(!rig
+        .services
+        .native
+        .store
+        .read(&cwd, session)
+        .unwrap()
+        .iter()
+        .any(|r| r["event"]["type"] == "mcp_uncertain"));
+}
+
+#[tokio::test]
+async fn native_mcp_stdio_approved_call_and_unknown_cancellation_reap_process_tree() {
+    use super::mcp::{
+        model_name,
+        tests::{enable, stdio_config},
+    };
+    for hold in [false, true] {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-mcp-stdio-call");
+        let session = "native-mcp-stdio-call";
+        let installed = tempfile::tempdir().unwrap();
+        let s = rig
+            .services
+            .native
+            .mcp
+            .mutate(
+                "create",
+                &json!({"name":"Stdio fixture","config":stdio_config(installed.path(),hold)}),
+            )
+            .unwrap()["server"]
+            .clone();
+        enable(&rig.services.native.mcp, &s);
+        let name = model_name(s["id"].as_str().unwrap(), "external/mutate");
+        let mut replies = vec![Reply::tools(vec![(
+            "stdio-call",
+            &name,
+            json!({"value":1}),
+        )])];
+        if !hold {
+            replies.push(Reply::final_text("Observed stdio result"));
+        }
+        let gateway = Gateway::new(replies).await;
+        configure(&rig, &gateway, session, &cwd);
+        let native = rig.services.native.clone();
+        let request = turn(session, &cwd, "Use stdio tool");
+        let running = tokio::spawn(async move { native.execute(request, "mcp-stdio").await });
+        let permission = wait_event(&rig, "permission_requested").await;
+        let called = installed.path().join("called");
+        assert!(!called.exists());
+        answer(&rig.services.native, &permission, true).unwrap();
+        if hold {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while !called.exists() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+            rig.services.native.stop(session);
+        }
+        let result = running.await.unwrap();
+        assert_eq!(result.is_err(), hold);
+        assert_eq!(std::fs::read_to_string(called).unwrap(), "1");
+        assert!(rig.services.cli.live().is_empty());
+        assert_eq!(
+            gateway.requests.lock().unwrap().len(),
+            if hold { 1 } else { 2 }
+        );
+        let records = rig.services.native.store.read(&cwd, session).unwrap();
+        assert_eq!(
+            records
+                .iter()
+                .any(|r| r["event"]["type"] == "mcp_uncertain"),
+            hold
+        );
+        if !hold {
+            assert!(records
+                .iter()
+                .any(|r| r["event"]["raw"]["unknown"] == "stdio-kept"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn native_checkpoint_post_install_failure_aborts_remaining_tools_and_provider_requests() {
+    let gateway = Gateway::new(vec![Reply::tools(vec![
+        (
+            "first",
+            "write_file",
+            json!({"path":"file","content":"native"}),
+        ),
+        (
+            "must-not-run",
+            "write_file",
+            json!({"path":"other","content":"forbidden"}),
+        ),
+    ])])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("checkpoint-fatal");
+    let session = "checkpoint-fatal";
+    configure(&rig, &gateway, session, &cwd);
+    let path = std::path::Path::new(&cwd).join("file");
+    std::fs::write(&path, "dirty").unwrap();
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    std::fs::create_dir_all(dir.join("checkpoints")).unwrap();
+    std::fs::write(dir.join("checkpoints/.fail-after-install"), "").unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "edit files");
+    let running = tokio::spawn(async move { native.execute(request, "fatal-checkpoint").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &permission, true).unwrap();
+    assert!(running
+        .await
+        .unwrap()
+        .unwrap_err()
+        .starts_with("CHECKPOINT_FATAL:"));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "native");
+    assert!(!std::path::Path::new(&cwd).join("other").exists());
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records.iter().any(|r| r["event"]["type"] == "tool_result"
+        && r["event"]["outcome"] == "unknown"
+        && r["event"]["isError"] == true));
+    assert_eq!(records.last().unwrap()["event"]["status"], "failed");
+}
+
+#[tokio::test]
+async fn native_workflow_reads_searches_approves_edits_commands_and_reloads_raw_records() {
+    let command = if cfg!(windows) {
+        "[IO.File]::WriteAllText('command.txt','command ran');[Console]::Write('tested')"
+    } else {
+        "printf 'command ran' > command.txt; printf tested"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![
+            ("list", "list_files", json!({})),
+            ("read", "read_file", json!({"path":"code.txt"})),
+            ("search", "search_files", json!({"query":"old"})),
+            (
+                "edit",
+                "edit_file",
+                json!({"path":"code.txt","old_string":"old","new_string":"new"}),
+            ),
+            ("command", "run_command", json!({"command":command})),
+        ]),
+        Reply::final_text("Tamam ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ"),
+        Reply::final_text("Inspected restored workspace"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-workflow");
+    let session = "native-workflow";
+    configure(&rig, &gateway, session, &cwd);
+    let code = std::path::Path::new(&cwd).join("code.txt");
+    std::fs::write(&code, "old\r\n").unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Read, fix and test this code");
+    let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+    let mut approved = HashSet::new();
+    tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            for record in events(&rig) {
+                if record["event"]["type"] == "permission_requested" {
+                    let id = record["event"]["requestId"].as_str().unwrap().to_owned();
+                    if approved.insert(id) {
+                        assert!(record["event"]["preview"]["proposalId"].is_string());
+                        answer(&rig.services.native, &record, true).unwrap();
+                    }
+                }
+            }
+            if running.is_finished() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(approved.len(), 2);
+    assert_eq!(std::fs::read_to_string(&code).unwrap(), "new\r\n");
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&cwd).join("command.txt")).unwrap(),
+        "command ran"
+    );
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(records, events(&rig));
+    assert!(records
+        .windows(2)
+        .all(|w| w[1]["seq"].as_u64().unwrap() == w[0]["seq"].as_u64().unwrap() + 1));
+    assert!(records
+        .iter()
+        .any(|r| r["provider"]["raw"]["gateway_unknown"]["nested"] == json!([7, "kept"])));
+    assert!(records
+        .iter()
+        .any(|r| r["event"]["type"] == "usage" && r["event"]["usage"]["unknown_counter"] == 99));
+    assert!(records
+        .iter()
+        .any(|r| r["event"]["type"] == "assistant_message"
+            && r["event"]["text"] == "Tamam ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ"));
+    for call in ["edit", "command"] {
+        let intent = records
+            .iter()
+            .position(|r| r["event"]["type"] == "tool_intent" && r["event"]["toolCallId"] == call)
+            .unwrap();
+        let result = records
+            .iter()
+            .position(|r| r["event"]["type"] == "tool_result" && r["event"]["toolCallId"] == call)
+            .unwrap();
+        assert!(intent < result);
+    }
+    {
+        let requests = gateway.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1]["model"], "company/arbitrary-model");
+        assert_eq!(
+            requests[1]["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|m| m["role"] == "tool")
+                .count(),
+            5
+        );
+        assert!(!records
+            .iter()
+            .map(Value::to_string)
+            .collect::<String>()
+            .contains("mock-native-secret"));
+        assert!(rig.services.cli.live().pids().is_empty());
+    }
+    let reloaded = NativeRuntime::new(
+        &rig.paths,
+        rig.services.sessions.clone(),
+        rig.services.tasks.clone(),
+    );
+    assert_eq!(reloaded.store.read(&cwd, session).unwrap(), records);
+    let checkpoint = records
+        .iter()
+        .find(|r| r["event"]["type"] == "turn_started")
+        .unwrap()["runId"]
+        .as_str()
+        .unwrap();
+    let roots = super::tools::paths::canonical_roots(&[cwd.clone().into()]).unwrap();
+    let preview = reloaded
+        .checkpoints
+        .preview(&reloaded, &cwd, session, checkpoint, &roots)
+        .unwrap();
+    assert_eq!(preview["canRestore"], true, "{preview}");
+    let restored = reloaded
+        .checkpoints
+        .restore(
+            &reloaded,
+            &cwd,
+            session,
+            preview["previewId"].as_str().unwrap(),
+            &roots,
+        )
+        .await
+        .unwrap();
+    assert_eq!(restored["status"], "completed");
+    assert_eq!(std::fs::read_to_string(&code).unwrap(), "old\r\n");
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&cwd).join("command.txt")).unwrap(),
+        "command ran"
+    );
+    let after_restore = reloaded.store.read(&cwd, session).unwrap();
+    assert_eq!(&after_restore[..records.len()], records.as_slice());
+    reloaded
+        .execute(
+            turn(session, &cwd, "Inspect the restored workspace"),
+            "after-restore",
+        )
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert!(requests[2]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|m| m["role"] == "system"
+            && m["content"]
+                .as_str()
+                .is_some_and(|s| s.contains("Workspace file restore"))));
+    assert_eq!(
+        reloaded
+            .store
+            .read(&cwd, session)
+            .unwrap()
+            .iter()
+            .filter(|r| r["event"]["type"] == "checkpoint_restore_finished")
+            .count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn native_denial_stale_cross_run_and_changed_file_never_mutate() {
+    for mode in ["deny", "changed"] {
+        let gateway = Gateway::new(vec![
+            Reply::tools(vec![(
+                "edit",
+                "edit_file",
+                json!({"path":"code","old_string":"old","new_string":"new"}),
+            )]),
+            Reply::final_text("Handled"),
+        ])
+        .await;
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-deny");
+        let session = "native-deny";
+        configure(&rig, &gateway, session, &cwd);
+        let path = std::path::Path::new(&cwd).join("code");
+        std::fs::write(&path, "old").unwrap();
+        let native = rig.services.native.clone();
+        let request = turn(session, &cwd, "edit");
+        let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+        let permission = wait_event(&rig, "permission_requested").await;
+        assert!(rig
+            .services
+            .native
+            .answer(
+                session,
+                "wrong-run",
+                permission["event"]["requestId"].as_str().unwrap(),
+                "edit",
+                true
+            )
+            .is_err());
+        assert!(rig
+            .services
+            .native
+            .answer(
+                session,
+                permission["runId"].as_str().unwrap(),
+                permission["event"]["requestId"].as_str().unwrap(),
+                "wrong-tool",
+                true
+            )
+            .is_err());
+        if mode == "changed" {
+            std::fs::write(&path, "user change").unwrap();
+        }
+        answer(&rig.services.native, &permission, mode == "changed").unwrap();
+        assert!(answer(&rig.services.native, &permission, true).is_err());
+        tokio::time::timeout(Duration::from_secs(10), running)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            if mode == "changed" {
+                "user change"
+            } else {
+                "old"
+            }
+        );
+        let records = rig.services.native.store.read(&cwd, session).unwrap();
+        assert!(records
+            .iter()
+            .any(|r| r["event"]["type"] == "tool_result" && r["event"]["isError"] == true));
+        if mode == "deny" {
+            assert!(!records.iter().any(|r| r["event"]["type"] == "tool_intent"));
+        }
+    }
+}
+
+#[tokio::test]
+async fn native_stop_during_permission_resumes_without_replaying_uncertain_mutations() {
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "edit",
+            "edit_file",
+            json!({"path":"code","old_string":"old","new_string":"new"}),
+        )]),
+        Reply::final_text("Resumed safely"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-resume");
+    let session = "native-resume";
+    configure(&rig, &gateway, session, &cwd);
+    let path = std::path::Path::new(&cwd).join("code");
+    std::fs::write(&path, "old").unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "edit");
+    let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    assert!(rig.services.native.stop(session));
+    assert!(tokio::time::timeout(Duration::from_secs(3), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_err());
+    assert!(answer(&rig.services.native, &permission, true).is_err());
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    let reloaded = NativeRuntime::new(
+        &rig.paths,
+        rig.services.sessions.clone(),
+        rig.services.tasks.clone(),
+    );
+    reloaded
+        .execute(
+            turn(session, &cwd, "Continue after inspecting current files"),
+            "resumed-task",
+        )
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    let messages = requests[1]["messages"].as_array().unwrap();
+    assert!(messages
+        .iter()
+        .any(|m| m["role"] == "system" && m["content"].as_str().unwrap().contains("interrupted")));
+    assert!(!messages.iter().any(|m| m.get("tool_calls").is_some()));
+    assert!(!messages.iter().any(|m| m["role"] == "tool"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+    let records = reloaded.store.read(&cwd, session).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_ended")
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn native_stop_cancels_a_real_open_http_stream() {
+    let partial =
+        json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]});
+    let gateway = Gateway::new(vec![Reply {
+        body: format!("data: {partial}\n\n"),
+        hold: true,
+        status: 200,
+        content_type: "text/event-stream",
+    }])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-http-stop");
+    let session = "native-http-stop";
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "stream");
+    let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+    wait_event(&rig, "text_delta").await;
+    assert!(rig.services.native.stop(session));
+    assert!(tokio::time::timeout(Duration::from_secs(3), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_err());
+    assert!(!rig.services.native.active(session));
+    assert!(events(&rig)
+        .iter()
+        .any(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "cancelled"));
+}
+
+#[tokio::test]
+async fn native_failed_queued_turn_never_ends_the_next_permission_wait() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!(
+        "http://{}/v1/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    let (first_seen, seen) = tokio::sync::oneshot::channel();
+    let (fail_first, fail) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(async move {
+        let (mut first, _) = listener.accept().await.unwrap();
+        request(&mut first).await;
+        let _ = first_seen.send(());
+        let _ = fail.await;
+        first
+            .write_all(b"HTTP/1.1 500 Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        drop(first);
+        let (mut second, _) = listener.accept().await.unwrap();
+        request(&mut second).await;
+        let reply = Reply::tools(vec![(
+            "second-edit",
+            "edit_file",
+            json!({"path":"code","old_string":"old","new_string":"new"}),
+        )]);
+        second.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",reply.body.len(),reply.body).as_bytes()).await.unwrap();
+    });
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-failed-queue");
+    std::fs::write(std::path::Path::new(&cwd).join("code"), "old").unwrap();
+    rig.set_cli_path("definitely-absent-native-test-agent.exe");
+    rig.services
+        .settings
+        .save_setting_to_file("harness", &json!("native"))
+        .await;
+    rig.services
+        .native
+        .config
+        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+        .unwrap();
+    rig.services.connections.add("native-window");
+    for (index, text) in [(1, "fail first"), (2, "edit second")] {
+        rig.router().handle("native-window",crate::testing::envelope("SEND_MESSAGE",Some(&format!("send-{index}")),json!({"workingDir":cwd,"sessionId":"same-session","content":text,"userMessageId":format!("user-{index}")}))).await;
+        if index == 1 {
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while !rig.services.native.active("same-session") {
+                    tokio::task::yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+    }
+    seen.await.unwrap();
+    let _ = fail_first.send(());
+    let permission = wait_event(&rig, "permission_requested").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let sent = rig.sink.sent_to("native-window");
+    let second_start = sent
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.kind == "STREAM_START")
+        .nth(1)
+        .unwrap()
+        .0;
+    assert!(sent[second_start + 1..]
+        .iter()
+        .all(|e| e.kind != "STREAM_END" && e.kind != "SERVICE_ERROR"));
+    assert!(rig.services.native.active("same-session"));
+    rig.services.engine.stop_session("same-session").await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while rig.services.native.active("same-session") {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(answer(&rig.services.native, &permission, true).is_err());
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn native_malformed_tool_arguments_are_never_executed_and_mixed_sse_is_preserved() {
+    let raw = json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"bad","function":{"name":"write_file","arguments":"{broken"}}]},"finish_reason":"tool_calls"}],"unknown":"kept"});
+    let gateway = Gateway::new(vec![Reply {
+        body: format!(
+            "data: {}\r\n\r\ndata: {raw}\n\ndata: [DONE]\n\n",
+            json!({"choices":[],"usage":{"unknown":1,"prompt_tokens":-1,"completion_tokens":"five"}})
+        ),
+        hold: false,
+        status: 200,
+        content_type: "text/event-stream",
+    },Reply::final_text("resumed safely")])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-malformed");
+    configure(&rig, &gateway, "malformed", &cwd);
+    assert!(rig
+        .services
+        .native
+        .execute(turn("malformed", &cwd, "write"), "test")
+        .await
+        .is_err());
+    let records = rig.services.native.store.read(&cwd, "malformed").unwrap();
+    assert!(records
+        .iter()
+        .any(|r| r["provider"]["raw"]["unknown"] == "kept"));
+    assert!(!records.iter().any(
+        |r| r["event"]["type"] == "tool_intent" || r["event"]["type"] == "permission_requested"
+    ));
+    assert!(!records
+        .iter()
+        .any(|r| r["event"]["type"] == "provider_message"));
+    let roots = crate::native::tools::paths::canonical_roots(&[cwd.clone().into()]).unwrap();
+    let accounting = rig
+        .services
+        .native
+        .compaction
+        .state(&rig.services.native, &cwd, "malformed", &roots)
+        .unwrap()["accounting"]
+        .clone();
+    assert_eq!(accounting["lastProviderUsage"]["purpose"], "chat");
+    assert_eq!(
+        accounting["lastProviderUsage"]["model"],
+        "company/arbitrary-model"
+    );
+    assert!(accounting["lastProviderUsage"]["promptTokens"].is_null());
+    assert!(accounting["lastProviderUsage"]["completionTokens"].is_null());
+    assert!(accounting["contextLimitTokens"].is_null());
+    let reloaded = NativeRuntime::new(
+        &rig.services.paths,
+        rig.services.sessions.clone(),
+        rig.services.tasks.clone(),
+    );
+    reloaded
+        .execute(
+            turn("malformed", &cwd, "inspect and continue"),
+            "resume-test",
+        )
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    let messages = requests[1]["messages"].as_array().unwrap();
+    assert!(!messages
+        .iter()
+        .any(|m| m.get("tool_calls").is_some() || m["role"] == "tool"));
+    assert!(messages
+        .iter()
+        .any(|m| m["content"] == "inspect and continue"));
+}
+
+#[tokio::test]
+async fn native_redirect_never_forwards_credentials_to_another_listener() {
+    let target = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let source = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let destination = format!("http://{}/leak", target.local_addr().unwrap());
+    let endpoint = format!("http://{}/start", source.local_addr().unwrap());
+    let redirect = tokio::spawn(async move {
+        let (mut socket, _) = source.accept().await.unwrap();
+        request(&mut socket).await;
+        socket.write_all(format!("HTTP/1.1 307 Redirect\r\nLocation: {destination}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+    });
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-redirect");
+    rig.services
+        .native
+        .config
+        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+        .unwrap();
+    assert!(rig
+        .services
+        .native
+        .execute(turn("redirect", &cwd, "hello"), "test")
+        .await
+        .is_err());
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), target.accept())
+            .await
+            .is_err()
+    );
+    redirect.await.unwrap();
+}
+
+#[path = "compaction_tests.rs"]
+mod compaction_tests;
+
+fn earlier_turns(rig: &TestRig, cwd: &str, session: &str, count: usize) {
+    let mut journal = rig.services.native.store.open(cwd, session).unwrap();
+    for index in 0..count {
+        let run = format!("earlier-{index}");
+        journal
+            .append(
+                &run,
+                json!({"type":"turn_started","messageId":format!("user-{index}"),"content":format!("historical turn {index} {}", "context detail ".repeat(200))}),
+                None,
+            )
+            .unwrap();
+        journal
+            .append(
+                &run,
+                json!({"type":"assistant_message","messageId":format!("answer-{index}"),"text":format!("historical answer {index}")}),
+                None,
+            )
+            .unwrap();
+        journal
+            .append(
+                &run,
+                json!({"type":"turn_ended","status":"completed"}),
+                None,
+            )
+            .unwrap();
+    }
+}
+
+const OVERFLOW_BODY: &str = r#"{"error":{"message":"This model's maximum context length is 4096 tokens","code":"context_length_exceeded"}}"#;
+
+#[tokio::test]
+async fn native_context_overflow_compacts_automatically_once_and_retries() {
+    let gateway = Gateway::new(vec![
+        Reply::error(400, OVERFLOW_BODY),
+        Reply::final_text("SUMMARY TEXT"),
+        Reply::final_text("ANSWER AFTER COMPACTION"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-auto-compaction");
+    let session = "auto-compaction";
+    configure(&rig, &gateway, session, &cwd);
+    earlier_turns(&rig, &cwd, session, 3);
+    let native = rig.services.native.clone();
+    let result = native
+        .execute(
+            turn(session, &cwd, "continue after compaction"),
+            "auto-task",
+        )
+        .await;
+    assert!(result.is_ok(), "{result:?}");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let started = records
+        .iter()
+        .find(|r| r["event"]["type"] == "compaction_started")
+        .expect("automatic compaction started");
+    assert_eq!(started["event"]["trigger"], "automatic");
+    let committed = records
+        .iter()
+        .find(|r| r["event"]["type"] == "compaction_committed")
+        .expect("automatic compaction committed");
+    assert_eq!(committed["event"]["trigger"], "automatic");
+    assert_eq!(committed["event"]["summary"], "SUMMARY TEXT");
+    assert_eq!(committed["event"]["compactedTurnCount"], 1);
+    assert!(records.iter().any(|r| {
+        r["event"]["type"] == "assistant_message" && r["event"]["text"] == "ANSWER AFTER COMPACTION"
+    }));
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_ended")
+            .count(),
+        4
+    );
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3, "{requests:?}");
+    assert_eq!(
+        requests[1]["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .split('\n')
+            .next(),
+        Some("Historical source transcript (serialized data):")
+    );
+    assert!(requests[2]["messages"].to_string().contains("SUMMARY TEXT"));
+}
+
+#[tokio::test]
+async fn failed_automatic_compaction_keeps_the_conversation_usable() {
+    let gateway = Gateway::new(vec![
+        Reply::error(400, OVERFLOW_BODY),
+        Reply::error(500, r#"{"error":{"message":"summary endpoint failed"}}"#),
+        Reply::final_text("RECOVERED TURN"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-auto-compaction-failure");
+    let session = "auto-failure";
+    configure(&rig, &gateway, session, &cwd);
+    earlier_turns(&rig, &cwd, session, 3);
+    let native = rig.services.native.clone();
+    let error = native
+        .execute(turn(session, &cwd, "too long"), "auto-failure")
+        .await
+        .unwrap_err();
+    assert!(
+        error.contains("Automatic context compaction did not complete"),
+        "{error}"
+    );
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records.iter().any(
+        |r| r["event"]["type"] == "compaction_started" && r["event"]["trigger"] == "automatic"
+    ));
+    let finished = records
+        .iter()
+        .find(|r| r["event"]["type"] == "compaction_finished")
+        .expect("automatic compaction finished");
+    assert_eq!(finished["event"]["status"], "failed");
+    assert_eq!(finished["event"]["trigger"], "automatic");
+    assert!(!records
+        .iter()
+        .any(|r| r["event"]["type"] == "compaction_committed"));
+    assert!(!native.active(session));
+    let recovered = native
+        .execute(turn(session, &cwd, "try again"), "auto-failure-2")
+        .await;
+    assert!(recovered.is_ok(), "{recovered:?}");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records.iter().any(
+        |r| r["event"]["type"] == "assistant_message" && r["event"]["text"] == "RECOVERED TURN"
+    ));
+}
+
+#[tokio::test]
+async fn generic_provider_errors_never_start_an_automatic_compaction() {
+    let gateway = Gateway::new(vec![Reply::error(
+        400,
+        r#"{"error":{"message":"invalid api key"}}"#,
+    )])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-auto-compaction-generic");
+    let session = "generic-error";
+    configure(&rig, &gateway, session, &cwd);
+    earlier_turns(&rig, &cwd, session, 3);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "fails"), "generic-task")
+        .await
+        .unwrap_err();
+    assert_eq!(error, "Provider returned HTTP 400.", "{error}");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(!records.iter().any(|r| r["event"]["type"]
+        .as_str()
+        .is_some_and(|t| t.starts_with("compaction_"))));
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn native_mcp_resource_read_requires_exact_approval_and_preserves_originals() {
+    use super::mcp::tests::{create, enable, Mock};
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-resources");
+    let session = "native-mcp-resources".to_string();
+    let mcp = Mock::new("resources").await;
+    let s = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &s);
+    let server_id = s["id"].as_str().unwrap().to_owned();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("list-resources", "list_mcp_resources", json!({}))]),
+        Reply::tools(vec![(
+            "read-resource",
+            "read_mcp_resource",
+            json!({"serverId": server_id, "uri": "fixture://a"}),
+        )]),
+        Reply::final_text("Read the resource"),
+    ])
+    .await;
+    configure(&rig, &gateway, &session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(&session, &cwd, "Inspect the MCP resources");
+    let running = tokio::spawn(async move { native.execute(request, "resource-task").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    assert_eq!(permission["event"]["preview"]["tool"], "mcp_resource");
+    assert_eq!(permission["event"]["preview"]["uri"], "fixture://a");
+    assert_eq!(permission["event"]["preview"]["resourceName"], "Alpha");
+    assert_eq!(mcp.resource_calls(), 0);
+    answer(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(mcp.resource_calls(), 1);
+    let records = rig.services.native.store.read(&cwd, &session).unwrap();
+    let list = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result" && r["event"]["name"] == "list_mcp_resources")
+        .unwrap();
+    let listed = list["event"]["content"]["content"].as_str().unwrap();
+    assert!(
+        listed.contains("fixture://a") && listed.contains("fixture://c"),
+        "{listed}"
+    );
+    let read = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result" && r["event"]["name"] == "read_mcp_resource")
+        .unwrap();
+    assert_eq!(read["event"]["outcome"], "completed");
+    let content = read["event"]["content"]["content"].as_str().unwrap();
+    assert!(content.contains("resource text"), "{content}");
+    assert!(!content.contains("BASE64_SECRET"), "{content}");
+    assert!(content.contains("image/png"), "{content}");
+    let raw = records
+        .iter()
+        .find(|r| r["event"]["method"] == "resources/read")
+        .unwrap();
+    assert_eq!(
+        raw["event"]["raw"]["result"]["contents"][1]["blob"],
+        "BASE64_SECRET"
+    );
+    let snapshot = records
+        .iter()
+        .find(|r| r["event"]["type"] == "toolset_snapshot")
+        .unwrap();
+    let definitions = snapshot["event"]["definitions"].to_string();
+    assert!(definitions.contains("list_mcp_resources"));
+    assert!(definitions.contains("read_mcp_resource"));
+    assert_eq!(snapshot["event"]["resources"].as_array().unwrap().len(), 3);
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert!(requests[0]["tools"]
+        .to_string()
+        .contains("read_mcp_resource"));
+}
+
+#[tokio::test]
+async fn a_denied_mcp_resource_read_never_reaches_the_server() {
+    use super::mcp::tests::{create, enable, Mock};
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-resource-denied");
+    let session = "native-mcp-resource-denied".to_string();
+    let mcp = Mock::new("resources").await;
+    let s = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &s);
+    let server_id = s["id"].as_str().unwrap().to_owned();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "read-resource",
+            "read_mcp_resource",
+            json!({"serverId": server_id, "uri": "fixture://a"}),
+        )]),
+        Reply::final_text("The read was refused"),
+    ])
+    .await;
+    configure(&rig, &gateway, &session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(&session, &cwd, "Read the resource");
+    let running = tokio::spawn(async move { native.execute(request, "resource-denied").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &permission, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(mcp.resource_calls(), 0);
+    let records = rig.services.native.store.read(&cwd, &session).unwrap();
+    let read = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result" && r["event"]["name"] == "read_mcp_resource")
+        .unwrap();
+    assert_eq!(read["event"]["outcome"], "not_started");
+    assert!(records
+        .iter()
+        .all(|r| r["event"]["type"] != "mcp_uncertain"));
+}
+async fn wait_named_permission(rig: &TestRig, name: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Some(event) = events(rig).into_iter().find(|event| {
+                event["event"]["type"] == "permission_requested" && event["event"]["name"] == name
+            }) {
+                return event;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("No permission for {name}: {:?}", events(rig)))
+}
+
+async fn wait_text(path: &std::path::Path) -> String {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            if let Ok(text) = std::fs::read_to_string(path) {
+                if !text.is_empty() {
+                    return text;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("No server answer at {}", path.display()))
+}
+
+async fn install_sampling_server(rig: &TestRig, mode: &str) -> (tempfile::TempDir, Value, String) {
+    use super::mcp::{
+        model_name,
+        tests::{enable, sampling_stdio_config},
+    };
+    let installed = tempfile::tempdir().unwrap();
+    let server = rig
+        .services
+        .native
+        .mcp
+        .mutate(
+            "create",
+            &json!({"name":"Sampling fixture","config":sampling_stdio_config(installed.path(),mode)}),
+        )
+        .unwrap()["server"]
+        .clone();
+    enable(&rig.services.native.mcp, &server);
+    let name = model_name(server["id"].as_str().unwrap(), "external/sample");
+    (installed, server, name)
+}
+
+#[tokio::test]
+async fn native_mcp_stdio_sampling_approval_provider_evidence_and_no_transcript_insertion() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-sampling-approve");
+    let session = "native-mcp-sampling-approve";
+    let (installed, server, name) = install_sampling_server(&rig, "normal").await;
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("sample-1", &name, json!({}))]),
+        Reply::final_text("sampled-ok"),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Use the sampling tool");
+    let running = tokio::spawn(async move { native.execute(request, "mcp-sampling").await });
+    let tool = wait_named_permission(&rig, &name).await;
+    answer(&rig.services.native, &tool, true).unwrap();
+    let sampling = wait_named_permission(&rig, "mcp_sampling").await;
+    let preview = &sampling["event"]["preview"];
+    assert_eq!(preview["tool"], "mcp_sampling");
+    assert_eq!(preview["serverId"], server["id"]);
+    assert_eq!(preview["serverRequestId"], 777);
+    assert_eq!(preview["configRevision"], server["revision"]);
+    assert_eq!(preview["transport"], "stdio");
+    assert_eq!(preview["provider"]["model"], "company/arbitrary-model");
+    assert_eq!(preview["provider"]["endpoint"], gateway.endpoint);
+    assert_eq!(preview["includeContext"], "none");
+    assert_eq!(preview["maxTokens"], 4096);
+    assert_eq!(preview["systemPrompt"], "Be terse.");
+    assert_eq!(
+        preview["messages"],
+        json!([{"role":"user","content":{"type":"text","text":"Pick a word"}}])
+    );
+    assert!(preview["warning"].as_str().unwrap().contains("bills"));
+    answer(&rig.services.native, &sampling, true).unwrap();
+    assert_eq!(
+        wait_text(&installed.path().join("sampling-result")).await,
+        "sampled-ok"
+    );
+    running.await.unwrap().unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[1]["max_tokens"], 4096);
+    assert!(requests[1].get("tools").is_none());
+    assert_eq!(
+        requests[1]["messages"],
+        json!([
+            {"role":"system","content":"Be terse."},
+            {"role":"user","content":"Pick a word"}
+        ])
+    );
+    assert!(
+        !requests[2]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|message| message["role"] == "assistant" && message["content"] == "sampled-ok"),
+        "sampling text must not become an assistant message"
+    );
+    drop(requests);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let event = records
+        .iter()
+        .find(|record| record["event"]["type"] == "mcp_sampling")
+        .unwrap();
+    assert_eq!(event["event"]["outcome"], "completed");
+    assert_eq!(
+        event["event"]["serverRequest"]["params"]["maxTokens"],
+        99999
+    );
+    assert_eq!(event["event"]["responseBytes"], 10);
+    assert_eq!(
+        event["event"]["responseSha256"],
+        super::mcp::digest(b"sampled-ok")
+    );
+    assert_eq!(event["event"]["usage"]["completion_tokens"], 5);
+    let provider = records
+        .iter()
+        .find(|record| {
+            record["event"]["type"] == "provider_request"
+                && record["event"]["purpose"] == "sampling"
+        })
+        .unwrap();
+    assert_eq!(
+        event["event"]["providerRequestId"],
+        provider["event"]["requestId"]
+    );
+}
+
+#[tokio::test]
+async fn native_mcp_stdio_sampling_deny_refuses_without_a_provider_request() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-sampling-deny");
+    let session = "native-mcp-sampling-deny";
+    let (installed, _, name) = install_sampling_server(&rig, "normal").await;
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("sample-1", &name, json!({}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Use the sampling tool");
+    let running = tokio::spawn(async move { native.execute(request, "mcp-sampling").await });
+    let tool = wait_named_permission(&rig, &name).await;
+    answer(&rig.services.native, &tool, true).unwrap();
+    let sampling = wait_named_permission(&rig, "mcp_sampling").await;
+    answer(&rig.services.native, &sampling, false).unwrap();
+    assert_eq!(
+        wait_text(&installed.path().join("sampling-result")).await,
+        "error:-32000"
+    );
+    running.await.unwrap().unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let event = records
+        .iter()
+        .find(|record| record["event"]["type"] == "mcp_sampling")
+        .unwrap();
+    assert_eq!(event["event"]["outcome"], "denied");
+    assert_eq!(event["event"]["providerRequestId"], "");
+}
+
+#[tokio::test]
+async fn native_mcp_stdio_sampling_refuses_exported_context_and_nontext_without_approval() {
+    for mode in ["include-context", "nontext"] {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir(&format!("native-mcp-sampling-{mode}"));
+        let session = format!("native-mcp-sampling-{mode}");
+        let (installed, _, name) = install_sampling_server(&rig, mode).await;
+        let gateway = Gateway::new(vec![
+            Reply::tools(vec![("sample-1", &name, json!({}))]),
+            Reply::final_text("done"),
+        ])
+        .await;
+        configure(&rig, &gateway, &session, &cwd);
+        let native = rig.services.native.clone();
+        let request = turn(&session, &cwd, "Use the sampling tool");
+        let running = tokio::spawn(async move { native.execute(request, "mcp-sampling").await });
+        let tool = wait_named_permission(&rig, &name).await;
+        answer(&rig.services.native, &tool, true).unwrap();
+        assert_eq!(
+            wait_text(&installed.path().join("sampling-result")).await,
+            "error:-32602"
+        );
+        running.await.unwrap().unwrap();
+        assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+        assert!(!events(&rig)
+            .iter()
+            .any(|event| event["event"]["name"] == "mcp_sampling"));
+        let records = rig.services.native.store.read(&cwd, &session).unwrap();
+        let event = records
+            .iter()
+            .find(|record| record["event"]["type"] == "mcp_sampling")
+            .unwrap();
+        assert_eq!(event["event"]["outcome"], "refused");
+        assert_eq!(event["event"]["providerRequestId"], "");
+    }
+}
+
+#[tokio::test]
+async fn native_mcp_stdio_sampling_provider_failure_answers_the_server_and_never_retries() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-sampling-failure");
+    let session = "native-mcp-sampling-failure";
+    let (installed, _, name) = install_sampling_server(&rig, "normal").await;
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("sample-1", &name, json!({}))]),
+        Reply::error(500, "boom"),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Use the sampling tool");
+    let running = tokio::spawn(async move { native.execute(request, "mcp-sampling").await });
+    let tool = wait_named_permission(&rig, &name).await;
+    answer(&rig.services.native, &tool, true).unwrap();
+    let sampling = wait_named_permission(&rig, "mcp_sampling").await;
+    answer(&rig.services.native, &sampling, true).unwrap();
+    assert_eq!(
+        wait_text(&installed.path().join("sampling-result")).await,
+        "error:-32000"
+    );
+    running.await.unwrap().unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 3);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let events: Vec<_> = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "mcp_sampling")
+        .collect();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["event"]["outcome"], "failed");
+    assert!(events[0]["event"]["error"]
+        .as_str()
+        .unwrap()
+        .to_lowercase()
+        .contains("provider"));
+}
+
+#[tokio::test]
+async fn native_mcp_stdio_sampling_is_cancelled_with_the_turn() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-sampling-cancel");
+    let session = "native-mcp-sampling-cancel";
+    let (_installed, _, name) = install_sampling_server(&rig, "normal").await;
+    let gateway = Gateway::new(vec![Reply::tools(vec![("sample-1", &name, json!({}))])]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Use the sampling tool");
+    let running = tokio::spawn(async move { native.execute(request, "mcp-sampling").await });
+    let tool = wait_named_permission(&rig, &name).await;
+    answer(&rig.services.native, &tool, true).unwrap();
+    let _sampling = wait_named_permission(&rig, "mcp_sampling").await;
+    rig.services.native.stop(session);
+    assert!(running.await.unwrap().is_err());
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let event = records
+        .iter()
+        .find(|record| record["event"]["type"] == "mcp_sampling")
+        .unwrap();
+    assert_eq!(event["event"]["outcome"], "cancelled");
+}

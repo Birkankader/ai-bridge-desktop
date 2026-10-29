@@ -115,7 +115,9 @@ pub async fn tidy_at_start(services: &Services) -> Tidied {
         let Some(found) = &locations[main] else {
             continue;
         };
-        if !found.resolve_session_file(main, session_id).await.exists {
+        if !found.resolve_session_file(main, session_id).await.exists
+            && !services.native.store.exists(main, session_id)
+        {
             without_transcript.insert(session_id.clone());
         }
     }

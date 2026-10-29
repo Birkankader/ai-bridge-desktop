@@ -4,6 +4,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 const stop = vi.fn();
 const cancelAllRunning = vi.fn();
 let stream = { isStreaming: false, isBusy: false };
+let native: { isNative: boolean; runningCount: number; group: object } | null = null;
+vi.mock('@/contexts/NativeTasksContext', () => ({ useNativeTasks: () => native }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ isConnected: true }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({
   useChatStreamContext: () => ({ ...stream, runtimeTask: null, apiRecoveryStatus: null, stop }),
@@ -19,6 +21,7 @@ beforeEach(() => {
   stop.mockReset();
   cancelAllRunning.mockReset();
   stream = { isStreaming: false, isBusy: false };
+  native = null;
 });
 
 describe('ChatActivityStatus stop confirmation', () => {
@@ -46,5 +49,13 @@ describe('ChatActivityStatus stop confirmation', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Stop response and background tasks' }));
     await waitFor(() => expect(cancelAllRunning).toHaveBeenCalledTimes(1));
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+  it('routes native Stop to the root tree and never sends legacy background cancellation', () => {
+    stream = { isStreaming: true, isBusy: true };
+    native = { isNative: true, runningCount: 2, group: {} };
+    render(<ChatActivityStatus waitingPermission={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop response and all children' }));
+    expect(stop).toHaveBeenCalledOnce(); expect(cancelAllRunning).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Stop response and background tasks' })).not.toBeInTheDocument();
   });
 });

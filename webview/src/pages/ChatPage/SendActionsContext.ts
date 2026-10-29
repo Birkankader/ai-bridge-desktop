@@ -14,6 +14,8 @@ import { createContext, useContext } from 'react';
  * belonging to that send), which the menu does not hold.
  */
 export interface SendActionsValue {
+  /** Native file-only restores open an explicit preview before writing. */
+  nativeRewind?: boolean;
   /**
    * Whether any of these actions can name this send yet. False while a turn is
    * streaming, since the send still carries a locally minted id rather than the

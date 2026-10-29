@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import { useTranslation } from '@/i18n';
 import { useScheduledMessages } from '@/contexts/ScheduledMessagesContext';
 import { useWorkflowState } from '@/contexts/WorkflowStateContext';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { DockItemId } from '@/types/settings';
 
 interface IconProps {
@@ -74,6 +75,8 @@ function ScheduledMessagesRow(props: RowProps) {
 }
 
 function BackgroundTasksRow(props: RowProps) {
-  const running = useWorkflowState().runningTasks.length;
+  const workflow = useWorkflowState();
+  const native = useNativeTasks();
+  const running = native?.isNative ? native.runningCount : workflow.runningTasks.length;
   return <PanelCountRow icon={props.icon} labelKey={props.labelKey} count={running} active={running > 0} />;
 }

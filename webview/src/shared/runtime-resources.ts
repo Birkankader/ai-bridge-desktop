@@ -1,4 +1,13 @@
-export type RuntimeTaskState = 'queued' | 'starting' | 'running' | 'stopping' | 'completed' | 'cancelled' | 'failed';
+export type RuntimeTaskState = 'queued' | 'starting' | 'running' | 'waiting' | 'resuming' | 'stopping' | 'completed' | 'cancelled' | 'failed';
+
+/** Identity/counts only: global snapshots never expose child prompts or permissions. */
+export interface NativeTaskRelationship {
+  runtimeId: 'native';
+  rootSessionId: string;
+  rootRunId: string;
+  nativeTaskId?: string;
+  pendingPermissionCount?: number;
+}
 
 export type QueuedAttachment =
   | { type: 'image'; fileName: string; mimeType: string; base64: string }
@@ -30,6 +39,9 @@ export interface RuntimeTask {
   replacedBy?: string;
   /** Written to the CLI, awaiting its consumption acknowledgement. */
   steering?: boolean;
+  native?: NativeTaskRelationship;
+  /** Cooperative native ownership may remain alive without occupying capacity. */
+  slotHeld?: boolean;
 }
 
 export interface RuntimeTaskSnapshot {

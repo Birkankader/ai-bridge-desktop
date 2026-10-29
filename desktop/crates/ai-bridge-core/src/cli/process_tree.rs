@@ -104,7 +104,7 @@ impl KillHandle {
     }
 
     /// The child was reaped: its pid is no longer ours to signal.
-    pub(super) fn mark_exited(&self) {
+    pub(crate) fn mark_exited(&self) {
         self.inner.exited.store(true, Ordering::SeqCst);
     }
 
@@ -115,7 +115,7 @@ impl KillHandle {
     /// End whatever the CLI left behind after its own exit. Windows: the job takes every member
     /// with it, which is what closing the job handle did for the helper. POSIX: nothing, as in
     /// Node (a detached group simply outlives its leader).
-    pub(super) fn reap_leftovers(&self) {
+    pub(crate) fn reap_leftovers(&self) {
         #[cfg(windows)]
         if let Some(job) = &self.inner.job {
             job.terminate();

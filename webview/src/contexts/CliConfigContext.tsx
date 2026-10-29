@@ -4,6 +4,9 @@ import { useBridge } from '@/hooks/useBridge';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import type { CliConfigControlResponse } from '@/types/slashCommand';
 import { MessageType } from '@/shared';
+import { useSettingsOrNull } from './SettingsContext';
+import { useSessionContextOrNull } from './SessionContext';
+import { resolveChatHarness } from '@/hooks/useChatHarness';
 
 interface CliConfigContextValue {
   controlResponse: CliConfigControlResponse | null;
@@ -52,6 +55,13 @@ export function CliConfigProvider(props: Props) {
   // Absent in tests that mock the context: load as before.
   const { workingDirectory, loadsChatData = true } = useWorkingDir();
   const queryClient = useQueryClient();
+  const settings = useSettingsOrNull();
+  const session = useSessionContextOrNull();
+  const loadedHarness = session?.currentSessionHarness;
+  const harness = loadedHarness ?? resolveChatHarness(session?.currentSession, settings?.settings.harness);
+  const native = harness === 'native';
+  const scopedCatalog = !!settings || !!session;
+  const catalogKey = scopedCatalog ? [MessageType.GET_CLI_CONFIG, workingDirectory, harness] : [MessageType.GET_CLI_CONFIG, workingDirectory];
   const forcedRefresh = useRef<{ workingDirectory: string | null } | null>(null);
 
   // Key by workingDir so each project's commands/skills are cached separately
@@ -59,14 +69,15 @@ export function CliConfigProvider(props: Props) {
   // backend's config instead of starting another CLI merely because a tab opened.
   // Only an explicit refresh (/reload, an identity change) bypasses that cache.
   const { data, isPending } = useQuery<CliConfigControlResponse | null>({
-    queryKey: [MessageType.GET_CLI_CONFIG, workingDirectory],
-    enabled: isConnected && loadsChatData,
+    queryKey: catalogKey,
+    enabled: isConnected && loadsChatData && (!settings || !settings.isLoading) && (!session?.currentSessionId || !!session.currentSession || !!loadedHarness),
     queryFn: async () => {
       const refresh = forcedRefresh.current?.workingDirectory === workingDirectory;
       if (refresh) forcedRefresh.current = null;
       const response = await send(MessageType.GET_CLI_CONFIG, {
         workingDir: workingDirectory ?? undefined,
         refresh,
+        ...(scopedCatalog ? { harness, sessionId: session?.currentSessionId ?? undefined } : {}),
       });
       const cr = (response as Record<string, unknown>)?.controlResponse as
         | CliConfigControlResponse
@@ -92,7 +103,7 @@ export function CliConfigProvider(props: Props) {
     forcedRefresh.current = request;
     try {
       await queryClient.invalidateQueries(
-        { queryKey: [MessageType.GET_CLI_CONFIG, workingDirectory], exact: true },
+        { queryKey: scopedCatalog ? [MessageType.GET_CLI_CONFIG, workingDirectory, harness] : [MessageType.GET_CLI_CONFIG, workingDirectory], exact: true },
         // The bridge request cannot be cancelled. Join an in-flight probe so a
         // rapid palette reopen doesn't abandon it and start another initialize.
         { cancelRefetch: false },
@@ -102,20 +113,20 @@ export function CliConfigProvider(props: Props) {
       // a force flag behind for a later unrelated mount or project navigation.
       if (forcedRefresh.current === request) forcedRefresh.current = null;
     }
-  }, [queryClient, workingDirectory]);
+  }, [queryClient, workingDirectory, scopedCatalog, harness]);
 
   // Opening the palette picks up skills and commands added on disk since the
   // last load (issue #176). Forcing a respawn on every open started a CLI each
   // time; a plain refetch lets the backend answer from its cache instead.
   const revalidate = useCallback(async () => {
-    const queryKey = [MessageType.GET_CLI_CONFIG, workingDirectory];
+    const queryKey = scopedCatalog ? [MessageType.GET_CLI_CONFIG, workingDirectory, harness] : [MessageType.GET_CLI_CONFIG, workingDirectory];
     const loadedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
     if (Date.now() - loadedAt < CATALOG_FRESH_MS) return;
     await queryClient.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false });
-  }, [queryClient, workingDirectory]);
+  }, [queryClient, workingDirectory, scopedCatalog, harness]);
 
   useEffect(() => {
-    if (!isConnected) return;
+    if (!isConnected || native) return;
     const identities = new Map<string, string>();
     const keys = [
       [MessageType.GET_SETTINGS, 'merged', workingDirectory],
@@ -136,7 +147,7 @@ export function CliConfigProvider(props: Props) {
       try {
         // An older in-flight probe may still use the previous account. Let it
         // finish, then issue one fresh probe; never cancel an unabortable RPC.
-        if (queryClient.isFetching({ queryKey: [MessageType.GET_CLI_CONFIG, workingDirectory], exact: true })) {
+        if (queryClient.isFetching({ queryKey: scopedCatalog ? [MessageType.GET_CLI_CONFIG, workingDirectory, harness] : [MessageType.GET_CLI_CONFIG, workingDirectory], exact: true })) {
           await refresh();
         }
         while (active && changed) {
@@ -177,7 +188,7 @@ export function CliConfigProvider(props: Props) {
       unsubscribe();
       unsubscribeAccount();
     };
-  }, [isConnected, queryClient, refresh, subscribe, workingDirectory]);
+  }, [isConnected, queryClient, refresh, subscribe, workingDirectory, native, scopedCatalog, harness]);
 
   return (
     <CliConfigContext.Provider
@@ -194,4 +205,9 @@ export function useCliConfig(): CliConfigContextValue {
     throw new Error('useCliConfig must be used within a CliConfigProvider');
   }
   return context;
+}
+
+/** Optional for transcript surfaces that also render without a catalog provider. */
+export function useCliConfigOrNull(): CliConfigContextValue | null {
+  return useContext(CliConfigContext);
 }

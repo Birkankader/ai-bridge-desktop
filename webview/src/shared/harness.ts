@@ -1,15 +1,15 @@
 /**
  * Agent runtimes ("harnesses") a chat can run on.
  *
- * `claude` is the Claude Code CLI itself. The others are third-party agents that
+ * `native` is AI Bridge's built-in runtime. `claude` is the Claude Code CLI. OpenCode and DeepSeek are agents that
  * speak the Agent Client Protocol (ACP) over stdio; the host runs them through
  * its ACP bridge, which presents them to the rest of the app as a Claude-style
  * stream-json process. Each one is started with the official command its own
  * users would type in a terminal — nothing here depends on an SDK.
  */
-export const HARNESS_IDS = ['claude', 'opencode', 'deepseek'] as const;
+export const HARNESS_IDS = ['native', 'claude', 'opencode', 'deepseek'] as const;
 export type HarnessId = typeof HARNESS_IDS[number];
-export type AcpHarnessId = Exclude<HarnessId, 'claude'>;
+export type AcpHarnessId = 'opencode' | 'deepseek';
 
 export const DEFAULT_HARNESS: HarnessId = 'claude';
 
@@ -18,11 +18,12 @@ export function isHarnessId(value: unknown): value is HarnessId {
 }
 
 export function isAcpHarness(value: unknown): value is AcpHarnessId {
-  return isHarnessId(value) && value !== 'claude';
+  return value === 'opencode' || value === 'deepseek';
 }
 
 /** Product names, shown as-is in every UI language. */
 export const HARNESS_LABELS: Record<HarnessId, string> = {
+  native: 'AI Bridge',
   claude: 'Claude Code',
   opencode: 'OpenCode',
   deepseek: 'DeepSeek Harness',

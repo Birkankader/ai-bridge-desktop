@@ -5,6 +5,8 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, type RuntimeResources, type RuntimeProcessUsage, type RuntimeTask } from '@/shared';
 import { useRuntimeLabels } from './labels';
 import { isPageActive, usePageActivity } from '@/pages/ChatPage/performance/usePageActivity';
+import { useSessionContext } from '@/contexts/SessionContext';
+import { useTranslation } from '@/i18n';
 
 export function formatMemory(bytes: number | null): string {
   if (bytes === null) return '—';
@@ -21,6 +23,8 @@ function ProcessUsage({ name, usage }: { name: string; usage: RuntimeProcessUsag
 
 export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
   const labels = useRuntimeLabels();
+  const { t } = useTranslation('chat');
+  const { navigateToSession } = useSessionContext();
   const { send, subscribe, isConnected } = useBridgeContext();
   const pageActive = usePageActivity();
   const [snapshot, setSnapshot] = useState<RuntimeResources | null>(null);
@@ -92,8 +96,18 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
     finally { setSaving(false); }
   }, [send]);
 
-  const activeCount = snapshot?.tasks.filter((task) => task.state !== 'queued').length ?? 0;
+  const activeCount = snapshot?.tasks.filter((task) => task.slotHeld ?? ['starting', 'running', 'stopping'].includes(task.state)).length ?? 0;
   const queuedCount = snapshot?.tasks.filter((task) => task.state === 'queued').length ?? 0;
+  const orderedTasks: RuntimeTask[] = [];
+  const grouped = new Set<string>();
+  for (const task of snapshot?.tasks ?? []) {
+    if (!task.native) { orderedTasks.push(task); continue; }
+    const groupKey = JSON.stringify([task.workingDir, task.native.rootSessionId, task.native.rootRunId]);
+    if (grouped.has(groupKey)) continue;
+    grouped.add(groupKey);
+    orderedTasks.push(...snapshot!.tasks.filter(row => row.native && row.workingDir === task.workingDir && row.native.rootSessionId === task.native!.rootSessionId && row.native.rootRunId === task.native!.rootRunId)
+      .sort((a, b) => Number(!!a.native?.nativeTaskId) - Number(!!b.native?.nativeTaskId) || a.createdAt - b.createdAt));
+  }
   return <Portal><div className="fixed inset-0 z-50 flex justify-end bg-overlay-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="runtime-resources-title"
       className="w-full max-w-md h-full bg-surface-raised border-s border-border-default shadow-2xl flex flex-col text-text-primary">
@@ -132,11 +146,16 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
           <div className="border-t border-border-default pt-4">
             <h3 className="text-xs font-semibold mb-2">{labels.active} {activeCount} <span className="font-normal text-text-tertiary mx-2">·</span>{labels.queued} {queuedCount}</h3>
             {!snapshot.tasks.length && <p className="text-xs text-text-tertiary py-4">{labels.empty}</p>}
-            {snapshot.tasks.map((task) => <div key={task.id} className="flex items-center justify-between gap-3 py-3 border-b border-border-default last:border-0">
+            {orderedTasks.map((task) => <div key={task.id} className={`flex items-center justify-between gap-3 py-3 border-b border-border-default last:border-0 ${task.native?.nativeTaskId ? 'ps-4' : ''}`}>
               <div className="min-w-0"><p className="truncate text-xs font-medium" title={task.workingDir}>{task.workingDir.split(/[\\/]/).filter(Boolean).pop() || task.sessionId.slice(0, 8)}</p>
-                <p className="text-[11px] text-text-tertiary mt-1">{labels[task.state]} · {task.sessionId.slice(0, 8)}</p></div>
+                <p className="text-[11px] text-text-tertiary mt-1">{labels[task.state]} · {task.sessionId.slice(0, 8)}</p>
+                {task.native && <><p className="break-all text-[11px] text-text-secondary">{t(task.native.nativeTaskId ? 'delegation.resourceChild' : 'delegation.resourceRoot', { id: task.native.rootSessionId.slice(0, 8) })}</p>
+                  {!!task.native.pendingPermissionCount && <p role="status" className="text-xs text-state-warning-fg">{t('delegation.reviewRequests', { count: task.native.pendingPermissionCount })}</p>}
+                  <button type="button" className="mt-1 text-xs text-text-link underline" onClick={() => { navigateToSession(task.native!.rootSessionId, task.workingDir); onClose(); }}>{t('delegation.openParent')}</button></>}
+              </div>
               <button type="button" disabled={task.state === 'stopping'} className="shrink-0 text-xs text-text-link hover:underline disabled:opacity-40" onClick={() => {
-                void send(task.state === 'queued' ? MessageType.CANCEL_QUEUED_TASK : MessageType.STOP_RUNTIME_TASK, { taskId: task.id })
+                void send(task.native?.nativeTaskId ? MessageType.CANCEL_NATIVE_TASK : task.state === 'queued' ? MessageType.CANCEL_QUEUED_TASK : MessageType.STOP_RUNTIME_TASK,
+                  task.native?.nativeTaskId ? { workingDir: task.workingDir, rootSessionId: task.native.rootSessionId, rootRunId: task.native.rootRunId, taskId: task.native.nativeTaskId } : { taskId: task.id })
                   .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
               }}>{task.state === 'queued' ? labels.cancel : labels.stop}</button>
             </div>)}

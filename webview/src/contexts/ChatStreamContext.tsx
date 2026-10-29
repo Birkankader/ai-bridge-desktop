@@ -217,6 +217,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
   // Initialize useChatStream with bridge and callbacks
   const chatStream = useChatStream({
+    sessionId: session.currentSessionId,
     bridge: {
       isConnected: bridge.isConnected,
       send: bridge.send,

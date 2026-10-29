@@ -111,6 +111,8 @@
     "switchModel": "تعذر تغيير النموذج. حاول مرة أخرى."
   },
   "runtime": {
+    "waiting": "Waiting for children; no execution slot held",
+    "resuming": "Waiting for capacity to resume",
     "title": "الموارد والمهام",
     "close": "إغلاق",
     "backend": "الخلفية",

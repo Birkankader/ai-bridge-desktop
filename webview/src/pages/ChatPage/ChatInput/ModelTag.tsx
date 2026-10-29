@@ -12,6 +12,8 @@ import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { LoadedMessageType } from '@/types';
 import type { ModelInfo } from '@/types/slashCommand';
 import { useTranslation } from '@/i18n';
+import { useChatHarness } from '@/hooks/useChatHarness';
+import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 
 /** Fired by the ⌘/Ctrl+Shift+. shortcut to rotate to the next model. */
 export const ROTATE_MODEL_EVENT = 'rotate-model';
@@ -45,22 +47,25 @@ export function ModelTag() {
   const { t } = useTranslation('chat');
   const { appendMessage } = useChatStreamContext();
   const { controlResponse } = useCliConfig();
+  const capabilities = useEngineCapabilities(controlResponse?.response.response.capabilities);
   const switchModel = useModelSwitch();
   const currentModel = useCurrentModel();
   const { probedAvailable } = useFableProbe();
+  const native = useChatHarness() === 'native';
   // The version only gates the Fable fallback, which needs a confirmed probe
   // first. The probe runs from the model picker, which loads the version itself.
-  const { cliVersion } = useVersionInfo({ enabled: probedAvailable === true });
+  const { cliVersion } = useVersionInfo({ enabled: !native && probedAvailable === true });
 
   // Memoized on the CLI response so the fallback-augmented array keeps a stable
   // reference across renders (the rotate effect below depends on `models`).
   const models: ModelInfo[] = useMemo(
-    () => withFableFallback(controlResponse?.response?.response?.models ?? [], cliVersion, probedAvailable),
-    [controlResponse, cliVersion, probedAvailable],
+    () => native ? controlResponse?.response?.response?.models ?? [] : withFableFallback(controlResponse?.response?.response?.models ?? [], cliVersion, probedAvailable),
+    [controlResponse, cliVersion, probedAvailable, native],
   );
 
   useEffect(() => {
     const handleRotate = () => {
+      if (!capabilities.modelSwitch) return;
       if (models.length === 0) return;
       const info = resolveModelInfo(models, currentModel);
       const idx = info ? models.indexOf(info) : -1;
@@ -83,7 +88,7 @@ export function ModelTag() {
 
     window.addEventListener(ROTATE_MODEL_EVENT, handleRotate);
     return () => window.removeEventListener(ROTATE_MODEL_EVENT, handleRotate);
-  }, [models, currentModel, appendMessage, t, switchModel]);
+  }, [models, currentModel, appendMessage, t, switchModel, capabilities.modelSwitch]);
 
   // Models not loaded yet — nothing meaningful to show. The CLI config arrives
   // shortly and fills this in; this is the ONLY case where the tag is hidden.
@@ -106,7 +111,8 @@ export function ModelTag() {
     <Tag
       // The label may be ellipsized, so carry the full model name in the
       // tooltip — that is where a truncated custom name stays readable.
-      title={`${label} — ${t('chatInput.modelTag.switchModel', { hint: rotateHint })}`}
+      title={capabilities.modelSwitch ? `${label} — ${t('chatInput.modelTag.switchModel', { hint: rotateHint })}` : `${label} — ${t('commandPalette:settings.generalConfig')} › ${t('settings:nav.model')} › ${t('settings:native.title')}`}
+      disabled={!capabilities.modelSwitch}
       onClick={handleClick}
     >
       {/* Custom catalogs carry long model names, so cap the width and ellipsize
@@ -114,7 +120,7 @@ export function ModelTag() {
           name stays available in the tag's tooltip. */}
       <span className="hidden xs:inline truncate max-w-[12rem]">{label}</span>
       <span className="inline xs:hidden truncate max-w-[6rem]">{label.split(' ')[0]}</span>
-      <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />
+      {capabilities.modelSwitch && <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />}
     </Tag>
   );
 }

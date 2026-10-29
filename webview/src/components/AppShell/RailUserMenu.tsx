@@ -5,6 +5,7 @@ import { Route, pathToRoute } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { useScheduledMessagesOrNull } from '@/contexts/ScheduledMessagesContext';
 import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { projectInitials } from '@/pages/ProjectSelectorPage/projectBadge';
 import { useTranslation } from '@/i18n';
 import { RailMenu, type RailMenuEntry } from './RailMenu';
@@ -77,6 +78,7 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
   const location = useLocation();
   const scheduled = useScheduledMessagesOrNull();
   const workflow = useWorkflowStateOrNull();
+  const native = useNativeTasks();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; width: number } | null>(null);
   const route = pathToRoute(location.pathname);
@@ -84,8 +86,8 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
 
   const name = userDisplayName(userName, homeDir) ?? t('rail.userMenu');
   const nextScheduled = scheduled ? nextScheduledLabel(scheduled.reservations.map((r) => r.sendAt), i18n.language) : null;
-  const running = workflow?.runningTasks.length ?? 0;
-  const finished = workflow?.finishedTasks.length ?? 0;
+  const running = native?.isNative ? native.runningCount : workflow?.runningTasks.length ?? 0;
+  const finished = native?.isNative ? (native.group?.tasks.length ?? 0) - native.runningCount : workflow?.finishedTasks.length ?? 0;
   const tasksMeta = running > 0
     ? t('rail.tasksRunning', { count: running })
     : finished > 0

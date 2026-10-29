@@ -6,13 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**AI Bridge** is a desktop app (Tauri 2: a Rust backend and a React WebView in one process) that gives the Claude Code CLI a GUI. The goal is to provide the same UX as Cursor's Claude Code extension in an app of its own. Application identifier `com.birkankader.ai-bridge.desktop`; the version has one source, `[workspace.package] version` in `desktop/Cargo.toml`.
+**AI Bridge** is a desktop app (Tauri 2: a Rust backend and a React WebView in one process) with a built-in coding agent and optional Claude Code, OpenCode and DeepSeek CLI adapters. The built-in runtime connects directly to a configured model gateway and works without an external agent installed. The goal is Cursor-style coding UX in an independent app. Application identifier `com.birkankader.ai-bridge.desktop`; the version has one source, `[workspace.package] version` in `desktop/Cargo.toml`.
 
 It is an independent fork of Swttch v0.30.1 (formerly "Claude Code with GUI", `claude-code-gui`). Until the move to the desktop app it was a JetBrains plugin with the plugin ID `com.birkankader.ai-bridge`, and releases up to 0.39 used another plugin ID and the `claude-code-for-acme` data directory. See [COMMUNITY_NOTICE.md](./COMMUNITY_NOTICE.md). The repository is `github.com/Birkankader/ai-bridge`; older names remain in historical reports ([docs/reports/](./docs/reports/)) and in upstream issue links (`github.com/Swttch/swttch`).
 
 The plugin and the standalone browser mode were retired in 0.13 (desktop). The last tree that has their source is commit `e74c71a`: read an old file with `git show e74c71a:<path>`. The shape of the desktop app is decided in [docs/desktop/ARCHITECTURE.md](./docs/desktop/ARCHITECTURE.md), the checklist of what moved is [docs/desktop/PARITY.md](./docs/desktop/PARITY.md), and the Odak design boards are in [docs/desktop/design/](./docs/desktop/design/README.md).
 
 ## ★ Core Principles — CLI Equivalence & Independence from Official Support (top priority, must not be violated)
+
+**User decision, 2026-10-28:** a built-in Rust harness using documented model APIs and app-owned tools is the primary independent runtime; existing external-agent adapters remain optional. This supersedes the earlier requirement that the Claude CLI be the only agent runtime. [Native runtime architecture and roadmap](./docs/desktop/NATIVE_RUNTIME.md) records the rationale, delivered capabilities and explicit follow-ups. CLI equivalence and official-command fallbacks below apply to the CLI adapters. Native provider payloads follow the same original-data preservation rule; they are never disguised as Claude events.
 
 This project exists because **the official JetBrains Claude Code plugin is cruder than the official Cursor extension and is not being updated, so we build a better one ourselves** (today as a desktop app). Therefore the following are **the baseline for every feature design**. (New contributors and agents must internalize these before working on any feature.)
 
@@ -47,7 +49,7 @@ The exceptions recorded so far are:
 
 One process, three layers (the full picture is [docs/desktop/ARCHITECTURE.md](./docs/desktop/ARCHITECTURE.md) §1–§3):
 
-1. **Rust core (`ai-bridge-core`, the only backend)** - Runs the Claude Code CLI, session/settings/file I/O, MCP, the router that turns a `MessageType` into a handler. No Tauri dependency, so it is unit-tested without a window.
+1. **Rust core (`ai-bridge-core`, the only backend)** - Runs the built-in model/tool loop and optional CLI adapters, session/settings/file I/O, MCP, and the router that turns a `MessageType` into a handler. No Tauri dependency, so it is unit-tested without a window.
 2. **WebView UI (`webview/`)** - Chat/session/diff card UI, a faithful implementation of the Cursor UX. It talks to the core over Tauri IPC: one command, `ipc_message`, carries every request, and one event, `ipc-push`, carries every response and push (`TauriConnector`). There is no server, port, pairing code or auth token.
 3. **Host (per-environment adapter)** - `trait Host` in the core, implemented by `DesktopHost` in the app crate (`desktop/src-tauri`): windows, dialogs, notifications, the OS opener, file watching, the updater.
 
@@ -68,7 +70,7 @@ When implementation options diverge, Cursor UX is the primary criterion. Priorit
 ## Technical Constraints
 
 - The WebView is the operating system's web view (WebView2 on Windows, WebKit on macOS and Linux), driven by Tauri. No UI is built from native widgets; the exceptions are the operating system's own dialogs (file pickers, notifications)
-- The agent runtime is the `claude` CLI, a separate process that the Rust core starts and owns; it is never linked into the app
+- The built-in `native` agent runtime runs in Rust and uses an explicitly configured model protocol. Optional CLI adapters run as separate supervised processes; no external agent is linked into the app or required for native chats
 - Event-driven, streaming-first design
 
 ## One-Process Architecture
@@ -110,7 +112,7 @@ Since the Rust core is the only backend, business logic is written once, in `ai-
 
 ## Original Data Preservation Principle
 
-The original data structures produced by the Claude Code CLI (JSONL entries, session metadata, etc.) must **keep the structure of each entry, unedited, all the way to the WebView end**.
+Original data structures from every provider and CLI (JSONL entries, model response frames, session metadata, etc.) must **keep the structure of each entry, unedited, all the way to the WebView end**. Native `ENGINE_EVENT` owns presentation/lifecycle fields and preserves complete provider JSON separately under `provider.raw`; `CLI_EVENT` and existing histories keep their formats.
 
 > **Why this principle was created**: The backend **repeatedly tended to edit what it forwarded down to only what was needed**, picking out the useful fields that Claude Code streams to us on the grounds that "the UI only needs this much right now". As a result, it later cost us effort to re-learn and trust the original structure. The core of this principle is therefore **"Do not edit data structures in the backend; send them to the frontend as they are."** It is enforced and will continue to be upheld.
 
@@ -173,6 +175,9 @@ User data is stored in `~/.ai-bridge` (the home directory plus `.ai-bridge`, `Pa
 | `desktop-state.json` | The windows that were open when the app last quit (`version`, and per window its page `route`, `x`, `y`, `width`, `height` in physical pixels and `maximized`), brought back at the next start. Never a review window. A file the app cannot read is kept as `desktop-state.json.bad` and the app starts with one window |
 | `profile.json` | Per-install pseudonymous id from older releases. Nothing reads or writes it now; it stays like the rest |
 | `harnesses/`, `harness-sessions/` | Installed ACP harnesses and their conversations |
+| `native-mcp.json`, `native-mcp-grants.json`, `native-mcp-oauth.json` | Global-only native MCP configuration and exact launch grants; OAuth tokens bound to one server revision and endpoints (mode 0600 on Unix, never rendered or exported); save is inert, Enable authorizes launch only; never read project/Claude config or copy into project settings |
+| `native-provider.json`, `native-sessions/` | Global-only native provider profile with write-only credentials, and app-owned native journals/metadata/tool output, including owned child sessions and root task receipts; never copy these into project settings |
+| `native-worktrees/` | Retained native child worktrees and their exact baseline/result blobs and ownership records. Separate from session journals; deleting a chat does not delete these files. No automatic merge or cleanup; Settings → Advanced removes only packages the user selects after a preview |
 | `context-limits/`, `task-limits/` | Budget caches |
 | `logs/` | Diagnostic logs ([logging.md](./logging.md)) |
 | `cli-registry/`, `mcp/`, `bin/` | Process registry of the running `claude` processes, generated MCP configs, and the Windows bash environment script (`bin/win-bash-env.sh`; releases that had the tunnel also kept cloudflared there) |

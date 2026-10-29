@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChatMessageRow } from './ChatMessageRow';
 import { groupIntoSendSections } from './groupIntoSendSections';
 import { foldApiRetries } from './foldApiRetries';
@@ -19,6 +19,8 @@ import { provideMessageText } from '@/components/ContextMenu/messageTextSource';
 import { SectionFoldContext } from './SectionFoldContext';
 import { SendActionsContext } from './SendActionsContext';
 import { useSendActions } from './useSendActions';
+import { useCliConfigOrNull } from '@/contexts/CliConfigContext';
+import { NativeCheckpointsDialog } from '@/components/ConversationTools/NativeCheckpointsDialog';
 import { useSectionFold } from './useSectionFold';
 import { CollapsedReplyNotice } from './CollapsedReplyNotice';
 import { useTranslation } from '@/i18n';
@@ -39,7 +41,7 @@ interface Props {
 export function ChatMessageArea(props: Props) {
   const { t } = useTranslation('chat');
   const { isStreaming, mergedMessages: incomingMessages, hasMore, isLoadingMore, onLoadMore } = props;
-  const { workingDirectory, currentSessionId } = useSessionContext();
+  const { workingDirectory, currentSessionId, currentSessionHarness } = useSessionContext();
   const lowResource = useLowResourceMode();
   const pageActive = useDeferredPageActivity();
   const admittedMessages = useMemo(() => incomingMessages.filter(message => message.deliveryState !== 'queued'), [incomingMessages]);
@@ -71,7 +73,12 @@ export function ChatMessageArea(props: Props) {
   const fold = useSectionFold();
   // Rewind and fork are answered from the whole transcript, so they are worked
   // out here and handed down rather than recomputed inside each send's menu.
-  const sendActions = useSendActions(mergedMessages);
+  const [checkpointTarget, setCheckpointTarget] = useState<string | null>(null);
+  const catalog = useCliConfigOrNull();
+  const canNativeRewind = currentSessionHarness === 'native' && catalog?.controlResponse?.response.response.capabilities?.rewind === true;
+  const openNativeCheckpoint = useCallback((messageId: string) => setCheckpointTarget(messageId), []);
+  const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined);
+  useEffect(() => setCheckpointTarget(null), [currentSessionId, workingDirectory]);
   useMessageNavigation({
     sessionId: currentSessionId, messages: mergedMessages, hasMore, isLoadingMore, onLoadMore,
     expandForMessage: uuid => {
@@ -206,6 +213,7 @@ export function ChatMessageArea(props: Props) {
             label={recovery?.phase === 'compacting' ? t('apiRecovery.compacting') : undefined} />
         : recovery && <RecoveryIndicator status={recovery} lowResource={lowResource} />}
       <StreamErrorBanner />
+      {checkpointTarget && <NativeCheckpointsDialog messageId={checkpointTarget} onClose={() => setCheckpointTarget(null)} />}
     </div>
   );
 }

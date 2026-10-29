@@ -85,6 +85,34 @@ fn probe_dir(
 }
 
 pub(super) async fn get_cli_config(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let settings = ctx
+        .services
+        .settings
+        .read_merged(request.payload_non_empty_str("workingDir"))
+        .await;
+    let selected = request
+        .payload_str("harness")
+        .filter(|h| crate::harness::is_harness_id(h))
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            settings
+                .settings
+                .get("harness")
+                .and_then(Value::as_str)
+                .unwrap_or("claude")
+                .to_owned()
+        });
+    let native = selected == "native";
+    if native {
+        let profile = ctx.services.native.config.get().unwrap_or(Value::Null);
+        let models=profile["model"].as_str().filter(|s|!s.is_empty()).map(|m|serde_json::json!([{"value":m,"displayName":m,"description":"Configured native model"}])).unwrap_or(serde_json::json!([]));
+        let response = serde_json::json!({"type":"control_response","response":{"subtype":"success","response":{"models":models,"commands":[],"capabilities":crate::engine::capabilities("native")}}});
+        ctx.ack(
+            &request,
+            fields([("status", "ok".into()), ("controlResponse", response)]),
+        );
+        return Ok(());
+    }
     let refresh = request.payload_bool("refresh") == Some(true);
     let cwd = match probe_dir(
         request.payload_non_empty_str("workingDir"),
@@ -110,7 +138,11 @@ pub(super) async fn get_cli_config(ctx: Ctx, request: Envelope) -> HandlerResult
             context.config_dir.as_deref(),
             ctx.services.paths.home(),
         ));
-    let harness = configured_harness(&context.settings);
+    let harness = if crate::harness::is_harness_id(&selected) {
+        selected
+    } else {
+        configured_harness(&context.settings)
+    };
     let harness_probe = harness_probe(&ctx.services.paths, &context, &harness);
     let control_response = cli
         .load_cli_config(

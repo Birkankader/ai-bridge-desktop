@@ -159,6 +159,25 @@ async fn cancel_or_stop(ctx: &Ctx, request: &Envelope, task_id: &str) -> Result<
     let Some(task) = limiter.get(task_id) else {
         return Ok(());
     };
+    if let Some(native) = &task.native {
+        if let Some(child) = &native.native_task_id {
+            ctx.services
+                .native
+                .cancel_native_task(
+                    &task.working_dir,
+                    &native.root_session_id,
+                    &native.root_run_id,
+                    child,
+                )
+                .map_err(TaskError)?;
+            return Ok(());
+        }
+        if request.kind == MessageType::STOP_RUNTIME_TASK.as_str() {
+            limiter.mark_stopping(task_id);
+            ctx.services.native.stop(&native.root_session_id);
+            return Ok(());
+        }
+    }
     if task.state == RuntimeTaskState::Queued {
         if !limiter.cancel_queued(task_id) {
             return Err(TaskError("This message is already being delivered.".into()));

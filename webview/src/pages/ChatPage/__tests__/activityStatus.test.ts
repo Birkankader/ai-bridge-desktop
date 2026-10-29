@@ -18,4 +18,8 @@ describe('activity status priority', () => {
     expect(resolveActivityStatus({ ...idle, backgroundCount: 2 })).toBe('background');
     expect(resolveActivityStatus({ ...idle, recoveryPhase: 'failed' })).toBeNull();
   });
+  it('labels parked and resuming native roots without reporting completion or an active response slot', () => {
+    expect(resolveActivityStatus({ ...idle, taskState: 'waiting', streaming: true, busy: true })).toBe('waiting');
+    expect(resolveActivityStatus({ ...idle, taskState: 'resuming', streaming: true, busy: true })).toBe('resuming');
+  });
 });

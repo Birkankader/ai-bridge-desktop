@@ -4,11 +4,13 @@ import ResourceDrawer from '../ResourceDrawer';
 import { MessageType, type RuntimeResources } from '@/shared';
 import { PANEL_VISIBILITY_EVENT } from '@/pages/ChatPage/performance/usePageActivity';
 
-const mocks = vi.hoisted(() => ({ send: vi.fn(), subscribe: vi.fn(() => () => {}) }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), navigateToSession: vi.fn(), subscribe: vi.fn(() => () => {}) }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ ...mocks, isConnected: true }) }));
+vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ navigateToSession: mocks.navigateToSession }) }));
 vi.mock('../labels', () => ({ useRuntimeLabels: () => ({
   title: 'Resources & tasks', close: 'Close', backend: 'Backend', cli: 'Claude processes', cpu: 'CPU', memory: 'Memory',
   limit: 'Concurrent tasks', limitHint: 'Limit hint', active: 'Active', queued: 'Queued', running: 'Running', starting: 'Starting', stopping: 'Stopping',
+  waiting: 'Waiting for children; no execution slot held', resuming: 'Waiting for capacity to resume',
   cancel: 'Cancel', stop: 'Stop', empty: 'No tasks', noCli: 'No processes', sampling: 'Sampling help', local: 'Local measurement', updated: 'Updated', loading: 'Loading',
   process: 'Process', disconnected: 'Connection unavailable', connectedViews: 'Connected chat views',
 }) }));
@@ -78,5 +80,35 @@ describe('ResourceDrawer', () => {
     render(<ResourceDrawer onClose={close} />); await flush();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
     fireEvent.keyDown(window, { key: 'Escape' }); expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('counts occupied slots, groups native children under their waiting root and opens that parent', async () => {
+    const native = { runtimeId: 'native' as const, rootSessionId: 'root', rootRunId: 'run' };
+    mocks.send.mockResolvedValue({ ...snapshot, tasks: [
+      { id: 'child-slot', sessionId: 'child', workingDir: '/workspace', state: 'running', createdAt: 1, slotHeld: true, native: { ...native, nativeTaskId: 'durable-child', pendingPermissionCount: 1 } },
+      { id: 'root-slot', sessionId: 'root', workingDir: '/workspace', state: 'waiting', createdAt: 0, slotHeld: false, native },
+    ] });
+    const close = vi.fn(); render(<ResourceDrawer onClose={close} />); await flush();
+    expect(screen.getByRole('heading', { level: 3, name: /Active 1.*Queued 0/ })).toBeVisible();
+    const parent = screen.getByText('Native parent root'); const child = screen.getByText('Child of native parent root');
+    expect(screen.getByText(/Waiting for children; no execution slot held/)).toBeVisible();
+    expect(parent.compareDocumentPosition(child) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Review child requests (1)')).toBeVisible();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open parent' })[1]);
+    expect(mocks.navigateToSession).toHaveBeenCalledWith('root', '/workspace'); expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('cancels a queued native child by its durable identity and stops a parked root by its limiter identity', async () => {
+    const native = { runtimeId: 'native' as const, rootSessionId: 'root', rootRunId: 'run' };
+    mocks.send.mockResolvedValue({ ...snapshot, tasks: [
+      { id: 'root-slot', sessionId: 'root', workingDir: '/workspace', state: 'waiting', createdAt: 0, slotHeld: false, native },
+      { id: 'child-slot', sessionId: 'child', workingDir: '/workspace', state: 'queued', createdAt: 1, slotHeld: false, native: { ...native, nativeTaskId: 'durable-child' } },
+    ] });
+    render(<ResourceDrawer onClose={vi.fn()} />); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); await flush();
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.CANCEL_NATIVE_TASK, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'run', taskId: 'durable-child' });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' })); await flush();
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.STOP_RUNTIME_TASK, { taskId: 'root-slot' });
+    expect(mocks.send).not.toHaveBeenCalledWith(MessageType.CANCEL_QUEUED_TASK, { taskId: 'child-slot' });
   });
 });

@@ -159,13 +159,60 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
 
     // A workspace's chats all live under its main project, so nothing nested is merged for it.
     let keep = |key: &SessionSortKey| scope.lists(&key.session_id);
+    let native_rows = ctx
+        .services
+        .native
+        .store
+        .list(working_dir)
+        .map_err(HandlerError)?
+        .into_iter()
+        .filter(|r| r["sessionId"].as_str().is_some_and(|id| scope.lists(id)))
+        .collect::<Vec<_>>();
+    let all_options = if native_rows.is_empty() {
+        options
+    } else {
+        SessionListOptions::default()
+    };
     let page = if include_nested && !matches!(scope, Scope::Only(_)) {
-        get_nested_sessions_list_where(&locations, working_dir, options, &keep)
+        get_nested_sessions_list_where(&locations, working_dir, all_options, &keep)
             .await
             .map_err(|error| HandlerError::from(error.to_string()))?
     } else {
-        get_sessions_list_where(&locations, working_dir, options, &keep).await
+        get_sessions_list_where(&locations, working_dir, all_options, &keep).await
     };
+    if native_rows.is_empty() {
+        ctx.ack(
+            &request,
+            fields([
+                (
+                    "sessions",
+                    serde_json::to_value(&page.sessions).unwrap_or_default(),
+                ),
+                ("total", page.total.into()),
+                ("hasMore", page.has_more.into()),
+                ("nextOffset", page.next_offset.into()),
+            ]),
+        );
+        return Ok(());
+    }
+    let mut merged = serde_json::to_value(&page.sessions)
+        .unwrap_or_default()
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    merged.extend(native_rows);
+    merged.sort_by(|a, b| {
+        b["lastTimestamp"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(a["lastTimestamp"].as_str().unwrap_or(""))
+    });
+    let total = merged.len();
+    let offset = options.offset.unwrap_or(0).min(total);
+    let end = offset
+        .saturating_add(options.limit.unwrap_or(total))
+        .min(total);
+    let merged = merged[offset..end].to_vec();
 
     tracing::debug!(
         ?options,
@@ -179,13 +226,10 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
     ctx.ack(
         &request,
         fields([
-            (
-                "sessions",
-                serde_json::to_value(&page.sessions).unwrap_or_default(),
-            ),
-            ("total", page.total.into()),
-            ("hasMore", page.has_more.into()),
-            ("nextOffset", page.next_offset.into()),
+            ("sessions", Value::Array(merged)),
+            ("total", total.into()),
+            ("hasMore", (end < total).into()),
+            ("nextOffset", end.into()),
         ]),
     );
     Ok(())
@@ -218,6 +262,15 @@ pub(crate) async fn load_and_send_session(
     session_id: &str,
     options: LoadOptions<'_>,
 ) -> Result<(), String> {
+    if ctx.services.native.store.exists(working_dir, session_id) {
+        let records = ctx.services.native.store.read(working_dir, session_id)?;
+        let payload = json!({"sessionId":session_id,"runtimeId":"native","harness":"native","nativeRunActive":ctx.services.native.active(session_id),"engineEvents":records,"messages":[],"hasMore":false,"prepend":options.is_older_page});
+        ctx.send(
+            MessageType::SESSION_LOADED,
+            payload.as_object().unwrap().clone(),
+        );
+        return Ok(());
+    }
     let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
     let result = ctx
         .services
@@ -234,6 +287,12 @@ pub(crate) async fn load_and_send_session(
 
     let mut payload = Map::new();
     payload.insert("sessionId".into(), session_id.into());
+    let recorded = locations
+        .resolve_session_file(working_dir, session_id)
+        .await;
+    if recorded.harness != "claude" {
+        payload.insert("harness".into(), recorded.harness.into());
+    }
     // "Not on disk" is only an answer when nothing is running that will write it: a session whose
     // CLI is alive is new, not missing.
     if result.not_found && ctx.services.sessions.get_process(session_id).is_none() {
@@ -351,6 +410,28 @@ pub(super) async fn load_prompt_history(ctx: Ctx, request: Envelope) -> HandlerR
         return Ok(());
     };
 
+    if ctx.services.native.store.exists(working_dir, session_id) {
+        let records = ctx
+            .services
+            .native
+            .store
+            .read(working_dir, session_id)
+            .map_err(HandlerError)?;
+        let entries = records
+            .into_iter()
+            .filter(|r| r["event"]["type"] == "turn_started")
+            .collect::<Vec<_>>();
+        ctx.ack(
+            &request,
+            fields([
+                ("status", "ok".into()),
+                ("entries", Value::Array(entries)),
+                ("hasMore", false.into()),
+            ]),
+        );
+        return Ok(());
+    }
+
     let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
     let page = prompt_history::load_prompt_history(
         &ctx.services.session_history,
@@ -397,6 +478,56 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
         error_ack(&ctx, &request, "workingDir is required");
         return Ok(());
     };
+    if ctx.services.native.store.exists(working_dir, session_id) {
+        if let Err(error) = ctx
+            .services
+            .native
+            .begin_native_delete(working_dir, session_id)
+        {
+            error_ack(&ctx, &request, error);
+            return Ok(());
+        }
+        ctx.services.tasks.limiter().cancel_session(session_id);
+        ctx.services.engine.shutdown_session(session_id).await;
+        let roots = super::native::workspace_roots(&ctx, working_dir, session_id)
+            .await
+            .map_err(HandlerError)?;
+        let _operation = match ctx
+            .services
+            .native
+            .checkpoints
+            .reserve_delete(session_id, &roots)
+        {
+            Ok(guard) => guard,
+            Err(error) => {
+                error_ack(&ctx, &request, error);
+                return Ok(());
+            }
+        };
+        match ctx
+            .services
+            .native
+            .finish_native_delete(working_dir, session_id)
+        {
+            Ok(()) => {}
+            Err(error) => {
+                error_ack(&ctx, &request, error);
+                return Ok(());
+            }
+        }
+        ctx.services
+            .scheduled
+            .cancel_schedules_for_session(session_id)
+            .await
+            .map_err(|e| HandlerError(e.to_string()))?;
+        ctx.services.workspaces.forget_session(session_id).await?;
+        ctx.broadcast(
+            MessageType::SESSIONS_UPDATED,
+            sessions_updated_payload(ACTION_DELETE, json!({"sessionId":session_id})),
+        );
+        ctx.ack(&request, fields([("status", "ok".into())]));
+        return Ok(());
+    }
 
     // Whichever runtime recorded it: Claude's projects dir or the harness store.
     let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
@@ -413,9 +544,7 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
     // written its first line yet, an id typed wrong), `unlink` below fails and the request is an
     // error ack, as in Node - and the CLI that may be running must not pay for it.
     if resolved.exists {
-        if let Some(process) = ctx.services.sessions.take_process(session_id) {
-            process.terminate().await;
-        }
+        ctx.services.engine.shutdown_session(session_id).await;
     }
 
     if let Err(error) = tokio::fs::remove_file(&session_file).await {
@@ -484,6 +613,26 @@ pub(super) async fn rename_session(ctx: Ctx, request: Envelope) -> HandlerResult
         error_ack(&ctx, &request, "Invalid sessionId");
         return Ok(());
     }
+    if ctx.services.native.store.exists(working_dir, session_id) {
+        match ctx
+            .services
+            .native
+            .store
+            .rename(working_dir, session_id, title)
+        {
+            Ok(()) => {}
+            Err(error) => {
+                error_ack(&ctx, &request, error);
+                return Ok(());
+            }
+        }
+        ctx.broadcast(
+            MessageType::SESSIONS_UPDATED,
+            sessions_updated_payload(ACTION_RENAME, json!({"sessionId":session_id,"title":title})),
+        );
+        ctx.ack(&request, fields([("status", "ok".into())]));
+        return Ok(());
+    }
 
     let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
     let resolved = locations
@@ -523,6 +672,94 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+
+    #[tokio::test]
+    async fn native_history_routes_and_a_torn_sibling_do_not_hide_legacy_sessions() {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-history-routing");
+        let legacy = transcripts_dir(&rig, &cwd);
+        write_transcript(
+            &legacy,
+            "legacy",
+            &conversation("Legacy title", "2025-01-02T00:00:00Z"),
+        );
+        let mut journal = rig
+            .services
+            .native
+            .store
+            .open(&cwd, "native-history")
+            .unwrap();
+        let original = journal
+            .append(
+                "run",
+                json!({"type":"turn_started","messageId":"native-user","content":"Native title"}),
+                Some(json!({"raw":{"unknown":[1,2,3]}})),
+            )
+            .unwrap();
+        drop(journal);
+        let broken = rig.services.native.store.open(&cwd, "broken").unwrap();
+        let broken_file = broken.dir.join("journal.jsonl");
+        drop(broken);
+        std::fs::write(&broken_file, "{torn").unwrap();
+        request(&rig, "GET_SESSIONS", "list", json!({"workingDir":cwd})).await;
+        let list = rig
+            .sink
+            .sent_to("main")
+            .into_iter()
+            .find(|e| e.payload.as_ref().is_some_and(|p| p["requestId"] == "list"))
+            .unwrap()
+            .payload
+            .unwrap();
+        assert_eq!(list["total"], 3);
+        let rows = list["sessions"].as_array().unwrap();
+        assert!(rows.iter().any(|r| r["sessionId"] == "legacy"));
+        assert!(rows
+            .iter()
+            .any(|r| r["sessionId"] == "broken" && r["historyError"].is_string()));
+        request(
+            &rig,
+            "LOAD_SESSION",
+            "load",
+            json!({"workingDir":cwd,"sessionId":"native-history"}),
+        )
+        .await;
+        let loaded = rig
+            .sink
+            .sent_to("main")
+            .into_iter()
+            .find(|e| e.kind == "SESSION_LOADED")
+            .unwrap()
+            .payload
+            .unwrap();
+        assert_eq!(loaded["engineEvents"], json!([original]));
+        assert_eq!(loaded["harness"], "native");
+        assert_eq!(loaded["nativeRunActive"], false);
+        request(
+            &rig,
+            "RENAME_SESSION",
+            "rename",
+            json!({"workingDir":cwd,"sessionId":"native-history","title":"Renamed native"}),
+        )
+        .await;
+        assert!(rig
+            .services
+            .native
+            .store
+            .list(&cwd)
+            .unwrap()
+            .iter()
+            .any(|r| r["sessionId"] == "native-history" && r["title"] == "Renamed native"));
+        request(
+            &rig,
+            "DELETE_SESSION",
+            "delete",
+            json!({"workingDir":cwd,"sessionId":"native-history"}),
+        )
+        .await;
+        assert!(!rig.services.native.store.exists(&cwd, "native-history"));
+        assert!(legacy.join("legacy.jsonl").is_file());
+        assert_eq!(std::fs::read_to_string(broken_file).unwrap(), "{torn");
+    }
 
     /// Where the CLI keeps the transcripts of `working_dir` when nothing overrides it.
     fn transcripts_dir(rig: &TestRig, working_dir: &str) -> PathBuf {

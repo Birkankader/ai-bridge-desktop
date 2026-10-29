@@ -60,6 +60,8 @@ pub struct Services {
     pub resources: Arc<RuntimeResourceSampler>,
     /// The session driver: one `claude` per session, stream-json in and out (`claude-process.ts`).
     pub chat: Arc<ChatDriver>,
+    pub native: Arc<crate::native::NativeRuntime>,
+    pub engine: Arc<crate::engine::Engine>,
     /// The "send later" reservations and their timers (`scheduled-messages.ts`).
     pub scheduled: Arc<Scheduler>,
     /// The editors and terminals the app can open, the OS sounds and the `@` file index.
@@ -255,6 +257,15 @@ impl Services {
             Arc::clone(&sink),
             Arc::clone(&settings),
         ));
+        let native =
+            crate::native::NativeRuntime::new(&paths, Arc::clone(&sessions), Arc::clone(&tasks));
+        native.mcp.set_live(cli.live());
+        native.mcp.operations.set_install_gate(&install_gate);
+        let engine = crate::engine::Engine::new(
+            Arc::clone(&chat),
+            Arc::clone(&native),
+            Arc::clone(&sessions),
+        );
         Arc::new(Self {
             paths,
             settings,
@@ -270,6 +281,8 @@ impl Services {
             workflows,
             resources,
             chat,
+            native,
+            engine,
             scheduled,
             apps: crate::apps::AppServices::native(),
             mcp,
@@ -344,6 +357,7 @@ impl Services {
 
     /// Stop background work (watchers). Call on exit.
     pub fn shutdown(&self) {
+        self.engine.shutdown();
         self.watcher.stop_all();
         self.account_watch.stop_all();
         // A reservation that is not delivered now stays in its file and is armed again at the next
@@ -372,6 +386,7 @@ impl Services {
     /// for the rest of the run.) A reservation stays in its file and is armed again at the next
     /// start of its session's CLI.
     pub async fn restart_core(&self) {
+        self.engine.shutdown();
         #[cfg(test)]
         {
             let hook = self

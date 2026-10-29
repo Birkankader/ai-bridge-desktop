@@ -229,7 +229,7 @@ export class Bridge {
   private handleMessage(message: IPCMessage): void {
     // Stream payloads already travel to subscribers unchanged. Logging them here
     // serializes every token/tool result again into LogForwarder and the log files.
-    if (message.type !== MessageType.CLI_EVENT) {
+    if (message.type !== MessageType.CLI_EVENT && message.type !== MessageType.ENGINE_EVENT) {
       console.debug('[Bridge] Received message:', message.type, message.requestId ?? '');
     }
 

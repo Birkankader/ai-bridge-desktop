@@ -51,6 +51,7 @@ export interface ChatStreamBridge {
 }
 
 export interface UseChatStreamOptions {
+  sessionId?: string | null;
   /** Bridge taken from BridgeContext. Includes subscribe/send/isConnected. */
   bridge: ChatStreamBridge;
   /** Callback when a stream starts (for updating SessionContext state) */

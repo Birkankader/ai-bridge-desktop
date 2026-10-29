@@ -1,6 +1,8 @@
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useClaudeSettings } from '@/contexts/ClaudeSettingsContext';
 import { resolveCurrentModel } from '@/types/models';
+import { useCliConfig } from '@/contexts/CliConfigContext';
+import { useChatHarness } from './useChatHarness';
 
 /**
  * The model to show as current in the composer and model picker. Combines the
@@ -11,5 +13,8 @@ import { resolveCurrentModel } from '@/types/models';
 export function useCurrentModel(): string {
   const { sessionModel } = useChatStreamContext();
   const { settings } = useClaudeSettings();
+  const { controlResponse } = useCliConfig();
+  const harness = useChatHarness();
+  if (harness === 'native') return sessionModel ?? controlResponse?.response?.response?.models?.[0]?.value ?? '';
   return resolveCurrentModel(sessionModel, settings.model);
 }

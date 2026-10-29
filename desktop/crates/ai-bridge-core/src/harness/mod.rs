@@ -26,7 +26,7 @@ pub mod status;
 use serde_json::{json, Map, Value};
 
 /// Every runtime a chat can run on (`HARNESS_IDS`).
-pub const HARNESS_IDS: [&str; 3] = ["claude", "opencode", "deepseek"];
+pub const HARNESS_IDS: [&str; 4] = ["claude", "opencode", "deepseek", "native"];
 
 /// The runtime a chat runs on when nothing says otherwise (`DEFAULT_HARNESS`).
 pub const DEFAULT_HARNESS: &str = "claude";
@@ -37,7 +37,7 @@ pub fn is_harness_id(value: &str) -> bool {
 
 /// `isAcpHarness`: every runtime but Claude Code itself.
 pub fn is_acp_harness(value: &str) -> bool {
-    is_harness_id(value) && value != DEFAULT_HARNESS
+    matches!(value, "opencode" | "deepseek")
 }
 
 /// The ACP runtimes, in the order of [`HARNESS_IDS`].
@@ -48,6 +48,7 @@ pub fn acp_harnesses() -> impl Iterator<Item = &'static str> {
 /// Product names, shown as they are in every UI language (`HARNESS_LABELS`).
 pub fn harness_label(harness: &str) -> &'static str {
     match harness {
+        "native" => "AI Bridge",
         "opencode" => "OpenCode",
         "deepseek" => "DeepSeek Harness",
         _ => "Claude Code",

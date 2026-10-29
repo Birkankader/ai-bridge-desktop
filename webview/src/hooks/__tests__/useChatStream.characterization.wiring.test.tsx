@@ -13,6 +13,7 @@ const CHANNELS = [
   MessageType.API_RECOVERY_STATUS,
   MessageType.CONTEXT_BUDGET,
   MessageType.CLI_EVENT,
+  MessageType.ENGINE_EVENT,
   MessageType.SERVICE_ERROR,
   MessageType.AUTH_ERROR_DIAGNOSIS,
   MessageType.TASK_QUEUE_CHANGED,

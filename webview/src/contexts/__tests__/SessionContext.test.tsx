@@ -3,7 +3,8 @@ import { render, act, waitFor } from '@testing-library/react';
 import React from 'react';
 import { SessionProvider, useSessionContext, SESSION_PAGE_SIZE } from '../SessionContext';
 import type { SessionMetaDto } from '../../dto/session/SessionDto';
-import { MessageType } from '@/shared';
+import { MessageType, engineCapabilitiesFor } from '@/shared';
+import { resolveChatHarness } from '@/hooks/useChatHarness';
 
 // Mock contexts
 const mockSubscribe = vi.fn(() => vi.fn());
@@ -175,6 +176,51 @@ describe('SessionContext', () => {
       expect(capturedCtx?.sessions[0].title).toBe('Chat 1');
       expect(capturedCtx?.sessions[1].id).toBe('session-2');
     });
+  });
+
+  it('keeps a restored native runtime authoritative outside the first rail page and scoped to its session', async () => {
+    mockSettings = { settings: { harness: 'claude' }, isLoading: false };
+    mockClaudeSettings = { permissions: { defaultMode: 'bypassPermissions' } };
+    mockPathname = '/sessions/older-native';
+    mockSessionsIndex.mockResolvedValue({ sessions: Array.from({ length: 30 }, (_, index) => ({
+      ...mockSessionDtos[0], id: `recent-${index}`,
+    })), hasMore: true, nextOffset: 30 });
+    let current!: ReturnType<typeof useSessionContext>;
+    const onMount = (context: ReturnType<typeof useSessionContext>) => { current = context; };
+    const view = render(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
+    await act(async () => { await current.loadSessions(); });
+    await waitFor(() => expect(current.sessions).toHaveLength(30));
+    expect(current.currentSession).toBeNull();
+    expect(current.currentSessionHarness).toBeNull();
+    const loaded = (payload: Record<string, unknown>) => {
+      const calls = (mockSubscribe.mock.calls as unknown as [string, (message: unknown) => void][])
+        .filter(([type]) => type === MessageType.SESSION_LOADED);
+      act(() => calls[calls.length - 1][1]({ payload }));
+    };
+    loaded({ sessionId: 'older-native', runtimeId: 'native', harness: 'native', messages: [] });
+    expect(current.currentSession).toBeNull();
+    expect(current.currentSessionHarness).toBe('native');
+    expect(current.inputMode).toBe('ask_before_edit');
+    expect(current.availableModes).toEqual(['ask_before_edit', 'plan']);
+    const harness = resolveChatHarness(current.currentSession, 'claude', current.currentSessionHarness);
+    expect(harness).toBe('native');
+    expect(engineCapabilitiesFor(harness)).toMatchObject({ attachments: false, mcp: true, modelSwitch: false });
+
+    mockPathname = '/sessions/other-old-session';
+    view.rerender(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
+    expect(current.currentSessionHarness).toBeNull();
+    loaded({ sessionId: 'older-native', runtimeId: 'native', messages: [] });
+    expect(current.currentSessionHarness).toBeNull();
+    loaded({ sessionId: 'other-old-session', messages: [] });
+    expect(current.currentSessionHarness).toBe('claude');
+    expect(current.availableModes).toContain('bypass');
+
+    mockPathname = '/';
+    view.rerender(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
+    expect(current.currentSessionHarness).toBe('claude');
+    mockPathname = '/sessions/older-native';
+    view.rerender(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
+    expect(current.currentSessionHarness).toBe('native');
   });
 
   it.each([

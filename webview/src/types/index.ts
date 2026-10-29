@@ -11,6 +11,7 @@ export * from '../dto';
 // ============================================
 
 import type { AnyContentBlockDto } from '@/dto';
+import type { EngineEvent, EngineEventEnvelope } from '@/shared';
 import { ContentBlockType, TextBlockDto } from '@/dto/message/ContentBlockDto';
 import { MessageRole, LoadedMessageType } from '@/dto/common';
 import { Transform, Type } from 'class-transformer';
@@ -48,6 +49,11 @@ export class MessageDto {
  * which in turn triggers `@Transform` on `MessageDto.content`.
  */
 export class LoadedMessageDto {
+  /** UI projection marker: native data is never represented as original Claude JSONL. */
+  runtimeId?: 'native';
+  nativeEvents?: EngineEventEnvelope[];
+  /** A system notice, separate from native user/assistant turns and checkpoint targets. */
+  nativeCompaction?: Extract<EngineEvent, { type: 'compaction_committed' }>;
   type!: LoadedMessageType;
   uuid?: string;
   timestamp?: string;

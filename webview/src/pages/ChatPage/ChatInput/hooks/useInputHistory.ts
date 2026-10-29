@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useBridge } from '@/hooks/useBridge';
-import { MessageType, isQueueOperation } from '@/shared';
+import { MessageType, isQueueOperation, isEngineEventEnvelope } from '@/shared';
 import { getTextContent, type LoadedMessageDto } from '@/types';
 
 /**
@@ -19,6 +19,7 @@ const PREFETCH_MARGIN = 3;
  * made those prompts skip in the walk.
  */
 function promptTextOf(entry: Record<string, unknown>): string {
+  if (isEngineEventEnvelope(entry)) return entry.event.type === 'turn_started' ? entry.event.content : '';
   if (isQueueOperation(entry)) return typeof entry.content === 'string' ? entry.content : '';
   return getTextContent(entry as unknown as LoadedMessageDto);
 }

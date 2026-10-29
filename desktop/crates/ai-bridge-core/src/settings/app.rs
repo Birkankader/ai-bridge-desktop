@@ -279,7 +279,7 @@ fn is_bool_or_null(value: &Value) -> bool {
 
 const MAX_MODEL_LIST_ENTRIES: usize = 50;
 const REASONING_EFFORTS: [&str; 6] = ["auto", "low", "medium", "high", "xhigh", "max"];
-const HARNESS_IDS: [&str; 3] = ["claude", "opencode", "deepseek"];
+use crate::harness::HARNESS_IDS;
 const ACP_HARNESS_IDS: [&str; 2] = ["opencode", "deepseek"];
 
 /// `validModelList`: a list of at most 50 non-blank model ids of at most 200 characters.
@@ -439,7 +439,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
             "reasoningEffort must be auto, low, medium, high, xhigh or max".to_owned()
         }
         "harness" if !value.is_null() && !one_of(value, &HARNESS_IDS) => {
-            "harness must be claude, opencode or deepseek".to_owned()
+            "harness must be native, claude, opencode or deepseek".to_owned()
         }
         "harnessPaths" => {
             let Some(paths) = value.as_object() else {

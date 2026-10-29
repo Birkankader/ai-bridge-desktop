@@ -66,13 +66,13 @@ pub fn plan_launch(command: &str, args: &[String], env: &Env) -> Result<LaunchPl
 }
 
 /// A started process and the handle that ends its whole tree.
-pub(super) struct Started {
+pub(crate) struct Started {
     pub child: Child,
     pub kill: KillHandle,
 }
 
 /// Start `plan` with exactly `env` (the parent's variables are not inherited), in `cwd`.
-pub(super) fn start(
+pub(crate) fn start(
     plan: &LaunchPlan,
     env: &Env,
     cwd: Option<&Path>,

@@ -219,6 +219,18 @@ async fn admit(
         .subscribe(&ctx.connection, session_id, Some(working_dir));
     services.tasks.ready().await;
 
+    if crate::engine::resolve_session(services, working_dir, session_id).await == "native" {
+        return admit_native(
+            ctx,
+            request,
+            working_dir,
+            session_id,
+            user_message_id,
+            prompt,
+        )
+        .await;
+    }
+
     let (input_mode, model) = (prompt.input_mode.clone(), prompt.model.clone());
     let shared: SharedPrompt = Arc::new(Mutex::new(prompt));
     let (task_id_tx, task_id_rx) = oneshot::channel::<String>();
@@ -251,6 +263,7 @@ async fn admit(
     };
 
     let work = {
+        let engine = Arc::clone(&services.engine);
         let (chat, shared, echo) = (Arc::clone(&chat), Arc::clone(&shared), echo.clone());
         let (connection, working_dir, session_id) = (
             ctx.connection.clone(),
@@ -288,10 +301,14 @@ async fn admit(
                 MessageType::USER_MESSAGE_BROADCAST,
                 echo(vec![("deliveryState", "sent".into())]),
             );
-            let written = chat
-                .send_message_to_process(&session_id, &text, attachments.as_deref(), false, None)
+            let written = engine
+                .start_turn(crate::engine::TurnStart::External {
+                    session_id: &session_id,
+                    text: &text,
+                    attachments: attachments.as_deref(),
+                })
                 .await
-                .map_err(|error| -> WorkError { Box::new(error) })?;
+                .map_err(|error| -> WorkError { error.into() })?;
             if !written {
                 return Err("Claude could not accept the queued message.".into());
             }
@@ -419,6 +436,180 @@ async fn admit(
 
 // --- STOP_SESSION --------------------------------------------------------------------------------
 
+async fn admit_native(
+    ctx: &Ctx,
+    request: &Envelope,
+    cwd: &str,
+    id: &str,
+    message_id: &str,
+    prompt: QueuedPrompt,
+) -> Result<(), String> {
+    let services = &ctx.services;
+    if prompt.attachments.as_ref().is_some_and(|a| !a.is_empty()) {
+        return Err("Native attachments are not supported yet.".into());
+    }
+    services.native.config.load()?;
+    // Validate the storage/workspace identity before acknowledging a queued send.
+    services.native.store.directory(cwd, id)?;
+    services.native.store.ensure_root(cwd, id)?;
+    let admission_roots = super::native::workspace_roots(ctx, cwd, id).await?;
+    services
+        .native
+        .checkpoints
+        .check_admission(&admission_roots)?;
+    let shared = Arc::new(Mutex::new(prompt));
+    let echo = {
+        let shared = Arc::clone(&shared);
+        let id = id.to_owned();
+        let message_id = message_id.to_owned();
+        move |state: &str| {
+            echo_payload(
+                &lock(&shared),
+                &id,
+                &message_id,
+                vec![("deliveryState", state.into())],
+            )
+        }
+    };
+    let (tx, rx) = oneshot::channel::<String>();
+    let work = {
+        let services = Arc::clone(services);
+        let id = id.to_owned();
+        let cwd = cwd.to_owned();
+        let message_id = message_id.to_owned();
+        let shared = Arc::clone(&shared);
+        let echo = echo.clone();
+        Work::new(move |cancelled| async move {
+            if cancelled() {
+                return Ok(false);
+            }
+            let task_id = rx
+                .await
+                .map_err(|_| -> WorkError { "Native admission closed.".into() })?;
+            let prompt = lock(&shared).clone();
+            let mut roots = vec![std::path::PathBuf::from(&cwd)];
+            if let Some(workspace) = services
+                .workspaces
+                .snapshot()
+                .await
+                .workspace_of_session(&id)
+            {
+                roots.extend(
+                    workspace
+                        .linked_projects
+                        .into_iter()
+                        .map(std::path::PathBuf::from),
+                );
+            }
+            let preparation = (|| {
+                let roots = crate::native::tools::paths::canonical_roots(&roots)?;
+                let operation = services.native.checkpoints.reserve_run(&id, &roots)?;
+                Ok::<_, String>((roots, operation))
+            })();
+            let result = match preparation {
+                Err(error) => Err(error),
+                Ok((roots, operation)) => {
+                    if cancelled() {
+                        return Ok(false);
+                    }
+                    services.sessions.broadcast_to_session(
+                        &id,
+                        MessageType::USER_MESSAGE_BROADCAST,
+                        echo("sent"),
+                        None,
+                    );
+                    services
+                        .engine
+                        .start_turn(crate::engine::TurnStart::Native {
+                            turn: crate::native::Turn {
+                                session_id: id.clone(),
+                                working_dir: cwd,
+                                content: prompt.content,
+                                message_id,
+                                mode: prompt.input_mode,
+                                roots,
+                                operation: Some(operation),
+                            },
+                            task_id: &task_id,
+                        })
+                        .await
+                }
+            };
+            if let Err(error) = result {
+                // NativeRuntime reports and releases accepted runs itself. Startup failures have
+                // no run yet: report them before releasing, so a late legacy STREAM_END cannot
+                // end a newly admitted turn of this same session.
+                if services.tasks.limiter().get(&task_id).is_none() {
+                    return Ok(true);
+                }
+                services.sessions.broadcast_to_session(
+                    &id,
+                    MessageType::SERVICE_ERROR,
+                    object([("error", error.into())]),
+                    None,
+                );
+                services.sessions.broadcast_to_session(
+                    &id,
+                    MessageType::STREAM_END,
+                    Map::new(),
+                    None,
+                );
+                services.tasks.limiter().release(
+                    &id,
+                    crate::tasks::Outcome::Failed,
+                    Some(&task_id),
+                );
+                return Ok(true);
+            }
+            Ok(true)
+        })
+    };
+    // A panic is supervised by the limiter; the native lifecycle guard ends its stream before
+    // unwinding. This callback runs after the queue pumps, so it must never emit a session end.
+    let on_error = |error: WorkError| {
+        tracing::error!(%error,"native task failed");
+    };
+    let _native_admission = lock(&services.native.admission);
+    let task = services
+        .native
+        .checkpoints
+        .enqueue_native(id, &admission_roots, || {
+            services.native.store.ensure_root(cwd, id)?;
+            services
+                .tasks
+                .limiter()
+                .enqueue_user(
+                    TurnRequest::new(id, cwd, work, on_error),
+                    UserTurn {
+                        user_message_id: message_id.into(),
+                        steering: None,
+                        message: Some(PendingMessage {
+                            prompt: shared,
+                            updated: Arc::new(|| {}),
+                        }),
+                    },
+                )
+                .map_err(|e| e.0)
+        })?;
+    let _ = tx.send(task.id.clone());
+    if task.state == RuntimeTaskState::Queued {
+        services.sessions.broadcast_to_session(
+            id,
+            MessageType::USER_MESSAGE_BROADCAST,
+            echo("queued"),
+            None,
+        );
+    }
+    ctx.ack(
+        request,
+        fields([
+            ("queued", json!(task.state == RuntimeTaskState::Queued)),
+            ("taskId", json!(task.id)),
+        ]),
+    );
+    Ok(())
+}
+
 /// `STOP_SESSION`: interrupt the current turn, leaving background tasks alone.
 ///
 /// Escape stops the foreground turn only, matching the CLI: there, Escape ends the turn while
@@ -436,18 +627,7 @@ pub(super) async fn stop_session(ctx: Ctx, request: Envelope) -> HandlerResult {
     if let Some(session_id) = session_id {
         let services = &ctx.services;
         services.tasks.limiter().cancel_session(&session_id);
-        services.chat.cancel_api_recovery(&session_id);
-        if services.sessions.get_process(&session_id).is_some() {
-            tracing::info!(session_id = %session_id, "Interrupting session via stdin control_request");
-            // Send an interrupt over stdin instead of killing the CLI, to stop gracefully. The
-            // CLI stops the current turn but keeps processing messages queued in the stdin
-            // buffer.
-            if !services.chat.send_interrupt_to_process(&session_id).await {
-                // If stdin is already closed, fall back to ending the process.
-                tracing::warn!(session_id = %session_id, "Interrupt failed, ending the process");
-                services.chat.kill_session_tree(&session_id);
-            }
-        }
+        services.engine.stop_session(&session_id).await;
     }
     ctx.ack(&request, Map::new());
     Ok(())
@@ -468,6 +648,9 @@ pub(super) async fn prewarm_session(ctx: Ctx, request: Envelope) -> HandlerResul
     let session_id = request.payload_str("sessionId").unwrap_or("");
     let working_dir = request.payload_str("workingDir").unwrap_or("");
     if session_id.is_empty() || working_dir.is_empty() {
+        return Ok(());
+    }
+    if crate::engine::resolve_session(&ctx.services, working_dir, session_id).await == "native" {
         return Ok(());
     }
     let input_mode = request.payload_str("inputMode");
@@ -505,11 +688,22 @@ pub(super) async fn set_model(ctx: Ctx, request: Envelope) -> HandlerResult {
         return Ok(());
     };
     tracing::info!(session_id = %session_id, model = ?model, "Setting model");
-    let sent = ctx
+    let sent = match ctx
         .services
-        .chat
-        .send_set_model_to_process(&session_id, model)
-        .await;
+        .engine
+        .set_model(
+            &session_id,
+            model,
+            request.payload_str("harness").unwrap_or("claude"),
+        )
+        .await
+    {
+        Ok(sent) => sent,
+        Err(error) => {
+            error_ack(&ctx, &request, error);
+            return Ok(());
+        }
+    };
     let mut ack = fields([("status", if sent { "ok" } else { "error" }.into())]);
     if !sent {
         ack.insert("error".into(), "No writable process for session".into());
@@ -552,8 +746,8 @@ pub(super) async fn set_permission_mode(ctx: Ctx, request: Envelope) -> HandlerR
     };
     let applied = ctx
         .services
-        .chat
-        .send_set_permission_mode_to_process(&session_id, input_mode)
+        .engine
+        .set_permission_mode(&session_id, input_mode)
         .await;
     ctx.ack(
         &request,
@@ -631,6 +825,17 @@ fn changes_only_state(control: &Value) -> bool {
 /// a request that passed just before the gate went up is idle and is stopped by the installer.
 pub(super) async fn send_control_request(ctx: Ctx, request: Envelope) -> HandlerResult {
     let not_sent = |ctx: &Ctx| ctx.ack(&request, fields([("sent", false.into())]));
+    if let Some(cwd) = request.payload_non_empty_str("workingDir") {
+        let id = subscribed_session(&ctx).unwrap_or_default();
+        if crate::engine::resolve_session(&ctx.services, cwd, &id).await == "native" {
+            not_sent(&ctx);
+            return Ok(());
+        }
+    }
+    if subscribed_session(&ctx).is_some_and(|id| ctx.services.native.active(&id)) {
+        not_sent(&ctx);
+        return Ok(());
+    }
 
     let request_id = request
         .payload_value("requestId")
@@ -747,6 +952,19 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
         );
         return Ok(());
     };
+    if let Some(result) = services.engine.answer_permission(
+        &session_id,
+        payload.get("runId").and_then(Value::as_str).unwrap_or(""),
+        control_request_id.as_deref().unwrap_or(""),
+        &tool_use_id,
+        payload.get("approved") == Some(&Value::Bool(true)),
+    ) {
+        match result {
+            Ok(()) => ctx.ack(&request, fields([("status", "ok".into())])),
+            Err(error) => error_ack(&ctx, &request, error),
+        }
+        return Ok(());
+    }
     if let Some(control_request_id) = &control_request_id {
         let pending = services
             .sessions
@@ -982,6 +1200,7 @@ pub(super) async fn reclaim_session(ctx: Ctx, request: Envelope) -> HandlerResul
 mod tests {
     use super::{changes_only_state, STATE_ONLY_SUBTYPES};
     use crate::protocol::Envelope;
+    use crate::protocol::MessageType;
     use crate::testing::{envelope, TestRig};
     use serde_json::{json, Value};
 
@@ -1004,6 +1223,174 @@ mod tests {
     fn watching(rig: &TestRig, session: &str) {
         rig.services.connections.add("main");
         rig.services.sessions.subscribe("main", session, Some("/p"));
+    }
+
+    #[tokio::test]
+    async fn native_admission_queues_without_a_cli_and_stop_releases_each_slot() {
+        let rig = TestRig::new();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_string_lossy().into_owned();
+        rig.services
+            .settings
+            .save_setting_to_file("harness", &json!("native"))
+            .await;
+        rig.services.tasks.ready().await;
+        rig.services.tasks.limiter().set_limit(1).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        rig.services
+            .native
+            .config
+            .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+            .unwrap();
+        // Hold both HTTP requests before headers. Stop must abort each independently.
+        let server = tokio::spawn(async move {
+            let mut sockets = Vec::new();
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                sockets.push(socket);
+            }
+        });
+        rig.services.connections.add("main");
+        for id in ["native-one", "native-two"] {
+            rig.router().handle("main",envelope("SEND_MESSAGE",Some(id),json!({"sessionId":id,"workingDir":cwd,"content":"hello","userMessageId":id}))).await;
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while !rig.services.native.active("native-one") {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            rig.services
+                .sessions
+                .get_process("native-one")
+                .unwrap()
+                .pid(),
+            None
+        );
+        assert!(!rig.services.native.active("native-two"));
+        rig.router()
+            .handle(
+                "main",
+                envelope(
+                    "STOP_SESSION",
+                    Some("stop-1"),
+                    json!({"sessionId":"native-one"}),
+                ),
+            )
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while !rig.services.native.active("native-two") {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        rig.router()
+            .handle(
+                "main",
+                envelope(
+                    "STOP_SESSION",
+                    Some("stop-2"),
+                    json!({"sessionId":"native-two"}),
+                ),
+            )
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while rig.services.native.active("native-two") {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert!(rig
+            .sink
+            .sent_to("main")
+            .iter()
+            .all(|e| e.kind != "CLI_EVENT"));
+        server.abort();
+        rig.services.shutdown_all().await;
+    }
+
+    #[tokio::test]
+    async fn native_queued_dispatch_restore_guard_reports_failure_before_sent_echo_and_releases_slot(
+    ) {
+        let rig = TestRig::new();
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let cwd1 = first.path().to_string_lossy().into_owned();
+        let cwd2 = second.path().to_string_lossy().into_owned();
+        rig.services
+            .settings
+            .save_setting_to_file("harness", &json!("native"))
+            .await;
+        rig.services.tasks.ready().await;
+        rig.services.tasks.limiter().set_limit(1).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        rig.services.native.config.update(&json!({"endpoint":format!("http://{}/v1/chat/completions",listener.local_addr().unwrap()),"model":"fixture","apiKey":"mock-only"})).unwrap();
+        let server = tokio::spawn(async move {
+            let mut sockets = vec![];
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                sockets.push(socket);
+            }
+        });
+        rig.services.connections.add("main");
+        rig.services
+            .sessions
+            .subscribe("main", "queued", Some(&cwd2));
+        rig.router().handle("main",envelope("SEND_MESSAGE",Some("first"),json!({"sessionId":"first","workingDir":cwd1,"content":"hold","userMessageId":"first"}))).await;
+        rig.router().handle("main",envelope("SEND_MESSAGE",Some("queued"),json!({"sessionId":"queued","workingDir":cwd2,"content":"must wait","userMessageId":"queued"}))).await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while !rig.services.native.active("first") {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let roots = crate::native::tools::paths::canonical_roots(&[second.path().into()]).unwrap();
+        let restore = rig
+            .services
+            .native
+            .checkpoints
+            .reserve_delete("restore", &roots)
+            .unwrap();
+        rig.services.native.stop("first");
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while !rig.services.tasks.limiter().snapshot().tasks.is_empty() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let sent = rig.sink.sent_to("main");
+        assert!(sent
+            .iter()
+            .any(|m| m.kind == MessageType::SERVICE_ERROR.as_str()
+                && m.payload
+                    .as_ref()
+                    .is_some_and(|p| p["error"].as_str().is_some_and(|s| s.contains("restore")))));
+        assert!(!sent
+            .iter()
+            .any(|m| m.kind == MessageType::USER_MESSAGE_BROADCAST.as_str()
+                && m.payload.as_ref().is_some_and(
+                    |p| p["userMessageId"] == "queued" && p["deliveryState"] == "sent"
+                )));
+        assert!(rig.sink.broadcasts().iter().any(|m| m.kind
+            == MessageType::TASK_QUEUE_CHANGED.as_str()
+            && m.payload
+                .as_ref()
+                .is_some_and(|p| p["changedTask"]["userMessageId"] == "queued"
+                    && p["changedTask"]["state"] == "failed")));
+        assert!(!rig.services.native.store.exists(&cwd2, "queued"));
+        drop(restore);
+        server.abort();
+        rig.services.shutdown_all().await;
     }
 
     #[tokio::test]

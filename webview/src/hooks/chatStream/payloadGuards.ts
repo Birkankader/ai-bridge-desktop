@@ -29,7 +29,7 @@ const API_FAILURE_KINDS: Record<ApiFailureKind, true> = {
   network: true, server: true, rate: true, context: true, output: true,
 };
 const RUNTIME_TASK_STATES: Record<RuntimeTaskState, true> = {
-  queued: true, starting: true, running: true, stopping: true, completed: true, cancelled: true, failed: true,
+  queued: true, starting: true, running: true, waiting: true, resuming: true, stopping: true, completed: true, cancelled: true, failed: true,
 };
 
 function isOneOf<T extends string>(table: Record<T, true>, value: unknown): value is T {

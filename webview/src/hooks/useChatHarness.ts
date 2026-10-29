@@ -16,7 +16,8 @@ export function useChatHarness(): HarnessId {
  * for itself (no `harness` means Claude Code); a chat with no transcript yet
  * starts on the configured harness.
  */
-export function resolveChatHarness(currentSession: { harness?: HarnessId } | null | undefined, configured: unknown): HarnessId {
+export function resolveChatHarness(currentSession: { harness?: HarnessId } | null | undefined, configured: unknown, loadedHarness?: unknown): HarnessId {
+  if (isHarnessId(loadedHarness)) return loadedHarness;
   if (currentSession) return currentSession.harness ?? 'claude';
   return isHarnessId(configured) ? configured : DEFAULT_HARNESS;
 }

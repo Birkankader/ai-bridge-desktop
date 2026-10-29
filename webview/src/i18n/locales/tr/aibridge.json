@@ -107,6 +107,8 @@
     "switchModel": "Model değiştirilemedi. Yeniden deneyin."
   },
   "runtime": {
+    "waiting": "Alt görevler bekleniyor; yürütme yuvası kullanılmıyor",
+    "resuming": "Devam etmek için yürütme kapasitesi bekleniyor",
     "title": "Kaynaklar ve görevler",
     "close": "Kapat",
     "backend": "Arka uç",

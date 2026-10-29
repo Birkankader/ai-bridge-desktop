@@ -64,7 +64,9 @@
 //! random name and (on unix) mode 0700, so no other account can put a hook or a config there. It is
 //! removed by [`discard_shared_support`] when the services shut down.
 
-use crate::cli::command::{Command, CommandError, CommandErrorKind, CommandOptions, CommandResult};
+use crate::cli::command::{
+    Command, CommandError, CommandErrorKind, CommandOptions, CommandResult, RawCommandResult,
+};
 use crate::cli::env::Env;
 use std::collections::BTreeSet;
 use std::io;
@@ -316,6 +318,18 @@ impl SafeGit {
     ) -> Result<CommandResult, GitError> {
         let command = self.command(working_dir, config, args, limits)?;
         Ok(command.exec().await?)
+    }
+
+    /// Run a Git command whose stdout carries exact bytes (for example `-z` path lists).
+    pub async fn exec_raw(
+        &self,
+        working_dir: &str,
+        config: &[String],
+        args: &[&str],
+        limits: Limits,
+    ) -> Result<RawCommandResult, GitError> {
+        let command = self.command(working_dir, config, args, limits)?;
+        Ok(command.exec_raw().await?)
     }
 
     /// The `-c` settings that turn every filter driver of the repository in `working_dir` into one

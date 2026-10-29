@@ -42,7 +42,7 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
       >
         {collapsed ? t('sendActions.expandReply') : t('sendActions.collapseReply')}
       </button>
-      {actions && canFork && (
+      {actions && (canFork || canRewind) && (
         <>
           <div className="border-t border-border-default" />
           {/*
@@ -50,7 +50,7 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
             from shared history, but it can still open a new session
             carrying this prompt, which is what the action does then.
           */}
-          <button
+          {canFork && <button
             type="button"
             role="menuitem"
             onClick={() => {
@@ -60,7 +60,7 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
             className={itemClass}
           >
             {t('sendActions.forkConversation')}
-          </button>
+          </button>}
           {/*
             Hidden rather than disabled when there is no checkpoint for
             this send, matching the Cursor extension. A greyed-out row
@@ -79,9 +79,9 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
                 }}
                 className={itemClass}
               >
-                {t('sendActions.rewindCode')}
+                {t(actions.nativeRewind ? 'sendActions.restoreFilesToHere' : 'sendActions.rewindCode')}
               </button>
-              <button
+              {canFork && !actions.nativeRewind && <button
                 type="button"
                 role="menuitem"
                 onClick={() => {
@@ -91,7 +91,7 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
                 className={itemClass}
               >
                 {t('sendActions.forkAndRewind')}
-              </button>
+              </button>}
             </>
           )}
         </>

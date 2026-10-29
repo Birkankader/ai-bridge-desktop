@@ -107,6 +107,8 @@
     "switchModel": "Das Modell konnte nicht gewechselt werden. Versuche es erneut."
   },
   "runtime": {
+    "waiting": "Waiting for children; no execution slot held",
+    "resuming": "Waiting for capacity to resume",
     "title": "Ressourcen & Aufgaben",
     "close": "Schließen",
     "backend": "Backend",

@@ -19,6 +19,7 @@ import type { ModelInfo } from '@/types/slashCommand';
 import { useTranslation } from '@/i18n';
 import { EffortSelect } from '@/components/EffortSlider/EffortSelect';
 import { useEscapeLayer } from '@/components/escapeLayer';
+import { useChatHarness } from '@/hooks/useChatHarness';
 
 export const SWITCH_MODEL_EVENT = 'switch-model';
 
@@ -53,13 +54,14 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
   const switchModel = useModelSwitch();
   const { controlResponse } = useCliConfig();
   const currentModel = useCurrentModel();
-  const { cliVersion } = useVersionInfo();
+  const native = useChatHarness() === 'native';
+  const { cliVersion } = useVersionInfo({ enabled: !native });
   const { probedAvailable, probeFableAvailability } = useFableProbe();
   const { workingDirectory } = useWorkingDir();
   const panelRef = useRef<HTMLDivElement>(null);
 
   const rawModels: ModelInfo[] = controlResponse?.response?.response?.models ?? [];
-  const models: ModelInfo[] = withFableFallback(rawModels, cliVersion, probedAvailable);
+  const models: ModelInfo[] = native ? rawModels : withFableFallback(rawModels, cliVersion, probedAvailable);
   // No default fallback: if we can't identify the running model, no row is
   // ticked — better than ticking "Default" and claiming a selection the user
   // never made (issue #217).
@@ -74,7 +76,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
   // keeps access and, if so, re-offer it. The probe is cached backend-side, so an
   // open per session is cheap. Inside the window, or when the catalog already
   // serves Fable, `shouldProbeFable` returns false and we skip it.
-  const shouldProbe = shouldProbeFable(rawModels, cliVersion);
+  const shouldProbe = !native && shouldProbeFable(rawModels, cliVersion);
   const probeFiredRef = useRef(false);
   useEffect(() => {
     if (!shouldProbe || probeFiredRef.current) return;
@@ -205,7 +207,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
         </kbd>
       </div>
 
-      <EffortSelect />
+      {!native && <EffortSelect />}
 
       {/* Model list */}
       <div className="min-h-0 flex-1 overflow-y-auto pb-1.5 px-1">

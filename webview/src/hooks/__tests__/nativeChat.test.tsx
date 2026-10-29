@@ -1,0 +1,144 @@
+import { act, renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { MessageType, NATIVE_CAPABILITIES, engineCapabilitiesFor, isAcpHarness, type EngineEvent, type EngineEventEnvelope } from '@/shared';
+import { useChatStream } from '@/hooks/useChatStream';
+import { projectNativeHistory } from '../chatStream/nativeProjection';
+import { createMockBridge } from './chatStreamHarness';
+import { resolveChatHarness } from '../useChatHarness';
+
+function envelope(seq: number, event: EngineEvent): EngineEventEnvelope {
+  return { schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run-1', seq,
+    timestamp: '2026-10-28T12:00:00Z', event };
+}
+
+describe('native chat over IPC', () => {
+  it('streams, displays tools, ends and reloads while retaining original unknown provider data', () => {
+    const { bridge, emit } = createMockBridge();
+    const ended = vi.fn();
+    const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session', onStreamEnd: ended }));
+    act(() => { result.current.addUserMessage('Read the file'); });
+    const events = [
+      envelope(1, { type: 'turn_started', messageId: 'native-user', content: 'Read the file' }),
+      envelope(2, { type: 'text_delta', messageId: 'native-assistant', text: 'I will ' }),
+      envelope(3, { type: 'text_delta', messageId: 'native-assistant', text: 'read it.' }),
+      envelope(4, { type: 'assistant_message', messageId: 'native-assistant', text: 'I will read it.' }),
+      envelope(5, { type: 'tool_call', toolCallId: 'tool-1', name: 'read_file', arguments: { path: 'file.ts' } }),
+      envelope(6, { type: 'tool_result', toolCallId: 'tool-1', name: 'read_file', content: { text: 'export {}' }, isError: false }),
+      { ...envelope(7, { type: 'provider_frame' }), provider: { protocol: 'openai_chat_completions' as const,
+        raw: { unknown_future_field: { retained: true }, choices: [] } } },
+      envelope(8, { type: 'usage', usage: { prompt_tokens: 20, completion_tokens: 4 } }),
+      envelope(9, { type: 'turn_ended', status: 'completed' }),
+    ];
+    act(() => { events.forEach(frame => emit(MessageType.ENGINE_EVENT, { ...frame })); });
+    expect(result.current.isStreaming).toBe(false);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(result.current.messages.filter(message => message.type === 'user')).toHaveLength(1);
+    expect(result.current.messages.some(message => message.isStreaming)).toBe(false);
+    expect(result.current.messages.find(message => message.uuid === 'native-assistant')?.message?.content).toBe('I will read it.');
+    expect(result.current.messages.find(message => message.uuid === 'native-result:tool-1')?.message?.content).toContain('export {}');
+    expect(result.current.messages.flatMap(message => message.nativeEvents ?? [])).toEqual(events);
+    expect(projectNativeHistory(events)).toEqual(result.current.messages);
+    expect(bridge.send).not.toHaveBeenCalled();
+  });
+
+  it('ignores another session and duplicate text frames; cancellation settles streaming', () => {
+    const { bridge, emit } = createMockBridge();
+    const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session' }));
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: 'u', content: 'hello' }), sessionId: 'another-session' }));
+    expect(result.current.messages).toEqual([]);
+    const delta = envelope(2, { type: 'text_delta', messageId: 'a', text: 'hello' });
+    act(() => {
+      emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: 'u', content: 'hello' }) });
+      emit(MessageType.ENGINE_EVENT, { ...delta }); emit(MessageType.ENGINE_EVENT, { ...delta });
+      emit(MessageType.ENGINE_EVENT, { ...envelope(3, { type: 'turn_ended', status: 'cancelled' }) });
+    });
+    expect(result.current.messages.find(message => message.uuid === 'a')?.message?.content).toBe('hello');
+    expect(result.current.isStreaming).toBe(false);
+  });
+
+  it('keeps session runtime, selects the built-in engine, and gates unimplemented capabilities', () => {
+    expect(resolveChatHarness(null, 'native')).toBe('native');
+    expect(resolveChatHarness({ harness: 'native' }, 'claude')).toBe('native');
+    expect(resolveChatHarness({}, 'native')).toBe('claude');
+    expect(isAcpHarness('native')).toBe(false);
+    expect(isAcpHarness('opencode')).toBe(true);
+    expect(isAcpHarness('deepseek')).toBe(true);
+    expect(NATIVE_CAPABILITIES.rewind).toBe(true);
+    expect(NATIVE_CAPABILITIES.fork).toBe(true);
+    expect(NATIVE_CAPABILITIES.compaction).toBe(true);
+    expect(NATIVE_CAPABILITIES.mcp).toBe(true);
+    expect(NATIVE_CAPABILITIES.delegation).toBe(true);
+    expect(engineCapabilitiesFor('native', { delegation: false }).delegation).toBe(false);
+    for (const capability of ['attachments','modelSwitch'] as const) {
+      expect(NATIVE_CAPABILITIES[capability]).toBe(false);
+    }
+    expect(engineCapabilitiesFor('native', { read: false, attachments: true })).toMatchObject({ read: false, attachments: false, modelSwitch: false });
+  });
+  it('keeps history and original records while showing a durable restore notice after reload', () => {
+    const events = [envelope(1, { type: 'turn_started', messageId: 'u', content: 'Change files' }),
+      envelope(2, { type: 'assistant_message', messageId: 'a', text: 'Files changed' }),
+      envelope(3, { type: 'checkpoint_recorded', checkpointId: 'run-1', mutationId: 'mutation', toolCallId: 'tool' }),
+      envelope(4, { type: 'checkpoint_restore_finished', checkpointId: 'run-1', restoreId: 'restore', status: 'completed', files: [{ path: 'a.txt', status: 'restored' }], message: 'Workspace restored: a.txt. Inspect files before acting.' })];
+    const rows = projectNativeHistory(events);
+    expect(rows.find(row => row.uuid === 'u')?.message?.content).toBe('Change files');
+    expect(rows.find(row => row.uuid === 'a')?.message?.content).toBe('Files changed');
+    expect(rows.find(row => row.uuid === 'native-restore:restore')?.message?.content).toContain('Inspect files before acting');
+    expect(rows.flatMap(row => row.nativeEvents ?? [])).toEqual(events);
+    expect(projectNativeHistory([...events, events[3]])).toEqual(rows);
+  });
+  it('accepts a new session sequence from one and continues the original after switching back', () => {
+    const { bridge, emit } = createMockBridge();
+    const { result, rerender } = renderHook(({ sessionId }) => useChatStream({ bridge, sessionId }), {
+      initialProps: { sessionId: 'native-session' },
+    });
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(10, { type: 'assistant_message', messageId: 'a', text: 'First session' }) }));
+    act(() => { result.current.clearMessages(); });
+    rerender({ sessionId: 'second-session' });
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'assistant_message', messageId: 'b', text: 'Second session' }), sessionId: 'second-session' }));
+    expect(result.current.messages.find(message => message.uuid === 'b')?.message?.content).toBe('Second session');
+    act(() => result.current.loadMessages(projectNativeHistory([envelope(10, { type: 'assistant_message', messageId: 'a', text: 'First session' })])));
+    rerender({ sessionId: 'native-session' });
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(11, { type: 'assistant_message', messageId: 'c', text: 'Continued after reload' }) }));
+    expect(result.current.messages.find(message => message.uuid === 'a')?.message?.content).toBe('First session');
+    expect(result.current.messages.find(message => message.uuid === 'c')?.message?.content).toBe('Continued after reload');
+  });
+  it('moves a queued native prompt into the transcript when its turn starts', () => {
+    const { bridge, emit } = createMockBridge();
+    const { result } = renderHook(() => useChatStream({ bridge }));
+    let userId: string | undefined;
+    act(() => { userId = result.current.addUserMessage('Queued prompt', undefined, undefined, true); });
+    expect(result.current.messages[0].deliveryState).toBe('queued');
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: userId!, content: 'Queued prompt' }) }));
+    expect(result.current.messages.find(message => message.uuid === userId)?.deliveryState).toBeUndefined();
+  });
+  it('keeps summary frames and usage in the raw journal and projects one separate notice across replay', () => {
+    const { bridge, emit } = createMockBridge();
+    const ended = vi.fn();
+    const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session', onStreamEnd: ended }));
+    const events: EngineEventEnvelope[] = [
+      envelope(1, { type: 'turn_started', messageId: 'u', content: 'Original goal' }),
+      envelope(2, { type: 'assistant_message', messageId: 'a', text: 'Original answer' }),
+      envelope(3, { type: 'turn_ended', status: 'completed' }),
+      envelope(4, { type: 'compaction_started', compactionId: 'compact', sourceHeadSeq: 3, coveredThroughSeq: 3, beforeContextJsonBytes: 9000 }),
+      envelope(5, { type: 'provider_request', requestId: 'summary-request', purpose: 'compaction', model: 'custom', messageCount: 2, contextJsonBytes: 9500 }),
+      { ...envelope(6, { type: 'provider_frame', requestId: 'summary-request', purpose: 'compaction' }), provider: { protocol: 'openai_chat_completions', raw: {
+        choices: [{ delta: { content: 'Summary text is private until committed' } }], unknown_future: { retained: true } } } },
+      envelope(7, { type: 'usage', requestId: 'summary-request', purpose: 'compaction', usage: { prompt_tokens: 200, completion_tokens: 15, future_usage: [1, 2] } }),
+      envelope(8, { type: 'compaction_committed', compactionId: 'compact', sourceHeadSeq: 3, coveredThroughSeq: 3,
+        previousCompactionId: null, sourceContextSha256: 'hash', summary: 'Historical goal and decision.', beforeContextJsonBytes: 9000,
+        afterContextJsonBytes: 3000, compactedTurnCount: 3, retainedTurnCount: 2 }),
+    ];
+    act(() => events.forEach(frame => emit(MessageType.ENGINE_EVENT, { ...frame })));
+    const rows = result.current.messages;
+    expect(rows.filter(row => row.type === 'assistant')).toHaveLength(1);
+    expect(rows.filter(row => row.type === 'user')).toHaveLength(1);
+    expect(rows.find(row => row.uuid === 'u')?.message?.content).toBe('Original goal');
+    expect(rows.find(row => row.uuid === 'a')?.message?.content).toBe('Original answer');
+    expect(rows.find(row => row.uuid === 'native-compaction:compact')).toMatchObject({ type: 'system', nativeCompaction: events[7].event });
+    expect(rows.find(row => row.uuid === 'native-compaction:compact')?.message).toBeUndefined();
+    expect(rows.flatMap(row => row.nativeEvents ?? [])).toEqual(events);
+    expect(projectNativeHistory([...events, events[7]])).toEqual(rows);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(result.current.isStreaming).toBe(false);
+  });
+});

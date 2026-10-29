@@ -120,6 +120,15 @@ it('renders nothing when there are no tasks and no load error', () => {
   const { container } = render(<QueueStatusBanner />);
   expect(container).toBeEmptyDOMElement();
 });
+it('never presents an internal native child or a parked parent as an editable queued message', () => {
+  mocks.state.pendingTasks = [{ id: 'child', sessionId: 'child', state: 'queued', native: { nativeTaskId: 'durable-child' } } as MockTask];
+  mocks.state.runtimeTask = { id: 'root', sessionId: 's', state: 'waiting', slotHeld: false };
+  const view = render(<QueueStatusBanner />);
+  expect(view.container).toBeEmptyDOMElement();
+  expect(screen.queryByRole('button', { name: /Send now|Move up|Merge/ })).not.toBeInTheDocument();
+  mocks.state.pendingTasks = []; view.rerender(<QueueStatusBanner />);
+  expect(view.container).toBeEmptyDOMElement();
+});
 it('shows a retry when the queued tasks could not be loaded, even with no tasks', () => {
   mocks.state.pendingTasks = [];
   mocks.state.pendingTask = null;

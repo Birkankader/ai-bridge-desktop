@@ -14,8 +14,8 @@ import { getLogForwarder } from '../api/logging';
 import { toTitle } from '../mappers/sessionTransformer';
 import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir, withWorkspace } from '../router/routes';
 import { useWorkspacesOrNull } from './WorkspacesContext';
-import { InputMode, getAvailableModes, resolveConfiguredInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
-import { MessageType, isAcpHarness, isInsideWorkingDir, isSameWorkingDir } from '@/shared';
+import { InputMode, InputModeValues, getAvailableModes, resolveConfiguredInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
+import { MessageType, isHarnessId, isInsideWorkingDir, isSameWorkingDir, type HarnessId } from '@/shared';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
 import { requestMessageNavigation } from '@/pages/ChatPage/performance/messageNavigation';
@@ -25,6 +25,8 @@ interface SessionContextValue {
   // State (currentSessionId is derived from URL — single source of truth)
   currentSessionId: string | null;
   currentSession: SessionMetaDto | null;
+  /** Runtime established by history loading or listing, including sessions outside the rail's current page. */
+  currentSessionHarness: HarnessId | null;
   sessions: SessionMetaDto[];
   /** Non-fatal reason the backend couldn't list sessions (e.g. WSL host mismatch on win32). */
   sessionsServiceError: SessionServiceError | null;
@@ -190,6 +192,20 @@ export function SessionProvider({ children }: SessionProviderProps) {
   const currentSessionId = parseSessionIdFromPath(bg?.pathname ?? location.pathname);
 
   const [sessions, setSessions] = useState<SessionMetaDto[]>([]);
+  const [loadedSessionHarnesses, setLoadedSessionHarnesses] = useState<Record<string, HarnessId>>({});
+  const listedSession = sessions.find(row => row.id === currentSessionId);
+  const currentSessionHarness = currentSessionId
+    ? loadedSessionHarnesses[currentSessionId] ?? (listedSession ? listedSession.harness ?? 'claude' : null)
+    : isHarnessId(settingsContext?.settings.harness) ? settingsContext.settings.harness : 'claude';
+  const native = currentSessionHarness === 'native';
+  useEffect(() => subscribe(MessageType.SESSION_LOADED, message => {
+    const id = message.payload?.sessionId;
+    if (typeof id !== 'string' || message.payload?.prepend || message.payload?.notFound) return;
+    const reported = message.payload?.harness ?? message.payload?.runtimeId
+      ?? sessions.find(row => row.id === id)?.harness ?? 'claude';
+    if (!isHarnessId(reported)) return;
+    setLoadedSessionHarnesses(previous => previous[id] === reported ? previous : { ...previous, [id]: reported });
+  }), [subscribe, sessions]);
   /**
    * Where the next page continues from, or null when the list is complete.
    *
@@ -227,7 +243,8 @@ export function SessionProvider({ children }: SessionProviderProps) {
 
   // The mode shown on screen: the session-produced value if any, otherwise the settings default,
   // otherwise the app's last-resort default.
-  const inputMode = sessionInputMode ?? configuredInputMode ?? FALLBACK_INPUT_MODE;
+  const inputMode = native ? sessionInputMode === InputModeValues.PLAN ? InputModeValues.PLAN : InputModeValues.ASK_BEFORE_EDIT
+    : sessionInputMode ?? configuredInputMode ?? FALLBACK_INPUT_MODE;
 
   // The mode to request via `--permission-mode` when launching the CLI. Unlike the displayed mode it
   // can be null — when there is neither a session-produced mode nor a default read from settings.
@@ -235,7 +252,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
   // requested from the CLI: `--permission-mode default` means "require approval", not "follow the settings",
   // so it overrides the settings' defaultMode (verified in practice). Only by omitting the flag entirely
   // does the CLI read its own settings file and run with the same value as the GUI.
-  const requestedInputMode = sessionInputMode ?? configuredInputMode;
+  const requestedInputMode = native ? inputMode : sessionInputMode ?? configuredInputMode;
 
   /**
    * A mode the USER just picked: show it, and tell the running CLI about it.
@@ -268,8 +285,8 @@ export function SessionProvider({ children }: SessionProviderProps) {
 
   // Currently available modes (shared by cycling and the select panel).
   const availableModes = useMemo(
-    () => getAvailableModes(bypassDisabled, autoModeAvailable),
-    [bypassDisabled, autoModeAvailable],
+    () => native ? [InputModeValues.ASK_BEFORE_EDIT, InputModeValues.PLAN] : getAvailableModes(bypassDisabled, autoModeAvailable),
+    [bypassDisabled, autoModeAvailable, native],
   );
 
   const cycleInputMode = useCallback(() => {
@@ -578,7 +595,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       updatedAt: now,
       messageCount: 0,
       isSidechain: false,
-      ...(isAcpHarness(harness) ? { harness } : {}),
+      ...(isHarnessId(harness) && harness !== 'claude' ? { harness } : {}),
     });
     newlyCreatedSessionIds.current.add(sessionId);
     // A chat that belongs to a listed workspace other than this window's own is listed under that
@@ -612,6 +629,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
   const value: SessionContextValue = {
     currentSessionId,
     currentSession,
+    currentSessionHarness,
     sessions,
     sessionsServiceError,
     sessionState,
@@ -659,4 +677,8 @@ export function useSessionContext() {
     throw new Error('useSessionContext must be used within a SessionProvider');
   }
   return context;
+}
+
+export function useSessionContextOrNull() {
+  return useContext(SessionContext);
 }

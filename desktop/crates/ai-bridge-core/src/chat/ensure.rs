@@ -237,6 +237,11 @@ impl ChatDriver {
             app_settings.get("harness").unwrap_or(&Value::Null),
         )
         .await;
+        if harness == "native" {
+            return Err(super::ChatError(
+                "Built-in AI Bridge sessions must start through the engine runtime.".into(),
+            ));
+        }
         let acp = is_acp_harness(&harness);
         let computer_use = app_settings.get("computerUse") == Some(&Value::Bool(true));
         let web_tools = app_settings.get("webTools") == Some(&Value::Bool(true));

@@ -100,6 +100,7 @@ export function createStreamRefs(): StreamRefs {
  * keeps the subscriptions and the returned actions stable.
  */
 export interface LatestRefs {
+  sessionIdRef: Box<string | null | undefined>;
   onStreamStartRef: Box<UseChatStreamOptions['onStreamStart']>;
   onStreamEndRef: Box<UseChatStreamOptions['onStreamEnd']>;
   onErrorRef: Box<UseChatStreamOptions['onError']>;
@@ -112,6 +113,7 @@ export interface LatestRefs {
 
 export function createLatestRefs(send: ChatStreamBridge['send']): LatestRefs {
   return {
+    sessionIdRef: { current: undefined },
     onStreamStartRef: { current: undefined },
     onStreamEndRef: { current: undefined },
     onErrorRef: { current: undefined },

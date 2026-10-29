@@ -247,6 +247,8 @@ struct Entry {
     /// Messages written to this turn's CLI that it has not acknowledged yet, oldest first.
     pending_steers: Vec<String>,
     result_pending: bool,
+    native_group: Option<String>,
+    resume: Option<tokio::sync::oneshot::Sender<bool>>,
 }
 
 impl Entry {
@@ -300,6 +302,15 @@ impl State {
 
     fn is_active(&self, session_id: &str, task_id: &str) -> bool {
         self.active.get(session_id).is_some_and(|id| id == task_id)
+    }
+
+    fn occupied(&self) -> usize {
+        self.entries
+            .iter()
+            .filter(|e| {
+                self.is_active(&e.task.session_id, &e.task.id) && e.task.slot_held != Some(false)
+            })
+            .count()
     }
 
     fn snapshot(&self) -> RuntimeTaskSnapshot {
@@ -390,6 +401,9 @@ impl Inner {
             return;
         };
         let mut entry = state.entries.remove(index);
+        if let Some(resume) = entry.resume.take() {
+            let _ = resume.send(false);
+        }
         Self::end(&mut entry, end, error);
         self.emit(state, Some(&entry.task));
     }
@@ -408,8 +422,35 @@ impl Inner {
             return;
         }
         for index in 0..state.entries.len() {
-            if state.active.len() >= state.limit as usize {
+            if state.occupied() >= state.limit as usize {
                 break;
+            }
+            let candidate = &state.entries[index];
+            if candidate.task.state == RuntimeTaskState::Resuming {
+                let entry = &mut state.entries[index];
+                entry.task.slot_held = Some(true);
+                entry.task.state = RuntimeTaskState::Running;
+                if let Some(resume) = entry.resume.take() {
+                    let _ = resume.send(true);
+                }
+                let task = entry.task.clone();
+                self.emit(state, Some(&task));
+                continue;
+            }
+            if let Some(group) = &candidate.native_group {
+                if state
+                    .entries
+                    .iter()
+                    .filter(|e| {
+                        e.native_group.as_ref() == Some(group)
+                            && state.is_active(&e.task.session_id, &e.task.id)
+                            && e.task.slot_held != Some(false)
+                    })
+                    .count()
+                    >= 2
+                {
+                    continue;
+                }
             }
             let entry = &mut state.entries[index];
             if entry.task.state != RuntimeTaskState::Queued
@@ -421,6 +462,9 @@ impl Inner {
             state
                 .active
                 .insert(entry.task.session_id.clone(), entry.task.id.clone());
+            if entry.task.native.is_some() {
+                entry.task.slot_held = Some(true);
+            }
             entry.task.state = RuntimeTaskState::Starting;
             entry.task.started_at = Some(now_millis());
             let (task, work, on_error, flags) = (
@@ -466,6 +510,12 @@ impl Inner {
                     self.finish(&mut state, &task_id, RuntimeTaskState::Cancelled, None);
                     self.pump(&mut state);
                 } else if let Some(entry) = state.get_mut(&task_id) {
+                    if matches!(
+                        entry.task.state,
+                        RuntimeTaskState::Waiting | RuntimeTaskState::Resuming
+                    ) {
+                        return;
+                    }
                     let stopping = lock(&flags).cancelled;
                     entry.task.state = if stopping {
                         RuntimeTaskState::Stopping
@@ -583,7 +633,7 @@ impl TaskLimiter {
     /// Internal work (a held message, a notification): FIFO with everything else, never a
     /// candidate for the editable queue.
     pub fn enqueue(&self, turn: TurnRequest) -> Result<RuntimeTask, TaskError> {
-        self.admit(turn, None)
+        self.admit(turn, None, None, None)
     }
 
     /// Every user send gets its own FIFO slot without interrupting active work. The returned task
@@ -593,10 +643,16 @@ impl TaskLimiter {
         turn: TurnRequest,
         user: UserTurn,
     ) -> Result<RuntimeTask, TaskError> {
-        self.admit(turn, Some(user))
+        self.admit(turn, Some(user), None, None)
     }
 
-    fn admit(&self, turn: TurnRequest, user: Option<UserTurn>) -> Result<RuntimeTask, TaskError> {
+    fn admit(
+        &self,
+        turn: TurnRequest,
+        user: Option<UserTurn>,
+        native: Option<super::types::NativeTaskRelationship>,
+        native_group: Option<String>,
+    ) -> Result<RuntimeTask, TaskError> {
         let mut state = self.inner.lock();
         if state.closed {
             return Err(TaskError("The backend is shutting down.".into()));
@@ -631,6 +687,8 @@ impl TaskLimiter {
             steering: false,
             replaced_by: None,
             error: None,
+            slot_held: native.as_ref().map(|_| false),
+            native,
         };
         let id = task.id.clone();
         state.entries.push(Entry {
@@ -643,10 +701,110 @@ impl TaskLimiter {
             steering,
             pending_steers: Vec::new(),
             result_pending: false,
+            native_group,
+            resume: None,
         });
         self.inner.emit(&state, Some(&task));
         self.inner.pump(&mut state);
         Ok(state.get(&id).map_or(task, |entry| entry.task.clone()))
+    }
+
+    /// Opt-in native identity. Internal child work must be annotated before admission.
+    pub fn enqueue_native(
+        &self,
+        turn: TurnRequest,
+        native: super::types::NativeTaskRelationship,
+        group: Option<String>,
+    ) -> Result<RuntimeTask, TaskError> {
+        self.admit_native(turn, native, group)
+    }
+    fn admit_native(
+        &self,
+        turn: TurnRequest,
+        native: super::types::NativeTaskRelationship,
+        group: Option<String>,
+    ) -> Result<RuntimeTask, TaskError> {
+        self.admit(turn, None, Some(native), group)
+    }
+    pub fn set_native(
+        &self,
+        session: &str,
+        expected: &str,
+        native: super::types::NativeTaskRelationship,
+        group: Option<String>,
+    ) -> Result<(), TaskError> {
+        let mut state = self.inner.lock();
+        let entry = state
+            .get_mut(expected)
+            .filter(|e| e.task.session_id == session)
+            .ok_or_else(|| TaskError("Native task is stale".into()))?;
+        entry.task.native = Some(native);
+        if entry.task.state == RuntimeTaskState::Starting {
+            entry.task.state = RuntimeTaskState::Running;
+        }
+        entry.task.slot_held = Some(!matches!(
+            entry.task.state,
+            RuntimeTaskState::Waiting | RuntimeTaskState::Resuming | RuntimeTaskState::Queued
+        ));
+        entry.native_group = group;
+        let task = entry.task.clone();
+        self.inner.emit(&state, Some(&task));
+        Ok(())
+    }
+    /// Release capacity while retaining the exact session owner and original future.
+    pub fn park_native(&self, session: &str, expected: &str) -> Result<(), TaskError> {
+        let mut state = self.inner.lock();
+        if !state.is_active(session, expected) {
+            return Err(TaskError("Native task is stale".into()));
+        }
+        let entry = state.get_mut(expected).unwrap();
+        if entry.task.native.is_none() || entry.cancelled() {
+            return Err(TaskError("Native task cannot wait".into()));
+        }
+        if entry.task.state == RuntimeTaskState::Waiting {
+            return Ok(());
+        }
+        if entry.task.slot_held == Some(false) {
+            return Err(TaskError("Native task already resuming".into()));
+        }
+        entry.task.slot_held = Some(false);
+        entry.task.state = RuntimeTaskState::Waiting;
+        let task = entry.task.clone();
+        self.inner.emit(&state, Some(&task));
+        self.inner.pump(&mut state);
+        Ok(())
+    }
+    /// A FIFO ticket wakes the same future; the original Work is never replayed.
+    pub async fn resume_native(&self, session: &str, expected: &str) -> Result<(), TaskError> {
+        let receive = {
+            let mut state = self.inner.lock();
+            if !state.is_active(session, expected) {
+                return Err(TaskError("Native task is stale".into()));
+            }
+            let entry = state.get_mut(expected).unwrap();
+            if entry.cancelled() {
+                return Err(TaskError("Native task cancelled".into()));
+            }
+            if entry.task.state != RuntimeTaskState::Waiting {
+                return Err(TaskError("Native task is not waiting".into()));
+            }
+            let (send, receive) = tokio::sync::oneshot::channel();
+            entry.resume = Some(send);
+            entry.task.state = RuntimeTaskState::Resuming;
+            let task = entry.task.clone();
+            self.inner.emit(&state, Some(&task));
+            // Move the resume ticket behind all work already queued, without changing ownership.
+            let index = state.position(expected).unwrap();
+            let entry = state.entries.remove(index);
+            state.entries.push(entry);
+            self.inner.pump(&mut state);
+            receive
+        };
+        if receive.await.unwrap_or(false) {
+            Ok(())
+        } else {
+            Err(TaskError("Native task cancelled".into()))
+        }
     }
 
     /// The user messages of one session that wait or are starting, as `GET_RUNTIME_TASKS` lists
@@ -1048,6 +1206,9 @@ impl TaskLimiter {
             return true;
         }
         if let Some(entry) = state.get_mut(task_id) {
+            if let Some(resume) = entry.resume.take() {
+                let _ = resume.send(false);
+            }
             entry.task.state = RuntimeTaskState::Stopping;
             let task = entry.task.clone();
             self.inner.emit(state, Some(&task));
@@ -1097,6 +1258,11 @@ impl TaskLimiter {
         for (id, queued) in ids {
             if let Some(entry) = state.get(&id) {
                 entry.cancel();
+            }
+            if let Some(entry) = state.get_mut(&id) {
+                if let Some(resume) = entry.resume.take() {
+                    let _ = resume.send(false);
+                }
             }
             if queued {
                 self.inner
@@ -1709,6 +1875,8 @@ mod tests {
             steering: false,
             replaced_by: None,
             error: None,
+            slot_held: None,
+            native: None,
         }
     }
 
@@ -2334,5 +2502,141 @@ mod tests {
         // A queued task is not the slot's owner.
         assert!(!limiter.mark_stopping(&third.id));
         assert!(!limiter.mark_stopping("nope"));
+    }
+    fn native_identity(
+        root: &str,
+        child: Option<&str>,
+    ) -> super::super::types::NativeTaskRelationship {
+        super::super::types::NativeTaskRelationship {
+            runtime_id: "native".into(),
+            root_session_id: root.into(),
+            root_run_id: "run".into(),
+            native_task_id: child.map(str::to_owned),
+            pending_permission_count: Some(0),
+        }
+    }
+    #[tokio::test]
+    async fn native_park_retains_session_owner_resume_never_replays_work() {
+        let limiter = limiter(1);
+        let work = Arc::new(AtomicUsize::new(0));
+        let root = limiter
+            .enqueue_native(
+                turn("root", counting(&work)),
+                native_identity("root", None),
+                None,
+            )
+            .unwrap();
+        flush().await;
+        let next = limiter.enqueue(turn("root", counting(&work))).unwrap();
+        let child = limiter
+            .enqueue_native(
+                turn("child", counting(&work)),
+                native_identity("root", Some("child")),
+                Some("group".into()),
+            )
+            .unwrap();
+        limiter.park_native("root", &root.id).unwrap();
+        flush().await;
+        assert_eq!(
+            limiter.get(&root.id).unwrap().state,
+            RuntimeTaskState::Waiting
+        );
+        assert_eq!(limiter.get(&root.id).unwrap().slot_held, Some(false));
+        assert_eq!(
+            limiter.get(&next.id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
+        assert_eq!(
+            limiter.get(&child.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
+        let resume = {
+            let limiter = limiter.clone();
+            let id = root.id.clone();
+            tokio::spawn(async move { limiter.resume_native("root", &id).await })
+        };
+        flush().await;
+        assert_eq!(
+            limiter.get(&root.id).unwrap().state,
+            RuntimeTaskState::Resuming
+        );
+        assert!(limiter.resume_native("root", &root.id).await.is_err());
+        limiter.release("child", Outcome::Completed, Some(&child.id));
+        resume.await.unwrap().unwrap();
+        flush().await;
+        assert_eq!(work.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            limiter.get(&next.id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
+        limiter.release("root", Outcome::Completed, Some(&root.id));
+        flush().await;
+        assert_eq!(work.load(Ordering::SeqCst), 3);
+    }
+    #[tokio::test]
+    async fn native_cancel_resume_wakes_without_capacity_and_preserves_next_turn() {
+        let limiter = limiter(1);
+        let work = Arc::new(AtomicUsize::new(0));
+        let root = limiter
+            .enqueue_native(
+                turn("root", counting(&work)),
+                native_identity("root", None),
+                None,
+            )
+            .unwrap();
+        flush().await;
+        let child = limiter.enqueue(turn("other", counting(&work))).unwrap();
+        limiter.park_native("root", &root.id).unwrap();
+        flush().await;
+        let resume = {
+            let limiter = limiter.clone();
+            let id = root.id.clone();
+            tokio::spawn(async move { limiter.resume_native("root", &id).await })
+        };
+        flush().await;
+        limiter.mark_stopping(&root.id);
+        assert!(resume.await.unwrap().is_err());
+        assert_eq!(limiter.get(&root.id).unwrap().slot_held, Some(false));
+        assert_eq!(
+            limiter.get(&child.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
+        limiter.release("root", Outcome::Cancelled, Some(&root.id));
+        assert!(limiter.park_native("root", &root.id).is_err());
+    }
+    #[tokio::test]
+    async fn native_child_group_cap_does_not_occupy_extra_global_slots() {
+        let limiter = limiter(16);
+        let work = Arc::new(AtomicUsize::new(0));
+        let mut tasks = vec![];
+        for i in 0..4 {
+            tasks.push(
+                limiter
+                    .enqueue_native(
+                        turn(&format!("child-{i}"), counting(&work)),
+                        native_identity("root", Some("child")),
+                        Some("group".into()),
+                    )
+                    .unwrap(),
+            );
+        }
+        let other = limiter.enqueue(turn("unrelated", counting(&work))).unwrap();
+        flush().await;
+        assert_eq!(work.load(Ordering::SeqCst), 3);
+        assert_eq!(
+            limiter.get(&tasks[2].id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
+        assert_eq!(
+            limiter.get(&other.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
+        limiter.release("child-0", Outcome::Completed, Some(&tasks[0].id));
+        flush().await;
+        assert_eq!(work.load(Ordering::SeqCst), 4);
+        assert_eq!(
+            limiter.get(&tasks[3].id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
     }
 }

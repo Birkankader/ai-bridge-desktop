@@ -65,7 +65,7 @@ pub(crate) fn at_or_inside(root: &Path, path: &Path) -> bool {
 }
 
 /// What `stat` said about a file at one moment.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FileStamp {
     pub size: u64,
     /// The volume and the file on it (`dev:ino`): a file replaced by another has another identity.

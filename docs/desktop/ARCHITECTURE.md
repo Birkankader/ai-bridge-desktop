@@ -1,5 +1,9 @@
 # AI Bridge Desktop — architecture
 
+**Runtime amendment, accepted by the user 2026-10-28:** AI Bridge includes an in-process Rust coding harness with a configured model gateway/API key; external Claude Code, OpenCode and DeepSeek agents are optional adapters. [NATIVE_RUNTIME.md](./NATIVE_RUNTIME.md) defines its event/storage/provider/tool contracts, first-delivery limits and checkpoint/compaction/MCP/delegation roadmap. This amendment supersedes the older CLI-only runtime descriptions below; the Tauri/Host/Rust architecture remains in force.
+
+Native delegation is owned by `ai-bridge-core::native::delegation`: one root run owns independent child contexts, exact permissions, durable reports and cleanup. The existing limiter separates session ownership from execution permits for cooperative native waits; native effects share a lease across overlapping canonical roots. Root IPC/events and the parent task panel expose children without adding a Tauri business-logic layer or external-agent dependency. Native child worktrees keep execution files separate while session journals retain their original project ownership. Native forks are non-destructive journal prefixes in a new root session, written and validated by `native::fork`. [Native delegation](./NATIVE_RUNTIME.md#native-delegation) records bounds and recovery; [worktree isolation](./NATIVE_RUNTIME.md#native-delegated-task-worktrees) records baseline preservation, retained changes and the limits of file separation; [native fork](./NATIVE_RUNTIME.md#native-conversation-fork) records branch identity, saved-output relocation and checkpoint scope.
+
 Status: accepted 2026-10-27. R6 (retirement, documentation, installer and updates) is done as of 2026-10-28; the final validation of section 9.5 is still to come. Decisions taken by the user:
 
 - AI Bridge becomes a standalone **Tauri** desktop app; the UI follows the **Odak** design on the Design canvas (boards
@@ -56,6 +60,8 @@ desktop/
       src/host.rs            the Host trait (the Bridge)
       src/router.rs          MessageType → handler dispatch, push Sink
       src/cli/               locate, argv, spawn, stream-json, control requests, registry, kill
+      src/engine/            fixed runtime resolution before any CLI launch
+      src/native/            model protocol, private profile, journal, supervised loop and tools
       src/sessions/          transcripts, list, history, active chain, titles, fork, rewind
       src/settings/          settings.js, project settings, Claude settings files, atomic JSON
       src/<domain>/          mcp, files, review, scheduler, recovery, context, workspaces, …

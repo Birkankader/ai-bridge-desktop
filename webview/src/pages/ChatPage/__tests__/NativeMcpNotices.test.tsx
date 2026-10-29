@@ -1,0 +1,84 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
+import type { EngineEventEnvelope } from '@/shared';
+import type { LoadedMessageDto } from '@/types';
+import { NativeJournal } from '../NativeJournal';
+import { NativeMcpNotices } from '../NativeMcpNotices';
+import { nativeTask } from '@/__tests__/nativeDelegationFixtures';
+
+const state = vi.hoisted(() => ({ messages: [] as LoadedMessageDto[] }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamMessages: () => state.messages }));
+afterEach(cleanup);
+function frame(seq: number, event: EngineEventEnvelope['event']): EngineEventEnvelope {
+  return { schemaVersion: 1, runtimeId: 'native', sessionId: 's', runId: 'run', seq, timestamp: '2026-10-28T12:00:00Z', event };
+}
+describe('native MCP journal and outcomes', () => {
+  it('pins the original child checkpoint recovery notice as status without calling it uncertain', () => {
+    const notice = frame(12, { type: 'delegation_child_notice', taskId: 'child-task', childSessionId: 'child-session', childRunId: 'child-run', sourceSeq: 10, sourceEventSha256: 'original-hash', message: 'Child files restored: parser.ts. The transcript remains intact. Inspect the restored files before acting.' });
+    state.messages = projectNativeHistory([notice]);
+    render(<NativeMcpNotices />);
+    expect(screen.getByRole('status')).toHaveTextContent('Child file checkpoint notice');
+    expect(screen.getByRole('status')).toHaveTextContent('Child files restored: parser.ts. The transcript remains intact. Inspect the restored files before acting.');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(state.messages.flatMap(message => message.nativeEvents ?? [])).toEqual([notice]);
+  });
+  it('shows recovered receipts as historical data for a new turn without replay controls or invented provider messages', () => {
+    const task = nativeTask({ rootSessionId: 's', parentSessionId: 's', rootRunId: 'previous-run', status: 'completed', pendingPermission: undefined,
+      result: { receiptId: 'receipt', text: 'The saved child report.', truncated: false, totalBytes: 23, nextOffset: null, sha256: 'hash', sourceHeadSeq: 8, sourceJournalSha256: 'journal-hash', inspectionRequired: false } });
+    const recovered = frame(13, { type: 'delegation_recovered_results', sourceRootRunId: 'previous-run', receiptIds: ['receipt'], results: [task] });
+    state.messages = projectNativeHistory([recovered, recovered]);
+    render(<NativeMcpNotices />);
+    expect(screen.getByRole('status')).toHaveTextContent('Recovered results from run previous-run');
+    expect(screen.getByRole('status')).toHaveTextContent('No child was restarted and no prior action was replayed.');
+    fireEvent.click(screen.getByText('Inspect parser · Completed'));
+    expect(screen.getByText('The saved child report.')).toBeVisible();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(state.messages.flatMap(message => message.nativeEvents ?? [])).toEqual([recovered]);
+    expect(state.messages.some(message => message.type === 'user' || message.type === 'assistant')).toBe(false);
+  });
+  it('pins the complete authoritative child uncertainty notice outside summaries after reload', () => {
+    state.messages = projectNativeHistory([frame(9, { type: 'delegation_uncertain', taskId: 'child-task', childSessionId: 'child-session', childRunId: 'child-run', sourceSeq: 7, sourceEventSha256: 'hash', message: 'Command was dispatched; its external effects cannot be verified. Inspect transaction 42.' })]);
+    render(<NativeMcpNotices />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Unknown effects; inspection required');
+    expect(screen.getByRole('alert')).toHaveTextContent('child-task · child-session · child-run');
+    expect(screen.getByRole('alert')).toHaveTextContent('Command was dispatched; its external effects cannot be verified. Inspect transaction 42.');
+  });
+  it('shows durable uncertainty outside summaries after reload and never replays', () => {
+    const uncertain = frame(3, { type: 'mcp_uncertain', toolCallId: 'call-id', serverId: 'server-id', serverName: 'Payments', originalToolName: 'transfer', configRevision: 'config', message: 'Connection ended after dispatch' });
+    state.messages = projectNativeHistory([uncertain]);
+    render(<NativeMcpNotices />);
+    expect(screen.getByRole('alert')).toHaveTextContent('MCP outcome unknown');
+    expect(screen.getByRole('alert')).toHaveTextContent('Payments · transfer · call-id');
+    expect(screen.getByText(/will not be replayed automatically/)).toBeVisible();
+  });
+  it('keeps the complete raw response separate from model output and gives hashed tools meaningful labels', () => {
+    const raw = { jsonrpc: '2.0', id: 42, unknownFuture: { preserved: true }, result: { content: [{ type: 'image', data: 'base64-original', mimeType: 'image/png' }], structuredContent: { count: 3 }, isError: true } };
+    const events = [
+      frame(1, { type: 'toolset_snapshot', toolsetId: 'snapshot', definitions: [], mcp: [{ modelName: 'mcp_hash', serverId: 'server', configRevision: 'r', catalogueRevision: 'c', originalName: 'inspect', inputSchemaSha256: 'h' }] }),
+      frame(2, { type: 'tool_call', toolCallId: 'call', name: 'mcp_hash', arguments: {} }),
+      frame(3, { type: 'mcp_response', serverId: 'server', configRevision: 'r', catalogueRevision: 'c', toolCallId: 'call', method: 'tools/call', raw }),
+      frame(4, { type: 'tool_result', toolCallId: 'call', name: 'mcp_hash', content: 'Tool reported isError=true; 1 nontext block not sent to model', isError: true, outcome: 'completed', mcp: { serverId: 'server', serverName: 'Service', originalToolName: 'inspect', configRevision: 'r' } }),
+    ];
+    state.messages = projectNativeHistory(events);
+    const result = state.messages.find(message => message.uuid === 'native-result:call')!;
+    expect(result.message?.content).toContain('Service · inspect — error');
+    expect(result.message?.content).not.toContain('outcome unknown');
+    expect(result.message?.content).not.toContain('base64-original');
+    expect(state.messages.find(message => message.uuid === 'native-tool:call')?.message?.content).toContain('inspect · server');
+    expect(state.messages.flatMap(message => message.nativeEvents ?? [])).toEqual(events);
+    render(<><NativeMcpNotices /><NativeJournal /></>);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const details = screen.getByText('AI Bridge event records').closest('details')!;
+    details.open = true; fireEvent(details, new Event('toggle'));
+    expect(screen.getByText(/"unknownFuture"/)).toHaveTextContent('base64-original');
+    expect(screen.getByText(/not sent as model input/)).toBeVisible();
+  });
+  it('distinguishes unknown and refused execution from known tool errors', () => {
+    for (const [outcome, label] of [['unknown', 'outcome unknown'], ['not_started', 'not started']] as const) {
+      const messages = projectNativeHistory([frame(1, { type: 'tool_result', toolCallId: 'call', name: 'mcp_hash', content: 'Stopped', isError: true, outcome,
+        mcp: { serverId: 's', serverName: 'Service', originalToolName: 'update', configRevision: 'r' } })]);
+      expect(messages.find(message => message.uuid === 'native-result:call')?.message?.content).toContain(`Service · update — ${label}`);
+    }
+  });
+});

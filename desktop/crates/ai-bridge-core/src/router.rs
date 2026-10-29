@@ -37,6 +37,9 @@ pub const CONCURRENCY_PER_CONNECTION: usize = 16;
 /// callback). They must not queue behind full slots and keep that handler waiting forever. The
 /// list is `ws-server.ts:329-331`.
 const CONTROL_MESSAGES: &[MessageType] = &[
+    MessageType::CANCEL_NATIVE_TASK,
+    MessageType::ANSWER_NATIVE_TASK_PERMISSION,
+    MessageType::CANCEL_NATIVE_MCP_DISCOVERY,
     MessageType::TOOL_RESPONSE,
     MessageType::STOP_SESSION,
     MessageType::SUBMIT_MCP_OAUTH_CALLBACK_URL,
@@ -977,16 +980,20 @@ mod tests {
 
     #[test]
     fn the_messages_that_skip_the_queue_are_named_by_their_message_type() {
-        for kind in [
+        let expected = [
+            MessageType::CANCEL_NATIVE_TASK,
+            MessageType::ANSWER_NATIVE_TASK_PERMISSION,
+            MessageType::CANCEL_NATIVE_MCP_DISCOVERY,
             MessageType::TOOL_RESPONSE,
             MessageType::STOP_SESSION,
             MessageType::SUBMIT_MCP_OAUTH_CALLBACK_URL,
             MessageType::CANCEL_MCP_SERVER_AUTHENTICATION,
-        ] {
+        ];
+        for kind in expected {
             assert!(is_control(kind.as_str()), "{kind}");
         }
         assert!(!is_control("GET_SETTINGS"));
         assert!(!is_control("tool_response"));
-        assert_eq!(CONTROL_MESSAGES.len(), 4);
+        assert_eq!(CONTROL_MESSAGES, expected.as_slice());
     }
 }

@@ -24,7 +24,7 @@ export function HarnessRow() {
       label={t('cli.harness.label')}
       description={isAcpHarness(harness)
         ? t('cli.harness.externalNote', { harness: HARNESS_LABELS[harness] })
-        : t('cli.harness.description')}
+        : harness === 'native' ? t('native.harnessDescription') : t('cli.harness.description')}
       isOverridden={isOverridden(SettingKey.HARNESS)}
     >
       <Select

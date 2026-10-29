@@ -21,7 +21,7 @@ export function QueueStatusBanner() {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const drag = useRef<{ id: string; startY: number; target: string | null } | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
-  const tasks = pendingTasks.length ? pendingTasks : runtimeTask && ['queued', 'starting'].includes(runtimeTask.state) ? [runtimeTask] : [];
+  const tasks = (pendingTasks.length ? pendingTasks : runtimeTask && ['queued', 'starting'].includes(runtimeTask.state) ? [runtimeTask] : []).filter(task => !task.native?.nativeTaskId);
   const editable = tasks.filter(task => task.state === 'queued' && !task.steering && task.userMessageId);
   const selected = editable.filter(task => selectedIds.includes(task.id));
   const disabled = busy || isConnected === false;

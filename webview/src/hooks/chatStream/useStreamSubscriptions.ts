@@ -5,6 +5,7 @@ import {
   handleStreamEnd, handleTaskQueueChanged, handleUserMessageBroadcast,
 } from './handlers/backendEvents';
 import { handleCliEvent } from './handlers/cliEvent';
+import { handleEngineEvent } from './handlers/engineEvent';
 import type { ChatStreamRuntime } from './runtime';
 import type { ChatStreamBridge } from './types';
 
@@ -19,6 +20,7 @@ export function useStreamSubscriptions(rt: ChatStreamRuntime, subscribe: ChatStr
     const unsubscribeRecoveryStatus = subscribe(MessageType.API_RECOVERY_STATUS, message => handleApiRecoveryStatus(rt, message));
     const unsubscribeContextBudget = subscribe(MessageType.CONTEXT_BUDGET, message => handleContextBudget(rt, message));
     const unsubscribeCliEvent = subscribe(MessageType.CLI_EVENT, message => handleCliEvent(rt, message));
+    const unsubscribeEngineEvent = subscribe(MessageType.ENGINE_EVENT, message => handleEngineEvent(rt, message));
     const unsubscribeServiceError = subscribe(MessageType.SERVICE_ERROR, message => handleServiceError(rt, message));
     const unsubscribeAuthDiagnosis = subscribe(MessageType.AUTH_ERROR_DIAGNOSIS, message => handleAuthErrorDiagnosis(rt, message));
     const unsubscribeQueue = subscribe(MessageType.TASK_QUEUE_CHANGED, message => handleTaskQueueChanged(rt, message));
@@ -31,6 +33,7 @@ export function useStreamSubscriptions(rt: ChatStreamRuntime, subscribe: ChatStr
       unsubscribeRecoveryStatus();
       unsubscribeContextBudget();
       unsubscribeCliEvent();
+      unsubscribeEngineEvent();
       unsubscribeServiceError();
       unsubscribeAuthDiagnosis();
       unsubscribeUserBroadcast();

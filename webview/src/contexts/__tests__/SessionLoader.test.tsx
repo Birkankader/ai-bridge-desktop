@@ -87,6 +87,25 @@ describe('SessionLoader locally created session lifecycle', () => {
     state.loadMessages.mockImplementation((messages: string[]) => { state.transcript = [...messages]; });
   });
 
+  it('loads native owned events through the projection while preserving raw provider records', () => {
+    state.sessionId = 'native-session';
+    render(<SessionLoader><span>native chat</span></SessionLoader>);
+    const events = [
+      { schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run-1', seq: 1,
+        timestamp: '2026-10-28T12:00:00Z', event: { type: 'turn_started', messageId: 'u', content: 'Read a file' } },
+      { schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run-1', seq: 2,
+        timestamp: '2026-10-28T12:00:01Z', event: { type: 'assistant_message', messageId: 'a', text: 'Read complete' },
+        provider: { protocol: 'openai_chat_completions', raw: { unknown_field: ['unchanged'] } } },
+    ];
+    act(() => state.listeners.get(MessageType.SESSION_LOADED)?.({ payload: {
+      sessionId: 'native-session', runtimeId: 'native', messages: [], engineEvents: events, hasMore: false,
+    } }));
+    const rows = state.loadMessages.mock.calls[0][0];
+    expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ uuid: 'a', runtimeId: 'native', message: { role: 'assistant', content: 'Read complete' } })]));
+    expect(rows.flatMap((row: { nativeEvents?: unknown[] }) => row.nativeEvents ?? [])).toEqual(events);
+    expect(state.setPaginationState).toHaveBeenCalledWith(false, null);
+  });
+
   it('preserves the first optimistic send without loading before the CLI writes history', () => {
     const view = render(<SessionLoader><span>chat</span></SessionLoader>);
     state.reset.mockClear();

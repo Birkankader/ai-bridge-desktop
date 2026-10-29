@@ -348,3 +348,46 @@ describe('permission lifecycle across conversations and delivery failures', () =
     expect(result.current.pending?.controlRequestId).toBe('restored');
   });
 });
+
+describe('native permission IPC', () => {
+  const frame = (event: Record<string, unknown>, runId = 'native-run') => ({ schemaVersion: 1, runtimeId: 'native',
+    sessionId: 'session-1', runId, seq: 1, timestamp: '2026-10-28T12:00:00Z', event });
+  const request = () => frame({ type: 'permission_requested', requestId: 'native-request', toolCallId: 'native-tool',
+    name: 'run_command', arguments: { command: 'npm test' },
+    preview: { shell: 'C:\\Windows\\System32\\cmd.exe', command: 'npm test', cwd: 'D:\\project' } });
+  beforeEach(() => {
+    vi.clearAllMocks(); mockSessionId = 'session-1';
+    const mock = createMockBridge(); mockBridge = mock.bridge; mockEmit = mock.emit;
+  });
+  it('sends exact run-bound approval without replacing arguments or granting future approvals', async () => {
+    const { result } = renderHook(() => usePendingPermissions());
+    act(() => mockEmit(MessageType.ENGINE_EVENT, request()));
+    expect(result.current.pending?.nativePreview).toMatchObject({ cwd: 'D:\\project', command: 'npm test' });
+    expect(result.current.pending?.riskLevel).toBe('high');
+    await act(async () => { expect(await result.current.approve('native-request')).toBe(true); });
+    expect(mockBridge.request).toHaveBeenCalledWith(MessageType.TOOL_RESPONSE, {
+      sessionId: 'session-1', runId: 'native-run', controlRequestId: 'native-request', toolUseId: 'native-tool', approved: true,
+    });
+    expect(mockApprove).not.toHaveBeenCalled();
+  });
+  it('keeps a rejected stale answer visible and removes it when its run ends', async () => {
+    mockBridge.request.mockResolvedValue({ status: 'error', error: 'Stale run' });
+    const { result } = renderHook(() => usePendingPermissions());
+    act(() => mockEmit(MessageType.ENGINE_EVENT, request()));
+    await act(async () => { expect(await result.current.approve('native-request')).toBe(false); });
+    expect(result.current.pending?.error).toBeTruthy();
+    act(() => mockEmit(MessageType.ENGINE_EVENT, frame({ type: 'turn_ended', status: 'cancelled' })));
+    expect(result.current.pending).toBeNull();
+  });
+  it('restores only active native approvals after reload; old crash records remain nonactionable', () => {
+    const { result } = renderHook(() => usePendingPermissions());
+    const snapshot = { sessionId: 'session-1', runtimeId: 'native', engineEvents: [request()] };
+    act(() => mockEmit(MessageType.SESSION_LOADED, { ...snapshot, nativeRunActive: false }));
+    expect(result.current.pending).toBeNull();
+    act(() => mockEmit(MessageType.SESSION_LOADED, { ...snapshot, nativeRunActive: true }));
+    expect(result.current.pending?.runId).toBe('native-run');
+    act(() => mockEmit(MessageType.SESSION_LOADED, { ...snapshot, nativeRunActive: true,
+      engineEvents: [request(), frame({ type: 'permission_resolved', requestId: 'native-request', toolCallId: 'native-tool', approved: false })] }));
+    expect(result.current.pending).toBeNull();
+  });
+});

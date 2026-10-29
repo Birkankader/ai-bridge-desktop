@@ -14,18 +14,19 @@
 //!   legacy **SSE** (a GET event stream that names an endpoint to POST to).
 //!
 //! What it deliberately does not do: sign in. A request carries the headers of the config and
-//! nothing else, so an OAuth-protected server answers 401 and the caller says so (the sign-in
-//! belongs to the Claude CLI; see `getMcpServerToolsHandler`). Server-initiated requests are
-//! answered with "method not found", except `ping`.
+//! nothing else, so an OAuth-protected server answers 401 and the caller says so (see
+//! `getMcpServerToolsHandler`). Server-initiated requests are answered with "method not found",
+//! except `ping`; a caller may install a [`ServerRequestHandler`] for one method (stdio only).
 
 use super::text::{SseParser, Utf8Decoder};
 use crate::cli::{CliChild, CliStdin, CliStdout, Env, LiveChildren, SpawnSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
-/// `LATEST_PROTOCOL_VERSION` of SDK 1.29.
+/// Newest legacy initialized revision this client supports; not a universal latest revision.
 pub const LATEST_PROTOCOL_VERSION: &str = "2025-11-25";
 /// `SUPPORTED_PROTOCOL_VERSIONS` of SDK 1.29.
 pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 5] = [
@@ -67,6 +68,13 @@ impl McpError {
 }
 
 /// One way of exchanging JSON-RPC messages with a server.
+/// Answers a request the SERVER made while one of ours is in flight. `None` leaves it to the
+/// default `ping`/method-not-found reply. Attached only where an approval channel exists.
+#[async_trait]
+pub trait ServerRequestHandler: Send + Sync {
+    async fn handle(&self, request: Value) -> Option<Value>;
+}
+
 #[async_trait]
 pub trait McpTransport: Send {
     /// Spawn the process / open the stream.
@@ -78,6 +86,11 @@ pub trait McpTransport: Send {
     async fn notify(&mut self, message: Value) -> Result<(), McpError>;
     /// The version both sides agreed on, for transports that name it in a header.
     fn set_protocol_version(&mut self, _version: &str) {}
+    /// Answer server-initiated requests through this handler. HTTP/SSE carry no inbound requests.
+    fn set_server_request_handler(&mut self, _handler: Arc<dyn ServerRequestHandler>) {}
+    fn catalogue_changed(&self) -> bool {
+        false
+    }
     /// Release everything: end the process, drop the connection. Best effort, never fails.
     async fn close(&mut self);
 }
@@ -86,6 +99,8 @@ pub trait McpTransport: Send {
 pub struct McpClient {
     transport: Box<dyn McpTransport>,
     next_id: u64,
+    pub initialize_response: Option<Value>,
+    pub protocol_version: Option<String>,
 }
 
 impl McpClient {
@@ -93,22 +108,25 @@ impl McpClient {
         Self {
             transport,
             next_id: 0,
+            initialize_response: None,
+            protocol_version: None,
         }
     }
 
     /// `client.connect(transport)`: start the transport and run the initialize handshake.
     pub async fn connect(&mut self) -> Result<(), McpError> {
         self.transport.start().await?;
-        let result = self
-            .call(
+        let response = self
+            .raw_call(
                 "initialize",
-                json!({
-                    "protocolVersion": LATEST_PROTOCOL_VERSION,
-                    "capabilities": {},
-                    "clientInfo": { "name": "ai-bridge", "version": "1.0.0" }
-                }),
+                Some(json!({
+                    "protocolVersion":LATEST_PROTOCOL_VERSION,"capabilities":{},
+                    "clientInfo":{"name":"ai-bridge","version":"1.0.0"}
+                })),
             )
             .await?;
+        self.initialize_response = Some(response.clone());
+        let result = result_of(response)?;
         let version = result.get("protocolVersion").and_then(Value::as_str);
         let Some(version) = version else {
             return Err(McpError::new(format!(
@@ -120,6 +138,7 @@ impl McpClient {
                 "Server's protocol version is not supported: {version}"
             )));
         }
+        self.protocol_version = Some(version.into());
         self.transport.set_protocol_version(version);
         self.transport
             .notify(json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
@@ -141,24 +160,86 @@ impl McpClient {
         self.transport.close().await;
     }
 
-    async fn call(&mut self, method: &str, params: Value) -> Result<Value, McpError> {
-        let id = self.next_id;
-        self.next_id += 1;
-        let response = self
-            .transport
-            .request(json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }))
-            .await?;
-        result_of(response)
+    /// Install the handler that answers server-initiated requests (stdio only).
+    pub fn set_server_request_handler(&mut self, handler: Arc<dyn ServerRequestHandler>) {
+        self.transport.set_server_request_handler(handler);
     }
 
-    async fn call_without_params(&mut self, method: &str) -> Result<Value, McpError> {
+    pub fn request_generation(&self) -> u64 {
+        self.next_id
+    }
+    pub fn catalogue_changed(&self) -> bool {
+        self.transport.catalogue_changed()
+    }
+    pub async fn list_tools_page(&mut self, cursor: Option<&str>) -> Result<Value, McpError> {
+        self.raw_call("tools/list", cursor.map(|c| json!({"cursor":c})))
+            .await
+    }
+    pub async fn call_tool(&mut self, name: &str, arguments: &Value) -> Result<Value, McpError> {
+        self.raw_call(
+            "tools/call",
+            Some(json!({"name":name,"arguments":arguments})),
+        )
+        .await
+    }
+    pub async fn list_resources_page(&mut self, cursor: Option<&str>) -> Result<Value, McpError> {
+        self.raw_call("resources/list", cursor.map(|c| json!({"cursor":c})))
+            .await
+    }
+    pub async fn read_resource(&mut self, uri: &str) -> Result<Value, McpError> {
+        self.raw_call("resources/read", Some(json!({"uri":uri})))
+            .await
+    }
+    pub async fn list_prompts_page(&mut self, cursor: Option<&str>) -> Result<Value, McpError> {
+        self.raw_call("prompts/list", cursor.map(|c| json!({"cursor":c})))
+            .await
+    }
+    pub async fn get_prompt(&mut self, name: &str, arguments: &Value) -> Result<Value, McpError> {
+        self.raw_call(
+            "prompts/get",
+            Some(json!({"name":name,"arguments":arguments})),
+        )
+        .await
+    }
+    /// Called only after the request future has been dropped, avoiding a mutable-borrow deadlock.
+    pub async fn cancel_request(&mut self) {
+        if self.next_id > 0 {
+            let _ = tokio::time::timeout(
+                Duration::from_secs(1),
+                self.transport.notify(json!({
+                    "jsonrpc":"2.0","method":"notifications/cancelled",
+                    "params":{"requestId":self.next_id-1,"reason":"Client cancelled"}
+                })),
+            )
+            .await;
+        }
+    }
+    async fn raw_call(&mut self, method: &str, params: Option<Value>) -> Result<Value, McpError> {
         let id = self.next_id;
         self.next_id += 1;
-        let response = self
-            .transport
-            .request(json!({ "jsonrpc": "2.0", "id": id, "method": method }))
-            .await?;
-        result_of(response)
+        let mut request = json!({"jsonrpc":"2.0","id":id,"method":method});
+        if let Some(params) = params {
+            request["params"] = params;
+        }
+        let response = self.transport.request(request).await?;
+        if response["jsonrpc"] != "2.0"
+            || response["id"] != id
+            || !response.is_object()
+            || response.get("result").is_some() == response.get("error").is_some()
+        {
+            return Err(McpError::new(
+                "Invalid JSON-RPC response; complete matching capture unavailable",
+            ));
+        }
+        if response.to_string().len() > MAX_NATIVE_RESPONSE {
+            return Err(McpError::new(
+                "MCP response limit exceeded; incomplete capture",
+            ));
+        }
+        Ok(response)
+    }
+    async fn call_without_params(&mut self, method: &str) -> Result<Value, McpError> {
+        result_of(self.raw_call(method, None).await?)
     }
 }
 
@@ -193,6 +274,20 @@ fn reply_to_server_request(message: &Value) -> Option<Value> {
     )
 }
 
+pub const MAX_NATIVE_RESPONSE: usize = 16 * 1024 * 1024;
+
+fn native_http_client() -> reqwest::Client {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(60))
+        .build()
+        .expect("native MCP HTTP client")
+}
+
 // --- stdio ------------------------------------------------------------------------------------------
 
 /// A server that is a child process: JSON-RPC messages, one per line, on its stdin and stdout.
@@ -209,6 +304,9 @@ pub struct StdioTransport {
     child: Option<CliChild>,
     stdin: Option<CliStdin>,
     stdout: Option<CliStdout>,
+    native: bool,
+    catalogue_changed: bool,
+    server_requests: Option<Arc<dyn ServerRequestHandler>>,
 }
 
 impl StdioTransport {
@@ -228,9 +326,16 @@ impl StdioTransport {
             child: None,
             stdin: None,
             stdout: None,
+            native: false,
+            catalogue_changed: false,
+            server_requests: None,
         }
     }
 
+    pub fn native(mut self) -> Self {
+        self.native = true;
+        self
+    }
     async fn write(&self, message: &Value) -> Result<(), McpError> {
         let stdin = self
             .stdin
@@ -249,6 +354,13 @@ impl McpTransport for StdioTransport {
         let mut spec = SpawnSpec::new(self.command.clone(), self.args.clone())
             .env(self.env.clone())
             .tracked_by(&self.live);
+        if self.native {
+            spec.private_diagnostics = true;
+            spec.stdout_limits = Some(crate::cli::StdoutLimits {
+                max_line_bytes: MAX_NATIVE_RESPONSE,
+                max_total_bytes: 4 * MAX_NATIVE_RESPONSE,
+            });
+        }
         if let Some(cwd) = &self.cwd {
             spec = spec.cwd(cwd.clone());
         }
@@ -276,8 +388,23 @@ impl McpTransport for StdioTransport {
             let Some(incoming) = stdout.next().await else {
                 return Err(McpError::connection_closed());
             };
+            if incoming["method"] == "notifications/tools/list_changed" {
+                self.catalogue_changed = true;
+            }
+            if self.native && incoming.get("__nativeProtocolError").is_some() {
+                return Err(McpError::new("Malformed MCP stdout; incomplete capture"));
+            }
             if answers(&incoming, &id) {
                 return Ok(incoming);
+            }
+            if incoming.get("id").is_some() && incoming.get("method").is_some() {
+                let handler = self.server_requests.clone();
+                if let Some(handler) = handler {
+                    if let Some(reply) = handler.handle(incoming.clone()).await {
+                        self.write(&reply).await?;
+                        continue;
+                    }
+                }
             }
             if let Some(reply) = reply_to_server_request(&incoming) {
                 self.write(&reply).await?;
@@ -289,10 +416,17 @@ impl McpTransport for StdioTransport {
         self.write(&message).await
     }
 
+    fn catalogue_changed(&self) -> bool {
+        self.catalogue_changed
+    }
+    fn set_server_request_handler(&mut self, handler: Arc<dyn ServerRequestHandler>) {
+        self.server_requests = Some(handler);
+    }
     async fn close(&mut self) {
         let Some(child) = self.child.take() else {
             return;
         };
+        self.stdout.take();
         // What the SDK does: end its input, give it two seconds, ask it to stop, give it two more,
         // then end it for good.
         if let Some(stdin) = self.stdin.take() {
@@ -349,6 +483,9 @@ pub struct StreamableHttpTransport {
     headers: Vec<(String, String)>,
     session_id: Option<String>,
     protocol_version: Option<String>,
+    native: bool,
+    catalogue_changed: bool,
+    client: Option<reqwest::Client>,
 }
 
 impl StreamableHttpTransport {
@@ -358,7 +495,15 @@ impl StreamableHttpTransport {
             headers,
             session_id: None,
             protocol_version: None,
+            native: false,
+            catalogue_changed: false,
+            client: None,
         }
+    }
+    pub fn native(mut self) -> Self {
+        self.native = true;
+        self.client = Some(native_http_client());
+        self
     }
 
     async fn post(&mut self, message: &Value) -> Result<reqwest::Response, McpError> {
@@ -390,7 +535,10 @@ impl StreamableHttpTransport {
             }
         }
         let body = serde_json::to_vec(message).map_err(|error| McpError::new(error.to_string()))?;
-        let response = super::http::client()
+        let response = self
+            .client
+            .as_ref()
+            .unwrap_or_else(|| super::http::client())
             .post(self.url.clone())
             .headers(headers)
             .body(body)
@@ -406,6 +554,12 @@ impl StreamableHttpTransport {
         }
         if !response.status().is_success() {
             let status = response.status().as_u16();
+            if self.native {
+                return Err(McpError::with_code(
+                    format!("MCP HTTP status {status}"),
+                    i64::from(status),
+                ));
+            }
             let text = response.text().await.unwrap_or_default();
             return Err(McpError::with_code(
                 format!("Streamable HTTP error: Error POSTing to endpoint: {text}"),
@@ -439,11 +593,18 @@ impl McpTransport for StreamableHttpTransport {
         if content_type.contains("text/event-stream") {
             let mut decoder = Utf8Decoder::new();
             let mut parser = SseParser::new();
+            let mut total = 0usize;
             while let Some(chunk) = response
                 .chunk()
                 .await
                 .map_err(|error| network_error(&error))?
             {
+                total = total.saturating_add(chunk.len());
+                if self.native && total > MAX_NATIVE_RESPONSE {
+                    return Err(McpError::new(
+                        "MCP response limit exceeded; incomplete capture",
+                    ));
+                }
                 for event in parser.feed(&decoder.push(&chunk)) {
                     if event.event != "message" {
                         continue;
@@ -451,28 +612,54 @@ impl McpTransport for StreamableHttpTransport {
                     let Ok(incoming) = serde_json::from_str::<Value>(&event.data) else {
                         continue;
                     };
+                    if incoming["method"] == "notifications/tools/list_changed" {
+                        self.catalogue_changed = true;
+                    }
                     if answers(&incoming, &id) {
                         return Ok(incoming);
+                    }
+                    if let Some(reply) = reply_to_server_request(&incoming) {
+                        self.post(&reply).await?;
                     }
                 }
             }
             return Err(McpError::connection_closed());
         }
         if content_type.contains("application/json") {
-            let bytes = response
-                .bytes()
+            let mut bytes = Vec::new();
+            while let Some(chunk) = response
+                .chunk()
                 .await
-                .map_err(|error| network_error(&error))?;
+                .map_err(|error| network_error(&error))?
+            {
+                if self.native && bytes.len().saturating_add(chunk.len()) > MAX_NATIVE_RESPONSE {
+                    return Err(McpError::new(
+                        "MCP response limit exceeded; incomplete capture",
+                    ));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
             let body: Value = serde_json::from_slice(&bytes)
                 .map_err(|error| McpError::new(format!("Invalid JSON from the server: {error}")))?;
             let messages = match body {
                 Value::Array(messages) => messages,
                 single => vec![single],
             };
-            return messages
-                .into_iter()
-                .find(|incoming| answers(incoming, &id))
-                .ok_or_else(McpError::connection_closed);
+            let mut matching = None;
+            for incoming in messages {
+                if incoming["method"] == "notifications/tools/list_changed" {
+                    self.catalogue_changed = true;
+                }
+                if answers(&incoming, &id) {
+                    if matching.is_some() && self.native {
+                        return Err(McpError::new("Duplicate matching MCP response"));
+                    }
+                    matching = Some(incoming);
+                } else if let Some(reply) = reply_to_server_request(&incoming) {
+                    self.post(&reply).await?;
+                }
+            }
+            return matching.ok_or_else(McpError::connection_closed);
         }
         Err(McpError::with_code(
             format!("Streamable HTTP error: Unexpected content type: {content_type}"),
@@ -491,7 +678,35 @@ impl McpTransport for StreamableHttpTransport {
         self.protocol_version = Some(version.to_owned());
     }
 
-    async fn close(&mut self) {}
+    fn catalogue_changed(&self) -> bool {
+        self.catalogue_changed
+    }
+    async fn close(&mut self) {
+        if self.native {
+            if let Some(session) = self.session_id.take() {
+                if let Ok(mut headers) = header_map(&self.headers) {
+                    if let Ok(value) = reqwest::header::HeaderValue::from_str(&session) {
+                        headers.insert("mcp-session-id", value);
+                    }
+                    if let Some(version) = &self.protocol_version {
+                        if let Ok(value) = reqwest::header::HeaderValue::from_str(version) {
+                            headers.insert("mcp-protocol-version", value);
+                        }
+                    }
+                    let _ = tokio::time::timeout(
+                        Duration::from_secs(2),
+                        self.client
+                            .as_ref()
+                            .unwrap()
+                            .delete(self.url.clone())
+                            .headers(headers)
+                            .send(),
+                    )
+                    .await;
+                }
+            }
+        }
+    }
 }
 
 /// A server on the legacy SSE transport: a GET event stream that first names the endpoint to POST
@@ -506,6 +721,11 @@ pub struct SseTransport {
     parser: SseParser,
     /// Events that arrived with the one that was being waited for.
     pending: std::collections::VecDeque<(String, String)>,
+    native: bool,
+    catalogue_changed: bool,
+    received: usize,
+    client: Option<reqwest::Client>,
+    stream_client: Option<reqwest::Client>,
 }
 
 impl SseTransport {
@@ -519,7 +739,26 @@ impl SseTransport {
             decoder: Utf8Decoder::new(),
             parser: SseParser::new(),
             pending: Default::default(),
+            native: false,
+            catalogue_changed: false,
+            received: 0,
+            client: None,
+            stream_client: None,
         }
+    }
+
+    pub fn native(mut self) -> Self {
+        self.native = true;
+        self.client = Some(native_http_client());
+        self.stream_client = Some(
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .retry(reqwest::retry::never())
+                .connect_timeout(Duration::from_secs(15))
+                .build()
+                .expect("native persistent SSE HTTP client"),
+        );
+        self
     }
 
     /// The next event of the stream.
@@ -539,6 +778,12 @@ impl SseTransport {
             else {
                 return Err(McpError::connection_closed());
             };
+            self.received = self.received.saturating_add(chunk.len());
+            if self.native && self.received > MAX_NATIVE_RESPONSE {
+                return Err(McpError::new(
+                    "MCP response limit exceeded; incomplete capture",
+                ));
+            }
             let text = self.decoder.push(&chunk);
             for event in self.parser.feed(&text) {
                 self.pending.push_back((event.event, event.data));
@@ -565,7 +810,10 @@ impl SseTransport {
             }
         }
         let body = serde_json::to_vec(message).map_err(|error| McpError::new(error.to_string()))?;
-        let response = super::http::client()
+        let response = self
+            .client
+            .as_ref()
+            .unwrap_or_else(|| super::http::client())
             .post(endpoint)
             .headers(headers)
             .body(body)
@@ -574,6 +822,12 @@ impl SseTransport {
             .map_err(|error| network_error(&error))?;
         if !response.status().is_success() {
             let status = response.status().as_u16();
+            if self.native {
+                return Err(McpError::with_code(
+                    format!("MCP HTTP status {status}"),
+                    i64::from(status),
+                ));
+            }
             let text = response.text().await.unwrap_or_default();
             return Err(McpError::new(format!(
                 "Error POSTing to endpoint (HTTP {status}): {text}"
@@ -591,7 +845,10 @@ impl McpTransport for SseTransport {
             reqwest::header::ACCEPT,
             reqwest::header::HeaderValue::from_static("text/event-stream"),
         );
-        let response = super::http::client()
+        let response = self
+            .stream_client
+            .as_ref()
+            .unwrap_or_else(|| super::http::client())
             .get(self.url.clone())
             .headers(headers)
             .send()
@@ -636,6 +893,9 @@ impl McpTransport for SseTransport {
             let Ok(incoming) = serde_json::from_str::<Value>(&data) else {
                 continue;
             };
+            if incoming["method"] == "notifications/tools/list_changed" {
+                self.catalogue_changed = true;
+            }
             if answers(&incoming, &id) {
                 return Ok(incoming);
             }
@@ -653,6 +913,9 @@ impl McpTransport for SseTransport {
         self.protocol_version = Some(version.to_owned());
     }
 
+    fn catalogue_changed(&self) -> bool {
+        self.catalogue_changed
+    }
     async fn close(&mut self) {
         self.stream = None;
     }

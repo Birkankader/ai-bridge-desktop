@@ -15,6 +15,8 @@ pub enum RuntimeTaskState {
     Queued,
     Starting,
     Running,
+    Waiting,
+    Resuming,
     Stopping,
     Completed,
     Cancelled,
@@ -48,6 +50,22 @@ pub struct RuntimeTask {
     pub replaced_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_held: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<NativeTaskRelationship>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NativeTaskRelationship {
+    pub runtime_id: String,
+    pub root_session_id: String,
+    pub root_run_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_task_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_permission_count: Option<u32>,
 }
 
 /// `RuntimeTaskSnapshot`: the whole queue, plus the one task whose change caused the push.

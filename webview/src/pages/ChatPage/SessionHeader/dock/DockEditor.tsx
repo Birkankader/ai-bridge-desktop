@@ -7,6 +7,7 @@ import { toggleDockVisible } from './toggleDockVisible';
 import { useDockLayout } from './useDockLayout';
 import { useDockItemActions } from './useDockItemActions';
 import { DockEditorRow } from './DockEditorRow';
+import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 
 interface Props {
   onRun: () => void;
@@ -41,6 +42,7 @@ export function DockEditor(props: Props) {
   const { layout, update } = useDockLayout();
   const actions = useDockItemActions();
   const visible = new Set(layout.visible);
+  const capabilities = useEngineCapabilities();
 
   // The order being previewed mid-drag. Null when no drag is in progress, which
   // is what makes cancelling work: the saved layout is never touched until the
@@ -70,6 +72,7 @@ export function DockEditor(props: Props) {
     >
       <div className="py-1">
         {order.map((id, index) => {
+          if (!capabilities.mcp && id === 'mcpServers') return null;
           const item = getDockItem(id);
           if (!item) return null;
 

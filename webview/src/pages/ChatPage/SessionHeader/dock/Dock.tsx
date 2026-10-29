@@ -1,5 +1,6 @@
 import { getDockItem } from './registry';
 import { useDockLayout } from './useDockLayout';
+import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 
 /**
  * The icons the user chose to keep outside the ⋮ menu, in their chosen order.
@@ -12,11 +13,12 @@ import { useDockLayout } from './useDockLayout';
 export function Dock() {
   const { layout } = useDockLayout();
   const visible = new Set(layout.visible);
+  const capabilities = useEngineCapabilities();
 
   return (
     <>
       {layout.order
-        .filter((id) => visible.has(id))
+        .filter((id) => visible.has(id) && (capabilities.mcp || id !== 'mcpServers'))
         .map((id) => {
           const item = getDockItem(id);
           if (!item) return null;

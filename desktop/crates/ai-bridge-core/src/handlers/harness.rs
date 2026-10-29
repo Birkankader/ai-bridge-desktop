@@ -195,7 +195,7 @@ mod tests {
             .iter()
             .map(|r| r["harness"].as_str().unwrap())
             .collect();
-        assert_eq!(ids, ["claude", "opencode", "deepseek"]);
+        assert_eq!(ids, ["claude", "opencode", "deepseek", "native"]);
 
         assert_eq!(rows[0]["installed"], true);
         assert_eq!(rows[0]["source"], "setting");

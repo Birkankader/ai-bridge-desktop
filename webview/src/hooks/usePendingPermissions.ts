@@ -3,6 +3,8 @@ import { usePendingToolRequests } from './usePendingToolRequests';
 export type PermissionRiskLevel = 'low' | 'medium' | 'high';
 
 export interface PendingPermission {
+  runId?: string;
+  nativePreview?: unknown;
   sessionId?: string;
   status?: 'sending' | 'held';
   error?: string;
@@ -15,8 +17,9 @@ export interface PendingPermission {
 }
 
 function assessRiskLevel(toolName: string, input: Record<string, unknown>): PermissionRiskLevel {
-  if (toolName === 'Bash' || toolName === 'PowerShell') return 'high';
-  if (toolName === 'Write' || toolName === 'Edit') {
+  if (toolName === 'mcp_sampling') return 'high';
+  if (toolName === 'Bash' || toolName === 'PowerShell' || toolName === 'run_command') return 'high';
+  if (toolName === 'Write' || toolName === 'Edit' || toolName === 'edit_file' || toolName === 'write_file') {
     const path = (input.file_path as string) || (input.path as string) || '';
     if (path.includes('/etc/') || path.includes('/System/') || path.includes('C:\\Windows\\')) {
       return 'high';
@@ -29,6 +32,8 @@ function assessRiskLevel(toolName: string, input: Record<string, unknown>): Perm
 
 function generateDescription(toolName: string, input: Record<string, unknown>): string {
   switch (toolName) {
+    case 'mcp_sampling':
+      return 'MCP server sampling request';
     case 'Bash':
     case 'PowerShell':
       return `Execute: ${(input.command as string) || 'Unknown command'}`;

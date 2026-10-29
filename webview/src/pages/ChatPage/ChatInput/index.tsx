@@ -26,6 +26,7 @@ import { DragOverlay } from './DragOverlay';
 import { AttachMenu } from './AttachMenu';
 import { ModelSwitchOverlay, SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 import { ModelTag } from './ModelTag';
+import { PromptMenu } from './PromptMenu';
 import { EffortChip } from './EffortChip';
 import { EFFORT_CYCLE_EVENT } from '@/commandPalette/sections/model/EffortItem';
 import { THINKING_TOGGLE_EVENT } from '@/commandPalette/sections/model/ThinkingItem';
@@ -53,6 +54,8 @@ import { getCaretOffset, setCaretOffset, CaretDirection } from '@/utils/domSelec
 import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
+import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
+import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
 import { INSERT_INTO_COMPOSER_EVENT, appendToDraft, type InsertIntoComposerDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
@@ -72,6 +75,8 @@ export const ChatInput = memo(function ChatInput() {
   const { t: tw } = useTranslation('workspaces');
   const harness = useChatHarness();
   const agent = agentName(harness);
+  const { controlResponse } = useCliConfig();
+  const capabilities = useEngineCapabilities(controlResponse?.response.response.capabilities);
   const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer } = useChatInputFocus();
   const labels = useComposerLabels();
   const composerId = useId();
@@ -116,7 +121,7 @@ export const ChatInput = memo(function ChatInput() {
     handlePaste,
     handleDrop,
     setIsDragOver,
-  } = useAttachments();
+  } = useAttachments({ enabled: capabilities.attachments });
 
   // Keep the editor mounted when folded, preserving native undo, draft and
   // attachments. New external input (Alt+K, file drop, command) reveals it.
@@ -235,11 +240,12 @@ export const ChatInput = memo(function ChatInput() {
   // Hook up the command palette "Attach file..." item
   useEffect(() => {
     const handleAttachFromPalette = () => {
+      if (harness === 'native') return;
       setShowAttachMenu(true);
     };
     window.addEventListener('command-palette:attach-files', handleAttachFromPalette);
     return () => window.removeEventListener('command-palette:attach-files', handleAttachFromPalette);
-  }, []);
+  }, [harness]);
 
   // Hook up the command palette "Schedule a message" item: opens the scheduled-send popover.
   // Anyone can open it; the sponsor gate applies when the popover is submitted.
@@ -261,30 +267,32 @@ export const ChatInput = memo(function ChatInput() {
   // "/model sonnet" carries the name in detail.query so the overlay switches immediately.
   useEffect(() => {
     const handler = (e: Event) => {
+      if (!capabilities.modelSwitch) return;
       const query = (e as CustomEvent<{ query?: string }>).detail?.query;
       setModelSwitchQuery(typeof query === 'string' ? query : null);
       setShowModelSwitch(true);
     };
     window.addEventListener(SWITCH_MODEL_EVENT, handler);
     return () => window.removeEventListener(SWITCH_MODEL_EVENT, handler);
-  }, []);
+  }, [capabilities.modelSwitch]);
 
   // Hook up the command palette "Effort" item: cycles the level on click
   useEffect(() => {
-    const handler = () => cycleEffort();
+    const handler = () => { if (harness !== 'native') cycleEffort(); };
     window.addEventListener(EFFORT_CYCLE_EVENT, handler);
     return () => window.removeEventListener(EFFORT_CYCLE_EVENT, handler);
-  }, [cycleEffort]);
+  }, [cycleEffort, harness]);
 
   // Hook up the command palette "Thinking" item: toggles on label click
   useEffect(() => {
     const handler = () => {
+      if (harness === 'native') return;
       const current = claudeSettings.alwaysThinkingEnabled ?? true;
       void updateClaudeSetting('alwaysThinkingEnabled', !current);
     };
     window.addEventListener(THINKING_TOGGLE_EVENT, handler);
     return () => window.removeEventListener(THINKING_TOGGLE_EVENT, handler);
-  }, [claudeSettings.alwaysThinkingEnabled, updateClaudeSetting]);
+  }, [claudeSettings.alwaysThinkingEnabled, updateClaudeSetting, harness]);
 
   const disabled = isComposerLocked(sessionState, chatStream.error, workingDirectory);
 
@@ -479,10 +487,10 @@ export const ChatInput = memo(function ChatInput() {
   const hasDraft = value.trim().length > 0;
   const { prewarm } = chatStream;
   useEffect(() => {
-    if (!hasDraft || isActive || disabled) return;
+    if (!hasDraft || isActive || disabled || harness === 'native') return;
     const timer = setTimeout(prewarm, PREWARM_AFTER_TYPING_MS);
     return () => clearTimeout(timer);
-  }, [hasDraft, isActive, disabled, prewarm, currentSessionId]);
+  }, [hasDraft, isActive, disabled, prewarm, currentSessionId, harness]);
 
   const isInterruptible = isActive;
 
@@ -901,8 +909,9 @@ export const ChatInput = memo(function ChatInput() {
               <button
                 type="button"
                 className="workbench-composer-control"
+                disabled={!capabilities.attachments}
                 onClick={() => setShowAttachMenu(prev => !prev)}
-                title={t('chatInput.actionButtons.attachFile')}
+                title={!capabilities.attachments ? t('native.attachmentsUnavailable') : t('chatInput.actionButtons.attachFile')}
                 aria-label={t('chatInput.actionButtons.attachFile')}
                 aria-haspopup="menu"
                 aria-expanded={showAttachMenu}
@@ -913,7 +922,8 @@ export const ChatInput = memo(function ChatInput() {
               </button>
             </div>
             <ModelTag />
-            <EffortChip />
+            {harness === 'native' && <PromptMenu />}
+            {harness !== 'native' && <EffortChip />}
             {/* Anchor to the composer so narrow desktop panels also constrain the menu. */}
             <div className="flex items-center min-w-0" ref={modePanelRef}>
               {showModePanel && (

@@ -3,8 +3,12 @@ import type { TFunction } from 'i18next';
 import { Route } from '@/router';
 import { isMac } from '@/config/environment';
 import { APP_NAME } from '@/config/app';
-import { McpModal } from '@/components/McpModal';
+import { McpServersPanel } from './McpServersPanel';
 import { HarnessRow } from './Model/HarnessRow';
+import { NativeEndpointRow } from './Model/NativeEndpointRow';
+import { NativeModelRow } from './Model/NativeModelRow';
+import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
+import { NativeProviderTestRow } from './Model/NativeProviderTestRow';
 import { DefaultModelRow } from './Model/DefaultModelRow';
 import { SyncModelRow } from './Model/SyncModelRow';
 import { TextOnlyModelsRow } from './Model/TextOnlyModelsRow';
@@ -43,6 +47,7 @@ import { CliPathRow } from './ClaudeCode/CliPathRow';
 import { UserEnvironment } from './UserEnvironment';
 import { LowResourceRow } from './Advanced/LowResourceRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
+import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
 import { VersionInfoSection } from './About/VersionInfoSection';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
@@ -109,18 +114,23 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', scoped: false },
 ];
 
-function McpServersPanel() {
-  return <McpModal embedded onClose={() => {}} />;
-}
-
 export const SETTINGS_ENTRIES: SettingEntry[] = [
   // Model
   { id: 'harness', category: 'model', kind: 'row', component: HarnessRow,
     label: 'cli.harness.label', description: 'cli.harness.description',
-    keywords: 'agent ajan opencode deepseek acp harness' },
+    keywords: 'agent ajan native ai bridge opencode deepseek acp harness' },
   { id: 'default-model', category: 'model', kind: 'row', component: DefaultModelRow,
     label: 'cli.model.label', description: 'cli.model.description',
     keywords: 'model varsayılan opus sonnet haiku fable /model' },
+  { id: 'native-endpoint', category: 'model', kind: 'row', component: NativeEndpointRow,
+    group: 'native.title', label: 'native.endpoint', description: 'native.endpointDescription',
+    keywords: 'native ai bridge gateway ağ geçidi endpoint url openai_chat_completions global' },
+  { id: 'native-model', category: 'model', kind: 'row', component: NativeModelRow,
+    group: 'native.title', label: 'native.model', description: 'native.modelDescription', keywords: 'native model gateway global' },
+  { id: 'native-api-key', category: 'model', kind: 'row', component: NativeApiKeyRow,
+    group: 'native.title', label: 'native.apiKey', description: 'native.apiKeyDescription', keywords: 'native api key anahtar token credential secret global' },
+  { id: 'native-test', category: 'model', kind: 'row', component: NativeProviderTestRow,
+    group: 'native.title', label: 'native.test', description: 'native.testDescription', keywords: 'native test bağlantı connection global' },
   { id: 'sync-model', category: 'model', kind: 'row', component: SyncModelRow,
     label: 'cli.model.syncToDefault.label', description: 'cli.model.syncToDefault.description',
     keywords: 'model eşitle senkron /model syncModelToDefault' },
@@ -251,6 +261,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'dev-tools', category: 'advanced', kind: 'row', component: DevToolsRow,
     label: 'ide.devTools.label', description: 'ide.devTools.description',
     keywords: 'devtools geliştirici araçları developer tools console konsol f12 inspect hata ayıklama debug debugging' },
+  { id: 'retained-tasks', category: 'advanced', kind: 'row', component: RetainedTasksRow,
+    label: 'retention.title', description: 'retention.description',
+    keywords: 'retention saklama worktree retained disk temizlik cleanup sil delete görev task dosya files blobs depolama storage' },
 
   // About
   { id: 'version-info', category: 'about', kind: 'panel', component: VersionInfoSection,

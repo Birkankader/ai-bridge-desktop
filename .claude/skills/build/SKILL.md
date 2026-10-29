@@ -29,6 +29,7 @@ Picks the right `scripts/build.sh` command for the job, makes sure its prerequis
 | WebView tests (vitest) | `bash ./scripts/build.sh wv-test` |
 | One WebView test file or filter (path relative to `webview/`) | `bash ./scripts/build.sh wv-test src/pages/ChatPage` |
 | Rust format check and clippy (`-D warnings`) | `bash ./scripts/build.sh desktop-lint` |
+| Format Rust workspace sources | `bash ./scripts/build.sh desktop-format` |
 | Rust tests, then clippy | `bash ./scripts/build.sh desktop-test` |
 | Rust tests whose name matches a filter (extra arguments go to `cargo test`) | `bash ./scripts/build.sh desktop-test chat_wsl` |
 | Run the app in development (Vite dev server + `tauri dev`) | `bash ./scripts/build.sh desktop-dev` |

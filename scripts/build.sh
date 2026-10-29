@@ -110,6 +110,7 @@ Desktop (Tauri app, desktop/; Rust backend, UI from webview/):
                    dist/...-setup.exe.sig. The key is read from the environment only.
   desktop-test   cargo test --workspace + cargo clippy --all-targets -D warnings (extra args go to cargo test)
   desktop-lint   cargo fmt --check + cargo clippy --all-targets -D warnings
+  desktop-format Format Rust workspace sources with cargo fmt
   desktop-version
                  Write the app version, `[workspace.package] version` in desktop/Cargo.toml, into
                    desktop/package.json and webview/package.json; --check only compares (the other
@@ -316,6 +317,10 @@ case "${1:-}" in
     desktop_sync_version --check
     desktop_cargo fmt --all -- --check
     desktop_cargo clippy --workspace --all-targets -- -D warnings
+    ;;
+  desktop-format)
+    desktop_sync_version --check
+    desktop_cargo fmt --all
     ;;
   desktop-dev)
     desktop_sync_version --check

@@ -42,6 +42,40 @@ const mockPermission: PendingPermission = {
   description: 'Execute: ls',
 };
 
+describe('native approval review', () => {
+  it('shows exact MCP identity, schema and effects with only Allow once and Deny', () => {
+    const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'mcp_hash', input: { path: ['remote', 'resource'] },
+      nativePreview: { tool: 'mcp', serverId: 'server-id', serverName: 'Service', originalToolName: 'update_record', modelToolName: 'mcp_hash',
+        transport: 'http', endpointOrCommand: 'https://example.test/mcp', configRevision: 'revision-exact', protocolVersion: '2025-11-25',
+        arguments: { record: 'exact-id' }, inputSchema: { type: 'object', properties: { record: { type: 'string' } } }, inputSchemaSha256: 'schema-hash',
+        catalogueRevision: 'catalogue-exact', sideEffects: 'unknown', checkpointCoverage: false } }}
+      onApprove={approve} onApproveForSession={session} onDeny={deny} />);
+    expect(screen.getByText('Allow Service · update_record once?')).toBeInTheDocument();
+    expect(screen.getByText(/This call may affect external systems/)).toBeInTheDocument();
+    expect(screen.getByText('Original input schema')).toBeInTheDocument();
+    expect(screen.getAllByText(/"record": "exact-id"/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/schema-hash/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/this session/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
+    expect(approve).toHaveBeenCalledOnce(); expect(session).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^2.*Deny/ }));
+    expect(deny).toHaveBeenCalledOnce();
+  });
+  it('shows the exact file proposal and offers approval for this action only', () => {
+    const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'edit_file',
+      nativePreview: { tool: 'edit_file', path: 'D:\\project\\file.ts', before: 'const value = 1;', after: 'const value = 2;', baseHash: 'original' } }}
+      onApprove={approve} onApproveForSession={session} onDeny={deny} />);
+    expect(screen.getByText('const value = 1;')).toBeInTheDocument();
+    expect(screen.getByText('const value = 2;')).toBeInTheDocument();
+    expect(screen.getByText('Exact proposal')).toBeInTheDocument();
+    expect(screen.queryByText(/this session/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^1/ }));
+    expect(approve).toHaveBeenCalledOnce(); expect(session).not.toHaveBeenCalled();
+  });
+});
+
 beforeEach(() => {
   mockStop.mockClear();
   openDiffReview.mockClear();

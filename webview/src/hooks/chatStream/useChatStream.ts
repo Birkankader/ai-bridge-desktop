@@ -28,6 +28,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
 
   // Stabilize callbacks via refs (avoids useEffect dependency churn)
   rt.latest.onStreamStartRef.current = onStreamStart;
+  rt.latest.sessionIdRef.current = options.sessionId;
   rt.latest.onStreamEndRef.current = onStreamEnd;
   rt.latest.onErrorRef.current = onError;
   rt.latest.onSystemMessageRef.current = onSystemMessage;

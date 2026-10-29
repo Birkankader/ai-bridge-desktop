@@ -1,6 +1,7 @@
 import { QueueListIcon } from '@heroicons/react/24/outline';
 import { useWorkflowState } from '@/contexts/WorkflowStateContext';
 import { useTranslation } from '@/i18n';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 
 /**
  * Toggles the Background tasks panel. Hidden until at least one workflow exists
@@ -9,9 +10,10 @@ import { useTranslation } from '@/i18n';
 export function BackgroundTasksButton() {
     const { t } = useTranslation('chat');
     const { tasks, runningTasks, panelOpen, openPanel, closePanel } = useWorkflowState();
-    if (tasks.length === 0) return null;
+    const native = useNativeTasks();
+    if (native?.isNative ? !native.group?.tasks.length : tasks.length === 0) return null;
 
-    const runningCount = runningTasks.length;
+    const runningCount = native?.isNative ? native.runningCount : runningTasks.length;
 
     return (
         <button

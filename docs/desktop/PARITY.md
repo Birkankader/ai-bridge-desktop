@@ -26,7 +26,7 @@ Milestones: see [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-milestones).
 | Windows | OPEN_NEW_TAB, OPEN_SESSION, OPEN_SETTINGS, OPEN_DEV_TOOLS (now host window actions). SET_TAB_NAME was dropped with the plugin: a window's native title follows the page's `document.title` (the chat's name, "Settings", the reviewed file), which every window builder copies to the window; and `~/.ai-bridge/desktop-state.json` brings the open windows back after a restart (R7a) | R2, R7a | [x] |
 | Notifications, sounds | SHOW_NOTIFICATION, LIST_SYSTEM_SOUNDS, PLAY_SYSTEM_SOUND | R2 | [x] |
 | Search, notes | SEARCH_CONVERSATIONS, CANCEL_CONVERSATION_SEARCH, GET_CONVERSATION_ANNOTATIONS, SAVE_CONVERSATION_ANNOTATION | R3 | [x] |
-| Rewind, fork | REWIND_CODE, FORK_SESSION | R3 | [x] |
+| Rewind, fork | REWIND_CODE, FORK_SESSION | R3 | [x]; the built-in native runtime has its own non-destructive `FORK_NATIVE_SESSION` (branch before a send) and per-send file restore through the native checkpoint operations |
 | Scheduled | SCHEDULE_MESSAGE, CANCEL_SCHEDULED_MESSAGE, UPDATE_SCHEDULED_MESSAGE, GET_SCHEDULED_MESSAGES, SCHEDULED_MESSAGE_DELIVERED | R3 | [x] |
 | Background tasks | GET_AGENT_TRANSCRIPT, WATCH_BACKGROUND_TASK_OUTPUT, UNWATCH_BACKGROUND_TASK_OUTPUT, FIND_BG_TASK_OUTPUT_PATH | R3 | [x] |
 | MCP | GET_MCP_SERVERS, RECONNECT_MCP_SERVER, AUTHENTICATE_MCP_SERVER, CANCEL_MCP_SERVER_AUTHENTICATION, SUBMIT_MCP_OAUTH_CALLBACK_URL, CLEAR_MCP_SERVER_AUTH, SET_MCP_SERVER_ENABLED, ADD_MCP_SERVER, REMOVE_MCP_SERVER, SEARCH_MCP_REGISTRY, GET_MCP_SERVER_TOOLS | R3 | [x] |
