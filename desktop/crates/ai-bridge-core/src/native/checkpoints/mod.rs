@@ -416,6 +416,8 @@ impl Checkpoints {
             if let Some(row) = out.iter_mut().find(|c| c["toolCallId"] == id) {
                 row["outcome"] = json!(if event["outcome"] == "unknown" {
                     "unknown"
+                } else if event["outcome"] == "terminated" {
+                    "terminated"
                 } else if event["isError"] == true {
                     "error"
                 } else {

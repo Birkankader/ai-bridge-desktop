@@ -103,6 +103,26 @@ fn input_tokens_pattern() -> &'static Regex {
     })
 }
 
+fn tokens_above_pattern() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        RegexBuilder::new(r"([\d,]+)\s*tokens?\s*>\s*([\d,]+)")
+            .case_insensitive(true)
+            .build()
+            .expect("a fixed pattern")
+    })
+}
+
+fn maximum_tokens_pattern() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        RegexBuilder::new(r"maximum\s+(?:of\s+)?([\d,]+)\s+tokens")
+            .case_insensitive(true)
+            .build()
+            .expect("a fixed pattern")
+    })
+}
+
 fn family_alias_pattern() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN
@@ -111,7 +131,13 @@ fn family_alias_pattern() -> &'static Regex {
 
 /// The context limit a provider error states ("maximum context length is 126000 tokens").
 pub fn context_limit_from_error(text: &str) -> Option<i64> {
-    let captures = context_limit_pattern().captures(text)?;
+    if let Some(captures) = context_limit_pattern().captures(text) {
+        return positive(Some(&Value::String(captures.get(1)?.as_str().to_owned())));
+    }
+    if let Some(captures) = tokens_above_pattern().captures(text) {
+        return positive(Some(&Value::String(captures.get(2)?.as_str().to_owned())));
+    }
+    let captures = maximum_tokens_pattern().captures(text)?;
     positive(Some(&Value::String(captures.get(1)?.as_str().to_owned())))
 }
 
@@ -514,9 +540,9 @@ impl ContextBudget {
         self.limits.contains_key(&self.model_key())
     }
 
-    /// The context window in tokens, 0 when unknown: the smallest of what the user configured,
-    /// what a provider error taught and what the CLI reported.
-    pub fn window(&self) -> i64 {
+    /// The smallest known limit, used for compaction reservations; the displayed window follows
+    /// the explicit user setting.
+    fn effective_window(&self) -> i64 {
         [
             self.configured_window,
             self.limits.get(&self.model_key()).copied(),
@@ -526,6 +552,15 @@ impl ContextBudget {
         .flatten()
         .min()
         .unwrap_or(0)
+    }
+
+    /// The context window in tokens, 0 when unknown. An explicit user setting wins, then a limit
+    /// learned from a provider error, then what the provider reported.
+    pub fn window(&self) -> i64 {
+        self.configured_window
+            .or_else(|| self.limits.get(&self.model_key()).copied())
+            .or(self.reported_window)
+            .unwrap_or(0)
     }
 
     pub fn max_output(&self) -> i64 {
@@ -564,11 +599,16 @@ impl ContextBudget {
     /// The token count at which the conversation should be compacted, 0 when the window is
     /// unknown.
     pub fn compact_at(&self) -> i64 {
-        let window = self.window();
+        let window = self.effective_window();
         if window == 0 {
             return 0;
         }
-        1.max((window * COMPACT_PERCENT / 100).min(window - self.max_output() - SAFETY_TOKENS))
+        let safety = SAFETY_TOKENS.min(window / 8).max(256);
+        let reserved = self
+            .max_output()
+            .saturating_add(safety)
+            .min(window.saturating_sub(1));
+        1.max((window * COMPACT_PERCENT / 100).min(window.saturating_sub(reserved)))
     }
 
     pub fn should_compact(&self, extra_tokens: i64) -> bool {
@@ -710,6 +750,40 @@ mod tests {
         assert_eq!(budget.window(), 126_000);
         assert_eq!(budget.input_tokens, 101_011);
         assert!(budget.has_usage);
+    }
+
+    #[test]
+    fn native_budget_does_not_count_the_whole_next_request_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget = ContextBudget::native(
+            "model-x",
+            "https://gateway.example/v1",
+            dir.path(),
+            Some(128_000),
+        );
+        budget.input_tokens = 50_000;
+        budget.output_tokens = 1_000;
+        budget.has_usage = true;
+        assert_eq!(budget.compact_at(), 96_000);
+        assert!(!budget.should_compact(0));
+        assert!(budget.should_compact(45_000));
+    }
+
+    #[test]
+    fn a_user_window_takes_priority_over_a_larger_learned_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget = ContextBudget::native(
+            "model-x",
+            "https://gateway.example/v1",
+            dir.path(),
+            Some(64_000),
+        );
+        budget.learn_error(ERROR);
+        assert_eq!(budget.window(), 64_000);
+        let mut learned =
+            ContextBudget::native("model-x", "https://gateway.example/v1", dir.path(), None);
+        learned.learn_error(ERROR);
+        assert_eq!(learned.window(), 126_000);
     }
 
     fn gateway_settings() -> Map<String, Value> {
@@ -892,6 +966,14 @@ mod tests {
         assert_eq!(
             context_limit_from_error("The context window of 200,000 tokens was exceeded"),
             Some(200000)
+        );
+        assert_eq!(
+            context_limit_from_error("prompt is too long: 208310 tokens > 200000 maximum"),
+            Some(200000)
+        );
+        assert_eq!(
+            context_limit_from_error("maximum of 128000 tokens"),
+            Some(128000)
         );
         assert_eq!(context_limit_from_error("rate limit exceeded"), None);
     }

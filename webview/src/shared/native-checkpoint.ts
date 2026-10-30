@@ -51,7 +51,7 @@ export interface NativeCheckpointFile {
 }
 export interface NativeCheckpointCommand {
   toolCallId: string;
-  outcome: 'success' | 'error' | 'unknown';
+  outcome: 'success' | 'error' | 'unknown' | 'terminated';
 }
 export interface NativeCheckpointPreview {
   previewId: string;

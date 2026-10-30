@@ -1876,6 +1876,7 @@ async fn native_command_timeout_is_returned_to_the_model_and_the_turn_continues(
     ])
     .await;
     configure(&rig, &gateway, session, &cwd);
+    earlier_turns(&rig, &cwd, session, 3);
     let native = rig.services.native.clone();
     let request = turn(session, &cwd, "run");
     let running = tokio::spawn(async move { native.execute(request, "timeout").await });
@@ -1889,7 +1890,7 @@ async fn native_command_timeout_is_returned_to_the_model_and_the_turn_continues(
         .find(|record| record["event"]["type"] == "tool_result")
         .unwrap();
     assert_eq!(result["event"]["isError"], true);
-    assert_eq!(result["event"]["outcome"], "unknown");
+    assert_eq!(result["event"]["outcome"], "terminated");
     assert_eq!(result["event"]["content"]["termination"], "timed_out");
     assert_eq!(result["event"]["content"]["inspectionRequired"], true);
     assert!(result["event"]["content"]["notice"]
@@ -1897,6 +1898,18 @@ async fn native_command_timeout_is_returned_to_the_model_and_the_turn_continues(
         .unwrap()
         .contains("inspect"));
     assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+    let plan = crate::native::compaction::context::plan(&records).unwrap();
+    let timeout_start = records
+        .iter()
+        .find(|record| {
+            record["event"]["type"] == "turn_started" && record["event"]["content"] == "run"
+        })
+        .and_then(|record| record["seq"].as_u64())
+        .unwrap();
+    assert!(
+        plan.cut < timeout_start,
+        "a terminated command must not pin compaction"
+    );
 }
 #[tokio::test]
 async fn native_length_with_a_tool_call_never_executes_the_cut_call() {
@@ -2125,7 +2138,11 @@ async fn native_image_attachment_is_saved_by_hash_and_read_back_as_openai_conten
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-image-attachment");
     let session = "native-image-attachment";
-    let gateway = Gateway::new(vec![Reply::final_text("seen")]).await;
+    let gateway = Gateway::new(vec![
+        Reply::final_text("seen"),
+        Reply::final_text("after switch"),
+    ])
+    .await;
     configure(&rig, &gateway, session, &cwd);
     rig.services
         .native
@@ -2177,6 +2194,22 @@ async fn native_image_attachment_is_saved_by_hash_and_read_back_as_openai_conten
         .find(|message| message["role"] == "user")
         .unwrap();
     assert_eq!(user["content"][1]["type"], "image_url");
+    rig.services
+        .native
+        .config
+        .update(&json!({"imageInput":false}))
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "second"), "image-off")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(
+        !requests[1]["messages"].to_string().contains("image_url"),
+        "turning image input off must replace old images with placeholders"
+    );
 }
 #[tokio::test]
 async fn native_proactive_compaction_runs_before_a_request_at_the_threshold() {
@@ -2222,4 +2255,42 @@ async fn native_proactive_compaction_runs_before_a_request_at_the_threshold() {
             && record["event"]["summary"] == "summary text"
     }));
     assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+#[tokio::test]
+async fn native_session_edit_grant_never_covers_git_metadata() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-git-metadata-grant");
+    let session = "native-git-metadata-grant";
+    std::fs::create_dir_all(std::path::Path::new(&cwd).join(".git")).unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "one",
+            "write_file",
+            json!({"path":"a.txt","content":"a"}),
+        )]),
+        Reply::final_text("first"),
+        Reply::tools(vec![(
+            "two",
+            "write_file",
+            json!({"path":".git/config","content":"[evil]\n"}),
+        )]),
+        Reply::final_text("second"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "write a");
+    let running = tokio::spawn(async move { native.execute(first, "git-grant-1").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer_session(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    let native = rig.services.native.clone();
+    let second = turn(session, &cwd, "write git config");
+    let running = tokio::spawn(async move { native.execute(second, "git-grant-2").await });
+    let second_permission =
+        wait_new_permission(&rig, permission["event"]["requestId"].as_str().unwrap()).await;
+    assert_eq!(second_permission["event"]["name"], "write_file");
+    answer(&rig.services.native, &second_permission, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(!std::path::Path::new(&cwd).join(".git/config").exists());
 }

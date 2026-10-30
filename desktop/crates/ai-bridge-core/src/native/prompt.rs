@@ -140,9 +140,9 @@ pub fn build(roots: &[PathBuf], model: &str) -> Built {
 /// The changing line goes after the stable prefix and before the conversation.
 pub fn mode_message(mode: &str) -> Value {
     if mode == "plan" {
-        json!({"role":"system","content":"Current mode: plan (read-only). Do not edit files or run commands; inspect and explain what you would change."})
+        json!({"role":"system","content":"Current mode: plan (read-only). Do not edit files or run commands; inspect, explain what you would change, and finish by recording the complete plan with update_plan."})
     } else {
-        json!({"role":"system","content":"Current mode: ask_before_edit. The harness asks the user for an exact approval on each edit, command and MCP call. Call the tool directly; a denied call must not be repeated unchanged."})
+        json!({"role":"system","content":"Current mode: ask_before_edit. The harness asks for an exact approval on each edit, command and MCP call unless a grant the user gave earlier in this conversation covers it. Call the tool directly; a denied call must not be repeated unchanged."})
     }
 }
 

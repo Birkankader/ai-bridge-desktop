@@ -1,7 +1,7 @@
 /** AI Bridge owns this protocol. Provider frames remain separate, unmodified data. */
 export type EngineEvent =
   | { type: 'session_started' }
-  | { type: 'turn_started'; messageId: string; content: string }
+  | { type: 'turn_started'; messageId: string; content: string; attachments?: Array<{ fileName: string; mimeType: string; path: string; sha256: string; bytes: number }> }
   | { type: 'text_delta'; messageId: string; text: string }
   | { type: 'assistant_message'; messageId: string; text: string }
   | { type: 'tool_call'; toolCallId: string; name: string; arguments: Record<string, unknown> }
@@ -9,7 +9,7 @@ export type EngineEvent =
   | { type: 'permission_resolved'; requestId: string; toolCallId: string; approved: boolean }
   | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' }
   | { type: 'tool_started'; toolCallId: string; name: string }
-  | { type: 'tool_result'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome?: 'completed' | 'error' | 'not_started' | 'unknown'; mcp?: import('./native-mcp').NativeMcpToolIdentity }
+  | { type: 'tool_result'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome?: 'completed' | 'error' | 'not_started' | 'unknown' | 'terminated'; mcp?: import('./native-mcp').NativeMcpToolIdentity }
   | { type: 'mcp_response'; serverId: string; configRevision: string; catalogueRevision?: string; toolCallId?: string; method: string; raw: unknown }
   | { type: 'mcp_uncertain'; toolCallId: string; serverId: string; serverName: string; originalToolName: string; configRevision: string; message: string }
   | { type: 'toolset_snapshot'; toolsetId: string; definitions: unknown[]; mcp: import('./native-mcp').NativeMcpToolRoute[] }

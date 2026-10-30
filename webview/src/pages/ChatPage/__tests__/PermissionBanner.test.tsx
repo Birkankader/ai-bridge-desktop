@@ -51,14 +51,15 @@ describe('native approval review', () => {
         arguments: { record: 'exact-id' }, inputSchema: { type: 'object', properties: { record: { type: 'string' } } }, inputSchemaSha256: 'schema-hash',
         catalogueRevision: 'catalogue-exact', sideEffects: 'unknown', checkpointCoverage: false } }}
       onApprove={approve} onApproveForSession={session} onDeny={deny} />);
-    expect(screen.getByText('Allow Service · update_record once?')).toBeInTheDocument();
+    expect(screen.getByText('Allow Service · update_record?')).toBeInTheDocument();
     expect(screen.getByText(/This call may affect external systems/)).toBeInTheDocument();
     expect(screen.getByText('Original input schema')).toBeInTheDocument();
     expect(screen.getAllByText(/"record": "exact-id"/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/schema-hash/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /^2.*Allow this tool for this chat/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
     expect(approve).toHaveBeenCalledOnce(); expect(session).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /Allow for this session/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Allow this tool for this chat/ }));
     expect(session).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: /Deny/ }));
     expect(deny).toHaveBeenCalledOnce();
@@ -73,7 +74,7 @@ describe('native approval review', () => {
     expect(screen.getByText('Exact proposal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
     expect(approve).toHaveBeenCalledOnce(); expect(session).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /Allow for this session/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Auto-approve all file edits in this chat/ }));
     expect(session).toHaveBeenCalledOnce();
   });
 });

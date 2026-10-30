@@ -72,6 +72,7 @@ impl NativeRuntime {
         let automatic = self.granted(
             &context.session_id,
             &super::super::GrantKind::Mcp(&grant_key),
+            &context.roots,
         );
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
@@ -117,6 +118,7 @@ impl NativeRuntime {
             self.remember(
                 &context.session_id,
                 &super::super::GrantKind::Mcp(&grant_key),
+                &context.roots,
             );
         }
         // The prepared route, schema, arguments and client are immutable and consumed once.
@@ -304,6 +306,7 @@ impl NativeRuntime {
         let automatic = self.granted(
             &context.session_id,
             &super::super::GrantKind::Mcp(&grant_key),
+            &context.roots,
         );
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
@@ -351,6 +354,7 @@ impl NativeRuntime {
             self.remember(
                 &context.session_id,
                 &super::super::GrantKind::Mcp(&grant_key),
+                &context.roots,
             );
         }
         if let Some((group, child)) = &run.child {

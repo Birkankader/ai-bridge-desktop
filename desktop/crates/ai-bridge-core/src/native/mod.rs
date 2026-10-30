@@ -50,6 +50,7 @@ pub(crate) struct Decision {
 }
 #[derive(Default)]
 struct SessionGrants {
+    roots: Vec<PathBuf>,
     edits: bool,
     mcp: HashSet<String>,
     commands: HashSet<String>,
@@ -60,14 +61,23 @@ pub(crate) enum GrantKind<'a> {
     Command(&'a str),
 }
 impl SessionGrants {
-    fn allows(&self, kind: &GrantKind<'_>) -> bool {
+    fn allows(&self, kind: &GrantKind<'_>, roots: &[PathBuf]) -> bool {
+        if self.roots != roots {
+            return false;
+        }
         match kind {
             GrantKind::Edits => self.edits,
             GrantKind::Mcp(key) => self.mcp.contains(*key),
             GrantKind::Command(key) => self.commands.contains(*key),
         }
     }
-    fn allow(&mut self, kind: &GrantKind<'_>) {
+    fn allow(&mut self, kind: &GrantKind<'_>, roots: &[PathBuf]) {
+        if self.roots != roots {
+            *self = Self {
+                roots: roots.to_vec(),
+                ..Self::default()
+            };
+        }
         match kind {
             GrantKind::Edits => self.edits = true,
             GrantKind::Mcp(key) => {
@@ -172,6 +182,7 @@ fn save_attachments(
     let dir = lock(journal).dir.clone().join("images");
     std::fs::create_dir_all(&dir).map_err(|_| "Image attachment storage is unavailable.")?;
     let mut saved = Vec::with_capacity(attachments.len());
+    let mut total_bytes = 0usize;
     for attachment in attachments {
         if attachment["type"] != "image" {
             return Err("Only image attachments are supported.".into());
@@ -194,6 +205,19 @@ fn save_attachments(
         if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
             return Err("An image attachment must contain 1–10 MiB.".into());
         }
+        let magic = match mime {
+            "image/png" => bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]),
+            "image/jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
+            "image/gif" => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"),
+            _ => bytes.starts_with(b"RIFF") && bytes.len() >= 12 && &bytes[8..12] == b"WEBP",
+        };
+        if !magic {
+            return Err("The image attachment content does not match its MIME type.".into());
+        }
+        total_bytes = total_bytes.saturating_add(bytes.len());
+        if total_bytes > 20 * 1024 * 1024 {
+            return Err("The image attachments exceed the 20 MiB per-turn limit.".into());
+        }
         let hash = mcp::digest(&bytes);
         let extension = match mime {
             "image/png" => "png",
@@ -203,7 +227,17 @@ fn save_attachments(
         };
         let file_name = format!("{hash}.{extension}");
         let path = dir.join(&file_name);
-        if !path.exists() {
+        let valid_existing = std::fs::symlink_metadata(&path)
+            .ok()
+            .filter(|metadata| metadata.file_type().is_file())
+            .and_then(|_| std::fs::read(&path).ok())
+            .is_some_and(|existing| existing == bytes);
+        if !valid_existing {
+            if path.exists() {
+                std::fs::remove_file(&path)
+                    .map_err(|_| "Image attachment could not be replaced.")?;
+            }
+            let temporary = dir.join(format!(".{hash}.{extension}.{}.tmp", uuid::Uuid::new_v4()));
             let mut options = std::fs::OpenOptions::new();
             options.create_new(true).write(true);
             #[cfg(unix)]
@@ -212,11 +246,15 @@ fn save_attachments(
                 options.mode(0o600);
             }
             let mut file = options
-                .open(&path)
+                .open(&temporary)
                 .map_err(|_| "Image attachment could not be stored.")?;
             std::io::Write::write_all(&mut file, &bytes)
                 .and_then(|_| file.sync_all())
                 .map_err(|_| "Image attachment could not be stored.")?;
+            if std::fs::rename(&temporary, &path).is_err() {
+                let _ = std::fs::remove_file(&temporary);
+                return Err("Image attachment could not be stored.".into());
+            }
         }
         saved.push(json!({
             "type":"image",
@@ -230,6 +268,22 @@ fn save_attachments(
     Ok(saved)
 }
 
+fn has_multiple_links(path: &str) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        metadata.nlink() > 1
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = metadata;
+        false
+    }
+}
+
 fn plan_steps(args: &Value) -> Result<Value, String> {
     let steps = args
         .get("steps")
@@ -239,27 +293,25 @@ fn plan_steps(args: &Value) -> Result<Value, String> {
         return Err("steps must contain between 1 and 20 items".into());
     }
     let mut in_progress = 0;
+    let mut clean = Vec::with_capacity(steps.len());
     for step in steps {
-        if step["step"]
+        let text = step["step"]
             .as_str()
-            .is_none_or(|text| text.trim().is_empty() || text.len() > 500)
-        {
-            return Err("each step must contain 1–500 bytes".into());
-        }
-        if !matches!(
-            step["status"].as_str(),
-            Some("pending" | "in_progress" | "done")
-        ) {
-            return Err("each step status must be pending, in_progress or done".into());
-        }
-        if step["status"] == "in_progress" {
+            .filter(|text| !text.trim().is_empty() && text.chars().count() <= 500)
+            .ok_or("each step must contain 1–500 characters")?;
+        let status = step["status"]
+            .as_str()
+            .filter(|status| matches!(*status, "pending" | "in_progress" | "done"))
+            .ok_or("each step status must be pending, in_progress or done")?;
+        if status == "in_progress" {
             in_progress += 1;
         }
+        clean.push(json!({"step":text,"status":status}));
     }
     if in_progress > 1 {
         return Err("at most one step may be in_progress".into());
     }
-    Ok(json!(steps))
+    Ok(json!(clean))
 }
 
 pub struct NativeRuntime {
@@ -453,19 +505,27 @@ impl NativeRuntime {
             .send(decision)
             .map_err(|_| "This native permission request is stale.".into())
     }
-    pub(crate) fn granted(&self, session: &str, kind: &GrantKind<'_>) -> bool {
+    pub(crate) fn granted(&self, session: &str, kind: &GrantKind<'_>, roots: &[PathBuf]) -> bool {
         lock(&self.grants)
             .get(session)
-            .is_some_and(|grants| grants.allows(kind))
+            .is_some_and(|grants| grants.allows(kind, roots))
     }
-    fn remember(&self, session: &str, kind: &GrantKind<'_>) {
+    fn remember(&self, session: &str, kind: &GrantKind<'_>, roots: &[PathBuf]) {
         lock(&self.grants)
             .entry(session.to_owned())
             .or_default()
-            .allow(kind);
+            .allow(kind, roots);
     }
     pub fn forget_grants(&self, session: &str) {
         lock(&self.grants).remove(session);
+    }
+    fn publish_budget(&self, session: &str, budget: &crate::chat::context_budget::ContextBudget) {
+        self.sessions.broadcast_to_session(
+            session,
+            MessageType::CONTEXT_BUDGET,
+            budget.view().to_payload(),
+            None,
+        );
     }
     fn clear_run(&self, session: &str, run: &Arc<Run>) {
         let exact = lock(&self.runs)
@@ -527,7 +587,7 @@ impl NativeRuntime {
                     && (event["isError"] != true
                         || matches!(
                             event["outcome"].as_str(),
-                            Some("completed" | "error" | "unknown")
+                            Some("completed" | "error" | "unknown" | "terminated")
                         )))
                 || (event["type"] == "mcp_response" && event["method"] == "tools/call");
             let record = match owner.append(run, event, provider) {
@@ -868,12 +928,13 @@ impl NativeRuntime {
             .filter(|r| r["event"]["type"] == "tool_call")
             .filter_map(|r| r["event"]["toolCallId"].as_str().map(str::to_owned))
             .collect();
-        let mut automatic_compaction = false;
-        let mut threshold_compaction = false;
+        let mut compacted = false;
+        let mut threshold_attempted = false;
         let budget_key = format!(
-            "{}|{}",
+            "{}|{}|{}",
             profile.public["endpoint"].as_str().unwrap_or(""),
-            profile.public["model"].as_str().unwrap_or("")
+            profile.public["model"].as_str().unwrap_or(""),
+            profile.public["contextWindow"].as_i64().unwrap_or(0)
         );
         let existing = { lock(&self.budgets).remove(&turn.session_id) };
         let mut budget = match existing {
@@ -889,6 +950,36 @@ impl NativeRuntime {
                 budget
             }
         };
+        let last_usage = {
+            let records = &lock(journal).records;
+            let start = records
+                .iter()
+                .rposition(|record| record["event"]["type"] == "compaction_committed")
+                .map_or(0, |index| index + 1);
+            records[start..]
+                .iter()
+                .rev()
+                .find(|record| {
+                    record["event"]["type"] == "usage"
+                        && record["event"]["purpose"] == "chat"
+                })
+                .and_then(|record| {
+                    let usage = &record["event"]["usage"];
+                    let prompt = usage["prompt_tokens"].as_i64()?;
+                    Some((
+                        prompt.max(0),
+                        usage["completion_tokens"].as_i64().unwrap_or(0).max(0),
+                    ))
+                })
+        };
+        budget.input_tokens = 0;
+        budget.output_tokens = 0;
+        budget.has_usage = false;
+        if let Some((prompt, completion)) = last_usage {
+            budget.input_tokens = prompt;
+            budget.output_tokens = completion;
+            budget.has_usage = true;
+        }
         self.sessions.broadcast_to_session(
             &turn.session_id,
             MessageType::CONTEXT_BUDGET,
@@ -913,7 +1004,14 @@ impl NativeRuntime {
             }
             self.mcp.valid_turn(&clients,&turn.roots)?;
             let message_id = uuid::Uuid::new_v4().to_string();
-            let mut messages = store::messages_in(&lock(journal))?;
+            let mut messages = {
+                let journal = lock(journal);
+                if profile.public["imageInput"] == true {
+                    store::messages_in(&journal)?
+                } else {
+                    store::messages(&journal.records)?
+                }
+            };
             let mut extra = prepared_prompt
                 .messages
                 .iter()
@@ -926,23 +1024,20 @@ impl NativeRuntime {
                 "ask_before_edit"
             }));
             messages.splice(1..1, extra);
-            let estimated = (provider::context_bytes(
-                &messages,
-                &clients.snapshot.definitions,
-            ) / 4) as i64;
-            if !threshold_compaction
-                && !automatic_compaction
+            if !threshold_attempted
+                && !compacted
                 && run.child.is_none()
                 && run.group().is_none()
-                && budget.should_compact(estimated)
+                && budget.should_compact(0)
             {
-                threshold_compaction = true;
+                threshold_attempted = true;
                 match self
                     .compaction
                     .automatic(self, journal, run.cancel.clone(), profile, "threshold")
                     .await
                 {
                     Ok(()) => {
+                        compacted = true;
                         budget.input_tokens = 0;
                         budget.output_tokens = 0;
                         budget.has_usage = false;
@@ -950,6 +1045,7 @@ impl NativeRuntime {
                             turn.session_id.clone(),
                             (budget_key.clone(), budget.clone()),
                         );
+                        self.publish_budget(&turn.session_id, &budget);
                         continue;
                     }
                     Err(error) => {
@@ -988,7 +1084,7 @@ impl NativeRuntime {
                 Err(error) => {
                     budget.learn_error(&error);
                     // A summary without a user request only answers the provider's own context-window refusal.
-                    let eligible = !automatic_compaction
+                    let eligible = !compacted
                         && run.child.is_none()
                         && provider::context_overflow(&error)
                         && !streamed.load(Ordering::SeqCst)
@@ -1001,13 +1097,13 @@ impl NativeRuntime {
                     if !eligible {
                         return Err(error);
                     }
-                    automatic_compaction = true;
                     match self
                         .compaction
                         .automatic(self, journal, run.cancel.clone(), profile, "automatic")
                         .await
                     {
                         Ok(()) => {
+                            compacted = true;
                             budget.input_tokens = 0;
                             budget.output_tokens = 0;
                             budget.has_usage = false;
@@ -1015,6 +1111,7 @@ impl NativeRuntime {
                                 turn.session_id.clone(),
                                 (budget_key.clone(), budget.clone()),
                             );
+                            self.publish_budget(&turn.session_id, &budget);
                             continue;
                         }
                         Err(compaction) => {
@@ -1120,6 +1217,9 @@ impl NativeRuntime {
                     continue;
                 }
                 if name == "update_plan" {
+                    if let Some((group, child)) = &run.child {
+                        group.reserve_tool(child)?;
+                    }
                     match plan_steps(&args) {
                         Ok(steps) => {
                             invalid_calls = 0;
@@ -1253,12 +1353,15 @@ impl NativeRuntime {
                             preview["workspace"]["sourceCwd"] = json!(child.worktree.source_cwd);
                         }
                         let command_key = if name == "run_command" {
-                            Some(format!(
-                                "{}|{}|{}",
-                                preview["shell"].as_str().unwrap_or(""),
-                                preview["cwd"].as_str().unwrap_or(""),
-                                preview["command"].as_str().unwrap_or("")
-                            ))
+                            Some(
+                                json!([
+                                    preview["shell"],
+                                    preview["cwd"],
+                                    preview["command"],
+                                    preview["timeoutMs"]
+                                ])
+                                .to_string(),
+                            )
                         } else {
                             None
                         };
@@ -1267,9 +1370,20 @@ impl NativeRuntime {
                             "run_command" => command_key.as_deref().map(GrantKind::Command),
                             _ => None,
                         };
-                        let automatic = grant
-                            .as_ref()
-                            .is_some_and(|kind| self.granted(&turn.session_id, kind));
+                        let git_metadata = preview["path"].as_str().is_some_and(|path| {
+                            path.split(['/', '\\'])
+                                .any(|part| part.eq_ignore_ascii_case(".git"))
+                        });
+                        let hardlinked = preview["path"]
+                            .as_str()
+                            .is_some_and(has_multiple_links);
+                        let automatic = !git_metadata
+                            && !hardlinked
+                            && grant
+                                .as_ref()
+                                .is_some_and(|kind| {
+                                    self.granted(&turn.session_id, kind, &turn.roots)
+                                });
                         let request = uuid::Uuid::new_v4().to_string();
                         let mut remember_session = false;
                         let approved = if automatic {
@@ -1301,7 +1415,7 @@ impl NativeRuntime {
                         };
                         if remember_session {
                             if let Some(grant) = &grant {
-                                self.remember(&turn.session_id, grant);
+                                self.remember(&turn.session_id, grant, &turn.roots);
                             }
                         }
                         if approved {
@@ -1402,7 +1516,7 @@ impl NativeRuntime {
                 };
                 let mut event = json!({"type":"tool_result","toolCallId":id,"name":name,"content":value,"isError":is_error});
                 if inspection {
-                    event["outcome"] = json!("unknown");
+                    event["outcome"] = json!("terminated");
                 }
                 emit(event, None)?;
                 drop(effect_lease);

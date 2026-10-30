@@ -385,6 +385,10 @@ fn fixed_settings(support: &Support) -> Vec<String> {
         "core.sshCommand=".to_owned(),
         "credential.helper=".to_owned(),
         "diff.external=".to_owned(),
+        "log.showSignature=false".to_owned(),
+        "gpg.program=".to_owned(),
+        "gpg.ssh.program=".to_owned(),
+        "gpg.x509.program=".to_owned(),
     ]
 }
 
@@ -529,6 +533,16 @@ mod tests {
         Support::at(PathBuf::from("support-root"))
     }
 
+    #[test]
+    fn fixed_settings_disable_signature_and_gpg_programs() {
+        let settings = fixed_settings(&support()).join(" ");
+        assert!(settings.contains("log.showSignature=false"));
+        assert!(settings.contains("gpg.program="));
+        assert!(settings.contains("gpg.ssh.program="));
+        assert!(settings.contains("gpg.x509.program="));
+        assert!(settings.contains("diff.external="));
+    }
+
     // The exact command line and environment of a command, so a change to either is a decision
     // somebody reads (every flag here closes a way for a project to start a program).
     #[test]
@@ -562,6 +576,14 @@ mod tests {
                 "credential.helper=",
                 "-c",
                 "diff.external=",
+                "-c",
+                "log.showSignature=false",
+                "-c",
+                "gpg.program=",
+                "-c",
+                "gpg.ssh.program=",
+                "-c",
+                "gpg.x509.program=",
                 "-c",
                 "core.quotepath=false",
                 "-c",

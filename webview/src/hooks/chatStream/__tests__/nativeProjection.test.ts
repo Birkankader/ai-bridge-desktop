@@ -25,11 +25,16 @@ describe('native resilience projection', () => {
       rules: [{ path: '/workspace/AGENTS.md', bytes: 42, truncated: false }],
       skipped: [{ path: '/workspace/CLAUDE.md', reason: 'symbolic links are not followed' }],
     }));
+    messages = projectNativeEvent(messages, frame(5, {
+      type: 'turn_started', messageId: 'image-turn', content: 'look',
+      attachments: [{ fileName: 'dot.png', mimeType: 'image/png', path: 'images/hash.png', sha256: 'h', bytes: 3 }],
+    }));
     const text = messages.map(message => typeof message.message?.content === 'string' ? message.message.content : '').join('\n');
     expect(text).toContain(i18n.t('native.retryNotice', { ns: 'chat', status: '429', seconds: '23', attempt: '1' }));
     expect(text).toContain(i18n.t('native.responseTruncated', { ns: 'chat' }));
     expect(text).toContain(i18n.t('native.budgetExhausted', { ns: 'chat' }));
     expect(text).toContain('/workspace/AGENTS.md');
     expect(text).toContain('symbolic links are not followed');
+    expect(text).toContain('dot.png');
   });
 });

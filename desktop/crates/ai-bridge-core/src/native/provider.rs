@@ -34,12 +34,29 @@ fn mentions_overflow(text: &str) -> bool {
 }
 /// True only when the provider itself refused the request as too large for its context window.
 pub fn context_overflow(error: &str) -> bool {
-    error == CONTEXT_OVERFLOW
+    error.starts_with(CONTEXT_OVERFLOW)
 }
 pub async fn cancelled(cancel: &AtomicBool) {
     while !cancel.load(Ordering::SeqCst) {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
+}
+fn explicit_retry_seconds(headers: Option<&reqwest::header::HeaderMap>, body: &str) -> Option<u64> {
+    let header = headers
+        .and_then(|headers| headers.get("retry-after"))
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<u64>().ok());
+    header.or_else(|| {
+        let lower = body.to_lowercase();
+        let at = lower.find("retry after")? + "retry after".len();
+        lower[at..]
+            .trim_start()
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect::<String>()
+            .parse::<u64>()
+            .ok()
+    })
 }
 /// `Retry-After` wins, then a "retry after N seconds" body, then jittered exponential backoff.
 /// Waits are capped at 60 seconds so a turn stays under user control.
@@ -48,21 +65,7 @@ fn retry_delay(
     body: &str,
     attempt: usize,
 ) -> Duration {
-    let header = headers
-        .and_then(|headers| headers.get("retry-after"))
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.trim().parse::<u64>().ok());
-    let from_body = || {
-        let lower = body.to_lowercase();
-        let at = lower.find("retry after")? + "retry after".len();
-        let digits = lower[at..]
-            .trim_start()
-            .chars()
-            .take_while(char::is_ascii_digit)
-            .collect::<String>();
-        digits.parse::<u64>().ok()
-    };
-    let explicit = header.or_else(from_body);
+    let explicit = explicit_retry_seconds(headers, body);
     let seconds = explicit.unwrap_or_else(|| 1u64 << (attempt.saturating_sub(1)).min(6));
     let jitter = if explicit.is_some() {
         0
@@ -198,7 +201,17 @@ async fn stream_with(
                 }
                 let text = String::from_utf8_lossy(&error_body).into_owned();
                 if mentions_overflow(&text) {
-                    return Err(CONTEXT_OVERFLOW.into());
+                    let detail = text.chars().take(1024).collect::<String>();
+                    return Err(format!("{CONTEXT_OVERFLOW} {detail}"));
+                }
+                if RETRYABLE.contains(&status) {
+                    if let Some(seconds) = explicit_retry_seconds(Some(&headers), &text) {
+                        if seconds > 60 {
+                            return Err(format!(
+                                "Provider asked to retry after {seconds} seconds; wait before sending another message."
+                            ));
+                        }
+                    }
                 }
                 if !RETRYABLE.contains(&status) || attempt == MAX_ATTEMPTS {
                     return Err(format!("Provider returned HTTP {status}."));
@@ -296,7 +309,12 @@ async fn stream_with(
             )?;
             if raw.get("error").is_some() {
                 if mentions_overflow(&raw["error"].to_string()) {
-                    return Err(CONTEXT_OVERFLOW.into());
+                    let detail = raw["error"]
+                        .to_string()
+                        .chars()
+                        .take(1024)
+                        .collect::<String>();
+                    return Err(format!("{CONTEXT_OVERFLOW} {detail}"));
                 }
                 return Err("Provider reported an error (details retained in raw event).".into());
             }
@@ -438,6 +456,10 @@ mod tests {
             Duration::from_secs(12)
         );
         assert_eq!(retry_delay(None, "retry after 999", 1), RETRY_CAP);
+        assert_eq!(
+            explicit_retry_seconds(None, "retry after 120 seconds"),
+            Some(120)
+        );
         let backoff = retry_delay(None, "", 3);
         assert!(backoff >= Duration::from_secs(4) && backoff < Duration::from_millis(4500));
         assert!(retry_delay(None, "", 40) <= RETRY_CAP);
@@ -456,6 +478,9 @@ mod tests {
         assert!(!mentions_overflow("invalid api key"));
         assert!(!mentions_overflow("rate limit exceeded"));
         assert!(context_overflow(CONTEXT_OVERFLOW));
+        assert!(context_overflow(&format!(
+            "{CONTEXT_OVERFLOW} maximum context length is 126000 tokens"
+        )));
         assert!(!context_overflow("Provider returned HTTP 400."));
     }
 }

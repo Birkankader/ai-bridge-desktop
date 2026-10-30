@@ -3,7 +3,7 @@ use crate::search::fs::{stamp_file, FileStamp};
 use globset::GlobMatcher;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -13,6 +13,7 @@ const MAX_FILE: usize = 2 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10000;
 const MAX_SEARCH_BYTES: usize = 8 * 1024 * 1024;
 const MAX_SCANNED_BYTES: usize = 128 * 1024 * 1024;
+const MAX_MATCHES: u64 = 500;
 const MAX_CONTEXT_LINES: usize = 5;
 
 #[derive(Clone, Copy)]
@@ -428,6 +429,7 @@ fn collect(
             .file_name()
             .to_string_lossy()
             .eq_ignore_ascii_case(".git")
+            && paths::reject_link(entry.path()).is_ok()
     });
     let mut limited = false;
     let mut found = Vec::new();
@@ -438,6 +440,11 @@ fn collect(
         };
         if entry.depth() == 0 {
             continue;
+        }
+        *visited += 1;
+        if *visited > MAX_ENTRIES {
+            limited = true;
+            break;
         }
         let path = entry.path();
         if paths::reject_link(path).is_err() {
@@ -452,11 +459,6 @@ fn collect(
             if !glob.is_match(&relative) {
                 continue;
             }
-        }
-        *visited += 1;
-        if *visited > MAX_ENTRIES {
-            limited = true;
-            break;
         }
         found.push(path.to_path_buf());
     }
@@ -631,7 +633,10 @@ pub(super) fn read_tool(
         if !path.is_file() {
             continue;
         }
-        paths::revalidate(roots, &path, false)?;
+        if paths::revalidate(roots, &path, false).is_err() {
+            skipped += 1;
+            continue;
+        }
         let content = match read_bytes(&path).and_then(|b| decode(&b).map(|t| t.0)) {
             Ok(text) => text,
             Err(_) => {
@@ -645,17 +650,29 @@ pub(super) fn read_tool(
             break;
         }
         let lines = content.lines().collect::<Vec<_>>();
+        let matched = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| expression.is_match(line))
+            .map(|(index, _)| index)
+            .collect::<Vec<_>>();
+        let remaining = MAX_MATCHES.saturating_sub(matches) as usize;
+        let selected = &matched[..remaining.min(matched.len())];
+        if selected.len() < matched.len() {
+            limit = true;
+        }
+        matches += selected.len() as u64;
+        let match_set = selected.iter().copied().collect::<HashSet<_>>();
         let mut last = 0usize;
-        for (index, line) in lines.iter().enumerate() {
-            if !expression.is_match(line) {
-                continue;
-            }
-            matches += 1;
+        for &index in selected {
             let first = index.saturating_sub(context_lines).max(last);
             let end = (index + context_lines + 1).min(lines.len());
+            if first > last && !output.is_empty() {
+                output.push_str("--\n");
+            }
             for (shown, line) in lines.iter().enumerate().take(end).skip(first) {
                 let preview = bounded(line, 8192);
-                let separator = if shown == index { ':' } else { '-' };
+                let separator = if match_set.contains(&shown) { ':' } else { '-' };
                 output.push_str(&format!(
                     "{}{separator}{}{separator}{preview}\n",
                     path.display(),
@@ -668,7 +685,7 @@ pub(super) fn read_tool(
                 break;
             }
         }
-        if output.len() >= MAX_SEARCH_BYTES {
+        if limit || output.len() >= MAX_SEARCH_BYTES {
             break;
         }
     }

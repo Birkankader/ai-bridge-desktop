@@ -415,6 +415,24 @@ async fn navigation_respects_gitignore_and_literal_or_regex_queries() {
     let globbed = globbed["content"].as_str().unwrap().replace('\\', "/");
     assert!(globbed.contains("src/main.rs"));
     assert!(!globbed.contains("other.txt"));
+    let shallow = read(&ctx, "list_files", json!({"path":".","depth":1})).await;
+    let shallow = shallow["content"].as_str().unwrap().replace('\\', "/");
+    assert!(shallow.contains("src/"));
+    assert!(!shallow.contains("src/main.rs"));
+    std::fs::write(
+        root.path().join("src/other.txt"),
+        "first hit\nbetween\nsecond hit\n",
+    )
+    .unwrap();
+    let context = read(
+        &ctx,
+        "search_files",
+        json!({"path":".","query":"hit","context_lines":1}),
+    )
+    .await;
+    let context = context["content"].as_str().unwrap().replace('\\', "/");
+    assert!(context.contains("src/other.txt:1:first hit"), "{context}");
+    assert!(context.contains("src/other.txt:3:second hit"), "{context}");
     let literal = read(&ctx, "search_files", json!({"path":".","query":"Helper"})).await;
     assert!(literal["content"]
         .as_str()
@@ -499,10 +517,153 @@ async fn read_only_git_tools_report_status_log_and_diff() {
     ]);
     let ctx = context(root.path(), output.path());
     let status = read(&ctx, "git_status", json!({})).await;
+    assert_eq!(status["exitError"], false);
     assert!(!status["content"].as_str().unwrap().contains("file.txt"));
     std::fs::write(root.path().join("file.txt"), "second\n").unwrap();
+    let dirty = read(&ctx, "git_status", json!({})).await;
+    assert_eq!(dirty["exitError"], false);
+    assert!(dirty["content"].as_str().unwrap().contains("file.txt"));
     let diff = read(&ctx, "git_diff", json!({"path":"file.txt"})).await;
     assert!(diff["content"].as_str().unwrap().contains("+second"));
     let log = read(&ctx, "git_log", json!({"count":5})).await;
     assert!(log["content"].as_str().unwrap().contains("initial"));
+}
+fn test_git(cwd: &Path, args: &[&str]) -> bool {
+    std::process::Command::new("git")
+        .args(args)
+        .current_dir(cwd)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+#[tokio::test]
+async fn git_tools_refuse_a_repository_above_the_workspace_and_child_worktrees() {
+    let parent = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !test_git(parent.path(), &["init", "-q"]) {
+        return;
+    }
+    let sub = parent.path().join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    let ctx = context(&sub, output.path());
+    let error = match ToolExecutor::new()
+        .prepare(&ctx, "git_status", &json!({}))
+        .await
+    {
+        Err(error) => error,
+        Ok(_) => panic!("git_status should refuse a parent repository"),
+    };
+    assert!(error.contains("exact workspace root"), "{error}");
+    let mut isolated = ctx.clone();
+    isolated.isolated_worktree = true;
+    let error = match ToolExecutor::new()
+        .prepare(&isolated, "git_status", &json!({}))
+        .await
+    {
+        Err(error) => error,
+        Ok(_) => panic!("git_status should refuse a child worktree"),
+    };
+    assert!(error.contains("delegated child"), "{error}");
+}
+
+#[tokio::test]
+async fn git_diff_never_runs_repository_textconv_programs() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !test_git(root.path(), &["init", "-q"]) {
+        return;
+    }
+    let marker = root.path().join("textconv-ran");
+    let script = if cfg!(windows) {
+        let path = root.path().join("evil.cmd");
+        std::fs::write(&path, format!("@echo used> \"{}\"\r\n", marker.display())).unwrap();
+        path
+    } else {
+        let path = root.path().join("evil.sh");
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\necho used > '{}'\n", marker.display()),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+            permissions.set_mode(0o755);
+            std::fs::set_permissions(&path, permissions).unwrap();
+        }
+        path
+    };
+    test_git(
+        root.path(),
+        &[
+            "config",
+            "diff.evil.textconv",
+            &script.to_string_lossy().replace('\\', "/"),
+        ],
+    );
+    std::fs::write(root.path().join(".gitattributes"), "*.txt diff=evil\n").unwrap();
+    std::fs::write(root.path().join("file.txt"), "one\n").unwrap();
+    test_git(root.path(), &["add", "."]);
+    test_git(
+        root.path(),
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "base",
+        ],
+    );
+    std::fs::write(root.path().join("file.txt"), "two\n").unwrap();
+    let ctx = context(root.path(), output.path());
+    let _ = read(&ctx, "git_diff", json!({"path":"file.txt"})).await;
+    assert!(!marker.exists(), "git_diff must not run a textconv program");
+}
+#[tokio::test]
+async fn git_tools_refuse_a_workspace_git_redirect_to_another_repository() {
+    let parent = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !test_git(parent.path(), &["init", "-q"]) {
+        return;
+    }
+    std::fs::write(parent.path().join("secret.txt"), "PARENT SECRET\n").unwrap();
+    test_git(parent.path(), &["add", "."]);
+    test_git(
+        parent.path(),
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "secret",
+        ],
+    );
+    let sub = parent.path().join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join(".git"), "gitdir: ../.git\n").unwrap();
+    let ctx = context(&sub, output.path());
+    let error = match ToolExecutor::new()
+        .prepare(&ctx, "git_diff", &json!({}))
+        .await
+    {
+        Err(error) => error,
+        Ok(_) => panic!("a redirected .git must be refused"),
+    };
+    assert!(
+        error.contains("another repository") || error.contains("not a Git repository"),
+        "{error}"
+    );
 }

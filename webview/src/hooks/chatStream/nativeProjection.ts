@@ -38,7 +38,9 @@ export function projectNativeEvent(messages: LoadedMessageDto[], envelope: Engin
       const optimistic = next.find(message => message.uuid && message.uuid !== event.messageId
         && message.type === LoadedMessageType.User && !message.runtimeId && message.message?.content === event.content);
       if (optimistic) next = next.filter(message => message !== optimistic);
-      upsert(event.messageId, LoadedMessageType.User, event.content);
+      const attachments = event.attachments?.map(attachment => attachment.fileName).join(', ');
+      upsert(event.messageId, LoadedMessageType.User,
+        attachments ? `${event.content}\n\n[${i18n.t('native.imageAttachments', { ns: 'chat' })}: ${attachments}]` : event.content);
       break;
     }
     case 'text_delta': upsert(event.messageId, LoadedMessageType.Assistant, event.text, true, true); break;
@@ -55,7 +57,7 @@ export function projectNativeEvent(messages: LoadedMessageDto[], envelope: Engin
     }
     case 'tool_result':
       upsert(`native-result:${event.toolCallId}`, LoadedMessageType.Assistant,
-        `${event.mcp ? `${event.mcp.serverName} · ${event.mcp.originalToolName}` : toolLabel(event.name)}${event.outcome === 'unknown' ? ` — ${i18n.t('native.toolOutcomeUnknown', { ns: 'chat' })}` : event.outcome === 'not_started' ? ` — ${i18n.t('native.toolNotStarted', { ns: 'chat' })}` : event.isError ? ` — ${i18n.t('native.toolError', { ns: 'chat' })}` : ''}\n\n\`\`\`\n${typeof event.content === 'string' ? event.content : JSON.stringify(event.content, null, 2)}\n\`\`\``);
+        `${event.mcp ? `${event.mcp.serverName} · ${event.mcp.originalToolName}` : toolLabel(event.name)}${event.outcome === 'unknown' ? ` — ${i18n.t('native.toolOutcomeUnknown', { ns: 'chat' })}` : event.outcome === 'terminated' ? ` — ${i18n.t('native.toolTerminated', { ns: 'chat' })}` : event.outcome === 'not_started' ? ` — ${i18n.t('native.toolNotStarted', { ns: 'chat' })}` : event.isError ? ` — ${i18n.t('native.toolError', { ns: 'chat' })}` : ''}\n\n\`\`\`\n${typeof event.content === 'string' ? event.content : JSON.stringify(event.content, null, 2)}\n\`\`\``);
       break;
     case 'error': upsert(`native-error:${envelope.seq}`, LoadedMessageType.Assistant, event.message); break;
     case 'provider_retry': {
@@ -77,7 +79,10 @@ export function projectNativeEvent(messages: LoadedMessageDto[], envelope: Engin
         ...existing, type: LoadedMessageType.System, uuid: 'native-plan', sessionId: envelope.sessionId,
         runtimeId: 'native', timestamp: envelope.timestamp, nativePlan: event,
       };
-      next = existing ? next.map(message => message.uuid === 'native-plan' ? row : message) : [...next, row];
+      const journal = next.findIndex(message => message.uuid?.startsWith('native-journal:'));
+      next = next.filter(message => message.uuid !== 'native-plan');
+      if (journal >= 0) next.splice(journal + 1, 0, row);
+      else next.push(row);
       break;
     }
     case 'prompt_context': {

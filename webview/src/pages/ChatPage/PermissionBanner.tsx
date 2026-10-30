@@ -284,22 +284,29 @@ export function PermissionBanner(props: Props) {
     permission.toolName === 'edit_file' || permission.toolName === 'write_file'
     || permission.toolName === 'run_command' || permission.toolName === 'read_mcp_resource'
     || (permission.toolName.startsWith('mcp_') && permission.toolName !== 'mcp_sampling'));
+  const sessionGrantLabel = permission.toolName === 'edit_file' || permission.toolName === 'write_file'
+    ? t('native.allowSessionEdits')
+    : permission.toolName === 'run_command' ? t('native.allowSessionCommand')
+    : permission.toolName === 'read_mcp_resource' ? t('native.allowSessionResource')
+    : t('native.allowSessionMcp');
   const options: OptionItem[] = useMemo(() => permission.runId ? [
-    { key: 'once', label: t('native.allowOnce') },
-    ...(sessionGrantEligible ? [{ key: 'session', label: t('native.allowSession') }] : []),
-    { key: 'deny', label: t('native.deny') },
+    { key: '1', label: t('native.allowOnce') },
+    ...(sessionGrantEligible ? [{ key: '2', label: sessionGrantLabel }] : []),
+    { key: sessionGrantEligible ? '3' : '2', label: t('native.deny') },
   ] : [
-    { key: 'yes', label: t('permissionBanner.yes') },
-    { key: 'session', label: getSessionLabel(t, permission.toolName) },
-    { key: 'no', label: t('permissionBanner.no') },
-  ], [t, permission.toolName, permission.runId, sessionGrantEligible]);
+    { key: '1', label: t('permissionBanner.yes') },
+    { key: '2', label: getSessionLabel(t, permission.toolName) },
+    { key: '3', label: t('permissionBanner.no') },
+  ], [t, permission.toolName, permission.runId, sessionGrantEligible, sessionGrantLabel]);
 
   const handleOptionSelect = useCallback((index: number) => {
-    const key = options[index]?.key;
-    if (key === 'once' || key === 'yes') onApprove();
-    else if (key === 'session') onApproveForSession();
-    else if (key === 'deny' || key === 'no') onDeny();
-  }, [onApprove, onApproveForSession, onDeny, options]);
+    if (index === 0) onApprove();
+    else if (permission.runId) {
+      if (index === 1 && sessionGrantEligible) onApproveForSession();
+      else onDeny();
+    } else if (index === 1) onApproveForSession();
+    else if (index === 2) onDeny();
+  }, [onApprove, onApproveForSession, onDeny, permission.runId, sessionGrantEligible]);
 
   /**
    * Cancelling is "stop what you are doing", not "no to this one file".

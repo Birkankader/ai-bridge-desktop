@@ -322,3 +322,35 @@ async fn native_compaction_malformed_owned_tool_messages_fail_resume_without_val
         "{bad"
     );
 }
+#[test]
+fn image_projection_rejects_paths_outside_the_strict_image_pattern() {
+    let dir = tempfile::tempdir().unwrap();
+    for path in [
+        "C:secret.png",
+        "\\Users\\x.png",
+        "images/../x.png",
+        "images/nothex.png",
+    ] {
+        let mut records = vec![];
+        push(
+            &mut records,
+            "r",
+            json!({"type":"turn_started","messageId":"m","content":"look",
+                "attachments":[{"type":"image","fileName":"x.png","mimeType":"image/png","path":path,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","bytes":1}]}),
+        );
+        push(
+            &mut records,
+            "r",
+            json!({"type":"turn_ended","status":"completed"}),
+        );
+        let messages = context::messages_in(&records, dir.path()).unwrap();
+        let user = messages
+            .iter()
+            .find(|message| message["role"] == "user")
+            .unwrap();
+        assert_eq!(
+            user["content"][1]["type"], "text",
+            "{path} must not be read as an image"
+        );
+    }
+}
