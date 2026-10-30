@@ -4,7 +4,7 @@ A desktop app for [Claude Code](https://www.anthropic.com/claude-code). It gives
 
 Developer and publisher: **Birkan Kader**. Version: **0.13.0**.
 
-AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interface in one process, drawn by the operating system's web view. It started as a JetBrains plugin and became a standalone desktop app in 0.13; the plugin and the browser mode are retired (the last plugin source is commit `e74c71a`).
+AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interface in one process, drawn by the operating system's web view. It started as a JetBrains plugin and became a standalone desktop app in 0.13; the plugin and browser sources are maintained separately in [Birkankader/ai-bridge](https://github.com/Birkankader/ai-bridge) (the shared plugin baseline is commit `e74c71a`). This private repository contains the complete desktop app and its build tools.
 
 ## Features
 
@@ -65,7 +65,7 @@ Build outputs:
 
 ## License
 
-GNU AGPL v3. The [license text](LICENSE) and the [source and copyright notices](COMMUNITY_NOTICE.md) are part of the distribution. The corresponding source is published next to the installer as `ai-bridge-desktop-<version>-source.zip` and is on GitHub at [Birkankader/ai-bridge](https://github.com/Birkankader/ai-bridge). The software is provided without warranty.
+GNU AGPL v3. The [license text](LICENSE) and the [source and copyright notices](COMMUNITY_NOTICE.md) are part of the distribution. The corresponding source is published next to the installer as `ai-bridge-desktop-<version>-source.zip` and development is hosted in the private GitHub repository [Birkankader/ai-bridge-desktop](https://github.com/Birkankader/ai-bridge-desktop). The software is provided without warranty.
 
 AI Bridge is an independent fork of [Swttch](https://github.com/Swttch/swttch) v0.30.1 and is not an official Anthropic or Swttch product.
 

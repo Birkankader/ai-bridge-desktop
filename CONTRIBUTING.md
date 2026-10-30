@@ -61,8 +61,8 @@ AI Bridge (one process)
 ### 1. Clone and install dependencies
 
 ```bash
-git clone https://github.com/Birkankader/ai-bridge.git
-cd ai-bridge
+git clone https://github.com/Birkankader/ai-bridge-desktop.git
+cd ai-bridge-desktop
 
 # Install webview dependencies (the Tauri CLI installs itself on first use)
 bash ./scripts/build.sh wv-install
@@ -287,7 +287,7 @@ These principles are non-negotiable and take priority over convenience. See
 
 ## Questions?
 
-- Open a [GitHub Issue](https://github.com/Birkankader/ai-bridge/issues) for bugs or feature requests
+- Open a [GitHub Issue](https://github.com/Birkankader/ai-bridge-desktop/issues) for bugs or feature requests
 - Check existing issues for known problems or planned features
 
 Thank you for helping make AI Bridge better!

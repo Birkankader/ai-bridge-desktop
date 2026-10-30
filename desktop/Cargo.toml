@@ -12,7 +12,7 @@ edition = "2021"
 rust-version = "1.88"
 license = "AGPL-3.0-only"
 authors = ["Birkan Kader"]
-repository = "https://github.com/Birkankader/ai-bridge"
+repository = "https://github.com/Birkankader/ai-bridge-desktop"
 
 [workspace.dependencies]
 ai-bridge-core = { path = "crates/ai-bridge-core" }
