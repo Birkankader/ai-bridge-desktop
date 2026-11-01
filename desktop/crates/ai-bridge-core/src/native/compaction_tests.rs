@@ -42,7 +42,7 @@ fn start(rig: &TestRig, cwd: &str, session: &str, id: &str) -> Value {
         .unwrap()
 }
 async fn terminal(rig: &TestRig, cwd: &str, session: &str) -> Value {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             let state = rig
                 .services

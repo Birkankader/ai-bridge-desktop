@@ -1761,6 +1761,44 @@ mod tests {
             .into_owned()
     }
 
+    /// Not a check: what CI has to show about why PowerShell in a container finds no cmdlets on
+    /// Windows Server. Nothing but core commands and .NET, since those are what still work there.
+    #[test]
+    #[ignore = "a diagnosis for CI, it asserts nothing"]
+    fn diagnose_powershell_modules_in_the_container() {
+        let script = r#"
+function say($text) { [Console]::Out.WriteLine($text) }
+say ('language mode: ' + $ExecutionContext.SessionState.LanguageMode)
+say ('PSHOME: ' + $PSHOME)
+say ('PSModulePath: ' + $env:PSModulePath)
+$manifest = [IO.Path]::Combine($PSHOME, 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
+try { say ('manifest bytes: ' + [IO.File]::ReadAllBytes($manifest).Length) } catch { say ('manifest: ' + $_.Exception.Message) }
+try { $a = [Reflection.Assembly]::Load('Microsoft.PowerShell.Commands.Utility, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'); say ('assembly: ' + $a.Location) } catch { say ('assembly: ' + $_.Exception.ToString()) }
+try { Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop; say 'import: ok' } catch { say ('import: ' + $_.Exception.ToString()) }
+foreach ($e in $Error) { say ('error: ' + $e.ToString()) }
+say ('commands: ' + @(Get-Command -Module Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue).Count)
+"#;
+        let outside = std::process::Command::new(powershell())
+            .args(powershell_args(script))
+            .output()
+            .unwrap();
+        eprintln!("--- outside\n{}", String::from_utf8_lossy(&outside.stdout));
+        let fixture = tempfile::tempdir().unwrap();
+        let workspace = fixture_dir(&fixture.path().join("ws"));
+        let mut sandbox = Sandbox::new().unwrap();
+        sandbox
+            .grant_read_write(&workspace, &AtomicBool::new(false))
+            .unwrap();
+        let (code, stdout, stderr) = run(
+            &sandbox,
+            &powershell(),
+            &powershell_args(script),
+            &workspace,
+        );
+        eprintln!("--- inside, exit {code}\n{stdout}\n{stderr}");
+        let _ = sandbox.close();
+    }
+
     #[test]
     fn the_documented_volume_root_capability_derives_a_sid() {
         let capability =
@@ -2500,6 +2538,9 @@ mod tests {
         let foreign = foreign_profile();
         let foreign_sid = OwnedSid::of(foreign.sid());
         inheritable_ace(&parent, foreign_sid.ptr());
+        // A child takes the auto-inherit flag from its parent, and a temp folder need not have it:
+        // Windows Server's is `D:P(...)`.
+        set_dacl_flags(&parent, SE_DACL_AUTO_INHERITED);
 
         // Every object is created under the parent, so the parent's entry is inherited (`ID`).
         let make = |name: &str| {

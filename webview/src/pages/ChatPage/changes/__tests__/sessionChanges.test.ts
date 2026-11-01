@@ -354,7 +354,8 @@ describe('computeSessionChanges', () => {
     expect(diffCalls.count).toBe(1);
     // Recomputing would cost about the first pass, ten times over.
     expect(elapsed).toBeLessThan(Math.max(500, firstMs));
-  });
+    // The first pass alone can take longer than the default five seconds on a slow machine.
+  }, 30_000);
 
   it('counts a fragment whose only difference is the final newline as unchanged', () => {
     const changes = computeSessionChanges([
