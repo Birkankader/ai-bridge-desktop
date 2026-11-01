@@ -9,9 +9,11 @@
 //!   configured command (`path: null` when it finds nothing). It has no failure path of its own: an
 //!   error would reach the client as `ERROR`, the Node handler had no `try` either.
 //!
-//! The catalogue of the runtime new chats start on is loaded (`harness` setting): `claude`, or an
-//! ACP runtime, which answers the same `initialize` through its bridge in the same shape (see
-//! `cli::load_cli_config`; the harness is started as `harness::launch` says).
+//! The catalogue of the runtime new chats start on is loaded (`harness` setting):
+//! the built-in runtime's models come from its provider profile and it has no CLI
+//! commands; `claude`, or an ACP runtime, answers the same `initialize` through the
+//! CLI or its bridge in the same shape (see `cli::load_cli_config`; the harness is
+//! started as `harness::launch` says).
 
 use super::fields;
 use crate::cli::{CliContext, HarnessProbe, LoadCliConfigOptions};
@@ -22,13 +24,15 @@ use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
 use serde_json::{Map, Value};
 
-/// The runtime new chats start on: an ACP harness if the setting names one, else Claude.
+/// The runtime new chats start on: a runtime the setting names, else the product's
+/// built-in one (`harness::DEFAULT_HARNESS`). Only Claude and the ACP runtimes have
+/// a catalogue to probe; the built-in one's models come from its provider profile.
 fn configured_harness(settings: &Map<String, Value>) -> String {
     settings
         .get("harness")
         .and_then(Value::as_str)
-        .filter(|h| crate::harness::is_acp_harness(h))
-        .unwrap_or(crate::cli::load_cli_config::DEFAULT_HARNESS)
+        .filter(|h| crate::harness::is_harness_id(h))
+        .unwrap_or(crate::harness::DEFAULT_HARNESS)
         .to_owned()
 }
 
@@ -94,19 +98,30 @@ pub(super) async fn get_cli_config(ctx: Ctx, request: Envelope) -> HandlerResult
         .payload_str("harness")
         .filter(|h| crate::harness::is_harness_id(h))
         .map(str::to_owned)
-        .unwrap_or_else(|| {
-            settings
-                .settings
-                .get("harness")
-                .and_then(Value::as_str)
-                .unwrap_or("claude")
-                .to_owned()
-        });
+        .unwrap_or_else(|| configured_harness(&settings.settings));
     let native = selected == "native";
     if native {
         let profile = ctx.services.native.config.get().unwrap_or(Value::Null);
-        let models=profile["model"].as_str().filter(|s|!s.is_empty()).map(|m|serde_json::json!([{"value":m,"displayName":m,"description":"Configured native model"}])).unwrap_or(serde_json::json!([]));
-        let response = serde_json::json!({"type":"control_response","response":{"subtype":"success","response":{"models":models,"commands":[],"capabilities":crate::engine::capabilities("native")}}});
+        // Every profile's configured model, so the composer can label a chat that uses another
+        // profile. Nothing here is discovered or invented. The active profile comes first: its
+        // model is what a new chat starts on.
+        let mut candidates = profile["profiles"].as_array().cloned().unwrap_or_default();
+        candidates.sort_by_key(|candidate| candidate["id"] != profile["activeProfileId"]);
+        let mut catalogue = Vec::new();
+        for candidate in candidates {
+            let Some(model) = candidate["model"].as_str().filter(|m| !m.is_empty()) else {
+                continue;
+            };
+            if catalogue
+                .iter()
+                .any(|known: &Value| known["value"] == serde_json::json!(model))
+            {
+                continue;
+            }
+            catalogue.push(serde_json::json!({"value":model,"displayName":model,"description":candidate["name"]}));
+        }
+        let models = Value::Array(catalogue);
+        let response = serde_json::json!({"type":"control_response","response":{"subtype":"success","response":{"models":models,"commands":[],"capabilities":crate::engine::native_capabilities(profile["imageInput"] == true)}}});
         ctx.ack(
             &request,
             fields([("status", "ok".into()), ("controlResponse", response)]),
@@ -138,10 +153,11 @@ pub(super) async fn get_cli_config(ctx: Ctx, request: Envelope) -> HandlerResult
             context.config_dir.as_deref(),
             ctx.services.paths.home(),
         ));
-    let harness = if crate::harness::is_harness_id(&selected) {
+    let harness = if crate::harness::is_acp_harness(&selected) {
         selected
     } else {
-        configured_harness(&context.settings)
+        // The built-in runtime answered above; anything left is probed as Claude.
+        crate::cli::load_cli_config::CLAUDE_HARNESS.to_owned()
     };
     let harness_probe = harness_probe(&ctx.services.paths, &context, &harness);
     let control_response = cli
@@ -192,19 +208,21 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn only_acp_harnesses_change_the_runtime() {
-        assert_eq!(configured_harness(&Map::new()), "claude");
+    fn the_configured_runtime_falls_back_to_the_built_in_agent() {
+        assert_eq!(configured_harness(&Map::new()), "native");
         for (setting, expected) in [
             ("claude", "claude"),
             ("opencode", "opencode"),
             ("deepseek", "deepseek"),
-            ("bogus", "claude"),
+            ("native", "native"),
+            // An unknown value is not a runtime: the clean-install default stands.
+            ("bogus", "native"),
         ] {
             let settings = json!({ "harness": setting });
             assert_eq!(configured_harness(settings.as_object().unwrap()), expected);
         }
         let not_text = json!({ "harness": 3 });
-        assert_eq!(configured_harness(not_text.as_object().unwrap()), "claude");
+        assert_eq!(configured_harness(not_text.as_object().unwrap()), "native");
     }
 
     #[test]
@@ -290,7 +308,115 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn native_text_attachments_are_always_on_and_images_follow_the_setting() {
+        let rig = TestRig::new();
+        rig.services
+            .native
+            .config
+            .update(&json!({
+                "endpoint": "http://127.0.0.1:1/v1/chat/completions",
+                "model": "native-model",
+                "apiKey": "mock-native-secret",
+                "imageInput": true
+            }))
+            .unwrap();
+        let ack = ack_of(&rig, "GET_CLI_CONFIG", json!({ "harness": "native" })).await;
+        let capabilities = &ack["controlResponse"]["response"]["response"]["capabilities"];
+        assert_eq!(capabilities["attachments"], true);
+        assert_eq!(capabilities["images"], true);
+        rig.services
+            .native
+            .config
+            .update(&json!({"imageInput": false}))
+            .unwrap();
+        let rig = TestRig::new();
+        rig.services
+            .native
+            .config
+            .update(&json!({
+                "endpoint": "http://127.0.0.1:1/v1/chat/completions",
+                "model": "native-model",
+                "apiKey": "mock-native-secret",
+                "imageInput": false
+            }))
+            .unwrap();
+        let ack = ack_of(&rig, "GET_CLI_CONFIG", json!({ "harness": "native" })).await;
+        let capabilities = &ack["controlResponse"]["response"]["response"]["capabilities"];
+        assert_eq!(capabilities["attachments"], true);
+        assert_eq!(capabilities["images"], false);
+    }
+
+    #[tokio::test]
+    async fn the_active_profiles_model_leads_the_native_catalogue() {
+        let rig = TestRig::new();
+        let config = &rig.services.native.config;
+        config.update(&json!({"model": "first-model"})).unwrap();
+        let created = config.create("Second", None).unwrap();
+        let second = created["profiles"][1]["id"].as_str().unwrap().to_owned();
+        config
+            .update(&json!({"profileId": second, "model": "second-model"}))
+            .unwrap();
+        config.update(&json!({"activeProfileId": second})).unwrap();
+        let ack = ack_of(&rig, "GET_CLI_CONFIG", json!({ "harness": "native" })).await;
+        let models = &ack["controlResponse"]["response"]["response"]["models"];
+        assert_eq!(models[0]["value"], "second-model");
+        assert_eq!(models[1]["value"], "first-model");
+    }
+
+    #[tokio::test]
+    async fn a_clean_install_with_no_harness_named_answers_the_built_in_runtime() {
+        // No settings file at all: the clean install, which gets the built-in
+        // agent. Its catalogue comes from the provider profile (empty here), and
+        // no external CLI is started.
+        let rig = TestRig::new();
+        let project = rig.project_dir("p");
+        assert!(!rig.paths.settings_file().exists());
+        let ack = ack_of(&rig, "GET_CLI_CONFIG", json!({ "workingDir": project })).await;
+        assert_eq!(ack["status"], "ok");
+        let response = &ack["controlResponse"]["response"]["response"];
+        assert_eq!(response["models"], json!([]));
+        assert_eq!(response["commands"], json!([]));
+        assert_eq!(
+            ack.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["requestId", "status", "controlResponse"]
+        );
+    }
+
+    #[tokio::test]
     async fn an_unavailable_cli_is_a_null_control_response_not_an_error() {
+        let rig = TestRig::new();
+        let project = rig.project_dir("p");
+        rig.set_cli_path(
+            &std::path::Path::new(&project)
+                .join("missing-claude.exe")
+                .to_string_lossy(),
+        );
+        // The file exists without a harness: it predates the key, so it behaves
+        // as Claude Code. Naming the runtime asks its CLI, and a CLI that is not
+        // there answers null rather than an error.
+        let inside = std::fs::read_to_string(rig.paths.settings_file()).unwrap();
+        let ack = ack_of(
+            &rig,
+            "GET_CLI_CONFIG",
+            json!({ "workingDir": project, "harness": "claude" }),
+        )
+        .await;
+        assert_eq!(ack["status"], "ok");
+        assert!(ack["controlResponse"].is_null());
+        assert_eq!(
+            ack.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["requestId", "status", "controlResponse"]
+        );
+        // Reading never migrates the file.
+        assert_eq!(
+            std::fs::read_to_string(rig.paths.settings_file()).unwrap(),
+            inside
+        );
+    }
+
+    #[tokio::test]
+    async fn a_legacy_settings_file_without_a_harness_asks_claude_and_does_not_start_a_missing_cli()
+    {
         let rig = TestRig::new();
         let project = rig.project_dir("p");
         rig.set_cli_path(
@@ -300,10 +426,8 @@ mod tests {
         );
         let ack = ack_of(&rig, "GET_CLI_CONFIG", json!({ "workingDir": project })).await;
         assert_eq!(ack["status"], "ok");
+        // No harness key in the file means the old default, not the new one: the
+        // Claude probe runs, and a CLI that is not there answers null.
         assert!(ack["controlResponse"].is_null());
-        assert_eq!(
-            ack.as_object().unwrap().keys().collect::<Vec<_>>(),
-            ["requestId", "status", "controlResponse"]
-        );
     }
 }

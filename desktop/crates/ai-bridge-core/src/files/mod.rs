@@ -12,6 +12,7 @@ pub mod index;
 pub mod native_drop;
 pub mod rank;
 pub mod suggestion;
+pub mod tree;
 pub mod watch;
 
 pub use index::{FileIndex, FilesAndDirs};

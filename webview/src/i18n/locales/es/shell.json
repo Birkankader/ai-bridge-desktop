@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "En chats",
+    "searching": "Buscando…",
     "label": "Chats",
     "hide": "Ocultar barra lateral",
     "show": "Mostrar barra lateral",
     "newChat": "Nuevo chat",
-    "chooseProject": "Elige un proyecto",
-    "noProject": "Elige un proyecto para ver sus chats.",
-    "noSessions": "Aún no hay chats en este proyecto.",
-    "otherProjects": "Otros proyectos",
-    "projects": "Proyectos",
     "waiting": "Te está esperando",
     "running": "En curso",
     "openInNewWindow": "Abrir en una ventana nueva",
@@ -20,10 +17,54 @@
     "backgroundTasks": "Tareas en segundo plano",
     "mcpServers": "Servidores MCP",
     "tasksRunning": "{{count}} en curso",
-    "tasksDone": "{{count}} terminadas"
+    "tasksDone": "{{count}} terminadas",
+    "resize": "Cambiar el ancho de la lista de chats",
+    "needsConversation": "Abre primero una conversación",
+    "copyTitle": "Copiar título",
+    "environments": "Entornos",
+    "addEnvironment": "Añadir un entorno",
+    "openFolder": "Abrir una carpeta…",
+    "newMultiFolder": "Nuevo entorno con varias carpetas…",
+    "newChatIn": "Nuevo chat en {{name}}",
+    "renameEnvironment": "Cambiar el nombre de {{name}}",
+    "rename": "Cambiar nombre",
+    "addFolder": "Añadir una carpeta…",
+    "manageFolders": "Gestionar carpetas…",
+    "copyPath": "Copiar ruta",
+    "nestedChats": "Incluir chats de subcarpetas",
+    "removeFromList": "Quitar de la lista",
+    "removeConfirmTitle": "¿Quitar «{{name}}» de la lista?",
+    "removeConfirmProject": "La carpeta y sus chats no se eliminan. Volverá a aparecer cuando abras la carpeta de nuevo.",
+    "removeConfirmWorkspace": "No se elimina ninguna carpeta ni ningún chat. Sus chats vuelven a {{project}}.",
+    "removeConfirm": "Quitar",
+    "showMore": "Mostrar más",
+    "showAll": "Mostrar todos ({{count}})",
+    "noChats": "Aún no hay chats",
+    "noEnvironments": "Abre una carpeta para empezar a trabajar en ella.",
+    "addFolderFailed": "No se pudo añadir la carpeta: {{error}}",
+    "folderAlreadyThere": "Esta carpeta ya está en {{name}}.",
+    "renameFailed": "No se pudo cambiar el nombre: {{error}}",
+    "showChildChats": "Mostrar los chats iniciados por {{title}}",
+    "hideChildChats": "Ocultar los chats iniciados por {{title}}",
+    "childPrompt": "Lo que se le pidió",
+    "childResult": "Lo que respondió",
+    "childNoResult": "Aún no hay respuesta.",
+    "childStatus": {
+      "failed": "falló",
+      "cancelled": "cancelado",
+      "interrupted": "interrumpido",
+      "budget_exhausted": "sin presupuesto",
+      "uncertain": "resultado incierto"
+    }
   },
   "header": {
     "newChat": "Nuevo chat",
     "project": "Proyecto"
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Cerrar"
   }
 }

@@ -1,92 +1,40 @@
-import { getAdapter } from '@/adapters';
 import { Route } from '@/router';
-import { DEFAULT_SETTINGS, OpenSettingsMode, SettingKey, type SettingsState } from '@/types/settings';
+import type { HarnessId } from '@/shared';
 
 /**
- * Opens a settings page at a specific target, honouring the user's
- * "Open Settings as" preference (this window vs a window of its own).
+ * Opens a settings page at a specific target.
  *
  * Use this for EVERY programmatic jump into settings — a help action, a
- * "configure this" link, a command-palette entry. Opening a tab unconditionally
- * ignores a preference the user explicitly set, and hardcoding the destination
- * strands them on the landing page instead of the section they asked for.
+ * "configure this" link, a command-palette entry — so they all land on the page
+ * the user asked for instead of the landing page.
  *
  * Deliberately hook-free: the most common callers (a toast action, a command
  * palette item, a keyboard shortcut) run OUTSIDE React rendering, where hooks
- * are unavailable. So the open mode is read from {@link setCurrentSettings}, a
- * module-scope mirror of SettingsContext's live `settings` value (kept in sync
- * by the provider on every render — load, backend push, or local edit), and
- * the overlay is requested via a window event that
- * {@link useSettingsOverlayNavigation} turns into a real route transition.
- *
- * This deliberately does NOT read SettingsContext's localStorage cache: that
- * cache is written only on local edits (see SettingsContext's
- * writeLocalStorageSettings call sites), so it goes stale whenever settings
- * change through any other path (initial backend load, SETTINGS_CHANGED
- * push). Each window has its own webview with its own localStorage, so a window
- * that never itself changed a setting would keep reading a stale cached mode
- * forever (issue #280). The module variable below
- * has no such gap because it mirrors the same `settings` the UI renders from.
+ * are unavailable. Settings are a page of the app shell, so the request is a
+ * window event that {@link useSettingsNavigation} turns into a route change.
  */
 
-/** Window event asking the app shell to open settings in this window. */
-export const OPEN_SETTINGS_OVERLAY_EVENT = 'open-settings-overlay';
+/** Window event asking the app shell to open a settings page in this window. */
+export const OPEN_SETTINGS_EVENT = 'open-settings';
 
-export interface OpenSettingsOverlayDetail {
+/** Window event asking the app shell to leave settings for where they were opened from. */
+export const CLOSE_SETTINGS_EVENT = 'close-settings';
+
+export interface OpenSettingsDetail {
   /** Which settings page to show. */
   route: Route;
+  /** Whose settings to show, on the page that has an agent switch. */
+  agent?: HarnessId;
 }
 
 /**
- * Module-scope mirror of SettingsContext's `settings` value, kept in sync by
- * the provider (see SettingsContext.tsx) so this file can read the real
- * settings source outside React without becoming a hook. `undefined` before
- * the provider mounts or before the first settings load resolves.
- */
-let currentSettings: SettingsState | undefined;
-
-/**
- * Called by SettingsContext whenever its `settings` value changes (initial
- * load, backend SETTINGS_CHANGED push, or a local edit). Do not call this
- * from anywhere else — it exists solely to keep this module's mirror in sync
- * with the one source of truth SettingsContext already computes.
- */
-export function setCurrentSettings(settings: SettingsState): void {
-  currentSettings = settings;
-}
-
-/**
- * Resolve the user's open-mode preference without React. Falls back to the
- * default when the mirror hasn't been populated yet (boot, before the first
- * settings load resolves) — a preference lookup must never block navigation.
- */
-function resolveOpenMode(): OpenSettingsMode {
-  return currentSettings?.[SettingKey.OPEN_SETTINGS_AS] ?? DEFAULT_SETTINGS[SettingKey.OPEN_SETTINGS_AS];
-}
-
-function requestOverlay(route: Route): void {
-  window.dispatchEvent(
-    new CustomEvent<OpenSettingsOverlayDetail>(OPEN_SETTINGS_OVERLAY_EVENT, {
-      detail: { route },
-    }),
-  );
-}
-
-/**
- * Open `route` following the user's preference.
+ * Open `route` in this window.
  *
  * @param route a settings route (e.g. `Route.SETTINGS_ABOUT`)
+ * @param options.agent whose settings to show (e.g. `claude` after a Claude sign-in error)
  */
-export async function openSettingsAt(route: Route): Promise<void> {
-  if (resolveOpenMode() === OpenSettingsMode.NEW_TAB) {
-    try {
-      await getAdapter().openSettings(route);
-      return;
-    } catch (err) {
-      // A blocked pop-up (browser) or an unavailable IDE bridge must not swallow
-      // the user's click — fall back to the overlay so they still get there.
-      console.warn('[openSettingsAt] tab open failed, falling back to overlay:', err);
-    }
-  }
-  requestOverlay(route);
+export async function openSettingsAt(route: Route, options?: { agent?: HarnessId }): Promise<void> {
+  window.dispatchEvent(
+    new CustomEvent<OpenSettingsDetail>(OPEN_SETTINGS_EVENT, { detail: { route, ...options } }),
+  );
 }

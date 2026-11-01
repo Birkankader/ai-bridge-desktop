@@ -66,6 +66,8 @@ pub mod version;
 pub mod which_launcher;
 pub mod win_exec;
 
+#[cfg(windows)]
+pub mod appcontainer;
 #[cfg(unix)]
 pub mod posix;
 #[cfg(windows)]

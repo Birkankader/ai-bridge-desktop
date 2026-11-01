@@ -154,7 +154,7 @@ export function ChatMessageArea(props: Props) {
           `data-send-section` is how the fold measures this section's reply
           before dropping it — see `useSectionFold`. It has to be an attribute
           rather than a ref because the two controls that collapse a section
-          (the gutter arrow and the ⋮ menu) sit several memoised layers below
+          (the fold arrow and the ⋮ menu) sit several memoised layers below
           this list and reach the fold only through context.
         */
         <div key={section.key} data-send-section={section.key}>
@@ -190,7 +190,7 @@ export function ChatMessageArea(props: Props) {
               <ChatMessageRow key={item.message.uuid} message={item.message} sessionId={currentSessionId} onRetry={onRetry}
                 enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
             ) : (
-              <StepGroup key={`steps-${item.messages[0].uuid}`} first={item.messages[0]} stepCount={item.stepCount}>
+              <StepGroup key={`steps-${item.messages[0].uuid}`} summary={item.summary}>
                 {item.messages.map(message => (
                   <ChatMessageRow key={message.uuid} message={message} sessionId={currentSessionId} onRetry={onRetry} plain
                     enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />

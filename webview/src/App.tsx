@@ -1,4 +1,4 @@
-import { type ComponentProps } from 'react';
+import { useEffect, type ComponentProps } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AppProviders } from './contexts';
@@ -15,8 +15,14 @@ import { useCaretBoundaryKeys } from './hooks/useCaretBoundaryKeys';
 import { ZoomIndicator } from './components/ZoomIndicator';
 import { ContextMenuHost } from './components/ContextMenu/ContextMenuHost';
 import { usePanelFocusReporter } from './hooks/usePanelFocusReporter';
-import { useSettingsOverlayNavigation } from './hooks/useSettingsOverlayNavigation';
+import { useSettingsNavigation } from './hooks/useSettingsNavigation';
 import { isDev } from './config/environment';
+import { SETTINGS_REDIRECTS, ROUTE_META, type Route as AppRoute } from './router/routes';
+import { useWindowChrome } from './hooks/useWindowChrome';
+import { useWindowDrag } from './hooks/useWindowDrag';
+import { useWindowTheme } from './hooks/useWindowTheme';
+import { useWindowReady } from './hooks/useWindowReady';
+import { installBrowserGuards } from './utils/browserGuard';
 import 'katex/dist/katex.min.css';
 
 // Chat is the first-use path. Settings and its editors load only when requested.
@@ -31,8 +37,19 @@ function AppContent() {
   useCaretBoundaryKeys();
   // Tell the host which window is active so window-scoped pushes route here.
   usePanelFocusReporter();
-  // Lets non-React callers (toasts, palette items) open settings as an overlay.
-  useSettingsOverlayNavigation();
+  // Lets non-React callers (toasts, palette items) open settings, and Ctrl+,
+  // leave them again.
+  useSettingsNavigation();
+  // One title bar: the window's own buttons and its drag area, when the host
+  // says the OS draws no frame (Windows). The palette follows the UI, and the
+  // window stays hidden until this page has painted.
+  const windowChrome = useWindowChrome();
+  useWindowDrag(windowChrome?.decorated === false);
+  useWindowTheme();
+  useWindowReady();
+  // No browser keys, no browser focus ring on a mouse press, no navigation from
+  // a dropped file.
+  useEffect(() => installBrowserGuards(), []);
   const location = useLocation();
 
   return (
@@ -48,13 +65,29 @@ function AppContent() {
           <Route path="/" element={<ProjectSelectorPage />} />
           <Route path="/sessions/new" element={<ChatPage />} />
           <Route path="/sessions/:current_session_id" element={<ChatPage />} />
+          {/* Settings pages retired in favour of the six current ones: a
+              restored window or an old link lands on the page that holds the
+              rows it asked for, keeping its project and workspace query. */}
+          {Object.entries(SETTINGS_REDIRECTS as Record<AppRoute, AppRoute>).map(([from, to]) => (
+            <Route
+              key={from}
+              path={ROUTE_META[from as AppRoute].path}
+              element={
+                <Navigate
+                  to={`${ROUTE_META[to].path}${location.search}`}
+                  state={location.state}
+                  replace
+                />
+              }
+            />
+          ))}
           {/* Settings are a page of the shell: its main area, with the rail beside it. */}
           <Route path="/settings/*" element={<SettingsPage />} />
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />
-        <Route path="/settings" element={<Navigate to="/settings/general" replace />} />
-        <Route path="/switch-account" element={<Navigate to={"/settings/claude-code" + location.search} state={location.state} replace />} />
+        <Route path="/settings" element={<Navigate to="/settings/model" replace />} />
+        <Route path="/switch-account" element={<Navigate to={"/settings/model" + location.search} state={{ ...location.state, agent: 'claude' }} replace />} />
         <Route path="*" element={<Navigate to="/sessions/new" replace />} />
       </Routes>
 

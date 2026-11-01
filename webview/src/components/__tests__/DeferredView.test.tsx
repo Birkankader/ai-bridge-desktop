@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDeferredView } from '../DeferredView';
-import { useCloseSettingsOnEscape } from '@/pages/SettingsPage/useCloseSettingsOnEscape';
+import { useSettingsNavigation } from '@/hooks/useSettingsNavigation';
+import { CLOSE_SETTINGS_EVENT } from '@/utils/openSettingsAt';
 
 vi.mock('@/api/errorReporting', () => ({ reportClientError: vi.fn() }));
 
@@ -63,12 +64,12 @@ describe('deferred optional views', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('can leave settings with Escape before their chunk is available', async () => {
+  it('can leave settings with Back to chat before their chunk is available, while Escape stays', async () => {
     const pending = pendingView();
     const Settings = createDeferredView(() => pending.promise);
     function Frame() {
       const location = useLocation();
-      useCloseSettingsOnEscape(true);
+      useSettingsNavigation();
       return <>
         <input aria-label="Chat draft" defaultValue="Preserved after closing" />
         <span>{location.pathname}</span>
@@ -85,7 +86,10 @@ describe('deferred optional views', () => {
     );
     const draft = screen.getByRole('textbox', { name: 'Chat draft' });
     expect(screen.getByRole('status')).toHaveTextContent('Loading');
+    // Escape no longer leaves settings; only the rail's Back to chat does.
     fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByText('/settings/general')).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new CustomEvent(CLOSE_SETTINGS_EVENT)); });
     await waitFor(() => expect(screen.getByText('/sessions/conversation')).toBeInTheDocument());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Chat draft' })).toBe(draft);

@@ -122,6 +122,44 @@ impl KillHandle {
         }
     }
 
+    /// Whether the guarded tree is known to be empty.
+    ///
+    /// Windows asks the job's `ActiveProcesses` count, which is the authority on the whole tree.
+    /// A process that already ended, but whose handle is still open, can still be counted, so the
+    /// caller releases its own process handle first. Without a job only the leader can be
+    /// observed, and that is never taken as proof that its descendants ended.
+    #[cfg(windows)]
+    pub(crate) fn is_empty(&self) -> std::io::Result<bool> {
+        if let Some(job) = &self.inner.job {
+            return Ok(job.active_processes()? == 0);
+        }
+        Ok(self.has_exited() || !pid_alive(self.inner.pid))
+    }
+
+    /// End the tree and wait (blocking) until the job reports it empty.
+    ///
+    /// Only for cleanup that already runs off the async workers, such as the abandoned-command
+    /// guard thread. The normal command path polls [`KillHandle::is_empty`] asynchronously.
+    #[cfg(windows)]
+    pub(crate) fn kill_tree_and_wait(&self, timeout: std::time::Duration) -> std::io::Result<bool> {
+        if let Some(job) = &self.inner.job {
+            return job.terminate_and_wait(timeout);
+        }
+        if !self.has_exited() {
+            super::windows_processes::terminate_tree(self.inner.pid);
+        }
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            if self.has_exited() || !pid_alive(self.inner.pid) {
+                return Ok(true);
+            }
+            if std::time::Instant::now() >= deadline {
+                return Ok(false);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
     /// Ask the tree to end: `SIGTERM` to the group on POSIX; on Windows there is no softer
     /// option, so the tree is ended.
     pub fn kill_tree(&self) {

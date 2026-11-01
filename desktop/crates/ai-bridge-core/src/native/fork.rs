@@ -1,5 +1,5 @@
 //! Non-destructive native conversation branches. The source journal is never modified.
-use super::{store::Store, NativeRuntime};
+use super::{goal, store::Store, NativeRuntime};
 use crate::time;
 use serde_json::{json, Value};
 use std::{
@@ -235,6 +235,10 @@ pub fn create(store: &Store, cwd: &str, session: &str, message_id: &str) -> Resu
             relocate(&mut record["event"], &from, &to, &mut references)?;
         }
         branch.push(record);
+    }
+    if let Some(event) = goal::branched_event(&branch) {
+        let seq = branch.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0) + 1;
+        branch.push(json!({"schemaVersion":1,"runtimeId":"native","sessionId":new_id,"runId":event["goalId"],"seq":seq,"timestamp":time::iso_now(),"event":event}));
     }
     super::compaction::context::validate(&branch, Some(&new_id))?;
     copy_outputs(&references, &destination_output)?;

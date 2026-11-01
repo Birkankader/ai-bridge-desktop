@@ -12,18 +12,25 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
  */
 export function WebToolsRow() {
   const isOverridden = useIsOverriddenByProject();
-  const { scopeSettings, updateSetting } = useSettings();
+  const { scope, scopeSettings, settings, updateSetting } = useSettings();
   const { t } = useTranslation('settings');
   const enabled = scopeSettings[SettingKey.WEB_TOOLS] ?? DEFAULT_SETTINGS[SettingKey.WEB_TOOLS];
+  // In project scope the project inherits the global harness unless it overrides it, and the
+  // merged settings already resolve that. On the global tab only the global file is in view.
+  const harness = scope === 'project'
+    ? settings[SettingKey.HARNESS]
+    : scopeSettings[SettingKey.HARNESS] ?? DEFAULT_SETTINGS[SettingKey.HARNESS];
+  const native = harness === 'native';
 
   return (
     <SettingRow
       label={t('general.webTools.label')}
-      description={t('general.webTools.description')}
+      description={native ? t('native.cliOnlySetting') : t('general.webTools.description')}
       isOverridden={isOverridden(SettingKey.WEB_TOOLS)}
     >
       <ToggleSwitch
         checked={enabled}
+        disabled={native}
         onChange={(checked) => updateSetting(SettingKey.WEB_TOOLS, checked)}
         ariaLabel={t('general.webTools.label')}
       />

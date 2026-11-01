@@ -30,6 +30,7 @@ use crate::harness::launch::{
 use crate::harness::locator::harness_command_env;
 use crate::harness::sessions::resolve_session_harness;
 use crate::image_proxy::{chat_completions_image_env, ImageProxy};
+use crate::native::skills::Skills;
 use crate::protocol::MessageType;
 use crate::sessions::wsl_path::is_wsl_unc_path;
 use crate::sessions::SessionLocations;
@@ -564,6 +565,10 @@ impl ChatDriver {
             (spec, command)
         } else {
             args.extend(agent_mcp_args(&self.deps.paths, agent_mcp, &agent_tools).await);
+            if let Some(plugin) = Skills::new(&self.deps.paths).claude_plugin_dir() {
+                args.push("--plugin-dir".to_owned());
+                args.push(plugin.to_string_lossy().into_owned());
+            }
             tracing::info!("Command: {} {}", context.command, args.join(" "));
             let mut spec = context.spawn_spec(args, Some(&cwd));
             spec.env.set("TERM", "dumb");

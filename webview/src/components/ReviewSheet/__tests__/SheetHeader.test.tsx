@@ -16,7 +16,7 @@ vi.mock('@/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }
 
 import { SheetContext, SheetHeader, splitPath } from '../SheetParts';
 
-const sheet = { titleId: 'sheet-title', registerEscape: () => () => {}, close: vi.fn() };
+const sheet = { titleId: 'sheet-title', registerEscape: () => () => {}, close: vi.fn(), expanded: false, toggleExpanded: vi.fn() };
 
 function renderHeader(filePath: string) {
   render(

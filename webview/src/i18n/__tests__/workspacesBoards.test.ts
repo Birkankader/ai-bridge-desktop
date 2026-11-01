@@ -9,7 +9,6 @@ import { resources } from './allCatalogs';
 const tr = resources.tr.workspaces as {
   dialog: Record<string, string>;
   picker: Record<string, string>;
-  rail: Record<string, string>;
   harness: Record<string, string>;
 };
 
@@ -29,10 +28,6 @@ describe('Turkish workspace copy matches the boards', () => {
     expect(tr.picker.note).toBe(
       'Bir proje birden çok çalışma alanında olabilir. Sohbetler başladıkları alanda listelenir; projeyi tek başına açınca yalnızca kendi sohbetleri görünür.',
     );
-  });
-
-  it('2G heads the chats of a workspace window "Bu alandaki sohbetler"', () => {
-    expect(tr.rail.workspaceChats).toBe('Bu alandaki sohbetler');
   });
 });
 

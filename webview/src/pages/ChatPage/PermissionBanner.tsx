@@ -1,30 +1,42 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
-import { CommandLineIcon, DocumentTextIcon, PencilSquareIcon, PuzzlePieceIcon, WrenchIcon } from '@heroicons/react/24/outline';
+import { CommandLineIcon, DocumentTextIcon, GlobeAltIcon, PencilSquareIcon, PuzzlePieceIcon, WrenchIcon } from '@heroicons/react/24/outline';
 import { ApprovalPanel } from './ApprovalPanel';
 import { OptionItem } from './ApprovalPanel/OptionButton';
 import { TitleWithFileLink } from './PermissionBanner/TitleWithFileLink';
-import { NativePermissionPreview } from './PermissionBanner/NativePermissionPreview';
+import { NativePermissionPreview, windowsSandbox } from './PermissionBanner/NativePermissionPreview';
+import { CommandApprovalExtras } from './PermissionBanner/CommandApprovalExtras';
+import { RuleEditor, isPlainRulePrefix } from './PermissionBanner/RuleEditor';
 import { useChatStreamContext } from '../../contexts/ChatStreamContext';
 import { useOpenDiffReview } from '../../hooks/useOpenDiffReview';
 import { useAutoOpenDiffReview } from '../../hooks/useAutoOpenDiffReview';
 import { PendingPermission } from '../../hooks/usePendingPermissions';
+import type { PermissionAnswerOptions } from '../../hooks/usePendingToolRequests';
 import { parseWorkflowName } from '@/utils/workflowName';
 import { humanizeMcpToolName, mcpToolSessionScopeLabel } from './message-renderers/ToolRenderers/Mcp/humanize';
 import { useTranslation } from '@/i18n';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { FILE_EDIT_TOOLS } from '@/shared';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
+import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
 import { useChatWorkspace } from '@/contexts/WorkspacesContext';
 import { ProjectTag } from '@/components/Workspaces/ProjectTag';
 import { placeOfToolUse, type ToolPlace } from '@/workspaces/toolPlace';
-import { basenameOf, directoryHint } from './message-renderers/stepSummary';
+import { basenameOf, directoryHint, projectRelativePath } from './message-renderers/stepSummary';
 
 interface Props {
   permission: PendingPermission;
-  onApprove: () => void;
-  onApproveForSession: () => void;
+  /** The request comes from a child chat: what it allows lasts for that task, and it takes no rule. */
+  inChildChat?: boolean;
+  onApprove: (options?: PermissionAnswerOptions) => void | Promise<boolean>;
+  onApproveForSession: (options?: PermissionAnswerOptions) => void | Promise<boolean>;
+  /** The explicit "always allow starting with …" answer, with the exact prefix and scope. */
+  onApproveWithRule?: (prefix: string, scope: 'chat' | 'all') => void | Promise<boolean>;
   onDeny: (reason?: string) => Promise<boolean> | void;
 }
+
+/** What each numbered answer does. Kept beside the label so neither can drift. */
+type Answer = 'approve' | 'session' | 'rule' | 'deny';
 
 /**
  * Stands in for the file name while the title's shape is worked out. Not a
@@ -94,7 +106,7 @@ function getSessionLabel(t: TFunction, toolName: string): string {
  * `path: ["greeter","name"]`), which would crash basename() and take down the
  * whole chat. The file logic is only valid for the built-in tools.
  */
-function titleParts(toolName: string, input: Record<string, unknown>): TitleParts {
+function titleParts(toolName: string, input: Record<string, unknown>, workingDirectory?: string | null): TitleParts {
   if (toolName.startsWith('mcp__')) {
     return {
       key: 'permissionBanner.allowMcpTool',
@@ -109,8 +121,11 @@ function titleParts(toolName: string, input: Record<string, unknown>): TitlePart
   // is a screenful of directories, and the title is the file.
   const file = typeof filePath === 'string' && filePath ? basenameOf(filePath) : '';
   const fullPath = file ? filePath : '';
-  const withFile = (yes: string, no: string): TitleParts =>
-    file ? { key: yes, values: { file }, file, fullPath } : { key: no, values: {}, file: '', fullPath: '' };
+  // The native tool that speaks of a file names it relative to the project, the
+  // way its row does; the whole path stays behind the link's tooltip.
+  const nativeFile = file ? projectRelativePath(filePath, workingDirectory) : '';
+  const withFile = (yes: string, no: string, shown = file): TitleParts =>
+    file ? { key: yes, values: { file: shown }, file: shown, fullPath } : { key: no, values: {}, file: '', fullPath: '' };
 
   switch (toolName) {
     case 'Edit':
@@ -126,8 +141,26 @@ function titleParts(toolName: string, input: Record<string, unknown>): TitlePart
         'permissionBanner.editNotebookWithFile',
         'permissionBanner.editNotebookNoFile',
       );
+    // Native file edits name the file itself, not a tool: "Edit src/math.js?".
+    case 'edit_file':
+      return withFile('permissionBanner.editNativeWithFile', 'permissionBanner.editNoFile', nativeFile);
+    case 'write_file':
+      return withFile('permissionBanner.writeWithFile', 'permissionBanner.writeNoFile', nativeFile);
+    case 'git_add':
+      return { key: 'permissionBanner.stageFiles', values: {}, file: '', fullPath: '' };
+    case 'git_commit':
+      return { key: 'permissionBanner.commitFiles', values: {}, file: '', fullPath: '' };
+    case 'git_create_branch':
+      return { key: 'permissionBanner.createBranch', values: {}, file: '', fullPath: '' };
+    case 'git_switch':
+      return { key: 'permissionBanner.switchBranch', values: {}, file: '', fullPath: '' };
     case 'Bash':
+    case 'run_command':
       return { key: 'permissionBanner.runCommand', values: {}, file: '', fullPath: '' };
+    case 'start_process':
+      return { key: 'processes.startProcessTitle', values: {}, file: '', fullPath: '' };
+    case 'web_fetch':
+      return { key: 'permissionBanner.fetchUrl', values: { url: String(input.url ?? '') }, file: '', fullPath: '' };
     case 'Workflow':
       return {
         key: 'permissionBanner.allowWorkflow',
@@ -142,7 +175,8 @@ function titleParts(toolName: string, input: Record<string, unknown>): TitlePart
 
 /** The glyph for what is being asked: a command, a file, an extension tool. */
 function iconFor(toolName: string) {
-  if (toolName === 'Bash' || toolName === 'PowerShell') return <CommandLineIcon />;
+  if (toolName === 'Bash' || toolName === 'PowerShell' || toolName === 'start_process') return <CommandLineIcon />;
+  if (toolName === 'web_fetch' || toolName === 'web_search') return <GlobeAltIcon />;
   if (toolName.startsWith('mcp__')) return <PuzzlePieceIcon />;
   if (toolName === 'Read') return <DocumentTextIcon />;
   if ((FILE_EDIT_TOOLS as readonly string[]).includes(toolName) || toolName === 'Delete') return <PencilSquareIcon />;
@@ -211,20 +245,44 @@ function PlaceRow({ place, toolName, command }: { place: ToolPlace; toolName: st
 }
 
 export function PermissionBanner(props: Props) {
-  const { permission, onApprove, onApproveForSession, onDeny } = props;
+  const { permission, inChildChat = false, onApprove, onApproveForSession, onApproveWithRule, onDeny } = props;
   const { stop } = useChatStreamContext();
   const openDiffReview = useOpenDiffReview();
   const { t } = useTranslation('chat');
+  const agent = agentName(useChatHarness());
+  // Network is one command's extra reach, and a prefix rule is one command's remembered word
+  // prefix. Both start off and neither ever widens the other.
+  const [network, setNetwork] = useState(false);
+  const [ruleOpen, setRuleOpen] = useState(false);
+  const [rulePrefix, setRulePrefix] = useState('');
+  const [ruleScope, setRuleScope] = useState<'chat' | 'all'>('chat');
+  const [ruleError, setRuleError] = useState('');
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
+  // The shell already holds the home directory (for the rail's `~` hints); a
+  // command running outside the project is shown the same way here.
+  const homeDirectory = useAppShellOrNull()?.projects.homeDir ?? null;
   const nativeProposal = permission.nativePreview && typeof permission.nativePreview === 'object' ? permission.nativePreview as Record<string, unknown> : null;
   const nativeMcp = !!permission.runId && nativeProposal?.tool === 'mcp';
   const nativeSampling = !!permission.runId && nativeProposal?.tool === 'mcp_sampling';
+  const nativeResource = !!permission.runId && nativeProposal?.tool === 'mcp_resource';
   const nativeMcpTitle = nativeMcp ? t('native.mcpAllow', { server: String(nativeProposal.serverName), tool: String(nativeProposal.originalToolName) }) : undefined;
   const nativeSamplingTitle = nativeSampling ? t('native.samplingAllow', {
     server: String(nativeProposal.serverName),
     model: String((nativeProposal.provider as Record<string, unknown> | undefined)?.model ?? ''),
   }) : undefined;
-  const nativeTitle = nativeSamplingTitle ?? nativeMcpTitle;
+  // A resource read asks for one resource of one server, not for a tool.
+  const nativeResourceTitle = nativeResource ? t('native.resourceAllow', {
+    server: String(nativeProposal.serverName),
+    resource: String(nativeProposal.resourceName),
+  }) : undefined;
+  // The exact query leaves the machine for the provider named here, so the title says both.
+  const nativeSearchTitle = !!permission.runId && nativeProposal?.tool === 'web_search'
+    ? t('permissionBanner.searchWeb', { provider: String(nativeProposal.provider ?? '') })
+    : undefined;
+  const nativeApplyTitle = !!permission.runId && nativeProposal?.tool === 'apply_task_result'
+    ? t('native.applyTask.title', { task: String(nativeProposal.title ?? '') })
+    : undefined;
+  const nativeTitle = nativeSamplingTitle ?? nativeMcpTitle ?? nativeResourceTitle ?? nativeSearchTitle ?? nativeApplyTitle;
   const chatWorkspace = useChatWorkspace();
   // In a workspace the card says which project the request acts in.
   const place = useMemo(
@@ -235,8 +293,8 @@ export function PermissionBanner(props: Props) {
   );
 
   const parts = useMemo(
-    () => titleParts(permission.toolName, permission.input),
-    [permission.toolName, permission.input],
+    () => titleParts(permission.toolName, permission.input, place?.project?.path ?? workingDirectory),
+    [permission.toolName, permission.input, place, workingDirectory],
   );
 
   const openDiff = useCallback(() => {
@@ -282,31 +340,68 @@ export function PermissionBanner(props: Props) {
 
   const sessionGrantEligible = !!permission.runId && (
     permission.toolName === 'edit_file' || permission.toolName === 'write_file'
-    || permission.toolName === 'run_command' || permission.toolName === 'read_mcp_resource'
+    || permission.toolName === 'apply_task_result'
+    || permission.toolName === 'run_command' || permission.toolName === 'start_process'
+    || permission.toolName === 'read_mcp_resource'
+    || permission.toolName === 'web_fetch'
+    || permission.toolName === 'web_search'
+    || ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(permission.toolName)
     || (permission.toolName.startsWith('mcp_') && permission.toolName !== 'mcp_sampling'));
-  const sessionGrantLabel = permission.toolName === 'edit_file' || permission.toolName === 'write_file'
+  const sessionGrantLabel = inChildChat ? t('native.allowForTask')
+    : permission.toolName === 'edit_file' || permission.toolName === 'write_file' || permission.toolName === 'apply_task_result'
     ? t('native.allowSessionEdits')
-    : permission.toolName === 'run_command' ? t('native.allowSessionCommand')
+    : permission.toolName === 'run_command' || permission.toolName === 'start_process' ? t('native.allowSessionCommand')
     : permission.toolName === 'read_mcp_resource' ? t('native.allowSessionResource')
+    : permission.toolName === 'web_fetch' ? t('native.allowSessionDomain', { host: String(nativeProposal?.host ?? '') })
+    : permission.toolName === 'web_search' ? t('native.allowSessionWebSearch', { provider: String(nativeProposal?.provider ?? '') })
+    : ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(permission.toolName) ? t('native.allowSessionGit')
     : t('native.allowSessionMcp');
-  const options: OptionItem[] = useMemo(() => permission.runId ? [
-    { key: '1', label: t('native.allowOnce') },
-    ...(sessionGrantEligible ? [{ key: '2', label: sessionGrantLabel }] : []),
-    { key: sessionGrantEligible ? '3' : '2', label: t('native.deny') },
-  ] : [
-    { key: '1', label: t('permissionBanner.yes') },
-    { key: '2', label: getSessionLabel(t, permission.toolName) },
-    { key: '3', label: t('permissionBanner.no') },
-  ], [t, permission.toolName, permission.runId, sessionGrantEligible, sessionGrantLabel]);
+  // A prefix rule is offered only for a native command the core judged a single simple command.
+  // A background process never offers one: it outlives the turn, which a command rule does not cover.
+  const proposedRule = !inChildChat && permission.runId && permission.toolName === 'run_command'
+    && typeof nativeProposal?.rulePrefix === 'string' ? nativeProposal.rulePrefix : '';
+  // The network checkbox exists only where a complete Windows sandbox policy would deny network.
+  const networkEditable = !!permission.runId && (permission.toolName === 'run_command' || permission.toolName === 'start_process')
+    && windowsSandbox(nativeProposal?.sandbox)?.kind === 'required';
+  // Rules never carry network: while network is granted, the rule answer is not offered.
+  const ruleEligible = !!proposedRule && !network;
+  const answers: Answer[] = useMemo(() => (permission.runId
+    ? ['approve', ...(ruleEligible ? (['rule'] as const) : []), ...(sessionGrantEligible ? (['session'] as const) : []), 'deny']
+    : ['approve', 'session', 'deny']), [permission.runId, ruleEligible, sessionGrantEligible]);
+  const options: OptionItem[] = answers.map((answer, index) => ({
+    key: String(index + 1),
+    label: answer === 'approve'
+      ? (permission.runId ? t('native.allowOnce') : t('permissionBanner.yes'))
+      : answer === 'rule' ? t('native.allowPrefixOption', { prefix: proposedRule })
+      : answer === 'session' ? (permission.runId ? sessionGrantLabel : getSessionLabel(t, permission.toolName))
+      : t(permission.runId ? 'native.deny' : 'permissionBanner.no'),
+  }));
+
+  const approveOptions = useCallback((): PermissionAnswerOptions => (
+    networkEditable && network ? { network: true } : {}
+  ), [networkEditable, network]);
 
   const handleOptionSelect = useCallback((index: number) => {
-    if (index === 0) onApprove();
-    else if (permission.runId) {
-      if (index === 1 && sessionGrantEligible) onApproveForSession();
-      else onDeny();
-    } else if (index === 1) onApproveForSession();
-    else if (index === 2) onDeny();
-  }, [onApprove, onApproveForSession, onDeny, permission.runId, sessionGrantEligible]);
+    const answer = answers[index];
+    if (answer === 'approve') void onApprove(approveOptions());
+    else if (answer === 'session') void onApproveForSession(approveOptions());
+    else if (answer === 'rule') {
+      setRuleError('');
+      setRulePrefix(proposedRule);
+      setRuleScope('chat');
+      setRuleOpen(true);
+    } else onDeny();
+  }, [answers, onApprove, onApproveForSession, onDeny, approveOptions, proposedRule]);
+
+  const submitRule = useCallback(async () => {
+    if (!isPlainRulePrefix(rulePrefix)) {
+      setRuleError(t('native.ruleInvalid'));
+      return;
+    }
+    setRuleError('');
+    const accepted = await onApproveWithRule?.(rulePrefix.trim(), ruleScope);
+    if (accepted !== false) setRuleOpen(false);
+  }, [onApproveWithRule, rulePrefix, ruleScope, t]);
 
   /**
    * Cancelling is "stop what you are doing", not "no to this one file".
@@ -336,7 +431,7 @@ export function PermissionBanner(props: Props) {
   return (
     <ApprovalPanel
       busy={permission.status === 'sending'}
-      error={permission.error || (permission.status === 'held' ? t('diffPage.baseChanged.outside') : undefined)}
+      error={ruleOpen ? undefined : (permission.error || (permission.status === 'held' ? t('diffPage.baseChanged.outside') : undefined))}
       title={nativeTitle ?? title}
       icon={iconFor(permission.toolName)}
       collapsedTitle={nativeTitle ?? t(parts.key, { ...parts.values, file: parts.file })}
@@ -344,15 +439,42 @@ export function PermissionBanner(props: Props) {
       subtitleIsPath={!described && !!where}
       subtitleTitle={where ? parts.fullPath : undefined}
       notice={notice}
-      preview={permission.runId ? <NativePermissionPreview preview={permission.nativePreview} /> : placeRow ?? (preview && (
+      preview={permission.runId ? (
+        <NativePermissionPreview
+          preview={permission.nativePreview}
+          workingDirectory={place?.project?.path ?? workingDirectory}
+          homeDirectory={homeDirectory}
+          networkAllowed={network}
+          showSafetyWarning={false}
+        />
+      ) : placeRow ?? (preview && (
         <pre dir="ltr" className="m-0 flex max-h-40 gap-3 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border-subtle bg-surface-hover px-3 py-2.5 font-mono text-[1.0385rem] text-text-primary">
           <span className="shrink-0 font-sans text-[0.923rem] font-semibold leading-[1.6] text-text-secondary">{preview.label}</span>
           {preview.text}
         </pre>
       ))}
+      beforeOptions={permission.runId ? (
+        <CommandApprovalExtras
+          preview={permission.nativePreview}
+          networkAllowed={network}
+          onNetworkChange={(allowed) => { setNetwork(allowed); if (allowed) setRuleOpen(false); }}
+        >
+          {ruleOpen && <RuleEditor
+            prefix={rulePrefix}
+            scope={ruleScope}
+            error={ruleError || permission.error || ''}
+            busy={permission.status === 'sending'}
+            onPrefix={setRulePrefix}
+            onScope={setRuleScope}
+            onSubmit={() => { void submitRule(); }}
+            onCancel={() => setRuleOpen(false)}
+          />}
+        </CommandApprovalExtras>
+      ) : undefined}
+      hideAnswers={ruleOpen}
       options={options}
       onOptionSelect={handleOptionSelect}
-      textareaPlaceholder={t('permissionBanner.textareaPlaceholder')}
+      textareaPlaceholder={t('permissionBanner.textareaPlaceholder', { agent })}
       onTextSubmit={(text) => onDeny(text)}
       onCancel={handleCancel}
     />

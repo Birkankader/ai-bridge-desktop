@@ -68,6 +68,10 @@ pub struct Workspace {
     pub read_linked_claude_md: bool,
     pub created_at: String,
     pub hidden: bool,
+    /// This workspace IS its main project from now on, as the sidebar's environment: every chat of
+    /// the main project that is not in another listed workspace is listed here too, and joins it at
+    /// its next send. Absent in every workspace made another way.
+    pub includes_project_chats: bool,
 }
 
 impl Workspace {
@@ -95,6 +99,7 @@ impl Workspace {
             read_linked_claude_md: entry.get("readLinkedClaudeMd") != Some(&Value::Bool(false)),
             created_at: text("createdAt").unwrap_or_default().to_owned(),
             hidden: entry.get("hidden") == Some(&Value::Bool(true)),
+            includes_project_chats: entry.get("includesProjectChats") == Some(&Value::Bool(true)),
         })
     }
 }
@@ -140,6 +145,8 @@ pub struct NewWorkspace {
     pub linked_projects: Vec<String>,
     /// Default true.
     pub read_linked_claude_md: Option<bool>,
+    /// See [`Workspace::includes_project_chats`]. A main project can have one such workspace.
+    pub includes_project_chats: bool,
 }
 
 /// `UPDATE_WORKSPACE`: only what is given changes.
@@ -306,15 +313,26 @@ impl WorkspaceService {
             require_folder("A linked project", path).await?;
         }
         let linked = linked_without_duplicates(&input.main_project, input.linked_projects)?;
-        let workspace = workspace_entry(
+        let main_project = input.main_project.clone();
+        let mut workspace = workspace_entry(
             name,
             input.main_project,
             linked,
             input.read_linked_claude_md.unwrap_or(true),
             false,
         );
+        if input.includes_project_chats {
+            set(&mut workspace, "includesProjectChats", true.into());
+        }
         self.commit(move |document| {
             document.with_parts(|list, _| {
+                let taken = list.iter().filter_map(Workspace::from_value).any(|known| {
+                    known.includes_project_chats
+                        && is_same_working_dir(&known.main_project, &main_project)
+                });
+                if input.includes_project_chats && taken {
+                    return refuse("This folder already belongs to an environment.");
+                }
                 list.push(workspace.clone());
                 Ok(workspace)
             })

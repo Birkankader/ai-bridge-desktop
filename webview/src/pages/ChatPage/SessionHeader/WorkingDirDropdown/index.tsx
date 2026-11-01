@@ -14,21 +14,9 @@ import { useTranslation } from '@/i18n';
 import { isMobile } from '@/config/environment';
 import { useSettings } from '@/contexts/SettingsContext';
 import { WorkspacePickerSection } from '@/components/Workspaces/WorkspacePickerSection';
-import type { ChatWorkspace } from '@/workspaces/types';
 import { SettingKey } from '@/types/settings';
 
-interface WorkingDirDropdownProps {
-  /** `rail` is the project switcher at the head of the session rail. */
-  variant?: 'icon' | 'rail';
-  /** Rail variant: the project's name as the rail shows it (an alias, if one is set). */
-  label?: string;
-  /** Rail variant: the line under the name. */
-  hint?: string;
-  /** Rail variant: the workspace this window works in; the switcher shows it in place of the project. */
-  workspace?: ChatWorkspace | null;
-}
-
-export function WorkingDirDropdown({ variant = 'icon', label, hint, workspace }: WorkingDirDropdownProps = {}) {
+export function WorkingDirDropdown() {
   const { t } = useTranslation('chat');
   const { isConnected, send, subscribe } = useBridgeContext();
   const { workingDirectory, rootDir, workspaceId } = useWorkingDir();
@@ -131,12 +119,8 @@ export function WorkingDirDropdown({ variant = 'icon', label, hint, workspace }:
   // On mobile the menu anchors to the viewport edges instead of this toggle, so
   // the positioning context has to be dropped — same as SessionDropdown.
   return (
-    <div className={`${isMobile() ? '' : 'relative'} ${variant === 'rail' ? 'w-full' : ''}`} ref={containerRef}>
+    <div className={isMobile() ? '' : 'relative'} ref={containerRef}>
       <WorkingDirToggle
-        variant={variant}
-        label={label}
-        hint={hint}
-        workspace={workspace}
         isOpen={isOpen}
         disabled={isSessionActive}
         title={

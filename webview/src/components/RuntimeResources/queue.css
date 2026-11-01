@@ -3,7 +3,7 @@
   max-width: 39rem;
   margin: 0 auto .375rem;
   color: rgb(var(--text-secondary-rgb));
-  font-size: 11px;
+  font-size: 0.8462rem;
 }
 .message-queue__card {
   position: relative;
@@ -28,7 +28,7 @@
 .message-queue__grip { display: flex; align-items: center; width: 12px; height: 24px; flex-shrink: 0; opacity: .5; cursor: grab; touch-action: none; user-select: none; }
 .message-queue__grip[data-disabled] { cursor: default; }
 .message-queue__number, .message-queue__icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex-shrink: 0; border-radius: 4px; }
-.message-queue__number { width: 20px; font-size: 10px; font-variant-numeric: tabular-nums; }
+.message-queue__number { width: 20px; font-size: 0.7692rem; font-variant-numeric: tabular-nums; }
 .message-queue__number[aria-pressed="true"] { color: rgb(var(--text-link-rgb)); background: rgb(var(--surface-hover-rgb)); box-shadow: inset 0 0 0 1px currentColor; }
 .message-queue button:disabled { opacity: .3; cursor: default; }
 .message-queue button:hover:not(:disabled) { color: rgb(var(--text-primary-rgb)); background: rgb(var(--surface-hover-rgb)); }

@@ -14,12 +14,18 @@
  */
 
 /**
- * Separator-agnostic form used for comparison only: backslashes become forward
- * slashes and trailing slashes are dropped. Never render this to the user —
- * it is a comparison key, not a display path.
+ * Separator-agnostic form used for comparison only: the `\\?\` of a canonicalized
+ * Windows path goes (`\\?\C:\repo` is `C:\repo`, `\\?\UNC\host\share` is
+ * `\\host\share`), backslashes become forward slashes and trailing slashes are
+ * dropped. Never render this to the user — it is a comparison key, not a display
+ * path.
  */
 export function normalizeWorkingDirPath(path: string): string {
-  return path.replace(/\\/g, '/').replace(/\/+$/, '');
+  return path
+    .replace(/^\\\\\?\\UNC\\/, '\\\\')
+    .replace(/^\\\\\?\\/, '')
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '');
 }
 
 /**

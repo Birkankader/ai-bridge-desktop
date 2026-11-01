@@ -392,7 +392,7 @@ describe('ClaudeSettingsContext saves', () => {
     if (transition === 'directory') {
       fireEvent.click(screen.getByRole('button', { name: 'Project scope' }));
     }
-    const input = () => screen.getByRole('textbox', { name: 'Language' });
+    const input = () => screen.getByRole('textbox', { name: 'Response language' });
     await waitFor(() => expect(input()).toHaveValue(transition === 'scope' ? 'english' : 'spanish'));
     vi.useFakeTimers();
 

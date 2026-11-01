@@ -1,5 +1,7 @@
 {
   "sheet": {
+    "expand": "İncelemeyi genişlet",
+    "restore": "İnceleme boyutunu geri al",
     "label": "Değişiklikleri incele",
     "close": "İncelemeyi kapat",
     "kickerProposal": "Claude'un önerisi, henüz uygulanmadı",
@@ -89,7 +91,33 @@
     "acceptNone": "Tüm parçalar reddedildi, kabul edilecek bir şey yok."
   },
   "session": {
-    "kicker": "Claude'un bu sohbette zaten yaptığı değişiklik",
+    "revertTitle": "Geri al",
+    "revertBasis": "Yalnızca dosya bu düzenlemenin yazdığı hâle hâlâ uyuyorsa kullanılabilir.",
+    "revertFile": "Bu dosyayı geri al…",
+    "revertRefused": "Bu dosya için geri alma sunulmuyor.",
+    "revertWholeFile": "Dosyanın tamamını geri al",
+    "revertHunk": "{{number}}. değişikliği geri al",
+    "revertHunkLines": "{{before}} satır kaldırıldı · {{after}} satır eklendi",
+    "revertConfirm": "{{target}}? Bu dosyaya yazılacak.",
+    "revertYes": "Geri al",
+    "revertCancel": "Vazgeç",
+    "revertDone": "Geri alındı. Bunu Dosya kontrol noktalarından geri yükleyebilirsiniz.",
+    "revertUnchanged": "Geri alınacak bir şey yok.",
+    "appliedChanges": "Uygulanan değişiklikler",
+    "netChange": "Net değişim",
+    "netBasis": "Her uygulanan düzenlemenin kaydettiği tam metinden.",
+    "noNetChange": "Uygulanan düzenlemeler dosyanın metnini değiştirmiyor.",
+    "individualEdits": "Tek tek düzenlemeler",
+    "wrapLines": "Uzun satırları sar",
+    "openFile": "Dosyayı aç",
+    "showDocument": "Son belgeyi göster",
+    "hideDocument": "Son belgeyi gizle",
+    "aggregate": {
+      "missing": "Net değişim gösterilemiyor: bu dosyanın kayıtlı bir düzenlemesi sohbette henüz yüklenmedi. Yüklenen her düzenleme aşağıda.",
+      "gap": "Net değişim gösterilemiyor: kaydedilen düzenlemeler kesintisiz tek bir önce/sonra zinciri oluşturmuyor. Her düzenleme aşağıda.",
+      "not-applied": "Net değişim gösterilemiyor: zincirdeki bir düzenleme reddedildi, başarısız oldu ya da hâlâ bekliyor. Her düzenleme aşağıda.",
+      "incomplete": "Net değişim gösterilemiyor: en az bir düzenleme dosyanın tam önce ve sonra metnini kaydetmedi. Her düzenleme aşağıda."
+    },
     "readOnly": "Salt okunur",
     "edit": "{{number}}. düzenleme / {{total}}",
     "status": {

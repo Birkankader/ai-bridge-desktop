@@ -11,7 +11,12 @@ export const HARNESS_IDS = ['native', 'claude', 'opencode', 'deepseek'] as const
 export type HarnessId = typeof HARNESS_IDS[number];
 export type AcpHarnessId = 'opencode' | 'deepseek';
 
-export const DEFAULT_HARNESS: HarnessId = 'claude';
+/**
+ * The runtime a new chat runs on when the setting says nothing: the product's
+ * built-in runtime. Claude Code and the ACP agents are optional adapters, and a
+ * chat that already recorded a runtime keeps it.
+ */
+export const DEFAULT_HARNESS: HarnessId = 'native';
 
 export function isHarnessId(value: unknown): value is HarnessId {
   return typeof value === 'string' && (HARNESS_IDS as readonly string[]).includes(value);

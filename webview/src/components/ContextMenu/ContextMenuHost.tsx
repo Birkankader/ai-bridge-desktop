@@ -6,7 +6,10 @@ import { isMac } from '@/config/environment';
 import { layerZIndex, topLayerDepth, useDismissableLayer } from '../Dialog';
 import { insertIntoComposer, quoteForReply } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { ContextMenuAction, ContextMenuEntry, ContextMenuItem, SEPARATOR, contextMenuEntries } from './contextMenuEntries';
-import { messageTextFor } from './messageTextSource';
+import { messageTextFor } from './messageTextSource';import { useWindowChrome } from '@/hooks/useWindowChrome';
+import { isDev } from '@/config/environment';
+import { getAdapter } from '@/adapters';
+import { pasteIntoTerminal, terminalSelection } from '@/pages/ChatPage/panels/terminalSelection';
 
 const TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number', '']);
 const CODE_BLOCK = '[data-streamdown="code-block"], pre';
@@ -19,6 +22,11 @@ interface OpenMenu {
   entries: ContextMenuEntry[];
   field: HTMLElement | null;
   message: HTMLElement | null;
+  transcript: HTMLElement | null;
+  /** The absolute path under the pointer, from `data-file-path`. */
+  filePath: string | null;
+  /** The terminal the pointer is over, from `data-terminal-id`, if any. */
+  terminalId: string | null;
   selectionText: string;
   codeText: string | null;
   messageText: string | null;
@@ -102,6 +110,12 @@ function isEditingHost(element: HTMLElement): boolean {
  */
 export function ContextMenuHost() {
   const { t } = useTranslation('common');
+  const chrome = useWindowChrome();
+  const fileManager = chrome?.platform === 'macos'
+    ? t('contextMenu.fileManager.finder')
+    : chrome?.platform === 'linux'
+      ? t('contextMenu.fileManager.files')
+      : t('contextMenu.fileManager.explorer');
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const [active, setActive] = useState(-1);
@@ -120,25 +134,37 @@ export function ContextMenuHost() {
 
   useEffect(() => {
     const onContextMenu = (event: MouseEvent) => {
-      if (event.shiftKey || event.defaultPrevented) return;
+      // Shift+right-click is the browser menu, and only a developer wants it.
+      if ((event.shiftKey && isDev()) || event.defaultPrevented) return;
       event.preventDefault();
 
-      const field = findInPath(event, element => isFormField(element) || isEditingHost(element));
+      const inTerminalPanel = findInPath(event, element => element.closest('[data-terminal-panel]') !== null);
+      const terminal = findInPath(event, element => element.hasAttribute('data-terminal-id'));
+      const terminalId = terminal?.getAttribute('data-terminal-id') ?? null;
+      const field = inTerminalPanel ? null : findInPath(event, element => isFormField(element) || isEditingHost(element));
       const message = findInPath(event, element => element.hasAttribute('data-message-uuid'));
+      const transcript = findInPath(event, element => element.hasAttribute('data-chat-scroll'));
       const codeBlock = findInPath(event, element => element.matches(CODE_BLOCK));
-      const selectionText = field ? fieldSelection(field) : document.getSelection()?.toString() ?? '';
+      // A terminal's selection lives in xterm, not in the DOM, so it is read from
+      // the panel's own store, for the terminal that was clicked.
+      const selectionText = inTerminalPanel
+        ? terminalSelection(terminalId ?? '')
+        : field ? fieldSelection(field) : document.getSelection()?.toString() ?? '';
       const codeText = field || !codeBlock ? null : codeTextOf(codeBlock);
       const messageText = message ? messageTextFor(message.getAttribute('data-message-uuid') ?? '') : null;
+      const filePath = field ? null : findInPath(event, element => element.hasAttribute('data-file-path'))?.getAttribute('data-file-path') ?? null;
       const readOnly = !!field && isFormField(field) && (field.readOnly || field.disabled);
 
       const entries = contextMenuEntries({
         editable: !!field,
         readOnly,
         selectionText,
-        inTranscript: !!findInPath(event, element => element.hasAttribute('data-chat-scroll')),
+        inTranscript: !!transcript,
+        inTerminal: !!terminalId,
         codeText,
         messageText,
         onMessage: !!message,
+        filePath,
       });
       if (!entries.length) {
         close();
@@ -146,7 +172,7 @@ export function ContextMenuHost() {
       }
       setPosition(null);
       setActive(-1);
-      setMenu({ x: event.clientX, y: event.clientY, entries, field, message, selectionText, codeText, messageText });
+      setMenu({ x: event.clientX, y: event.clientY, entries, field, message, transcript, filePath, terminalId, selectionText, codeText, messageText });
     };
     document.addEventListener('contextmenu', onContextMenu);
     return () => document.removeEventListener('contextmenu', onContextMenu);
@@ -169,7 +195,7 @@ export function ContextMenuHost() {
   const run = useCallback(async (item: ContextMenuItem) => {
     if (!menu || item.disabled) return;
     close();
-    const { field, message, selectionText, codeText, messageText } = menu;
+    const { field, message, transcript, selectionText, codeText, messageText, filePath, terminalId } = menu;
     switch (item.action) {
       case ContextMenuAction.Copy:
         await copyText(selectionText);
@@ -180,6 +206,21 @@ export function ContextMenuHost() {
         await copyText(selectionText);
         return;
       case ContextMenuAction.Paste: {
+        // A terminal pastes into itself, through xterm's bracketed-paste handling (the
+        // same path as Ctrl+Shift+V), not into a DOM field.
+        if (terminalId) {
+          try {
+            const text = await navigator.clipboard.readText();
+            if (text) pasteIntoTerminal(terminalId, text);
+          } catch {
+            toast(
+              t('contextMenu.pasteUnavailable', {
+                shortcut: isMac() ? '⌘⇧V' : 'Ctrl+Shift+V',
+              }),
+            );
+          }
+          return;
+        }
         field?.focus();
         try {
           const text = await navigator.clipboard.readText();
@@ -192,7 +233,32 @@ export function ContextMenuHost() {
       case ContextMenuAction.SelectAll:
         field?.focus();
         if (field && isFormField(field)) field.select();
-        else document.execCommand('selectAll');
+        else if (transcript) {
+          const range = document.createRange();
+          range.selectNodeContents(transcript);
+          const selection = document.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+        } else {
+          document.execCommand('selectAll');
+        }
+        return;
+      case ContextMenuAction.OpenFile:
+        if (filePath) {
+          getAdapter().openFile(filePath).catch((error) => {
+            console.error('[ContextMenu] Failed to open file:', error);
+          });
+        }
+        return;
+      case ContextMenuAction.RevealIn:
+        if (filePath) {
+          getAdapter().revealPath(filePath).catch((error) => {
+            console.error('[ContextMenu] Failed to reveal the file:', error);
+          });
+        }
+        return;
+      case ContextMenuAction.CopyPath:
+        if (filePath && await copyText(filePath)) toast.success(t('contextMenu.copied'), { duration: 1500 });
         return;
       case ContextMenuAction.QuoteSelection:
         insertIntoComposer(quoteForReply(selectionText));
@@ -276,7 +342,18 @@ export function ContextMenuHost() {
     >
       {menu.entries.map((entry, index) => {
         if (entry === SEPARATOR) return <div key={`separator-${index}`} role="separator" className="my-1 border-t border-border-default" />;
-        const shortcut = shortcutFor(entry.action);
+        // The terminal's copy and paste are Ctrl+Shift+C/V, not the editing pair.
+        const terminalShortcut = menu.terminalId
+          ? entry.action === ContextMenuAction.Copy
+            ? isMac() ? '⌘⇧C' : 'Ctrl+Shift+C'
+            : entry.action === ContextMenuAction.Paste
+              ? isMac() ? '⌘⇧V' : 'Ctrl+Shift+V'
+              : null
+          : null;
+        const shortcut = terminalShortcut ?? shortcutFor(entry.action);
+        const label = entry.action === ContextMenuAction.RevealIn
+          ? t('contextMenu.revealIn', { app: fileManager })
+          : t(`contextMenu.${entry.action}`);
         return (
           <button
             key={entry.action}
@@ -291,7 +368,7 @@ export function ContextMenuHost() {
                 : `cursor-pointer ${active === index ? 'bg-surface-hover' : ''}`
             }`}
           >
-            <span className="flex-1 truncate">{t(`contextMenu.${entry.action}`)}</span>
+            <span className="flex-1 truncate">{label}</span>
             {shortcut && <span className="text-text-tertiary">{shortcut}</span>}
           </button>
         );

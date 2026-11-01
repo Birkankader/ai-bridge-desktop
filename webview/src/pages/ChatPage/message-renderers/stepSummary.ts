@@ -9,7 +9,7 @@
  * the target is a slot inside the sentence template, not a suffix.
  */
 import type { ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
-import type { LoadedMessageDto } from '@/types';
+import type { LoadedMessageDto, NativeToolProjection } from '@/types';
 import { countToolEditLines } from '@/pages/ChatPage/changes/sessionChanges';
 import { toolResultText, type ToolStatus } from './ToolRenderers/common/toolStatus';
 import { isSameWorkingDir, relativeWorkingDir } from '@/shared';
@@ -20,6 +20,9 @@ export type StepIcon =
 /** The short result at the end of the line. `text`/`time` are filled in by the component's formatting. */
 export type StepResult =
   | { kind: 'running' }
+  | { kind: 'awaitingApproval' }
+  | { kind: 'unfinished' }
+  | { kind: 'notStarted' }
   | { kind: 'noResult' }
   | { kind: 'declined' }
   | { kind: 'failed'; detail: string }
@@ -33,6 +36,8 @@ export interface StepSummary {
   sentence: string;
   /** The thing the sentence is about (file name, command, pattern): drawn in the code font. */
   target: string;
+  /** Hover text for the target when the drawn one is shortened: the full path. */
+  targetTitle?: string;
   /** Quiet extra after the sentence: a directory, a description. */
   detail: string;
   /** Lines added and removed, for the tools that edit a file. */
@@ -111,7 +116,7 @@ export function directoryHint(path: string, workingDirectory?: string | null): s
  * than a few directories keeps its last ones behind an ellipsis. A glob or a
  * relative path is left as it is.
  */
-function relativePath(path: string, workingDirectory?: string | null): string {
+export function projectRelativePath(path: string, workingDirectory?: string | null): string {
   const full = normalize(path);
   if (workingDirectory) {
     const inside = relativeWorkingDir(full, workingDirectory);
@@ -177,6 +182,8 @@ export interface DescribeStepOptions {
    * project in a tag, so the line need not spell out where the command runs.
    */
   shortCommand?: string;
+  /** The permission card is waiting on this call: it has not started, whatever the stream says. */
+  awaitingApproval?: boolean;
 }
 
 /**
@@ -186,19 +193,24 @@ export interface DescribeStepOptions {
  * malformed input, since a step is drawn for every tool the CLI can name.
  */
 export function describeToolStep(options: DescribeStepOptions): StepSummary {
-  const { toolUse, toolResult, status, workingDirectory, locale, shortCommand } = options;
+  const { toolUse, toolResult, status, workingDirectory, locale, shortCommand, awaitingApproval = false } = options;
   const name = toolUse.name;
   const input = (toolUse.input && typeof toolUse.input === 'object' ? toolUse.input : {}) as Record<string, unknown>;
   const clock = formatClock(toolResult?.timestamp, locale);
   const resultText = toolResult ? toolResultText(toolResult) : '';
 
+  // Same status-aware verbs as the native rows; a verb with no Active/Base
+  // translation keeps its one sentence. A call with no result is not running (a
+  // restart left it behind, or the turn ended): base form, "No result".
+  const sentence = (verb: string) => (STATUS_VERBS.has(verb) ? stepSentence(verb, status, awaitingApproval) : verb);
+
   const base = (overrides: Partial<StepSummary>): StepSummary => ({
     icon: 'tool',
-    sentence: 'generic',
+    sentence: sentence('generic'),
     target: name,
     detail: '',
     stat: null,
-    result: baseResult(status, clock, toolResult),
+    result: baseResult(status, clock, toolResult, awaitingApproval),
     ...overrides,
   });
 
@@ -207,7 +219,7 @@ export function describeToolStep(options: DescribeStepOptions): StepSummary {
       const path = str(input.file_path);
       const offset = typeof input.offset === 'number' ? input.offset : null;
       const limit = typeof input.limit === 'number' ? input.limit : null;
-      let result = baseResult(status, clock, toolResult);
+      let result = baseResult(status, clock, toolResult, awaitingApproval);
       if (status === 'success') {
         if (offset !== null && limit !== null) {
           result = { kind: 'text', key: 'lines', values: { from: offset, to: offset + limit - 1 } };
@@ -215,7 +227,7 @@ export function describeToolStep(options: DescribeStepOptions): StepSummary {
           result = { kind: 'text', key: 'lineCount', values: { count: resultLineCount(resultText) } };
         }
       }
-      return base({ icon: 'file', sentence: 'read', target: basenameOf(path) || path, detail: directoryOf(path, workingDirectory), result });
+      return base({ icon: 'file', sentence: sentence('read'), target: basenameOf(path) || path, targetTitle: path || undefined, detail: directoryOf(path, workingDirectory), result });
     }
     case 'Edit':
     case 'MultiEdit':
@@ -223,11 +235,12 @@ export function describeToolStep(options: DescribeStepOptions): StepSummary {
     case 'NotebookEdit': {
       const path = str(input.file_path) || str(input.notebook_path);
       const counts = countToolEditLines(name, input, toolResult?.toolUseResult);
-      const applied: StepResult = status === 'success' ? { kind: 'applied', time: clock } : baseResult(status, clock, toolResult);
+      const applied: StepResult = status === 'success' ? { kind: 'applied', time: clock } : baseResult(status, clock, toolResult, awaitingApproval);
       return base({
         icon: 'pencil',
-        sentence: name === 'Write' ? 'write' : 'edit',
+        sentence: sentence(name === 'Write' ? 'write' : 'edit'),
         target: basenameOf(path) || path,
+        targetTitle: path || undefined,
         detail: directoryOf(path, workingDirectory),
         stat: counts && status !== 'declined' && status !== 'error' ? counts : null,
         result: applied,
@@ -238,35 +251,35 @@ export function describeToolStep(options: DescribeStepOptions): StepSummary {
       const command = shortCommand ?? str(input.command);
       return base({
         icon: 'terminal',
-        sentence: 'bash',
+        sentence: sentence('bash'),
         target: truncate(firstLine(command), 120),
         detail: str(input.description),
       });
     }
     case 'Grep': {
       const where = str(input.path) || str(input.glob);
-      let result = baseResult(status, clock, toolResult);
+      let result = baseResult(status, clock, toolResult, awaitingApproval);
       if (status === 'success' && resultText) {
         const count = resultText.trim().toLowerCase().startsWith('no ')
           ? 0
           : Math.max(0, resultLineCount(resultText) - (/^found \d+/i.test(firstLine(resultText)) ? 1 : 0));
         result = { kind: 'text', key: 'results', values: { count } };
       }
-      return base({ icon: 'search', sentence: 'grep', target: str(input.pattern), detail: where ? relativePath(where, workingDirectory) : '', result });
+      return base({ icon: 'search', sentence: sentence('grep'), target: str(input.pattern), detail: where ? projectRelativePath(where, workingDirectory) : '', result });
     }
     case 'Glob': {
       const found = (toolResult?.toolUseResult as { filenames?: unknown } | undefined)?.filenames;
-      let result = baseResult(status, clock, toolResult);
+      let result = baseResult(status, clock, toolResult, awaitingApproval);
       if (status === 'success') {
         const count = Array.isArray(found) ? found.length : resultText ? resultLineCount(resultText) : 0;
         result = { kind: 'text', key: 'files', values: { count } };
       }
-      return base({ icon: 'search', sentence: 'glob', target: str(input.pattern), detail: str(input.path) ? relativePath(str(input.path), workingDirectory) : '', result });
+      return base({ icon: 'search', sentence: sentence('glob'), target: str(input.pattern), detail: str(input.path) ? projectRelativePath(str(input.path), workingDirectory) : '', result });
     }
     case 'WebFetch':
-      return base({ icon: 'globe', sentence: 'webFetch', target: hostOf(str(input.url)), detail: '' });
+      return base({ icon: 'globe', sentence: sentence('webFetch'), target: hostOf(str(input.url)), detail: '' });
     case 'WebSearch':
-      return base({ icon: 'globe', sentence: 'webSearch', target: str(input.query), detail: '' });
+      return base({ icon: 'globe', sentence: sentence('webSearch'), target: str(input.query), detail: '' });
     case 'TodoWrite': {
       const todos = (Array.isArray(input.todos) ? input.todos : []).filter(
         (todo): todo is { content: string; status?: string; activeForm?: string } =>
@@ -276,28 +289,29 @@ export function describeToolStep(options: DescribeStepOptions): StepSummary {
       const next = todos.find(todo => todo.status === 'in_progress') ?? todos.find(todo => todo.status !== 'completed');
       const result: StepResult = status === 'success' || status === 'progress' || status === 'pending'
         ? { kind: 'text', key: 'todoProgress', values: { done, total: todos.length } }
-        : baseResult(status, clock, toolResult);
-      return base({ icon: 'checklist', sentence: 'todo', target: '', detail: next ? truncate(next.content, 80) : '', result });
+        : baseResult(status, clock, toolResult, awaitingApproval);
+      return base({ icon: 'checklist', sentence: sentence('todo'), target: '', detail: next ? truncate(next.content, 80) : '', result });
     }
     case 'Task':
     case 'Agent':
-      return base({ icon: 'agent', sentence: 'agent', target: str(input.description) || str(input.subagent_type) || name, detail: '' });
+      return base({ icon: 'agent', sentence: sentence('agent'), target: str(input.description) || str(input.subagent_type) || name, detail: '' });
     case 'Skill':
-      return base({ icon: 'bolt', sentence: 'skill', target: str(input.skill) || name, detail: '' });
+      return base({ icon: 'bolt', sentence: sentence('skill'), target: str(input.skill) || name, detail: '' });
     case 'ToolSearch':
-      return base({ icon: 'search', sentence: 'toolSearch', target: '', detail: str(input.query) });
+      return base({ icon: 'search', sentence: sentence('toolSearch'), target: '', detail: str(input.query) });
     case 'EnterPlanMode':
-      return base({ icon: 'checklist', sentence: 'enterPlan', target: '', detail: '' });
+      return base({ icon: 'checklist', sentence: sentence('enterPlan'), target: '', detail: '' });
     default:
       if (name.startsWith('mcp__')) {
-        return base({ icon: 'plug', sentence: 'mcp', target: mcpDisplayName(name), detail: '' });
+        return base({ icon: 'plug', sentence: sentence('mcp'), target: mcpDisplayName(name), detail: '' });
       }
       return base({});
   }
 }
 
 /** The result a tool with nothing more specific to say ends its line with. */
-function baseResult(status: ToolStatus, clock: string | null, toolResult?: LoadedMessageDto): StepResult {
+function baseResult(status: ToolStatus, clock: string | null, toolResult?: LoadedMessageDto, awaitingApproval = false): StepResult {
+  if (awaitingApproval) return { kind: 'awaitingApproval' };
   switch (status) {
     case 'progress':
       return { kind: 'running' };
@@ -310,5 +324,287 @@ function baseResult(status: ToolStatus, clock: string | null, toolResult?: Loade
     case 'success':
     default:
       return { kind: 'time', time: clock };
+  }
+}
+
+/**
+ * The tool status a native call's projection reports, in the vocabulary the
+ * compact lines already speak. Nothing is guessed: `unknown` and `not_started`
+ * are "no result", not a success.
+ */
+export function nativeToolStatus(tool: NativeToolProjection): ToolStatus {
+  switch (tool.status) {
+    case 'running': return 'progress';
+    case 'error': return 'error';
+    case 'declined': return 'declined';
+    case 'unknown':
+    case 'not_started': return 'pending';
+    case 'done': return 'success';
+  }
+}
+
+/** A result field of a native tool call, when it is the type we expect. */
+function field(result: unknown, key: string): unknown {
+  return result && typeof result === 'object' ? (result as Record<string, unknown>)[key] : undefined;
+}
+
+function numberOf(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** The absolute path a native call names, from its arguments or its preview. */
+export function nativeToolPath(tool: NativeToolProjection): string {
+  const preview = tool.preview ?? {};
+  for (const source of [preview, tool.arguments]) {
+    for (const key of ['path', 'file_path', 'notebook_path']) {
+      const value = source[key];
+      if (typeof value === 'string' && value !== '') return value;
+    }
+  }
+  return '';
+}
+
+/** Native MCP names arrive as "server · tool"; the compact line says "server › tool". */
+function nativeToolName(name: string): string {
+  return name.includes(' · ') ? name.replace(' · ', ' › ') : name;
+}
+
+/**
+ * The sentence key for a verb in the form the call's status asks for
+ * (readability brief, "Step rows lie about status"):
+ *  - running reads continuous ("Editing src/math.js"),
+ *  - a finished call reads past ("Edited src/math.js"),
+ *  - a failed or declined call keeps the base form ("Edit src/math.js"), which
+ *    is what the status label beside it is about: `Failed · Edit …` says the
+ *    edit did not happen, where `Edited …  Failed` claims it did.
+ *  - a call with no result is not running either: `pending` means the turn ended
+ *    before the call finished (Stop was pressed while a hook ran, or a restart
+ *    left it behind), so it takes the base form and the label says "No result".
+ *    `progress` is the only status that is still running.
+ *  - a call waiting for approval has not started either: base form, and the
+ *    caller replaces the trailing word with "Waiting for approval".
+ *
+ * Shared by the Claude and the native rows: one rule, whichever runtime drew it.
+ */
+export function stepSentence(verb: string, status: ToolStatus, awaitingApproval = false): string {
+  if (awaitingApproval) return `${verb}Base`;
+  if (status === 'progress') return `${verb}Active`;
+  if (status === 'pending' || status === 'error' || status === 'declined') return `${verb}Base`;
+  return verb;
+}
+
+/** The verbs whose translations carry both an Active and a Base form. */
+const STATUS_VERBS = new Set(['read', 'edit', 'write', 'bash', 'grep', 'list', 'git', 'mcp', 'generic']);
+
+export interface DescribeNativeStepOptions {
+  tool: NativeToolProjection;
+  workingDirectory?: string | null;
+  /** The viewer's locale, for the clock. */
+  locale?: string;
+  /** Time of the row: what a completed call ends its line with. */
+  timestamp?: string;
+  /** The permission card is waiting on this call: it has not started yet. */
+  awaitingApproval?: boolean;
+}
+
+/**
+ * The line for one native tool call (read_file, list_files, search_files,
+ * edit_file, write_file, run_command, the git readers and MCP tools).
+ *
+ * Paths are written relative to the project when the file is inside it; the
+ * absolute path stays on the target as its tooltip and in the expanded detail.
+ * Like `describeToolStep` it never throws on a malformed call.
+ */
+export function describeNativeToolStep(options: DescribeNativeStepOptions): StepSummary {
+  const { tool, workingDirectory, locale, timestamp, awaitingApproval = false } = options;
+  const args = tool.arguments ?? {};
+  const preview = tool.preview ?? {};
+  const status = nativeToolStatus(tool);
+  // A call that never started (a hook refused it, or nothing prepared it) did not run: the row
+  // keeps the base form and says so, rather than reading as if it were still going.
+  const refused = tool.status === 'not_started';
+  const clock = formatClock(timestamp, locale);
+  const name = tool.name;
+  const path = nativeToolPath(tool);
+  const shownPath = path ? projectRelativePath(path, workingDirectory) : '';
+  const sentence = (verb: string) => refused ? `${verb}Base` : stepSentence(verb, status, awaitingApproval);
+  const outcome = () => refused ? { kind: 'notStarted' as const } : baseResult(status, clock, undefined, awaitingApproval);
+  const base = (overrides: Partial<StepSummary>): StepSummary => ({
+    icon: 'tool',
+    sentence: sentence('generic'),
+    target: nativeToolName(name),
+    targetTitle: path || undefined,
+    detail: '',
+    stat: null,
+    result: outcome(),
+    ...overrides,
+  });
+
+  switch (name) {
+    case 'read_file': {
+      let result = outcome();
+      if (status === 'success') {
+        const content = field(tool.result, 'content');
+        const offset = numberOf(args.offset) ?? 0;
+        const total = numberOf(field(tool.result, 'totalBytes'));
+        if (typeof content === 'string' && content) {
+          result = { kind: 'text', key: 'lineCount', values: { count: resultLineCount(content) } };
+        } else if (total !== null) {
+          result = { kind: 'text', key: 'lines', values: { from: offset, to: offset + Math.max(total - offset, 0) } };
+        }
+      }
+      return base({ icon: 'file', sentence: sentence('read'), target: shownPath || basenameOf(path), result });
+    }
+    case 'list_files': {
+      const where = typeof args.path === 'string' && args.path ? args.path : '.';
+      let result = outcome();
+      if (status === 'success') {
+        const content = field(tool.result, 'content');
+        const count = typeof content === 'string' ? resultLineCount(content) : 0;
+        result = { kind: 'text', key: 'files', values: { count } };
+      }
+      return base({ icon: 'file', sentence: sentence('list'), target: projectRelativePath(where, workingDirectory), result });
+    }
+    case 'search_files': {
+      let result = outcome();
+      if (status === 'success') {
+        const matches = numberOf(field(tool.result, 'matchCount')) ?? 0;
+        result = { kind: 'text', key: 'results', values: { count: matches } };
+      }
+      const where = typeof args.path === 'string' && args.path ? projectRelativePath(args.path, workingDirectory) : '';
+      return base({
+        icon: 'search',
+        sentence: sentence('grep'),
+        target: str(args.query),
+        detail: typeof args.glob === 'string' ? args.glob : where,
+        result,
+      });
+    }
+    case 'edit_file':
+    case 'write_file': {
+      const before = typeof preview.before === 'string' ? preview.before : '';
+      const after = typeof preview.after === 'string' ? preview.after : '';
+      const counts = after !== '' ? countToolEditLines('Edit', { old_string: before, new_string: after }, undefined) : null;
+      return base({
+        icon: 'pencil',
+        // "Editing" while it runs, "Edited" once it did, "Edit" when it did not.
+        sentence: sentence(name === 'write_file' ? 'write' : 'edit'),
+        target: shownPath || basenameOf(path),
+        stat: counts && status === 'success' ? counts : null,
+        result: status === 'success' ? { kind: 'applied', time: clock } : outcome(),
+      });
+    }
+    case 'run_command': {
+      const command = typeof args.command === 'string' ? args.command : '';
+      let result = outcome();
+      if (status === 'error') {
+        const stderr = field(tool.result, 'stderr');
+        result = { kind: 'failed', detail: truncate(firstLine(typeof stderr === 'string' ? stderr : ''), 140) };
+      }
+      return base({
+        icon: 'terminal',
+        // A command that did not run says so; the base form ("Run …") plus the
+        // status label read as if it had started.
+        sentence: status === 'error' || status === 'declined'
+          ? 'bashFailed'
+          : sentence('bash'),
+        target: truncate(firstLine(command), 120),
+        result,
+      });
+    }
+    case 'start_process': {
+      const command = typeof args.command === 'string' ? args.command : '';
+      return base({
+        icon: 'terminal',
+        // Starting a supervised process is not "running a command": it keeps running
+        // after the turn, so the row says Start / Starting / Started.
+        sentence: status === 'error' || status === 'declined'
+          ? 'startProcessFailed'
+          : sentence('startProcess'),
+        target: truncate(firstLine(command), 120),
+      });
+    }
+    case 'list_processes':
+      return base({ icon: 'terminal', sentence: sentence('list'), target: '' });
+    case 'read_process_output':
+      return base({ icon: 'terminal', sentence: sentence('read'), target: str(args.processId) });
+    case 'stop_process':
+      return base({ icon: 'terminal', sentence: sentence('generic'), target: str(args.processId) });
+    case 'git_status':
+    case 'git_diff':
+    case 'git_log': {
+      const target = name === 'git_status' ? 'status' : name === 'git_diff' ? 'diff' : 'log';
+      const file = typeof args.path === 'string' && args.path ? projectRelativePath(args.path, workingDirectory) : '';
+      return base({ icon: 'search', sentence: sentence('git'), target, detail: file });
+    }
+    case 'git_add': {
+      const paths = Array.isArray(args.paths) ? args.paths.filter((path): path is string => typeof path === 'string') : [];
+      return base({
+        icon: 'file',
+        sentence: status === 'error' || status === 'declined'
+          ? 'stageFailed'
+          : sentence('stage'),
+        target: paths.length > 0 ? paths.slice(0, 3).join(', ') : 'add',
+        detail: paths.length > 3 ? `+${paths.length - 3}` : '',
+      });
+    }
+    case 'git_commit': {
+      const message = typeof args.message === 'string' ? firstLine(args.message) : '';
+      return base({
+        icon: 'checklist',
+        sentence: status === 'error' || status === 'declined'
+          ? 'commitFailed'
+          : sentence('commit'),
+        target: truncate(message, 120),
+        detail: '',
+      });
+    }
+    case 'git_create_branch':
+      return base({
+        icon: 'search',
+        sentence: status === 'error' || status === 'declined'
+          ? 'createBranchFailed'
+          : sentence('createBranch'),
+        target: typeof args.branch === 'string' ? args.branch : '',
+      });
+    case 'git_switch':
+      return base({
+        icon: 'search',
+        sentence: status === 'error' || status === 'declined'
+          ? 'switchBranchFailed'
+          : sentence('switchBranch'),
+        target: typeof args.branch === 'string' ? args.branch : '',
+      });
+    case 'web_fetch':
+      return base({
+        icon: 'globe',
+        sentence: status === 'error' || status === 'declined'
+          ? 'webFetchFailed'
+          : sentence('webFetch'),
+        target: truncate(typeof args.url === 'string' ? args.url : '', 120),
+      });
+    case 'web_search': {
+      const hits = field(tool.result, 'results');
+      let result = outcome();
+      if (status === 'success' && Array.isArray(hits)) {
+        result = { kind: 'text', key: 'results', values: { count: hits.length } };
+      }
+      return base({
+        icon: 'globe',
+        sentence: status === 'error'
+          ? 'webSearchFailed'
+          : sentence('webSearch'),
+        target: truncate(typeof args.query === 'string' ? args.query : '', 120),
+        result,
+      });
+    }
+    case 'update_plan':
+      return base({ icon: 'checklist', sentence: 'todo', target: '' });
+    default: {
+      if (name.includes(' · ') || name.startsWith('mcp_') || name.startsWith('mcp__')) {
+        return base({ icon: 'plug', sentence: sentence('mcp'), target: nativeToolName(name) });
+      }
+      return base({});
+    }
   }
 }

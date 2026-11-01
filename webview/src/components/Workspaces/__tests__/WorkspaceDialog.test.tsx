@@ -76,7 +76,7 @@ afterEach(cleanup);
 describe('WorkspaceDialog: creating (board 2C)', () => {
   it('is a labelled modal dialog that starts in the name field', () => {
     mount({ mode: 'create', mainProject: AI });
-    const dialog = screen.getByRole('dialog', { name: 'Create a workspace' });
+    const dialog = screen.getByRole('dialog', { name: 'New environment' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByLabelText('Name')).toHaveFocus();
   });
@@ -373,7 +373,7 @@ describe('WorkspaceDialog: the CLAUDE.md switch', () => {
 describe('WorkspaceDialog: editing', () => {
   it('shows the main project as fixed and the stored settings', () => {
     mount({ mode: 'edit', workspaceId: 'w1' }, [stored({ readLinkedClaudeMd: false })]);
-    expect(screen.getByRole('dialog', { name: 'Edit workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Edit environment' })).toBeInTheDocument();
     expect(screen.getByLabelText('Name')).toHaveValue('AI Bridge and site');
     // The main project is shown and read-only: no way to change or remove it, and nothing to choose.
     const main = mainField();
@@ -412,8 +412,8 @@ describe('WorkspaceDialog: editing', () => {
   it('leaves the name out of the update when it did not change', async () => {
     mount({ mode: 'edit', workspaceId: 'w1' }, [stored()]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove personel-website from the workspace' }));
-    // A workspace needs a linked project, so removing the only one blocks saving.
-    expect(submitButton()).toBeDisabled();
+    // An environment that exists may come down to one folder; only a new one is made for several.
+    expect(submitButton()).toBeEnabled();
     addLinked('postkit');
     fireEvent.click(submitButton());
     await waitFor(() => expect(updateWorkspace).toHaveBeenCalled());
@@ -430,7 +430,7 @@ describe('WorkspaceDialog: editing', () => {
 describe('WorkspaceDialog: deleting', () => {
   it('asks in the dialog first, and keeping the workspace goes back to the form', async () => {
     mount({ mode: 'edit', workspaceId: 'w1' }, [stored()]);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete workspace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete environment' }));
     const confirmation = screen.getByRole('group', { name: 'Delete “AI Bridge and site”?' });
     expect(within(confirmation).getByText(/listed under ai-bridge again/)).toBeInTheDocument();
     expect(deleteWorkspace).not.toHaveBeenCalled();
@@ -441,7 +441,7 @@ describe('WorkspaceDialog: deleting', () => {
 
   it('deletes after the confirmation and closes', async () => {
     mount({ mode: 'edit', workspaceId: 'w1' }, [stored()]);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete workspace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete environment' }));
     fireEvent.click(within(screen.getByRole('group', { name: /Delete/ })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteWorkspace).toHaveBeenCalledWith('w1'));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -450,7 +450,7 @@ describe('WorkspaceDialog: deleting', () => {
   it('shows why it could not delete and goes back to the form', async () => {
     deleteWorkspace.mockResolvedValue({ ok: false, error: 'No such workspace' });
     mount({ mode: 'edit', workspaceId: 'w1' }, [stored()]);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete workspace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete environment' }));
     fireEvent.click(within(screen.getByRole('group', { name: /Delete/ })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No such workspace');
     expect(onClose).not.toHaveBeenCalled();
@@ -458,7 +458,7 @@ describe('WorkspaceDialog: deleting', () => {
 
   it('is not offered when creating', () => {
     mount({ mode: 'create', mainProject: AI });
-    expect(screen.queryByRole('button', { name: 'Delete workspace' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete environment' })).not.toBeInTheDocument();
   });
 });
 
@@ -493,7 +493,7 @@ describe('WorkspaceDialog: keyboard', () => {
 
   it('Escape in the delete confirmation only leaves the confirmation', () => {
     mount({ mode: 'edit', workspaceId: 'w1' }, [stored()]);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete workspace' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete environment' }));
     escape();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByRole('group', { name: /Delete/ })).not.toBeInTheDocument();

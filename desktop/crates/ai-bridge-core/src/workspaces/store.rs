@@ -3,7 +3,7 @@
 //! ```text
 //! { "version": 1,
 //!   "workspaces": [{ "id", "name", "mainProject", "linkedProjects": [], "readLinkedClaudeMd",
-//!                    "createdAt", "hidden" }],
+//!                    "createdAt", "hidden", "includesProjectChats"? }],
 //!   "sessions": { "<sessionId>": "<workspaceId>" } }
 //! ```
 //!

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/20/solid';
+import { ArrowsPointingInIcon, ArrowsPointingOutIcon, ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { useTranslation } from '@/i18n';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useChatWorkspace } from '@/contexts/WorkspacesContext';
@@ -19,6 +19,9 @@ export interface SheetContextValue {
   /** Register a handler for Escape; it returns true when it used the key. Returns the unregister function. */
   registerEscape(handler: () => boolean): () => void;
   close(): void;
+  /** The sheet fills the window rather than the 88% default. */
+  expanded: boolean;
+  toggleExpanded(): void;
 }
 
 export const SheetContext = createContext<SheetContextValue | null>(null);
@@ -97,7 +100,7 @@ interface HeaderProps {
 /** The sheet's top row: close, which file and whose change, how big, and the file stepper. */
 export function SheetHeader({ kicker, filePath, added, removed, nav, titled = true }: HeaderProps) {
   const { t } = useTranslation('review');
-  const { titleId, close } = useSheet();
+  const { titleId, close, expanded, toggleExpanded } = useSheet();
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
   const group = groupOfIndex(nav, nav?.index ?? 0);
   // In a workspace the file's project is named whichever way the sheet was opened: the
@@ -122,11 +125,11 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
       </button>
 
       <div className="flex min-w-0 flex-col gap-px">
-        <span className="text-[12px] text-text-secondary">{kicker}</span>
+        <span className="text-[0.9231rem] text-text-secondary">{kicker}</span>
         <h2
           id={titled ? titleId : undefined}
           dir="ltr"
-          className="m-0 flex items-baseline gap-[8px] whitespace-nowrap font-mono text-[18px] font-medium text-text-primary"
+          className="m-0 flex items-baseline gap-[8px] whitespace-nowrap font-mono text-[1.3846rem] font-medium text-text-primary"
         >
           {project && (
             <span className="self-center">
@@ -135,7 +138,7 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
           )}
           <span className="truncate">{name}</span>
           {dir && (
-            <span className="truncate text-[12.5px] font-normal text-text-secondary" title={filePath}>
+            <span className="truncate text-[0.9615rem] font-normal text-text-secondary" title={filePath}>
               {dir}
             </span>
           )}
@@ -144,9 +147,22 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
 
       <span className="flex-1" />
 
+      <button
+        type="button"
+        onClick={toggleExpanded}
+        aria-pressed={expanded}
+        aria-label={expanded ? t('sheet.restore') : t('sheet.expand')}
+        title={expanded ? t('sheet.restore') : t('sheet.expand')}
+        className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+      >
+        {expanded
+          ? <ArrowsPointingInIcon className="h-[16px] w-[16px]" aria-hidden />
+          : <ArrowsPointingOutIcon className="h-[16px] w-[16px]" aria-hidden />}
+      </button>
+
       <span
         dir="ltr"
-        className="inline-flex shrink-0 gap-[6px] font-mono text-[12.5px]"
+        className="inline-flex shrink-0 gap-[6px] font-mono text-[0.9615rem]"
         aria-label={t('stat.label', { added, removed })}
       >
         <span style={{ color: 'var(--diff-add-text)' }}>+{added}</span>
@@ -154,7 +170,7 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
       </span>
 
       {nav && count > 1 && (
-        <div className="inline-flex shrink-0 items-center gap-[2px] text-[13px] tabular-nums" role="group" aria-label={t('stepper.label')}>
+        <div className="inline-flex shrink-0 items-center gap-[2px] text-[1rem] tabular-nums" role="group" aria-label={t('stepper.label')}>
           <button
             type="button"
             disabled={nav.index <= 0}
@@ -204,7 +220,7 @@ export function SheetSubBar({ nav, aside }: { nav?: SheetNav; aside?: ReactNode 
       title={pill.title}
       aria-current={position === nav?.index ? 'true' : undefined}
       onClick={() => nav?.onSelect(position)}
-      className={`inline-flex h-[28px] items-center gap-[8px] rounded-[7px] border px-[10px] font-mono text-[12.5px] ${
+      className={`inline-flex h-[28px] items-center gap-[8px] rounded-[7px] border px-[10px] font-mono text-[0.9615rem] ${
         position === nav?.index
           ? 'border-accent-primary bg-accent-primary-subtle text-text-primary'
           : 'border-border-default text-text-secondary hover:bg-surface-hover'
@@ -215,12 +231,12 @@ export function SheetSubBar({ nav, aside }: { nav?: SheetNav; aside?: ReactNode 
         <span style={{ color: 'var(--diff-add-text)' }}>+{pill.added}</span>
         <span style={{ color: 'var(--diff-delete-text)' }}>−{pill.removed}</span>
       </span>
-      {pill.tag && <span className="font-sans text-[12px]">{pill.tag}</span>}
+      {pill.tag && <span className="font-sans text-[0.9231rem]">{pill.tag}</span>}
     </button>
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-[8px] border-b border-border-subtle px-[20px] py-[8px] text-[13px]">
+    <div className="flex flex-wrap items-center gap-[8px] border-b border-border-subtle px-[20px] py-[8px] text-[1rem]">
       {grouped && (
         <nav className="flex min-w-0 flex-1 flex-col gap-[8px]" aria-label={t('files.label')}>
           {nav.groups?.map((group) => (
@@ -256,10 +272,10 @@ function ProjectGroupHeader({ group }: { group: SheetPillGroup }) {
       {project ? (
         <ProjectTag name={project.name} colorIndex={project.colorIndex} title={project.path} />
       ) : (
-        <span className="text-[12px] font-semibold text-text-secondary">{tw('review.groupOutside')}</span>
+        <span className="text-[0.9231rem] font-semibold text-text-secondary">{tw('review.groupOutside')}</span>
       )}
       {git?.branch && (
-        <span className="inline-flex items-center gap-[4px] text-[12px] text-text-secondary">
+        <span className="inline-flex items-center gap-[4px] text-[0.9231rem] text-text-secondary">
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
             <circle cx="5" cy="4" r="1.6" /><circle cx="5" cy="12" r="1.6" /><circle cx="11" cy="6" r="1.6" />
             <path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3" />
@@ -268,7 +284,7 @@ function ProjectGroupHeader({ group }: { group: SheetPillGroup }) {
         </span>
       )}
       {git && (
-        <span className="text-[12px] text-text-secondary">
+        <span className="text-[0.9231rem] text-text-secondary">
           {git.changedFiles > 0 ? tw('review.git', { count: git.changedFiles }) : tw('review.gitClean')}
         </span>
       )}

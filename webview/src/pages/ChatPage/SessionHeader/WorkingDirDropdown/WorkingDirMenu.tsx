@@ -347,7 +347,7 @@ export function WorkingDirMenu(props: Props) {
 
       <div className="flex items-center justify-end gap-2 px-2 py-1.5 border-b border-border-default">
         {showIncludeNested && (
-          <label className="flex items-center gap-1.5 text-[11px] text-text-tertiary cursor-pointer">
+          <label className="flex items-center gap-1.5 text-[0.8462rem] text-text-tertiary cursor-pointer">
             <span className="whitespace-nowrap">{t('sessionHeader.workingDir.includeNested')}</span>
             <ToggleSwitch
               checked={includeNested}
@@ -423,7 +423,7 @@ export function WorkingDirMenu(props: Props) {
       </div>
 
       {listedWorkspaces && (
-        <p className="m-0 border-t border-border-default px-2.5 py-2 text-[11px] leading-snug text-text-tertiary">
+        <p className="m-0 border-t border-border-default px-2.5 py-2 text-[0.8462rem] leading-snug text-text-tertiary">
           {tw('picker.note')}
         </p>
       )}

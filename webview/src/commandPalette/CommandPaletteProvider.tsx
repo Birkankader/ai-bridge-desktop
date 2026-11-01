@@ -1,14 +1,16 @@
-import { createContext, lazy, Suspense, useContext, useMemo, useRef, useState, ReactNode } from 'react';
+import { createContext, lazy, Suspense, useCallback, useContext, useMemo, useRef, useState, ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useChatInputState } from '@/contexts/ChatInputStateContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useCliConfig } from '@/contexts/CliConfigContext';
+import { useBridge } from '@/hooks/useBridge';
 import { useCurrentModel } from '@/hooks/useCurrentModel';
 import { getModelEffortConfig } from '@/types/effort';
 import { resolveModelInfo } from '@/types/models';
 import { getAdapter } from '@/adapters';
-import { Route } from '@/router';
-import { openSettingsAt } from '@/utils/openSettingsAt';
+import { Route, isSettingsRoute, pathToRoute } from '@/router';
+import { CLOSE_SETTINGS_EVENT, openSettingsAt } from '@/utils/openSettingsAt';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useWorkflowState } from '@/contexts/WorkflowStateContext';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
@@ -27,9 +29,15 @@ import {
   matchReviewShortcut,
 } from '@/components/ReviewSheet/reviewShortcuts';
 import { ROTATE_MODEL_EVENT } from '@/pages/ChatPage/ChatInput/ModelTag';
+import {
+  composerPanelShortcutFor,
+  requestComposerPanel,
+} from '@/pages/ChatPage/ChatInput/composerPanelRequest';
 import { OPEN_SESSION_DROPDOWN_EVENT } from './sections/context/items';
 import { PanelItemType, PanelSection } from '@/types/commandPalette';
 import type { SlashCommandInfo } from '@/types/slashCommand';
+import type { NativeCommandList } from '@/shared';
+import { MessageType } from '@/shared';
 import { CommandPaletteServices } from './types';
 import { CommandPaletteRegistry } from './CommandPaletteRegistry';
 import { KeyboardRegistry } from './KeyboardRegistry';
@@ -43,6 +51,7 @@ import {
   QuickRequestsSection,
   ModelSection,
   CustomizeSection,
+  CustomCommandsSection,
   SlashCommandsSection,
   SettingsSection,
   SupportSection,
@@ -54,14 +63,18 @@ import {
   getQuickRequestItems,
   getModelItems,
   getCustomizeItems,
+  getCustomCommandItems,
   getSettingsItems,
   getSupportItems,
 } from './sections';
+import { GoalCommand } from './sections/customCommands/goal';
 
 interface CommandPaletteRegistryContextValue {
   registry: CommandPaletteRegistry;
   keyboardRegistry: KeyboardRegistry;
   sections: PanelSection[];
+  /** Re-read the user's own commands; the panel does this every time it opens. */
+  reloadCommands: () => void;
 }
 
 const NativeCompactionDialog = lazy(() => import('@/components/ConversationTools/NativeCompactionDialog').then(module => ({ default: module.NativeCompactionDialog })));
@@ -101,6 +114,19 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   const session = useSessionContext();
   const { settings } = useSettings();
   const native = resolveChatHarness(session.currentSession, settings.harness, session.currentSessionHarness) === 'native';
+  const { send, isConnected } = useBridge();
+  // The user's own Markdown commands. Read only when the panel can show them, and re-read each
+  // time it opens, so a file added on disk appears without a restart.
+  const commandList = useQuery({
+    queryKey: [MessageType.GET_NATIVE_COMMANDS],
+    enabled: isConnected,
+    queryFn: () => send<NativeCommandList>(MessageType.GET_NATIVE_COMMANDS),
+    staleTime: 0,
+  });
+  const refetchCommands = commandList.refetch;
+  const reloadCommands = useCallback(() => {
+    if (isConnected) void refetchCommands();
+  }, [isConnected, refetchCommands]);
   const { controlResponse } = useCliConfig();
   const capabilities = engineCapabilitiesFor(native ? 'native' : 'claude', controlResponse?.response.response.capabilities);
   const compactionAdvertised = controlResponse?.response.response.capabilities?.compaction === true;
@@ -147,7 +173,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
     },
     adapter: {
       openNewTab: () => getAdapter().openNewTab(),
-      openSettings: () => openSettingsAt(Route.SETTINGS_GENERAL),
+      openSettings: () => openSettingsAt(Route.SETTINGS_MODEL),
       openTerminal: (workingDir) => getAdapter().openTerminal(workingDir),
     },
     ui: {
@@ -186,7 +212,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
     },
     adapter: {
       openNewTab: () => getAdapter().openNewTab(),
-      openSettings: () => openSettingsAt(Route.SETTINGS_GENERAL),
+      openSettings: () => openSettingsAt(Route.SETTINGS_MODEL),
       openTerminal: (workingDir) => getAdapter().openTerminal(workingDir),
     },
     ui: {
@@ -260,6 +286,22 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       },
     });
 
+    // Ctrl/Cmd+P and Ctrl/Cmd+Shift+P: into the composer, with the file picker
+    // or the command panel. They first leave a non-chat page (settings), and
+    // they never fire inside a dialog (see composerPanelShortcutFor).
+    const composerPanelBinding = (panel: 'mention' | 'slash') => ({
+      id: panel === 'mention' ? 'composer-mention-panel' : 'composer-command-panel',
+      match: (e: KeyboardEvent) => composerPanelShortcutFor(e) === panel,
+      execute: async () => {
+        if (isSettingsRoute(pathToRoute(window.location.pathname))) {
+          window.dispatchEvent(new CustomEvent(CLOSE_SETTINGS_EVENT));
+        }
+        requestComposerPanel(panel);
+      },
+    });
+    keyboardReg.register(composerPanelBinding('mention'));
+    keyboardReg.register(composerPanelBinding('slash'));
+
     // Show or hide the session rail. The palette item and this binding both
     // arrive at the shell as the same event.
     keyboardReg.register({
@@ -274,7 +316,13 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       id: 'open-settings',
       match: (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === ',',
       execute: async () => {
-        await openSettingsAt(Route.SETTINGS_GENERAL);
+        // The same keys that open Settings leave them again: one binding to
+        // switch between the chat and its settings.
+        if (isSettingsRoute(pathToRoute(window.location.pathname))) {
+          window.dispatchEvent(new CustomEvent(CLOSE_SETTINGS_EVENT));
+          return;
+        }
+        await openSettingsAt(Route.SETTINGS_MODEL);
       },
     });
 
@@ -354,6 +402,15 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       sortedCommands.forEach((cmd, i) => { (cmd as { order: number }).order = i; });
       registry.registerSection(new SlashCommandsSection(), sortedCommands);
     }
+    // "Your commands": registered on every change and empty when there are none, so switching the
+    // runtime never leaves the previous chat's commands behind. The user's own run on the built-in
+    // agent; skills can be started on every harness, and a command of the same name wins.
+    const ownCommands = native ? commandList.data?.commands ?? [] : [];
+    const skillCommands = (commandList.data?.skills ?? []).filter(command => !ownCommands.some(own => own.name === command.name));
+    registry.registerSection(
+      new CustomCommandsSection(),
+      [...(native ? [new GoalCommand()] : []), ...getCustomCommandItems([...ownCommands, ...skillCommands])],
+    );
     const built = registry.buildSections().map(section => native ? { ...section,
       items: [...section.items.filter(item => !['attach-file', 'manage-mcp', 'effort', 'thinking', 'toggle-fast-mode', 'toggle-auto-resume', ...(!capabilities.modelSwitch ? ['switch-model'] : [])].includes(item.id)
         && section.id !== 'slashCommands'), ...(section.id === 'context' ? [{ id: 'compact-native-context', type: PanelItemType.Action as const,
@@ -361,11 +418,11 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
         action: () => setCompactionOpen(true) }] : [])],
     } : section);
     return built.map((s) => applyModelCapabilityFlags(s, { supportsEffort, supportsFastMode }));
-  }, [registry, commands, supportsEffort, supportsFastMode, language, native, capabilities.modelSwitch, capabilities.compaction, compactionAdvertised, session.currentSessionId, t]);
+  }, [registry, commands, supportsEffort, supportsFastMode, language, native, capabilities.modelSwitch, capabilities.compaction, compactionAdvertised, session.currentSessionId, t, commandList.data]);
 
   const contextValue = useMemo<CommandPaletteRegistryContextValue>(
-    () => ({ registry, keyboardRegistry, sections }),
-    [registry, keyboardRegistry, sections],
+    () => ({ registry, keyboardRegistry, sections, reloadCommands }),
+    [registry, keyboardRegistry, sections, reloadCommands],
   );
 
   return (

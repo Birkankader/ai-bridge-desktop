@@ -2,6 +2,7 @@ import { LoadedMessageType } from '@/dto/common';
 import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import { parseUserDeclined } from '@/shared';
 import { isContentBlockArray, type LoadedMessageDto } from '@/types';
+import { nativeEditWritten } from '@/pages/ChatPage/changes/sessionChanges';
 import {
   buildDiffCards,
   cardsFromSnippets,
@@ -65,6 +66,46 @@ export function collectEditRecords(
         if (written && typeof written === 'object' && !Array.isArray(written)) {
           record.written = written as Record<string, unknown>;
         }
+      }
+    }
+  }
+
+  // Native journal events carry their own call, approval and result; the review sheet reads the
+  // durable intent preview, or the approval preview when the call never reached an intent.
+  const declined = new Set<string>();
+  for (const message of messages) {
+    for (const envelope of message.nativeEvents ?? []) {
+      const event = envelope.event;
+      if (event.type === 'tool_call' && wanted.has(event.toolCallId)) {
+        if (!records.has(event.toolCallId)) {
+          records.set(event.toolCallId, {
+            toolUseId: event.toolCallId,
+            tool: event.name,
+            input: event.arguments,
+            status: 'pending',
+          });
+        }
+      } else if ((event.type === 'permission_requested' || event.type === 'tool_intent')
+        && wanted.has(event.toolCallId)) {
+        const written = nativeEditWritten(event.preview) ?? records.get(event.toolCallId)?.written;
+        records.set(event.toolCallId, {
+          toolUseId: event.toolCallId,
+          tool: event.name,
+          input: event.arguments,
+          status: 'pending',
+          written,
+        });
+      } else if (event.type === 'permission_resolved' && event.approved === false) {
+        declined.add(event.toolCallId);
+      } else if (event.type === 'tool_result' && wanted.has(event.toolCallId)) {
+        const record = records.get(event.toolCallId);
+        if (!record) continue;
+        record.status = declined.has(event.toolCallId)
+          ? 'declined'
+          : event.isError === true
+            || event.outcome === 'unknown' || event.outcome === 'terminated' || event.outcome === 'not_started'
+            ? 'failed'
+            : 'applied';
       }
     }
   }
@@ -155,6 +196,31 @@ export function rebuildEdit(record: EditRecord): RebuiltEdit {
       return { kind: 'plain', lines: splitLines(content), reason: 'write-unknown-previous' };
     }
 
+    case 'edit_file':
+    case 'write_file': {
+      const content = str(record.written?.content) ?? str(record.input.content);
+      const original = record.written?.originalFile;
+      const created = record.written?.type === 'create' || original === null;
+      if (content !== undefined && (created || typeof original === 'string')) {
+        const diff = diffOfTexts('file', typeof original === 'string' ? original : '', content);
+        const cards = buildDiffCards(diff);
+        if (cards.length > 0) return { kind: 'cards', cards, numbered: true, newFile: created };
+        return { kind: 'unavailable' };
+      }
+      // Without the intent preview, the call's own old/new strings still describe an edit.
+      if (record.tool === 'edit_file') {
+        const oldText = str(record.input.old_string);
+        const newText = str(record.input.new_string);
+        if (oldText !== undefined && newText !== undefined) {
+          const cards = cardsFromSnippets(oldText, newText);
+          return cards.length > 0 ? { kind: 'cards', cards, numbered: false, newFile: false } : { kind: 'unavailable' };
+        }
+      }
+      return content === undefined
+        ? { kind: 'unavailable' }
+        : { kind: 'plain', lines: splitLines(content), reason: 'write-unknown-previous' };
+    }
+
     case 'NotebookEdit': {
       const source = str(record.input.new_source);
       return source === undefined
@@ -174,7 +240,75 @@ function splitLines(text: string): string[] {
 }
 
 /** The tool names whose calls the sheet can show. */
-export const EDIT_TOOLS: readonly string[] = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];
+export const EDIT_TOOLS: readonly string[] = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'edit_file', 'write_file'];
+
+/** The full text an edit recorded: what it replaced (null for a created file) and what it wrote. */
+function fullTextOf(record: EditRecord): { before: string | null; after: string } | null {
+  if (record.status !== 'applied') return null;
+  const after = str(record.written?.content);
+  if (after === undefined) return null;
+  const original = record.written?.originalFile;
+  const before = typeof original === 'string'
+    ? original
+    : original === null || record.written?.type === 'create'
+      ? null
+      : undefined;
+  if (before === undefined) return null;
+  return { before, after };
+}
+
+/**
+ * What the whole file looks like after a run of edits, from the full text each
+ * one recorded — or, when that cannot be proved, why not.
+ *
+ * The net view exists only for a continuous chain of applied edits to one file:
+ * every edit applied, every one carrying its complete before and after text, and
+ * each edit's before equal to the previous edit's after. A gap (a missing or
+ * failed edit, a stopped chain, an edit recorded only as a patch) keeps the
+ * per-edit view, because joining fragments would be a guess.
+ */
+export type EditChain =
+  | { kind: 'net'; before: string; after: string; edits: number }
+  | { kind: 'unavailable'; reason: 'none' | 'not-applied' | 'incomplete' | 'gap' | 'missing' };
+
+/**
+ * The net change, or why it cannot be proved. `expectedToolUseIds` is the file's
+ * recorded call list: every id must have a loaded record before a total is drawn,
+ * so an older page that was never fetched cannot silently pass as the whole file.
+ */
+export function aggregateEditChain(
+  records: readonly EditRecord[],
+  expectedToolUseIds?: readonly string[],
+  /** The text a recorded native revert left; `null` means the file is gone. */
+  revertedTo?: string | null,
+): EditChain {
+  if (expectedToolUseIds) {
+    const expected = new Set(expectedToolUseIds);
+    const found = new Set(records.map((record) => record.toolUseId));
+    if (expected.size !== expectedToolUseIds.length
+      || records.length !== expectedToolUseIds.length
+      || expected.size !== found.size
+      || [...expected].some((id) => !found.has(id))) {
+      return { kind: 'unavailable', reason: 'missing' };
+    }
+  }
+  // Nothing recorded: the pane's own "not loaded" line carries this.
+  if (records.length === 0) return { kind: 'unavailable', reason: 'none' };
+
+  let first: { before: string | null; after: string } | null = null;
+  let previousAfter = '';
+  for (const record of records) {
+    const full = fullTextOf(record);
+    if (!full) return { kind: 'unavailable', reason: record.status === 'applied' ? 'incomplete' : 'not-applied' };
+    if (!first) {
+      first = full;
+    } else if (full.before !== previousAfter) {
+      return { kind: 'unavailable', reason: 'gap' };
+    }
+    previousAfter = full.after;
+  }
+  return { kind: 'net', before: first!.before ?? '', after: revertedTo !== undefined ? revertedTo ?? '' : previousAfter, edits: records.length };
+}
 
 /** Tools that have a stored preview to review while they wait for an answer. */
 export const REVIEWABLE_TOOLS: readonly string[] = ['Edit', 'MultiEdit', 'Write'];

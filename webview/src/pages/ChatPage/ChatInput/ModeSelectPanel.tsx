@@ -4,6 +4,7 @@ import { CheckIcon } from '@heroicons/react/16/solid';
 import { EffortSlider, EffortIcon } from '@/components/EffortSlider';
 import { useEffort } from '@/hooks/useEffort';
 import { useTranslation } from '@/i18n';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 
 interface Props {
   modes: InputMode[];
@@ -21,6 +22,9 @@ export function ModeSelectPanel(props: Props) {
   const { modes, currentMode, onSelect } = props;
   const { supportsEffort, def } = useEffort();
   const { t } = useTranslation('chat');
+  // Who runs this chat: the permission modes are the agent's behaviour, so the
+  // descriptions name it instead of assuming "Claude" (readability brief).
+  const agent = agentName(useChatHarness());
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg">
@@ -51,7 +55,7 @@ export function ModeSelectPanel(props: Props) {
             </span>
             <div className="min-w-0 flex-1">
               <div className="text-[0.9rem] font-medium text-text-primary">{t(`aibridge:modes.${m}.label`, { defaultValue: config.label })}</div>
-              <div className="text-[0.8rem] text-text-tertiary">{t(`aibridge:modes.${m}.description`, { defaultValue: config.description })}</div>
+              <div className="text-[0.8rem] text-text-tertiary">{t(`aibridge:modes.${m}.description`, { defaultValue: config.description, agent })}</div>
             </div>
             {selected && <CheckIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-text-secondary" />}
           </button>

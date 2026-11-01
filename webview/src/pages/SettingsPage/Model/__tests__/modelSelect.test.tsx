@@ -67,7 +67,7 @@ const CATALOG: ModelInfo[] = [
 
 /** The label the Default Model dropdown currently displays. */
 function modelTriggerLabel(): string {
-  return screen.getByRole('button', { name: 'Default Model' }).textContent ?? '';
+  return screen.getByRole('button', { name: 'Default model' }).textContent ?? '';
 }
 
 beforeEach(() => {
@@ -120,15 +120,15 @@ describe('Settings > Model — Default Model dropdown', () => {
 });
 
 describe('Settings > Model — agent harness', () => {
-  it('runs Claude Code by default and keeps the Default Model row', () => {
+  it('runs the built-in agent by default and keeps the Default Model row', () => {
     render(<ModelSettings />);
-    expect(screen.getByRole('button', { name: 'Agent harness' }).textContent).toContain('Claude Code');
-    expect(screen.getByRole('button', { name: 'Default Model' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Default agent for new chats' }).textContent).toContain('AI Bridge');
+    expect(screen.getByRole('button', { name: 'Default model' })).toBeTruthy();
   });
 
   it('saves the chosen harness', () => {
     render(<ModelSettings />);
-    fireEvent.click(screen.getByRole('button', { name: 'Agent harness' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Default agent for new chats' }));
     fireEvent.click(screen.getByRole('option', { name: 'OpenCode' }));
     expect(updateSettingMock).toHaveBeenCalledWith('harness', 'opencode');
   });
@@ -141,10 +141,12 @@ describe('Settings > Model — agent harness', () => {
     mockClaudeSettings = { model: 'opus[1m]' };
     mockModels = [{ value: 'opencode/big-pickle', displayName: 'Big Pickle', description: '' } as ModelInfo];
     render(<ModelSettings />);
-    expect(screen.getByRole('button', { name: 'Default Model' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Default model' })).toBeDisabled();
     expect(modelTriggerLabel()).toContain('opus[1m]');
     expect(screen.getByRole('switch', { name: 'Sync model changes to default' })).toBeDisabled();
-    expect(screen.getAllByText(/Applies to Claude Code chats; OpenCode picks its own model/)).toHaveLength(2);
+    // The reason is said once, by the Claude Code box the rows sit in (catalog.test.ts),
+    // not repeated under each row.
+    expect(screen.queryByText(/Applies to Claude Code chats/)).toBeNull();
     expect(screen.getByText(/OpenCode starts on its own default model/)).toBeTruthy();
   });
 });

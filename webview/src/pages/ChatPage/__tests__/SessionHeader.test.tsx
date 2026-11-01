@@ -9,9 +9,6 @@ import { SessionHeader } from '../SessionHeader/index';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 import { SessionMetaDto } from '../../../dto';
 import type { SessionState } from '../../../types';
-import { Route } from '@/router';
-import { setCurrentSettings } from '@/utils/openSettingsAt';
-import { DEFAULT_SETTINGS, type SettingsState } from '@/types/settings';
 
 // Helpers that build dates relative to the test run.
 // The reference time is pinned to "today at noon". Running just after midnight
@@ -50,13 +47,6 @@ vi.mock('../../../contexts/SettingsContext', () => ({
   useSettings: () => mockSettingsValue,
 }));
 
-// SettingsButton goes through openSettingsAt(), which asks the adapter for a
-// dedicated tab when the stored preference says new-tab.
-const mockOpenSettingsAdapter = vi.fn();
-vi.mock('@/adapters', () => ({
-  getAdapter: () => ({ openSettings: mockOpenSettingsAdapter }),
-}));
-
 // Mock BridgeContext
 vi.mock('../../../contexts/BridgeContext', () => ({
   useBridgeContext: () => ({
@@ -66,7 +56,7 @@ vi.mock('../../../contexts/BridgeContext', () => ({
   }),
 }));
 
-// Mock react-router-dom (ProjectButton uses useNavigate, SettingsButton uses useRouter)
+// Mock react-router-dom (ProjectButton uses useNavigate)
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
   useLocation: () => ({ pathname: '/' }),
@@ -160,22 +150,15 @@ beforeEach(() => {
   };
 
   mockSettingsValue = {
-    settings: { openSettingsAs: 'overlay' },
+    settings: {},
     updateSettingWithScope: vi.fn(),
   };
-
-  // openSettingsAt reads the open-mode preference from this module-scope mirror
-  // (kept in sync by SettingsContext in real usage; mocked away here, so we seed
-  // it directly) — reset it so one test's stored preference cannot leak into
-  // the next.
-  mockOpenSettingsAdapter.mockReset();
-  setCurrentSettings({ ...DEFAULT_SETTINGS } as SettingsState);
 });
 
 describe('SessionHeader', () => {
-  it('names the harness the chat runs on in the top-left, Claude by default', () => {
+  it('names the harness the chat runs on in the top-left, the built-in one by default', () => {
     const { container, unmount } = render(<SessionHeader />, { wrapper: QueryWrapper });
-    expect(container.querySelector('.workbench-session-name')).toHaveTextContent(/^Claude$/);
+    expect(container.querySelector('.workbench-session-name')).toHaveTextContent(/^AI Bridge$/);
     unmount();
 
     const { container: deepseek } = render(
@@ -391,36 +374,34 @@ describe('SessionHeader', () => {
     render(<SessionHeader />, { wrapper: QueryWrapper });
     expect(screen.getAllByRole('button', { name: 'Open New Tab' })).toHaveLength(1);
   });
-  it('opens settings using the saved new-tab preference', async () => {
-    const user = userEvent.setup();
-    setCurrentSettings({ ...DEFAULT_SETTINGS, openSettingsAs: 'new-tab' } as SettingsState);
-    render(<SessionHeader />, { wrapper: QueryWrapper });
-    await user.click(screen.getByTitle('More'));
-    await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Settings' }));
-    expect(mockOpenSettingsAdapter).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
-  });
-  it('opens overlay settings without creating a new tab', async () => {
-    const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: QueryWrapper });
-    await user.click(screen.getByTitle('More'));
-    await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: 'Settings' }));
-    expect(mockOpenSettingsAdapter).not.toHaveBeenCalled();
-  });
-  it('lists the five header items with a handle and an eye each, and no account or tunnel', async () => {
+  it('lists the six header items with a handle and an eye each, and no settings, account or tunnel', async () => {
     const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
     const menu = screen.getByRole('dialog', { name: 'More' });
-    expect(menu.querySelectorAll('[data-dock-item]')).toHaveLength(5);
-    expect(within(menu).getAllByTitle('Drag to rearrange')).toHaveLength(5);
-    expect(within(menu).getAllByRole('button', { name: 'Add to dock' })).toHaveLength(5);
+    expect(menu.querySelectorAll('[data-dock-item]')).toHaveLength(6);
+    expect(within(menu).getAllByTitle('Drag to rearrange')).toHaveLength(6);
+    expect(within(menu).getAllByRole('button', { name: 'Add to dock' })).toHaveLength(6);
+    // The two items this phase added are in the list, by name.
+    expect(within(menu).getByText('Terminal')).toBeInTheDocument();
+    expect(within(menu).getByText('Files')).toBeInTheDocument();
+    expect(within(menu).queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
     expect(screen.queryByText('Switch account')).not.toBeInTheDocument();
   });
-  it('shows a docked item beside ⋮', () => {
+  it('shows a docked item beside ⋮, and nothing for a settings button docked by an older build', async () => {
     mockSettingsValue.settings.dockLayout = { order: [], visible: ['settings', 'mcpServers'] };
+    const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: QueryWrapper });
-    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'MCP Servers' })).toBeInTheDocument();
+    // The older layout keeps the new items out of the dock...
+    expect(screen.queryByRole('button', { name: 'Terminal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+    // ...and still reaches them from the More menu.
+    await user.click(screen.getByTitle('More'));
+    const menu = screen.getByRole('dialog', { name: 'More' });
+    expect(within(menu).getByText('Terminal')).toBeInTheDocument();
+    expect(within(menu).getByText('Files')).toBeInTheDocument();
   });
   it('supports keyboard traversal and restores focus on Escape without saving layout', async () => {
     const user = userEvent.setup();
@@ -430,8 +411,10 @@ describe('SessionHeader', () => {
     expect(items[0]).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(items[1]).toHaveFocus();
+    // Six rows now: the two new panels are the last two, and End reaches the last one.
+    expect(items).toHaveLength(6);
     await user.keyboard('{End}');
-    expect(items[4]).toHaveFocus();
+    expect(items[5]).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByTitle('More')).toHaveFocus();

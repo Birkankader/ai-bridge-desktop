@@ -186,6 +186,14 @@
     "quoteSelection": "In Antwort zitieren",
     "copyCode": "Codeblock kopieren",
     "copyMessage": "Nachricht kopieren",
+    "openFile": "Datei öffnen",
+    "revealIn": "In {{app}} anzeigen",
+    "copyPath": "Pfad kopieren",
+    "fileManager": {
+      "explorer": "Explorer",
+      "finder": "Finder",
+      "files": "Dateien"
+    },
     "selectMessage": "Nachricht auswählen",
     "copied": "Kopiert",
     "pasteUnavailable": "Zwischenablage nicht lesbar. Mit {{shortcut}} einfügen."

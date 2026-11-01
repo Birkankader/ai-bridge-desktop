@@ -4,6 +4,180 @@ pub(super) async fn get_mcp(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, ctx.services.native.mcp.get());
     Ok(())
 }
+/// The global user-created command prefix rules. A broken file is a notice, not an error page and
+/// never a widened policy.
+pub(super) async fn get_permission_rules(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match ctx.services.native.permission_rules() {
+        Ok(rules) => json!({"rules": rules}),
+        Err(notice) => json!({"rules": [], "notice": notice}),
+    };
+    answer(&ctx, &request, Ok(result));
+    Ok(())
+}
+/// Delete exactly one global command prefix rule. The user's explicit action only.
+pub(super) async fn delete_permission_rule(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let id = request
+            .payload_non_empty_str("id")
+            .ok_or("id is required")?;
+        ctx.services.native.delete_permission_rule(id).await?;
+        Ok(json!({"status":"ok"}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The user's own commands from the app's data directory. Global only, never a project.
+pub(super) async fn get_commands(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let mut list = ctx.services.native.commands.list();
+    list["skills"] = serde_json::json!(ctx.services.native.skills.skill_commands());
+    answer(&ctx, &request, Ok(list));
+    Ok(())
+}
+/// Explicit user action: show the commands folder, creating it when it is not there yet.
+pub(super) async fn open_commands_folder(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let folder = ctx.services.native.commands.ensure_folder()?;
+        ctx.services
+            .host
+            .reveal_path(&folder)
+            .await
+            .map_err(|error| format!("Could not open the commands folder: {error}"))?;
+        Ok(json!({"status":"ok","folder":folder}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The installed skills and whether each one is enabled.
+pub(super) async fn get_skills(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.skills.list()));
+    Ok(())
+}
+/// Turn one installed skill on or off. Nothing else changes: a skill cannot grant authority.
+pub(super) async fn set_skill_enabled(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let name = request
+            .payload_non_empty_str("name")
+            .ok_or("name is required")?;
+        let enabled = request
+            .payload_bool("enabled")
+            .ok_or("enabled is required")?;
+        ctx.services.native.skills.set_enabled(name, enabled)
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The user's own command hooks: the state, every hook with its exact command, and what is skipped.
+pub(super) async fn get_hooks(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.hooks.view()));
+    Ok(())
+}
+/// Add one hook. The grant moves to the new bytes only if it matched the file before the edit.
+pub(super) async fn add_hook(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = ctx
+        .services
+        .native
+        .hooks
+        .add(request.payload.as_ref().unwrap_or(&Value::Null));
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Delete exactly one hook by the id the panel showed.
+pub(super) async fn delete_hook(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = ctx
+        .services
+        .native
+        .hooks
+        .delete(request.payload.as_ref().unwrap_or(&Value::Null));
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: grant the exact bytes of the hooks file they have just reviewed.
+pub(super) async fn enable_hooks(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, ctx.services.native.hooks.enable());
+    Ok(())
+}
+/// Explicit user action: show the folder that holds the hooks file, without writing it.
+pub(super) async fn open_hooks_folder(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let folder = ctx.services.native.hooks.folder();
+        std::fs::create_dir_all(&folder)
+            .map_err(|_| "Could not create the data folder.".to_owned())?;
+        ctx.services
+            .host
+            .reveal_path(folder.to_str().ok_or("The data folder path is not UTF-8")?)
+            .await
+            .map_err(|error| format!("Could not open the hooks folder: {error}"))?;
+        Ok(json!({"status":"ok","folder":folder}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The global web search choice. Never the key, only whether one resolves and where it lives.
+pub(super) async fn get_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.web_search.view()));
+    Ok(())
+}
+/// Save the provider choice (`exa`, `tavily` or `off`). This is the one action that replaces a
+/// settings file this version could not read.
+pub(super) async fn update_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let provider = request
+            .payload_non_empty_str("provider")
+            .ok_or("provider is required")?;
+        ctx.services.native.web_search.update(provider)
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Save or clear the selected provider's key. A string sets it; null clears it.
+pub(super) async fn set_web_search_key(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let secret = match request
+            .payload
+            .as_ref()
+            .and_then(|payload| payload.get("apiKey"))
+        {
+            Some(Value::String(key)) => Some(key.as_str()),
+            Some(Value::Null) | None => None,
+            _ => return Err("apiKey must be a string or null".to_owned()),
+        };
+        ctx.services.native.web_search.set_key(secret)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// One fixed harmless query, only because the user clicked "Test search".
+pub(super) async fn test_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let config = ctx
+            .services
+            .native
+            .web_search
+            .search()
+            .ok_or("Web search is off in Settings › Model & connection")?;
+        let results = crate::native::tools::web_search::test(&config).await?;
+        Ok(json!({"status":"ok","results":results}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The one action that removes a key from the provider file: write it to Windows Credential
+/// Manager, read it back, compare, and only then rewrite the file without it.
+pub(super) async fn move_credential(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = ctx
+        .services
+        .native
+        .config
+        .move_key_to_store(request.payload_non_empty_str("profileId"));
+    answer(&ctx, &request, result);
+    Ok(())
+}
 /// Retained prompt catalogue; read-only, no connection and no server call.
 pub(super) async fn get_prompts(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, ctx.services.native.mcp.prompts());
@@ -193,7 +367,9 @@ pub(super) async fn workspace_roots(
             workspace
                 .linked_projects
                 .into_iter()
-                .map(std::path::PathBuf::from),
+                .map(std::path::PathBuf::from)
+                // A linked folder that is gone for now stays stored and sits this turn out.
+                .filter(|path| path.is_dir()),
         );
     }
     crate::native::tools::paths::canonical_roots(&roots)
@@ -400,7 +576,7 @@ pub(super) async fn capabilities(ctx: Ctx, request: Envelope) -> HandlerResult {
     let mut capabilities = crate::engine::capabilities(runtime);
     if runtime == "native" {
         let profile = ctx.services.native.config.get().unwrap_or(Value::Null);
-        capabilities["attachments"] = json!(profile["imageInput"] == true);
+        capabilities = crate::engine::native_capabilities(profile["imageInput"] == true);
     }
     ctx.ack(
         &request,
@@ -426,6 +602,96 @@ pub(super) async fn update(ctx: Ctx, request: Envelope) -> HandlerResult {
     );
     Ok(())
 }
+/// Add a named profile. A stored credential is never copied: the new profile starts without one.
+pub(super) async fn create_profile(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let name = request
+            .payload_non_empty_str("name")
+            .ok_or("name is required")?;
+        ctx.services
+            .native
+            .config
+            .create(name, request.payload_non_empty_str("fromProfileId"))
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn delete_profile(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let id = request
+            .payload_non_empty_str("profileId")
+            .ok_or("profileId is required")?;
+        ctx.services.native.config.delete(id)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Models from the provider's documented list endpoint. Nothing is cached on disk.
+pub(super) async fn get_models(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let models = ctx
+            .services
+            .native
+            .config
+            .models(
+                request.payload_non_empty_str("profileId"),
+                request.payload_bool("refresh") == Some(true),
+            )
+            .await?;
+        Ok(json!({"models":models}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Switch this chat's model and profile from the next request. Refused while it is working.
+pub(super) async fn set_chat_model(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let cwd = request
+            .payload_non_empty_str("workingDir")
+            .ok_or("workingDir is required")?;
+        let session = request
+            .payload_non_empty_str("sessionId")
+            .ok_or("sessionId is required")?;
+        let profile = request
+            .payload_non_empty_str("profileId")
+            .ok_or("profileId is required")?;
+        let model = request
+            .payload_non_empty_str("model")
+            .ok_or("model is required")?;
+        ctx.services.native.set_model(cwd, session, profile, model)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// This chat's supervised background processes; reading starts nothing.
+pub(super) async fn get_processes(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = request
+        .payload_non_empty_str("sessionId")
+        .ok_or_else(|| "sessionId is required".to_owned())
+        .map(|session| Value::Object(ctx.services.native.processes.payload(session)));
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
+/// The user's own stop: end one supervised background process of this chat.
+pub(super) async fn stop_process(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let session = request
+            .payload_non_empty_str("sessionId")
+            .ok_or("sessionId is required")?;
+        let id = request
+            .payload_non_empty_str("processId")
+            .ok_or("processId is required")?;
+        let process = ctx.services.native.processes.stop(session, id)?;
+        ctx.services.native.push_processes(session);
+        Ok(json!({"status":"ok","process":process}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
 fn answer(ctx: &Ctx, request: &Envelope, result: Result<Value, String>) {
     match result {
         Ok(value) => ctx.ack(request, value.as_object().unwrap().clone()),
@@ -434,7 +700,11 @@ fn answer(ctx: &Ctx, request: &Envelope, result: Result<Value, String>) {
 }
 pub(super) async fn test(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
-        let profile = ctx.services.native.config.load()?;
+        let profile = ctx
+            .services
+            .native
+            .config
+            .load_profile(request.payload_non_empty_str("profileId"))?;
         super::super::native::provider::stream(
             &profile,
             vec![json!({"role":"user","content":"Reply OK."})],
@@ -531,6 +801,25 @@ fn task_scope(request: &Envelope) -> Result<(&str, &str, &str, &str), String> {
             .payload_non_empty_str("taskId")
             .ok_or("taskId required")?,
     ))
+}
+/// `UPDATE_NATIVE_GOAL`: pause, resume or clear the chat's goal. Setting one is a send.
+pub(super) async fn update_native_goal(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let cwd = request
+            .payload_non_empty_str("workingDir")
+            .ok_or("workingDir required")?;
+        let id = request
+            .payload_non_empty_str("sessionId")
+            .ok_or("sessionId required")?;
+        let status = request
+            .payload_non_empty_str("status")
+            .ok_or("status required")?;
+        let roots = workspace_roots(&ctx, cwd, id).await?;
+        ctx.services.native.update_goal(cwd, id, status, &roots)
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
 }
 pub(super) async fn get_native_tasks(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
@@ -707,6 +996,90 @@ pub(super) async fn open_native_task_folder(ctx: Ctx, request: Envelope) -> Hand
     answer(&ctx, &request, result);
     Ok(())
 }
+/// Preview the exact parent-file diff of one retained child task, with per-file conflicts. Writes
+/// nothing. Only the terminal task receipt's saved changes are used.
+pub(super) async fn preview_task_apply(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let intent = task_worktree_intent(&ctx, &request)?
+            .ok_or("Legacy tasks have no saved worktree changes")?;
+        verified_task_change_manifest(&ctx, &request, &intent)?;
+        let (cwd, root, _, task) = task_scope(&request)?;
+        let roots = workspace_roots(&ctx, cwd, root).await?;
+        ctx.services
+            .native
+            .preview_task_apply(&intent, cwd, root, task, &roots)
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Apply exactly the confirmed preview through the checkpoint ledger.
+pub(super) async fn apply_task_result(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (cwd, root, _, task) = task_scope(&request)?;
+        let apply = request
+            .payload_non_empty_str("applyId")
+            .ok_or("applyId is required")?;
+        let roots = workspace_roots(&ctx, cwd, root).await?;
+        let _update = ctx.services.rewinds.begin().map_err(str::to_owned)?;
+        ctx.services
+            .native
+            .apply_task_result(cwd, root, task, &roots, apply)
+            .await
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Preview a recorded native edit for reversion; nothing is written.
+pub(super) async fn preview_edit_revert(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (cwd, id, roots) = checkpoint_request(&ctx, &request, true).await?;
+        let path = request
+            .payload_non_empty_str("path")
+            .ok_or("path is required")?;
+        ctx.services.native.preview_revert(&cwd, &id, &roots, path)
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Revert one recorded native edit, or the selected hunks of it.
+pub(super) async fn revert_edit(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (cwd, id, roots) = checkpoint_request(&ctx, &request, true).await?;
+        let preview = request
+            .payload_non_empty_str("previewId")
+            .ok_or("previewId is required")?;
+        let hunks = request
+            .payload
+            .as_ref()
+            .and_then(|payload| payload.get("hunks"))
+            .map(|value| {
+                value
+                    .as_array()
+                    .ok_or("hunks must be an array of indexes")?
+                    .iter()
+                    .map(|value| {
+                        value
+                            .as_u64()
+                            .and_then(|value| usize::try_from(value).ok())
+                            .ok_or_else(|| "hunks must be an array of indexes".to_string())
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let _update = ctx.services.rewinds.begin().map_err(str::to_owned)?;
+        ctx.services
+            .native
+            .apply_revert(&cwd, &id, &roots, preview, hunks)
+            .await
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
 pub(super) async fn cancel_native_task(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
         let (cwd, root, run, task) = task_scope(&request)?;
@@ -718,20 +1091,17 @@ pub(super) async fn cancel_native_task(ctx: Ctx, request: Envelope) -> HandlerRe
 pub(super) async fn answer_native_task_permission(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
         let (cwd, root, run, task) = task_scope(&request)?;
-        if ctx
-            .services
-            .sessions
-            .subscribed_session(&ctx.connection)
-            .as_deref()
-            != Some(root)
-        {
-            return Err(
-                "Subscribe to the exact native root before answering child permissions".into(),
-            );
-        }
         let child = request
             .payload_non_empty_str("childSessionId")
             .ok_or("childSessionId required")?;
+        // The window answering shows this request: on the root's task panel or in the child chat.
+        let subscribed = ctx.services.sessions.subscribed_session(&ctx.connection);
+        if subscribed.as_deref() != Some(root) && subscribed.as_deref() != Some(child) {
+            return Err(
+                "Subscribe to the exact native root or child before answering child permissions"
+                    .into(),
+            );
+        }
         let child_run = request
             .payload_non_empty_str("childRunId")
             .ok_or("childRunId required")?;
@@ -746,8 +1116,18 @@ pub(super) async fn answer_native_task_permission(ctx: Ctx, request: Envelope) -
             .as_ref()
             .and_then(|p| p["approved"].as_bool())
             .ok_or("approved must be a boolean")?;
+        let network = request
+            .payload
+            .as_ref()
+            .and_then(|p| p["network"].as_bool())
+            .unwrap_or(false);
+        let session = request
+            .payload
+            .as_ref()
+            .and_then(|p| p["session"].as_bool())
+            .unwrap_or(false);
         ctx.services.native.answer_native_task(
-            cwd, root, run, task, child, child_run, permission, call, approved,
+            cwd, root, run, task, child, child_run, permission, call, approved, network, session,
         )?;
         Ok(json!({"status":"ok"}))
     })();
@@ -946,5 +1326,160 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("missing"));
+    }
+
+    #[tokio::test]
+    async fn the_users_commands_are_listed_from_the_data_directory_only() {
+        let rig = TestRig::new();
+        let folder = rig.paths.data_dir().join("commands");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("review.md"),
+            "---\ndescription: Review it\n---\nLook at $ARGUMENTS",
+        )
+        .unwrap();
+        let answers = request(&rig, MessageType::GET_NATIVE_COMMANDS, json!({})).await;
+        let payload = answers
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap()
+            .payload
+            .clone()
+            .unwrap();
+        // The list itself is the answer; there is no separate status field to assert on.
+        assert_eq!(payload["folder"], json!(folder.display().to_string()));
+        assert_eq!(payload["commands"][0]["name"], "review");
+        assert_eq!(payload["commands"][0]["description"], "Review it");
+        assert_eq!(payload["commands"][0]["body"], "Look at $ARGUMENTS");
+        // Opening the folder creates it and asks the host, which is the only way to the OS.
+        std::fs::remove_dir_all(&folder).unwrap();
+        let answers = request(&rig, MessageType::OPEN_NATIVE_COMMANDS_FOLDER, json!({})).await;
+        let payload = answers
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap()
+            .payload
+            .clone()
+            .unwrap();
+        assert_eq!(payload["folder"], json!(folder.display().to_string()));
+        assert!(folder.is_dir());
+        assert!(rig.host.calls().iter().any(|call| matches!(
+            call,
+            crate::testing::HostCall::RevealPath(path) if path == &folder.display().to_string()
+        )));
+    }
+
+    #[tokio::test]
+    async fn a_skill_can_be_turned_off_and_on_from_settings() {
+        let rig = TestRig::new();
+        let folder = rig.paths.data_dir().join("skills").join("release");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("SKILL.md"),
+            "---\nname: release\ndescription: Tag a release\n---\nbody",
+        )
+        .unwrap();
+        let listed = request(&rig, MessageType::GET_NATIVE_SKILLS, json!({})).await;
+        let payload = listed
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap()
+            .payload
+            .clone()
+            .unwrap();
+        // The app's own skill sorts first; the user's folder is listed beside it.
+        assert_eq!(payload["skills"][0]["bundled"], json!(true));
+        assert_eq!(payload["skills"][1]["name"], "release");
+        assert_eq!(payload["skills"][1]["enabled"], json!(true));
+        let saved = request(
+            &rig,
+            MessageType::SET_NATIVE_SKILL_ENABLED,
+            json!({"name":"release","enabled":false}),
+        )
+        .await;
+        let payload = saved
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap()
+            .payload
+            .clone()
+            .unwrap();
+        assert_eq!(payload["skills"][1]["enabled"], json!(false));
+        let offered = rig.services.native.skills.for_prompt().0;
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0]["name"], "develop-with-subagents");
+        // A name that is not installed is refused and changes nothing. The handler's `answer`
+        // sends an ERROR envelope for a refusal (the webview's Bridge rejects the request with
+        // that text), not an ACK with a status; the row shows it and the switch stays where it was.
+        let refused = request(
+            &rig,
+            MessageType::SET_NATIVE_SKILL_ENABLED,
+            json!({"name":"missing","enabled":true}),
+        )
+        .await;
+        let error = refused
+            .iter()
+            .find(|e| e.kind == "ERROR")
+            .expect("a refused toggle answers with an ERROR envelope");
+        assert_eq!(
+            error.payload.as_ref().unwrap()["error"],
+            json!("Unknown skill")
+        );
+        // Nothing changed: the real skill is still off.
+        assert_eq!(
+            rig.services.native.skills.list()["skills"][1]["enabled"],
+            json!(false)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_file_key_moves_into_the_store_only_after_it_reads_back() {
+        let rig = TestRig::new();
+        let path = rig.paths.data_dir().join("native-provider.json");
+        std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
+        std::fs::write(
+            &path,
+            json!({"schemaVersion":2,"activeProfileId":"default","profiles":[{"id":"default","name":"Default","protocol":"openai_chat_completions","endpoint":"https://gateway.example/v1/chat/completions","model":"m","credentialSource":"stored","apiKey":"file-secret"}]})
+                .to_string(),
+        )
+        .unwrap();
+        let answers = request(&rig, MessageType::MOVE_NATIVE_CREDENTIAL, json!({})).await;
+        let ack = answers.iter().find(|e| e.kind == "ACK").unwrap();
+        // The answer is the provider's public view, so the move is read from where the key now is.
+        let moved = ack.payload.as_ref().unwrap();
+        assert_eq!(
+            moved["credentialLocation"], "windows_credential_manager",
+            "{ack:?}"
+        );
+        assert_eq!(moved["hasApiKey"], json!(true), "{ack:?}");
+        assert_eq!(
+            rig.host
+                .credentials()
+                .stored("ai-bridge/native-provider/default"),
+            Some("file-secret".to_owned())
+        );
+        let stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert!(stored["profiles"][0].get("apiKey").is_none());
+        assert!(!std::fs::read_to_string(&path)
+            .unwrap()
+            .contains("file-secret"));
+
+        // A store that refuses leaves the file exactly as it was.
+        std::fs::write(
+            &path,
+            json!({"schemaVersion":2,"activeProfileId":"default","profiles":[{"id":"default","name":"Default","protocol":"openai_chat_completions","endpoint":"https://gateway.example/v1/chat/completions","model":"m","credentialSource":"stored","apiKey":"second-secret"}]})
+                .to_string(),
+        )
+        .unwrap();
+        let before = std::fs::read_to_string(&path).unwrap();
+        rig.host.credentials().fail("the store is closed");
+        let answers = request(&rig, MessageType::MOVE_NATIVE_CREDENTIAL, json!({})).await;
+        // A refusal is an ERROR envelope, not an ACK with a status field.
+        let error = answers.iter().find(|e| e.kind == "ERROR").unwrap();
+        assert!(error.payload.as_ref().unwrap()["error"]
+            .as_str()
+            .unwrap()
+            .contains("store"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
     }
 }

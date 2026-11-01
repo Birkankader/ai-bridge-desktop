@@ -4,13 +4,15 @@
 //!
 //! ```text
 //! ~/.ai-bridge/projects.json
-//!   { "favoritePaths": ["/Users/me/app"], "projectMeta": [{ "path": "...", "name": "...", "description": "..." }] }
+//!   { "favoritePaths": ["/Users/me/app"], "projectMeta": [{ "path": "...", "name": "...", "description": "..." }],
+//!     "addedProjects": [{ "path": "...", "addedAt": "..." }], "hiddenPaths": ["..."] }
 //! ```
 //!
-//! The project list itself is derived from `~/.claude/projects` and belongs to the CLI; this file
-//! holds only what the user decided ABOUT those projects, so nothing here is needed to render the
-//! list. A missing or damaged file costs the pins, not the projects. Keys written by a version that
-//! knew more than this one are kept on every write.
+//! Most of the project list is derived from where chats are stored (`~/.claude/projects` belongs to
+//! the CLI); this file holds what the user decided ABOUT those projects, and the folders the user
+//! added before they had a chat. A missing or damaged file costs the pins and the added folders, not
+//! the projects that have chats. Keys written by a version that knew more than this one are kept on
+//! every write.
 
 use super::working_dir::is_same_working_dir;
 use crate::settings::atomic_json::{read_json_for_update, update_json_file, JsonRead};
@@ -96,6 +98,58 @@ fn meta_to_value(entries: &[ProjectMetaEntry]) -> Value {
     serde_json::to_value(entries).unwrap_or_else(|_| Value::Array(Vec::new()))
 }
 
+/// A folder the user put on the project list; it may have no chat yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedProject {
+    pub path: String,
+    pub added_at: String,
+}
+
+/// Drop entries that name no usable path, and collapse duplicates (first occurrence wins).
+fn normalize_added_projects(value: Option<&Value>) -> Vec<AddedProject> {
+    let Some(Value::Array(list)) = value else {
+        return Vec::new();
+    };
+    let mut entries: Vec<AddedProject> = Vec::new();
+    for raw in list {
+        let Some(path) = raw
+            .get("path")
+            .and_then(Value::as_str)
+            .filter(|p| !p.is_empty())
+        else {
+            continue;
+        };
+        if entries
+            .iter()
+            .any(|known| is_same_working_dir(&known.path, path))
+        {
+            continue;
+        }
+        entries.push(AddedProject {
+            path: path.to_owned(),
+            added_at: raw
+                .get("addedAt")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+        });
+    }
+    entries
+}
+
+fn added_to_value(entries: &[AddedProject]) -> Value {
+    Value::Array(
+        entries
+            .iter()
+            .map(|entry| serde_json::json!({ "path": entry.path, "addedAt": entry.added_at }))
+            .collect(),
+    )
+}
+
+fn paths_to_value(paths: Vec<String>) -> Value {
+    Value::Array(paths.into_iter().map(Value::String).collect())
+}
+
 /// The stored pins and aliases of one `projects.json`.
 pub struct ProjectsStore<'a> {
     file: &'a Path,
@@ -141,6 +195,77 @@ impl<'a> ProjectsStore<'a> {
             Some(map) => normalize_project_meta(map.get("projectMeta")),
             None => Vec::new(),
         }
+    }
+
+    pub async fn read_added_projects(&self) -> Vec<AddedProject> {
+        match self.read_for_display().await {
+            Some(map) => normalize_added_projects(map.get("addedProjects")),
+            None => Vec::new(),
+        }
+    }
+
+    pub async fn read_hidden_paths(&self) -> Vec<String> {
+        match self.read_for_display().await {
+            Some(map) => normalize_favorite_paths(map.get("hiddenPaths")),
+            None => Vec::new(),
+        }
+    }
+
+    /// Put one folder on the list and take it off the hidden list. A folder that is already on it
+    /// keeps the date it was first added. False when the file could not be written.
+    pub async fn add_project(&self, path: &str, added_at: &str) -> bool {
+        update_json_file(self.file, |mut current| {
+            let mut added = normalize_added_projects(current.get("addedProjects"));
+            let hidden = normalize_favorite_paths(current.get("hiddenPaths"));
+            let visible: Vec<String> = hidden
+                .iter()
+                .filter(|known| !is_same_working_dir(known, path))
+                .cloned()
+                .collect();
+            let known = added
+                .iter()
+                .any(|entry| is_same_working_dir(&entry.path, path));
+            if known && visible.len() == hidden.len() {
+                return Ok(None);
+            }
+            if !known {
+                added.push(AddedProject {
+                    path: path.to_owned(),
+                    added_at: added_at.to_owned(),
+                });
+            }
+            current.insert("addedProjects".into(), added_to_value(&added));
+            current.insert("hiddenPaths".into(), paths_to_value(visible));
+            Ok(Some(current))
+        })
+        .await
+        .is_ok()
+    }
+
+    /// Take one folder off the list: it joins the hidden list and leaves the added one. Nothing else
+    /// about the folder or its chats changes. False when the file could not be written.
+    pub async fn hide_project(&self, path: &str) -> bool {
+        update_json_file(self.file, |mut current| {
+            let added = normalize_added_projects(current.get("addedProjects"));
+            let mut hidden = normalize_favorite_paths(current.get("hiddenPaths"));
+            let kept: Vec<AddedProject> = added
+                .iter()
+                .filter(|entry| !is_same_working_dir(&entry.path, path))
+                .cloned()
+                .collect();
+            let already = hidden.iter().any(|known| is_same_working_dir(known, path));
+            if already && kept.len() == added.len() {
+                return Ok(None);
+            }
+            if !already {
+                hidden.push(path.to_owned());
+            }
+            current.insert("addedProjects".into(), added_to_value(&kept));
+            current.insert("hiddenPaths".into(), paths_to_value(hidden));
+            Ok(Some(current))
+        })
+        .await
+        .is_ok()
     }
 
     /// Pin or unpin one working directory, reporting the list as it now stands.

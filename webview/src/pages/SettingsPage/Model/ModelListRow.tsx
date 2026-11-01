@@ -44,6 +44,7 @@ export function ModelListRow({ settingKey, label, description, placeholder }: {
       label={t(label)}
       description={t(description)}
       isOverridden={isOverridden(settingKey)}
+      stacked
     >
       <input
         type="text"
@@ -53,7 +54,7 @@ export function ModelListRow({ settingKey, label, description, placeholder }: {
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         placeholder={t(placeholder)}
         aria-label={t(label)}
-        className="w-48 bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary"
+        className="w-full bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary"
       />
     </SettingRow>
   );

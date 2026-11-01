@@ -15,9 +15,9 @@ There are two badge variants today, each a tiny letter chip:
 | Badge | Glyph | Color | Meaning | Tooltip |
 |-------|:-----:|-------|---------|---------|
 | **Sponsor** | `S` | Blue | This row belongs to a **sponsor-only feature** | *Sponsor-only feature* |
-| **Claude Code native** | `C` | Orange | This row edits a **real Claude Code CLI setting** | *Claude Code native setting* |
+| **Claude Code native** | `C` | Orange | This row edits a **real Claude Code CLI setting** | *This row edits a setting of the Claude Code CLI itself, not an AI Bridge setting.* |
 
-They're intentionally small and unobtrusive — a quiet signal, not a banner. You never have to interact with them; they're just there to answer the question "what am I actually looking at?" when you want it answered.
+They're intentionally small and unobtrusive — a quiet signal, not a banner. The chip has an accessible name (the same sentence as its tooltip) and is reachable by keyboard, so the question "what am I actually looking at?" is answered for pointer and keyboard users alike.
 
 ## Sponsor badge (S)
 
@@ -37,7 +37,7 @@ The **C** badge marks a setting that is a **real Claude Code CLI setting** — t
 
 ![The Claude Code native badge tooltip with a docs link icon](./assets/claude-native-tooltip.png)
 
-*Hovering the orange **C** badge shows "Claude Code native setting", with a link icon that opens the official docs for that setting.*
+*Hovering the orange **C** badge shows that the row edits a Claude Code CLI setting, with a link icon that opens the official docs for that setting.*
 
 When the setting maps to an official Claude Code settings key, the tooltip includes a small external-link icon. Click it and the **official Claude Code documentation** for that exact key opens in a new browser tab — a one-click way to read the authoritative description straight from the source. Because the tooltip has a clickable link in this case, it's interactive: you can move your pointer off the badge and onto the link without the tooltip disappearing.
 

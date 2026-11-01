@@ -1,31 +1,31 @@
-# Settings Overlay
+# Settings Overlay (retired)
 
 > Related: [PR #137](https://github.com/Swttch/swttch/pull/137)
 
 ## What's new
 
-**Opening Settings no longer interrupts a running session.** Previously, clicking the gear replaced the whole chat view, which **stopped a session that was streaming a response** and reset the chat state. Settings now appears **as an overlay on top of your current chat**, so the session underneath stays alive.
+**The Settings overlay is gone.** Settings is an ordinary page of the app shell now: the rail beside it is the
+settings navigation, and the chat it was opened from stays alive in the background. Keeping a chat streaming
+while Settings are open still works — that is now a property of the page, not of an overlay.
 
-## Details
+This document is kept so the history is readable. Nothing in the app opens Settings as an overlay or in a
+separate settings window any more, and there is no "Open Settings as" setting.
 
-### Settings open as an overlay
+## What used to be here
 
-- Clicking the **Settings (gear) button** in the header shows Settings as an overlay over your current chat.
-- While the overlay is up, **the chat underneath stays mounted**. A response that was streaming keeps going without interruption.
-- You can close the overlay three ways:
-  - The **X button** in the top-right corner
-  - The **Esc key**
-  - Clicking the **backdrop** (outside the overlay)
-- Closing it returns you to your original session **in one step**, no matter which Settings page you were on.
+The overlay was a dialog drawn over the conversation, with a scrim, an X button, a backdrop click and Escape to
+close it, plus a preference under Settings → Appearance that could open Settings in a separate editor tab instead.
+All of that was retired in favour of the page described above:
 
-### Choose how Settings open (overlay / new tab)
-
-The overlay is the default, but if you prefer the old behavior of **opening Settings in a dedicated tab**, you can switch back.
-
-- Pick **Overlay** or **New tab** under **Settings → Appearance → "Open Settings as"**. (Default: Overlay)
-- With **New tab**, Settings opens full-screen in a separate editor tab.
+- No backdrop, X button or Escape-to-close. **Back to chat** at the top of the rail leaves the page, returning
+  to the session it was opened from.
+- No "Open Settings as" preference. A value a settings file still carries is ignored, not deleted.
+- The session rail (and the chat state it holds) is kept mounted while a settings page is shown, so a streaming
+  reply is not interrupted and going back restores the same session and scroll position.
 
 ## Good to know
 
-- Even when Settings is opened in a dedicated tab, pressing **Back** returns you to the **session you were just viewing**, not a blank one.
-- With the overlay, opening and closing Settings doesn't change the current session ID, so none of the screen reset that happens on a session switch occurs.
+- `Ctrl+,` opens Settings and, when Settings is already open, takes you back to the chat.
+- The user menu at the foot of the rail, the command palette and every "configure this" link open the page they
+  name, in this window.
+- See [Every setting has a page you can name](../061-findable_settings/en.md) for the current pages and search.

@@ -40,6 +40,15 @@
   "sessionCount": "{{count}} sessions",
   "sessionCount_one": "{{count}} session",
   "sessionCount_other": "{{count}} sessions",
+  "firstRun": {
+    "lead": "A desktop coding agent that reads, edits and runs your project.",
+    "openFolder": "Open a project folder",
+    "connect": {
+      "title": "Connect the built-in agent",
+      "body": "AI Bridge runs its own agent. Add your model gateway and key in Settings › Agents & models.",
+      "action": "Set up the agent"
+    }
+  },
   "errors": {
     "loadFailed": "Failed to load projects"
   }

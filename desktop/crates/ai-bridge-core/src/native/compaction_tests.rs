@@ -125,11 +125,7 @@ async fn native_compaction_changes_actual_next_request_preserves_raw_prefix_and_
         "completed"
     );
     assert!(std::fs::read(&file).unwrap().starts_with(&original));
-    let reloaded = NativeRuntime::new(
-        &rig.services.paths,
-        rig.services.sessions.clone(),
-        rig.services.tasks.clone(),
-    );
+    let reloaded = super::reload(&rig);
     reloaded
         .execute(turn(session, &cwd, "new-user"), "direct-test")
         .await
@@ -346,6 +342,36 @@ async fn native_compaction_rejects_bad_empty_tool_truncated_large_and_nonreducin
         )));
         assert_eq!(gateway.requests.lock().unwrap().len(), 1);
     }
+}
+
+#[tokio::test]
+async fn native_compaction_never_stores_a_refusal_as_a_summary() {
+    // `refusal` is a stop reason the Messages API can name; the OpenAI path never produces one,
+    // and the text of a refused answer is not a summary of anything.
+    let gateway = Gateway::new(vec![Reply::frames(vec![json!({
+        "choices":[{
+            "index":0,
+            "delta":{"content":"I cannot summarize that."},
+            "finish_reason":"refusal"
+        }]
+    })])])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("compact-refusal");
+    let session = "refusal";
+    configure(&rig, &gateway, session, &cwd);
+    seed(&rig, &cwd, session, 3);
+    let before = store::messages(&rig.services.native.store.read(&cwd, session).unwrap()).unwrap();
+    let p = preview(&rig, &cwd, session);
+    let id = p["previewId"].as_str().unwrap();
+    start(&rig, &cwd, session, id);
+    let state = terminal(&rig, &cwd, session).await;
+    assert_eq!(state["operation"]["status"], "failed", "{state}");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(store::messages(&records).unwrap(), before);
+    assert!(!records
+        .iter()
+        .any(|r| r["event"]["type"] == "compaction_committed"));
 }
 
 #[tokio::test]
@@ -668,11 +694,7 @@ async fn native_compaction_committed_metadata_corruption_fails_closed_and_interr
         .map(|r| format!("{r}\n"))
         .collect::<String>();
     std::fs::write(&file, interrupted).unwrap();
-    let reloaded = NativeRuntime::new(
-        &rig.services.paths,
-        rig.services.sessions.clone(),
-        rig.services.tasks.clone(),
-    );
+    let reloaded = super::reload(&rig);
     let state = reloaded
         .compaction
         .state(&reloaded, &cwd, session, &roots(&cwd))

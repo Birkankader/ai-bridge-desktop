@@ -1,20 +1,30 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
-import { SettingRow } from '../common';
+import { SettingRow, SettingSaveStatus } from '../common';
 import { useNativeProvider } from './useNativeProvider';
+import { useProviderSave } from './useProviderSave';
+import { ANTHROPIC_ENDPOINT, OPENAI_ENDPOINT } from './providerPresets';
 
 export function NativeEndpointRow() {
   const { t } = useTranslation('settings');
-  const { data, update } = useNativeProvider();
+  const { data } = useNativeProvider();
+  const save = useProviderSave();
   const [draft, setDraft] = useState('');
-  const [error, setError] = useState(false);
   useEffect(() => { setDraft(data?.endpoint ?? ''); }, [data?.endpoint]);
-  return <SettingRow label={t('native.endpoint')} description={t('native.endpointDescription')}>
-    <div className="w-full max-w-md"><input type="url" aria-label={t('native.endpoint')} value={draft}
+  const anthropic = data?.protocol === 'anthropic_messages';
+  // A protocol changed before its URL is kept, and cannot be used until the URL names the API.
+  const needsMessages = anthropic && Boolean(data?.endpoint) && !data?.endpoint.endsWith('/messages');
+  return <SettingRow stacked label={t('native.endpoint')}
+    description={t(anthropic ? 'native.endpointDescriptionAnthropic' : 'native.endpointDescription')}>
+    <div className="w-full"><input type="url" aria-label={t('native.endpoint')} value={draft}
+      placeholder={anthropic ? ANTHROPIC_ENDPOINT : OPENAI_ENDPOINT}
       className="w-full rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm"
       onChange={event => setDraft(event.target.value)} onBlur={() => {
         if (!data || draft === data.endpoint) return;
-        setError(false); void update({ endpoint: draft }).catch(() => setError(true));
-      }} />{error && <p role="alert" className="text-xs text-state-error-fg">{t('native.saveError')}</p>}</div>
+        void save.save({ endpoint: draft });
+      }} />
+      {needsMessages && <p role="status" className="mt-1 text-xs text-state-warning-fg">{t('native.endpointNeedsMessages')}</p>}
+      <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.endpoint')} onRetry={save.retry} />
+    </div>
   </SettingRow>;
 }

@@ -20,7 +20,7 @@ use std::{
 };
 pub use storage::MutationContext;
 use storage::*;
-pub(crate) use storage::{finish_mutation, prepare_mutation};
+pub(crate) use storage::{finish_mutation, prepare_absent_mutation, prepare_mutation};
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -166,6 +166,12 @@ pub struct Checkpoints {
     cancels: Mutex<HashMap<String, Arc<AtomicBool>>>,
     root: PathBuf,
 }
+/// One file's recorded edit chain, read only to offer a revert.
+pub(crate) struct RecordedChain {
+    pub before: Option<Vec<u8>>,
+    pub after: Option<Vec<u8>>,
+    pub current: Option<Vec<u8>>,
+}
 type Inspection = (PathBuf, Vec<Value>, Vec<Mutation>, Vec<Restore>);
 impl Checkpoints {
     pub fn owned_file_paths(
@@ -235,6 +241,17 @@ impl Checkpoints {
         let result = enqueue();
         drop(operations);
         result
+    }
+    /// An explicit, user-confirmed apply or revert of recorded file bytes: exclusive in the
+    /// overlapping workspace, like a restore, and blocked by unfinished recovery.
+    pub fn reserve_apply(
+        &self,
+        session: &str,
+        roots: &[PathBuf],
+    ) -> Result<OperationGuard, String> {
+        let guard = self.gate.reserve(session, roots, true, false)?;
+        self.check_recovery(roots, None)?;
+        Ok(guard)
     }
     pub fn reserve_compaction(
         &self,
@@ -428,6 +445,42 @@ impl Checkpoints {
         let unknown = out.iter().any(|c| c["outcome"] == "unknown");
         (out, unknown)
     }
+    /// The exact bytes a run of recorded mutations left for one file: the first before, the last
+    /// after, and what is on disk now. Only an unbroken, applied chain of native edits answers;
+    /// a file the agent never edited has no mutations and is not offered.
+    pub(crate) fn recorded_chain(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        roots: &[PathBuf],
+        path: &Path,
+    ) -> Result<RecordedChain, String> {
+        let (dir, _, mutations, _) = self.inspect(runtime, cwd, session, roots)?;
+        let selected = mutations
+            .iter()
+            .filter(|m| m.state == "applied")
+            .filter(|m| m.path().is_ok_and(|candidate| candidate == path))
+            .collect::<Vec<_>>();
+        let first = selected.first().ok_or("The agent did not edit this file")?;
+        let last = selected.last().unwrap();
+        let before = first.before.bytes(&dir)?;
+        let after = last.after.bytes(&dir)?;
+        let current = match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() => {
+                paths::reject_link(path)?;
+                Some(files::read_limited(path, 2 * 1024 * 1024)?)
+            }
+            Ok(_) => return Err("The file is not a regular file".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error.to_string()),
+        };
+        Ok(RecordedChain {
+            before,
+            after,
+            current,
+        })
+    }
     pub fn get(
         &self,
         runtime: &NativeRuntime,
@@ -437,10 +490,12 @@ impl Checkpoints {
     ) -> Result<Value, String> {
         let (_, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
         let mut checkpoints = vec![];
-        for record in records
-            .iter()
-            .filter(|r| r["event"]["type"] == "turn_started")
-        {
+        for record in records.iter().filter(|r| {
+            matches!(
+                r["event"]["type"].as_str(),
+                Some("turn_started" | "native_apply")
+            )
+        }) {
             let run = record["runId"].as_str().unwrap_or("");
             let paths: std::collections::HashSet<_> = mutations
                 .iter()
@@ -450,7 +505,28 @@ impl Checkpoints {
             if paths.is_empty() {
                 continue;
             }
-            checkpoints.push(json!({"checkpointId":run,"runId":run,"messageId":record["event"]["messageId"],"turnSeq":record["seq"],"createdAt":record["timestamp"],"label":record["event"]["content"].as_str().unwrap_or("").chars().take(120).collect::<String>(),"fileCount":paths.len(),"commandCount":Self::commands(&records, run).0.len(),"status":"recorded"}));
+            let applied = record["event"]["type"] == "native_apply";
+            let label = if applied {
+                record["event"]["label"]
+                    .as_str()
+                    .unwrap_or("Applied recorded file content")
+                    .chars()
+                    .take(120)
+                    .collect::<String>()
+            } else {
+                record["event"]["content"]
+                    .as_str()
+                    .unwrap_or("")
+                    .chars()
+                    .take(120)
+                    .collect::<String>()
+            };
+            let message_id = if applied {
+                record["event"]["applyId"].clone()
+            } else {
+                record["event"]["messageId"].clone()
+            };
+            checkpoints.push(json!({"checkpointId":run,"runId":run,"messageId":message_id,"turnSeq":record["seq"],"createdAt":record["timestamp"],"label":label,"fileCount":paths.len(),"commandCount":Self::commands(&records, run).0.len(),"status":"recorded"}));
         }
         let recovery=restores.iter().find(|r|r.state=="recovery_required").map(Restore::response).or_else(||mutations.iter().find(|m|m.state=="uncertain").map(|m|json!({"restoreId":m.mutation_id,"checkpointId":m.run_id,"status":"recovery_required","files":[{"path":m.path().ok(),"status":"conflicted"}],"error":"A file mutation was interrupted and its outcome is uncertain. Keep current files to acknowledge it."})));
         Ok(
@@ -468,7 +544,13 @@ impl Checkpoints {
         let (dir, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
         let selected = records
             .iter()
-            .find(|r| r["event"]["type"] == "turn_started" && r["runId"] == checkpoint)
+            .find(|r| {
+                r["runId"] == checkpoint
+                    && matches!(
+                        r["event"]["type"].as_str(),
+                        Some("turn_started" | "native_apply")
+                    )
+            })
             .ok_or("Checkpoint is not a recorded native user turn")?;
         let turn = selected["seq"].as_u64().ok_or("Invalid checkpoint turn")?;
         let seq = journal_seq(&records);

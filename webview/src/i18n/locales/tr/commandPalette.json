@@ -4,9 +4,23 @@
     "quickRequests": "Hızlı istekler",
     "model": "Model",
     "customize": "Özelleştir",
+    "customCommands": "Komutlarınız",
     "slashCommands": "Eğik Çizgi Komutları",
     "settings": "Ayarlar",
     "support": "Destek"
+  },
+  "customCommands": {
+    "problem": {
+      "name": "Dosya adı harf, rakam, - ve _ kullanmalı",
+      "symlink": "Bağlantılar izlenmez",
+      "unreadable": "Dosya okunamıyor",
+      "not_utf8": "Dosya geçerli UTF-8 değil",
+      "too_large": "Dosya 32 KiB'den büyük",
+      "empty": "Dosyada talimat yok",
+      "frontmatter": "Ön bilgi bloğu kapatılmamış",
+      "not_a_folder": "Beceri bir klasör olmalı",
+      "budget": "İstemde listelenmedi: beceri bütçesi dolu"
+    }
   },
   "context": {
     "attachFile": "Dosya ekle…",
@@ -85,5 +99,8 @@
     "refactor": "Kodu sadeleştir",
     "test": "Test yaz",
     "fix": "Sorunları bul ve düzelt"
+  },
+  "goal": {
+    "description": "Bir koşul sağlanana kadar çalışmayı sürdür: /goal <koşul>, /goal pause, resume veya clear"
   }
 }

@@ -1,0 +1,62 @@
+/* The bottom panels: a thin scrollbar, and line numbers for the read-only viewer. */
+
+.workbench-panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb, rgb(128 128 128 / 0.45)) transparent;
+}
+
+.workbench-panel-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.workbench-panel-scroll::-webkit-scrollbar-thumb {
+  background: rgb(128 128 128 / 0.45);
+  border-radius: 4px;
+}
+
+.workbench-panel-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Shiki's HTML for one file: numbers are drawn by a counter, so the copied text
+   stays exactly the file's own text. */
+.workbench-file-code .shiki {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.75rem 0;
+  background: transparent !important;
+  font-size: 0.9rem;
+}
+
+.workbench-file-code .shiki code {
+  counter-reset: workbench-line;
+  display: block;
+}
+
+.workbench-file-code .shiki .line {
+  display: block;
+  padding-inline-start: 3.5rem;
+  position: relative;
+  white-space: pre;
+}
+
+.workbench-file-code .shiki .line::before {
+  counter-increment: workbench-line;
+  content: counter(workbench-line);
+  position: absolute;
+  inset-inline-start: 0;
+  width: 2.75rem;
+  text-align: end;
+  color: var(--text-tertiary, rgb(128 128 128));
+  user-select: none;
+}
+
+/* The terminal canvas fills its tab; xterm draws its own scrollbar. */
+.workbench-terminal-host .xterm {
+  height: 100%;
+  padding: 0.25rem 0.5rem;
+}
+
+.workbench-terminal-host .xterm-viewport {
+  scrollbar-width: thin;
+}

@@ -3,7 +3,6 @@ import { DesktopAdapter } from '../DesktopAdapter';
 import { getAdapter, resetAdapter } from '../index';
 import * as BridgeModule from '@/api/bridge/Bridge';
 import { _resetRuntimeCache } from '@/config/environment';
-import { Route } from '@/router';
 import { ClientEnv, MessageType } from '@/shared';
 
 const markers = () => window as unknown as { __TAURI_INTERNALS__?: unknown };
@@ -53,18 +52,6 @@ describe('DesktopAdapter', () => {
     await new DesktopAdapter().openDiff('toolu_42');
 
     expect(request).toHaveBeenCalledWith(MessageType.OPEN_DIFF_TAB, { toolUseId: 'toolu_42', workingDir: '/work/project' });
-  });
-
-  it('opens settings through the host, at the page asked for', async () => {
-    await new DesktopAdapter().openSettings(Route.SETTINGS_ABOUT);
-
-    expect(request).toHaveBeenCalledWith(MessageType.OPEN_SETTINGS, { path: '/settings/about', workingDir: '/work/project' });
-  });
-
-  it('opens settings with no page when none is asked for', async () => {
-    await new DesktopAdapter().openSettings();
-
-    expect(request).toHaveBeenCalledWith(MessageType.OPEN_SETTINGS, { workingDir: '/work/project' });
   });
 
   it('opens an external URL through the host', async () => {
@@ -124,7 +111,6 @@ describe('DesktopAdapter', () => {
     await adapter.openNewTab();
     await adapter.openSession('s');
     await adapter.openDiff('t');
-    await adapter.openSettings(Route.SETTINGS_MODEL);
     await adapter.openUrl('https://example.com');
 
     expect(windowOpen).not.toHaveBeenCalled();

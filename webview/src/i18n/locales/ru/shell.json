@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "В чатах",
+    "searching": "Поиск…",
     "label": "Чаты",
     "hide": "Скрыть боковую панель",
     "show": "Показать боковую панель",
     "newChat": "Новый чат",
-    "chooseProject": "Выберите проект",
-    "noProject": "Выберите проект, чтобы увидеть его чаты.",
-    "noSessions": "В этом проекте пока нет чатов.",
-    "otherProjects": "Другие проекты",
-    "projects": "Проекты",
     "waiting": "Ждёт вас",
     "running": "Выполняется",
     "openInNewWindow": "Открыть в новом окне",
@@ -20,10 +17,54 @@
     "backgroundTasks": "Фоновые задачи",
     "mcpServers": "MCP-серверы",
     "tasksRunning": "Выполняется: {{count}}",
-    "tasksDone": "Завершено: {{count}}"
+    "tasksDone": "Завершено: {{count}}",
+    "resize": "Изменить ширину списка чатов",
+    "needsConversation": "Сначала откройте чат",
+    "copyTitle": "Копировать заголовок",
+    "environments": "Окружения",
+    "addEnvironment": "Добавить окружение",
+    "openFolder": "Открыть папку…",
+    "newMultiFolder": "Новое окружение с несколькими папками…",
+    "newChatIn": "Новый чат в {{name}}",
+    "renameEnvironment": "Переименовать {{name}}",
+    "rename": "Переименовать",
+    "addFolder": "Добавить папку…",
+    "manageFolders": "Управление папками…",
+    "copyPath": "Скопировать путь",
+    "nestedChats": "Включать чаты из вложенных папок",
+    "removeFromList": "Убрать из списка",
+    "removeConfirmTitle": "Убрать «{{name}}» из списка?",
+    "removeConfirmProject": "Папка и её чаты не удаляются. Она вернётся в список, когда вы снова откроете папку.",
+    "removeConfirmWorkspace": "Ни папки, ни чаты не удаляются. Чаты вернутся в {{project}}.",
+    "removeConfirm": "Убрать",
+    "showMore": "Показать ещё",
+    "showAll": "Показать все ({{count}})",
+    "noChats": "Чатов пока нет",
+    "noEnvironments": "Откройте папку, чтобы начать в ней работать.",
+    "addFolderFailed": "Не удалось добавить папку: {{error}}",
+    "folderAlreadyThere": "Эта папка уже входит в {{name}}.",
+    "renameFailed": "Не удалось переименовать: {{error}}",
+    "showChildChats": "Показать чаты, запущенные из {{title}}",
+    "hideChildChats": "Скрыть чаты, запущенные из {{title}}",
+    "childPrompt": "Что было поручено",
+    "childResult": "Что ответил",
+    "childNoResult": "Ответа пока нет.",
+    "childStatus": {
+      "failed": "ошибка",
+      "cancelled": "отменён",
+      "interrupted": "прерван",
+      "budget_exhausted": "бюджет исчерпан",
+      "uncertain": "итог неясен"
+    }
   },
   "header": {
     "newChat": "Новый чат",
     "project": "Проект"
+  },
+  "window": {
+    "minimize": "Свернуть",
+    "maximize": "Развернуть",
+    "restore": "Восстановить",
+    "close": "Закрыть"
   }
 }

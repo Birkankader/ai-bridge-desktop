@@ -64,7 +64,7 @@ export const ContextUsageGrid: React.FC<Props> = (props: Props) => {
 
   return (
     <div
-      className="w-fit select-none font-ide-code text-[12px]"
+      className="w-fit select-none font-ide-code text-[0.9231rem]"
       role="img"
       aria-label={t('contextUsage.grid.ariaLabel')}
     >

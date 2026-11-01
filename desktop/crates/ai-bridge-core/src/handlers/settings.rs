@@ -417,6 +417,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_saved_font_size_of_13_still_reads_back_as_13() {
+        // The clean-install default is 14 now; an explicitly saved value is the
+        // user's choice and is never rewritten by a default change.
+        let rig = TestRig::new();
+        std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
+        std::fs::write(
+            rig.paths.settings_file(),
+            "export default { fontSize: 13 };\n",
+        )
+        .unwrap();
+        rig.router()
+            .handle("main", envelope("GET_SETTINGS", Some("r1"), json!({})))
+            .await;
+        let ack = ack_payload(&rig, "r1");
+        assert_eq!(ack["settings"]["fontSize"], 13);
+    }
+
+    #[tokio::test]
     async fn get_settings_reports_a_corrupt_file_without_touching_it() {
         let rig = TestRig::new();
         std::fs::create_dir_all(rig.paths.data_dir()).unwrap();

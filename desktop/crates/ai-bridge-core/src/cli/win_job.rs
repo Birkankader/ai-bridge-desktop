@@ -19,14 +19,16 @@
 
 use std::io;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle};
+use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
 
@@ -87,6 +89,49 @@ impl Job {
         // SAFETY: our own valid job handle. A job with no live process answers an error, which is
         // fine: there was nothing left to end.
         unsafe { TerminateJobObject(self.handle, 1) };
+    }
+
+    /// The processes the job itself accounts as active (`ActiveProcesses`).
+    ///
+    /// This is the job's own state, not the root pid's: `TerminateJobObject` is documented as
+    /// `TerminateProcess` for each member, so the call returning does not prove the members have
+    /// finished exiting. A terminated process can also stay counted while a handle to it is open;
+    /// callers therefore release their process handles before trusting this count.
+    pub fn active_processes(&self) -> io::Result<u32> {
+        let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { std::mem::zeroed() };
+        let mut returned = 0u32;
+        // SAFETY: a valid job handle and a correctly sized out struct for this information class.
+        let queried = unsafe {
+            QueryInformationJobObject(
+                self.handle,
+                JobObjectBasicAccountingInformation,
+                (&mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                &mut returned,
+            )
+        };
+        if queried == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(info.ActiveProcesses)
+    }
+
+    /// Terminate and wait (blocking) until the job reports no active process.
+    ///
+    /// Only for work already off the async workers, such as the abandoned-command cleanup thread;
+    /// the normal command path polls [`Job::active_processes`] without blocking.
+    pub fn terminate_and_wait(&self, timeout: Duration) -> io::Result<bool> {
+        self.terminate();
+        let deadline = Instant::now() + timeout;
+        loop {
+            if self.active_processes()? == 0 {
+                return Ok(true);
+            }
+            if Instant::now() >= deadline {
+                return Ok(false);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 }
 
@@ -207,5 +252,46 @@ mod tests {
             );
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
+    }
+
+    #[test]
+    fn termination_is_reported_empty_only_after_the_descendant_ends() {
+        let job = Job::create_kill_on_close().unwrap();
+        // The root `cmd` and the `start /b ping` descendant are both job members.
+        let mut child = Command::new("cmd")
+            .args([
+                "/d",
+                "/c",
+                "start /b ping -n 60 127.0.0.1 & ping -n 60 127.0.0.1",
+            ])
+            .stdout(Stdio::null())
+            .creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW)
+            .spawn()
+            .unwrap();
+        {
+            use std::os::windows::io::AsHandle;
+            job.assign(child.as_handle()).unwrap();
+        }
+        resume_main_thread(child.id()).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if job.active_processes().unwrap() >= 2 {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the descendant never joined the job"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        job.terminate();
+        let _ = child.wait();
+        // The job's ActiveProcesses count can keep a terminated process while its handle is open.
+        drop(child);
+        assert!(
+            job.terminate_and_wait(Duration::from_secs(10)).unwrap(),
+            "the job must report no active process after termination"
+        );
+        assert_eq!(job.active_processes().unwrap(), 0);
     }
 }

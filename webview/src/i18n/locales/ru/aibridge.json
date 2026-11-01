@@ -33,43 +33,43 @@
   "modes": {
     "plan": {
       "label": "Plan mode",
-      "description": "Claude will explore the code and present a plan before editing"
+      "description": "{{agent}} will explore the code and present a plan before editing"
     },
     "auto": {
       "label": "Auto mode",
-      "description": "Claude will automatically choose the best permission mode for each task"
+      "description": "{{agent}} will automatically choose the best permission mode for each task"
     },
     "bypass": {
       "label": "Bypass permissions",
-      "description": "Claude will not ask for approval before running potentially dangerous commands"
+      "description": "{{agent}} will not ask for approval before running potentially dangerous commands"
     },
     "ask_before_edit": {
       "label": "Ask before edits",
-      "description": "Claude will ask for approval before making each edit"
+      "description": "{{agent}} will ask for approval before making each edit"
     },
     "auto_edit": {
       "label": "Edit automatically",
-      "description": "Claude will make file edits without asking for approval"
+      "description": "{{agent}} will make file edits without asking for approval"
     }
   },
   "independence": {
     "owner": "Owner and developer",
-    "description": "AI Bridge — это настольное приложение для Claude Code. Делитесь контекстом кода, проверяйте предложенные изменения и управляйте задачами разработки в одном рабочем пространстве.",
+    "description": "AI Bridge — настольный агент для программирования. Его встроенный движок подключается к настроенному вами шлюзу модели; Claude Code, OpenCode и DeepSeek — необязательные адаптеры.",
     "helpTitle": "Local help",
-    "help": "Подключите аккаунт Claude или настроенного провайдера в настройках Claude Code, выберите проект и отправьте сообщение. С помощью поиска можно найти прошлые сообщения и сохранить закладки или заметки о решениях. Раздел «Ресурсы» показывает активные задачи и лимит одновременных задач. Режим экономии ресурсов приостанавливает скрытые представления, пока фоновые задачи бэкенда продолжают работать.",
+    "help": "Настройте подключение встроенного агента в разделе Настройки › Агенты и модели, выберите проект и отправьте сообщение. Внешние агенты, такие как Claude Code, OpenCode и DeepSeek, настраиваются в разделе Настройки › Агенты и модели. С помощью поиска можно найти прошлые сообщения и сохранить закладки или заметки о решениях. Раздел «Ресурсы» показывает активные задачи и лимит одновременных задач. Режим экономии ресурсов приостанавливает скрытые представления, пока фоновые задачи бэкенда продолжают работать.",
     "privacyTitle": "Privacy",
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
     "networkTitle": "Connections",
     "network": "Сообщения, выбранные файлы и запросы инструментов отправляются в Claude или другому настроенному вами провайдеру. Аутентификация у провайдера, запросы к модели и MCP-серверы используют свои собственные сервисы. На них распространяются их политики в отношении данных.",
     "noTelemetry": "AI Bridge не отправляет исходному проекту телеметрию продукта, отчёты об ошибках, объявления, сведения о спонсорах или платёжные запросы. Размещённой учётной записи AI Bridge не существует.",
-    "updateCheck": "Вскоре после запуска AI Bridge один раз запрашивает у birkankader.com номер последней версии: это обычный веб-запрос без учётной записи и идентификаторов. Отключить можно в Настройки › О программе › Обновления. Обновление скачивается только если вы решите его установить.",
+    "updateCheck": "Вскоре после запуска AI Bridge один раз запрашивает у birkankader.com номер последней версии: это обычный веб-запрос без учётной записи и идентификаторов. Отключить можно в Настройки › О программе и диагностика. Обновление скачивается только если вы решите его установить.",
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
     "providerCredit": "Claude и Claude Code — продукты Anthropic. AI Bridge поддерживается независимо и не является официальным продуктом Anthropic."
   },
   "updates": {
-    "title": "Обновления",
+    "title": "Версия",
     "version": "Установленная версия",
     "checkOnStartLabel": "Проверять обновления при запуске",
     "checkOnStartDescription": "Один раз, вскоре после запуска AI Bridge, проверяет, есть ли новая версия. Ничего не скачивается, пока вы не решите её установить.",

@@ -48,14 +48,46 @@ export class MessageDto {
  * `@Type(() => MessageDto)` triggers nested `plainToInstance` for `message`,
  * which in turn triggers `@Transform` on `MessageDto.content`.
  */
+export interface NativeToolProjection {
+  toolCallId: string;
+  /** Display name, resolved through the latest MCP toolset snapshot when available. */
+  name: string;
+  arguments: Record<string, unknown>;
+  /** The exact approved/prepared proposal, when one was recorded. */
+  preview?: Record<string, unknown>;
+  result?: unknown;
+  isError?: boolean;
+  outcome?: 'completed' | 'error' | 'not_started' | 'unknown' | 'terminated';
+  status: 'running' | 'done' | 'error' | 'unknown' | 'declined' | 'not_started';
+  /** The prefix rule that allowed this command without a card, if one did. */
+  allowedByRule?: string;
+}
+
+/** The goal of a native chat: the condition, how far it went and why it stopped. */
+export interface NativeGoal {
+  goalId: string;
+  objective: string;
+  status: string;
+  turnsUsed: number;
+  reason?: string | null;
+}
+
 export class LoadedMessageDto {
   /** UI projection marker: native data is never represented as original Claude JSONL. */
   runtimeId?: 'native';
   nativeEvents?: EngineEventEnvelope[];
+  /** One native tool call and its result, kept as a card rather than plain JSON text. */
+  nativeTool?: NativeToolProjection;
   /** A system notice, separate from native user/assistant turns and checkpoint targets. */
   nativeCompaction?: Extract<EngineEvent, { type: 'compaction_committed' }>;
   /** The latest plan the model recorded for this native conversation. */
   nativePlan?: Extract<EngineEvent, { type: 'plan_updated' }>;
+  /** The chat's goal as its latest event left it. */
+  nativeGoal?: NativeGoal;
+  /** Who started this turn when it was not the user. */
+  nativeOrigin?: string;
+  /** One command hook of the user's own that had something to say. */
+  nativeHook?: Extract<EngineEvent, { type: 'hook_run' }>;
   type!: LoadedMessageType;
   uuid?: string;
   timestamp?: string;

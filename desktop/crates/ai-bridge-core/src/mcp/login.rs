@@ -646,6 +646,9 @@ impl McpLogin {
                     .iter()
                     .map(|(name, value)| (name.to_owned(), value.to_owned()))
                     .collect(),
+                // The sign-in terminal is read as text, with no emulator behind it: this layer must
+                // answer the console's cursor query itself or the program would never start.
+                answer_cursor_queries: true,
             },
         ) {
             Ok(pty) => pty,

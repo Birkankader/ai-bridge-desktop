@@ -1,4 +1,5 @@
-//! The project list: derived from `<claude config dir>/projects`, which belongs to the CLI.
+//! The project list: derived from `<claude config dir>/projects`, which belongs to the CLI, and
+//! joined by [`merge_projects`] with the built-in agent's projects and the folders the user added.
 //!
 //! Ports `backend/src/core/features/getProjectsList.ts` and `getProjectsList.test.ts`, and
 //! `getProjectSessionsPath.ts` (the folder name of a project under `projects/`).
@@ -8,7 +9,7 @@
 //! `cwd` field inside a transcript is the only answer. Resolving a project therefore costs one
 //! transcript (the newest), not the whole folder (#392).
 
-use super::working_dir::working_dir_name;
+use super::working_dir::{is_same_working_dir, working_dir_name};
 use crate::settings::atomic_json::read_text_lossy;
 use crate::time::{iso_from_millis, millis_from_iso, now_millis};
 use serde::Serialize;
@@ -34,6 +35,38 @@ pub struct ProjectEntry {
     /// Earliest known session for this project. Drives "created" order (#392).
     #[serde(rename = "createdAt")]
     pub created_at: String,
+}
+
+/// The list a user sees: [entries] with one row per folder (however its path is spelled), without
+/// the [hidden] folders, newest activity first. A folder found in several places keeps the spelling
+/// and name of its first row, adds up its sessions, and spans all of its dates.
+pub fn merge_projects(entries: Vec<ProjectEntry>, hidden: &[String]) -> Vec<ProjectEntry> {
+    let millis = |iso: &str| millis_from_iso(iso).unwrap_or(0);
+    let mut merged: Vec<ProjectEntry> = Vec::new();
+    for entry in entries {
+        if hidden
+            .iter()
+            .any(|path| is_same_working_dir(path, &entry.path))
+        {
+            continue;
+        }
+        let known = merged
+            .iter_mut()
+            .find(|row| is_same_working_dir(&row.path, &entry.path));
+        let Some(row) = known else {
+            merged.push(entry);
+            continue;
+        };
+        row.session_count += entry.session_count;
+        if millis(&entry.last_modified) > millis(&row.last_modified) {
+            row.last_modified = entry.last_modified;
+        }
+        if millis(&entry.created_at) < millis(&row.created_at) {
+            row.created_at = entry.created_at;
+        }
+    }
+    merged.sort_by_key(|row| std::cmp::Reverse(millis(&row.last_modified)));
+    merged
 }
 
 /// OS-neutral path normalization: every non-alphanumeric character becomes `-`.
@@ -300,6 +333,66 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::time::Duration;
+
+    fn row(path: &str, count: usize, last: &str, created: &str) -> ProjectEntry {
+        ProjectEntry {
+            name: working_dir_name(path),
+            path: path.to_owned(),
+            session_count: count,
+            last_modified: last.to_owned(),
+            created_at: created.to_owned(),
+        }
+    }
+
+    #[test]
+    fn merge_projects_keeps_one_row_per_folder_newest_first_without_the_hidden_ones() {
+        let merged = merge_projects(
+            vec![
+                row(
+                    "/a",
+                    2,
+                    "2026-01-02T00:00:00.000Z",
+                    "2026-01-01T00:00:00.000Z",
+                ),
+                row(
+                    "/b",
+                    1,
+                    "2026-01-03T00:00:00.000Z",
+                    "2026-01-03T00:00:00.000Z",
+                ),
+                row(
+                    "/hidden",
+                    9,
+                    "2026-01-09T00:00:00.000Z",
+                    "2026-01-09T00:00:00.000Z",
+                ),
+                row(
+                    "/a",
+                    3,
+                    "2026-01-05T00:00:00.000Z",
+                    "2025-12-01T00:00:00.000Z",
+                ),
+            ],
+            &["/hidden".to_owned()],
+        );
+        assert_eq!(
+            merged,
+            vec![
+                row(
+                    "/a",
+                    5,
+                    "2026-01-05T00:00:00.000Z",
+                    "2025-12-01T00:00:00.000Z"
+                ),
+                row(
+                    "/b",
+                    1,
+                    "2026-01-03T00:00:00.000Z",
+                    "2026-01-03T00:00:00.000Z"
+                ),
+            ]
+        );
+    }
 
     struct Fixture {
         _dir: tempfile::TempDir,

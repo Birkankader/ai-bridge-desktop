@@ -4,18 +4,20 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { SessionMetaDto } from '@/dto';
 import { Route } from '@/router/routes';
+import { MessageType } from '@/shared';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
 import { AppShellContext, SessionActivityContext, type AppShellValue } from '../AppShellContext';
+import { SETTINGS_SEARCH_INPUT_ID } from '../railState';
 import type { ProjectsList } from '@/hooks/useProjectsList';
 import { _resetRuntimeCache } from '@/config/environment';
 
 // ---------------------------------------------------------------------------
 // What the rail reads: the session context, the stream flag, the working
-// directory, the adapter and the settings opener. The project switcher is the
-// working-directory dropdown, which has its own suite, so it is a stub here.
+// directory, the adapter and the settings opener. What is particular to the list
+// of environments is in SessionRail.environments.test.tsx.
 // ---------------------------------------------------------------------------
 
-// The rail groups chats by calendar day ("Today", "Yesterday") and writes their ages ("3h") against the
+// The rail orders chats by calendar day ("Today", "Yesterday") and writes their ages ("3h") against the
 // clock. Fixtures built from the machine's clock (`3 hours ago`) land in another group when the test
 // runs shortly after midnight, or between 03:00 and 04:48 (where 1.2 days ago is two midnights back).
 // So the test runs on a fixed midday, and only `Date` is faked: timers, promises and the DOM stay real.
@@ -32,6 +34,13 @@ function session(id: string, title: string, updatedAt: Date, sessionDir?: string
 
 const switchSession = vi.fn();
 const resetToNewSession = vi.fn();
+const railSearchBridge = vi.hoisted(() => ({ send: vi.fn(), subscribe: vi.fn(() => () => {}), isConnected: true }));
+const railSearchSend = railSearchBridge.send;
+vi.mock('@/contexts/BridgeContext', () => ({
+  useBridgeContextOrNull: () => railSearchBridge,
+  useBridgeContext: () => railSearchBridge,
+}));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: {}, updateSettingWithScope: vi.fn() }) }));
 const renameSession = vi.fn().mockResolvedValue(undefined);
 const deleteSession = vi.fn().mockResolvedValue(undefined);
 const openSession = vi.fn().mockResolvedValue(undefined);
@@ -45,11 +54,6 @@ vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ 
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => dirCtx, useWorkingDir: () => dirCtx }));
 vi.mock('@/adapters', () => ({ getAdapter: () => ({ openSession }) }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: (route: unknown) => openSettingsAt(route) }));
-vi.mock('@/pages/ChatPage/SessionHeader/WorkingDirDropdown', () => ({
-  WorkingDirDropdown: ({ label, hint }: { label?: string; hint?: string }) => (
-    <button type="button" data-testid="project-switcher">{label} | {hint}</button>
-  ),
-}));
 // The confirmation dialog is the dropdown's own; its answer is the test's to give.
 const confirmAnswer = vi.fn().mockResolvedValue(true);
 vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({
@@ -70,15 +74,15 @@ function shellValue(over: Partial<AppShellValue> = {}): AppShellValue {
   };
 }
 
-/** A chat's row. Its name is its title and its second line ("3h", "Waiting for you"), so match the start. */
+/** A chat's row. Its name is its title and the word at its end ("Waiting for you"), so match the start. */
 function row(title: string): HTMLElement {
   return screen.getByRole('button', { name: new RegExp(`^${title}`) });
 }
 
-function renderRail(over: Partial<AppShellValue> = {}, waiting = false, wrap?: (children: ReactNode) => ReactNode) {
+function renderRail(over: Partial<AppShellValue> = {}, waiting = false, wrap?: (children: ReactNode) => ReactNode, path = '/') {
   const value = shellValue(over);
   const tree = (
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AppShellContext.Provider value={value}>
         <SessionActivityContext.Provider value={{ waiting, setWaiting: vi.fn() }}>
           <SessionRail />
@@ -101,6 +105,8 @@ afterEach(() => {
 beforeEach(() => {
   vi.useFakeTimers({ now: MIDDAY, toFake: ['Date'] });
   vi.clearAllMocks();
+  localStorage.removeItem('aibridge:shell:rail-expanded');
+  railSearchSend.mockResolvedValue({ results: [], nextCursor: null, scannedFiles: 0, totalFiles: 0, skippedEntries: 0, scopeTruncated: false });
   streaming = false;
   dirCtx = { workingDirectory: '/home/me/ai-bridge', rootDir: '/home/me/ai-bridge' };
   sessionCtx = {
@@ -119,12 +125,13 @@ beforeEach(() => {
 });
 
 describe('SessionRail — the current project\'s chats', () => {
-  it('is a labelled navigation landmark holding the chats under date headings', () => {
+  it('is a labelled navigation landmark holding the chats of the environment this window is in', () => {
     renderRail();
     const nav = screen.getByRole('navigation', { name: 'Chats' });
-    for (const heading of ['Today', 'Yesterday', 'Past month']) {
-      expect(within(nav).getByRole('heading', { name: heading })).toBeInTheDocument();
-    }
+    expect(within(nav).getByRole('heading', { name: 'Environments' })).toBeInTheDocument();
+    // The chats are one flat list, newest first: no date headings between them.
+    expect(within(nav).queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: 'ai-bridge', expanded: true })).toBeInTheDocument();
     expect(within(nav).getByText('Search should rank short labels first')).toBeInTheDocument();
     expect(within(nav).getByText('Release notes')).toBeInTheDocument();
   });
@@ -149,14 +156,14 @@ describe('SessionRail — the current project\'s chats', () => {
   ])('opens it in a new window on %s-click', (_name, modifier) => {
     renderRail();
     fireEvent.click(row('Image proxy'), modifier);
-    expect(openSession).toHaveBeenCalledWith('s3');
+    expect(openSession).toHaveBeenCalledWith('s3', undefined);
     expect(switchSession).not.toHaveBeenCalled();
   });
 
   it('opens it in a new window on a middle click', () => {
     renderRail();
     fireEvent(row('Image proxy'), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
-    expect(openSession).toHaveBeenCalledWith('s3');
+    expect(openSession).toHaveBeenCalledWith('s3', undefined);
   });
 
   it('offers a new window, rename and delete in the row menu, from the keyboard-reachable button', () => {
@@ -164,11 +171,11 @@ describe('SessionRail — the current project\'s chats', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Image proxy' }));
     const menu = screen.getByRole('menu', { name: 'Image proxy' });
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Open in new window', 'Rename session', 'Delete session',
+      'Open in new window', 'Copy title', 'Rename session', 'Delete session',
     ]);
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open in new window' }));
-    expect(openSession).toHaveBeenCalledWith('s3');
+    expect(openSession).toHaveBeenCalledWith('s3', undefined);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
@@ -217,6 +224,8 @@ describe('SessionRail — the current project\'s chats', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
     expect(row('Release notes')).toHaveFocus();
     fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(screen.getByRole('button', { name: 'ai-bridge', expanded: true })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
     expect(first).toHaveFocus();
   });
 
@@ -225,33 +234,39 @@ describe('SessionRail — the current project\'s chats', () => {
     sessionCtx.isLoading = true;
     renderRail();
     expect(screen.getByText('Loading sessions...')).toBeInTheDocument();
-    expect(screen.queryByText('No chats in this project yet.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No chats yet')).not.toBeInTheDocument();
   });
 
   it('says so when the project has no chats', () => {
     sessionCtx.sessions = [];
     renderRail();
-    expect(screen.getByText('No chats in this project yet.')).toBeInTheDocument();
+    expect(screen.getByText('No chats yet')).toBeInTheDocument();
   });
 
-  it('asks for the next page of chats when the list is about to run out', () => {
+
+  it('shows the first chats, and the next ones and the next page on "Show more"', () => {
     const loadMoreSessions = vi.fn();
+    sessionCtx.sessions = Array.from({ length: 10 }, (_, index) => session(`m${index}`, `Chat ${index}`, hours(index + 1)));
+    sessionCtx.currentSessionId = 'm9';
     sessionCtx.hasMoreSessions = true;
     sessionCtx.loadMoreSessions = loadMoreSessions;
     renderRail();
-    const list = screen.getByRole('navigation').querySelector('.shell-rail-list') as HTMLElement;
-    // jsdom lays nothing out: give the list a height with room left under it.
-    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 300 });
-    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 400 });
-    fireEvent.scroll(list);
-    expect(loadMoreSessions).toHaveBeenCalled();
+    // Eight, and the open one wherever it sits.
+    expect(document.querySelectorAll('[data-rail-session]')).toHaveLength(9);
+    expect(row('Chat 9')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Chat 8/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(document.querySelectorAll('[data-rail-session]')).toHaveLength(10);
+    expect(loadMoreSessions).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('SessionRail — what each chat is doing', () => {
-  it('shows the time since each chat was touched, in words a screen reader gets too', () => {
+  it('keeps each chat to one line and has when it was touched in its tooltip', () => {
     renderRail();
-    expect(within(row('Release notes')).getByText('20d')).toBeInTheDocument();
+    expect(row('Release notes').getAttribute('title')).toBe('Release notes\n20d');
+    expect(row('Release notes')).not.toHaveTextContent('20d');
   });
 
   it('marks the current chat as waiting for the user with the signal the conversation computes', () => {
@@ -287,11 +302,68 @@ describe('SessionRail — what each chat is doing', () => {
   });
 });
 
-describe('SessionRail — new chat, projects, settings', () => {
+describe('SessionRail — new chat, settings', () => {
+  it('hides the chat side of the rail with one wrapper in settings mode, keeping it mounted', () => {
+    // The chat parts must disappear for real: a Tailwind display class on an
+    // element would beat the `hidden` attribute, so the whole block is one
+    // element whose own class is `hidden` (never `hidden` beside `flex`/`contents`).
+    renderRail({}, false, undefined, '/settings/model');
+
+    const chat = screen.getByTestId('rail-chat');
+    expect(chat).toHaveClass('hidden');
+    expect(chat).not.toHaveClass('contents');
+    expect(chat).not.toHaveClass('flex');
+    // Everything chat-specific is inside it, and still mounted (the list, its
+    // scroll position and a streaming chat survive a visit to settings).
+    expect(within(chat).getByRole('searchbox')).toBeInTheDocument();
+    expect(within(chat).getByText('New chat')).toBeInTheDocument();
+    expect(chat.querySelector('[data-rail-session]')).toBeInTheDocument();
+
+    // The settings navigation is what shows instead, and the user menu stays.
+    expect(document.getElementById('app-shell-settings-nav')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Menu' })).toBeVisible();
+  });
+
+  it('shows the chat side again as direct rail content outside settings', () => {
+    renderRail();
+    const chat = screen.getByTestId('rail-chat');
+    expect(chat).toHaveClass('contents');
+    expect(chat).not.toHaveClass('hidden');
+    expect(chat).not.toHaveClass('flex');
+  });
+
+  it('puts the keyboard in the settings search on Ctrl+K while settings use the rail', () => {
+    // The chat search is hidden then; the same key must not land in it.
+    const settingsSearch = document.createElement('input');
+    settingsSearch.id = SETTINGS_SEARCH_INPUT_ID;
+    document.body.appendChild(settingsSearch);
+    try {
+      renderRail({}, false, undefined, '/settings/model');
+      act(() => { window.dispatchEvent(new CustomEvent(OPEN_SESSION_DROPDOWN_EVENT)); });
+      expect(settingsSearch).toHaveFocus();
+      const chatSearch = document.querySelector<HTMLInputElement>('[data-testid="rail-chat"] input[type="text"]');
+      expect(chatSearch).not.toHaveFocus();
+    } finally {
+      settingsSearch.remove();
+    }
+  });
+
   it('starts a new chat in this window', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
     expect(resetToNewSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks "New chat" current only on the new-chat route, not on the project selector', () => {
+    // No session is open in either case, so the URL is what tells the row apart.
+    sessionCtx.currentSessionId = null;
+    renderRail();
+    expect(screen.getByRole('button', { name: 'New chat' })).not.toHaveAttribute('aria-current');
+    document.body.innerHTML = '';
+
+    renderRail({}, false, undefined, '/sessions/new');
+    expect(screen.getByRole('button', { name: 'New chat' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('closes itself after an action when it is a drawer, and stays put when docked', () => {
@@ -309,52 +381,14 @@ describe('SessionRail — new chat, projects, settings', () => {
     dirCtx = { workingDirectory: null, rootDir: null };
     renderRail();
     expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
-    expect(screen.getByText('Choose a project')).toBeInTheDocument();
-    expect(screen.queryByTestId('project-switcher')).not.toBeInTheDocument();
-  });
-
-  it('hands the project switcher the project\'s alias and a home-shortened path', () => {
-    renderRail({
-      projects: {
-        ...emptyProjects,
-        homeDir: '/home/me',
-        projects: [{ name: 'ai-bridge', path: '/home/me/ai-bridge', sessionCount: 4, lastModified: hours(1).toISOString(), createdAt: days(9).toISOString() }],
-        projectMeta: [{ path: '/home/me/ai-bridge', name: 'Bridge' }],
-      },
-    });
-    expect(screen.getByTestId('project-switcher')).toHaveTextContent('Bridge | ~/ai-bridge');
-  });
-
-  it('lists the other projects, most recent first and at most five, as links into a new chat there', () => {
-    const entry = (name: string, ageH: number) => ({
-      name, path: `/home/me/${name}`, sessionCount: 1, lastModified: hours(ageH).toISOString(), createdAt: days(30).toISOString(),
-    });
-    renderRail({
-      projects: {
-        ...emptyProjects,
-        projects: [entry('ai-bridge', 1), entry('p1', 9), entry('p2', 3), entry('p3', 20), entry('p4', 6), entry('p5', 30), entry('p6', 40), entry('p7', 50)],
-      },
-    });
-    const section = screen.getByRole('region', { name: 'Other projects' });
-    const links = within(section).getAllByRole('link');
-    // Each carries a coloured badge with the project's initial, which is decoration (hidden from the name).
-    expect(links.map((l) => l.textContent)).toEqual(['Pp2', 'Pp4', 'Pp1', 'Pp3', 'Pp5']);
-    expect(links.map((l) => l.getAttribute('title'))).toEqual(['p2', 'p4', 'p1', 'p3', 'p5'].map((name) => `/home/me/${name}`));
-    expect(links[0].getAttribute('href')).toContain('/sessions/new');
-    expect(decodeURIComponent(links[0].getAttribute('href')!)).toContain('workingDir=/home/me/p2');
-  });
-
-  it('calls the list "Projects" when no project is open yet', () => {
-    dirCtx = { workingDirectory: null, rootDir: null };
-    renderRail({ projects: { ...emptyProjects, projects: [{ name: 'a', path: '/a', sessionCount: 1, lastModified: hours(1).toISOString(), createdAt: hours(1).toISOString() }] } });
-    expect(screen.getByRole('region', { name: 'Projects' })).toBeInTheDocument();
+    expect(screen.getByText('Open a folder to start working in it.')).toBeInTheDocument();
   });
 
   it('opens settings through the same helper every other entry point uses, from the user menu', () => {
     renderRail();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
+    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_MODEL);
   });
 
   it('offers settings and the MCP servers before any project is chosen', () => {
@@ -423,7 +457,7 @@ describe('SessionRail — hidden', () => {
 });
 
 describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)', () => {
-  it('has a search row that filters the chats by title, with its key written on it', () => {
+  it('has a search row that filters the chats by title, with its key written on it', async () => {
     renderRail();
     const search = screen.getByRole('searchbox');
     expect(within(search.closest('label')!).getByText(/^(Ctrl\+K|⌘K)$/)).toBeInTheDocument();
@@ -433,7 +467,49 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     expect(screen.queryByRole('button', { name: /^Tauri shell/ })).not.toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: 'zzzz' } });
-    expect(screen.getByText('No chats match.')).toBeInTheDocument();
+    // The title filter is instant; "No chats match." waits for the content search to finish empty.
+    expect(await screen.findByText('No chats match.')).toBeInTheDocument();
+  });
+
+  it('lists matches inside chats under "In chats" and opens one, without repeating a title match', async () => {
+    railSearchSend.mockResolvedValue({
+      results: [
+        { workingDir: '/home/me/ai-bridge', sessionId: 's4', messageUuid: 'm4', sourceMessageUuid: 'm4', title: 'Release notes', role: 'assistant', snippet: 'the assistant wrote this word' },
+        { workingDir: '/home/me/ai-bridge', sessionId: 's2', messageUuid: 'm2', sourceMessageUuid: 'm2', title: 'Tauri shell', role: 'user', snippet: 'release inside the chat' },
+      ],
+      nextCursor: null, scannedFiles: 2, totalFiles: 2, skippedEntries: 0, scopeTruncated: false,
+    });
+    renderRail();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'release' } });
+
+    expect(await screen.findByRole('heading', { name: 'In chats' })).toBeInTheDocument();
+    // s4 matched by title, so it is not repeated in "In chats"; s2 did not.
+    expect(await screen.findByText('release inside the chat')).toBeInTheDocument();
+    expect(screen.queryByText('the assistant wrote this word')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Tauri shell.*release inside the chat/ }));
+    expect(switchSession).toHaveBeenCalledWith('s2');
+    expect(railSearchSend).toHaveBeenCalledWith(
+      MessageType.SEARCH_CONVERSATIONS,
+      expect.objectContaining({ query: 'release', workingDir: '/home/me/ai-bridge', allProjects: false }),
+    );
+  });
+
+  it('cancels the previous content search on the next keystroke', async () => {
+    // A search that never answers, so the first one is still running when the query changes.
+    railSearchSend.mockReturnValue(new Promise(() => {}));
+    renderRail();
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'alpha' } });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+    const first = railSearchSend.mock.calls.find(([type]) => type === MessageType.SEARCH_CONVERSATIONS)?.[1] as { searchId?: string };
+    expect(first?.searchId).toEqual(expect.any(String));
+
+    fireEvent.change(search, { target: { value: 'alphabet' } });
+    expect(railSearchSend).toHaveBeenCalledWith(
+      MessageType.CANCEL_CONVERSATION_SEARCH,
+      expect.objectContaining({ searchId: first?.searchId }),
+    );
   });
 
   it('opens the chat under the cursor on Enter, goes down into the rows with the arrow, and empties on Escape', () => {
@@ -455,7 +531,7 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     markers().__TAURI_INTERNALS__ = {};
     _resetRuntimeCache();
     renderRail();
-    const newChat = screen.getByRole('button', { name: /^New chat/ });
+    const newChat = screen.getByRole('button', { name: 'New chat' });
     expect(within(newChat).getByText(/^(Ctrl\+N|⌘N)$/)).toBeInTheDocument();
   });
 
@@ -477,31 +553,19 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     expect(detail.handled).toBe(false);
   });
 
-  it('draws a coloured badge with the project\'s initial on the other projects', () => {
-    renderRail({
-      projects: {
-        ...emptyProjects,
-        projects: [
-          { name: 'ai-bridge', path: '/home/me/ai-bridge', sessionCount: 1, lastModified: hours(1).toISOString(), createdAt: days(9).toISOString() },
-          { name: 'personel-website', path: '/home/me/personel-website', sessionCount: 1, lastModified: hours(2).toISOString(), createdAt: days(9).toISOString() },
-        ],
-      },
-    });
-    const link = within(screen.getByRole('region', { name: 'Other projects' })).getByRole('link');
-    const badge = link.querySelector('[aria-hidden="true"]') as HTMLElement;
-    expect(badge).toHaveTextContent('PW');
-    expect(badge.style.backgroundColor).toMatch(/hsl|rgb/);
-    // The badge is decoration: the link is still named by the project.
-    expect(link).toHaveAccessibleName('personel-website');
-  });
-
   it('has one user menu at the foot instead of a row each (the scheduled-messages and background-task items need their contexts; see RailUserMenu)', () => {
     renderRail();
     expect(screen.queryByRole('button', { name: /MCP servers/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Settings/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const menu = screen.getByRole('menu', { name: 'Menu' });
-    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Settings', 'MCP servers']);
+    // The two conversation panels are always there; without their contexts
+    // (this rail is drawn on its own) they are disabled, with the reason.
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Settings', 'MCP servers', 'Scheduled messages', 'Background tasks',
+    ]);
+    expect(within(menu).getByRole('menuitem', { name: 'Scheduled messages' })).toBeDisabled();
+    expect(within(menu).getByRole('menuitem', { name: 'Background tasks' })).toBeDisabled();
   });
 });
 
@@ -524,16 +588,51 @@ describe('SessionRail — the chats are one Tab stop', () => {
 
   it('keeps a row\'s "more actions" button out of the tab order with its row', () => {
     renderRail();
+    // The environment's own button comes first and, while a chat is the stop, is out of it too.
     const more = screen.getAllByRole('button', { name: /^More actions: / });
-    expect(more.map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '0', '-1', '-1']);
+    expect(more.map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '-1', '0', '-1', '-1']);
     // One i18n sentence with the title in it, not a label glued to the title.
-    expect(more[1]).toHaveAccessibleName('More actions: Tauri shell');
+    expect(more[2]).toHaveAccessibleName('More actions: Tauri shell');
   });
 
-  it('falls back to the first chat when the current one is not in the list', () => {
+  it('falls back to the environment\'s heading when the current chat is not in the list', () => {
     sessionCtx.currentSessionId = null;
     renderRail();
-    expect(tabIndexes()).toEqual(['0', '-1', '-1', '-1']);
+    expect(tabIndexes()).toEqual(['-1', '-1', '-1', '-1']);
+    expect(screen.getByRole('button', { name: 'ai-bridge', expanded: true })).toHaveAttribute('tabindex', '0');
+  });
+});
+
+describe('SessionRail — width', () => {
+  it('starts at 264px and moves with the keyboard between 240 and 360px', () => {
+    localStorage.removeItem('aibridge:shell:rail-width');
+    renderRail();
+    const rail = screen.getByRole('navigation', { name: 'Chats' });
+    expect(rail).toHaveStyle({ width: '264px' });
+    const handle = screen.getByRole('separator', { name: 'Resize the chat list' });
+    expect(handle).toHaveAttribute('aria-valuenow', '264');
+
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(rail).toHaveStyle({ width: '272px' });
+    expect(handle).toHaveAttribute('aria-valuenow', '272');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(rail).toHaveStyle({ width: '360px' });
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(rail).toHaveStyle({ width: '360px' });
+    fireEvent.keyDown(handle, { key: 'Home' });
+    expect(rail).toHaveStyle({ width: '240px' });
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(rail).toHaveStyle({ width: '240px' });
+
+    fireEvent.doubleClick(handle);
+    expect(rail).toHaveStyle({ width: '264px' });
+    expect(localStorage.getItem('aibridge:shell:rail-width')).toBe('264');
+    localStorage.removeItem('aibridge:shell:rail-width');
+  });
+
+  it('has no resize edge in the narrow drawer, where the rail fills the window', () => {
+    renderRail({ narrow: true });
+    expect(screen.queryByRole('separator', { name: 'Resize the chat list' })).toBeNull();
   });
 });
 

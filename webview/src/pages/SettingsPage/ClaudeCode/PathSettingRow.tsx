@@ -39,8 +39,9 @@ export function PathSettingRow({ settingKey, textKey, detectType }: PathSettingR
       description={t(`${textKey}.description`)}
       isOverridden={isOverridden(settingKey)}
       globalOnlyNote={readOnly}
+      stacked
     >
-      <div className="flex flex-col items-end gap-1">
+      <div className="flex w-full flex-col items-stretch gap-1">
         <input
           type="text"
           value={value || ''}
@@ -48,10 +49,10 @@ export function PathSettingRow({ settingKey, textKey, detectType }: PathSettingR
           onChange={(e) => { if (!readOnly) void updateSetting(settingKey, e.target.value || null); }}
           placeholder={t(`${textKey}.placeholder`)}
           aria-label={t(`${textKey}.label`)}
-          className={`w-64 bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
+          className={`w-full bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
         />
         {detected && !value && (
-          <span className="text-xs text-text-tertiary truncate max-w-64" title={detected}>
+          <span className="text-xs text-text-tertiary break-all" title={detected}>
             {detected}
           </span>
         )}

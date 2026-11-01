@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "Sohbetlerde",
+    "searching": "Aranıyor...",
     "label": "Sohbetler",
     "hide": "Kenar çubuğunu gizle",
     "show": "Kenar çubuğunu göster",
     "newChat": "Yeni sohbet",
-    "chooseProject": "Bir proje seç",
-    "noProject": "Sohbetlerini görmek için bir proje seç.",
-    "noSessions": "Bu projede henüz sohbet yok.",
-    "otherProjects": "Diğer projeler",
-    "projects": "Projeler",
     "waiting": "Seni bekliyor",
     "running": "Çalışıyor",
     "openInNewWindow": "Yeni pencerede aç",
@@ -20,10 +17,54 @@
     "backgroundTasks": "Arka plan görevleri",
     "mcpServers": "MCP sunucuları",
     "tasksRunning": "{{count}} çalışıyor",
-    "tasksDone": "{{count}} bitti"
+    "tasksDone": "{{count}} bitti",
+    "resize": "Sohbet listesini yeniden boyutlandır",
+    "needsConversation": "Önce bir sohbet açın",
+    "copyTitle": "Başlığı kopyala",
+    "environments": "Ortamlar",
+    "addEnvironment": "Ortam ekle",
+    "openFolder": "Klasör aç…",
+    "newMultiFolder": "Birden çok klasörlü yeni ortam…",
+    "newChatIn": "{{name}} içinde yeni sohbet",
+    "renameEnvironment": "{{name}} adını değiştir",
+    "rename": "Yeniden adlandır",
+    "addFolder": "Klasör ekle…",
+    "manageFolders": "Klasörleri yönet…",
+    "copyPath": "Yolu kopyala",
+    "nestedChats": "Alt klasörlerin sohbetlerini de göster",
+    "removeFromList": "Listeden kaldır",
+    "removeConfirmTitle": "“{{name}}” listeden kaldırılsın mı?",
+    "removeConfirmProject": "Klasör ve sohbetleri silinmez. Klasörü yeniden açınca listeye geri döner.",
+    "removeConfirmWorkspace": "Hiçbir klasör ve sohbet silinmez. Sohbetleri {{project}} altına döner.",
+    "removeConfirm": "Kaldır",
+    "showMore": "Daha fazla göster",
+    "showAll": "Tümünü göster ({{count}})",
+    "noChats": "Henüz sohbet yok",
+    "noEnvironments": "Çalışmaya başlamak için bir klasör aç.",
+    "addFolderFailed": "Klasör eklenemedi: {{error}}",
+    "folderAlreadyThere": "Bu klasör zaten {{name}} içinde.",
+    "renameFailed": "Ad değiştirilemedi: {{error}}",
+    "showChildChats": "{{title}} sohbetinin başlattığı sohbetleri göster",
+    "hideChildChats": "{{title}} sohbetinin başlattığı sohbetleri gizle",
+    "childPrompt": "Ondan istenen",
+    "childResult": "Verdiği yanıt",
+    "childNoResult": "Henüz yanıt yok.",
+    "childStatus": {
+      "failed": "başarısız",
+      "cancelled": "iptal edildi",
+      "interrupted": "kesildi",
+      "budget_exhausted": "bütçe bitti",
+      "uncertain": "sonuç belirsiz"
+    }
   },
   "header": {
     "newChat": "Yeni sohbet",
     "project": "Proje"
+  },
+  "window": {
+    "minimize": "Simge durumuna küçült",
+    "maximize": "Ekranı kapla",
+    "restore": "Aşağı geri yükle",
+    "close": "Kapat"
   }
 }

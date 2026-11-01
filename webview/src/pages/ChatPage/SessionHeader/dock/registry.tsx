@@ -1,11 +1,19 @@
 import type { ComponentType } from 'react';
-import { ClockIcon, Cog6ToothIcon, CpuChipIcon, QueueListIcon, ServerStackIcon } from '@heroicons/react/24/outline';
+import {
+  ClockIcon,
+  CommandLineIcon,
+  CpuChipIcon,
+  FolderIcon,
+  QueueListIcon,
+  ServerStackIcon,
+} from '@heroicons/react/24/outline';
 import { DockItemId } from '@/types/settings';
 import { ScheduledMessagesButton } from '../ScheduledMessagesButton';
 import { BackgroundTasksButton } from '../BackgroundTasksButton';
-import { SettingsButton } from '../SettingsButton';
 import { RuntimeResourcesDockButton } from '../RuntimeResourcesDockButton';
 import { McpServersButton } from '../McpServersButton';
+import { TerminalDockButton } from '../TerminalDockButton';
+import { FilesDockButton } from '../FilesDockButton';
 
 /**
  * One entry per item that can live in the header dock or the ⋮ overflow menu.
@@ -40,12 +48,6 @@ export interface DockItemDef {
  */
 export const DOCK_ITEMS: readonly DockItemDef[] = [
   {
-    id: DockItemId.SETTINGS,
-    labelKey: 'sessionHeader.dock.items.settings',
-    icon: Cog6ToothIcon,
-    DockView: SettingsButton,
-  },
-  {
     id: DockItemId.BACKGROUND_TASKS,
     labelKey: 'sessionHeader.backgroundTasks.title',
     icon: QueueListIcon,
@@ -68,6 +70,18 @@ export const DOCK_ITEMS: readonly DockItemDef[] = [
     labelKey: 'commandPalette:customize.mcpServers',
     icon: ServerStackIcon,
     DockView: McpServersButton,
+  },
+  {
+    id: DockItemId.TERMINAL,
+    labelKey: 'terminal.title',
+    icon: CommandLineIcon,
+    DockView: TerminalDockButton,
+  },
+  {
+    id: DockItemId.FILES,
+    labelKey: 'files.title',
+    icon: FolderIcon,
+    DockView: FilesDockButton,
   },
 ];
 

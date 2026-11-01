@@ -40,6 +40,15 @@
   "sessionCount": "{{count}} Sitzungen",
   "sessionCount_one": "{{count}} Sitzung",
   "sessionCount_other": "{{count}} Sitzungen",
+  "firstRun": {
+    "lead": "Ein Desktop-Coding-Agent, der Ihr Projekt liest, bearbeitet und ausführt.",
+    "openFolder": "Projektordner öffnen",
+    "connect": {
+      "title": "Integrierten Agenten verbinden",
+      "body": "AI Bridge führt einen eigenen Agenten aus. Tragen Sie Ihr Modell-Gateway und Ihren Schlüssel unter Einstellungen › Agenten & Modelle ein.",
+      "action": "Agenten einrichten"
+    }
+  },
   "errors": {
     "loadFailed": "Projekte konnten nicht geladen werden"
   }

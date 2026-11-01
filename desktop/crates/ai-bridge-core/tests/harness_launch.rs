@@ -24,10 +24,17 @@ fn rig(body: &str) -> Rig {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| std::env::set_var(AGENT_TOOLS_ENV, FAKE_CLAUDE));
     let rig = Rig::new();
+    // These are tests of the Claude adapter or of a named harness; a body that
+    // names its own runtime keeps it (a later key wins in the object literal).
+    let harness = if body.contains("harness:") {
+        ""
+    } else {
+        ", harness: \"claude\""
+    };
     std::fs::write(
         rig.paths.settings_file(),
         format!(
-            "export default {{ cliPath: {}, harnessPaths: {{ opencode: {}, deepseek: {} }}{body} }};\n",
+            "export default {{ cliPath: {}, harnessPaths: {{ opencode: {}, deepseek: {} }}{harness}{body} }};\n",
             json!(FAKE_CLAUDE),
             json!(FAKE_CLAUDE),
             json!(FAKE_CLAUDE),

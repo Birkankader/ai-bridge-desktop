@@ -76,6 +76,10 @@ impl Fixture {
             cancelled: Arc::new(AtomicBool::new(false)),
             output_dir: self.dir().join("output"),
             credential_env: None,
+            command_env: Vec::new(),
+            toolchain_home: None,
+            skills_dir: self.dir().join("skills"),
+            touched_dirs: Default::default(),
             checkpoint: Some(MutationContext {
                 dir: self.dir(),
                 session_id: "session".into(),
@@ -84,6 +88,11 @@ impl Fixture {
                 turn_seq,
                 intent_seq,
             }),
+            processes: None,
+            journal_emitter: None,
+            on_process_change: None,
+            web_search: None,
+            force_card: false,
         };
         let PreparedTool::Action(action) = ToolExecutor::new()
             .prepare(&context, "write_file", &json!({"path":name,"content":text}))
@@ -168,6 +177,59 @@ async fn native_checkpoint_sync_failures_leave_workspace_unchanged_and_post_inst
         );
     }
 }
+#[tokio::test]
+async fn a_recorded_edit_is_revertible_and_refused_after_a_later_change() {
+    let f = Fixture::new();
+    std::fs::write(f.project.path().join("file"), "base").unwrap();
+    f.write("run", "file", "one").await;
+    f.write("run2", "file", "two").await;
+    let preview = f
+        .native()
+        .preview_revert(&f.cwd, "session", &f.roots, "file")
+        .unwrap();
+    assert_eq!(preview["canRevert"], true, "{preview}");
+    assert_eq!(preview["hunks"].as_array().unwrap().len(), 1);
+    // A later change outside the agent makes the recorded result no longer current.
+    std::fs::write(f.project.path().join("file"), "outside").unwrap();
+    let changed = f
+        .native()
+        .preview_revert(&f.cwd, "session", &f.roots, "file")
+        .unwrap();
+    assert_eq!(changed["canRevert"], false, "{changed}");
+    let id = preview["previewId"].as_str().unwrap().to_owned();
+    assert!(f
+        .native()
+        .apply_revert(&f.cwd, "session", &f.roots, &id, Vec::new())
+        .await
+        .is_err());
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join("file")).unwrap(),
+        "outside"
+    );
+    // Restored to the state before the first edit once the file matches again.
+    std::fs::write(f.project.path().join("file"), "two").unwrap();
+    let fresh = f
+        .native()
+        .preview_revert(&f.cwd, "session", &f.roots, "file")
+        .unwrap();
+    let id = fresh["previewId"].as_str().unwrap().to_owned();
+    let result = f
+        .native()
+        .apply_revert(&f.cwd, "session", &f.roots, &id, Vec::new())
+        .await
+        .unwrap();
+    assert_eq!(result["status"], "reverted");
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join("file")).unwrap(),
+        "base"
+    );
+    // The revert is a checkpointed mutation, so it is restorable like any native edit.
+    let records = f.native().store.read(&f.cwd, "session").unwrap();
+    assert!(records.iter().any(|record| {
+        record["event"]["type"] == "native_apply" && record["event"]["kind"] == "file_revert"
+    }));
+}
+
 #[tokio::test]
 async fn native_checkpoint_restore_failure_rolls_back_prefix_and_allows_future_rewind() {
     let f = Fixture::new();

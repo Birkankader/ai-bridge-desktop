@@ -32,6 +32,7 @@
 //!   driver (R1a2) fills.
 
 pub mod active_chain;
+pub mod children;
 pub mod continue_prompts;
 pub mod extract_info;
 pub(crate) mod file_version;

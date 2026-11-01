@@ -1,4 +1,5 @@
 import { WorkbenchMark } from '@/components/WorkbenchMark';
+import { WindowControls } from '@/components/AppShell/WindowControls';
 import { lazy, Suspense, useCallback, useEffect } from 'react';
 // The same arrow CollapseToggle draws when collapsed, so the two states of this
 // header do not disagree about which way it points.
@@ -147,8 +148,9 @@ export function DiffPage(props: Props) {
         else in the bar to hit by mistake once the controls are hidden.
       */}
       <header
-        className={`workbench-diff-header flex shrink-0 items-center justify-between gap-4 border-b border-border-default px-4 ${
-          collapsed ? 'cursor-pointer py-1.5 hover:bg-surface-hover' : 'py-3'
+        data-window-drag
+        className={`workbench-diff-header flex shrink-0 items-center justify-between gap-4 border-b border-border-default ${
+          collapsed ? 'cursor-pointer px-4 py-1.5 hover:bg-surface-hover' : 'h-[44px] ps-4 pe-0'
         }`}
         // Collapsed the bar IS the control, so it carries the role and the name
         // the chevron used to — otherwise the only way back would be a strip
@@ -190,6 +192,10 @@ export function DiffPage(props: Props) {
             {`${DIFF_TITLE_PREFIX}: ${fileName}`}
           </span>
         </span>
+        {/* A review window of its own has the same title bar as every other window. */}
+        {!isOverlay && !props.onClose && (
+          <WindowControls />
+        )}
         {/*
           Hidden while collapsed.
 

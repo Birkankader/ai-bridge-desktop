@@ -40,6 +40,15 @@
   "sessionCount": "{{count}} sessões",
   "sessionCount_one": "{{count}} sessão",
   "sessionCount_other": "{{count}} sessões",
+  "firstRun": {
+    "lead": "Um agente de código de desktop que lê, edita e executa seu projeto.",
+    "openFolder": "Abrir uma pasta de projeto",
+    "connect": {
+      "title": "Conectar o agente integrado",
+      "body": "O AI Bridge executa seu próprio agente. Adicione seu gateway de modelo e chave em Configurações › Agentes e modelos.",
+      "action": "Configurar o agente"
+    }
+  },
   "errors": {
     "loadFailed": "Falha ao carregar projetos"
   }

@@ -32,19 +32,28 @@ interface SettingRowProps {
    * controls read-only in the same breath.
    */
   globalOnlyNote?: boolean;
+  /**
+   * Put the control on its own full-width line below the label. For values that
+   * are read as text — URLs, model ids, paths, secret names — where a few
+   * characters beside the label force scrolling or a clipped value.
+   */
+  stacked?: boolean;
   children: ReactNode;
 }
 
 export function SettingRow(props: SettingRowProps) {
-  const { label, description, badge, isOverridden, globalOnlyNote, children } = props;
+  const { label, description, badge, isOverridden, globalOnlyNote, stacked = false, children } = props;
   const { t } = useTranslation('settings');
 
-  // Label on the left, control on the right. The control wraps below only when
-  // the two no longer fit side by side, so a narrow panel keeps a toggle or a
-  // short select beside its label and moves just the wide controls down.
+  // Label on the left, control on the right; stacked rows put the control below.
+  // The inline layout wraps only when the two no longer fit side by side, so a
+  // narrow panel keeps a toggle or a short select beside its label and moves
+  // just the wide controls down.
   return (
-    <div className="workbench-setting-row flex flex-wrap items-center justify-between py-3 border-b border-border-default">
-      <div className="flex-1 basis-48">
+    <div className={`workbench-setting-row flex py-3 border-b border-border-default ${stacked
+      ? 'flex-col items-stretch gap-2'
+      : 'flex-wrap items-center justify-between'}`}>
+      <div className={stacked ? 'min-w-0' : 'flex-1 basis-48'}>
         <div className="flex items-center gap-1.5">
           <label className="text-sm text-text-primary">{label}</label>
           {badge}
@@ -53,7 +62,7 @@ export function SettingRow(props: SettingRowProps) {
         {description && <SettingDescription>{description}</SettingDescription>}
         {globalOnlyNote && <GlobalOnlyNote />}
       </div>
-      <div className="workbench-setting-control flex-shrink-0">
+      <div className={`workbench-setting-control flex-shrink-0 ${stacked ? 'w-full' : ''}`}>
         {isOverridden ? (
           // Dimmed and inert rather than hidden: the setting still exists and the
           // user should see what it is set to globally, just not be able to edit a

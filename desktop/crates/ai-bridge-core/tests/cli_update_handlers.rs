@@ -227,14 +227,15 @@ impl Rig {
     }
 
     /// The `cliPath` of the global settings. (A project's own `cliPath` is ignored: a project
-    /// cannot name a program for the app to run.)
+    /// cannot name a program for the app to run.) `harness` is named because these are tests of
+    /// the Claude adapter.
     fn set_cli_path(&self, cli: &str) {
         std::fs::create_dir_all(self.paths.data_dir()).unwrap();
         std::fs::create_dir_all(self.claude_config()).unwrap();
         std::fs::write(
             self.paths.settings_file(),
             format!(
-                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }} }};\n",
+                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }}, harness: \"claude\" }};\n",
                 serde_json::to_string(cli).unwrap(),
                 serde_json::to_string(&self.claude_config().to_string_lossy()).unwrap()
             ),

@@ -1,8 +1,21 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { LoadedMessageType, MessageRole } from '@/dto/common';
-import { buildUserDeclinedContent } from '@/shared';
+import { buildUserDeclinedContent, type EngineEvent, type EngineEventEnvelope } from '@/shared';
 import type { LoadedMessageDto } from '@/types';
+import { projectNativeEvent } from '@/hooks/chatStream/nativeProjection';
 import { computeSessionChanges, countLines, summarizeSessionChanges } from '../sessionChanges';
+
+// Counting wrapper: the cache's job is that a completed diff is never worked out twice.
+const diffCalls = vi.hoisted(() => ({ count: 0 }));
+vi.mock('unidiff', async (importOriginal) => {
+  const actual = await importOriginal<{ diffAsText: (...args: unknown[]) => unknown }>();
+  return {
+    diffAsText: (...args: unknown[]) => {
+      diffCalls.count += 1;
+      return actual.diffAsText(...args);
+    },
+  };
+});
 
 interface ToolSpec {
   id: string;
@@ -189,6 +202,234 @@ describe('computeSessionChanges', () => {
     const changes = computeSessionChanges(messages);
     expect(changes).toHaveLength(1);
     expect(changes[0].toolUseIds).toEqual(['t1']);
+  });
+  it('counts a native edit from its intent preview and result', () => {
+    const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
+      schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run', seq,
+      timestamp: '2026-10-30T00:00:00.000Z', event,
+    });
+    const messages = [{
+      type: LoadedMessageType.System,
+      uuid: 'native-journal:native-session',
+      runtimeId: 'native',
+      nativeEvents: [
+        frame(1, { type: 'tool_call', toolCallId: 'n1', name: 'edit_file',
+          arguments: { path: '/repo/a.ts', old_string: 'two', new_string: 'three' } }),
+        frame(2, { type: 'tool_intent', toolCallId: 'n1', name: 'edit_file',
+          arguments: { path: '/repo/a.ts', old_string: 'two', new_string: 'three' },
+          preview: { tool: 'edit_file', path: '/repo/a.ts', before: 'one\ntwo\n', after: 'one\nthree\n', createsFile: false } }),
+        frame(3, { type: 'tool_result', toolCallId: 'n1', name: 'edit_file',
+          content: { path: '/repo/a.ts' }, isError: false, outcome: 'completed' }),
+      ],
+    } as unknown as LoadedMessageDto];
+    expect(computeSessionChanges(messages)).toEqual([
+      { path: '/repo/a.ts', added: 1, removed: 1, toolUseIds: ['n1'], status: 'applied' },
+    ]);
+  });
+
+  it('a recorded native revert replaces the file net, and a full revert leaves no change', () => {
+    const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
+      schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run', seq,
+      timestamp: '2026-10-30T00:00:00.000Z', event,
+    });
+    const journal = (events: EngineEvent[]): LoadedMessageDto => ({
+      type: LoadedMessageType.System,
+      uuid: 'native-journal:native-session',
+      runtimeId: 'native',
+      nativeEvents: events.map((event, index) => frame(index + 1, event)),
+    } as unknown as LoadedMessageDto);
+    const edit: EngineEvent[] = [
+      { type: 'tool_call', toolCallId: 'n1', name: 'edit_file',
+        arguments: { path: '/repo/a.ts', old_string: 'two', new_string: 'three' } },
+      { type: 'tool_intent', toolCallId: 'n1', name: 'edit_file',
+        arguments: { path: '/repo/a.ts', old_string: 'two', new_string: 'three' },
+        preview: { tool: 'edit_file', path: '/repo/a.ts', before: 'one\ntwo\n', after: 'one\nthree\n', createsFile: false } },
+      { type: 'tool_result', toolCallId: 'n1', name: 'edit_file',
+        content: { path: '/repo/a.ts' }, isError: false, outcome: 'completed' },
+    ];
+    const revert = (afterText: string | null): EngineEvent => ({
+      type: 'native_apply', applyId: 'r1', kind: 'file_revert', files: [{
+        path: '/repo/a.ts', displayPath: 'a.ts', fileLevel: afterText === 'one\ntwo\n', beforeText: 'one\ntwo\n', afterText,
+      }],
+    });
+
+    // Whole file: the conversation has no net change left, so no summary row.
+    expect(computeSessionChanges([journal([...edit, revert('one\ntwo\n')])])).toEqual([]);
+    // Partial: the remaining difference is still a change.
+    expect(computeSessionChanges([journal([...edit, revert('one\nthree\n')])])).toEqual([
+      { path: '/repo/a.ts', added: 1, removed: 1, toolUseIds: ['n1'], status: 'applied', revertedTo: 'one\nthree\n' },
+    ]);
+  });
+
+  it('does not show a native edit before its result exists', () => {    const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
+      schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run', seq,
+      timestamp: '2026-10-30T00:00:00.000Z', event,
+    });
+    const messages = [{
+      type: LoadedMessageType.System,
+      uuid: 'native-journal:native-session',
+      runtimeId: 'native',
+      nativeEvents: [
+        frame(1, { type: 'tool_call', toolCallId: 'n1', name: 'write_file',
+          arguments: { path: '/repo/new.ts', content: 'a\nb\n' } }),
+      ],
+    } as unknown as LoadedMessageDto];
+    expect(computeSessionChanges(messages)).toEqual([]);
+  });
+
+  it('merges a relative and a resolved native call into the path its intent preview resolved', () => {
+    const frames = (events: EngineEvent[]): LoadedMessageDto => ({
+      type: LoadedMessageType.System,
+      uuid: 'native-journal:native-session',
+      runtimeId: 'native',
+      nativeEvents: events.map((event, index) => ({
+        schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run', seq: index + 1,
+        timestamp: '2026-10-30T00:00:00.000Z', event,
+      })),
+    } as unknown as LoadedMessageDto);
+    const messages = [frames([
+      { type: 'tool_call', toolCallId: 'n1', name: 'write_file',
+        arguments: { path: 'src/a.ts', content: 'a\nb\nc\n' } },
+      { type: 'tool_intent', toolCallId: 'n1', name: 'write_file',
+        arguments: { path: 'src/a.ts', content: 'a\nb\nc\n' },
+        preview: { tool: 'write_file', path: 'D:/repo/src/a.ts', before: 'a\nb\n', after: 'a\nb\nc\n', createsFile: false } },
+      { type: 'tool_result', toolCallId: 'n1', name: 'write_file',
+        content: { path: 'D:/repo/src/a.ts' }, isError: false, outcome: 'completed' },
+      { type: 'tool_call', toolCallId: 'n2', name: 'edit_file',
+        arguments: { path: 'D:/repo/src/a.ts', old_string: 'b', new_string: 'B' } },
+      { type: 'tool_intent', toolCallId: 'n2', name: 'edit_file',
+        arguments: { path: 'D:/repo/src/a.ts', old_string: 'b', new_string: 'B' },
+        preview: { tool: 'edit_file', path: 'D:/repo/src/a.ts', before: 'a\nb\nc\n', after: 'a\nB\nc\n', createsFile: false } },
+      { type: 'tool_result', toolCallId: 'n2', name: 'edit_file',
+        content: { path: 'D:/repo/src/a.ts' }, isError: false, outcome: 'completed' },
+    ])];
+    expect(computeSessionChanges(messages)).toEqual([
+      { path: 'D:/repo/src/a.ts', added: 2, removed: 1, toolUseIds: ['n1', 'n2'], status: 'applied' },
+    ]);
+    // The original provider data still says what the model sent.
+    expect((messages[0].nativeEvents![0].event as { arguments: Record<string, unknown> }).arguments.path).toBe('src/a.ts');
+  });
+
+  it('works out a large native replacement once and reuses it as unrelated text streams', () => {
+    const before = Array.from({ length: 5000 }, (_, index) => `before ${index}`).join('\n');
+    const after = Array.from({ length: 5000 }, (_, index) => `after ${index}`).join('\n');
+    const journal = {
+      type: LoadedMessageType.System,
+      uuid: 'native-journal:native-session',
+      runtimeId: 'native',
+      nativeEvents: [
+        { type: 'tool_call', toolCallId: 'big', name: 'write_file',
+          arguments: { path: 'D:/repo/src/big.ts', content: after } },
+        { type: 'tool_intent', toolCallId: 'big', name: 'write_file',
+          arguments: { path: 'D:/repo/src/big.ts', content: after },
+          preview: { tool: 'write_file', path: 'D:/repo/src/big.ts', before, after, createsFile: false } },
+        { type: 'tool_result', toolCallId: 'big', name: 'write_file',
+          content: { path: 'D:/repo/src/big.ts' }, isError: false, outcome: 'completed' },
+      ].map((event, index): EngineEventEnvelope => ({
+        schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run', seq: index + 1,
+        timestamp: '2026-10-30T00:00:00.000Z', event: event as EngineEvent,
+      })),
+    } as unknown as LoadedMessageDto;
+
+    diffCalls.count = 0;
+    const firstStarted = performance.now();
+    expect(computeSessionChanges([journal])).toEqual([
+      { path: 'D:/repo/src/big.ts', added: 5000, removed: 5000, toolUseIds: ['big'], status: 'applied' },
+    ]);
+    const firstMs = performance.now() - firstStarted;
+    expect(diffCalls.count).toBe(1);
+
+    // Every streamed frame projects a new messages array; the completed diff is reused.
+    const started = performance.now();
+    let streamed: LoadedMessageDto[] = [journal];
+    for (let frame = 0; frame < 10; frame++) {
+      streamed = projectNativeEvent(streamed, {
+        schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run', seq: 4 + frame,
+        timestamp: '2026-10-30T00:00:01.000Z',
+        event: { type: 'text_delta', messageId: 'answer', text: `${frame}` },
+      });
+      expect(computeSessionChanges(streamed)[0].added).toBe(5000);
+    }
+    const elapsed = performance.now() - started;
+    expect(diffCalls.count).toBe(1);
+    // Recomputing would cost about the first pass, ten times over.
+    expect(elapsed).toBeLessThan(Math.max(500, firstMs));
+  });
+
+  it('counts a fragment whose only difference is the final newline as unchanged', () => {
+    const changes = computeSessionChanges([
+      assistant('a1', {
+        id: 't1',
+        name: 'Edit',
+        input: { file_path: '/p/a.ts', old_string: 'a', new_string: 'a\n' },
+        result: { content: 'ok' },
+      }),
+    ]);
+    expect(changes).toEqual([
+      { path: '/p/a.ts', added: 0, removed: 0, toolUseIds: ['t1'], status: 'applied' },
+    ]);
+  });
+
+  it('counts changed source lines that themselves look like diff headers', () => {
+    const changes = computeSessionChanges([
+      assistant('a1', {
+        id: 't1',
+        name: 'Edit',
+        input: { file_path: '/p/a.ts', old_string: '--counter;\n', new_string: '++counter;\n' },
+        result: { content: 'ok' },
+      }),
+    ]);
+    expect(changes).toEqual([
+      { path: '/p/a.ts', added: 1, removed: 1, toolUseIds: ['t1'], status: 'applied' },
+    ]);
+  });
+
+  it('counts every hunk when the changed lines resemble a diff body and its headers', () => {
+    const before = ['one', '--two;', '@@ -3 +3 @@', 'four', 'five', '++six;', 'seven', ''].join('\n');
+    const after = ['one', '++two;', '@@ -3 +3 @@', 'four', 'five', '--six;', 'seven', ''].join('\n');
+    const changes = computeSessionChanges([
+      assistant('a1', {
+        id: 't1',
+        name: 'Edit',
+        input: { file_path: '/p/a.ts', old_string: before, new_string: after },
+        result: { content: 'ok' },
+      }),
+    ]);
+    expect(changes).toEqual([
+      { path: '/p/a.ts', added: 2, removed: 2, toolUseIds: ['t1'], status: 'applied' },
+    ]);
+  });
+
+  it('files a declined relative-path edit under the path its approval preview resolved', () => {
+    const frames = (events: EngineEvent[]): LoadedMessageDto => ({
+      type: LoadedMessageType.System,
+      uuid: 'native-journal:native-session',
+      runtimeId: 'native',
+      nativeEvents: events.map((event, index) => ({
+        schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run', seq: index + 1,
+        timestamp: '2026-10-30T00:00:00.000Z', event,
+      })),
+    } as unknown as LoadedMessageDto);
+    const messages = [frames([
+      { type: 'tool_call', toolCallId: 'n1', name: 'edit_file',
+        arguments: { path: 'src/a.ts', old_string: 'b', new_string: 'B' } },
+      { type: 'tool_intent', toolCallId: 'n1', name: 'edit_file',
+        arguments: { path: 'src/a.ts', old_string: 'b', new_string: 'B' },
+        preview: { tool: 'edit_file', path: 'D:/repo/src/a.ts', before: 'a\nb\n', after: 'a\nB\n', createsFile: false } },
+      { type: 'tool_result', toolCallId: 'n1', name: 'edit_file',
+        content: { path: 'D:/repo/src/a.ts' }, isError: false, outcome: 'completed' },
+      { type: 'tool_call', toolCallId: 'n2', name: 'edit_file',
+        arguments: { path: 'src/a.ts', old_string: 'B', new_string: 'C' } },
+      { type: 'permission_requested', requestId: 'p1', toolCallId: 'n2', name: 'edit_file',
+        arguments: { path: 'src/a.ts', old_string: 'B', new_string: 'C' },
+        preview: { tool: 'edit_file', path: 'D:/repo/src/a.ts', before: 'a\nB\n', after: 'a\nC\n', createsFile: false } },
+      { type: 'permission_resolved', requestId: 'p1', toolCallId: 'n2', approved: false },
+      { type: 'tool_result', toolCallId: 'n2', name: 'edit_file',
+        content: { error: 'The user declined this tool action.' }, isError: true },
+    ])];
+    expect(computeSessionChanges(messages)).toEqual([
+      { path: 'D:/repo/src/a.ts', added: 1, removed: 1, toolUseIds: ['n1', 'n2'], status: 'applied' },
+    ]);
   });
 });
 

@@ -15,6 +15,22 @@ export function insertIntoComposer(text: string): void {
   window.dispatchEvent(new CustomEvent<InsertIntoComposerDetail>(INSERT_INTO_COMPOSER_EVENT, { detail: { text } }));
 }
 
+/**
+ * Replaces the composer draft and puts the caret at its end, instead of appending. Used to complete
+ * a picked `/command` to `/<name> ` so the user can type its argument. The composer re-runs its `/`
+ * detection afterwards, so the next Enter still goes through the command's expansion rather than
+ * sending the literal text.
+ */
+export const SET_COMPOSER_DRAFT_EVENT = 'composer:set-draft';
+
+export interface SetComposerDraftDetail {
+  text: string;
+}
+
+export function setComposerDraft(text: string): void {
+  window.dispatchEvent(new CustomEvent<SetComposerDraftDetail>(SET_COMPOSER_DRAFT_EVENT, { detail: { text } }));
+}
+
 /** The draft with [text] added after it, separated by a blank line. */
 export function appendToDraft(draft: string, text: string): string {
   return draft.trim() ? draft + '\n\n' + text : text;

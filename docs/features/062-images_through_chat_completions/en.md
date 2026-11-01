@@ -12,7 +12,7 @@ on both, but a message with an image fails on `/v1/messages` (an
 image sent to `/v1/chat/completions` gets a proper answer.
 
 For such a model you can now send images anyway. List it in
-**Settings → Model → Images through /v1/chat/completions**, for example
+**Settings → Agents & connections → Claude Code models and image support**, for example
 `GLM-5.3-Flash`, and a message with a picture gets an answer about the picture
 instead of silence. The list starts with `GLM-5.3-Flash` and
 `GLM-5.3-Flash-Low`; empty it to turn the feature off.

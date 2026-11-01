@@ -49,8 +49,11 @@ const MAX_LINE_BYTES: usize = 8 * 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 /// The `request_id` of the `initialize` request.
 pub const CONFIG_REQUEST_ID: &str = "config_init";
-/// The runtime whose catalogue is loaded when the setting says nothing.
-pub const DEFAULT_HARNESS: &str = "claude";
+/// The runtime whose catalogue this module probes directly, with no bridge. It is
+/// NOT the app's default runtime (`harness::DEFAULT_HARNESS`, the built-in one):
+/// the built-in catalogue comes from the native provider
+/// (`handlers::cli_config`), and only Claude Code answers a direct probe.
+pub const CLAUDE_HARNESS: &str = "claude";
 
 #[derive(Debug, Clone)]
 pub struct LoadCliConfigOptions {
@@ -80,7 +83,7 @@ impl Default for LoadCliConfigOptions {
     fn default() -> Self {
         Self {
             refresh: false,
-            harness: DEFAULT_HARNESS.to_owned(),
+            harness: CLAUDE_HARNESS.to_owned(),
             harness_probe: None,
             timeout: None,
         }
@@ -180,7 +183,7 @@ impl CliConfigCache {
     ) -> Option<Value> {
         // No await before the dedup check below: simultaneous requests must find each other.
         let harness = if options.harness.is_empty() {
-            DEFAULT_HARNESS.to_owned()
+            CLAUDE_HARNESS.to_owned()
         } else {
             options.harness.clone()
         };
@@ -261,7 +264,7 @@ async fn run_probe(
     harness_probe: Option<HarnessProbe>,
     timeout: Duration,
 ) {
-    let config = if harness == DEFAULT_HARNESS {
+    let config = if harness == CLAUDE_HARNESS {
         probe(&context, &spawner, &working_dir, timeout, None).await
     } else if let Some(launch) = &harness_probe {
         probe(&context, &spawner, &working_dir, timeout, Some(launch)).await

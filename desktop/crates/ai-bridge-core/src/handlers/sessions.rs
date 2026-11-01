@@ -14,6 +14,7 @@ use super::fields;
 use crate::projects::working_dir::is_same_working_dir;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerError, HandlerResult};
+use crate::sessions::children::{claude_children, count_claude_children, harness_children};
 use crate::sessions::list::{get_sessions_list_where, SessionListOptions, SessionSortKey};
 use crate::sessions::nested::get_nested_sessions_list_where;
 use crate::sessions::prompt_history;
@@ -104,7 +105,9 @@ impl Scope {
 /// Workspaces (R5): a chat that belongs to a workspace is listed under the workspace only.
 /// `workspaceId` asks for that workspace's chats - `workingDir` must then be its main project -
 /// and without it the chats of every visible workspace are left out (those of a hidden one stay in
-/// their project's list). The filter picks which sessions are listed; no entry is changed.
+/// their project's list). A workspace that includes its project's chats also lists every chat of
+/// the main project that no other listed workspace holds. The filter picks which sessions are
+/// listed; no entry is changed.
 pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
     let Some(working_dir) = request.payload_non_empty_str("workingDir") else {
         ctx.error(&request, "workingDir is required");
@@ -124,7 +127,12 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
                 );
                 return Ok(());
             }
-            Scope::Only(snapshot.session_ids_of(workspace_id))
+            let own = snapshot.session_ids_of(workspace_id);
+            if workspace.includes_project_chats {
+                Scope::Without(&snapshot.visible_session_ids() - &own)
+            } else {
+                Scope::Only(own)
+            }
         }
         None => Scope::Without(snapshot.visible_session_ids()),
     };
@@ -173,7 +181,7 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
     } else {
         SessionListOptions::default()
     };
-    let page = if include_nested && !matches!(scope, Scope::Only(_)) {
+    let page = if include_nested && request.payload_non_empty_str("workspaceId").is_none() {
         get_nested_sessions_list_where(&locations, working_dir, all_options, &keep)
             .await
             .map_err(|error| HandlerError::from(error.to_string()))?
@@ -181,13 +189,14 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
         get_sessions_list_where(&locations, working_dir, all_options, &keep).await
     };
     if native_rows.is_empty() {
+        let mut rows = serde_json::to_value(&page.sessions).unwrap_or_default();
+        if let Some(rows) = rows.as_array_mut() {
+            note_claude_children(&locations, working_dir, rows);
+        }
         ctx.ack(
             &request,
             fields([
-                (
-                    "sessions",
-                    serde_json::to_value(&page.sessions).unwrap_or_default(),
-                ),
+                ("sessions", rows),
                 ("total", page.total.into()),
                 ("hasMore", page.has_more.into()),
                 ("nextOffset", page.next_offset.into()),
@@ -212,7 +221,8 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
     let end = offset
         .saturating_add(options.limit.unwrap_or(total))
         .min(total);
-    let merged = merged[offset..end].to_vec();
+    let mut merged = merged[offset..end].to_vec();
+    note_claude_children(&locations, working_dir, &mut merged);
 
     tracing::debug!(
         ?options,
@@ -231,6 +241,83 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
             ("hasMore", (end < total).into()),
             ("nextOffset", end.into()),
         ]),
+    );
+    Ok(())
+}
+
+/// A Claude Code row says how many subagents the CLI recorded for it, so the rail can offer them
+/// without asking for each chat. One directory read per row of the page.
+fn note_claude_children(locations: &SessionLocations, working_dir: &str, rows: &mut [Value]) {
+    for row in rows {
+        if row["harness"]
+            .as_str()
+            .is_some_and(|harness| harness != "claude")
+        {
+            continue;
+        }
+        let dir = row["sessionDir"].as_str().unwrap_or(working_dir).to_owned();
+        let count = row["sessionId"]
+            .as_str()
+            .map(|id| count_claude_children(&locations.claude_sessions_path(&dir), id))
+            .unwrap_or(0);
+        if count > 0 {
+            row["childCount"] = count.into();
+        }
+    }
+}
+
+/// `GET_CHILD_SESSIONS`: the chats this conversation started, whichever runtime it is on, for the
+/// session rail. `ACK { sessions }`, each row naming how it opens (`kind`).
+pub(super) async fn get_child_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let (Some(working_dir), Some(session_id)) = (
+        request.payload_non_empty_str("workingDir"),
+        request.payload_non_empty_str("sessionId"),
+    ) else {
+        error_ack(&ctx, &request, "workingDir and sessionId are required");
+        return Ok(());
+    };
+    let rows = if ctx.services.native.store.exists(working_dir, session_id) {
+        ctx.services
+            .native
+            .child_sessions(working_dir, session_id)
+            .map_err(HandlerError)?
+    } else {
+        let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
+        let resolved = locations
+            .resolve_session_file(working_dir, session_id)
+            .await;
+        if !resolved.exists {
+            Vec::new()
+        } else if locations.is_harness_sessions_path(&resolved.dir) {
+            let text = tokio::fs::read_to_string(&resolved.file)
+                .await
+                .unwrap_or_default();
+            harness_children(&text, session_id)
+        } else {
+            claude_children(&resolved.dir, session_id)
+        }
+    };
+    ctx.ack(&request, fields([("sessions", Value::Array(rows))]));
+    Ok(())
+}
+
+/// `GET_SESSION_PARENT`: the root chat of a built-in child session, or `parent: null`.
+pub(super) async fn get_session_parent(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let (Some(working_dir), Some(session_id)) = (
+        request.payload_non_empty_str("workingDir"),
+        request.payload_non_empty_str("sessionId"),
+    ) else {
+        error_ack(&ctx, &request, "workingDir and sessionId are required");
+        return Ok(());
+    };
+    let parent = ctx
+        .services
+        .native
+        .session_parent(working_dir, session_id)
+        .map_err(HandlerError)?;
+    ctx.ack(
+        &request,
+        fields([("parent", parent.unwrap_or(Value::Null))]),
     );
     Ok(())
 }
@@ -264,7 +351,14 @@ pub(crate) async fn load_and_send_session(
 ) -> Result<(), String> {
     if ctx.services.native.store.exists(working_dir, session_id) {
         let records = ctx.services.native.store.read(working_dir, session_id)?;
-        let payload = json!({"sessionId":session_id,"runtimeId":"native","harness":"native","nativeRunActive":ctx.services.native.active(session_id),"engineEvents":records,"messages":[],"hasMore":false,"prepend":options.is_older_page});
+        // The chat's own profile and model travel with its history, so the composer chip, the
+        // picker and the image capability describe this chat instead of the active profile.
+        let model = ctx
+            .services
+            .native
+            .chat_model(Some(working_dir), Some(session_id))
+            .unwrap_or(Value::Null);
+        let payload = json!({"sessionId":session_id,"runtimeId":"native","harness":"native","nativeRunActive":ctx.services.native.active(session_id),"nativeModel":model,"engineEvents":records,"messages":[],"hasMore":false,"prepend":options.is_older_page});
         ctx.send(
             MessageType::SESSION_LOADED,
             payload.as_object().unwrap().clone(),
@@ -417,9 +511,10 @@ pub(super) async fn load_prompt_history(ctx: Ctx, request: Envelope) -> HandlerR
             .store
             .read(working_dir, session_id)
             .map_err(HandlerError)?;
+        // A turn the goal started was not typed, so the up arrow does not offer it.
         let entries = records
             .into_iter()
-            .filter(|r| r["event"]["type"] == "turn_started")
+            .filter(|r| r["event"]["type"] == "turn_started" && r["event"]["origin"].is_null())
             .collect::<Vec<_>>();
         ctx.ack(
             &request,

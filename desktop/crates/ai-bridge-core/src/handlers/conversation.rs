@@ -16,8 +16,22 @@
 use crate::annotations::AnnotationQuery;
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
-use crate::search::SearchRequest;
+use crate::search::{SearchPage, SearchRequest};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+
+/// A page that carries both search sources in one cursor. Cursors that predate native search stay
+/// plain strings, so an existing client and the Claude half keep their exact contract.
+const COMBINED_CURSOR: &str = "combined1:";
+
+#[derive(Serialize, Deserialize)]
+struct CombinedCursor {
+    claude: Option<String>,
+    native: Option<String>,
+    /// The native half has no more pages; it must not restart and repeat results.
+    #[serde(default)]
+    native_done: bool,
+}
 
 /// `SEARCH_CONVERSATIONS { searchId, query, workingDir, allProjects?, cursor?, limit? }`: one page
 /// of a search. Answers with the page, or `ERROR` with why not.
@@ -35,22 +49,108 @@ pub(super) async fn search_conversations(ctx: Ctx, request: Envelope) -> Handler
     let search = &ctx.services.conversation_search;
     let active = search.begin(&ctx.connection, search_id);
 
-    let claude_config_dir = ctx
-        .services
-        .settings
-        .claude_config_dir(Some(working_dir))
-        .await;
-    let mut page = SearchRequest::new(&ctx.connection, query, working_dir, claude_config_dir);
-    page.all_projects = request.payload_bool("allProjects") == Some(true);
-    page.cursor = request.payload_str("cursor").map(str::to_owned);
-    page.limit = request.payload_value("limit").and_then(Value::as_f64);
-    page.signal = Some(active.token());
-    page.cancellation_id = Some(search_id.to_owned());
+    let supplied = request.payload_str("cursor").map(str::to_owned);
+    let mut combined = supplied
+        .as_deref()
+        .and_then(|cursor| cursor.strip_prefix(COMBINED_CURSOR))
+        .and_then(|json| serde_json::from_str::<CombinedCursor>(json).ok());
+    let claude_cursor = match &combined {
+        Some(combined) => combined.claude.clone(),
+        None => supplied.clone(),
+    };
+    let native_done = combined
+        .as_ref()
+        .is_some_and(|combined| combined.native_done);
+    let native_cursor = combined
+        .as_mut()
+        .and_then(|combined| combined.native.take());
+    let all_projects = request.payload_bool("allProjects") == Some(true);
+    let limit = request
+        .payload_value("limit")
+        .and_then(Value::as_f64)
+        .unwrap_or(30.0)
+        .clamp(1.0, 50.0) as usize;
 
-    match search.index().search(page).await {
-        Ok(page) => ctx.ack(&request, page.to_fields()),
-        Err(error) => ctx.error(&request, error),
+    // The Claude transcripts keep their own resumable cursor and engine.
+    let mut page = if combined.is_some() && claude_cursor.is_none() {
+        SearchPage {
+            results: Vec::new(),
+            next_cursor: None,
+            scanned_files: 0,
+            total_files: 0,
+            skipped_entries: 0,
+            scope_truncated: false,
+        }
+    } else {
+        let claude_config_dir = ctx
+            .services
+            .settings
+            .claude_config_dir(Some(working_dir))
+            .await;
+        let mut page = SearchRequest::new(&ctx.connection, query, working_dir, claude_config_dir);
+        page.all_projects = all_projects;
+        page.cursor = claude_cursor;
+        page.limit = Some(limit as f64);
+        page.signal = Some(active.token());
+        page.cancellation_id = Some(search_id.to_owned());
+        match search.index().search(page).await {
+            Ok(page) => page,
+            Err(error) => {
+                ctx.error(&request, error);
+                return Ok(());
+            }
+        }
+    };
+
+    // Native journals are scanned by the same page, bounded and cancellable. A cursor that says the
+    // native half is finished never restarts it, so results are not repeated.
+    let remaining = limit.saturating_sub(page.results.len()).max(1);
+    if !native_done {
+        let native = crate::native::search::search(
+            &ctx.services.native.store,
+            query,
+            working_dir,
+            all_projects,
+            native_cursor.as_deref(),
+            remaining,
+            Some(&active.token()),
+        );
+        let native = match native {
+            Ok(native) => native,
+            Err(error) => {
+                ctx.error(&request, error);
+                return Ok(());
+            }
+        };
+        page.results.extend(native.results);
+        page.scanned_files += native.scanned_files;
+        let native_next = native.cursor;
+        if native_next.is_some() || page.next_cursor.is_some() {
+            let done = native_next.is_none();
+            page.next_cursor = Some(format!(
+                "{COMBINED_CURSOR}{}",
+                serde_json::to_string(&CombinedCursor {
+                    claude: page.next_cursor,
+                    native: native_next,
+                    native_done: done,
+                })
+                .unwrap()
+            ));
+        }
+    } else if page.next_cursor.is_some() {
+        // The native half is done; carry that fact while the Claude half continues.
+        page.next_cursor = Some(format!(
+            "{COMBINED_CURSOR}{}",
+            serde_json::to_string(&CombinedCursor {
+                claude: page.next_cursor,
+                native: None,
+                native_done: true,
+            })
+            .unwrap()
+        ));
     }
+
+    ctx.ack(&request, page.to_fields());
     Ok(())
 }
 

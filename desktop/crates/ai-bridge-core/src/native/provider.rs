@@ -1,4 +1,9 @@
-//! Bounded OpenAI Chat Completions SSE connector. Model IDs never select protocols.
+//! Bounded streaming connector for the two documented provider protocols. Model IDs never select
+//! protocols, and every provider frame is kept complete and unedited under `provider.raw`.
+//!
+//! The protocol seam is deliberately small: one request body, one auth step and one frame's meaning.
+//! Retries, size/time limits, cancellation, durable ordering and app-owned events are shared, so the
+//! OpenAI and Anthropic paths cannot drift apart.
 use super::config::Profile;
 use serde_json::{json, Value};
 use std::{
@@ -16,6 +21,8 @@ const MAX_ERROR_BODY: usize = 8 * 1024;
 const MAX_ATTEMPTS: usize = 4;
 const RETRY_CAP: Duration = Duration::from_secs(60);
 const RETRYABLE: [u16; 7] = [408, 429, 500, 502, 503, 504, 529];
+/// The Messages API requires a bound on the answer; a chat request without one uses this.
+const ANTHROPIC_DEFAULT_MAX_TOKENS: u64 = 8192;
 const CONTEXT_OVERFLOW: &str =
     "Provider rejected the request because it exceeds the model context window.";
 const OVERFLOW_MARKERS: [&str; 8] = [
@@ -31,6 +38,33 @@ const OVERFLOW_MARKERS: [&str; 8] = [
 fn mentions_overflow(text: &str) -> bool {
     let text = text.to_lowercase();
     OVERFLOW_MARKERS.iter().any(|marker| text.contains(marker))
+}
+/// Failures time can fix: the provider could not be reached, asked to be retried or broke off.
+const OUTAGES: [&str; 6] = [
+    "Provider connection failed",
+    "Provider asked to retry after ",
+    "Provider did not return a response",
+    "Provider is overloaded",
+    "Provider stream was interrupted",
+    "Provider stream ended",
+];
+/// Whether waiting can help. A refusal (a revoked key, a missing model, a bad request) is not an
+/// outage, because the same request would be refused however long it waited.
+pub fn outage(error: &str) -> bool {
+    OUTAGES.iter().any(|prefix| error.starts_with(prefix))
+        || error
+            .strip_prefix("Provider returned HTTP ")
+            .and_then(|rest| rest.trim_end_matches('.').parse::<u16>().ok())
+            .is_some_and(|status| RETRYABLE.contains(&status))
+}
+/// The wait a provider asked for, when it asked for more than a request's own retries cover.
+pub fn retry_after(error: &str) -> Option<u64> {
+    error
+        .strip_prefix("Provider asked to retry after ")?
+        .split(' ')
+        .next()?
+        .parse()
+        .ok()
 }
 /// True only when the provider itself refused the request as too large for its context window.
 pub fn context_overflow(error: &str) -> bool {
@@ -92,6 +126,328 @@ pub fn context(messages: &[Value], tools: &[Value]) -> Value {
 pub fn context_bytes(messages: &[Value], tools: &[Value]) -> usize {
     context(messages, tools).to_string().len()
 }
+
+#[derive(Clone, Copy, PartialEq)]
+enum Wire {
+    OpenAi,
+    Anthropic,
+}
+fn wire(profile: &Profile) -> Result<Wire, String> {
+    match profile.public["protocol"].as_str() {
+        Some("openai_chat_completions") => Ok(Wire::OpenAi),
+        Some("anthropic_messages") => Ok(Wire::Anthropic),
+        _ => Err("Unknown native provider protocol.".into()),
+    }
+}
+
+/// One provider frame's meaning, translated from either protocol into the same shape.
+#[derive(Default)]
+struct Frame {
+    text: Option<String>,
+    tool_use: Vec<ToolDelta>,
+    /// The delta carried `tool_calls` at all, whatever its value: after the completion boundary
+    /// even `null` or `[]` is a second answer.
+    tool_calls_present: bool,
+    /// That value is neither null nor an empty array, including a value this app cannot read: a
+    /// request that allows no tools refuses it instead of guessing.
+    tool_calls_set: bool,
+    /// A tool-call part without an index; the request must fail rather than pick one.
+    tool_call_without_index: bool,
+    /// A tool call the app does not execute (`function_call`); summary requests refuse it.
+    unsupported_tool_call: bool,
+    usage: Option<Value>,
+    finish: Option<String>,
+    /// A `finish_reason` this protocol does not accept, including a value that is not a string.
+    finish_rejected: bool,
+    error: bool,
+}
+struct ToolDelta {
+    index: u64,
+    id: Option<String>,
+    name: Option<String>,
+    arguments: Option<String>,
+}
+
+fn openai_frame(raw: &Value) -> Frame {
+    let mut frame = Frame::default();
+    if raw.get("error").is_some() {
+        frame.error = true;
+    }
+    if let Some(usage) = raw.get("usage").filter(|usage| !usage.is_null()) {
+        frame.usage = Some(usage.clone());
+    }
+    let Some(choice) = raw["choices"].as_array().and_then(|choices| {
+        choices
+            .iter()
+            .find(|c| c["index"].as_u64().unwrap_or(0) == 0)
+    }) else {
+        return frame;
+    };
+    let delta = &choice["delta"];
+    if let Some(tool_calls) = delta.get("tool_calls") {
+        frame.tool_calls_present = true;
+        frame.tool_calls_set =
+            !tool_calls.is_null() && !tool_calls.as_array().is_some_and(Vec::is_empty);
+        for part in tool_calls.as_array().into_iter().flatten() {
+            let Some(index) = part["index"].as_u64() else {
+                frame.tool_call_without_index = true;
+                continue;
+            };
+            frame.tool_use.push(ToolDelta {
+                index,
+                id: part["id"].as_str().map(str::to_owned),
+                name: part["function"]["name"].as_str().map(str::to_owned),
+                arguments: part["function"]["arguments"].as_str().map(str::to_owned),
+            });
+        }
+    }
+    if delta
+        .get("function_call")
+        .is_some_and(|value| !value.is_null())
+    {
+        frame.unsupported_tool_call = true;
+    }
+    if let Some(text) = delta["content"].as_str() {
+        frame.text = Some(text.to_owned());
+    }
+    if !choice["finish_reason"].is_null() {
+        match choice["finish_reason"]
+            .as_str()
+            .filter(|reason| ["stop", "tool_calls", "length"].contains(reason))
+        {
+            Some(reason) => frame.finish = Some(reason.to_owned()),
+            // `refusal` is a Messages API stop reason only: this protocol never produces one.
+            None => frame.finish_rejected = true,
+        }
+    }
+    frame
+}
+
+/// The Messages API requires alternating roles and one `system` field, so the OpenAI-shaped
+/// projection is translated here rather than by changing the shared context builder.
+fn anthropic_messages(messages: &[Value]) -> (Option<String>, Vec<Value>) {
+    let mut system: Vec<String> = Vec::new();
+    let mut out: Vec<Value> = Vec::new();
+    let mut push = |role: &str, blocks: Vec<Value>| {
+        if blocks.is_empty() {
+            return;
+        }
+        if out.last().is_some_and(|last| last["role"] == json!(role)) {
+            if let Some(content) = out.last_mut().unwrap()["content"].as_array_mut() {
+                content.extend(blocks);
+                return;
+            }
+        }
+        out.push(json!({"role":role,"content":blocks}));
+    };
+    for message in messages {
+        let role = message["role"].as_str().unwrap_or("");
+        match role {
+            "system" => {
+                if let Some(text) = message["content"].as_str() {
+                    system.push(text.to_owned());
+                }
+            }
+            "tool" => {
+                let text = message["content"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| message["content"].to_string());
+                push(
+                    "user",
+                    vec![
+                        json!({"type":"tool_result","tool_use_id":message["tool_call_id"].as_str().unwrap_or(""),"content":text}),
+                    ],
+                );
+            }
+            "assistant" => {
+                let mut blocks = Vec::new();
+                if let Some(text) = message["content"].as_str().filter(|text| !text.is_empty()) {
+                    blocks.push(json!({"type":"text","text":text}));
+                }
+                for call in message["tool_calls"].as_array().into_iter().flatten() {
+                    let input = call["function"]["arguments"]
+                        .as_str()
+                        .and_then(|args| serde_json::from_str::<Value>(args).ok())
+                        .filter(Value::is_object)
+                        .unwrap_or_else(|| json!({}));
+                    blocks.push(json!({"type":"tool_use","id":call["id"],"name":call["function"]["name"],"input":input}));
+                }
+                push("assistant", blocks);
+            }
+            _ => {
+                let mut blocks = Vec::new();
+                match &message["content"] {
+                    Value::String(text) if !text.is_empty() => {
+                        blocks.push(json!({"type":"text","text":text}));
+                    }
+                    Value::Array(parts) => {
+                        for part in parts {
+                            match part["type"].as_str() {
+                                Some("text") => {
+                                    blocks.push(json!({"type":"text","text":part["text"]}))
+                                }
+                                Some("image_url") => {
+                                    if let Some((mime, data)) = part["image_url"]["url"]
+                                        .as_str()
+                                        .and_then(|url| url.strip_prefix("data:"))
+                                        .and_then(|rest| rest.split_once(";base64,"))
+                                    {
+                                        blocks.push(json!({"type":"image","source":{"type":"base64","media_type":mime,"data":data}}));
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                push("user", blocks);
+            }
+        }
+    }
+    ((!system.is_empty()).then(|| system.join("\n\n")), out)
+}
+
+fn anthropic_tools(tools: &[Value]) -> Vec<Value> {
+    tools
+        .iter()
+        .filter_map(|tool| {
+            let function = &tool["function"];
+            let name = function["name"].as_str()?;
+            Some(json!({
+                "name":name,
+                "description":function["description"].as_str().unwrap_or(""),
+                "input_schema":input_schema(function["parameters"].clone()),
+            }))
+        })
+        .collect()
+}
+fn input_schema(value: Value) -> Value {
+    if value.is_object() {
+        value
+    } else {
+        json!({"type":"object","properties":{}})
+    }
+}
+
+fn anthropic_usage(usage: &Value) -> Value {
+    let mut normalized = usage.clone();
+    if let Some(input) = usage.get("input_tokens").filter(|value| value.is_number()) {
+        normalized["prompt_tokens"] = input.clone();
+    }
+    if let Some(output) = usage.get("output_tokens").filter(|value| value.is_number()) {
+        normalized["completion_tokens"] = output.clone();
+    }
+    normalized
+}
+
+fn anthropic_frame(raw: &Value) -> Frame {
+    let mut frame = Frame::default();
+    match raw["type"].as_str() {
+        Some("error") => frame.error = true,
+        Some("message_start") => {
+            let usage = &raw["message"]["usage"];
+            if usage.is_object() {
+                frame.usage = Some(anthropic_usage(usage));
+            }
+        }
+        Some("content_block_start") => {
+            let index = raw["index"].as_u64().unwrap_or(0);
+            match raw["content_block"]["type"].as_str() {
+                Some("text") => {
+                    if let Some(text) = raw["content_block"]["text"].as_str() {
+                        frame.text = Some(text.to_owned());
+                    }
+                }
+                Some("tool_use") => frame.tool_use.push(ToolDelta {
+                    index,
+                    id: raw["content_block"]["id"].as_str().map(str::to_owned),
+                    name: raw["content_block"]["name"].as_str().map(str::to_owned),
+                    arguments: raw["content_block"]["input"]
+                        .as_object()
+                        .filter(|input| !input.is_empty())
+                        .map(|input| Value::Object(input.clone()).to_string()),
+                }),
+                _ => {}
+            }
+        }
+        Some("content_block_delta") => {
+            let index = raw["index"].as_u64().unwrap_or(0);
+            match raw["delta"]["type"].as_str() {
+                Some("text_delta") => {
+                    if let Some(text) = raw["delta"]["text"].as_str() {
+                        frame.text = Some(text.to_owned());
+                    }
+                }
+                Some("input_json_delta") => frame.tool_use.push(ToolDelta {
+                    index,
+                    id: None,
+                    name: None,
+                    arguments: raw["delta"]["partial_json"].as_str().map(str::to_owned),
+                }),
+                _ => {}
+            }
+        }
+        Some("message_delta") => {
+            if let Some(usage) = raw["usage"].as_object().filter(|usage| !usage.is_empty()) {
+                frame.usage = Some(anthropic_usage(&Value::Object(usage.clone())));
+            }
+            frame.finish = match raw["delta"]["stop_reason"].as_str() {
+                Some("tool_use") => Some("tool_calls".into()),
+                Some("max_tokens") => Some("length".into()),
+                Some("end_turn" | "stop_sequence") => Some("stop".into()),
+                Some("refusal") => Some("refusal".into()),
+                _ => None,
+            };
+        }
+        // `message_stop` closes the stream; the completion boundary is the stop reason in
+        // `message_delta`, so this frame adds none.
+        _ => {}
+    }
+    frame
+}
+
+fn frame(wire: Wire, raw: &Value) -> Frame {
+    match wire {
+        Wire::OpenAi => openai_frame(raw),
+        Wire::Anthropic => anthropic_frame(raw),
+    }
+}
+
+fn body(
+    wire: Wire,
+    profile: &Profile,
+    messages: &[Value],
+    tools: &[Value],
+    max_tokens: Option<u64>,
+) -> Value {
+    let mut body = context(messages, tools);
+    body["model"] = profile.public["model"].clone();
+    body["stream"] = json!(true);
+    match wire {
+        Wire::OpenAi => {
+            body["stream_options"] = json!({"include_usage":true});
+            if let Some(max_tokens) = max_tokens {
+                body["max_tokens"] = json!(max_tokens);
+            }
+        }
+        Wire::Anthropic => {
+            body.as_object_mut().unwrap().remove("tools");
+            let (system, messages) = anthropic_messages(messages);
+            body["messages"] = json!(messages);
+            if let Some(system) = system {
+                body["system"] = json!(system);
+            }
+            if !tools.is_empty() {
+                body["tools"] = json!(anthropic_tools(tools));
+            }
+            body["max_tokens"] = json!(max_tokens.unwrap_or(ANTHROPIC_DEFAULT_MAX_TOKENS));
+        }
+    }
+    body
+}
+
 pub async fn stream(
     profile: &Profile,
     messages: Vec<Value>,
@@ -113,7 +469,7 @@ pub async fn stream_for(
     stream_with(profile, messages, tools, cancel, purpose, None, emit).await
 }
 
-/// One sampling request: no tools, the approved `max_tokens`, and no chat rendering.
+/// One sampling request: no tools, the approved `max_tokens`, no chat rendering and one attempt.
 pub async fn sampling(
     profile: &Profile,
     messages: Vec<Value>,
@@ -142,6 +498,13 @@ async fn stream_with(
     max_tokens: Option<u64>,
     mut emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
 ) -> Result<Value, String> {
+    let wire = wire(profile)?;
+    // One sampling approval authorizes exactly one provider request; chat keeps bounded retries.
+    let max_attempts = if purpose == "sampling" {
+        1
+    } else {
+        MAX_ATTEMPTS
+    };
     let _ = rustls::crypto::ring::default_provider().install_default();
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -155,28 +518,25 @@ async fn stream_with(
     }
     let request_identity = uuid::Uuid::new_v4().to_string();
     emit(
-        json!({"type":"provider_request","requestId":request_identity,"purpose":purpose,"model":profile.public["model"],"messageCount":messages.len(),"contextJsonBytes":context_bytes(&messages,&tools),"toolsetId":super::mcp::hash(&json!({"definitions":tools,"mcp":[]}))}),
+        json!({"type":"provider_request","requestId":request_identity,"purpose":purpose,"protocol":profile.public["protocol"],"model":profile.public["model"],"messageCount":messages.len(),"contextJsonBytes":context_bytes(&messages,&tools),"toolsetId":super::mcp::hash(&json!({"definitions":tools,"mcp":[]}))}),
         None,
     )?;
-    let mut body = context(&messages, &tools);
-    body["model"] = profile.public["model"].clone();
-    body["stream"] = json!(true);
-    body["stream_options"] = json!({"include_usage":true});
-    if let Some(max_tokens) = max_tokens {
-        body["max_tokens"] = json!(max_tokens);
-    }
-    let request_body = body.to_string();
+    let request_body = body(wire, profile, &messages, &tools, max_tokens).to_string();
     let mut response = None;
-    for attempt in 1..=MAX_ATTEMPTS {
+    for attempt in 1..=max_attempts {
         if cancel.load(Ordering::SeqCst) {
             return Err("Cancelled".into());
         }
         let request = client
             .post(profile.public["endpoint"].as_str().unwrap())
-            .bearer_auth(&profile.api_key)
-            .header("Content-Type", "application/json")
-            .body(request_body.clone())
-            .send();
+            .header("Content-Type", "application/json");
+        let request = match wire {
+            Wire::OpenAi => request.bearer_auth(&profile.api_key),
+            Wire::Anthropic => request
+                .header("x-api-key", &profile.api_key)
+                .header("anthropic-version", "2023-06-01"),
+        };
+        let request = request.body(request_body.clone()).send();
         let candidate = tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result};
         match candidate {
             Ok(candidate) if candidate.status().is_success() => {
@@ -213,7 +573,7 @@ async fn stream_with(
                         }
                     }
                 }
-                if !RETRYABLE.contains(&status) || attempt == MAX_ATTEMPTS {
+                if !RETRYABLE.contains(&status) || attempt == max_attempts {
                     return Err(format!("Provider returned HTTP {status}."));
                 }
                 let delay = retry_delay(Some(&headers), &text, attempt);
@@ -224,7 +584,7 @@ async fn stream_with(
                 retry_wait(delay, &cancel).await?;
             }
             Err(_) => {
-                if attempt == MAX_ATTEMPTS {
+                if attempt == max_attempts {
                     return Err("Provider connection failed (URL and credentials redacted).".into());
                 }
                 let delay = retry_delay(None, "", attempt);
@@ -242,6 +602,7 @@ async fn stream_with(
         .get("x-request-id")
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
+    let protocol = profile.public["protocol"].as_str().unwrap_or("");
     let mut buffer = Vec::new();
     let mut total = 0;
     let mut text = String::new();
@@ -250,6 +611,9 @@ async fn stream_with(
     let mut finished = false;
     let mut truncated = false;
     let mut finish_reason = String::new();
+    // Provider usage arrives in more than one frame on the Messages API; the merged view is what
+    // every usage event carries, and each original frame stays complete under `provider.raw`.
+    let mut usage_total: Option<Value> = None;
     while !done {
         let chunk = tokio::select! {_ = cancelled(&cancel)=>return Err("Cancelled".into()),r=response.chunk()=>r.map_err(|_|"Provider stream was interrupted.")?};
         let Some(chunk) = chunk else {
@@ -277,10 +641,10 @@ async fn stream_with(
             if end > MAX_FRAME {
                 return Err("Provider frame exceeded the size limit.".into());
             }
-            let frame = buffer.drain(..end + sep).collect::<Vec<_>>();
-            let frame =
-                std::str::from_utf8(&frame[..end]).map_err(|_| "Provider sent invalid UTF-8.")?;
-            let data = frame
+            let frame_bytes = buffer.drain(..end + sep).collect::<Vec<_>>();
+            let frame_text = std::str::from_utf8(&frame_bytes[..end])
+                .map_err(|_| "Provider sent invalid UTF-8.")?;
+            let data = frame_text
                 .lines()
                 .filter_map(|l| {
                     l.strip_prefix("data:")
@@ -297,117 +661,139 @@ async fn stream_with(
             }
             let raw: Value =
                 serde_json::from_str(&data).map_err(|_| "Provider sent malformed JSON.")?;
-            let name = frame
+            let name = frame_text
                 .lines()
                 .find_map(|l| l.strip_prefix("event:"))
                 .unwrap_or("message")
                 .trim();
-            let provider = json!({"protocol":"openai_chat_completions","requestId":request_id,"eventName":name,"raw":raw});
+            let provider =
+                json!({"protocol":protocol,"requestId":request_id,"eventName":name,"raw":raw});
             emit(
                 json!({"type":"provider_frame","requestId":request_identity,"purpose":purpose}),
                 Some(provider),
             )?;
-            if raw.get("error").is_some() {
-                if mentions_overflow(&raw["error"].to_string()) {
-                    let detail = raw["error"]
-                        .to_string()
-                        .chars()
-                        .take(1024)
-                        .collect::<String>();
+            let parsed = frame(wire, &raw);
+            if parsed.error {
+                let detail = raw["error"].to_string();
+                if mentions_overflow(&detail) {
+                    let detail = detail.chars().take(1024).collect::<String>();
                     return Err(format!("{CONTEXT_OVERFLOW} {detail}"));
+                }
+                if ["overloaded", "rate_limit"]
+                    .iter()
+                    .any(|marker| detail.contains(marker))
+                {
+                    return Err("Provider is overloaded (details retained in raw event).".into());
                 }
                 return Err("Provider reported an error (details retained in raw event).".into());
             }
-            if let Some(u) = raw.get("usage").filter(|u| !u.is_null()) {
+            if let Some(usage) = parsed.usage {
+                // The Messages API reports usage in more than one frame, so its events carry the
+                // merged view. OpenAI sends one usage frame and it is forwarded unedited.
+                let usage = match wire {
+                    Wire::Anthropic => {
+                        let merged = match usage_total.take() {
+                            Some(mut total) => {
+                                if let (Some(total), Some(next)) =
+                                    (total.as_object_mut(), usage.as_object())
+                                {
+                                    for (key, value) in next {
+                                        total.insert(key.clone(), value.clone());
+                                    }
+                                }
+                                total
+                            }
+                            None => usage,
+                        };
+                        usage_total = Some(merged.clone());
+                        merged
+                    }
+                    Wire::OpenAi => usage,
+                };
                 emit(
-                    json!({"type":"usage","usage":u,"requestId":request_identity,"purpose":purpose}),
+                    json!({"type":"usage","usage":usage,"requestId":request_identity,"purpose":purpose}),
                     None,
                 )?;
             }
-            if let Some(choice) = raw["choices"]
-                .as_array()
-                .and_then(|c| c.iter().find(|c| c["index"].as_u64().unwrap_or(0) == 0))
+            if matches!(purpose, "compaction" | "sampling" | "goal_check")
+                && (parsed.tool_calls_set
+                    || parsed.unsupported_tool_call
+                    || !parsed.tool_use.is_empty())
             {
-                let delta = &choice["delta"];
-                if matches!(purpose, "compaction" | "sampling")
-                    && (delta
-                        .get("tool_calls")
-                        .is_some_and(|v| !v.is_null() && !v.as_array().is_some_and(Vec::is_empty))
-                        || delta.get("function_call").is_some_and(|v| !v.is_null()))
+                return Err("Provider returned tool calls for a request that allows none.".into());
+            }
+            if finished
+                && (parsed.text.as_deref().is_some_and(|s| !s.is_empty())
+                    || parsed.tool_calls_present
+                    || !parsed.tool_use.is_empty())
+            {
+                return Err("Provider sent content after its completion boundary.".into());
+            }
+            if let Some(s) = parsed.text {
+                text.push_str(&s);
+                if matches!(purpose, "compaction" | "sampling" | "goal_check")
+                    && text.len() > 64 * 1024
                 {
-                    return Err(
-                        "Provider returned tool calls for a request that allows none.".into(),
-                    );
+                    return Err("Provider response exceeded 64 KiB for this purpose.".into());
                 }
-                if finished
-                    && (delta["content"].as_str().is_some_and(|s| !s.is_empty())
-                        || delta.get("tool_calls").is_some())
-                {
-                    return Err("Provider sent content after its completion boundary.".into());
+                if !matches!(purpose, "compaction" | "sampling" | "goal_check") {
+                    emit(json!({"type":"text_delta","text":s}), None)?;
                 }
-                if let Some(s) = delta["content"].as_str() {
-                    text.push_str(s);
-                    if matches!(purpose, "compaction" | "sampling") && text.len() > 64 * 1024 {
-                        return Err("Provider response exceeded 64 KiB for this purpose.".into());
-                    }
-                    if !matches!(purpose, "compaction" | "sampling") {
-                        emit(json!({"type":"text_delta","text":s}), None)?;
-                    }
+            }
+            if parsed.tool_call_without_index {
+                return Err("Provider tool call has no index.".into());
+            }
+            for part in parsed.tool_use {
+                if part.index > 127 {
+                    return Err("Too many provider tool calls.".into());
                 }
-                if let Some(parts) = delta["tool_calls"].as_array() {
-                    for part in parts {
-                        let index = part["index"]
-                            .as_u64()
-                            .ok_or("Provider tool call has no index.")?;
-                        if index > 127 {
-                            return Err("Too many provider tool calls.".into());
-                        }
-                        let call = calls.entry(index).or_default();
-                        if let Some(id) = part["id"].as_str() {
-                            if !call.0.is_empty() && call.0 != id {
-                                return Err("Provider changed a tool call ID.".into());
-                            }
-                            call.0 = id.into();
-                        }
-                        if let Some(name) = part["function"]["name"].as_str() {
-                            call.1.push_str(name);
-                        }
-                        if let Some(args) = part["function"]["arguments"].as_str() {
-                            call.2.push_str(args);
-                        }
+                let call = calls.entry(part.index).or_default();
+                if let Some(id) = part.id {
+                    if !call.0.is_empty() && call.0 != id {
+                        return Err("Provider changed a tool call ID.".into());
                     }
+                    call.0 = id;
                 }
-                if !choice["finish_reason"].is_null() {
-                    if !matches!(
-                        choice["finish_reason"].as_str(),
-                        Some("stop" | "tool_calls" | "length")
-                    ) {
-                        return Err(
-                            "Provider stopped before a complete assistant/tool message.".into()
-                        );
-                    }
-                    if finished {
-                        return Err("Provider sent multiple completion boundaries.".into());
-                    }
-                    finish_reason = choice["finish_reason"].as_str().unwrap().into();
-                    truncated = finish_reason == "length";
-                    finished = true;
+                if let Some(name) = part.name {
+                    call.1.push_str(&name);
                 }
+                if let Some(args) = part.arguments {
+                    call.2.push_str(&args);
+                }
+            }
+            if parsed.finish_rejected {
+                return Err("Provider stopped before a complete assistant/tool message.".into());
+            }
+            if let Some(reason) = parsed.finish {
+                if !matches!(
+                    reason.as_str(),
+                    "stop" | "tool_calls" | "length" | "refusal"
+                ) {
+                    return Err("Provider stopped before a complete assistant/tool message.".into());
+                }
+                if finished {
+                    return Err("Provider sent multiple completion boundaries.".into());
+                }
+                finish_reason = reason;
+                truncated = finish_reason == "length";
+                finished = true;
             }
         }
         if buffer.len() > MAX_FRAME {
             return Err("Provider frame exceeded the size limit.".into());
         }
     }
-    if matches!(purpose, "compaction" | "sampling")
+    if matches!(purpose, "compaction" | "sampling" | "goal_check")
         && buffer.iter().any(|b| !b.is_ascii_whitespace())
     {
         return Err("Provider stream ended with an incomplete trailing frame.".into());
     }
+    // The completion boundary is the finish reason (OpenAI) or `message_delta.stop_reason`
+    // (Messages API); `message_stop` only closes the stream.
     if !finished {
         return Err("Provider stream ended before a completed message.".into());
     }
-    if matches!(purpose, "compaction" | "sampling")
+    if matches!(purpose, "compaction" | "sampling" | "goal_check")
         && (finish_reason != "stop" || !calls.is_empty() || text.trim().is_empty())
     {
         return Err(
@@ -420,7 +806,7 @@ async fn stream_with(
         if id.is_empty() || name.is_empty() || !ids.insert(id.clone()) {
             return Err("Provider sent missing or duplicate tool IDs.".into());
         }
-        if matches!(purpose, "compaction" | "sampling") {
+        if matches!(purpose, "compaction" | "sampling" | "goal_check") {
             let _: Value = serde_json::from_str(&args)
                 .map_err(|_| "Provider sent malformed tool arguments.")?;
         }
@@ -440,6 +826,15 @@ async fn stream_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn profile(protocol: &str) -> Profile {
+        Profile {
+            id: "p".into(),
+            public: json!({"id":"p","name":"Test","protocol":protocol,"endpoint":"http://127.0.0.1:1/exact/chat/completions","model":"model-x"}),
+            api_key: "mock".into(),
+        }
+    }
+
     #[test]
     fn retry_delays_prefer_explicit_waits_and_stay_bounded() {
         let mut headers = reqwest::header::HeaderMap::new();
@@ -465,6 +860,43 @@ mod tests {
         assert!(retry_delay(None, "", 40) <= RETRY_CAP);
     }
     #[test]
+    fn only_a_failure_that_time_can_fix_is_an_outage() {
+        for error in [
+            "Provider connection failed (URL and credentials redacted).",
+            "Provider asked to retry after 120 seconds; wait before sending another message.",
+            "Provider did not return a response.",
+            "Provider is overloaded (details retained in raw event).",
+            "Provider stream was interrupted.",
+            "Provider stream ended before a completed message.",
+            "Provider returned HTTP 429.",
+            "Provider returned HTTP 503.",
+            "Provider returned HTTP 529.",
+        ] {
+            assert!(outage(error), "{error}");
+        }
+        for error in [
+            "Provider returned HTTP 400.",
+            "Provider returned HTTP 401.",
+            "Provider returned HTTP 403.",
+            "Provider returned HTTP 404.",
+            "Provider reported an error (details retained in raw event).",
+            "Provider rejected the request because it exceeds the model context window.",
+            "Provider sent malformed JSON.",
+            "Native model loop panicked; execution stopped",
+            "",
+        ] {
+            assert!(!outage(error), "{error}");
+        }
+        assert_eq!(
+            retry_after(
+                "Provider asked to retry after 120 seconds; wait before sending another message."
+            ),
+            Some(120)
+        );
+        assert_eq!(retry_after("Provider returned HTTP 429."), None);
+    }
+
+    #[test]
     fn only_provider_context_overflow_text_is_classified() {
         for text in [
             "context_length_exceeded",
@@ -482,5 +914,175 @@ mod tests {
             "{CONTEXT_OVERFLOW} maximum context length is 126000 tokens"
         )));
         assert!(!context_overflow("Provider returned HTTP 400."));
+    }
+
+    /// One assistant answer, one tool call across several deltas, usage and the completion
+    /// boundary read the same on both protocols.
+    #[test]
+    fn the_frame_seam_reads_both_protocols_into_one_shape() {
+        let openai = openai_frame(
+            &json!({"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}),
+        );
+        assert_eq!(openai.text.as_deref(), Some("Hi"));
+        assert!(openai.finish.is_none());
+        let anthropic = anthropic_frame(
+            &json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}),
+        );
+        assert_eq!(anthropic.text.as_deref(), Some("Hi"));
+
+        let openai = openai_frame(
+            &json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-1","function":{"name":"read_file","arguments":"{\"path\":"}}]},"finish_reason":"tool_calls"}]}),
+        );
+        let anthropic = anthropic_frame(
+            &json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call-1","name":"read_file","input":{}}}),
+        );
+        assert_eq!(openai.tool_use.len(), 1);
+        assert_eq!(anthropic.tool_use.len(), 1);
+        assert_eq!(openai.tool_use[0].id.as_deref(), Some("call-1"));
+        assert_eq!(anthropic.tool_use[0].index, 1);
+        assert_eq!(openai.finish.as_deref(), Some("tool_calls"));
+        let delta = anthropic_frame(
+            &json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":"}}),
+        );
+        assert_eq!(delta.tool_use[0].arguments.as_deref(), Some("{\"path\":"));
+
+        // A tool-free request refuses any `tool_calls` that is not null or an empty array, and a
+        // malformed value counts: reading it as "no calls" was a regression.
+        let malformed = openai_frame(
+            &json!({"choices":[{"index":0,"delta":{"tool_calls":{"malformed":"must reject"}},"finish_reason":"stop"}]}),
+        );
+        assert!(malformed.tool_calls_present);
+        assert!(malformed.tool_calls_set);
+        assert!(malformed.tool_use.is_empty());
+        let empty = openai_frame(&json!({"choices":[{"index":0,"delta":{"tool_calls":[]}}]}));
+        assert!(empty.tool_calls_present);
+        assert!(!empty.tool_calls_set);
+        let null = openai_frame(&json!({"choices":[{"index":0,"delta":{"tool_calls":null}}]}));
+        assert!(null.tool_calls_present);
+        assert!(!null.tool_calls_set);
+        // A tool call with no index fails the request instead of being read as index 0.
+        assert!(openai_frame(&json!({"choices":[{"index":0,"delta":{"tool_calls":[{"id":"c","function":{"name":"n","arguments":"{}"}}]}}]})).tool_call_without_index);
+        // `refusal` is the Messages API's stop reason; this protocol never produces one, and a
+        // finish reason that is not a string is refused too.
+        assert!(
+            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":"refusal"}]}))
+                .finish_rejected
+        );
+        assert!(
+            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":0}]}))
+                .finish_rejected
+        );
+        assert!(
+            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":null}]}))
+                .finish
+                .is_none()
+        );
+
+        let usage = anthropic_frame(
+            &json!({"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1,"cache_read_input_tokens":3}}}),
+        );
+        let usage = usage.usage.unwrap();
+        assert_eq!(usage["prompt_tokens"], 7);
+        assert_eq!(usage["completion_tokens"], 1);
+        assert_eq!(usage["cache_read_input_tokens"], 3);
+        let final_usage = anthropic_frame(&json!({"type":"message_delta","delta":{"stop_reason":"refusal"},"usage":{"output_tokens":9}})).usage.unwrap();
+        assert_eq!(final_usage["completion_tokens"], 9);
+
+        assert_eq!(
+            anthropic_frame(&json!({"type":"message_delta","delta":{"stop_reason":"end_turn"}}))
+                .finish
+                .as_deref(),
+            Some("stop")
+        );
+        assert_eq!(
+            anthropic_frame(&json!({"type":"message_delta","delta":{"stop_reason":"max_tokens"}}))
+                .finish
+                .as_deref(),
+            Some("length")
+        );
+        assert_eq!(
+            anthropic_frame(&json!({"type":"message_delta","delta":{"stop_reason":"refusal"}}))
+                .finish
+                .as_deref(),
+            Some("refusal")
+        );
+        assert!(
+            anthropic_frame(&json!({"type":"error","error":{"type":"overloaded_error"}})).error
+        );
+    }
+
+    #[test]
+    fn the_anthropic_request_translates_the_shared_context() {
+        let messages = vec![
+            json!({"role":"system","content":"Be exact."}),
+            json!({"role":"user","content":"read it"}),
+            json!({"role":"assistant","content":"sure","tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a\"}"}}]}),
+            json!({"role":"tool","tool_call_id":"c1","content":"file body"}),
+            json!({"role":"tool","tool_call_id":"c2","content":"second body"}),
+        ];
+        let tools = vec![
+            json!({"type":"function","function":{"name":"read_file","description":"Read","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}}),
+        ];
+        let request = body(
+            Wire::Anthropic,
+            &profile("anthropic_messages"),
+            &messages,
+            &tools,
+            None,
+        );
+        assert_eq!(request["system"], "Be exact.");
+        assert_eq!(request["max_tokens"], ANTHROPIC_DEFAULT_MAX_TOKENS);
+        assert_eq!(request["stream"], true);
+        assert!(request.get("stream_options").is_none());
+        assert_eq!(request["messages"][0]["role"], "user");
+        assert_eq!(request["messages"][0]["content"][0]["text"], "read it");
+        assert_eq!(request["messages"][1]["content"][1]["type"], "tool_use");
+        assert_eq!(
+            request["messages"][1]["content"][1]["input"],
+            json!({"path":"a"})
+        );
+        // Two consecutive tool results become one user message: the API wants alternating roles.
+        assert_eq!(request["messages"][2]["role"], "user");
+        assert_eq!(
+            request["messages"][2]["content"].as_array().unwrap().len(),
+            2
+        );
+        assert_eq!(request["messages"][2]["content"][0]["tool_use_id"], "c1");
+        assert_eq!(
+            request["tools"][0]["input_schema"]["properties"]["path"]["type"],
+            "string"
+        );
+        assert!(request["tools"][0].get("function").is_none());
+
+        let openai = body(
+            Wire::OpenAi,
+            &profile("openai_chat_completions"),
+            &messages,
+            &tools,
+            Some(300),
+        );
+        assert_eq!(openai["max_tokens"], 300);
+        assert_eq!(openai["stream_options"]["include_usage"], true);
+        assert_eq!(openai["tools"][0]["function"]["name"], "read_file");
+        assert!(openai.get("system").is_none());
+    }
+
+    #[test]
+    fn an_image_projection_becomes_an_anthropic_image_block() {
+        let messages = vec![json!({"role":"user","content":[
+            {"type":"text","text":"look"},
+            {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}
+        ]})];
+        let request = body(
+            Wire::Anthropic,
+            &profile("anthropic_messages"),
+            &messages,
+            &[],
+            Some(100),
+        );
+        let content = request["messages"][0]["content"].as_array().unwrap();
+        assert_eq!(content[1]["type"], "image");
+        assert_eq!(content[1]["source"]["media_type"], "image/png");
+        assert_eq!(content[1]["source"]["data"], "AAAA");
     }
 }

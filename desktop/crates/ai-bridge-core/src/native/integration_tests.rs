@@ -1,7 +1,16 @@
 //! Real loopback HTTP/SSE, temporary home/workspace, real native tools, no external agent/API.
+#[path = "anthropic_tests.rs"]
+mod anthropic_tests;
 #[path = "delegation_tests.rs"]
 mod delegation_tests;
-use super::{NativeRuntime, Turn};
+#[path = "goal_tests.rs"]
+mod goal_tests;
+#[path = "hooks_tests.rs"]
+mod hooks_tests;
+#[path = "provider_profiles_tests.rs"]
+mod provider_profiles_tests;
+use super::{NativeRuntime, PermissionAnswer, Turn};
+use crate::host::Host as _;
 use crate::protocol::MessageType;
 use crate::testing::TestRig;
 use serde_json::{json, Value};
@@ -159,6 +168,20 @@ fn configure(rig: &TestRig, gateway: &Gateway, session: &str, cwd: &str) {
         .subscribe("native-window", session, Some(cwd));
 }
 
+/// A second runtime on the same paths, the way a restart builds one. It shares the rig's credential
+/// store, because a real restart keeps the provider key where the host put it.
+fn reload(rig: &TestRig) -> Arc<NativeRuntime> {
+    let runtime = NativeRuntime::new(
+        &rig.paths,
+        rig.services.sessions.clone(),
+        rig.services.tasks.clone(),
+    );
+    runtime
+        .config
+        .set_credential_store(rig.host.credential_store());
+    runtime
+}
+
 fn turn(session: &str, cwd: &str, text: &str) -> Turn {
     Turn {
         operation: None,
@@ -169,6 +192,8 @@ fn turn(session: &str, cwd: &str, text: &str) -> Turn {
         message_id: uuid::Uuid::new_v4().to_string(),
         mode: None,
         roots: vec![cwd.into()],
+        goal: None,
+        origin: None,
     }
 }
 
@@ -461,12 +486,15 @@ async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
         assert_eq!(mcp.calls(), 0);
         if behavior == "plan" {
             assert!(mcp.requests.lock().unwrap().is_empty());
+            // Plan mode keeps the read-only file tools and, since this version, the two web
+            // readers: web_fetch and web_search change nothing on the machine and each still asks
+            // for its own approval.
             assert_eq!(
                 gateway.requests.lock().unwrap()[0]["tools"]
                     .as_array()
                     .unwrap()
                     .len(),
-                3 + super::delegation::definitions().len()
+                5 + super::delegation::definitions().len()
             );
         }
     }
@@ -741,11 +769,7 @@ async fn native_workflow_reads_searches_approves_edits_commands_and_reloads_raw_
             .contains("mock-native-secret"));
         assert!(rig.services.cli.live().pids().is_empty());
     }
-    let reloaded = NativeRuntime::new(
-        &rig.paths,
-        rig.services.sessions.clone(),
-        rig.services.tasks.clone(),
-    );
+    let reloaded = reload(&rig);
     assert_eq!(reloaded.store.read(&cwd, session).unwrap(), records);
     let checkpoint = records
         .iter()
@@ -908,11 +932,7 @@ async fn native_stop_during_permission_resumes_without_replaying_uncertain_mutat
         .is_err());
     assert!(answer(&rig.services.native, &permission, true).is_err());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
-    let reloaded = NativeRuntime::new(
-        &rig.paths,
-        rig.services.sessions.clone(),
-        rig.services.tasks.clone(),
-    );
+    let reloaded = reload(&rig);
     reloaded
         .execute(
             turn(session, &cwd, "Continue after inspecting current files"),
@@ -1052,6 +1072,187 @@ async fn native_failed_queued_turn_never_ends_the_next_permission_wait() {
 }
 
 #[tokio::test]
+async fn a_text_attachment_sent_through_the_real_send_path_reaches_the_model() {
+    let gateway = Gateway::new(vec![Reply::final_text("noted")]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-text-attachment");
+    let file = std::path::Path::new(&cwd).join("notes.txt");
+    let text = "the notes a user attached";
+    std::fs::write(&file, text).unwrap();
+    rig.set_cli_path("definitely-absent-native-test-agent.exe");
+    rig.services
+        .settings
+        .save_setting_to_file("harness", &json!("native"))
+        .await;
+    rig.services
+        .native
+        .config
+        .update(
+            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+        )
+        .unwrap();
+    rig.services.connections.add("native-window");
+
+    // Exactly what the composer sends: `SEND_MESSAGE` with the picked file's payload.
+    rig.router()
+        .handle(
+            "native-window",
+            crate::testing::envelope(
+                "SEND_MESSAGE",
+                Some("send-text"),
+                json!({
+                    "workingDir":cwd,
+                    "sessionId":"text-attachment",
+                    "content":"look at this",
+                    "userMessageId":"user-text",
+                    "attachments":[{
+                        "type":"file",
+                        "fileName":"notes.txt",
+                        "absolutePath":file.display().to_string(),
+                    }],
+                }),
+            ),
+        )
+        .await;
+    // The send is acknowledged as accepted, not refused.
+    let sent = rig.sink.sent_to("native-window");
+    let ack = sent
+        .iter()
+        .find(|e| {
+            e.kind == "ACK"
+                && e.payload
+                    .as_ref()
+                    .is_some_and(|payload| payload["requestId"] == json!("send-text"))
+        })
+        .expect("the send is acknowledged");
+    assert!(
+        ack.payload.as_ref().unwrap()["status"] != json!("error"),
+        "{:?}",
+        ack.payload
+    );
+    wait_event(&rig, "turn_ended").await;
+
+    // The model receives the file's text in a clear delimiter.
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    let body = requests[0].to_string();
+    assert!(body.contains(text), "{body}");
+    assert!(body.contains("<file path="), "{body}");
+    assert!(body.contains("notes.txt"), "{body}");
+
+    // The journal keeps the stored copy's path and hash, never the content twice: that is what the
+    // transcript chip and a reloaded conversation read.
+    let records = rig
+        .services
+        .native
+        .store
+        .read(&cwd, "text-attachment")
+        .unwrap();
+    let started = records
+        .iter()
+        .find(|record| record["event"]["type"] == "turn_started")
+        .unwrap();
+    let saved = &started["event"]["attachments"][0];
+    assert_eq!(saved["type"], json!("file"));
+    assert_eq!(saved["fileName"], json!("notes.txt"));
+    assert_eq!(saved["sourcePath"], json!(file.display().to_string()));
+    assert_eq!(saved["encoding"], json!("utf-8"));
+    assert_eq!(saved["bytes"], json!(text.len()));
+    let path = saved["path"].as_str().unwrap();
+    assert!(path.starts_with("files/"), "{path}");
+    assert_eq!(saved["sha256"].as_str().unwrap().len(), 64);
+    let stored = rig
+        .services
+        .native
+        .store
+        .directory(&cwd, "text-attachment")
+        .unwrap()
+        .join(path);
+    assert_eq!(std::fs::read_to_string(stored).unwrap(), text);
+    assert!(!records
+        .iter()
+        .map(Value::to_string)
+        .collect::<String>()
+        .contains(text));
+}
+
+#[tokio::test]
+async fn a_binary_attachment_is_refused_on_the_send_request() {
+    // The gateway would answer if anything reached it; nothing may.
+    let gateway = Gateway::new(vec![]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-binary-attachment");
+    let file = std::path::Path::new(&cwd).join("blob.bin");
+    std::fs::write(&file, b"\x00\x01\x02not text\x00").unwrap();
+    rig.set_cli_path("definitely-absent-native-test-agent.exe");
+    rig.services
+        .settings
+        .save_setting_to_file("harness", &json!("native"))
+        .await;
+    rig.services
+        .native
+        .config
+        .update(
+            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+        )
+        .unwrap();
+    rig.services.connections.add("native-window");
+
+    rig.router()
+        .handle(
+            "native-window",
+            crate::testing::envelope(
+                "SEND_MESSAGE",
+                Some("send-binary"),
+                json!({
+                    "workingDir":cwd,
+                    "sessionId":"binary-attachment",
+                    "content":"look at this",
+                    "userMessageId":"user-binary",
+                    "attachments":[{
+                        "type":"file",
+                        "fileName":"blob.bin",
+                        "absolutePath":file.display().to_string(),
+                    }],
+                }),
+            ),
+        )
+        .await;
+
+    // The refusal comes back on that same request, before anything was acknowledged as sent.
+    let sent = rig.sink.sent_to("native-window");
+    let ack = sent
+        .iter()
+        .find(|e| {
+            e.kind == "ACK"
+                && e.payload
+                    .as_ref()
+                    .is_some_and(|payload| payload["requestId"] == json!("send-binary"))
+        })
+        .expect("the refusal is answered on the request");
+    let payload = ack.payload.as_ref().unwrap();
+    assert_eq!(payload["status"], json!("error"), "{payload}");
+    assert!(
+        payload["error"]
+            .as_str()
+            .unwrap()
+            .contains("is not a text file; binary files are refused."),
+        "{payload}"
+    );
+    // Nothing reached the model, no turn started, and the session was not even created.
+    assert!(gateway.requests.lock().unwrap().is_empty());
+    assert!(events(&rig).is_empty(), "{:?}", events(&rig));
+    assert!(!rig.services.native.active("binary-attachment"));
+    assert!(!rig
+        .services
+        .native
+        .store
+        .directory(&cwd, "binary-attachment")
+        .unwrap()
+        .exists());
+}
+
+#[tokio::test]
 async fn native_malformed_tool_arguments_are_never_executed_and_mixed_sse_is_preserved() {
     let raw = json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"bad","function":{"name":"write_file","arguments":"{broken"}}]},"finish_reason":"tool_calls"}],"unknown":"kept"});
     let gateway = Gateway::new(vec![Reply {
@@ -1113,11 +1314,7 @@ async fn native_malformed_tool_arguments_are_never_executed_and_mixed_sse_is_pre
     assert_eq!(accounting["lastProviderUsage"]["promptTokens"], 12);
     assert_eq!(accounting["lastProviderUsage"]["completionTokens"], 5);
     assert!(accounting["contextLimitTokens"].is_null());
-    let reloaded = NativeRuntime::new(
-        &rig.services.paths,
-        rig.services.sessions.clone(),
-        rig.services.tasks.clone(),
-    );
+    let reloaded = reload(&rig);
     reloaded
         .execute(
             turn("malformed", &cwd, "inspect and continue"),
@@ -1712,6 +1909,7 @@ async fn native_mcp_stdio_sampling_is_cancelled_with_the_turn() {
     let _sampling = wait_named_permission(&rig, "mcp_sampling").await;
     rig.services.native.stop(session);
     assert!(running.await.unwrap().is_err());
+    assert!(!rig.services.native.active(session));
     assert_eq!(gateway.requests.lock().unwrap().len(), 1);
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     let event = records
@@ -2013,6 +2211,354 @@ fn answer_session(runtime: &NativeRuntime, record: &Value, approved: bool) -> Re
     )
 }
 
+/// Answer a command approval with a prefix rule. The core validates the prefix against the exact
+/// pending command before anything is remembered.
+fn answer_rule(
+    runtime: &NativeRuntime,
+    record: &Value,
+    prefix: &str,
+    all_chats: bool,
+) -> Result<(), String> {
+    runtime.answer_with_fields(
+        record["sessionId"].as_str().unwrap(),
+        PermissionAnswer {
+            run: record["runId"].as_str().unwrap(),
+            request: record["event"]["requestId"].as_str().unwrap(),
+            call: record["event"]["toolCallId"].as_str().unwrap(),
+            approved: true,
+            session: false,
+            network: false,
+            rule: Some((prefix.to_owned(), all_chats)),
+        },
+    )
+}
+
+#[tokio::test]
+async fn native_command_prefix_rule_spans_turns_and_journals_the_rule() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-rule-command");
+    let session = "native-rule-command";
+    let (program, one, two, chained) = if cfg!(windows) {
+        (
+            "Write-Output",
+            "Write-Output rule-one",
+            "Write-Output rule-two",
+            "Write-Output a; Write-Output b",
+        )
+    } else {
+        (
+            "printf",
+            "printf rule-one",
+            "printf rule-two",
+            "printf a; printf b",
+        )
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("one", "run_command", json!({"command":one}))]),
+        Reply::final_text("first done"),
+        Reply::tools(vec![("two", "run_command", json!({"command":two}))]),
+        Reply::final_text("second done"),
+        Reply::tools(vec![("three", "run_command", json!({"command":chained}))]),
+        Reply::final_text("third done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "run once");
+    let running = tokio::spawn(async move { native.execute(first, "rule-1").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    // The card proposed the program and its first argument; the user may widen it to the program.
+    assert_eq!(
+        permission["event"]["preview"]["rulePrefix"],
+        json!(format!("{program} rule-one"))
+    );
+    answer_rule(&rig.services.native, &permission, program, true).unwrap();
+    running.await.unwrap().unwrap();
+    // The mutation written by the card answer is durable, and the command itself was journaled.
+    let stored: Value = serde_json::from_str(
+        &std::fs::read_to_string(rig.paths.data_dir().join("native-permission-rules.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(stored["rules"][0]["prefix"], json!(program));
+
+    // The next command under the same program runs without a card, and the journal says why.
+    let second = turn(session, &cwd, "run again");
+    rig.services.native.execute(second, "rule-2").await.unwrap();
+    let granted = events(&rig)
+        .into_iter()
+        .find(|event| {
+            event["event"]["type"] == "permission_granted"
+                && event["event"]["toolCallId"] == json!("two")
+        })
+        .expect("the rule allowed the second command");
+    assert_eq!(granted["event"]["scope"], "rule");
+    assert_eq!(granted["event"]["rule"], json!(program));
+    // The same app-owned envelope is on disk, not only in the push stream.
+    assert!(rig
+        .services
+        .native
+        .store
+        .read(&cwd, session)
+        .unwrap()
+        .iter()
+        .any(|record| record["event"]["type"] == "permission_granted"
+            && record["event"]["rule"] == json!(program)
+            && record["event"]["toolCallId"] == json!("two")));
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_requested")
+            .count(),
+        1,
+        "a rule must not ask again for a covered command"
+    );
+
+    // Anything that can chain still asks: a rule covers one simple command only.
+    let native = rig.services.native.clone();
+    let third = turn(session, &cwd, "run chained");
+    let running = tokio::spawn(async move { native.execute(third, "rule-3").await });
+    let second_permission =
+        wait_new_permission(&rig, permission["event"]["requestId"].as_str().unwrap()).await;
+    answer(&rig.services.native, &second_permission, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_requested")
+            .count(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn a_prefix_rule_never_allows_start_process() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-rule-start-process");
+    let session = "native-rule-start-process";
+    let (program, command, watcher) = if cfg!(windows) {
+        (
+            "Write-Output",
+            "Write-Output rule-bounded",
+            "Write-Output watch",
+        )
+    } else {
+        ("printf", "printf rule-bounded", "printf watch")
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("run", "run_command", json!({"command":command}))]),
+        Reply::final_text("ran once"),
+        Reply::tools(vec![("watch", "start_process", json!({"command":watcher}))]),
+        Reply::final_text("the watcher was not started"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "run once");
+    let running = tokio::spawn(async move { native.execute(first, "rule-run").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    // The user's rule was created from a bounded command, so it is stored.
+    answer_rule(&rig.services.native, &permission, program, true).unwrap();
+    running.await.unwrap().unwrap();
+    let stored: Value = serde_json::from_str(
+        &std::fs::read_to_string(rig.paths.data_dir().join("native-permission-rules.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(stored["rules"][0]["prefix"], json!(program));
+
+    // The same program as a background process must still ask: the rule is consent
+    // for one bounded command, not for a process that keeps running after the turn.
+    let native = rig.services.native.clone();
+    let second = turn(session, &cwd, "start a watcher");
+    let running = tokio::spawn(async move { native.execute(second, "rule-process").await });
+    let start = wait_new_permission(&rig, permission["event"]["requestId"].as_str().unwrap()).await;
+    assert_eq!(start["event"]["name"], json!("start_process"));
+    assert_eq!(
+        start["event"]["preview"]["rulePrefix"],
+        Value::Null,
+        "a background process card offers no prefix rule"
+    );
+    answer(&rig.services.native, &start, false).unwrap();
+    running.await.unwrap().unwrap();
+
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_requested")
+            .count(),
+        2,
+        "the rule must not auto-allow start_process"
+    );
+    assert!(!events(&rig)
+        .iter()
+        .any(|event| event["event"]["type"] == "process_started"));
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn a_background_process_in_the_workspace_does_not_block_the_next_command() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-process-sandbox");
+    let session = "native-process-sandbox";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "start",
+            "start_process",
+            json!({"command": "while ($true) { Start-Sleep -Seconds 1 }"}),
+        )]),
+        Reply::final_text("watcher started"),
+        Reply::tools(vec![(
+            "check",
+            "run_command",
+            json!({"command": "Write-Output integration-workspace-ok"}),
+        )]),
+        Reply::final_text("probe done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+
+    // The watcher runs in the workspace and holds it as its working directory.
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "start the watcher");
+    let running = tokio::spawn(async move { native.execute(first, "process-1").await });
+    let start = wait_event(&rig, "permission_requested").await;
+    assert_eq!(start["event"]["name"], json!("start_process"));
+    answer(&rig.services.native, &start, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(
+        events(&rig)
+            .iter()
+            .any(|event| event["event"]["type"] == "process_started"),
+        "the supervised process started"
+    );
+
+    // Granting the same workspace for the next command opens a directory the running process
+    // holds without share-delete: this failed with os error 32 before the mask change.
+    let native = rig.services.native.clone();
+    let second = turn(session, &cwd, "probe the workspace");
+    let running = tokio::spawn(async move { native.execute(second, "process-2").await });
+    let probe = wait_new_permission(&rig, start["event"]["requestId"].as_str().unwrap()).await;
+    assert_eq!(probe["event"]["name"], json!("run_command"));
+    answer(&rig.services.native, &probe, true).unwrap();
+    running.await.unwrap().unwrap();
+
+    let result = events(&rig)
+        .into_iter()
+        .find(|event| {
+            event["event"]["type"] == "tool_result"
+                && event["event"]["toolCallId"] == json!("check")
+        })
+        .expect("the probe command has a result");
+    assert_eq!(result["event"]["isError"], false, "{result}");
+    assert!(
+        result["event"]["content"]["stdout"]
+            .as_str()
+            .is_some_and(|stdout| stdout.contains("integration-workspace-ok")),
+        "{result}"
+    );
+
+    // End the process and let its owned cleanup finish.
+    rig.services.native.processes.stop_session(session);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if events(&rig)
+                .iter()
+                .any(|event| event["event"]["type"] == "process_ended")
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the stopped process records its end");
+}
+
+#[tokio::test]
+async fn a_declined_rule_answer_never_creates_a_rule() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-rule-declined");
+    let session = "native-rule-declined";
+    let command = if cfg!(windows) {
+        "Write-Output nope"
+    } else {
+        "printf nope"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("one", "run_command", json!({"command":command}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let running = tokio::spawn(async move {
+        native
+            .execute(turn(session, &cwd, "decline"), "rule-4")
+            .await
+    });
+    let permission = wait_event(&rig, "permission_requested").await;
+    // A denial cannot carry a rule, and the command is not started.
+    assert!(rig
+        .services
+        .native
+        .answer_with_fields(
+            permission["sessionId"].as_str().unwrap(),
+            PermissionAnswer {
+                run: permission["runId"].as_str().unwrap(),
+                request: permission["event"]["requestId"].as_str().unwrap(),
+                call: permission["event"]["toolCallId"].as_str().unwrap(),
+                approved: false,
+                session: false,
+                network: false,
+                rule: Some(("printf".into(), true)),
+            },
+        )
+        .is_err());
+    answer(&rig.services.native, &permission, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(!rig
+        .paths
+        .data_dir()
+        .join("native-permission-rules.json")
+        .exists());
+}
+
+#[tokio::test]
+async fn a_rule_prefix_that_does_not_prefix_the_pending_command_is_refused() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-rule-prefix");
+    let session = "native-rule-prefix";
+    let command = if cfg!(windows) {
+        "Write-Output exact"
+    } else {
+        "printf exact"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("one", "run_command", json!({"command":command}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let running = tokio::spawn(async move {
+        native
+            .execute(turn(session, &cwd, "prefix"), "rule-5")
+            .await
+    });
+    let permission = wait_event(&rig, "permission_requested").await;
+    // A different program, a metacharacter, and a word that is not in the command are all refused
+    // before the decision is delivered, so the request stays answerable.
+    for prefix in ["rm -rf /", "printf; echo x", "printf nonexistent"] {
+        assert!(
+            answer_rule(&rig.services.native, &permission, prefix, false).is_err(),
+            "{prefix}"
+        );
+    }
+    answer(&rig.services.native, &permission, false).unwrap();
+    running.await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn native_session_grant_is_exact_for_a_command_and_spans_turns() {
     let rig = TestRig::new();
@@ -2212,6 +2758,127 @@ async fn native_image_attachment_is_saved_by_hash_and_read_back_as_openai_conten
     );
 }
 #[tokio::test]
+async fn task_result_apply_preview_names_a_conflict_per_file() {
+    use crate::native::worktrees::{SavedChange, WorktreeIntent};
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-task-apply");
+    let session = "native-task-apply";
+    rig.services.native.store.open(&cwd, session).unwrap();
+    let roots =
+        crate::native::tools::paths::canonical_roots(&[std::path::PathBuf::from(&cwd)]).unwrap();
+    std::fs::write(std::path::Path::new(&cwd).join("a.txt"), "outside").unwrap();
+    let intent = WorktreeIntent {
+        schema_version: 1,
+        worktree_id: "worktree".into(),
+        source_cwd: cwd.clone(),
+        intended_path: std::path::PathBuf::from(&cwd)
+            .join("unused")
+            .to_string_lossy()
+            .into_owned(),
+    };
+    let preview = crate::native::apply::preview(
+        &rig.services.native,
+        &intent,
+        &cwd,
+        session,
+        "task",
+        &roots,
+        vec![SavedChange {
+            path: "a.txt".into(),
+            change: "modified".into(),
+            before: Some(b"recorded base".to_vec()),
+            after: Some(b"child result".to_vec()),
+            error: None,
+        }],
+    )
+    .unwrap();
+    assert_eq!(preview["canApply"], false, "{preview}");
+    assert_eq!(preview["files"][0]["beforeText"], "outside");
+    assert_eq!(preview["files"][0]["afterText"], "child result");
+    assert_eq!(preview["conflicts"][0]["path"], "a.txt");
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&cwd).join("a.txt")).unwrap(),
+        "outside"
+    );
+}
+
+#[tokio::test]
+async fn native_text_file_attachment_keeps_only_path_and_hash_and_reaches_the_model() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-text-attachment");
+    let session = "native-text-attachment";
+    let gateway = Gateway::new(vec![Reply::final_text("read it")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let source = tempfile::tempdir().unwrap();
+    let notes = source.path().join("notes.txt");
+    std::fs::write(&notes, "alpha\nbeta\n").unwrap();
+    let mut request = turn(session, &cwd, "Read this");
+    request.attachments = vec![json!({
+        "type":"file","fileName":"notes.txt","absolutePath":notes
+    })];
+    rig.services
+        .native
+        .execute(request, "text-file")
+        .await
+        .unwrap();
+    {
+        let requests = gateway.requests.lock().unwrap();
+        let user = requests[0]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|message| message["role"] == "user")
+            .unwrap();
+        let blocks = user["content"].as_array().unwrap();
+        let file_text = blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str())
+            .find(|text| text.contains("<file path="))
+            .unwrap_or_else(|| panic!("the model did not receive a delimited file: {blocks:?}"));
+        assert!(file_text.contains("alpha\nbeta"));
+        assert!(file_text.contains("</file>"), "{file_text}");
+    }
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let attachment = &records
+        .iter()
+        .find(|record| record["event"]["type"] == "turn_started")
+        .unwrap()["event"]["attachments"][0];
+    assert_eq!(attachment["type"], "file");
+    assert!(attachment.get("base64").is_none());
+    assert_eq!(attachment["sourcePath"], json!(notes.to_string_lossy()));
+    let relative = attachment["path"].as_str().unwrap();
+    assert!(relative.starts_with("files/"), "{relative}");
+    assert_eq!(attachment["sha256"].as_str().unwrap().len(), 64);
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    assert_eq!(std::fs::read(dir.join(relative)).unwrap(), b"alpha\nbeta\n");
+}
+
+#[tokio::test]
+async fn a_binary_or_oversized_text_attachment_is_refused_without_a_request() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-binary-attachment");
+    let session = "native-binary-attachment";
+    let gateway = Gateway::new(vec![Reply::final_text("must not answer")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let source = tempfile::tempdir().unwrap();
+    let binary = source.path().join("image.bin");
+    std::fs::write(&binary, [0u8, 1, 2, 3]).unwrap();
+    let mut request = turn(session, &cwd, "Read this");
+    request.attachments = vec![json!({
+        "type":"file","fileName":"image.bin","absolutePath":binary
+    })];
+    let error = rig
+        .services
+        .native
+        .execute(request, "binary")
+        .await
+        .unwrap_err();
+    assert!(error.contains("binary"), "{error}");
+    assert!(gateway.requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn native_proactive_compaction_runs_before_a_request_at_the_threshold() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-threshold-compaction");
@@ -2293,4 +2960,275 @@ async fn native_session_edit_grant_never_covers_git_metadata() {
     answer(&rig.services.native, &second_permission, false).unwrap();
     running.await.unwrap().unwrap();
     assert!(!std::path::Path::new(&cwd).join(".git/config").exists());
+}
+
+#[tokio::test]
+async fn nested_rules_follow_only_the_package_the_model_touched() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-nested-rules");
+    let root = std::path::Path::new(&cwd);
+    std::fs::write(root.join("AGENTS.md"), "root rule").unwrap();
+    std::fs::create_dir_all(root.join("packages/a")).unwrap();
+    std::fs::create_dir_all(root.join("packages/b")).unwrap();
+    std::fs::write(root.join("packages/a/AGENTS.md"), "package a rule").unwrap();
+    std::fs::write(root.join("packages/b/AGENTS.md"), "package b rule").unwrap();
+    std::fs::write(root.join("packages/a/file.txt"), "hello").unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "read-1",
+            "read_file",
+            json!({"path":"packages/a/file.txt"}),
+        )]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, "nested-rules", &cwd);
+    rig.services
+        .native
+        .execute(turn("nested-rules", &cwd, "read the file"), "nested-rules")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    let first = serde_json::to_string(&requests[0]["messages"]).unwrap();
+    let second = serde_json::to_string(&requests[1]["messages"]).unwrap();
+    assert!(first.contains("root rule") && !first.contains("package a rule"));
+    assert!(second.contains("root rule") && second.contains("package a rule"));
+    assert!(!second.contains("package b rule"));
+    drop(requests);
+    let records = rig
+        .services
+        .native
+        .store
+        .read(&cwd, "nested-rules")
+        .unwrap();
+    let contexts = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "prompt_context")
+        .collect::<Vec<_>>();
+    assert_eq!(contexts.len(), 2);
+    assert!(contexts[1]["event"]["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|rule| rule["path"]
+            .as_str()
+            .is_some_and(|path| path.replace('\\', "/").ends_with("packages/a/AGENTS.md"))));
+}
+
+#[tokio::test]
+async fn a_first_native_mutation_in_a_package_waits_for_its_rules() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-rule-gate");
+    let root = std::path::Path::new(&cwd);
+    std::fs::create_dir_all(root.join("packages/a")).unwrap();
+    std::fs::write(root.join("packages/a/AGENTS.md"), "package a rule").unwrap();
+    std::fs::write(root.join("packages/a/existing.txt"), "hello").unwrap();
+    let write = json!({"path":"packages/a/new.ts","content":"export const a = 1;\n"});
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![
+            (
+                "read-0",
+                "read_file",
+                json!({"path":"packages/a/existing.txt"}),
+            ),
+            ("write-1", "write_file", write.clone()),
+        ]),
+        Reply::tools(vec![("write-2", "write_file", write)]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, "rule-gate", &cwd);
+    let native = rig.services.native.clone();
+    let running = tokio::spawn({
+        let cwd = cwd.clone();
+        async move {
+            native
+                .execute(turn("rule-gate", &cwd, "create the file"), "rule-gate")
+                .await
+        }
+    });
+    let permission = wait_event(&rig, "permission_requested").await;
+    assert!(!root.join("packages/a/new.ts").exists());
+    answer(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.join("packages/a/new.ts")).unwrap(),
+        "export const a = 1;\n"
+    );
+    let records = rig.services.native.store.read(&cwd, "rule-gate").unwrap();
+    assert!(records.iter().any(|record| {
+        record["event"]["type"] == "tool_result"
+            && record["event"]["outcome"] == "not_started"
+            && record["event"]["content"]["error"]
+                .as_str()
+                .is_some_and(|error| error.contains("Project rules"))
+    }));
+    let contexts = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "prompt_context")
+        .collect::<Vec<_>>();
+    assert_eq!(contexts.len(), 2);
+    assert!(contexts[1]["event"]["rules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|rule| rule["path"]
+            .as_str()
+            .is_some_and(|path| path.replace('\\', "/").ends_with("packages/a/AGENTS.md"))));
+    let requests = gateway.requests.lock().unwrap();
+    let first = serde_json::to_string(&requests[0]["messages"]).unwrap();
+    let second = serde_json::to_string(&requests[1]["messages"]).unwrap();
+    assert!(!first.contains("package a rule"));
+    assert!(second.contains("package a rule"));
+}
+
+#[tokio::test]
+async fn native_mcp_sampling_makes_exactly_one_provider_attempt_per_failure() {
+    for (status, body) in [
+        (400u16, "bad request"),
+        (429, "rate limited; retry after 0 seconds"),
+        (500, "boom"),
+    ] {
+        let gateway = Gateway::new(vec![
+            Reply::error(status, body),
+            Reply::final_text("a retry would have used this reply"),
+        ])
+        .await;
+        let profile = super::config::Profile {
+            id: "default".into(),
+            public: json!({
+                "id": "default",
+                "name": "mock",
+                "protocol": "openai_chat_completions",
+                "endpoint": gateway.endpoint,
+                "model": "mock-native"
+            }),
+            api_key: "mock-native-secret".into(),
+        };
+        let mut events = Vec::new();
+        let result = super::provider::sampling(
+            &profile,
+            vec![json!({"role": "user", "content": "summarize"})],
+            64,
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            |event, _| {
+                events.push(event);
+                Ok(())
+            },
+        )
+        .await;
+        assert!(result.is_err(), "HTTP {status} must fail");
+        assert_eq!(
+            gateway.requests.lock().unwrap().len(),
+            1,
+            "HTTP {status} must not retry"
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event["type"] == "provider_request")
+                .count(),
+            1
+        );
+        assert!(
+            !events.iter().any(|event| event["type"] == "provider_retry"),
+            "HTTP {status} must not emit a retry"
+        );
+    }
+}
+
+#[tokio::test]
+async fn native_mcp_sampling_connection_failure_is_not_retried() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let endpoint = format!(
+        "http://{}/exact/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    drop(listener);
+    let profile = super::config::Profile {
+        id: "default".into(),
+        public: json!({
+            "id": "default",
+            "name": "mock",
+            "protocol": "openai_chat_completions",
+            "endpoint": endpoint,
+            "model": "mock-native"
+        }),
+        api_key: "mock-native-secret".into(),
+    };
+    let mut events = Vec::new();
+    let result = super::provider::sampling(
+        &profile,
+        vec![json!({"role": "user", "content": "summarize"})],
+        64,
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        |event, _| {
+            events.push(event);
+            Ok(())
+        },
+    )
+    .await;
+    assert!(result.is_err());
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event["type"] == "provider_request")
+            .count(),
+        1
+    );
+    assert!(!events.iter().any(|event| event["type"] == "provider_retry"));
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn native_command_preview_reads_the_injected_paths_home_not_the_user_home() {
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "home",
+            "run_command",
+            json!({"command": "Write-Output 'home'"}),
+        )]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    // A fixture toolchain proves the preview reads the injected home. The real `.cargo`/`.rustup`
+    // must never appear even though this machine has them.
+    let fixture_bin = rig.paths.home().join(".cargo").join("bin");
+    std::fs::create_dir_all(&fixture_bin).unwrap();
+    let fixture_bin =
+        crate::native::sandbox::plain_canonical(std::fs::canonicalize(&fixture_bin).unwrap());
+    let cwd = rig.project_dir("toolchain-home");
+    let session = "toolchain-home";
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let running = tokio::spawn(async move {
+        native
+            .execute(turn(session, &cwd, "run a command"), "home-check")
+            .await
+    });
+    let permission = wait_event(&rig, "permission_requested").await;
+    let policy = &permission["event"]["preview"]["sandbox"];
+    assert_eq!(
+        policy["readExecute"],
+        json!([fixture_bin.to_string_lossy()]),
+        "the preview must name the injected Paths home only: {policy}"
+    );
+    if let Some(real) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) {
+        // The fixture itself lives under the profile temp tree, so a `starts_with(USERPROFILE)`
+        // check would be meaningless. The real toolchain path is what must never be named.
+        let real_bin = std::path::PathBuf::from(real).join(".cargo").join("bin");
+        let real_bin = crate::native::sandbox::plain_canonical(real_bin);
+        for path in policy["readExecute"].as_array().unwrap() {
+            let path = path.as_str().unwrap().to_lowercase();
+            assert_ne!(
+                path,
+                real_bin.to_string_lossy().to_lowercase(),
+                "the real user toolchain was named in the approval preview: {path}"
+            );
+        }
+    }
+    answer(&rig.services.native, &permission, false).unwrap();
+    let _ = running.await;
 }

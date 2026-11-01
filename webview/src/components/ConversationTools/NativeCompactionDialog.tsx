@@ -4,7 +4,7 @@ import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
 import { isEngineEventEnvelope, MessageType, type NativeCompactionOperation, type NativeCompactionPreview, type NativeCompactionState } from '@/shared';
 import { ConversationDialog } from './ConversationDialog';
-
+import { readableSize } from '@/utils/displayPath';
 const buttonClass = 'rounded-md border border-border-default px-3 py-2 text-sm disabled:opacity-50';
 const active = (operation: NativeCompactionOperation | null) => operation?.status === 'queued' || operation?.status === 'running';
 function checked<T>(response: T): T {
@@ -24,7 +24,7 @@ export function NativeCompactionDialog({ onClose }: { onClose: () => void }) {
 }
 
 function CompactionContent({ sessionId, workingDir }: { sessionId: string; workingDir: string }) {
-  const { t } = useTranslation('chat');
+  const { t, i18n } = useTranslation('chat');
   const { send, subscribe } = useBridgeContext();
   const scope = useMemo(() => ({ sessionId, workingDir }), [sessionId, workingDir]);
   const [page, setPage] = useState<NativeCompactionState | null>(null);
@@ -135,18 +135,30 @@ function CompactionContent({ sessionId, workingDir }: { sessionId: string; worki
   };
   const accounting = page?.accounting;
   const usage = accounting?.lastProviderUsage;
+  /** A byte count in plain words: the number, then its translated unit. */
+  const size = (bytes: number) => {
+    const { value, unit } = readableSize(bytes, i18n.language);
+    return t('compaction.sizeWithUnit', { value, unit: t(`compaction.unit.${unit}`) });
+  };
   return <div className="space-y-4 overflow-auto p-4" aria-busy={!!busy}>
     <p className="text-sm text-text-secondary">{t('compaction.explanation')}</p>
     <p className="text-xs text-text-tertiary">{t('compaction.historyKept')}</p>
     {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}
     {accounting && <section aria-label={t('compaction.accounting')} className="space-y-1 text-sm">
-      <p>{t('compaction.contextBytes', { bytes: accounting.contextJsonBytes.toLocaleString(), count: accounting.messageCount })}</p>
-      {accounting.toolsetId && <><p className="break-all font-mono text-xs">{t('compaction.toolset', { id: accounting.toolsetId })}</p>
-        <p className="text-xs text-text-secondary">{t(accounting.toolsetSource === 'last_request' ? 'compaction.lastRequestToolset' : 'compaction.builtinToolset')}</p></>}
-      {accounting.toolsetStale && <p role="alert" className="text-xs text-state-warning-fg">{t('compaction.staleToolset')}</p>}
-      <p className="text-xs text-text-secondary">{t('compaction.unknownLimit')}</p>
-      {usage && <p className="break-all text-xs text-text-secondary">{t('compaction.providerUsage', { purpose: t(`compaction.purpose.${usage.purpose}`), model: usage.model,
-        prompt: usage.promptTokens ?? t('compaction.unknown'), completion: usage.completionTokens ?? t('compaction.unknown'), requestId: usage.requestId })}</p>}
+      {/* Plain words first; the exact figures are one click away, not the headline. */}
+      <p>{t('compaction.conversationSize', { size: size(accounting.contextJsonBytes) })}</p>
+      <details data-technical-details>
+        <summary className="cursor-pointer text-xs text-text-secondary">{t('compaction.technicalDetails')}</summary>
+        <div className="mt-1 space-y-1">
+          <p className="text-xs">{t('compaction.contextBytes', { bytes: accounting.contextJsonBytes.toLocaleString(i18n.language), count: accounting.messageCount })}</p>
+          {accounting.toolsetId && <><p className="break-all font-mono text-xs">{t('compaction.toolset', { id: accounting.toolsetId })}</p>
+            <p className="text-xs text-text-secondary">{t(accounting.toolsetSource === 'last_request' ? 'compaction.lastRequestToolset' : 'compaction.builtinToolset')}</p></>}
+          {accounting.toolsetStale && <p role="alert" className="text-xs text-state-warning-fg">{t('compaction.staleToolset')}</p>}
+          <p className="text-xs text-text-secondary">{t('compaction.unknownLimit')}</p>
+          {usage && <p className="break-all text-xs text-text-secondary">{t('compaction.providerUsage', { purpose: t(`compaction.purpose.${usage.purpose}`), model: usage.model,
+            prompt: usage.promptTokens ?? t('compaction.unknown'), completion: usage.completionTokens ?? t('compaction.unknown'), requestId: usage.requestId })}</p>}
+        </div>
+      </details>
     </section>}
     {operation && <section role="status" className="space-y-2 rounded-lg border border-border-default p-3">
       <p className="text-sm font-medium">{t(`compaction.status.${operation.status}`)}</p>
@@ -156,14 +168,20 @@ function CompactionContent({ sessionId, workingDir }: { sessionId: string; worki
       </> : <>
         {operation.status !== 'completed' && <p className="text-xs text-text-secondary">{t('compaction.priorContextKept')}</p>}
         {operation.error && <p className="text-sm text-state-error-fg">{operation.error}</p>}
-        {operation.afterContextJsonBytes !== undefined && <p className="text-sm">{t('compaction.byteChange', { before: operation.beforeContextJsonBytes.toLocaleString(), after: operation.afterContextJsonBytes.toLocaleString() })}</p>}
+        {operation.beforeContextJsonBytes !== undefined && operation.afterContextJsonBytes !== undefined && <p className="text-sm">{t('compaction.sizeChange', {
+          before: size(operation.beforeContextJsonBytes),
+          after: size(operation.afterContextJsonBytes),
+        })}</p>}
         {operation.summary && <details><summary className="cursor-pointer text-sm">{t('compaction.summary')}</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm">{operation.summary}</p></details>}
       </>}
     </section>}
     {!active(operation) && <>
+      {/* A disabled button with no reason reads as a bug: the reason replaces it. */}
       {page && !page.canCompact && <p role="status" className="text-sm text-text-secondary">{page.reason || t('compaction.insufficientHistory')}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass} disabled={!!busy || !page?.canCompact || page.accounting.toolsetStale} onClick={() => void showPreview()}>{t('compaction.preview')}</button>
+        {page?.canCompact && !page.accounting.toolsetStale && (
+          <button type="button" className={buttonClass} disabled={!!busy} onClick={() => void showPreview()}>{t('compaction.preview')}</button>
+        )}
         <button type="button" className={buttonClass} disabled={!!busy} onClick={() => { setPreview(null); setError(''); setBusy('load'); void load(); }}>{t('compaction.refresh')}</button>
       </div>
     </>}

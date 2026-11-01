@@ -1,5 +1,10 @@
 # Odak design boards
 
+The [30 October readability brief](odak-readability-2026-10-30.md) and
+[three-screen board](odak-readability-2026-10-30.html) define the next UI revision:
+wider content, sans-serif replies, clearer agent settings and applied-change review.
+They supersede the older width/type decisions below; the older boards remain historical references.
+
 Static HTML mockups of the design the user chose on 2026-10-27 (concept 2, "Odak", plus the workspace round). They are
 the visual reference for milestones R4 and R5 ([ARCHITECTURE.md §9](../ARCHITECTURE.md#9-milestones)). The live canvas
 with the user's comments is https://claude.ai/artifact/GxCPVbNTXjwSpBSDzyaTsk; these copies are what implementers read.
@@ -18,6 +23,12 @@ strings still come from the i18n catalogs.
 | 2G | `odak-alan-secici.dc.html` | workspace and project picker, workspaces above projects |
 
 `workspaces-brief.md` is the brief the workspace boards were drawn from: the model, the tag colours and the glyph.
+
+**One logo (feature 064).** The app icon's arched AB monogram, graphite on ivory, is the product's mark, drawn by
+`webview/src/components/WorkbenchMark.tsx` and used everywhere the app shows a logo: the window it starts, the rail's
+top row, the review window and the empty chat. The mint `OdakMark` of the first boards is gone. The mark keeps the
+icon's own colours; it is not re-tinted by the theme, because at a 18px rail size a tinted version stops reading as
+the icon.
 
 Design tokens (light), from the boards' `:root`: `--chrome:#EDF0F3; --ground:#F5F7F9; --card:#FFFFFF; --ink:#1B2430;
 --muted:#556070; --line:#DCE1E7; --pine:#1F6B57; --pine-dark:#17523F; --pine-soft:#E2EFEA; --wait:#8A5300;

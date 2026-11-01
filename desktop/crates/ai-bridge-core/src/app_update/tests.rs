@@ -1248,12 +1248,49 @@ async fn the_guard_adds_nothing_to_the_failed_and_the_hand_over_paths() {
 
 // --- a control request and the gate ---------------------------------------------------------------
 
-/// A chat with no session yet is where a control request starts a CLI. (The rest of the class,
-/// with a CLI to start and a live session, is `tests/update_gate_control_requests.rs`.)
+/// The built-in runtime, the default of a clean install, has no CLI to start: its control request is
+/// answered `sent: false` before the gate is looked at, and nothing changes. The window then falls
+/// back to the text path, which the gate refuses (`send_message_is_refused_...`).
+#[tokio::test]
+async fn a_control_request_on_the_built_in_runtime_starts_nothing_while_the_gate_is_up() {
+    let rig = TestRig::new();
+    let project = rig.project_dir("proj");
+    rig.services.connections.add("main");
+    rig.services.install_gate.raise();
+
+    for subtype in ["mcp_status", "reload_plugins", "side_question"] {
+        let ack = ack_of(
+            &rig,
+            "SEND_CONTROL_REQUEST",
+            json!({
+                "requestId": format!("ai-bridge-cmd-{subtype}-1"),
+                "request": { "subtype": subtype },
+                "sessionId": "s-new", "workingDir": project
+            }),
+        )
+        .await;
+        assert_eq!(
+            ack,
+            json!({ "requestId": "r1", "sent": false }),
+            "{subtype}"
+        );
+        assert_eq!(rig.services.sessions.subscribed_session("main"), None);
+        assert!(rig.services.sessions.get_process("s-new").is_none());
+        assert!(rig.sink.broadcasts().is_empty());
+    }
+}
+
+/// A chat with no session yet is where a control request starts a CLI, on a runtime that has one:
+/// the Claude adapter, named here because it is no longer the default. (The rest of the class, with
+/// a CLI to start and a live session, is `tests/update_gate_control_requests.rs`.)
 #[tokio::test]
 async fn a_control_request_that_would_start_a_cli_is_refused_while_the_gate_is_up() {
     let rig = TestRig::new();
     let project = rig.project_dir("proj");
+    rig.services
+        .settings
+        .save_setting_to_file("harness", &json!("claude"))
+        .await;
     rig.services.connections.add("main");
     rig.services.install_gate.raise();
 

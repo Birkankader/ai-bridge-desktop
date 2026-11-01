@@ -1,11 +1,10 @@
 import { useCallback, useMemo } from 'react';
-import { Route } from '@/router';
-import { openSettingsAt } from '@/utils/openSettingsAt';
 import { useWorkflowState } from '@/contexts/WorkflowStateContext';
 import { useScheduledMessages } from '@/contexts/ScheduledMessagesContext';
 import { DockItemId } from '@/types/settings';
 import { openRuntimeResources } from '../RuntimeResourcesDockButton';
 import { openMcpServers } from '../McpServersButton';
+import { togglePanel } from '../../panels/panelState';
 
 /**
  * One `activate` per dock item, so the dock icon and the ⋮ menu row trigger the
@@ -24,12 +23,6 @@ export function useDockItemActions(): DockItemActions {
   const workflows = useWorkflowState();
   const scheduled = useScheduledMessages();
 
-  const openSettings = useCallback(() => {
-    // Honours the user's "Open Settings as" preference (overlay vs dedicated tab)
-    // — the same helper every other entry point into settings uses.
-    void openSettingsAt(Route.SETTINGS_GENERAL);
-  }, []);
-
   const toggleWorkflows = useCallback(() => {
     if (workflows.panelOpen) workflows.closePanel();
     else workflows.openPanel();
@@ -42,12 +35,13 @@ export function useDockItemActions(): DockItemActions {
 
   return useMemo(
     () => ({
-      [DockItemId.SETTINGS]: openSettings,
       [DockItemId.BACKGROUND_TASKS]: toggleWorkflows,
       [DockItemId.SCHEDULED_MESSAGES]: toggleScheduled,
       [DockItemId.RUNTIME_RESOURCES]: openRuntimeResources,
       [DockItemId.MCP_SERVERS]: openMcpServers,
+      [DockItemId.TERMINAL]: () => togglePanel('terminal'),
+      [DockItemId.FILES]: () => togglePanel('files'),
     }),
-    [openSettings, toggleWorkflows, toggleScheduled],
+    [toggleWorkflows, toggleScheduled],
   );
 }

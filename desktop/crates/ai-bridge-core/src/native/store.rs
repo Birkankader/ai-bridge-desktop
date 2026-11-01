@@ -126,6 +126,14 @@ fn identity(cwd: &str) -> Result<(String, String), String> {
         original,
     ))
 }
+/// One folder's native conversations, as the project list counts them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NativeProject {
+    pub cwd: String,
+    pub session_count: usize,
+    pub last_ms: i64,
+    pub created_ms: i64,
+}
 impl Store {
     pub fn new(paths: &Paths) -> Self {
         Self {
@@ -141,6 +149,75 @@ impl Store {
     pub fn exists(&self, cwd: &str, id: &str) -> bool {
         self.directory(cwd, id)
             .is_ok_and(|d| d.join("journal.jsonl").is_file())
+    }
+    /// The folder holding every native conversation of one project.
+    pub(crate) fn project_directory(&self, cwd: &str) -> Result<PathBuf, String> {
+        Ok(self.root.join(identity(cwd)?.0))
+    }
+    /// Every project folder that holds native conversations, sorted for a stable search cursor.
+    pub(crate) fn project_directories(&self) -> Result<Vec<PathBuf>, String> {
+        let entries = match std::fs::read_dir(&self.root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(_) => return Err("Could not list native conversations.".into()),
+        };
+        let mut folders = entries
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>();
+        folders.sort();
+        Ok(folders)
+    }
+    /// Every folder that has a native conversation of its own. A delegated task's record and a
+    /// chat that has only saved a model choice are not conversations. An unreadable entry is left
+    /// out: the list is a convenience, and the folder can still be opened.
+    pub fn projects(&self) -> Vec<NativeProject> {
+        let mut projects = Vec::new();
+        for folder in self.project_directories().unwrap_or_default() {
+            let Ok(entries) = std::fs::read_dir(&folder) else {
+                continue;
+            };
+            let mut found: Option<NativeProject> = None;
+            for entry in entries.flatten() {
+                let dir = entry.path();
+                let Ok(modified) = dir
+                    .join("journal.jsonl")
+                    .metadata()
+                    .and_then(|m| m.modified())
+                else {
+                    continue;
+                };
+                let metadata: Value = std::fs::read(dir.join("metadata.json"))
+                    .ok()
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                    .unwrap_or(Value::Null);
+                if metadata.get("delegation").is_some() {
+                    continue;
+                }
+                let Some(cwd) = metadata["cwd"].as_str().filter(|cwd| !cwd.is_empty()) else {
+                    continue;
+                };
+                let last_ms = modified
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_millis() as i64);
+                let created_ms = metadata["createdAt"]
+                    .as_str()
+                    .and_then(time::millis_from_iso)
+                    .unwrap_or(last_ms);
+                let project = found.get_or_insert_with(|| NativeProject {
+                    cwd: cwd.to_owned(),
+                    session_count: 0,
+                    last_ms,
+                    created_ms,
+                });
+                project.session_count += 1;
+                project.last_ms = project.last_ms.max(last_ms);
+                project.created_ms = project.created_ms.min(created_ms);
+            }
+            projects.extend(found);
+        }
+        projects
     }
     pub fn read(&self, cwd: &str, id: &str) -> Result<Vec<Value>, String> {
         let path = self.directory(cwd, id)?.join("journal.jsonl");
@@ -193,6 +270,7 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(rows),
             Err(_) => return Err("Could not list native conversations.".into()),
         };
+        let mut children = std::collections::HashMap::<String, u64>::new();
         for entry in entries.flatten() {
             let id = entry.file_name().to_string_lossy().into_owned();
             if !valid_id(&id) {
@@ -203,11 +281,19 @@ impl Store {
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())
                 .unwrap_or(Value::Null);
-            if metadata.get("delegation").is_some() {
+            if let Some(delegation) = metadata.get("delegation") {
+                // A child is no row of its own; its parent's row says how many it has.
+                if let Some(root) = delegation["rootSessionId"].as_str() {
+                    *children.entry(root.to_owned()).or_default() += 1;
+                }
                 continue;
             }
             let title_override = std::fs::read_to_string(dir.join("title.txt")).ok();
             let journal = dir.join("journal.jsonl");
+            // A directory without a journal is a chat's saved model choice, not a conversation.
+            if !journal.is_file() {
+                continue;
+            }
             if let Some(index) = Index::read(&dir, &id, &journal) {
                 let title = title_override.unwrap_or_else(|| index.title.clone());
                 rows.push(index.row(&id, cwd, title));
@@ -234,6 +320,11 @@ impl Store {
                 }
             }
         }
+        for row in &mut rows {
+            if let Some(count) = row["sessionId"].as_str().and_then(|id| children.get(id)) {
+                row["childCount"] = json!(count);
+            }
+        }
         Ok(rows)
     }
     pub fn delegation(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
@@ -246,6 +337,47 @@ impl Store {
         )
         .map_err(|_| "Native metadata is invalid")?;
         Ok(meta.get("delegation").cloned())
+    }
+    /// The model this chat chose (`{profileId, model}`), else `None` for the active profile.
+    pub fn model_choice(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
+        let path = self.directory(cwd, id)?.join("metadata.json");
+        if !path.exists() {
+            return Ok(None);
+        }
+        let meta: Value = serde_json::from_slice(
+            &std::fs::read(path).map_err(|_| "Native metadata cannot be read")?,
+        )
+        .map_err(|_| "Native metadata is invalid")?;
+        Ok(meta.get("model").filter(|model| model.is_object()).cloned())
+    }
+    /// Store this chat's own model choice. A chat that has not started yet gets its metadata; no
+    /// journal is created, so nothing appears in the session list before its first message. A file
+    /// that cannot be read is never replaced.
+    pub fn set_model_choice(&self, cwd: &str, id: &str, choice: &Value) -> Result<(), String> {
+        let dir = self.directory(cwd, id)?;
+        std::fs::create_dir_all(&dir).map_err(|_| "Native metadata cannot be saved")?;
+        let path = dir.join("metadata.json");
+        let mut meta: Value = if path.exists() {
+            serde_json::from_slice(
+                &std::fs::read(&path).map_err(|_| "Native metadata cannot be read")?,
+            )
+            .map_err(|_| "Native metadata is invalid")?
+        } else {
+            json!({"schemaVersion":1,"sessionId":id,"cwd":identity(cwd).map(|(_, path)| path).unwrap_or_default(),"createdAt":time::iso_now()})
+        };
+        if !meta.is_object() {
+            return Err("Native metadata is invalid".into());
+        }
+        match choice {
+            Value::Null => {
+                meta.as_object_mut().unwrap().remove("model");
+            }
+            choice => meta["model"] = choice.clone(),
+        }
+        let temp = dir.join(".metadata.json.tmp");
+        std::fs::write(&temp, meta.to_string())
+            .and_then(|()| std::fs::rename(&temp, &path))
+            .map_err(|_| "Native model choice cannot be saved".to_owned())
     }
     pub fn ensure_root(&self, cwd: &str, id: &str) -> Result<(), String> {
         if self.delegation(cwd, id)?.is_some() {
@@ -383,7 +515,16 @@ impl Journal {
             }
             _ => {}
         }
-        self.index.write(&self.dir);
+        // Only list-visible changes rewrite the sidecar. Streaming deltas stay in the
+        // authoritative journal; a stale index fails its byte/tail check and is rebuilt.
+        if first
+            || matches!(
+                record["event"]["type"].as_str(),
+                Some("turn_started" | "assistant_message" | "turn_ended")
+            )
+        {
+            self.index.write(&self.dir);
+        }
         Ok(record)
     }
 }
@@ -395,6 +536,10 @@ pub fn messages(records: &[Value]) -> Result<Vec<Value>, String> {
 /// The provider view for a chat turn, including image attachments from this journal's folder.
 pub fn messages_in(journal: &Journal) -> Result<Vec<Value>, String> {
     super::compaction::context::messages_in(&journal.records, &journal.dir)
+}
+/// The same view with the profile's image capability applied; text-file content is always read.
+pub fn messages_for_turn(journal: &Journal, image_input: bool) -> Result<Vec<Value>, String> {
+    super::compaction::context::messages_for_turn(&journal.records, &journal.dir, image_input)
 }
 
 #[cfg(test)]
@@ -581,6 +726,54 @@ mod tests {
         let index: Value =
             serde_json::from_slice(&std::fs::read(dir.join("index.json")).unwrap()).unwrap();
         assert_eq!(index["messageCount"], 3);
+    }
+
+    #[test]
+    fn streaming_deltas_do_not_rewrite_the_rebuildable_index() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "streamed").unwrap();
+        journal
+            .append(
+                "run",
+                json!({"type":"turn_started","messageId":"u","content":"Streamed chat"}),
+                None,
+            )
+            .unwrap();
+        journal
+            .append(
+                "run",
+                json!({"type":"assistant_message","messageId":"a","text":"answer"}),
+                None,
+            )
+            .unwrap();
+        let dir = store.directory(cwd, "streamed").unwrap();
+        let written = std::fs::read(dir.join("index.json")).unwrap();
+        for index in 0..20 {
+            journal
+                .append("run", json!({"type":"text_delta","text":index}), None)
+                .unwrap();
+        }
+        assert_eq!(
+            std::fs::read(dir.join("index.json")).unwrap(),
+            written,
+            "a streaming delta must not rewrite the list index"
+        );
+        journal
+            .append(
+                "run",
+                json!({"type":"turn_ended","status":"completed"}),
+                None,
+            )
+            .unwrap();
+        let index: Value =
+            serde_json::from_slice(&std::fs::read(dir.join("index.json")).unwrap()).unwrap();
+        assert_eq!(
+            index["journalBytes"],
+            std::fs::metadata(dir.join("journal.jsonl")).unwrap().len()
+        );
     }
 
     #[test]

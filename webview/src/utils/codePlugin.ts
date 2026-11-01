@@ -114,3 +114,36 @@ export const code: CodeHighlighterPlugin = {
 
 /** No grammar work for a growing fence; completed bounded blocks color once. */
 export const streamingCode: CodeHighlighterPlugin = { ...code, highlight: () => null };
+
+/**
+ * One file for the read-only viewer: Shiki's HTML, or null when the language is
+ * unknown or the file is over the budget (the viewer then shows plain text).
+ *
+ * Its own budget is separate from the streaming one: a file the user opened is
+ * static, so it may be larger than a code block that grows token by token.
+ */
+export const MAX_VIEWER_HIGHLIGHT_CHARACTERS = 200 * 1024;
+
+export async function highlightSource(
+  source: string,
+  language: string,
+  dark: boolean,
+): Promise<string | null> {
+  if (source.length > MAX_VIEWER_HIGHLIGHT_CHARACTERS || !isSupported(language)) return null;
+  try {
+    const core = await loadHighlighter();
+    await loadLanguage(language);
+    const html = core.codeToHtml(source, {
+      lang: language,
+      theme: dark ? THEMES[1] : THEMES[0],
+    });
+    // Shiki separates its block line elements with a newline, and the surrounding
+    // `<pre>` preserves it: each block already breaks the line, so that newline drew a
+    // blank line after every one. Drop only those separators. A trailing newline in the
+    // file is Shiki's own empty last line element and stays (editors show it too), and
+    // CRLF is normalised away by the tokenizer.
+    return html.replace(/\n(?=<span class="line">)/g, '');
+  } catch {
+    return null;
+  }
+}

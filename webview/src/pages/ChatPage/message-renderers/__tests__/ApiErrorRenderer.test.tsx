@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { i18n } from '@/i18n';
+import { ChatHarnessContext } from '@/hooks/useChatHarness';
 import { LoadedMessageDto } from '../../../../types';
 import { LoadedMessageType, toInstance } from '../../../../dto/common';
 
@@ -68,10 +69,14 @@ describe('API error entries', () => {
   });
 
   it('renders ordinary replies that merely quote an API error as replies', () => {
-    render(<AssistantMessageRenderer message={toInstance(LoadedMessageDto, {
-      type: LoadedMessageType.Assistant, uuid: 'reply',
-      message: { role: 'assistant', content: [{ type: 'text', text: `The log says: ${SOCKET}` }] },
-    })} />);
+    render(
+      <ChatHarnessContext.Provider value="claude">
+        <AssistantMessageRenderer message={toInstance(LoadedMessageDto, {
+          type: LoadedMessageType.Assistant, uuid: 'reply',
+          message: { role: 'assistant', content: [{ type: 'text', text: `The log says: ${SOCKET}` }] },
+        })} />
+      </ChatHarnessContext.Provider>,
+    );
     expect(screen.getByText('Claude')).toBeInTheDocument();
     expect(screen.getByTestId('reply-text')).toHaveTextContent('The log says');
   });

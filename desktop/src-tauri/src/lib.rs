@@ -124,6 +124,7 @@ pub fn run() {
             let refresh_handle = handle.clone();
             window_state.set_refresh(Arc::new(move || window_state::all_facts(&refresh_handle)));
             app.manage(window_state.clone());
+            app.manage(windows::LastMaximized::default());
             let host = Arc::new(host::DesktopHost::new(
                 handle.clone(),
                 setup_paths.clone(),
@@ -177,10 +178,24 @@ pub fn run() {
             }
             // Where the windows are and which page they show, for the next start.
             window_state::on_window_event(window, event);
+            // The maximize icon follows the real window state: a snap, the keyboard
+            // shortcut or the app's own button all end here.
+            if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(true)) {
+                if let Some(last) = window.app_handle().try_state::<windows::LastMaximized>() {
+                    windows::push_maximize_change(window, &last);
+                }
+            }
+            // Coming forward is the user's answer: the taskbar stops calling for them.
+            if let WindowEvent::Focused(true) = event {
+                let _ = window.request_user_attention(None);
+            }
             // A destroyed window is a disconnected one: drop its flow state and run the disconnect hooks.
             if matches!(event, WindowEvent::Destroyed) {
                 let label = window.label().to_owned();
                 tracing::info!(window = %label, "window closed");
+                if let Some(last) = window.app_handle().try_state::<windows::LastMaximized>() {
+                    windows::forget_maximize(&label, &last);
+                }
                 if let Some(state) = window.app_handle().try_state::<ipc::AppState>() {
                     state.router.disconnect(&label);
                 }

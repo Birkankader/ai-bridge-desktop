@@ -4,7 +4,6 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
-import { HARNESS_LABELS } from '@/shared';
 
 /** Whether a model switch in a chat also becomes Claude Code's default, like the CLI's /model. */
 export function SyncModelRow() {
@@ -16,9 +15,7 @@ export function SyncModelRow() {
   return (
     <SettingRow
       label={t('cli.model.syncToDefault.label')}
-      description={harness !== 'claude'
-        ? t('cli.model.claudeOnly', { harness: HARNESS_LABELS[harness] })
-        : t('cli.model.syncToDefault.description')}
+      description={t('cli.model.syncToDefault.description')}
       isOverridden={isOverridden(SettingKey.SYNC_MODEL_TO_DEFAULT)}
     >
       <ToggleSwitch

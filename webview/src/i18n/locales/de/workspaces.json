@@ -1,8 +1,8 @@
 {
   "newWorkspace": "Neuer Arbeitsbereich",
   "dialog": {
-    "createTitle": "Arbeitsbereich erstellen",
-    "editTitle": "Arbeitsbereich bearbeiten",
+    "createTitle": "Neue Umgebung",
+    "editTitle": "Umgebung bearbeiten",
     "purpose": "Arbeiten Sie an verbundenen Projekten in einem Chat. Claude liest und bearbeitet alle im selben Kontext.",
     "editPurpose": "Benennen Sie ihn um, ändern Sie die verknüpften Projekte oder schalten Sie die CLAUDE.md-Option ein oder aus.",
     "close": "Schließen",
@@ -29,7 +29,7 @@
     "cancel": "Abbrechen",
     "create": "Arbeitsbereich erstellen",
     "save": "Änderungen speichern",
-    "delete": "Arbeitsbereich löschen",
+    "delete": "Umgebung löschen",
     "deleteConfirmTitle": "„{{name}}“ löschen?",
     "deleteConfirmBody": "Seine Chats erscheinen wieder unter {{project}}. Auf dem Datenträger wird nichts gelöscht.",
     "deleteConfirm": "Löschen",
@@ -44,12 +44,6 @@
     "editLabel": "Arbeitsbereich {{name}} bearbeiten",
     "delete": "Löschen",
     "deleteLabel": "Arbeitsbereich {{name}} löschen"
-  },
-  "rail": {
-    "heading": "Arbeitsbereiche",
-    "switcher": "Arbeitsbereich: {{name}}. Wechseln",
-    "workspaceChats": "Chats in diesem Arbeitsbereich",
-    "noChats": "In diesem Arbeitsbereich gibt es noch keine Chats."
   },
   "picker": {
     "heading": "Arbeitsbereiche",
@@ -91,7 +85,7 @@
     "linkUnavailable": "Verknüpfen ist derzeit nicht verfügbar."
   },
   "harness": {
-    "linkedProjectsClaudeOnly": "Verknüpfte Projekte werden nur mit Claude Code genutzt; der Agent dieses Chats arbeitet allein im Hauptprojekt."
+    "linkedProjectsClaudeOnly": "Verknüpfte Projekte werden nur mit Claude Code und dem integrierten Agenten genutzt; der Agent dieses Chats arbeitet allein im Hauptprojekt."
   },
   "review": {
     "kickerProjects_one": "Änderungen in dieser Sitzung, in {{count}} Projekt",

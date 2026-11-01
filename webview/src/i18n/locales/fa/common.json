@@ -186,6 +186,14 @@
     "quoteSelection": "نقل‌قول در پاسخ",
     "copyCode": "کپی بلوک کد",
     "copyMessage": "کپی پیام",
+    "openFile": "باز کردن فایل",
+    "revealIn": "نمایش در {{app}}",
+    "copyPath": "کپی مسیر",
+    "fileManager": {
+      "explorer": "کاوشگر",
+      "finder": "Finder",
+      "files": "فایل‌ها"
+    },
     "selectMessage": "انتخاب پیام",
     "copied": "کپی شد",
     "pasteUnavailable": "خواندن کلیپ‌بورد ممکن نشد. با {{shortcut}} جای‌گذاری کنید."

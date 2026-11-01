@@ -1,7 +1,11 @@
 import { isMac } from '@/config/environment';
 
-/** Width of the session rail, as drawn on board 2A. */
-export const RAIL_WIDTH_PX = 248;
+/** Width of the session rail at first open (readability brief, 30 Oct 2026). */
+export const RAIL_WIDTH_PX = 264;
+
+/** The rail can be resized between these widths; below the minimum it would be unreadable, above it the chat loses the room. */
+export const RAIL_MIN_PX = 240;
+export const RAIL_MAX_PX = 360;
 
 /**
  * At this width and below the rail stops taking room from the conversation and
@@ -15,6 +19,16 @@ export const NARROW_QUERY = '(max-width: 900px)';
  * there is one path from a request to the rail.
  */
 export const TOGGLE_RAIL_EVENT = 'app-shell:toggle-rail';
+
+/**
+ * Where the settings page renders its navigation while it is open: the rail
+ * keeps the element, and SettingsPage portals the page list and search into it.
+ * One rail for the whole shell, so the width, the drawer and Ctrl+B are shared.
+ */
+export const SETTINGS_NAV_HOST_ID = 'app-shell-settings-nav';
+
+/** The settings search field in that navigation, for Ctrl+K / `/resume` focus. */
+export const SETTINGS_SEARCH_INPUT_ID = 'app-shell-settings-search';
 
 /** The key binding for {@link TOGGLE_RAIL_EVENT}, as written on screen. */
 export function toggleRailShortcutLabel(): string {
@@ -87,6 +101,32 @@ export function readRailCollapsed(): boolean {
 export function persistRailCollapsed(collapsed: boolean): void {
   try {
     localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0');
+  } catch {
+    // ignore (quota exceeded, privacy mode)
+  }
+}
+
+const WIDTH_STORAGE_KEY = 'aibridge:shell:rail-width';
+
+/** A width inside the rail's allowed range, rounded to whole pixels. */
+export function clampRailWidth(width: number): number {
+  if (!Number.isFinite(width)) return RAIL_WIDTH_PX;
+  return Math.min(RAIL_MAX_PX, Math.max(RAIL_MIN_PX, Math.round(width)));
+}
+
+/** The width the user last dragged, or the initial 264px when none was stored. */
+export function readRailWidth(): number {
+  try {
+    const stored = Number(localStorage.getItem(WIDTH_STORAGE_KEY));
+    return localStorage.getItem(WIDTH_STORAGE_KEY) === null ? RAIL_WIDTH_PX : clampRailWidth(stored);
+  } catch {
+    return RAIL_WIDTH_PX;
+  }
+}
+
+export function persistRailWidth(width: number): void {
+  try {
+    localStorage.setItem(WIDTH_STORAGE_KEY, String(clampRailWidth(width)));
   } catch {
     // ignore (quota exceeded, privacy mode)
   }

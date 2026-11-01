@@ -1,0 +1,154 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MessageType } from '@/shared';
+
+const bridge = vi.hoisted(() => ({ send: vi.fn(), isConnected: true }));
+vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
+
+import { HooksPanel } from '../HooksPanel';
+
+const folder = 'C:\\Users\\someone\\.ai-bridge';
+
+function list(state: 'enabled' | 'changed' | 'notEnabled' | 'broken' | 'empty', overrides: Record<string, unknown> = {}) {
+  return {
+    folder,
+    path: `${folder}\\native-hooks.json`,
+    state,
+    notice: state === 'broken' ? 'The hooks file is not valid JSON.' : null,
+    hooks: [
+      {
+        id: 'PreToolUse:0:0',
+        event: 'PreToolUse',
+        matcher: 'run_command|edit_file',
+        command: 'node ~/check.mjs',
+        timeout: 30,
+        shell: 'powershell',
+      },
+    ],
+    unsupported: [{ event: 'Notification', type: 'command' }],
+    toolNames: ['read_file', 'run_command', 'edit_file'],
+    defaultTimeout: 60,
+    defaultShell: 'powershell',
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  bridge.isConnected = true;
+  bridge.send.mockReset();
+  bridge.send.mockImplementation(async (type: string) => {
+    if (type === MessageType.GET_NATIVE_HOOKS) return list('enabled');
+    if (type === MessageType.ENABLE_NATIVE_HOOKS) return list('enabled');
+    if (type === MessageType.ADD_NATIVE_HOOK) return list('enabled');
+    if (type === MessageType.DELETE_NATIVE_HOOK) return list('empty', { hooks: [] });
+    if (type === MessageType.OPEN_NATIVE_HOOKS_FOLDER) return { status: 'ok', folder };
+    throw new Error(`unexpected ${type}`);
+  });
+});
+
+describe('the hooks settings', () => {
+  it('lists each hook in full and deletes exactly the one clicked', async () => {
+    render(<HooksPanel />);
+    expect(await screen.findByText('node ~/check.mjs')).toBeInTheDocument();
+    // The exact meta line, not a loose match: the event select also names every event.
+    expect(screen.getByText('PreToolUse · run_command|edit_file · 30 s · powershell')).toBeInTheDocument();
+    expect(screen.getByText('Enabled')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
+      MessageType.DELETE_NATIVE_HOOK, { id: 'PreToolUse:0:0' }));
+    // The list it got back is what is shown: the row is gone.
+    await waitFor(() => expect(screen.queryByText('node ~/check.mjs')).not.toBeInTheDocument());
+  });
+
+  it('asks for a review when the file changed and enables it on the click', async () => {
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_HOOKS) return list('changed');
+      if (type === MessageType.ENABLE_NATIVE_HOOKS) return list('enabled');
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<HooksPanel />);
+    expect(await screen.findByText(/This file changed outside Settings/)).toBeInTheDocument();
+    // The translated sentence, never the raw key.
+    expect(screen.queryByText(/stateChanged/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Enable these hooks' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ENABLE_NATIVE_HOOKS, {}));
+    await waitFor(() => expect(screen.getByText('Enabled')).toBeInTheDocument());
+  });
+
+  it('says a pasted file is not enabled yet and offers to enable it', async () => {
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_HOOKS) return list('notEnabled');
+      if (type === MessageType.ENABLE_NATIVE_HOOKS) return list('enabled');
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<HooksPanel />);
+    expect(await screen.findByText(/Not enabled yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/stateNotEnabled/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Enable these hooks' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ENABLE_NATIVE_HOOKS, {}));
+    await waitFor(() => expect(screen.getByText('Enabled')).toBeInTheDocument());
+  });
+
+  it('says why a broken file runs nothing and offers no Enable button', async () => {
+    bridge.send.mockImplementation(async () => list('broken'));
+    render(<HooksPanel />);
+    expect(await screen.findByText(/No hook runs: The hooks file is not valid JSON\./)).toBeInTheDocument();
+    // Nothing can be enabled while the file cannot be read.
+    expect(screen.queryByRole('button', { name: 'Enable these hooks' })).not.toBeInTheDocument();
+  });
+
+  it('shows one empty line for a file with no hooks and no state line of its own', async () => {
+    bridge.send.mockImplementation(async () => list('empty', { hooks: [] }));
+    render(<HooksPanel />);
+    expect(await screen.findByText(/No hooks yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/stateEmpty|No hooks file yet/)).not.toBeInTheDocument();
+  });
+
+  it('adds one hook with exactly what was typed', async () => {
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_HOOKS) return list('enabled', { hooks: [] });
+      if (type === MessageType.ADD_NATIVE_HOOK) return list('enabled');
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<HooksPanel />);
+    await screen.findByText(/No hooks yet/);
+    fireEvent.change(screen.getByLabelText('Event'), { target: { value: 'PostToolUse' } });
+    fireEvent.change(screen.getByLabelText('Matcher'), { target: { value: 'edit_file' } });
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'prettier --write .' } });
+    fireEvent.change(screen.getByLabelText('Timeout (seconds)'), { target: { value: '15' } });
+    fireEvent.change(screen.getByLabelText('Shell'), { target: { value: 'sh' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add hook' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ADD_NATIVE_HOOK, {
+      event: 'PostToolUse',
+      matcher: 'edit_file',
+      command: 'prettier --write .',
+      timeout: 15,
+      shell: 'sh',
+    }));
+  });
+
+  it('opens the folder without replacing the list', async () => {
+    render(<HooksPanel />);
+    await screen.findByText('node ~/check.mjs');
+    fireEvent.click(screen.getByRole('button', { name: 'Open folder' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.OPEN_NATIVE_HOOKS_FOLDER, {}));
+    // The folder answer is not a hooks document: the list and its state must stay as they were.
+    expect(screen.getByText('node ~/check.mjs')).toBeInTheDocument();
+    expect(screen.getByText('PreToolUse · run_command|edit_file · 30 s · powershell')).toBeInTheDocument();
+    expect(screen.getByText('Enabled')).toBeInTheDocument();
+  });
+
+  it('lists what is not supported here and the tool names a matcher can use', async () => {
+    render(<HooksPanel />);
+    expect(await screen.findByText('Not supported here')).toBeInTheDocument();
+    expect(screen.getByText('Notification · command')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tool names for matchers' }));
+    expect(screen.getByText('read_file · run_command · edit_file')).toBeInTheDocument();
+  });
+
+  it('requests nothing until the bridge is connected', () => {
+    bridge.isConnected = false;
+    render(<HooksPanel />);
+    expect(bridge.send).not.toHaveBeenCalled();
+  });
+});

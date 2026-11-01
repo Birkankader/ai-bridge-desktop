@@ -71,10 +71,10 @@ afterEach(() => {
 });
 
 describe('SettingsContext — low resource class on <html>', () => {
-  it('defaults to on, like useLowResourceMode', async () => {
+  it('defaults to off, like useLowResourceMode', async () => {
     renderWithLowResource();
     await waitFor(() => {
-      expect(document.documentElement.classList.contains('low-resource')).toBe(true);
+      expect(document.documentElement.classList.contains('low-resource')).toBe(false);
     });
   });
 

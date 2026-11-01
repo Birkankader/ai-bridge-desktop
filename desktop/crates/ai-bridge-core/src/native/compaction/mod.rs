@@ -240,7 +240,7 @@ impl Compactions {
         runtime
             .checkpoints
             .reconcile(runtime, cwd, session, roots)?;
-        let profile = runtime.config.load()?;
+        let profile = runtime.profile_for(cwd, session)?;
         let records = runtime.store.read(cwd, session)?;
         let plan = context::plan(&records)?;
         let id = uuid::Uuid::new_v4().to_string();
@@ -305,7 +305,7 @@ impl Compactions {
         runtime
             .checkpoints
             .reconcile(runtime, cwd, session, roots)?;
-        let profile = runtime.config.load()?;
+        let profile = runtime.profile_for(cwd, session)?;
         let records = runtime.store.read(cwd, session)?;
         let preview = lock(&self.previews)
             .remove(id)

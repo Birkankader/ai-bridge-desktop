@@ -41,6 +41,13 @@ describe('native conversation tools entry', () => {
   it('keeps Claude conversation tools and compact routing untouched', async () => {
     render(<ChatHarnessContext.Provider value="claude"><ConversationToolsButton /></ChatHarnessContext.Provider>);
     expect(screen.queryByRole('button', { name: i18n.t('compaction.title', { ns: 'chat' }) })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('checkpoints.title', { ns: 'chat' }) })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /Search conversations and bookmarks/ }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Conversation search');
+  });
+  it('offers native chats the same conversation search and bookmarks panel', async () => {
+    render(<ChatHarnessContext.Provider value="native"><ConversationToolsButton /></ChatHarnessContext.Provider>);
+    expect(screen.getByRole('button', { name: i18n.t('checkpoints.title', { ns: 'chat' }) })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: /Search conversations and bookmarks/ }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('Conversation search');
   });

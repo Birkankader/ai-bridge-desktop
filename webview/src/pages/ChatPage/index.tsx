@@ -2,11 +2,11 @@ import { useChatHeaderHeight } from './layout';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { ChatInput } from './ChatInput';
-import { NativeJournal } from './NativeJournal';
 import { NativeMcpNotices } from './NativeMcpNotices';
 import { SessionHeader } from './SessionHeader';
 import { ChatMessageArea } from './ChatMessageArea';
 import { PromptOwnedToolContext } from './message-renderers/ToolRenderers/common/promptOwned';
+import { AwaitingApprovalToolContext } from './message-renderers/ToolRenderers/common/awaitingApproval';
 import { PromptDock } from './PromptDock';
 import { ChangesBar } from './changes/ChangesBar';
 import { useSessionChanges } from './changes/useSessionChanges';
@@ -30,6 +30,9 @@ import { useChatInputFocus } from '../../contexts/ChatInputFocusContext';
 import { useChatStreamContext, useChatStreamMessages } from '../../contexts/ChatStreamContext';
 import { useScheduledDelivery } from '../../hooks/useScheduledDelivery/useScheduledDelivery';
 import { useSessionContext } from '../../contexts/SessionContext';
+import { useSessionParent } from '@/hooks/useSessionParent';
+import { ChildChatBar } from './ChildChatBar';
+import { GoalStatusLine, latestGoalOf } from './GoalStatusLine';
 import { useAwaitingNotifications } from '../../hooks';
 import { usePendingAskUserQuestion } from '../../hooks/usePendingAskUserQuestion';
 import { usePendingPermissions } from '../../hooks/usePendingPermissions';
@@ -51,9 +54,14 @@ import { isOlderPagePrepend, findNewestUserUuid } from './paging';
 import { useTranslation } from '@/i18n';
 import { AutoResumeProvider } from '@/contexts/AutoResumeContext';
 import { MessageNavigator } from './messageNavigator/MessageNavigator';
-import { isPlainTranscriptClick, pressedControl, pressedTranscript } from './composerFocusOnPress';
+import { PlanStatusLine, latestPlanOf } from './PlanStatusLine';
+import { isPlainTranscriptClick, pressedBottomPanel, pressedControl, pressedTranscript } from './composerFocusOnPress';
 import { markHistoryCommitted } from '@/performance/startupDiagnostics';
 import { usePublishSessionWaiting } from '@/components/AppShell/AppShellContext';
+import { useTaskbarState } from '@/hooks/useTaskbarState';
+import { BottomPanelHost } from './panels/BottomPanelHost';
+import { togglePanel } from './panels/panelState';
+import { NativeProcessesBar } from './NativeProcessesBar';
 
 export function ChatPage() {
   return (
@@ -76,17 +84,23 @@ function ChatPageContent() {
 
   const api = useApi();
   const { textareaRef, focus: focusInput } = useChatInputFocus();
-  const { currentSessionId, currentSession, currentSessionHarness } = useSessionContext();
+  const { currentSessionId, currentSession, currentSessionHarness, workingDirectory } = useSessionContext();
+  // A child chat is the parent's work: it shows what the child does and takes no message.
+  const childChat = useSessionParent(currentSessionId, workingDirectory);
   const { isStreaming, hasMoreOlder, oldestLoadedUuid } = useChatStreamContext();
   const messages = useChatStreamMessages();
   // Always on: receive due scheduled-message deliveries pushed to this tab and
   // send them through the normal composer path (independent of any limit banner).
   useScheduledDelivery();
   const { pending: pendingUserAnswer, dismiss, restore } = usePendingAskUserQuestion(messages, isStreaming);
-  const { pending: pendingPermission, approve: approvePermission, approveForSession, deny: denyPermission } = usePendingPermissions();
+  const { pending: pendingPermission, approve: approvePermission, approveForSession, approveWithRule, deny: denyPermission } = usePendingPermissions();
   const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
   const { selection: soundSelection } = useNotificationSound();
   const { settings } = useSettings();
+  // A turn in this window shows in the taskbar; one that is not in front calls
+  // for the user when it starts waiting or when it finishes.
+  const waitingForUser = !!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length);
+  useTaskbarState(isStreaming || waitingForUser, waitingForUser);
   const harness = resolveChatHarness(currentSession, settings[SettingKey.HARNESS], currentSessionHarness);
   useEffect(() => {
     const handler = () => {
@@ -186,6 +200,12 @@ function ChatPageContent() {
   // The files changed so far, for the bar above the composer. Nothing is running
   // or waiting once the stream has stopped, so an unanswered call is then a dead one.
   const sessionChanges = useSessionChanges(mergedMessages, !isStreaming);
+  // While a native run is going or waiting and its plan has unfinished steps, a
+  // compact line above the composer says where the work stands (readability
+  // brief, "Plan"). A plan left unfinished by an ended run keeps only its entry
+  // in the transcript.
+  const plan = harness === 'native' ? latestPlanOf(mergedMessages) : undefined;
+  const goal = harness === 'native' ? latestGoalOf(mergedMessages) : undefined;
 
   // Scroll preservation on older-page prepend.
   //
@@ -349,6 +369,8 @@ function ChatPageContent() {
     // context menu for whatever is under it.
     if (e.button !== 0) return;
     if (pressedControl(e.nativeEvent)) return;
+    // The bottom panels keep their own focus (typing in a terminal, walking the tree).
+    if (pressedBottomPanel(e.nativeEvent)) return;
     // The transcript answers on click instead — see handleTranscriptClick.
     if (pressedTranscript(e.nativeEvent)) return;
     // Reading the transcript must not reopen a deliberately collapsed composer.
@@ -376,6 +398,20 @@ function ChatPageContent() {
     });
   }, [textareaRef, focusInput]);
 
+  // Ctrl+` opens the user's terminal panel and closes it again. Capture phase and
+  // stopPropagation, so the key never reaches the shell once the panel is open.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key !== '`' && event.code !== 'Backquote') return;
+      event.preventDefault();
+      event.stopPropagation();
+      togglePanel('terminal');
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, []);
+
   return (
     <ChatHarnessContext.Provider value={harness}>
     <div className="flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}>
@@ -401,6 +437,7 @@ function ChatPageContent() {
           {/* The open question is drawn as the card below, so its tool call is
               withheld from the stream (see PromptOwnedToolContext). */}
           <PromptOwnedToolContext.Provider value={pendingUserAnswer?.toolUse.id ?? null}>
+            <AwaitingApprovalToolContext.Provider value={pendingPermission?.toolUseId ?? null}>
             <ChatMessageArea
               isStreaming={isStreaming && !pendingUserAnswer && !pendingPlan && !pendingPermission}
               mergedMessages={mergedMessages}
@@ -408,8 +445,9 @@ function ChatPageContent() {
               isLoadingMore={isLoadingMore}
               onLoadMore={loadMore}
             />
+            </AwaitingApprovalToolContext.Provider>
           </PromptOwnedToolContext.Provider>
-          {harness === 'native' && <><NativeDelegationCard /><NativeMcpNotices /><NativeJournal /></>}
+          {harness === 'native' && <><NativeDelegationCard /><NativeMcpNotices /></>}
 
           {/* A question waiting on the user is the last entry of the stream, and
               stays pinned to the bottom of this area while it is open. The same
@@ -432,9 +470,12 @@ function ChatPageContent() {
                 />
               ) : pendingPermission ? (
                 <PermissionBanner
+                    key={pendingPermission.controlRequestId}
                     permission={pendingPermission}
-                    onApprove={() => approvePermission(pendingPermission.controlRequestId)}
-                    onApproveForSession={() => approveForSession(pendingPermission.controlRequestId)}
+                    inChildChat={!!childChat}
+                    onApprove={(options) => approvePermission(pendingPermission.controlRequestId, options)}
+                    onApproveForSession={(options) => approveForSession(pendingPermission.controlRequestId, options)}
+                    onApproveWithRule={(prefix, scope) => approveWithRule(pendingPermission.controlRequestId, prefix, scope)}
                     onDeny={(reason) => denyPermission(pendingPermission.controlRequestId, reason)}
                 />
               ) : null}
@@ -446,6 +487,8 @@ function ChatPageContent() {
       </div>
       <MessageNavigator messages={mergedMessages} scrollContainerRef={scrollContainerRef} />
       </div>
+
+      <BottomPanelHost />
 
         {/* Input Area */}
         {/* Named so a collapsed review can sit clear of it: the review is drawn
@@ -466,9 +509,12 @@ function ChatPageContent() {
           <NativeChildRequests />
           {/* Max width and gutters of the composer, so the bar and the card line up. */}
           <div className="mx-auto w-full max-w-column px-4">
+            {harness === 'native' && !childChat && <GoalStatusLine goal={goal} />}
+            {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
+            {harness === 'native' && <NativeProcessesBar />}
             <ChangesBar changes={sessionChanges} />
           </div>
-          <ChatInput />
+          {childChat ? <ChildChatBar parent={childChat} active={isStreaming || waitingForUser} /> : <ChatInput />}
         </div>
 
       <BackgroundTasksPanel />

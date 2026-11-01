@@ -15,9 +15,11 @@ import { useTranslation } from '@/i18n';
 import { EntryFrame } from '../EntryFrame';
 import { useInStepGroup } from './ToolRenderers/common/stepContext';
 import { isStepTool } from './stepSummary';
+import { NativeToolCard } from './NativeToolCard';
+import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 
-/** Claude's prose: the reading face, at the board's size. */
-const PROSE_CLASS = 'streaming-message--prose text-text-primary text-[1.3077rem]';
+/** Claude's prose: the reading face, at the brief's 16px. */
+const PROSE_CLASS = 'streaming-message--prose text-text-primary text-[1.0769rem]';
 
 interface AssistantMessageRendererProps {
   message: LoadedMessageDto;
@@ -30,7 +32,32 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
   const harness = useChatHarness();
   const { t } = useTranslation('chat');
   const inStepGroup = useInStepGroup();
+  if (message.nativeTool) {
+    // Its plan is drawn by NativePlanNotice instead; the journal entry stays.
+    if (message.nativeTool.name === 'update_plan') return null;
+    const card = <NativeToolCard tool={message.nativeTool} timestamp={message.timestamp} />;
+    // A member of a step card: the card is the entry for the whole run.
+    return inStepGroup ? card : (
+      <EntryFrame label={agentName(harness)}>{card}</EntryFrame>
+    );
+  }
   const content = message.message?.content;
+  // A failed native turn keeps its exact error text and offers the only sensible next step:
+  // choosing another model or profile. There is no automatic provider fallback.
+  if (message.runtimeId === 'native' && message.uuid?.startsWith('native-error:')) {
+    return (
+      <div className="my-3 flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border-default/50 bg-surface-hover px-4 py-3 text-[0.9231rem] text-text-secondary">
+        <p className="min-w-0 flex-1 basis-64 whitespace-pre-wrap break-words">{typeof content === 'string' ? content : ''}</p>
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT))}
+          className="shrink-0 rounded border border-border-default px-2 py-1 text-[0.8rem] text-text-primary hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        >
+          {t('native.switchModelAction')}
+        </button>
+      </div>
+    );
+  }
   // Merge adjacent text blocks so a single logical block streamed as multiple
   // text blocks renders as one markdown document (issue #155). Non-text blocks
   // (tool_use/thinking) stay as boundaries, preserving legitimate splits.
@@ -139,17 +166,17 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
       </div>
   );
 
-  // A member of a step card: the card draws the gutter once for the whole run.
+  // A member of a step card: the card is the entry for the whole run.
   if (inStepGroup || !hasContent) return reply;
 
-  // "N steps" counts the compact lines. A tool that keeps its full card (a question to
-  // answer, a plan) is not a step, so a message made of those is Claude's, not "1 step".
-  const toolOnly = blocks.length > 0 && blocks.every(
+  // "N steps" counts the compact lines of a run. A lone step is its own row, so
+  // its label says who did it; "1 step" around the only call is noise. A tool
+  // that keeps its full card (a question to answer, a plan) is not a step either.
+  const toolOnly = blocks.length > 1 && blocks.every(
     block => block.type === ContentBlockType.ToolUse && isStepTool((block as ToolUseBlockDto).name),
   );
   return (
     <EntryFrame
-      timestamp={message.timestamp}
       label={toolOnly ? t('entry.steps', { count: blocks.length }) : agentName(harness)}
     >
       {reply}

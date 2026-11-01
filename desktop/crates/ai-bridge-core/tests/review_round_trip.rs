@@ -151,8 +151,7 @@ impl ReviewRig {
         std::fs::write(
             paths.settings_file(),
             format!(
-                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }} }};
-",
+                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }}, harness: \"claude\" }};\n",
                 serde_json::to_string(FAKE_CLAUDE).unwrap(),
                 serde_json::to_string(&dir.path().join(CLAUDE_CONFIG).to_string_lossy()).unwrap()
             ),

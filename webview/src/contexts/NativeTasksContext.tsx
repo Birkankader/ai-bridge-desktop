@@ -30,7 +30,7 @@ interface NativeTasksValue {
   error: string;
   reload: () => void;
   cancel: (task: NativeTask) => Promise<void>;
-  answer: (task: NativeTask, approved: boolean) => Promise<void>;
+  answer: (task: NativeTask, approved: boolean, network?: boolean, session?: boolean) => Promise<void>;
   /** Inspection selection never replaces the live group or permission authority. */
   inspectionRunId: string | null;
   inspectRun: (runId: string | null) => void;
@@ -116,12 +116,12 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
   const cancel = useCallback(async (task: NativeTask) => {
     await send(MessageType.CANCEL_NATIVE_TASK, scope(task)); reload();
   }, [send, scope, reload]);
-  const answer = useCallback(async (task: NativeTask, approved: boolean) => {
+  const answer = useCallback(async (task: NativeTask, approved: boolean, network = false, session = false) => {
     const permission = task.pendingPermission;
     const live = currentGroup.current?.tasks.find(row => row.taskId === task.taskId);
     if (!permission || live?.pendingPermission?.requestId !== permission.requestId || live.status !== 'waiting_permission' || !['running', 'waiting'].includes(currentGroup.current!.status)) throw new Error('Permission is no longer active');
     await send(MessageType.ANSWER_NATIVE_TASK_PERMISSION, { ...scope(task), childSessionId: task.childSessionId,
-      childRunId: task.childRunId, requestId: permission.requestId, toolCallId: permission.toolCallId, approved });
+      childRunId: task.childRunId, requestId: permission.requestId, toolCallId: permission.toolCallId, approved, ...(network ? { network: true } : {}), ...(session ? { session: true } : {}) });
     resolvedPermissions.current.add(`${task.rootSessionId}:${task.rootRunId}:${permission.requestId}`);
     setState(previous => previous.group?.rootRunId !== task.rootRunId ? previous : { ...previous, group: { ...previous.group,
       tasks: previous.group.tasks.map(row => row.taskId === task.taskId && row.pendingPermission?.requestId === permission.requestId ? { ...row, pendingPermission: undefined } : row) } });

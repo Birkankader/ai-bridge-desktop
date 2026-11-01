@@ -115,6 +115,16 @@ fn toolset_id(definitions: &[Value], mcp: &Value, resources: &Value) -> String {
     }
     hash(&body)
 }
+/// What one turn's built-in tool list contains: plan mode, whether the user's setting has web
+/// search on, and whether this run is a delegated child. Named fields so a caller cannot silently
+/// swap two booleans.
+#[derive(Clone, Copy)]
+pub struct ToolsetScope {
+    pub plan: bool,
+    pub web_search: bool,
+    pub delegated: bool,
+}
+
 #[derive(Clone)]
 pub struct ToolsetSnapshot {
     pub id: String,
@@ -124,13 +134,31 @@ pub struct ToolsetSnapshot {
     pub generation: String,
 }
 impl ToolsetSnapshot {
-    pub fn builtins(plan: bool) -> Self {
+    pub fn builtins(scope: ToolsetScope) -> Self {
+        let ToolsetScope {
+            plan,
+            web_search,
+            delegated,
+        } = scope;
         let mut definitions = ToolExecutor::definitions();
+        if !web_search {
+            definitions.retain(|d| d["function"]["name"] != "web_search");
+        }
+        // A delegated child never reads the web: its card is about the worktree it was given, and
+        // the network reach belongs to the root conversation that approved it.
+        if delegated {
+            definitions.retain(|d| {
+                !matches!(
+                    d["function"]["name"].as_str(),
+                    Some("web_fetch" | "web_search")
+                )
+            });
+        }
         if plan {
             definitions.retain(|d| {
                 matches!(
                     d["function"]["name"].as_str(),
-                    Some("read_file" | "search_files" | "list_files")
+                    Some("read_file" | "search_files" | "list_files" | "web_fetch" | "web_search")
                 )
             });
         }
@@ -180,7 +208,11 @@ pub fn recorded(records: &[Value]) -> Result<RecordedToolset, String> {
             e["configGeneration"].as_str().map(str::to_owned),
         ));
     }
-    let s = ToolsetSnapshot::builtins(false);
+    let s = ToolsetSnapshot::builtins(ToolsetScope {
+        plan: false,
+        web_search: false,
+        delegated: false,
+    });
     Ok((s.definitions, s.id, "builtins", None))
 }
 pub struct Connection {
@@ -774,17 +806,17 @@ impl NativeMcp {
     pub async fn connect_turn(
         &self,
         roots: &[PathBuf],
-        plan: bool,
+        scope: ToolsetScope,
         cancel: Arc<AtomicBool>,
         sampling: Option<&sampling::Context>,
         emit: &mut impl FnMut(Value) -> Result<(), String>,
     ) -> Result<TurnClients, String> {
         let mut turn = TurnClients {
-            snapshot: ToolsetSnapshot::builtins(plan),
+            snapshot: ToolsetSnapshot::builtins(scope),
             connections: BTreeMap::new(),
         };
         turn.snapshot.generation = self.generation()?;
-        if plan {
+        if scope.plan {
             return Ok(turn);
         }
         let deadline = tokio::time::Instant::now() + DISCOVERY;

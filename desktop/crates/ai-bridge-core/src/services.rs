@@ -84,6 +84,8 @@ pub struct Services {
     pub annotations: ConversationAnnotationStore,
     /// Background tasks: live output watchers, released when their window goes away.
     pub background: Arc<BackgroundTasks>,
+    /// The user's own terminals: one PTY per tab, owned by the window that opened it.
+    pub terminals: Arc<crate::terminal::Terminals>,
     /// Workspaces (`~/.ai-bridge/workspaces.json`): a main project plus linked projects, and which
     /// sessions belong to which. Every change is pushed to all windows as `WORKSPACES_UPDATED`.
     pub workspaces: Arc<WorkspaceService>,
@@ -226,6 +228,12 @@ impl Services {
         let conversation_search = ConversationSearch::new(&connections);
         let annotations = ConversationAnnotationStore::in_data_dir(&paths.data_dir());
         let background = BackgroundTasks::new(Arc::clone(&sink), &connections);
+        let terminals = Arc::new(crate::terminal::Terminals::new(Arc::clone(&sink)));
+        {
+            // A window that goes away takes its shells with it.
+            let terminals = Arc::clone(&terminals);
+            connections.on_disconnect(move |connection| terminals.close_connection(connection));
+        }
         let project_watches: Arc<Mutex<HashMap<String, HashSet<String>>>> = Arc::default();
         {
             let watcher = watcher.clone();
@@ -259,6 +267,11 @@ impl Services {
         ));
         let native =
             crate::native::NativeRuntime::new(&paths, Arc::clone(&sessions), Arc::clone(&tasks));
+        // Where a provider key can live is the host's answer, never a guess in the core.
+        native.config.set_credential_store(host.credential_store());
+        native
+            .web_search
+            .set_credential_store(host.credential_store());
         native.mcp.set_live(cli.live());
         native.mcp.operations.set_install_gate(&install_gate);
         let engine = crate::engine::Engine::new(
@@ -293,6 +306,7 @@ impl Services {
             conversation_search,
             annotations,
             background,
+            terminals,
             workspaces,
             app_updates,
             install_gate,
@@ -358,6 +372,8 @@ impl Services {
     /// Stop background work (watchers). Call on exit.
     pub fn shutdown(&self) {
         self.engine.shutdown();
+        // The user's own shells end with the app, like every `claude`.
+        self.terminals.shutdown();
         self.watcher.stop_all();
         self.account_watch.stop_all();
         // A reservation that is not delivered now stays in its file and is armed again at the next

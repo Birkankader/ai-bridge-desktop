@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { Route } from '@/router';
 
 let mockRoute = Route.SETTINGS_MODEL;
@@ -24,16 +25,31 @@ vi.mock('@/contexts/ClaudeSettingsContext', () => ({
   useClaudeSettingsOrNull: () => null,
   useClaudeSettings: () => ({ scope: 'global', setScope: vi.fn(), settings: {}, scopeSettings: {}, updateSetting: vi.fn() }),
 }));
+// The About page's version and update rows read providers this suite does not
+// need; search is what is under test.
+vi.mock('@/hooks/useVersionInfo', () => ({
+  useVersionInfo: () => ({ pluginVersion: '1.2.3', updatesConfigured: true }),
+}));
+vi.mock('@/contexts/AppUpdateContext', () => ({
+  useAppUpdateOrNull: () => null,
+  useAppUpdate: () => ({ available: null, install: { phase: 'idle' }, checkNow: vi.fn(), installAndRestart: vi.fn() }),
+}));
 
 import { SettingsSearchProvider } from '../SettingsSearch';
+import { SettingsNavigation } from '../SettingsNavigation';
 import { SettingsLayout } from '../SettingsLayout';
 import { categoryForRoute } from '../catalog';
 
+/** The rail is the settings navigation now, so search and results render together. */
 function renderSettings() {
+  const category = categoryForRoute(mockRoute);
   return render(
-    <SettingsSearchProvider>
-      <SettingsLayout category={categoryForRoute(mockRoute)} />
-    </SettingsSearchProvider>,
+    <MemoryRouter>
+      <SettingsSearchProvider>
+        <SettingsNavigation current={category} />
+        <SettingsLayout category={category} />
+      </SettingsSearchProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -41,7 +57,7 @@ const search = () => screen.getByRole('searchbox', { name: 'Find a setting' });
 
 beforeEach(() => {
   navigate.mockReset();
-  mockRoute = Route.SETTINGS_ADVANCED;
+  mockRoute = Route.SETTINGS_APPEARANCE;
 });
 
 describe('settings search', () => {
@@ -50,19 +66,19 @@ describe('settings search', () => {
     fireEvent.change(search(), { target: { value: 'ram' } });
 
     const results = screen.getByRole('region', { name: 'Matching settings' });
-    expect(results.textContent).toContain('Advanced');
+    expect(results.textContent).toContain('Appearance');
     expect(screen.getByRole('switch', { name: 'Low resource mode' })).toBeInTheDocument();
-    // No category is current while results stand in for the page.
-    expect(screen.getByRole('navigation').querySelector('[aria-current="page"]')).toBeNull();
+    // No page is current while results stand in for the page.
+    expect(document.querySelector('[aria-current="page"]')).toBeNull();
   });
 
   it('goes to the page of a result that lives on another page', () => {
     renderSettings();
     fireEvent.change(search(), { target: { value: 'sound' } });
     const results = screen.getByRole('region', { name: 'Matching settings' });
-    fireEvent.click(within(results).getByRole('button', { name: 'Notifications' }));
+    fireEvent.click(within(results).getByRole('button', { name: /Notifications/ }));
 
-    expect(navigate).toHaveBeenCalledWith(Route.SETTINGS_NOTIFICATIONS);
+    expect(navigate).toHaveBeenCalledWith(Route.SETTINGS_BEHAVIOUR);
     // The query is cleared so the result list does not cover the setting it found.
     expect(search()).toHaveValue('');
   });
@@ -71,7 +87,7 @@ describe('settings search', () => {
     renderSettings();
     fireEvent.change(search(), { target: { value: 'ram' } });
     const results = screen.getByRole('region', { name: 'Matching settings' });
-    await act(async () => fireEvent.click(within(results).getByRole('button', { name: 'Advanced' })));
+    await act(async () => fireEvent.click(within(results).getByRole('button', { name: /Appearance/ })));
 
     expect(navigate).not.toHaveBeenCalled();
     const control = screen.getByRole('switch', { name: 'Low resource mode' });
@@ -90,5 +106,11 @@ describe('settings search', () => {
     fireEvent.change(search(), { target: { value: 'ram' } });
     fireEvent.keyDown(search(), { key: 'Escape' });
     expect(search()).toHaveValue('');
+  });
+
+  it('does not leave settings on Escape', () => {
+    renderSettings();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

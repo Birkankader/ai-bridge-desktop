@@ -1,8 +1,8 @@
 {
   "newWorkspace": "مساحة عمل جديدة",
   "dialog": {
-    "createTitle": "إنشاء مساحة عمل",
-    "editTitle": "تعديل مساحة العمل",
+    "createTitle": "بيئة جديدة",
+    "editTitle": "تعديل البيئة",
     "purpose": "اعمل على مشاريع مترابطة في محادثة واحدة. يقرأ Claude جميعها ويعدّلها في السياق نفسه.",
     "editPurpose": "غيّر اسمها، أو عدّل المشاريع المرتبطة، أو شغّل مفتاح CLAUDE.md أو أوقفه.",
     "close": "إغلاق",
@@ -33,7 +33,7 @@
     "cancel": "إلغاء",
     "create": "إنشاء مساحة العمل",
     "save": "حفظ التغييرات",
-    "delete": "حذف مساحة العمل",
+    "delete": "حذف البيئة",
     "deleteConfirmTitle": "حذف «{{name}}»؟",
     "deleteConfirmBody": "ستُعرض محادثاتها من جديد ضمن {{project}}. لا يُحذف أي شيء من القرص.",
     "deleteConfirm": "حذف",
@@ -48,12 +48,6 @@
     "editLabel": "تعديل مساحة العمل {{name}}",
     "delete": "حذف",
     "deleteLabel": "حذف مساحة العمل {{name}}"
-  },
-  "rail": {
-    "heading": "مساحات العمل",
-    "switcher": "مساحة العمل: {{name}}. تغيير",
-    "workspaceChats": "محادثات مساحة العمل هذه",
-    "noChats": "لا توجد محادثات في مساحة العمل هذه بعد."
   },
   "picker": {
     "heading": "مساحات العمل",
@@ -107,7 +101,7 @@
     "linkUnavailable": "الربط غير متاح الآن."
   },
   "harness": {
-    "linkedProjectsClaudeOnly": "لا تُستخدم المشاريع المرتبطة إلا مع Claude Code؛ ويعمل وكيل هذه المحادثة في المشروع الرئيسي وحده."
+    "linkedProjectsClaudeOnly": "لا تُستخدم المشاريع المرتبطة إلا مع Claude Code والوكيل المدمج؛ ويعمل وكيل هذه المحادثة في المشروع الرئيسي وحده."
   },
   "review": {
     "kickerProjects_zero": "تغييرات هذه الجلسة، دون مشاريع",

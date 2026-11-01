@@ -29,7 +29,7 @@ fn log_not_implemented(action: &str, error: &dyn std::fmt::Display) {
 
 /// Finish a request whose work was one host call: ACK on success, ACK after logging on an ordinary
 /// failure (as Node did), `ERROR` when the capability is not implemented yet.
-fn finish(ctx: &Ctx, request: &Envelope, action: &str, result: HostResult<()>) {
+pub(super) fn finish(ctx: &Ctx, request: &Envelope, action: &str, result: HostResult<()>) {
     match result {
         Err(error @ HostError::NotImplemented { .. }) => {
             log_not_implemented(action, &error);
@@ -46,7 +46,7 @@ fn finish(ctx: &Ctx, request: &Envelope, action: &str, result: HostResult<()>) {
 }
 
 /// The same for a fire-and-forget message: log, answer only when someone is waiting.
-fn finish_quietly(ctx: &Ctx, request: &Envelope, action: &str, result: HostResult<()>) {
+pub(super) fn finish_quietly(ctx: &Ctx, request: &Envelope, action: &str, result: HostResult<()>) {
     if request.request_id.is_some() {
         finish(ctx, request, action, result);
     } else if let Err(error) = result {

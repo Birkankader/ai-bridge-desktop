@@ -5,11 +5,14 @@
 //! windowing system, the OS opener or a dialog directly; it asks the host. `DesktopHost` in the
 //! app crate implements it for Tauri, and [`crate::testing::RecordingHost`] implements it for tests.
 //!
-//! Every capability declared here must be achieved by every implementation. Only the three
-//! genuinely IDE-shaped ones ([`Host::refresh_files`], [`Host::notify_review_base_changed`],
-//! [`Host::redraw_review`]) default to no-ops: the desktop has no editor buffers and no host-drawn
-//! review, so nobody loses anything. The update methods default to "not configured": that is the
-//! answer of a host without an updater, and it is the one thing they may not do differently.
+//! Every capability declared here must be achieved by every implementation. The
+//! IDE-shaped ones ([`Host::refresh_files`], [`Host::notify_review_base_changed`],
+//! [`Host::redraw_review`]) genuinely do nothing on desktop: there are no editor
+//! buffers and no host-drawn review, so nobody loses anything. The window methods
+//! default to "this host has no windows", which is true of the hosts of tests and
+//! never of `DesktopHost` (its own test pins that every one is overridden). The
+//! update methods default to "not configured": that is the answer of a host
+//! without an updater, and it is the one thing they may not do differently.
 //!
 //! Methods that are not implemented yet return [`HostError::NotImplemented`] with a message that
 //! names the capability and the milestone that fills it in.
@@ -170,6 +173,33 @@ pub type UpdateProgress = Arc<dyn Fn(DownloadProgress) + Send + Sync>;
 /// What a host without an updater answers to a request to download or install an update.
 pub const UPDATES_NOT_CONFIGURED: &str = "This build of AI Bridge has no update feed.";
 
+/// The window frame a webview must draw its own controls into (`GET_WINDOW_CHROME`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowChrome {
+    /// The window has an OS title bar. False on Windows, where the app header is
+    /// the title bar: it carries the drag area and the minimize/maximize/close buttons.
+    pub decorated: bool,
+    /// The window is maximized right now (the maximize button shows "restore").
+    pub maximized: bool,
+}
+
+/// Which palette a window's native frame and background follow (`SET_WINDOW_THEME`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WindowTheme {
+    Light,
+    Dark,
+}
+
+/// The taskbar state of one window (`SET_TASKBAR_STATE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskbarState {
+    /// A turn runs in this window: the taskbar shows indeterminate progress until it stops.
+    pub running: bool,
+    /// Ask for the user's attention (a taskbar flash) when the window is not focused:
+    /// a run started waiting for approval, or one finished.
+    pub attention: bool,
+}
+
 #[async_trait]
 pub trait Host: Send + Sync {
     /// Open a file at a line and column. Resolution order (ADR section 4): the `openFilesWith`
@@ -217,6 +247,62 @@ pub trait Host: Send + Sync {
 
     /// DevTools of the window `panel_id`, else the focused one. Needs the `devtools` build feature.
     async fn open_devtools(&self, panel_id: Option<&str>) -> HostResult<()>;
+
+    /// The window's frame: whether the app must draw its own title bar, and whether
+    /// it is maximized (`GET_WINDOW_CHROME`).
+    ///
+    /// The window methods below default to "no window of that label", which is the
+    /// honest answer of a host with no windows (the hosts of tests). A host with
+    /// windows must implement them, and `desktop/src-tauri`'s own test pins that
+    /// `DesktopHost` does.
+    async fn window_chrome(&self, _panel_id: &str) -> HostResult<WindowChrome> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Minimize the window `panel_id`.
+    async fn window_minimize(&self, _panel_id: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Maximize the window `panel_id`, or restore it when it is maximized.
+    async fn window_toggle_maximize(&self, _panel_id: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Close the window `panel_id` through the same path as the OS close button, so
+    /// every close handler (`desktop-state.json`) still runs.
+    async fn window_close(&self, _panel_id: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Begin dragging the window `panel_id` from where the pointer went down.
+    async fn window_start_dragging(&self, _panel_id: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// The page has painted: show the window, which the host opened hidden so that a
+    /// start or a resize never shows a white flash.
+    async fn window_ready(&self, _panel_id: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Follow a palette in the window's native frame and its background colour, at
+    /// start and whenever the theme changes.
+    async fn set_window_theme(&self, _panel_id: &str, _theme: WindowTheme) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Taskbar progress and attention for one window. Progress while a turn runs,
+    /// cleared when it stops; attention only when that window is not focused.
+    async fn set_taskbar_state(&self, _panel_id: &str, _state: TaskbarState) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Show `path` in the OS file manager, selected. The core has already checked
+    /// that it is inside the project or an absolute path the user is looking at.
+    async fn reveal_path(&self, _path: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no file manager".into()))
+    }
 
     /// Open a URL in the OS browser. Only `http`, `https` and `mailto` are opened.
     async fn open_url(&self, url: &str) -> HostResult<()>;
@@ -286,5 +372,12 @@ pub trait Host: Send + Sync {
     /// Genuine no-op on desktop: the webview redraws its own review.
     async fn redraw_review(&self, _redraw: ReviewRedraw) -> HostResult<()> {
         Ok(())
+    }
+
+    /// Where a native provider credential can be kept. A host with no secret store answers with a
+    /// file store, which is the truth for Linux, macOS and the hosts of tests; `DesktopHost` offers
+    /// Windows Credential Manager on Windows.
+    fn credential_store(&self) -> Arc<dyn crate::credential_store::CredentialStore> {
+        Arc::new(crate::credential_store::FileOnly)
     }
 }

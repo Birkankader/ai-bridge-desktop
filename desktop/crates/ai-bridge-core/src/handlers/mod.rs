@@ -28,7 +28,9 @@ mod scheduled;
 mod sessions;
 mod settings;
 mod tasks;
+mod terminal;
 mod version;
+mod window;
 mod workspaces;
 
 use crate::protocol::MessageType;
@@ -39,6 +41,8 @@ use serde_json::{Map, Value};
 pub fn register_all(router: &mut Router) {
     router
         .register(MessageType::GET_NATIVE_TASKS, native::get_native_tasks)
+        .register(MessageType::GET_NATIVE_PROCESSES, native::get_processes)
+        .register(MessageType::STOP_NATIVE_PROCESS, native::stop_process)
         .register(MessageType::GET_NATIVE_TASK, native::get_native_task)
         .register(MessageType::FORK_NATIVE_SESSION, native::fork_session)
         .register(
@@ -64,6 +68,14 @@ pub fn register_all(router: &mut Router) {
             native::answer_native_task_permission,
         )
         .register(MessageType::GET_NATIVE_MCP_SERVERS, native::get_mcp)
+        .register(
+            MessageType::GET_NATIVE_PERMISSION_RULES,
+            native::get_permission_rules,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_PERMISSION_RULE,
+            native::delete_permission_rule,
+        )
         .register(MessageType::GET_NATIVE_MCP_PROMPTS, native::get_prompts)
         .register(MessageType::GET_NATIVE_MCP_PROMPT, native::get_prompt)
         .register(
@@ -100,6 +112,39 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::GET_ENGINE_CAPABILITIES, native::capabilities)
         .register(MessageType::UPDATE_NATIVE_PROVIDER, native::update)
         .register(MessageType::TEST_NATIVE_PROVIDER, native::test)
+        .register(MessageType::CREATE_NATIVE_PROFILE, native::create_profile)
+        .register(MessageType::DELETE_NATIVE_PROFILE, native::delete_profile)
+        .register(MessageType::GET_NATIVE_MODELS, native::get_models)
+        .register(MessageType::SET_NATIVE_MODEL, native::set_chat_model)
+        .register(MessageType::GET_NATIVE_COMMANDS, native::get_commands)
+        .register(
+            MessageType::OPEN_NATIVE_COMMANDS_FOLDER,
+            native::open_commands_folder,
+        )
+        .register(MessageType::GET_NATIVE_SKILLS, native::get_skills)
+        .register(
+            MessageType::SET_NATIVE_SKILL_ENABLED,
+            native::set_skill_enabled,
+        )
+        .register(MessageType::GET_NATIVE_HOOKS, native::get_hooks)
+        .register(MessageType::ADD_NATIVE_HOOK, native::add_hook)
+        .register(MessageType::DELETE_NATIVE_HOOK, native::delete_hook)
+        .register(MessageType::ENABLE_NATIVE_HOOKS, native::enable_hooks)
+        .register(
+            MessageType::OPEN_NATIVE_HOOKS_FOLDER,
+            native::open_hooks_folder,
+        )
+        .register(MessageType::GET_NATIVE_WEB_SEARCH, native::get_web_search)
+        .register(
+            MessageType::UPDATE_NATIVE_WEB_SEARCH,
+            native::update_web_search,
+        )
+        .register(
+            MessageType::SET_NATIVE_WEB_SEARCH_KEY,
+            native::set_web_search_key,
+        )
+        .register(MessageType::TEST_NATIVE_WEB_SEARCH, native::test_web_search)
+        .register(MessageType::MOVE_NATIVE_CREDENTIAL, native::move_credential)
         .register(MessageType::GET_NATIVE_CHECKPOINTS, native::get_checkpoints)
         .register(
             MessageType::PREVIEW_NATIVE_CHECKPOINT,
@@ -117,6 +162,19 @@ pub fn register_all(router: &mut Router) {
             MessageType::RESOLVE_NATIVE_CHECKPOINT_RESTORE,
             native::resolve_checkpoint,
         )
+        .register(
+            MessageType::PREVIEW_NATIVE_TASK_APPLY,
+            native::preview_task_apply,
+        )
+        .register(
+            MessageType::APPLY_NATIVE_TASK_RESULT,
+            native::apply_task_result,
+        )
+        .register(
+            MessageType::PREVIEW_NATIVE_EDIT_REVERT,
+            native::preview_edit_revert,
+        )
+        .register(MessageType::REVERT_NATIVE_EDIT, native::revert_edit)
         // MCP servers
         .register(MessageType::GET_MCP_SERVERS, mcp::get_mcp_servers)
         .register(MessageType::RECONNECT_MCP_SERVER, mcp::reconnect_mcp_server)
@@ -182,6 +240,8 @@ pub fn register_all(router: &mut Router) {
         )
         .register(MessageType::SET_PROJECT_META, projects::set_project_meta)
         .register(MessageType::DELETE_PROJECT, projects::delete_project)
+        .register(MessageType::ADD_PROJECT, projects::add_project)
+        .register(MessageType::HIDE_PROJECT, projects::hide_project)
         // chat: one CLI per session
         .register(MessageType::SEND_MESSAGE, chat::send_message)
         .register(MessageType::STOP_SESSION, chat::stop_session)
@@ -198,6 +258,15 @@ pub fn register_all(router: &mut Router) {
         // sessions and history
         .register(MessageType::GET_SESSIONS, sessions::get_sessions)
         .register(MessageType::LOAD_SESSION, sessions::load_session)
+        .register(
+            MessageType::GET_CHILD_SESSIONS,
+            sessions::get_child_sessions,
+        )
+        .register(MessageType::UPDATE_NATIVE_GOAL, native::update_native_goal)
+        .register(
+            MessageType::GET_SESSION_PARENT,
+            sessions::get_session_parent,
+        )
         .register(MessageType::LOAD_OLDER_MESSAGES, sessions::load_session)
         .register(
             MessageType::LOAD_PROMPT_HISTORY,
@@ -326,6 +395,21 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::OPEN_SETTINGS, host_actions::open_settings)
         .register(MessageType::OPEN_TERMINAL, host_actions::open_terminal)
         .register(MessageType::OPEN_DEV_TOOLS, host_actions::open_dev_tools)
+        .register(MessageType::GET_WINDOW_CHROME, window::get_window_chrome)
+        .register(MessageType::WINDOW_MINIMIZE, window::window_minimize)
+        .register(
+            MessageType::WINDOW_TOGGLE_MAXIMIZE,
+            window::window_toggle_maximize,
+        )
+        .register(MessageType::WINDOW_CLOSE, window::window_close)
+        .register(
+            MessageType::WINDOW_START_DRAGGING,
+            window::window_start_dragging,
+        )
+        .register(MessageType::WINDOW_READY, window::window_ready)
+        .register(MessageType::SET_WINDOW_THEME, window::set_window_theme)
+        .register(MessageType::SET_TASKBAR_STATE, window::set_taskbar_state)
+        .register(MessageType::REVEAL_PATH, window::reveal_path)
         .register(
             MessageType::OPEN_FOLDER_DIALOG,
             host_actions::open_folder_dialog,
@@ -341,6 +425,11 @@ pub fn register_all(router: &mut Router) {
         )
         // files, editors, terminals and sounds
         .register(MessageType::LIST_PROJECT_FILES, files::list_project_files)
+        .register(
+            MessageType::LIST_PROJECT_DIRECTORY,
+            files::list_project_directory,
+        )
+        .register(MessageType::READ_PROJECT_FILE, files::read_project_file)
         .register(MessageType::OPEN_FILE, files::open_file)
         .register(
             MessageType::GET_AVAILABLE_EDITORS,
@@ -350,6 +439,10 @@ pub fn register_all(router: &mut Router) {
             MessageType::GET_AVAILABLE_TERMINALS,
             files::get_available_terminals,
         )
+        .register(MessageType::TERMINAL_OPEN, terminal::open)
+        .register(MessageType::TERMINAL_WRITE, terminal::write)
+        .register(MessageType::TERMINAL_RESIZE, terminal::resize)
+        .register(MessageType::TERMINAL_CLOSE, terminal::close)
         .register(MessageType::LIST_SYSTEM_SOUNDS, files::list_system_sounds)
         .register(MessageType::PLAY_SYSTEM_SOUND, files::play_system_sound)
         // workspaces: a main project and its linked projects driven as one chat

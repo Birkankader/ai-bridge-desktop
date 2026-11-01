@@ -57,6 +57,7 @@ export const MessagePathChip = (props: Props) => {
       role="button"
       tabIndex={0}
       title={pathFromToken(token)}
+      data-file-path={resolveFilePath(pathFromToken(token), workingDirectory)}
       onClick={open}
       onKeyDown={handleKeyDown}
     >

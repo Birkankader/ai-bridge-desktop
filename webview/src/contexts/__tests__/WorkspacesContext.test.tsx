@@ -386,3 +386,38 @@ describe('WorkspacesProvider: the dialog', () => {
     expect(text('dialog')).toBe('edit');
   });
 });
+
+describe('a folder that became a workspace', () => {
+  const held = () => ws({ includesProjectChats: true });
+  const answer = (workspaces: Workspace[], sessions: Record<string, string> = {}) => {
+    workspacesApi.list.mockResolvedValue({ status: 'ok', workspaces, sessions });
+  };
+
+  it('takes in a window standing in the folder, on the page it is on', async () => {
+    answer([held()]);
+    renderStore('/sessions/new?workingDir=%2Fwork%2Fai-bridge', { keep: 1 });
+    await waitFor(() => expect(screen.getByTestId('window')).toHaveTextContent('w1'));
+    expect(screen.getByTestId('search')).toHaveTextContent('workspace=w1');
+    expect(screen.getByTestId('state')).toHaveTextContent('{"keep":1}');
+  });
+
+  it('takes in the open chat of the folder, which no workspace holds yet', async () => {
+    answer([held()]);
+    renderStore('/sessions/s9?workingDir=%2Fwork%2Fai-bridge');
+    await waitFor(() => expect(screen.getByTestId('window')).toHaveTextContent('w1'));
+  });
+
+  it('leaves a chat that another listed workspace holds where it is', async () => {
+    answer([held(), ws({ id: 'w3', name: 'Other' })], { s9: 'w3' });
+    renderStore('/sessions/s9?workingDir=%2Fwork%2Fai-bridge');
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('ready'));
+    expect(screen.getByTestId('search')).not.toHaveTextContent('workspace=');
+  });
+
+  it('takes nobody in for a workspace that was not made from the folder', async () => {
+    answer([ws()]);
+    renderStore('/sessions/new?workingDir=%2Fwork%2Fai-bridge');
+    await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('ready'));
+    expect(screen.getByTestId('search')).not.toHaveTextContent('workspace=');
+  });
+});

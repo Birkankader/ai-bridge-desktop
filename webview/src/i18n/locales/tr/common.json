@@ -186,6 +186,14 @@
     "quoteSelection": "Yanıtta alıntıla",
     "copyCode": "Kod bloğunu kopyala",
     "copyMessage": "Mesajı kopyala",
+    "openFile": "Dosyayı aç",
+    "revealIn": "{{app}} içinde göster",
+    "copyPath": "Yolu kopyala",
+    "fileManager": {
+      "explorer": "Gezgin",
+      "finder": "Finder",
+      "files": "Dosyalar"
+    },
     "selectMessage": "Mesajı seç",
     "copied": "Kopyalandı",
     "pasteUnavailable": "Pano okunamadı. {{shortcut}} ile yapıştırın."

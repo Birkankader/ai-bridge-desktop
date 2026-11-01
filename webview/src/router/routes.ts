@@ -50,20 +50,25 @@ export enum Route {
   // window of its own, where the only thing carried across is this URL.
   DIFF = 'diff/:tool_use_id',
   SETTINGS = 'settings',
-  // Where every "open settings" entry point lands (the shortcut, the gear,
+  // Where every "open settings" entry point lands (the shortcut, the user menu,
   // the palette): the first category. Not a category of its own.
   SETTINGS_GENERAL = 'settings/general',
   // One route per settings category, in the order of the settings catalog.
   SETTINGS_MODEL = 'settings/model',
-  SETTINGS_CHAT = 'settings/chat',
-  SETTINGS_PERMISSIONS = 'settings/permissions',
+  SETTINGS_BEHAVIOUR = 'settings/behaviour',
   SETTINGS_EDITOR = 'settings/editor',
   SETTINGS_APPEARANCE = 'settings/appearance',
   SETTINGS_MCP = 'settings/mcp',
+  SETTINGS_ABOUT = 'settings/about',
+  // Retired category routes. A window restored from desktop-state.json can
+  // still name one, so they stay resolvable and redirect (see
+  // SETTINGS_REDIRECTS) rather than falling back to the first page.
+  SETTINGS_CHAT = 'settings/chat',
+  SETTINGS_PERMISSIONS = 'settings/permissions',
   SETTINGS_NOTIFICATIONS = 'settings/notifications',
   SETTINGS_CLAUDE_CODE = 'settings/claude-code',
+  SETTINGS_AGENTS = 'settings/agents',
   SETTINGS_ADVANCED = 'settings/advanced',
-  SETTINGS_ABOUT = 'settings/about',
   SWITCH_ACCOUNT = 'switch-account',
 }
 
@@ -131,6 +136,11 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     label: 'Model',
     icon: IconName.CPU_CHIP,
   },
+  [Route.SETTINGS_BEHAVIOUR]: {
+    path: '/settings/behaviour',
+    label: 'Behaviour',
+    icon: IconName.SHIELD_CHECK,
+  },
   [Route.SETTINGS_CHAT]: {
     path: '/settings/chat',
     label: 'Chat',
@@ -155,6 +165,11 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     path: '/settings/mcp',
     label: 'MCP servers',
     icon: IconName.SERVER_STACK,
+  },
+  [Route.SETTINGS_AGENTS]: {
+    path: '/settings/agents',
+    label: 'External agents',
+    icon: IconName.COMMAND_LINE,
   },
   [Route.SETTINGS_NOTIFICATIONS]: {
     path: '/settings/notifications',
@@ -345,6 +360,25 @@ export function fallbackFromSearch(search: string): string | null {
 export function isSettingsRoute(route: Route): boolean {
   return route.startsWith('settings');
 }
+
+/**
+ * Settings pages that no longer exist, and the page that now holds their rows.
+ *
+ * A window restored from `desktop-state.json` (or an old bookmark or link) can
+ * still name one of these, so the app redirects it instead of landing on
+ * whatever page happens to be first. The map is one source: the routes in
+ * App.tsx are generated from it, and catalog.test.ts checks each target really
+ * holds the rows the old page did.
+ */
+export const SETTINGS_REDIRECTS: Partial<Record<Route, Route>> = {
+  [Route.SETTINGS_GENERAL]: Route.SETTINGS_MODEL,
+  [Route.SETTINGS_CHAT]: Route.SETTINGS_BEHAVIOUR,
+  [Route.SETTINGS_PERMISSIONS]: Route.SETTINGS_BEHAVIOUR,
+  [Route.SETTINGS_NOTIFICATIONS]: Route.SETTINGS_BEHAVIOUR,
+  [Route.SETTINGS_CLAUDE_CODE]: Route.SETTINGS_MODEL,
+  [Route.SETTINGS_AGENTS]: Route.SETTINGS_MODEL,
+  [Route.SETTINGS_ADVANCED]: Route.SETTINGS_ABOUT,
+};
 
 /**
  * Check whether this is the Switch account route

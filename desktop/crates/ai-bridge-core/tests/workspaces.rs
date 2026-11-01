@@ -2027,7 +2027,7 @@ fn keep_chats_in(rig: &Rig, config_dir: &Path) {
     std::fs::write(
         rig.paths.settings_file(),
         format!(
-            "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }} }};\n",
+            "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }}, harness: \"claude\" }};\n",
             serde_json::to_string(FAKE_CLAUDE).unwrap(),
             serde_json::to_string(&config_dir.to_string_lossy()).unwrap()
         ),
@@ -2148,4 +2148,68 @@ async fn starting_the_services_tidies_the_workspaces_file() {
         ai_bridge_core::workspaces::Tidied::default()
     );
     rig.services.shutdown();
+}
+
+#[tokio::test]
+async fn an_environment_lists_its_folders_chats_except_those_of_another_workspace() {
+    let rig = Rig::new();
+    let project = rig.project("alpha", &[]);
+    let (beta, gamma) = (folder(&rig, "beta"), folder(&rig, "gamma"));
+    for (id, title, last) in [
+        (
+            "s-plain",
+            "From before the folder was added",
+            "2025-01-03T00:00:00Z",
+        ),
+        ("s-own", "Sent in the environment", "2025-01-02T00:00:00Z"),
+        ("s-other", "In the other workspace", "2025-01-01T00:00:00Z"),
+    ] {
+        write_session(&rig, &project, id, title, last);
+    }
+    let other = create_workspace(&rig, "Other", &project.path(), &[&gamma]).await;
+    let made = ask(
+        &rig,
+        MessageType::CREATE_WORKSPACE,
+        json!({
+            "name": "Alpha",
+            "mainProject": project.path(),
+            "linkedProjects": [beta],
+            "includesProjectChats": true,
+        }),
+    )
+    .await;
+    assert_eq!(made["status"], "ok");
+    let id = made["workspace"]["id"].as_str().unwrap();
+    let services = &rig.services;
+    assert!(services
+        .workspaces
+        .map_session("s-own", id, &project.path())
+        .await
+        .unwrap());
+    assert!(services
+        .workspaces
+        .map_session("s-other", other["id"].as_str().unwrap(), &project.path())
+        .await
+        .unwrap());
+
+    let listing = ask(
+        &rig,
+        MessageType::GET_SESSIONS,
+        json!({ "workingDir": project.path(), "workspaceId": id }),
+    )
+    .await;
+    assert_eq!(listed(&listing), ["s-plain", "s-own"]);
+
+    // A chat from before the folder was added joins at its next send, and the plan follows it.
+    assert!(services
+        .workspaces
+        .map_session("s-plain", id, &project.path())
+        .await
+        .unwrap());
+    let launch = services
+        .workspaces
+        .launch_for("s-plain", &project.path(), None)
+        .await
+        .expect("the chat is in the environment now");
+    assert_eq!(launch.linked_projects, [beta]);
 }

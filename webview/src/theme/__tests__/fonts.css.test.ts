@@ -92,6 +92,6 @@ describe('theme/fonts.css', () => {
     // index.css puts the bundled faces at the head of each stack.
     expect(indexCss).toMatch(/--ide-font-ui:\s*'Instrument Sans'/);
     expect(indexCss).toMatch(/--ide-font-code:\s*'DM Mono'/);
-    expect(indexCss).toMatch(/--ide-font-prose:\s*'Literata'/);
+    expect(indexCss).toMatch(/--ide-font-prose:\s*var\(--ide-font-ui\)/);
   });
 });

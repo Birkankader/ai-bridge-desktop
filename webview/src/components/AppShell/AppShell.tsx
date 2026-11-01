@@ -12,6 +12,7 @@ import {
 } from './AppShellContext';
 import { SessionRail } from './SessionRail';
 import { RailToggleButton } from './RailToggleButton';
+import { WindowControls } from './WindowControls';
 import { ReviewSheetHost } from '../ReviewSheet';
 import { WorkspaceDialogHost } from '../Workspaces/WorkspaceDialogHost';
 import { UpdateBanner } from '../AppUpdate/UpdateBanner';
@@ -137,13 +138,11 @@ export function AppShell() {
   const activity = useMemo<SessionActivityValue>(() => ({ waiting, setWaiting }), [waiting]);
 
   // The conversation draws its own header, which carries the toggle while the
-  // rail is away. Every other screen gets a thin bar for it.
-  // Settings are a page of the shell, so it is the one showing.
+  // rail is away. Every other screen gets a thin bar for it, except settings,
+  // whose own header row carries the toggle (SettingsHeader).
   const here = pathToRoute(location.pathname);
-  const route = isSettingsRoute(here)
-    ? here
-    : pathToRoute((location.state?.backgroundLocation ?? location).pathname);
-  const onChatRoute = route === Route.NEW_SESSION || route === Route.SESSION;
+  const settingsRoute = isSettingsRoute(here);
+  const onChatRoute = here === Route.NEW_SESSION || here === Route.SESSION;
 
   return (
     <AppShellContext.Provider value={value}>
@@ -166,14 +165,19 @@ export function AppShell() {
           <SessionRail />
           <div ref={mainRef} className="relative flex min-w-0 flex-1 flex-col">
             {/* Kept while the drawer is open too: it is what the drawer hands focus back to. */}
-            {(!railVisible || narrow) && !onChatRoute && (
-              <div className="flex h-11 shrink-0 items-center px-2">
-                <RailToggleButton />
+            {/* The title bar of every screen without a header of its own (the project
+                first screen and the no-project page). The toggle is there while the
+                rail is away; the window buttons are always. */}
+            {!onChatRoute && !settingsRoute && (
+              <div data-window-drag className="flex h-[44px] shrink-0 items-center ps-2 pe-0">
+                {(!railVisible || narrow) && <RailToggleButton />}
+                <WindowControls className="ms-auto" />
               </div>
             )}
             {/* A newer AI Bridge, on every screen of the shell but the conversation, which offers
-                it in its own BannerArea (under its header). */}
-            {!onChatRoute && <UpdateBanner />}
+                it in its own BannerArea (under its header). Settings draws it under its own
+                header, in SettingsLayout. */}
+            {!onChatRoute && !settingsRoute && <UpdateBanner />}
             <div className="relative min-h-0 flex-1">
               <Outlet />
             </div>

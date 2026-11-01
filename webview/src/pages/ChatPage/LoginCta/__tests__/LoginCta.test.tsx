@@ -9,7 +9,7 @@ describe('API authentication recovery', () => {
   it('opens connection settings without requesting a Claude account login', () => {
     render(<LoginCta authFailedAt={Date.now()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Connection settings' }));
-    expect(open).toHaveBeenCalledWith(Route.SETTINGS_CLAUDE_CODE);
+    expect(open).toHaveBeenCalledWith(Route.SETTINGS_MODEL, { agent: 'claude' });
     expect(screen.queryByText(/sign in|re-sign/i)).not.toBeInTheDocument();
   });
 });

@@ -80,6 +80,19 @@ pub struct CapturedChanges {
     pub receipt: Value,
 }
 
+/// One saved child change for the explicit apply preview.
+pub struct SavedChange {
+    pub path: String,
+    pub change: String,
+    pub before: Option<Vec<u8>>,
+    pub after: Option<Vec<u8>>,
+    pub error: Option<String>,
+}
+
+/// Apply is limited to the same text size native edits can hold, and to a bounded result set.
+const MAX_APPLY_FILE_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_APPLY_TOTAL_BYTES: usize = 8 * 1024 * 1024;
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Owner {
@@ -1356,6 +1369,48 @@ impl Worktrees {
         Ok(
             json!({"workspace":workspace,"changes":changes,"files":files,"nextOffset":if end<result.files.len(){Some(end)}else{None}}),
         )
+    }
+    /// Every saved child change with its exact bytes, for an explicit apply to the source
+    /// workspace. A file whose side is missing is an addition or a deletion. Oversized, binary or
+    /// unreadable sides are reported per file instead of aborting the whole preview.
+    pub fn saved_changes(&self, intent: &WorktreeIntent) -> Result<Vec<SavedChange>, String> {
+        self.owner(intent)?;
+        let (result, _) = self.result_structure(intent)?;
+        let mut changes = Vec::with_capacity(result.files.len());
+        let mut total = 0usize;
+        for file in &result.files {
+            let mut error = None;
+            let mut read = |version: Option<&FileRecord>| -> Option<Vec<u8>> {
+                let version = version?;
+                let hash = version.sha256.as_deref()?;
+                if version.bytes > MAX_APPLY_FILE_BYTES {
+                    error = Some("This file exceeds the 2 MiB apply limit".to_string());
+                    return None;
+                }
+                total = total.saturating_add(version.bytes as usize);
+                if total > MAX_APPLY_TOTAL_BYTES {
+                    error = Some("This result exceeds the 8 MiB apply limit".to_string());
+                    return None;
+                }
+                match self.read_verified_blob(intent, hash, version.bytes, 0, version.bytes) {
+                    Ok(bytes) => Some(bytes),
+                    Err(_) => {
+                        error = Some("The saved bytes could not be verified".to_string());
+                        None
+                    }
+                }
+            };
+            let before = read(file.before.as_ref());
+            let after = read(file.after.as_ref());
+            changes.push(SavedChange {
+                path: file.path.clone(),
+                change: file.change.clone(),
+                before,
+                after,
+                error,
+            });
+        }
+        Ok(changes)
     }
     pub fn file_page(
         &self,

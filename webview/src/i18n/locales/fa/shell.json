@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "در گفتگوها",
+    "searching": "در حال جستجو…",
     "label": "گفتگوها",
     "hide": "پنهان کردن نوار کناری",
     "show": "نمایش نوار کناری",
     "newChat": "گفتگوی جدید",
-    "chooseProject": "یک پروژه انتخاب کنید",
-    "noProject": "برای دیدن گفتگوهای یک پروژه، آن را انتخاب کنید.",
-    "noSessions": "هنوز گفتگویی در این پروژه نیست.",
-    "otherProjects": "پروژه‌های دیگر",
-    "projects": "پروژه‌ها",
     "waiting": "منتظر شماست",
     "running": "در حال اجرا",
     "openInNewWindow": "باز کردن در پنجرهٔ جدید",
@@ -20,10 +17,54 @@
     "backgroundTasks": "وظایف پس‌زمینه",
     "mcpServers": "سرورهای MCP",
     "tasksRunning": "{{count}} در حال اجرا",
-    "tasksDone": "{{count}} تمام‌شده"
+    "tasksDone": "{{count}} تمام‌شده",
+    "resize": "تغییر عرض فهرست گفتگوها",
+    "needsConversation": "ابتدا یک گفتگو باز کنید",
+    "copyTitle": "کپی عنوان",
+    "environments": "محیط‌ها",
+    "addEnvironment": "افزودن محیط",
+    "openFolder": "باز کردن پوشه…",
+    "newMultiFolder": "محیط جدید با چند پوشه…",
+    "newChatIn": "گفتگوی جدید در {{name}}",
+    "renameEnvironment": "تغییر نام {{name}}",
+    "rename": "تغییر نام",
+    "addFolder": "افزودن پوشه…",
+    "manageFolders": "مدیریت پوشه‌ها…",
+    "copyPath": "کپی مسیر",
+    "nestedChats": "شامل گفتگوهای زیرپوشه‌ها",
+    "removeFromList": "حذف از فهرست",
+    "removeConfirmTitle": "«{{name}}» از فهرست حذف شود؟",
+    "removeConfirmProject": "پوشه و گفتگوهایش حذف نمی‌شوند. با باز کردن دوبارهٔ پوشه برمی‌گردد.",
+    "removeConfirmWorkspace": "هیچ پوشه و گفتگویی حذف نمی‌شود. گفتگوهایش به {{project}} برمی‌گردند.",
+    "removeConfirm": "حذف",
+    "showMore": "نمایش بیشتر",
+    "showAll": "نمایش همه ({{count}})",
+    "noChats": "هنوز گفتگویی نیست",
+    "noEnvironments": "برای شروع کار، یک پوشه باز کنید.",
+    "addFolderFailed": "افزودن پوشه ممکن نشد: {{error}}",
+    "folderAlreadyThere": "این پوشه از قبل در {{name}} است.",
+    "renameFailed": "تغییر نام ممکن نشد: {{error}}",
+    "showChildChats": "نمایش گفتگوهایی که {{title}} آغاز کرده است",
+    "hideChildChats": "پنهان کردن گفتگوهایی که {{title}} آغاز کرده است",
+    "childPrompt": "آنچه از آن خواسته شد",
+    "childResult": "پاسخ آن",
+    "childNoResult": "هنوز پاسخی نیست.",
+    "childStatus": {
+      "failed": "ناموفق",
+      "cancelled": "لغو شد",
+      "interrupted": "قطع شد",
+      "budget_exhausted": "بودجه تمام شد",
+      "uncertain": "نتیجه نامشخص"
+    }
   },
   "header": {
     "newChat": "گفتگوی جدید",
     "project": "پروژه"
+  },
+  "window": {
+    "minimize": "کوچک کردن",
+    "maximize": "بزرگ کردن",
+    "restore": "بازیابی",
+    "close": "بستن"
   }
 }

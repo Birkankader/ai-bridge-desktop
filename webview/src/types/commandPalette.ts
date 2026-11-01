@@ -20,6 +20,7 @@ export enum PanelSectionId {
   QuickRequests = 'quickRequests',
   Model = 'model',
   Customize = 'customize',
+  CustomCommands = 'customCommands',
   SlashCommands = 'slashCommands',
   Settings = 'settings',
   Support = 'support',

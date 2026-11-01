@@ -28,13 +28,14 @@ use ai_bridge_core::apps::open::AppOpener;
 use ai_bridge_core::desktop_state::WindowTracker;
 use ai_bridge_core::files::watch::watch_file_content;
 use ai_bridge_core::host::{
-    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, UpdateCheck, UpdateInfo,
-    UpdateProgress, WatchHandle, UPDATES_NOT_CONFIGURED,
+    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, TaskbarState,
+    UpdateCheck, UpdateInfo, UpdateProgress, WatchHandle, WindowChrome, WindowTheme,
+    UPDATES_NOT_CONFIGURED,
 };
 use ai_bridge_core::Paths;
 use async_trait::async_trait;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, UserAttentionType};
 use tauri_plugin_dialog::DialogExt;
@@ -43,6 +44,12 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 /// How long the feed gets to answer a check. A download has no overall limit: its size is not ours.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The window background per theme. The same colours as `--surface-base-rgb` in
+/// `webview/src/index.css`: the frame and the page never meet as two shades, and a
+/// resize or a slow first paint shows the page's own colour instead of white.
+const LIGHT_BACKGROUND: tauri::window::Color = tauri::window::Color(245, 247, 249, 255);
+const DARK_BACKGROUND: tauri::window::Color = tauri::window::Color(22, 27, 33, 255);
 
 /// The update the last check found, and its installer once downloaded.
 struct PendingUpdate {
@@ -226,6 +233,111 @@ impl Host for DesktopHost {
                 "DevTools are not included in this build".into(),
             ))
         }
+    }
+
+    async fn window_chrome(&self, panel_id: &str) -> HostResult<WindowChrome> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        Ok(WindowChrome {
+            // Every builder in `windows.rs` starts undecorated on Windows and keeps
+            // the OS frame elsewhere; the window itself does not report this.
+            decorated: !cfg!(windows),
+            maximized: window.is_maximized().map_err(failed)?,
+        })
+    }
+
+    async fn window_minimize(&self, panel_id: &str) -> HostResult<()> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        window.minimize().map_err(failed)
+    }
+
+    async fn window_toggle_maximize(&self, panel_id: &str) -> HostResult<()> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        if window.is_maximized().map_err(failed)? {
+            window.unmaximize().map_err(failed)
+        } else {
+            window.maximize().map_err(failed)
+        }
+    }
+
+    async fn window_close(&self, panel_id: &str) -> HostResult<()> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        // The same request the OS close button sends, so `CloseRequested` and the
+        // window-state save still run.
+        window.close().map_err(failed)
+    }
+
+    async fn window_start_dragging(&self, panel_id: &str) -> HostResult<()> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        window.start_dragging().map_err(failed)
+    }
+
+    async fn window_ready(&self, panel_id: &str) -> HostResult<()> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        if !window.is_visible().unwrap_or(false) {
+            window.show().map_err(failed)?;
+        }
+        Ok(())
+    }
+
+    async fn set_window_theme(&self, panel_id: &str, theme: WindowTheme) -> HostResult<()> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        let (theme, background) = match theme {
+            WindowTheme::Dark => (tauri::Theme::Dark, DARK_BACKGROUND),
+            WindowTheme::Light => (tauri::Theme::Light, LIGHT_BACKGROUND),
+        };
+        // The frame palette is best effort (Linux has no such call); the
+        // background colour is what stops the white flash and works everywhere.
+        if let Err(error) = window.set_theme(Some(theme)) {
+            tracing::debug!(%error, "the window frame theme was not set");
+        }
+        window
+            .set_background_color(Some(background))
+            .map_err(failed)
+    }
+
+    async fn set_taskbar_state(&self, panel_id: &str, state: TaskbarState) -> HostResult<()> {
+        let window = self
+            .window(panel_id)
+            .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
+        window
+            .set_progress_bar(tauri::window::ProgressBarState {
+                status: Some(if state.running {
+                    tauri::window::ProgressBarStatus::Indeterminate
+                } else {
+                    tauri::window::ProgressBarStatus::None
+                }),
+                progress: None,
+            })
+            .map_err(failed)?;
+        // The OS clears the flash when the window comes forward; it is only asked
+        // for while that window is behind something else.
+        if state.attention && !window.is_focused().unwrap_or(false) {
+            window
+                .request_user_attention(Some(UserAttentionType::Informational))
+                .map_err(failed)?;
+        }
+        Ok(())
+    }
+
+    async fn reveal_path(&self, path: &str) -> HostResult<()> {
+        self.opener
+            .reveal_path(path)
+            .await
+            .map_err(|e| HostError::Failed(e.to_string()))
     }
 
     async fn open_url(&self, url: &str) -> HostResult<()> {
@@ -430,6 +542,12 @@ impl Host for DesktopHost {
             }
         }
     }
+
+    /// Windows Credential Manager on Windows; elsewhere the provider file is the only place this
+    /// app can keep a key, and the store says so instead of pretending otherwise.
+    fn credential_store(&self) -> Arc<dyn ai_bridge_core::credential_store::CredentialStore> {
+        ai_bridge_core::credential_store::platform_store()
+    }
 }
 
 /// The update is installed: start it. Windows' installer has already restarted the app, so
@@ -464,5 +582,41 @@ mod tests {
         let body = body.split("fn updates_configured").next().unwrap();
         assert!(body.contains("window_state::all_facts"), "{body}");
         assert!(body.contains("save_now().await"), "{body}");
+    }
+
+    /// The title bar, the palette and the taskbar are real window work: each
+    /// capability must reach the window and the OS, not a stub that ACKs.
+    #[test]
+    fn desktop_host_reaches_the_window_for_its_frame_theme_and_taskbar() {
+        let source = include_str!("host.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        let implementation = production
+            .split("impl Host for DesktopHost")
+            .nth(1)
+            .expect("the Host implementation");
+        for marker in [
+            "window.start_dragging()",
+            "window.minimize()",
+            "window.maximize()",
+            "window.unmaximize()",
+            "window.close()",
+            "window.is_maximized()",
+            "set_theme(Some(theme))",
+            "set_background_color(Some(background))",
+            "ProgressBarStatus::Indeterminate",
+            "request_user_attention(Some(UserAttentionType::Informational))",
+            "reveal_path(path)",
+        ] {
+            assert!(implementation.contains(marker), "DesktopHost: {marker}");
+        }
+        // The background colours are the page's surface token, light and dark.
+        assert!(
+            production.contains("Color(245, 247, 249, 255)"),
+            "{production}"
+        );
+        assert!(
+            production.contains("Color(22, 27, 33, 255)"),
+            "{production}"
+        );
     }
 }

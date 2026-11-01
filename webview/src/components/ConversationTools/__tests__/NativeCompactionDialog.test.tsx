@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeCompactionDialog } from '../NativeCompactionDialog';
@@ -46,10 +46,15 @@ describe('native manual context compaction', () => {
   it('labels the recorded catalogue and refuses stale accounting without discovery', async () => {
     current = { ...page, canCompact: true, accounting: { ...page.accounting, toolsetId: 'frozen-tools', toolsetSource: 'last_request', toolsetStale: true } };
     render(<NativeCompactionDialog onClose={vi.fn()} />);
+    // The exact catalogue is a technical detail; the plain size is the headline.
+    expect(await screen.findByText(/about 12 KB of conversation/)).toBeVisible();
+    const details = document.querySelector('[data-technical-details]') as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
     expect(await screen.findByText('Tool catalogue: frozen-tools')).toBeVisible();
     expect(screen.getByText(/Exact bytes for the last recorded request catalogue/)).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('recorded tool catalogue is stale');
-    expect(screen.getByRole('button', { name: label('preview') })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: label('preview') })).not.toBeInTheDocument();
     expect(state.send.mock.calls.map(([type]) => type)).toEqual([MessageType.GET_NATIVE_COMPACTION]);
   });
   it('invalidates a preview immediately on native MCP config change without discovery', async () => {
@@ -77,7 +82,7 @@ describe('native manual context compaction', () => {
     expect(await screen.findByText(label('status.completed'))).toBeVisible();
     await user.click(screen.getByText(label('summary')));
     expect(screen.getByText(completed.summary!)).toBeVisible();
-    expect(screen.getByText(/12[,.]000 → 3[,.]000 bytes/)).toBeVisible();
+    expect(screen.getByText(/12 KB → 2\.9 KB of conversation/)).toBeVisible();
   });
   it('cancels the precise queued operation and retains prior context', async () => {
     render(<NativeCompactionDialog onClose={vi.fn()} />);
@@ -119,7 +124,7 @@ describe('native manual context compaction', () => {
     state.sessionId = 's2'; view.rerender(<NativeCompactionDialog onClose={vi.fn()} />);
     await act(async () => pending.resolve(preview));
     expect(screen.queryByRole('button', { name: label('start') })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: label('preview') })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: label('preview') })).not.toBeInTheDocument();
     expect(screen.queryByText(/12[,.]000 bytes/)).not.toBeInTheDocument();
   });
   it('ignores wrong-operation and duplicate events; a delayed start ACK cannot overwrite completion', async () => {
@@ -168,7 +173,11 @@ describe('native manual context compaction', () => {
       lastProviderUsage: { requestId: 'request-summary', purpose: 'compaction', model: 'custom-model', promptTokens: null, completionTokens: null, seq: 19 } } };
     render(<NativeCompactionDialog onClose={vi.fn()} />);
     expect(await screen.findByText(current.reason!)).toBeVisible();
-    expect(screen.getByRole('button', { name: label('preview') })).toBeDisabled();
+    // A reason takes the place of the action instead of a dead button.
+    expect(screen.queryByRole('button', { name: label('preview') })).not.toBeInTheDocument();
+    const details = document.querySelector('[data-technical-details]') as HTMLDetailsElement;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
     expect(screen.getByText(label('unknownLimit'))).toBeVisible();
     expect(screen.getByText(/Last provider request · compaction · custom-model · input unknown tokens · output unknown tokens/)).toBeVisible();
     expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument();

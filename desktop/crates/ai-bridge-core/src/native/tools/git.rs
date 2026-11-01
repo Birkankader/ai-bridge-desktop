@@ -1,10 +1,15 @@
-//! Read-only Git inspection for the native model. Every command goes through `SafeGit`, so a
-//! repository's hooks, filters, external diff or transports never start.
-use super::{paths, result_text, ToolContext};
+//! Git inspection and the four bounded Git writes for the native model. Every command goes
+//! through `SafeGit`, so a repository's hooks, filters, external diff, config-named programs or
+//! transports never start. Only built-in subcommands are invoked, so an `alias.*` entry cannot
+//! shadow one. There is no push, reset, rebase, force, config write or `--no-verify`.
+use super::{paths, result_text, string, ToolContext};
 use crate::cli::command::CommandErrorKind;
 use crate::vcs::safe_git::{GitError, Limits, SafeGit};
 use serde_json::{json, Value};
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 const GIT_LIMIT: Limits = Limits {
     timeout: Duration::from_secs(15),
@@ -42,17 +47,11 @@ fn count_arg(args: &Value) -> Result<u64, String> {
     }
 }
 
+/// The shell-compatible form of a canonical path: the same spelling the sandbox previews use
+/// ([`crate::native::sandbox::plain_canonical`]), so a Git path and a command's workspace root
+/// never disagree about `\\?\` or the UNC form.
 fn local_git_path(path: std::path::PathBuf) -> std::path::PathBuf {
-    #[cfg(windows)]
-    {
-        let text = path.to_string_lossy();
-        if let Some(local) = text.strip_prefix(r"\\?\") {
-            if !local.starts_with("UNC\\") {
-                return std::path::PathBuf::from(local);
-            }
-        }
-    }
-    path
+    crate::native::sandbox::plain_canonical(path)
 }
 
 async fn git_path(
@@ -70,28 +69,20 @@ async fn git_path(
         .map_err(|_| "The Git repository metadata is not readable.".to_string())
 }
 
-pub(super) async fn read(
-    context: &ToolContext,
+/// The repository this workspace root itself is, plus the filter blanks every command needs.
+/// A folder inside a repository above it, or metadata that points elsewhere, is refused.
+async fn repository(
+    git: &SafeGit,
+    working_dir: &str,
     roots: &[PathBuf],
-    name: &str,
-    args: &Value,
-) -> Result<Value, String> {
-    if context.isolated_worktree {
-        return Err("Git tools are unavailable in delegated child runs.".into());
-    }
-    let working_dir = roots
-        .first()
-        .ok_or("No workspace root is available")?
-        .to_string_lossy()
-        .into_owned();
-    let git = SafeGit::new();
+) -> Result<(PathBuf, Vec<String>), String> {
     let blanks = git
-        .blanked_filters(&working_dir)
+        .blanked_filters(working_dir)
         .await
         .map_err(|_| "Git is unavailable or refused to read its configuration.".to_string())?;
     let top = git
         .exec(
-            &working_dir,
+            working_dir,
             &blanks,
             &["rev-parse", "--show-toplevel"],
             GIT_LIMIT,
@@ -107,15 +98,15 @@ pub(super) async fn read(
     }
     let expected = roots[0].join(".git");
     let absolute = git_path(
-        &git,
-        &working_dir,
+        git,
+        working_dir,
         &blanks,
         &["rev-parse", "--absolute-git-dir"],
     )
     .await?;
     let common = git_path(
-        &git,
-        &working_dir,
+        git,
+        working_dir,
         &blanks,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )
@@ -145,7 +136,31 @@ pub(super) async fn read(
             );
         }
     }
+    Ok((top, blanks))
+}
+
+pub(super) async fn read(
+    context: &ToolContext,
+    roots: &[PathBuf],
+    name: &str,
+    args: &Value,
+) -> Result<Value, String> {
+    if context.isolated_worktree {
+        return Err("Git tools are unavailable in delegated child runs.".into());
+    }
+    let working_dir = roots
+        .first()
+        .ok_or("No workspace root is available")?
+        .to_string_lossy()
+        .into_owned();
+    let git = SafeGit::new();
+    let (_, blanks) = repository(&git, &working_dir, roots).await?;
     let path = path_arg(args, roots)?;
+    if let Some(path) = &path {
+        if let Ok(resolved) = paths::resolve(roots, path, false) {
+            paths::record_touched(context, roots, &resolved);
+        }
+    }
     let mut owned = vec!["--literal-pathspecs".to_owned()];
     match name {
         "git_status" => {
@@ -245,4 +260,774 @@ pub(super) async fn read(
         value["stderr"] = json!(stderr);
     }
     Ok(value)
+}
+
+/// The author a commit will carry. It is part of the exact approval tuple.
+#[derive(Clone, Debug)]
+pub(super) struct Identity {
+    pub(super) name: String,
+    pub(super) email: String,
+}
+
+impl Identity {
+    fn summary(&self) -> Value {
+        json!({"name":self.name,"email":self.email})
+    }
+}
+
+/// One prepared Git write. Consumed once; the approval is for exactly these arguments.
+pub(super) struct PreparedGit {
+    tool: String,
+    cwd: String,
+    top: PathBuf,
+    /// Repository-relative paths `git_add` stages.
+    paths: Vec<String>,
+    /// The commit message exactly as it will be passed.
+    message: Option<String>,
+    branch: Option<String>,
+    previous_branch: Option<String>,
+    /// Staged paths the commit will include, at preparation time.
+    staged: Vec<String>,
+    /// The resolved author for a commit, read from the repository or the user's global config.
+    author: Option<Identity>,
+}
+
+impl PreparedGit {
+    pub(super) fn summary(&self) -> Value {
+        json!({
+            "tool": self.tool,
+            "cwd": self.cwd,
+            "paths": self.paths,
+            "message": self.message,
+            "branch": self.branch,
+            "previousBranch": self.previous_branch,
+            "staged": self.staged,
+            "author": self.author.as_ref().map(Identity::summary),
+            // Every Git command uses SafeGit's private empty hooks folder; no hook runs, and
+            // commits are explicitly unsigned.
+            "hooksDisabled": true,
+            "signed": false,
+        })
+    }
+}
+
+/// The exact approval identity of one Git write: a different path list, message, branch, staged
+/// set or author is a new decision, and a grant never covers another one.
+pub(crate) fn grant_key(preview: &Value) -> String {
+    json!([
+        preview["tool"],
+        preview["cwd"],
+        preview["paths"],
+        preview["message"],
+        preview["branch"],
+        preview["previousBranch"],
+        // A commit's exact staged set and author are part of what the user approved.
+        preview["staged"],
+        preview["author"]
+    ])
+    .to_string()
+}
+
+fn valid_branch(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 200
+        && !name.starts_with('-')
+        && !name.starts_with('/')
+        && !name.ends_with('/')
+        && !name.ends_with('.')
+        && !name.ends_with(".lock")
+        && !name.contains("..")
+        && !name.contains("//")
+        && !name.contains("@{")
+        && !name
+            .chars()
+            .any(|c| c.is_control() || " ~^:?*[\\".contains(c))
+}
+
+fn branch_arg(args: &Value) -> Result<String, String> {
+    let name = string(args, "branch")?;
+    if !valid_branch(name) {
+        return Err("branch is not a valid branch name".into());
+    }
+    Ok(name.to_owned())
+}
+
+async fn git_output(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    args: &[&str],
+) -> Result<String, String> {
+    let result = git
+        .exec(working_dir, blanks, args, GIT_LIMIT)
+        .await
+        .map_err(|_| "Git is unavailable in this workspace.".to_string())?;
+    Ok(result.stdout)
+}
+
+async fn current_branch(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+) -> Result<String, String> {
+    let branch = git_output(
+        git,
+        working_dir,
+        blanks,
+        &["symbolic-ref", "--quiet", "--short", "HEAD"],
+    )
+    .await?
+    .trim()
+    .to_owned();
+    Ok(if branch.is_empty() {
+        "HEAD (detached)".into()
+    } else {
+        branch
+    })
+}
+
+async fn branch_exists(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    branch: &str,
+) -> Result<bool, String> {
+    let reference = format!("refs/heads/{branch}");
+    Ok(git
+        .exec(
+            working_dir,
+            blanks,
+            &["rev-parse", "--verify", "--quiet", &reference],
+            GIT_LIMIT,
+        )
+        .await
+        .is_ok())
+}
+
+async fn changed_paths(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+) -> Result<Vec<String>, String> {
+    let text = git_output(
+        git,
+        working_dir,
+        blanks,
+        &["status", "--porcelain=v1", "-z", "--ignore-submodules=all"],
+    )
+    .await?;
+    let mut paths = Vec::new();
+    for entry in text.split('\0').filter(|entry| !entry.is_empty()) {
+        // `-z` records are `XY <path>`; a rename adds the original path as the next record.
+        if entry.len() > 3 {
+            paths.push(entry[3..].to_owned());
+        }
+    }
+    Ok(paths)
+}
+
+async fn staged_paths(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+) -> Result<Vec<String>, String> {
+    let text = git_output(
+        git,
+        working_dir,
+        blanks,
+        &["diff", "--cached", "--name-only", "-z", "--no-ext-diff"],
+    )
+    .await?;
+    Ok(text
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(|path| path.replace('\\', "/"))
+        .collect())
+}
+
+/// Bounds for the attribute scan of a branch switch.
+const MAX_ATTRIBUTE_FILES: usize = 256;
+const MAX_ATTRIBUTE_BYTES: usize = 1024 * 1024;
+const MAX_ATTRIBUTE_TOTAL: usize = 4 * 1024 * 1024;
+
+/// The user files git itself would read, in order: `~/.gitconfig`, then the XDG config file.
+/// Nothing else from global configuration is ever honoured.
+fn global_config_files(home: &Path) -> Vec<PathBuf> {
+    let mut files = vec![home.join(".gitconfig")];
+    let xdg = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| home.join(".config"));
+    files.push(xdg.join("git").join("config"));
+    files
+}
+
+/// One `user.name`/`user.email` value, or `None` when it is absent or unusable. Newlines and NULs
+/// are refused: they cannot be a person's name or address and cannot be passed as one argv value.
+async fn config_value(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    prefix: &[String],
+    key: &str,
+) -> Option<String> {
+    let mut args = prefix.to_vec();
+    args.push("--get".into());
+    args.push(key.into());
+    let argv = args.iter().map(String::as_str).collect::<Vec<_>>();
+    let value = git
+        .exec(working_dir, blanks, &argv, GIT_LIMIT)
+        .await
+        .ok()?
+        .stdout
+        .trim()
+        .to_owned();
+    (!value.is_empty()
+        && !value.contains(['\n', '\r', '\0'])
+        && !value.chars().any(char::is_control))
+    .then_some(value)
+}
+
+/// Identity from the user's own config files, read as data. The test passes disposable paths.
+async fn identity_from_files(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    files: &[PathBuf],
+) -> (Option<String>, Option<String>) {
+    let (mut name, mut email) = (None, None);
+    for file in files {
+        if !file.is_file() {
+            continue;
+        }
+        let prefix = vec![
+            "config".to_owned(),
+            "--file".to_owned(),
+            file.to_string_lossy().into_owned(),
+            "--includes".to_owned(),
+        ];
+        if name.is_none() {
+            name = config_value(git, working_dir, blanks, &prefix, "user.name").await;
+        }
+        if email.is_none() {
+            email = config_value(git, working_dir, blanks, &prefix, "user.email").await;
+        }
+        if name.is_some() && email.is_some() {
+            break;
+        }
+    }
+    (name, email)
+}
+
+/// The author a commit will carry: the repository's own config first, then the user's files for a
+/// missing key. A missing pair refuses before an approval is shown.
+async fn resolve_identity(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    repository: (Option<String>, Option<String>),
+    files: &[PathBuf],
+) -> Result<Identity, String> {
+    let (mut name, mut email) = repository;
+    if name.is_none() || email.is_none() {
+        let (from_files_name, from_files_email) =
+            identity_from_files(git, working_dir, blanks, files).await;
+        name = name.or(from_files_name);
+        email = email.or(from_files_email);
+    }
+    match (name, email) {
+        (Some(name), Some(email)) => Ok(Identity { name, email }),
+        (None, _) => Err(
+            "Git needs an author name for this commit. Set user.name in this repository or in ~/.gitconfig, then try again."
+                .into(),
+        ),
+        (_, None) => Err(
+            "Git needs an author email for this commit. Set user.email in this repository or in ~/.gitconfig, then try again."
+                .into(),
+        ),
+    }
+}
+
+/// The first listed path whose working-tree attributes set a filter, with that path.
+async fn filtered_add_path(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    paths: &[String],
+) -> Result<Option<String>, String> {
+    let mut args = vec![
+        "check-attr".to_owned(),
+        "-z".to_owned(),
+        "filter".to_owned(),
+        "--".to_owned(),
+    ];
+    args.extend(paths.iter().cloned());
+    let argv = args.iter().map(String::as_str).collect::<Vec<_>>();
+    let output = git
+        .exec(working_dir, blanks, &argv, GIT_LIMIT)
+        .await
+        .map_err(|_| "Git could not check the filter attributes of these paths.".to_string())?
+        .stdout;
+    for triple in output.split('\0').collect::<Vec<_>>().chunks_exact(3) {
+        if triple[1] == "filter" && !matches!(triple[2], "unspecified" | "unset") {
+            return Ok(Some(triple[0].to_owned()));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether one attributes file names a filter driver.
+fn attributes_use_filter(text: &str) -> bool {
+    text.lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        // The first word is the pattern; the attributes follow it.
+        .flat_map(|line| line.split_whitespace().skip(1))
+        .any(|token| token.starts_with("filter="))
+}
+
+/// A `filter=` attribute in any `.gitattributes` of `rev`, or in the repository's own
+/// `info/attributes`, named by its path. Bounded; an exceeded bound refuses rather than guesses.
+async fn switch_filter(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    rev: &str,
+) -> Result<Option<String>, String> {
+    let listing = match git
+        .exec(
+            working_dir,
+            blanks,
+            &["ls-tree", "-r", "-z", "--name-only", rev],
+            GIT_LIMIT,
+        )
+        .await
+    {
+        Ok(result) => result.stdout,
+        Err(GitError::Failed(error)) if !matches!(error.kind, CommandErrorKind::OutputTooLarge) => {
+            return Err(format!("Git could not list the tree of {rev}."));
+        }
+        Err(_) => {
+            return Err(format!(
+                "The tree of {rev} is too large to check for Git filters; switch from a terminal."
+            ))
+        }
+    };
+    let mut files = 0usize;
+    let mut total = 0usize;
+    for path in listing.split('\0').filter(|path| !path.is_empty()) {
+        if !Path::new(path)
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case(".gitattributes"))
+        {
+            continue;
+        }
+        files += 1;
+        if files > MAX_ATTRIBUTE_FILES {
+            return Err(format!(
+                "There are more than {MAX_ATTRIBUTE_FILES} .gitattributes files in {rev}; switch from a terminal."
+            ));
+        }
+        let spec = format!("{rev}:{path}");
+        let blob = match git
+            .exec(working_dir, blanks, &["cat-file", "blob", &spec], GIT_LIMIT)
+            .await
+        {
+            Ok(result) => result.stdout,
+            Err(_) => {
+                return Err(format!(
+                    "Git could not read {path} from {rev}; switch from a terminal."
+                ))
+            }
+        };
+        total = total.saturating_add(blob.len());
+        if blob.len() > MAX_ATTRIBUTE_BYTES || total > MAX_ATTRIBUTE_TOTAL {
+            return Err(format!(
+                "The attributes of {rev} are too large to check for Git filters; switch from a terminal."
+            ));
+        }
+        if attributes_use_filter(&blob) {
+            return Ok(Some(path.to_owned()));
+        }
+    }
+    // The repository's own uncommitted attributes file applies to a checkout too.
+    if let Ok(result) = git
+        .exec(
+            working_dir,
+            blanks,
+            &["rev-parse", "--git-path", "info/attributes"],
+            GIT_LIMIT,
+        )
+        .await
+    {
+        let raw = result.stdout.trim();
+        if !raw.is_empty() {
+            let path = PathBuf::from(raw);
+            let path = if path.is_absolute() {
+                path
+            } else {
+                Path::new(working_dir).join(path)
+            };
+            if let Ok(metadata) = std::fs::symlink_metadata(&path) {
+                if !metadata.is_file() {
+                    return Ok(None);
+                }
+                if metadata.len() > MAX_ATTRIBUTE_BYTES as u64 {
+                    return Err(
+                        "The repository's info/attributes file is too large to check for Git filters; switch from a terminal."
+                            .into(),
+                    );
+                }
+                let text = std::fs::read(&path)
+                    .ok()
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+                if text.is_some_and(|text| attributes_use_filter(&text)) {
+                    return Ok(Some(".git/info/attributes".into()));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// Refuse a switch that would check out a tree whose attributes name a filter, or whose own
+/// info/attributes does. Filters are blanked for every command, so the checkout would leave raw
+/// pointer text in the working tree.
+async fn switch_filter_refusal(
+    git: &SafeGit,
+    working_dir: &str,
+    blanks: &[String],
+    branch: &str,
+) -> Result<(), String> {
+    for rev in [branch, "HEAD"] {
+        if let Some(path) = switch_filter(git, working_dir, blanks, rev).await? {
+            return Err(format!(
+                "`{path}` in {rev} sets a Git filter. AI Bridge does not run filters, so switching would leave the wrong file contents. Switch from a terminal."
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Prepare one Git write without touching the repository. Reads (`rev-parse`, `status`, `diff
+/// --cached`) run only to describe the exact action and to refuse an impossible one up front.
+pub(super) async fn prepare(
+    context: &ToolContext,
+    roots: &[PathBuf],
+    name: &str,
+    args: &Value,
+) -> Result<PreparedGit, String> {
+    if context.isolated_worktree {
+        return Err("Git tools are unavailable in delegated child runs.".into());
+    }
+    let working_dir = roots
+        .first()
+        .ok_or("No workspace root is available")?
+        .to_string_lossy()
+        .into_owned();
+    let git = SafeGit::new();
+    let (top, blanks) = repository(&git, &working_dir, roots).await?;
+    let mut prepared = PreparedGit {
+        tool: name.into(),
+        cwd: working_dir.clone(),
+        top: top.clone(),
+        paths: vec![],
+        message: None,
+        branch: None,
+        previous_branch: None,
+        staged: vec![],
+        author: None,
+    };
+    match name {
+        "git_add" => {
+            let values = args
+                .get("paths")
+                .and_then(Value::as_array)
+                .filter(|paths| (1..=64).contains(&paths.len()))
+                .ok_or("paths must contain 1–64 entries")?;
+            let mut seen = std::collections::BTreeSet::new();
+            for value in values {
+                let raw = value.as_str().ok_or("each path must be a string")?.trim();
+                if raw.is_empty() {
+                    return Err("each path must be non-empty".into());
+                }
+                paths::validate_input(raw)?;
+                let resolved = paths::resolve(roots, raw, false)?;
+                paths::reject_git_metadata(&resolved.to_string_lossy())?;
+                let relative = resolved
+                    .strip_prefix(&top)
+                    .map_err(|_| "path must be inside the repository root")?;
+                let relative = relative.to_string_lossy().replace('\\', "/");
+                if relative.is_empty() {
+                    return Err("path must name a file inside the repository".into());
+                }
+                seen.insert(relative);
+            }
+            prepared.paths = seen.into_iter().collect();
+            for path in &prepared.paths {
+                paths::record_touched(context, roots, &top.join(path));
+            }
+            if let Some(file) =
+                filtered_add_path(&git, &working_dir, &blanks, &prepared.paths).await?
+            {
+                return Err(format!(
+                    "`{file}` uses a Git filter. AI Bridge does not run filters, so staging it would store the wrong bytes. Stage this file from a terminal."
+                ));
+            }
+        }
+        "git_commit" => {
+            let message = string(args, "message")?;
+            if message.trim().is_empty() || message.len() > 8192 || message.contains('\0') {
+                return Err("message must contain 1–8192 characters".into());
+            }
+            prepared.message = Some(message.to_owned());
+            prepared.staged = staged_paths(&git, &working_dir, &blanks).await?;
+            if prepared.staged.is_empty() {
+                return Err("Nothing is staged. Stage paths with git_add first.".into());
+            }
+            prepared.branch = Some(current_branch(&git, &working_dir, &blanks).await?);
+            let repository = (
+                config_value(
+                    &git,
+                    &working_dir,
+                    &blanks,
+                    &["config".to_owned()],
+                    "user.name",
+                )
+                .await,
+                config_value(
+                    &git,
+                    &working_dir,
+                    &blanks,
+                    &["config".to_owned()],
+                    "user.email",
+                )
+                .await,
+            );
+            let files = context
+                .toolchain_home
+                .as_deref()
+                // The host-selected home is also where the user's global Git files live; a test
+                // passes a disposable one, so the real home is never read.
+                .map_or_else(Vec::new, global_config_files);
+            prepared.author =
+                Some(resolve_identity(&git, &working_dir, &blanks, repository, &files).await?);
+        }
+        "git_create_branch" => {
+            let branch = branch_arg(args)?;
+            if branch_exists(&git, &working_dir, &blanks, &branch).await? {
+                return Err(format!("Branch `{branch}` already exists."));
+            }
+            prepared.previous_branch = Some(current_branch(&git, &working_dir, &blanks).await?);
+            prepared.branch = Some(branch);
+        }
+        "git_switch" => {
+            let branch = branch_arg(args)?;
+            if !branch_exists(&git, &working_dir, &blanks, &branch).await? {
+                return Err(format!("Branch `{branch}` does not exist."));
+            }
+            let changed = changed_paths(&git, &working_dir, &blanks).await?;
+            if !changed.is_empty() {
+                return Err(format!(
+                    "Uncommitted changes are in the way: {}. Commit them first.",
+                    changed
+                        .iter()
+                        .take(5)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+            prepared.previous_branch = Some(current_branch(&git, &working_dir, &blanks).await?);
+            switch_filter_refusal(&git, &working_dir, &blanks, &branch).await?;
+            prepared.branch = Some(branch);
+        }
+        _ => return Err(format!("Unknown Git write tool: {name}")),
+    }
+    Ok(prepared)
+}
+
+/// The settings a commit runs with: the repository's filter blanks (so no clean/smudge driver
+/// starts), the resolved author, and background housekeeping switched off. Hooks are disabled by
+/// SafeGit itself, which points `core.hooksPath` at a private empty folder for every command.
+pub(super) fn commit_config(blanks: &[String], author: &Identity) -> Vec<String> {
+    let mut config = blanks.to_vec();
+    config.push(format!("user.name={}", author.name));
+    config.push(format!("user.email={}", author.email));
+    // No signing program starts for a commit made here; the approval says it is unsigned.
+    config.push("gc.auto=0".to_owned());
+    config.push("maintenance.auto=false".to_owned());
+    config
+}
+
+pub(super) async fn execute(
+    context: &ToolContext,
+    roots: &[PathBuf],
+    mut prepared: PreparedGit,
+) -> Result<Value, String> {
+    context.check_cancelled()?;
+    if context.isolated_worktree {
+        return Err("Git tools are unavailable in delegated child runs.".into());
+    }
+    let git = SafeGit::new();
+    // Re-derive the repository and filter scope immediately before the write.
+    let (top, blanks) = repository(&git, &prepared.cwd, roots).await?;
+    if top != prepared.top {
+        return Err("The repository root changed during review".into());
+    }
+    let tool = prepared.tool.clone();
+    let owned: Vec<String> = match tool.as_str() {
+        "git_add" => {
+            for path in &prepared.paths {
+                paths::resolve(roots, path, false)?;
+            }
+            if let Some(file) =
+                filtered_add_path(&git, &prepared.cwd, &blanks, &prepared.paths).await?
+            {
+                return Err(format!(
+                    "`{file}` now uses a Git filter; nothing was staged."
+                ));
+            }
+            let mut args = vec![
+                "--literal-pathspecs".to_owned(),
+                "add".to_owned(),
+                "--".to_owned(),
+            ];
+            args.extend(prepared.paths.iter().cloned());
+            args
+        }
+        "git_commit" => {
+            // Hooks are disabled by SafeGit's own empty hooks folder; `--no-verify` is never
+            // passed. Signing is explicitly off, and no background maintenance starts.
+            let author = prepared.author.as_ref().ok_or("Missing commit author")?;
+            let config = commit_config(&blanks, author);
+            let message = prepared.message.take().ok_or("Missing commit message")?;
+            // The approval named this exact staged list; an index that changed since is a new
+            // decision, not something to commit silently.
+            if staged_paths(&git, &prepared.cwd, &blanks).await? != prepared.staged {
+                return Err("The staged files changed during review; prepare a new commit".into());
+            }
+            let result = git
+                .exec(
+                    &prepared.cwd,
+                    &config,
+                    &["commit", "--no-gpg-sign", "-m", &message],
+                    GIT_LIMIT,
+                )
+                .await;
+            return finish(result, "git_commit");
+        }
+        "git_create_branch" => {
+            let branch = prepared.branch.take().ok_or("Missing branch")?;
+            if branch_exists(&git, &prepared.cwd, &blanks, &branch).await? {
+                return Err(format!("Branch `{branch}` already exists."));
+            }
+            vec!["branch".to_owned(), branch]
+        }
+        "git_switch" => {
+            let branch = prepared.branch.take().ok_or("Missing branch")?;
+            if !branch_exists(&git, &prepared.cwd, &blanks, &branch).await? {
+                return Err(format!("Branch `{branch}` does not exist."));
+            }
+            if !changed_paths(&git, &prepared.cwd, &blanks)
+                .await?
+                .is_empty()
+            {
+                return Err("Uncommitted changes are in the way; nothing was switched".into());
+            }
+            switch_filter_refusal(&git, &prepared.cwd, &blanks, &branch).await?;
+            vec!["switch".to_owned(), "--no-guess".to_owned(), branch]
+        }
+        _ => return Err("Unknown Git write tool".into()),
+    };
+    let argv = owned.iter().map(String::as_str).collect::<Vec<_>>();
+    let result = git.exec(&prepared.cwd, &blanks, &argv, GIT_LIMIT).await;
+    finish(result, &prepared.tool)
+}
+
+fn finish(
+    result: Result<crate::cli::command::CommandResult, GitError>,
+    tool: &str,
+) -> Result<Value, String> {
+    match result {
+        Ok(done) => Ok(json!({
+            "status": "ok",
+            "tool": tool,
+            "output": done.stdout.chars().take(4096).collect::<String>(),
+            "stderr": done.stderr.chars().take(4096).collect::<String>(),
+        })),
+        Err(GitError::Failed(error)) => {
+            let detail = if error.stderr.trim().is_empty() {
+                error.stdout.trim().to_owned()
+            } else {
+                error.stderr.trim().to_owned()
+            };
+            let detail = detail.chars().take(4096).collect::<String>();
+            Err(if detail.is_empty() {
+                format!("Git command failed ({}).", error.kind)
+            } else {
+                format!("Git command failed ({}): {detail}", error.kind)
+            })
+        }
+        Err(error) => Err(format!("Git command failed: {error}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn global_file(dir: &Path, name: &str, email: &str) -> PathBuf {
+        let path = dir.join(".gitconfig");
+        std::fs::write(
+            &path,
+            format!("[user]\n\tname = {name}\n\temail = {email}\n"),
+        )
+        .unwrap();
+        path
+    }
+
+    /// The lookup takes the file paths, so this test never reads the real home.
+    #[tokio::test]
+    async fn an_author_comes_from_the_repository_first_then_the_users_files() {
+        let home = tempfile::tempdir().unwrap();
+        let repo = tempfile::tempdir().unwrap();
+        let global = global_file(home.path(), "Global Author", "global@example.invalid");
+        let git = SafeGit::new();
+        let cwd = repo.path().to_string_lossy().into_owned();
+        let author = resolve_identity(
+            &git,
+            &cwd,
+            &[],
+            (
+                Some("Repo Author".into()),
+                Some("repo@example.invalid".into()),
+            ),
+            std::slice::from_ref(&global),
+        )
+        .await
+        .unwrap();
+        assert_eq!(author.name, "Repo Author");
+        assert_eq!(author.email, "repo@example.invalid");
+
+        let from_global =
+            resolve_identity(&git, &cwd, &[], (None, None), std::slice::from_ref(&global))
+                .await
+                .unwrap();
+        assert_eq!(from_global.name, "Global Author");
+        assert_eq!(from_global.email, "global@example.invalid");
+
+        let missing = resolve_identity(&git, &cwd, &[], (None, None), &[]).await;
+        assert!(missing.is_err());
+        assert!(missing.unwrap_err().contains("user.name"));
+    }
+
+    #[test]
+    fn attributes_with_a_filter_are_recognised_and_unset_ones_are_not() {
+        assert!(attributes_use_filter("*.bin filter=lfs\n"));
+        assert!(!attributes_use_filter("# *.bin filter=lfs\n"));
+        assert!(!attributes_use_filter("*.bin -filter\n"));
+        assert!(!attributes_use_filter("*.bin diff\n"));
+        assert!(!attributes_use_filter("filter=lfs\n"));
+        assert!(attributes_use_filter("\"*.bin\" filter=lfs diff\n"));
+    }
 }

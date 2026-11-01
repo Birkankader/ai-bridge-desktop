@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowPathIcon, BoltIcon, EyeIcon, EyeSlashIcon, KeyIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
-import { SettingSection } from '../common';
+import { SettingSection, TestConnectionButton } from '../common';
 import { useUserEnvironment } from './useUserEnvironment';
 
 export function UserEnvironment() {
@@ -44,11 +44,16 @@ export function UserEnvironment() {
               : env.saveState === 'error' ? t('connection.saveError') : env.saveState === 'saving' ? t('connection.saving')
               : env.saveState === 'saved' ? t('connection.saved') : t('connection.autoSave')}
           </p>
-          <button type="button" disabled={disabled || env.testing} onClick={() => void env.test()}
-            className="inline-flex items-center justify-center gap-2 rounded px-3 py-2 text-sm font-medium bg-accent-primary text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-primary">
-            {env.testing ? <ArrowPathIcon className="w-4 h-4 animate-spin" /> : <BoltIcon className="w-4 h-4" />}
-            {env.testing ? t('connection.testing') : 'Test Connection'}
-          </button>
+          <TestConnectionButton
+            label={t('native.test')}
+            busyLabel={t('connection.testing')}
+            busy={env.testing}
+            disabled={disabled}
+            icon={env.testing
+              ? <ArrowPathIcon className="w-4 h-4 animate-spin" aria-hidden />
+              : <BoltIcon className="w-4 h-4" aria-hidden />}
+            onClick={() => void env.test()}
+          />
         </div>
         {env.result && <p role="status" className={`text-sm rounded border px-3 py-2 ${env.result.code === 'connected' ? 'text-state-success-fg border-state-success-border bg-state-success-bg' : 'text-state-error-fg border-state-error-border bg-state-error-bg'}`}>
           {t(`connection.result.${env.result.code}`)}{env.result.httpStatus ? ` (HTTP ${env.result.httpStatus})` : ''}

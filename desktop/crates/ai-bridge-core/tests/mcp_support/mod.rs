@@ -100,8 +100,8 @@ pub async fn use_cli(rig: &Rig, path: &str) {
 }
 
 impl Rig {
-    /// `~/.ai-bridge/settings.js` of the rig: the program and the data directory, the two things a
-    /// project may not choose.
+    /// `~/.ai-bridge/settings.js` of the rig: the program, the data directory and the agent
+    /// runtime. The latter is named explicitly because these are tests of the Claude adapter.
     fn write_global_settings(&self) {
         let cli = self.cli.lock().unwrap().clone();
         let config = self.config.lock().unwrap().clone();
@@ -110,7 +110,7 @@ impl Rig {
         std::fs::write(
             self.paths.settings_file(),
             format!(
-                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }} }};\n",
+                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }}, harness: \"claude\" }};\n",
                 serde_json::to_string(&cli).unwrap(),
                 serde_json::to_string(&config.to_string_lossy()).unwrap()
             ),

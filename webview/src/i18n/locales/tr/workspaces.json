@@ -1,8 +1,8 @@
 {
   "newWorkspace": "Yeni çalışma alanı",
   "dialog": {
-    "createTitle": "Çalışma alanı oluştur",
-    "editTitle": "Çalışma alanını düzenle",
+    "createTitle": "Yeni ortam",
+    "editTitle": "Ortamı düzenle",
     "purpose": "Birbirine bağlı projeleri tek sohbette çalıştır. Claude hepsini aynı bağlamda okur ve düzenler.",
     "editPurpose": "Adını değiştir, bağlı projeleri düzenle ya da CLAUDE.md anahtarını aç veya kapat.",
     "close": "Kapat",
@@ -29,7 +29,7 @@
     "cancel": "İptal",
     "create": "Çalışma alanını oluştur",
     "save": "Değişiklikleri kaydet",
-    "delete": "Çalışma alanını sil",
+    "delete": "Ortamı sil",
     "deleteConfirmTitle": "“{{name}}” silinsin mi?",
     "deleteConfirmBody": "Sohbetleri yine {{project}} altında listelenir. Diskteki hiçbir şey silinmez.",
     "deleteConfirm": "Sil",
@@ -44,12 +44,6 @@
     "editLabel": "{{name}} çalışma alanını düzenle",
     "delete": "Sil",
     "deleteLabel": "{{name}} çalışma alanını sil"
-  },
-  "rail": {
-    "heading": "Çalışma alanları",
-    "switcher": "Çalışma alanı: {{name}}. Değiştir",
-    "workspaceChats": "Bu alandaki sohbetler",
-    "noChats": "Bu alanda henüz sohbet yok."
   },
   "picker": {
     "heading": "Çalışma alanları",
@@ -91,7 +85,7 @@
     "linkUnavailable": "Bağlama şu anda kullanılamıyor."
   },
   "harness": {
-    "linkedProjectsClaudeOnly": "Bağlı projeler yalnızca Claude Code ile kullanılır; bu sohbetin ajanı yalnızca ana projede çalışır."
+    "linkedProjectsClaudeOnly": "Bağlı projeler yalnızca Claude Code ve yerleşik ajanla kullanılır; bu sohbetin ajanı yalnızca ana projede çalışır."
   },
   "review": {
     "kickerProjects_one": "Bu oturumdaki değişiklikler, {{count}} projede",

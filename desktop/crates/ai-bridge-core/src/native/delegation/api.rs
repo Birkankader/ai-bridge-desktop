@@ -1,6 +1,6 @@
 //! Scoped task inspection and controls. Observation never creates execution work.
 use super::*;
-use crate::native::Decision;
+use crate::native::PermissionAnswer;
 impl NativeRuntime {
     /// The tombstone closes admission before asynchronous stop/join begins.
     pub fn begin_native_delete(&self, cwd: &str, root: &str) -> Result<(), String> {
@@ -535,6 +535,73 @@ impl NativeRuntime {
         let dir = self.store.directory(cwd, session)?;
         Ok(lock(&self.groups).get(&(dir, run.into())).cloned())
     }
+    /// `GET_CHILD_SESSIONS`: every child this root chat started, across all its runs, oldest first.
+    /// The root journal is the task database; a status it still calls running after a restart is
+    /// corrected by the next turn's reconciliation, and the rail takes "running" from the queue.
+    pub fn child_sessions(&self, cwd: &str, root: &str) -> Result<Vec<Value>, String> {
+        if self.store.delegation(cwd, root)?.is_some() {
+            return Ok(Vec::new());
+        }
+        let row = |task: &Value, updated: &Value| {
+            json!({
+                "id": task["childSessionId"],
+                "kind": "native",
+                "parentSessionId": root,
+                "title": task["title"],
+                "status": task["status"],
+                "createdAt": task["createdAt"],
+                "updatedAt": updated,
+                "taskId": task["taskId"],
+                "rootRunId": task["rootRunId"],
+                "childRunId": task["childRunId"],
+                "readOnly": task["readOnly"],
+            })
+        };
+        let mut rows: Vec<Value> = Vec::new();
+        for record in self.store.read(cwd, root)? {
+            let event = &record["event"];
+            match event["type"].as_str() {
+                Some("delegation_task_accepted") => {
+                    rows.push(row(&event["task"], &record["timestamp"]));
+                }
+                Some("delegation_task_updated") => {
+                    let next = row(&event["task"], &record["timestamp"]);
+                    if let Some(at) = rows.iter().position(|r| r["id"] == next["id"]) {
+                        rows[at] = next;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(rows)
+    }
+    /// `GET_SESSION_PARENT`: the root chat and task of a native child, or nothing for a root chat.
+    pub fn session_parent(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
+        if !self.store.exists(cwd, id) {
+            return Ok(None);
+        }
+        let Some(delegation) = self.store.delegation(cwd, id)? else {
+            return Ok(None);
+        };
+        let root = delegation["rootSessionId"]
+            .as_str()
+            .ok_or("Native child ownership metadata is invalid")?;
+        let row = self
+            .child_sessions(cwd, root)?
+            .into_iter()
+            .find(|row| row["id"] == id)
+            .ok_or("Native child has no reciprocal accepted root record")?;
+        Ok(Some(json!({
+            "rootSessionId": root,
+            "rootRunId": row["rootRunId"],
+            "taskId": row["taskId"],
+            "childSessionId": id,
+            "childRunId": row["childRunId"],
+            "title": row["title"],
+            "status": row["status"],
+            "readOnly": row["readOnly"],
+        })))
+    }
     pub fn native_tasks(
         &self,
         cwd: &str,
@@ -872,6 +939,8 @@ impl NativeRuntime {
         request: &str,
         call: &str,
         approved: bool,
+        network: bool,
+        session: bool,
     ) -> Result<(), String> {
         self.native_task_execution_roots(cwd, root, run, task, child)?;
         let group = self
@@ -886,12 +955,15 @@ impl NativeRuntime {
         }
         self.answer_inner(
             child,
-            child_run,
-            request,
-            call,
-            Decision {
+            PermissionAnswer {
+                run: child_run,
+                request,
+                call,
                 approved,
-                session: false,
+                // Remembered under the child's own session and worktree, so it ends with the task.
+                session,
+                network,
+                rule: None,
             },
             true,
         )

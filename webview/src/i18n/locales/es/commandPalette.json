@@ -4,9 +4,23 @@
     "quickRequests": "Solicitudes rápidas",
     "model": "Modelo",
     "customize": "Personalizar",
+    "customCommands": "Tus comandos",
     "slashCommands": "Comandos con barra",
     "settings": "Configuración",
     "support": "Soporte"
+  },
+  "customCommands": {
+    "problem": {
+      "name": "El nombre del archivo debe usar letras, dígitos, - y _",
+      "symlink": "No se siguen los enlaces",
+      "unreadable": "No se puede leer el archivo",
+      "not_utf8": "El archivo no es UTF-8 válido",
+      "too_large": "El archivo supera los 32 KiB",
+      "empty": "El archivo no tiene instrucciones",
+      "frontmatter": "El bloque de metadatos no está cerrado",
+      "not_a_folder": "La habilidad debe ser una carpeta",
+      "budget": "No aparece en el prompt: el presupuesto de habilidades está lleno"
+    }
   },
   "context": {
     "attachFile": "Adjuntar archivo...",
@@ -86,5 +100,8 @@
     "refactor": "Simplificar el código",
     "test": "Escribir pruebas",
     "fix": "Encontrar y corregir problemas"
+  },
+  "goal": {
+    "description": "Seguir trabajando hasta cumplir una condición: /goal <condición>, /goal pause, resume o clear"
   }
 }

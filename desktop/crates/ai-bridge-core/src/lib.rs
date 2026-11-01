@@ -38,6 +38,7 @@ pub mod chat;
 pub mod cli;
 pub mod cli_update;
 pub mod connections;
+pub mod credential_store;
 pub mod desktop_state;
 pub mod engine;
 pub mod files;
@@ -62,9 +63,11 @@ pub mod sessions;
 pub mod settings;
 pub mod sysinfo;
 pub mod tasks;
+pub mod terminal;
 pub mod time;
 pub mod user_env;
 pub mod vcs;
+pub mod window_chrome;
 pub mod workspaces;
 
 #[cfg(test)]

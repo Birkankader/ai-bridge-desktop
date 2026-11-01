@@ -16,6 +16,7 @@ import { MessagePathChip } from './components/MessagePathChip';
 import { InterruptedMessageRenderer } from './InterruptedMessageRenderer';
 import { PeerAgentMessageRenderer } from './PeerAgentMessageRenderer';
 import { NotificationLine } from './NotificationMessageRenderer';
+import { GoalTurnNotice } from './NativeGoalNotice';
 import { MessageBox } from './components/MessageBox';
 import { EntryFrame } from '../EntryFrame';
 import { IfVisible, hasVisibleGlyph } from './components/IfVisible';
@@ -34,7 +35,13 @@ interface UserMessageRendererProps {
 const INTERRUPTED_TEXT = '[Request interrupted by user]';
 const INTERRUPTED_FOR_TOOL_USE_TEXT = '[Request interrupted by user for tool use]';
 
-export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ message }) => {
+export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ message }) => (
+  message.nativeOrigin === 'goal'
+    ? <GoalTurnNotice text={getTextContent(message)} />
+    : <UserBubble message={message} />
+);
+
+const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
   const { copied, copy } = useCopyToClipboard();
   const { controlResponse } = useCliConfig();
   const { t } = useTranslation('chatTools');
@@ -132,14 +139,14 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
   if (hasVisibleGlyph(parsedContent.commandName)) {
     return (
       <IfVisible extra={allContexts.length > 0 || imageBlocks.length > 0} debugId={debugId}>
-        <EntryFrame timestamp={message.timestamp} label={t('messageAuthor')} className="workbench-user-send group py-2">
-          <div className="flex items-start gap-2">
+        <EntryFrame label={t('messageAuthor')} className="workbench-user-send group py-2">
+          <div className="workbench-user-row flex items-start gap-2">
             {/* `relative` anchors the corner menu and the fold arrow to the bubble — see below. */}
             <div className="relative min-w-0">
               {/* Folds the reply below this send; see `SendFoldToggle`. */}
               <SendFoldToggle />
               <MessageBox>
-                <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
+                <div className="text-text-primary text-[1.0769rem] leading-[1.55] whitespace-pre-wrap break-words">
                   <span className="text-text-primary/50">{'/'}</span>{parsedContent.commandName}
                   {parsedContent.text && (
                     <span className="text-text-primary/50">{' '}{parsedContent.text}</span>
@@ -209,13 +216,11 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
   return (
     <IfVisible extra={imageBlocks.length > 0 || imageSummaries.length > 0 || allContexts.length > 0} debugId={debugId}>
       <EntryFrame
-        timestamp={message.timestamp}
-        label={t('messageAuthor')}
-        hideGutter={!hasVisibleGlyph(parsedContent.text)}
+        label={hasVisibleGlyph(parsedContent.text) ? t('messageAuthor') : undefined}
         className="workbench-user-message workbench-user-send group pt-2 pb-4"
       >
-      <div className="space-y-2.5">
-        <div className="workbench-user-row flex items-start">
+      <div className="flex flex-col items-end space-y-2.5">
+        <div className="workbench-user-row flex w-full items-start">
           {/*
             `relative` so the menu can hang off the bubble's own top-right
             corner, and the fold arrow off its start edge. Both are positioned
@@ -228,7 +233,7 @@ export const UserMessageRenderer: React.FC<UserMessageRendererProps> = ({ messag
             {/* Folds the reply below this send; see `SendFoldToggle`. */}
             <SendFoldToggle />
             <MessageBox>
-              <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
+              <div className="text-text-primary text-[1.0769rem] leading-[1.55] whitespace-pre-wrap break-words">
                 {tokenizeMessagePaths(parsedContent.text).map((seg, idx) =>
                   seg.isPath ? (
                     <MessagePathChip key={idx} token={seg.text} />

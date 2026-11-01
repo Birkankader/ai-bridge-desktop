@@ -186,6 +186,14 @@
     "quoteSelection": "Citar en la respuesta",
     "copyCode": "Copiar bloque de código",
     "copyMessage": "Copiar mensaje",
+    "openFile": "Abrir archivo",
+    "revealIn": "Mostrar en {{app}}",
+    "copyPath": "Copiar ruta",
+    "fileManager": {
+      "explorer": "Explorador",
+      "finder": "Finder",
+      "files": "Archivos"
+    },
     "selectMessage": "Seleccionar mensaje",
     "copied": "Copiado",
     "pasteUnavailable": "No se pudo leer el portapapeles. Pega con {{shortcut}}."

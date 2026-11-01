@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "Dans les conversations",
+    "searching": "Recherche…",
     "label": "Conversations",
     "hide": "Masquer la barre latérale",
     "show": "Afficher la barre latérale",
     "newChat": "Nouvelle conversation",
-    "chooseProject": "Choisir un projet",
-    "noProject": "Choisissez un projet pour voir ses conversations.",
-    "noSessions": "Aucune conversation dans ce projet pour l’instant.",
-    "otherProjects": "Autres projets",
-    "projects": "Projets",
     "waiting": "Vous attend",
     "running": "En cours",
     "openInNewWindow": "Ouvrir dans une nouvelle fenêtre",
@@ -20,10 +17,54 @@
     "backgroundTasks": "Tâches d'arrière-plan",
     "mcpServers": "Serveurs MCP",
     "tasksRunning": "{{count}} en cours",
-    "tasksDone": "{{count}} terminées"
+    "tasksDone": "{{count}} terminées",
+    "resize": "Redimensionner la liste des conversations",
+    "needsConversation": "Ouvrez d'abord une conversation",
+    "copyTitle": "Copier le titre",
+    "environments": "Environnements",
+    "addEnvironment": "Ajouter un environnement",
+    "openFolder": "Ouvrir un dossier…",
+    "newMultiFolder": "Nouvel environnement à plusieurs dossiers…",
+    "newChatIn": "Nouvelle conversation dans {{name}}",
+    "renameEnvironment": "Renommer {{name}}",
+    "rename": "Renommer",
+    "addFolder": "Ajouter un dossier…",
+    "manageFolders": "Gérer les dossiers…",
+    "copyPath": "Copier le chemin",
+    "nestedChats": "Inclure les conversations des sous-dossiers",
+    "removeFromList": "Retirer de la liste",
+    "removeConfirmTitle": "Retirer « {{name}} » de la liste ?",
+    "removeConfirmProject": "Le dossier et ses conversations ne sont pas supprimés. Il reviendra quand vous rouvrirez le dossier.",
+    "removeConfirmWorkspace": "Aucun dossier ni aucune conversation n'est supprimé. Ses conversations reviennent à {{project}}.",
+    "removeConfirm": "Retirer",
+    "showMore": "Afficher plus",
+    "showAll": "Tout afficher ({{count}})",
+    "noChats": "Aucune conversation pour l'instant",
+    "noEnvironments": "Ouvrez un dossier pour commencer à y travailler.",
+    "addFolderFailed": "Impossible d'ajouter le dossier : {{error}}",
+    "folderAlreadyThere": "Ce dossier fait déjà partie de {{name}}.",
+    "renameFailed": "Impossible de renommer : {{error}}",
+    "showChildChats": "Afficher les discussions lancées par {{title}}",
+    "hideChildChats": "Masquer les discussions lancées par {{title}}",
+    "childPrompt": "Ce qui lui a été demandé",
+    "childResult": "Sa réponse",
+    "childNoResult": "Pas encore de réponse.",
+    "childStatus": {
+      "failed": "échec",
+      "cancelled": "annulé",
+      "interrupted": "interrompu",
+      "budget_exhausted": "budget épuisé",
+      "uncertain": "résultat incertain"
+    }
   },
   "header": {
     "newChat": "Nouvelle conversation",
     "project": "Projet"
+  },
+  "window": {
+    "minimize": "Réduire",
+    "maximize": "Agrandir",
+    "restore": "Restaurer",
+    "close": "Fermer"
   }
 }

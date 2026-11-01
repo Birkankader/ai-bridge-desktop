@@ -1,0 +1,90 @@
+/**
+ * Which bottom panel is open, and how tall each one is.
+ *
+ * A tiny external store rather than a React context: the dock icons in the top
+ * bar and the panels at the foot of the chat are far apart in the tree, and a
+ * context provider around both would have to be mounted above the whole chat
+ * page. This mirrors the rail's own `railState` for the same reason.
+ *
+ * Heights are per window (the window label is the identity), because two windows
+ * may be different sizes and the same 320px panel is not right for both.
+ */
+import { useSyncExternalStore } from 'react';
+import { resolvePanelId } from '@/api/bridge/resolvePanelId';
+
+export type BottomPanelId = 'terminal' | 'files';
+
+/** The narrowest and tallest a panel may be dragged. */
+export const PANEL_MIN_PX = 120;
+export const PANEL_MAX_PX = 640;
+export const PANEL_DEFAULT_PX = 260;
+
+let open: Record<BottomPanelId, boolean> = { terminal: false, files: false };
+const listeners = new Set<() => void>();
+
+function notify() {
+  for (const listener of listeners) listener();
+}
+
+export function subscribePanels(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function isPanelOpen(id: BottomPanelId): boolean {
+  return open[id];
+}
+
+/** Opening one panel closes the other: the chat has one foot, not two. */export function setPanelOpen(id: BottomPanelId, value: boolean): void {
+  const next = value
+    ? { terminal: id === 'terminal', files: id === 'files' }
+    : { ...open, [id]: false };
+  if (next.terminal === open.terminal && next.files === open.files) return;
+  open = next;
+  notify();
+}
+
+export function togglePanel(id: BottomPanelId): void {
+  setPanelOpen(id, !open[id]);
+}
+
+/** Close every panel (Escape, or leaving the conversation). */
+export function closePanels(): void {
+  if (!open.terminal && !open.files) return;
+  open = { terminal: false, files: false };
+  notify();
+}
+
+export function usePanelOpen(id: BottomPanelId): boolean {
+  return useSyncExternalStore(subscribePanels, () => open[id]);
+}
+
+export function clampPanelHeight(value: number): number {
+  if (!Number.isFinite(value)) return PANEL_DEFAULT_PX;
+  return Math.min(PANEL_MAX_PX, Math.max(PANEL_MIN_PX, Math.round(value)));
+}
+
+function storageKey(id: BottomPanelId): string {
+  return `aibridge:panel:${id}:${resolvePanelId()}`;
+}
+
+/** The height this window last dragged for that panel. */
+export function readPanelHeight(id: BottomPanelId): number {
+  try {
+    const stored = window.localStorage.getItem(storageKey(id));
+    if (stored === null) return PANEL_DEFAULT_PX;
+    return clampPanelHeight(Number(stored));
+  } catch {
+    return PANEL_DEFAULT_PX;
+  }
+}
+
+export function persistPanelHeight(id: BottomPanelId, height: number): void {
+  try {
+    window.localStorage.setItem(storageKey(id), String(clampPanelHeight(height)));
+  } catch {
+    // A window that cannot store its height simply opens at the default.
+  }
+}

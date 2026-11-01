@@ -22,6 +22,29 @@ interface UseSessionListResult {
 }
 
 /**
+ * Filter sessions by title, session id (uuid), or the directory the session
+ * belongs to, using regex with a substring-match fallback on invalid regex.
+ *
+ * The directory is searchable whether or not directories are currently
+ * merged: typing a project name is a natural way to reach for a conversation
+ * regardless of what the list happens to be showing, and it costs nothing to
+ * match against a field every session already carries.
+ */
+export function filterSessionsByQuery(sessions: SessionMetaDto[], searchQuery: string): SessionMetaDto[] {
+  if (!searchQuery.trim()) return sessions;
+  const haystack = (s: SessionMetaDto) => [s.title, s.id, s.sessionDir ?? ''];
+  try {
+    const regex = new RegExp(searchQuery, 'i');
+    return sessions.filter(s => haystack(s).some(field => regex.test(field)));
+  } catch {
+    const query = searchQuery.toLowerCase();
+    return sessions.filter(s =>
+      haystack(s).some(field => field.toLowerCase().includes(query))
+    );
+  }
+}
+
+/**
  * Hook bundling the session list control logic (search filter, date grouping, delete confirmation).
  * Shared by the session dropdown and the left session panel. The session select behavior
  * differs per caller (dropdown = switch the current tab, panel = open a new tab), so it is not part of this hook.
@@ -51,26 +74,7 @@ export function useSessionList(): UseSessionListResult {
     }
   }, [searchQuery, hasMoreSessions, loadAllSessions]);
 
-  // Filter sessions by title, session id (uuid), or the directory the session
-  // belongs to, using regex with a substring-match fallback on invalid regex.
-  //
-  // The directory is searchable whether or not directories are currently
-  // merged: typing a project name is a natural way to reach for a conversation
-  // regardless of what the list happens to be showing, and it costs nothing to
-  // match against a field every session already carries.
-  const filteredSessions = useMemo(() => {
-    if (!searchQuery.trim()) return sessions;
-    const haystack = (s: SessionMetaDto) => [s.title, s.id, s.sessionDir ?? ''];
-    try {
-      const regex = new RegExp(searchQuery, 'i');
-      return sessions.filter(s => haystack(s).some(field => regex.test(field)));
-    } catch {
-      const query = searchQuery.toLowerCase();
-      return sessions.filter(s =>
-        haystack(s).some(field => field.toLowerCase().includes(query))
-      );
-    }
-  }, [sessions, searchQuery]);
+  const filteredSessions = useMemo(() => filterSessionsByQuery(sessions, searchQuery), [sessions, searchQuery]);
 
   const groupedSessions = useMemo(() => {
     return groupSessionsByDate(filteredSessions);

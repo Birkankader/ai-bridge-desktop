@@ -70,7 +70,7 @@ pub(super) async fn get_workspaces(ctx: Ctx, request: Envelope) -> HandlerResult
     Ok(())
 }
 
-/// `CREATE_WORKSPACE`: `{ name, mainProject, linkedProjects, readLinkedClaudeMd? }`.
+/// `CREATE_WORKSPACE`: `{ name, mainProject, linkedProjects, readLinkedClaudeMd?, includesProjectChats? }`.
 pub(super) async fn create_workspace(ctx: Ctx, request: Envelope) -> HandlerResult {
     let linked_projects = match paths_in(&request, "linkedProjects") {
         Ok(paths) => paths.unwrap_or_default(),
@@ -87,6 +87,7 @@ pub(super) async fn create_workspace(ctx: Ctx, request: Envelope) -> HandlerResu
             .to_owned(),
         linked_projects,
         read_linked_claude_md: request.payload_bool("readLinkedClaudeMd"),
+        includes_project_chats: request.payload_bool("includesProjectChats") == Some(true),
     };
     answer_workspace(&ctx, &request, service(&ctx).create(input).await);
     Ok(())

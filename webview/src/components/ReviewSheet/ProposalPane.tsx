@@ -132,7 +132,7 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
         <h2 id={active ? titleId : undefined} className="sr-only">
           {t('sheet.label')}
         </h2>
-        <div className="flex flex-1 items-center justify-center text-[14px] text-text-secondary">{t('sheet.loading')}</div>
+        <div className="flex flex-1 items-center justify-center text-[1.0769rem] text-text-secondary">{t('sheet.loading')}</div>
       </div>
     );
   }
@@ -192,7 +192,7 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
       <div className="min-h-0 flex-1 overflow-auto bg-surface-base px-[20px] py-[14px]">
         {editing ? (
           <div className="overflow-hidden rounded-[10px] border border-border-default bg-surface-raised">
-            <Suspense fallback={<div className="p-[16px] text-[14px] text-text-secondary">{tChat('reviewDiff.loading')}</div>}>
+            <Suspense fallback={<div className="p-[16px] text-[1.0769rem] text-text-secondary">{tChat('reviewDiff.loading')}</div>}>
               <ReviewDiffSurface
                 // Remounted when the review is rebuilt against another base (#359).
                 key={`${preview.filePath}:${review.baseKey}`}
@@ -213,13 +213,13 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
             disabled={resolving}
           />
         ) : (
-          <p className="m-0 py-[32px] text-center text-[14px] text-text-secondary">{t('proposal.noChange')}</p>
+          <p className="m-0 py-[32px] text-center text-[1.0769rem] text-text-secondary">{t('proposal.noChange')}</p>
         )}
       </div>
 
       {explaining && (
         <div className="flex flex-col gap-[8px] border-t border-border-default bg-surface-raised px-[20px] py-[12px]" data-testid="review-explain">
-          <label htmlFor={explainId} className="text-[13px] font-semibold text-text-primary">
+          <label htmlFor={explainId} className="text-[1rem] font-semibold text-text-primary">
             {t('explain.title')}
           </label>
           <textarea
@@ -229,7 +229,7 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
             dir="auto"
             value={explanation}
             placeholder={t('explain.placeholder')}
-            className="w-full resize-none rounded-lg border border-border-default bg-surface-base px-[12px] py-[8px] text-[13.5px] leading-[1.45] text-text-primary outline-none focus:border-border-focus focus:ring-2 focus:ring-accent-primary-subtle"
+            className="w-full resize-none rounded-lg border border-border-default bg-surface-base px-[12px] py-[8px] text-[1.0385rem] leading-[1.45] text-text-primary outline-none focus:border-border-focus focus:ring-2 focus:ring-accent-primary-subtle"
             onChange={(event) => setExplanation(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -240,12 +240,12 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
             }}
           />
           <div className="flex items-center gap-[8px]">
-            <span className="me-auto text-[12px] text-text-secondary">
+            <span className="me-auto text-[0.9231rem] text-text-secondary">
               {noteCount > 0 ? t('explain.withNotes', { count: noteCount }) : t('explain.noNotes')}
             </span>
             <button
               type="button"
-              className="h-[32px] rounded-lg px-[12px] text-[13px] font-semibold text-text-secondary hover:bg-surface-hover"
+              className="h-[32px] rounded-lg px-[12px] text-[1rem] font-semibold text-text-secondary hover:bg-surface-hover"
               onClick={() => setExplaining(false)}
             >
               {t('explain.cancel')}
@@ -253,7 +253,7 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
             <button
               type="button"
               disabled={resolving}
-              className="h-[32px] rounded-lg border border-border-default bg-surface-raised px-[12px] text-[13px] font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
+              className="h-[32px] rounded-lg border border-border-default bg-surface-raised px-[12px] text-[1rem] font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
               onClick={sendRejection}
             >
               {t('explain.submit')}
@@ -266,13 +266,13 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
         <button
           type="button"
           aria-pressed={editing}
-          className="inline-flex h-[38px] items-center gap-[8px] rounded-[9px] px-[10px] text-[14px] font-semibold text-text-primary hover:bg-surface-hover"
+          className="inline-flex h-[38px] items-center gap-[8px] rounded-[9px] px-[10px] text-[1.0769rem] font-semibold text-text-primary hover:bg-surface-hover"
           onClick={() => setEditing((on) => !on)}
         >
           <PencilSquareIcon className="h-[16px] w-[16px]" aria-hidden />
           {editing ? t('footer.stopEditing') : t('footer.edit')}
         </button>
-        <label className="inline-flex items-center gap-[8px] text-[13px]">
+        <label className="inline-flex items-center gap-[8px] text-[1rem]">
           <input
             type="checkbox"
             checked={allowAll}
@@ -288,7 +288,7 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
           disabled={resolving}
           aria-expanded={explaining}
           title={reviewShortcutLabel('reject')}
-          className="h-[38px] rounded-[9px] border border-border-default bg-surface-raised px-[16px] text-[14px] font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
+          className="h-[38px] rounded-[9px] border border-border-default bg-surface-raised px-[16px] text-[1.0769rem] font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
           onClick={openExplain}
         >
           {t('footer.reject')}
@@ -297,11 +297,11 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
           type="button"
           disabled={resolving || nothingKept}
           title={nothingKept ? t('footer.acceptNone') : undefined}
-          className="inline-flex h-[38px] items-center gap-[10px] rounded-[9px] bg-accent-primary px-[16px] text-[14px] font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
+          className="inline-flex h-[38px] items-center gap-[10px] rounded-[9px] bg-accent-primary px-[16px] text-[1.0769rem] font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
           onClick={accept}
         >
           {t('footer.accept')}
-          <kbd className="rounded border border-current px-[6px] py-px font-mono text-[11px] font-normal opacity-80">
+          <kbd className="rounded border border-current px-[6px] py-px font-mono text-[0.8462rem] font-normal opacity-80">
             {reviewShortcutLabel('accept')}
           </kbd>
         </button>
@@ -315,12 +315,12 @@ function Unavailable({ onClose, titleId }: { onClose: () => void; titleId?: stri
   return (
     <div className="flex flex-1 items-center justify-center p-[32px]">
       <div className="flex max-w-md flex-col items-center gap-[16px] text-center">
-        <h2 id={titleId} className="m-0 text-[16px] font-semibold text-text-primary">{t('unavailable.title')}</h2>
-        <p className="m-0 text-[14px] text-text-secondary">{t('unavailable.description')}</p>
+        <h2 id={titleId} className="m-0 text-[1.2308rem] font-semibold text-text-primary">{t('unavailable.title')}</h2>
+        <p className="m-0 text-[1.0769rem] text-text-secondary">{t('unavailable.description')}</p>
         <button
           type="button"
           onClick={onClose}
-          className="h-[36px] rounded-lg border border-border-default bg-surface-raised px-[16px] text-[14px] font-semibold text-text-primary hover:bg-surface-hover"
+          className="h-[36px] rounded-lg border border-border-default bg-surface-raised px-[16px] text-[1.0769rem] font-semibold text-text-primary hover:bg-surface-hover"
         >
           {t('sheet.close')}
         </button>

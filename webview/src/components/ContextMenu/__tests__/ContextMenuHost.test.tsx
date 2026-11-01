@@ -17,6 +17,7 @@ function transcript() {
       <div data-chat-scroll>
         <div data-message-uuid="m1"><p>hello world</p></div>
         <div data-message-uuid="m2"><div data-streamdown="code-block"><pre>npm test</pre></div></div>
+        <div data-message-uuid="m3"><span data-file-path="/repo/src/a.ts">a.ts</span></div>
       </div>
       <div data-testid="empty" />
       <input aria-label="field" defaultValue="some text" />
@@ -60,7 +61,7 @@ describe('ContextMenuHost', () => {
     const text = screen.getByText('hello world');
     select(text);
     expect(rightClick(text)).toBe(true);
-    expect(items()).toEqual([`Copy${isMac() ? '⌘C' : 'Ctrl+C'}`, 'Quote in reply', 'Copy message', 'Select message']);
+    expect(items()).toEqual([`Copy${isMac() ? '⌘C' : 'Ctrl+C'}`, 'Quote in reply', 'Copy message', `Select all${isMac() ? '⌘A' : 'Ctrl+A'}`, 'Select message']);
 
     await act(async () => { fireEvent.click(screen.getAllByRole('menuitem')[0]); });
     expect(clipboard.writeText).toHaveBeenCalledWith('hello world');
@@ -89,9 +90,17 @@ describe('ContextMenuHost', () => {
   it('copies just the code block under the pointer', async () => {
     transcript();
     rightClick(screen.getByText('npm test'));
-    expect(items()).toEqual(['Copy code block', 'Select message']);
+    expect(items()).toEqual(['Copy code block', `Select all${isMac() ? '⌘A' : 'Ctrl+A'}`, 'Select message']);
     await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Copy code block' })); });
     expect(clipboard.writeText).toHaveBeenCalledWith('npm test');
+  });
+
+  it('opens, reveals and copies the path under the pointer', async () => {
+    transcript();
+    rightClick(screen.getByText('a.ts'));
+    expect(items()).toEqual(['Open file', 'Reveal in Explorer', 'Copy path', `Select all${isMac() ? '⌘A' : 'Ctrl+A'}`, 'Select message']);
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Copy path' })); });
+    expect(clipboard.writeText).toHaveBeenCalledWith('/repo/src/a.ts');
   });
 
   it('runs the highlighted item from the keyboard and closes on Escape', async () => {

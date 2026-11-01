@@ -33,43 +33,43 @@
   "modes": {
     "plan": {
       "label": "Plan mode",
-      "description": "Claude will explore the code and present a plan before editing"
+      "description": "{{agent}} will explore the code and present a plan before editing"
     },
     "auto": {
       "label": "Auto mode",
-      "description": "Claude will automatically choose the best permission mode for each task"
+      "description": "{{agent}} will automatically choose the best permission mode for each task"
     },
     "bypass": {
       "label": "Bypass permissions",
-      "description": "Claude will not ask for approval before running potentially dangerous commands"
+      "description": "{{agent}} will not ask for approval before running potentially dangerous commands"
     },
     "ask_before_edit": {
       "label": "Ask before edits",
-      "description": "Claude will ask for approval before making each edit"
+      "description": "{{agent}} will ask for approval before making each edit"
     },
     "auto_edit": {
       "label": "Edit automatically",
-      "description": "Claude will make file edits without asking for approval"
+      "description": "{{agent}} will make file edits without asking for approval"
     }
   },
   "independence": {
     "owner": "Owner and developer",
-    "description": "AI Bridge تطبيق لسطح المكتب مخصص لـ Claude Code. شارك سياق الشيفرة، وراجع التغييرات المقترحة، ونظّم مهام التطوير في مساحة عمل واحدة.",
+    "description": "AI Bridge وكيل برمجة لسطح المكتب. يتصل محرّكه المدمج بالبوابة النموذجية التي تعدّها؛ وClaude Code وOpenCode وDeepSeek محوّلات اختيارية.",
     "helpTitle": "Local help",
-    "help": "اربط حساب Claude أو المزوّد الذي أعددته من إعدادات Claude Code، ثم اختر مشروعًا وأرسل رسالة. استخدم البحث للعثور على الرسائل السابقة وحفظ العلامات المرجعية أو ملاحظات القرار. يعرض قسم الموارد المهام النشطة وحد المهام المتزامنة. يوقف وضع الموارد المنخفضة العروض المخفية مؤقتًا بينما تستمر مهام الواجهة الخلفية.",
+    "help": "أعدّ اتصال الوكيل المدمج من الإعدادات › الوكلاء والنماذج، ثم اختر مشروعًا وأرسل رسالة. تُعدّ الوكلاء الخارجيون مثل Claude Code وOpenCode وDeepSeek من الإعدادات › الوكلاء والنماذج. استخدم البحث للعثور على الرسائل السابقة وحفظ العلامات المرجعية أو ملاحظات القرار. يعرض قسم الموارد المهام النشطة وحد المهام المتزامنة. يوقف وضع الموارد المنخفضة العروض المخفية مؤقتًا بينما تستمر مهام الواجهة الخلفية.",
     "privacyTitle": "Privacy",
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
     "networkTitle": "Connections",
     "network": "تُرسل الرسائل والملفات المحددة وطلبات الأدوات إلى Claude أو إلى المزوّد الآخر الذي تضبطه. تستخدم مصادقة المزوّد وطلبات النموذج وخوادم MCP خدماتها الخاصة. وتسري سياسات البيانات الخاصة بها.",
     "noTelemetry": "لا يرسل AI Bridge أي بيانات قياس عن المنتج أو تقارير أخطاء أو إعلانات أو بيانات الرعاة أو طلبات دفع إلى المشروع الأصلي. لا يوجد حساب مستضاف لـ AI Bridge.",
-    "updateCheck": "يسأل AI Bridge الموقع birkankader.com مرة واحدة، بعد بدء التشغيل بقليل، عن رقم أحدث إصدار: طلب ويب عادي بلا حساب ولا معرّف. يمكنك إيقافه من الإعدادات ‹ حول ‹ التحديثات. لا يُنزَّل التحديث إلا إذا اخترت تثبيته.",
+    "updateCheck": "يسأل AI Bridge الموقع birkankader.com مرة واحدة، بعد بدء التشغيل بقليل، عن رقم أحدث إصدار: طلب ويب عادي بلا حساب ولا معرّف. يمكنك إيقافه من الإعدادات ‹ حول والتشخيص. لا يُنزَّل التحديث إلا إذا اخترت تثبيته.",
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
     "providerCredit": "Claude وClaude Code منتجان لشركة Anthropic. يُطوَّر AI Bridge بشكل مستقل وليس منتجًا رسميًا من Anthropic."
   },
   "updates": {
-    "title": "التحديثات",
+    "title": "الإصدار",
     "version": "الإصدار المثبّت",
     "checkOnStartLabel": "التحقق من التحديثات عند البدء",
     "checkOnStartDescription": "يبحث عن إصدار جديد مرة واحدة بعد بدء AI Bridge بقليل. لا يُنزَّل شيء حتى تختار التثبيت.",

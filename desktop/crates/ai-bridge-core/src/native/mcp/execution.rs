@@ -69,11 +69,12 @@ impl NativeRuntime {
             "{}:{}:{}:{}",
             route.server.id, route.server.revision, route.catalogue, route.original
         );
-        let automatic = self.granted(
-            &context.session_id,
-            &super::super::GrantKind::Mcp(&grant_key),
-            &context.roots,
-        );
+        let automatic = !context.force_card
+            && self.granted(
+                &context.session_id,
+                &super::super::GrantKind::Mcp(&grant_key),
+                &context.roots,
+            );
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
         if automatic {
@@ -86,6 +87,7 @@ impl NativeRuntime {
                 request: request.clone(),
                 call: id.clone(),
                 sender: tx,
+                command: None,
             });
             emit(
                 json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
@@ -303,11 +305,12 @@ impl NativeRuntime {
             "resource:{}:{}:{}:{}",
             route.server.id, route.server.revision, route.catalogue, route.uri
         );
-        let automatic = self.granted(
-            &context.session_id,
-            &super::super::GrantKind::Mcp(&grant_key),
-            &context.roots,
-        );
+        let automatic = !context.force_card
+            && self.granted(
+                &context.session_id,
+                &super::super::GrantKind::Mcp(&grant_key),
+                &context.roots,
+            );
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
         if automatic {
@@ -320,6 +323,7 @@ impl NativeRuntime {
                 request: request.clone(),
                 call: id.clone(),
                 sender: tx,
+                command: None,
             });
             emit(
                 json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":preview}),

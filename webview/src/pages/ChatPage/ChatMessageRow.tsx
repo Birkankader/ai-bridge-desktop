@@ -1,5 +1,7 @@
 import { memo } from 'react';
 import type { LoadedMessageDto } from '@/types';
+import { ContentBlockType, type ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
+import { isStepTool } from './message-renderers/stepSummary';
 import { isOnlyOwnedByPromptCard, usePromptOwnedToolId } from './message-renderers/ToolRenderers/common/promptOwned';
 import { ConversationAnnotationButton } from '@/components/ConversationTools/ConversationAnnotationButton';
 import { MessageBubble } from './MessageBubble';
@@ -32,8 +34,16 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   if (isOnlyOwnedByPromptCard(message, promptOwnedId)) return null;
 
   const head = sectionKey !== undefined;
-  const annotated = !plain && (head || message.type === 'assistant');
   const body = message.message?.content;
+  // A row that is nothing but a compact step is a step row, not a reply: it has
+  // no bookmark button, so it keeps no room for one. That room (~28px) is what
+  // made a lone step narrower than the same step inside a group card.
+  const stepOnly = !plain && (
+    message.nativeTool !== undefined
+    || (Array.isArray(body) && body.length > 0
+      && body.every(block => block.type === ContentBlockType.ToolUse && isStepTool((block as ToolUseBlockDto).name)))
+  );
+  const annotated = !plain && !stepOnly && (head || message.type === 'assistant');
   // Tool/reasoning cards own expansion and running-task state; retain them.
   // Completed plain replies can be recreated from their original message.
   const reclaim = !head && message.type === 'assistant' && !message.isStreaming && !message.isApiErrorMessage && (
@@ -42,7 +52,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const content = (
     <MessageViewport messageUuid={message.uuid} enabled={enabled} reclaim={reclaim}
       onClick={head ? undefined : () => onDebugMessage(message)}>
-      <div className={annotated ? 'relative pe-7' : undefined}>
+      <div className={annotated ? 'group relative pe-7' : undefined}>
         <MessageBubble message={message} onRetry={onRetry} />
         {sessionId && message.uuid && annotated && <span className="absolute end-0 top-1">
           <ConversationAnnotationButton sessionId={sessionId} messageUuid={message.uuid} />

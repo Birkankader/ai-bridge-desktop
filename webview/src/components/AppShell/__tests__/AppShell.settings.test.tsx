@@ -7,6 +7,8 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { _resetRuntimeCache } from '@/config/environment';
 import { persistRailCollapsed } from '../railState';
+import { SettingsHeader } from '@/pages/SettingsPage/SettingsHeader';
+import { categoryById } from '@/pages/SettingsPage/catalog';
 
 vi.mock('../SessionRail', () => ({ SessionRail: () => <nav aria-label="rail" /> }));
 vi.mock('@/contexts/BridgeContext', () => ({
@@ -23,7 +25,7 @@ function renderAt(path: string, state?: unknown) {
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/sessions/new" element={<div>chat</div>} />
-          <Route path="/settings/*" element={<div>settings page</div>} />
+          <Route path="/settings/*" element={<><SettingsHeader category={categoryById('model')} /><div>settings page</div></>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -57,10 +59,9 @@ describe('AppShell and settings in the desktop app', () => {
     expect(screen.getByRole('navigation', { name: 'rail' })).toBeVisible();
   });
 
-  it('gives the settings page a bar for the sidebar toggle while the rail is away, as any non-chat screen does', () => {
+  it('carries the sidebar toggle in the settings header while the rail is away, as any non-chat screen does', () => {
     persistRailCollapsed(true);
-    // The page was opened from a chat (its background location), but what is showing is settings.
-    renderAt('/settings/general', { backgroundLocation: { pathname: '/sessions/new', search: '' } });
+    renderAt('/settings/model');
     expect(screen.getByRole('button', { name: 'Show sidebar' })).toBeVisible();
   });
 });

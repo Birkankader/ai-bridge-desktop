@@ -1,5 +1,7 @@
 {
   "sheet": {
+    "expand": "Expand review",
+    "restore": "Restore review size",
     "label": "Review changes",
     "close": "Close review",
     "kickerProposal": "Claude's proposal, not applied yet",
@@ -89,7 +91,33 @@
     "acceptNone": "Every change is rejected, so there is nothing to accept."
   },
   "session": {
-    "kicker": "Already made by Claude in this conversation",
+    "revertTitle": "Revert",
+    "revertBasis": "Available only while the file still matches what this edit wrote.",
+    "revertFile": "Revert this file…",
+    "revertRefused": "Revert is not offered for this file.",
+    "revertWholeFile": "Revert the whole file",
+    "revertHunk": "Revert change {{number}}",
+    "revertHunkLines": "{{before}} removed · {{after}} added",
+    "revertConfirm": "{{target}}? This writes to the file.",
+    "revertYes": "Revert",
+    "revertCancel": "Cancel",
+    "revertDone": "Reverted. You can restore this from File checkpoints.",
+    "revertUnchanged": "Nothing to revert.",
+    "appliedChanges": "Applied changes",
+    "netChange": "Net change",
+    "netBasis": "From the full text each applied edit recorded.",
+    "noNetChange": "The applied edits leave the file's text unchanged.",
+    "individualEdits": "Individual edits",
+    "wrapLines": "Wrap long lines",
+    "openFile": "Open file",
+    "showDocument": "Show final document",
+    "hideDocument": "Hide final document",
+    "aggregate": {
+      "missing": "Net change is unavailable because a recorded edit of this file is not loaded in the conversation yet. Each loaded edit is shown below.",
+      "gap": "Net change is unavailable: the recorded edits do not form one continuous before/after chain. Each edit is shown below.",
+      "not-applied": "Net change is unavailable because an edit in the chain was declined, failed or is still waiting. Each edit is shown below.",
+      "incomplete": "Net change is unavailable: at least one edit did not record the file's full text before and after. Each edit is shown below."
+    },
     "readOnly": "Read-only",
     "edit": "Edit {{number}} of {{total}}",
     "status": {

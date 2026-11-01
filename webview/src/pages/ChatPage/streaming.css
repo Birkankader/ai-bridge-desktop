@@ -213,7 +213,7 @@
 [data-streamdown="code-block-body"] {
   padding: 0.85em !important;
   font-family: var(--ide-font-code);
-  font-size: 13px !important;
+  font-size: 1rem !important;
   line-height: 1.5;
   overflow-x: auto;
   background: var(--md-code-block-bg) !important;
@@ -419,8 +419,8 @@
 /* ============================================
    Claude's prose (Odak)
    ============================================
-   The reading face is Literata at 17px (the wrapper sets the size, 1.3077rem at
-   the default 13px root), so everything below is in `em` of that. Code, inline
+   The reading face is Instrument Sans at 16px (the wrapper sets the size,
+   1.2308rem at the default 13px root), so everything below is in `em` of that. Code, inline
    code and tables stay in the code face. Headings step down from the UI's
    defaults, which were tuned for 13px body text and would shout at 17px. */
 .streaming-message--prose {

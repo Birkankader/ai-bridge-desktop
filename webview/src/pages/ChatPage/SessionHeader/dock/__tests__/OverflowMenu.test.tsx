@@ -1,17 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { Route } from '@/router';
 import { DockItemId, type DockLayout } from '@/types/settings';
 import { OPEN_MCP_MODAL_EVENT } from '@/commandPalette/sections/customize/items';
 import { OPEN_RUNTIME_RESOURCES_EVENT } from '@/components/RuntimeResources';
 
-const { openSettingsAt, store } = vi.hoisted(() => {
+const { store } = vi.hoisted(() => {
   // The saved dock layout, held outside React the way the settings file is, and
   // read through useSyncExternalStore so a save re-renders the header.
   let layout: DockLayout | undefined;
   const listeners = new Set<() => void>();
   return {
-    openSettingsAt: vi.fn().mockResolvedValue(undefined),
     store: {
       saves: [] as Array<{ value: DockLayout; scope: string }>,
       get: () => layout,
@@ -21,7 +19,6 @@ const { openSettingsAt, store } = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt }));
 vi.mock('@/contexts/SettingsContext', async () => {
   const { useSyncExternalStore } = await import('react');
   return {
@@ -66,7 +63,6 @@ function dockedButtons() {
 beforeEach(() => {
   store.saves.length = 0;
   store.set(undefined);
-  openSettingsAt.mockClear();
 });
 
 describe('header dock and ⋮ menu', () => {
@@ -96,12 +92,18 @@ describe('header dock and ⋮ menu', () => {
   });
 
   it('runs an item from its row and closes the menu, returning focus to ⋮', () => {
-    render(<Header />);
-    openMenu();
+    const opened = vi.fn();
+    window.addEventListener(OPEN_MCP_MODAL_EVENT, opened);
+    try {
+      render(<Header />);
+      openMenu();
 
-    fireEvent.click(row(DockItemId.SETTINGS).querySelector('[data-dock-run]')!);
+      fireEvent.click(row(DockItemId.MCP_SERVERS).querySelector('[data-dock-run]')!);
+    } finally {
+      window.removeEventListener(OPEN_MCP_MODAL_EVENT, opened);
+    }
 
-    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
+    expect(opened).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
   });
@@ -149,11 +151,15 @@ describe('header dock and ⋮ menu', () => {
   });
 
   it('opens a layout saved by an older build without its removed items', () => {
-    store.set({ order: ['newTab', 'tunnel', DockItemId.SETTINGS] as DockItemId[], visible: ['newTab', DockItemId.SETTINGS] as DockItemId[] });
+    store.set({
+      order: ['newTab', 'tunnel', 'settings', DockItemId.MCP_SERVERS] as DockItemId[],
+      visible: ['newTab', 'settings', DockItemId.MCP_SERVERS] as DockItemId[],
+    });
     render(<Header />);
 
-    expect(dockedButtons().map((button) => button.getAttribute('title'))).toEqual(['Settings']);
+    expect(dockedButtons().map((button) => button.getAttribute('aria-label'))).toEqual(['MCP Servers']);
     const menu = openMenu();
-    expect(menu.querySelector('[data-dock-item]')?.getAttribute('data-dock-item')).toBe(DockItemId.SETTINGS);
+    expect(menu.querySelector('[data-dock-item]')?.getAttribute('data-dock-item')).toBe(DockItemId.MCP_SERVERS);
+    expect(menu.querySelector('[data-dock-item="settings"]')).toBeNull();
   });
 });

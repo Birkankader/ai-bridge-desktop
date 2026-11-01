@@ -1,4 +1,8 @@
 use super::{terminal, types::*, *};
+/// The most model requests a root run can make: `requestBudget` is clamped to 300 and compaction
+/// adds its own, with room to spare. An earlier release could write more than its own limit of 32
+/// here when a chat's budget allowed it, and such a history must still open.
+const MAX_PARENT_REQUESTS: u64 = 1024;
 fn invalid() -> String {
     "Native delegation ownership/receipt metadata is invalid; history was preserved".into()
 }
@@ -19,11 +23,11 @@ fn task(value: &Value, root: &str, run: &str) -> Result<NativeTask, String> {
         || !store::valid_id(&t.child_session_id)
         || t.child_run_id.is_empty()
         || t.title.chars().count() > 120
-        || t.limits.max_requests > 16
-        || t.limits.max_tool_calls > 64
+        || t.limits.max_requests > MAX_CHILD_REQUESTS
+        || t.limits.max_tool_calls > MAX_CHILD_TOOL_CALLS
         || t.consumed.requests > t.limits.max_requests
         || t.consumed.tool_calls > t.limits.max_tool_calls
-        || !valid_usage(&t.usage, 16)
+        || !valid_usage(&t.usage, MAX_CHILD_REQUESTS)
         || t.limits.max_context_json_bytes != CHILD_CONTEXT as u64
     {
         return Err(invalid());
@@ -81,19 +85,19 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                     || group.root_run_id != run
                     || group.schema_version != 1
                     || group.revision != r["seq"].as_u64().unwrap_or(0)
-                    || group.tasks.len() > 4
-                    || !valid_usage(&group.parent_usage, 32)
-                    || !valid_usage(&group.child_usage, 32)
-                    || group
-                        .total_usage
-                        .as_ref()
-                        .is_some_and(|usage| !valid_usage(usage, 64))
-                    || group.limits.max_children != 4
+                    || group.tasks.len() > MAX_CHILDREN
+                    || !valid_usage(&group.parent_usage, MAX_PARENT_REQUESTS)
+                    || !valid_usage(&group.child_usage, MAX_GROUP_REQUESTS)
+                    || group.total_usage.as_ref().is_some_and(|usage| {
+                        !valid_usage(usage, MAX_PARENT_REQUESTS + MAX_GROUP_REQUESTS)
+                    })
+                    // A history written before the ceilings rose carries lower limits.
+                    || group.limits.max_children > MAX_CHILDREN as u64
                     || group.limits.max_concurrent_children != 2
-                    || group.limits.max_child_requests != 32
-                    || group.limits.max_child_tool_calls != 128
-                    || group.consumed.child_requests > 32
-                    || group.consumed.child_tool_calls > 128
+                    || group.limits.max_child_requests > MAX_GROUP_REQUESTS
+                    || group.limits.max_child_tool_calls > MAX_GROUP_TOOL_CALLS
+                    || group.consumed.child_requests > MAX_GROUP_REQUESTS
+                    || group.consumed.child_tool_calls > MAX_GROUP_TOOL_CALLS
                     || group.consumed.child_context_json_bytes > GROUP_CONTEXT as u64
                     || !matches!(
                         group.status.as_str(),
@@ -154,7 +158,7 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                 }
                 let count = counts.entry(run.into()).or_default();
                 *count += 1;
-                if *count > 4 {
+                if *count > MAX_CHILDREN {
                     return Err(invalid());
                 }
             }
@@ -233,7 +237,7 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                 let source = e["sourceRootRunId"].as_str().ok_or_else(invalid)?;
                 let ids = e["receiptIds"].as_array().ok_or_else(invalid)?;
                 let results = e["results"].as_array().ok_or_else(invalid)?;
-                if source == run || results.len() > 4 || results.len() != ids.len() {
+                if source == run || results.len() > MAX_CHILDREN || results.len() != ids.len() {
                     return Err(invalid());
                 }
                 for value in results {
@@ -255,7 +259,7 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                     return Err(invalid());
                 }
                 let results = e["results"].as_array().ok_or_else(invalid)?;
-                if results.len() > 4 {
+                if results.len() > MAX_CHILDREN {
                     return Err(invalid());
                 }
                 for result in results {

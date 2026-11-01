@@ -1,4 +1,32 @@
 {
+  "hooks": {
+    "title": "قلاب‌ها",
+    "description": "فرمان‌های خودتان، که به نام شما و بیرون از جعبه شنی و در لحظه‌های مشخصی از کار عامل اجرا می‌شوند. می‌توانند کاری را متوقف یا زیر سؤال ببرند، اما هرگز نمی‌توانند آن را تأیید کنند.",
+    "empty": "هنوز قلابی وجود ندارد. یکی را اینجا بیفزایید یا پرونده قلاب‌ها را ویرایش کنید.",
+    "stateEnabled": "فعال",
+    "stateChanged": "این پرونده بیرون از تنظیمات تغییر کرده است. تا وقتی فرمان‌ها را بازبینی و دوباره فعال نکنید هیچ قلابی اجرا نمی‌شود.",
+    "stateBroken": "این پرونده قابل استفاده نیست، پس هیچ قلابی اجرا نمی‌شود.",
+    "stateNotEnabled": "هنوز فعال نشده است. تا وقتی فرمان‌ها را بازبینی و فعال نکنید هیچ قلابی اجرا نمی‌شود.",
+    "enable": "فعال‌سازی این قلاب‌ها",
+    "brokenReason": "هیچ قلابی اجرا نمی‌شود: {{reason}}",
+    "unsupportedTitle": "اینجا پشتیبانی نمی‌شود",
+    "unsupportedRow": "{{event}} · {{type}}",
+    "toolNames": "نام ابزارها برای تطبیق‌دهنده‌ها",
+    "toolNamesNote": "فقط این نام‌های توکار تطبیق می‌یابند. ابزارهای MCP از نام ابزار در درخواست استفاده می‌کنند. تطبیق‌دهنده‌های رویدادهای بدون موضوع (UserPromptSubmit، Stop و SessionStart به‌جز source) نادیده گرفته می‌شوند.",
+    "addTitle": "افزودن قلاب",
+    "event": "رویداد",
+    "matcher": "تطبیق‌دهنده",
+    "matcherHint": "خالی یا * با همه ابزارها تطبیق می‌یابد. run_command|edit_file دقیقاً با همان دو تطبیق می‌یابد؛ هر چیز دیگری عبارت باقاعده است.",
+    "command": "فرمان",
+    "commandHint": "${CLAUDE_PROJECT_DIR} با پوشه پروژه جایگزین می‌شود.",
+    "timeout": "مهلت (ثانیه)",
+    "timeoutHint": "خالی یعنی ۶۰؛ حداکثر ۶۰۰.",
+    "shell": "پوسته",
+    "shellDefault": "پیش‌فرض ({{shell}})",
+    "add": "افزودن قلاب",
+    "delete": "حذف",
+    "openFolder": "گشودن پوشه"
+  },
   "nativeMcp": {
     "runtime": "Agent runtime",
     "description": "Global MCP servers for the built-in AI Bridge agent.",
@@ -44,10 +72,45 @@
       "needs-auth": "Authentication required"
     }
   },
+  "webSearch": {
+    "title": "جستجوی وب",
+    "description": "عامل داخلی می‌تواند از طریق ارائه‌دهنده‌ای که اینجا انتخاب می‌کنید در وب جستجو کند. هر جستجو ابتدا پرس‌وجو را به شما نشان می‌دهد.",
+    "provider": "ارائه‌دهنده",
+    "providerDescription": "بدون کلید، جستجوها از سطح رایگان مشترک {{provider}} استفاده می‌کنند که محدودیت دارد.",
+    "providerOffDescription": "جستجوی وب خاموش است: عامل داخلی ابزار web_search را ندارد.",
+    "providerExa": "Exa",
+    "providerTavily": "Tavily",
+    "providerOff": "خاموش",
+    "key": "کلید API (اختیاری)",
+    "keyDescription": "کلید دیگر نمایش داده نمی‌شود.",
+    "keyStored": "کلید تنظیم شده",
+    "keyMissing": "کلیدی تنظیم نشده",
+    "clearKey": "پاک کردن کلید",
+    "keyStoredIn": "محل ذخیره کلید: {{location}}",
+    "keyStoragePlanned": {
+      "windows_credential_manager": "کلیدی که اضافه می‌کنید در مدیر اعتبارنامه ویندوز ذخیره می‌شود.",
+      "file_private": "کلیدی که اضافه می‌کنید در پرونده‌ای ذخیره می‌شود که فقط شما می‌توانید آن را بخوانید.",
+      "unknown": "مخزن اعتبارنامه خوانده نشد؛ محل ذخیره کلید جدید نامشخص است."
+    },
+    "test": "آزمایش جستجو",
+    "testDescription": "فقط با کلیک، یک جستجوی ثابت و بی‌خطر (\"ai bridge test\") اجرا می‌کند.",
+    "testing": "در حال آزمایش…",
+    "testResults_one": "{{count}} نتیجه برگشت.",
+    "testResults_other": "{{count}} نتیجه برگشت."
+  },
   "native": {
-    "title": "ارائه‌دهنده AI Bridge",
+    "connectionTitle": "اتصال AI Bridge",
+    "connectionTitleNamed": "اتصال AI Bridge — پروفایل فعال: {{profile}}",
+    "preset": "ارائه‌دهنده",
+    "presetDescription": "پروتکل و نشانی را پر می‌کند. برای واردکردن مقدار خودتان «سفارشی» را انتخاب کنید.",
+    "presetCustom": "سفارشی",
+    "presetKeyNote": "کلید API این نمایه می‌ماند. اگر متعلق به ارائه‌دهنده دیگری است، آن را جایگزین کنید.",
+    "capabilitiesTitle": "توانایی‌های مدل",
+    "executionTitle": "اجرا",
     "endpoint": "نشانی نقطه پایانی",
     "endpointDescription": "نشانی دقیق OpenAI Chat Completions برای همه پروژه‌ها.",
+    "endpointDescriptionAnthropic": "نشانی دقیق Anthropic Messages برای همه پروژه‌ها.",
+    "endpointNeedsMessages": "این پروتکل نشانی‌ای می‌خواهد که به /messages ختم شود. تا آن زمان گفتگو شروع نمی‌شود.",
     "model": "مدل AI Bridge",
     "modelDescription": "شناسه مدل پذیرفته‌شده توسط درگاه برای همه پروژه‌ها.",
     "requestBudget": "Model-request budget",
@@ -58,23 +121,68 @@
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
-    "imageInputDescription": "Enable image attachments for AI Bridge chats. Only enable this when the configured model and gateway accept image input.",
+    "imageInputDescription": "برای گفتگوهای AI Bridge: امکان پیوست تصویر را وقتی مدل و درگاه پیکربندی‌شده تصویر می‌پذیرند فعال کنید.",
+    "commandEnv": "Command environment variables",
+    "commandEnvDescription": "Names of process environment variables passed to approved commands (for example CARGO_HOME, JAVA_HOME). Values stay in this app; project files cannot add variables and the provider credential is never passed.",
+    "commandEnvPlaceholder": "CARGO_HOME, JAVA_HOME",
+    "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
+    "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "apiKey": "کلید API",
-    "apiKeyDescription": "به‌صورت خصوصی برای همه پروژه‌ها ذخیره می‌شود؛ برای حفظ کلید فعلی خالی بگذارید.",
+    "apiKeyDescription": "برای همه پروژه‌ها استفاده می‌شود؛ برای حفظ کلید فعلی خالی بگذارید. محل نگهداری در پایین آمده است.",
     "keyStored": "کلید API تنظیم شده",
     "keyMissing": "کلید API تنظیم نشده",
     "clearKey": "پاک کردن کلید",
     "environmentKey": "از محیط: {{variable}}",
+    "credentialLocation": {
+      "windows_credential_manager": "در مدیریت اعتبارنامه‌های ویندوز ذخیره شده است",
+      "file_private": "در فایلی ذخیره شده که فقط شما می‌توانید بخوانید",
+      "file_profile": "در فایلی در نمایهٔ شما ذخیره شده است",
+      "unknown": "مخزن اعتبارنامه خوانده نشد"
+    },
+    "moveKeyToStore": "انتقال کلید به مدیریت اعتبارنامه‌های ویندوز",
+    "movingKey": "در حال انتقال…",
+    "moveKeyFailed": "کلید منتقل نشد: {{error}}",
     "saveError": "ذخیره نمایه ارائه‌دهنده ممکن نشد.",
     "test": "آزمایش اتصال",
     "testDescription": "نمایه ذخیره‌شده ارائه‌دهنده AI Bridge را آزمایش کنید.",
+    "testNeedsEndpoint": "ابتدا نشانی را وارد کنید.",
+    "testNeedsModel": "ابتدا مدل را وارد کنید.",
     "testing": "در حال آزمایش…",
     "testError": "آزمایش اتصال ناموفق بود.",
-    "harnessDescription": "در AI Bridge تعبیه شده؛ نصب عامل خارجی لازم نیست."
+    "harnessDescription": "در AI Bridge تعبیه شده؛ نصب عامل خارجی لازم نیست.",
+    "protocol": "پروتکل",
+    "protocolDescription": "شیوهٔ گفت‌وگوی AI Bridge با این ارائه‌دهنده. شناسهٔ مدل آن را انتخاب نمی‌کند.",
+    "protocolAnthropicNote": "پروتکل Anthropic Messages تازه است و هنوز در برابر سرویس واقعی اجرا نشده است.",
+    "protocols": {
+      "openai_chat_completions": "OpenAI Chat Completions",
+      "anthropic_messages": "Anthropic Messages"
+    },
+    "refreshModels": "تازه‌سازی",
+    "refreshingModels": "در حال فهرست‌کردن…",
+    "profilesTitle": "پروفایل‌های ارائه‌دهنده",
+    "profilesDescription": "اتصال‌های نام‌دار. گفت‌وگوهای تازه با پروفایل فعال آغاز می‌شوند و هر گفت‌وگو می‌تواند پروفایل دیگری برگزیند. اعتبارنامه‌ها هرگز نمایش داده نمی‌شوند.",
+    "profilesName": "نام",
+    "profilesRename": "نام پروفایل",
+    "profilesNoModel": "هنوز مدلی نیست",
+    "profilesKeySet": "کلید API تنظیم شده",
+    "profilesKeyMissing": "کلید API تنظیم نشده",
+    "profilesActive": "فعال",
+    "profilesSetActive": "برای گفت‌وگوهای تازه",
+    "profilesDuplicate": "تکثیر",
+    "profilesDelete": "حذف",
+    "profilesDeleteConfirm": "حذف پروفایل",
+    "profilesCancel": "انصراف",
+    "profilesNewName": "نام پروفایل تازه",
+    "profilesAdd": "افزودن پروفایل",
+    "profilesDuplicateNote": "نسخه بدون کلید ذخیره‌شده آغاز می‌شود؛ اعتبارنامه را دوباره وارد کنید.",
+    "profilesCopySuffix": "نسخه"
+  },
+  "agentTabs": {
+    "label": "تنظیمات عامل نمایش‌داده‌شده"
   },
   "search": {
     "label": "یافتن تنظیم",
-    "placeholder": "جست‌وجو در همه تنظیمات: مدل، Enter، diff، MCP…",
+    "placeholder": "جست‌وجوی تنظیمات…",
     "results": "تنظیمات منطبق",
     "empty": "تنظیم منطبقی یافت نشد",
     "open": "باز کردن"
@@ -87,8 +195,7 @@
   },
   "layout": {
     "title": "تنظیمات",
-    "back": "بازگشت",
-    "close": "بستن"
+    "backToChat": "بازگشت به گفتگو"
   },
   "save": {
     "pending": "هنوز ذخیره نشده",
@@ -100,16 +207,43 @@
     "failedFor": "{{label}} ذخیره نشد. برای بررسی مقدار، تنظیمات را دوباره باز کنید."
   },
   "nav": {
-    "model": "مدل",
-    "chat": "گفتگو",
-    "permissions": "مجوزها",
-    "editor": "ویرایشگر",
+    "model": "عامل‌ها و مدل‌ها",
+    "behaviour": "رفتار و مجوزها",
     "appearance": "ظاهر",
+    "editor": "ویرایشگر و تفاوت‌ها",
     "mcp": "سرورهای MCP",
+    "about": "درباره و عیب‌یابی"
+  },
+  "groups": {
+    "permissions": "مجوزها",
+    "chat": "گفتگو",
+    "agentTools": "ابزارهای عامل",
     "notifications": "اعلان‌ها",
-    "claudeCode": "Claude Code",
-    "advanced": "پیشرفته",
-    "about": "درباره"
+    "language": "زبان",
+    "theme": "پوسته و متن",
+    "conversation": "مکالمه",
+    "diagnostics": "عیب‌یابی"
+  },
+  "commands": {
+    "title": "دستورهای شما",
+    "description": "فایل‌های Markdown که در پوشهٔ دادهٔ خودتان می‌گذارید. در پنل / به‌عنوان دستورهای شما دیده می‌شوند و به‌صورت پیامی که می‌نوشتید اجرا می‌شوند.",
+    "empty": "هنوز دستوری نیست. یک فایل Markdown به پوشهٔ دستورها اضافه کنید.",
+    "openFolder": "باز کردن پوشه"
+  },
+  "skills": {
+    "title": "مهارت‌ها",
+    "description": "پوشه‌هایی در پوشهٔ دادهٔ خودتان، هر یک با یک SKILL.md. هر مهارت فعال در هر عامل یک فرمان / است و عامل داخلی و Claude Code هم در صورت مناسب بودن خودشان از آن استفاده می‌کنند. مهارت می‌تواند کار را راهنمایی کند اما هرگز تأیید نمی‌دهد و اختیاری نمی‌افزاید.",
+    "empty": "هیچ مهارتی نصب نشده است. یک پوشهٔ مهارت با SKILL.md اضافه کنید.",
+    "problem": {
+      "name": "نام پوشه باید از حروف، رقم، - و _ استفاده کند",
+      "not_a_folder": "مهارت باید پوشه‌ای باشد که SKILL.md دارد",
+      "unreadable": "فایل مهارت خوانده نمی‌شود",
+      "symlink": "پیوندها دنبال نمی‌شوند",
+      "not_utf8": "فایل مهارت UTF-8 معتبر نیست",
+      "too_large": "فایل مهارت بیش از حد بزرگ است",
+      "frontmatter": "SKILL.md به نام و توضیح در سرآمد نیاز دارد و نام باید با پوشه یکی باشد."
+    },
+    "bundled": "همراه برنامه است، برای هر عامل"
   },
   "scope": {
     "label": "محدودهٔ اعمال تغییرات",
@@ -121,14 +255,14 @@
   },
   "general": {
     "language": {
-      "label": "زبان",
-      "description": "زبان ترجیحی Claude برای پاسخ‌دهی",
+      "label": "زبان پاسخ‌ها",
+      "description": "زبانی که پاسخ‌ها با آن نوشته می‌شوند. زبان رابط کاربری نیست.",
       "notSet": "تنظیم نشده (استفاده از سراسری)",
       "placeholder": "انگلیسی"
     },
     "uiLanguage": {
       "label": "زبان رابط کاربری",
-      "description": "زبان رابط برنامه، مستقل از زبان پاسخ‌دهی Claude."
+      "description": "زبان خود برنامه، شامل منوها و تنظیمات. جدا از زبان پاسخ‌ها."
     },
     "uiDirection": {
       "label": "فعال‌سازی RTL (راست‌به‌چپ)"
@@ -145,12 +279,6 @@
       "label": "نقاط بازیابی فایل",
       "description": "پیش از آنکه Claude فایل‌ها را ویرایش کند، از آن‌ها عکس لحظه‌ای گرفته می‌شود تا بازگرداندن کد بتواند آن‌ها را بازیابی کند."
     },
-    "openSettings": {
-      "label": "باز کردن تنظیمات به‌صورت",
-      "descriptionDesktop": "نمایش تنظیمات در همین پنجره یا در یک پنجرهٔ جدید.",
-      "sameWindow": "در همین پنجره",
-      "newWindow": "در پنجرهٔ جدید"
-    },
     "chatPagination": {
       "label": "صفحه‌بندی تاریخچه گفتگو",
       "description": "با اسکرول کردن، پیام‌های قدیمی‌تر بارگذاری می‌شوند. در حالت خاموش، کل گفتگو یک‌جا بارگذاری می‌شود."
@@ -162,7 +290,7 @@
       "projectUnavailable": "برای تنظیم مقدار پروژه، یک پروژه را باز کنید."
     },
     "fileSuggestion": {
-      "description": "فرمان سفارشی که فهرست فایل @ را می‌سازد. مانند تنظیم fileSuggestion در settings.json.",
+      "description": "فرمانی که فایل‌هایی را که Claude Code پس از @ پیشنهاد می‌دهد فهرست می‌کند؛ خالی یعنی فهرست داخلی خودش.",
       "placeholder": "مثال: git ls-files --recurse-submodules"
     },
     "autoResumeOnLimit": {
@@ -178,13 +306,13 @@
       "description": "به عامل اجازه می‌دهد در چارچوب تنظیمات مجوزش صفحه‌های وب را در یک Chrome یا Edge بدون پنجره باز و بررسی کند و شیدر رسم کند."
     },
     "textOnlyModels": {
-      "label": "مدل‌هایی که تصویر نمی‌بینند",
-      "description": "تصاویر برای این مدل‌ها به‌صورت متن فرستاده می‌شوند: متنی که OCR می‌خواند، چیدمان و رنگ‌ها. * با هر چیزی مطابقت دارد.",
+      "label": "مدل‌های Claude Code که تصویر نمی‌بینند",
+      "description": "Claude Code تصاویر را برای این مدل‌ها به‌صورت متن می‌فرستد: متنی که OCR می‌خواند، چیدمان و رنگ‌ها. * با هر چیزی مطابقت دارد.",
       "placeholder": "مثلاً glm-5.3-flash, glm-*"
     },
     "chatCompletionsImageModels": {
-      "label": "تصاویر از راه /v1/chat/completions",
-      "description": "برای این مدل‌ها، درخواستِ دارای تصویر به /v1/chat/completions درگاه می‌رود. * با هر چیزی مطابقت دارد.",
+      "label": "تصاویر Claude Code از راه /v1/chat/completions",
+      "description": "برای این مدل‌های Claude Code، درخواستِ دارای تصویر به /v1/chat/completions درگاه می‌رود. * با هر چیزی مطابقت دارد.",
       "placeholder": "مثلاً GLM-5.3-Flash"
     }
   },
@@ -208,7 +336,10 @@
       "fontSize": {
         "label": "اندازه فونت",
         "description": "اندازه فونت پایه رابط کاربری",
-        "notSetPlaceholder": "تنظیم نشده"
+        "small": "کوچک",
+        "medium": "متوسط",
+        "large": "بزرگ",
+        "custom": "سفارشی ({{size}})"
       },
       "lineSpacing": {
         "label": "فاصله خطوط",
@@ -245,6 +376,15 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "permissionRules": {
+    "title": "قواعد دستور",
+    "description": "دستورهایی که با پیشوند مجاز کرده‌اید. قاعده سراسری است و به پوسته، پروژه و محیطی که در آن ساخته شده وابسته است؛ هر دستور دیگر دوباره می‌پرسد. فایل‌های داخل .git و فایل‌های با پیوند سخت همیشه می‌پرسند.",
+    "empty": "هنوز قاعده دستوری وجود ندارد. کارت تأیید دستور پیشنهاد می‌کند یکی را به خاطر بسپارد.",
+    "shell": "پوسته",
+    "project": "پروژه",
+    "delete": "حذف",
+    "inactive": "غیرفعال"
+  },
   "permissions": {
     "notSet": "تنظیم نشده (استفاده از سراسری)",
     "bypassMode": {
@@ -258,9 +398,8 @@
   },
   "about": {
     "versionInfo": {
-      "title": "اطلاعات نسخه",
-      "pluginVersion": "نسخه برنامه",
       "cliVersion": "نسخه {{appName}}",
+      "environment": "محیط",
       "ide": "نمای وب",
       "os": "سیستم‌عامل",
       "notDetected": "شناسایی نشد",
@@ -318,7 +457,6 @@
     "model": {
       "label": "مدل پیش‌فرض",
       "description": "مدل پیش‌فرض برای نشست‌های جدید",
-      "claudeOnly": "برای گفتگوهای Claude Code اعمال می‌شود؛ {{harness}} مدل خودش را انتخاب می‌کند.",
       "defaultRecommended": "پیش‌فرض (توصیه‌شده)",
       "syncToDefault": {
         "label": "همگام‌سازی تغییرات مدل با تنظیم پیش‌فرض",
@@ -326,6 +464,7 @@
       }
     },
     "harness": {
+      "defaultAgent": "عامل پیش‌فرض برای گفتگوهای جدید",
       "label": "محیط اجرای عامل (harness)",
       "description": "عاملی که گفتگوهای جدید را اجرا می‌کند؛ OpenCode و DeepSeek Harness به نصب CLI خودشان نیاز دارند.",
       "externalNote": "{{harness}} با مدل پیش‌فرض خودش شروع می‌شود؛ برای هر گفتگو از انتخابگر مدل قابل تغییر است."
@@ -337,7 +476,7 @@
     }
   },
   "badges": {
-    "claudeNative": "تنظیم بومی Claude Code",
+    "claudeNative": "این ردیف تنظیمی از خودِ CLI مدل Claude Code را ویرایش می‌کند، نه تنظیمی از AI Bridge.",
     "claudeNativeLabel": "ک",
     "projectOverride": "تنظیمات پروژه این مقدار را بازنویسی می‌کند. تغییر آن در اینجا اثری ندارد",
     "projectOverrideLabel": "پ",
@@ -386,8 +525,9 @@
     "windowsUserEnv": "Windows · متغیرهای کاربر"
   },
   "harnesses": {
-    "title": "محیط‌های اجرای عامل",
-    "description": "آنچه می‌تواند گفتگوها را اینجا اجرا کند. گفتگوهای جدید از محیط فعال استفاده می‌کنند؛ هر گفتگو محیط خودش را نگه می‌دارد.",
+    "title": "نصب",
+    "description": "آیا این عامل اینجا پیدا شده و کجاست. هر گفتگو روی عاملی که با آن شروع شده می‌ماند.",
+    "claudeDetails": "نسخه و مسیر در پایین است.",
     "refresh": "بررسی دوباره",
     "checking": "در حال بررسی…",
     "loadError": "محیط‌های اجرا بررسی نشدند. دوباره تلاش کنید.",

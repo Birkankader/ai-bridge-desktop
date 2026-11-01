@@ -33,43 +33,43 @@
   "modes": {
     "plan": {
       "label": "Plan mode",
-      "description": "Claude will explore the code and present a plan before editing"
+      "description": "{{agent}} will explore the code and present a plan before editing"
     },
     "auto": {
       "label": "Auto mode",
-      "description": "Claude will automatically choose the best permission mode for each task"
+      "description": "{{agent}} will automatically choose the best permission mode for each task"
     },
     "bypass": {
       "label": "Bypass permissions",
-      "description": "Claude will not ask for approval before running potentially dangerous commands"
+      "description": "{{agent}} will not ask for approval before running potentially dangerous commands"
     },
     "ask_before_edit": {
       "label": "Ask before edits",
-      "description": "Claude will ask for approval before making each edit"
+      "description": "{{agent}} will ask for approval before making each edit"
     },
     "auto_edit": {
       "label": "Edit automatically",
-      "description": "Claude will make file edits without asking for approval"
+      "description": "{{agent}} will make file edits without asking for approval"
     }
   },
   "independence": {
     "owner": "Owner and developer",
-    "description": "AI Bridge یک برنامهٔ رومیزی برای Claude Code است. زمینهٔ کد را به اشتراک بگذارید، تغییرات پیشنهادی را بازبینی کنید و وظایف توسعه را در یک فضای کاری سازمان‌دهی کنید.",
+    "description": "AI Bridge یک عامل برنامه‌نویسی رومیزی است. موتور داخلی آن به درگاه مدلی که پیکربندی می‌کنید وصل می‌شود؛ Claude Code و OpenCode و DeepSeek آداپتورهای اختیاری‌اند.",
     "helpTitle": "Local help",
-    "help": "حساب Claude یا ارائه‌دهندهٔ پیکربندی‌شده را در تنظیمات Claude Code متصل کنید، یک پروژه انتخاب کنید و پیامی بفرستید. با جست‌وجو پیام‌های قبلی را پیدا کنید و نشانک‌ها یا یادداشت‌های تصمیم را ذخیره کنید. بخش منابع کارهای فعال و حد کارهای هم‌زمان را نشان می‌دهد. حالت کم‌مصرف منابع، نماهای پنهان را متوقف می‌کند و کارهای پس‌زمینهٔ بک‌اند ادامه می‌یابند.",
+    "help": "اتصال عامل داخلی را در تنظیمات › عامل‌ها و مدل‌ها آماده کنید، پروژه‌ای انتخاب کنید و پیامی بفرستید. عامل‌های خارجی مانند Claude Code و OpenCode و DeepSeek از تنظیمات › عامل‌ها و مدل‌ها تنظیم می‌شوند. با جست‌وجو پیام‌های قبلی را پیدا کنید و نشانک‌ها یا یادداشت‌های تصمیم را ذخیره کنید. بخش منابع کارهای فعال و حد کارهای هم‌زمان را نشان می‌دهد. حالت کم‌مصرف منابع، نماهای پنهان را متوقف می‌کند و کارهای پس‌زمینهٔ بک‌اند ادامه می‌یابند.",
     "privacyTitle": "Privacy",
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
     "networkTitle": "Connections",
     "network": "پیام‌ها، فایل‌های انتخاب‌شده و درخواست‌های ابزار به Claude یا ارائه‌دهنده‌ای که پیکربندی کرده‌اید ارسال می‌شوند. احراز هویت ارائه‌دهنده، درخواست‌های مدل و سرورهای MCP از سرویس‌های خودشان استفاده می‌کنند. سیاست‌های داده‌ی آن سرویس‌ها اعمال می‌شود.",
     "noTelemetry": "AI Bridge هیچ تله‌متری محصول، گزارش خطا، اطلاعیه، اطلاعات حامیان مالی یا درخواست پرداختی را به پروژهٔ اصلی ارسال نمی‌کند. هیچ حساب میزبانی‌شدهٔ AI Bridge وجود ندارد.",
-    "updateCheck": "AI Bridge کمی پس از شروع، یک بار از birkankader.com شمارهٔ آخرین نسخه را می‌پرسد: یک درخواست وب معمولی بدون حساب یا شناسه. می‌توانید آن را در تنظیمات › دربارهٔ برنامه › به‌روزرسانی‌ها خاموش کنید. به‌روزرسانی فقط وقتی دانلود می‌شود که نصب را انتخاب کنید.",
+    "updateCheck": "AI Bridge کمی پس از شروع، یک بار از birkankader.com شمارهٔ آخرین نسخه را می‌پرسد: یک درخواست وب معمولی بدون حساب یا شناسه. می‌توانید آن را در تنظیمات › درباره و عیب‌یابی خاموش کنید. به‌روزرسانی فقط وقتی دانلود می‌شود که نصب را انتخاب کنید.",
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
     "providerCredit": "Claude و Claude Code محصولات Anthropic هستند. AI Bridge به‌صورت مستقل نگهداری می‌شود و محصول رسمی Anthropic نیست."
   },
   "updates": {
-    "title": "به‌روزرسانی‌ها",
+    "title": "نسخه",
     "version": "نسخهٔ نصب‌شده",
     "checkOnStartLabel": "بررسی به‌روزرسانی هنگام شروع",
     "checkOnStartDescription": "یک بار، کمی پس از شروع AI Bridge، نسخهٔ جدید را بررسی می‌کند. تا وقتی نصب را انتخاب نکنید چیزی دانلود نمی‌شود.",

@@ -12,7 +12,7 @@ fn switch_on(rig: &Rig, setting: &str) {
     std::fs::write(
         rig.paths.settings_file(),
         format!(
-            "export default {{ cliPath: {}, {setting}: true }};\n",
+            "export default {{ cliPath: {}, {setting}: true, harness: \"claude\" }};\n",
             serde_json::to_string(FAKE_CLAUDE).unwrap()
         ),
     )

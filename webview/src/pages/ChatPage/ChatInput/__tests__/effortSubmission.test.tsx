@@ -11,6 +11,8 @@ import { SessionState } from '@/types';
 import { MessageType } from '@/shared';
 import { ChatInput } from '../index';
 import { insertIntoComposer } from '../composerEvents';
+import { requestComposerPanel, takeComposerPanelRequest } from '../composerPanelRequest';
+import { ChatHarnessContext } from '@/hooks/useChatHarness';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' },
@@ -75,6 +77,17 @@ function mount() {
   </SettingsProvider></QueryClientProvider>);
 }
 
+/** The prewarm hook starts a CLI only for a Claude chat; the built-in one needs none. */
+function mountClaude() {
+  render(<ChatHarnessContext.Provider value="claude">
+    <QueryClientProvider client={createTestQueryClient()}><SettingsProvider>
+      <ChatInputStateProvider inputRef={mocks.inputRef}><ChatInputFocusProvider>
+        <EffortSelect /><ChatInput />
+      </ChatInputFocusProvider></ChatInputStateProvider>
+    </SettingsProvider></QueryClientProvider>
+  </ChatHarnessContext.Provider>);
+}
+
 describe('composer waits for the chosen effort to finish saving', () => {
   it.each(['Enter', 'button'])('preserves the editable draft and blocks %s until a slow SAVE_SETTINGS is acknowledged', async (method) => {
     mount();
@@ -135,10 +148,27 @@ describe('composer toolbar', () => {
     mount();
     expect(screen.queryByRole('button', { name: 'More options' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '/' })).not.toBeInTheDocument();
-    const commands = screen.getByRole('button', { name: 'Commands' });
+    const commands = screen.getByRole('button', { name: 'Commands and settings' });
     fireEvent.mouseDown(commands);
     fireEvent.click(commands);
     expect(mocks.openPalette).toHaveBeenCalledOnce();
+  });
+});
+
+describe('composer panel shortcuts', () => {
+  it('opens the command panel on a request (Ctrl+Shift+P)', async () => {
+    mount();
+    act(() => requestComposerPanel('slash'));
+    await waitFor(() => expect(mocks.openPalette).toHaveBeenCalled());
+  });
+
+  it('puts the caret behind an @ on a file request (Ctrl+P), and takes the request once', async () => {
+    mount();
+    const input = screen.getByRole('textbox');
+    act(() => requestComposerPanel('mention'));
+    await waitFor(() => expect(input).toHaveTextContent('@'));
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(takeComposerPanelRequest()).toBeNull();
   });
 });
 
@@ -147,7 +177,7 @@ describe('minimal composer', () => {
     mount();
     const input = screen.getByRole('textbox');
     fireEvent.input(input, { target: { textContent: 'Preserve my draft' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse message area' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse the message area' }));
     expect(input).not.toBeVisible();
     expect(input).toBeInTheDocument();
     expect(screen.getByText('Draft saved')).toBeVisible();
@@ -155,7 +185,7 @@ describe('minimal composer', () => {
     fireEvent.click(screen.getByRole('button', { name: /Write a message/ }));
     await waitFor(() => expect(input).toHaveFocus());
     expect(input).toHaveTextContent('Preserve my draft');
-    expect(screen.getByRole('button', { name: 'Collapse message area' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Collapse the message area' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -191,7 +221,7 @@ describe('active composer controls', () => {
 
 describe('starting Claude while the user types', () => {
   it('prewarms once a draft has settled, not on every keystroke and not during a running turn', async () => {
-    mount();
+    mountClaude();
     const input = screen.getByRole('textbox');
     vi.useFakeTimers();
     try {
@@ -211,7 +241,7 @@ describe('starting Claude while the user types', () => {
 
   it('does not prewarm an empty composer or while Claude is already working', () => {
     mocks.active = true;
-    mount();
+    mountClaude();
     vi.useFakeTimers();
     try {
       fireEvent.input(screen.getByRole('textbox'), { target: { textContent: 'Queue this next' } });

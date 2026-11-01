@@ -40,6 +40,15 @@
   "sessionCount": "{{count}} oturum",
   "sessionCount_one": "{{count}} oturum",
   "sessionCount_other": "{{count}} oturum",
+  "firstRun": {
+    "lead": "Projenizi okuyan, düzenleyen ve çalıştıran bir masaüstü kodlama aracısı.",
+    "openFolder": "Proje klasörü aç",
+    "connect": {
+      "title": "Yerleşik aracıyı bağla",
+      "body": "AI Bridge kendi aracısını çalıştırır. Model ağ geçidini ve anahtarını Ayarlar › Ajanlar ve modeller bölümüne ekleyin.",
+      "action": "Aracıyı ayarla"
+    }
+  },
   "errors": {
     "loadFailed": "Projeler yüklenemedi"
   }

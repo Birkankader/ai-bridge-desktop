@@ -356,6 +356,43 @@ pub(crate) fn prepare_mutation(
     )?;
     Ok(mutation)
 }
+
+/// The same durable intent for a deletion: the target is recorded as absent, so a restore brings
+/// the recorded bytes back. Nothing is staged and the caller removes the file itself.
+pub(crate) fn prepare_absent_mutation(
+    context: &MutationContext,
+    roots: &[PathBuf],
+    path: &Path,
+    before: Option<&[u8]>,
+    stamp: Option<&crate::search::fs::FileStamp>,
+) -> Result<Mutation, String> {
+    let root = roots
+        .iter()
+        .find(|r| path.starts_with(r))
+        .ok_or("No checkpoint root")?;
+    let mutation = Mutation {
+        schema_version: 1,
+        mutation_id: uuid::Uuid::new_v4().to_string(),
+        session_id: context.session_id.clone(),
+        run_id: context.run_id.clone(),
+        tool_call_id: context.tool_call_id.clone(),
+        turn_seq: context.turn_seq,
+        intent_seq: context.intent_seq,
+        canonical_root: root.clone(),
+        relative_path: path.strip_prefix(root).map_err(|e| e.to_string())?.into(),
+        before: FileState::from_bytes(&context.dir, path, before, stamp.cloned())?,
+        after: FileState::from_bytes(&context.dir, path, None, None)?,
+        state: "prepared".into(),
+    };
+    write_json(
+        &context
+            .dir
+            .join("checkpoints/mutations")
+            .join(format!("{}.json", mutation.mutation_id)),
+        &mutation,
+    )?;
+    Ok(mutation)
+}
 pub(crate) fn finish_mutation(
     context: &MutationContext,
     mutation: &mut Mutation,

@@ -5,11 +5,15 @@ import { MessageType } from '@/shared';
 
 /**
  * A newer AI Bridge is offered on every screen of the shell. The conversation draws it in its own
- * BannerArea, under its header, so the shell must not draw a second one there; every other screen
- * (the project selector, Settings) gets it from the shell.
+ * BannerArea, under its header, so the shell must not draw a second one there; the project selector
+ * gets it from the shell, and Settings draws it under its own header (SettingsLayout).
  */
 
 vi.mock('../SessionRail', () => ({ SessionRail: () => <nav aria-label="rail" /> }));
+// The settings page's own content needs its app contexts; the banner's placement
+// in its layout is what this suite checks.
+vi.mock('@/pages/SettingsPage/CategoryPage', () => ({ CategoryPage: () => <div>settings page</div> }));
+vi.mock('@/pages/SettingsPage/ScopeTabs', () => ({ ScopeTabs: () => null }));
 
 type Handler = (message: { payload?: unknown }) => void;
 const handlers = new Map<string, Set<Handler>>();
@@ -27,6 +31,9 @@ vi.mock('@/contexts/BridgeContext', () => ({
 
 import { AppUpdateProvider } from '@/contexts/AppUpdateContext';
 import { AppShell } from '../AppShell';
+import { SettingsLayout } from '@/pages/SettingsPage/SettingsLayout';
+import { SettingsSearchProvider } from '@/pages/SettingsPage/SettingsSearch';
+import { categoryById } from '@/pages/SettingsPage/catalog';
 
 function renderShell(path: string) {
   return render(
@@ -36,7 +43,9 @@ function renderShell(path: string) {
           <Route element={<AppShell />}>
             <Route path="/" element={<div>selector</div>} />
             <Route path="/sessions/new" element={<div>chat</div>} />
-            <Route path="/settings/about" element={<div>settings</div>} />
+            <Route path="/settings/about" element={
+              <SettingsSearchProvider><SettingsLayout category={categoryById('about')} /></SettingsSearchProvider>
+            } />
           </Route>
         </Routes>
       </MemoryRouter>

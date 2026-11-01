@@ -1,5 +1,7 @@
 {
   "sheet": {
+    "expand": "Agrandir la révision",
+    "restore": "Rétablir la taille de la révision",
     "label": "Relire les modifications",
     "close": "Fermer la relecture",
     "kickerProposal": "Proposition de Claude, pas encore appliquée",
@@ -89,7 +91,33 @@
     "acceptNone": "Toutes les modifications sont refusées, il n'y a rien à accepter."
   },
   "session": {
-    "kicker": "Déjà effectué par Claude dans cette conversation",
+    "revertTitle": "Annuler",
+    "revertBasis": "Disponible uniquement tant que le fichier correspond encore à ce que cette modification a écrit.",
+    "revertFile": "Annuler ce fichier…",
+    "revertRefused": "L'annulation n'est pas proposée pour ce fichier.",
+    "revertWholeFile": "Annuler tout le fichier",
+    "revertHunk": "Annuler la modification {{number}}",
+    "revertHunkLines": "{{before}} supprimées · {{after}} ajoutées",
+    "revertConfirm": "{{target}} ? Cela écrira dans le fichier.",
+    "revertYes": "Annuler",
+    "revertCancel": "Annuler",
+    "revertDone": "Annulé. Vous pouvez le restaurer depuis les points de contrôle de fichiers.",
+    "revertUnchanged": "Rien à annuler.",
+    "appliedChanges": "Modifications appliquées",
+    "netChange": "Changement net",
+    "netBasis": "À partir du texte complet enregistré par chaque modification appliquée.",
+    "noNetChange": "Les modifications appliquées laissent le texte du fichier inchangé.",
+    "individualEdits": "Modifications individuelles",
+    "wrapLines": "Renvoi des longues lignes",
+    "openFile": "Ouvrir le fichier",
+    "showDocument": "Afficher le document final",
+    "hideDocument": "Masquer le document final",
+    "aggregate": {
+      "missing": "Changement net indisponible : une modification enregistrée de ce fichier n'est pas encore chargée dans la conversation. Chaque modification chargée figure ci-dessous.",
+      "gap": "Changement net indisponible : les modifications enregistrées ne forment pas une chaîne avant/après continue. Chaque modification figure ci-dessous.",
+      "not-applied": "Changement net indisponible car une modification de la chaîne a été refusée, a échoué ou attend encore. Chaque modification figure ci-dessous.",
+      "incomplete": "Changement net indisponible : au moins une modification n'a pas enregistré le texte complet avant et après. Chaque modification figure ci-dessous."
+    },
     "readOnly": "Lecture seule",
     "edit": "Modification {{number}} sur {{total}}",
     "status": {

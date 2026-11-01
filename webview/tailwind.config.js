@@ -107,12 +107,12 @@ export default {
           'label-fg': 'var(--tool-label-fg)',
         },
       },
-      // The conversation column of the Odak boards: 736px of content, centred. The
-      // transcript, the composer and the banners share it so they line up, and each
-      // keeps its own 16px gutter (px-4), hence 768px here. In px, like the rail's
-      // 248px: in rem it was 598px, because this app's root font is 13px.
+      // The readable workbench column (readability brief, 30 Oct 2026): 1120px
+      // including the 16px gutters, centred. The transcript, the composer and the
+      // banners share it so they line up; prose inside it stays under 880px. In px,
+      // like the rail's 264px: in rem it would move with the user's font size.
       maxWidth: {
-        column: '768px',
+        column: '1120px',
       },
       boxShadow: {
         'token-sm': 'var(--shadow-sm)',

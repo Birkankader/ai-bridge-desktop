@@ -144,7 +144,7 @@ export function MentionDropdown(props: Props) {
                     {result.requiresLink && selected && (
                       <span className="ms-auto flex shrink-0 items-center gap-1.5 font-semibold text-accent-primary-hover">
                         {link?.busy ? tw('mention.linking') : tw('mention.linkAndAdd')}
-                        <kbd aria-hidden="true" className="rounded border border-border-default px-1 font-mono text-[10px] font-normal text-text-secondary">Enter</kbd>
+                        <kbd aria-hidden="true" className="rounded border border-border-default px-1 font-mono text-[0.7692rem] font-normal text-text-secondary">Enter</kbd>
                       </span>
                     )}
                   </button>
@@ -162,7 +162,7 @@ export function MentionDropdown(props: Props) {
       {link?.project && (
         <div data-mention-link className="flex flex-col gap-2 border-t border-border-default px-3 py-2.5 text-xs text-text-secondary">
           <p className="m-0 leading-normal">{tw('mention.explain', { project: link.project.name })}</p>
-          <p dir="ltr" className="m-0 break-all font-mono text-[11px]">
+          <p dir="ltr" className="m-0 break-all font-mono text-[0.8462rem]">
             {tw('mention.cli')} {addDirArg(link.project.path)}
           </p>
           {/* The row's mousedown must not take focus from the composer, which still holds the @ being typed. */}
@@ -178,7 +178,7 @@ export function MentionDropdown(props: Props) {
             />
             <span className="font-semibold">{tw('mention.saveAsWorkspace')}</span>
             <span className="truncate text-text-secondary">{joinNames(link.workspaceNames, i18n.language)}</span>
-            <kbd aria-hidden="true" className="ms-auto shrink-0 rounded border border-border-default px-1 font-mono text-[10px] font-normal">Alt S</kbd>
+            <kbd aria-hidden="true" className="ms-auto shrink-0 rounded border border-border-default px-1 font-mono text-[0.7692rem] font-normal">Alt S</kbd>
           </label>
           {link.error && <p role="alert" className="m-0 text-state-error-fg">{tw('mention.linkFailed', { error: link.error })}</p>}
         </div>

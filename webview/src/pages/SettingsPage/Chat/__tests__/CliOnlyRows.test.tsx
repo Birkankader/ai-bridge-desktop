@@ -1,0 +1,86 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { i18n } from '@/i18n';
+import { WebToolsRow } from '../WebToolsRow';
+import { ComputerUseRow } from '../ComputerUseRow';
+
+const state = vi.hoisted(() => ({
+  scope: 'global' as 'global' | 'project',
+  scopeSettings: {} as Record<string, unknown>,
+  settings: {} as Record<string, unknown>,
+  updateSetting: vi.fn(),
+}));
+vi.mock('@/contexts/SettingsContext', () => ({
+  useSettings: () => ({
+    scope: state.scope,
+    scopeSettings: state.scopeSettings,
+    settings: state.settings,
+    updateSetting: state.updateSetting,
+  }),
+}));
+vi.mock('@/utils/settingsScope', () => ({ useIsOverriddenByProject: () => () => false }));
+afterEach(() => {
+  cleanup();
+  state.updateSetting.mockClear();
+});
+
+describe('CLI-only settings under the built-in agent', () => {
+  it('disables web tools and computer use with an explanation', () => {
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'native' };
+    state.settings = { harness: 'native' };
+    render(<><WebToolsRow /><ComputerUseRow /></>);
+    const switches = screen.getAllByRole('switch');
+    expect(switches).toHaveLength(2);
+    for (const toggle of switches) expect(toggle).toBeDisabled();
+    expect(screen.getAllByText(i18n.t('native.cliOnlySetting', { ns: 'settings' }))).toHaveLength(2);
+  });
+
+  it('leaves them editable for Claude Code', () => {
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'claude' };
+    state.settings = { harness: 'claude' };
+    render(<><WebToolsRow /><ComputerUseRow /></>);
+    const switches = screen.getAllByRole('switch');
+    for (const toggle of switches) expect(toggle).toBeEnabled();
+    expect(screen.queryByText(i18n.t('native.cliOnlySetting', { ns: 'settings' }))).not.toBeInTheDocument();
+  });
+
+  it('follows the inherited native harness in project scope without a project override', () => {
+    state.scope = 'project';
+    state.scopeSettings = {};
+    state.settings = { harness: 'native' };
+    render(<><WebToolsRow /><ComputerUseRow /></>);
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled();
+    expect(screen.getAllByText(i18n.t('native.cliOnlySetting', { ns: 'settings' }))).toHaveLength(2);
+  });
+
+  it('respects an explicit project override back to Claude Code or an ACP harness', () => {
+    for (const harness of ['claude', 'opencode']) {
+      state.scope = 'project';
+      state.scopeSettings = { harness };
+      state.settings = { harness };
+      render(<><WebToolsRow /><ComputerUseRow /></>);
+      for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeEnabled();
+      cleanup();
+    }
+  });
+
+  it("keeps the global tab on the global file's own harness", () => {
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'claude' };
+    // The project overrides the key to native; that must not lock the global tab.
+    state.settings = { harness: 'native' };
+    render(<><WebToolsRow /><ComputerUseRow /></>);
+    for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeEnabled();
+  });
+
+  it('saves the toggle in the selected scope', () => {
+    state.scope = 'project';
+    state.scopeSettings = { harness: 'claude' };
+    state.settings = { harness: 'claude' };
+    render(<WebToolsRow />);
+    fireEvent.click(screen.getByRole('switch'));
+    expect(state.updateSetting).toHaveBeenCalledWith('webTools', true);
+  });
+});

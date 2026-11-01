@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "Nas conversas",
+    "searching": "A procurar…",
     "label": "Chats",
     "hide": "Ocultar barra lateral",
     "show": "Mostrar barra lateral",
     "newChat": "Novo chat",
-    "chooseProject": "Escolher um projeto",
-    "noProject": "Escolha um projeto para ver os chats dele.",
-    "noSessions": "Ainda não há chats neste projeto.",
-    "otherProjects": "Outros projetos",
-    "projects": "Projetos",
     "waiting": "Aguardando você",
     "running": "Em execução",
     "openInNewWindow": "Abrir em nova janela",
@@ -20,10 +17,54 @@
     "backgroundTasks": "Tarefas em segundo plano",
     "mcpServers": "Servidores MCP",
     "tasksRunning": "{{count}} em execução",
-    "tasksDone": "{{count}} concluídas"
+    "tasksDone": "{{count}} concluídas",
+    "resize": "Redimensionar a lista de conversas",
+    "needsConversation": "Abra primeiro uma conversa",
+    "copyTitle": "Copiar título",
+    "environments": "Ambientes",
+    "addEnvironment": "Adicionar um ambiente",
+    "openFolder": "Abrir uma pasta…",
+    "newMultiFolder": "Novo ambiente com várias pastas…",
+    "newChatIn": "Novo chat em {{name}}",
+    "renameEnvironment": "Renomear {{name}}",
+    "rename": "Renomear",
+    "addFolder": "Adicionar uma pasta…",
+    "manageFolders": "Gerenciar pastas…",
+    "copyPath": "Copiar caminho",
+    "nestedChats": "Incluir chats de subpastas",
+    "removeFromList": "Remover da lista",
+    "removeConfirmTitle": "Remover “{{name}}” da lista?",
+    "removeConfirmProject": "A pasta e seus chats não são excluídos. Ela volta quando você abrir a pasta novamente.",
+    "removeConfirmWorkspace": "Nenhuma pasta e nenhum chat são excluídos. Os chats voltam para {{project}}.",
+    "removeConfirm": "Remover",
+    "showMore": "Mostrar mais",
+    "showAll": "Mostrar todos ({{count}})",
+    "noChats": "Ainda não há chats",
+    "noEnvironments": "Abra uma pasta para começar a trabalhar nela.",
+    "addFolderFailed": "Não foi possível adicionar a pasta: {{error}}",
+    "folderAlreadyThere": "Esta pasta já está em {{name}}.",
+    "renameFailed": "Não foi possível renomear: {{error}}",
+    "showChildChats": "Mostrar os chats iniciados por {{title}}",
+    "hideChildChats": "Ocultar os chats iniciados por {{title}}",
+    "childPrompt": "O que foi pedido",
+    "childResult": "O que respondeu",
+    "childNoResult": "Ainda sem resposta.",
+    "childStatus": {
+      "failed": "falhou",
+      "cancelled": "cancelado",
+      "interrupted": "interrompido",
+      "budget_exhausted": "sem orçamento",
+      "uncertain": "resultado incerto"
+    }
   },
   "header": {
     "newChat": "Novo chat",
     "project": "Projeto"
+  },
+  "window": {
+    "minimize": "Minimizar",
+    "maximize": "Maximizar",
+    "restore": "Restaurar",
+    "close": "Fechar"
   }
 }

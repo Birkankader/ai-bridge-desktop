@@ -13,7 +13,6 @@ import type { ModelInfo } from '@/types/slashCommand';
 import { DEFAULT_MODEL_ALIAS, withFableFallback } from '@/types/models';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
-import { HARNESS_LABELS } from '@/shared';
 
 /** One empty list, so the probe effect below does not see a new array on every render. */
 const NO_MODELS: ModelInfo[] = [];
@@ -64,9 +63,7 @@ export function DefaultModelRow() {
   return (
     <SettingRow
       label={t('cli.model.label')}
-      description={externalHarness
-        ? t('cli.model.claudeOnly', { harness: HARNESS_LABELS[harness] })
-        : t('cli.model.description')}
+      description={t('cli.model.description')}
       isOverridden={isOverridden('model')}
       badge={
         <SettingBadge

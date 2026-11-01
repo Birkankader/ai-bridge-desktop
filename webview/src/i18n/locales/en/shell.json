@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "In chats",
+    "searching": "Searching...",
     "label": "Chats",
     "hide": "Hide sidebar",
     "show": "Show sidebar",
     "newChat": "New chat",
-    "chooseProject": "Choose a project",
-    "noProject": "Pick a project to see its chats.",
-    "noSessions": "No chats in this project yet.",
-    "otherProjects": "Other projects",
-    "projects": "Projects",
     "waiting": "Waiting for you",
     "running": "Running",
     "openInNewWindow": "Open in new window",
@@ -20,10 +17,54 @@
     "backgroundTasks": "Background tasks",
     "mcpServers": "MCP servers",
     "tasksRunning": "{{count}} running",
-    "tasksDone": "{{count}} done"
+    "tasksDone": "{{count}} done",
+    "resize": "Resize the chat list",
+    "needsConversation": "Open a chat first",
+    "copyTitle": "Copy title",
+    "environments": "Environments",
+    "addEnvironment": "Add an environment",
+    "openFolder": "Open a folder…",
+    "newMultiFolder": "New environment with several folders…",
+    "newChatIn": "New chat in {{name}}",
+    "renameEnvironment": "Rename {{name}}",
+    "rename": "Rename",
+    "addFolder": "Add a folder…",
+    "manageFolders": "Manage folders…",
+    "copyPath": "Copy path",
+    "nestedChats": "Include chats from subfolders",
+    "removeFromList": "Remove from list",
+    "removeConfirmTitle": "Remove “{{name}}” from the list?",
+    "removeConfirmProject": "The folder and its chats are not deleted. It comes back when you open the folder again.",
+    "removeConfirmWorkspace": "No folder and no chat is deleted. Its chats go back to {{project}}.",
+    "removeConfirm": "Remove",
+    "showMore": "Show more",
+    "showAll": "Show all ({{count}})",
+    "noChats": "No chats yet",
+    "noEnvironments": "Open a folder to start working in it.",
+    "addFolderFailed": "Could not add the folder: {{error}}",
+    "folderAlreadyThere": "This folder is already in {{name}}.",
+    "renameFailed": "Could not rename: {{error}}",
+    "showChildChats": "Show the chats {{title}} started",
+    "hideChildChats": "Hide the chats {{title}} started",
+    "childPrompt": "What it was asked",
+    "childResult": "What it answered",
+    "childNoResult": "No answer yet.",
+    "childStatus": {
+      "failed": "failed",
+      "cancelled": "cancelled",
+      "interrupted": "interrupted",
+      "budget_exhausted": "out of budget",
+      "uncertain": "outcome unknown"
+    }
   },
   "header": {
     "newChat": "New chat",
     "project": "Project"
+  },
+  "window": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore down",
+    "close": "Close"
   }
 }

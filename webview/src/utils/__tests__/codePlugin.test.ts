@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { code, streamingCode, MAX_HIGHLIGHT_CHARACTERS, MAX_HIGHLIGHT_LINE_CHARACTERS } from '../codePlugin';
+import { code, highlightSource, streamingCode, MAX_HIGHLIGHT_CHARACTERS, MAX_HIGHLIGHT_LINE_CHARACTERS } from '../codePlugin';
 
 // Regression cover for issue #282: code blocks rendered with one span per line
 // and `color: inherit`, i.e. Streamdown's uncoloured fallback, because no
@@ -170,5 +170,39 @@ describe('code highlighter plugin', () => {
 
         expect(immediate).not.toBeNull();
         expect(immediate?.tokens[0].length).toBeGreaterThan(1);
+    });
+});
+
+describe('the file viewer highlighter', () => {
+    /** Split the HTML into the block elements the viewer styles, and their text. */
+    function lines(html: string): string[] {
+        const host = document.createElement('div');
+        host.innerHTML = html;
+        return Array.from(host.querySelectorAll('.line'), (line) => line.textContent ?? '');
+    }
+
+    it('draws one line element per line, with no newline inside or between them', async () => {
+        const html = await highlightSource('const a = 1;\nconst b = 2;\nconst c = 3;', 'typescript', false);
+        expect(html).not.toBeNull();
+        // Shiki's line separator newline would be preserved by the `pre` and draw a blank
+        // line after every line.
+        expect(html).not.toContain('\n');
+        const drawn = lines(html as string);
+        expect(drawn).toHaveLength(3);
+        for (const text of drawn) expect(text).not.toContain('\n');
+    });
+
+    it('keeps one empty last line for a file that ends in a newline', async () => {
+        const html = await highlightSource('const a = 1;\nconst b = 2;\n', 'typescript', false);
+        const drawn = lines(html as string);
+        expect(drawn).toHaveLength(3);
+        expect(drawn[2]).toBe('');
+    });
+
+    it('does not show a stray carriage return for CRLF files', async () => {
+        const html = await highlightSource('const a = 1;\r\nconst b = 2;\r\n', 'typescript', false);
+        expect(html).not.toBeNull();
+        expect(html).not.toContain('\r');
+        expect(lines(html as string)).toHaveLength(3);
     });
 });

@@ -17,7 +17,7 @@ export interface CommandPaletteServices {
     isStreaming: boolean;
     input: string;
     setInput: (input: string) => void;
-    sendMessage: (content: string, inputMode: InputMode, context?: Context[]) => void;
+    sendMessage: (content: string, inputMode: InputMode, context?: Context[], attachments?: undefined, options?: { goal?: string }) => void;
     /** Run a slash command the CLI only accepts as a control_request (#270). Resolves true when it was admitted. */
     runControlRequestCommand: (command: string, inputMode: InputMode) => Promise<boolean>;
     stop: () => void;

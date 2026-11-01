@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "في المحادثات",
+    "searching": "جارٍ البحث…",
     "label": "المحادثات",
     "hide": "إخفاء الشريط الجانبي",
     "show": "إظهار الشريط الجانبي",
     "newChat": "محادثة جديدة",
-    "chooseProject": "اختر مشروعًا",
-    "noProject": "اختر مشروعًا لعرض محادثاته.",
-    "noSessions": "لا توجد محادثات في هذا المشروع بعد.",
-    "otherProjects": "مشاريع أخرى",
-    "projects": "المشاريع",
     "waiting": "بانتظارك",
     "running": "قيد التشغيل",
     "openInNewWindow": "فتح في نافذة جديدة",
@@ -20,10 +17,54 @@
     "backgroundTasks": "المهام الخلفية",
     "mcpServers": "خوادم MCP",
     "tasksRunning": "{{count}} قيد التشغيل",
-    "tasksDone": "{{count}} مكتملة"
+    "tasksDone": "{{count}} مكتملة",
+    "resize": "تغيير عرض قائمة الدردشات",
+    "needsConversation": "افتح محادثة أولًا",
+    "copyTitle": "نسخ العنوان",
+    "environments": "البيئات",
+    "addEnvironment": "إضافة بيئة",
+    "openFolder": "فتح مجلد…",
+    "newMultiFolder": "بيئة جديدة بعدة مجلدات…",
+    "newChatIn": "محادثة جديدة في {{name}}",
+    "renameEnvironment": "إعادة تسمية {{name}}",
+    "rename": "إعادة التسمية",
+    "addFolder": "إضافة مجلد…",
+    "manageFolders": "إدارة المجلدات…",
+    "copyPath": "نسخ المسار",
+    "nestedChats": "تضمين محادثات المجلدات الفرعية",
+    "removeFromList": "إزالة من القائمة",
+    "removeConfirmTitle": "هل تريد إزالة «{{name}}» من القائمة؟",
+    "removeConfirmProject": "لن يُحذف المجلد ولا محادثاته. سيعود عند فتح المجلد مرة أخرى.",
+    "removeConfirmWorkspace": "لن يُحذف أي مجلد أو محادثة. تعود محادثاتها إلى {{project}}.",
+    "removeConfirm": "إزالة",
+    "showMore": "عرض المزيد",
+    "showAll": "عرض الكل ({{count}})",
+    "noChats": "لا توجد محادثات بعد",
+    "noEnvironments": "افتح مجلدًا لبدء العمل فيه.",
+    "addFolderFailed": "تعذّرت إضافة المجلد: {{error}}",
+    "folderAlreadyThere": "هذا المجلد موجود بالفعل في {{name}}.",
+    "renameFailed": "تعذّرت إعادة التسمية: {{error}}",
+    "showChildChats": "إظهار المحادثات التي بدأتها {{title}}",
+    "hideChildChats": "إخفاء المحادثات التي بدأتها {{title}}",
+    "childPrompt": "ما طُلب منه",
+    "childResult": "ما أجاب به",
+    "childNoResult": "لا توجد إجابة بعد.",
+    "childStatus": {
+      "failed": "فشل",
+      "cancelled": "أُلغي",
+      "interrupted": "انقطع",
+      "budget_exhausted": "نفدت الميزانية",
+      "uncertain": "النتيجة غير معروفة"
+    }
   },
   "header": {
     "newChat": "محادثة جديدة",
     "project": "المشروع"
+  },
+  "window": {
+    "minimize": "تصغير",
+    "maximize": "تكبير",
+    "restore": "استعادة",
+    "close": "إغلاق"
   }
 }

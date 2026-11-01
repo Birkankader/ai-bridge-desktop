@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
 import type { EngineEventEnvelope } from '@/shared';
 import type { LoadedMessageDto } from '@/types';
-import { NativeJournal } from '../NativeJournal';
+import { NativeEventsDialog } from '@/components/ConversationTools/NativeEventsDialog';
 import { NativeMcpNotices } from '../NativeMcpNotices';
 import { nativeTask } from '@/__tests__/nativeDelegationFixtures';
 
@@ -61,24 +61,26 @@ describe('native MCP journal and outcomes', () => {
       frame(4, { type: 'tool_result', toolCallId: 'call', name: 'mcp_hash', content: 'Tool reported isError=true; 1 nontext block not sent to model', isError: true, outcome: 'completed', mcp: { serverId: 'server', serverName: 'Service', originalToolName: 'inspect', configRevision: 'r' } }),
     ];
     state.messages = projectNativeHistory(events);
-    const result = state.messages.find(message => message.uuid === 'native-result:call')!;
-    expect(result.message?.content).toContain('Service · inspect — error');
-    expect(result.message?.content).not.toContain('outcome unknown');
-    expect(result.message?.content).not.toContain('base64-original');
-    expect(state.messages.find(message => message.uuid === 'native-tool:call')?.message?.content).toContain('inspect · server');
+    const beforeResult = projectNativeHistory(events.slice(0, 3));
+    expect(beforeResult.find(message => message.uuid === 'native-tool:call')?.nativeTool?.name).toBe('inspect · server');
+    const card = state.messages.find(message => message.uuid === 'native-tool:call')!;
+    expect(card.nativeTool?.name).toBe('Service · inspect');
+    expect(card.nativeTool?.status).toBe('error');
+    expect(JSON.stringify(card.nativeTool?.result)).not.toContain('base64-original');
     expect(state.messages.flatMap(message => message.nativeEvents ?? [])).toEqual(events);
-    render(<><NativeMcpNotices /><NativeJournal /></>);
+    render(<><NativeMcpNotices /><NativeEventsDialog onClose={() => {}} /></>);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    const details = screen.getByText('AI Bridge event records').closest('details')!;
-    details.open = true; fireEvent(details, new Event('toggle'));
+    // The complete original records live in the conversation tools now, still whole.
     expect(screen.getByText(/"unknownFuture"/)).toHaveTextContent('base64-original');
     expect(screen.getByText(/not sent as model input/)).toBeVisible();
   });
   it('distinguishes unknown and refused execution from known tool errors', () => {
-    for (const [outcome, label] of [['unknown', 'outcome unknown'], ['not_started', 'not started']] as const) {
+    for (const [outcome, status] of [['unknown', 'unknown'], ['not_started', 'not_started']] as const) {
       const messages = projectNativeHistory([frame(1, { type: 'tool_result', toolCallId: 'call', name: 'mcp_hash', content: 'Stopped', isError: true, outcome,
         mcp: { serverId: 's', serverName: 'Service', originalToolName: 'update', configRevision: 'r' } })]);
-      expect(messages.find(message => message.uuid === 'native-result:call')?.message?.content).toContain(`Service · update — ${label}`);
+      const card = messages.find(message => message.uuid === 'native-tool:call')!;
+      expect(card.nativeTool?.name).toBe('Service · update');
+      expect(card.nativeTool?.status).toBe(status);
     }
   });
 });

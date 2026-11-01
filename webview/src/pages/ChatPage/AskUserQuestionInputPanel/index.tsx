@@ -135,7 +135,7 @@ export const AskUserQuestionInputPanel = (props: Props) => {
           </div>
           {questionText && (
             <div className="mt-4">
-              <p className="m-0 font-prose text-[1.3077rem] font-semibold leading-[1.3] text-text-primary">{questionText}</p>
+              <p className="m-0 font-prose text-[1.1538rem] font-semibold leading-[1.3] text-text-primary">{questionText}</p>
             </div>
           )}
         </div>

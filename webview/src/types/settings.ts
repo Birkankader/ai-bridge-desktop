@@ -2,6 +2,7 @@ import { AUTO_SCROLL_THRESHOLD_DEFAULT } from '@/utils/autoScroll';
 import type { TaskTemplate } from '@/shared/task-template';
 import { ZOOM_DEFAULT } from '@/utils/zoom';
 import type { AcpHarnessId, HarnessId } from '@/shared';
+import { DEFAULT_HARNESS } from '@/shared';
 
 /**
  * Chat message line-height (unitless multiplier). Matches the CSS default in
@@ -68,6 +69,8 @@ export enum SettingKey {
 
   // Terminal
   TERMINAL_APP = 'terminalApp',
+  /** Program for the in-app terminal panel (absolute path; null = platform default). */
+  TERMINAL_SHELL = 'terminalShell',
 
   // Which program opens clicked file references (null = OS default,
   // '$custom' = use the custom editor below)
@@ -75,9 +78,6 @@ export enum SettingKey {
 
   // Custom "open files with" program: { path, arguments }
   OPEN_FILES_WITH_CUSTOM = 'openFilesWithCustom',
-
-  // Where the settings screen opens: this window or a window of its own
-  OPEN_SETTINGS_AS = 'openSettingsAs',
 
   // Chat history paging
   CHAT_PAGINATION = 'chatPagination',
@@ -137,15 +137,19 @@ export enum SettingKey {
  * is reachable from the ⋮ menu rather than invisible forever.
  */
 export enum DockItemId {
-  SETTINGS = 'settings',
   BACKGROUND_TASKS = 'backgroundTasks',
   SCHEDULED_MESSAGES = 'scheduledMessages',
   RUNTIME_RESOURCES = 'runtimeResources',
   MCP_SERVERS = 'mcpServers',
+  /** The user's own terminal panel at the foot of the chat (Ctrl+`). */
+  TERMINAL = 'terminal',
+  /** The project file tree and its read-only viewer. */
+  FILES = 'files',
   // A layout saved with a removed id ('tokenBattery', 'tunnel',
-  // 'accountSwitcher', 'newTab') simply drops it — normalizeDockLayout discards
-  // ids it does not recognize. New tab left the dock because its button always
-  // sits beside the session picker.
+  // 'accountSwitcher', 'newTab', 'settings') simply drops it — normalizeDockLayout
+  // discards ids it does not recognize. New tab left the dock because its button
+  // always sits beside the session picker; Settings because the rail's user menu
+  // and Ctrl+, already open it.
 }
 
 /**
@@ -162,9 +166,11 @@ export enum DockItemId {
  * `visible` is a boolean set of "docked or not" over the SAME ids, independent of
  * where they sit in `order`. Toggling it therefore never touches order.
  *
- * Both arrays empty means "not configured yet" — a fresh install, which
- * normalizes to every known item in declaration order, none of them visible
- * (only ⋮ shows).
+ * Both arrays empty means "not configured yet" — an old install, which normalizes
+ * to every known item in declaration order, none of them visible (only ⋮ shows).
+ * A clean install's default names the terminal and file panels, so they are in
+ * the dock from the start; a layout saved before they existed keeps them hidden
+ * in the ⋮ menu instead.
  */
 export interface DockLayout {
   order: DockItemId[];
@@ -177,18 +183,6 @@ export interface DockLayout {
  * UI). Shared by every session-load path so they resolve the setting identically.
  */
 export const NO_PAGINATION_LIMIT = 1_000_000;
-
-/**
- * How the Settings screen opens from the gear button:
- * - overlay: the settings page of this window (keeps a running session mounted)
- * - new-tab: a window of its own
- *
- * The stored values keep the names settings files already hold.
- */
-export enum OpenSettingsMode {
-  OVERLAY = 'overlay',
-  NEW_TAB = 'new-tab',
-}
 
 /**
  * Theme mode enum, replacing the 'light' | 'dark' type of the old types/index.ts
@@ -246,9 +240,9 @@ export interface SettingsState {
   [SettingKey.USER_MESSAGE_COLOR]: string | null;
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: string | null;
   [SettingKey.TERMINAL_APP]: string | null;
+  [SettingKey.TERMINAL_SHELL]: string | null;
   [SettingKey.OPEN_FILES_WITH]: string | null;
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: OpenFileWithCustom | null;
-  [SettingKey.OPEN_SETTINGS_AS]: OpenSettingsMode;
   [SettingKey.CHAT_PAGINATION]: boolean;
   [SettingKey.INCLUDE_NESTED_SESSIONS]: boolean;
   [SettingKey.UI_DIRECTION]: UiDirection;
@@ -267,7 +261,7 @@ export interface SettingsState {
  */
 export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.REASONING_EFFORT]: 'auto',
-  [SettingKey.HARNESS]: 'claude',
+  [SettingKey.HARNESS]: DEFAULT_HARNESS,
   [SettingKey.HARNESS_PATHS]: {},
   [SettingKey.COMPUTER_USE]: false,
   [SettingKey.WEB_TOOLS]: false,
@@ -282,15 +276,15 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.LINE_HEIGHT]: LINE_HEIGHT_DEFAULT,
   [SettingKey.AUTO_SCROLL_THRESHOLD]: AUTO_SCROLL_THRESHOLD_DEFAULT,
   [SettingKey.SOFT_WRAP]: false,
-  [SettingKey.LOW_RESOURCE_MODE]: true,
+  [SettingKey.LOW_RESOURCE_MODE]: false,
   [SettingKey.CHECK_FOR_UPDATES_ON_START]: true,
   [SettingKey.MESSAGE_NAVIGATOR]: true,
   [SettingKey.USER_MESSAGE_COLOR]: null,
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: null,
   [SettingKey.TERMINAL_APP]: null,
+  [SettingKey.TERMINAL_SHELL]: null,
   [SettingKey.OPEN_FILES_WITH]: null,
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: null,
-  [SettingKey.OPEN_SETTINGS_AS]: OpenSettingsMode.OVERLAY,
   [SettingKey.CHAT_PAGINATION]: true,
   [SettingKey.INCLUDE_NESTED_SESSIONS]: false,
   [SettingKey.UI_DIRECTION]: UiDirection.LTR,
@@ -298,7 +292,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
   [SettingKey.AUTO_RESUME_ON_LIMIT]: true,
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,
-  [SettingKey.DOCK_LAYOUT]: { order: [], visible: [] },
+  [SettingKey.DOCK_LAYOUT]: { order: [], visible: [DockItemId.TERMINAL, DockItemId.FILES] },
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: true,
   [SettingKey.TASK_TEMPLATES]: [],
   [SettingKey.CONTEXT_WARNING_TOKENS]: 32000,

@@ -84,8 +84,9 @@ export function ClaudeConfigDirRow() {
           docHref="https://code.claude.com/docs/en/settings#environment-variables"
         />
       }
+      stacked
     >
-      <div className="flex flex-col items-end gap-1">
+      <div className="flex w-full flex-col items-stretch gap-1">
         <input
           type="text"
           value={draft}
@@ -94,13 +95,13 @@ export function ClaudeConfigDirRow() {
           placeholder={t('general.configDir.placeholder')}
           disabled={projectScopeUnavailable}
           aria-label="CLAUDE_CONFIG_DIR"
-          className="w-64 bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary disabled:opacity-50"
+          className="w-full bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary disabled:opacity-50"
         />
         {projectScopeUnavailable ? (
           <span className="text-xs text-text-tertiary">{t('general.configDir.projectUnavailable')}</span>
         ) : (
           info && (
-            <span className="text-xs text-text-tertiary truncate max-w-64" title={info.effective}>
+            <span className="text-xs text-text-tertiary break-all" title={info.effective}>
               {t('general.configDir.active', { value: info.effective })}
             </span>
           )

@@ -1,4 +1,32 @@
 {
+  "hooks": {
+    "title": "Kancalar",
+    "description": "Kendi komutlarınız; sizin olarak, korumalı alan dışında, ajanın çalışmasının belirli anlarında çalışır. Bir eylemi durdurabilir veya sorgulayabilirler; hiçbir zaman onaylayamazlar.",
+    "empty": "Henüz kanca yok. Buradan ekleyin veya kanca dosyasını düzenleyin.",
+    "stateEnabled": "Etkin",
+    "stateChanged": "Bu dosya Ayarlar dışında değişti. Komutları gözden geçirip yeniden etkinleştirene kadar hiçbir kanca çalışmaz.",
+    "stateBroken": "Bu dosya kullanılamıyor, bu yüzden hiçbir kanca çalışmaz.",
+    "stateNotEnabled": "Henüz etkin değil. Komutları gözden geçirip etkinleştirene kadar hiçbir kanca çalışmaz.",
+    "enable": "Bu kancaları etkinleştir",
+    "brokenReason": "Hiçbir kanca çalışmıyor: {{reason}}",
+    "unsupportedTitle": "Burada desteklenmiyor",
+    "unsupportedRow": "{{event}} · {{type}}",
+    "toolNames": "Eşleştiriciler için araç adları",
+    "toolNamesNote": "Yalnızca bu yerleşik adlar eşleşir. MCP araçları istekteki araç adını kullanır. Konusu olmayan olaylarda (UserPromptSubmit, Stop ve source dışında SessionStart) eşleştiriciler yok sayılır.",
+    "addTitle": "Kanca ekle",
+    "event": "Olay",
+    "matcher": "Eşleştirici",
+    "matcherHint": "Boş veya * tüm araçlarla eşleşir. run_command|edit_file tam olarak bu ikisiyle eşleşir; başka her şey düzenli ifadedir.",
+    "command": "Komut",
+    "commandHint": "${CLAUDE_PROJECT_DIR} proje klasörüyle değiştirilir.",
+    "timeout": "Zaman aşımı (saniye)",
+    "timeoutHint": "Boş, 60 demektir; en çok 600.",
+    "shell": "Kabuk",
+    "shellDefault": "Varsayılan ({{shell}})",
+    "add": "Kancayı ekle",
+    "delete": "Sil",
+    "openFolder": "Klasörü aç"
+  },
   "nativeMcp": {
     "runtime": "Ajan çalışma zamanı",
     "description": "Yerleşik AI Bridge ajanı için genel MCP sunucuları.",
@@ -44,10 +72,45 @@
       "needs-auth": "Kimlik doğrulama gerekli"
     }
   },
+  "webSearch": {
+    "title": "Web araması",
+    "description": "Yerleşik aracı, burada seçilen sağlayıcı üzerinden web'de arama yapabilir. Her arama önce size sorguyu gösterir.",
+    "provider": "Sağlayıcı",
+    "providerDescription": "Anahtar yoksa aramalar {{provider}} paylaşımlı ücretsiz katmanını kullanır; bu katmanın sınırları vardır.",
+    "providerOffDescription": "Web araması kapalı: yerleşik aracının web_search aracı yok.",
+    "providerExa": "Exa",
+    "providerTavily": "Tavily",
+    "providerOff": "Kapalı",
+    "key": "API anahtarı (isteğe bağlı)",
+    "keyDescription": "Anahtar bir daha gösterilmez.",
+    "keyStored": "Anahtar tanımlı",
+    "keyMissing": "Anahtar tanımlı değil",
+    "clearKey": "Anahtarı sil",
+    "keyStoredIn": "Anahtar deposu: {{location}}",
+    "keyStoragePlanned": {
+      "windows_credential_manager": "Eklediğiniz anahtar Windows Kimlik Bilgileri Yöneticisi'nde saklanır.",
+      "file_private": "Eklediğiniz anahtar yalnızca sizin okuyabildiğiniz bir dosyada saklanır.",
+      "unknown": "Kimlik bilgisi deposu okunamadı; yeni bir anahtarın nerede saklanacağı bilinmiyor."
+    },
+    "test": "Aramayı test et",
+    "testDescription": "Yalnızca tıkladığınızda sabit ve zararsız bir arama (\"ai bridge test\") çalıştırır.",
+    "testing": "Test ediliyor…",
+    "testResults_one": "{{count}} sonuç döndü.",
+    "testResults_other": "{{count}} sonuç döndü."
+  },
   "native": {
-    "title": "AI Bridge sağlayıcısı",
+    "connectionTitle": "AI Bridge bağlantısı",
+    "connectionTitleNamed": "AI Bridge bağlantısı — etkin profil: {{profile}}",
+    "preset": "Sağlayıcı",
+    "presetDescription": "Protokolü ve uç noktayı doldurur. Kendininkini girmek için Özel'i seçin.",
+    "presetCustom": "Özel",
+    "presetKeyNote": "Bu profilin API anahtarı korunur. Başka bir sağlayıcıya aitse değiştirin.",
+    "capabilitiesTitle": "Model yetenekleri",
+    "executionTitle": "Yürütme",
     "endpoint": "Uç nokta URL’si",
     "endpointDescription": "Tüm projeler için tam OpenAI Chat Completions URL’si.",
+    "endpointDescriptionAnthropic": "Tüm projeler için tam Anthropic Messages URL’si.",
+    "endpointNeedsMessages": "Bu protokol /messages ile biten bir URL ister. O zamana dek sohbet başlatılamaz.",
     "model": "AI Bridge modeli",
     "modelDescription": "Tüm projeler için ağ geçidinizin kabul ettiği model kimliği.",
     "requestBudget": "Model isteği bütçesi",
@@ -58,23 +121,68 @@
     "contextWindowUnknown": "Bilinmiyor",
     "contextWindowError": "1 ile 2000000 arasında bir tam sayı girin veya boş bırakın.",
     "imageInput": "Model görsel kabul ediyor",
-    "imageInputDescription": "AI Bridge sohbetlerinde görsel eklerini etkinleştirir. Yalnızca yapılandırılmış model ve ağ geçidi görsel girdiyi kabul ediyorsa açın.",
+    "imageInputDescription": "AI Bridge sohbetleri için: yapılandırılmış model ve ağ geçidi görsel girdiyi kabul ediyorsa görsel eklerini etkinleştirin.",
+    "commandEnv": "Komut ortam değişkenleri",
+    "commandEnvDescription": "Onaylanan komutlara aktarılan ortam değişkeni adları (örneğin CARGO_HOME, JAVA_HOME). Değerler bu uygulamada kalır; proje dosyaları değişken ekleyemez ve sağlayıcı kimlik bilgisi hiçbir zaman aktarılmaz.",
+    "commandEnvPlaceholder": "CARGO_HOME, JAVA_HOME",
+    "commandEnvError": "Harf, rakam ve alt çizgi içeren, virgülle ayrılmış adlar kullanın; en fazla 32.",
+    "cliOnlySetting": "Bu ayar Claude Code ve ACP ajanları için geçerlidir. Yerleşik AI Bridge ajanı bunun yerine native MCP yapılandırmasını kullanır.",
     "apiKey": "API anahtarı",
-    "apiKeyDescription": "Tüm projeler için özel saklanır; mevcut anahtarı korumak için boş bırakın.",
+    "apiKeyDescription": "Tüm projeler için kullanılır; mevcut anahtarı korumak için boş bırakın. Nerede saklandığı aşağıda yazar.",
     "keyStored": "API anahtarı ayarlandı",
     "keyMissing": "API anahtarı ayarlanmadı",
     "clearKey": "Anahtarı temizle",
     "environmentKey": "Ortam değişkeni: {{variable}}",
+    "credentialLocation": {
+      "windows_credential_manager": "Windows Kimlik Bilgisi Yöneticisi'nde saklanıyor",
+      "file_private": "Yalnızca sizin okuyabildiğiniz bir dosyada saklanıyor",
+      "file_profile": "Profilinizdeki bir dosyada saklanıyor",
+      "unknown": "Kimlik bilgisi deposu okunamadı"
+    },
+    "moveKeyToStore": "Anahtarı Windows Kimlik Bilgisi Yöneticisi'ne taşı",
+    "movingKey": "Taşınıyor…",
+    "moveKeyFailed": "Anahtar taşınamadı: {{error}}",
     "saveError": "Sağlayıcı profili kaydedilemedi.",
     "test": "Bağlantıyı test et",
     "testDescription": "Kayıtlı AI Bridge sağlayıcı profilini test edin.",
+    "testNeedsEndpoint": "Önce uç nokta URL’sini girin.",
+    "testNeedsModel": "Önce modeli girin.",
     "testing": "Test ediliyor…",
     "testError": "Bağlantı testi başarısız oldu.",
-    "harnessDescription": "AI Bridge’e dahildir; harici ajan kurulumu gerekmez."
+    "harnessDescription": "AI Bridge’e dahildir; harici ajan kurulumu gerekmez.",
+    "protocol": "Protokol",
+    "protocolDescription": "AI Bridge'in bu sağlayıcıyla konuşma biçimi. Model kimliği bunu seçmez.",
+    "protocolAnthropicNote": "Anthropic Messages protokolü yeni ve henüz gerçek servise karşı çalıştırılmadı.",
+    "protocols": {
+      "openai_chat_completions": "OpenAI Chat Completions",
+      "anthropic_messages": "Anthropic Messages"
+    },
+    "refreshModels": "Yenile",
+    "refreshingModels": "Listeleniyor…",
+    "profilesTitle": "Sağlayıcı profilleri",
+    "profilesDescription": "Adlandırılmış bağlantılar. Yeni sohbetler etkin profille başlar; her sohbet başka bir profil seçebilir. Kimlik bilgileri hiçbir zaman gösterilmez.",
+    "profilesName": "Ad",
+    "profilesRename": "Profil adı",
+    "profilesNoModel": "Henüz model yok",
+    "profilesKeySet": "API anahtarı tanımlı",
+    "profilesKeyMissing": "API anahtarı tanımlı değil",
+    "profilesActive": "Etkin",
+    "profilesSetActive": "Yeni sohbetlerde kullan",
+    "profilesDuplicate": "Çoğalt",
+    "profilesDelete": "Sil",
+    "profilesDeleteConfirm": "Profili sil",
+    "profilesCancel": "Vazgeç",
+    "profilesNewName": "Yeni profil adı",
+    "profilesAdd": "Profil ekle",
+    "profilesDuplicateNote": "Kopya, kayıtlı anahtar olmadan başlar; kullanmak için kimlik bilgisini yeniden girin.",
+    "profilesCopySuffix": "kopyası"
+  },
+  "agentTabs": {
+    "label": "Gösterilecek ajan ayarları"
   },
   "search": {
     "label": "Ayar bul",
-    "placeholder": "Tüm ayarlarda ara: model, Enter, diff, MCP…",
+    "placeholder": "Ayarlarda ara…",
     "results": "Eşleşen ayarlar",
     "empty": "Eşleşen ayar bulunamadı",
     "open": "Aç"
@@ -87,8 +195,7 @@
   },
   "layout": {
     "title": "Ayarlar",
-    "back": "Geri",
-    "close": "Kapat"
+    "backToChat": "Sohbete dön"
   },
   "save": {
     "pending": "Henüz kaydedilmedi",
@@ -100,16 +207,43 @@
     "failedFor": "{{label}} kaydedilemedi. Değeri kontrol etmek için Ayarlar'ı yeniden açın."
   },
   "nav": {
-    "model": "Model",
-    "chat": "Sohbet",
-    "permissions": "İzinler",
-    "editor": "Editör",
+    "model": "Ajanlar ve modeller",
+    "behaviour": "Davranış ve izinler",
     "appearance": "Görünüm",
+    "editor": "Düzenleyici ve diff",
     "mcp": "MCP sunucuları",
+    "about": "Hakkında ve tanılama"
+  },
+  "groups": {
+    "permissions": "İzinler",
+    "chat": "Sohbet",
+    "agentTools": "Ajan araçları",
     "notifications": "Bildirimler",
-    "claudeCode": "Claude Code",
-    "advanced": "Gelişmiş",
-    "about": "Hakkında"
+    "language": "Dil",
+    "theme": "Tema ve metin",
+    "conversation": "Konuşma",
+    "diagnostics": "Tanılama"
+  },
+  "commands": {
+    "title": "Komutlarınız",
+    "description": "Kendi veri klasörünüze koyduğunuz Markdown dosyaları. / panelinde komutlarınız olarak görünür ve yazacağınız mesaj olarak çalışır.",
+    "empty": "Henüz komut yok. Komutlar klasörüne bir Markdown dosyası ekleyin.",
+    "openFolder": "Klasörü aç"
+  },
+  "skills": {
+    "title": "Beceriler",
+    "description": "Kendi veri klasörünüzdeki, her birinde SKILL.md bulunan klasörler. Etkin her beceri her ajanda bir / komutudur; yerleşik ajan ve Claude Code uygun olduğunda birini kendiliğinden de kullanır. Beceri işi yönlendirebilir ama asla onay vermez veya yetki eklemez.",
+    "empty": "Kurulu beceri yok. SKILL.md içeren bir beceri klasörü ekleyin.",
+    "problem": {
+      "name": "Klasör adı harf, rakam, - ve _ kullanmalı",
+      "not_a_folder": "Bir beceri, SKILL.md içeren bir klasör olmalı",
+      "unreadable": "Beceri dosyası okunamıyor",
+      "symlink": "Bağlantılar izlenmez",
+      "not_utf8": "Beceri dosyası geçerli UTF-8 değil",
+      "too_large": "Beceri dosyası çok büyük",
+      "frontmatter": "SKILL.md'nin ön bilgi bloğunda bir ad ve açıklama olmalı; ad klasörle aynı olmalı."
+    },
+    "bundled": "Uygulamayla gelir, her ajan için"
   },
   "scope": {
     "label": "Değişikliklerin geçerli olduğu yer",
@@ -121,14 +255,14 @@
   },
   "general": {
     "language": {
-      "label": "Dil",
-      "description": "Claude'un yanıtlarında kullanmasını istediğiniz dil",
+      "label": "Yanıt dili",
+      "description": "Yanıtların yazıldığı dil. Arayüz dili değildir.",
       "notSet": "Belirtilmedi (genel ayarı kullan)",
       "placeholder": "İngilizce"
     },
     "uiLanguage": {
       "label": "Arayüz dili",
-      "description": "Uygulama arayüzünün dili. Claude'un yanıt dilinden bağımsızdır."
+      "description": "Uygulamanın kendi dili; menüler ve ayarlar dahil. Yanıt dilinden ayrıdır."
     },
     "uiDirection": {
       "label": "Sağdan sola yazımı etkinleştir (RTL)"
@@ -145,12 +279,6 @@
       "label": "Dosya kontrol noktaları",
       "description": "Claude düzenlemeden önce dosyaların anlık görüntüsünü alır; böylece kodu geri sararak dosyaları geri yükleyebilirsiniz."
     },
-    "openSettings": {
-      "label": "Ayarları açma biçimi",
-      "descriptionDesktop": "Ayarları bu pencerede veya yeni bir pencerede gösterir.",
-      "sameWindow": "Bu pencerede",
-      "newWindow": "Yeni pencerede"
-    },
     "chatPagination": {
       "label": "Sohbet geçmişini sayfalara böl",
       "description": "Eski mesajları kaydırdıkça yükler. Kapatıldığında tüm konuşma tek seferde yüklenir."
@@ -162,7 +290,7 @@
       "projectUnavailable": "Projeye özel bir değer belirlemek için bir proje açın."
     },
     "fileSuggestion": {
-      "description": "@ dosya dizinini oluşturan özel komut. settings.json içindeki fileSuggestion ayarıyla aynıdır.",
+      "description": "@ sonrasında Claude Code'un sunduğu dosyaları listeleyen komut; boş bırakılırsa kendi listesini kullanır.",
       "placeholder": "örn. git ls-files --recurse-submodules"
     },
     "autoResumeOnLimit": {
@@ -178,13 +306,13 @@
       "description": "Ajanın, izin ayarları dahilinde arka planda çalışan bir Chrome ya da Edge'de web sayfalarını açıp incelemesini ve shader çizdirmesini sağlar."
     },
     "textOnlyModels": {
-      "label": "Resim görmeyen modeller",
-      "description": "Bu modellere giden resimler metin olarak gider: OCR'ın okuduğu yazı, yerleşim ve renkler. * her şeyle eşleşir.",
+      "label": "Görsel göremeyen Claude Code modelleri",
+      "description": "Claude Code bu modellere görselleri metin olarak gönderir: OCR'ın okuduğu yazı, yerleşim ve renkler. * her şeyle eşleşir.",
       "placeholder": "örn. glm-5.3-flash, glm-*"
     },
     "chatCompletionsImageModels": {
-      "label": "Resimleri /v1/chat/completions ile gönder",
-      "description": "Bu modellere resimli istekler gateway'in /v1/chat/completions adresine gider. * her şeyle eşleşir.",
+      "label": "Claude Code görselleri /v1/chat/completions ile",
+      "description": "Bu Claude Code modellerine görselli istekler ağ geçidinin /v1/chat/completions adresine gider. * her şeyle eşleşir.",
       "placeholder": "örn. GLM-5.3-Flash"
     }
   },
@@ -208,7 +336,10 @@
       "fontSize": {
         "label": "Yazı boyutu",
         "description": "Arayüzün temel yazı boyutu",
-        "notSetPlaceholder": "Belirtilmedi"
+        "small": "Küçük",
+        "medium": "Orta",
+        "large": "Büyük",
+        "custom": "Özel ({{size}})"
       },
       "lineSpacing": {
         "label": "Satır aralığı",
@@ -245,6 +376,15 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "permissionRules": {
+    "title": "Komut kuralları",
+    "description": "Önekle izin verdiğiniz komutlar. Bir kural geneldir; oluşturulduğu kabuğa, projeye ve ortama bağlıdır; başka her komut yeniden sorar. .git içindeki dosyalar ve sabit bağlantılı dosyalar her zaman sorar.",
+    "empty": "Henüz komut kuralı yok. Bir komutun onay kartı bir kural hatırlamayı önerir.",
+    "shell": "Kabuk",
+    "project": "Proje",
+    "delete": "Sil",
+    "inactive": "Etkin değil"
+  },
   "permissions": {
     "notSet": "Belirtilmedi (genel ayarı kullan)",
     "bypassMode": {
@@ -258,9 +398,8 @@
   },
   "about": {
     "versionInfo": {
-      "title": "Sürüm bilgileri",
-      "pluginVersion": "Uygulama sürümü",
       "cliVersion": "{{appName}} sürümü",
+      "environment": "Ortam",
       "ide": "Web görünümü",
       "os": "İşletim sistemi",
       "notDetected": "algılanamadı",
@@ -318,7 +457,6 @@
     "model": {
       "label": "Varsayılan model",
       "description": "Yeni oturumlarda kullanılacak varsayılan model",
-      "claudeOnly": "Claude Code sohbetleri için geçerli; {{harness}} kendi modelini seçer.",
       "defaultRecommended": "Varsayılan (önerilen)",
       "syncToDefault": {
         "label": "Model değişikliklerini varsayılana da uygula",
@@ -326,6 +464,7 @@
       }
     },
     "harness": {
+      "defaultAgent": "Yeni sohbetlerin varsayılan ajanı",
       "label": "Ajan altyapısı (harness)",
       "description": "Yeni sohbetleri çalıştıran ajan; OpenCode ve DeepSeek Harness için kendi CLI'larının kurulu olması gerekir.",
       "externalNote": "{{harness}} kendi varsayılan modeliyle başlar; sohbete göre model seçiciden değiştirilebilir."
@@ -337,7 +476,7 @@
     }
   },
   "badges": {
-    "claudeNative": "Claude Code'un yerleşik ayarı",
+    "claudeNative": "Bu satır bir AI Bridge ayarı değil, Claude Code CLI'ın kendi ayarını düzenler.",
     "claudeNativeLabel": "C",
     "projectOverride": "Proje bu ayarı geçersiz kılıyor. Burada değiştirmek etkili olmaz",
     "projectOverrideLabel": "P",
@@ -386,8 +525,9 @@
     "windowsUserEnv": "Windows · User Env."
   },
   "harnesses": {
-    "title": "Ajan altyapıları",
-    "description": "Burada sohbet çalıştırabilecek ajanlar. Yeni sohbetler kullanımdakini kullanır; her sohbet kendi altyapısını korur.",
+    "title": "Kurulum",
+    "description": "Bu ajan burada bulunuyor mu, nerede. Her sohbet başladığı ajanda kalır.",
+    "claudeDetails": "Sürüm ve yol aşağıda.",
     "refresh": "Yeniden denetle",
     "checking": "Denetleniyor…",
     "loadError": "Altyapılar denetlenemedi. Yeniden deneyin.",

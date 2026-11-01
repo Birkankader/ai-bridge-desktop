@@ -15,6 +15,85 @@
 }
 
 /* ============================================
+   One scrollbar for the whole app
+   ============================================
+
+   Windows draws the classic scrollbar with arrow buttons for a WebView2 page,
+   which reads as a browser, not a desktop app. One thin, arrowless style here,
+   from the existing --scrollbar-* tokens, instead of a copy per component.
+
+   Only the ::-webkit-* mechanism is used: in this Chromium, setting the
+   standard `scrollbar-width`/`scrollbar-color` on an element makes it ignore
+   ::-webkit-scrollbar for that element, so the two cannot be mixed. The one
+   exception is `.no-scrollbar` above, whose `scrollbar-width: none` is the
+   point (and hides the bar on its own). */
+*::-webkit-scrollbar {
+  width: var(--scrollbar-width, 6px);
+  height: var(--scrollbar-width, 6px);
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track, transparent);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 3px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* No arrow buttons at either end. */
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* ============================================
+   Desktop selectability, focus and drag
+   ============================================
+
+   Chrome text — the rail, headers, buttons, menus, labels — is not selectable,
+   as in any desktop app. What the user reads or copies (the transcript, code,
+   diffs, the review sheet) and what they type stays selectable. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable],
+pre,
+code,
+[data-selectable],
+[data-chat-scroll],
+[data-chat-scroll] *,
+.review-sheet,
+.review-sheet *,
+.workbench-diff,
+.workbench-diff * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* An image or a link is not a thing the browser drags out of the window. */
+img,
+a {
+  -webkit-user-drag: none;
+}
+
+/* The focus ring belongs to the keyboard. A mouse press sets focus without one,
+   where :focus-visible is the test, instead of each control subtracting it. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ============================================
    contentEditable placeholder (RichInput)
    Shown only while the editable element is empty. Mirrors the textarea's
    placeholder using the disabled-text token. pointer-events:none keeps the
@@ -255,11 +334,12 @@
   /* Type. The three families are bundled (theme/fonts.css) because the desktop
      app's CSP allows no remote origin; the tails are what a platform without
      them (or a script they do not cover, such as Arabic) falls back to.
-     UI text is Instrument Sans, code is DM Mono, and Claude's prose is Literata
-     (the prose token is defined here; the message renderers adopt it in R4b). */
+     UI text is Instrument Sans, code is DM Mono, and replies read in the same
+     sans face at a larger size (the readability brief, 30 Oct 2026, retired the
+     serif reply face). */
   --ide-font-ui:   'Instrument Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
   --ide-font-code: 'DM Mono', 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
-  --ide-font-prose: 'Literata', Georgia, 'Times New Roman', serif;
+  --ide-font-prose: var(--ide-font-ui);
 
   /* Markdown */
   --md-inline-code-bg: #E7ECF1;
@@ -692,7 +772,7 @@ body {
   --toggle-knob-size: 16px;
   --toggle-knob-color: #FFFFFF;
 
-  /* Scrollbar (Slash Commands section) */
+  /* Scrollbar (used by the one app-wide rule near the top of this file) */
   --scrollbar-width: 6px;
   --scrollbar-track: transparent;
   --scrollbar-thumb: #C3CAD3;
@@ -704,48 +784,6 @@ body {
   --toggle-off-bg: #3A4452;
   --scrollbar-thumb: #3E4856;
   --scrollbar-thumb-hover: #4F5B6B;
-}
-
-/* Custom scrollbar for slash command panel */
-.slash-command-panel ::-webkit-scrollbar {
-  width: var(--scrollbar-width);
-}
-
-.slash-command-panel ::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-
-.slash-command-panel ::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 3px;
-}
-
-.slash-command-panel ::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
-}
-
-/* Custom scrollbar for the project picker (#392). A separate class rather than
-   reusing .slash-command-panel: that one doubles as a functional selector
-   (CommandPalettePanel.clickOutside.test.tsx queries it by name), so renaming
-   it to something generic would risk that unrelated feature to save four
-   lines here. Same --scrollbar-* variables as the block above, since both are
-   the same "classic scrollbar is too heavy on Windows/Linux JCEF & Chromium"
-   complaint (see the scrollbar-gutter note near the top of this file). */
-.project-picker-list ::-webkit-scrollbar {
-  width: var(--scrollbar-width);
-}
-
-.project-picker-list ::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-
-.project-picker-list ::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 3px;
-}
-
-.project-picker-list ::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
 }
 
 /* Effort slider — ported from the Claude Code (Cursor) extension's effort

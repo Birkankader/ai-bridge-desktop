@@ -62,6 +62,7 @@ impl Fixture {
                 main_project: main.into(),
                 linked_projects: linked.iter().map(|p| (*p).to_owned()).collect(),
                 read_linked_claude_md: None,
+                includes_project_chats: false,
             })
             .await
             .unwrap()
@@ -215,6 +216,7 @@ async fn a_file_that_cannot_be_read_reads_empty_and_is_never_written_over() {
                 main_project: main.clone(),
                 linked_projects: vec![],
                 read_linked_claude_md: None,
+                includes_project_chats: false,
             })
             .await
             .unwrap_err();
@@ -242,6 +244,7 @@ async fn a_list_or_map_of_the_wrong_type_is_not_replaced() {
                 main_project: main.clone(),
                 linked_projects: vec![],
                 read_linked_claude_md: None,
+                includes_project_chats: false,
             })
             .await
             .unwrap_err();
@@ -294,6 +297,7 @@ async fn create_checks_the_name_and_every_path() {
         main_project: main.into(),
         linked_projects: linked.iter().map(|p| (*p).to_owned()).collect(),
         read_linked_claude_md: None,
+        includes_project_chats: false,
     };
 
     for blank in ["", "   ", "\t\n"] {
@@ -359,6 +363,7 @@ async fn create_stores_the_switch_as_given_and_pushes_the_whole_list() {
             main_project: main.clone(),
             linked_projects: vec![lib],
             read_linked_claude_md: Some(false),
+            includes_project_chats: false,
         })
         .await
         .unwrap();
@@ -1106,4 +1111,34 @@ async fn a_file_that_cannot_be_read_is_not_tidied() {
         assert_eq!(std::fs::read_to_string(f.file()).unwrap(), damaged);
     }
     assert!(f.pushes().is_empty());
+}
+
+// --- a workspace that includes its project's chats -------------------------------------------------
+
+#[tokio::test]
+async fn a_folder_has_one_environment_and_other_workspaces_do_not_carry_the_key() {
+    let f = Fixture::new();
+    let (main, lib, site) = (f.folder("main"), f.folder("lib"), f.folder("site"));
+    let environment = |name: &str, linked: &str| NewWorkspace {
+        name: name.into(),
+        main_project: main.clone(),
+        linked_projects: vec![linked.to_owned()],
+        read_linked_claude_md: None,
+        includes_project_chats: true,
+    };
+
+    let plain = f.create("Plain", &main, &[&lib]).await;
+    assert!(plain.get("includesProjectChats").is_none());
+
+    let made = f.service.create(environment("Main", &lib)).await.unwrap();
+    assert_eq!(made["includesProjectChats"], true);
+    assert!(Workspace::from_value(&made).unwrap().includes_project_chats);
+
+    let second = f
+        .service
+        .create(environment("Again", &site))
+        .await
+        .unwrap_err();
+    assert_eq!(second.0, "This folder already belongs to an environment.");
+    assert_eq!(f.stored()["workspaces"].as_array().unwrap().len(), 2);
 }

@@ -22,10 +22,10 @@ export interface AppShellValue {
 export const AppShellContext = createContext<AppShellValue | null>(null);
 
 /**
- * The shell around the chat routes, or null where there is none (a settings
- * window, a diff window, a component under test). Pieces that adapt to the
- * shell — the session header drops what the rail already shows — use this one so
- * they keep working unchanged without it.
+ * The shell around the chat routes, or null where there is none (a diff window,
+ * a component under test). Pieces that adapt to the shell — the session header
+ * drops what the rail already shows — use this one so they keep working
+ * unchanged without it.
  */
 export function useAppShellOrNull(): AppShellValue | null {
   return useContext(AppShellContext);

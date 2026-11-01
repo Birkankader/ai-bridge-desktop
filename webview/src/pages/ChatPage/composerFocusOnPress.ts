@@ -23,6 +23,15 @@ export function pressedControl(event: Event): boolean {
 }
 
 /**
+ * Whether the press landed in a bottom panel (the terminal or the file panel).
+ * They own their own focus: the composer must not take it when the user clicks a
+ * terminal to type into it, or a tree row to move through it.
+ */
+export function pressedBottomPanel(event: Event): boolean {
+  return pathOf(event).some(node => node.hasAttribute('data-bottom-panel'));
+}
+
+/**
  * Whether the press landed in the transcript.
  *
  * A press there can be the start of a text selection, so it must keep its

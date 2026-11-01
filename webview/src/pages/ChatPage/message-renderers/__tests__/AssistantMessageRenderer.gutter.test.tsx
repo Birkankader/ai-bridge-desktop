@@ -27,6 +27,12 @@ describe('AssistantMessageRenderer — the gutter label of a reply made of tool 
     expect(screen.getByText('2 steps')).toBeInTheDocument();
   });
 
+  it('names the agent on a lone step instead of counting to one', () => {
+    render(<AssistantMessageRenderer message={toolOnly('Read')} />);
+    expect(screen.getByText('Claude')).toBeInTheDocument();
+    expect(screen.queryByText('1 step')).not.toBeInTheDocument();
+  });
+
   it('does not call a question a step: a tool that keeps its full card is Claude\'s, not "1 step"', () => {
     render(<AssistantMessageRenderer message={toolOnly('AskUserQuestion')} />);
     expect(screen.queryByText('1 step')).not.toBeInTheDocument();

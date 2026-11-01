@@ -1,0 +1,84 @@
+/**
+ * The user's own slash commands and skills, both from the app's data directory
+ * (`~/.ai-bridge/commands/<name>.md`, `~/.ai-bridge/skills/<name>/SKILL.md`).
+ *
+ * Global only: nothing here is ever read from a project, so repository text can
+ * never become a command or a skill the user trusts. `problem` is a code the UI
+ * translates; a listed file with one is shown and never runs (commands) or is
+ * never loaded (skills).
+ */
+
+export type NativeUserFileProblem =
+  | 'name'
+  | 'symlink'
+  | 'unreadable'
+  | 'not_utf8'
+  | 'too_large'
+  | 'empty'
+  | 'frontmatter'
+  | 'not_a_folder'
+  | 'budget';
+
+/** One command file. Its body is the message text; `$ARGUMENTS` stands for what follows the name. */
+export interface NativeCommand {
+  name: string;
+  description: string;
+  body: string;
+  problem: NativeUserFileProblem | null;
+}
+
+export interface NativeCommandList {
+  /** The folder itself, so Settings can offer "open folder" without a second request. */
+  folder: string;
+  commands: NativeCommand[];
+  /** The `/` commands of every enabled skill, the user's and the app's, for every harness. */
+  skills?: NativeCommand[];
+}
+
+/** One installed skill. A skill refines a task; it can never grant an approval or add authority. */
+export interface NativeSkill {
+  name: string;
+  description: string;
+  enabled: boolean;
+  problem: NativeUserFileProblem | null;
+  /** The app ships it, and no folder of the user's replaces it. */
+  bundled?: boolean;
+}
+
+export interface NativeSkillList {
+  folder: string;
+  skills: NativeSkill[];
+  /** Set when the stored on/off choice could not be read: nothing is enabled then. */
+  notice: string | null;
+}
+
+/** One of the user's own command hooks, exactly as the file spells it. */
+export interface NativeHook {
+  /** `<event>:<group>:<handler>`, so Delete removes exactly the row that was shown. */
+  id: string;
+  event: string;
+  matcher: string | null;
+  command: string;
+  timeout: number | null;
+  shell: string | null;
+}
+
+/** `enabled` means the grant matches the file; `notEnabled` means there is no grant at all;
+ * `changed` means a grant exists for different bytes. Both of the last two run nothing. */
+export type NativeHookState = 'enabled' | 'changed' | 'notEnabled' | 'broken' | 'empty';
+
+export interface NativeHookList {
+  folder: string;
+  path: string;
+  state: NativeHookState;
+  /** Why the file cannot be used, when it cannot. */
+  notice: string | null;
+  hooks: NativeHook[];
+  /** Events and handlers this runtime skips; not an error. */
+  unsupported: Array<{ event: string; type: string }>;
+  /** The native tool names a matcher can select. */
+  toolNames: string[];
+  defaultTimeout: number;
+  /** The platform's default shell name, shown as the placeholder of the shell field. */
+  defaultShell: string;
+}

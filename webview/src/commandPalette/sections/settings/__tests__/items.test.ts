@@ -9,6 +9,6 @@ describe('office settings commands', () => {
   });
   it('opens chat settings', async () => {
     await getSettingsItems()[0].execute();
-    expect(open).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
+    expect(open).toHaveBeenCalledWith(Route.SETTINGS_MODEL);
   });
 });

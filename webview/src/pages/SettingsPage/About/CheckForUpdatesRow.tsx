@@ -6,8 +6,13 @@ import { canInstallAnyway, installStatusText, isInstalling } from '@/components/
 import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { useTranslation } from '@/i18n';
 
-const BUTTON_CLASS =
-  'flex items-center gap-1 text-xs font-medium px-2 py-1 rounded ' +
+// Checking is a secondary action: an outline button. Installing is the one
+// primary action this row offers, so only that one is filled with the accent.
+const CHECK_BUTTON_CLASS =
+  'flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-border-default text-text-primary ' +
+  'hover:bg-surface-hover disabled:opacity-45 disabled:cursor-not-allowed transition-colors';
+const INSTALL_BUTTON_CLASS =
+  'flex items-center gap-1 text-sm font-medium px-3 py-1.5 rounded ' +
   'bg-accent-primary-hover hover:bg-accent-primary text-text-primary ' +
   'disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
 
@@ -68,7 +73,7 @@ export function CheckForUpdatesRow() {
         {canInstall && (
           <button
             type="button"
-            className={BUTTON_CLASS}
+            className={INSTALL_BUTTON_CLASS}
             onClick={() => void installAndRestart(anyway ? { allowBackgroundTasks: true } : undefined)}
           >
             {anyway ? t('updates.installAnyway') : t('updates.install')}
@@ -76,7 +81,7 @@ export function CheckForUpdatesRow() {
         )}
         <button
           type="button"
-          className={BUTTON_CLASS}
+          className={CHECK_BUTTON_CLASS}
           disabled={checking || installing || unavailable}
           onClick={() => void runCheck()}
         >

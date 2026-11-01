@@ -204,7 +204,7 @@ describe('SessionContext', () => {
     expect(current.availableModes).toEqual(['ask_before_edit', 'plan']);
     const harness = resolveChatHarness(current.currentSession, 'claude', current.currentSessionHarness);
     expect(harness).toBe('native');
-    expect(engineCapabilitiesFor(harness)).toMatchObject({ attachments: false, mcp: true, modelSwitch: false });
+    expect(engineCapabilitiesFor(harness)).toMatchObject({ attachments: false, mcp: true, modelSwitch: true });
 
     mockPathname = '/sessions/other-old-session';
     view.rerender(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);

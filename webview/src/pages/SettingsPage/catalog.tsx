@@ -3,20 +3,27 @@ import type { TFunction } from 'i18next';
 import { Route } from '@/router';
 import { isMac } from '@/config/environment';
 import { APP_NAME } from '@/config/app';
+import { HARNESS_LABELS, type HarnessId } from '@/shared';
 import { McpServersPanel } from './McpServersPanel';
 import { HarnessRow } from './Model/HarnessRow';
 import { NativeEndpointRow } from './Model/NativeEndpointRow';
+import { NativeConnectionTitle } from './Model/NativeConnectionTitle';
 import { NativeModelRow } from './Model/NativeModelRow';
+import { NativeProtocolRow } from './Model/NativeProtocolRow';
+import { NativeProfilesPanel } from './Model/NativeProfilesPanel';
 import { NativeBudgetRow } from './Model/NativeBudgetRow';
 import { NativeContextWindowRow } from './Model/NativeContextWindowRow';
 import { NativeImageInputRow } from './Model/NativeImageInputRow';
+import { NativeCommandEnvRow } from './Model/NativeCommandEnvRow';
+import { WebSearchPanel } from './Model/WebSearchPanel';
 import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
 import { NativeProviderTestRow } from './Model/NativeProviderTestRow';
+import { NativeProviderPresetRow } from './Model/NativeProviderPresetRow';
 import { DefaultModelRow } from './Model/DefaultModelRow';
 import { SyncModelRow } from './Model/SyncModelRow';
 import { TextOnlyModelsRow } from './Model/TextOnlyModelsRow';
 import { ChatCompletionsImageModelsRow } from './Model/ChatCompletionsImageModelsRow';
-import { HarnessStatusSection } from './Harnesses';
+import { ClaudeStatusPanel, DeepSeekStatusPanel, OpenCodeStatusPanel } from './Harnesses';
 import { ResponseLanguageRow } from './Chat/ResponseLanguageRow';
 import { SendKeyRow } from './Chat/SendKeyRow';
 import { AutoResumeRow } from './Chat/AutoResumeRow';
@@ -28,6 +35,10 @@ import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
 import { DisableBypassRow } from './Permissions/DisableBypassRow';
+import { PermissionRulesPanel } from './Permissions/PermissionRulesPanel';
+import { CommandsPanel } from './Behaviour/CommandsPanel';
+import { SkillsPanel } from './Behaviour/SkillsPanel';
+import { HooksPanel } from './Behaviour/HooksPanel';
 import { OpenFilesWithRow } from './Editor/OpenFilesWithRow';
 import { TerminalAppRow } from './Editor/TerminalAppRow';
 import { DiffAutoOpenRow } from './Editor/DiffAutoOpenRow';
@@ -42,7 +53,6 @@ import { MessageNavigatorRow } from './Appearance/MessageNavigatorRow';
 import { NavigatorColorRow } from './Appearance/NavigatorColorRow';
 import { AutoScrollRow } from './Appearance/AutoScrollRow';
 import { UiDirectionRow } from './Appearance/UiDirectionRow';
-import { OpenSettingsRow } from './Appearance/OpenSettingsRow';
 import { NotificationSoundRow } from './Notifications/NotificationSoundRow';
 import { ClaudeConfigDirRow } from './ClaudeCode/ClaudeConfigDirRow';
 import { CliVersionRow } from './ClaudeCode/CliVersionRow';
@@ -51,7 +61,7 @@ import { UserEnvironment } from './UserEnvironment';
 import { LowResourceRow } from './Advanced/LowResourceRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
 import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
-import { VersionInfoSection } from './About/VersionInfoSection';
+import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
 import { CheckForUpdatesRow } from './About/CheckForUpdatesRow';
@@ -67,15 +77,18 @@ import { PrivacySection } from './About/PrivacySection';
  */
 
 export type CategoryId =
-  | 'model' | 'chat' | 'permissions' | 'editor' | 'appearance'
-  | 'mcp' | 'notifications' | 'claudeCode' | 'advanced' | 'about';
+  | 'model' | 'behaviour' | 'appearance' | 'editor' | 'mcp' | 'about';
 
 export interface SettingsCategory {
   id: CategoryId;
   route: Route;
   /** Its name, `nav.<id>` in the settings namespace. */
   label: string;
-  /** The page edits values per scope, so it shows the All projects / This project tabs. */
+  /**
+   * The page holds at least one row that saves per project, so it shows the
+   * All projects / This project tabs. catalog.test.ts keeps this equal to
+   * "some entry on the page is marked `scoped`".
+   */
   scoped: boolean;
   /** Left out where it means nothing. */
   available?: () => boolean;
@@ -85,8 +98,20 @@ export interface SettingEntry {
   /** Stable id; the row's frame carries it as `data-setting-id`. */
   id: string;
   category: CategoryId;
+  /**
+   * The one agent this setting belongs to: it is on the page while that agent is chosen
+   * in the page's agent switch, and search reaches it whichever one is on screen.
+   */
+  agent?: HarnessId;
   /** i18n key of the box the row sits in. Rows without one share the page's first box. */
   group?: string;
+  /**
+   * Heading for that box when it has to name what it edits (the active provider profile); the
+   * first row of the box that carries one draws it instead of the translated `group`.
+   */
+  groupTitle?: ComponentType;
+  /** i18n key of the box's one-line description, given on the box's first row. */
+  groupDescription?: string;
   /** i18n key of its label, as the row shows it (`ns:key` outside the settings namespace). */
   label?: string;
   /** A label shown as is: an identifier the user types, such as `CLAUDE_CONFIG_DIR`. */
@@ -95,6 +120,8 @@ export interface SettingEntry {
   description?: string;
   /** Other words people use for it, English and Turkish, and the key it is stored under. */
   keywords: string;
+  /** The row saves per project, so its page shows the scope tabs. */
+  scoped?: boolean;
   /**
    * A row is one `SettingRow` and shows up in search results as itself, ready to
    * change. A panel brings its own boxes and is opened on its page instead.
@@ -106,179 +133,196 @@ export interface SettingEntry {
 
 export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'model', route: Route.SETTINGS_MODEL, label: 'nav.model', scoped: true },
-  { id: 'chat', route: Route.SETTINGS_CHAT, label: 'nav.chat', scoped: true },
-  { id: 'permissions', route: Route.SETTINGS_PERMISSIONS, label: 'nav.permissions', scoped: true },
-  { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', scoped: true },
+  { id: 'behaviour', route: Route.SETTINGS_BEHAVIOUR, label: 'nav.behaviour', scoped: true },
   { id: 'appearance', route: Route.SETTINGS_APPEARANCE, label: 'nav.appearance', scoped: true },
+  { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', scoped: true },
   { id: 'mcp', route: Route.SETTINGS_MCP, label: 'nav.mcp', scoped: false },
-  { id: 'notifications', route: Route.SETTINGS_NOTIFICATIONS, label: 'nav.notifications', scoped: false },
-  { id: 'claudeCode', route: Route.SETTINGS_CLAUDE_CODE, label: 'nav.claudeCode', scoped: true },
-  { id: 'advanced', route: Route.SETTINGS_ADVANCED, label: 'nav.advanced', scoped: true },
   { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', scoped: false },
 ];
 
 export const SETTINGS_ENTRIES: SettingEntry[] = [
-  // Model
-  { id: 'harness', category: 'model', kind: 'row', component: HarnessRow,
-    label: 'cli.harness.label', description: 'cli.harness.description',
-    keywords: 'agent ajan native ai bridge opencode deepseek acp harness' },
-  { id: 'default-model', category: 'model', kind: 'row', component: DefaultModelRow,
-    label: 'cli.model.label', description: 'cli.model.description',
-    keywords: 'model varsayılan opus sonnet haiku fable /model' },
-  { id: 'native-endpoint', category: 'model', kind: 'row', component: NativeEndpointRow,
-    group: 'native.title', label: 'native.endpoint', description: 'native.endpointDescription',
-    keywords: 'native ai bridge gateway ağ geçidi endpoint url openai_chat_completions global' },
-  { id: 'native-model', category: 'model', kind: 'row', component: NativeModelRow,
-    group: 'native.title', label: 'native.model', description: 'native.modelDescription', keywords: 'native model gateway global' },
-  { id: 'native-budget', category: 'model', kind: 'row', component: NativeBudgetRow,
-    group: 'native.title', label: 'native.requestBudget', description: 'native.requestBudgetDescription', keywords: 'native budget bütçe request istek limit' },
-  { id: 'native-context-window', category: 'model', kind: 'row', component: NativeContextWindowRow,
-    group: 'native.title', label: 'native.contextWindow', description: 'native.contextWindowDescription', keywords: 'native context bağlam window pencere token limit' },
-  { id: 'native-image-input', category: 'model', kind: 'row', component: NativeImageInputRow,
-    group: 'native.title', label: 'native.imageInput', description: 'native.imageInputDescription', keywords: 'native image görsel vision multimodal input girdi' },
-  { id: 'native-api-key', category: 'model', kind: 'row', component: NativeApiKeyRow,
-    group: 'native.title', label: 'native.apiKey', description: 'native.apiKeyDescription', keywords: 'native api key anahtar token credential secret global' },
-  { id: 'native-test', category: 'model', kind: 'row', component: NativeProviderTestRow,
-    group: 'native.title', label: 'native.test', description: 'native.testDescription', keywords: 'native test bağlantı connection global' },
-  { id: 'sync-model', category: 'model', kind: 'row', component: SyncModelRow,
-    label: 'cli.model.syncToDefault.label', description: 'cli.model.syncToDefault.description',
-    keywords: 'model eşitle senkron /model syncModelToDefault' },
-  { id: 'text-only-models', category: 'model', kind: 'row', component: TextOnlyModelsRow,
-    label: 'general.textOnlyModels.label', description: 'general.textOnlyModels.description',
-    keywords: 'görsel resim image vision metin textOnlyModels' },
-  { id: 'chat-completions-image-models', category: 'model', kind: 'row', component: ChatCompletionsImageModelsRow,
-    label: 'general.chatCompletionsImageModels.label', description: 'general.chatCompletionsImageModels.description',
-    keywords: 'görsel resim image vision openai gateway ağ geçidi glm chat completions chatCompletionsImageModels' },
-  { id: 'harness-status', category: 'model', kind: 'panel', component: HarnessStatusSection,
+  // Agents & models: the agent for new chats, then one agent's settings at a time.
+  { id: 'harness', category: 'model', kind: 'row', component: HarnessRow, scoped: true,
+    label: 'cli.harness.defaultAgent', description: 'cli.harness.description',
+    keywords: 'agent ajan default varsayılan native ai bridge opencode deepseek acp harness connection bağlantı' },
+  { id: 'native-profiles', category: 'model', agent: 'native', kind: 'panel', component: NativeProfilesPanel,
+    group: 'native.connectionTitle', label: 'native.profilesTitle', description: 'native.profilesDescription',
+    keywords: 'native profil profile provider sağlayıcı hesap connection bağlantı add ekle rename yeniden adlandır duplicate çoğalt delete sil active etkin' },
+  { id: 'native-preset', category: 'model', agent: 'native', kind: 'row', component: NativeProviderPresetRow,
+    group: 'native.connectionTitle', label: 'native.preset', description: 'native.presetDescription',
+    keywords: 'native sağlayıcı provider preset hazır openai anthropic openrouter deepseek custom özel' },
+  { id: 'native-protocol', category: 'model', agent: 'native', kind: 'row', component: NativeProtocolRow,
+    group: 'native.connectionTitle', label: 'native.protocol', description: 'native.protocolDescription',
+    keywords: 'native protokol protocol anthropic messages openai chat completions api' },
+  { id: 'native-endpoint', category: 'model', agent: 'native', kind: 'row', component: NativeEndpointRow,
+    group: 'native.connectionTitle', groupTitle: NativeConnectionTitle,
+    label: 'native.endpoint', description: 'native.endpointDescription',
+    keywords: 'native ai bridge gateway ağ geçidi endpoint url openai_chat_completions anthropic_messages global' },
+  { id: 'native-api-key', category: 'model', agent: 'native', kind: 'row', component: NativeApiKeyRow,
+    group: 'native.connectionTitle', label: 'native.apiKey', description: 'native.apiKeyDescription',
+    keywords: 'native api key anahtar token credential secret kimlik global' },
+  { id: 'native-model', category: 'model', agent: 'native', kind: 'row', component: NativeModelRow,
+    group: 'native.connectionTitle', label: 'native.model', description: 'native.modelDescription',
+    keywords: 'native model gateway model kimliği global' },
+  { id: 'native-test', category: 'model', agent: 'native', kind: 'row', component: NativeProviderTestRow,
+    group: 'native.connectionTitle', label: 'native.test', description: 'native.testDescription',
+    keywords: 'native test bağlantı connection doğrula verify global' },
+  { id: 'native-context-window', category: 'model', agent: 'native', kind: 'row', component: NativeContextWindowRow,
+    group: 'native.capabilitiesTitle', label: 'native.contextWindow', description: 'native.contextWindowDescription',
+    keywords: 'native context bağlam window pencere token kapasite capacity limit' },
+  { id: 'native-image-input', category: 'model', agent: 'native', kind: 'row', component: NativeImageInputRow,
+    group: 'native.capabilitiesTitle', label: 'native.imageInput', description: 'native.imageInputDescription',
+    keywords: 'native image görsel vision multimodal input girdi yetenek capability' },
+  { id: 'native-budget', category: 'model', agent: 'native', kind: 'row', component: NativeBudgetRow,
+    group: 'native.executionTitle', label: 'native.requestBudget', description: 'native.requestBudgetDescription',
+    keywords: 'native budget bütçe request istek limit execution yürütme' },
+  { id: 'native-command-env', category: 'model', agent: 'native', kind: 'row', component: NativeCommandEnvRow,
+    group: 'native.executionTitle', label: 'native.commandEnv', description: 'native.commandEnvDescription',
+    keywords: 'native command komut env environment ortam CARGO_HOME JAVA_HOME build toolchain global' },
+  { id: 'web-search', category: 'model', agent: 'native', kind: 'panel', component: WebSearchPanel,
+    label: 'webSearch.title', description: 'webSearch.description',
+    keywords: 'web search arama internet exa tavily provider sağlayıcı key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
+
+  { id: 'claude-status', category: 'model', agent: 'claude', kind: 'panel', component: ClaudeStatusPanel,
     label: 'harnesses.title', description: 'harnesses.description',
-    keywords: 'agent ajan opencode deepseek kur install güncelle update sürüm version' },
+    keywords: 'agent ajan harness claude code kurulu installed durum status' },
+  { id: 'default-model', category: 'model', agent: 'claude', kind: 'row', component: DefaultModelRow, scoped: true,
+    label: 'cli.model.label', description: 'cli.model.description',
+    keywords: 'model varsayılan opus sonnet haiku fable /model claude cli' },
+  { id: 'sync-model', category: 'model', agent: 'claude', kind: 'row', component: SyncModelRow, scoped: true,
+    label: 'cli.model.syncToDefault.label', description: 'cli.model.syncToDefault.description',
+    keywords: 'model eşitle senkron /model syncModelToDefault claude cli' },
+  { id: 'text-only-models', category: 'model', agent: 'claude', kind: 'row', component: TextOnlyModelsRow, scoped: true,
+    label: 'general.textOnlyModels.label', description: 'general.textOnlyModels.description',
+    keywords: 'görsel resim image vision metin textOnlyModels claude cli' },
+  { id: 'chat-completions-image-models', category: 'model', agent: 'claude', kind: 'row', component: ChatCompletionsImageModelsRow, scoped: true,
+    label: 'general.chatCompletionsImageModels.label', description: 'general.chatCompletionsImageModels.description',
+    keywords: 'görsel resim image vision openai gateway ağ geçidi glm chat completions chatCompletionsImageModels claude cli' },
+  { id: 'cli-version', category: 'model', agent: 'claude', kind: 'row', component: CliVersionRow,
+    label: 'about.versionInfo.cliVersion',
+    keywords: 'sürüm version güncelle update claude update cli' },
+  { id: 'cli-path', category: 'model', agent: 'claude', kind: 'row', component: CliPathRow,
+    label: 'cli.path.label', description: 'cli.path.description',
+    keywords: 'claude yol path çalıştırılabilir executable cli cliPath' },
+  { id: 'claude-config-dir', category: 'model', agent: 'claude', kind: 'row', component: ClaudeConfigDirRow, scoped: true,
+    literalLabel: 'CLAUDE_CONFIG_DIR', description: 'general.configDir.description',
+    keywords: 'config yapılandırma klasör dizin directory .claude hesap account' },
+  { id: 'api-connection', category: 'model', agent: 'claude', kind: 'panel', component: UserEnvironment,
+    label: 'connection.title', description: 'connection.description',
+    keywords: 'api anahtar key token bağlantı connection ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL ortam değişkeni environment' },
+  { id: 'opencode-status', category: 'model', agent: 'opencode', kind: 'panel', component: OpenCodeStatusPanel,
+    label: 'harnesses.title', description: 'harnesses.description',
+    keywords: 'agent ajan harness opencode acp kur install güncelle update sürüm version konum path executable' },
+  { id: 'deepseek-status', category: 'model', agent: 'deepseek', kind: 'panel', component: DeepSeekStatusPanel,
+    label: 'harnesses.title', description: 'harnesses.description',
+    keywords: 'agent ajan harness deepseek dsh acp kur install güncelle update sürüm version konum path executable' },
 
-  // Chat
-  { id: 'response-language', category: 'chat', kind: 'row', component: ResponseLanguageRow,
-    label: 'general.language.label', description: 'general.language.description',
-    keywords: 'dil yanıt cevap response language' },
-  { id: 'send-key', category: 'chat', kind: 'row', component: SendKeyRow,
-    label: 'general.useCtrlEnterToSend.label', description: 'general.useCtrlEnterToSend.description',
-    keywords: 'enter gönder send ctrl cmd klavye keyboard kısayol shortcut useCtrlEnterToSend' },
-  { id: 'auto-resume', category: 'chat', kind: 'row', component: AutoResumeRow,
-    label: 'general.autoResumeOnLimit.label', description: 'general.autoResumeOnLimit.description',
-    keywords: 'limit otomatik devam auto resume kota retry autoResumeOnLimit' },
-  { id: 'file-checkpointing', category: 'chat', kind: 'row', component: FileCheckpointingRow,
-    label: 'general.fileCheckpointing.label', description: 'general.fileCheckpointing.description',
-    keywords: 'checkpoint rewind geri al kontrol noktası fileCheckpointingEnabled' },
-  { id: 'respect-gitignore', category: 'chat', kind: 'row', component: RespectGitignoreRow,
-    label: 'general.respectGitignore.label', description: 'general.respectGitignore.description',
-    keywords: 'gitignore git yoksay ignore dosya file respectGitignore' },
-  { id: 'file-suggestion', category: 'chat', kind: 'row', component: FileSuggestionRow,
-    literalLabel: 'fileSuggestion', description: 'general.fileSuggestion.description',
-    keywords: '@ dosya önerisi file suggestion picker seçici komut command' },
-  { id: 'computer-use', category: 'chat', kind: 'row', component: ComputerUseRow,
-    label: 'general.computerUse.label', description: 'general.computerUse.description',
-    keywords: 'computer use bilgisayar ekran screen' },
-  { id: 'web-tools', category: 'chat', kind: 'row', component: WebToolsRow,
-    label: 'general.webTools.label', description: 'general.webTools.description',
-    keywords: 'web search fetch arama internet' },
-  { id: 'chat-pagination', category: 'chat', kind: 'row', component: ChatPaginationRow,
-    label: 'general.chatPagination.label', description: 'general.chatPagination.description',
-    keywords: 'sayfalama pagination eski mesajlar older messages geçmiş history' },
-
-  // Permissions
-  { id: 'default-mode', category: 'permissions', kind: 'row', component: DefaultModeRow,
-    label: 'permissions.defaultMode.label', description: 'permissions.defaultMode.description',
+  // Behaviour & permissions: what the agent may do, how chats behave, the tools
+  // it may use, and how it tells you it is done.
+  { id: 'default-mode', category: 'behaviour', kind: 'row', component: DefaultModeRow, scoped: true,
+    group: 'groups.permissions', label: 'permissions.defaultMode.label', description: 'permissions.defaultMode.description',
     keywords: 'izin onay mod mode plan auto accept edits defaultMode' },
-  { id: 'disable-bypass', category: 'permissions', kind: 'row', component: DisableBypassRow,
-    label: 'permissions.bypassMode.label', description: 'permissions.bypassMode.description',
+  { id: 'disable-bypass', category: 'behaviour', kind: 'row', component: DisableBypassRow, scoped: true,
+    group: 'groups.permissions', label: 'permissions.bypassMode.label', description: 'permissions.bypassMode.description',
     keywords: 'bypass atla izin güvenlik security disableBypassPermissionsMode' },
+  { id: 'permission-rules', category: 'behaviour', kind: 'panel', component: PermissionRulesPanel,
+    label: 'permissionRules.title', description: 'permissionRules.description',
+    keywords: 'komut kuralı komut kuralları command rule rules prefix önek her zaman izin ver always allow approvals onaylar native-permission-rules' },
+  { id: 'commands', category: 'behaviour', kind: 'panel', component: CommandsPanel,
+    label: 'commands.title', description: 'commands.description',
+    keywords: 'komut komutlar slash command commands $ARGUMENTS açık komutlar your commands ~/.ai-bridge/commands' },
+  { id: 'skills', category: 'behaviour', kind: 'panel', component: SkillsPanel,
+    label: 'skills.title', description: 'skills.description',
+    keywords: 'beceri beceriler yetenek skill skills SKILL.md ~/.ai-bridge/skills read_skill' },
+  { id: 'hooks', category: 'behaviour', kind: 'panel', component: HooksPanel,
+    label: 'hooks.title', description: 'hooks.description',
+    keywords: 'kanca kancalar hook hooks native-hooks.json PreToolUse PostToolUse SessionStart UserPromptSubmit Stop matcher komut command zaman aşımı timeout ~/.ai-bridge/native-hooks.json' },
+  { id: 'response-language', category: 'behaviour', kind: 'row', component: ResponseLanguageRow, scoped: true,
+    group: 'groups.chat', label: 'general.language.label', description: 'general.language.description',
+    keywords: 'dil yanıt cevap response language' },
+  { id: 'send-key', category: 'behaviour', kind: 'row', component: SendKeyRow, scoped: true,
+    group: 'groups.chat', label: 'general.useCtrlEnterToSend.label', description: 'general.useCtrlEnterToSend.description',
+    keywords: 'enter gönder send ctrl cmd klavye keyboard kısayol shortcut useCtrlEnterToSend' },
+  { id: 'auto-resume', category: 'behaviour', kind: 'row', component: AutoResumeRow, scoped: true,
+    group: 'groups.chat', label: 'general.autoResumeOnLimit.label', description: 'general.autoResumeOnLimit.description',
+    keywords: 'limit otomatik devam auto resume kota retry autoResumeOnLimit' },
+  { id: 'file-checkpointing', category: 'behaviour', kind: 'row', component: FileCheckpointingRow, scoped: true,
+    group: 'groups.chat', label: 'general.fileCheckpointing.label', description: 'general.fileCheckpointing.description',
+    keywords: 'checkpoint rewind geri al kontrol noktası fileCheckpointingEnabled' },
+  { id: 'respect-gitignore', category: 'behaviour', kind: 'row', component: RespectGitignoreRow, scoped: true,
+    group: 'groups.chat', label: 'general.respectGitignore.label', description: 'general.respectGitignore.description',
+    keywords: 'gitignore git yoksay ignore dosya file respectGitignore' },
+  { id: 'file-suggestion', category: 'behaviour', kind: 'row', component: FileSuggestionRow, scoped: true,
+    group: 'groups.chat', literalLabel: 'fileSuggestion', description: 'general.fileSuggestion.description',
+    keywords: '@ dosya önerisi file suggestion picker seçici komut command' },
+  { id: 'chat-pagination', category: 'behaviour', kind: 'row', component: ChatPaginationRow, scoped: true,
+    group: 'groups.chat', label: 'general.chatPagination.label', description: 'general.chatPagination.description',
+    keywords: 'sayfalama pagination eski mesajlar older messages geçmiş history' },
+  { id: 'computer-use', category: 'behaviour', kind: 'row', component: ComputerUseRow, scoped: true,
+    group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
+    keywords: 'computer use bilgisayar ekran screen' },
+  { id: 'web-tools', category: 'behaviour', kind: 'row', component: WebToolsRow, scoped: true,
+    group: 'groups.agentTools', label: 'general.webTools.label', description: 'general.webTools.description',
+    keywords: 'web search fetch arama internet' },
+  { id: 'notification-sound', category: 'behaviour', kind: 'row', component: NotificationSoundRow,
+    group: 'groups.notifications', label: 'browser.notifications.sound.label', description: 'browser.notifications.sound.description',
+    keywords: 'ses bildirim sound notification alarm' },
 
-  // Editor
+  // Appearance
+  { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow, scoped: true,
+    group: 'groups.language', label: 'general.uiLanguage.label', description: 'general.uiLanguage.description',
+    keywords: 'dil arayüz language interface türkçe english uiLanguage' },
+  { id: 'ui-direction', category: 'appearance', kind: 'row', component: UiDirectionRow, scoped: true,
+    group: 'groups.language', label: 'general.uiDirection.label',
+    keywords: 'yön sağdan sola rtl ltr direction arapça farsça uiDirection' },
+  { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow, scoped: true,
+    group: 'groups.theme', label: 'appearance.theme.colorTheme.label', description: 'appearance.theme.colorTheme.description',
+    keywords: 'tema renk koyu açık dark light color theme' },
+  { id: 'density', category: 'appearance', kind: 'row', component: DensityRow, scoped: true,
+    group: 'groups.theme', label: 'density.label', description: 'density.description',
+    keywords: 'yoğunluk kompakt rahat compact comfortable boşluk spacing' },
+  { id: 'font-size', category: 'appearance', kind: 'row', component: FontSizeRow, scoped: true,
+    group: 'groups.theme', label: 'appearance.theme.fontSize.label', description: 'appearance.theme.fontSize.description',
+    keywords: 'yazı boyutu font size küçük orta büyük small medium large büyüt küçült zoom fontSize' },
+  { id: 'line-spacing', category: 'appearance', kind: 'row', component: LineSpacingRow, scoped: true,
+    group: 'groups.theme', label: 'appearance.theme.lineSpacing.label', description: 'appearance.theme.lineSpacing.description',
+    keywords: 'satır aralığı line height spacing lineHeight' },
+  { id: 'soft-wrap', category: 'appearance', kind: 'row', component: SoftWrapRow, scoped: true,
+    group: 'groups.theme', label: 'appearance.softWrap.label', description: 'appearance.softWrap.description',
+    keywords: 'kaydır sar wrap kod code satır line' },
+  { id: 'low-resource', category: 'appearance', kind: 'row', component: LowResourceRow, scoped: true,
+    group: 'groups.theme', label: 'aibridge:performance.title', description: 'aibridge:performance.description',
+    keywords: 'ram cpu bellek memory performans performance düşük kaynak low resource lowResourceMode gizli hidden görünüm view' },
+  { id: 'user-message-color', category: 'appearance', kind: 'row', component: UserMessageColorRow, scoped: true,
+    group: 'groups.conversation', label: 'appearance.messageColors.userMessage.label', description: 'appearance.messageColors.userMessage.description',
+    keywords: 'renk mesaj color message balon bubble userMessageColor' },
+  { id: 'message-navigator', category: 'appearance', kind: 'row', component: MessageNavigatorRow, scoped: true,
+    group: 'groups.conversation', label: 'appearance.messageNavigator.label', description: 'appearance.messageNavigator.description',
+    keywords: 'gezgin navigator mesaj message atla jump' },
+  { id: 'navigator-color', category: 'appearance', kind: 'row', component: NavigatorColorRow, scoped: true,
+    group: 'groups.conversation', label: 'appearance.messageColors.navigator.label', description: 'appearance.messageColors.navigator.description',
+    keywords: 'renk gezgin navigator color messageNavigatorColor' },
+  { id: 'auto-scroll', category: 'appearance', kind: 'row', component: AutoScrollRow, scoped: true,
+    group: 'groups.conversation', label: 'appearance.scrolling.autoScrollThreshold.label', description: 'appearance.scrolling.autoScrollThreshold.description',
+    keywords: 'kaydırma otomatik scroll aşağı bottom autoScrollThreshold' },
+
+  // Editor & diff
   { id: 'open-files-with', category: 'editor', kind: 'row', component: OpenFilesWithRow,
     label: 'cli.openFilesWith.label', description: 'cli.openFilesWith.description',
     keywords: 'dosya aç open file editor editör vscode' },
   { id: 'terminal-app', category: 'editor', kind: 'row', component: TerminalAppRow,
     label: 'cli.terminal.app.label', description: 'cli.terminal.app.description',
     keywords: 'terminal uçbirim iterm kitty terminalApp' },
-  { id: 'diff-auto-open', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffAutoOpenRow,
+  { id: 'diff-auto-open', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffAutoOpenRow, scoped: true,
     label: 'diffView.autoOpen.label', description: 'diffView.autoOpen.description',
     keywords: 'diff fark otomatik aç review inceleme autoOpenDiffOnPermission' },
-
-  // Appearance
-  { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow,
-    label: 'general.uiLanguage.label', description: 'general.uiLanguage.description',
-    keywords: 'dil arayüz language interface türkçe english uiLanguage' },
-  { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow,
-    label: 'appearance.theme.colorTheme.label', description: 'appearance.theme.colorTheme.description',
-    keywords: 'tema renk koyu açık dark light color theme' },
-  { id: 'density', category: 'appearance', kind: 'row', component: DensityRow,
-    label: 'density.label', description: 'density.description',
-    keywords: 'yoğunluk kompakt rahat compact comfortable boşluk spacing' },
-  { id: 'font-size', category: 'appearance', kind: 'row', component: FontSizeRow,
-    label: 'appearance.theme.fontSize.label', description: 'appearance.theme.fontSize.description',
-    keywords: 'yazı boyutu font size büyüt küçült zoom fontSize' },
-  { id: 'line-spacing', category: 'appearance', kind: 'row', component: LineSpacingRow,
-    label: 'appearance.theme.lineSpacing.label', description: 'appearance.theme.lineSpacing.description',
-    keywords: 'satır aralığı line height spacing lineHeight' },
-  { id: 'soft-wrap', category: 'appearance', kind: 'row', component: SoftWrapRow,
-    label: 'appearance.softWrap.label', description: 'appearance.softWrap.description',
-    keywords: 'kaydır sar wrap kod code satır line' },
-  { id: 'user-message-color', category: 'appearance', kind: 'row', component: UserMessageColorRow,
-    label: 'appearance.messageColors.userMessage.label', description: 'appearance.messageColors.userMessage.description',
-    keywords: 'renk mesaj color message balon bubble userMessageColor' },
-  { id: 'message-navigator', category: 'appearance', kind: 'row', component: MessageNavigatorRow,
-    label: 'appearance.messageNavigator.label', description: 'appearance.messageNavigator.description',
-    keywords: 'gezgin navigator mesaj message atla jump' },
-  { id: 'navigator-color', category: 'appearance', kind: 'row', component: NavigatorColorRow,
-    label: 'appearance.messageColors.navigator.label', description: 'appearance.messageColors.navigator.description',
-    keywords: 'renk gezgin navigator color messageNavigatorColor' },
-  { id: 'auto-scroll', category: 'appearance', kind: 'row', component: AutoScrollRow,
-    label: 'appearance.scrolling.autoScrollThreshold.label', description: 'appearance.scrolling.autoScrollThreshold.description',
-    keywords: 'kaydırma otomatik scroll aşağı bottom autoScrollThreshold' },
-  { id: 'ui-direction', category: 'appearance', kind: 'row', component: UiDirectionRow,
-    label: 'general.uiDirection.label',
-    keywords: 'yön sağdan sola rtl ltr direction arapça farsça uiDirection' },
-  { id: 'open-settings', category: 'appearance', kind: 'row', component: OpenSettingsRow,
-    label: 'general.openSettings.label', description: 'general.openSettings.descriptionDesktop',
-    keywords: 'ayarlar settings overlay sekme tab aç open openSettingsAs' },
 
   // MCP servers
   { id: 'mcp-servers', category: 'mcp', kind: 'panel', component: McpServersPanel,
     label: 'common:mcpModal.title',
     keywords: 'mcp server sunucu araç tool ekle add claude mcp list' },
 
-  // Notifications
-  { id: 'notification-sound', category: 'notifications', kind: 'row', component: NotificationSoundRow,
-    label: 'browser.notifications.sound.label', description: 'browser.notifications.sound.description',
-    keywords: 'ses bildirim sound notification alarm' },
-
-  // Claude Code
-  { id: 'claude-config-dir', category: 'claudeCode', kind: 'row', component: ClaudeConfigDirRow,
-    literalLabel: 'CLAUDE_CONFIG_DIR', description: 'general.configDir.description',
-    keywords: 'config yapılandırma klasör dizin directory .claude hesap account' },
-  { id: 'cli-version', category: 'claudeCode', kind: 'row', component: CliVersionRow,
-    label: 'about.versionInfo.cliVersion',
-    keywords: 'sürüm version güncelle update claude update cli' },
-  { id: 'cli-path', category: 'claudeCode', kind: 'row', component: CliPathRow,
-    label: 'cli.path.label', description: 'cli.path.description',
-    keywords: 'claude yol path çalıştırılabilir executable cli cliPath' },
-  { id: 'api-connection', category: 'claudeCode', kind: 'panel', component: UserEnvironment,
-    label: 'connection.title', description: 'connection.description',
-    keywords: 'api anahtar key token bağlantı connection ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL ortam değişkeni environment' },
-
-  // Advanced
-  { id: 'low-resource', category: 'advanced', kind: 'row', component: LowResourceRow,
-    label: 'aibridge:performance.title', description: 'aibridge:performance.description',
-    keywords: 'ram cpu bellek memory performans performance düşük kaynak low resource lowResourceMode' },
-  { id: 'dev-tools', category: 'advanced', kind: 'row', component: DevToolsRow,
-    label: 'ide.devTools.label', description: 'ide.devTools.description',
-    keywords: 'devtools geliştirici araçları developer tools console konsol f12 inspect hata ayıklama debug debugging' },
-  { id: 'retained-tasks', category: 'advanced', kind: 'row', component: RetainedTasksRow,
-    label: 'retention.title', description: 'retention.description',
-    keywords: 'retention saklama worktree retained disk temizlik cleanup sil delete görev task dosya files blobs depolama storage' },
-
-  // About
-  { id: 'version-info', category: 'about', kind: 'panel', component: VersionInfoSection,
-    label: 'about.versionInfo.title',
-    keywords: 'sürüm version uygulama app web görünümü webview işletim sistemi os hata bildirimi bug report' },
-  // Updates of AI Bridge itself: one titled box of three rows.
+  // About & diagnostics
   { id: 'update-version', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateVersionRow,
     label: 'aibridge:updates.version',
     keywords: 'sürüm version güncelleme update kurulu installed' },
@@ -288,6 +332,15 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'check-for-updates', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesRow,
     label: 'aibridge:updates.checkNow',
     keywords: 'güncelle güncelleme update yeni sürüm new version yükle install yeniden başlat restart denetle kontrol' },
+  { id: 'dev-tools', category: 'about', group: 'groups.diagnostics', kind: 'row', component: DevToolsRow,
+    label: 'ide.devTools.label', description: 'ide.devTools.description',
+    keywords: 'devtools geliştirici araçları developer tools console konsol f12 inspect hata ayıklama debug debugging' },
+  { id: 'retained-tasks', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RetainedTasksRow,
+    label: 'retention.title', description: 'retention.description',
+    keywords: 'retention saklama worktree retained disk temizlik cleanup sil delete görev task dosya files blobs depolama storage' },
+  { id: 'environment', category: 'about', group: 'groups.diagnostics', kind: 'row', component: EnvironmentRow,
+    label: 'about.versionInfo.environment',
+    keywords: 'webview web view sürüm version işletim sistemi os platform environment ortam' },
   { id: 'about-app', category: 'about', kind: 'panel', component: AboutAppSection,
     literalLabel: APP_NAME,
     keywords: 'hakkında about lisans license sahip owner yardım help kurulum install agpl' },
@@ -369,6 +422,7 @@ export function findSettings(query: string, t: TFunction, entries = availableEnt
         both(entry.description),
         both(categoryById(entry.category).label),
         both(entry.group),
+        entry.agent ? HARNESS_LABELS[entry.agent] : '',
       ].join(' '));
       const scores = words.map((word) => wordScore(word, label, keywords, rest));
       if (scores.includes(0)) return null;

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
-import { SettingRow } from '../common';
+import { SettingRow, SettingSaveStatus } from '../common';
 import { useNativeProvider } from './useNativeProvider';
+import { useProviderSave } from './useProviderSave';
 
 export function NativeContextWindowRow() {
   const { t } = useTranslation('settings');
-  const { data, update } = useNativeProvider();
+  const { data } = useNativeProvider();
+  const save = useProviderSave();
   const [draft, setDraft] = useState('');
   const [error, setError] = useState(false);
   useEffect(() => { setDraft(data?.contextWindow ? String(data.contextWindow) : ''); }, [data?.contextWindow]);
@@ -19,7 +21,9 @@ export function NativeContextWindowRow() {
           setError(true); return;
         }
         if (!data || next === (data.contextWindow ?? null)) { setError(false); return; }
-        setError(false); void update({ contextWindow: next }).catch(() => setError(true));
-      }} />{error && <p role="alert" className="text-xs text-state-error-fg">{t('native.contextWindowError')}</p>}</div>
+        setError(false);
+        void save.save({ contextWindow: next });
+      }} />{error && <p role="alert" className="text-xs text-state-error-fg">{t('native.contextWindowError')}</p>}
+      <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.contextWindow')} onRetry={save.retry} /></div>
   </SettingRow>;
 }

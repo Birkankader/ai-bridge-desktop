@@ -1,15 +1,122 @@
 import { useTranslation } from '@/i18n';
+import type { TFunction } from 'i18next';
+import { buildDiffCards, diffOfTexts } from '@/components/ReviewSheet/diffRows';
+import { DiffCards } from '@/components/ReviewSheet/DiffCards';
+import { displayPath, displayWorkingDir, formatDuration } from '@/utils/displayPath';
+
+/**
+ * The sandbox policy a command approval states, when the payload is one.
+ *
+ * It describes what the launch path requires, not a sandbox that is running: the
+ * command has not started yet. Only the complete supported policy is rendered; a
+ * payload without the Windows mode is unsandboxed, and a Windows mode whose
+ * required fields are missing or malformed is reported as incomplete rather than
+ * filled in with guesses.
+ */
+export function windowsSandbox(value: unknown) {
+  if (!value || typeof value !== 'object') return null;
+  const policy = value as Record<string, unknown>;
+  if (policy.mode !== 'windows-appcontainer') return null;
+  const paths = (field: unknown) => Array.isArray(field) && field.every((path) => typeof path === 'string' && path !== '')
+    ? field as string[]
+    : null;
+  const text = (field: unknown) => typeof field === 'string' && field !== '' ? field : null;
+  const readWrite = paths(policy.readWrite);
+  const readExecute = paths(policy.readExecute);
+  const systemRead = text(policy.systemRead);
+  const temporary = text(policy.temporary);
+  const limits = text(policy.limits);
+  const gitWorktree = policy.gitWorktree === null ? null : text(policy.gitWorktree);
+  const networkDenied = policy.network === 'denied';
+  if (
+    !networkDenied || readWrite === null || readWrite.length === 0
+    || readExecute === null || systemRead === null || temporary === null || limits === null
+    || (policy.gitWorktree !== null && gitWorktree === null)
+  ) {
+    return { kind: 'incomplete' as const };
+  }
+  return { kind: 'required' as const, readWrite, readExecute, systemRead, temporary, limits, gitWorktree };
+}
+
+/**
+ * The shell a command approval runs in, as a word rather than a path: the card
+ * says "PowerShell", and the technical details keep the executable.
+ */
+function shellName(shell: string, t: TFunction): string {
+  const file = shell.replace(/\\/g, '/').split('/').pop() ?? '';
+  const name = file.replace(/\.exe$/i, '').toLowerCase();
+  if (name === 'powershell' || name === 'pwsh') return t('native.shellPowerShell');
+  if (name === 'cmd') return t('native.shellCmd');
+  return name || shell;
+}
 
 /** The exact approved proposal, including the command's shell and working directory. */
-export function NativePermissionPreview({ preview }: { preview: unknown }) {
+export function NativePermissionPreview({ preview, workingDirectory, homeDirectory, networkAllowed = false, showSafetyWarning = true }: {
+  preview: unknown;
+  /** Where the command runs, written relative to it; `.` at its root is left out. */
+  workingDirectory?: string | null;
+  /** For `~`-style display of a directory outside the project. */
+  homeDirectory?: string | null;
+  /** The command card's network switch state; the payload still describes the sandbox without it. */
+  networkAllowed?: boolean;
+  /**
+   * Whether this component draws the unsandboxed/incomplete warning itself. The command card
+   * renders that warning in its fixed area instead (via CommandApprovalExtras), so it cannot
+   * scroll out of view; direct callers keep it here.
+   */
+  showSafetyWarning?: boolean;
+}) {
   const { t } = useTranslation('chat');
   const proposal = preview && typeof preview === 'object' ? preview as Record<string, unknown> : {};
   const fileEdit = typeof proposal.before === 'string' && typeof proposal.after === 'string';
+  const command = typeof proposal.command === 'string' ? proposal.command : undefined;
   const provider = (proposal.provider && typeof proposal.provider === 'object' ? proposal.provider : {}) as Record<string, unknown>;
   const samplingMessages = Array.isArray(proposal.messages)
     ? proposal.messages as Array<{ role?: unknown; content?: { text?: unknown } }>
     : [];
+  const fileBefore = fileEdit ? String(proposal.before) : '';
+  const fileAfter = fileEdit ? String(proposal.after) : '';
+  const createsFile = proposal.createsFile === true;
+  const diff = fileEdit
+    ? buildDiffCards(diffOfTexts(String(proposal.path ?? 'file'), createsFile ? '' : fileBefore, fileAfter))
+    : [];
+  const environment = Array.isArray(proposal.environment) ? proposal.environment.map(String) : [];
+  const paths = Array.isArray(proposal.paths) ? proposal.paths.map(String) : [];
+  const staged = Array.isArray(proposal.staged) ? proposal.staged.map(String) : [];
+  const branch = typeof proposal.branch === 'string' ? proposal.branch : '';
+  const previousBranch = typeof proposal.previousBranch === 'string' ? proposal.previousBranch : '';
+  const message = typeof proposal.message === 'string' ? proposal.message : '';
+  const author = proposal.author && typeof proposal.author === 'object' ? proposal.author as Record<string, unknown> : null;
+  const gitTool = ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(String(proposal.tool));
+  const webFetch = proposal.tool === 'web_fetch';
+  const webSearch = proposal.tool === 'web_search';
+  const sandbox = windowsSandbox(proposal.sandbox);
+  // The working directory as the reader knows it: relative to the project, and
+  // left out entirely when the command runs at the project's own root.
+  const cwd = typeof proposal.cwd === 'string' ? proposal.cwd : '';
+  const where = cwd ? displayWorkingDir(cwd, workingDirectory, homeDirectory) : '';
+  const timeout = proposal.timeoutMs ? formatDuration(Number(proposal.timeoutMs), {
+    minute: minutes => t('native.timeoutMinutes', { value: String(minutes) }),
+    second: seconds => t('native.timeoutSeconds', { value: String(seconds) }),
+  }) : '';
+  const applied = proposal.tool === 'apply_task_result' && Array.isArray(proposal.files)
+    ? proposal.files as Array<{ path?: unknown; change?: unknown; beforeText?: unknown; afterText?: unknown; conflict?: unknown }>
+    : null;
   return <div className="space-y-2 text-xs">
+    {applied && <>
+      <p>{t('native.applyTask.intro', { count: applied.length })}</p>
+      {applied.map((file, index) => {
+        const path = String(file.path ?? '');
+        const shown = typeof file.beforeText === 'string' || typeof file.afterText === 'string';
+        return <div key={`${path}:${index}`} className="space-y-1">
+          <p className="break-all font-mono">{displayPath(path)}{typeof file.change === 'string' ? ` · ${file.change}` : ''}</p>
+          {shown
+            ? <DiffCards cards={buildDiffCards(diffOfTexts(path, String(file.beforeText ?? ''), String(file.afterText ?? '')))} numbered />
+            : <p className="text-text-secondary">{t('native.applyTask.noText')}</p>}
+        </div>;
+      })}
+      {proposal.textOmitted === true && <p className="text-state-warning-fg">{t('native.applyTask.textOmitted')}</p>}
+    </>}
     {proposal.tool === 'mcp_sampling' && <>
       <p className="break-all font-medium">{t('native.samplingServer', { server: String(proposal.serverName), revision: String(proposal.configRevision) })}</p>
       <p className="text-state-warning-fg">{t('native.samplingWarning')}</p>
@@ -41,14 +148,84 @@ export function NativePermissionPreview({ preview }: { preview: unknown }) {
       <p className="break-all font-mono">{String(proposal.transport)} · {String(proposal.endpointOrCommand)}{proposal.cwd ? ` · cwd: ${String(proposal.cwd)}` : ''}</p>
       <p className="break-all">{t('native.mcpVersion', { version: String(proposal.protocolVersion), revision: String(proposal.configRevision) })}</p>
     </>}
-    {fileEdit && <>
-      <p className="break-all font-mono">{String(proposal.path ?? '')}</p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <div><p>{t('native.before')}</p><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded border border-border-subtle bg-surface-hover p-2">{String(proposal.before)}</pre></div>
-        <div><p>{t('native.after')}</p><pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded border border-border-subtle bg-surface-hover p-2">{String(proposal.after)}</pre></div>
-      </div>
+    {webFetch && <>
+      <p className="break-all font-mono" dir="ltr">{String(proposal.url)}</p>
+      <p className="text-state-warning-fg">{t('native.webFetchUntrusted')}</p>
     </>}
-    <details open={!fileEdit}><summary>{t('native.exactProposal')}</summary>
+    {webSearch && <>
+      <p className="break-all font-mono" dir="ltr">{String(proposal.query)}</p>
+      <p>{t(proposal.hasKey === true ? 'native.webSearchUsesKey' : 'native.webSearchKeyless', { provider: String(proposal.provider) })}</p>
+      <p className="text-state-warning-fg">{t('native.webSearchUntrusted')}</p>
+    </>}
+    {gitTool && <>
+      {proposal.tool === 'git_add' && <>
+        <p>{t('native.gitPaths')}</p>
+        {paths.map((path) => <p key={path} className="break-all font-mono" dir="ltr">{path}</p>)}
+      </>}
+      {proposal.tool === 'git_commit' && <>
+        <p>{t('native.gitCommitMessage')}</p>
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2 font-mono" dir="ltr">{message}</pre>
+        {author && <p className="break-all" dir="ltr">{t('native.gitAuthor', { name: String(author.name ?? ''), email: String(author.email ?? '') })}</p>}
+        <p>{t('native.gitStaged')}</p>
+        {staged.map((path) => <p key={path} className="break-all font-mono" dir="ltr">{path}</p>)}
+        <p className="text-state-warning-fg">{t('native.gitHooksDisabled')}</p>
+        <p className="text-text-secondary">{t('native.gitUnsigned')}</p>
+      </>}
+      {(proposal.tool === 'git_create_branch' || proposal.tool === 'git_switch') && <>
+        <p className="break-all font-mono" dir="ltr">{t('native.gitBranch', { branch })}</p>
+        {previousBranch && <p className="break-all text-text-secondary" dir="ltr">{t('native.gitPreviousBranch', { branch: previousBranch })}</p>}
+        {proposal.tool === 'git_switch' && <p>{t('native.gitSwitchClean')}</p>}
+      </>}
+      <p className="text-text-secondary">{t('native.gitNoPush')}</p>
+    </>}
+    {fileEdit && <>
+      <p className="break-all font-mono">{displayPath(String(proposal.path ?? ''))}</p>
+      {createsFile && <p>{t('native.newFile')}</p>}
+      {diff.length > 0
+        ? <DiffCards cards={diff} numbered />
+        : <p>{t('native.noTextChange')}</p>}
+    </>}
+    {command && <>
+      {/* One quiet line: which shell, where, and how long. The exact executable,
+          the whole directory and the timeout in milliseconds stay under
+          "Technical details". */}
+      <p className="m-0 break-words text-text-secondary">
+        {[shellName(String(proposal.shell ?? ''), t), where, timeout].filter(Boolean).join(' · ')}
+      </p>
+      {proposal.keepsRunning === true && <p className="text-state-warning-fg">{t('processes.keepsRunning')}</p>}
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2 font-mono">{command}</pre>
+      {environment.length > 0 && <p className="break-all">{t('native.commandEnvironment', { names: environment.join(', ') })}</p>}
+      {/* The sandbox policy in one line, because it is one decision; the exact
+          policy stays one click away instead of pushing the answers off screen. */}
+      {sandbox?.kind === 'required' && <details data-sandbox-details>
+        <summary className="cursor-pointer rounded border border-border-subtle bg-surface-hover px-2 py-1 text-text-secondary">
+          {t(networkAllowed
+            ? 'native.commandSandboxSummaryNetwork'
+            : 'native.commandSandboxSummary')}
+        </summary>
+        <div className="mt-2 space-y-1">
+          <p className="text-state-warning-fg">{t('native.commandSandboxRequired')}</p>
+          <p>{t(networkAllowed
+            ? 'native.commandSandboxNetworkAllowed'
+            : 'native.commandSandboxNetworkDenied')}</p>
+          <p>{t('native.commandSandboxWriteRoots')}</p>
+          {sandbox.readWrite.map((path) => <p key={path} className="break-all font-mono">{displayPath(path)}</p>)}
+          {sandbox.readExecute.length > 0 && <>
+            <p>{t('native.commandSandboxReadExecute')}</p>
+            {sandbox.readExecute.map((path) => <p key={path} className="break-all font-mono">{displayPath(path)}</p>)}
+          </>}
+          <p>{t('native.commandSandboxSystemRead', { access: sandbox.systemRead })}</p>
+          <p className="break-all">{t('native.commandSandboxTemporary', { temporary: sandbox.temporary })}</p>
+          <p>{t('native.commandSandboxLimits', { limits: sandbox.limits })}</p>
+          {sandbox.gitWorktree && <p className="text-state-warning-fg">{t('native.commandSandboxGitWorktree', { note: sandbox.gitWorktree })}</p>}
+        </div>
+      </details>}
+      {showSafetyWarning && sandbox?.kind !== 'required' && <p className="text-state-warning-fg">
+        {sandbox ? t('native.commandSandboxIncomplete') : t('native.commandUnsandboxed')}
+      </p>}
+    </>}
+    <details data-technical-details><summary>{t('native.technicalDetails')}</summary>
+      {typeof proposal.tool === 'string' && <p className="mt-1 font-mono text-xs text-text-secondary">{proposal.tool}</p>}
       <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2">{JSON.stringify(preview, null, 2)}</pre>
     </details>
   </div>;

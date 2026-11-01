@@ -15,6 +15,7 @@ pub use app::{
     SaveResult, SettingsFileProblem,
 };
 pub use defaults::{
-    default_settings, is_global_only_key, is_known_key, is_launch_key, APP_WIDE_KEYS, LAUNCH_KEYS,
+    apply_legacy_harness, default_settings, is_global_only_key, is_known_key, is_launch_key,
+    APP_WIDE_KEYS, LAUNCH_KEYS, LEGACY_HARNESS,
 };
 pub use watcher::SettingsWatcher;

@@ -21,10 +21,10 @@ describe('normalizeDockLayout', () => {
 
   it('keeps the saved order', () => {
     const result = normalizeDockLayout({
-      order: [DockItemId.SETTINGS, DockItemId.MCP_SERVERS, DockItemId.BACKGROUND_TASKS],
+      order: [DockItemId.RUNTIME_RESOURCES, DockItemId.MCP_SERVERS, DockItemId.BACKGROUND_TASKS],
       visible: [],
     });
-    expect(result.order.slice(0, 3)).toEqual([DockItemId.SETTINGS, DockItemId.MCP_SERVERS, DockItemId.BACKGROUND_TASKS]);
+    expect(result.order.slice(0, 3)).toEqual([DockItemId.RUNTIME_RESOURCES, DockItemId.MCP_SERVERS, DockItemId.BACKGROUND_TASKS]);
   });
 
   // A newly shipped item is absent from every layout saved before it existed. It
@@ -55,16 +55,18 @@ describe('normalizeDockLayout', () => {
   });
 
   // Items this fork removed from the dock: the usage battery, the remote tunnel,
-  // the account switcher and the new-tab button. A layout saved while they
-  // existed still opens, keeping the order of the items that remain.
+  // the account switcher, the new-tab button and the settings button. A layout
+  // saved while they existed still opens, keeping the order of the items that
+  // remain.
   it('drops items removed from the dock from a layout saved by an older build', () => {
     const result = normalizeDockLayout({
-      order: ['newTab', DockItemId.SCHEDULED_MESSAGES, 'tunnel', 'tokenBattery', DockItemId.SETTINGS] as DockItemId[],
-      visible: ['newTab', 'accountSwitcher', DockItemId.SETTINGS] as DockItemId[],
+      order: ['newTab', DockItemId.SCHEDULED_MESSAGES, 'tunnel', 'tokenBattery', 'settings', DockItemId.MCP_SERVERS] as DockItemId[],
+      visible: ['newTab', 'accountSwitcher', 'settings', DockItemId.MCP_SERVERS] as DockItemId[],
     });
-    expect(result.order.slice(0, 2)).toEqual([DockItemId.SCHEDULED_MESSAGES, DockItemId.SETTINGS]);
+    expect(result.order.slice(0, 2)).toEqual([DockItemId.SCHEDULED_MESSAGES, DockItemId.MCP_SERVERS]);
     expect(result.order).toHaveLength(ALL_IDS.length);
-    expect(result.visible).toEqual([DockItemId.SETTINGS]);
+    expect(result.order).not.toContain('settings');
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
   });
 
   it('keeps the first occurrence when an id is duplicated in order', () => {
@@ -74,17 +76,17 @@ describe('normalizeDockLayout', () => {
 
   it('drops non-string entries without discarding the rest', () => {
     const result = normalizeDockLayout({
-      order: [null as unknown as DockItemId, DockItemId.SETTINGS],
+      order: [null as unknown as DockItemId, DockItemId.RUNTIME_RESOURCES],
       visible: [],
     });
-    expect(result.order[0]).toBe(DockItemId.SETTINGS);
+    expect(result.order[0]).toBe(DockItemId.RUNTIME_RESOURCES);
   });
 
   // order always ends up covering every known id (unplaced ones are appended), so
   // a visible id absent from the SAVED order can still surface once order fills
   // in — it is only dropped when the id itself is unrecognized (covered above).
   it('does not drop a visible id merely because the saved order omitted it', () => {
-    const result = normalizeDockLayout({ order: [DockItemId.SETTINGS], visible: [DockItemId.MCP_SERVERS] });
+    const result = normalizeDockLayout({ order: [DockItemId.RUNTIME_RESOURCES], visible: [DockItemId.MCP_SERVERS] });
     expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
   });
 

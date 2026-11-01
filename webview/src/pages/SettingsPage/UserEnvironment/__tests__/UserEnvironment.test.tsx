@@ -44,7 +44,7 @@ describe('User Env settings', () => {
     await open();
     send.mockImplementation(type => type === MessageType.TEST_CONNECTION ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ status: 'ok' }));
     fireEvent.change(screen.getByLabelText('ANTHROPIC_BASE_URL'), { target: { value: 'https://new.example' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect(send).toHaveBeenLastCalledWith(MessageType.TEST_CONNECTION, { values: { ...values, ANTHROPIC_BASE_URL: 'https://new.example' } }, { timeout: 20_000 });
     fireEvent.change(screen.getByLabelText('ANTHROPIC_MODEL'), { target: { value: 'changed' } });
     await act(async () => { finish({ status: 'ok', code: 'connected' }); });
@@ -52,7 +52,7 @@ describe('User Env settings', () => {
   });
   it('shows successful API evidence and clears it as soon as fields change', async () => {
     await open();
-    fireEvent.click(screen.getByRole('button', { name: 'Test Connection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect(await screen.findByText(/The API accepted this token and model/)).toHaveTextContent('HTTP 200');
     fireEvent.change(screen.getByLabelText('ANTHROPIC_AUTH_TOKEN'), { target: { value: 'changed' } });
     expect(screen.queryByText(/The API accepted/)).not.toBeInTheDocument();
@@ -76,7 +76,7 @@ describe('User Env settings', () => {
     render(<UserEnvironment />);
     await waitFor(() => expect(screen.queryByText(/Reading User Env/)).not.toBeInTheDocument());
     expect(screen.getByLabelText('ANTHROPIC_AUTH_TOKEN')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Test Connection' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled();
   });
   it('re-saves the original value after an uncertain failed write, allowing the user to undo the edit', async () => {
     await open();

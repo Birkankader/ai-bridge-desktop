@@ -16,7 +16,7 @@ export interface UseAttachmentsReturn {
   handleDrop: (e: React.DragEvent) => void;
 }
 
-export function useAttachments({ enabled = true }: { enabled?: boolean } = {}): UseAttachmentsReturn {
+export function useAttachments({ enabled = true, imagesEnabled = true }: { enabled?: boolean; imagesEnabled?: boolean } = {}): UseAttachmentsReturn {
   const { t } = useTranslation('chat');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -24,6 +24,7 @@ export function useAttachments({ enabled = true }: { enabled?: boolean } = {}): 
 
   const addImageAttachment = useCallback(async (file: File) => {
     if (!enabled) { setError(t('native.attachmentsUnavailable')); return; }
+    if (!imagesEnabled) { setError(t('native.imagesUnavailable')); return; }
     // Clear previous error
     setError(null);
 
@@ -64,7 +65,7 @@ export function useAttachments({ enabled = true }: { enabled?: boolean } = {}): 
     });
 
     setAttachments((prev) => [...prev, attachment]);
-  }, [t, enabled]);
+  }, [t, enabled, imagesEnabled]);
 
   const addFileAttachment = useCallback((absolutePath: string, fileName: string, size?: number) => {
     if (!enabled) { setError(t('native.attachmentsUnavailable')); return; }

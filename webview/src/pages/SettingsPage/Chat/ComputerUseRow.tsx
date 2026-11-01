@@ -11,18 +11,25 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
  */
 export function ComputerUseRow() {
   const isOverridden = useIsOverriddenByProject();
-  const { scopeSettings, updateSetting } = useSettings();
+  const { scope, scopeSettings, settings, updateSetting } = useSettings();
   const { t } = useTranslation('settings');
   const enabled = scopeSettings[SettingKey.COMPUTER_USE] ?? DEFAULT_SETTINGS[SettingKey.COMPUTER_USE];
+  // In project scope the project inherits the global harness unless it overrides it, and the
+  // merged settings already resolve that. On the global tab only the global file is in view.
+  const harness = scope === 'project'
+    ? settings[SettingKey.HARNESS]
+    : scopeSettings[SettingKey.HARNESS] ?? DEFAULT_SETTINGS[SettingKey.HARNESS];
+  const native = harness === 'native';
 
   return (
     <SettingRow
       label={t('general.computerUse.label')}
-      description={t('general.computerUse.description')}
+      description={native ? t('native.cliOnlySetting') : t('general.computerUse.description')}
       isOverridden={isOverridden(SettingKey.COMPUTER_USE)}
     >
       <ToggleSwitch
         checked={enabled}
+        disabled={native}
         onChange={(checked) => updateSetting(SettingKey.COMPUTER_USE, checked)}
         ariaLabel={t('general.computerUse.label')}
       />

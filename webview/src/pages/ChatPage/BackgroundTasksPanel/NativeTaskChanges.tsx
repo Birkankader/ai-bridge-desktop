@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
-import { MessageType, type NativeTask, type NativeTaskChangedFile, type NativeTaskChangeFilePage, type NativeTaskChangesPage, type NativeTaskDetail, type NativeTaskFileVersion, type NativeTaskScope } from '@/shared';
+import { MessageType, type NativeTask, type NativeTaskApplyPreview, type NativeTaskApplyResult, type NativeTaskChangedFile, type NativeTaskChangeFilePage, type NativeTaskChangesPage, type NativeTaskDetail, type NativeTaskFileVersion, type NativeTaskScope } from '@/shared';
 
 const button = 'rounded border border-border-default px-3 py-1.5 text-xs hover:bg-surface-hover disabled:opacity-50';
 
@@ -94,6 +94,9 @@ export function NativeTaskChanges({ task, detail, scope }: { task: NativeTask; d
   const [loading, setLoading] = useState(false);
   const [opening, setOpening] = useState<'worktree' | 'saved_changes' | null>(null);
   const [error, setError] = useState('');
+  const [apply, setApply] = useState<NativeTaskApplyPreview | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [applyNotice, setApplyNotice] = useState('');
   const request = useRef(0);
   const selectedFile = files.find(file => file.fileId === selected);
   useEffect(() => () => { request.current++; }, []);
@@ -115,6 +118,23 @@ export function NativeTaskChanges({ task, detail, scope }: { task: NativeTask; d
     try { await send(MessageType.OPEN_NATIVE_TASK_FOLDER, { ...scope, target }); }
     catch (reason) { setError(String(reason)); }
     finally { setOpening(null); }
+  };
+  const previewApply = async () => {
+    setApplying(true); setError(''); setApplyNotice('');
+    try { setApply(await send<NativeTaskApplyPreview>(MessageType.PREVIEW_NATIVE_TASK_APPLY, { ...scope })); }
+    catch (reason) { setError(String(reason)); }
+    finally { setApplying(false); }
+  };
+  const confirmApply = async () => {
+    if (!apply?.applyId) return;
+    setApplying(true); setError('');
+    try {
+      const result = await send<NativeTaskApplyResult>(MessageType.APPLY_NATIVE_TASK_RESULT, { ...scope, applyId: apply.applyId });
+      setApply(null);
+      setApplyNotice(t('delegation.applyApplied', { count: result.files.length }));
+      setFiles([]); setOffset(0);
+    } catch (reason) { setError(String(reason)); }
+    finally { setApplying(false); }
   };
   return <section aria-label={t('delegation.changes')} className="space-y-2">
     <h3 className="text-sm font-semibold">{t('delegation.changes')}</h3>
@@ -145,6 +165,32 @@ export function NativeTaskChanges({ task, detail, scope }: { task: NativeTask; d
         {offset !== null && <button type="button" className={button} disabled={loading} onClick={() => { void load(); }}>{t(files.length ? 'delegation.moreChanges' : 'delegation.loadChanges')}</button>}
         {offset === null && files.length === 0 && <p className="text-xs text-text-secondary">{t('delegation.noChildChanges')}</p>}
         {selectedFile && <SavedFile key={`${changes.manifestSha256}:${selectedFile.fileId}`} file={selectedFile} scope={scope} />}
+        <div data-native-task-apply className="space-y-2 rounded border border-border-subtle p-2">
+          <h4 className="text-xs font-semibold">{t('delegation.applyHeading')}</h4>
+          <p className="text-xs text-text-secondary">{t('delegation.applyRestorable')}</p>
+          {!apply && <button type="button" className={button} disabled={applying} onClick={() => { void previewApply(); }}>{t('delegation.applyPreview')}</button>}
+          {apply && <>
+            <p className="text-xs text-text-secondary">{t('delegation.applyExactDiff')}</p>
+            {apply.files.length === 0 && <p className="text-xs text-text-secondary">{apply.message ?? t('delegation.applyNoFiles')}</p>}
+            {apply.message && apply.files.length > 0 && <p className="text-xs text-text-secondary">{apply.message}</p>}
+            {apply.files.map(file => <details key={file.path} open className="rounded border border-border-subtle p-2">
+              <summary className="cursor-pointer break-all text-xs font-semibold">{file.path} · {t(`delegation.changeType.${file.change}`)}</summary>
+              {file.conflict
+                ? <p role="alert" className="mt-1 text-xs text-state-error-fg">{t('delegation.applyConflict', { reason: file.conflict })}</p>
+                : <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div><p className="text-xs font-semibold">{t('native.before')}</p><pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words text-xs" dir="ltr">{file.beforeText}</pre></div>
+                    <div><p className="text-xs font-semibold">{t('native.after')}</p><pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words text-xs" dir="ltr">{file.afterText}</pre></div>
+                  </div>}
+            </details>)}
+            {apply.conflicts.length > 0 && <ul className="list-disc ps-4 text-xs text-state-error-fg">{apply.conflicts.map(conflict => <li key={`${conflict.path}:${conflict.reason}`} className="break-all">{conflict.path}: {conflict.reason}</li>)}</ul>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={button} disabled={!apply.canApply || applying} onClick={() => { void confirmApply(); }}>{t('delegation.applyConfirm')}</button>
+              <button type="button" className={button} disabled={applying} onClick={() => setApply(null)}>{t('delegation.applyCancel')}</button>
+            </div>
+            {!apply.canApply && <p className="text-xs text-text-secondary">{t('delegation.applyBlocked')}</p>}
+          </>}
+          {applyNotice && <p role="status" className="text-xs text-state-success-fg">{applyNotice}</p>}
+        </div>
       </>}
       {error && <p role="alert" className="text-xs text-state-error-fg">{error}</p>}
     </>}

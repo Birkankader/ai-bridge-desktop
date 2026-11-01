@@ -26,13 +26,13 @@ describe('useDockLayout', () => {
     const { result } = renderHook(() => useDockLayout());
 
     act(() => {
-      result.current.update((current) => toggleDockVisible(current, DockItemId.SETTINGS));
+      result.current.update((current) => toggleDockVisible(current, DockItemId.RUNTIME_RESOURCES));
       result.current.update((current) => toggleDockVisible(current, DockItemId.MCP_SERVERS));
     });
 
     expect(saves.map((save) => save.value.visible)).toEqual([
-      [DockItemId.SETTINGS],
-      [DockItemId.SETTINGS, DockItemId.MCP_SERVERS],
+      [DockItemId.RUNTIME_RESOURCES],
+      [DockItemId.RUNTIME_RESOURCES, DockItemId.MCP_SERVERS],
     ]);
     expect(saves.every((save) => save.scope === 'global')).toBe(true);
   });

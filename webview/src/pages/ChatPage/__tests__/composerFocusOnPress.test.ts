@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { isPlainTranscriptClick, pressedControl, pressedPromptDock, pressedTranscript } from '../composerFocusOnPress';
+import { isPlainTranscriptClick, pressedBottomPanel, pressedControl, pressedPromptDock, pressedTranscript } from '../composerFocusOnPress';
 
 function mount(html: string): HTMLElement {
   document.body.innerHTML = html;
@@ -59,5 +59,12 @@ describe('composer focus on press', () => {
     // The card sits inside the transcript, yet a plain click on it must not hand focus to the composer.
     expect(onPress(document.getElementById('card')!, plain)).toBe(false);
     expect(onPress(document.getElementById('text')!, plain)).toBe(true);
+  });
+
+  it('leaves the bottom panels their own focus, so a terminal keeps the keyboard', () => {
+    mount('<section data-bottom-panel="terminal"><div id="screen"><span id="row">$</span></div></section><p id="outside">t</p>');
+    expect(onPress(document.getElementById('screen')!, pressedBottomPanel)).toBe(true);
+    expect(onPress(document.getElementById('row')!, pressedBottomPanel)).toBe(true);
+    expect(onPress(document.getElementById('outside')!, pressedBottomPanel)).toBe(false);
   });
 });

@@ -5,7 +5,7 @@
  * above the composer when the window is a workspace's.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 import { SettingsProvider } from '@/contexts/SettingsContext';
@@ -17,7 +17,7 @@ import { SessionState } from '@/types';
 import { buildProjects } from '@/workspaces/projectTags';
 import { ChatInput } from '../index';
 
-const SENTENCE = "Linked projects are used only with Claude Code; this chat's agent works in the main project alone.";
+const SENTENCE = "Linked projects are used only with Claude Code and the built-in agent; this chat's agent works in the main project alone.";
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' },
@@ -60,7 +60,6 @@ vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({ useConfirmDialog
 vi.mock('../ContextWindowTag', () => ({ ContextWindowTag: () => null }));
 vi.mock('../IdeSelectionTag', () => ({ IdeSelectionTag: () => null }));
 vi.mock('../ModelTag', () => ({ ModelTag: () => null }));
-vi.mock('../AttachMenu', () => ({ AttachMenu: () => null }));
 vi.mock('@/pages/ChatPage/ModelSwitchOverlay', () => ({ ModelSwitchOverlay: () => null, SWITCH_MODEL_EVENT: 'switch-model' }));
 
 const projects = buildProjects(['/work/ai-bridge', '/work/site']);
@@ -97,11 +96,24 @@ beforeEach(() => {
 });
 
 describe('a chat on a harness, in a workspace window', () => {
-  it('keeps native attachments unavailable with an explanation', () => {
+  it('keeps text attachments available for the built-in agent while images follow the model', () => {
     mount('native');
+    // Text files work without image input, so the paperclip is enabled; only the image entry is
+    // disabled, with the explanation that used to be the paperclip's.
     const attach = screen.getByRole('button', { name: 'Attach file' });
-    expect(attach).toBeDisabled();
-    expect(attach).toHaveAttribute('title', 'Attachments are not available with AI Bridge yet; ask it to read a project file.');
+    expect(attach).toBeEnabled();
+    expect(attach).toHaveAttribute('title', 'Attach file');
+    fireEvent.click(attach);
+    const image = screen.getByRole('button', { name: 'Image' });
+    expect(image).toBeDisabled();
+    expect(image).toHaveAttribute('title', 'This model does not take images. Attach a text file instead.');
+    // The explanation is visible in the menu, not only a title on a disabled control.
+    expect(
+      screen.getByText('This model does not take images. Attach a text file instead.'),
+    ).toBeVisible();
+    // A folder attachment can only be refused by the built-in agent, so it is not offered at all.
+    expect(screen.queryByRole('button', { name: 'Folder' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'File' })).toBeVisible();
   });
   it('says above the composer that linked projects are used only with Claude Code', () => {
     mocks.workspaces = workspaces('ready', true);
@@ -123,6 +135,12 @@ describe('a chat on Claude Code, in the same window', () => {
     expect(screen.queryByText(SENTENCE)).not.toBeInTheDocument();
     expect(lastMention().onLinkProject).toBeTypeOf('function');
   });
+
+  it('still offers the folder attachment, which a CLI runtime carries as a path line', () => {
+    mount('claude');
+    fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+    expect(screen.getByRole('button', { name: 'Folder' })).toBeVisible();
+  });
 });
 
 describe('a chat on a harness, in a project window', () => {
@@ -135,7 +153,16 @@ describe('a chat on a harness, in a project window', () => {
     expect(screen.queryByText(SENTENCE)).not.toBeInTheDocument();
   });
 
-  it('says it in the footer of the @ menu, in place of the group of projects it cannot link', () => {
+  it('says nothing in the @ menu when this project window has no linked projects', () => {
+    mocks.mentionActive = true;
+    mount('opencode');
+    // There is nothing to ignore, so the note would be noise (readability brief).
+    expect(document.querySelector('[data-mention-note]')).toBeNull();
+    expect(lastMention().onLinkProject).toBeUndefined();
+  });
+
+  it('says it in the footer of the @ menu when the workspace really has linked projects', () => {
+    mocks.workspaces = workspaces('ready', true);
     mocks.mentionActive = true;
     mount('opencode');
     expect(document.querySelector('[data-mention-note]')).toHaveTextContent(SENTENCE);

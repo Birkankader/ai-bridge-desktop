@@ -186,6 +186,14 @@
     "quoteSelection": "Citar na resposta",
     "copyCode": "Copiar bloco de código",
     "copyMessage": "Copiar mensagem",
+    "openFile": "Abrir arquivo",
+    "revealIn": "Mostrar em {{app}}",
+    "copyPath": "Copiar caminho",
+    "fileManager": {
+      "explorer": "Explorador",
+      "finder": "Finder",
+      "files": "Arquivos"
+    },
     "selectMessage": "Selecionar mensagem",
     "copied": "Copiado",
     "pasteUnavailable": "Não foi possível ler a área de transferência. Cole com {{shortcut}}."

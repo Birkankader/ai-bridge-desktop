@@ -36,6 +36,8 @@ export interface CreateWorkspaceInput {
   mainProject: string;
   linkedProjects: string[];
   readLinkedClaudeMd?: boolean;
+  /** The folder itself is becoming this workspace: it keeps the folder's chats. */
+  includesProjectChats?: boolean;
 }
 
 export interface UpdateWorkspaceInput {
@@ -98,6 +100,7 @@ export class WorkspacesApi {
       mainProject: input.mainProject,
       linkedProjects: input.linkedProjects,
       ...(input.readLinkedClaudeMd !== undefined ? { readLinkedClaudeMd: input.readLinkedClaudeMd } : {}),
+      ...(input.includesProjectChats ? { includesProjectChats: true } : {}),
     });
   }
 

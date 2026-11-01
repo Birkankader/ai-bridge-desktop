@@ -6,7 +6,8 @@ use super::resolve::{ResolveDiffOutcome, ResolveDiffParams};
 use super::{ReviewLink, Reviews};
 use crate::connections::Connections;
 use crate::host::{
-    FileChanged, Host, HostError, HostResult, PickMode, ReviewBaseNotice, ReviewRedraw, WatchHandle,
+    FileChanged, Host, HostError, HostResult, PickMode, ReviewBaseNotice, ReviewRedraw,
+    TaskbarState, WatchHandle, WindowChrome, WindowTheme,
 };
 use crate::protocol::MessageType;
 use crate::sessions::LiveSessions;
@@ -224,6 +225,45 @@ impl Host for WatchedHost {
     }
 
     async fn open_devtools(&self, _: Option<&str>) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn window_chrome(&self, _: &str) -> HostResult<WindowChrome> {
+        Ok(WindowChrome {
+            decorated: true,
+            maximized: false,
+        })
+    }
+
+    async fn window_minimize(&self, _: &str) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn window_toggle_maximize(&self, _: &str) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn window_close(&self, _: &str) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn window_start_dragging(&self, _: &str) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn window_ready(&self, _: &str) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn set_window_theme(&self, _: &str, _: WindowTheme) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn set_taskbar_state(&self, _: &str, _: TaskbarState) -> HostResult<()> {
+        Ok(())
+    }
+
+    async fn reveal_path(&self, _: &str) -> HostResult<()> {
         Ok(())
     }
 

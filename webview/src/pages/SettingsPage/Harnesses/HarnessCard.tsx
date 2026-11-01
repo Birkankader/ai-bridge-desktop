@@ -19,6 +19,9 @@ export function HarnessCard({ harness, status, checking, inUse, installing, inst
   const { t } = useTranslation('settings');
   const found = status?.installed === true;
   const state = checking ? 'checking' : found ? 'ready' : 'missing';
+  // Claude Code's version and path belong to its own box below, where they can
+  // also be changed; here only whether it can run a chat matters.
+  const claude = harness === 'claude';
   const dot = state === 'ready' ? 'bg-state-success-fg' : state === 'missing' ? 'bg-state-error-fg' : 'bg-text-tertiary';
   // A copy AI Bridge installed can be updated the same way; others belong to whoever installed them.
   const canInstall = !!onInstall && !!status?.installable && (!found || status.source === 'managed');
@@ -36,15 +39,16 @@ export function HarnessCard({ harness, status, checking, inUse, installing, inst
           </div>
           <p className="mt-1 text-sm text-text-secondary" role="status">
             {state === 'checking' ? t('harnesses.checking')
-              : state === 'ready' ? (status?.version ? t('harnesses.readyVersion', { version: status.version }) : t('harnesses.ready'))
+              : state === 'ready' ? (!claude && status?.version ? t('harnesses.readyVersion', { version: status.version }) : t('harnesses.ready'))
               : t('harnesses.notFound')}
           </p>
-          {found && status?.location && (
+          {!claude && found && status?.location && (
             <p className="mt-1 text-xs text-text-tertiary break-all">
               {status.source ? `${t(`harnesses.source.${status.source}`)} · ` : ''}
               <span className="font-mono">{status.location}</span>
             </p>
           )}
+          {claude && <p className="mt-1 text-xs text-text-tertiary">{t('harnesses.claudeDetails')}</p>}
           {status?.error && <p className="mt-1 text-xs text-state-error-fg whitespace-pre-wrap break-words">{status.error}</p>}
         </div>
         {canInstall && (

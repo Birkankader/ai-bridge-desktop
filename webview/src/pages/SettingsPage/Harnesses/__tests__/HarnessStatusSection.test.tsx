@@ -30,20 +30,28 @@ beforeEach(() => {
 });
 
 describe('HarnessStatusSection', () => {
-  it('lists every harness with its state, version and where it was found', async () => {
-    render(<HarnessStatusSection />);
+  it('shows the one agent it is given, with its state, version and where it was found', async () => {
+    render(<HarnessStatusSection harness="deepseek" />);
 
     await waitFor(() => expect(within(card('deepseek')).getByText('Ready · 0.2.0-rc.2')).toBeInTheDocument());
     expect(send).toHaveBeenCalledWith(MessageType.GET_HARNESS_STATUS, { workingDir: '/project' }, expect.anything());
     expect(within(card('deepseek')).getByText('In use')).toBeInTheDocument();
     expect(within(card('deepseek')).getByText(/Installed by AI Bridge/)).toBeInTheDocument();
-    expect(within(card('claude')).getByText('Ready · 2.1.0')).toBeInTheDocument();
-    expect(within(card('opencode')).getByText('Not found')).toBeInTheDocument();
+    expect(card('claude')).toBeNull();
+  });
+
+  it('leaves Claude Code\'s version and path to its own rows, not twice on the page', async () => {
+    render(<HarnessStatusSection harness="claude" />);
+
+    await waitFor(() => expect(within(card('claude')).getByText('Ready')).toBeInTheDocument());
+    expect(within(card('claude')).getByText(/Version and path are below/)).toBeInTheDocument();
+    expect(within(card('claude')).queryByText(/2\.1\.0/)).toBeNull();
   });
 
   it('installs a missing harness on click', async () => {
-    render(<HarnessStatusSection />);
+    render(<HarnessStatusSection harness="opencode" />);
     const install = await within(card('opencode')).findByRole('button', { name: 'Install' });
+    expect(within(card('opencode')).getByText('Not found')).toBeInTheDocument();
 
     fireEvent.click(install);
 
@@ -52,7 +60,7 @@ describe('HarnessStatusSection', () => {
   });
 
   it('saves the location typed for a harness when the field loses focus', async () => {
-    render(<HarnessStatusSection />);
+    render(<HarnessStatusSection harness="deepseek" />);
     const field = await within(card('deepseek')).findByLabelText('Location');
 
     fireEvent.change(field, { target: { value: ' C:/src/deepseek-harness ' } });

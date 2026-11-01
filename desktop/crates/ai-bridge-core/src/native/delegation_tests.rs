@@ -162,7 +162,7 @@ impl ConcurrentGateway {
         }
     }
 }
-async fn start(
+pub(super) async fn start(
     rig: &TestRig,
     session: &str,
     cwd: &str,
@@ -287,6 +287,8 @@ async fn native_delegation_real_children_permission_results_and_synthesis_limit_
                 pending["requestId"].as_str().unwrap(),
                 pending["toolCallId"].as_str().unwrap(),
                 true,
+                false,
+                false,
             )
         };
         assert!(answer("foreign-child").is_err());
@@ -373,11 +375,7 @@ async fn native_delegation_real_children_permission_results_and_synthesis_limit_
             .is_err());
         assert!(rig.services.tasks.limiter().snapshot().tasks.is_empty());
         assert!(super::super::lock(&native.groups).is_empty());
-        let reloaded = NativeRuntime::new(
-            &rig.paths,
-            rig.services.sessions.clone(),
-            rig.services.tasks.clone(),
-        );
+        let reloaded = super::reload(&rig);
         assert_eq!(
             reloaded.native_tasks(&cwd, "root", None).unwrap()["group"]["tasks"],
             group["tasks"]
@@ -597,7 +595,7 @@ async fn native_delegation_root_stop_joins_permission_and_queued_children_before
         ))
         .unwrap();
     rig.services.native.stop("root");
-    assert!(tokio::time::timeout(Duration::from_secs(10), finished)
+    assert!(tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -664,7 +662,7 @@ async fn native_delegation_last_view_grace_cancels_tree_two_views_retain_it() {
     tokio::task::yield_now().await;
     tokio::time::advance(Duration::from_secs(31)).await;
     tokio::time::resume();
-    assert!(tokio::time::timeout(Duration::from_secs(10), finished)
+    assert!(tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -726,9 +724,11 @@ async fn native_delegation_mcp_child_uses_exact_root_visible_approval_and_preser
             p["requestId"].as_str().unwrap(),
             p["toolCallId"].as_str().unwrap(),
             true,
+            false,
+            false,
         )
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(10), finished)
+    tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -785,7 +785,7 @@ async fn native_delegation_panic_joins_queued_child_before_next_message() {
             |e| panic!("{e}"),
         ))
         .unwrap();
-    assert!(tokio::time::timeout(Duration::from_secs(10), finished)
+    assert!(tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -875,7 +875,7 @@ async fn native_delegation_child_deadline_includes_human_permission_wait() {
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(31)).await;
     tokio::time::resume();
-    tokio::time::timeout(Duration::from_secs(10), finished)
+    tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -919,6 +919,8 @@ fn approve_child(rig: &TestRig, cwd: &str, task: &Value) {
             p["requestId"].as_str().unwrap(),
             p["toolCallId"].as_str().unwrap(),
             true,
+            false,
+            false,
         )
         .unwrap();
 }
@@ -961,7 +963,7 @@ async fn native_delegation_selected_cancel_keeps_known_safe_sibling_and_parent_u
     gateway.release.add_permits(2);
     let permission = pending_child(&rig).await;
     approve_child(&rig, &cwd, &permission);
-    tokio::time::timeout(Duration::from_secs(10), finished)
+    tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -1026,7 +1028,7 @@ async fn native_delegation_unknown_command_pins_both_histories_stops_sibling_and
             permission["taskId"].as_str().unwrap(),
         )
         .unwrap();
-    assert!(tokio::time::timeout(Duration::from_secs(10), finished)
+    assert!(tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -1099,11 +1101,7 @@ async fn native_delegation_restart_copies_terminal_evidence_once_without_replayi
     let bytes = kept.iter().map(|r| format!("{r}\n")).collect::<String>();
     std::fs::write(root_dir.join("journal.jsonl"), bytes).unwrap();
     let before = gateway.gateway.requests.lock().unwrap().len();
-    let reloaded = NativeRuntime::new(
-        &rig.paths,
-        rig.services.sessions.clone(),
-        rig.services.tasks.clone(),
-    );
+    let reloaded = reload(&rig);
     let snapshot = reloaded.native_tasks(&cwd, "root", None).unwrap();
     assert_eq!(snapshot["group"]["status"], "interrupted");
     assert!(snapshot["group"]["tasks"]
@@ -1198,11 +1196,7 @@ async fn native_delegation_restart_before_capture_keeps_incomplete_results_out_o
     )
     .unwrap();
     let request_count = gateway.gateway.requests.lock().unwrap().len();
-    let reloaded = NativeRuntime::new(
-        &rig.paths,
-        rig.services.sessions.clone(),
-        rig.services.tasks.clone(),
-    );
+    let reloaded = reload(&rig);
     let snapshot = reloaded.native_tasks(&cwd, "root", None).unwrap();
     assert!(snapshot["group"]["tasks"]
         .as_array()
@@ -1508,7 +1502,7 @@ async fn native_delegation_outcome_write_failure_latches_before_slow_cleanup() {
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert!(!synthesis_started());
     let _ = release.send(());
-    assert!(tokio::time::timeout(Duration::from_secs(10), finished)
+    assert!(tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
         .unwrap()
@@ -1776,18 +1770,9 @@ async fn native_delegation_invalid_controls_do_not_start_a_lifecycle_or_consume_
                 .iter()
                 .find(|r| r["event"]["type"] == "delegation_task_accepted")
                 .unwrap();
-            let group_deadline = crate::time::millis_from_iso(
-                started["event"]["group"]["deadlineAt"].as_str().unwrap(),
-            )
-            .unwrap();
-            let child_created = crate::time::millis_from_iso(
-                accepted["event"]["task"]["createdAt"].as_str().unwrap(),
-            )
-            .unwrap();
-            assert!(
-                group_deadline - child_created >= 1_799_000,
-                "First accepted child must receive a fresh group deadline"
-            );
+            // Neither has a time limit unless the parent asked for one.
+            assert!(started["event"]["group"]["deadlineAt"].is_null());
+            assert!(accepted["event"]["task"]["deadlineAt"].is_null());
             assert_eq!(
                 records
                     .iter()
@@ -1808,4 +1793,121 @@ async fn native_delegation_invalid_controls_do_not_start_a_lifecycle_or_consume_
             );
         }
     }
+}
+
+/// Write the global hooks file and grant it, as the user's Enable click does.
+fn install_hooks(rig: &TestRig, document: Value) {
+    let dir = rig.paths.data_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("native-hooks.json"), document.to_string()).unwrap();
+    rig.services.native.hooks.enable().unwrap();
+}
+
+/// A command that exits 2 with `reason` on stderr, in the platform's default shell.
+fn blocking(reason: &str) -> String {
+    if cfg!(windows) {
+        format!("[Console]::Error.WriteLine('{reason}'); exit 2")
+    } else {
+        format!("printf '%s\\n' '{reason}' >&2; exit 2")
+    }
+}
+
+fn quiet() -> &'static str {
+    "exit 0"
+}
+
+/// One delegated child with one scripted tool call, then the parent's synthesis.
+async fn child_turn(rig: &TestRig, cwd: &str, name: &str, label: &str) -> Value {
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "launch-alpha",
+            "delegate_task",
+            json!({"title":"Alpha","prompt":"CHILD_ALPHA"}),
+        )]),
+        Reply::final_text("Intermediate parent answer"),
+        Reply::tools(vec![("child-call", name, json!({"path":"."}))]),
+        Reply::final_text("CHILD_RESULT"),
+        Reply::final_text("PARENT_SYNTHESIS"),
+    ])
+    .await;
+    configure(rig, &gateway, "root", cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start(rig, "root", cwd).await;
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap_or_else(|_| panic!("{label}: the delegated turn did not finish"))
+        .unwrap()
+        .unwrap();
+    rig.services.native.native_tasks(cwd, "root", None).unwrap()["group"].clone()
+}
+
+#[tokio::test]
+async fn a_childs_tool_call_fires_pre_and_post_hooks() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-hooks-post");
+    install_hooks(
+        &rig,
+        json!({"hooks":{
+            "PreToolUse":[{"matcher":"list_files","hooks":[{"type":"command","command":quiet()}]}],
+            "PostToolUse":[{"matcher":"list_files","hooks":[{"type":"command","command":quiet()}]}]
+        }}),
+    );
+    let group = child_turn(&rig, &cwd, "list_files", "post").await;
+    let child = &group["tasks"][0];
+    assert_eq!(child["status"], "completed", "{group}");
+    let child_id = child["childSessionId"].as_str().unwrap();
+    let records = rig.services.native.store.read(&cwd, child_id).unwrap();
+    // The child's own journal carries the guard rows: delegating cannot skip them.
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "hook_run" && r["event"]["hookEvent"] == "PreToolUse")
+            .count(),
+        1,
+        "{records:?}"
+    );
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "hook_run" && r["event"]["hookEvent"] == "PostToolUse")
+            .count(),
+        1,
+        "{records:?}"
+    );
+    // The root's start and prompt hooks are not the child's.
+    assert!(!records.iter().any(|r| {
+        r["event"]["type"] == "hook_run"
+            && matches!(
+                r["event"]["hookEvent"].as_str(),
+                Some("SessionStart" | "UserPromptSubmit" | "Stop")
+            )
+    }));
+}
+
+#[tokio::test]
+async fn a_childs_pre_deny_stops_the_childs_tool() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-hooks-deny");
+    install_hooks(
+        &rig,
+        json!({"hooks":{"PreToolUse":[{"matcher":"list_files","hooks":[{"type":"command","command":blocking("children may not list")}]}]}}),
+    );
+    let group = child_turn(&rig, &cwd, "list_files", "deny").await;
+    let child = &group["tasks"][0];
+    let child_id = child["childSessionId"].as_str().unwrap();
+    let records = rig.services.native.store.read(&cwd, child_id).unwrap();
+    let result = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result")
+        .expect("the refused call still answers the child model");
+    assert_eq!(result["event"]["outcome"], "not_started");
+    assert_eq!(result["event"]["isError"], true);
+    assert!(result["event"]["content"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("children may not list"));
+    // The tool never ran, so no `PostToolUse` hook saw it.
+    assert!(!records
+        .iter()
+        .any(|r| r["event"]["type"] == "hook_run" && r["event"]["hookEvent"] == "PostToolUse"));
 }

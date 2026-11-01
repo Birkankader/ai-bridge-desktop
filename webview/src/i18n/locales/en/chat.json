@@ -1,5 +1,15 @@
 {
   "delegation": {
+    "applyHeading": "Apply to this workspace",
+    "applyRestorable": "Nothing is applied until you confirm. Every written file is recorded in the checkpoint ledger and can be restored.",
+    "applyPreview": "Preview apply",
+    "applyExactDiff": "The exact diff against the parent's files as they are now:",
+    "applyNoFiles": "This task recorded no file changes.",
+    "applyConflict": "Conflict: {{reason}}",
+    "applyConfirm": "Apply to workspace",
+    "applyCancel": "Cancel",
+    "applyBlocked": "Resolve the conflicts above, then preview again. Nothing was written.",
+    "applyApplied": "Applied {{count}} file(s) to this workspace.",
     "totalUsageUnavailable": "Combined usage is unavailable for this historical snapshot. Inspect the parent and children subtotals.",
     "childNotice": "Child file checkpoint notice",
     "recoveredResults": "Recovered results from run {{id}}",
@@ -61,7 +71,7 @@
     "ignoredExcluded": "Untracked files ignored by this repository's .gitignore or .git/info/exclude are excluded from the snapshot and saved change list. Global Git ignore rules are not read, so files ignored only globally may be copied. Additional ignored files may remain in the live worktree.",
     "unapplied": "Child changes are retained separately and have not been applied to the source project. App-level apply and merge are not available yet.",
     "retainedOnDelete": "Retained worktree and saved changes survive deleting this chat.",
-    "notSandbox": "Commands and MCP can still affect paths, Git refs and external systems outside the worktree.",
+    "notSandbox": "Commands run under the platform's command policy; MCP tools are not sandboxed. Both can still affect Git refs and external systems.",
     "permissionWorktree": "Child worktree: {{path}} · source: {{source}}.",
     "openWorktree": "Open worktree folder",
     "openSavedChanges": "Open saved changes folder",
@@ -78,9 +88,23 @@
     "moreChangeFile": "Load more saved text",
     "textPreview": "{{encoding}} preview · {{bytes}}/{{total}} raw bytes decoded. More bytes are available.",
     "invalidChangePage": "The saved change page did not match this task or file.",
-    "worktreeState": {"preparing": "Preparing worktree", "ready": "Worktree ready", "failed": "Worktree preparation failed", "interrupted": "Worktree preparation interrupted"},
-    "captureState": {"ready": "Saved changes ready", "incomplete": "Change capture incomplete; inspect the retained worktree", "unavailable": "Saved changes unavailable; inspect the retained worktree"},
-    "changeType": {"added": "Added", "modified": "Modified", "deleted": "Deleted", "mode_changed": "Mode changed"},
+    "worktreeState": {
+      "preparing": "Preparing worktree",
+      "ready": "Worktree ready",
+      "failed": "Worktree preparation failed",
+      "interrupted": "Worktree preparation interrupted"
+    },
+    "captureState": {
+      "ready": "Saved changes ready",
+      "incomplete": "Change capture incomplete; inspect the retained worktree",
+      "unavailable": "Saved changes unavailable; inspect the retained worktree"
+    },
+    "changeType": {
+      "added": "Added",
+      "modified": "Modified",
+      "deleted": "Deleted",
+      "mode_changed": "Mode changed"
+    },
     "status": {
       "queued": "Queued for capacity",
       "starting": "Starting",
@@ -109,24 +133,88 @@
     "toolError": "error",
     "toolNotStarted": "not started",
     "toolOutcomeUnknown": "outcome unknown",
+    "toolStatus": {
+      "running": "Running",
+      "done": "Done",
+      "error": "Failed",
+      "unknown": "Unknown outcome",
+      "declined": "Declined",
+      "not_started": "Not started"
+    },
+    "toolRaw": "Raw record",
+    "newFile": "New file",
+    "noTextChange": "No textual change.",
+    "commandEnvironment": "Passed environment: {{names}}",
+    "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxRequired": "Windows sandbox required. The command will not start if isolation cannot be established.",
+    "commandSandboxNetworkDenied": "Network access: denied.",
+    "commandSandboxIncomplete": "The Windows sandbox policy for this command is incomplete or unreadable. File, network and temporary-directory isolation cannot be verified from this approval.",
+    "commandSandboxWriteRoots": "Writable workspace folders:",
+    "commandSandboxReadExecute": "Read and execute outside the workspace:",
+    "commandSandboxSystemRead": "System locations readable by Windows itself: {{access}}",
+    "commandSandboxTemporary": "Private temporary storage: {{temporary}}",
+    "commandSandboxLimits": "Limits: {{limits}}",
+    "commandSandboxGitWorktree": "Git worktree: {{note}}",
     "toolTerminated": "stopped",
     "imageAttachments": "image attachments",
-    "plan": {"title":"Plan","apply":"Approve plan and apply"},
+    "plan": {
+      "title": "Plan",
+      "apply": "Approve plan and apply",
+      "progress": "Plan {{done}}/{{total}}",
+      "status": {
+        "done": "Done",
+        "in_progress": "In progress",
+        "pending": "Not started"
+      }
+    },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "hook": {
+      "blocked": "Hook blocked this: {{reason}}",
+      "asked": "A hook asked for your approval: {{reason}}",
+      "feedback": "A hook gave the agent feedback: {{reason}}",
+      "continue": "A hook asked the agent to continue: {{reason}}",
+      "ignoredSessionStart": "A SessionStart hook cannot block; its result was ignored.",
+      "context": "A {{event}} hook added context.",
+      "cancelled": "A hook was stopped because you stopped this response.",
+      "warning": "A hook failed ({{event}}): {{reason}}",
+      "noReason": "no reason was given",
+      "eventLabel": "Event",
+      "commandLabel": "Command",
+      "resultLabel": "Result",
+      "exitCode": "exit code {{code}}",
+      "timedOut": "stopped after {{seconds}} s"
+    },
     "rulesLoaded": "Project rules loaded: {{files}}",
     "rulesSkipped": "Project rules skipped: {{files}}",
     "ruleTruncated": "truncated",
+    "skillsLoaded": "Skills loaded: {{files}}",
+    "skillsSkipped": "Skills not listed: {{files}}",
     "allowOnce": "Allow once",
     "deny": "Deny",
     "allowSession": "Allow for this session",
     "allowSessionEdits": "Auto-approve all file edits in this chat",
-    "allowSessionCommand": "Always allow this exact command",
+    "allowSessionCommand": "Allow this exact command for this chat",
     "allowSessionMcp": "Allow this tool for this chat",
     "allowSessionResource": "Allow this resource for this chat",
-    "mcpAllow": "Allow {{server}} · {{tool}}?",
+    "allowPrefixOption": "Always allow commands starting with `{{prefix}}`",
+    "ruleEditorTitle": "Allow a command prefix",
+    "rulePrefixLabel": "Command prefix",
+    "ruleScopeLabel": "Rule scope",
+    "ruleScopeChat": "This chat only",
+    "ruleScopeAll": "All chats",
+    "ruleConfirm": "Allow prefix",
+    "ruleCancel": "Cancel",
+    "ruleInvalid": "Plain words only: no quotes and none of ; & | > < ` $ % ^ ( ) { }.",
+    "networkAllow": "Allow network for this command",
+    "networkNote": "Network reach covers this process tree, including anything it downloads and runs.",
+    "commandSandboxSummaryNetwork": "Runs in the Windows sandbox with network allowed for this command: this project's folders only, temporary files in the sandbox's own storage.",
+    "commandSandboxNetworkAllowed": "Network access: allowed for this command.",
+    "allowedByRule": "Allowed by your rule: {{prefix}}",
+    "mcpAllow": "Allow {{server}} › {{tool}}?",
+    "resourceAllow": "Read {{server}} › {{resource}}?",
     "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed; command and MCP effects are excluded from file checkpoints.",
     "mcpVersion": "Protocol {{version}} · configuration {{revision}}",
     "mcpArguments": "Exact arguments",
@@ -145,8 +233,56 @@
     "before": "Before",
     "after": "After",
     "exactProposal": "Exact proposal",
+    "technicalDetails": "Technical details",
+    "commandSandboxSummary": "Runs in the Windows sandbox: no network, this project's folders only, temporary files in the sandbox's own storage.",
+    "timeoutMinutes": "{{value}} min",
+    "timeoutSeconds": "{{value}} s",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Command Prompt",
     "records": "AI Bridge event records",
-    "attachmentsUnavailable": "Attachments are not available with AI Bridge yet; ask it to read a project file."
+    "recordsEmpty": "This conversation has no recorded native events yet.",
+    "recordsHint": "Complete original events from the provider and the built-in agent, in order. Nothing here is edited or summarised.",
+    "attachmentsUnavailable": "Attachments are not available with AI Bridge yet; ask it to read a project file.",
+    "reverted": "Reverted {{path}}",
+    "imagesUnavailable": "This model does not take images. Attach a text file instead.",
+    "attachments": "attachments",
+    "webFetchUntrusted": "This page's content is untrusted. It is shown to the model as data with its source URL; it cannot change the agent's rules or approvals.",
+    "webFetchAllow": "Allow this web page?",
+    "allowSessionDomain": "Allow {{host}} for this chat",
+    "webSearchUsesKey": "This search uses your {{provider}} key.",
+    "webSearchKeyless": "No key: this search uses {{provider}}'s shared free tier, which has limits.",
+    "webSearchUntrusted": "Search results are untrusted web content. They are shown to the model as data with their links; they cannot change the agent's rules or approvals.",
+    "allowSessionWebSearch": "Allow web search with {{provider}} for this chat",
+    "allowSessionGit": "Allow this exact Git change for this chat",
+    "gitPaths": "Paths staged by this call:",
+    "gitCommitMessage": "Commit message",
+    "gitStaged": "Staged paths included in this commit:",
+    "gitHooksDisabled": "Repository hooks do not run for this commit. Every Git command uses a private, empty hooks folder.",
+    "gitAuthor": "Author: {{name}} <{{email}}>",
+    "gitUnsigned": "This commit is unsigned (--no-gpg-sign).",
+    "gitBranch": "Branch: {{branch}}",
+    "gitPreviousBranch": "From {{branch}}",
+    "gitSwitchClean": "Only an existing branch, and only when no uncommitted changes are in the way.",
+    "gitNoPush": "No push, reset, rebase, force, config change or amend is part of this action.",
+    "modelSwitched": "Switched to {{model}}",
+    "modelPickerTitle": "Model for this chat",
+    "modelPickerModels": "Models",
+    "modelPickerRefresh": "Refresh",
+    "modelPickerRefreshing": "Listing…",
+    "modelPickerTyped": "Model ID",
+    "modelPickerUse": "Use",
+    "modelPickerEmpty": "No models listed yet. Refresh to ask the provider, or type the exact model ID.",
+    "modelPickerProviderSwitch": "This chat goes to {{profile}} ({{protocol}}) from the next message.",
+    "modelPickerMissing": "This chat's provider profile was deleted. Pick a model again before sending.",
+    "modelPickerClose": "Close",
+    "switchModelAction": "Switch model…",
+    "allowForTask": "Allow for this task",
+    "applyTask": {
+      "title": "Bring the changes of \"{{task}}\" into the project?",
+      "intro": "Files to change: {{count}}. They were made in the child chat's own folder and are copied here as shown.",
+      "noText": "Not shown as text.",
+      "textOmitted": "Some of the text is too long to show here. It is still part of what you are approving."
+    }
   },
   "starters": {
     "label": "Start with a draft",
@@ -205,6 +341,13 @@
     }
   },
   "chatInput": {
+    "composer": {
+      "open": "Write a message",
+      "collapse": "Collapse the message area",
+      "commands": "Commands and settings",
+      "commandsHint": "Commands and settings ({{shortcut}})",
+      "draft": "Draft saved"
+    },
     "actionButtons": {
       "attachFile": "Attach file",
       "stopGenerating": "Stop generating",
@@ -243,8 +386,15 @@
       "toSwitch": "to switch",
       "effort": "Effort"
     },
+    "agentNotice": {
+      "message": "This chat runs on {{agent}} and stays on it. New chats use {{next}}.",
+      "newChat": "New chat with {{next}}"
+    },
     "modelTag": {
+      "chooseModel": "Choose a model",
       "switchModel": "Switch model ({{hint}})",
+      "configure": "Set the model in Settings › Agents & models.",
+      "configureNative": "This chat's model comes from the AI Bridge connection in Settings › Agents & models.",
       "setModelNotification": "Set model to {{model}}"
     },
     "placeholder": {
@@ -257,9 +407,6 @@
     "dock": {
       "overflowTitle": "More",
       "dragHint": "Drag to rearrange",
-      "items": {
-        "settings": "Settings"
-      },
       "hideFromDock": "Remove from dock",
       "showInDock": "Add to dock"
     },
@@ -294,7 +441,7 @@
   "acceptPlan": {
     "title": "Accept this plan?",
     "subtitle": "Select text in the preview to add comments",
-    "textareaPlaceholder": "Tell Claude what to do instead",
+    "textareaPlaceholder": "Tell {{agent}} what to do instead",
     "options": {
       "autoAccept": "Yes, and auto-accept",
       "manualApprove": "Yes, and manually approve edits",
@@ -306,7 +453,7 @@
     "expand": "Expand"
   },
   "approvalPanel": {
-    "defaultTextareaPlaceholder": "Tell Claude what to do instead",
+    "defaultTextareaPlaceholder": "Tell {{agent}} what to do instead",
     "escToCancel": "Esc to cancel"
   },
   "askUserQuestion": {
@@ -381,7 +528,13 @@
     "setModelTo": "Set model to {{model}}"
   },
   "permissionBanner": {
-    "textareaPlaceholder": "Tell Claude what to do instead",
+    "stageFiles": "Stage these files?",
+    "commitFiles": "Commit these files?",
+    "createBranch": "Create this branch?",
+    "switchBranch": "Switch to this branch?",
+    "fetchUrl": "Allow fetching {{url}}?",
+    "searchWeb": "Search the web? This query will be sent to {{provider}}.",
+    "textareaPlaceholder": "Tell {{agent}} what to do instead",
     "workflowNotice": "Dynamic workflows run many subagents in parallel and can use a lot of your usage limit. Stop them any time from the tasks panel.",
     "yes": "Yes",
     "no": "No",
@@ -397,6 +550,7 @@
     "readNoFile": "Read this file?",
     "editNotebookWithFile": "Edit notebook {{file}}?",
     "editNotebookNoFile": "Edit this notebook?",
+    "editNativeWithFile": "Edit {{file}}?",
     "allowWorkflow": "Allow Claude to run a workflow {{name}}?",
     "allowTool": "Allow {{tool}}?",
     "sessionLabel": {
@@ -507,7 +661,7 @@
     "baseChanged": {
       "conflict": "This file changed on disk, in the same lines as the change you kept. Refresh to see the current file and decide again.",
       "held": "Approval held.",
-      "noLongerApplies": "The file changed too much for this edit to still fit. Claude needs to look at it again — ask for the change once more.",
+      "noLongerApplies": "The file changed too much for this edit to still fit. {{agent}} needs to look at it again — ask for the change once more.",
       "outside": "This file changed on disk while you were reviewing. Refresh to review against the current file.",
       "refresh": "Refresh",
       "refreshing": "Refreshing…",
@@ -536,7 +690,7 @@
       "output": "Claude's reply still exceeds the output token limit; automatic recovery stopped."
     },
     "stoppedHint": "Your conversation is preserved. Continue where it left off once the connection is back.",
-    "stoppedHintOutput": "Your conversation is preserved. Ask Claude to work in smaller steps, or continue where it left off.",
+    "stoppedHintOutput": "Your conversation is preserved. Ask {{agent}} to work in smaller steps, or continue where it left off.",
     "resumeNow": "Continue where it left off"
   },
   "apiRetry": {
@@ -576,6 +730,20 @@
     "item": "Message {{index}}: {{preview}}",
     "attachmentOnly": "Attachment"
   },
+  "stepGroup": {
+    "reading": "Reading files",
+    "searching": "Searching the project",
+    "exploring": "Exploring the project",
+    "editing": "Editing files",
+    "commands": "Running commands",
+    "agentActivity": "Agent activity",
+    "status": {
+      "running": "Running",
+      "failed": "Failed",
+      "declined": "Declined",
+      "unavailable": "No result"
+    }
+  },
   "entry": {
     "now": "Now",
     "steps_one": "{{count}} step",
@@ -591,7 +759,10 @@
     "reviewLabel": "Review the changes in this conversation"
   },
   "emptyState": {
-    "hint": "Describe your task, attach a file with the paperclip, or type / for commands."
+    "hint": "Describe your task, attach a file with the paperclip, or type / for commands.",
+    "hintNoAttachments": "Describe your task or type / for commands.",
+    "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
+    "setupAgent": "Set up the built-in agent"
   },
   "mcpPrompts": {
     "button": "MCP prompts",
@@ -609,8 +780,8 @@
   "checkpoints": {
     "title": "File checkpoints",
     "noSession": "Open a saved native conversation to inspect file checkpoints.",
-    "coverage": "Only changes made by native edit_file and write_file are covered. Command and MCP effects are excluded.",
-    "historyKept": "Restores files to before the selected turn, including later native edits. The full conversation stays available.",
+    "coverage": "Only files the agent edited are covered. Commands and MCP tools can change files and external systems too, and those effects are not restored here.",
+    "historyKept": "Restores files to before the selected turn, including later edits by the agent. The full conversation stays available.",
     "noCheckpoint": "This turn has no recorded file checkpoint.",
     "restoring": "Restoring files…",
     "closeHint": "Closing this dialog leaves the operation running. Reopen checkpoints to see its status.",
@@ -623,9 +794,18 @@
     "turns": "Recorded turns",
     "refresh": "Refresh",
     "empty": "No file checkpoints yet.",
-    "files": "{{count}} files",
-    "commands": "{{count}} commands",
-    "commandEffects": "{{count}} approved commands ran in this turn. Their effects are not recorded or restored: a command can create, modify, move or delete files anywhere it can reach, including outside this workspace. Only edit_file and write_file changes are restorable here.",
+    "stateNeedsAttention": "Needs attention",
+    "previewThisTurn": "Review restore",
+    "restoreExplains": "Restoring returns every file the agent edited in this turn and later to how it was before this turn. Commands and MCP effects are not undone, and the conversation itself is kept.",
+    "confirmTitle": "Restore these files?",
+    "confirmMessage": "The files the agent edited in this turn return to their state before it. This writes to the workspace and cannot be undone from here.",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "commands_one": "{{count}} command",
+    "commands_other": "{{count}} commands",
+    "commandCount_one": "{{count}} approved command ran in this turn.",
+    "commandCount_other": "{{count}} approved commands ran in this turn.",
+    "commandEffectsDetail": "Command effects are not recorded or restored: a command can create, modify, move or delete files anywhere it can reach, including outside this workspace. Only files the agent edited are restored.",
     "commandUnknown": "At least one command's outcome is unknown; inspect the workspace before restoring.",
     "previewing": "Checking current files…",
     "preview": "File restore preview",
@@ -653,7 +833,10 @@
     "contextBytes": "Serialized context: {{bytes}} bytes · {{count}} messages",
     "unknownLimit": "Model context limit unknown. Bytes are not tokens; no context percentage is estimated.",
     "providerUsage": "Last provider request · {{purpose}} · {{model}} · input {{prompt}} tokens · output {{completion}} tokens · {{requestId}}",
-    "purpose": { "chat": "chat", "compaction": "compaction" },
+    "purpose": {
+      "chat": "chat",
+      "compaction": "compaction"
+    },
     "unknown": "unknown",
     "preview": "Preview older turns",
     "refresh": "Refresh status",
@@ -667,10 +850,19 @@
     "closeHint": "You can close this dialog. Reopen Compact context to see progress and the result.",
     "priorContextKept": "No new summary was activated. The previous context remains selected. Review any error before continuing.",
     "byteChange": "Serialized context: {{before}} → {{after}} bytes. This measures bytes, not token savings.",
+    "conversationSize": "about {{size}} of conversation",
+    "sizeChange": "about {{before}} → {{after}} of conversation",
+    "sizeWithUnit": "{{value}} {{unit}}",
+    "unit": {
+      "bytes": "B",
+      "kilobytes": "KB",
+      "megabytes": "MB"
+    },
+    "technicalDetails": "Technical details",
     "summary": "Inspect summary",
     "notice": "Older context summarized",
     "noticeAutomatic": "Automatically compacted after the model rejected the request as too long",
-      "noticeThreshold": "Context compacted before the next request to stay under the model window",
+    "noticeThreshold": "Context compacted before the next request to stay under the model window",
     "status": {
       "queued": "Compaction queued",
       "running": "Summarizing older turns…",
@@ -679,5 +871,64 @@
       "failed": "Compaction failed",
       "interrupted": "Compaction interrupted. Refresh and preview again to retry."
     }
+  },
+  "panels": {
+    "close": "Close panel",
+    "resize": "Resize panel"
+  },
+  "terminal": {
+    "title": "Terminal",
+    "empty": "No terminal is open. Use + to start one in this project.",
+    "loading": "Loading the terminal…",
+    "newTab": "New terminal",
+    "closeTab": "Close terminal",
+    "openFailed": "The terminal could not be opened.",
+    "loadFailed": "The terminal could not be loaded, so this shell cannot be used. Close the tab.",
+    "exitedCode": "Process exited (code {{code}})"
+  },
+  "files": {
+    "title": "Files",
+    "tree": "Project files",
+    "empty": "No files to show.",
+    "listFailed": "The folder could not be listed.",
+    "noFile": "Select a file to read it here. Nothing is edited.",
+    "openInViewer": "Open in viewer",
+    "openFile": "Open file",
+    "reveal": "Reveal in the file manager",
+    "copyPath": "Copy path",
+    "mention": "Mention in the composer",
+    "closeViewer": "Close viewer",
+    "tooLarge": "This file is larger than the {{limit}} KB the viewer reads ({{bytes}} bytes), so it was not opened. Use the terminal or your editor.",
+    "binary": "This looks like a binary file, so it is not shown.",
+    "bytes": "{{bytes}} bytes"
+  },
+  "processes": {
+    "running_one": "{{count}} background process running",
+    "running_other": "{{count}} background processes running",
+    "stop": "Stop",
+    "stopAll": "Stop all",
+    "stopFailed": "The process could not be stopped.",
+    "startProcessTitle": "Run a background process?",
+    "keepsRunning": "This process has no timeout: it keeps running after the answer, until you stop it, this chat is stopped or deleted, or the app quits. On Windows, a server started in the sandbox cannot be reached from a normal browser (AppContainer loopback needs an administrator exemption the app does not add); watchers, builds and test runners are the intended use."
+  },
+  "childChat": {
+    "notice": "This chat was started by another chat, which directs it. You can watch it and answer what it asks.",
+    "stop": "Stop this task",
+    "backToParent": "Back to the parent chat"
+  },
+  "goal": {
+    "status": {
+      "active": "Goal",
+      "paused": "Goal paused",
+      "achieved": "Goal achieved",
+      "waiting": "Goal waiting for the provider",
+      "exhausted": "Goal out of turns",
+      "cleared": "Goal cleared"
+    },
+    "turns": "Turns: {{used}}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "clear": "Clear",
+    "nextTurn": "The goal is not met yet, so the agent keeps working"
   }
 }

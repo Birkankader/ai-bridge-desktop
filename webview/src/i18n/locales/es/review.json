@@ -1,5 +1,7 @@
 {
   "sheet": {
+    "expand": "Ampliar la revisión",
+    "restore": "Restaurar el tamaño de la revisión",
     "label": "Revisar cambios",
     "close": "Cerrar revisión",
     "kickerProposal": "Propuesta de Claude, aún sin aplicar",
@@ -89,7 +91,33 @@
     "acceptNone": "Todos los cambios están rechazados, no hay nada que aceptar."
   },
   "session": {
-    "kicker": "Ya hecho por Claude en esta conversación",
+    "revertTitle": "Revertir",
+    "revertBasis": "Disponible solo mientras el archivo siga coincidiendo con lo que escribió esta edición.",
+    "revertFile": "Revertir este archivo…",
+    "revertRefused": "No se ofrece revertir este archivo.",
+    "revertWholeFile": "Revertir todo el archivo",
+    "revertHunk": "Revertir el cambio {{number}}",
+    "revertHunkLines": "{{before}} eliminadas · {{after}} añadidas",
+    "revertConfirm": "¿{{target}}? Esto escribirá en el archivo.",
+    "revertYes": "Revertir",
+    "revertCancel": "Cancelar",
+    "revertDone": "Revertido. Puedes restaurarlo desde Puntos de control de archivos.",
+    "revertUnchanged": "No hay nada que revertir.",
+    "appliedChanges": "Cambios aplicados",
+    "netChange": "Cambio neto",
+    "netBasis": "A partir del texto completo que registró cada edición aplicada.",
+    "noNetChange": "Las ediciones aplicadas dejan el texto del archivo sin cambios.",
+    "individualEdits": "Ediciones individuales",
+    "wrapLines": "Ajustar líneas largas",
+    "openFile": "Abrir archivo",
+    "showDocument": "Mostrar documento final",
+    "hideDocument": "Ocultar documento final",
+    "aggregate": {
+      "missing": "El cambio neto no está disponible: una edición registrada de este archivo aún no se ha cargado en la conversación. Cada edición cargada se muestra abajo.",
+      "gap": "El cambio neto no está disponible: las ediciones registradas no forman una cadena continua de antes/después. Cada edición se muestra abajo.",
+      "not-applied": "El cambio neto no está disponible porque una edición de la cadena se rechazó, falló o sigue esperando. Cada edición se muestra abajo.",
+      "incomplete": "El cambio neto no está disponible: al menos una edición no registró el texto completo antes y después. Cada edición se muestra abajo."
+    },
     "readOnly": "Solo lectura",
     "edit": "Edición {{number}} de {{total}}",
     "status": {

@@ -3,10 +3,9 @@ import { useState } from 'react';
 import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { WorkingDirMenu } from '../WorkingDirMenu';
-import { WorkingDirToggle } from '../WorkingDirToggle';
 import { classifyWorkingDirs, type WorkingDirEntry } from '../classifyWorkingDirs';
 import { WorkspacePickerSection } from '@/components/Workspaces/WorkspacePickerSection';
-import { toChatWorkspace, visibleWorkspaces } from '@/workspaces/workspaceModel';
+import { visibleWorkspaces } from '@/workspaces/workspaceModel';
 import type { Workspace } from '@/workspaces/types';
 
 const store = vi.hoisted(() => ({ value: null as null | Record<string, unknown> }));
@@ -196,40 +195,5 @@ describe('the picker\'s search, membership line and note (board 2G)', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     // The refresh button stays.
     expect(within(screen.getByRole('menu')).getByRole('button', { name: /refresh/i })).toBeInTheDocument();
-  });
-});
-
-describe('the rail\'s switcher shows the workspace (board 2D)', () => {
-  const toggle = (workspace: ReturnType<typeof toChatWorkspace> | null) =>
-    render(
-      <WorkingDirToggle
-        variant="rail"
-        isOpen={false}
-        disabled={false}
-        title="Switch project"
-        onClick={vi.fn()}
-        label="ai-bridge"
-        hint="/repo"
-        workspace={workspace}
-      />,
-    );
-
-  it('shows the glyph, the workspace\'s name and its projects as tags in place of the project', () => {
-    toggle(toChatWorkspace(ws()));
-    const button = screen.getByRole('button', { name: 'Workspace: AI Bridge and site. Change' });
-    expect(button).toHaveTextContent('AI Bridge and site');
-    expect(button.querySelector('[data-project-tag="repo"]')).not.toBeNull();
-    expect(button.querySelector('[data-project-tag="site"]')).not.toBeNull();
-    expect(button.querySelector('svg')).not.toBeNull();
-    expect(button).toHaveAttribute('aria-haspopup', 'menu');
-    expect(button).not.toHaveTextContent('/repo');
-  });
-
-  it('is the project\'s name and path without a workspace', () => {
-    toggle(null);
-    const button = screen.getByRole('button');
-    expect(button).toHaveTextContent('ai-bridge');
-    expect(button).toHaveTextContent('/repo');
-    expect(button.querySelector('[data-project-tag]')).toBeNull();
   });
 });

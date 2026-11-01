@@ -1,4 +1,32 @@
 {
+  "hooks": {
+    "title": "Hooks",
+    "description": "Tus propios comandos, ejecutados como tú, fuera del entorno aislado, en momentos concretos del trabajo del agente. Pueden detener o cuestionar una acción; nunca pueden aprobarla.",
+    "empty": "Aún no hay hooks. Añade uno aquí o edita el archivo de hooks.",
+    "stateEnabled": "Activados",
+    "stateChanged": "Este archivo cambió fuera de Ajustes. Ningún hook se ejecuta hasta que revises los comandos y lo actives de nuevo.",
+    "stateBroken": "Este archivo no se puede usar, así que ningún hook se ejecuta.",
+    "stateNotEnabled": "Aún no activado. Ningún hook se ejecuta hasta que revises los comandos y los actives.",
+    "enable": "Activar estos hooks",
+    "brokenReason": "Ningún hook se ejecuta: {{reason}}",
+    "unsupportedTitle": "No compatible aquí",
+    "unsupportedRow": "{{event}} · {{type}}",
+    "toolNames": "Nombres de herramientas para los matchers",
+    "toolNamesNote": "Solo coinciden estos nombres integrados. Las herramientas MCP usan el nombre de la herramienta de la solicitud. Los matchers de eventos sin sujeto (UserPromptSubmit, Stop y SessionStart salvo source) se ignoran.",
+    "addTitle": "Añadir un hook",
+    "event": "Evento",
+    "matcher": "Matcher",
+    "matcherHint": "Vacío o * coincide con todas las herramientas. run_command|edit_file coincide exactamente con esas dos; cualquier otra cosa es una expresión regular.",
+    "command": "Comando",
+    "commandHint": "${CLAUDE_PROJECT_DIR} se sustituye por la carpeta del proyecto.",
+    "timeout": "Tiempo límite (segundos)",
+    "timeoutHint": "Vacío significa 60; como máximo 600.",
+    "shell": "Shell",
+    "shellDefault": "Predeterminado ({{shell}})",
+    "add": "Añadir hook",
+    "delete": "Eliminar",
+    "openFolder": "Abrir carpeta"
+  },
   "nativeMcp": {
     "runtime": "Agent runtime",
     "description": "Global MCP servers for the built-in AI Bridge agent.",
@@ -44,10 +72,45 @@
       "needs-auth": "Authentication required"
     }
   },
+  "webSearch": {
+    "title": "Búsqueda web",
+    "description": "El agente integrado puede buscar en la web mediante el proveedor elegido aquí. Cada búsqueda te muestra primero la consulta.",
+    "provider": "Proveedor",
+    "providerDescription": "Sin clave, las búsquedas usan el nivel gratuito compartido de {{provider}}, que tiene límites.",
+    "providerOffDescription": "La búsqueda web está desactivada: el agente integrado no tiene la herramienta web_search.",
+    "providerExa": "Exa",
+    "providerTavily": "Tavily",
+    "providerOff": "Desactivada",
+    "key": "Clave de API (opcional)",
+    "keyDescription": "La clave no se vuelve a mostrar.",
+    "keyStored": "Clave configurada",
+    "keyMissing": "Sin clave configurada",
+    "clearKey": "Borrar clave",
+    "keyStoredIn": "Almacenamiento de la clave: {{location}}",
+    "keyStoragePlanned": {
+      "windows_credential_manager": "Una clave que añadas se guarda en el Administrador de credenciales de Windows.",
+      "file_private": "Una clave que añadas se guarda en un archivo que solo tú puedes leer.",
+      "unknown": "No se pudo leer el almacén de credenciales; se desconoce dónde se guardaría una clave nueva."
+    },
+    "test": "Probar búsqueda",
+    "testDescription": "Ejecuta una búsqueda fija e inofensiva (\"ai bridge test\") solo al hacer clic.",
+    "testing": "Probando…",
+    "testResults_one": "Llegó {{count}} resultado.",
+    "testResults_other": "Llegaron {{count}} resultados."
+  },
   "native": {
-    "title": "Proveedor de AI Bridge",
+    "connectionTitle": "Conexión de AI Bridge",
+    "connectionTitleNamed": "Conexión de AI Bridge — perfil activo: {{profile}}",
+    "preset": "Proveedor",
+    "presetDescription": "Rellena el protocolo y el endpoint. Elige Personalizado para escribir los tuyos.",
+    "presetCustom": "Personalizado",
+    "presetKeyNote": "La clave de API de este perfil se mantiene. Cámbiala si es de otro proveedor.",
+    "capabilitiesTitle": "Capacidades del modelo",
+    "executionTitle": "Ejecución",
     "endpoint": "URL del endpoint",
     "endpointDescription": "URL exacta de OpenAI Chat Completions para todos los proyectos.",
+    "endpointDescriptionAnthropic": "URL exacta de Anthropic Messages para todos los proyectos.",
+    "endpointNeedsMessages": "Este protocolo necesita una URL que termine en /messages. Hasta entonces no se pueden iniciar chats.",
     "model": "Modelo de AI Bridge",
     "modelDescription": "Identificador de modelo aceptado por tu gateway para todos los proyectos.",
     "requestBudget": "Model-request budget",
@@ -58,23 +121,68 @@
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
-    "imageInputDescription": "Enable image attachments for AI Bridge chats. Only enable this when the configured model and gateway accept image input.",
+    "imageInputDescription": "Para chats de AI Bridge: permitir adjuntar imágenes cuando el modelo y la puerta de enlace configurados aceptan imágenes.",
+    "commandEnv": "Command environment variables",
+    "commandEnvDescription": "Names of process environment variables passed to approved commands (for example CARGO_HOME, JAVA_HOME). Values stay in this app; project files cannot add variables and the provider credential is never passed.",
+    "commandEnvPlaceholder": "CARGO_HOME, JAVA_HOME",
+    "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
+    "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "apiKey": "Clave de API",
-    "apiKeyDescription": "Se guarda de forma privada para todos los proyectos; déjalo vacío para conservar la clave.",
+    "apiKeyDescription": "Se usa para todos los proyectos; déjalo vacío para conservar la clave. Dónde se guarda se indica abajo.",
     "keyStored": "Clave de API configurada",
     "keyMissing": "No hay clave de API configurada",
     "clearKey": "Borrar clave",
     "environmentKey": "Del entorno: {{variable}}",
+    "credentialLocation": {
+      "windows_credential_manager": "Guardada en el Administrador de credenciales de Windows",
+      "file_private": "Guardada en un archivo que solo tú puedes leer",
+      "file_profile": "Guardada en un archivo de tu perfil",
+      "unknown": "No se pudo leer el almacén de credenciales"
+    },
+    "moveKeyToStore": "Mover la clave al Administrador de credenciales de Windows",
+    "movingKey": "Moviendo…",
+    "moveKeyFailed": "No se pudo mover la clave: {{error}}",
     "saveError": "No se pudo guardar el perfil del proveedor.",
     "test": "Probar conexión",
     "testDescription": "Prueba el perfil guardado del proveedor de AI Bridge.",
+    "testNeedsEndpoint": "Escribe primero la URL del endpoint.",
+    "testNeedsModel": "Escribe primero el modelo.",
     "testing": "Probando…",
     "testError": "Falló la prueba de conexión.",
-    "harnessDescription": "Integrado en AI Bridge; no requiere instalar un agente externo."
+    "harnessDescription": "Integrado en AI Bridge; no requiere instalar un agente externo.",
+    "protocol": "Protocolo",
+    "protocolDescription": "Cómo habla AI Bridge con este proveedor. El ID del modelo nunca lo elige.",
+    "protocolAnthropicNote": "El protocolo Anthropic Messages es nuevo y aún no se ha ejecutado contra el servicio real.",
+    "protocols": {
+      "openai_chat_completions": "OpenAI Chat Completions",
+      "anthropic_messages": "Anthropic Messages"
+    },
+    "refreshModels": "Actualizar",
+    "refreshingModels": "Listando…",
+    "profilesTitle": "Perfiles de proveedor",
+    "profilesDescription": "Conexiones con nombre. Los chats nuevos empiezan por el perfil activo; cada chat puede elegir otro. Las credenciales nunca se muestran.",
+    "profilesName": "Nombre",
+    "profilesRename": "Nombre del perfil",
+    "profilesNoModel": "Aún sin modelo",
+    "profilesKeySet": "Clave de API configurada",
+    "profilesKeyMissing": "Sin clave de API",
+    "profilesActive": "Activo",
+    "profilesSetActive": "Usar en chats nuevos",
+    "profilesDuplicate": "Duplicar",
+    "profilesDelete": "Eliminar",
+    "profilesDeleteConfirm": "Eliminar perfil",
+    "profilesCancel": "Cancelar",
+    "profilesNewName": "Nombre del perfil nuevo",
+    "profilesAdd": "Añadir perfil",
+    "profilesDuplicateNote": "La copia empieza sin la clave guardada; vuelve a introducir la credencial.",
+    "profilesCopySuffix": "copia"
+  },
+  "agentTabs": {
+    "label": "Ajustes del agente que se muestran"
   },
   "search": {
     "label": "Buscar un ajuste",
-    "placeholder": "Buscar en todos los ajustes: modelo, Enter, diff, MCP…",
+    "placeholder": "Buscar ajustes…",
     "results": "Ajustes coincidentes",
     "empty": "No hay ajustes coincidentes",
     "open": "Abrir"
@@ -87,8 +195,7 @@
   },
   "layout": {
     "title": "Configuración",
-    "back": "Atrás",
-    "close": "Cerrar"
+    "backToChat": "Volver al chat"
   },
   "save": {
     "pending": "Aún no se ha guardado",
@@ -100,16 +207,43 @@
     "failedFor": "No se pudo guardar {{label}}. Vuelve a abrir Configuración para comprobar el valor."
   },
   "nav": {
-    "model": "Modelo",
-    "chat": "Chat",
-    "permissions": "Permisos",
-    "editor": "Editor",
+    "model": "Agentes y modelos",
+    "behaviour": "Comportamiento y permisos",
     "appearance": "Apariencia",
+    "editor": "Editor y diff",
     "mcp": "Servidores MCP",
+    "about": "Acerca de y diagnóstico"
+  },
+  "groups": {
+    "permissions": "Permisos",
+    "chat": "Chat",
+    "agentTools": "Herramientas del agente",
     "notifications": "Notificaciones",
-    "claudeCode": "Claude Code",
-    "advanced": "Avanzado",
-    "about": "Acerca de"
+    "language": "Idioma",
+    "theme": "Tema y texto",
+    "conversation": "Conversación",
+    "diagnostics": "Diagnóstico"
+  },
+  "commands": {
+    "title": "Tus comandos",
+    "description": "Archivos Markdown que pones en tu propia carpeta de datos. Aparecen en el panel / como tus comandos y se ejecutan como el mensaje que habrías escrito.",
+    "empty": "Aún no hay comandos. Añade un archivo Markdown a la carpeta de comandos.",
+    "openFolder": "Abrir carpeta"
+  },
+  "skills": {
+    "title": "Habilidades",
+    "description": "Carpetas dentro de tu propia carpeta de datos, con un SKILL.md cada una. Cada habilidad activada es un comando / en todos los agentes, y el agente integrado y Claude Code también la usan por sí mismos cuando encaja. Una habilidad puede guiar el trabajo, pero nunca conceder una aprobación ni añadir autoridad.",
+    "empty": "No hay habilidades instaladas. Añade una carpeta de habilidad con un SKILL.md.",
+    "problem": {
+      "name": "El nombre de la carpeta debe usar letras, dígitos, - y _",
+      "not_a_folder": "Una habilidad debe ser una carpeta con un SKILL.md",
+      "unreadable": "No se puede leer el archivo de la habilidad",
+      "symlink": "No se siguen los enlaces",
+      "not_utf8": "El archivo de la habilidad no es UTF-8 válido",
+      "too_large": "El archivo de la habilidad es demasiado grande",
+      "frontmatter": "SKILL.md necesita un nombre y una descripción en su encabezado, y el nombre debe coincidir con la carpeta."
+    },
+    "bundled": "Viene con la app, para cada agente"
   },
   "scope": {
     "label": "Dónde se aplican los cambios",
@@ -121,14 +255,14 @@
   },
   "general": {
     "language": {
-      "label": "Idioma",
-      "description": "Idioma de respuesta preferido de Claude",
+      "label": "Idioma de respuesta",
+      "description": "El idioma en que se escriben las respuestas. No es el idioma de la interfaz.",
       "notSet": "Sin definir (usar global)",
       "placeholder": "Inglés"
     },
     "uiLanguage": {
       "label": "Idioma de la interfaz",
-      "description": "Idioma de la interfaz de la aplicación, independiente del idioma de respuesta de Claude."
+      "description": "El idioma de la propia aplicación, menús y configuración incluidos. Separado del idioma de respuesta."
     },
     "uiDirection": {
       "label": "Activar RTL(Right-to-left)"
@@ -145,12 +279,6 @@
       "label": "Puntos de control de archivos",
       "description": "Guarda una instantánea de los archivos antes de que Claude los edite, para que el retroceso de código pueda restaurarlos."
     },
-    "openSettings": {
-      "label": "Abrir Configuración como",
-      "descriptionDesktop": "Mostrar Configuración en esta ventana o en una ventana nueva.",
-      "sameWindow": "En esta ventana",
-      "newWindow": "En una ventana nueva"
-    },
     "chatPagination": {
       "label": "Paginar historial de chat",
       "description": "Carga mensajes antiguos a medida que te desplazas. Desactivado carga toda la conversación de una vez."
@@ -162,7 +290,7 @@
       "projectUnavailable": "Abre un proyecto para definir un valor de proyecto."
     },
     "fileSuggestion": {
-      "description": "Comando personalizado que crea el índice de archivos @. Igual que el ajuste fileSuggestion en settings.json.",
+      "description": "Un comando que enumera los archivos que Claude Code ofrece tras @; vacío usa su lista integrada.",
       "placeholder": "p. ej., git ls-files --recurse-submodules"
     },
     "autoResumeOnLimit": {
@@ -178,13 +306,13 @@
       "description": "Permite al agente abrir y revisar páginas web y dibujar shaders en un Chrome o Edge sin ventana, dentro de su configuración de permisos."
     },
     "textOnlyModels": {
-      "label": "Modelos que no ven imágenes",
-      "description": "Las imágenes para estos modelos se envían como texto: el texto que lee el OCR, el diseño y los colores. * coincide con todo.",
+      "label": "Modelos de Claude Code que no ven imágenes",
+      "description": "Claude Code envía las imágenes a estos modelos como texto: el texto que lee el OCR, el diseño y los colores. * coincide con todo.",
       "placeholder": "p. ej. glm-5.3-flash, glm-*"
     },
     "chatCompletionsImageModels": {
-      "label": "Imágenes por /v1/chat/completions",
-      "description": "Para estos modelos, una solicitud con imagen va a /v1/chat/completions del gateway. * coincide con todo.",
+      "label": "Imágenes de Claude Code por /v1/chat/completions",
+      "description": "Para estos modelos de Claude Code, una solicitud con imagen va a /v1/chat/completions de la puerta de enlace. * coincide con todo.",
       "placeholder": "p. ej. GLM-5.3-Flash"
     }
   },
@@ -208,7 +336,10 @@
       "fontSize": {
         "label": "Tamaño de fuente",
         "description": "Tamaño de fuente base para la interfaz",
-        "notSetPlaceholder": "Sin definir"
+        "small": "Pequeño",
+        "medium": "Mediano",
+        "large": "Grande",
+        "custom": "Personalizado ({{size}})"
       },
       "lineSpacing": {
         "label": "Interlineado",
@@ -245,6 +376,15 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "permissionRules": {
+    "title": "Reglas de comandos",
+    "description": "Comandos que permitiste por prefijo. Una regla es global y está ligada al shell, al proyecto y al entorno en que se creó; cualquier otro comando vuelve a preguntar. Los archivos en .git y los archivos con enlaces duros siempre preguntan.",
+    "empty": "Aún no hay reglas de comandos. La tarjeta de aprobación de un comando ofrece recordar una.",
+    "shell": "Shell",
+    "project": "Proyecto",
+    "delete": "Eliminar",
+    "inactive": "Inactiva"
+  },
   "permissions": {
     "notSet": "Sin definir (usar global)",
     "bypassMode": {
@@ -258,9 +398,8 @@
   },
   "about": {
     "versionInfo": {
-      "title": "Información de versión",
-      "pluginVersion": "Versión de la aplicación",
       "cliVersion": "Versión de {{appName}}",
+      "environment": "Entorno",
       "ide": "Vista web",
       "os": "Sistema operativo",
       "notDetected": "no detectada",
@@ -318,7 +457,6 @@
     "model": {
       "label": "Modelo predeterminado",
       "description": "Modelo predeterminado para nuevas sesiones",
-      "claudeOnly": "Se aplica a los chats de Claude Code; {{harness}} elige su propio modelo.",
       "defaultRecommended": "Predeterminado (recomendado)",
       "syncToDefault": {
         "label": "Sincronizar los cambios de modelo con el valor predeterminado",
@@ -326,6 +464,7 @@
       }
     },
     "harness": {
+      "defaultAgent": "Agente predeterminado para chats nuevos",
       "label": "Harness del agente",
       "description": "El agente que ejecuta los chats nuevos; OpenCode y DeepSeek Harness necesitan su propia CLI instalada.",
       "externalNote": "{{harness}} empieza con su propio modelo predeterminado; se cambia por chat en el selector de modelos."
@@ -337,7 +476,7 @@
     }
   },
   "badges": {
-    "claudeNative": "Configuración nativa de Claude Code",
+    "claudeNative": "Esta fila edita un ajuste del propio CLI de Claude Code, no un ajuste de AI Bridge.",
     "claudeNativeLabel": "C",
     "projectOverride": "El proyecto sobrescribe este valor. Cambiarlo aquí no tiene efecto",
     "projectOverrideLabel": "Y",
@@ -386,8 +525,9 @@
     "windowsUserEnv": "Windows · Variables de usuario"
   },
   "harnesses": {
-    "title": "Harnesses de agente",
-    "description": "Qué puede ejecutar chats aquí. Los chats nuevos usan el activo; cada chat conserva el suyo.",
+    "title": "Instalación",
+    "description": "Si este agente se encuentra aquí y dónde. Cada chat se queda con el agente con el que empezó.",
+    "claudeDetails": "La versión y la ruta están abajo.",
     "refresh": "Comprobar de nuevo",
     "checking": "Comprobando…",
     "loadError": "No se pudieron comprobar los harnesses. Inténtalo de nuevo.",

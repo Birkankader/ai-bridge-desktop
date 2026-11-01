@@ -26,3 +26,8 @@ export function useBridgeContext(): BridgeContextType {
   }
   return context;
 }
+
+/** The bridge when a provider exists; a rail rendered outside one simply has no content search. */
+export function useBridgeContextOrNull(): BridgeContextType | null {
+  return useContext(BridgeContext);
+}

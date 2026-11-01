@@ -2,6 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 import { MagnifyingGlassIcon } from '@heroicons/react/20/solid';
 import { useRouter } from '@/router';
 import { useTranslation } from '@/i18n';
+import { SETTINGS_SEARCH_INPUT_ID } from '@/components/AppShell/railState';
 import { categoryById, categoryForRoute, type SettingEntry } from './catalog';
 
 interface SettingsSearchValue {
@@ -54,29 +55,26 @@ export function SettingsSearchInput() {
   const { t } = useTranslation('settings');
   const { query, setQuery } = useSettingsSearch();
 
+  // The same field as the chat rail's search, one row above the page list: a
+  // magnifier, the query, and Escape emptying it. Escape never leaves Settings.
   return (
-    <div className="workbench-settings-search border-b border-border-default px-4 py-2.5">
-      <div className="relative">
-        <MagnifyingGlassIcon
-          className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary"
-          aria-hidden
-        />
-        <input
-          type="search"
-          value={query}
-          aria-label={t('search.label')}
-          placeholder={t('search.placeholder')}
-          className="h-9 w-full rounded-lg border border-border-default bg-surface-raised ps-9 pe-3 text-sm text-text-primary placeholder:text-text-tertiary"
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            // The first Escape clears the search; only the next one closes settings.
-            if (event.key === 'Escape' && query) {
-              event.stopPropagation();
-              setQuery('');
-            }
-          }}
-        />
-      </div>
-    </div>
+    <label className="flex h-[34px] shrink-0 items-center gap-2 rounded-lg border border-border-default bg-surface-raised px-2.5 text-text-secondary focus-within:border-border-focus">
+      <MagnifyingGlassIcon className="h-4 w-4 shrink-0" aria-hidden />
+      <input
+        id={SETTINGS_SEARCH_INPUT_ID}
+        type="search"
+        value={query}
+        aria-label={t('search.label')}
+        placeholder={t('search.placeholder')}
+        className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-secondary"
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && query) {
+            event.stopPropagation();
+            setQuery('');
+          }
+        }}
+      />
+    </label>
   );
 }

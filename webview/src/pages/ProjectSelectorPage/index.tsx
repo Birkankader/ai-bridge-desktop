@@ -12,6 +12,9 @@ import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 import { WorkspacesSection } from '@/components/Workspaces/WorkspacesSection';
 import { useStaticDocumentTitle } from '@/hooks/useStaticDocumentTitle';
 import { APP_NAME } from '@/config/app';
+import { WorkbenchMark } from '@/components/WorkbenchMark';
+import { Route } from '@/router/routes';
+import { openSettingsAt } from '@/utils/openSettingsAt';
 
 /**
  * [projects] ordered by the chosen timestamp, newest first.
@@ -96,6 +99,28 @@ export function ProjectSelectorPage() {
   const workspaces = useWorkspacesOrNull();
   const canCreateWorkspace = workspaces?.status === 'ready' && projects.length > 0;
   const searchRef = useRef<HTMLInputElement>(null);
+  // The built-in agent needs a connection before it can do anything: the first
+  // screen offers that as the second step, not as a tutorial. Read straight from
+  // the host instead of the settings cache: this page has no query client of its
+  // own, and a null answer means "not known yet", never "needs setup".
+  const [agentConnected, setAgentConnected] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const profile = await send<{ hasApiKey?: boolean; endpoint?: string; model?: string }>(
+          MessageType.GET_NATIVE_PROVIDER,
+          {},
+        );
+        if (!alive || !profile || typeof profile !== 'object') return;
+        setAgentConnected(profile.hasApiKey === true && !!profile.endpoint && !!profile.model);
+      } catch {
+        // A host that cannot answer simply keeps the first screen to one step.
+      }
+    })();
+    return () => { alive = false; };
+  }, [send]);
+  const needsAgentSetup = agentConnected === false;
 
   // The host's folder dialog answers on the ACK: { path } is the chosen folder, or
   // null when the user cancelled. It waits on the user, so it gets the dialog timeout.
@@ -259,20 +284,31 @@ export function ProjectSelectorPage() {
 
   if (projects.length === 0) {
     return (
-      <div className="absolute inset-0 flex items-center justify-center bg-surface-base">
-        <div className="text-center max-w-md px-4 w-full">
-          <div className="w-12 h-12 mx-auto mb-4 rounded-full bg-surface-overlay flex items-center justify-center">
-            <svg className="w-6 h-6 text-text-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-            </svg>
-          </div>
-          <p className="text-text-secondary text-sm mb-4">{t('empty')}</p>
+      <div className="absolute inset-0 flex items-center justify-center overflow-y-auto bg-surface-base">
+        <div className="w-full max-w-md px-6 py-10 text-center">
+          <WorkbenchMark className="mx-auto mb-4 h-14 w-14" />
+          <h1 className="text-2xl font-semibold text-text-primary">{APP_NAME}</h1>
+          <p className="mt-2 text-sm text-text-secondary">{t('firstRun.lead')}</p>
           <button
+            type="button"
             onClick={() => void handleOpenFolderDialog()}
-            className="w-full border border-dashed border-border-default hover:border-border-strong rounded-lg py-2.5 text-text-tertiary hover:text-text-secondary text-sm transition-colors"
+            className="mt-6 w-full rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-accent-primary-fg transition-colors hover:bg-accent-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
-            + {t('addProject')}
+            {t('firstRun.openFolder')}
           </button>
+          {needsAgentSetup && (
+            <div className="mt-6 rounded-lg border border-border-default bg-surface-raised p-4 text-start">
+              <p className="m-0 text-sm font-semibold text-text-primary">{t('firstRun.connect.title')}</p>
+              <p className="mt-1 text-sm text-text-secondary">{t('firstRun.connect.body')}</p>
+              <button
+                type="button"
+                onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
+                className="mt-3 rounded-md border border-border-default px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+              >
+                {t('firstRun.connect.action')}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -327,13 +363,10 @@ export function ProjectSelectorPage() {
         {/*
           The list takes the window, not a 448px column.
 
-          pe-3 + project-picker-list: without either, a row's kebab trigger
-          sits right against the scrollbar track — this app runs on JCEF/
-          Chromium's classic, space-taking scrollbar (no macOS-style overlay),
-          so that gap is real screen space, not a rendering quirk. pe-3 pulls
-          the row content away from the edge; project-picker-list shrinks the
-          scrollbar itself from Chromium's ~15px default to 6px, matching the
-          thin scrollbar this app already uses for the slash-command panel.
+          pe-3 keeps a row's kebab trigger off the scrollbar track: the app's
+          one thin scrollbar (index.css) still takes real screen space, so that
+          gap is layout, not a rendering quirk. The `project-picker-list` class
+          is kept as the list's name.
         */}
         <div className="project-picker-list min-h-0 flex-1 overflow-y-auto py-3 pe-3">
           <WorkspacesSection query={query} />

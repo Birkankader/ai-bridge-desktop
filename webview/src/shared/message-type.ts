@@ -76,6 +76,22 @@ export enum MessageType {
   GET_SESSIONS = 'GET_SESSIONS',
   /** Load the full message history (JSONL) of one session. */
   LOAD_SESSION = 'LOAD_SESSION',
+  /**
+   * Inbound request. The chats a conversation started, whichever runtime it is on, for the session
+   * rail. Payload `{ workingDir, sessionId }`; ACK `{ sessions }`, one `ChildSessionRow` per child.
+   */
+  GET_CHILD_SESSIONS = 'GET_CHILD_SESSIONS',
+  /**
+   * Inbound request. The root chat and task of a built-in child session. Payload
+   * `{ workingDir, sessionId }`; ACK `{ parent }`, null for any other chat.
+   */
+  GET_SESSION_PARENT = 'GET_SESSION_PARENT',
+  /**
+   * Inbound request. Pause, resume or clear the goal of a built-in chat. Payload
+   * `{ workingDir, sessionId, status: 'paused' | 'active' | 'cleared' }`; ACK `{ status, goal }` or
+   * `{ status: 'error', error }`. A goal is set by the send that carries it (`goal` on the send).
+   */
+  UPDATE_NATIVE_GOAL = 'UPDATE_NATIVE_GOAL',
   /** Load older messages before a specific message cursor (paging). */
   LOAD_OLDER_MESSAGES = 'LOAD_OLDER_MESSAGES',
   /**
@@ -287,6 +303,37 @@ export enum MessageType {
   /** Open a terminal at the working directory. */
   OPEN_TERMINAL = 'OPEN_TERMINAL',
   /**
+   * Open one shell of the user's own in a project folder, owned by the window
+   * that asked: `{ workingDir, cols, rows }`. ACK `{ status: 'ok', terminal }`
+   * with `{ id, shell, title }`, or `{ status: 'error', error }`. This is the
+   * user typing on their own machine, never an agent tool: no sandbox and not
+   * visible to the model. inbound webview→backend
+   */
+  TERMINAL_OPEN = 'TERMINAL_OPEN',
+  /**
+   * Type into one of this window's terminals: `{ terminalId, data }`. The panel keeps
+   * one write in flight per terminal and sends the next only after this one's ACK, so
+   * keystrokes reach the shell in the order they were typed. inbound webview→backend
+   */
+  TERMINAL_WRITE = 'TERMINAL_WRITE',
+  /** Resize one of this window's terminals: `{ terminalId, cols, rows }`. inbound webview→backend */
+  TERMINAL_RESIZE = 'TERMINAL_RESIZE',
+  /** Close one of this window's terminals and end its shell: `{ terminalId }`. inbound webview→backend */
+  TERMINAL_CLOSE = 'TERMINAL_CLOSE',
+  /**
+   * The project's own directory listing for the file panel, honouring
+   * `.gitignore`: `{ workingDir, path }` (`path` is project-relative, empty for
+   * the root). ACK `{ status, entries: [{ name, path, isDirectory }], truncated }`.
+   * inbound webview→backend
+   */
+  LIST_PROJECT_DIRECTORY = 'LIST_PROJECT_DIRECTORY',
+  /**
+   * Read one project file for the read-only viewer: `{ workingDir, path }`.
+   * ACK `{ status, content, bytes, language?, tooLarge?, limit? }`; never edits.
+   * inbound webview→backend
+   */
+  READ_PROJECT_FILE = 'READ_PROJECT_FILE',
+  /**
    * Open the DevTools of the window that asked.
    *
    * Reachable ONLY from the settings screen. No key is bound to it: F12 used to
@@ -296,6 +343,29 @@ export enum MessageType {
   OPEN_DEV_TOOLS = 'OPEN_DEV_TOOLS',
   /** Open a URL in the operating system's browser. */
   OPEN_URL = 'OPEN_URL',
+  /**
+   * Ask the window what frame it has: `ACK { status, decorated, maximized, platform }`.
+   * A window with no OS decorations draws its own title bar; the platform names
+   * how the file manager is called ("Reveal in Explorer" and so on).
+   * inbound webview→backend.
+   */
+  GET_WINDOW_CHROME = 'GET_WINDOW_CHROME',
+  /** Minimize the window that asked. inbound webview→backend. */
+  WINDOW_MINIMIZE = 'WINDOW_MINIMIZE',
+  /** Maximize the window that asked, or restore it when it is maximized. inbound webview→backend. */
+  WINDOW_TOGGLE_MAXIMIZE = 'WINDOW_TOGGLE_MAXIMIZE',
+  /** Close the window that asked, through the same path as the OS close button. inbound webview→backend. */
+  WINDOW_CLOSE = 'WINDOW_CLOSE',
+  /** Begin dragging the window that asked from its title bar. inbound webview→backend. */
+  WINDOW_START_DRAGGING = 'WINDOW_START_DRAGGING',
+  /** The page has painted: show the window, which the host opened hidden. inbound webview→backend. */
+  WINDOW_READY = 'WINDOW_READY',
+  /** Follow a theme in the window's native frame and background: `{ theme: 'light' | 'dark' }`. inbound webview→backend. */
+  SET_WINDOW_THEME = 'SET_WINDOW_THEME',
+  /** Taskbar progress and attention: `{ running, attention }`. inbound webview→backend. */
+  SET_TASKBAR_STATE = 'SET_TASKBAR_STATE',
+  /** Show a file in the OS file manager, selected: `{ path, workingDir? }`. inbound webview→backend. */
+  REVEAL_PATH = 'REVEAL_PATH',
   /**
    * Pick one folder (to open as a project / working dir) with the host's native
    * picker, in folder mode with a single choice.
@@ -329,6 +399,18 @@ export enum MessageType {
    * the updated overlay comes back on the ACK.
    */
   SET_PROJECT_META = 'SET_PROJECT_META',
+  /**
+   * Put a folder `{ path }` on the project list, with or without chats, and take
+   * it off the hidden list. inbound webview→backend; ACK `{ status, projects, error? }`
+   * with the list as it now stands.
+   */
+  ADD_PROJECT = 'ADD_PROJECT',
+  /**
+   * Take a folder `{ path }` off the project list without deleting anything: its
+   * chats stay, and ADD_PROJECT brings it back. inbound webview→backend; ACK
+   * `{ status, projects }` with the list as it now stands.
+   */
+  HIDE_PROJECT = 'HIDE_PROJECT',
   /**
    * List the saved workspaces (main project + linked projects passed as
    * `--add-dir`) and the `{ sessionId: workspaceId }` map. Hidden workspaces
@@ -449,12 +531,24 @@ export enum MessageType {
   STREAM_END = 'STREAM_END',
   /** Raw CLI stdout event envelope; the webview fans this out into the events below. */
   CLI_EVENT = 'CLI_EVENT',
+  /**
+   * Batched output of one terminal: `{ terminalId, data, exitCode }`.
+   * `exitCode` is null while the shell runs, then its code once it ended.
+   * outbound backend→webview, to the window that owns the terminal
+   */
+  TERMINAL_OUTPUT = 'TERMINAL_OUTPUT',
   /** Outbound core→webview: versioned AI Bridge runtime event, preserving optional raw provider frames. */
   ENGINE_EVENT = 'ENGINE_EVENT',
   /** Inbound webview→core: read the global native provider profile; credentials are never returned. */
   GET_NATIVE_PROVIDER = 'GET_NATIVE_PROVIDER',
-  /** Inbound webview→host: read the active or most recent native delegation group, without execution. */
+  /** Inbound webview→core: read the active or most recent native delegation group, without execution. */
   GET_NATIVE_TASKS = 'GET_NATIVE_TASKS',
+  /** Inbound webview→core: list this chat's supervised background processes without starting anything. */
+  GET_NATIVE_PROCESSES = 'GET_NATIVE_PROCESSES',
+  /** Inbound webview→core: stop one supervised background process of this chat. */
+  STOP_NATIVE_PROCESS = 'STOP_NATIVE_PROCESS',
+  /** Outbound core→webview: a chat's supervised background processes started, ended or were stopped. */
+  NATIVE_PROCESSES = 'NATIVE_PROCESSES',
   /** Inbound webview→host: inspect one verified native child, its immutable seed and original journal. */
   GET_NATIVE_TASK = 'GET_NATIVE_TASK',
   /** Inbound webview→core: branch a native conversation before one recorded send, leaving the source untouched. */
@@ -491,6 +585,14 @@ export enum MessageType {
   CANCEL_NATIVE_CHECKPOINT_RESTORE = 'CANCEL_NATIVE_CHECKPOINT_RESTORE',
   /** Inbound webview→host: resolve interrupted native restore by rollback or keeping current files. */
   RESOLVE_NATIVE_CHECKPOINT_RESTORE = 'RESOLVE_NATIVE_CHECKPOINT_RESTORE',
+  /** Inbound webview→core: preview the exact parent-file diff of one retained child-task result; writes nothing. */
+  PREVIEW_NATIVE_TASK_APPLY = 'PREVIEW_NATIVE_TASK_APPLY',
+  /** Inbound webview→core: apply one confirmed child-task result through the checkpoint ledger. */
+  APPLY_NATIVE_TASK_RESULT = 'APPLY_NATIVE_TASK_RESULT',
+  /** Inbound webview→core: preview a recorded native edit and its hunks for reversion; writes nothing. */
+  PREVIEW_NATIVE_EDIT_REVERT = 'PREVIEW_NATIVE_EDIT_REVERT',
+  /** Inbound webview→core: revert one recorded native edit, or its selected hunks, through the checkpoint ledger. */
+  REVERT_NATIVE_EDIT = 'REVERT_NATIVE_EDIT',
   /** Inbound webview→core: read the selected runtime's implemented capabilities, without starting an external CLI. */
   GET_ENGINE_CAPABILITIES = 'GET_ENGINE_CAPABILITIES',
   /** Inbound webview→core: read global native MCP config and cached discovery; never connects. */
@@ -517,10 +619,50 @@ export enum MessageType {
   CANCEL_NATIVE_MCP_DISCOVERY = 'CANCEL_NATIVE_MCP_DISCOVERY',
   /** Outbound core→webview: invalidate native MCP cached configuration only; never trigger discovery. */
   NATIVE_MCP_SERVERS_UPDATED = 'NATIVE_MCP_SERVERS_UPDATED',
-  /** Inbound webview→core: update the global native provider; omitted apiKey keeps it, null clears it. */
+  /** Inbound webview→core: read the global user-created command prefix rules; never reads a project. */
+  GET_NATIVE_PERMISSION_RULES = 'GET_NATIVE_PERMISSION_RULES',
+  /** Inbound webview→core: delete one global command prefix rule by its exact id. */
+  DELETE_NATIVE_PERMISSION_RULE = 'DELETE_NATIVE_PERMISSION_RULE',
+  /** Inbound webview→core: update one global native provider profile (`profileId`, else the active one); omitted apiKey keeps it, null clears it. */
   UPDATE_NATIVE_PROVIDER = 'UPDATE_NATIVE_PROVIDER',
-  /** Inbound webview→core: test the saved global native provider profile. */
+  /** Inbound webview→core: test one saved global native provider profile without journaling anything. */
   TEST_NATIVE_PROVIDER = 'TEST_NATIVE_PROVIDER',
+  /** Inbound webview→core: add one named global native provider profile, optionally copying a profile's non-secret configuration. */
+  CREATE_NATIVE_PROFILE = 'CREATE_NATIVE_PROFILE',
+  /** Inbound webview→core: delete one named global native provider profile; the last one is kept. */
+  DELETE_NATIVE_PROFILE = 'DELETE_NATIVE_PROFILE',
+  /** Inbound webview→core: list one profile's models from its documented list endpoint, cached in memory. */
+  GET_NATIVE_MODELS = 'GET_NATIVE_MODELS',
+  /** Inbound webview→core: switch this chat's profile and model from its next request, journaled when it has a transcript. */
+  SET_NATIVE_MODEL = 'SET_NATIVE_MODEL',
+  /** Inbound webview→core: list the user's own Markdown commands from `~/.ai-bridge/commands`; never reads a project. */
+  GET_NATIVE_COMMANDS = 'GET_NATIVE_COMMANDS',
+  /** Inbound webview→core: create the commands folder when it is missing and show it in the OS file manager. */
+  OPEN_NATIVE_COMMANDS_FOLDER = 'OPEN_NATIVE_COMMANDS_FOLDER',
+  /** Inbound webview→core: list the user's installed skills under `~/.ai-bridge/skills` and whether each is enabled. */
+  GET_NATIVE_SKILLS = 'GET_NATIVE_SKILLS',
+  /** Inbound webview→core: turn one installed skill on or off; the choice is global and never read from a project. */
+  SET_NATIVE_SKILL_ENABLED = 'SET_NATIVE_SKILL_ENABLED',
+  /** Inbound webview→core: read the global command hooks, their state and whether this exact file is enabled. */
+  GET_NATIVE_HOOKS = 'GET_NATIVE_HOOKS',
+  /** Inbound webview→core: add one command hook; the grant moves only if it matched the file before the edit. */
+  ADD_NATIVE_HOOK = 'ADD_NATIVE_HOOK',
+  /** Inbound webview→core: delete one hook by the id Settings showed. */
+  DELETE_NATIVE_HOOK = 'DELETE_NATIVE_HOOK',
+  /** Inbound webview→core: grant the exact bytes of the hooks file the user has reviewed. */
+  ENABLE_NATIVE_HOOKS = 'ENABLE_NATIVE_HOOKS',
+  /** Inbound webview→core: show the folder that holds the global hooks file. */
+  OPEN_NATIVE_HOOKS_FOLDER = 'OPEN_NATIVE_HOOKS_FOLDER',
+  /** Inbound webview→core: read the global web search provider choice; never returns a key. */
+  GET_NATIVE_WEB_SEARCH = 'GET_NATIVE_WEB_SEARCH',
+  /** Inbound webview→core: save the web search provider (`exa`, `tavily` or `off`); global only. */
+  UPDATE_NATIVE_WEB_SEARCH = 'UPDATE_NATIVE_WEB_SEARCH',
+  /** Inbound webview→core: set one provider's web search key from a typed string, or clear it with null. */
+  SET_NATIVE_WEB_SEARCH_KEY = 'SET_NATIVE_WEB_SEARCH_KEY',
+  /** Inbound webview→core: run one fixed harmless query against the selected provider and report how many results came back. */
+  TEST_NATIVE_WEB_SEARCH = 'TEST_NATIVE_WEB_SEARCH',
+  /** Inbound webview→core: move one profile's key from the provider file into Windows Credential Manager, after writing and reading it back. */
+  MOVE_NATIVE_CREDENTIAL = 'MOVE_NATIVE_CREDENTIAL',
   /** Live progress of a background dynamic workflow; payload is a WorkflowTask. */
   WORKFLOW_PROGRESS = 'WORKFLOW_PROGRESS',
 
@@ -562,6 +704,12 @@ export enum MessageType {
   NATIVE_DROP_ENTRIES = 'NATIVE_DROP_ENTRIES',
   /** The project list payload in response to GET_PROJECTS. */
   PROJECTS_LIST = 'PROJECTS_LIST',
+  /**
+   * outbound backend→webview, to one window: it was maximized or restored, by a
+   * snap, the keyboard or the app's own button. Payload `{ maximized }`, so the
+   * maximize icon follows the real window state.
+   */
+  WINDOW_STATE_CHANGED = 'WINDOW_STATE_CHANGED',
   /**
    * The workspace list changed: `{ workspaces, sessions }`, the same shape as
    * the GET_WORKSPACES ACK. outbound backend→webview, to every window.

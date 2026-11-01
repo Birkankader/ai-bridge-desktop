@@ -17,7 +17,7 @@ pub struct Engine {
 }
 pub enum TurnStart<'a> {
     Native {
-        turn: Turn,
+        turn: Box<Turn>,
         task_id: &'a str,
     },
     External {
@@ -41,7 +41,7 @@ impl Engine {
     pub async fn start_turn(&self, start: TurnStart<'_>) -> Result<bool, String> {
         match start {
             TurnStart::Native { turn, task_id } => {
-                self.native.execute(turn, task_id).await.map(|()| true)
+                self.native.execute(*turn, task_id).await.map(|()| true)
             }
             TurnStart::External {
                 session_id,
@@ -64,19 +64,14 @@ impl Engine {
             self.chat.kill_session_tree(id);
         }
     }
-    pub fn answer_permission(
+    pub(crate) fn answer_permission(
         &self,
         id: &str,
-        run: &str,
-        request: &str,
-        call: &str,
-        approved: bool,
-        session: bool,
+        answer: crate::native::PermissionAnswer<'_>,
     ) -> Option<Result<(), String>> {
-        self.native.active(id).then(|| {
-            self.native
-                .answer_scoped(id, run, request, call, approved, session)
-        })
+        self.native
+            .active(id)
+            .then(|| self.native.answer_with_fields(id, answer))
     }
     pub async fn set_permission_mode(&self, id: &str, mode: &str) -> bool {
         if self.native.active(id) {
@@ -95,12 +90,16 @@ impl Engine {
     ) -> Result<bool, String> {
         if runtime == "native" || self.native.active(id) {
             return Err(
-                "Native models are configured in the global provider profile between turns.".into(),
+                "A native chat's model is chosen from the composer's model picker (SET_NATIVE_MODEL).".into(),
             );
         }
         Ok(self.chat.send_set_model_to_process(id, model).await)
     }
     pub async fn shutdown_session(&self, id: &str) {
+        // The chat's supervised background processes end with it (delete or shutdown).
+        if !self.native.processes.stop_session(id).is_empty() {
+            self.native.push_processes(id);
+        }
         self.native.compaction.shutdown(&self.native, id).await;
         if let Some(process) = self.sessions.take_process(id) {
             process.terminate().await;
@@ -111,8 +110,16 @@ impl Engine {
     }
 }
 pub fn capabilities(runtime: &str) -> Value {
-    let native = runtime == "native";
-    json!({"streaming":true,"read":true,"search":true,"edit":true,"command":true,"history":true,"stop":true,"modelSwitch":!native,"rewind":true,"fork":true,"compaction":true,"mcp":true,"delegation":true,"attachments":!native})
+    json!({"streaming":true,"read":true,"search":true,"edit":true,"command":true,"history":true,"stop":true,"modelSwitch":true,"rewind":true,"fork":true,"compaction":true,"mcp":true,"delegation":true,"attachments":runtime!="native"})
+}
+/// The one native capability table: the chat catalogue and `GET_ENGINE_CAPABILITIES` share it.
+pub fn native_capabilities(image_input: bool) -> Value {
+    let mut capabilities = capabilities("native");
+    // Text files are always attachable; images follow the profile's own flag (the composer reads
+    // that separately). The welcome text and tooltip use `attachments`, so it must be true.
+    capabilities["attachments"] = json!(true);
+    capabilities["images"] = json!(image_input);
+    capabilities
 }
 pub async fn resolve_session(services: &Services, cwd: &str, id: &str) -> String {
     if services.native.store.exists(cwd, id) {

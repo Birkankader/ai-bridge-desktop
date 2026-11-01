@@ -1,8 +1,8 @@
 {
   "newWorkspace": "Novo espaço de trabalho",
   "dialog": {
-    "createTitle": "Criar um espaço de trabalho",
-    "editTitle": "Editar espaço de trabalho",
+    "createTitle": "Novo ambiente",
+    "editTitle": "Editar ambiente",
     "purpose": "Trabalhe em projetos conectados em um só chat. O Claude lê e edita todos eles no mesmo contexto.",
     "editPurpose": "Renomeie, altere os projetos vinculados ou ative ou desative a opção do CLAUDE.md.",
     "close": "Fechar",
@@ -29,7 +29,7 @@
     "cancel": "Cancelar",
     "create": "Criar espaço de trabalho",
     "save": "Salvar alterações",
-    "delete": "Excluir espaço de trabalho",
+    "delete": "Excluir ambiente",
     "deleteConfirmTitle": "Excluir “{{name}}”?",
     "deleteConfirmBody": "Os chats dele voltam a aparecer em {{project}}. Nada é apagado do disco.",
     "deleteConfirm": "Excluir",
@@ -44,12 +44,6 @@
     "editLabel": "Editar o espaço de trabalho {{name}}",
     "delete": "Excluir",
     "deleteLabel": "Excluir o espaço de trabalho {{name}}"
-  },
-  "rail": {
-    "heading": "Espaços de trabalho",
-    "switcher": "Espaço de trabalho: {{name}}. Trocar",
-    "workspaceChats": "Chats deste espaço de trabalho",
-    "noChats": "Ainda não há chats neste espaço de trabalho."
   },
   "picker": {
     "heading": "Espaços de trabalho",
@@ -91,7 +85,7 @@
     "linkUnavailable": "A vinculação não está disponível no momento."
   },
   "harness": {
-    "linkedProjectsClaudeOnly": "Os projetos vinculados só são usados com o Claude Code; o agente deste chat trabalha apenas no projeto principal."
+    "linkedProjectsClaudeOnly": "Os projetos vinculados só são usados com o Claude Code e o agente integrado; o agente deste chat trabalha apenas no projeto principal."
   },
   "review": {
     "kickerProjects_one": "Alterações desta sessão, em {{count}} projeto",

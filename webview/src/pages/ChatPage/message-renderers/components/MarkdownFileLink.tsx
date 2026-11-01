@@ -38,6 +38,7 @@ export const MarkdownFileLink: React.FC<{ href?: string; children?: ReactNode }>
         role="button"
         tabIndex={0}
         title={link.path}
+        data-file-path={link.path}
         onClick={open}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') open(event);

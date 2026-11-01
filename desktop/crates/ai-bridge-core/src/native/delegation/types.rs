@@ -81,7 +81,11 @@ pub struct NativeTask {
     pub created_at: String,
     pub started_at: Option<String>,
     pub ended_at: Option<String>,
-    pub deadline_at: String,
+    /// Absent unless the parent asked for a time limit.
+    pub deadline_at: Option<String>,
+    /// The earlier task whose saved changes this one started from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continued_from: Option<String>,
     pub limits: NativeTaskLimits,
     pub consumed: NativeTaskConsumed,
     pub usage: NativeTaskUsage,
@@ -118,7 +122,8 @@ pub struct NativeTaskGroup {
     pub revision: u64,
     pub status: String,
     pub tasks: Vec<NativeTask>,
-    pub deadline_at: String,
+    /// Set only by histories from when a group had a time limit.
+    pub deadline_at: Option<String>,
     pub limits: GroupLimits,
     pub consumed: GroupConsumed,
     pub parent_usage: NativeTaskUsage,

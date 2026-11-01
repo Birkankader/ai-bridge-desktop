@@ -14,6 +14,12 @@ export interface Workspace {
   readLinkedClaudeMd: boolean;
   createdAt: string;
   hidden: boolean;
+  /**
+   * The workspace also holds the chats of its main project that no other workspace
+   * has, and stands in for that folder in the rail's list: it is what a folder
+   * becomes when the user adds a second folder to it. Absent on any other workspace.
+   */
+  includesProjectChats?: boolean;
 }
 
 /** `{ sessionId: workspaceId }`, the whole map as the backend sends it. */

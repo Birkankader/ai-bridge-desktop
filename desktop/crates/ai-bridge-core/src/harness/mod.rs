@@ -29,7 +29,11 @@ use serde_json::{json, Map, Value};
 pub const HARNESS_IDS: [&str; 4] = ["claude", "opencode", "deepseek", "native"];
 
 /// The runtime a chat runs on when nothing says otherwise (`DEFAULT_HARNESS`).
-pub const DEFAULT_HARNESS: &str = "claude";
+///
+/// The built-in runtime is the product's own agent and the default on a clean
+/// install; Claude Code and the ACP runtimes are optional adapters. A chat that
+/// already recorded a harness keeps it (`sessions::resolve_session_harness`).
+pub const DEFAULT_HARNESS: &str = "native";
 
 pub fn is_harness_id(value: &str) -> bool {
     HARNESS_IDS.contains(&value)

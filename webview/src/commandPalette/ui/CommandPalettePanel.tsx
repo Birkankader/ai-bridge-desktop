@@ -82,21 +82,8 @@ export const CommandPalettePanel: React.FC<CommandPalettePanelProps> = ({
   return (
     <div
       ref={panelRef}
-      className="slash-command-panel"
-      style={{
-        position: 'absolute',
-        bottom: '100%',
-        left: '0',
-        marginBottom: '12px',
-        width: 'calc(100%)',
-        maxHeight: '320px',
-        backgroundColor: 'var(--panel-bg, #252526)',
-        borderRadius: 'var(--panel-radius, 6px)',
-        boxShadow: 'var(--panel-shadow, 0 4px 12px rgba(0,0,0,0.3))',
-        overflowY: 'auto',
-        zIndex: 100,
-        border: '1px solid var(--divider-color, #3c3c3c)',
-      }}
+      data-slash-panel
+      className="slash-command-panel absolute bottom-full start-0 z-30 mb-2 max-h-[320px] w-full overflow-y-auto rounded-lg border border-border-default bg-surface-raised shadow-token-md"
     >
       {sections.map((section, sectionIndex) => (
         <PanelSectionComponent

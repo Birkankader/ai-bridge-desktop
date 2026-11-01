@@ -1,9 +1,8 @@
 import { MessageType, ClientEnv } from '../shared';
-import type { HostAdapter } from './HostAdapter';
+import type { HostAdapter, WindowChrome, WindowThemeName } from './HostAdapter';
 import { getBridge } from '../api/bridge/Bridge';
 import { assertFileOpened } from './openFileResult';
 import { urlOriginForLog } from './logUrl';
-import { type Route, routeToPath } from '../router';
 import { readWorkingDirFromUrl } from '@/contexts/workingDirParam';
 
 /**
@@ -30,8 +29,8 @@ export class DesktopAdapter implements HostAdapter {
     console.log('[DesktopAdapter] Sent OPEN_NEW_TAB');
   }
 
-  async openSession(sessionId: string): Promise<void> {
-    await getBridge().request(MessageType.OPEN_SESSION, { sessionId, workingDir: readWorkingDirFromUrl() });
+  async openSession(sessionId: string, workingDir?: string): Promise<void> {
+    await getBridge().request(MessageType.OPEN_SESSION, { sessionId, workingDir: workingDir ?? readWorkingDirFromUrl() });
     console.log('[DesktopAdapter] Sent OPEN_SESSION:', sessionId);
   }
 
@@ -41,14 +40,6 @@ export class DesktopAdapter implements HostAdapter {
   async openDiff(toolUseId: string): Promise<void> {
     await getBridge().request(MessageType.OPEN_DIFF_TAB, { toolUseId, workingDir: readWorkingDirFromUrl() });
     console.log('[DesktopAdapter] Sent OPEN_DIFF_TAB:', toolUseId);
-  }
-
-  async openSettings(route?: Route): Promise<void> {
-    // `path` tells the host which settings page the window should land on.
-    // Omitted → the settings landing page.
-    const path = route ? routeToPath(route) : undefined;
-    await getBridge().request(MessageType.OPEN_SETTINGS, { ...(path ? { path } : {}), workingDir: readWorkingDirFromUrl() });
-    console.log('[DesktopAdapter] Sent OPEN_SETTINGS:', path ?? '(default)');
   }
 
   async openFile(filePath: string, line?: number, column?: number): Promise<void> {
@@ -87,5 +78,42 @@ export class DesktopAdapter implements HostAdapter {
   async restartBackend(): Promise<void> {
     await getBridge().request(MessageType.RESTART_BACKEND);
     console.log('[DesktopAdapter] Sent RESTART_BACKEND');
+  }
+
+  async windowMinimize(): Promise<void> {
+    await getBridge().request(MessageType.WINDOW_MINIMIZE);
+  }
+
+  async windowToggleMaximize(): Promise<void> {
+    await getBridge().request(MessageType.WINDOW_TOGGLE_MAXIMIZE);
+  }
+
+  async windowClose(): Promise<void> {
+    await getBridge().request(MessageType.WINDOW_CLOSE);
+  }
+
+  async windowStartDragging(): Promise<void> {
+    // Fire and forget: a drag has no answer worth waiting for.
+    getBridge().sendRaw({ type: MessageType.WINDOW_START_DRAGGING, payload: {}, timestamp: Date.now() });
+  }
+
+  async windowReady(): Promise<void> {
+    getBridge().sendRaw({ type: MessageType.WINDOW_READY, payload: {}, timestamp: Date.now() });
+  }
+
+  async windowChrome(): Promise<WindowChrome> {
+    return getBridge().request<WindowChrome>(MessageType.GET_WINDOW_CHROME, {});
+  }
+
+  async setWindowTheme(theme: WindowThemeName): Promise<void> {
+    getBridge().sendRaw({ type: MessageType.SET_WINDOW_THEME, payload: { theme }, timestamp: Date.now() });
+  }
+
+  async setTaskbarState(running: boolean, attention: boolean): Promise<void> {
+    getBridge().sendRaw({ type: MessageType.SET_TASKBAR_STATE, payload: { running, attention }, timestamp: Date.now() });
+  }
+
+  async revealPath(path: string, workingDir?: string | null): Promise<void> {
+    await getBridge().request(MessageType.REVEAL_PATH, { path, workingDir: workingDir ?? readWorkingDirFromUrl() });
   }
 }

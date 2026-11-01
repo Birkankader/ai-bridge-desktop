@@ -4,9 +4,23 @@
     "quickRequests": "Pedidos rápidos",
     "model": "Modelo",
     "customize": "Personalizar",
+    "customCommands": "Os seus comandos",
     "slashCommands": "Comandos de Barra",
     "settings": "Configurações",
     "support": "Suporte"
+  },
+  "customCommands": {
+    "problem": {
+      "name": "O nome do ficheiro deve usar letras, dígitos, - e _",
+      "symlink": "As ligações não são seguidas",
+      "unreadable": "Não é possível ler o ficheiro",
+      "not_utf8": "O ficheiro não é UTF-8 válido",
+      "too_large": "O ficheiro tem mais de 32 KiB",
+      "empty": "O ficheiro não tem instruções",
+      "frontmatter": "O bloco de metadados não está fechado",
+      "not_a_folder": "A competência tem de ser uma pasta",
+      "budget": "Não aparece no prompt: o orçamento de competências está cheio"
+    }
   },
   "context": {
     "attachFile": "Anexar arquivo...",
@@ -86,5 +100,8 @@
     "refactor": "Simplificar o código",
     "test": "Escrever testes",
     "fix": "Encontrar e corrigir problemas"
+  },
+  "goal": {
+    "description": "Continuar até que uma condição seja cumprida: /goal <condição>, /goal pause, resume ou clear"
   }
 }

@@ -14,6 +14,8 @@ export interface RailMenuItem {
   meta?: string;
   /** A real `disabled` button: dimmed, and the arrow keys skip it. */
   disabled?: boolean;
+  /** Tooltip: what a disabled item would need before it can work. */
+  title?: string;
 }
 
 /** A line between two groups of items. */
@@ -153,6 +155,7 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', min
             type="button"
             role="menuitem"
             disabled={item.disabled}
+            title={item.title}
             onClick={() => { onClose(); item.onSelect(); }}
             className={`flex w-full items-center gap-2.5 text-start px-2.5 py-1.5 rounded-md hover:bg-surface-hover focus-visible:bg-surface-hover focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${item.danger ? 'text-state-error-fg' : 'text-text-primary'}`}
           >

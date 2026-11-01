@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { ChatMessageArea } from '../ChatMessageArea';
 import type { LoadedMessageDto } from '../../../types';
 import { LoadedMessageType, MessageRole } from '../../../dto/common';
@@ -31,6 +31,16 @@ const tools = (uuid: string, ...names: string[]) => ({
   timestamp: '2026-10-27T11:04:00.000Z',
   message: { role: MessageRole.Assistant, content: names.map((name, i) => ({ type: 'tool_use', id: `${uuid}-${i}`, name, input: {} })) },
 }) as unknown as LoadedMessageDto;
+const doneTools = (uuid: string, names: string[], isError = false) => ({
+  uuid,
+  type: LoadedMessageType.Assistant,
+  timestamp: '2026-10-27T11:04:00.000Z',
+  message: { role: MessageRole.Assistant, content: names.map((name, i) => ({
+    type: 'tool_use', id: `${uuid}-${i}`, name, input: {},
+    tool_result: { type: LoadedMessageType.User, message: { role: MessageRole.User,
+      content: [{ type: 'tool_result', tool_use_id: `${uuid}-${i}`, content: 'ok', is_error: isError }] } },
+  })) },
+}) as unknown as LoadedMessageDto;
 const prose = (uuid: string) => ({
   uuid,
   type: LoadedMessageType.Assistant,
@@ -56,17 +66,20 @@ describe('ChatMessageArea — steps', () => {
     _resetRuntimeCache();
   });
 
-  it('draws consecutive tool-only replies as one card, counted in the gutter', () => {
+  it('draws consecutive tool-only replies as one card, and a lone step as its own row', () => {
     const { container } = renderArea([user('u1'), tools('a1', 'Read'), tools('a2', 'Grep', 'Read'), prose('p1'), tools('a3', 'Bash')]);
 
+    // The two-call run is a card; the single call after the prose is a row.
     const groups = container.querySelectorAll('[data-step-group]');
-    expect(groups).toHaveLength(2);
+    expect(groups).toHaveLength(1);
     expect(within(groups[0] as HTMLElement).getByTestId('bubble-a1')).toBeInTheDocument();
     expect(within(groups[0] as HTMLElement).getByTestId('bubble-a2')).toBeInTheDocument();
     expect(within(groups[0] as HTMLElement).queryByTestId('bubble-p1')).not.toBeInTheDocument();
-    expect(within(groups[1] as HTMLElement).getByTestId('bubble-a3')).toBeInTheDocument();
+    expect(within(groups[0] as HTMLElement).queryByTestId('bubble-a3')).not.toBeInTheDocument();
+    expect(screen.getByTestId('bubble-a3').closest('[data-step-group]')).toBeNull();
     expect(screen.getByText('3 steps')).toBeInTheDocument();
-    expect(screen.getByText('1 step')).toBeInTheDocument();
+    // "1 step" was noise around the only call worth reading.
+    expect(screen.queryByText('1 step')).toBeNull();
   });
 
   it('keeps every message, in order, and leaves prose as an ordinary row outside the cards', () => {
@@ -76,13 +89,42 @@ describe('ChatMessageArea — steps', () => {
     expect(screen.getByTestId('bubble-p1').closest('[data-step-group]')).toBeNull();
   });
 
+  it('titles a completed group by its work, starts folded, and opens on demand with every row kept', () => {
+    const { container } = renderArea([user('u1'), doneTools('a1', ['Read']), doneTools('a2', ['Read'])]);
+    const group = container.querySelector('[data-step-group]') as HTMLElement;
+    expect(group).not.toHaveAttribute('open');
+    expect(group).toHaveAttribute('data-status', 'completed');
+    expect(within(group).getByText('Reading files')).toBeInTheDocument();
+    expect(within(group).getByText('2 steps')).toBeInTheDocument();
+    // Folded is a view, not a deletion: both operations are still in the document.
+    expect(within(group).getByTestId('bubble-a1')).toBeInTheDocument();
+    expect(within(group).getByTestId('bubble-a2')).toBeInTheDocument();
+
+    fireEvent.click(within(group).getByText('Reading files'));
+    expect(group).toHaveAttribute('open');
+    fireEvent.click(within(group).getByText('Reading files'));
+    expect(group).not.toHaveAttribute('open');
+  });
+
+  it('opens a group holding a failure instead of hiding it, and calls mixed work agent activity', () => {
+    const { container } = renderArea([user('u1'), doneTools('a1', ['Read', 'Bash'], true)]);
+    const group = container.querySelector('[data-step-group]') as HTMLElement;
+    expect(group).toHaveAttribute('open');
+    expect(within(group).getByText('Agent activity')).toBeInTheDocument();
+    expect(within(group).getByText('Failed')).toBeInTheDocument();
+    // Even after the reader folds it, the summary still carries the failure.
+    fireEvent.click(within(group).getByText('Agent activity'));
+    expect(group).not.toHaveAttribute('open');
+    expect(within(group).getByText('Failed')).toBeInTheDocument();
+  });
+
   it('draws no step card for a reply with no tool calls', () => {
     const { container } = renderArea([user('u1'), prose('p1')]);
     expect(container.querySelector('[data-step-group]')).toBeNull();
   });
 
   it('does not offer a bookmark on a row inside a step card, and still does on prose', () => {
-    const { container } = renderArea([user('u1'), tools('a1', 'Read'), prose('p1')]);
+    const { container } = renderArea([user('u1'), tools('a1', 'Read'), tools('a2', 'Grep'), prose('p1')]);
     const stepRow = screen.getByTestId('bubble-a1').closest('[data-message-uuid]') as HTMLElement;
     const proseRow = screen.getByTestId('bubble-p1').closest('[data-message-uuid]') as HTMLElement;
     expect(stepRow.querySelector('.absolute')).toBeNull();

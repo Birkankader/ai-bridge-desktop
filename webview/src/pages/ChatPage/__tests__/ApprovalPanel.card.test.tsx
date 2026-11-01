@@ -38,6 +38,22 @@ describe('the ask card', () => {
     expect(screen.getByTestId('card-icon')).toBeInTheDocument();
   });
 
+  it('bounds itself, scrolls only its middle, and keeps the answers and the cancel hint visible', () => {
+    renderCard();
+    const section = screen.getByRole('region', { name: 'Run this command?' });
+    // The card cannot grow past the space it has: a wall of explanation scrolls inside.
+    expect(section.className).toContain('max-h-[calc(70vh-2rem)]');
+    const body = section.querySelector('[data-approval-body]') as HTMLElement;
+    expect(body).not.toBeNull();
+    expect(body.className).toContain('overflow-y-auto');
+    // The thing being approved lives in the scrolling body...
+    expect(body).toContainElement(screen.getByText('bash ./scripts/build.sh wv-test'));
+    // ...the answers and the Escape hint do not.
+    expect(body).not.toContainElement(screen.getByRole('button', { name: '1 Yes' }));
+    expect(body).not.toContainElement(screen.getByRole('button', { name: 'Esc to cancel' }));
+    expect(screen.getByRole('button', { name: 'Esc to cancel' })).toBeVisible();
+  });
+
   it('keeps the same three answers with the same names, and only the first is the solid one', () => {
     renderCard();
     const first = screen.getByRole('button', { name: '1 Yes' });

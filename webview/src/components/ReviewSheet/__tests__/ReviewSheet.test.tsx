@@ -56,6 +56,13 @@ vi.mock('@/api/bridge/BridgeClient', () => ({
 // The editable renderer has its own package; here it only has to appear.
 vi.mock('@/pages/ChatPage/ReviewDiffSurface', () => ({ default: () => <div data-testid="edit-surface" /> }));
 
+// Opening a file goes through the host adapter; there is no editor in a test.
+const openFile = vi.hoisted(() => vi.fn());
+vi.mock('@/adapters', () => ({ getAdapter: () => ({ openFile }) }));
+vi.mock('@/pages/ChatPage/performance/MessageMarkdown', () => ({
+  MessageMarkdown: ({ content }: { content: string }) => <div data-testid="final-document">{content}</div>,
+}));
+
 import { ReviewSheetHost, useReviewSheet } from '..';
 import { dispatchReviewCommand } from '../reviewShortcuts';
 import { isReviewSheetOpen, resetReviewSheet } from '../reviewSheetStore';
@@ -547,6 +554,25 @@ describe('several proposals waiting', () => {
   });
 });
 
+
+/** Two applied full-file writes: the second's before is the first's after. */
+function writeChain(contents: [string, string], secondBefore = contents[0]): LoadedMessageDto[] {
+  return [
+    assistant('w1', 'Write', { file_path: '/repo/src/doc.ts', content: contents[0] }),
+    {
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] },
+      toolUseResult: { type: 'create', originalFile: null, content: contents[0] },
+    } as unknown as LoadedMessageDto,
+    assistant('w2', 'Write', { file_path: '/repo/src/doc.ts', content: contents[1] }),
+    {
+      type: 'user',
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w2', content: 'ok' }] },
+      toolUseResult: { type: 'update', originalFile: secondBefore, content: contents[1] },
+    } as unknown as LoadedMessageDto,
+  ];
+}
+
 describe('the edits already made', () => {
   const file1 = { path: '/repo/src/cart.ts', added: 1, removed: 1, toolUseIds: ['t_edit'], status: 'applied' as const };
   const file2 = { path: '/repo/README.md', added: 2, removed: 0, toolUseIds: ['t_write'], status: 'applied' as const };
@@ -607,6 +633,105 @@ describe('the edits already made', () => {
     open(() => useReviewSheet().openSessionChanges([{ ...file1, status: 'applied' }]));
 
     expect(await screen.findByText(/was not recorded, so line numbers are left out/)).toBeInTheDocument();
+  });
+
+  it('opens at 88% and lets the same review fill the window and come back', async () => {
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([file1]));
+    const dialog = await sheet();
+    expect(dialog).not.toHaveAttribute('data-expanded');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Expand review' }));
+    expect(dialog).toHaveAttribute('data-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Restore review size' })).toHaveAttribute('aria-pressed', 'true');
+
+    // Escape still belongs to the dialog after the size change.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('wraps long lines by default and leaves the choice in the local view', async () => {
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([file1]));
+    const pane = await screen.findByTestId('review-session-file');
+    const scroller = pane.querySelector('[data-wrap]') as HTMLElement;
+    expect(scroller).toHaveAttribute('data-wrap', 'on');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Wrap long lines' }));
+    expect(scroller).toHaveAttribute('data-wrap', 'off');
+    expect(screen.getByRole('button', { name: 'Wrap long lines' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('draws a net change only for a continuous applied full-file chain, with the history behind a toggle', async () => {
+    messages = writeChain(['a', 'ab']);
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([{ ...file2, path: '/repo/src/doc.ts', added: 1, removed: 0, toolUseIds: ['w1', 'w2'] }]));
+
+    expect(await screen.findByTestId('review-net-change')).toBeInTheDocument();
+    expect(screen.getByText('Net change')).toBeInTheDocument();
+    const history = screen.getByTestId('review-individual-edits') as HTMLDetailsElement;
+    expect(history).not.toHaveAttribute('open');
+    expect(screen.getAllByTestId('review-session-edit')).toHaveLength(2);
+    fireEvent.click(screen.getByText('Individual edits'));
+    expect(history).toHaveAttribute('open');
+
+    // A TypeScript file is never offered as a Markdown document.
+    expect(screen.queryByRole('button', { name: 'Show final document' })).toBeNull();
+  });
+
+  it('offers the Markdown preview for a Markdown file, including a single applied full-text edit', async () => {
+    messages = writeChain(['a', 'ab']).slice(0, 2);
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([{ ...file2, path: '/repo/README.md', toolUseIds: ['w1'] }]));
+
+    expect(await screen.findByTestId('review-net-change')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show final document' }));
+    expect(screen.getByTestId('final-document')).toHaveTextContent('a');
+  });
+
+  it('draws one edit once: the net change, with the edit\'s identity on one line', async () => {
+    messages = writeChain(['a', 'ab']).slice(0, 2);
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([{ ...file2, path: '/repo/src/doc.ts', added: 1, removed: 0, toolUseIds: ['w1'] }]));
+
+    // The net change IS the single edit, so neither a per-edit section nor an
+    // "Individual edits" heading repeats the same diff under a second title.
+    expect(await screen.findByTestId('review-net-change')).toBeInTheDocument();
+    expect(screen.queryByText('Individual edits')).toBeNull();
+    expect(screen.queryByTestId('review-session-edit')).toBeNull();
+    const identity = screen.getByTestId('review-single-edit');
+    expect(identity).toHaveTextContent('Write');
+    expect(identity).toHaveTextContent('Applied');
+  });
+
+  it('opens a file through the host, and offers one way to close the review', async () => {
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([file1]));
+    await screen.findByTestId('review-session-file');
+    fireEvent.click(screen.getByRole('button', { name: 'Open file' }));
+    expect(openFile).toHaveBeenCalledWith(file1.path);
+    // The X owns closing; a second "Close review" in the footer said it twice.
+    expect(screen.getAllByRole('button', { name: 'Close review' })).toHaveLength(1);
+  });
+
+  it('refuses the net view when a recorded edit of the file is not loaded', async () => {
+    messages = writeChain(['a', 'ab']);
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([{ ...file2, path: '/repo/src/doc.ts', toolUseIds: ['w1', 'missing', 'w2'] }]));
+
+    expect(await screen.findByText(/recorded edit of this file is not loaded/)).toBeInTheDocument();
+    expect(screen.queryByTestId('review-net-change')).toBeNull();
+    expect(screen.getAllByTestId('review-session-edit')).toHaveLength(2);
+  });
+
+  it('keeps the per-edit view and says why when the chain has a gap', async () => {
+    messages = writeChain(['a', 'ab'], 'somewhere else');
+    mountSheet();
+    open(() => useReviewSheet().openSessionChanges([{ ...file2, path: '/repo/src/doc.ts', toolUseIds: ['w1', 'w2'] }]));
+
+    expect(await screen.findByText(/do not form one continuous before\/after chain/)).toBeInTheDocument();
+    expect(screen.queryByTestId('review-net-change')).toBeNull();
+    expect(screen.getAllByTestId('review-session-edit')).toHaveLength(2);
   });
 
   it('steps between files with the file bar', async () => {

@@ -161,6 +161,9 @@ impl PreparedFile {
     pub(super) fn summary(&self) -> Value {
         json!({"tool":self.name,"path":self.path,"baseHash":self.before.as_deref().map(hash),"resultHash":hash(&self.after),"before":self.before_text,"after":self.after_text,"createsFile":self.before.is_none()})
     }
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
 }
 
 pub(super) fn prepare(
@@ -171,6 +174,7 @@ pub(super) fn prepare(
 ) -> Result<PreparedFile, String> {
     context.check_cancelled()?;
     let path = paths::resolve(roots, string(args, "path")?, name == "write_file")?;
+    paths::record_touched(context, roots, &path);
     if context.isolated_worktree {
         paths::reject_git_metadata(&path.to_string_lossy())?;
     }
@@ -492,6 +496,9 @@ pub(super) fn read_tool(
         }
         Err(error) => return Err(error),
     };
+    if !saved_output {
+        paths::record_touched(context, roots, &path);
+    }
     if context.isolated_worktree {
         paths::reject_git_metadata(&path.to_string_lossy())?;
     }

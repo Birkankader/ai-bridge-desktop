@@ -17,7 +17,7 @@ export function ScopeTabs() {
     // A segmented control (board 2B's "seg"): the scope is a choice between two
     // views of the same page, not two pages, so it reads as one control.
     return (
-        <div className="workbench-settings-scope">
+        <div className="workbench-settings-scope workbench-settings-column">
             <div className="workbench-settings-scope-group" role="group" aria-label={t('scope.label')}>
                 <button
                     type="button"

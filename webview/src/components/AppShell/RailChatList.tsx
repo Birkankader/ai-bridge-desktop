@@ -1,0 +1,162 @@
+import { useState, type ComponentProps } from 'react';
+import type { SessionMetaDto } from '@/dto';
+import { useTranslation } from '@/i18n';
+import type { ChildSessionRow } from '@/shared';
+import { RailChildRow } from './RailChildRow';
+import { RailSessionRow, type RailSessionStatus } from './RailSessionRow';
+import { useChildSessions } from './useChildSessions';
+
+/** How many chats an opened environment shows before "Show more". */
+export const CHATS_SHOWN = 8;
+const CHATS_MORE = 20;
+
+interface Props {
+  sessions: readonly SessionMetaDto[];
+  /** How many are shown; undefined is {@link CHATS_SHOWN}. The list asks for more through [onLimitChange]. */
+  limit: number | undefined;
+  onLimitChange: (limit: number) => void;
+  /** Chats exist past the ones loaded. */
+  hasMore: boolean;
+  onLoadMore: () => void;
+  currentSessionId: string | null;
+  /** The row that is the list's Tab stop. */
+  tabStopId: string | null;
+  statusOf: (sessionId: string) => RailSessionStatus;
+  originLabelOf?: (session: SessionMetaDto) => string | undefined;
+  /** The chat's agent, named only when it is not the one a new chat would start on. */
+  agentLabelOf?: (session: SessionMetaDto) => string | undefined;
+  onFocusRow: (sessionId: string) => void;
+  onSelect: (session: SessionMetaDto) => void;
+  onOpenInNewWindow: (session: SessionMetaDto) => void;
+  onRename: (session: SessionMetaDto, title: string) => void;
+  onDelete: (session: SessionMetaDto) => void;
+  /** What stands in for an empty list; null draws nothing. */
+  empty: string | null;
+  /** The chats this list's chats started, nested under them. Left out, a list shows none. */
+  children?: {
+    /** The folder a chat of this list lives in. */
+    workingDirOf: (session: SessionMetaDto) => string | null | undefined;
+    /** The root chat of the child chat that is open here. */
+    parentOfOpenChat: string | null;
+    onOpen: (row: ChildSessionRow, workingDir: string | null | undefined) => void;
+  };
+}
+
+type RailChildren = NonNullable<Props['children']>;
+
+/** A chat and, opened under it, the chats it started. */
+function RailSessionGroup({ row, children, currentSessionId, tabStopId, statusOf, onFocusRow }: {
+  row: ComponentProps<typeof RailSessionRow>;
+  children: RailChildren;
+  currentSessionId: string | null;
+  tabStopId: string | null;
+  statusOf: (sessionId: string) => RailSessionStatus;
+  onFocusRow: (sessionId: string) => void;
+}) {
+  const { t } = useTranslation('shell');
+  const { session, status } = row;
+  // Open by itself where the work is: the open chat, the parent of an open child, a chat at work.
+  // The user's own chevron wins afterwards.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const known = session.childCount ?? 0;
+  const open = choice ?? (session.id === currentSessionId || session.id === children.parentOfOpenChat || (status !== null && known > 0));
+  const workingDir = children.workingDirOf(session);
+  const rows = useChildSessions(workingDir, session.id, open, status !== null);
+  const count = Math.max(known, rows.length);
+  const childToggle = count > 0 ? {
+    open,
+    label: t(open ? 'rail.hideChildChats' : 'rail.showChildChats', { title: session.title }),
+    onToggle: () => setChoice(!open),
+  } : undefined;
+  return (
+    <>
+      <RailSessionRow {...row} childToggle={childToggle} />
+      {open && rows.length > 0 && (
+        <li>
+          <ul data-rail-children className="ms-4 flex flex-col gap-px border-s border-border-default ps-1">
+            {rows.map((child) => (
+              <RailChildRow
+                key={child.id}
+                row={child}
+                current={child.id === currentSessionId}
+                status={statusOf(child.id)}
+                tabStop={child.id === tabStopId}
+                onFocusRow={() => onFocusRow(child.id)}
+                onOpen={() => children.onOpen(child, workingDir)}
+              />
+            ))}
+          </ul>
+        </li>
+      )}
+    </>
+  );
+}
+
+/**
+ * The chats under one environment, newest first: the first few, the one that is
+ * open or doing something wherever it sits in the list, and "Show more".
+ */
+export function RailChatList(props: Props) {
+  const {
+    sessions, limit = CHATS_SHOWN, onLimitChange, hasMore, onLoadMore, currentSessionId, tabStopId, statusOf,
+    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, children,
+  } = props;
+  const { t } = useTranslation('shell');
+
+  if (sessions.length === 0) {
+    return empty ? <p className="px-2 py-1 text-[0.923rem] text-text-tertiary">{empty}</p> : null;
+  }
+
+  const shown = sessions.filter((session, index) => (
+    index < limit || session.id === currentSessionId || session.id === children?.parentOfOpenChat || statusOf(session.id) !== null
+  ));
+  const canShowMore = sessions.length > shown.length || hasMore;
+  const showMore = () => {
+    onLimitChange(limit + CHATS_MORE);
+    if (hasMore && sessions.length < limit + CHATS_MORE) onLoadMore();
+  };
+
+  return (
+    <ul className="flex flex-col gap-px">
+      {shown.map((session) => {
+        const row: ComponentProps<typeof RailSessionRow> = {
+          session,
+          current: session.id === currentSessionId,
+          status: statusOf(session.id),
+          tabStop: session.id === tabStopId,
+          onFocusRow: () => onFocusRow(session.id),
+          originLabel: originLabelOf?.(session),
+          agentLabel: agentLabelOf?.(session),
+          onSelect: () => onSelect(session),
+          onOpenInNewWindow: () => onOpenInNewWindow(session),
+          onRename: (title) => onRename(session, title),
+          onDelete: () => onDelete(session),
+        };
+        return children
+          ? (
+            <RailSessionGroup
+              key={session.id}
+              row={row}
+              children={children}
+              currentSessionId={currentSessionId}
+              tabStopId={tabStopId}
+              statusOf={statusOf}
+              onFocusRow={onFocusRow}
+            />
+          )
+          : <RailSessionRow key={session.id} {...row} />;
+      })}
+      {canShowMore && (
+        <li>
+          <button
+            type="button"
+            onClick={showMore}
+            className="w-full rounded-md px-2 py-1 text-start text-[0.923rem] text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+          >
+            {t('rail.showMore')}
+          </button>
+        </li>
+      )}
+    </ul>
+  );
+}

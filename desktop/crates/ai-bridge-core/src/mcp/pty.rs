@@ -44,6 +44,14 @@ pub struct PtySpawnOptions {
     pub cwd: Option<String>,
     /// The complete environment of the program (nothing is inherited).
     pub env: Vec<(String, String)>,
+    /// Whether this layer answers the console's cursor-position query (`ESC[6n`) itself.
+    ///
+    /// The sign-in terminal has no emulator, and since Windows 11 24H2 ConPTY holds the program
+    /// back until the query is answered, so it must answer. A terminal panel's emulator answers
+    /// truthfully with the real position; a second, constant reply from here is read by the console
+    /// as the key **F3**, and PSReadLine's F3 (CharacterSearch) then swallows the next keystroke —
+    /// the first character of the first command. So the panel turns this off.
+    pub answer_cursor_queries: bool,
 }
 
 /// A registered callback; [`Listener::dispose`] removes it.
@@ -73,6 +81,12 @@ pub trait PtyProcess: Send + Sync {
     fn on_exit(&self, callback: ExitCallback) -> Listener;
     /// Type into the terminal.
     fn write(&self, data: &str) -> Result<(), String>;
+    /// Tell the program the terminal's new size. A terminal that cannot resize
+    /// says so; the sign-in terminal never needs it.
+    fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+        let _ = (cols, rows);
+        Ok(())
+    }
     /// End the program. Best effort, never fails.
     fn kill(&self);
 }
@@ -177,6 +191,7 @@ impl PtyModule for PortablePtyModule {
         let master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>> =
             Arc::new(Mutex::new(Some(pair.master)));
         let (reader_done_tx, reader_done_rx) = mpsc::channel::<()>();
+        let answer_cursor_queries = options.answer_cursor_queries;
 
         {
             let dispatcher = Arc::clone(&dispatcher);
@@ -193,12 +208,17 @@ impl PtyModule for PortablePtyModule {
                             Ok(0) | Err(_) => break,
                             Ok(read) => {
                                 let text = decoder.push(&buffer[..read]);
-                                for _ in 0..queries.count(&text) {
-                                    // The terminal's side of the conversation: where is the cursor?
-                                    if let Some(writer) = lock(&writer).as_mut() {
-                                        let _ = writer
-                                            .write_all(CURSOR_POSITION_REPLY.as_bytes())
-                                            .and_then(|()| writer.flush());
+                                // Only a terminal with no emulator answers here. A panel's emulator
+                                // gets the query through `dispatcher.data` below and answers with the
+                                // real position; a second, constant answer would arrive as F3.
+                                if answer_cursor_queries {
+                                    for _ in 0..queries.count(&text) {
+                                        // The terminal's side of the conversation: where is the cursor?
+                                        if let Some(writer) = lock(&writer).as_mut() {
+                                            let _ = writer
+                                                .write_all(CURSOR_POSITION_REPLY.as_bytes())
+                                                .and_then(|()| writer.flush());
+                                        }
                                     }
                                 }
                                 if !text.is_empty() {
@@ -240,6 +260,7 @@ impl PtyModule for PortablePtyModule {
             writer,
             killer: Mutex::new(killer),
             dispatcher,
+            master,
         }))
     }
 }
@@ -249,6 +270,8 @@ struct PortablePty {
     writer: Arc<Mutex<Option<Box<dyn Write + Send>>>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     dispatcher: Arc<Dispatcher>,
+    /// The terminal itself, for resizing; the waiter closes it when the program ends.
+    master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
 }
 
 impl PtyProcess for PortablePty {
@@ -273,6 +296,19 @@ impl PtyProcess for PortablePty {
             .map_err(|error| error.to_string())
     }
 
+    fn resize(&self, cols: u16, rows: u16) -> Result<(), String> {
+        let master = lock(&self.master);
+        let master = master.as_ref().ok_or("the terminal is closed")?;
+        master
+            .resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|error| error.to_string())
+    }
+
     fn kill(&self) {
         // Only the program is ended here. The terminal itself is closed by the waiter once the
         // program is gone: closing ConPTY waits for its output to be read, and the caller of
@@ -285,8 +321,10 @@ impl PtyProcess for PortablePty {
 
 /// `ESC [ 6 n`: "report the cursor position". Since Windows 11 24H2 the pseudo console asks this
 /// first thing and holds the program back until the terminal answers; every terminal emulator
-/// answers it, and so must this one, or the program never runs a line. (Harmless elsewhere: a
-/// program that asks gets an answer.)
+/// answers it. [`PortablePtyModule`] answers only when [`PtySpawnOptions::answer_cursor_queries`]
+/// says this layer is the terminal (the sign-in terminal has no emulator). A panel's emulator sees
+/// the query in its input and answers truthfully; a constant reply from here as well is read as the
+/// key F3, and PSReadLine's CharacterSearch then swallows the next keystroke.
 const CURSOR_POSITION_QUERY: &str = "\x1b[6n";
 /// `ESC [ <row> ; <column> R`: the cursor is at the top left.
 const CURSOR_POSITION_REPLY: &str = "\x1b[1;1R";

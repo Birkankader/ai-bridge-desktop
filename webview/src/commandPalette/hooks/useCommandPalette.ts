@@ -18,7 +18,7 @@ interface UseCommandPaletteOptions {
 }
 
 export function useCommandPalette({ onChange, textareaRef, onCompleteInline }: UseCommandPaletteOptions) {
-  const { sections } = useCommandPaletteRegistry();
+  const { sections, reloadCommands } = useCommandPaletteRegistry();
   const { revalidate: revalidateCliConfig } = useCliConfig();
 
   // --- Panel state (from useSlashCommandPanel) ---
@@ -43,9 +43,14 @@ export function useCommandPalette({ onChange, textareaRef, onCompleteInline }: U
   // Revalidate the CLI config when the panel opens so skills/commands added on
   // disk show up without a manual /reload. A catalog loaded in the last 30 s is
   // kept as is; the cached list stays visible while a refetch runs (issue #176).
+  // The built-in agent's own commands are re-read the same way, every time.
   useEffect(() => {
     if (showSlashCommands) void revalidateCliConfig();
   }, [showSlashCommands, revalidateCliConfig]);
+
+  useEffect(() => {
+    if (showSlashCommands) reloadCommands();
+  }, [showSlashCommands, reloadCommands]);
 
   const filteredSections = useMemo(() => {
     const query = filterQuery.toLowerCase();

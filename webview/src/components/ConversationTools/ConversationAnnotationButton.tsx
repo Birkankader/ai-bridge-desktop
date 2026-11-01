@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BookmarkIcon } from '@heroicons/react/24/outline';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
@@ -7,6 +7,47 @@ import { MessageType, type ConversationAnnotation, type ConversationAnnotationPa
 import { ConversationDialog } from './ConversationDialog';
 
 export const CONVERSATION_ANNOTATIONS_CHANGED = 'conversation-annotations-changed';
+
+/**
+ * Bookmarks learned in this window, so the row's bookmark icon can stay
+ * visible on an entry that is bookmarked without asking the backend about every
+ * row on screen. Fed by saving a bookmark and by opening the editor; a bookmark
+ * made in another window is not known until this one learns it.
+ *
+ * shortcut: the icon only learns a bookmark when something here saves or opens
+ * it, so a bookmark from an earlier run shows on hover until opened. Upgrade by
+ * loading the session's annotations once when the conversation tools panel or
+ * the bookmark list is opened.
+ */
+const bookmarkedKeys = new Set<string>();
+const bookmarkListeners = new Set<() => void>();
+
+function bookmarkKey(target: ConversationTarget): string {
+  return JSON.stringify([target.workingDir, target.sessionId, target.messageUuid]);
+}
+
+export function rememberBookmark(target: ConversationTarget, bookmarked: boolean): void {
+  const key = bookmarkKey(target);
+  const had = bookmarkedKeys.has(key);
+  if (bookmarked === had) return;
+  if (bookmarked) bookmarkedKeys.add(key);
+  else bookmarkedKeys.delete(key);
+  for (const listener of bookmarkListeners) listener();
+}
+
+function subscribeBookmarks(listener: () => void): () => void {
+  bookmarkListeners.add(listener);
+  return () => bookmarkListeners.delete(listener);
+}
+
+/** Whether this window knows the entry is bookmarked. */
+export function useKnownBookmark(target: ConversationTarget): boolean {
+  return useSyncExternalStore(
+    subscribeBookmarks,
+    () => bookmarkedKeys.has(bookmarkKey(target)),
+    () => false,
+  );
+}
 
 export function ConversationAnnotationEditor({ target, onClose }: { target: ConversationTarget; onClose: () => void }) {
   const { send } = useBridgeContext();
@@ -31,6 +72,7 @@ export function ConversationAnnotationEditor({ target, onClose }: { target: Conv
       .then((page) => {
         if (!alive) return;
         setBookmarked(page.annotations[0]?.bookmarked ?? false);
+        rememberBookmark({ workingDir, sessionId, messageUuid }, page.annotations[0]?.bookmarked ?? false);
         setNote(page.annotations[0]?.note ?? '');
         setLoadedTarget(targetKey);
         setLoading(false);
@@ -46,6 +88,7 @@ export function ConversationAnnotationEditor({ target, onClose }: { target: Conv
     setSaving(true); setError('');
     try {
       const result = await send<{ annotation: ConversationAnnotation | null }>(MessageType.SAVE_CONVERSATION_ANNOTATION, { workingDir, sessionId, messageUuid, bookmarked, note });
+      rememberBookmark(target, result.annotation?.bookmarked ?? false);
       window.dispatchEvent(new CustomEvent(CONVERSATION_ANNOTATIONS_CHANGED, { detail: { ...target, annotation: result.annotation } }));
       if (isCurrent()) onClose();
     } catch (e) { if (isCurrent()) setError(e instanceof Error ? e.message : String(e)); }
@@ -71,9 +114,12 @@ export function ConversationAnnotationButton({ sessionId, messageUuid }: { sessi
   const { t } = useTranslation('aibridge');
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  // The icon stays out of the reading flow until the row is hovered or reached
+  // by keyboard, and stays visible on an entry this window knows is bookmarked.
+  const knownBookmarked = useKnownBookmark({ workingDir: workingDirectory ?? '', sessionId, messageUuid });
   if (!workingDirectory) return null;
   return <>
-    <button type="button" onClick={event => { event.stopPropagation(); setOpen(true); }} aria-label={t('conversationTools.annotation', { defaultValue: 'Bookmark and decision note' })} title={t('conversationTools.annotation', { defaultValue: 'Bookmark and decision note' })} className="rounded p-1 text-text-tertiary hover:bg-surface-overlay hover:text-text-primary"><BookmarkIcon className="h-3.5 w-3.5" /></button>
+    <button type="button" onClick={event => { event.stopPropagation(); setOpen(true); }} aria-label={t('conversationTools.annotation', { defaultValue: 'Bookmark and decision note' })} title={t('conversationTools.annotation', { defaultValue: 'Bookmark and decision note' })} data-bookmarked={knownBookmarked || undefined} className={`rounded p-1 text-text-tertiary hover:bg-surface-overlay hover:text-text-primary focus-visible:opacity-100 ${knownBookmarked ? '' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}><BookmarkIcon className="h-3.5 w-3.5" /></button>
     {open && <ConversationAnnotationEditor target={{ workingDir: workingDirectory, sessionId, messageUuid }} onClose={close} />}
   </>;
 }

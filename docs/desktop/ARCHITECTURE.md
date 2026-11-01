@@ -98,6 +98,11 @@ tests). Its methods are the current Bridge's, with desktop meaning:
 | `watch_file(path) -> WatchHandle` | `notify` crate watcher on the parent folder (review-base-changed, #359) |
 | `open_new_window(working_dir)` / `open_session(id, working_dir)` | new window, or focus the one showing that session |
 | `set_window_title(panel_id, name)` | the window's title |
+| `window_chrome(panel_id)` | whether the OS draws the frame and whether the window is maximized (`GET_WINDOW_CHROME`) |
+| `window_minimize` / `window_toggle_maximize` / `window_close` / `window_start_dragging` / `window_ready` | the app's own title bar: the three buttons, the drag, and the "page has painted, show the hidden window" signal. Close goes through `window.close()`, the same path as the OS close button |
+| `set_window_theme(panel_id, theme)` | the native frame and background follow the UI palette; the two background colours are the page's `--surface-base` in light and dark (`desktop/src-tauri/src/host.rs`) |
+| `set_taskbar_state(panel_id, { running, attention })` | indeterminate taskbar progress while a turn runs; `request_user_attention` only when that window is not focused |
+| `reveal_path(path)` | show a file selected in Explorer (`/select,`), Finder (`open -R`) or the file manager; the handler checked the path against the project first |
 | `open_settings(working_dir, path)` | in-page settings (no separate window needed); host method kept for the shortcut |
 | `open_terminal(working_dir)` | OS terminal at the folder (the `BrowserBridge` logic, ported) |
 | `open_devtools(panel_id)` | that window's DevTools (the focused one when absent) |
@@ -107,6 +112,8 @@ tests). Its methods are the current Bridge's, with desktop meaning:
 | `show_notification(title, body, session_id)` | OS notification + taskbar attention when unfocused |
 | `updates_configured()`, `check_update()`, `download_update(progress)`, `install_update()` | `tauri-plugin-updater`, registered only in a build that has `tauri.updater.conf.json` (R6c). Defaults answer "not configured", which is what a host without an updater says |
 | `refresh_files`, `notify_review_base_changed`, `redraw_review` | genuine no-ops: no editor buffers and no host-drawn review in desktop |
+
+**One title bar (feature 064).** On Windows every window is undecorated (`decorations(false)` in `windows.rs`, and in `tauri.conf.json` for the `main` window) and the app header is the title bar: its empty space (and the rail's top row) drags, a double click maximizes or restores, and `WindowControls` draws minimize/maximize/close at the physical right. Linux and macOS keep the OS frame and draw no controls. The webview learns which through `GET_WINDOW_CHROME` (a `Host` method), never by sniffing the user agent, and the app crate pushes `WINDOW_STATE_CHANGED` when a snap or the keyboard changes the maximize state. Windows are opened hidden and shown by `WINDOW_READY` (five-second fallback), and the theme reaches the native frame through `SET_WINDOW_THEME`.
 
 IDE-only capabilities (IDE diff viewer, IDE root cap, selection chip, send-selection action, tool-window host mode) are
 dropped with the plugin; their settings rows go away.
@@ -238,8 +245,11 @@ rewrite it.
    roles (pine stays the accent, contrast at least WCAG AA). Components keep their Tailwind classes.
 2. **Bundled fonts.** Literata (Claude's prose), Instrument Sans (UI), DM Mono (code) from `@fontsource` packages, no
    CDN: the CSP allows no remote origins. Their OFL licences go into the third-party notices.
-3. **Native window frame.** The OS title bar stays (snap layouts, accessibility, no hand-made window buttons). The
-   boards' title row becomes the in-app header: session title and project chip.
+3. **Native window frame, replaced in feature 064.** R4 kept the OS title bar (snap layouts, accessibility, no
+   hand-made window buttons) and made the boards' title row the in-app header. Feature 064 reverses that on Windows
+   only: the window is undecorated and `ShellHeader` is the title bar, because two title rows did not feel like a
+   desktop app. Edge resizing, the window shadow, snap layouts and the taskbar and Alt+Tab title are kept; Linux and
+   macOS keep the OS frame.
 4. **One shell.** An app shell wraps the chat routes: the 248px collapsible rail (new chat, the current project's
    sessions from `GET_SESSIONS`, the project switcher from `GET_PROJECTS`, settings at the bottom) and the 736px
    column. The project selector becomes the shell's empty state. Workspaces in the rail and picker are R5.
@@ -841,4 +851,4 @@ the install itself is still only pinned by the core test and the source test.
   once failed (`left: 27644, right: 55080`) because it took the last record of the fake CLI after `wait_for_starts(1)`, which the
   first CLI's record can satisfy before the survivor has written its own. It now waits for the record that has the survivor's pid.
 
-The version is `[workspace.package] version` in `desktop/Cargo.toml` (0.13.0 today).
+The version is `[workspace.package] version` in `desktop/Cargo.toml` (0.20.0 today).

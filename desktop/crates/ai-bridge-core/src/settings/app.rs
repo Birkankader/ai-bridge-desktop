@@ -16,7 +16,8 @@
 
 use super::atomic_json::{atomic_write_file, read_text_lossy, update_json_file, JsonUpdate};
 use super::defaults::{
-    comment_for, default_settings, is_global_only_key, is_known_key, is_launch_key,
+    apply_legacy_harness, comment_for, default_settings, is_global_only_key, is_known_key,
+    is_launch_key,
 };
 use super::legacy_data::adopt_legacy_project_settings;
 use crate::paths::{Paths, DATA_DIR_NAME};
@@ -693,6 +694,10 @@ impl AppSettings {
 
     /// `readSettingsFile`: defaults, then the file on top. Creates the file with defaults when it
     /// is missing; for a file it cannot read it falls back to defaults and writes nothing.
+    ///
+    /// A file that exists without an `harness` key predates the key: it means Claude Code
+    /// ([`apply_legacy_harness`]), and the file is left as it is. Only a clean install (no file)
+    /// gets the built-in agent.
     pub async fn read_file(&self) -> Map<String, Value> {
         match self.read_strict().await {
             FileRead::Missing => {
@@ -713,14 +718,20 @@ impl AppSettings {
                     file_path: self.file().display().to_string(),
                     reason,
                 }));
-                default_settings()
+                // The file exists, so this is not a clean install: keep its user on Claude, as
+                // a version that wrote it did.
+                let mut defaults = default_settings();
+                apply_legacy_harness(&mut defaults, false);
+                defaults
             }
             FileRead::Ok(settings) => {
                 self.set_problem(None);
+                let had_harness = settings.contains_key("harness");
                 let mut merged = default_settings();
                 for (key, value) in settings {
                     merged.insert(key, value);
                 }
+                apply_legacy_harness(&mut merged, had_harness);
                 merged
             }
         }
@@ -950,6 +961,8 @@ impl AppSettings {
         // exists but cannot be read or parsed is left untouched: falling back to defaults here
         // would replace the user's content with them.
         let mut current = default_settings();
+        let mut had_harness = false;
+        let mut existing_file = false;
         match self.read_strict().await {
             FileRead::Unreadable(reason) => {
                 tracing::error!(%reason, "refusing to overwrite an unreadable settings file");
@@ -959,11 +972,18 @@ impl AppSettings {
                 ));
             }
             FileRead::Ok(settings) => {
+                existing_file = true;
+                had_harness = settings.contains_key("harness");
                 for (k, v) in settings {
                     current.insert(k, v);
                 }
             }
             FileRead::Missing => {}
+        }
+        // A rewrite of an existing file that predates `harness` keeps the agent its user has
+        // (`read_file` says the same); a clean install's first save keeps the new default.
+        if existing_file {
+            apply_legacy_harness(&mut current, had_harness);
         }
         current.insert(key.to_owned(), value.clone());
         match atomic_write_file(&self.file(), &generate_settings_content(&current)).await {
@@ -1244,6 +1264,60 @@ mod tests {
     // ── file text ─────────────────────────────────────────────────────────────────────────
 
     #[tokio::test]
+    async fn a_clean_install_gets_the_built_in_agent() {
+        // No settings file at all: the only case that takes the new default.
+        let f = fixture();
+        let settings = f.settings.read_file().await;
+        assert_eq!(settings["harness"], "native");
+        assert!(read_text(&f).contains("harness: \"native\""));
+    }
+
+    #[tokio::test]
+    async fn an_existing_file_without_a_harness_keeps_the_user_on_claude_and_is_not_rewritten() {
+        let f = fixture();
+        let original = "export default { theme: \"dark\" };\n";
+        write_settings(&f, original);
+        let settings = f.settings.read_file().await;
+        assert_eq!(settings["harness"], "claude");
+        // Reading is not a migration: the file still has no key of its own.
+        assert_eq!(read_text(&f), original);
+    }
+
+    #[tokio::test]
+    async fn an_existing_file_that_names_a_harness_keeps_it() {
+        for (value, expected) in [
+            ("\"claude\"", "claude"),
+            ("\"native\"", "native"),
+            ("\"opencode\"", "opencode"),
+        ] {
+            let f = fixture();
+            write_settings(
+                &f,
+                &format!("export default {{ harness: {value}, fontSize: 20 }};\n"),
+            );
+            let settings = f.settings.read_file().await;
+            assert_eq!(settings["harness"], expected, "{value}");
+            assert_eq!(settings["fontSize"], 20, "{value}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_save_to_an_existing_file_without_a_harness_writes_the_legacy_agent() {
+        // A rewrite (a save) also writes every known key. It must not turn the file's
+        // implied Claude Code into the built-in agent.
+        let f = fixture();
+        write_settings(&f, "export default { theme: \"dark\" };\n");
+        assert!(f
+            .settings
+            .save_setting_to_file("theme", &json!("light"))
+            .await
+            .is_ok());
+        let text = read_text(&f);
+        assert!(text.contains("harness: \"claude\""), "{text}");
+        assert!(!text.contains("harness: \"native\""), "{text}");
+    }
+
+    #[tokio::test]
     async fn a_missing_file_is_created_with_the_defaults_in_the_documented_format() {
         let f = fixture();
         let settings = f.settings.read_file().await;
@@ -1252,7 +1326,9 @@ mod tests {
         assert!(text.starts_with("export default {\n  // Claude CLI executable path (null = auto-detect)\n  cliPath: null,\n"));
         assert!(text.ends_with("\n};\n"));
         assert!(text.contains("  // Font size (8~32)\n  fontSize: 13,\n"));
-        assert!(text.contains(r#"  dockLayout: {"order":[],"visible":[]},"#));
+        // A clean install has the terminal and file panels in the dock; a layout
+        // saved before they existed keeps them in the ⋮ menu (see settings/defaults.rs).
+        assert!(text.contains(r#"  dockLayout: {"order":[],"visible":["terminal","files"]},"#));
         assert!(text
             .contains(r#"  chatCompletionsImageModels: ["GLM-5.3-Flash","GLM-5.3-Flash-Low"],"#));
         assert!(!text.contains("Not used by this version"));
@@ -1284,7 +1360,10 @@ mod tests {
             "/* a\n block */\nexport default { theme: 'light'.length, };",
         );
         // not valid: single quotes and member access are not JSON, so the file is unreadable
-        assert_eq!(f.settings.read_file().await, default_settings());
+        // (an existing file, so it keeps the Claude Code default it was written under)
+        let mut expected = default_settings();
+        expected.insert("harness".into(), json!("claude"));
+        assert_eq!(f.settings.read_file().await, expected);
         write_settings(
             &f,
             "/* Multi-line\n   block comment */\nexport default {\n  /* inline */ fontSize: 20,\n  env: { A: \"1\", },\n  dockLayout: { order: [\"x\",], visible: [], },\n};",
@@ -1445,6 +1524,8 @@ mod tests {
         let settings = f.settings.read_file().await;
         assert_eq!(settings["theme"], "system");
         assert_eq!(settings["fontSize"], 13);
+        // The file exists, so this is not a clean install: keep the user on Claude.
+        assert_eq!(settings["harness"], "claude");
         assert_eq!(read_text(&f), CORRUPT);
         let problem = f.settings.problem().expect("a recorded problem");
         assert!(problem.file_path.contains("settings.js"));
@@ -1753,7 +1834,11 @@ mod tests {
         let f = fixture();
         write_settings(&f, "export default null;\n");
         let settings = f.settings.read_file().await;
-        assert_eq!(settings, default_settings());
+        // The file exists but names no harness: the old Claude Code default it was
+        // written under, not the new built-in one.
+        let mut expected = default_settings();
+        expected.insert("harness".into(), json!("claude"));
+        assert_eq!(settings, expected);
         assert_eq!(f.settings.problem(), None);
 
         assert!(f

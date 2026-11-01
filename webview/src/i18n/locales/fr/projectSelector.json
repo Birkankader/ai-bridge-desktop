@@ -40,6 +40,15 @@
   "sessionCount": "{{count}} sessions",
   "sessionCount_one": "{{count}} session",
   "sessionCount_other": "{{count}} sessions",
+  "firstRun": {
+    "lead": "Un agent de codage de bureau qui lit, modifie et exécute votre projet.",
+    "openFolder": "Ouvrir un dossier de projet",
+    "connect": {
+      "title": "Connecter l’agent intégré",
+      "body": "AI Bridge exécute son propre agent. Ajoutez votre passerelle de modèle et votre clé dans Paramètres › Agents et modèles.",
+      "action": "Configurer l’agent"
+    }
+  },
   "errors": {
     "loadFailed": "Échec du chargement des projets"
   }

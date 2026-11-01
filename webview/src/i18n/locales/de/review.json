@@ -1,5 +1,7 @@
 {
   "sheet": {
+    "expand": "Überprüfung vergrößern",
+    "restore": "Überprüfungsgröße zurücksetzen",
     "label": "Änderungen prüfen",
     "close": "Prüfung schließen",
     "kickerProposal": "Claudes Vorschlag, noch nicht angewendet",
@@ -89,7 +91,33 @@
     "acceptNone": "Alle Änderungen sind abgelehnt, es gibt nichts anzunehmen."
   },
   "session": {
-    "kicker": "Bereits von Claude in dieser Unterhaltung vorgenommen",
+    "revertTitle": "Zurücksetzen",
+    "revertBasis": "Nur verfügbar, solange die Datei noch dem entspricht, was diese Bearbeitung geschrieben hat.",
+    "revertFile": "Diese Datei zurücksetzen…",
+    "revertRefused": "Für diese Datei wird kein Zurücksetzen angeboten.",
+    "revertWholeFile": "Ganze Datei zurücksetzen",
+    "revertHunk": "Änderung {{number}} zurücksetzen",
+    "revertHunkLines": "{{before}} entfernt · {{after}} hinzugefügt",
+    "revertConfirm": "{{target}}? Dies schreibt in die Datei.",
+    "revertYes": "Zurücksetzen",
+    "revertCancel": "Abbrechen",
+    "revertDone": "Zurückgesetzt. Sie können dies über Datei-Checkpoints wiederherstellen.",
+    "revertUnchanged": "Nichts zurückzusetzen.",
+    "appliedChanges": "Angewandte Änderungen",
+    "netChange": "Nettoänderung",
+    "netBasis": "Aus dem vollständigen Text, den jede angewandte Bearbeitung aufgezeichnet hat.",
+    "noNetChange": "Die angewandten Bearbeitungen lassen den Dateitext unverändert.",
+    "individualEdits": "Einzelne Bearbeitungen",
+    "wrapLines": "Lange Zeilen umbrechen",
+    "openFile": "Datei öffnen",
+    "showDocument": "Enddokument anzeigen",
+    "hideDocument": "Enddokument ausblenden",
+    "aggregate": {
+      "missing": "Nettoänderung nicht verfügbar: Eine aufgezeichnete Bearbeitung dieser Datei ist im Gespräch noch nicht geladen. Jede geladene Bearbeitung steht unten.",
+      "gap": "Nettoänderung nicht verfügbar: Die aufgezeichneten Bearbeitungen bilden keine durchgehende Vorher/Nachher-Kette. Jede Bearbeitung steht unten.",
+      "not-applied": "Nettoänderung nicht verfügbar, weil eine Bearbeitung der Kette abgelehnt wurde, fehlgeschlagen ist oder noch wartet. Jede Bearbeitung steht unten.",
+      "incomplete": "Nettoänderung nicht verfügbar: Mindestens eine Bearbeitung hat den vollständigen Text davor und danach nicht aufgezeichnet. Jede Bearbeitung steht unten."
+    },
     "readOnly": "Schreibgeschützt",
     "edit": "Bearbeitung {{number}} von {{total}}",
     "status": {

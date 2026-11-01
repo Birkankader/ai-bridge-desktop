@@ -1,64 +1,222 @@
 import { LoadedMessageType, MessageRole } from '@/dto/common';
-import type { LoadedMessageDto } from '@/types';
+import type { Context, LoadedMessageDto, NativeToolProjection } from '@/types';
+import { ContextType } from '@/types';
 import type { EngineEventEnvelope } from '@/shared';
 import { i18n } from '@/i18n';
 
-/** A UI projection, never a Claude transcript entry. Original envelopes remain attached. */
-export function projectNativeEvent(messages: LoadedMessageDto[], envelope: EngineEventEnvelope): LoadedMessageDto[] {
+type JournalProjection = {
+  message: LoadedMessageDto;
+  events: EngineEventEnvelope[];
+  /** Only history replay dedupes by seq; streaming checks the envelope before copying. */
+  seen?: Set<number>;
+};
+/** Visible rows and one append-only originals list per session, updated in a single pass. */
+type Projection = {
+  messages: LoadedMessageDto[];
+  positions: Map<string, number>;
+  journals: Map<string, JournalProjection>;
+  /** History replay tracks live rows itself, so turn ends need no full scan. */
+  streamingIds?: Set<string>;
+};
+
+const journalIdFor = (sessionId: string) => `native-journal:${sessionId}`;
+
+function toolStatus(
+  name: string,
+  content: unknown,
+  isError: boolean | undefined,
+  outcome: 'completed' | 'error' | 'not_started' | 'unknown' | 'terminated' | undefined,
+): NativeToolProjection['status'] {
+  if (outcome === 'unknown' || outcome === 'terminated') return 'unknown';
+  if (outcome === 'not_started') return 'not_started';
+  if (isError) return 'error';
+  // A command's exit status is its outcome: run_command reports a failed command as a
+  // completed call with success:false, so isError alone would badge it as done.
+  if (name === 'run_command' && content && typeof content === 'object'
+    && typeof (content as { success?: unknown }).success === 'boolean') {
+    return (content as { success: boolean }).success ? 'done' : 'error';
+  }
+  return 'done';
+}
+
+function rebuildPositions(projection: Projection) {
+  projection.positions.clear();
+  projection.messages.forEach((message, index) => {
+    if (message.uuid) projection.positions.set(message.uuid, index);
+  });
+}
+
+function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope, dedupe: boolean) {
+  const { messages, positions } = projection;
   const event = envelope.event;
-  const journalId = `native-journal:${envelope.sessionId}`;
-  const journal = messages.find(message => message.uuid === journalId);
+  const journalId = journalIdFor(envelope.sessionId);
+  let journal = projection.journals.get(envelope.sessionId);
+  if (journal?.seen?.has(envelope.seq)) return;
+  if (!journal) {
+    const nativeEvents: EngineEventEnvelope[] = [];
+    const message: LoadedMessageDto = {
+      type: LoadedMessageType.System, uuid: journalId, runtimeId: 'native', nativeEvents,
+    };
+    journal = { message, events: nativeEvents, ...(dedupe ? { seen: new Set<number>() } : {}) };
+    projection.journals.set(envelope.sessionId, journal);
+    messages.push(message);
+    positions.set(journalId, messages.length - 1);
+  }
+  const active = journal;
+  active.seen?.add(envelope.seq);
+  active.events.push(envelope);
+  const journalIndex = positions.get(journalId)!;
+  active.message = { ...messages[journalIndex], nativeEvents: active.events };
+  messages[journalIndex] = active.message;
   const toolLabel = (name: string) => {
     if (!name.startsWith('mcp_')) return name;
-    const snapshots = (journal?.nativeEvents ?? []).filter(frame => frame.event.type === 'toolset_snapshot');
-    for (const frame of [...snapshots].reverse()) {
+    for (let index = active.events.length - 1; index >= 0; index--) {
+      const frame = active.events[index];
       if (frame.event.type !== 'toolset_snapshot') continue;
       const route = frame.event.mcp.find(tool => tool.modelName === name);
       if (route) return `${route.originalName} · ${route.serverId}`;
     }
     return name;
   };
-  if (journal?.nativeEvents?.some(frame => frame.seq === envelope.seq)) return messages;
-  let next = journal
-    ? messages.map(message => message.uuid === journalId ? { ...message, nativeEvents: [...(message.nativeEvents ?? []), envelope] } : message)
-    : [...messages, { type: LoadedMessageType.System, uuid: journalId, runtimeId: 'native' as const, nativeEvents: [envelope] }];
-  const upsert = (id: string, type: LoadedMessageType, text: string, delta = false, streaming = false) => {
-    const existing = next.find(message => message.uuid === id);
+  const upsert = (id: string, type: LoadedMessageType, text: string, delta = false, streaming = false, context?: Context[]) => {
+    const existingIndex = positions.get(id);
+    const existing = existingIndex === undefined ? undefined : messages[existingIndex];
     const row: LoadedMessageDto = { ...existing, type, uuid: id, sessionId: envelope.sessionId,
       runtimeId: 'native', timestamp: existing?.timestamp ?? envelope.timestamp, isStreaming: streaming,
       ...(type === LoadedMessageType.User ? { deliveryState: undefined } : {}),
+      ...(context ? { context } : {}),
       message: { role: type === LoadedMessageType.User ? MessageRole.User : MessageRole.Assistant,
         content: delta ? `${typeof existing?.message?.content === 'string' ? existing.message.content : ''}${text}` : text } };
-    next = existing ? next.map(message => message.uuid === id ? row : message) : [...next, row];
+    if (existingIndex === undefined) {
+      messages.push(row);
+      positions.set(id, messages.length - 1);
+    } else {
+      messages[existingIndex] = row;
+    }
+    if (streaming) projection.streamingIds?.add(id);
+    else projection.streamingIds?.delete(id);
+  };
+  const upsertTool = (toolCallId: string, update: (tool: NativeToolProjection) => NativeToolProjection) => {
+    const id = `native-tool:${toolCallId}`;
+    const existingIndex = positions.get(id);
+    const existing = existingIndex === undefined ? undefined : messages[existingIndex];
+    const tool = update(existing?.nativeTool ?? { toolCallId, name: '', arguments: {}, status: 'running' });
+    const row: LoadedMessageDto = { ...existing, type: LoadedMessageType.Assistant, uuid: id,
+      sessionId: envelope.sessionId, runtimeId: 'native', timestamp: existing?.timestamp ?? envelope.timestamp,
+      message: { role: MessageRole.Assistant, content: tool.name }, nativeTool: tool };
+    if (existingIndex === undefined) {
+      messages.push(row);
+      positions.set(id, messages.length - 1);
+    } else {
+      messages[existingIndex] = row;
+    }
   };
   switch (event.type) {
     case 'turn_started': {
-      next = next.filter(message => !(message.type === LoadedMessageType.Assistant && !message.runtimeId
-        && message.isStreaming && Array.isArray(message.message?.content) && message.message.content.length === 0));
-      const optimistic = next.find(message => message.uuid && message.uuid !== event.messageId
-        && message.type === LoadedMessageType.User && !message.runtimeId && message.message?.content === event.content);
-      if (optimistic) next = next.filter(message => message !== optimistic);
+      if (!projection.streamingIds) {
+        let removed = false;
+        for (let index = messages.length - 1; index >= 0; index--) {
+          const message = messages[index];
+          if (message.type === LoadedMessageType.Assistant && !message.runtimeId
+            && message.isStreaming && Array.isArray(message.message?.content) && message.message.content.length === 0) {
+            messages.splice(index, 1);
+            removed = true;
+          }
+        }
+        const optimistic = messages.findIndex(message => message.uuid && message.uuid !== event.messageId
+          && message.type === LoadedMessageType.User && !message.runtimeId && message.message?.content === event.content);
+        if (optimistic >= 0) {
+          messages.splice(optimistic, 1);
+          removed = true;
+        }
+        if (removed) rebuildPositions(projection);
+      }
+      const files = event.attachments?.filter(attachment => attachment.type === 'file') ?? [];
       const attachments = event.attachments?.map(attachment => attachment.fileName).join(', ');
       upsert(event.messageId, LoadedMessageType.User,
-        attachments ? `${event.content}\n\n[${i18n.t('native.imageAttachments', { ns: 'chat' })}: ${attachments}]` : event.content);
+        attachments ? `${event.content}\n\n[${i18n.t('native.attachments', { ns: 'chat' })}: ${attachments}]` : event.content,
+        false, false,
+        files.length > 0
+          ? files.map(attachment => ({
+              type: ContextType.File,
+              path: attachment.sourcePath ?? attachment.path,
+              content: attachment.fileName,
+            }))
+          : undefined);
+      if (event.origin) {
+        const at = positions.get(event.messageId);
+        if (at !== undefined) messages[at] = { ...messages[at], nativeOrigin: event.origin } as LoadedMessageDto;
+      }
       break;
     }
     case 'text_delta': upsert(event.messageId, LoadedMessageType.Assistant, event.text, true, true); break;
     case 'assistant_message': upsert(event.messageId, LoadedMessageType.Assistant, event.text); break;
     case 'tool_call':
-      upsert(`native-tool:${event.toolCallId}`, LoadedMessageType.Assistant,
-        `${toolLabel(event.name)}\n\n\`\`\`json\n${JSON.stringify(event.arguments, null, 2)}\n\`\`\``);
+      upsertTool(event.toolCallId, tool => ({
+        ...tool, name: toolLabel(event.name), arguments: event.arguments,
+      }));
       break;
     case 'permission_requested': {
-      const preview = event.preview && typeof event.preview === 'object' ? event.preview as Record<string, unknown> : {};
-      if (preview.tool === 'mcp') upsert(`native-tool:${event.toolCallId}`, LoadedMessageType.Assistant,
-        `${String(preview.serverName)} · ${String(preview.originalToolName)}\n\n\`\`\`json\n${JSON.stringify(event.arguments, null, 2)}\n\`\`\``);
+      const preview = event.preview && typeof event.preview === 'object' ? event.preview as Record<string, unknown> : undefined;
+      upsertTool(event.toolCallId, tool => ({
+        ...tool,
+        name: tool.name || toolLabel(event.name),
+        arguments: Object.keys(tool.arguments).length ? tool.arguments : event.arguments,
+        ...(preview ? { preview } : {}),
+      }));
       break;
     }
-    case 'tool_result':
-      upsert(`native-result:${event.toolCallId}`, LoadedMessageType.Assistant,
-        `${event.mcp ? `${event.mcp.serverName} · ${event.mcp.originalToolName}` : toolLabel(event.name)}${event.outcome === 'unknown' ? ` — ${i18n.t('native.toolOutcomeUnknown', { ns: 'chat' })}` : event.outcome === 'terminated' ? ` — ${i18n.t('native.toolTerminated', { ns: 'chat' })}` : event.outcome === 'not_started' ? ` — ${i18n.t('native.toolNotStarted', { ns: 'chat' })}` : event.isError ? ` — ${i18n.t('native.toolError', { ns: 'chat' })}` : ''}\n\n\`\`\`\n${typeof event.content === 'string' ? event.content : JSON.stringify(event.content, null, 2)}\n\`\`\``);
+    case 'permission_resolved':
+      if (!event.approved) {
+        upsertTool(event.toolCallId, tool => ({ ...tool, status: 'declined' }));
+      }
       break;
+    case 'permission_granted':
+      if (typeof event.rule === 'string' && event.rule !== '') {
+        upsertTool(event.toolCallId, tool => ({ ...tool, allowedByRule: event.rule }));
+      }
+      break;
+    case 'permission_rule_notice':
+      upsert(`native-permission-rules:${envelope.seq}`, LoadedMessageType.System, event.message);
+      break;
+    case 'hook_run': {
+      // A successful hook with nothing to say is quiet; it stays in the technical details only.
+      const quiet = (event.decision === 'pass' || event.decision === 'allow')
+        && !event.reason && !event.warning && !event.context && !event.systemMessage;
+      if (quiet) break;
+      const id = `native-hook:${envelope.seq}`;
+      messages.push({
+        type: LoadedMessageType.System, uuid: id, sessionId: envelope.sessionId,
+        runtimeId: 'native', timestamp: envelope.timestamp, nativeHook: event,
+      });
+      positions.set(id, messages.length - 1);
+      break;
+    }
+    case 'hook_notice':
+      upsert(`native-hook-notice:${envelope.seq}`, LoadedMessageType.System, event.message);
+      break;
+    case 'tool_intent': {
+      const preview = event.preview && typeof event.preview === 'object' ? event.preview as Record<string, unknown> : undefined;
+      upsertTool(event.toolCallId, tool => ({
+        ...tool,
+        name: tool.name || toolLabel(event.name),
+        arguments: event.arguments,
+        ...(preview ? { preview } : {}),
+      }));
+      break;
+    }
+    case 'tool_result': {
+      const status: NativeToolProjection['status'] = toolStatus(event.name, event.content, event.isError, event.outcome);
+      upsertTool(event.toolCallId, tool => ({
+        ...tool,
+        name: event.mcp ? `${event.mcp.serverName} · ${event.mcp.originalToolName}` : (tool.name || toolLabel(event.name)),
+        result: event.content,
+        isError: event.isError,
+        outcome: event.outcome,
+        status: tool.status === 'declined' ? 'declined' : status,
+      }));
+      break;
+    }
     case 'error': upsert(`native-error:${envelope.seq}`, LoadedMessageType.Assistant, event.message); break;
     case 'provider_retry': {
       const text = event.reason === 'connection'
@@ -73,25 +231,67 @@ export function projectNativeEvent(messages: LoadedMessageDto[], envelope: Engin
     case 'turn_budget_exhausted':
       upsert(`native-budget:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.budgetExhausted', { ns: 'chat' }));
       break;
+    case 'model_switched':
+      upsert(`native-model:${envelope.seq}`, LoadedMessageType.System,
+        i18n.t('native.modelSwitched', { ns: 'chat', model: event.model, profile: event.profileName }));
+      break;
+    case 'native_apply':
+      if (event.kind === 'file_revert') {
+        const path = event.files
+          .map((file) => file.displayPath ?? file.path)
+          .join(', ');
+        upsert(`native-revert:${event.applyId}`, LoadedMessageType.System,
+          i18n.t('native.reverted', { ns: 'chat', path }));
+      }
+      break;
+    case 'goal_set':
+    case 'goal_updated': {
+      const existingIndex = positions.get('native-goal');
+      const existing = existingIndex === undefined ? undefined : messages[existingIndex];
+      const before = existing?.nativeGoal;
+      const goal = event.type === 'goal_set'
+        ? { goalId: event.goalId, objective: event.objective, status: event.status, turnsUsed: event.turnsUsed, reason: null }
+        : before?.goalId === event.goalId
+          ? { ...before, status: event.status, turnsUsed: event.turnsUsed ?? before.turnsUsed, reason: event.reason ?? null }
+          : undefined;
+      if (!goal) break;
+      const row: LoadedMessageDto = {
+        ...existing, type: LoadedMessageType.System, uuid: 'native-goal', sessionId: envelope.sessionId,
+        runtimeId: 'native', timestamp: envelope.timestamp, nativeGoal: goal,
+      };
+      if (existingIndex !== undefined) messages[existingIndex] = row;
+      else {
+        messages.push(row);
+        rebuildPositions(projection);
+      }
+      break;
+    }
     case 'plan_updated': {
-      const existing = next.find(message => message.uuid === 'native-plan');
+      const existingIndex = positions.get('native-plan');
+      const existing = existingIndex === undefined ? undefined : messages[existingIndex];
       const row: LoadedMessageDto = {
         ...existing, type: LoadedMessageType.System, uuid: 'native-plan', sessionId: envelope.sessionId,
         runtimeId: 'native', timestamp: envelope.timestamp, nativePlan: event,
       };
-      const journal = next.findIndex(message => message.uuid?.startsWith('native-journal:'));
-      next = next.filter(message => message.uuid !== 'native-plan');
-      if (journal >= 0) next.splice(journal + 1, 0, row);
-      else next.push(row);
+      if (existingIndex !== undefined) messages.splice(existingIndex, 1);
+      const journalIndex = messages.findIndex(message => message.uuid?.startsWith('native-journal:'));
+      if (journalIndex >= 0) messages.splice(journalIndex + 1, 0, row);
+      else messages.push(row);
+      rebuildPositions(projection);
       break;
     }
     case 'prompt_context': {
-      if (event.rules.length === 0 && event.skipped.length === 0) break;
+      const skills = event.skills ?? [];
+      const skippedSkills = event.skippedSkills ?? [];
+      if (event.rules.length === 0 && event.skipped.length === 0
+        && skills.length === 0 && skippedSkills.length === 0) break;
       const loaded = event.rules.map(rule => rule.truncated ? `${rule.path} (${i18n.t('native.ruleTruncated', { ns: 'chat' })})` : rule.path);
       const skipped = event.skipped.map(rule => `${rule.path} (${rule.reason})`);
       const text = [
         loaded.length ? i18n.t('native.rulesLoaded', { ns: 'chat', files: loaded.join(', ') }) : '',
         skipped.length ? i18n.t('native.rulesSkipped', { ns: 'chat', files: skipped.join(', ') }) : '',
+        skills.length ? i18n.t('native.skillsLoaded', { ns: 'chat', files: skills.map(skill => skill.name).join(', ') }) : '',
+        skippedSkills.length ? i18n.t('native.skillsSkipped', { ns: 'chat', files: skippedSkills.map(skill => skill.name).join(', ') }) : '',
       ].filter(Boolean).join('\n');
       upsert('native-rules', LoadedMessageType.System, text);
       break;
@@ -100,16 +300,56 @@ export function projectNativeEvent(messages: LoadedMessageDto[], envelope: Engin
       upsert(`native-restore:${event.restoreId}`, LoadedMessageType.System, event.message);
       break;
     case 'compaction_committed':
-      if (!next.some(message => message.uuid === `native-compaction:${event.compactionId}`)) {
-        next = [...next, { type: LoadedMessageType.System, uuid: `native-compaction:${event.compactionId}`,
-          sessionId: envelope.sessionId, runtimeId: 'native', timestamp: envelope.timestamp, nativeCompaction: event }];
+      if (!positions.has(`native-compaction:${event.compactionId}`)) {
+        messages.push({ type: LoadedMessageType.System, uuid: `native-compaction:${event.compactionId}`,
+          sessionId: envelope.sessionId, runtimeId: 'native', timestamp: envelope.timestamp, nativeCompaction: event });
+        positions.set(`native-compaction:${event.compactionId}`, messages.length - 1);
       }
       break;
-    case 'turn_ended': next = next.map(message => message.runtimeId === 'native' ? { ...message, isStreaming: false } : message); break;
+    case 'turn_ended':
+      if (projection.streamingIds) {
+        for (const id of projection.streamingIds) {
+          const index = positions.get(id);
+          if (index !== undefined && messages[index]?.isStreaming) {
+            messages[index] = { ...messages[index], isStreaming: false };
+          }
+        }
+        projection.streamingIds.clear();
+      } else {
+        messages.forEach((message, index) => {
+          if (message.runtimeId === 'native' && message.isStreaming) {
+            messages[index] = { ...message, isStreaming: false };
+          }
+        });
+      }
+      messages.forEach((message, index) => {
+        if (message.nativeTool?.status === 'running') {
+          messages[index] = { ...message, nativeTool: { ...message.nativeTool, status: 'unknown' } };
+        }
+      });
+      break;
   }
-  return next;
+}
+
+/** A UI projection, never a Claude transcript entry. Original envelopes remain attached. */
+export function projectNativeEvent(messages: LoadedMessageDto[], envelope: EngineEventEnvelope): LoadedMessageDto[] {
+  const projection: Projection = { messages: messages.slice(), positions: new Map(), journals: new Map() };
+  messages.forEach((message, index) => {
+    if (message.uuid) projection.positions.set(message.uuid, index);
+  });
+  const journalIndex = projection.positions.get(journalIdFor(envelope.sessionId));
+  if (journalIndex !== undefined) {
+    const existing = messages[journalIndex];
+    const events = existing.nativeEvents ?? [];
+    if (events.some(frame => frame.seq === envelope.seq)) return messages;
+    projection.journals.set(envelope.sessionId, { message: existing, events: [...events] });
+  }
+  applyNativeEvent(projection, envelope, false);
+  return projection.messages;
 }
 
 export function projectNativeHistory(events: EngineEventEnvelope[]): LoadedMessageDto[] {
-  return events.reduce(projectNativeEvent, [] as LoadedMessageDto[]);
+  const projection: Projection = { messages: [], positions: new Map(), journals: new Map(), streamingIds: new Set() };
+  for (const envelope of events) applyNativeEvent(projection, envelope, true);
+  return projection.messages;
 }

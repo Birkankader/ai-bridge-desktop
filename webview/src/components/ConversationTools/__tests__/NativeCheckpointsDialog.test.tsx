@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeCheckpointsDialog } from '../NativeCheckpointsDialog';
@@ -12,12 +12,23 @@ vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: st
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ currentSessionId: state.sessionId, workingDirectory: '/workspace' }) }));
 
 const label = (key: string) => i18n.t(`checkpoints.${key}`, { ns: 'chat' });
-const page: NativeCheckpointsResponse = { checkpoints: [{ checkpointId: 'run', runId: 'run', messageId: 'user', turnSeq: 1, createdAt: '2026-10-28', label: 'Change the file', fileCount: 2, commandCount: 1, status: 'available' }], restore: null, recovery: null };
+const page: NativeCheckpointsResponse = { checkpoints: [{ checkpointId: 'run', runId: 'run', messageId: 'user', turnSeq: 1, createdAt: '2026-10-28', label: 'Change the file', fileCount: 2, commandCount: 1, status: 'recorded' }], restore: null, recovery: null };
 const preview: NativeCheckpointPreview = { checkpointId: 'run', previewId: 'preview', expiresAt: '2026-10-28T12:05:00Z', journalSeq: 10, canRestore: true, commandChangesExcluded: true, commandInspectionRequired: true, commands: [{ toolCallId: 'cmd-1', outcome: 'success' }, { toolCallId: 'cmd-2', outcome: 'unknown' }], conflicts: [], files: [
   { path: 'dirty.txt', action: 'modify', beforeText: 'current\n', afterText: 'original dirty text\n', beforeHash: 'a', afterHash: 'b', encoding: 'utf-8' },
   { path: 'created.txt', action: 'delete', beforeText: 'created\n', afterText: '', beforeHash: 'c', afterHash: null, encoding: 'utf-8' },
 ] };
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(yes => { resolve = yes; }); return { promise, resolve }; }
+
+/** The turn's one action: it previews what restoring would write. */
+async function reviewRestore(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: label('previewThisTurn') }));
+}
+/** Restoring writes files, so it asks first; this answers that question. */
+async function confirmRestore(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: label('restore') }));
+  const dialog = await screen.findByRole('dialog', { name: label('confirmTitle') });
+  await user.click(within(dialog).getByRole('button', { name: label('restore') }));
+}
 beforeEach(() => {
   state.sessionId = 's1'; state.handlers.clear(); state.send.mockReset();
   state.send.mockImplementation((type: string) => {
@@ -34,18 +45,59 @@ describe('native file checkpoints', () => {
     render(<NativeCheckpointsDialog onClose={vi.fn()} />);
     expect(await screen.findByText('Change the file')).toBeVisible();
     expect(screen.getByText(label('coverage'))).toBeVisible();
-    expect(screen.getByText(new RegExp(i18n.t('checkpoints.commands', { count: 1, ns: 'chat' })))).toBeVisible();
-    await user.click(screen.getByText('Change the file'));
+    // The normal state needs no word of its own; the count and the caveat are two lines.
+    expect(screen.queryByText(label('stateNeedsAttention'), { exact: false })).not.toBeInTheDocument();
+    // The row's own line ends with the file/command counts, never "recorded": the
+    // heading above it ("Recorded turns") is a different element. The line holds
+    // several counts, so the command count is read from that line, not as a whole
+    // text node of its own.
+    const rowLine = screen.getByTitle('2026-10-28');
+    expect(rowLine.textContent).not.toMatch(/recorded/i);
+    expect(rowLine.textContent).toContain(i18n.t('checkpoints.commands', { count: 1, ns: 'chat' }));
+    await reviewRestore(user);
     expect(await screen.findByText('original dirty text')).toBeVisible();
     expect(screen.getByText('current')).toBeVisible();
-    expect(screen.getByText(i18n.t('checkpoints.commandEffects', { count: 2, ns: 'chat' }))).toBeVisible();
+    expect(screen.getByText(i18n.t('checkpoints.commandCount', { count: 2, ns: 'chat' }))).toBeVisible();
+    expect(screen.getByText(label('commandEffectsDetail'))).toBeVisible();
     expect(screen.getByText(label('commandUnknown'))).toBeVisible();
     expect(screen.getByText(/created.txt/)).toHaveTextContent(label('deleteFile'));
-    await user.click(screen.getByRole('button', { name: label('restore') }));
+    await confirmRestore(user);
     expect(await screen.findByText(label('result.completed'))).toBeVisible();
     expect(state.send).toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT,
       { sessionId: 's1', workingDir: '/workspace', previewId: 'preview' }, { timeout: 60_000 });
     expect(state.send).not.toHaveBeenCalledWith(MessageType.REWIND_CODE, expect.anything());
+  });
+  it('keeps the top explanation at one size and leaves child checkpoints to chats that have children', async () => {
+    render(<NativeCheckpointsDialog onClose={vi.fn()} />);
+    const coverage = await screen.findByText(label('coverage'));
+    const history = screen.getByText(label('historyKept'));
+    // Three paragraphs in three sizes read as three levels of one explanation.
+    expect(coverage.className).toBe(history.className);
+    expect(screen.queryByText(i18n.t('delegation.rootCheckpointScope', { ns: 'chat' }))).not.toBeInTheDocument();
+  });
+  it('names an unusual checkpoint state in plain words, and names nothing for the normal one', async () => {
+    state.send.mockImplementation((type: string) => Promise.resolve(type === MessageType.GET_NATIVE_CHECKPOINTS
+      ? { ...page, checkpoints: [{ ...page.checkpoints[0], checkpointId: 'odd', status: 'conflicted' }] }
+      : preview));
+    render(<NativeCheckpointsDialog onClose={vi.fn()} />);
+    expect(await screen.findByText(label('stateNeedsAttention'), { exact: false })).toBeVisible();
+  });
+  it('names a restored file as the project does, keeping the whole path as its tooltip', async () => {
+    const user = userEvent.setup();
+    state.send.mockImplementation((type: string) => Promise.resolve(type === MessageType.PREVIEW_NATIVE_CHECKPOINT
+      ? { ...preview, commands: [], files: [
+        { path: '/workspace/sub/dirty.txt', action: 'modify', beforeText: 'a\n', afterText: 'b\n', beforeHash: 'a', afterHash: 'b', encoding: 'utf-8' },
+        { path: '/workspace/latin.txt', action: 'modify', beforeText: 'a\n', afterText: 'b\n', beforeHash: 'a', afterHash: 'b', encoding: 'iso-8859-1' },
+      ] }
+      : Promise.resolve(page)));
+    render(<NativeCheckpointsDialog onClose={vi.fn()} />);
+    await reviewRestore(user);
+    const relative = await screen.findByText('sub/dirty.txt', { selector: 'summary' });
+    expect(relative).toHaveAttribute('title', '/workspace/sub/dirty.txt');
+    // UTF-8 is the ordinary case and needs no word of its own.
+    expect(relative.textContent).not.toContain('utf-8');
+    const other = screen.getByText(/latin\.txt/, { selector: 'summary' });
+    expect(other.textContent).toContain('iso-8859-1');
   });
   it('previews the selected native send and disables restoration for conflicts', async () => {
     state.send.mockImplementation((type: string) => Promise.resolve(type === MessageType.GET_NATIVE_CHECKPOINTS ? page : { ...preview, canRestore: false, conflicts: [{ path: 'dirty.txt', reason: 'File identity changed' }] }));
@@ -70,7 +122,7 @@ describe('native file checkpoints', () => {
     const user = userEvent.setup();
     state.send.mockImplementation((type: string) => Promise.resolve(type === MessageType.GET_NATIVE_CHECKPOINTS ? page : { status: 'error', error: 'Overlapping native work is running' }));
     render(<NativeCheckpointsDialog onClose={vi.fn()} />);
-    await user.click(await screen.findByText('Change the file'));
+    await reviewRestore(user);
     expect(await screen.findByRole('alert')).toHaveTextContent('Overlapping native work is running');
     expect(screen.queryByRole('button', { name: label('restore') })).not.toBeInTheDocument();
   });
@@ -83,7 +135,7 @@ describe('native file checkpoints', () => {
       return Promise.resolve(page);
     });
     render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="user" />);
-    await user.click(await screen.findByRole('button', { name: label('restore') }));
+    await confirmRestore(user);
     await user.click(screen.getByRole('button', { name: label('cancel') }));
     expect(state.send).toHaveBeenCalledWith(MessageType.CANCEL_NATIVE_CHECKPOINT_RESTORE, { sessionId: 's1', workingDir: '/workspace', restoreId: 'preview' });
     await act(async () => pending.resolve({ restoreId: 'preview', status: 'cancelled', files: [] }));
@@ -103,7 +155,7 @@ describe('native file checkpoints', () => {
     state.send.mockImplementation(() => Promise.resolve(current));
     render(<NativeCheckpointsDialog onClose={vi.fn()} />);
     expect(await screen.findByText(label('restoring'))).toBeVisible();
-    expect(screen.getByRole('button', { name: /Change the file/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: label('previewThisTurn') })).toBeDisabled();
     current = { ...current, restore: { ...current.restore, status: 'completed' } };
     act(() => state.handlers.get(MessageType.ENGINE_EVENT)?.({ type: MessageType.ENGINE_EVENT, timestamp: Date.now(), payload: {
       schemaVersion: 1, runtimeId: 'native', sessionId: 's1', runId: 'run', seq: 50, timestamp: '2026-10-28T12:00:00Z',
@@ -116,7 +168,7 @@ describe('native file checkpoints', () => {
     const user = userEvent.setup(); const pending = deferred<NativeRestoreResult>();
     state.send.mockImplementation((type: string) => type === MessageType.RESTORE_NATIVE_CHECKPOINT ? pending.promise : Promise.resolve(type === MessageType.GET_NATIVE_CHECKPOINTS ? page : preview));
     const view = render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="user" />);
-    await user.click(await screen.findByRole('button', { name: label('restore') }));
+    await confirmRestore(user);
     view.unmount();
     await act(async () => pending.resolve({ restoreId: 'preview', status: 'completed', files: [] }));
     expect(state.send.mock.calls.filter(([type]) => type === MessageType.CANCEL_NATIVE_CHECKPOINT_RESTORE)).toHaveLength(0);

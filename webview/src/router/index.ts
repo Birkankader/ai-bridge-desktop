@@ -14,6 +14,7 @@ export {
   withWorkspace,
   isSettingsRoute,
   isSwitchAccountRoute,
+  SETTINGS_REDIRECTS,
   type RouteMeta,
 } from './routes';
 

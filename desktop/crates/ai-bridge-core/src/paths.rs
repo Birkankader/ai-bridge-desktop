@@ -80,6 +80,11 @@ impl Paths {
         self.data_dir().join(crate::desktop_state::FILE_NAME)
     }
 
+    /// `~/.ai-bridge/native-permission-rules.json`: global-only command prefix rules.
+    pub fn native_permission_rules_file(&self) -> PathBuf {
+        self.data_dir().join("native-permission-rules.json")
+    }
+
     /// `~/.ai-bridge/logs`
     pub fn logs_dir(&self) -> PathBuf {
         self.data_dir().join("logs")

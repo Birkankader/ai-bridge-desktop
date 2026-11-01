@@ -2,11 +2,97 @@
 //! `deleteProject.ts`.
 
 use super::fields;
-use crate::projects::{get_projects_list, project_sessions_path, ProjectsStore};
+use crate::projects::working_dir::{plain_working_dir, working_dir_name};
+use crate::projects::{
+    get_projects_list, merge_projects, project_sessions_path, ProjectEntry, ProjectsStore,
+};
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
+use crate::time::{iso_from_millis, iso_now};
 use serde_json::Value;
 use std::path::{Component, Path};
+
+/// Every folder the app knows, as the user sees the list: those with Claude chats, those with
+/// built-in agent chats and those the user added, without the ones the user took off it. The
+/// built-in agent records a folder canonicalized, which on Windows means `\\?\C:\repo`; the list
+/// holds what the user would write, because this path is what the window then opens and shows.
+async fn known_projects(ctx: &Ctx) -> Vec<ProjectEntry> {
+    let config_dir = ctx.services.settings.claude_config_dir(None).await;
+    let mut entries = get_projects_list(&config_dir).await;
+    for project in ctx.services.native.store.projects() {
+        entries.push(ProjectEntry {
+            name: working_dir_name(&project.cwd),
+            path: plain_working_dir(&project.cwd),
+            session_count: project.session_count,
+            last_modified: iso_from_millis(project.last_ms),
+            created_at: iso_from_millis(project.created_ms),
+        });
+    }
+    let projects_file = ctx.services.paths.projects_file();
+    let store = ProjectsStore::new(&projects_file);
+    for added in store.read_added_projects().await {
+        entries.push(ProjectEntry {
+            name: working_dir_name(&added.path),
+            path: added.path,
+            session_count: 0,
+            last_modified: added.added_at.clone(),
+            created_at: added.added_at,
+        });
+    }
+    merge_projects(entries, &store.read_hidden_paths().await)
+}
+
+/// `{ status, projects }`: the outcome of a change to the list, and the list as it now stands.
+async fn answer_with_projects(ctx: &Ctx, request: &Envelope, ok: bool) {
+    let projects = known_projects(ctx).await;
+    ctx.ack(
+        request,
+        fields([
+            ("status", ok_or_error(ok)),
+            (
+                "projects",
+                serde_json::to_value(projects).unwrap_or_default(),
+            ),
+        ]),
+    );
+}
+
+/// `ADD_PROJECT`: put an existing folder on the list, chats or not, and off the hidden list.
+pub(super) async fn add_project(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let error = |message: &str| fields([("status", "error".into()), ("error", message.into())]);
+    let Some(path) = request.payload_non_empty_str("path") else {
+        ctx.ack(&request, error("Missing path"));
+        return Ok(());
+    };
+    if !tokio::fs::metadata(Path::new(path))
+        .await
+        .is_ok_and(|meta| meta.is_dir())
+    {
+        ctx.ack(&request, error("This folder does not exist."));
+        return Ok(());
+    }
+    let projects_file = ctx.services.paths.projects_file();
+    let ok = ProjectsStore::new(&projects_file)
+        .add_project(path, &iso_now())
+        .await;
+    answer_with_projects(&ctx, &request, ok).await;
+    Ok(())
+}
+
+/// `HIDE_PROJECT`: take a folder off the list. Its chats stay where they are.
+pub(super) async fn hide_project(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(path) = request.payload_non_empty_str("path") else {
+        ctx.ack(
+            &request,
+            fields([("status", "error".into()), ("error", "Missing path".into())]),
+        );
+        return Ok(());
+    };
+    let projects_file = ctx.services.paths.projects_file();
+    let ok = ProjectsStore::new(&projects_file).hide_project(path).await;
+    answer_with_projects(&ctx, &request, ok).await;
+    Ok(())
+}
 
 /// `GET_PROJECTS`: `PROJECTS_LIST { projects, homeDir, userName, favoritePaths, projectMeta }`,
 /// then `ACK { requestId }`.
@@ -19,8 +105,7 @@ use std::path::{Component, Path};
 /// user menu shows; the sidebar already asks for this list, so it rides along instead of costing a
 /// request of its own.
 pub(super) async fn get_projects(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let config_dir = ctx.services.settings.claude_config_dir(None).await;
-    let projects = get_projects_list(&config_dir).await;
+    let projects = known_projects(&ctx).await;
     let projects_file = ctx.services.paths.projects_file();
     let store = ProjectsStore::new(&projects_file);
     let favorite_paths = store.read_favorite_paths().await;
@@ -438,6 +523,186 @@ mod tests {
             )
             .await;
         assert_eq!(ack(&rig, "d1")["status"], "ok");
+    }
+
+    fn paths_of(answer: &Value) -> Vec<String> {
+        answer["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|project| project["path"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn an_added_folder_is_listed_with_no_chats_and_hiding_it_keeps_the_chats_of_others() {
+        let rig = TestRig::new();
+        write_transcript(&rig, "-work-app", "/work/app");
+        let folder = rig.paths.home().join("fresh");
+        std::fs::create_dir_all(&folder).unwrap();
+        let fresh = folder.to_string_lossy().into_owned();
+        let router = rig.router();
+
+        router
+            .handle(
+                "main",
+                envelope("ADD_PROJECT", Some("a1"), json!({ "path": fresh })),
+            )
+            .await;
+        let added = ack(&rig, "a1");
+        assert_eq!(added["status"], "ok");
+        assert_eq!(paths_of(&added), [fresh.clone(), "/work/app".to_owned()]);
+        let row = &added["projects"][0];
+        assert_eq!(row["name"], "fresh");
+        assert_eq!(row["sessionCount"], 0);
+        assert!(row["lastModified"]
+            .as_str()
+            .is_some_and(|date| !date.is_empty()));
+
+        router
+            .handle(
+                "main",
+                envelope("HIDE_PROJECT", Some("h1"), json!({ "path": "/work/app" })),
+            )
+            .await;
+        assert_eq!(paths_of(&ack(&rig, "h1")), [fresh.clone()]);
+        assert!(
+            rig.paths
+                .home()
+                .join(".claude/projects/-work-app/s1.jsonl")
+                .is_file(),
+            "hiding deletes nothing"
+        );
+
+        // Adding it back brings it, and its chats, back. It has to be a real folder to be added.
+        let app = rig.paths.home().join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        router
+            .handle(
+                "main",
+                envelope("HIDE_PROJECT", Some("h2"), json!({ "path": fresh })),
+            )
+            .await;
+        assert_eq!(paths_of(&ack(&rig, "h2")), Vec::<String>::new());
+        router
+            .handle(
+                "main",
+                envelope("ADD_PROJECT", Some("a2"), json!({ "path": fresh })),
+            )
+            .await;
+        assert_eq!(paths_of(&ack(&rig, "a2")), [fresh]);
+    }
+
+    #[tokio::test]
+    async fn adding_a_folder_that_is_not_there_is_refused() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        router
+            .handle(
+                "main",
+                envelope(
+                    "ADD_PROJECT",
+                    Some("a1"),
+                    json!({ "path": "/nowhere/at/all" }),
+                ),
+            )
+            .await;
+        assert_eq!(
+            ack(&rig, "a1"),
+            json!({ "requestId": "a1", "status": "error", "error": "This folder does not exist." })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_folder_the_built_in_agent_recorded_canonicalized_is_one_row_as_the_user_writes_it() {
+        let rig = TestRig::new();
+        let folder = rig.paths.home().join("both");
+        std::fs::create_dir_all(&folder).unwrap();
+        let cwd = folder.to_string_lossy().into_owned();
+        let dir = rig
+            .services
+            .native
+            .store
+            .directory(&cwd, "11111111-1111-4111-8111-111111111111")
+            .unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("journal.jsonl"), "").unwrap();
+        std::fs::write(
+            dir.join("metadata.json"),
+            json!({ "cwd": format!(r"\\?\{cwd}"), "createdAt": "2026-01-01T00:00:00.000Z" })
+                .to_string(),
+        )
+        .unwrap();
+
+        let router = rig.router();
+        router
+            .handle(
+                "main",
+                envelope("ADD_PROJECT", Some("a1"), json!({ "path": cwd })),
+            )
+            .await;
+        router
+            .handle("main", envelope("GET_PROJECTS", Some("r1"), json!({})))
+            .await;
+        let list = rig
+            .sink
+            .sent_to("main")
+            .into_iter()
+            .find(|e| e.kind == "PROJECTS_LIST")
+            .unwrap();
+        let payload = list.payload.unwrap();
+        let projects = payload["projects"].as_array().unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0]["path"], cwd);
+        assert_eq!(projects[0]["name"], "both");
+        assert_eq!(projects[0]["sessionCount"], 1);
+    }
+
+    #[tokio::test]
+    async fn a_folder_with_only_built_in_agent_chats_is_listed() {
+        let rig = TestRig::new();
+        let folder = rig.paths.home().join("native-only");
+        std::fs::create_dir_all(&folder).unwrap();
+        let cwd = folder.to_string_lossy().into_owned();
+        let session = "11111111-1111-4111-8111-111111111111";
+        let store = &rig.services.native.store;
+        let dir = store.directory(&cwd, session).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("journal.jsonl"), "").unwrap();
+        std::fs::write(
+            dir.join("metadata.json"),
+            json!({ "cwd": cwd, "createdAt": "2026-01-01T00:00:00.000Z" }).to_string(),
+        )
+        .unwrap();
+        // A delegated task's record is not a chat of the folder.
+        let child = store
+            .directory(&cwd, "22222222-2222-4222-8222-222222222222")
+            .unwrap();
+        std::fs::create_dir_all(&child).unwrap();
+        std::fs::write(child.join("journal.jsonl"), "").unwrap();
+        std::fs::write(
+            child.join("metadata.json"),
+            json!({ "cwd": cwd, "delegation": {} }).to_string(),
+        )
+        .unwrap();
+
+        let router = rig.router();
+        router
+            .handle("main", envelope("GET_PROJECTS", Some("r1"), json!({})))
+            .await;
+        let list = rig
+            .sink
+            .sent_to("main")
+            .into_iter()
+            .find(|e| e.kind == "PROJECTS_LIST")
+            .unwrap();
+        let payload = list.payload.unwrap();
+        assert_eq!(payload["projects"][0]["path"], cwd);
+        assert_eq!(payload["projects"][0]["sessionCount"], 1);
+        assert_eq!(
+            payload["projects"][0]["createdAt"],
+            "2026-01-01T00:00:00.000Z"
+        );
     }
 
     #[tokio::test]

@@ -1076,6 +1076,12 @@ impl AppOpener {
         self.launcher.launch(launch).await?;
         Ok(())
     }
+
+    /// Show a file in the OS file manager, selected (`reveal_launch`).
+    pub async fn reveal_path(&self, path: &str) -> Result<(), OpenError> {
+        self.launcher.launch(reveal_launch(self.os, path)).await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -3258,6 +3264,23 @@ mod tests {
         assert_eq!(launches[0].cwd, Some(project.into()));
         // No `claude` on this machine's PATH here: the shell is left to find the bare name.
         assert!(launches[0].args[3].contains("exec "));
+    }
+
+    #[tokio::test]
+    async fn reveal_path_shows_the_file_selected() {
+        let rig = Rig::new(FakeProbes::default());
+        rig.opener(Os::Windows)
+            .reveal_path("C:/p/a.ts")
+            .await
+            .unwrap();
+        let windows = rig.launcher.launches();
+        assert_eq!(windows[0].program, "explorer");
+        assert_eq!(windows[0].args, words(&[r#"/select,"C:\p\a.ts""#]));
+
+        rig.opener(Os::Linux).reveal_path("/p/a.ts").await.unwrap();
+        let linux = rig.launcher.launches();
+        // Linux has no "select in the file manager": the folder is opened.
+        assert_eq!(linux[linux.len() - 1].args, words(&["/p"]));
     }
 
     #[tokio::test]

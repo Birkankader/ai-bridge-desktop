@@ -7,7 +7,6 @@ import { isMobile } from '@/config/environment';
 import { applyZoom, MOBILE_BASE_ZOOM, ZOOM_DEFAULT } from '@/utils/zoom';
 import { isMessageColor, messageColorChannels } from '@/utils/messageColors';
 import { MessageType } from '@/shared';
-import { setCurrentSettings } from '@/utils/openSettingsAt';
 import { isGlobalOnlySetting, isShadowedByProject } from '@/utils/settingsScope';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
@@ -119,15 +118,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   const uiDensity = settings[SettingKey.UI_DENSITY];
   useLayoutEffect(() => applyDensity(uiDensity), [uiDensity]);
 
-  // Mirror the live settings value into openSettingsAt's module scope so hook-free
-  // callers (toast actions, command-palette items) read the same source of truth
-  // as the UI — covering initial load and backend SETTINGS_CHANGED pushes, not just
-  // local edits. See openSettingsAt.ts's top comment for why this replaced reading
-  // the localStorage cache directly (issue #280: stale per-tab cache in JetBrains).
-  useEffect(() => {
-    setCurrentSettings(settings);
-  }, [settings]);
-
   // Apply font size to root element so rem-based sizes scale globally
   useEffect(() => {
     const fontSize = settings[SettingKey.FONT_SIZE];
@@ -169,13 +159,13 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     );
   }, [settings]);
 
-  // Low resource mode (on unless turned off, as in useLowResourceMode) as a class
-  // on <html>, for the same reason: it steps every infinite pulse (index.css),
-  // and those pulses live in tool rows, workflow rows and the session header.
+  // Low resource mode (off unless turned on) as a class on <html>, for the same
+  // reason: it steps every infinite pulse (index.css), and those pulses live in
+  // tool rows, workflow rows and the session header.
   useEffect(() => {
     document.documentElement.classList.toggle(
       'low-resource',
-      settings[SettingKey.LOW_RESOURCE_MODE] !== false,
+      settings[SettingKey.LOW_RESOURCE_MODE] === true,
     );
   }, [settings]);
 

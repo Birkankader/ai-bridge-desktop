@@ -3,6 +3,7 @@ import { i18n } from '@/i18n';
 import { StaticItem } from '../../types';
 import { enKeyword } from '../../enKeyword';
 import { createToggleSidebarItem } from './ToggleSidebarItem';
+import { MentionShortcutHint } from './MentionShortcutHint';
 
 /**
  * Fired when the user runs `/resume`. The session dropdown opens (browse/resume
@@ -35,6 +36,8 @@ export const getContextItems = (): StaticItem[] => [
     keywords: [enKeyword('commandPalette:context.mentionFile')],
     icon: IconType.File,
     disabled: false,
+    // Ctrl/Cmd+P does the same thing from anywhere in the chat.
+    valueComponent: MentionShortcutHint,
     action: async () => {
       window.dispatchEvent(new CustomEvent('command-palette:mention-file'));
     },

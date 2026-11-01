@@ -15,7 +15,7 @@ export const getSettingsItems = (): StaticItem[] => [
     disabled: false,
     keywords: [enKeyword('commandPalette:settings.generalConfig')],
     action: async () => {
-      await openSettingsAt(Route.SETTINGS_GENERAL);
+      await openSettingsAt(Route.SETTINGS_MODEL);
     },
   }),
 ];

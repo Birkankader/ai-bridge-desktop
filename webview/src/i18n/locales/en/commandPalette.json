@@ -4,9 +4,23 @@
     "quickRequests": "Quick requests",
     "model": "Model",
     "customize": "Customize",
+    "customCommands": "Your commands",
     "slashCommands": "Slash Commands",
     "settings": "Settings",
     "support": "Support"
+  },
+  "customCommands": {
+    "problem": {
+      "name": "The file name must use letters, digits, - and _",
+      "symlink": "Links are not followed",
+      "unreadable": "The file cannot be read",
+      "not_utf8": "The file is not valid UTF-8",
+      "too_large": "The file is larger than 32 KiB",
+      "empty": "The file has no instructions",
+      "frontmatter": "The frontmatter is not closed",
+      "not_a_folder": "The skill must be a folder",
+      "budget": "Not listed in the prompt: the skills budget is full"
+    }
   },
   "context": {
     "attachFile": "Attach file...",
@@ -85,5 +99,8 @@
     "refactor": "Simplify the code",
     "test": "Write tests",
     "fix": "Find and fix problems"
+  },
+  "goal": {
+    "description": "Keep working until a condition is met: /goal <condition>, /goal pause, resume or clear"
   }
 }

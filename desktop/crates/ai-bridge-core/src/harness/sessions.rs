@@ -153,9 +153,10 @@ mod tests {
             (json!("opencode"), "opencode"),
             (json!("deepseek"), "deepseek"),
             (json!("claude"), "claude"),
-            (json!("bogus"), "claude"),
-            (json!(3), "claude"),
-            (Value::Null, "claude"),
+            (json!("native"), "native"),
+            (json!("bogus"), "native"),
+            (json!(3), "native"),
+            (Value::Null, "native"),
         ] {
             assert_eq!(
                 resolve_session_harness(&locations, "/w", "new", &preferred).await,

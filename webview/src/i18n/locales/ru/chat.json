@@ -1,5 +1,15 @@
 {
   "delegation": {
+    "applyHeading": "Применить к этому рабочему пространству",
+    "applyRestorable": "До подтверждения ничего не применяется. Каждый записанный файл фиксируется в журнале контрольных точек и может быть восстановлен.",
+    "applyPreview": "Предпросмотр применения",
+    "applyExactDiff": "Точный diff относительно текущих файлов родительского рабочего пространства:",
+    "applyNoFiles": "Эта задача не зафиксировала изменений файлов.",
+    "applyConflict": "Конфликт: {{reason}}",
+    "applyConfirm": "Применить к рабочему пространству",
+    "applyCancel": "Отмена",
+    "applyBlocked": "Устраните конфликты выше и запросите предпросмотр снова. Ничего не записано.",
+    "applyApplied": "К рабочему пространству применено файлов: {{count}}.",
     "totalUsageUnavailable": "Combined usage is unavailable for this historical snapshot. Inspect the parent and children subtotals.",
     "childNotice": "Child file checkpoint notice",
     "recoveredResults": "Recovered results from run {{id}}",
@@ -61,7 +71,7 @@
     "ignoredExcluded": "Untracked files ignored by this repository's .gitignore or .git/info/exclude are excluded from the snapshot and saved change list. Global Git ignore rules are not read, so files ignored only globally may be copied. Additional ignored files may remain in the live worktree.",
     "unapplied": "Child changes are retained separately and have not been applied to the source project. App-level apply and merge are not available yet.",
     "retainedOnDelete": "Retained worktree and saved changes survive deleting this chat.",
-    "notSandbox": "Commands and MCP can still affect paths, Git refs and external systems outside the worktree.",
+    "notSandbox": "Команды выполняются по политике команд платформы; инструменты MCP не изолированы. И то и другое по-прежнему может влиять на ссылки Git и внешние системы.",
     "permissionWorktree": "Child worktree: {{path}} · source: {{source}}.",
     "openWorktree": "Open worktree folder",
     "openSavedChanges": "Open saved changes folder",
@@ -78,9 +88,23 @@
     "moreChangeFile": "Load more saved text",
     "textPreview": "{{encoding}} preview · {{bytes}}/{{total}} raw bytes decoded. More bytes are available.",
     "invalidChangePage": "The saved change page did not match this task or file.",
-    "worktreeState": {"preparing": "Preparing worktree", "ready": "Worktree ready", "failed": "Worktree preparation failed", "interrupted": "Worktree preparation interrupted"},
-    "captureState": {"ready": "Saved changes ready", "incomplete": "Change capture incomplete; inspect the retained worktree", "unavailable": "Saved changes unavailable; inspect the retained worktree"},
-    "changeType": {"added": "Added", "modified": "Modified", "deleted": "Deleted", "mode_changed": "Mode changed"},
+    "worktreeState": {
+      "preparing": "Preparing worktree",
+      "ready": "Worktree ready",
+      "failed": "Worktree preparation failed",
+      "interrupted": "Worktree preparation interrupted"
+    },
+    "captureState": {
+      "ready": "Saved changes ready",
+      "incomplete": "Change capture incomplete; inspect the retained worktree",
+      "unavailable": "Saved changes unavailable; inspect the retained worktree"
+    },
+    "changeType": {
+      "added": "Added",
+      "modified": "Modified",
+      "deleted": "Deleted",
+      "mode_changed": "Mode changed"
+    },
     "status": {
       "queued": "Queued for capacity",
       "starting": "Starting",
@@ -109,24 +133,88 @@
     "toolError": "error",
     "toolNotStarted": "not started",
     "toolOutcomeUnknown": "outcome unknown",
+    "toolStatus": {
+      "running": "Running",
+      "done": "Done",
+      "error": "Failed",
+      "unknown": "Unknown outcome",
+      "declined": "Declined",
+      "not_started": "Not started"
+    },
+    "toolRaw": "Raw record",
+    "newFile": "New file",
+    "noTextChange": "No textual change.",
+    "commandEnvironment": "Passed environment: {{names}}",
+    "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxRequired": "Требуется песочница Windows. Команда не запустится, если изоляцию не удастся установить.",
+    "commandSandboxNetworkDenied": "Доступ к сети: запрещён.",
+    "commandSandboxIncomplete": "Политика песочницы Windows для этой команды неполна или нечитаема. Изоляцию файлов, сети и временного каталога невозможно проверить по этому одобрению.",
+    "commandSandboxWriteRoots": "Папки рабочей области с правом записи:",
+    "commandSandboxReadExecute": "Чтение и выполнение за пределами рабочей области:",
+    "commandSandboxSystemRead": "Системные расположения, доступные Windows для чтения: {{access}}",
+    "commandSandboxTemporary": "Частное временное хранилище: {{temporary}}",
+    "commandSandboxLimits": "Ограничения: {{limits}}",
+    "commandSandboxGitWorktree": "Рабочее дерево Git: {{note}}",
     "toolTerminated": "stopped",
     "imageAttachments": "image attachments",
-    "plan": {"title":"Plan","apply":"Approve plan and apply"},
+    "plan": {
+      "title": "Plan",
+      "apply": "Approve plan and apply",
+      "progress": "План {{done}}/{{total}}",
+      "status": {
+        "done": "Готово",
+        "in_progress": "В работе",
+        "pending": "Не начато"
+      }
+    },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "hook": {
+      "blocked": "Хук заблокировал это: {{reason}}",
+      "asked": "Хук запрашивает ваше подтверждение: {{reason}}",
+      "feedback": "Хук передал агенту отзыв: {{reason}}",
+      "continue": "Хук попросил агента продолжить: {{reason}}",
+      "ignoredSessionStart": "Хук SessionStart не может блокировать; его результат проигнорирован.",
+      "context": "Хук {{event}} добавил контекст.",
+      "cancelled": "Хук был остановлен, потому что вы остановили этот ответ.",
+      "warning": "Хук завершился с ошибкой ({{event}}): {{reason}}",
+      "noReason": "причина не указана",
+      "eventLabel": "Событие",
+      "commandLabel": "Команда",
+      "resultLabel": "Результат",
+      "exitCode": "код выхода {{code}}",
+      "timedOut": "остановлен через {{seconds}} с"
+    },
     "rulesLoaded": "Project rules loaded: {{files}}",
     "rulesSkipped": "Project rules skipped: {{files}}",
     "ruleTruncated": "truncated",
+    "skillsLoaded": "Навыки загружены: {{files}}",
+    "skillsSkipped": "Навыки не перечислены: {{files}}",
     "allowOnce": "Allow once",
     "deny": "Deny",
     "allowSession": "Allow for this session",
     "allowSessionEdits": "Auto-approve all file edits in this chat",
-    "allowSessionCommand": "Always allow this exact command",
+    "allowSessionCommand": "Разрешить эту команду в этом чате",
     "allowSessionMcp": "Allow this tool for this chat",
     "allowSessionResource": "Allow this resource for this chat",
-    "mcpAllow": "Allow {{server}} · {{tool}}?",
+    "allowPrefixOption": "Всегда разрешать команды, начинающиеся с `{{prefix}}`",
+    "ruleEditorTitle": "Разрешить префикс команды",
+    "rulePrefixLabel": "Префикс команды",
+    "ruleScopeLabel": "Область правила",
+    "ruleScopeChat": "Только этот чат",
+    "ruleScopeAll": "Все чаты",
+    "ruleConfirm": "Разрешить префикс",
+    "ruleCancel": "Отмена",
+    "ruleInvalid": "Только простые слова: без кавычек и без ; & | > < ` $ % ^ ( ) { }.",
+    "networkAllow": "Разрешить сеть для этой команды",
+    "networkNote": "Доступ к сети охватывает это дерево процессов, включая всё, что оно скачает и запустит.",
+    "commandSandboxSummaryNetwork": "Выполняется в песочнице Windows с разрешённой сетью для этой команды: только папки этого проекта, временные файлы в собственном хранилище песочницы.",
+    "commandSandboxNetworkAllowed": "Доступ к сети: разрешён для этой команды.",
+    "allowedByRule": "Разрешено вашим правилом: {{prefix}}",
+    "mcpAllow": "Разрешить {{server}} › {{tool}}?",
+    "resourceAllow": "Прочитать {{server}} › {{resource}}?",
     "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed; command and MCP effects are excluded from file checkpoints.",
     "mcpVersion": "Protocol {{version}} · configuration {{revision}}",
     "mcpArguments": "Exact arguments",
@@ -145,8 +233,56 @@
     "before": "До",
     "after": "После",
     "exactProposal": "Точное предложение",
+    "technicalDetails": "Технические подробности",
+    "commandSandboxSummary": "Работает в песочнице Windows: сеть запрещена, только папки этого проекта, временные файлы в собственном хранилище песочницы.",
+    "timeoutMinutes": "{{value}} мин",
+    "timeoutSeconds": "{{value}} с",
+    "shellPowerShell": "PowerShell",
+    "shellCmd": "Командная строка",
     "records": "События AI Bridge",
-    "attachmentsUnavailable": "Вложения пока недоступны в AI Bridge; попросите прочитать файл проекта."
+    "recordsEmpty": "В этом разговоре пока нет записанных нативных событий.",
+    "recordsHint": "Полные исходные события провайдера и встроенного агента по порядку. Здесь ничего не изменяется и не сокращается.",
+    "attachmentsUnavailable": "Вложения пока недоступны в AI Bridge; попросите прочитать файл проекта.",
+    "reverted": "{{path}} откатан",
+    "imagesUnavailable": "Эта модель не принимает изображения. Приложите текстовый файл.",
+    "attachments": "вложения",
+    "webFetchUntrusted": "Содержимое этой страницы не является доверенным. Оно показывается модели как данные с указанием источника; оно не может изменить правила или разрешения агента.",
+    "webFetchAllow": "Разрешить эту веб-страницу?",
+    "allowSessionDomain": "Разрешить {{host}} в этом чате",
+    "webSearchUsesKey": "Этот поиск использует ваш ключ {{provider}}.",
+    "webSearchKeyless": "Ключа нет: этот поиск использует общий бесплатный уровень {{provider}}, у которого есть ограничения.",
+    "webSearchUntrusted": "Результаты поиска — недоверенное веб-содержимое. Они показываются модели как данные со ссылками; они не могут изменить правила или подтверждения агента.",
+    "allowSessionWebSearch": "Разрешить веб-поиск через {{provider}} в этом чате",
+    "allowSessionGit": "Разрешить именно это изменение Git в этом чате",
+    "gitPaths": "Пути, подготовленные этим вызовом:",
+    "gitCommitMessage": "Сообщение коммита",
+    "gitStaged": "Подготовленные пути в этом коммите:",
+    "gitHooksDisabled": "Хуки репозитория не выполняются для этого коммита. Каждая команда Git использует отдельную пустую папку хуков.",
+    "gitAuthor": "Автор: {{name}} <{{email}}>",
+    "gitUnsigned": "Этот коммит не подписан (--no-gpg-sign).",
+    "gitBranch": "Ветка: {{branch}}",
+    "gitPreviousBranch": "Из {{branch}}",
+    "gitSwitchClean": "Только существующая ветка и только если незакоммиченные изменения не мешают.",
+    "gitNoPush": "Действие не включает push, reset, rebase, force, изменение конфигурации или amend.",
+    "modelSwitched": "Переключено на {{model}}",
+    "modelPickerTitle": "Модель этого чата",
+    "modelPickerModels": "Модели",
+    "modelPickerRefresh": "Обновить",
+    "modelPickerRefreshing": "Получение списка…",
+    "modelPickerTyped": "ID модели",
+    "modelPickerUse": "Использовать",
+    "modelPickerEmpty": "Список моделей пуст. Обновите, чтобы спросить провайдера, или введите точный ID модели.",
+    "modelPickerProviderSwitch": "Следующее сообщение этого чата уйдёт через {{profile}} ({{protocol}}).",
+    "modelPickerMissing": "Профиль провайдера этого чата удалён. Выберите модель заново перед отправкой.",
+    "modelPickerClose": "Закрыть",
+    "switchModelAction": "Сменить модель…",
+    "allowForTask": "Разрешить для этой задачи",
+    "applyTask": {
+      "title": "Перенести изменения «{{task}}» в проект?",
+      "intro": "Файлов к изменению: {{count}}. Они созданы в отдельной папке дочернего чата и копируются сюда как показано.",
+      "noText": "Не показано как текст.",
+      "textOmitted": "Часть текста слишком длинна для показа здесь. Она всё равно входит в то, что вы одобряете."
+    }
   },
   "starters": {
     "label": "Начать с черновика",
@@ -214,6 +350,13 @@
     }
   },
   "chatInput": {
+    "composer": {
+      "open": "Написать сообщение",
+      "collapse": "Свернуть поле сообщения",
+      "commands": "Команды и настройки",
+      "commandsHint": "Команды и настройки ({{shortcut}})",
+      "draft": "Черновик сохранён"
+    },
     "actionButtons": {
       "attachFile": "Прикрепить файл",
       "stopGenerating": "Остановить генерацию",
@@ -252,8 +395,15 @@
       "toSwitch": "переключить",
       "effort": "Усилия"
     },
+    "agentNotice": {
+      "message": "Этот чат работает на {{agent}} и останется на нём. Новые чаты используют {{next}}.",
+      "newChat": "Новый чат с {{next}}"
+    },
     "modelTag": {
+      "chooseModel": "Выбрать модель",
       "switchModel": "Сменить модель ({{hint}})",
+      "configure": "Задайте модель в разделе Настройки › Агенты и модели.",
+      "configureNative": "Модель этого чата задаётся подключением AI Bridge в разделе Настройки › Агенты и модели.",
       "setModelNotification": "Модель изменена на {{model}}"
     },
     "placeholder": {
@@ -266,9 +416,6 @@
     "dock": {
       "overflowTitle": "Ещё",
       "dragHint": "Перетащите, чтобы изменить порядок",
-      "items": {
-        "settings": "Настройки"
-      },
       "hideFromDock": "Убрать с панели",
       "showInDock": "Добавить на панель"
     },
@@ -303,7 +450,7 @@
   "acceptPlan": {
     "title": "Принять этот план?",
     "subtitle": "Выделите текст в предпросмотре, чтобы добавить комментарии",
-    "textareaPlaceholder": "Скажите Claude, что делать вместо этого",
+    "textareaPlaceholder": "Скажите {{agent}}, что делать вместо этого",
     "options": {
       "autoAccept": "Да, и авто-принятие",
       "manualApprove": "Да, и ручное одобрение правок",
@@ -315,7 +462,7 @@
     "expand": "Развернуть"
   },
   "approvalPanel": {
-    "defaultTextareaPlaceholder": "Скажите Claude, что делать вместо этого",
+    "defaultTextareaPlaceholder": "Скажите {{agent}}, что делать вместо этого",
     "escToCancel": "Esc для отмены"
   },
   "askUserQuestion": {
@@ -404,7 +551,13 @@
     "setModelTo": "Модель изменена на {{model}}"
   },
   "permissionBanner": {
-    "textareaPlaceholder": "Скажите Claude, что делать вместо этого",
+    "stageFiles": "Подготовить эти файлы?",
+    "commitFiles": "Закоммитить эти файлы?",
+    "createBranch": "Создать эту ветку?",
+    "switchBranch": "Переключиться на эту ветку?",
+    "fetchUrl": "Разрешить загрузку {{url}}?",
+    "searchWeb": "Искать в интернете? Этот запрос будет отправлен в {{provider}}.",
+    "textareaPlaceholder": "Скажите {{agent}}, что делать вместо этого",
     "workflowNotice": "Динамические рабочие процессы запускают множество субагентов параллельно и могут значительно расходовать лимит использования. Их можно остановить в любой момент на панели задач.",
     "yes": "Да",
     "no": "Нет",
@@ -420,6 +573,7 @@
     "readNoFile": "Прочитать этот файл?",
     "editNotebookWithFile": "Изменить ноутбук {{file}}?",
     "editNotebookNoFile": "Изменить этот ноутбук?",
+    "editNativeWithFile": "Изменить {{file}}?",
     "allowWorkflow": "Разрешить Claude запустить рабочий процесс {{name}}?",
     "allowTool": "Разрешить {{tool}}?",
     "sessionLabel": {
@@ -532,7 +686,7 @@
     "baseChanged": {
       "conflict": "Этот файл изменился на диске, в тех же строках, что и принятое вами изменение. Обновите, чтобы увидеть текущий файл и решить снова.",
       "held": "Подтверждение приостановлено.",
-      "noLongerApplies": "Файл изменился слишком сильно, и эта правка больше не подходит. Claude нужно прочитать его заново — запросите изменение ещё раз.",
+      "noLongerApplies": "Файл изменился слишком сильно, и эта правка больше не подходит. {{agent}} должен прочитать его заново — запросите изменение ещё раз.",
       "outside": "Этот файл изменился на диске, пока вы его просматривали. Обновите, чтобы просмотреть текущую версию файла.",
       "refresh": "Обновить",
       "refreshing": "Обновление…",
@@ -569,7 +723,7 @@
       "output": "Ответ Claude по-прежнему превышает лимит выходных токенов; автоматическое восстановление остановлено."
     },
     "stoppedHint": "Беседа сохранена. Продолжите с места остановки, когда соединение восстановится.",
-    "stoppedHintOutput": "Беседа сохранена. Попросите Claude работать небольшими шагами или продолжите с места остановки.",
+    "stoppedHintOutput": "Беседа сохранена. Попросите {{agent}} работать небольшими шагами или продолжите с места остановки.",
     "resumeNow": "Продолжить с места остановки"
   },
   "apiRetry": {
@@ -601,6 +755,20 @@
     "item": "Сообщение {{index}}: {{preview}}",
     "attachmentOnly": "Вложение"
   },
+  "stepGroup": {
+    "reading": "Чтение файлов",
+    "searching": "Поиск по проекту",
+    "exploring": "Изучение проекта",
+    "editing": "Правка файлов",
+    "commands": "Выполнение команд",
+    "agentActivity": "Активность агента",
+    "status": {
+      "running": "Выполняется",
+      "failed": "Ошибка",
+      "declined": "Отклонено",
+      "unavailable": "Нет результата"
+    }
+  },
   "entry": {
     "now": "Сейчас",
     "steps_one": "{{count}} шаг",
@@ -620,7 +788,10 @@
     "reviewLabel": "Проверить изменения в этом разговоре"
   },
   "emptyState": {
-    "hint": "Опишите задачу, прикрепите файл скрепкой или введите /, чтобы увидеть команды."
+    "hint": "Опишите задачу, прикрепите файл скрепкой или введите /, чтобы увидеть команды.",
+    "hintNoAttachments": "Опишите задачу или введите /, чтобы увидеть команды.",
+    "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
+    "setupAgent": "Set up the built-in agent"
   },
   "mcpPrompts": {
     "button": "MCP prompts",
@@ -638,8 +809,8 @@
   "checkpoints": {
     "title": "File checkpoints",
     "noSession": "Open a saved native conversation to inspect file checkpoints.",
-    "coverage": "Only changes made by native edit_file and write_file are covered. Command and MCP effects are excluded.",
-    "historyKept": "Restores files to before the selected turn, including later native edits. The full conversation stays available.",
+    "coverage": "Покрыты только файлы, которые изменил агент. Команды и инструменты MCP тоже могут менять файлы и внешние системы, и эти эффекты здесь не восстанавливаются.",
+    "historyKept": "Возвращает файлы к состоянию до выбранного хода, включая последующие изменения агента. Полный разговор сохраняется.",
     "noCheckpoint": "This turn has no recorded file checkpoint.",
     "restoring": "Restoring files…",
     "closeHint": "Closing this dialog leaves the operation running. Reopen checkpoints to see its status.",
@@ -651,10 +822,25 @@
     "keepHint": "Keeping current files performs no workspace writes. Backups are retained and the model is told that files may differ from the conversation.",
     "turns": "Recorded turns",
     "refresh": "Refresh",
-    "empty": "No file checkpoints yet.",
-    "files": "{{count}} files",
-    "commands": "{{count}} commands",
-    "commandEffects": "{{count}} approved commands ran in this turn. Their effects are not recorded or restored: a command can create, modify, move or delete files anywhere it can reach, including outside this workspace. Only edit_file and write_file changes are restorable here.",
+    "empty": "Точек восстановления файлов пока нет.",
+    "stateNeedsAttention": "Требует внимания",
+    "previewThisTurn": "Проверить восстановление",
+    "restoreExplains": "Восстановление возвращает каждый файл, изменённый агентом в этом или более поздних ходах, к состоянию до этого хода. Команды и эффекты MCP не отменяются, сам разговор сохраняется.",
+    "confirmTitle": "Восстановить эти файлы?",
+    "confirmMessage": "Файлы, изменённые агентом в этом ходе, вернутся к состоянию до него. Это записывает в рабочую папку и не может быть отменено отсюда.",
+    "files_one": "{{count}} файл",
+    "files_few": "{{count}} файла",
+    "files_many": "{{count}} файлов",
+    "files_other": "{{count}} файла",
+    "commands_one": "{{count}} команда",
+    "commands_few": "{{count}} команды",
+    "commands_many": "{{count}} команд",
+    "commands_other": "{{count}} команды",
+    "commandCount_one": "Одобренных команд в этом ходе: {{count}}.",
+    "commandCount_few": "Одобренных команд в этом ходе: {{count}}.",
+    "commandCount_many": "Одобренных команд в этом ходе: {{count}}.",
+    "commandCount_other": "Одобренных команд в этом ходе: {{count}}.",
+    "commandEffectsDetail": "Эффекты команд не записываются и не восстанавливаются: команда может создавать, изменять, перемещать или удалять файлы везде, куда имеет доступ, в том числе вне этой рабочей папки. Восстанавливаются только файлы, которые изменил агент.",
     "commandUnknown": "At least one command's outcome is unknown; inspect the workspace before restoring.",
     "previewing": "Checking current files…",
     "preview": "File restore preview",
@@ -682,7 +868,10 @@
     "contextBytes": "Serialized context: {{bytes}} bytes · {{count}} messages",
     "unknownLimit": "Model context limit unknown. Bytes are not tokens; no context percentage is estimated.",
     "providerUsage": "Last provider request · {{purpose}} · {{model}} · input {{prompt}} tokens · output {{completion}} tokens · {{requestId}}",
-    "purpose": { "chat": "chat", "compaction": "compaction" },
+    "purpose": {
+      "chat": "chat",
+      "compaction": "compaction"
+    },
     "unknown": "unknown",
     "preview": "Preview older turns",
     "refresh": "Refresh status",
@@ -696,10 +885,19 @@
     "closeHint": "You can close this dialog. Reopen Compact context to see progress and the result.",
     "priorContextKept": "No new summary was activated. The previous context remains selected. Review any error before continuing.",
     "byteChange": "Serialized context: {{before}} → {{after}} bytes. This measures bytes, not token savings.",
+    "conversationSize": "около {{size}} разговора",
+    "sizeChange": "около {{before}} → {{after}} разговора",
+    "sizeWithUnit": "{{value}} {{unit}}",
+    "unit": {
+      "bytes": "Б",
+      "kilobytes": "КБ",
+      "megabytes": "МБ"
+    },
+    "technicalDetails": "Технические подробности",
     "summary": "Inspect summary",
     "notice": "Older context summarized",
     "noticeAutomatic": "Automatically compacted after the model rejected the request as too long",
-      "noticeThreshold": "Context compacted before the next request to stay under the model window",
+    "noticeThreshold": "Context compacted before the next request to stay under the model window",
     "status": {
       "queued": "Compaction queued",
       "running": "Summarizing older turns…",
@@ -708,5 +906,66 @@
       "failed": "Compaction failed",
       "interrupted": "Compaction interrupted. Refresh and preview again to retry."
     }
+  },
+  "panels": {
+    "close": "Закрыть панель",
+    "resize": "Изменить размер панели"
+  },
+  "terminal": {
+    "title": "Терминал",
+    "empty": "Терминал не открыт. Нажмите +, чтобы запустить его в этом проекте.",
+    "loading": "Загрузка терминала…",
+    "newTab": "Новый терминал",
+    "closeTab": "Закрыть терминал",
+    "openFailed": "Не удалось открыть терминал.",
+    "loadFailed": "Не удалось загрузить терминал, поэтому этой оболочкой нельзя пользоваться. Закройте вкладку.",
+    "exitedCode": "Процесс завершён (код {{code}})"
+  },
+  "files": {
+    "title": "Файлы",
+    "tree": "Файлы проекта",
+    "empty": "Нет файлов для показа.",
+    "listFailed": "Не удалось получить список папки.",
+    "noFile": "Выберите файл, чтобы прочитать его здесь. Ничего не редактируется.",
+    "openInViewer": "Открыть в просмотрщике",
+    "openFile": "Открыть файл",
+    "reveal": "Показать в проводнике",
+    "copyPath": "Скопировать путь",
+    "mention": "Упомянуть в поле ввода",
+    "closeViewer": "Закрыть просмотрщик",
+    "tooLarge": "Этот файл больше {{limit}} КБ, которые читает просмотрщик ({{bytes}} байт), поэтому он не открыт. Используйте терминал или редактор.",
+    "binary": "Похоже на двоичный файл, поэтому он не показан.",
+    "bytes": "{{bytes}} байт"
+  },
+  "processes": {
+    "running_one": "Выполняется фоновый процесс: {{count}}",
+    "running_few": "Выполняются фоновые процессы: {{count}}",
+    "running_many": "Выполняется фоновых процессов: {{count}}",
+    "running_other": "Выполняется фоновых процессов: {{count}}",
+    "stop": "Остановить",
+    "stopAll": "Остановить все",
+    "stopFailed": "Не удалось остановить процесс.",
+    "startProcessTitle": "Запустить фоновый процесс?",
+    "keepsRunning": "У этого процесса нет тайм-аута: он продолжает работать после ответа, пока вы его не остановите, пока чат не будет остановлен или удалён или приложение не закроется. В Windows к серверу, запущенному в песочнице, нельзя подключиться из обычного браузера (для петлевого интерфейса AppContainer нужно исключение администратора, которое приложение не добавляет); предполагаемое применение — наблюдатели, сборки и запуск тестов."
+  },
+  "childChat": {
+    "notice": "Этот чат запущен другим чатом, который им управляет. Вы можете следить за ним и отвечать на его вопросы.",
+    "stop": "Остановить задачу",
+    "backToParent": "Назад к родительскому чату"
+  },
+  "goal": {
+    "status": {
+      "active": "Цель",
+      "paused": "Цель приостановлена",
+      "achieved": "Цель достигнута",
+      "waiting": "Цель ждёт провайдера",
+      "exhausted": "Ходы для цели закончились",
+      "cleared": "Цель снята"
+    },
+    "turns": "Ходов: {{used}}",
+    "pause": "Приостановить",
+    "resume": "Продолжить",
+    "clear": "Снять",
+    "nextTurn": "Цель ещё не достигнута, агент продолжает работу"
   }
 }

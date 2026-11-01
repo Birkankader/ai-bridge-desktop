@@ -38,7 +38,7 @@ describe('DockItemStatus', () => {
     rerender(<DockItemStatus id={DockItemId.BACKGROUND_TASKS} icon={Icon} labelKey="row" />);
     expect(screen.getByText('3')).toBeInTheDocument();
 
-    rerender(<DockItemStatus id={DockItemId.SETTINGS} icon={Icon} labelKey="row" />);
+    rerender(<DockItemStatus id={DockItemId.MCP_SERVERS} icon={Icon} labelKey="row" />);
     expect(screen.queryByText('3')).toBeNull();
     expect(screen.getByText('row')).toBeInTheDocument();
   });

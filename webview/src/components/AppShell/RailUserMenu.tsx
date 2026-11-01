@@ -111,7 +111,7 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       id: 'settings',
       label: t('rail.settings'),
       icon: <Cog6ToothIcon width={16} height={16} />,
-      onSelect: () => { void openSettingsAt(Route.SETTINGS_GENERAL); onNavigate(); },
+      onSelect: () => { void openSettingsAt(Route.SETTINGS_MODEL); onNavigate(); },
     },
     {
       id: 'mcp',
@@ -120,27 +120,29 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       onSelect: () => { void openSettingsAt(Route.SETTINGS_MCP); onNavigate(); },
     },
   ];
-  if (scheduled || workflow) items.push({ id: 'separator', separator: true });
-  if (scheduled) {
-    items.push({
-      id: 'scheduled',
-      label: t('rail.scheduled'),
-      icon: SCHEDULED_ICON,
-      meta: nextScheduled ?? undefined,
-      disabled: !inConversation,
-      onSelect: () => { scheduled.openPanel(); onNavigate(); },
-    });
-  }
-  if (workflow) {
-    items.push({
-      id: 'tasks',
-      label: t('rail.backgroundTasks'),
-      icon: TASKS_ICON,
-      meta: tasksMeta,
-      disabled: !inConversation,
-      onSelect: () => { workflow.openPanel(); onNavigate(); },
-    });
-  }
+  // These two belong to a conversation, so with no project open (or outside a
+  // chat) they stay visible but disabled, and the tooltip says why: hiding them
+  // would leave the menu different from the one the user knows.
+  items.push({ id: 'separator', separator: true });
+  const conversationHint = inConversation ? undefined : t('rail.needsConversation');
+  items.push({
+    id: 'scheduled',
+    label: t('rail.scheduled'),
+    icon: SCHEDULED_ICON,
+    meta: nextScheduled ?? undefined,
+    disabled: !inConversation || !scheduled,
+    title: conversationHint,
+    onSelect: () => { scheduled?.openPanel(); onNavigate(); },
+  });
+  items.push({
+    id: 'tasks',
+    label: t('rail.backgroundTasks'),
+    icon: TASKS_ICON,
+    meta: tasksMeta,
+    disabled: !inConversation || !workflow,
+    title: conversationHint,
+    onSelect: () => { workflow?.openPanel(); onNavigate(); },
+  });
 
   return (
     <div className="border-t border-border-default pt-2.5">

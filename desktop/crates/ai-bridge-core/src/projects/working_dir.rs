@@ -5,10 +5,23 @@
 //! JSONL entry), so on Windows they can arrive backslash-separated; every comparison therefore runs
 //! on a normalized form rather than on the raw string.
 
-/// Separator-agnostic form used for comparison only: backslashes become forward slashes and
-/// trailing slashes are dropped. Never render this to the user.
+/// `path` in its ordinary spelling, without the `\\?\` a canonicalized Windows path starts with:
+/// `\\?\C:\repo` is `C:\repo` and `\\?\UNC\host\share` is `\\host\share`. The built-in agent's
+/// session records hold the canonical form, and it is the one a person should never see.
+pub fn plain_working_dir(path: &str) -> String {
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
+}
+
+/// Separator-agnostic form used for comparison only: a verbatim prefix goes, backslashes become
+/// forward slashes and trailing slashes are dropped. Never render this to the user.
 pub fn normalize_working_dir_path(path: &str) -> String {
-    path.replace('\\', "/").trim_end_matches('/').to_owned()
+    plain_working_dir(path)
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_owned()
 }
 
 /// Whether the path came from a Windows host, judged from the path itself: a drive letter or a
@@ -66,6 +79,30 @@ mod tests {
         assert!(is_same_working_dir("/a/b", "/a/b/"));
         assert!(is_same_working_dir("C:\\repo\\app", "C:/repo/app"));
         assert!(is_same_working_dir("C:\\repo\\app\\", "C:/repo/app"));
+    }
+
+    #[test]
+    fn a_verbatim_path_is_the_same_directory_as_its_ordinary_spelling() {
+        assert!(is_same_working_dir(r"\\?\C:\repo\app", r"C:\repo\app"));
+        assert!(is_same_working_dir(r"\\?\C:\Repo\App", "c:/repo/app/"));
+        assert!(is_same_working_dir(
+            r"\\?\UNC\host\share\app",
+            r"\\host\share\app"
+        ));
+        assert!(!is_same_working_dir(r"\\?\C:\repo\app", r"C:\repo\other"));
+        assert_eq!(working_dir_name(r"\\?\C:\repo\app"), "app");
+    }
+
+    #[test]
+    fn the_plain_spelling_only_takes_the_verbatim_prefix_off() {
+        assert_eq!(plain_working_dir(r"\\?\C:\repo\app"), r"C:\repo\app");
+        assert_eq!(
+            plain_working_dir(r"\\?\UNC\host\share\app"),
+            r"\\host\share\app"
+        );
+        assert_eq!(plain_working_dir(r"C:\repo\app"), r"C:\repo\app");
+        assert_eq!(plain_working_dir(r"\\host\share"), r"\\host\share");
+        assert_eq!(plain_working_dir("/home/me/app"), "/home/me/app");
     }
 
     #[test]

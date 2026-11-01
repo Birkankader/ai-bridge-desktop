@@ -4,9 +4,23 @@
     "quickRequests": "Schnellanfragen",
     "model": "Modell",
     "customize": "Anpassen",
+    "customCommands": "Deine Befehle",
     "slashCommands": "Slash-Befehle",
     "settings": "Einstellungen",
     "support": "Support"
+  },
+  "customCommands": {
+    "problem": {
+      "name": "Der Dateiname darf nur Buchstaben, Ziffern, - und _ enthalten",
+      "symlink": "Verknüpfungen werden nicht verfolgt",
+      "unreadable": "Die Datei kann nicht gelesen werden",
+      "not_utf8": "Die Datei ist kein gültiges UTF-8",
+      "too_large": "Die Datei ist größer als 32 KiB",
+      "empty": "Die Datei enthält keine Anweisungen",
+      "frontmatter": "Der Frontmatter-Block ist nicht geschlossen",
+      "not_a_folder": "Eine Fähigkeit muss ein Ordner sein",
+      "budget": "Nicht im Prompt aufgeführt: das Fähigkeitsbudget ist erschöpft"
+    }
   },
   "context": {
     "attachFile": "Datei anhängen...",
@@ -85,5 +99,8 @@
     "refactor": "Code vereinfachen",
     "test": "Tests schreiben",
     "fix": "Probleme finden und beheben"
+  },
+  "goal": {
+    "description": "Weiterarbeiten, bis eine Bedingung erfüllt ist: /goal <Bedingung>, /goal pause, resume oder clear"
   }
 }

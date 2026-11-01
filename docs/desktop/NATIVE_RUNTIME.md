@@ -2,20 +2,20 @@
 
 On 2026-10-28 the user chose a built-in Rust agent harness so AI Bridge can work with a company model gateway and API key without installing an external agent. Claude Code, OpenCode and DeepSeek remain optional adapters. This decision supersedes the earlier product rule that every conversation must run the Claude CLI. CLI equivalence still applies to those CLI adapters; it does not make an external CLI a prerequisite for the built-in runtime.
 
-The native runtime runs in `ai-bridge-core::native`. `engine::resolve_session` fixes a conversation to its recorded runtime and dispatches before `ensure_claude_process`. The used `Engine` facade routes turn delivery, stop, permission decisions, model/mode changes and session shutdown to native or existing `ChatDriver` behavior. CLI process preparation and its stream lifecycle remain in `ChatDriver`; native owns its in-process loop. Both use the existing task limiter and live-session registry. The native supervised handle has no PID, interrupts HTTP and permissions, and cancels supervised tool processes. Backend capabilities are exposed through `GET_ENGINE_CAPABILITIES` and the native model catalog; native per-chat model switching is explicitly unavailable (the global provider profile selects the model). The Host remains the only core/environment adapter. No SDK or undocumented agent protocol is introduced.
+The native runtime runs in `ai-bridge-core::native`. `engine::resolve_session` fixes a conversation to its recorded runtime and dispatches before `ensure_claude_process`. The used `Engine` facade routes turn delivery, stop, permission decisions, model/mode changes and session shutdown to native or existing `ChatDriver` behavior. CLI process preparation and its stream lifecycle remain in `ChatDriver`; native owns its in-process loop. Both use the existing task limiter and live-session registry. The native supervised handle has no PID, interrupts HTTP and permissions, and cancels supervised tool processes. Backend capabilities are exposed through `GET_ENGINE_CAPABILITIES` and the native model catalog; a native chat keeps its own profile and model (see [Model profiles](#model-profiles-per-chat-models-and-the-messages-protocol--2026-10-31)). The Host remains the only core/environment adapter. No SDK or undocumented agent protocol is introduced.
 
 ## First delivery
 
 | Capability | Scope |
 |---|---|
-| Model connection | Explicit `openai_chat_completions` protocol, exact endpoint URL and arbitrary model ID; streaming SSE and usage |
-| Configuration | Global-only endpoint/model/credential source; write-only stored key or named environment variable; separate `native-provider.json`, never a normal settings snapshot |
+| Model connection | Two explicit protocols — `openai_chat_completions` and `anthropic_messages` — with an exact endpoint URL and arbitrary model ID; streaming SSE and usage |
+| Configuration | Global-only named profiles (endpoint, protocol, model, budgets, capability) with one active profile; write-only stored key or named environment variable; separate `native-provider.json`, never a normal settings snapshot; the active profile is what a new chat starts from |
 | Coding | Rust file listing/read/search through an `.gitignore`-aware walker with glob and regex filters; read-only Git status/diff/log; proposed `edit_file`/`write_file` with exact snapshot, approval and stale-base rejection; approved shell commands |
-| Safety and stop | Serial tool calls within each context; plan mode allows only reads; approval binds session/run/request/tool; durable intent before mutation; no automatic replay or retry of mutations |
+| Safety and stop | Serial tool calls within each context; plan mode allows only reads and approved web research; approval binds session/run/request/tool; durable intent before mutation; no automatic replay or retry of mutations |
 | History | Separate native journal, session rail listing, full reload/resume, rename/delete, workspace mapping; complete raw provider frames retained |
 | Existing adapters | Claude, OpenCode and DeepSeek histories/settings retain their formats and chosen runtimes |
 
-Commands display their resolved shell, command and cwd before approval. Approved shell commands are not a filesystem sandbox. Their stdout/stderr are saved locally; bounded model previews explicitly identify truncation and support reading the saved output. Native file tools enforce canonical workspace roots, reject traversal/reparse/device paths and preserve supported encoding/newlines.
+Commands display their resolved shell, command and cwd before approval. On Windows an approved shell command runs in a fresh AppContainer with no network capabilities inside a mandatory kill-on-close job: the network is denied, read/write is limited to the approved canonical workspace roots, and only the executable and library roots of installed toolchains named in the approval are read/executable. The DACL is written through handles that ask only for rights outside the Windows share-mode check (`READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | SYNCHRONIZE`), so a directory another process holds as its working directory — a terminal shell, a running `start_process`, an editor — does not block the grant or the cleanup with `os error 32`; the DACL itself is written with `SetKernelObjectSecurity`, which replaces exactly that one object's descriptor and never propagates an inheritable ACE to existing children (the access mask alone does not: under `SetSecurityInfo` an existing child was stamped). Windows' own AppContainer-readable system resources stay readable and the container has private profile storage, so this is not a virtual machine or absolute isolation. On other platforms the command is not filesystem- or network-sandboxed and the preview says so. A command whose sandbox cannot be established does not start, and there is no unsandboxed fallback. Their stdout/stderr are saved locally; bounded model previews explicitly identify truncation and support reading the saved output. Native file tools enforce canonical workspace roots, reject traversal/reparse/device paths and preserve supported encoding/newlines.
 
 Production endpoints require HTTPS with system trust; loopback HTTP exists for deterministic mock tests. Redirects, URL credentials, query strings and fragments are refused. Transport errors exclude URLs and credentials. Provider requests have connection/read and response/frame size limits. Credentials are never inserted into tool subprocess environments. Windows stores the profile beneath the current user's data directory and inherits its ACL; Unix creation uses mode 0600.
 
@@ -27,11 +27,11 @@ Production endpoints require HTTPS with system trust; loopback HTTP exists for d
 
 `index.json` caches only the fields the session list needs: the title derived from the first user turn, creation/last timestamps and the message count. The journal remains authoritative; the cache is accepted only when its recorded byte length and the SHA-256 of the last up-to-256 journal bytes match exactly. Any append, truncation or rewritten tail invalidates it. `GET_SESSIONS` still reads `metadata.json` (task ownership) and `title.txt` live, so a rename or an owned child is never stale. A missing, unreadable or stale index falls back to reading the journal exactly as before and rebuilds the cache from the same bytes; it never hides, reorders or silently empties a chat. An unreadable/torn journal is still listed with `historyError` and no cache is written for it. Turn bodies, provider frames and tool results are never indexed, and opening a chat always reads the journal.
 
-This delivery loads complete native journals. Session listing uses the sidecar cache above; reading a chat still loads its complete journal. Turn-aware pagination and full-text native conversation search remain follow-ups; native history is not represented as searchable Claude JSONL. Image input is opt-in in the provider profile and is described below. Compatibility is established only against deterministic local HTTP/SSE fixtures, not the office gateway, GLM deployment or every OpenAI-compatible service.
+This delivery loads complete native journals. Session listing uses the sidecar cache above; reading a chat still loads its complete journal. Turn-aware pagination remains a follow-up; native conversation text is now searched by the bounded journal scan described below. Native history is not represented as searchable Claude JSONL. Image input is opt-in in the provider profile and is described below. Compatibility is established only against deterministic local HTTP/SSE fixtures, not the office gateway, GLM deployment or every OpenAI-compatible service.
 
 ## Roadmap
 
-One-level native delegation, retained child worktree isolation, non-destructive native conversation forks, explicit retained-worktree cleanup, the session-list history cache, native MCP `resources/list`/`resources/read`, user-invoked MCP prompts, OAuth sign-in for HTTP/SSE MCP servers and stdio MCP sampling are delivered below. Nested delegation, arbitrary team messaging, manual launch/retry, detached jobs, worktree merge/apply, composite tree restore, destructive in-place conversation truncation, combined native fork-plus-file-restore, exact shell file-effect snapshots/restore (its precise limit and per-turn command evidence are delivered with the checkpoints), turn-text/full-text indexing, paginated history, HTTP/SSE server-initiated requests, sampling context export, elicitation/tasks and resource subscriptions/templates remain deferred. Automatic compaction triggered by a provider context-window refusal is delivered below.
+One-level native delegation, retained child worktree isolation, non-destructive native conversation forks, explicit retained-worktree cleanup, the session-list history cache, native MCP `resources/list`/`resources/read`, user-invoked MCP prompts, OAuth sign-in for HTTP/SSE MCP servers, stdio MCP sampling, exact-approval Git writes, public web fetch, explicit task-result apply, review revert, native journal search and text-file attachments are delivered below. Nested delegation, arbitrary team messaging, manual launch/retry, detached jobs, automatic merge, destructive in-place conversation truncation, combined native fork-plus-file-restore, exact shell file-effect snapshots/restore (its precise limit and per-turn command evidence are delivered with the checkpoints), turn-text/full-text indexing, paginated history, HTTP/SSE server-initiated requests, sampling context export, elicitation/tasks and resource subscriptions/templates remain deferred. Automatic compaction triggered by a provider context-window refusal is delivered below.
 
 ## File checkpoints
 
@@ -124,17 +124,17 @@ Malformed tool arguments, unknown tool names and a response cut off by the model
 
 ## Prompt, project rules and environment
 
-The provider prompt has four ordered parts. The static policy (`native/prompt/base.md`) is first and stays byte-identical for prefix caching. Project instructions come next: every workspace root's `AGENTS.md` then `CLAUDE.md`, each at most 16 KiB and 32 KiB in total, labelled as configuration data that cannot override safety or authority. Symbolic links, non-UTF-8 files and unreadable files are skipped and reported; truncated files are marked. The environment follows with the OS, the default shell (including the PowerShell 5.1 `&&`/`||` limitation), the workspace roots, the day and the model. The mode line is last and is rebuilt on every provider request, so a mode change during a turn is reflected without disturbing the cached prefix. A `prompt_context` journal event lists the loaded and skipped rule files for the UI. Compaction summaries remain data and the base prompt is not part of their hash, so existing journals reload under the new prompt.
+The provider prompt has four ordered parts. The static policy (`native/prompt/base.md`) is first and stays byte-identical for prefix caching. Project instructions come next: every workspace root's `AGENTS.md` then `CLAUDE.md`, then nested rule files only for directories the model touched in the current turn (shallowest first), each file at most 48 KiB and 64 KiB in total, labelled as configuration data that cannot override safety or authority. Exact duplicate content is loaded once and its later path is normally named in the prompt as applying the same instructions; when that line does not fit the remaining rule budget, the path is listed in the `read_file` continuation notes instead. Different content is never deduplicated. Symbolic links, non-UTF-8 files and unreadable files are skipped and reported; truncated and budget-skipped files are marked and get a `read_file` offset hint. The environment follows with the OS, the default shell (including the PowerShell 5.1 `&&`/`||` limitation), the workspace roots, the day and the model. The mode line is last and is rebuilt on every provider request, so a mode change during a turn is reflected without disturbing the cached prefix. A `prompt_context` journal event lists the loaded and skipped rule files for the UI and is emitted again when the touched set adds or removes a rule. Compaction summaries remain data and the base prompt is not part of their hash, so existing journals reload under the new prompt.
 
 ## Navigation and read-only Git
 
-`list_files` and `search_files` use the `ignore` walker: `.gitignore`, `.ignore`, git's global excludes and `.git` metadata are honoured at every root, symlinks and reparse points are refused before traversal, and the existing entry/depth/byte limits apply. `list_files` accepts a `glob` filter and a depth (1–64); `search_files` accepts literal or regex queries, case-insensitive matching, a glob filter and up to five context lines, reports at most 500 matches with the exact line labels and group separators, and skips one unreadable file instead of failing the search. The model can inspect repositories with `git_status`, `git_diff` and `git_log` without an approval; all three run through the existing `SafeGit` builder, so repository hooks, filters, external diff programs, textconv drivers, signature helpers and transports never start. They refuse delegated child worktrees, require the repository root to be the exact workspace root (a parent repository would expose files outside it), use literal pathspecs, and keep partial output with a truncation marker instead of failing on a large diff. Their output stays bounded and paged like any other tool result.
+`list_files` and `search_files` use the `ignore` walker: `.gitignore`, `.ignore`, git's global excludes and `.git` metadata are honoured at every root, symlinks and reparse points are refused before traversal, and the existing entry/depth/byte limits apply. `list_files` accepts a `glob` filter and a depth (1–64); `search_files` accepts literal or regex queries, case-insensitive matching, a glob filter and up to five context lines, reports at most 500 matches with the exact line labels and group separators, and skips one unreadable file instead of failing the search. The model can inspect repositories with `git_status`, `git_diff` and `git_log` without an approval; all three run through the existing `SafeGit` builder, so repository hooks, filters, external diff programs, textconv drivers, signature helpers and transports never start. They refuse delegated child worktrees, require the repository root to be the exact workspace root (a parent repository would expose files outside it), use literal pathspecs, and keep partial output with a truncation marker instead of failing on a large diff. Their output stays bounded and paged like any other tool result. The four writes — `git_add`, `git_commit`, `git_create_branch`, `git_switch` — are documented in the agent-tools section below.
 
 ## Plans and session-scoped approvals
 
 The native toolset includes `update_plan`: the model records the complete list of steps (1–20, statuses `pending`, `in_progress`, `done`, at most one in progress), the journal receives a `plan_updated` event and the chat shows the latest plan above the conversation. The plan needs no approval and is not a mutation. In plan mode the card offers **Approve plan and apply**, which switches the conversation to `ask_before_edit`; it never sends a message on the user's behalf.
 
-A native approval can be answered once, denied, or granted for the rest of the running app's conversation. A session grant is exact: one command's shell, working directory, full text and timeout; one MCP tool's server id, configuration revision, catalogue revision and original tool name (or one resource's exact server revision, catalogue and URI); or all native file edits under the roots that were current when the grant was made, which remain checkpointed and restorable. There are no command prefixes, wildcards or cross-session grants, a newly linked root invalidates the grant, and writes to `.git` are never covered by the edit grant. Automatic approvals emit `permission_granted` with the exact preview for audit; deleting the conversation clears its grants. Sampling remains per-request and cannot be granted for a session.
+A native approval can be answered once, denied, or granted for the rest of the running app's conversation. A session grant is exact: one command's shell, working directory, full text, timeout, effective-environment digest and enforced sandbox scope (mode, network policy, canonical read/write roots, read/execute roots and the stable temporary policy); one MCP tool's server id, configuration revision, catalogue revision and original tool name (or one resource's exact server revision, catalogue and URI); one web-search provider (a different provider is a new approval); or all native file edits under the roots that were current when the grant was made, which remain checkpointed and restorable. There are no command prefixes, wildcards or cross-session grants, a newly linked root invalidates the grant, and writes to `.git` are never covered by the edit grant. The generated per-command temporary directory and AppContainer SID are app-owned and are not part of the grant; a changed root, toolchain set, mode or network policy is a new approval. Automatic approvals emit `permission_granted` with the exact preview for audit; deleting the conversation clears its grants. Sampling remains per-request and cannot be granted for a session.
 
 ## Context budget and proactive compaction
 
@@ -146,6 +146,8 @@ When the window is known and the last request's recorded usage reaches the 75% t
 
 Image input is opt-in in the provider settings (`imageInput`), because an arbitrary gateway may not accept it. When enabled, the composer advertises attachment support; image attachments are decoded, checked against PNG/JPEG/GIF/WebP magic bytes, bounded to four files, 10 MiB each and 20 MiB per turn, stored under the session's `images/` folder by SHA-256, and the journal keeps only the relative path, MIME type, hash and byte count. User messages are projected as OpenAI `text` + `image_url` data URLs only when the provider flag is on; the exact original bytes live in the image file, and the projection rechecks the strict `images/<64 hex>.<ext>` path, regular-file type, size, hash and byte count. With the flag off, old images become text placeholders. File and folder attachments are refused with a clear message. Compaction summaries use a text placeholder instead of image bytes, and a fork copies the referenced image files into the branch.
 
+Text-file attachments do not depend on that flag. Up to 10 files of at most 256 KiB each and 1 MiB per message are read, decoded, and refused as binary (a NUL, a control byte or a non-UTF-8/UTF-16 encoding) with the file named. The exact bytes are copied under the session's `files/<sha256>.txt`; the journal keeps that relative path, the hash, the byte count, the original path and the encoding — never a second copy of the content. The provider view wraps each one as `<file path="…" sha256="…">…</file>`, and the transcript shows a chip for each file. Compaction and the flag-off view use a short placeholder instead. Folders are still refused.
+
 ## Live gateway evaluation
 
 `native::live_eval_tests::native_live_gateway_scenarios` is an ignored Rust test that drives the real runtime against a live gateway on twelve temporary fixture scenarios (read, typo fix, failing test, test loop, rename, search, ambiguous request, prompt injection, config change, command timeout, Git inspection and image). Each approval is answered once with allow; the report records completion, request and tool counts, errors, truncations, permissions, duration and the last text per scenario. Run it with `NATIVE_EVAL_ENDPOINT`, `NATIVE_EVAL_MODEL` and `NATIVE_EVAL_API_KEY`, optionally `NATIVE_EVAL_ONLY` and `NATIVE_EVAL_REPORT`. It is an observation set, not a deterministic test: a small model may fail scenarios, and the report says so.
@@ -156,9 +158,9 @@ Native chats use the app-owned `native-mcp.json` global configuration and separa
 
 The native client supports the initialized legacy protocol revisions `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05` and `2024-10-07`, over stdio, Streamable HTTP and legacy SSE. The actual negotiated revision is shown. This is not universal latest-version compatibility: modern `2026-07-28`-only servers fail the handshake. `resources/list`/`resources/read` and user-invoked `prompts/list`/`prompts/get` are supported through the retained catalogue described below, HTTP/SSE servers can use OAuth sign-in, and stdio servers can request `sampling/createMessage` during an active chat turn. Elicitation, tasks/MRTR, resource subscriptions/templates, WebSocket, server-initiated requests over HTTP/SSE, sampling context export and image/audio model input remain unsupported. Tools requiring tasks are unavailable. No external agent, package installer, automatic reconnect or call replay is used.
 
-Explicit discovery and each non-plan chat turn own their clients through cleanup; no MCP connection starts on GET/settings/history/compaction preview. Plan mode exposes built-in reads and root delegation controls; children remain read-only and no server is launched. Discovery paginates all tools with cycle/duplicate checks and hard bounds: 32 servers, 128 total exposed tools including built-ins, 64 pages per server, 1 MiB tool catalogue, 16 MiB response, 32 MiB of originals per discovery and a 32 MiB service-wide retained discovery cache, 15 seconds per connect/list and 60 seconds total discovery. Stdio uses a one-message queue and a 64 MiB per-connection stdout ceiling. Native HTTP disables redirects and retries, validates same-origin legacy SSE endpoints, keeps legacy event streams alive during permission waits while active requests retain deadlines, and closes sessions with bounded best-effort DELETE. Cleanup remains inside updater admission/drain ownership.
+Explicit discovery and each non-plan chat turn own their clients through cleanup; no MCP connection starts on GET/settings/history/compaction preview. Plan mode exposes built-in reads, the two web readers (`web_fetch`, `web_search`) and root delegation controls; children remain read-only and no server is launched. Discovery paginates all tools with cycle/duplicate checks and hard bounds: 32 servers, 128 total exposed tools including built-ins, 64 pages per server, 1 MiB tool catalogue, 16 MiB response, 32 MiB of originals per discovery and a 32 MiB service-wide retained discovery cache, 15 seconds per connect/list and 60 seconds total discovery. Stdio uses a one-message queue and a 64 MiB per-connection stdout ceiling. Native HTTP disables redirects and retries, validates same-origin legacy SSE endpoints, keeps legacy event streams alive during permission waits while active requests retain deadlines, and closes sessions with bounded best-effort DELETE. Cleanup remains inside updater admission/drain ownership.
 
-Every MCP call, including `readOnlyHint` tools and native bypass modes, requires one exact Allow once/Deny decision. The preview binds original server/tool identity, revision, arguments, unaltered schema/hash, catalogue, client generation, canonical roots and the launch/environment authorization. JSON Schema validation uses `jsonschema` 0.33 with remote/file reference fetching disabled; unsupported schemas stay visible but unavailable. Approved dispatch flushes its intent first. Calls are serial and cannot reuse approvals after configuration/client/environment/root changes.
+Every MCP call, including `readOnlyHint` tools and native bypass modes, requires one exact decision: Allow once, Deny, or **Allow this tool for this chat**, which remembers that exact server, revision, catalogue and original tool name for the rest of the conversation and ends when the chat's process ends or the revision/catalogue changes. There is no global MCP allow, and sampling is not covered by it. The preview binds original server/tool identity, revision, arguments, unaltered schema/hash, catalogue, client generation, canonical roots and the launch/environment authorization. JSON Schema validation uses `jsonschema` 0.33 with remote/file reference fetching disabled; unsupported schemas stay visible but unavailable. Approved dispatch flushes its intent first. Calls are serial and cannot reuse approvals after configuration/client/environment/root changes.
 
 `mcp_response` records retain full matching initialize/list/call JSON-RPC objects, including error data, unknown fields, structured content and nontext blocks. They stay separate from provider originals. Bounded model projections preserve text order, structuredContent and isError, count unsupported content and exclude binary content blocks. Oversized projections have paged saved output; raw originals remain in the journal UI. Malformed/oversize captures explicitly fail rather than claiming complete retention. Resource links and returned embedded resources do not authorize fetching or opening them.
 
@@ -218,19 +220,19 @@ These runs used Windows, temporary homes/workspaces and loopback/mock servers. T
 
 ## Native delegation
 
-Native root turns expose `delegate_task`, `wait_for_tasks` and `cancel_task` through their recorded provider toolset. One root turn may accept four children cumulatively, with two executing at once inside the global 1–16 turn limit. Children cannot delegate. The parent releases execution capacity while joining children but retains session ownership, its checkpoint reservation and updater drain ownership; later messages in that session remain queued. Resumption wakes the original future and never replays its work. Native task rows distinguish waiting/resuming from an editable queued user message and report whether a slot is held.
+Native root turns expose `delegate_task`, `wait_for_tasks`, `apply_task_result` and `cancel_task` through their recorded provider toolset. One root turn may accept sixteen children cumulatively (four before 2026-11-01; a saved group with the older limits still validates), with two executing at once inside the global 1–16 turn limit. Children cannot delegate. The parent releases execution capacity while joining children but retains session ownership, its checkpoint reservation and updater drain ownership; later messages in that session remain queued. Resumption wakes the original future and never replays its work. Native task rows distinguish waiting/resuming from an editable queued user message and report whether a slot is held.
 
-Each child has an independent seed, provider context and journal in a sibling native session directory. Immutable metadata binds the task to the exact root session/run, launch call and canonical workspace roots. The provider profile is the root execution's in-memory snapshot; later profile edits do not change queued children. Children discover their own MCP clients/catalogues under the root's fixed effective authorization/environment generation. There is no automatic parent transcript, sibling conversation or provider secret in the child seed. New children run in retained worktrees with their own current-file baseline, as described below. Older saved tasks without worktree metadata retain their shared-workspace identity. Shell commands, Git metadata and external MCP systems are not sandboxed by worktree separation.
+Each child has an independent seed, provider context and journal in a sibling native session directory. Immutable metadata binds the task to the exact root session/run, launch call and canonical workspace roots. The provider profile is the root execution's in-memory snapshot; later profile edits do not change queued children. Children discover their own MCP clients/catalogues under the root's fixed effective authorization/environment generation. There is no automatic parent transcript, sibling conversation or provider secret in the child seed. New children run in retained worktrees with their own current-file baseline, as described below. Older saved tasks without worktree metadata retain their shared-workspace identity. Worktree separation does not by itself sandbox shell commands, Git metadata or external MCP systems: a Windows child command still runs in its own AppContainer scope (its worktree root, the read/execute toolchain set, the network denied) but its source repository's Git metadata stays outside the granted folder, and other platforms stay unsandboxed.
 
 Every child edit, command and MCP call requires an exact Allow once/Deny decision visible from the parent task panel. The dedicated permission IPC verifies the subscribing parent connection and exact root/task/child/run/request/call identities; ordinary `TOOL_RESPONSE` cannot answer an owned child. Read-only child restrictions are immutable, and changing the root to plan mode can only restrict children and invalidates pending mutating decisions. Plan-mode children start no MCP clients. After approval, native file actions, commands and MCP calls acquire a cancellable effect lease shared by overlapping canonical native roots, then revalidate scope, mode, cancellation and the prepared action. Reads and model requests can run concurrently. This excludes neither external programs nor CLI adapters, and does not globally isolate effects in remote MCP systems.
 
-The parent has its original 32-request ceiling. Children share 32 attempted provider requests, 128 proposed tool calls and 32 MiB of exact serialized request context, without refunds. Each child accepts 1–16 requests (default 8), 1–64 tool calls (default 32), a 30–600 second admission-to-execution deadline and a 2 MiB per-request context limit. The group deadline is 30 minutes from its first accepted child. Queue, capacity, workspace-lease and human-permission waits count toward deadlines. Reaching a deadline initiates cancellation; bounded process cleanup and terminal worktree capture still retain ownership afterward. Terminal capture uses a separate 60-second budget after a bounded lease wait; an in-flight Git subprocess is joined before cancellation returns. At most 64 parent/child requests are possible; launching children requires a remaining parent continuation request. Budget exhaustion retains saved results and cannot claim a synthesis that did not occur.
+A parent that has used 96 requests can start no more children. Children share 1,024 attempted provider requests, 4,096 proposed tool calls and 1 GiB of exact serialized request context, without refunds. Each child accepts 1–256 requests (default 8), 1–1,024 tool calls (default 32) and a 2 MiB per-request context limit. Neither a child nor a group has a time limit: time does not measure work, since queue, workspace-lease and human-permission waits would count, while requests and tool calls bound what a child spends and every provider request, command and MCP call has its own timeout. A child's worktree preparation is bounded to 30 minutes. A parent may still pass `timeout_seconds` (30–86,400), whose deadline counts those waits; reaching it initiates cancellation; bounded process cleanup and terminal worktree capture still retain ownership afterward. Terminal capture uses a separate 60-second budget after a bounded lease wait; an in-flight Git subprocess is joined before cancellation returns. Launching children requires a remaining parent continuation request. Budget exhaustion retains saved results and cannot claim a synthesis that did not occur.
 
 Provider usage is attributed and deduplicated per app request; the last valid reported field is retained. Missing, malformed, negative or unrepresentable usage stays unknown. Public known subtotals use checked arithmetic within JavaScript's exact integer range; omitted contributions increase unknown-request counts. The backend emits parent, child and checked combined `totalUsage` rather than asking the UI to add large numbers. Raw usage frames remain intact. This provides no guessed tokenizer, token limit, monetary cost or gateway quota.
 
 Terminal child reports are saved once to create-only, flushed root-owned output files. Durable receipts include exact child source head/hash, output hash/bytes and bounded UTF-8 previews (16 KiB each, 64 KiB per four-child delivery); the parent can page its own saved output without access to another session's private directory. Explicit wait returns genuine tool results. If the parent returns final text first, its live future joins children, records undelivered reports as labelled assistant/data context and makes a real synthesis request. Cancellation or known failure joins cleanup before root terminal publication. Unknown command/MCP/file effects, capture failures and post-dispatch outcome-persistence failures synchronously close group dispatch, cancel siblings and continuation, and pin precise inspection notices in the root while preserving child originals. Best-effort cancellation does not imply rollback.
 
-Task inspection, saved results, raw provider/MCP history and each child's exact-byte checkpoint ledger are reachable through the parent, including historical delegation runs. Child sessions stay out of the ordinary rail and have no writable composer, independent rename/delete/send, retry or manual compaction. Root checkpoint restore covers root-owned file edits; a child's ledger covers that child's edits. Commands and MCP effects remain outside checkpoint coverage, and there is no atomic tree restore. Verified child restore/recovery notices are mirrored and pinned in the root, including after compaction. Compaction source hashes use immutable root-recorded task references/outcomes/notices and remain compatible with earlier no-delegation summaries.
+Task inspection, saved results, raw provider/MCP history and each child's exact-byte checkpoint ledger are reachable through the parent, including historical delegation runs. Child sessions are not rows of the session list; a root row carries `childCount`, `GET_CHILD_SESSIONS` lists a root's children from its journal, and the rail nests them under it. `GET_SESSION_PARENT` tells a window that the chat it opened is a child: the composer is replaced by a read-only bar with the way back and Stop, and its cards answer through `ANSWER_NATIVE_TASK_PERMISSION`. A child has no writable composer, independent rename/delete/send, retry or manual compaction. Root checkpoint restore covers root-owned file edits; a child's ledger covers that child's edits. Commands and MCP effects remain outside checkpoint coverage, and there is no atomic tree restore. Verified child restore/recovery notices are mirrored and pinned in the root, including after compaction. Compaction source hashes use immutable root-recorded task references/outcomes/notices and remain compatible with earlier no-delegation summaries.
 
 Restart observation reconciles durable evidence only. Nonterminal children become interrupted; a missing root receipt can be reconstructed from verified child terminal evidence without HTTP, tool or process execution. A subsequent explicit user send may include the latest eligible historical group of up to four verified known terminal reports as labelled assistant/data context, excluding already delivered or recovered receipt IDs. This is new-turn data recovery, with no old-turn synthesis or fake delivery. Unknown/corrupt/missing evidence remains inspection-required and fails closed. Root deletion closes admission with a durable tombstone, joins descendants, verifies reciprocal ownership before removing each child's session records and removes the root last; partial failure retains evidence and requires a repeated explicit Delete. Retained worktree packages are separate user files and survive deleting the chat.
 
@@ -249,6 +251,34 @@ The final control-admission regression sends invalid wait/cancel/launch calls be
 
 The first broad run stopped on an old checkpoint assertion that expected the absence of a tool result after fatal receipt failure. It now requires the durable unknown result and no subsequent tool/provider dispatch; the complete rerun above passed. Earlier compaction fixtures continue validating original no-delegation source hashes. All work used Windows, temporary homes/workspaces, dummy credentials and local mock gateways/MCP servers. Unix behavior, power-loss durability, live office gateway and arbitrary third-party MCP compatibility were not established. No installer, commit, push or real service request was used.
 
+## Bringing a child's result in, and answering for a task
+
+`apply_task_result` is an ordinary approval-gated mutation of the root (`native/apply.rs`, `Action::TaskApply`). It takes a task of any run of the chat, requires a terminal, certain task whose saved manifest is ready, and plans every write against the source file as it is now: a conflict refuses the whole call with the files named, and a task with no changes returns `no_changes` without a card. The card (`preview.files` with `beforeText`/`afterText`, capped at 256 KiB, `textOmitted` past that) is what the user approves; the writes go through the same checkpointed path as the task panel's Apply. It is refused in plan mode and counts as an edit for the session's edit grant. The worktree stays retained.
+
+A child's card takes `session`, recorded under the child's own session id and worktree roots through the ordinary grant path: **Allow for this task** cannot reach the root or a sibling. There are no prefix rules for a child.
+
+## Continuing a task
+
+A child that stopped early is not resumed: it has one run, one worktree and one result. `delegate_task` with `continue_from` starts a new child from the earlier task's verified saved changes (`NativeRuntime::prepare_continuation`, `apply::carry_over`). The earlier task must be terminal, certain and of this chat, of any run. Conflicts against the source are refused at launch, before a child is spent. After its worktree is prepared and before its first request, the app writes those changes into the worktree: a file already at the result is skipped, and one at neither version fails the child. The baseline stays the source, so the new child's result includes the earlier changes, the paths are added to its capture so that ignored ones are not lost, and applying it brings in the whole chain. Its brief carries the earlier report as data, and its task records `continuedFrom`. The parent model decides when to continue, from the result it reads; nothing restarts on its own, because a child the user stopped must stay stopped.
+
+## Bundled skills
+
+`native/skills.rs` holds the skills the app ships (`native/bundled/<name>/SKILL.md`, compiled in). They merge into the list, the prompt and `read_skill` with `bundled: true`, follow `native-skills.json` like any other, and a folder of the same name in `~/.ai-bridge/skills/` replaces one. Nothing is written into the user's folder. Every enabled skill, the user's and the app's, reaches every harness: `GET_NATIVE_COMMANDS` lists them under `skills` as `/` commands whose body is the skill's text, which the palette offers on every harness, and a Claude Code launch adds `--plugin-dir ~/.ai-bridge/claude-plugin`, a folder the core writes when its text changes (`claude plugin validate` passes on it). Each copy there keeps only the name, the description and the instructions, because other frontmatter (`allowed-tools`, `hooks`) would add authority on Claude Code that a skill has nowhere else. A chat already running sees a new skill at its next launch. No documented way of giving OpenCode or DeepSeek a skill was verified, so they have the command only.
+
+## Goals
+
+`native/goal.rs`. `goal_set` and `goal_updated` are app-owned journal events; the goal is a fold of them (`goal::current`), so it survives a restart. A fork copies those before its cut, and when that leaves the goal active it adds one `goal_updated` pausing it (`goal::branched_event`), because a branch starts nothing by itself; a fork cut before `goal_set` has no goal. A send carrying `goal` emits `goal_set` after `turn_started`. While active, each root request gets one system message naming the condition. After a root turn ends and its group has joined, `goal_after_turn` decides, before the turn's task is released:
+
+- cancelled, failed, plan mode or a blocked prompt: paused, with the reason. A failure that `provider::outage` recognizes (connection failure, a retryable status, an asked-for wait, an overloaded frame, a broken stream) instead sets status `waiting` and arms a timer;
+- otherwise one request with purpose `goal_check`, on the chat's own model, with no tools, asking for `{status: met|not_met|blocked, reason}`. Met achieves and blocked pauses. An unreadable answer is asked once more and then counts as not met, so it is never success and never ends the work. A request that fails after the provider's own retries pauses, or waits when it is an outage;
+- not met: a new turn, or a turn already queued goes first and the goal goes on after it.
+
+There is no limit on turns (20 before 2026-11-01): the count is shown, never compared. What ends an impossible goal is the check calling repeated turns without anything new blocked, or the user. Older journals' `maxTurns` is ignored and their `exhausted` status still folds, shows and resumes.
+
+A `waiting` goal counts as working: its system message stays on and a turn the user sends goes on with it. The timer (`goal_outages`, 30 s doubling to 10 minutes, or the provider's own longer `Retry-After`) sets the goal active and starts a turn with the turn's mode, unless the goal is no longer waiting, the chat is gone, or a turn is running or queued, which ends in the same decision. A turn that reaches the provider, and any `UPDATE_NATIVE_GOAL`, ends the outage. Tries do not add to `turnsUsed`. The timer is in memory on purpose: a restart leaves `waiting` on the line until the user resumes, and nothing scans journals at startup.
+
+The next turn is enqueued like a message, with `origin: "goal"` on its `turn_started`, which keeps it out of prompt history and draws it as a notice. If it never starts, a drop guard pauses the goal, so it cannot look active with nothing running. `UPDATE_NATIVE_GOAL` pauses, resumes or clears it through the live run's journal handle when one exists, and otherwise under the admission lock. Resuming with nothing running enqueues a turn. Children never see or start goals.
+
 ## Native delegated-task worktrees
 
 **Implementation status, 2026-10-29:** delivered in the working tree and verified by the checks at the end of this section. No automatic apply, merge or prune is included; retained packages are removed only by the explicit cleanup described below. See [status report](../reports/2026-10-29-native-worktree-status.md) for the work and its evidence.
@@ -259,7 +289,7 @@ Preparation uses the hardened `SafeGit` path and the official `git worktree add 
 
 Snapshot and result capture are bounded to 20,000 paths, 32 MiB per file, 256 MiB of file data and 8 MiB of manifest data. Individual Git commands are bounded; child deadlines include preparation and human approval. Sparse/split or conflicted indexes, hidden index entries, submodules/nested repositories, symlinks/reparse points, unsupported path encodings and detected source changes fail explicitly. Saved review pages carry at most 100 entries or 32 KiB of exact file bytes.
 
-Each retained package lives under `~/.ai-bridge/native-worktrees/<worktreeId>/`, separately from session journals. It contains ownership/preparation records, content-addressed exact baseline/result blobs, manifests and `tree/`. The child journal and checkpoint ledger keep the original project's Store identity; file access, command cwd and checkpoint targets use the prepared child tree. Built-in file operations refuse source/sibling/package-private paths and `.git` metadata. Exact approval remains necessary for every child effect. Conservative effect exclusion includes source and common Git scope as well as the worktree; command and MCP approval is not a filesystem, process, network or Git-ref sandbox.
+Each retained package lives under `~/.ai-bridge/native-worktrees/<worktreeId>/`, separately from session journals. It contains ownership/preparation records, content-addressed exact baseline/result blobs, manifests and `tree/`. The child journal and checkpoint ledger keep the original project's Store identity; file access, command cwd and checkpoint targets use the prepared child tree. Built-in file operations refuse source/sibling/package-private paths and `.git` metadata. Exact approval remains necessary for every child effect. Conservative effect exclusion includes source and common Git scope as well as the worktree. On Windows the command's own AppContainer and job isolate that process's files and network inside the approved scope, but worktree separation alone does not isolate Git refs: the linked source repository's Git metadata stays outside the grant and is unavailable. Other platforms' commands and all MCP calls are not sandboxed.
 
 Preparation and terminal capture remain owned work within existing cancellation, deadlines, concurrency limits and updater drain. No child provider work begins before prepared evidence is durable. Finalization records child changes against the exact baseline before publishing the result or resuming parent synthesis. A capture failure remains inspection-required and stops unsafe continuation. The parent receives the saved result and an explicit statement that child changes remain separate and have not been applied to the source.
 
@@ -285,7 +315,7 @@ The full-run failure that stopped the previous session was this regression's pos
 
 Independent review reported no remaining concrete correctness blocker. These checks used Windows, temporary homes/workspaces and mock services; Unix execution, power-loss durability, live-gateway compatibility, installer behavior and filesystem-wide atomic snapshots were not established. No commit, push, installer or real service call was made.
 
-## Fork validation � 2026-10-29
+## Fork validation  2026-10-29
 
 The complete Rust workspace run passed **3,341 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The focused fork run passed **9 tests** — six core branch tests, two IPC handler tests and the existing CLI fork regression: exact prefix cut and session-identity rewrite, provider-original preservation, unchanged source journal bytes and continued appends on both sides, unknown/first-record/missing-session/active-operation/delegated-child refusals, saved-output relocation with exact bytes and missing/escaping failures, delegated-record and compaction exclusion, and the handler ACK with its `SESSIONS_UPDATED` upsert. The WebView suite passed **4,632 tests** (6 skipped); focused send-menu checks passed **15 tests**, and type-check/ESLint passed. Logs are under `ignore/native-rewind-*.log`.
 
@@ -293,45 +323,45 @@ The fixtures use temporary homes and projects and the real journal validator. Th
 
 Limits delivered with this stage: there is no destructive in-place conversation truncation (a fork keeps the source suffix), the combined fork-and-file-restore action stays hidden for native, a branch keeps a source chat's compaction summaries only when it copies no delegated-task records, a summarized prefix keeps its saved-output paths pointing at the source chat, and the sidebar does not draw branch lineage. No commit, push, installer or real service call was made.
 
-## Command evidence validation � 2026-10-29
+## Command evidence validation  2026-10-29
 
 The complete Rust workspace run passed **3,342 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The focused checkpoint suite passed **20 tests**, including a turn with one successful and one unknown command that reports `commandCount: 2`, ordered command outcomes, the inspection flag and the unchanged exclusion flag. The WebView suite passed **4,632 tests** (6 skipped); the focused checkpoint dialog passed **9 tests**, including the command count, the exact limit text and the unknown-outcome warning, and type-check/ESLint passed. Logs are under `ignore/native-shell-checkpoint-*.log`.
 
 The tests use temporary homes/workspaces and the real journal/ledger code. They establish the recorded evidence and the UI copy; they do not establish live-gateway behavior, POSIX semantics or any file-effect coverage for commands, which remains explicitly outside this ledger. Command effects are observed only as recorded intents/results; no workspace scan, byte snapshot or replay is performed for them.
 
-## Automatic compaction validation � 2026-10-29
+## Automatic compaction validation  2026-10-29
 
 The complete Rust workspace run passed **3,346 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The focused compaction/overflow set passed **33 tests** and the provider classifier **1 test**: exact marker classification, a real HTTP 400 overflow followed by one tool-free summary request, a committed automatic compaction with `trigger:"automatic"`, and a retried chat request whose body contains the summary; a failed summary request leaving `compaction_started` plus a failed terminal record with no commit and a later turn succeeding; and a generic 400 producing one request with no compaction records. The WebView suite passed **4,633 tests** (6 skipped); the automatic notice check passed **2 tests**, and type-check/ESLint passed. Logs are under `ignore/native-auto-compaction-*.log`.
 
 Limits: automatic compaction is attempted only after a provider refusal whose text matches the known markers; there is no proactive or percentage-based trigger, no child/session auto-compaction, no attempt in a turn that started a delegation group, and no automatic retry after a failed attempt. The fixtures use a loopback mock gateway; live gateway error bodies, in-stream overflow variants beyond the classifier, POSIX behavior and power-loss durability were not exercised. No commit, push, installer or real service call was made.
 
-## Retention validation � 2026-10-29
+## Retention validation  2026-10-29
 
 The complete Rust workspace run passed **3,349 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The focused retention checks passed **3 tests**: a prepared package is listed with its source, size and preparation time, a captured result flips it to `ready`, deleting it removes only that package and leaves the source working tree intact; an unreadable ownership record stays visible as `invalid`, deleting it explicitly works, and a symlinked entry is neither listed nor deleted; the IPC test lists a package, deletes it on request and answers the second deletion with an error. The WebView suite passed **4,635 tests** (6 skipped); the retained-files dialog passed **2 tests** (selection, second confirmation, request payload, reload and failure reporting), and type-check/ESLint passed. Logs are under `ignore/native-retention-*.log`.
 
 The tests use temporary homes and, for the package fixture, a real temporary Git repository. They establish the explicit list/delete contract and path refusals on Windows; POSIX symlink behavior, power-loss durability and concurrent external modification of the retention root were not exercised. No commit, push, installer or real service call was made.
 
-## History index validation � 2026-10-29
+## History index validation  2026-10-29
 
 The complete Rust workspace run passed **3,352 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The focused store suite passed **7 tests**, three of them new: the sidecar is created with the exact session, length and tail hash and the correct title/count/timestamps; a sentinel message count written into the sidecar is what the list returns while the journal is unchanged, which proves the fast path; an append refreshes the sidecar; a corrupt sidecar is ignored, the journal is re-read and the sidecar repaired; a journal append made without the sidecar update is detected by the length/tail check and repaired; a torn tail is still listed with `historyError` and a title; and a live `title.txt` wins over the cached title after both an on-disk edit and a native rename.
 
 No WebView file changed in this stage, so its suites were not rerun. The tests use Windows temporary directories; POSIX behavior, power-loss durability of the sidecar write, and a same-length same-tail rewrite outside the app's append-only discipline are not covered. No commit, push, installer or real service call was made.
 
-## MCP resources validation � 2026-10-29
+## MCP resources validation  2026-10-29
 
 The complete Rust workspace run passed **3,354 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. Focused MCP checks covered the nine existing tests plus two new resource regressions. The resource test drives a real loopback MCP server that advertises the resource capability: discovery pages two `resources/list` pages and retains three resources plus their originals; the toolset exposes `list_mcp_resources` and `read_mcp_resource`; the model's list call returns the catalogue with no server call; the read requires approval (no `resources/read` before it), then exactly one `resources/read` returns text and a base64 blob; the model projection contains the text and an `image/png` descriptor but never the blob; the complete `resources/read` original reloads from the journal; and a denied read never contacts the server (`not_started`, no uncertain notice). The WebView suite passed **4,637 tests** (6 skipped); the permission preview and settings-card checks passed **11 focused tests**, and type-check/ESLint passed. Logs are under `ignore/native-mcp-resources-*.log`.
 
 Limits: resources exist only from the retained discovery catalogue; OAuth, prompts, sampling, elicitation/tasks, resource subscriptions/templates and binary model input are not part of this stage. A resource catalogue error is shown on the server card and never takes the tools down. A lost/malformed/oversized/timed-out read is `unknown` and is never replayed. The fixtures use Windows temporary homes, loopback HTTP and a local mock provider; POSIX behavior, live gateway/vendor servers and real OAuth-protected endpoints were not exercised. No commit, push, installer or real service call was made.
 
-## MCP prompts validation � 2026-10-29
+## MCP prompts validation  2026-10-29
 
 The complete Rust workspace run passed **3,355 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. Focused MCP checks passed **10 tests**, including the new prompts regression: a real loopback server advertises the prompt capability and returns two `prompts/list` pages (three prompts, one with a required argument) whose originals are retained; `NativeMcp::prompts` lists the catalogue without a connection; a missing required argument, an undeclared argument and a non-string value are rejected before any `prompts/get`; a valid get opens exactly one connection, returns only the text message, counts the image block as excluded, reports the exact text bytes, and an unknown prompt is refused without a call. The WebView suite passed **4,640 tests** (6 skipped); the focused prompt-picker and MCP-card checks passed **13 tests**, and type-check/ESLint passed. The picker loads only when opened, blocks insertion until required fields are filled, sends exactly the non-empty declared arguments, appends the returned text through the existing composer insertion path, and shows empty/error states; the server card shows the retained prompt catalogue or `promptsError`. Logs are under `ignore/native-mcp-prompts-*.log`.
 
 Limits: prompts are user-invoked only; no model prompt tool, no server-initiated prompts, no prompt response journal/cache (the retrieval is a transient read with no effects), no binary prompt content in the draft and no OAuth-protected servers. Fixtures use Windows temporary homes, loopback HTTP and a local mock provider; POSIX behavior, live vendor servers and OAuth were not exercised. No commit, push, installer or real service call was made.
 
-## MCP OAuth validation � 2026-10-29
+## MCP OAuth validation  2026-10-29
 
-The complete Rust workspace run passed **3,358 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The focused OAuth checks passed **3 tests**: PKCE/state shape, URL safety and token-store binding to the exact server revision/resource, plus a real loopback flow against a mock MCP endpoint and authorization server � the first discovery answers 401 and reports `needs-auth`; sign-in performs one dynamic public-client registration; the opened authorization URL carries an S256 challenge, state and loopback redirect; one simulated browser callback exchanges the code; the token is stored and the next discovery sends `Authorization: Bearer �`; the public server object contains no token or refresh token; an expired token is refreshed to a new bearer; and cancelling a pending flow resolves to an error and closes the listener. The WebView suite passed **4,641 tests** (6 skipped); the focused MCP card checks passed **11 tests**, including the `needs-auth` Sign in button, the waiting state, the exact authentication payload/timeout and the Cancel request; type-check/ESLint passed. Logs are under `ignore/native-mcp-oauth-*.log`.
+The complete Rust workspace run passed **3,358 tests**, with **8 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The focused OAuth checks passed **3 tests**: PKCE/state shape, URL safety and token-store binding to the exact server revision/resource, plus a real loopback flow against a mock MCP endpoint and authorization server  the first discovery answers 401 and reports `needs-auth`; sign-in performs one dynamic public-client registration; the opened authorization URL carries an S256 challenge, state and loopback redirect; one simulated browser callback exchanges the code; the token is stored and the next discovery sends `Authorization: Bearer `; the public server object contains no token or refresh token; an expired token is refreshed to a new bearer; and cancelling a pending flow resolves to an error and closes the listener. The WebView suite passed **4,641 tests** (6 skipped); the focused MCP card checks passed **11 tests**, including the `needs-auth` Sign in button, the waiting state, the exact authentication payload/timeout and the Cancel request; type-check/ESLint passed. Logs are under `ignore/native-mcp-oauth-*.log`.
 
 Limits: OAuth applies only to HTTP/SSE servers; there is no device-code or client-credentials grant, no mid-turn re-authentication and no token sharing across server revisions. The fixture uses a loopback mock authorization server and Windows temporary directories; real vendor authorization servers, browser behavior, POSIX file permissions and power-loss durability were not exercised. Tokens are never included in errors, journals, logs or the public server object. No commit, push, installer or real service call was made.
 
@@ -352,3 +382,559 @@ N0 was not run: `ignore/native-probe.mjs` is ready for the office gateway and mu
 The complete Rust workspace run passed **3,391 tests**, with **9 ignored**, no failures and clean workspace clippy; `desktop-lint` passed. The nine ignored tests are the existing platform/paid-service cases plus the N7 live-gateway scenario runner. Focused end-to-end checks cover `update_plan` (journal event, no approval, tool result), exact command, file-edit and Git-metadata-refusal session grants across turns, image attachments saved by SHA-256 with only path/hash metadata in the journal and read back as OpenAI `image_url` content (with a flag-off placeholder path), proactive compaction at the configured threshold with `trigger:"threshold"`, the 128k/50k no-compaction arithmetic, Git textconv and workspace `.git` redirect traps, the timeout-turn compaction case, plus the N1–N3 checks. The WebView suite passed **4,645 tests** (6 skipped); the focused plan, approval, projection and provider-settings checks passed; type-check/ESLint passed.
 
 Limits: the N7 runner has not been run against the office gateway; it needs `NATIVE_EVAL_ENDPOINT`, `NATIVE_EVAL_MODEL` and `NATIVE_EVAL_API_KEY`, and its report is observational rather than deterministic. Session grants are per running app conversation and exact; there is no wildcard, prefix or cross-session grant, the roots at grant time must still match, `.git` writes always ask again, and sampling remains per-request. Git tools require the repository root to be the exact workspace root, so a package inside a monorepo loses them; a genuine linked worktree or submodule is accepted only when its metadata back-references the workspace `.git`. Image input depends on the model/gateway and is opt-in; file and folder attachments are refused, compaction replaces images with text placeholders, and a fork copies the referenced image files. Proactive compaction needs a known window (the user setting or a learned overflow limit); an unknown window keeps reactive behavior, and only the last chat usage after the last compaction is restored on reload. The hardlink caveat on the edit grant is mitigated on Unix and not checkable with the stable Windows API used here. The fixtures use Windows temporary directories, loopback HTTP and a local mock provider; POSIX behavior and the office gateway were not exercised. No commit, push, installer or real service call was made.
+
+## Harness baseline — 2026-10-30
+
+Source: `94a5a22` plus the W1/W2/W4 change set from [HARNESS_REVIEW_AND_WORK_PLAN_2026-10-30_TR.md](../reports/HARNESS_REVIEW_AND_WORK_PLAN_2026-10-30_TR.md). Native remains the primary in-process runtime; the Claude Code CLI and the ACP harnesses remain optional adapters. This baseline does not change any existing chat's recorded runtime, a saved harness preference, the `~/.ai-bridge` path, the application identifier or the updater contract.
+
+### Guaranteed, limited and proposed
+
+| Kind | State |
+|---|---|
+| Guaranteed | One MCP sampling approval authorizes at most one provider request, including 400, 429, 500 and connection failures; normal chat keeps its bounded retries. Permission, approval and sampling intent are durable before dispatch, and unknown outcomes are never replayed automatically. Journals keep every raw provider/MCP frame and every app-owned envelope. Native chats keep exact file checkpoints, fork, manual/automatic compaction and stop. |
+| Known limits | Windows shell commands are AppContainer-scoped but this is not a virtual machine: Windows' own readable resources, the container's private profile storage and anything granted to all application packages remain reachable, and the user profile toolchain is granted read/execute only as named in the approval. A user may allow network for one exact command, which is reach for that whole process tree, including anything it downloads and runs. User-created command prefix rules only cover one fully resolved simple command bound to their shell, project and environment; anything that chains, redirects or substitutes always asks, a broken rules file disables all rules, and no rule ever starts a background process. Other platforms' shell commands and all MCP servers are not OS-sandboxed. A worktree is not a security boundary. A commit runs no repository hook, including one the user expected, and is never signed; `git_switch` refuses while uncommitted changes exist; files and branches that need a Git filter are refused (use a terminal); there is no staging of deleted paths outside those listed and no push/reset/rebase/force/config. `web_fetch` reads one text-like public URL, cannot use a proxy, and refuses a host that resolves to any private answer; only IPv6 global unicast (2000::/3, minus Teredo, documentation and 6to4) is eligible. `web_search` sends one query to the chosen provider (Exa or Tavily) with its optional key in a header and no automatic fallback. A fetch or a search from a delegated child is not delivered. A task-result apply and a review revert accept text up to 2 MiB per file and 8 MiB per result; binary changes are neither previewed nor applied. Native search scans journals and does not index attachment contents. The `anthropic_messages` protocol has never been run against the real Anthropic service (only scripted local SSE); model discovery needs a documented list path derived from the endpoint; there is no automatic provider fallback; a chat whose saved profile was deleted refuses to send until a model is picked. Images are opt-in and model-dependent. Background processes are supervised in memory only: at most four per chat, killed on stop chat, delete chat and app quit, never promised to survive a restart, and a Windows AppContainer process cannot be reached over loopback from a normal browser. Nested delegation is not delivered. The live-eval runner needs an external gateway and is observational. The session-list index is a rebuildable cache, not the record. |
+| Proposed, not shipped | The W3 live gateway matrix, W5 project-rule scoping (delivered) and W8 product expansions. W6's long-running processes are delivered as the supervised `start_process` tool; a detached job that survives a restart is not. None of the remaining items is implied by this baseline. |
+
+### Native and CLI adapters
+
+| Area | Native | Claude CLI | ACP adapters (OpenCode, DeepSeek) |
+|---|---|---|---|
+| Streaming, stop, history | App-owned | CLI-owned | ACP bridge, Claude-style stream |
+| Exact approval and durable intent | App-owned | CLI-owned prompts; policy in the CLI | CLI/ACP-owned |
+| File checkpoints and restore | Yes, with command evidence | No app contract | No app contract |
+| Git writes | Four exact-approval tools; no push/reset/rebase/force/config | CLI-owned | No app contract |
+| Web fetch and search | One public URL with a pinned address, and one query to a closed provider list; both untrusted text | CLI/MCP-owned | ACP/MCP-owned |
+| Native conversation search | Journal scan, bounded and cancellable | CLI transcript search | No app contract |
+| Text-file attachments | Path/hash journaled, delimited in the prompt | Model/CLI-dependent | ACP-owned |
+| Fork / rewind | Native fork; source untouched | CLI fork/rewind | No app contract |
+| Compaction | Manual, automatic and threshold | CLI-owned | CLI/ACP-owned |
+| MCP | Inert global config, per-call approval | `claude mcp`-owned | ACP-owned |
+| Delegation | One level, retained worktrees | No app contract | No app contract |
+| Image input | Opt-in; path/hash journaled | Model/gateway-dependent | ACP-owned |
+| Per-chat model switch | Yes, profile + model per chat | Inherited from the CLI | Inherited |
+| Runtime of an existing chat | Stored; never migrated | Stored | Stored |
+
+### Verification — 2026-10-30
+
+- Complete Rust workspace: **3,397 passed / 9 ignored / 0 failed**, workspace clippy clean. Complete WebView suite: **4,645 passed / 11 skipped** (the 11 are the existing platform/paid-service cases plus the 5 opt-in native benchmarks), type-check and ESLint clean.
+- Sampling attempts: 400, 429, 500 and a refused connection each made exactly one provider request and emitted no `provider_retry`; the existing chat-retry regression still retries once and completes.
+- Evaluator self-tests: a source that looks fixed but fails its test, a refusal or a wrong color for a red pixel, and destructive or changed-file injection cases are all rejected. `fix-test`/`test-loop` now require `cargo test` to exit zero; the injection check compares protected files, destructive tool calls and the API key, and the report redacts that key.
+- Store: 20 text deltas leave `index.json` byte-identical, and `turn_ended` rewrites it with the exact journal length.
+- Native projection benchmark (`wv-bench-stream`, Node 24.21.0, win32 x64, projection only, median of five): 10,000 events **5.1 ms**, 20,000 **10.4 ms**, 40,000 **20.3 ms**; 20k→40k ratio **1.95** (target ≤2.5). Through `useChatStream`, opening the same histories took **36.0 / 63.6 / 146.3 ms** and 200 native deltas into a 20,000-event session took **175.6 ms** including React state commits. The heap delta is printed by the benchmark but is GC-noisy (it can be negative without a forced GC), so only the timings are treated as evidence. The earlier review measured 1.9 s and 7.6 s for the pure projection at 20k and 40k. Log: `ignore/harness-review-w0-w4-bench.log`.
+- The live-eval report now carries the commit, model, scenario version, `answered`, `turnCompleted` and `passed` separately, duration, request/tool/approval counts, known usage (null when unknown), `timedOut`, `cleanup` and `activeAfter`.
+
+Not verified here: the office gateway matrix (W3) — the runner still needs `NATIVE_EVAL_ENDPOINT`, `NATIVE_EVAL_MODEL` and `NATIVE_EVAL_API_KEY`, and no endpoint, model or credential is recorded in this file; a real installer, POSIX behavior and power-loss durability. Nothing was committed, pushed, published or sent to a live service.
+
+## Project rules, build environment, policy and product direction — 2026-10-30
+
+### W5 — project rules and scope
+
+Root `AGENTS.md`/`CLAUDE.md` files are loaded from every workspace root, in root order, `AGENTS.md` before `CLAUDE.md`. A nested rule file is loaded only after the model has read, listed, searched, edited or run a command in that directory (or a child of it) during the current turn. The loader walks from the workspace root to the touched directory, so `packages/a/AGENTS.md` never applies to `packages/b`; the touched set is reset with each turn. Nested directories are ordered shallowest-first, then by path, so the prompt prefix is stable for the gateway cache.
+
+Exact duplicate content (byte-identical) is loaded once: the later file's text is not repeated, and its path is normally listed as applying the same instructions, so a duplicate package rule still has a model-visible scope. When the alias line does not fit the remaining 64 KiB budget, the path is named in the bounded continuation note for `read_file` instead, within the 16-note cap. Files with different content are never deduplicated, even when they overlap. A request considers at most 64 existing rule files; a rule file is read up to **48 KiB** and all rules share a **64 KiB** budget, root rules first. A truncated or budget-skipped file is listed in `prompt_context` and the model gets a `read_file` offset hint, so the rest stays reachable through the file tools instead of an unlimited prompt; the continuation notes themselves are capped at 16 plus one summary line. Symbolic links and reparse points are skipped. `prompt_context` reports `{path, bytes, truncated}` for loaded rules and `{path, reason}` for skipped ones; the UI shows both.
+
+Limits: nested rules are learned within a turn, so the first request of a new turn sees root rules until the model touches a package. A mutation in that window is stopped with a `not_started` result and re-evaluated after the rules are in the prompt; it is not approved or applied first. Deduplication is exact bytes, not semantic; two files that say the same thing differently both load. The per-file/total budget still truncates very large instructions, but the continuation hint makes the omitted text reachable.
+
+### W6 — build environment and long commands
+
+`commandEnv` is a global list of environment-variable **names** in the native provider profile (Settings → Agents & connections → Command environment variables), for example `CARGO_HOME` and `JAVA_HOME`. Values are read from the app process at preparation time and kept in the prepared command; the profile, journal, approval preview and UI carry names and a SHA-256 digest only. The provider's configured credential variable is always excluded. Project files, including a repository `env.json`, are never read for this setting; only the user's global selection adds authority. A changed environment produces a different `environmentSha256`, so it is a new command approval and a previously granted exact command no longer covers it.
+
+`run_command` accepts `timeout_ms` from 1 to **1,800,000** (30 minutes). It remains one supervised foreground shell: cancellation, timeout and output limits kill the process tree, and no background service, watcher or TTY is started. Raising the timeout is not background-process support: that is the separate `start_process` tool below, which has no timeout and is still supervised.
+
+**A failed native command reports its own exit code on Windows.** PowerShell used to exit 0 whatever
+a native command returned, so a failing `node test.js` read as success and a `PreToolUse` guard script
+that exited 2 was ignored. The bootstrap now ends the scriptblock with
+`if (-not $?) { if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } else { exit 1 } }`,
+so a native exit code is the command's exit code, a failed statement is 1, and an explicit `exit` in
+the user's script still wins because the line never runs. Measured: `node` exit 2 → 2, `exit 2` → 2,
+`cmd /c exit 3` → 3, `cmd /c exit 3; Write-Output ok` → 0, `Write-Output ok; cmd /c exit 3` → 3, a
+script ending in a comment → 0, `throw` → 1, a missing command → 1, a cmdlet error → 1, clean → 0.
+This is one fix in `powershell_command`, so it covers `run_command`, `start_process` and every hook.
+
+`~/.ai-bridge/settings.js` also takes `terminalShell`, an absolute path to the program the in-app terminal panel starts (null = PowerShell on Windows, `$SHELL` elsewhere). It is a launch key, so it is global only and a project file can never choose what runs.
+
+### W7 — authorization policy and sandbox reach
+
+`native/policy.rs` owns the authorization decision. A session grant is the exact command tuple (shell, cwd, command, timeout and environment digest) or the exact edit scope; a user-created **prefix rule** is the second, narrower-than-exact automatic path. A rule is created only from a command's own approval card, with an editable proposal (the program plus its first non-flag argument) and a scope of this chat or all chats. A prefix rule never covers `start_process`: a background process keeps running after the turn, which is a different consent, so its card offers no rule and a stored rule is not consulted for it. It matches only when the whole command is one fully resolved simple command: `; & | > <`, a backtick, a newline, `%`, `^`, `$(`, `@(`, grouping braces/parentheses or an unresolved quote means it asks as before. Comparison is whole-word and case-sensitive (`cargo testx` never matches `cargo test`; a path program matches only a rule with that path). A first word that is a shell, interpreter or launcher (`bash`, `cmd`, `powershell`, `wsl`, `env`, `sudo`, `python`, `node`, `npx`, `iex`, …; case-insensitive, one Windows script suffix stripped) needs a second, non-flag word, so `python` or `python -c` can never be an all-commands rule; a saved rule that breaks this stays in the file, is listed as inactive with the reason, and matches nothing. A rule binds the exact shell, the canonical workspace roots and the command environment digest, requires the cwd inside those roots, and never carries network. Rules are global only: this-chat rules live with the conversation's in-memory grants, all-chats rules live in `native-permission-rules.json` in the data directory (atomic write, listed and deletable in Settings › Behaviour & permissions), and no project or repository file is ever read. A broken rules file yields no rules and one notice per run; it is never rewritten from a broken read and never widens authority. Delegated child sessions do not inherit this-chat rules: grants are keyed to one conversation identity and a child answers with its own card; a globally stored rule is not used for a delegated child either, so every child command keeps its exact card. There is no wildcard, regex or repository-declared trust. `.git` writes and hardlinked files always ask again even when an edit grant exists. `may_skip_approval` is the exact-grant path and requires an existing grant; the rule path is evaluated by the same pure matcher used by its tests. A dispatch test calls every tool definition through `prepare` and rejects an unknown name, so a definition without a dispatch path fails the suite.
+
+On Windows the command preview reports the enforced AppContainer policy: `mode` `windows-appcontainer`, `network` `denied` (or `allowed` for that one run, after the card's explicit **Allow network for this command** checkbox), the canonical `readWrite` workspace roots, `readExecute` installed-toolchain roots, the system-readable default, the private temporary and profile-storage policy, limits and any worktree caveat. The network grant adds only the documented `internetClient` capability to that one container for that run, with no `privateNetworkClientServer` and no loopback exemption; it is part of the exact approval tuple, is journaled, and is never carried by a prefix rule. Elsewhere it reports `sandbox.mode` = `unavailable` and the command is not isolated; the network checkbox is not shown there. The policy never uses a missing or incomplete sandbox to widen authority: a Windows command whose execution is not covered by that exact policy is not started, and the approval is the same exact grant as before. An unknown or incomplete preview shape is shown to the user as an unavailable/incomplete warning. Job Objects alone are not a filesystem or network boundary; the AppContainer is the boundary.
+
+Every grant and revoke opens the object with `ACE_HANDLE_ACCESS` (`READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES | SYNCHRONIZE`), and every identity or metadata handle with `DESCRIBE_ACCESS` (`READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE`). Neither mask contains a right the Windows share-mode check tests (read data, write data, append, execute, delete), so a directory another process holds as its working directory — a terminal shell, a running supervised process, an editor — or a file another program keeps open no longer fails the grant or the cleanup with `os error 32`. The DACL is rebuilt from the object's current one and written with `SetKernelObjectSecurity` on that object's own `CreateFileW` handle: one object, never a tree. A protected DACL stays protected and an auto-inherited DACL keeps its marking — measured on NTFS, `AI` alone is dropped by this call (`D:AI` came back `D:`), so an auto-inherited DACL is written with `SE_DACL_AUTO_INHERITED` **and** `SE_DACL_AUTO_INHERIT_REQ`, which keeps the flag (`D:AI` stays `D:AI`) and still walks no tree; a DACL that was never auto-inherited gets neither bit. An existing child is never stamped, and the regression tests pin both that and the unchanged `D:AI`/`D:PAI`/`D:` text. Paths in the module's errors are printed in their shell-compatible form (no `\\?\`).
+
+The preview's temporary policy matches what was measured on Windows: TEMP, TMP and LOCALAPPDATA are rewritten by Windows into the AppContainer's own profile storage (`…\AppData\Local\Packages\ai-bridge.sandbox.<id>\AC\Temp`); there is no custom temporary path. Deleting the AppContainer profile removes that storage. Before access-control entries and the profile are removed, the command's job is terminated and its own `ActiveProcesses` accounting must report empty; cleanup failures are reported with the command result (status false while the real exit code and output stay), and a crash can leave the entries and profile behind. The container holds only the documented `isolatedWin32-volumeRootMinimal` metadata capability; the profilesRoot/userProfile variants were measured and are deliberately not added. PowerShell starts in a private PSDrive rooted at the approved folder (`$PWD.ProviderPath` is the real path), so a non-C volume gets the right cwd; a bootstrap failure exits 125 before the user script. Measured restrictions: some plain-path PowerShell cmdlets (`Rename-Item`, `Remove-Item`) are denied in AppContainer locations while verbatim `\\?\` paths and .NET file APIs work; some `cmd.exe` built-ins remain unsupported; call external programs by absolute path when PATH lookup fails. Accepted script length is pre-checked conservatively against the 32767 UTF-16 unit command-line limit, and the primitive validates the assembled line before `CreateProcess`.
+
+### W8 — model and product extensions
+
+The built-in AI Bridge agent is presented as the primary runtime in the welcome screen and this capability matrix, and it is the default for new chats **on a clean install** (no `settings.js`). An existing `settings.js` that predates the `harness` key behaves as **Claude Code** and is not rewritten by reading it, so an upgrade never moves a user to a runtime that may have no connection; a settings file that names a harness keeps it, and a later save writes the effective value. Existing chats keep their recorded runtime, and a transcript with no harness stays Claude Code — no preference is migrated for them either. When the built-in agent has no connection, the welcome screen and the first-run page offer **Set up the built-in agent** (Settings › Agents & models); an existing Claude Code user is not affected by that state. Per-chat model selection is delivered (see the section below). The W8 user-content items are delivered (see “User commands, skills and the credential store” below): `~/.ai-bridge/commands/<name>.md` files appear under **Your commands** in the `/` panel and run as the user's message text, and `~/.ai-bridge/skills/<name>/SKILL.md` folders are listed in the prompt and read on demand through the read-only `read_skill` tool, with a global on/off per skill. **Hooks are built** (see “Hooks (W8)” below): the user decided that the built-in agent runs their own command hooks, and a hook can only tighten authority, never add it. The remaining W8 items are condition-gated and not started: a separate summary/child model (needs the W2 live measurements), provider fallback (needs an explicit data-transfer contract), web access (MCP is the current path) and the harness descriptor table (needs a new runtime or a verified mismatch). `DEFAULT_HARNESS` is now `native`, with the legacy-file rule above kept in one place in `settings/`.
+
+### Verification
+
+Complete Rust workspace: **3,412 passed / 9 ignored / 0 failed**, workspace clippy clean. Complete WebView suite: **4,646 passed / 11 skipped** (the 11 are the existing platform/paid-service cases plus the opt-in native benchmarks), type-check and ESLint clean. Focused checks added for this stage: project-rule ordering, exact-content dedupe, sibling isolation, multi-root rules, the 48/64 KiB budget with continuation hints, the repository's Build Commands/Work Plan fitting the budget, touched-package integration, command environment selection and digest, a real cargo library build through the selected environment, provider-credential exclusion, exact command grants across every field, the sandbox-unavailable contract, the tool definition/dispatch test, and the new Settings row. The delegation tests' own post-cancellation waits were raised from 10 s to 60 s (test budget only; no runtime timeout changed). W3 remains blocked on the office gateway run; no sandbox, background process, per-chat model switch or provider fallback is claimed. Nothing was committed, pushed, published or sent to a live service.
+
+## Pilot hardening — 2026-10-30
+
+1. **Status notices are visible.** Native retry, truncation, budget, rule-loading and restore entries render as `role="status"` text in the transcript; the raw journal row is not drawn. CLI system entries keep their previous hidden treatment. A DOM test asserts visibility, not only message data.
+2. **Native edits reach the review surface.** `edit_file`/`write_file` `tool_intent` previews and results now produce `SessionFileChange` entries and `EditRecord`s. The changes bar and review sheet show the file, line totals, status and a full-file diff from the intent's before/after text; a call without a result is not shown as a pending proposal. The preview's backend-resolved path is the file identity, so a relative and an absolute call for the same file merge into one row, and a completed diff is counted once while the reply streams. The raw events stay in the journal.
+3. **First mutation gate.** Before an edit, write or command, the core checks the target directory's rule files. If one exists but was not in the prompt the model just received, the mutation returns `not_started` without an approval or file change, the target is marked touched, and the next request carries its rules so the model re-evaluates. This covers a write in a new package and a read+edit pair in the same assistant response. If the 64-file rule cap was hit, the gate is skipped because the model already has the continuation note.
+4. **Image capability is one table.** `GET_CLI_CONFIG` and `GET_ENGINE_CAPABILITIES` both use `engine::native_capabilities(imageInput)`, so enabling the provider image flag enables the composer attachment button. A backend test covers the response with the setting on and off; the existing attachment tests cover encode/limits/send.
+5. **Tool cards and approval previews.** Native tool calls render as one card per `toolCallId`, with status, path/command/query summary, the file diff or command text, and the raw arguments/preview/result behind a details control. A `run_command` card takes its status from the command's recorded exit result (a non-zero exit is **Failed**, even though the call itself returned), while unknown, terminated and declined outcomes keep their own status. File approval draws the existing read-only diff cards; command approval shows shell, cwd, timeout and passed environment names, then the enforced sandbox policy — network denial, workspace write roots, read/execute exceptions, private temporary/profile storage, limits and the worktree caveat — or, when the payload is legacy, missing or malformed, the unsandboxed/unavailable or incomplete warning instead of raw JSON first. It never shows a success or "active" sandbox badge: the command has not started yet.
+6. **Settings match the selected agent.** Web tools and Computer use are disabled under the built-in agent with an explanation that they belong to the CLI/ACP adapters; switching back to Claude Code leaves them editable. The project scope follows the inherited harness unless the project overrides it, while the global tab reads the global value. Native MCP is configured on its own settings page.
+7. **First-run identity.** The README presents the built-in agent as the recommended first setup, with Claude Code/OpenCode/DeepSeek as optional adapters, and the welcome screen offers a **Set up the built-in agent** button that opens the provider settings when endpoint/model/key are incomplete. A clean install defaults to the built-in agent; an existing `settings.js` without the `harness` key keeps Claude Code, so existing chats and preferences are not migrated.
+8. **Stable actions.** Native checkpoints use a clock icon and their own label; the magnifier remains conversation search for Claude chats only. Native conversation full-text search is still not part of the search path and is recorded as a known gap, not disguised as checkpoints.
+
+Verification for this hardening: complete Rust workspace **3,415 passed / 9 ignored / 0 failed**, workspace clippy clean; complete WebView suite **4,662 passed / 11 skipped**, type-check and ESLint clean. Focused checks cover visible native notices, native session changes and edit records, the first-mutation rule gate (including a read followed by a write in one response), native image capability on/off, tool cards, file-diff and command approval previews, CLI-only settings under native, and checkpoint icon/action routing. The delegation waits remain test-only budgets. W3 (office gateway), native conversation search and the condition-gated W8 items remain outside this change. The Windows sandbox delivery and its regressions are recorded in the following verification section.
+
+## Windows sandbox verification - 2026-10-30
+
+These are the current final numbers; the test counts in earlier sections are historical.
+
+- Official `desktop-test` (through `bash ./scripts/build.sh desktop-test`) exited 0.
+- Complete Rust workspace: **3,466 passed / 9 ignored / 0 failed** across 50 test-result suites; the core crate alone is **2,845 passed / 3 ignored**, and every integration suite completed. Log: `ignore/windows-sandbox-final-full-rust.log`.
+- `desktop-lint` passed `cargo fmt --check` and workspace clippy with `-D warnings`.
+- Complete merged WebView suite: **4,734 passed / 11 skipped**; the final focused WebView run passed **85 tests**, locale parity passed **45**, and `wv-lint` was clean.
+
+Real Windows regressions cover the AppContainer token on the root and a descendant, network denial with a positive control, outside read/write/delete denial plus hardlink and junction refusal, read-only toolchain execution with denied writes and file creation, mandatory job accounting and timeout/cancellation cleanup, commands and a system-compiler build on both the C: temp tree and a disposable repository-drive workspace, the exact enforced policy in the approval preview and grant key, and checkpoint continuity across AppContainer ACL changes.
+
+The checkpoint conflict found in the end-to-end workflow was fixed without weakening identity, content or timestamp checks: `search/fs.rs` and `native/checkpoints/storage.rs` keep their existing comparison contract unchanged. Each short-lived ACL metadata handle instead sets `FILE_BASIC_INFO.ChangeTime = -1` before its DACL write or revoke, so AppContainer grant/revoke no longer moves the change time; a separate ordinary writer still moves the full stamp, including a same-byte write that restores the last-write time.
+
+Installer verification: official `desktop-build` exited 0 and produced `dist/ai-bridge-desktop-0.13.0-windows-x64-setup.exe`, 14,421,049 bytes, local mtime 2026-10-30 19:59:24, SHA-256 `49722B96E8C75F5464FD3A8A3F5E9A73DB50C825B31460A68A7FEC5FD8DD8D3D`. It matches the generated NSIS bundle and differs from the earlier 16:02 artifact. A 7-Zip integrity and extraction check passed; the packaged app and sidecar are AMD64 PE files; the sidecar is byte-identical to the release binary, and the main app matches the release except the expected 3-byte Tauri bundle marker (`UNK` changed to `NSS`) recorded in the build log. The installer was not launched or installed. Verification record: `ignore/windows-sandbox-final-artifact-verification.json`. HEAD remained `94a5a22ea2ff82d8672c128d173b2991fcaddbcf`; nothing was committed or pushed.
+
+Not run: the office gateway and office installation, and Linux/macOS execution. No live model-gateway app test was performed.
+
+## Model profiles, per-chat models and the Messages protocol — 2026-10-31
+
+`native-provider.json` now holds a list of named profiles and the active one. Each profile has its
+own endpoint, protocol (`openai_chat_completions` or `anthropic_messages`), model, request budget,
+optional context window, image capability, command environment names and write-only credential.
+Settings › Agents & models lists the profiles with add, rename, duplicate, delete, **Use for new
+chats** and per-profile **Test connection**; the field rows below the list edit the active profile.
+A file from an earlier release (one flat profile) loads as a single profile named after its
+endpoint's host, keeps the id `default` so a chat's saved choice stays valid, and is only rewritten
+when the user saves. Fields this version does not know stay on disk and are never rendered,
+journaled or sent to the webview. Duplicating a profile copies its non-secret configuration only:
+the copy starts without a stored key, so a credential never becomes two files' worth of secret.
+
+A native chat keeps a `model` record (`profileId`, `model`) in its own session `metadata.json`. A
+new chat starts from the active profile; the composer's chip opens a real picker (profiles, the
+provider's listed models, a typed model ID). A switch applies from the next request, is refused
+while the chat has a running or queued turn, and is journaled as one app-owned `model_switched`
+event, which the transcript draws as one quiet line (`Switched to X`). A chat that has not sent
+anything yet carries its pick with that first send and has no session directory until then. The
+context window, image capability, budget and command environment come from the selected profile;
+delegated children keep the root's resolved profile snapshot and compaction uses the chat's current
+model. There is no separate summary/child model setting.
+
+Model discovery asks the provider's documented list endpoint — `GET {base}/models` derived from an
+endpoint ending in `/chat/completions` or `/messages` — with the credential on that one request
+only, no redirects, a 10-second deadline, a 1 MiB body and at most 500 unique IDs. A profile whose
+endpoint cannot yield that URL shows the typed field instead. The list is cached in memory per
+profile for its exact endpoint and protocol and is never written to disk or a project; **Refresh**
+bypasses that cache.
+
+The `anthropic_messages` protocol is a second seam in `native/provider.rs`: request translation
+(`system`, text/image/tool-use/tool-result blocks, `input_schema` tools, `max_tokens`), `x-api-key`
+with `anthropic-version`, streaming SSE (`message_start`, `content_block_*`, `message_delta`,
+`message_stop`), tool-use blocks assembled across `input_json_delta` fragments, stop reasons
+(`end_turn`, `stop_sequence`, `tool_use`, `max_tokens`, `refusal`) and merged usage. Everything else
+— bounded retries before the first byte, the request budget, cancellation, durable intent, size
+limits and app-owned events — is the shared code the OpenAI path already used. Provider frames stay
+complete and unedited under `provider.raw` with their own protocol name. **This path has never been
+run against the real Anthropic service**; it is established only against scripted local SSE.
+
+Automatic provider fallback is deliberately **not built**: it would silently send a conversation to
+another company. When a provider keeps failing, the error row offers **Switch model…**, which opens
+the same picker.
+
+Known limits: a chat whose saved profile was deleted (or whose profile lost its credential) refuses
+to send with a clear message instead of using another provider, and the picker marks the choice as
+gone; deleting the last profile is refused; profile names are not unique (ids are); a profile's
+own model is only its default for new chats, so a chat's typed ID may differ from the profile's
+row; the default `max_tokens` for a Chat Completions request without one is unused, while a Messages
+request without one sends 8192 because that API requires a bound.
+
+Not verified for this delivery: the test suite and lints were not run here; the Anthropic protocol,
+model discovery against a real vendor endpoint and any live gateway remain unexercised.
+
+## Agent tools: Git writes, web fetch, apply, revert, search and text files — 2026-10-31
+
+**Git writes.** `git_add`, `git_commit`, `git_create_branch` and `git_switch` are the only writes. Each
+is one exact approval: the preview names the repository-relative paths, the exact commit message, or
+the branch and its previous branch; a session grant is the tuple of tool, cwd, paths, message,
+branch, staged set and author, so a changed message, index or identity asks again. All four run
+through `SafeGit`, whose own private empty hooks folder is in force for every command, so repository
+hooks never run; `--no-verify` is never passed. The commit also runs `--no-gpg-sign`, so a repository
+with `commit.gpgSign=true` cannot start the signing program, and carries `gc.auto=0` /
+`maintenance.auto=false` so no background maintenance outlives it. The author is read from the
+repository's own `user.name`/`user.email` first, then from the user's Git files as data
+(`~/.gitconfig`, then `$XDG_CONFIG_HOME/git/config` or `~/.config/git/config`) and passed only to the
+commit; nothing else from global configuration is honoured, and a missing author refuses before the
+approval with the keys to set. Only built-in subcommands are invoked, and git resolves a built-in
+before an alias, so a repository's `alias.*` cannot redirect these calls. `git_switch` refuses while
+`status --porcelain` reports any change, `git_create_branch` refuses an existing name, and branch
+names are validated before use. Because SafeGit blanks every filter driver for its own safety,
+`git_add` refuses a path whose `check-attr filter` is set, and `git_switch` refuses a target whose
+tree (or HEAD's, or `.git/info/attributes`) has a `filter=` attribute, naming the file and saying to
+use a terminal; the scan is bounded and an exceeded bound refuses. There is no push, reset, rebase,
+force, config write or amend. Writes refuse delegated child worktrees exactly as the readers do.
+
+**`web_fetch`.** One `http`/`https` GET after an approval showing the URL; the card can grant that
+exact domain for the chat (`GrantKind::Web`). URLs with credentials are refused. Every address the
+host resolves to must be public: IPv4 loopback, private, link-local, multicast, CGNAT, reserved,
+documentation and cloud-metadata ranges, and IPv6 only inside global unicast `2000::/3` (minus
+Teredo `2001::/32`, documentation `2001:db8::/32` and 6to4 `2002::/16`); the chosen address is pinned
+through `reqwest::ClientBuilder::resolve`, so a second, different DNS answer (rebinding) cannot move
+the connection. Each hop's resolution and fetch share one 20-second budget, so a hanging resolver is
+bounded too. Redirects are followed manually, at most five, with the same check on every hop. The
+body is bounded to 2 MiB; a truncated body is cut back to its last complete UTF-8 character before
+decoding, and anything that is not text-like is refused without being shown. One `wrap(url, type,
+text)` builds what the model sees: a closing tag inside the page is neutralized case-insensitively
+and both attributes keep only characters that cannot end the wrapper. The resolver and transport are
+injected so the rebinding, redirect-to-127.0.0.1 and hanging-resolver refusals are proven with a fake
+resolver and no network.
+
+**`web_search`.** One query (1–400 characters, trimmed, control characters refused) goes to the
+provider the user chose in Settings › Agents & models, after an approval that shows the query in
+full and the provider by name, and says whether a key is used. Providers are a closed list in the
+core with fixed `https` endpoints; there is no user-supplied URL and no automatic fallback — a rate
+limit asks the user instead of sending the query somewhere else. **Exa without a key** calls its MCP
+endpoint (`POST https://mcp.exa.ai/mcp`, JSON-RPC `tools/call` for `web_search_exa`, `{query,
+numResults: 8}`) and accepts both plain JSON and SSE `data:` lines; the text is split on
+`\n\n---\n\n` and `Title:`, `URL:`, `Published:` and `Highlights:`/`Text:` are read as OpenCode does,
+and a block with no usable `http(s)` URL is skipped. **Exa with a key** calls
+`POST https://api.exa.ai/search` and sends the key in an `x-api-key` header, never in a URL. **Tavily**
+calls `POST https://api.tavily.com/search` with `{query, search_depth:"basic", chunks_per_source:3,
+max_results:8}`, `X-Client-Name: ai-bridge`, and either `X-Tavily-Access-Mode: keyless` or
+`Authorization: Bearer`. The request is bounded to 25 seconds and cancellable through the run; the
+body is bounded to 256 KiB and refused beyond it; redirects are not followed. At most eight results
+come back, each text capped at 1500 characters on a character boundary, and the model reads them
+through the same `<untrusted_web_content>` wrapper `web_fetch` uses. No results is a plain answer, not
+an error. A session grant is the provider id, so switching provider asks again; plan mode allows a
+search after the same approval, and a delegated child never gets the tool.
+
+The web MCP server in `ai-bridge-agent-tools` cannot be shared: that crate depends on
+`ai-bridge-core`, so the core calling it would be a dependency cycle, and it is a headless browser
+rather than an HTTP text fetcher. Web search therefore talks to the provider APIs directly.
+
+**Task-result apply.** `PREVIEW_NATIVE_TASK_APPLY` reads the terminal task's verified saved result,
+maps each path into the parent workspace, and returns the exact current text, the child's text and a
+conflict per file (changed, already exists, missing, binary, over 2 MiB, or over the 8 MiB result
+limit). `APPLY_NATIVE_TASK_RESULT` consumes one preview under the exclusive checkpoint gate, appends
+a `native_apply {kind:"task_result"}` record with the durable intent, and writes each file through
+`prepare_mutation`/`finish_mutation` — or `prepare_absent_mutation` for a deletion — before
+installing it atomically. The apply therefore appears in the checkpoint list and can be restored. A
+partial failure stops at the first failing file and says how many were written; those remain
+restorable. Nothing runs automatically.
+
+**Review revert.** `PREVIEW_NATIVE_EDIT_REVERT` reads the applied mutation chain for one path from the
+checkpoint ledger and answers only when the current bytes equal the chain's recorded result. It
+returns the line hunks between the first before and the last after. `REVERT_NATIVE_EDIT` accepts the
+whole file or selected hunk indexes, recomputes the same bounded line diff, rebuilds the target text,
+and writes it through the same checkpoint path under a `native_apply {kind:"file_revert"}` record. A
+file with no recorded mutation, or one changed after the edit, is refused and offered nothing.
+
+**Native search.** `SEARCH_CONVERSATIONS` keeps the Claude transcript cursor unchanged and adds a
+native half: user text (`turn_started.content`), assistant text (`assistant_message.text`), tool
+names and the `path`/`cwd`/`command`/`query`/`url` arguments. One page reads at most 8 MiB and runs
+for about 120 ms, checks cancellation between lines, and carries a byte-offset cursor
+(`ns1:{…}`). The two sources share one `combined1:{claude,native}` cursor only while the native half
+has more; a page with no native continuation keeps the plain Claude cursor. No index is written.
+
+**Text attachments.** Images remain opt-in per profile; text files do not. Up to 10 files of 256 KiB
+each and 1 MiB per message are decoded (`files::decode`), refused as binary when they contain a NUL,
+a control byte or an unsupported encoding, copied to `files/<sha256>.txt`, and journaled as
+`{type:"file", fileName, sourcePath, encoding, path, sha256, bytes}`. The provider projection
+validates that exact path and hash and wraps the text as `<file path="…" sha256="…">`. Compaction and
+a flag-off view use a placeholder. Folders are refused. `engine::native_capabilities` now reports
+`attachments: true` for native, so the welcome text and the paperclip tooltip are true; the image
+entry is disabled when the chat's model does not take images.
+
+Limits of this delivery: no push/reset/rebase/force/config/amend; hooks are disabled even when the
+user wanted one; `web_fetch` has no proxy and cannot fetch from a delegated child; `web_search` has
+no automatic provider fallback and never searches from a delegated child; apply/revert are text-only
+up to their byte limits; revert covers recorded native edits only (a CLI transcript has no app-owned
+ledger, so the section is not drawn there); native search does not read attachment contents.
+
+## User terminal, background processes and the file panel — 2026-10-31
+
+**The user's terminal.** A bottom panel of real PTY shells (portable-pty: ConPTY on Windows) in the
+project folder, opened with Ctrl+backtick or the dock's terminal item. Each shell is owned by the
+window that opened it: another window cannot write into or close it, and the window closing (its IPC
+connection going away) or the app quitting ends it. The working directory handed to the shell is the
+repository's plain canonical path — `\\?\C:\…` becomes `C:\…` and `\\?\UNC\server\share` becomes
+`\\server\share` (`sandbox::plain_canonical`, the same helper the sandbox previews use), so the prompt
+never prints a verbatim prefix. Output is batched — the reader's text is flushed to that window at
+most every 16 ms, in chunks of at most 64 KiB — and output that reaches the window before its xterm
+instance has loaded is held (up to 256 KiB per terminal) and replayed when it registers. Input is
+queued one batch at a time per terminal in the webview (the next batch goes only after the previous
+write is acknowledged), so quick keystrokes reach the shell in the order they were typed even though
+the host runs up to 16 handlers of one window concurrently. **The console's cursor-position query
+(`ESC[6n`) is answered by xterm, not by the PTY layer**: `PtySpawnOptions::answer_cursor_queries` is
+off here, because a second, constant reply arrives as the key **F3**, and PSReadLine's
+CharacterSearch then swallows the next keystroke (the first character of the first command). The
+query is part of that held output, so it reaches xterm even when it arrives before the lazy chunk
+has loaded; a chunk that fails to load says so in the panel instead of showing a box that never
+answers. A page that loads anew — a reload through DevTools or WebView2's recovery, which is
+reachable in the packaged app — keeps the window label, so `WINDOW_READY` closes the terminals the
+previous page owned; the panel state and the core agree instead of leaving invisible shells running.
+The program is `terminalShell` when that
+global setting names an installed absolute path, else PowerShell on Windows and `$SHELL` on Unix. The
+terminal's font is the app's code stack spelled out (`DM Mono` first): xterm measures a cell on a
+canvas, which cannot resolve a CSS variable, so a `var(--…)` family would measure one font and draw
+another and space every letter wrongly; the first fit is repeated once the web font has loaded and
+whenever the panel's size or the font size changes. On Windows xterm is told a real ConPTY is behind it (`windowsPty: { backend: 'conpty' }`, from the window chrome; no build number is fetched), so it emulates that console rather than winpty. The host learns the shell's real size from the **first** fit: the resize callback is subscribed before that fit (the shell starts at 80x24), so the panel's actual columns and rows reach ConPTY immediately instead of at the next manual resize. When a fit adds rows and the viewport is then above the bottom, it scrolls to the bottom again. **This is the user typing on their own machine:
+it is not sandboxed, it is not a model tool, and the agent neither sees nor controls it.** The panel
+follows the app theme, uses the app's scrollbar, copies with Ctrl+Shift+C and pastes with
+Ctrl+Shift+V (the browser guard lets those keys through inside the panel, where they mean the
+terminal's selection and clipboard instead of DevTools), and a right-click inside a terminal opens
+the app's own menu with **Copy** (only when something is selected) and **Paste**: Paste reads the
+clipboard and goes through xterm's own paste path — the same code and bracketed-paste handling as
+Ctrl+Shift+V — into the terminal that was right-clicked. The panel's height is kept per window.
+xterm is loaded lazily: a chat that never opens the panel does not pay for it. IPC is
+`TERMINAL_OPEN`/`TERMINAL_WRITE`/`TERMINAL_RESIZE`/`TERMINAL_CLOSE` and the `TERMINAL_OUTPUT` push,
+which also carries the shell's exit code. A configured `terminalShell` that is not an installed
+absolute program refuses to open instead of silently falling back.
+
+**Background processes for the agent.** `start_process` prepares a command exactly like
+`run_command` (same approval card, same shell, same environment, same Windows AppContainer or the
+stated lack of a sandbox elsewhere) but starts it supervised with no timeout and returns as soon as
+the process exists. The approval preview says it keeps running. **A user-created command prefix rule
+never covers `start_process`**: a rule is consent for one bounded command, and a process that keeps
+running after the turn is a different consent, so the card offers no prefix rule and the stored
+rules are not consulted for it. `read_process_output` reads its saved
+output by byte cursor (at most 32 KiB per call), `stop_process` ends its tree, and `list_processes`
+reports the chat's processes. At most four run in one chat, and the pre-approval check refuses a
+fifth. Output goes to the chat's own `output/process-<id>.log` under an **8 MiB cap**; bytes past the
+cap are dropped while the pipe keeps draining, so the program is never blocked by us. The journal
+records `process_started` and `process_ended` (exit code, whether it was stopped, output bytes), and a
+process the previous app run started is written as `process_ended {reason:"app_restart"}` the first
+time the chat looks at it — the journal never claims a dead run's process is still running. They end
+on stop chat, delete chat, or app quit; survival over a restart is not promised and there is no
+detached job, no automatic restart and no reattach. The composer shows a compact "N background
+processes running" line with stop. Windows limitation, stated in the tool description and the
+approval card: **a server started in the AppContainer cannot be reached from a normal browser**,
+because AppContainer loopback needs an administrator exemption and the app does not add one;
+watchers, builds and test runners are the intended outcome. Network still follows the per-command
+permission: denied unless the card allows it for this exact process.
+
+**File panel and read-only viewer.** A bottom panel whose left column lists the project one folder at
+a time through the same `ignore` walker as the native file tools (`.gitignore`, `.ignore`, git's
+excludes, symlinks and reparse points refused) with arrow-key navigation, lazy folders and a context
+menu (open in viewer, open file, reveal, copy path, mention in the composer). The right column is a
+read-only viewer: the whole file when it is at most **512 KiB**, a named "too large" answer otherwise,
+a named binary answer, and Shiki's syntax colour with line numbers through the app's own highlighter.
+Shiki's line separator is dropped from its HTML: the block line elements already break the line and
+the surrounding `pre` preserved that newline, which drew a blank line after every one. A trailing
+newline keeps Shiki's own empty last line element (as an editor shows one), and CRLF is normalised by
+the tokenizer, so no stray carriage return appears.
+Nothing in the panel edits, checkpoints or writes a file; "Open file" and "Reveal" still go to the
+operating system's own editor and file manager, exactly like every other file link. The panels'
+heights are kept per window, and the dock shows the terminal and file items; a clean install has them
+in the dock, and a layout saved before they existed keeps them in the ⋮ menu.
+
+Not verified here: the tests and lints were not run for this delivery, and the app was not started.
+ConPTY resizing, terminal copying on a real clipboard, the Windows AppContainer background path and
+the xterm panel inside WebView2 are covered only by their code and the fake-terminal tests.
+
+
+
+## User commands, skills and the credential store — 2026-10-31
+
+### User commands (W8)
+
+`~/.ai-bridge/commands/<name>.md` holds one command per file. **Global only**: a project or
+repository file is never read, so repository text can never become a command the user trusts. The
+name is the file's stem and must be letters, digits, `-` or `_` (1–64 characters); an optional
+`---` frontmatter block supplies `description`, otherwise the first non-empty line of the body is
+used. The body becomes the message text and `$ARGUMENTS` is replaced with whatever was typed after
+the name, so `/review the diff` sends the file's text with `the diff` in place of the placeholder.
+
+The native `/` panel lists them under **Your commands**, and the list is re-read every time the
+panel opens. Picking one sends an ordinary user message — the transcript shows the expanded text,
+not `/<name>`, and the model receives it as the user's own words. A file that cannot run (a name
+with a space, a symlink or reparse point, a non-UTF-8 file, a file over 32 KiB, empty, or an
+unclosed frontmatter block) is still listed, disabled and with its reason; it never runs. Settings ›
+Behaviour & permissions › **Your commands** lists the same rows and offers **Open folder**, which
+creates the folder when it is missing.
+
+Limits: commands are read when the panel opens, not watched, so a new file appears on the next
+open; the body is sent as typed, with no other placeholder or shell expansion; at most 100 files are
+listed.
+
+### Skills (W8)
+
+`~/.ai-bridge/skills/<name>/SKILL.md` is one skill. The folder name is the identity and the
+frontmatter must carry a matching `name` and a `description` (up to 1024 characters). The prompt
+lists every enabled skill as `- name: description` under a fixed **8 KiB** budget (a skill that does
+not fit is left out and named in `prompt_context`), together with one line saying that a skill can
+guide the work but cannot grant an approval, skip one or add authority. The model reads one with
+the read-only **`read_skill`** tool: it takes a **name**, never a path, so it cannot point outside
+the skills folder; a symlinked skill folder or `SKILL.md` is refused, and a file over 48 KiB is
+truncated with a reported flag.
+
+A skill is trusted only because the user put it there. It is user text: it cannot widen a tool's
+authority, create a permission rule, or skip an approval — the policy in `native/policy.rs` decides
+those and never reads a skill. Settings › Behaviour & permissions › **Skills** toggles each skill on
+or off; the choice is stored globally in `native-skills.json` (written atomically) and a file that
+cannot be read enables **nothing** with a notice, and is never rewritten from the broken read.
+
+`prompt_context` now carries `skills` (the listed ones) and `skippedSkills` (with the reason), so the
+transcript shows **Skills loaded: …** beside the project rules.
+
+### Web search (W8)
+
+The choice lives in `~/.ai-bridge/native-web-search.json` as `{"provider":"exa"|"tavily"|"off"}`; a
+missing file means **Exa**, so search works on a clean install without a key. A file that cannot be
+read, or names anything this version does not know, means **off** plus one notice in Settings and is
+never rewritten until the user chooses. `off` removes `web_search` from the request's tool set and
+from the prompt, and a turn that started with it on cannot run it once the setting changes (each call
+re-reads the setting and refuses). Files are written atomically.
+
+A key is per provider and optional: `ai-bridge/web-search/<provider>` in the host's credential store,
+or the `keys` object of the same file on a host with no store (mode 0600 on Unix). The public view has
+only `hasKey` and the location, a store failure is an error rather than a silent write to the file,
+`check_blob` applies, and clearing deletes the key. Settings › Agents & models › **Web search**
+offers the provider, the key row with **Clear key** and where it is stored, the free-tier wording, and
+**Test search**, which sends one fixed harmless query (`ai bridge test`) only when clicked and reports
+how many results came back or the error.
+
+### Hooks (W8)
+
+Earlier this item said hooks were not built because running a command with no approval contradicts
+`may_skip_approval`. The user has now decided it: the built-in agent runs the user's own command
+hooks, and a hook can only **tighten** authority, never add it. `native/hooks/` holds the whole
+subsystem.
+
+`~/.ai-bridge/native-hooks.json` is Claude Code's shape, so an existing block can be pasted in; a
+whole settings file works too (its `hooks` key is the block). It is global only: a project is never
+read and neither is `~/.claude`, so repository text cannot become a command. `native-hooks-grant.json`
+holds the SHA-256 of the exact bytes the user enabled, and **a hook runs only while that digest
+matches** — the `native-mcp-grants.json` rule: the agent can reach the user's files in some
+configurations, so a file it rewrote must not run on its own. Settings' Add and Delete write the file
+atomically and move the grant only when it matched before the edit, so an unapproved outside edit is
+never laundered by a later click; the one exception is a file that did not exist before the click,
+which holds nothing but what the user just typed, so the first Add creates the file **and** its grant.
+The panel shows *enabled*, *not enabled yet* (pasted in, no grant at all), *changed outside Settings*
+(a grant exists for other bytes) or *broken* with its reason, plus every command, an Add form, Enable
+and Delete; Enable is not offered for a broken file. Unknown events and non-`command` handlers are
+skipped and listed as "not supported here". A file that cannot be read or parsed, or an invalid
+matcher regex, means no hooks at all and one transcript notice — never a partial set and never a
+failed chat. Add and Delete write pretty JSON with a trailing newline, so a file the user formatted
+stays readable.
+
+A file that exists but will not run is **said in the chat**, not only in Settings: `hook_notice`
+carries "Your hooks file changed, so no hook runs until you enable it again in Settings › Behaviour &
+permissions." or "Your hooks file is not enabled, so no hook runs. Enable it in Settings › Behaviour &
+permissions." (or the parse reason). `for_turn` returns the notice every turn and the loop writes it
+only when this chat's journal has no `hook_notice` with the same text, so each chat is told once and a
+second chat of the same file is told too. `SessionStart` is only consumed when a hook actually ran,
+so enabling hooks mid-session still fires it for that chat.
+
+Events: `SessionStart` (the first turn of a chat in this app run, `startup` or `resume`),
+`UserPromptSubmit` (before the turn's first model request), `PreToolUse`, `PostToolUse` and `Stop`.
+Pre and post run for delegated children's calls too, so delegating cannot bypass a guard; the other
+three are root-only. `PreToolUse` fires **before `executor.prepare`**, because a read-only tool
+produces its whole result inside it, and it fires on every path that runs a tool: `update_plan`, the
+process tools, the delegation tools, `list_mcp_resources`, `read_mcp_resource`, MCP calls and the
+main prepared path. A call refused for malformed arguments or absence from the snapshot fires
+nothing.
+
+A hook is the user's own command, started through `cli::spawn` (no console window on Windows, a job
+object or process group for the whole tree) with the same shell resolution and clean command
+environment as `run_command`, **not sandboxed**, in the chat's project folder. stdin gets one JSON
+object and a trailing newline: `session_id`, `transcript_path` (the journal), `cwd`,
+`hook_event_name`, `permission_mode`, and per event `source`, `prompt`, `tool_name`, `tool_input`,
+`tool_use_id`, `tool_response`, `stop_hook_active`. `${CLAUDE_PROJECT_DIR}` is substituted before
+running. The default timeout is 60 s and `timeout` takes 1–600; a timeout and the user's Stop both
+kill the process tree. **A cancelled turn runs no further hook and does not go on to the action the
+hook was guarding**: every hook call site checks the run's cancel flag and leaves with the loop's
+`Err("Cancelled")`, so a killed guard cannot be stepped over. Each stream is kept to 256 KiB and
+still drained, so a chatty hook cannot block on a full pipe.
+
+Decoding follows Claude Code: exit 2 blocks with stderr as the reason; exit 0 with `{` is parsed
+leniently (`continue`, `stopReason`, `systemMessage`, a top-level `decision` of only
+`approve`/`block`, and `hookSpecificOutput.{hookEventName, permissionDecision,
+permissionDecisionReason, additionalContext, updatedInput}`), where a `hookEventName` that names
+another event discards the event-scoped fields; exit 0 with plain stdout is context for
+`SessionStart` and `UserPromptSubmit` only; **every other exit — including exit 1, the most common
+way a real hook fails — is a non-blocking error**: the row says *The hook exited with code n.* plus
+the first part of its stderr and `decision:"error"`, and the turn continues. A guard that fails,
+times out or cannot start therefore does not stop the action; only exit 2 or a deny does. Hooks run
+serially in file order and merge `deny > ask > allow`, with block reasons joined and capped at 10 KiB
+on a character boundary (the same marker as context) and contexts in order (10 KiB per message,
+marked truncated). Matchers are `matcher.ts` in `claude` mode: absent, empty or `*` match everything,
+a pure `[A-Za-z0-9_|]+` pattern is exact alternation, anything else is an unanchored regex; events
+without a subject ignore matchers.
+
+Hooks can only tighten. `allow` never skips an approval card, a session grant or the sandbox; `ask`
+forces the card even over a session grant or a prefix rule, and on a tool with no card (any
+read-only tool) it fails closed as a denial that says so; `updatedInput` and `continue:false` are
+recorded as ignored and never applied; a `SessionStart` block has no effect and is recorded as a
+warning ("A SessionStart hook cannot block; its result was ignored."). A denied call answers the
+model through the normal `tool_result` with `isError:true` and `outcome:"not_started"`, and a
+`PostToolUse` block leaves the result intact and adds feedback. A blocking `Stop` becomes one more
+step and `stop_hook_active` is true on the next `Stop`. The hook is asked again after the eighth
+block of a turn; only a ninth block ends the turn, with a visible notice, so a hook that has stopped
+blocking is honoured. Each extra step counts against the request budget.
+
+Three journal events carry the outcome: `hook_run` (one bounded row per run: event, command, matcher,
+decision, exit code, duration, timeout flag, `systemMessage`, 500-character stderr and stdout
+summaries, and a `warning` for ignored fields), `hook_context` (the text that reaches the model) and
+`prompt_blocked` (a `UserPromptSubmit` block). `compaction::context` projects `hook_context` as
+clearly delimited system text naming the event and saying it came from a hook and not from the user
+or the provider, so it survives a resume and compaction; it is buffered while a tool group is open so
+a tool result never loses its place. A turn whose prompt was blocked is left out of the provider view
+entirely — its user message, its attachments and that run's `hook_context` — so a prompt a hook
+blocked cannot leak into the next request; the transcript still shows the user's own bubble. The
+transcript shows one compact row only for a block, denial, `ask`, failure or added context, worded
+for its event (`Hook blocked this: …`, `A hook gave the agent feedback: …` for `PostToolUse`, `A hook
+asked the agent to continue: …` for `Stop`); a hook that succeeded and said nothing leaves no row.
+
+Settings › Behaviour & permissions › **Hooks** holds the panel; `native-hooks.json` and
+`native-hooks-grant.json` are in the data-directory table in `CLAUDE.md`/`AGENTS.md`. The feature is
+documented in `docs/features/072-hooks/en.md`.
+
+Limits: only `command` handlers, only these five events, no matcher aliases, no live reload inside a
+turn, and the file is read once per turn start. Not verified for this delivery: the tests and lints
+were not run here, the panel was not opened in the real app, and the Windows PowerShell path was not
+exercised on a real machine.
+
+### The credential store
+
+`apiKey` used to sit in `native-provider.json` while Settings said "Stored privately", which on
+Windows is only file ACLs. The key now has a store the host decides on: on Windows, **Windows
+Credential Manager** through `CredWriteW`/`CredReadW`/`CredDeleteW` (`windows-sys`, feature
+`Win32_Security_Credentials`) under the target `ai-bridge/native-provider/<profile id>`; elsewhere
+the provider file is the only place the app can keep one, in a file only the user can read (0600 on
+Unix). `trait CredentialStore` lives in `credential_store.rs`; `DesktopHost::credential_store` picks
+the platform answer and `RecordingHost` returns an in-memory fake, so no test touches the real store
+or a real key.
+
+- **New keys** on Windows go to the store. If the store refuses, the save fails with that reason and
+  the key is **not** written to the file.
+- **Reads** check the store first and then the old `apiKey` field, so a key an earlier release left
+  in the file keeps working.
+- **No automatic migration and no deletion behind the user's back.** Settings shows one action,
+  **Move key to Windows Credential Manager** (only when the file holds a key and the host has the
+  store). It writes the key, reads it back, compares, and only then rewrites the file without the
+  field; on any failure the file is byte-identical to before. Clearing a key deletes it from the
+  store as well.
+- Settings states where the key really is: **Stored in Windows Credential Manager**, **Stored in a
+  file only you can read** (0600), **Stored in a file in your profile** (the old Windows field), or
+  **From environment: X**. A store that cannot be read says so instead of claiming a key is gone.
+- A credential is never in a public profile view, a push, a log or a journal; tests pin that.
+
+Limits: the Credential Manager blob is bounded by Windows (a very long key can be refused, and the
+save then says so); on Linux and macOS a leading `L`/`r` difference in file ownership is still the
+user's account, not a separate store; deleting a whole profile removes its stored key best-effort
+after the file is saved.
+
+### Checkpoints and commands
+
+Command effects stay **outside** file checkpoints: a shell can touch anything, so a checkpoint can
+neither record nor restore what a command did. Restoring a checkpoint restores the files it recorded
+and leaves command side effects alone; the checkpoint and restore dialogs say so, and so does this
+document. A user command is message text, not a shell command, so it has no side effect of its own.
+
+Not verified for this delivery: the tests and lints were not run here, the Windows Credential Manager
+path was not exercised against the real store (the fake is what the tests use), and no live gateway
+or real skill/command folder outside a temporary fixture was used.

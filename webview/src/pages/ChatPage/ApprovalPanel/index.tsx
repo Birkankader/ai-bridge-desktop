@@ -8,6 +8,7 @@ import {
   useCollapsiblePanel,
 } from '../PromptPanelChrome';
 import { useTranslation } from '@/i18n';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 
 interface Props {
   /**
@@ -35,6 +36,17 @@ interface Props {
    * prompt for the review diff on hosts that cannot open one in an IDE.
    */
   preview?: ReactNode;
+  /**
+   * Fixed content between the scrolling preview and the answers. The command card puts its
+   * network switch, safety warning and rule editor here, so they never scroll out of view.
+   * Other cards pass nothing and are unchanged.
+   */
+  beforeOptions?: ReactNode;
+  /**
+   * Hide the option list and the deny reason while the command card's rule editor is open. The
+   * editor's Cancel brings them back; the card's own Escape still cancels the request.
+   */
+  hideAnswers?: boolean;
   options: OptionItem[];
   onOptionSelect: (index: number) => void;
   textareaPlaceholder?: string;
@@ -46,8 +58,9 @@ interface Props {
 
 export function ApprovalPanel(props: Props) {
   const { t } = useTranslation('chat');
+  const agent = agentName(useChatHarness());
   const titleId = useId();
-  const { title, icon, busy = false, error, collapsedTitle, subtitle, subtitleIsPath = false, subtitleTitle, notice, preview, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder'), onTextSubmit, onCancel, showCancelHint = true } = props;
+  const { title, icon, busy = false, error, collapsedTitle, subtitle, subtitleIsPath = false, subtitleTitle, notice, preview, beforeOptions, hideAnswers = false, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder', { agent }), onTextSubmit, onCancel, showCancelHint = true } = props;
 
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [feedbackText, setFeedbackText] = useState('');
@@ -88,13 +101,13 @@ export function ApprovalPanel(props: Props) {
     handleOptionClick,
     handleTextSubmit,
     onCancel: () => { if (!busy) onCancel(); },
-    selectionDisabled: collapsed || busy,
+    selectionDisabled: collapsed || busy || hideAnswers,
   });
 
   useEffect(() => {
-    if (collapsed) return;
+    if (collapsed || hideAnswers) return;
     if (focusedIndex === options.length) textareaRef.current?.focus();
-  }, [collapsed, focusedIndex, options.length]);
+  }, [collapsed, hideAnswers, focusedIndex, options.length]);
 
   if (collapsed) {
     return (
@@ -110,7 +123,7 @@ export function ApprovalPanel(props: Props) {
           the thing being asked about, and large answers. */}
       <section
         aria-labelledby={titleId}
-        className="flex flex-col gap-3.5 rounded-[14px] border border-state-pending-border bg-surface-raised p-[18px] pb-4 shadow-token-md"
+        className="flex max-h-[calc(70vh-2rem)] flex-col gap-3.5 overflow-hidden rounded-[14px] border border-state-pending-border bg-surface-raised p-[18px] pb-4 shadow-token-md"
       >
         {/* Header */}
         <div className="flex items-start gap-3">
@@ -120,7 +133,7 @@ export function ApprovalPanel(props: Props) {
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="m-0 font-prose text-[1.4615rem] font-semibold leading-[1.3] text-text-primary">{title}</h2>
+            <h2 id={titleId} className="m-0 font-prose text-[1.2308rem] font-semibold leading-[1.3] text-text-primary">{title}</h2>
             {subtitle && (
               <p
                 title={subtitleTitle}
@@ -139,12 +152,20 @@ export function ApprovalPanel(props: Props) {
           <CollapseToggle collapsed={false} onToggle={toggleCollapsed} />
         </div>
 
-        {error && <p role="alert" className="m-0 text-sm text-state-error-fg">{error}</p>}
-        {busy && <p role="status" className="m-0 text-sm text-text-secondary">{t('aibridge:conversationTools.saving')}</p>}
-        {preview}
+        {/* The middle scrolls inside the card; everything below it never leaves the screen
+            (readability brief, "Permission card"). */}
+        <div data-approval-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {error && <p role="alert" className="m-0 text-sm text-state-error-fg">{error}</p>}
+          {busy && <p role="status" className="m-0 text-sm text-text-secondary">{t('aibridge:conversationTools.saving')}</p>}
+          {preview}
+        </div>
 
-        {/* Option list */}
-        <div className="flex flex-col gap-1.5">
+        {/* Fixed content the command card must keep in view: its network switch, safety
+            warning and rule editor. Other cards pass nothing here. */}
+        {beforeOptions && <div data-approval-fixed className="shrink-0">{beforeOptions}</div>}
+
+        {/* Option list; hidden while the command card's rule editor is open. */}
+        {!hideAnswers && <div className="flex shrink-0 flex-col gap-1.5">
           {options.map((opt, idx) => (
             <OptionButton
               key={opt.key}
@@ -172,10 +193,10 @@ export function ApprovalPanel(props: Props) {
               className="w-full resize-none overflow-hidden rounded-[9px] border border-border-default bg-transparent px-3.5 py-2 text-start text-[1.0769rem] font-normal text-text-primary placeholder-text-tertiary transition-colors duration-100 focus:border-border-focus focus:outline-none"
             />
           )}
-        </div>
+        </div>}
 
         {/* Footer */}
-        {showCancelHint && <div>
+        {showCancelHint && <div className="shrink-0">
           <EscToCancelHint
             label={t('approvalPanel.escToCancel')}
             onCancel={() => { if (!busy) onCancel(); }}

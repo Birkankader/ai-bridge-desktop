@@ -32,6 +32,9 @@ function push(type: string) {
 vi.mock('@/contexts/WorkingDirContext', () => ({
   useWorkingDir: () => ({ workingDirectory }),
 }));
+// These are CLI-catalogue tests: a page with no settings provider would otherwise read the
+// clean-install harness (the built-in agent), whose chats have no CLI account to follow.
+vi.mock('@/hooks/useChatHarness', () => ({ resolveChatHarness: () => 'claude' }));
 
 import { CliConfigProvider, useCliConfig } from '../CliConfigContext';
 

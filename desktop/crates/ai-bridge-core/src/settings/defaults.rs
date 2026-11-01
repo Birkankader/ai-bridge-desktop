@@ -23,9 +23,10 @@ use serde_json::{Map, Value};
 ///   from the merged settings without a project being able to choose what runs.
 ///
 /// A later key of this kind belongs here.
-pub const LAUNCH_KEYS: [&str; 5] = [
+pub const LAUNCH_KEYS: [&str; 6] = [
     "cliPath",
     "terminalApp",
+    "terminalShell",
     "openFilesWith",
     "openFilesWithCustom",
     "harnessPaths",
@@ -44,10 +45,30 @@ pub fn is_launch_key(key: &str) -> bool {
 pub const APP_WIDE_KEYS: [&str; 1] = ["checkForUpdatesOnStart"];
 
 /// Whether `key` can only be set in the global settings: a program to launch ([`LAUNCH_KEYS`]) or
-/// an app-wide switch ([`APP_WIDE_KEYS`]). The webview lists the same keys in
-/// `GLOBAL_ONLY_SETTING_KEYS` (`utils/settingsScope.ts`).
+/// an app-wide switch ([`APP_WIDE_KEYS`]). The webview lists the same keys it offers a row for in
+/// `GLOBAL_ONLY_SETTING_KEYS` (`utils/settingsScope.ts`); `terminalShell` is a file-only key with no
+/// row yet, and `AppSettings::read_project` drops its project copy like any other launch key.
 pub fn is_global_only_key(key: &str) -> bool {
     is_launch_key(key) || APP_WIDE_KEYS.contains(&key)
+}
+
+/// The agent a settings file that predates the `harness` key behaves as.
+///
+/// A clean install (no settings file) gets the `harness` default (the built-in
+/// agent). A file that exists without the key was written by a version whose
+/// default was Claude Code, and its user must not silently move to a runtime
+/// that may have no connection (NATIVE_RUNTIME.md W8). This is only about what a
+/// read means; the file is never rewritten for it.
+pub const LEGACY_HARNESS: &str = "claude";
+
+/// What an existing settings file's missing `harness` implies, in one place.
+///
+/// `had_harness` is whether the file itself named one. A map that came from no
+/// file (a clean install) must not call this: it keeps the `harness` default.
+pub fn apply_legacy_harness(settings: &mut Map<String, Value>, had_harness: bool) {
+    if !had_harness {
+        settings.insert("harness".into(), Value::String(LEGACY_HARNESS.into()));
+    }
 }
 
 /// `(key, default as JSON text, comment)`. Every key has a comment: the settings file is written
@@ -66,6 +87,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("userMessageColor", "null", r##"Color of your own messages as "#RRGGBB". null follows the theme accent."##),
     ("messageNavigatorColor", "null", r##"Color of the message navigator dots as "#RRGGBB". null uses userMessageColor."##),
     ("terminalApp", "null", "Terminal program (null = OS default terminal)"),
+    ("terminalShell", "null", "Program for the in-app terminal panel, as an absolute path (null = the platform's default shell: PowerShell on Windows, $SHELL elsewhere). Global only: a project file never chooses what runs"),
     ("openFilesWith", "null", r#"Program to open files with (null = OS default, "$custom" = use openFilesWithCustom)"#),
     ("openFilesWithCustom", "null", "Custom program to open files: { path, arguments } (%TARGET_PATH% in arguments is replaced with the file path)"),
     ("hostMode", r#""editor-tab""#, r#"Where the chat opens: "editor-tab" | "tool-window""#),
@@ -78,10 +100,10 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("focusInputOnEditorContext", "true", "true = after Alt+K inserts a file path, focus moves to the chat input"),
     ("autoResumeOnLimit", "true", "Resume automatically when the usage limit resets. On by default. Seeds the default action of the limit banner"),
     ("autoResumeDefaultReset", "false", "Internal: true once a stored pre-0.31 autoResumeOnLimit=false has been reset to true. Do not edit."),
-    ("lowResourceMode", "true", "Pause hidden chat rendering and offscreen message updates; running tasks continue."),
+    ("lowResourceMode", "false", "Pause hidden chat rendering and offscreen message updates; running tasks continue."),
     ("checkForUpdatesOnStart", "true", "Check once, shortly after AI Bridge starts, whether a newer version exists, and offer it in a banner. Nothing is downloaded or installed until you choose to. Global only; has no effect in a build without an update feed."),
     ("reasoningEffort", r#""auto""#, "Claude reasoning effort on the next message: auto, low, medium, high, xhigh or max. Auto follows provider settings."),
-    ("harness", r#""claude""#, r#"Agent runtime for new chats: claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on."#),
+    ("harness", r#""native""#, r#"Agent runtime for new chats: native (AI Bridge's built-in runtime), claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on."#),
     ("harnessPaths", "{}", r#"Where to run each harness from, e.g. { deepseek: "C:/src/deepseek-harness" }: an executable, an npm install folder, or a deepseek-harness source checkout (run like "pnpm dsh"). Unset = the copy AI Bridge installed, then PATH."#),
     ("computerUse", "false", "Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. Off by default."),
     ("webTools", "false", "Experimental. true gives the agent web page and shader tools (open_page, page_layout, page_click, render_shader...) through a local MCP server. They run in a headless Chrome or Edge on this computer, drawing on the CPU. Off by default."),
@@ -94,7 +116,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("diffSurface", r#""ide""#, r#"Where to draw the changes when asking permission for a file edit: "ide" (the IDE diff viewer) | "built-in" (our diff page). Always "built-in" when running without an IDE"#),
     ("browserDiffPresentation", r#""new-tab""#, r#"How our diff page opens in the browser: "new-tab" (a new browser tab) | "overlay" (a modal over the current session). In the IDE it opens as an editor tab, regardless of this value"#),
     ("syncModelToDefault", "true", "Changing the model (dropdown or cycle shortcut) also updates the CLI default model (the native model setting), not just the current session. true matches how the CLI behaves"),
-    ("dockLayout", r#"{"order":[],"visible":[]}"#, "Top bar right dock layout: { order, visible }. order is the order of every item in the More menu, visible is the set of item ids shown in the dock. Both empty = not set (all hidden)"),
+    ("dockLayout", r#"{"order":[],"visible":["terminal","files"]}"#, "Top bar right dock layout: { order, visible }. order is the order of every item in the More menu, visible is the set of item ids shown in the dock. Both empty = not set (all hidden); a clean install shows the terminal and file panels"),
     ("env", "{}", "CLAUDE_CONFIG_DIR only. Other environment variables go in env of the native settings.json"),
     // Legacy keys kept ONLY so the migration can clear them: they moved to the native file
     // (language, respectGitignore, ultracode) or were replaced by diffSurface (showDiffInIde).
@@ -143,9 +165,13 @@ mod tests {
         }
         assert_eq!(defaults["fontSize"], json!(13));
         assert_eq!(defaults["lineHeight"], json!(1.6));
+        // A clean install starts on the product's built-in agent, with the
+        // low-resource mode off: the defaults of feature 064.
+        assert_eq!(defaults["harness"], json!("native"));
+        assert_eq!(defaults["lowResourceMode"], json!(false));
         assert_eq!(
             defaults["dockLayout"],
-            json!({ "order": [], "visible": [] })
+            json!({ "order": [], "visible": ["terminal", "files"] })
         );
         assert_eq!(
             defaults["chatCompletionsImageModels"],

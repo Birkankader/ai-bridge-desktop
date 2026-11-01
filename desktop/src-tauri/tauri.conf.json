@@ -16,7 +16,7 @@
         "height": 820,
         "minWidth": 900,
         "minHeight": 600,
-        "decorations": true,
+        "decorations": false,
         "resizable": true,
         "dragDropEnabled": true,
         "create": false
@@ -34,7 +34,7 @@
     "copyright": "Copyright (c) Birkan Kader. AGPL-3.0-only.",
     "licenseFile": "../../LICENSE",
     "category": "DeveloperTool",
-    "shortDescription": "Claude Code in a desktop app",
+    "shortDescription": "A desktop coding agent with a built-in runtime",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

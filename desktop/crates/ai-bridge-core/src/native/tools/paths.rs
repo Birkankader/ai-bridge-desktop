@@ -2,17 +2,10 @@ use super::ToolContext;
 use std::path::{Component, Path, PathBuf};
 
 fn canonical(path: &Path) -> Result<PathBuf, String> {
+    // One spelling for a canonical path on every side of a comparison: the verbatim
+    // `\\?\` prefix is stripped, including the UNC form (`\\?\UNC\server\share`).
     let canonical = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
-    #[cfg(windows)]
-    {
-        let text = canonical.to_string_lossy();
-        if let Some(local) = text.strip_prefix(r"\\?\") {
-            if !local.starts_with("UNC\\") {
-                return Ok(PathBuf::from(local));
-            }
-        }
-    }
-    Ok(canonical)
+    Ok(crate::native::sandbox::plain_canonical(canonical))
 }
 
 fn unsafe_component(value: &str) -> bool {
@@ -94,6 +87,35 @@ pub(crate) fn reject_link(path: &Path) -> Result<(), String> {
 pub(super) fn roots(context: &ToolContext) -> Result<Vec<PathBuf>, String> {
     canonical_roots(&context.roots)
 }
+
+/// Records every ancestor directory between a touched path and its workspace root. Best-effort:
+/// recording never makes a tool call fail, and paths outside the roots are ignored.
+pub(crate) fn record_touched(context: &ToolContext, roots: &[PathBuf], path: &Path) {
+    let Some(root) = roots.iter().find(|root| path.starts_with(root)) else {
+        return;
+    };
+    let mut dir = if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        path.parent().unwrap_or(path).to_path_buf()
+    };
+    let mut touched = context
+        .touched_dirs
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    loop {
+        if dir != *root {
+            touched.insert(dir.clone());
+        }
+        if dir == *root {
+            break;
+        }
+        match dir.parent() {
+            Some(parent) if parent.starts_with(root) => dir = parent.to_path_buf(),
+            _ => break,
+        }
+    }
+}
 pub(crate) fn canonical_roots(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     if roots.is_empty() {
         return Err("No workspace roots configured".into());
@@ -111,7 +133,7 @@ pub(crate) fn canonical_roots(roots: &[PathBuf]) -> Result<Vec<PathBuf>, String>
         .collect()
 }
 
-pub(super) fn resolve(roots: &[PathBuf], input: &str, allow_new: bool) -> Result<PathBuf, String> {
+pub(crate) fn resolve(roots: &[PathBuf], input: &str, allow_new: bool) -> Result<PathBuf, String> {
     validate_input(input)?;
     let input = PathBuf::from(input);
     if input

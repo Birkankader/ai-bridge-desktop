@@ -87,7 +87,8 @@ export function WorkspaceDialog({ request, onClose }: Props) {
     ? t('dialog.needName')
     : !mainPath
       ? t('dialog.needMain')
-      : linked.length === 0
+      // An environment that exists may come down to one folder; a new one is made for several.
+      : !existing && linked.length === 0
         ? t('dialog.needLinked')
         : null;
 

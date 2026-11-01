@@ -9,7 +9,7 @@ vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send }) 
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ workingDirectory, navigateToSession }) }));
 
 import { ConversationToolsPanel } from '../ConversationToolsPanel';
-import { ConversationAnnotationButton, ConversationAnnotationEditor } from '../ConversationAnnotationButton';
+import { ConversationAnnotationButton, ConversationAnnotationEditor, rememberBookmark } from '../ConversationAnnotationButton';
 
 const target = { workingDir: '/work/nested', sessionId: 'session-a', messageUuid: 'assistant-42' };
 const page: ConversationSearchPage = { results: [{ ...target, sourceMessageUuid: 'output-43', title: 'Migration conversation', role: 'user', snippet: 'needle in tool output' }], nextCursor: null, scannedFiles: 1, totalFiles: 1, skippedEntries: 0, scopeTruncated: false };
@@ -157,6 +157,26 @@ describe('conversation tools', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(messageAction).not.toHaveBeenCalled();
+  });
+
+  it('keeps the bookmark icon out of the reading flow until hovered or focused, and visible once bookmarked', async () => {
+    send.mockResolvedValue({ annotations: [], nextOffset: null });
+    const { unmount } = render(<ConversationAnnotationButton sessionId="session-a" messageUuid="unbookmarked" />);
+    const idle = screen.getByRole('button', { name: 'Bookmark and decision note' });
+    // Hidden by class until the row is hovered/reached, never by removing focus.
+    expect(idle.className).toContain('opacity-0');
+    expect(idle.className).toContain('group-hover:opacity-100');
+    expect(idle.className).toContain('group-focus-within:opacity-100');
+    expect(idle.className).toContain('focus-visible:opacity-100');
+    expect(idle).not.toHaveAttribute('data-bookmarked');
+    unmount();
+
+    rememberBookmark({ workingDir: '/work', sessionId: 'session-b', messageUuid: 'bookmarked' }, true);
+    render(<ConversationAnnotationButton sessionId="session-b" messageUuid="bookmarked" />);
+    const known = screen.getByRole('button', { name: 'Bookmark and decision note' });
+    expect(known).toHaveAttribute('data-bookmarked', 'true');
+    expect(known.className).not.toContain('opacity-0');
+    rememberBookmark({ workingDir: '/work', sessionId: 'session-b', messageUuid: 'bookmarked' }, false);
   });
 
   it('ignores an old annotation load after the target changes and waits for the new target', async () => {

@@ -25,15 +25,22 @@ A new setting with no counterpart in the reference should be made in the **simpl
 
 ## 3. Put a new setting where a user would look for it
 
-Settings are split into ten categories, listed in [catalog.tsx](./catalog.tsx): Model, Chat, Permissions, Editor,
-Appearance, MCP servers, Notifications, Claude Code, Advanced, About. There is no catch-all page.
+Settings are split into six pages, listed in [catalog.tsx](./catalog.tsx): Agents & models, Behaviour &
+permissions, Appearance, Editor & diff, MCP servers, About & diagnostics. There is no catch-all page.
 
-- Pick the category a user would open first when looking for the setting. Ask "what does this change?":
-  what Claude replies or reads → Chat, how a file or diff opens → Editor, what the screen looks like → Appearance,
-  the CLI binary and its environment → Claude Code. Advanced is for diagnostics and the rare switch most users never touch.
-- Add the row component in that category's folder **and** an entry for it in `SETTINGS_ENTRIES` in `catalog.tsx`.
+- Pick the page a user would open first when looking for the setting. Ask "what does this change?":
+  what one agent connects to, may spend or runs from → Agents & models, with `agent` on its entry, what any agent may do or how a chat
+  behaves → Behaviour & permissions, how a file or diff opens → Editor & diff, what the screen looks like →
+  Appearance, the app's own version and the rare switches
+  most users never touch → About & diagnostics.
+- Mark a row `scoped: true` when it saves per project. The page's `scoped` flag follows from its rows (a test
+  keeps them equal), and only those pages show the All projects / This project tabs.
+- Add the row component in a category folder **and** an entry for it in `SETTINGS_ENTRIES` in `catalog.tsx`.
   The page and the search both render from that list, so a row with no entry is neither shown nor found.
   `catalog.test.ts` fails when a `*Row.tsx` is missing from the catalog.
+- An entry with `agent` is on the page only while that agent is chosen in the page's agent switch
+  ([AgentTabs](./AgentTabs.tsx)); search reaches it whichever agent is on screen, and opening a result switches to it.
+  A setting that applies to every agent has no `agent` and belongs on Behaviour & permissions, not above the switch.
 - Give the entry `keywords` for the words a user might type instead of the label, in English and Turkish, plus the
   setting key (e.g. `'ram cpu bellek memory performance lowResourceMode'`). Label, description, box title and
   category name are already searched in the current language and in English.

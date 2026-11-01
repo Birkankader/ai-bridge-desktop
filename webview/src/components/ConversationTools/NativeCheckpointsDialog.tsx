@@ -8,6 +8,8 @@ import { buildDiffCards, diffOfTexts } from '@/components/ReviewSheet/diffRows';
 import { ConversationDialog } from './ConversationDialog';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
+import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
+import { projectRelativePath } from '@/pages/ChatPage/message-renderers/stepSummary';
 
 const buttonClass = 'rounded-md border border-border-default px-3 py-2 text-sm disabled:opacity-50';
 
@@ -18,11 +20,19 @@ function checked<T>(response: T): T {
   return response;
 }
 
-function FilePreview({ file }: { file: NativeCheckpointFile }) {
+/**
+ * One file of the restore preview: the path as the project names it (the whole
+ * path is the tooltip), its encoding only when it is not UTF-8, and the exact
+ * before/after recorded for it.
+ */
+function FilePreview({ file, workingDir }: { file: NativeCheckpointFile; workingDir: string }) {
   const { t } = useTranslation('chat');
   const cards = useMemo(() => buildDiffCards(diffOfTexts(file.path, file.beforeText, file.afterText)), [file]);
+  const encoding = file.encoding && file.encoding.toLowerCase() !== 'utf-8' ? ` · ${file.encoding}` : '';
   return <details className="rounded-lg border border-border-subtle p-3" open>
-    <summary className="break-all text-sm font-medium">{file.path} · {file.encoding}{file.action === 'delete' ? ` · ${t('checkpoints.deleteFile')}` : ''}</summary>
+    <summary className="break-all text-sm font-medium" title={file.path}>
+      {projectRelativePath(file.path, workingDir)}{encoding}{file.action === 'delete' ? ` · ${t('checkpoints.deleteFile')}` : ''}
+    </summary>
     {file.conflict && <p role="alert" className="my-2 text-sm text-state-error-fg">{file.conflict}</p>}
     <div className="mt-2"><DiffCards cards={cards} /></div>
   </details>;
@@ -35,9 +45,11 @@ export function NativeCheckpointsDialog({ onClose, messageId, childScope }: { on
   const { t } = useTranslation('chat');
   const native = useNativeTasks();
   const workflow = useWorkflowStateOrNull();
+  // Only a chat that really delegated work has child checkpoints to explain.
+  const hasChildren = !!native?.group?.tasks.length;
   return <ConversationDialog title={t('checkpoints.title')} onClose={onClose}>
-    {!childScope && <div className="space-y-2 px-4 pt-4 text-xs text-text-secondary"><p>{t('delegation.rootCheckpointScope')}</p>
-      {!!native?.group?.tasks.length && workflow && <button type="button" className="text-text-link underline" onClick={() => { onClose(); workflow.openPanel(); }}>{t('delegation.checkpoints')}</button>}
+    {!childScope && hasChildren && <div className="space-y-2 px-4 pt-4 text-sm text-text-secondary"><p>{t('delegation.rootCheckpointScope')}</p>
+      {workflow && <button type="button" className="text-text-link underline" onClick={() => { onClose(); workflow.openPanel(); }}>{t('delegation.checkpoints')}</button>}
     </div>}
     {(childScope?.sessionId ?? currentSessionId) && (childScope?.workingDir ?? workingDirectory)
       ? <CheckpointContent key={`${childScope?.sessionId ?? currentSessionId}:${childScope?.workingDir ?? workingDirectory}`} sessionId={childScope?.sessionId ?? currentSessionId!} workingDir={childScope?.workingDir ?? workingDirectory!} childScope={childScope} messageId={messageId} />
@@ -46,8 +58,9 @@ export function NativeCheckpointsDialog({ onClose, messageId, childScope }: { on
 }
 
 function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { sessionId: string; workingDir: string; messageId?: string; childScope?: NativeChildCheckpointScope }) {
-  const { t } = useTranslation('chat');
+  const { t, i18n } = useTranslation('chat');
   const { send, subscribe } = useBridgeContext();
+  const { confirmDialog, confirm } = useConfirmDialog();
   const [page, setPage] = useState<NativeCheckpointsResponse | null>(null);
   const [preview, setPreview] = useState<NativeCheckpointPreview | null>(null);
   const [selected, setSelected] = useState('');
@@ -145,9 +158,31 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
   };
   const recovery = page?.recovery;
   const blocked = !!busy || !!active || !!recovery;
+  /** A local, readable date for a recorded turn; the raw timestamp stays in the tooltip. */
+  const day = (iso: string) => {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso;
+    try {
+      return new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+    } catch {
+      return date.toLocaleString();
+    }
+  };
+  // Restoring writes files, so it is one action per turn and it asks first.
+  const restoreAfterConfirm = async () => {
+    const ok = await confirm({
+      title: t('checkpoints.confirmTitle'),
+      message: t('checkpoints.confirmMessage'),
+      confirmLabel: t('checkpoints.restore'),
+      variant: 'danger',
+    });
+    if (ok) await restore();
+  };
   return <div className="space-y-4 overflow-auto p-4" aria-busy={!!busy}>
+    {/* Three paragraphs, one size: they are one explanation of what this list
+        covers, not three levels of it. */}
     <p className="text-sm text-text-secondary">{t('checkpoints.coverage')}</p>
-    <p className="text-xs text-text-tertiary">{t('checkpoints.historyKept')}</p>
+    <p className="text-sm text-text-secondary">{t('checkpoints.historyKept')}</p>
     {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}
     {active && <div role="status" className="space-y-2 rounded-lg border border-border-default p-3">
       <p className="text-sm">{t('checkpoints.restoring')}</p>
@@ -171,21 +206,43 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
     </div>}
     <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">{t('checkpoints.turns')}</h3><button type="button" disabled={!!busy} onClick={() => { setPreview(null); previewGeneration.current++; void load(); }} className={buttonClass}>{t('checkpoints.refresh')}</button></div>
     {page?.checkpoints.length === 0 && <p className="text-sm text-text-secondary">{t('checkpoints.empty')}</p>}
-    {page?.checkpoints.map(checkpoint => <button type="button" key={checkpoint.checkpointId} disabled={blocked} onClick={() => void showPreview(checkpoint.checkpointId)} aria-pressed={selected === checkpoint.checkpointId} className={`block w-full rounded-lg border p-3 text-start disabled:opacity-50 ${selected === checkpoint.checkpointId ? 'border-accent-primary' : 'border-border-subtle'}`}>
-      <span className="block truncate text-sm">{checkpoint.label}</span><span className="text-xs text-text-secondary">{checkpoint.createdAt} · {t('checkpoints.files', { count: checkpoint.fileCount })}{checkpoint.commandCount > 0 ? ` · ${t('checkpoints.commands', { count: checkpoint.commandCount })}` : ''} · {checkpoint.status}</span>
-    </button>)}
+    {/* One row per turn with one action: see what restoring would write, then
+        answer the confirmation. The whole row is not the button, so the two
+        actions cannot be mistaken for each other. */}
+    {page?.checkpoints.map(checkpoint => <div key={checkpoint.checkpointId} data-checkpoint={checkpoint.checkpointId}
+      className={`rounded-lg border p-3 ${selected === checkpoint.checkpointId ? 'border-accent-primary' : 'border-border-subtle'}`}>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="m-0 truncate text-sm">{checkpoint.label}</p>
+          <p className="m-0 text-xs text-text-secondary" title={checkpoint.createdAt}>
+            {day(checkpoint.createdAt)} · {t('checkpoints.files', { count: checkpoint.fileCount })}
+            {checkpoint.commandCount > 0 ? ` · ${t('checkpoints.commands', { count: checkpoint.commandCount })}` : ''}
+            {/* A recorded turn needs no word of its own; anything else does. */}
+            {checkpoint.status && checkpoint.status !== 'recorded' ? ` · ${t('checkpoints.stateNeedsAttention')}` : ''}
+          </p>
+        </div>
+        <button type="button" disabled={blocked} onClick={() => void showPreview(checkpoint.checkpointId)}
+          aria-pressed={selected === checkpoint.checkpointId} className={buttonClass}>
+          {t('checkpoints.previewThisTurn')}
+        </button>
+      </div>
+    </div>)}
     {busy === 'preview' && <p role="status" className="text-sm">{t('checkpoints.previewing')}</p>}
     {preview && <section className="space-y-3" aria-label={t('checkpoints.preview')}>
       <h3 className="text-sm font-medium">{t('checkpoints.preview')}</h3>
+      {/* What the action will do, before it does it. */}
+      <p className="text-sm text-text-secondary">{t('checkpoints.restoreExplains')}</p>
       <p className="text-xs text-text-secondary">{t('checkpoints.diffDirection')}</p>
       {preview.commands.length > 0 && <div role="note" className="space-y-1 rounded-lg border border-border-default p-3">
-        <p className="text-sm">{t('checkpoints.commandEffects', { count: preview.commands.length })}</p>
+        <p className="text-sm">{t('checkpoints.commandCount', { count: preview.commands.length })}</p>
+        <p className="text-sm text-text-secondary">{t('checkpoints.commandEffectsDetail')}</p>
         {preview.commandInspectionRequired && <p role="alert" className="text-sm text-state-warning-fg">{t('checkpoints.commandUnknown')}</p>}
       </div>}
       {preview.conflicts.map((conflict, index) => <p role="alert" key={`${conflict.path}:${index}`} className="break-all text-sm text-state-error-fg">{conflict.path}: {conflict.reason}</p>)}
-      {preview.files.map(file => <FilePreview key={file.path} file={file} />)}
+      {preview.files.map(file => <FilePreview key={file.path} file={file} workingDir={workingDir} />)}
       {!preview.canRestore && <p role="alert" className="text-sm text-state-warning-fg">{t('checkpoints.blocked')}</p>}
-      <button type="button" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restore()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t('checkpoints.restore')}</button>
+      <button type="button" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restoreAfterConfirm()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t('checkpoints.restore')}</button>
     </section>}
+    {confirmDialog}
   </div>;
 }

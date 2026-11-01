@@ -83,7 +83,7 @@ export function EffortChip() {
         disabled={isSaving}
         onClick={() => setOpen(value => !value)}
       >
-        <span className="truncate">{label}</span>
+        <span className="truncate">{t('effortControl.chipLabel', { level: label })}</span>
         <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />
       </Tag>
       {open && (

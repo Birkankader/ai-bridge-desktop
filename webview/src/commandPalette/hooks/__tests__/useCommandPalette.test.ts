@@ -43,6 +43,7 @@ function setupMockRegistry(sections: PanelSection[] = mockSections) {
     // Not read by useCommandPalette.
     registry: {} as never,
     keyboardRegistry: {} as never,
+    reloadCommands: vi.fn(),
   });
 }
 
@@ -692,6 +693,34 @@ describe('useCommandPalette', () => {
       });
 
       expect(mockRevalidate).toHaveBeenCalledTimes(1);
+    });
+
+    it("re-reads the user's own commands every time the panel opens", () => {
+      const reload = vi.fn();
+      vi.mocked(useCommandPaletteRegistry).mockReturnValue({
+        sections: mockSections, registry: {} as never, keyboardRegistry: {} as never,
+        reloadCommands: reload,
+      });
+      const { result } = renderHook(() =>
+        useCommandPalette({ onChange, textareaRef }),
+      );
+      expect(reload).not.toHaveBeenCalled();
+      act(() => {
+        result.current.detectSlashCommand('/');
+      });
+      expect(reload).toHaveBeenCalledTimes(1);
+      act(() => {
+        result.current.detectSlashCommand('/re');
+      });
+      expect(reload).toHaveBeenCalledTimes(1);
+      // Closing and opening again re-reads the folder.
+      act(() => {
+        result.current.closePanel();
+      });
+      act(() => {
+        result.current.handleSlashButtonClick();
+      });
+      expect(reload).toHaveBeenCalledTimes(2);
     });
   });
 

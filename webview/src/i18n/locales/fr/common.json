@@ -186,6 +186,14 @@
     "quoteSelection": "Citer dans la réponse",
     "copyCode": "Copier le bloc de code",
     "copyMessage": "Copier le message",
+    "openFile": "Ouvrir le fichier",
+    "revealIn": "Afficher dans {{app}}",
+    "copyPath": "Copier le chemin",
+    "fileManager": {
+      "explorer": "Explorateur",
+      "finder": "Finder",
+      "files": "Fichiers"
+    },
     "selectMessage": "Sélectionner le message",
     "copied": "Copié",
     "pasteUnavailable": "Impossible de lire le presse-papiers. Collez avec {{shortcut}}."

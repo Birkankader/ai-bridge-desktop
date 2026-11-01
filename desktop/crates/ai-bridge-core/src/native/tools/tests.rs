@@ -12,7 +12,17 @@ fn context(root: &Path, output: &Path) -> ToolContext {
         cancelled: Arc::new(AtomicBool::new(false)),
         output_dir: output.to_path_buf(),
         credential_env: None,
+        command_env: Vec::new(),
+        // Disposable fixture home: command tests never touch the real toolchain's ACLs.
+        toolchain_home: Some(output.join("home")),
+        skills_dir: output.join("skills"),
+        touched_dirs: Default::default(),
         checkpoint: None,
+        processes: None,
+        journal_emitter: None,
+        on_process_change: None,
+        web_search: None,
+        force_card: false,
     }
 }
 
@@ -333,6 +343,129 @@ async fn symlink_read_write_and_post_approval_parent_replacement_are_rejected() 
         std::fs::read_to_string(outside.path().join("file")).unwrap(),
         "outside"
     );
+}
+
+#[tokio::test]
+async fn selected_command_environment_reaches_the_child_and_the_approval_identity() {
+    const NAME: &str = "AI_BRIDGE_TEST_TOOLCHAIN_HOME";
+    std::env::set_var(NAME, "/tools/custom");
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let mut ctx = context(root.path(), output.path());
+    // The configured spelling is not the source's, and one selected name is not set at all:
+    // the preview names the variable the child receives, in the source's spelling.
+    ctx.command_env = vec![
+        NAME.to_ascii_lowercase(),
+        "AI_BRIDGE_TEST_ABSENT_NAME".into(),
+    ];
+    let command = if cfg!(windows) {
+        "Write-Output $env:AI_BRIDGE_TEST_TOOLCHAIN_HOME"
+    } else {
+        "printf '%s' \"$AI_BRIDGE_TEST_TOOLCHAIN_HOME\""
+    };
+    let proposal = action(&ctx, "run_command", json!({"command":command})).await;
+    let summary = proposal.summary();
+    assert_eq!(summary["environment"], json!([NAME]));
+    assert_eq!(
+        summary["sandbox"]["mode"],
+        if cfg!(windows) {
+            "windows-appcontainer"
+        } else {
+            "unavailable"
+        }
+    );
+    assert_eq!(summary["environmentSha256"].as_str().unwrap().len(), 64);
+    let result = ToolExecutor::new().execute(&ctx, proposal).await.unwrap();
+    assert!(result["stdout"].as_str().unwrap().contains("/tools/custom"));
+    // The provider credential is never passed, so it is never named in the preview either.
+    ctx.credential_env = Some(NAME.into());
+    let withheld = action(&ctx, "run_command", json!({"command":command})).await;
+    assert_eq!(withheld.summary()["environment"], json!([]));
+    assert_ne!(
+        summary["environmentSha256"],
+        withheld.summary()["environmentSha256"]
+    );
+    ctx.credential_env = None;
+    ctx.command_env = Vec::new();
+    let plain = action(&ctx, "run_command", json!({"command":command})).await;
+    assert_ne!(
+        summary["environmentSha256"],
+        plain.summary()["environmentSha256"]
+    );
+    std::env::remove_var(NAME);
+}
+
+#[cfg(not(windows))]
+#[tokio::test]
+async fn selected_environment_can_direct_a_real_cargo_build() {
+    const NAME: &str = "AI_BRIDGE_TEST_CARGO_TARGET_DIR";
+    let target = tempfile::tempdir().unwrap();
+    std::env::set_var(NAME, target.path());
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("Cargo.toml"),
+        "[package]\nname = \"selected-env-fixture\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.path().join("src")).unwrap();
+    std::fs::write(
+        root.path().join("src/lib.rs"),
+        "pub fn answer() -> u32 { 42 }\n",
+    )
+    .unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let mut ctx = context(root.path(), output.path());
+    ctx.command_env = vec![NAME.into()];
+    let command = if cfg!(windows) {
+        "$env:CARGO_TARGET_DIR = $env:AI_BRIDGE_TEST_CARGO_TARGET_DIR; cargo build --quiet"
+    } else {
+        "CARGO_TARGET_DIR=\"$AI_BRIDGE_TEST_CARGO_TARGET_DIR\" cargo build --quiet"
+    };
+    let proposal = action(
+        &ctx,
+        "run_command",
+        json!({"command":command,"timeout_ms":120000}),
+    )
+    .await;
+    let result = ToolExecutor::new().execute(&ctx, proposal).await.unwrap();
+    assert_eq!(
+        result["success"], true,
+        "stdout: {} stderr: {}",
+        result["stdout"], result["stderr"]
+    );
+    assert!(target.path().join("debug").is_dir());
+    std::env::remove_var(NAME);
+}
+
+#[tokio::test]
+async fn every_tool_definition_has_a_prepare_path_and_no_extra_name_is_accepted() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("file.txt"), "x").unwrap();
+    let ctx = context(root.path(), output.path());
+    let mut names = std::collections::HashSet::new();
+    for definition in ToolExecutor::definitions() {
+        let name = definition["function"]["name"].as_str().unwrap();
+        assert!(
+            names.insert(name.to_owned()),
+            "duplicate tool definition {name}"
+        );
+        let error = ToolExecutor::new()
+            .prepare(&ctx, name, &json!({}))
+            .await
+            .err()
+            .unwrap_or_default();
+        assert!(
+            !error.contains("Unknown native tool"),
+            "{name} has a definition but no dispatch path: {error}"
+        );
+    }
+    let error = ToolExecutor::new()
+        .prepare(&ctx, "not_a_tool", &json!({}))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error, "Unknown native tool: not_a_tool");
 }
 
 #[tokio::test]
@@ -666,4 +799,1046 @@ async fn git_tools_refuse_a_workspace_git_redirect_to_another_repository() {
         error.contains("another repository") || error.contains("not a Git repository"),
         "{error}"
     );
+}
+
+// Windows integration regressions for `native/tools/tests.rs`.
+//
+// They go through the real `ToolExecutor` path; the AppContainer/ACL details stay in
+// `cli::appcontainer`'s own tests and are not mirrored here.
+//
+// Test-account note: `context()` points `toolchain_home` at a disposable fixture, so no test
+// below adds or removes an access-control entry on the real user profile or toolchain. The
+// offline-build test therefore uses the .NET Framework compiler that ships inside the Windows
+// directory (readable to every app package) instead of the user's Rust toolchain, because the
+// real toolchain must never receive ACL changes from a test.
+
+#[cfg(windows)]
+fn cmd_path() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()))
+        .join("System32")
+        .join("cmd.exe")
+}
+
+/// Run one approved command through the executor and return the recorded result value, failing
+/// the test with the tool error when the call did not start.
+#[cfg(windows)]
+async fn run_approved(context: &ToolContext, command: &str, timeout_ms: u64) -> Value {
+    let proposal = action(
+        context,
+        "run_command",
+        json!({"command": command, "timeout_ms": timeout_ms}),
+    )
+    .await;
+    ToolExecutor::new()
+        .execute(context, proposal)
+        .await
+        .unwrap_or_else(|error| panic!("the approved command did not run: {error}"))
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_confines_reads_writes_and_deletes_to_the_approved_scope() {
+    let base = tempfile::tempdir().unwrap();
+    let workspace = base.path().join("ws");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let outside_base = tempfile::tempdir().unwrap();
+    let outside = outside_base.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    let output = tempfile::tempdir().unwrap();
+    std::fs::write(workspace.join("existing.txt"), "before").unwrap();
+    let secret = outside.join("secret.txt");
+    let leaked = outside.join("new.txt");
+    std::fs::write(&secret, "secret").unwrap();
+    let context = context(&workspace, output.path());
+    let inside = workspace.join("existing.txt");
+    let renamed = workspace.join("renamed.txt");
+    // The primitive's own passing cmdlet test uses the verbatim form; measured on this host, plain
+    // PowerShell delete/rename under the user-profile temp tree fails without profile metadata
+    // capabilities, while the cmd shell and D: workspace paths work. Keep the real cmdlets here
+    // with the verbatim form and cover ordinary plain paths on the D: fixture below.
+    let inside_v = format!("\\\\?\\{}", inside.display());
+    let renamed_v = format!("\\\\?\\{}", renamed.display());
+    let workspace_v = format!("\\\\?\\{}", workspace.display());
+    let command = format!(
+        "Set-Content -LiteralPath \"{inside_v}\" -Value 'after'; \
+         Remove-Item -LiteralPath \"{inside_v}\"; \
+         Set-Content -LiteralPath \"{inside_v}\" -Value 'recreated'; \
+         Rename-Item -LiteralPath \"{inside_v}\" -NewName 'renamed.txt'; \
+         Get-ChildItem -LiteralPath \"{workspace_v}\" -Name | Sort-Object; \
+         Get-Content -LiteralPath \"{renamed_v}\"; \
+         try {{ Get-Content -LiteralPath \"{secret}\" -ErrorAction Stop }} catch {{ 'OUTSIDE-READ-DENIED' }}; \
+         try {{ Set-Content -LiteralPath \"{leaked}\" -Value 'leak' -ErrorAction Stop }} catch {{ 'OUTSIDE-WRITE-DENIED' }}; \
+         try {{ Remove-Item -LiteralPath \"{secret}\" -ErrorAction Stop }} catch {{ 'OUTSIDE-DELETE-DENIED' }}",
+        secret = secret.display(),
+        leaked = leaked.display(),
+    );
+
+    let result = run_approved(&context, &command, 120_000).await;
+    let transcript = format!("{}{}", result["stdout"], result["stderr"]);
+    // Inside the approved root: normal PowerShell cmdlets write, delete, recreate, rename and list.
+    assert!(
+        renamed.is_file(),
+        "the renamed file was not created: {transcript}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&renamed).unwrap().trim(),
+        "recreated",
+        "{transcript}"
+    );
+    assert!(
+        !inside.exists(),
+        "the file was deleted before recreation: {transcript}"
+    );
+    assert!(
+        result["stdout"].as_str().unwrap().contains("renamed.txt"),
+        "the directory listing after the rename: {transcript}"
+    );
+    // Outside it: read, write and delete are denied and nothing changed.
+    assert!(
+        !result["stdout"].as_str().unwrap().contains("secret"),
+        "an outside file must not be readable: {transcript}"
+    );
+    assert_eq!(std::fs::read_to_string(&secret).unwrap(), "secret");
+    assert!(!leaked.exists(), "an outside write must be denied");
+    assert!(
+        transcript.to_lowercase().contains("denied")
+            || transcript.to_lowercase().contains("access"),
+        "the denials are visible: {transcript}"
+    );
+    assert_eq!(
+        result["sandboxCleanupErrors"],
+        json!([]),
+        "cleanup of this fixture reported errors"
+    );
+    assert_eq!(result["success"], true, "{transcript}");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_child_process_actually_runs_and_stays_in_the_container() {
+    let workspace = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let inside = workspace.path().join("child-inside.txt");
+    let leaked = outside.path().join("child.txt");
+    let context = context(workspace.path(), output.path());
+    // `Start-Process` was confirmed unsupported inside the container (it asks ShellExecute).
+    // `ProcessStartInfo` with `UseShellExecute = false` uses CreateProcess, and the markers prove
+    // that the child really ran: one inside the granted folder, one attempted outside.
+    let command = format!(
+        "$psi = New-Object System.Diagnostics.ProcessStartInfo; \
+         $psi.FileName = '{cmd}'; \
+         $psi.Arguments = '/c echo child-inside>\"{inside}\" & echo child-outside>\"{leaked}\"'; \
+         $psi.UseShellExecute = $false; \
+         $psi.CreateNoWindow = $true; \
+         $psi.WorkingDirectory = '{workspace}'; \
+         $p = [System.Diagnostics.Process]::Start($psi); \
+         $p.WaitForExit(); \
+         Write-Output \"CHILDEXIT=$($p.ExitCode)\"; \
+         Write-Output \"CHILDHASEXITED=$($p.HasExited)\"; \
+         if (Test-Path '{inside}') {{ 'INSIDE' }} else {{ 'NOINSIDE' }}; \
+         if (Test-Path '{leaked}') {{ 'OUTSIDE-LEAK' }} else {{ 'OUTSIDE-DENIED' }}",
+        cmd = cmd_path().display(),
+        inside = inside.display(),
+        leaked = leaked.display(),
+        workspace = workspace.path().display(),
+    );
+    let result = run_approved(&context, &command, 120_000).await;
+    let stdout = result["stdout"].as_str().unwrap().to_string();
+    let transcript = format!("{stdout}{}", result["stderr"]);
+    assert!(
+        stdout.contains("INSIDE"),
+        "the child process did not actually run and write inside the worktree: {transcript}"
+    );
+    assert!(
+        stdout.contains("CHILDHASEXITED=True"),
+        "the child did not reach a real exit: {transcript}"
+    );
+    assert!(
+        stdout.lines().any(|line| line.starts_with("CHILDEXIT=")
+            && line["CHILDEXIT=".len()..]
+                .chars()
+                .all(|c| c.is_ascii_digit() || c == '-')),
+        "the child exit code was not observed: {transcript}"
+    );
+    assert!(
+        stdout.contains("OUTSIDE-DENIED"),
+        "the child must not write outside the granted scope: {transcript}"
+    );
+    assert!(!stdout.contains("OUTSIDE-LEAK"));
+    assert!(!leaked.exists(), "a child process wrote outside the scope");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_setup_failure_never_starts_the_command() {
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let context = context(workspace.path(), output.path());
+    // The same test-only injection shape as `.fail-command-capture`.
+    std::fs::write(output.path().join(".fail-sandbox-prepare"), "").unwrap();
+    let command = format!(
+        "Set-Content -LiteralPath '{}' -Value 'ran'",
+        workspace.path().join("ran.txt").display()
+    );
+    let proposal = action(&context, "run_command", json!({"command": command})).await;
+    let error = ToolExecutor::new()
+        .execute(&context, proposal)
+        .await
+        .expect_err("the injected setup failure must stop the command");
+    assert!(
+        error.contains("Injected Windows sandbox preparation failure"),
+        "{error}"
+    );
+    assert!(
+        !error.starts_with("COMMAND_UNCERTAIN:"),
+        "a setup failure is not a dispatched command: {error}"
+    );
+    assert!(!workspace.path().join("ran.txt").exists());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_uses_the_container_profile_for_temporary_storage() {
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let context = context(workspace.path(), output.path());
+    let command = "Write-Output \"TEMP=$env:TEMP\"; Write-Output \"TMP=$env:TMP\"; \
+                   Write-Output \"LOCALAPPDATA=$env:LOCALAPPDATA\"; \
+                   Set-Content -LiteralPath (Join-Path $env:TEMP 'probe.txt') -Value 'ok'; \
+                   if (Test-Path (Join-Path $env:TEMP 'probe.txt')) { 'TEMPWRITE' } else { 'TEMPDENIED' }";
+    let result = run_approved(&context, command, 120_000).await;
+    let stdout = result["stdout"].as_str().unwrap().to_string();
+    assert!(stdout.contains("TEMPWRITE"), "{stdout}{}", result["stderr"]);
+    let value_of = |name: &str| {
+        stdout
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name}=")))
+            .map(|value| value.trim_end().to_owned())
+            .unwrap_or_default()
+    };
+    let temp = value_of("TEMP").to_lowercase();
+    let tmp = value_of("TMP").to_lowercase();
+    let local = value_of("LOCALAPPDATA").to_lowercase();
+    // The first Primitive probe confirmed Windows rewrites these to the AppContainer profile:
+    // C:\Users\<user>\AppData\Local\Packages\ai-bridge.sandbox.<uuid>\AC\Temp
+    assert!(
+        temp.contains(r"\appdata\local\packages\ai-bridge.sandbox.") && temp.ends_with(r"\ac\temp"),
+        "the child TEMP is not the AppContainer profile storage: {stdout}"
+    );
+    assert!(
+        tmp.contains(r"\appdata\local\packages\ai-bridge.sandbox."),
+        "the child TMP is not the AppContainer profile storage: {stdout}"
+    );
+    assert!(
+        local.contains(r"\packages\ai-bridge.sandbox."),
+        "the child LOCALAPPDATA is not the AppContainer profile storage: {stdout}"
+    );
+    assert_ne!(
+        temp,
+        std::env::temp_dir().to_string_lossy().to_lowercase(),
+        "the child received the user's temporary directory: {stdout}"
+    );
+    if let Some(user_local) = std::env::var_os("LOCALAPPDATA") {
+        assert_ne!(
+            local,
+            user_local.to_string_lossy().to_lowercase(),
+            "the child received the user's local application data: {stdout}"
+        );
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_runs_a_fixture_toolchain_only_through_its_grant() {
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let home = output.path().join("home");
+    let bin = home.join(".cargo").join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    // A disposable copy of a system executable: read/execute on the granted root, no compiler and
+    // no change to the real toolchain.
+    let whoami = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+    )
+    .join("System32")
+    .join("whoami.exe");
+    std::fs::copy(&whoami, bin.join("fixture.exe")).unwrap();
+    let mut context = context(workspace.path(), output.path());
+    context.toolchain_home = Some(home.clone());
+    let program = bin.join("fixture.exe");
+    let read_only = bin.join("read-only.txt");
+    std::fs::write(&read_only, b"locked-bytes").unwrap();
+    let new_file = bin.join("new.txt");
+    let control = workspace.path().join("control.txt");
+    let command = format!(
+        "& '{program}'; \
+         Set-Content -LiteralPath '{control}' -Value 'ok'; \
+         try {{ [IO.File]::WriteAllText('{read_only}','changed'); 'WRITE-ALLOWED' }} catch {{ 'TOOLCHAIN-WRITE-DENIED' }}; \
+         try {{ [IO.File]::WriteAllText('{new}','new'); 'CREATE-ALLOWED' }} catch {{ 'TOOLCHAIN-CREATE-DENIED' }}",
+        program = program.display(),
+        control = control.display(),
+        read_only = read_only.display(),
+        new = new_file.display(),
+    );
+    let proposal = action(&context, "run_command", json!({"command": command})).await;
+    let read_execute = proposal.summary()["sandbox"]["readExecute"].clone();
+    assert_eq!(
+        read_execute,
+        json!([bin.to_string_lossy()]),
+        "the preview names the exact fixture toolchain: {read_execute}"
+    );
+    let result = ToolExecutor::new()
+        .execute(&context, proposal)
+        .await
+        .unwrap();
+    let transcript = format!("{}{}", result["stdout"], result["stderr"]);
+    assert_eq!(result["success"], true, "{transcript}");
+    assert!(!result["stdout"].as_str().unwrap().trim().is_empty());
+    assert!(
+        result["stdout"]
+            .as_str()
+            .unwrap()
+            .contains("TOOLCHAIN-WRITE-DENIED"),
+        "an existing toolchain file must not be writable: {transcript}"
+    );
+    assert!(
+        result["stdout"]
+            .as_str()
+            .unwrap()
+            .contains("TOOLCHAIN-CREATE-DENIED"),
+        "no new file may be created in the toolchain root: {transcript}"
+    );
+    assert!(!result["stdout"].as_str().unwrap().contains("WRITE-ALLOWED"));
+    assert!(!result["stdout"]
+        .as_str()
+        .unwrap()
+        .contains("CREATE-ALLOWED"));
+    assert_eq!(std::fs::read(&read_only).unwrap(), b"locked-bytes");
+    assert!(!new_file.exists());
+    // Positive control: the ordinary workspace root is writable at the same time.
+    assert_eq!(std::fs::read_to_string(control).unwrap().trim(), "ok");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_without_a_host_toolchain_home_grants_no_toolchain() {
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let mut context = context(workspace.path(), output.path());
+    // `None` is the production-safe default: no host home means no toolchain grant, never the
+    // real user home discovered behind the caller's back.
+    context.toolchain_home = None;
+    let proposal = action(
+        &context,
+        "run_command",
+        json!({"command": "Write-Output 'no toolchain'"}),
+    )
+    .await;
+    let read_execute = proposal.summary()["sandbox"]["readExecute"]
+        .as_array()
+        .unwrap()
+        .clone();
+    assert!(
+        read_execute.is_empty(),
+        "a missing host home must grant no toolchain: {read_execute:?}"
+    );
+    if let Some(home) = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+    {
+        let home = home.to_string_lossy().to_lowercase();
+        assert!(
+            !read_execute.iter().any(|path| path
+                .as_str()
+                .unwrap()
+                .to_lowercase()
+                .starts_with(&home)),
+            "the real user home must never be named: {read_execute:?}"
+        );
+    }
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_cannot_execute_a_copy_outside_the_toolchain_scope() {
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ungranted = output.path().join("ungranted").join("fixture.exe");
+    std::fs::create_dir_all(ungranted.parent().unwrap()).unwrap();
+    let whoami = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+    )
+    .join("System32")
+    .join("whoami.exe");
+    std::fs::copy(&whoami, &ungranted).unwrap();
+    // The disposable copy sits neither in the workspace nor in the fixture toolchain home. This
+    // does not depend on what the user has installed.
+    let context = context(workspace.path(), output.path());
+    let result = run_approved(
+        &context,
+        &format!("& '{}'; if (-not $?) {{ exit 1 }}", ungranted.display()),
+        60_000,
+    )
+    .await;
+    let transcript = format!("{}{}", result["stdout"], result["stderr"]).to_lowercase();
+    assert_eq!(result["success"], false, "{transcript}");
+    assert!(
+        transcript.contains("denied")
+            || transcript.contains("cannot")
+            || transcript.contains("access")
+            || transcript.contains("not recognized"),
+        "the ungranted copy must be refused: {transcript}"
+    );
+    assert!(
+        ungranted.is_file(),
+        "the test fixture itself must stay untouched"
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_cleanup_failure_is_visible_without_losing_output() {
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let context = context(workspace.path(), output.path());
+    std::fs::write(output.path().join(".fail-sandbox-cleanup"), "").unwrap();
+    let result = run_approved(&context, "Write-Output 'ran'", 120_000).await;
+    // The command ran: its exit code and output are kept, but the tool status must not be green.
+    assert_eq!(result["success"], false);
+    assert_eq!(result["exitCode"], 0);
+    assert!(result["stdout"].as_str().unwrap().contains("ran"));
+    assert!(
+        !result["sandboxCleanupErrors"]
+            .as_array()
+            .unwrap()
+            .is_empty(),
+        "{result}"
+    );
+    let notice = result["sandboxCleanupNotice"].as_str().unwrap();
+    assert!(notice.contains("did execute"), "{notice}");
+    assert!(!notice.to_lowercase().contains("not started"), "{notice}");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_cmd_shell_keeps_its_whole_script_verbatim() {
+    // A narrow check of the cmd quoting/verbatim contract only. Some cmd.exe built-ins
+    // (dir, del, ren, attrib) are known to fail inside the container; the preview and model text
+    // say so and recommend PowerShell. This is not a claim that cmd commands are generally
+    // compatible.
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let context = context(workspace.path(), output.path());
+    let proposal = action(
+        &context,
+        "run_command",
+        json!({"shell": "cmd", "command": "echo written>cmd.txt & type cmd.txt"}),
+    )
+    .await;
+    let result = ToolExecutor::new()
+        .execute(&context, proposal)
+        .await
+        .unwrap();
+    let transcript = format!("{}{}", result["stdout"], result["stderr"]);
+    assert_eq!(result["success"], true, "{transcript}");
+    assert!(
+        std::fs::read_to_string(workspace.path().join("cmd.txt"))
+            .unwrap()
+            .trim()
+            .eq_ignore_ascii_case("written"),
+        "{transcript}"
+    );
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_rejects_a_script_over_the_process_limit() {
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let context = context(workspace.path(), output.path());
+    let error = ToolExecutor::new()
+        .prepare(
+            &context,
+            "run_command",
+            &json!({"command": "x".repeat(40_000)}),
+        )
+        .await
+        .err()
+        .expect("a script whose quoting could exceed the process limit must be refused");
+    assert!(
+        error.contains("32767") && error.contains("command line"),
+        "{error}"
+    );
+    assert!(std::fs::read_dir(output.path()).unwrap().next().is_none());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_native_command_runs_external_tools_and_a_build_on_the_repository_drive() {
+    // The repository checkout's own drive is the fixture location, so this runs on any Windows
+    // checkout (here D:, which has no volume capability ACE on its root; CI covers its drive).
+    // The private PSDrive bootstrap must give the shell the approved cwd, and absolute external
+    // programs plus a real system-compiler build must run there.
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let ignore = repo.join("ignore");
+    std::fs::create_dir_all(&ignore).expect("the ignored fixture folder can be created");
+    let ignore = std::fs::canonicalize(ignore).expect("the ignored fixture folder is readable");
+    let workspace = tempfile::Builder::new()
+        .prefix("sandbox-repo-drive-exec-")
+        .tempdir_in(&ignore)
+        .expect("a disposable workspace on the repository drive");
+    let workspace = crate::native::sandbox::plain_canonical(
+        std::fs::canonicalize(workspace.path()).expect("the fixture workspace is readable"),
+    );
+    std::fs::write(workspace.join("child.txt"), "child-file").unwrap();
+    let tool = workspace.join("fixture-tool.exe");
+    let system = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+    );
+    let whoami = system.join("System32").join("whoami.exe");
+    let cmd = system.join("System32").join("cmd.exe");
+    std::fs::copy(&whoami, &tool).unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let mut context = context(&workspace, output.path());
+    // A distinct name from the C: offline-build test: parallel tests must not race this value.
+    const BUILD: &str = "AI_BRIDGE_TEST_REPO_DRIVE_BUILD_OUTPUT";
+    let target = workspace.join("out");
+    std::env::set_var(BUILD, &target);
+    context.command_env = vec![BUILD.into()];
+    let command = format!(
+        "$ErrorActionPreference='Stop'; \
+         Write-Output \"CWD=$($PWD.ProviderPath)\"; \
+         $global:LASTEXITCODE=999; & '{whoami}'; Write-Output \"WHOAMI-RC=$LASTEXITCODE\"; \
+         $global:LASTEXITCODE=999; & '{tool}'; Write-Output \"FIXTURE-RC=$LASTEXITCODE\"; \
+         & '{cmd}' /c \"echo EXTERNAL-MARKER\"; \
+         & '{cmd}' /c \"echo CHILD-CWD & cd & type child.txt\"; \
+         $out = Join-Path $env:{BUILD} 'd.dll'; \
+         New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null; \
+         Add-Type -TypeDefinition 'public class SandboxDriveFixture {{ public static int Answer() {{ return 7; }} }}' -OutputAssembly $out; \
+         if (Test-Path $out) {{ 'BUILT' }} else {{ 'MISSING' }}",
+        whoami = whoami.display(),
+        tool = tool.display(),
+        cmd = cmd.display(),
+    );
+    let result = run_approved(&context, &command, 120_000).await;
+    std::env::remove_var(BUILD);
+    let stdout = result["stdout"].as_str().unwrap().to_string();
+    let transcript = format!("{stdout}{}", result["stderr"]);
+    assert!(
+        stdout.contains("CWD="),
+        "the command was never dispatched: {transcript}"
+    );
+    assert!(
+        stdout.contains(&format!("CWD={}", workspace.display())),
+        "the shell location must be the approved cwd: {transcript}"
+    );
+    assert!(
+        stdout.contains("WHOAMI-RC=0") && stdout.contains("FIXTURE-RC=0"),
+        "both absolute external programs must succeed: {transcript}"
+    );
+    assert!(
+        stdout.contains("EXTERNAL-MARKER"),
+        "absolute cmd.exe output is missing: {transcript}"
+    );
+    assert!(
+        stdout.contains("CHILD-CWD") && stdout.contains("child-file"),
+        "cmd and the workspace file must work: {transcript}"
+    );
+    assert!(
+        stdout.contains("BUILT"),
+        "the offline build failed: {transcript}"
+    );
+    assert_eq!(result["success"], true, "{transcript}");
+    assert!(target.join("d.dll").is_file());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn windows_selected_environment_can_direct_a_real_offline_build() {
+    const NAME: &str = "AI_BRIDGE_TEST_BUILD_OUTPUT";
+    let workspace = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let target = workspace.path().join("out");
+    std::env::set_var(NAME, &target);
+    let mut context = context(workspace.path(), output.path());
+    context.command_env = vec![NAME.into()];
+    let command = format!(
+        "$out = Join-Path $env:{NAME} 'fixture.dll'; \
+         New-Item -ItemType Directory -Force -Path (Split-Path $out) | Out-Null; \
+         Add-Type -TypeDefinition 'public class SandboxFixture {{ public static int Answer() {{ return 42; }} }}' -OutputAssembly $out; \
+         if ((Test-Path $out) -and ((Get-Item $out).Length -gt 0)) {{ 'BUILT' }} else {{ 'MISSING' }}"
+    );
+    let proposal = action(
+        &context,
+        "run_command",
+        json!({"command": command, "timeout_ms": 120_000}),
+    )
+    .await;
+    assert_eq!(proposal.summary()["environment"], json!([NAME]));
+    let result = ToolExecutor::new()
+        .execute(&context, proposal)
+        .await
+        .unwrap();
+    std::env::remove_var(NAME);
+    assert_eq!(
+        result["success"], true,
+        "{}{}",
+        result["stdout"], result["stderr"]
+    );
+    assert!(result["stdout"].as_str().unwrap().contains("BUILT"));
+    let dll = target.join("fixture.dll");
+    assert!(dll.is_file(), "the offline build produced no output");
+    assert!(std::fs::metadata(dll).unwrap().len() > 0);
+}
+
+/// A repository with a local identity, so SafeGit (which reads no global config) can commit.
+fn repository(root: &Path) -> bool {
+    test_git(root, &["init", "-q"])
+        && test_git(root, &["config", "--local", "user.name", "Test"])
+        && test_git(
+            root,
+            &["config", "--local", "user.email", "test@example.invalid"],
+        )
+}
+
+#[tokio::test]
+async fn git_add_commit_branch_and_switch_are_exact_and_never_run_hooks() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !repository(root.path()) {
+        return;
+    }
+    // A repository config that names a program must not start it. `SafeGit` blanks this setting;
+    // without that, the index refresh would try to run it.
+    test_git(
+        root.path(),
+        &[
+            "config",
+            "--local",
+            "core.fsmonitor",
+            "definitely-not-a-real-fsmonitor-program",
+        ],
+    );
+    std::fs::write(root.path().join("file.txt"), "first\n").unwrap();
+    let ctx = context(root.path(), output.path());
+    let add = action(&ctx, "git_add", json!({"paths":["file.txt"]})).await;
+    assert_eq!(add.summary()["paths"], json!(["file.txt"]));
+    ToolExecutor::new().execute(&ctx, add).await.unwrap();
+    let staged = read(&ctx, "git_diff", json!({"staged":true})).await;
+    assert!(staged["content"].as_str().unwrap().contains("+first"));
+
+    // A repository hook that would leave a marker if it ran. The commit disables hooks.
+    let hooks = root.path().join(".git").join("hooks");
+    std::fs::create_dir_all(&hooks).unwrap();
+    let marker = root.path().join("hook-ran.txt");
+    std::fs::write(
+        hooks.join("pre-commit"),
+        format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+    )
+    .unwrap();
+    let commit = action(&ctx, "git_commit", json!({"message":"first commit"})).await;
+    assert_eq!(commit.summary()["hooksDisabled"], true);
+    assert_eq!(commit.summary()["message"], "first commit");
+    let result = ToolExecutor::new().execute(&ctx, commit).await.unwrap();
+    assert_eq!(result["status"], "ok");
+    assert!(!marker.exists(), "repository hooks must not run");
+    let log = read(&ctx, "git_log", json!({"count":5})).await;
+    assert!(log["content"].as_str().unwrap().contains("first commit"));
+
+    let branch = action(&ctx, "git_create_branch", json!({"branch":"feature/x"})).await;
+    assert_eq!(branch.summary()["branch"], "feature/x");
+    ToolExecutor::new().execute(&ctx, branch).await.unwrap();
+    // Uncommitted changes are in the way, so the switch refuses before touching anything.
+    std::fs::write(root.path().join("file.txt"), "dirty\n").unwrap();
+    let refused = ToolExecutor::new()
+        .prepare(&ctx, "git_switch", &json!({"branch":"feature/x"}))
+        .await;
+    assert!(refused.is_err_and(|error| error.contains("Uncommitted changes")));
+
+    // One exact tuple per call: the same arguments share a grant and a new message does not.
+    let staged = action(&ctx, "git_add", json!({"paths":["file.txt"]})).await;
+    ToolExecutor::new().execute(&ctx, staged).await.unwrap();
+    let first = action(&ctx, "git_commit", json!({"message":"first commit"})).await;
+    let same = action(&ctx, "git_commit", json!({"message":"first commit"})).await;
+    let other = action(&ctx, "git_commit", json!({"message":"other"})).await;
+    assert_eq!(
+        git::grant_key(&first.summary()),
+        git::grant_key(&same.summary())
+    );
+    assert_ne!(
+        git::grant_key(&first.summary()),
+        git::grant_key(&other.summary())
+    );
+}
+
+#[test]
+fn a_commit_disables_hooks_signing_and_maintenance() {
+    let author = git::Identity {
+        name: "Test Author".into(),
+        email: "test@example.invalid".into(),
+    };
+    let config = git::commit_config(&["filter.x.clean=".to_owned()], &author);
+    assert!(config.iter().any(|setting| setting == "filter.x.clean="));
+    assert!(config
+        .iter()
+        .any(|setting| setting == "user.name=Test Author"));
+    assert!(config
+        .iter()
+        .any(|setting| setting == "user.email=test@example.invalid"));
+    assert!(config.iter().any(|setting| setting == "gc.auto=0"));
+    assert!(config
+        .iter()
+        .any(|setting| setting == "maintenance.auto=false"));
+    // SafeGit's own empty hooks folder is the authority; no empty-value override is passed.
+    assert!(!config
+        .iter()
+        .any(|setting| setting.starts_with("core.hooksPath")));
+    // The bypass flag is not part of this tool's vocabulary at all.
+    assert!(!config.iter().any(|setting| setting.contains("no-verify")));
+}
+
+#[tokio::test]
+async fn git_add_refuses_a_filtered_file_and_switch_refuses_a_filtered_branch() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !repository(root.path()) {
+        return;
+    }
+    let ctx = context(root.path(), output.path());
+    std::fs::write(root.path().join(".gitattributes"), "*.bin filter=lfs\n").unwrap();
+    std::fs::write(root.path().join("data.bin"), "not really binary\n").unwrap();
+    let refused = ToolExecutor::new()
+        .prepare(&ctx, "git_add", &json!({"paths":["data.bin"]}))
+        .await;
+    assert!(refused.is_err_and(|error| error.contains("data.bin") && error.contains("filter")));
+    // Leave a clean working tree before the switch check: an untracked file would otherwise be
+    // refused as an uncommitted change before the filter scan runs.
+    std::fs::remove_file(root.path().join("data.bin")).unwrap();
+
+    // A branch whose tree sets a filter may not be checked out: the filter would be skipped.
+    assert!(test_git(root.path(), &["checkout", "-q", "-b", "base"]));
+    assert!(test_git(root.path(), &["add", ".gitattributes"]));
+    assert!(test_git(root.path(), &["commit", "-q", "-m", "attributes"]));
+    assert!(test_git(root.path(), &["checkout", "-q", "-b", "filtered"]));
+    assert!(test_git(root.path(), &["checkout", "-q", "base"]));
+    assert!(test_git(root.path(), &["rm", "-q", ".gitattributes"]));
+    assert!(test_git(
+        root.path(),
+        &["commit", "-q", "-m", "without attributes"]
+    ));
+    assert!(test_git(root.path(), &["checkout", "-q", "-b", "clean"]));
+    assert!(test_git(root.path(), &["checkout", "-q", "base"]));
+    let filtered = ToolExecutor::new()
+        .prepare(&ctx, "git_switch", &json!({"branch":"filtered"}))
+        .await;
+    assert!(filtered.is_err_and(|error| error.contains(".gitattributes")));
+
+    // The repository's own info/attributes is checked too.
+    let info = root.path().join(".git").join("info");
+    std::fs::create_dir_all(&info).unwrap();
+    std::fs::write(info.join("attributes"), "*.x filter=lfs\n").unwrap();
+    let from_info = ToolExecutor::new()
+        .prepare(&ctx, "git_switch", &json!({"branch":"clean"}))
+        .await;
+    assert!(from_info.is_err_and(|error| error.contains("info/attributes")));
+    std::fs::remove_file(info.join("attributes")).unwrap();
+
+    // A configured filter driver without an attribute is harmless and must keep working.
+    for (key, value) in [
+        ("filter.lfs.clean", "cat"),
+        ("filter.lfs.smudge", "cat"),
+        ("filter.lfs.required", "false"),
+    ] {
+        assert!(test_git(root.path(), &["config", "--local", key, value]));
+    }
+    assert!(ToolExecutor::new()
+        .prepare(&ctx, "git_switch", &json!({"branch":"clean"}))
+        .await
+        .is_ok());
+    std::fs::write(root.path().join("plain.txt"), "plain\n").unwrap();
+    assert!(ToolExecutor::new()
+        .prepare(&ctx, "git_add", &json!({"paths":["plain.txt"]}))
+        .await
+        .is_ok());
+}
+
+#[tokio::test]
+async fn a_commit_uses_the_global_author_when_the_repository_has_none() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !test_git(root.path(), &["init", "-q"]) {
+        return;
+    }
+    // Deliberately no local user.name/user.email: the user's file is the only source.
+    let home = output.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join(".gitconfig"),
+        "[user]\n\tname = Global Author\n\temail = global@example.invalid\n",
+    )
+    .unwrap();
+    std::fs::write(root.path().join("file.txt"), "content\n").unwrap();
+    assert!(test_git(root.path(), &["add", "file.txt"]));
+    let ctx = context(root.path(), output.path());
+    let commit = action(&ctx, "git_commit", json!({"message":"from global"})).await;
+    assert_eq!(commit.summary()["author"]["name"], "Global Author");
+    assert_eq!(
+        commit.summary()["author"]["email"],
+        "global@example.invalid"
+    );
+    let result = ToolExecutor::new().execute(&ctx, commit).await.unwrap();
+    assert_eq!(result["status"], "ok");
+}
+
+#[tokio::test]
+async fn a_repository_author_wins_over_the_users_global_file() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !repository(root.path()) {
+        return;
+    }
+    let home = output.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::write(
+        home.join(".gitconfig"),
+        "[user]\n\tname = Global Author\n\temail = global@example.invalid\n",
+    )
+    .unwrap();
+    std::fs::write(root.path().join("file.txt"), "content\n").unwrap();
+    assert!(test_git(root.path(), &["add", "file.txt"]));
+    let ctx = context(root.path(), output.path());
+    let commit = action(&ctx, "git_commit", json!({"message":"from repository"})).await;
+    assert_eq!(commit.summary()["author"]["name"], "Test");
+    assert_eq!(commit.summary()["author"]["email"], "test@example.invalid");
+}
+
+#[tokio::test]
+async fn a_commit_without_any_author_is_refused_before_approval() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !test_git(root.path(), &["init", "-q"]) {
+        return;
+    }
+    std::fs::write(root.path().join("file.txt"), "content\n").unwrap();
+    assert!(test_git(root.path(), &["add", "file.txt"]));
+    let ctx = context(root.path(), output.path());
+    // Keep the lookup out of any real XDG config on this machine.
+    let previous = std::env::var_os("XDG_CONFIG_HOME");
+    std::env::set_var("XDG_CONFIG_HOME", output.path().join("home"));
+    let refused = ToolExecutor::new()
+        .prepare(&ctx, "git_commit", &json!({"message":"no author"}))
+        .await;
+    match previous {
+        Some(value) => std::env::set_var("XDG_CONFIG_HOME", value),
+        None => std::env::remove_var("XDG_CONFIG_HOME"),
+    }
+    assert!(refused.is_err_and(|error| error.contains("user.name")));
+}
+
+#[tokio::test]
+async fn a_signed_commit_setting_does_not_start_a_signing_program() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !repository(root.path()) {
+        return;
+    }
+    std::fs::write(root.path().join("file.txt"), "content\n").unwrap();
+    assert!(test_git(root.path(), &["add", "file.txt"]));
+    // A file that is not an executable: if git tried to sign, it could not start it. The commit
+    // succeeds only because no signing program is started.
+    let marker = root.path().join("gpg-marker");
+    std::fs::write(&marker, "not a program\n").unwrap();
+    assert!(test_git(
+        root.path(),
+        &["config", "--local", "commit.gpgSign", "true"]
+    ));
+    assert!(test_git(
+        root.path(),
+        &["config", "--local", "gpg.program", marker.to_str().unwrap()]
+    ));
+    let ctx = context(root.path(), output.path());
+    let commit = action(&ctx, "git_commit", json!({"message":"unsigned"})).await;
+    let result = ToolExecutor::new().execute(&ctx, commit).await.unwrap();
+    assert_eq!(result["status"], "ok");
+    assert_eq!(std::fs::read_to_string(&marker).unwrap(), "not a program\n");
+}
+
+#[tokio::test]
+async fn git_writes_refuse_an_unknown_branch_and_an_invalid_name() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    if !repository(root.path()) {
+        return;
+    }
+    std::fs::write(root.path().join("a.txt"), "a").unwrap();
+    let ctx = context(root.path(), output.path());
+    assert!(ToolExecutor::new()
+        .prepare(&ctx, "git_switch", &json!({"branch":"missing"}))
+        .await
+        .is_err());
+    for name in ["-x", "a..b", "a b", "a~b", "a:b", "a.lock"] {
+        assert!(
+            ToolExecutor::new()
+                .prepare(&ctx, "git_create_branch", &json!({"branch":name}))
+                .await
+                .is_err(),
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn web_fetch_prepares_an_exact_url_and_refuses_a_non_web_or_credentialed_url() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let prepared = action(&ctx, "web_fetch", json!({"url":"https://example.com/a"})).await;
+    assert_eq!(prepared.summary()["url"], "https://example.com/a");
+    assert_eq!(prepared.summary()["host"], "example.com");
+    for url in ["file:///etc/passwd", "https://user:secret@example.com/"] {
+        assert!(ToolExecutor::new()
+            .prepare(&ctx, "web_fetch", &json!({"url":url}))
+            .await
+            .is_err());
+    }
+}
+
+#[tokio::test]
+async fn read_skill_takes_a_name_only_and_never_a_path() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let skill = ctx.skills_dir.join("release");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(
+        skill.join("SKILL.md"),
+        "---\nname: release\ndescription: Tag a release\n---\nTag it.\n",
+    )
+    .unwrap();
+    let prepared = ToolExecutor::new()
+        .prepare(&ctx, "read_skill", &json!({"name":"release"}))
+        .await
+        .unwrap();
+    match prepared {
+        PreparedTool::ReadOnly(value) => {
+            assert_eq!(value["name"], "release");
+            assert!(value["content"].as_str().unwrap().contains("Tag it."));
+        }
+        PreparedTool::Action(_) => panic!("read_skill must never need an approval"),
+    }
+    // A name the model chose can never become a path outside the skills folder.
+    for name in ["../release", "release/SKILL.md", "", "missing"] {
+        assert!(ToolExecutor::new()
+            .prepare(&ctx, "read_skill", &json!({"name":name}))
+            .await
+            .is_err());
+    }
+    // Plan mode keeps read-only tools, and a skill is one.
+    let mut plan = context(root.path(), output.path());
+    plan.plan_mode = true;
+    assert!(ToolExecutor::new()
+        .prepare(&plan, "read_skill", &json!({"name":"release"}))
+        .await
+        .is_ok());
+    // A skill the user turned off is not readable through the tool either, and the answer is the
+    // same one a name that was never installed gets. The choice file lives beside the skills folder
+    // (the data directory), exactly where the app writes it.
+    std::fs::write(
+        ctx.skills_dir
+            .parent()
+            .expect("the skills folder sits in the data directory")
+            .join("native-skills.json"),
+        "{\"disabled\":[\"release\"]}",
+    )
+    .unwrap();
+    let error = ToolExecutor::new()
+        .prepare(&ctx, "read_skill", &json!({"name":"release"}))
+        .await
+        .err()
+        .expect("a disabled skill is not readable");
+    assert_eq!(error, "There is no skill with that name");
+}
+
+#[tokio::test]
+async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let mut ctx = context(root.path(), output.path());
+    // Off is not a fallback: without a chosen provider the tool cannot be prepared at all.
+    let Err(error) = ToolExecutor::new()
+        .prepare(&ctx, "web_search", &json!({"query":"rust"}))
+        .await
+    else {
+        panic!("search with no provider must be refused");
+    };
+    assert!(error.contains("off in Settings"), "{error}");
+
+    ctx.web_search = Some(crate::native::web_search::Search {
+        provider: crate::native::web_search::Provider::Exa,
+        key: None,
+        endpoints: crate::native::web_search::Endpoints::default(),
+    });
+    for query in ["", "   ", "line\nbreak", "tab\there"] {
+        assert!(
+            ToolExecutor::new()
+                .prepare(&ctx, "web_search", &json!({"query":query}))
+                .await
+                .is_err(),
+            "{query:?}"
+        );
+    }
+    assert!(ToolExecutor::new()
+        .prepare(&ctx, "web_search", &json!({"query":"q".repeat(401)}))
+        .await
+        .is_err());
+    let prepared = action(&ctx, "web_search", json!({"query":"  rust json  "})).await;
+    let summary = prepared.summary();
+    assert_eq!(summary["tool"], "web_search");
+    assert_eq!(summary["query"], "rust json");
+    assert_eq!(summary["provider"], "Exa");
+    assert_eq!(summary["providerId"], "exa");
+    assert_eq!(summary["hasKey"], false);
+    // The approval never carries a key, even when one is configured.
+    ctx.web_search = Some(crate::native::web_search::Search {
+        provider: crate::native::web_search::Provider::Tavily,
+        key: Some("secret-value".into()),
+        endpoints: crate::native::web_search::Endpoints::default(),
+    });
+    let prepared = action(&ctx, "web_search", json!({"query":"rust"})).await;
+    assert!(!prepared.summary().to_string().contains("secret-value"));
+
+    // Research is what plan mode is for: the web readers may run after their approval, while a
+    // write is still refused.
+    ctx.plan_mode = true;
+    assert!(ToolExecutor::new()
+        .prepare(&ctx, "web_search", &json!({"query":"rust"}))
+        .await
+        .is_ok());
+    assert!(ToolExecutor::new()
+        .prepare(&ctx, "web_fetch", &json!({"url":"https://example.com/"}))
+        .await
+        .is_ok());
+    assert!(ToolExecutor::new()
+        .prepare(&ctx, "write_file", &json!({"path":"x","content":"y"}))
+        .await
+        .is_err());
+
+    // A delegated child never searches, even with a provider on.
+    ctx.plan_mode = false;
+    ctx.isolated_worktree = true;
+    let Err(error) = ToolExecutor::new()
+        .prepare(&ctx, "web_search", &json!({"query":"rust"}))
+        .await
+    else {
+        panic!("a delegated child must not search");
+    };
+    assert!(error.contains("delegated"), "{error}");
+    let Err(error) = ToolExecutor::new()
+        .prepare(&ctx, "web_fetch", &json!({"url":"https://example.com/"}))
+        .await
+    else {
+        panic!("a delegated child must not fetch");
+    };
+    assert!(error.contains("delegated"), "{error}");
 }

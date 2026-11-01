@@ -1,7 +1,7 @@
 import { useSettings } from '@/contexts/SettingsContext';
 import type { SettingKey } from '@/types/settings';
 
-type NumberKey = SettingKey.FONT_SIZE | SettingKey.LINE_HEIGHT | SettingKey.AUTO_SCROLL_THRESHOLD;
+type NumberKey = SettingKey.LINE_HEIGHT | SettingKey.AUTO_SCROLL_THRESHOLD;
 
 interface NumberSettingInputProps {
   settingKey: NumberKey;

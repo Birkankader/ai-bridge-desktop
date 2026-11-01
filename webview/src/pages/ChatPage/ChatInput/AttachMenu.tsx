@@ -9,6 +9,13 @@ interface Props {
   addImageAttachment: (file: File) => Promise<void>;
   addFileAttachment: (absolutePath: string, fileName: string, size?: number) => void;
   addFolderAttachment: (absolutePath: string, folderName: string) => void;
+  /** The exact model takes images; text files do not depend on this. */
+  imagesEnabled?: boolean;
+  /**
+   * Folders are a path line for the CLI and ACP runtimes; the built-in agent refuses them, so a
+   * native chat is not offered the item at all rather than being offered a refusal.
+   */
+  foldersEnabled?: boolean;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -18,6 +25,8 @@ export function AttachMenu(props: Props) {
     addImageAttachment,
     addFileAttachment,
     addFolderAttachment,
+    imagesEnabled = true,
+    foldersEnabled = true,
     isOpen,
     onClose,
   } = props;
@@ -76,24 +85,29 @@ export function AttachMenu(props: Props) {
     <div ref={menuRef}>
       {isOpen && (
         <div className="absolute bottom-full start-0 mb-1 w-40 py-1 bg-surface-overlay border border-border-default rounded-md shadow-lg z-30">
-          <button onClick={handleAttachImage} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
+          <button onClick={handleAttachImage} disabled={!imagesEnabled} title={!imagesEnabled ? t('native.imagesUnavailable') : undefined} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2 disabled:opacity-50 disabled:hover:bg-transparent">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
             </svg>
             {t('chatInput.attachMenu.image')}
           </button>
+          {!imagesEnabled && (
+            <p className="px-3 py-1 text-[0.8462rem] leading-snug text-text-tertiary">{t('native.imagesUnavailable')}</p>
+          )}
           <button onClick={handleAttachFiles} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
             </svg>
             {t('chatInput.attachMenu.file')}
           </button>
-          <button onClick={handleAttachFolders} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-            </svg>
-            {t('chatInput.attachMenu.folder')}
-          </button>
+          {foldersEnabled && (
+            <button onClick={handleAttachFolders} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+              </svg>
+              {t('chatInput.attachMenu.folder')}
+            </button>
+          )}
         </div>
       )}
 

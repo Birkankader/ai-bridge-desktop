@@ -1,4 +1,5 @@
 import { useTranslation } from '@/i18n';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import type { ReviewBaseChange } from './useReviewBaseChanged';
 
 interface Props {
@@ -26,6 +27,8 @@ interface Props {
  */
 export function BaseChangedBanner({ change, refreshing, onRefresh }: Props) {
   const { t } = useTranslation('chat');
+  // Whose edit stopped fitting: the agent running this review's chat.
+  const agent = agentName(useChatHarness());
 
   const message =
     change.reason === 'unreadable'
@@ -33,7 +36,7 @@ export function BaseChangedBanner({ change, refreshing, onRefresh }: Props) {
       : change.reason === 'no-longer-applies'
         // The file is fine; the edit is what stopped fitting. Saying "cannot be
         // read" here sends the reviewer hunting for a problem with their file.
-        ? t('diffPage.baseChanged.noLongerApplies')
+        ? t('diffPage.baseChanged.noLongerApplies', { agent })
         : change.overlapsAccepted
           ? t('diffPage.baseChanged.conflict')
           : t('diffPage.baseChanged.outside');

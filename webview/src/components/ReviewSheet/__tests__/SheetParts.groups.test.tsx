@@ -42,7 +42,7 @@ function navFor(index: number, git: Record<string, { branch: string | null; chan
   };
 }
 
-const sheet = { titleId: 'sheet-title', registerEscape: () => () => {}, close: vi.fn() };
+const sheet = { titleId: 'sheet-title', registerEscape: () => () => {}, close: vi.fn(), expanded: false, toggleExpanded: vi.fn() };
 const inSheet = (node: React.ReactNode) => <SheetContext.Provider value={sheet}>{node}</SheetContext.Provider>;
 
 describe('the review sheet\'s file bar, grouped by project (board 2E)', () => {

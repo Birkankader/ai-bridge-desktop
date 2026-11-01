@@ -13,10 +13,14 @@ interface Props {
   status: RailSessionStatus;
   /** The project the row came from, when the list spans several (nested directories are included). */
   originLabel?: string;
+  /** The agent this chat stays on, when a new chat would start on another one. */
+  agentLabel?: string;
   /** This row is the list's one Tab stop; the others are reached with the arrow keys (roving tabindex). */
   tabStop?: boolean;
   /** The row took focus: the list makes it the Tab stop. */
   onFocusRow?: () => void;
+  /** The chevron of a chat that has child chats. */
+  childToggle?: { open: boolean; label: string; onToggle: () => void };
   /** Load the session in this window: exactly what picking it in the session dropdown does. */
   onSelect: () => void;
   onOpenInNewWindow: () => void;
@@ -24,22 +28,23 @@ interface Props {
   onDelete: () => void;
 }
 
-const DOT_CLASS: Record<'waiting' | 'running' | 'idle', string> = {
-  waiting: 'bg-state-warning-fg border-state-warning-fg',
-  running: 'bg-accent-primary border-accent-primary',
-  idle: 'bg-transparent border-text-disabled',
+export const RAIL_STATUS_DOT: Record<'waiting' | 'running', string> = {
+  waiting: 'bg-state-warning-fg',
+  running: 'bg-accent-primary animate-pulse-subtle',
 };
 
 /**
- * One chat in the rail (board 2A): a status dot, the title, and a quiet second
- * line that says what it is doing or how long ago it was touched.
+ * One chat in the rail, on one line: the title, and at its far end a quiet word when
+ * there is something to say (what it is doing, the folder it came from, an agent other
+ * than the one a new chat would start on). A chat that
+ * is doing nothing has no dot; when it was last touched is in its tooltip.
  *
  * Click loads it here; Ctrl/Cmd/Shift-click, a middle click or the row's menu
  * open it in a window of its own. The menu also renames and deletes, which the
  * session dropdown offered as hover icons. The state words are text, not only
  * the dot's colour.
  */
-export function RailSessionRow({ session, current, status, originLabel, tabStop = true, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete }: Props) {
+export function RailSessionRow({ session, current, status, originLabel, agentLabel, tabStop = true, onFocusRow, childToggle, onSelect, onOpenInNewWindow, onRename, onDelete }: Props) {
   const { t } = useTranslation('shell');
   const { t: tc } = useTranslation('common');
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -105,26 +110,24 @@ export function RailSessionRow({ session, current, status, originLabel, tabStop 
 
   const items: RailMenuItem[] = [
     { id: 'window', label: t('rail.openInNewWindow'), onSelect: onOpenInNewWindow },
+    { id: 'copy', label: t('rail.copyTitle'), onSelect: () => { void navigator.clipboard?.writeText(session.title); } },
     { id: 'rename', label: tc('sessionList.renameSession'), onSelect: startRename },
     { id: 'delete', label: tc('sessionList.deleteSession'), onSelect: onDelete, danger: true },
   ];
 
-  const dot = status ?? 'idle';
-  const sub = status === 'waiting'
+  const trailing = status === 'waiting'
     ? t('rail.waiting')
     : status === 'running'
       ? t('rail.running')
-      : [originLabel, session.updatedAt ? getRelativeTime(session.updatedAt) : null].filter(Boolean).join(' · ') || null;
+      : originLabel ?? agentLabel ?? null;
+  const updated = session.updatedAt ? getRelativeTime(session.updatedAt) : null;
 
-  const surface = current
-    ? 'bg-surface-raised border-border-default'
-    : 'border-transparent hover:bg-surface-hover';
+  const surface = current ? 'bg-surface-raised' : 'hover:bg-surface-hover';
 
   return (
     <li className="group relative" onContextMenu={handleContextMenu}>
       {isEditing ? (
-        <div className={`flex items-start gap-2.5 rounded-lg border px-2 py-[7px] ${surface}`}>
-          <span aria-hidden="true" className={`mt-[5px] h-2 w-2 shrink-0 rounded-full border-[1.5px] ${DOT_CLASS[dot]}`} />
+        <div className={`flex h-7 items-center rounded-md px-2 ${surface}`}>
           <input
             ref={inputRef}
             type="text"
@@ -143,22 +146,36 @@ export function RailSessionRow({ session, current, status, originLabel, tabStop 
             onClick={handleClick}
             onAuxClick={handleAuxClick}
             aria-current={current ? 'page' : undefined}
-            title={session.title}
+            title={[session.title, agentLabel, updated].filter(Boolean).join('\n')}
             data-rail-session={session.id}
             tabIndex={tabStop ? 0 : -1}
             onFocus={onFocusRow}
-            className={`flex w-full items-start gap-2.5 rounded-lg border px-2 py-[7px] text-start text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ${surface}`}
+            className={`flex h-7 w-full items-center gap-2 rounded-md px-2 text-start text-[1rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover:pe-7 group-focus-within:pe-7 ${childToggle ? 'ps-6' : ''} ${surface} ${current ? 'font-medium' : ''}`}
           >
-            <span aria-hidden="true" className={`mt-[5px] h-2 w-2 shrink-0 rounded-full border-[1.5px] ${DOT_CLASS[dot]} ${status === 'running' ? 'animate-pulse-subtle' : ''}`} />
-            <span className="flex min-w-0 flex-1 flex-col gap-px pe-5">
-              <span className="line-clamp-2 break-words text-[1rem] font-medium leading-[1.35]">{session.title}</span>
-              {sub && (
-                <span className={`truncate text-[0.923rem] ${status === 'waiting' ? 'font-semibold text-state-warning-fg' : 'text-text-secondary'}`}>
-                  {sub}
-                </span>
-              )}
-            </span>
+            {status && <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${RAIL_STATUS_DOT[status]}`} />}
+            <span className="min-w-0 flex-1 truncate">{session.title}</span>
+            {trailing && (
+              <span className={`max-w-[45%] shrink-0 truncate text-[0.923rem] font-normal group-hover:hidden group-focus-within:hidden ${status === 'waiting' ? 'text-state-warning-fg' : 'text-text-tertiary'}`}>
+                {trailing}
+              </span>
+            )}
           </button>
+          {childToggle && (
+            <button
+              type="button"
+              onClick={childToggle.onToggle}
+              aria-expanded={childToggle.open}
+              aria-label={childToggle.label}
+              title={childToggle.label}
+              tabIndex={tabStop ? 0 : -1}
+              data-rail-child-toggle
+              className="absolute start-0.5 top-0.5 grid h-6 w-5 place-items-center rounded-md text-text-tertiary hover:bg-surface-pressed hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            >
+              <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className={`rtl:-scale-x-100 transition-transform ${childToggle.open ? 'rotate-90' : ''}`}>
+                <path d="M3.5 1.5 7 5 3.5 8.5" />
+              </svg>
+            </button>
+          )}
           <button
             ref={moreRef}
             type="button"
@@ -166,7 +183,7 @@ export function RailSessionRow({ session, current, status, originLabel, tabStop 
             aria-haspopup="menu"
             tabIndex={tabStop ? 0 : -1}
             aria-label={t('rail.moreActions', { title: session.title })}
-            className="absolute end-1 top-1.5 grid h-6 w-6 place-items-center rounded-md text-text-secondary opacity-0 hover:bg-surface-pressed hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            className="absolute end-0.5 top-0.5 grid h-6 w-6 place-items-center rounded-md text-text-secondary opacity-0 hover:bg-surface-pressed hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
           >
             <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <circle cx="3.5" cy="8" r="1.2" />

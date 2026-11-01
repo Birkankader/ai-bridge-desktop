@@ -6,19 +6,19 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { SettingKey } from '@/types/settings';
 import { SettingSection } from '../common';
-import { HARNESS_IDS, isAcpHarness, MessageType, type AcpHarnessId, type HarnessStatus } from '@/shared';
+import { isAcpHarness, MessageType, type AcpHarnessId, type HarnessId, type HarnessStatus } from '@/shared';
 import { HarnessCard } from './HarnessCard';
 
 /** `--version` probes start each harness once, which takes a few seconds for a node-based one. */
 const STATUS_TIMEOUT_MS = 90_000;
 
 /**
- * Every harness AI Bridge can run, with whether it is found here, where, and
- * which version — so the user sees what switching would need before switching.
- * A missing ACP harness installs with one click; one that lives where AI Bridge
- * cannot guess (a source checkout run with `pnpm dsh`) is entered as its location.
+ * One agent AI Bridge can run, with whether it is found here, where, and which
+ * version — so the user sees what switching would need before switching. A missing
+ * ACP harness installs with one click; one that lives where AI Bridge cannot guess
+ * (a source checkout run with `pnpm dsh`) is entered as its location.
  */
-export function HarnessStatusSection() {
+export function HarnessStatusSection({ harness: id }: { harness: HarnessId }) {
   const { t } = useTranslation('settings');
   const { send, subscribe } = useBridge();
   const { settings } = useSettings();
@@ -86,21 +86,22 @@ export function HarnessStatusSection() {
       titleAction={refreshButton}
     >
       {loadError && <p role="alert" className="text-sm text-state-error-fg py-2">{t('harnesses.loadError')}</p>}
-      <ul className="space-y-3 py-3">
-        {HARNESS_IDS.map((id) => (
-          <HarnessCard
-            key={id}
-            harness={id}
-            status={byId.get(id) ?? null}
-            checking={loading && !byId.has(id)}
-            inUse={id === settings[SettingKey.HARNESS]}
-            installing={isAcpHarness(id) && installing[id] === true}
-            installError={isAcpHarness(id) ? installErrors[id] : undefined}
-            onInstall={isAcpHarness(id) ? () => void install(id) : undefined}
-            onLocationSaved={() => void refresh()}
-          />
-        ))}
+      <ul className="py-3">
+        <HarnessCard
+          harness={id}
+          status={byId.get(id) ?? null}
+          checking={loading && !byId.has(id)}
+          inUse={id === settings[SettingKey.HARNESS]}
+          installing={isAcpHarness(id) && installing[id] === true}
+          installError={isAcpHarness(id) ? installErrors[id] : undefined}
+          onInstall={isAcpHarness(id) ? () => void install(id) : undefined}
+          onLocationSaved={() => void refresh()}
+        />
       </ul>
     </SettingSection>
   );
 }
+
+export const ClaudeStatusPanel = () => <HarnessStatusSection harness="claude" />;
+export const OpenCodeStatusPanel = () => <HarnessStatusSection harness="opencode" />;
+export const DeepSeekStatusPanel = () => <HarnessStatusSection harness="deepseek" />;

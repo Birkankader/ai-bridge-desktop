@@ -145,6 +145,17 @@ describe('useAttachments - adding an image', () => {
     expect(image.dataUrl).toBe(`data:image/png;base64,${PNG_BASE64}`);
   });
 
+  it('refuses an image when the composer capability is off and accepts it when on', async () => {
+    const off = renderHook(() => useAttachments({ enabled: false }));
+    await run(() => off.result.current.addImageAttachment(pngFile('shot.png')));
+    expect(off.result.current.attachments).toHaveLength(0);
+    expect(off.result.current.error).not.toBeNull();
+
+    const on = renderHook(() => useAttachments({ enabled: true }));
+    await run(() => on.result.current.addImageAttachment(pngFile('shot.png')));
+    expect(on.result.current.attachments).toHaveLength(1);
+  });
+
   it('names a nameless image "image.png"', async () => {
     const { result } = renderHook(() => useAttachments());
 

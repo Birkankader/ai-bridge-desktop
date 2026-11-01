@@ -7,6 +7,7 @@ import { useSessionContext } from '../../../contexts/SessionContext';
 import { InputModeValues } from '../../../types/chatInput';
 import type { PendingPlanApproval } from '../../../hooks/usePendingPlanApproval';
 import { useTranslation } from '@/i18n';
+import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 
 interface Props {
   pending: PendingPlanApproval;
@@ -19,6 +20,8 @@ export function AcceptPlanPanel(props: Props) {
   const { stop } = useChatStreamContext();
   const { setInputMode } = useSessionContext();
   const { t } = useTranslation('chat');
+  // The plan belongs to whichever agent is running this chat.
+  const agent = agentName(useChatHarness());
 
   const options: OptionItem[] = useMemo(() => [
     { key: '1', label: t('acceptPlan.options.autoAccept') },
@@ -55,7 +58,7 @@ export function AcceptPlanPanel(props: Props) {
       subtitle={t('acceptPlan.subtitle')}
       options={options}
       onOptionSelect={handleOptionSelect}
-      textareaPlaceholder={t('acceptPlan.textareaPlaceholder')}
+      textareaPlaceholder={t('acceptPlan.textareaPlaceholder', { agent })}
       onTextSubmit={handleTextSubmit}
       onCancel={handleCancel}
     />

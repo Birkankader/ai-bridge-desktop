@@ -37,6 +37,8 @@ export class SessionMetaDto {
   sessionDir?: string;
   /** The runtime this conversation started on; absent for historical Claude Code sessions. */
   harness?: HarnessId;
+  /** How many chats this one started, when listing it tells; the rail asks for the rows. */
+  childCount?: number;
 }
 
 /**

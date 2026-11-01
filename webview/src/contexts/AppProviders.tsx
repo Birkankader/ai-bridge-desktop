@@ -29,7 +29,7 @@ import { CommandPaletteProvider } from '../commandPalette/CommandPaletteProvider
 import { useApi } from './ApiContext';
 import { SessionState } from '../types';
 import type { LoadedMessageDto } from '../types';
-import { MessageType, type EngineEventEnvelope } from '@/shared';
+import { MessageType, type EngineEventEnvelope, type NativeChatModel } from '@/shared';
 import { projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
 import { isValidInputMode } from '@/types/chatInput';
 import { markStartup } from '@/performance/startupDiagnostics';
@@ -60,7 +60,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
     loadSessions, currentSessionId, navigateToNewSession,
     isNewlyCreatedSession, setSessionState, syncEffectiveMode,
   } = useSessionContext();
-  const { loadMessages, prependOlderMessages, setPaginationState, resetForSessionSwitch } = useChatStreamContext();
+  const { loadMessages, prependOlderMessages, setPaginationState, resetForSessionSwitch, setNativeModel } = useChatStreamContext();
   const { settings } = useSettings();
   // Not read directly — it is what makes the session-loading effect re-run when
   // a navigation swaps the working directory alongside the session id.
@@ -212,6 +212,12 @@ export function SessionLoader({ children }: { children: ReactNode }) {
           initialCreationRef.current = null;
           markStartup('history-received');
           loadMessages(rawMessages);
+          // The built-in agent's chat keeps its own profile and model; the chip, the picker and
+          // the attachment capability read them from here instead of the active profile. Optional:
+          // a provider that predates this setter must not take the session loader down with it.
+          setNativeModel?.(message.payload.runtimeId === 'native' && message.payload.nativeModel
+            ? message.payload.nativeModel as NativeChatModel
+            : null);
         }
         setPaginationState(!!hasMore, oldestUuid ?? null);
 
@@ -226,7 +232,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
         }
       }
     });
-  }, [subscribe, loadMessages, prependOlderMessages, setPaginationState, isNewlyCreatedSession, syncEffectiveMode, navigateToNewSession]);
+  }, [subscribe, loadMessages, prependOlderMessages, setPaginationState, isNewlyCreatedSession, syncEffectiveMode, navigateToNewSession, setNativeModel]);
 
   return <>{children}</>;
 }

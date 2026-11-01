@@ -25,14 +25,15 @@ describe('wording that used to name the editor', () => {
   });
 
   it('describes the automatic edit mode as accepting file edits without asking', () => {
-    const english = 'Claude will make file edits without asking for approval';
+    const english = '{{agent}} will make file edits without asking for approval';
     expect(read('en', 'aibridge', ['modes', 'auto_edit', 'description'])).toBe(english);
     // The fallback the mode tag and the mode menu use when a catalog has no entry.
-    expect(INPUT_MODES.auto_edit.description).toBe(english);
+    // It names no agent: the catalog's sentence names the one running the chat.
+    expect(INPUT_MODES.auto_edit.description).toBe('Makes file edits without asking for approval');
     // Turkish is translated, like the neighbouring modes; the others keep the English text those
     // locales already use for the mode names and descriptions.
     expect(read('tr', 'aibridge', ['modes', 'auto_edit', 'description'])).toBe(
-      'Claude dosya düzenlemelerini onayınızı istemeden yapar.',
+      '{{agent}} dosya düzenlemelerini onayınızı istemeden yapar.',
     );
     for (const locale of LOCALES) {
       const text = read(locale, 'aibridge', ['modes', 'auto_edit', 'description']);

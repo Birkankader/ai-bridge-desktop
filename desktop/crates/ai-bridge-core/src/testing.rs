@@ -2,8 +2,8 @@
 //! [`Services`] over a temporary home directory. No window, no network, no real `claude`.
 
 use crate::host::{
-    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, UpdateCheck,
-    UpdateProgress, WatchHandle,
+    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, TaskbarState,
+    UpdateCheck, UpdateProgress, WatchHandle, WindowChrome, WindowTheme,
 };
 use crate::paths::Paths;
 use crate::protocol::Envelope;
@@ -65,6 +65,15 @@ pub(crate) enum HostCall {
     OpenSettings(Option<String>, Option<String>),
     OpenTerminal(String),
     OpenDevtools(Option<String>),
+    WindowChrome(String),
+    WindowMinimize(String),
+    WindowToggleMaximize(String),
+    WindowClose(String),
+    WindowStartDragging(String),
+    WindowReady(String),
+    SetWindowTheme(String, WindowTheme),
+    SetTaskbarState(String, TaskbarState),
+    RevealPath(String),
     OpenUrl(String),
     PickFiles(PickMode, bool),
     ShowNotification(String, String, Option<String>),
@@ -84,6 +93,10 @@ pub(crate) struct RecordingHost {
     failure: Mutex<Option<HostError>>,
     picked: Mutex<Vec<String>>,
     updater: Mutex<Option<UpdaterScript>>,
+    /// What `window_chrome` answers; a decorated, unmaximized window by default.
+    chrome: Mutex<Option<WindowChrome>>,
+    /// The native provider's secret store. A fake: the real store and a real key are never touched.
+    credentials: Arc<crate::credential_store::FakeCredentialStore>,
 }
 
 /// What a recording host's updater answers.
@@ -127,9 +140,19 @@ impl RecordingHost {
         *self.picked.lock().unwrap() = paths;
     }
 
+    /// What `window_chrome` answers from now on.
+    pub(crate) fn set_chrome(&self, chrome: WindowChrome) {
+        *self.chrome.lock().unwrap() = Some(chrome);
+    }
+
     /// Give the host an updater that answers as `script` says.
     pub(crate) fn set_updater(&self, script: UpdaterScript) {
         *self.updater.lock().unwrap() = Some(script);
+    }
+
+    /// The fake secret store, so a test can look at what was written or make it refuse.
+    pub(crate) fn credentials(&self) -> &crate::credential_store::FakeCredentialStore {
+        &self.credentials
     }
 
     fn updater_script(&self) -> Option<UpdaterScript> {
@@ -219,6 +242,46 @@ impl Host for RecordingHost {
         self.record(HostCall::OpenDevtools(panel_id.map(Into::into)))
     }
 
+    async fn window_chrome(&self, panel_id: &str) -> HostResult<WindowChrome> {
+        self.record(HostCall::WindowChrome(panel_id.into()))?;
+        Ok(self.chrome.lock().unwrap().unwrap_or(WindowChrome {
+            decorated: true,
+            maximized: false,
+        }))
+    }
+
+    async fn window_minimize(&self, panel_id: &str) -> HostResult<()> {
+        self.record(HostCall::WindowMinimize(panel_id.into()))
+    }
+
+    async fn window_toggle_maximize(&self, panel_id: &str) -> HostResult<()> {
+        self.record(HostCall::WindowToggleMaximize(panel_id.into()))
+    }
+
+    async fn window_close(&self, panel_id: &str) -> HostResult<()> {
+        self.record(HostCall::WindowClose(panel_id.into()))
+    }
+
+    async fn window_start_dragging(&self, panel_id: &str) -> HostResult<()> {
+        self.record(HostCall::WindowStartDragging(panel_id.into()))
+    }
+
+    async fn window_ready(&self, panel_id: &str) -> HostResult<()> {
+        self.record(HostCall::WindowReady(panel_id.into()))
+    }
+
+    async fn set_window_theme(&self, panel_id: &str, theme: WindowTheme) -> HostResult<()> {
+        self.record(HostCall::SetWindowTheme(panel_id.into(), theme))
+    }
+
+    async fn set_taskbar_state(&self, panel_id: &str, state: TaskbarState) -> HostResult<()> {
+        self.record(HostCall::SetTaskbarState(panel_id.into(), state))
+    }
+
+    async fn reveal_path(&self, path: &str) -> HostResult<()> {
+        self.record(HostCall::RevealPath(path.into()))
+    }
+
     async fn open_url(&self, url: &str) -> HostResult<()> {
         self.record(HostCall::OpenUrl(url.into()))
     }
@@ -277,6 +340,10 @@ impl Host for RecordingHost {
         self.updater_script()
             .ok_or_else(|| HostError::Rejected(crate::host::UPDATES_NOT_CONFIGURED.into()))?
             .install
+    }
+
+    fn credential_store(&self) -> Arc<dyn crate::credential_store::CredentialStore> {
+        self.credentials.clone()
     }
 }
 

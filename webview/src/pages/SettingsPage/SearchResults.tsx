@@ -1,6 +1,7 @@
 import { SettingRow } from './common';
 import { useScopeKey } from './common/useScopeKey';
 import { useTranslation } from '@/i18n';
+import { HARNESS_LABELS } from '@/shared';
 import { categoryById, labelOf, type SettingEntry } from './catalog';
 import { useSettingsSearch } from './SettingsSearch';
 
@@ -24,7 +25,7 @@ export function SearchResults({ results }: { results: SettingEntry[] }) {
       <div className="workbench-setting-section-body">
         {results.map((entry) => {
           const category = categoryById(entry.category);
-          const crumb = [t(category.label), entry.group && t(entry.group)].filter(Boolean).join(' › ');
+          const crumb = [t(category.label), entry.agent && HARNESS_LABELS[entry.agent], entry.group && t(entry.group)].filter(Boolean).join(' › ');
           const Row = entry.component;
           return (
             <div key={entry.id} data-setting-id={entry.id} className="workbench-setting-entry">

@@ -19,7 +19,7 @@ use crate::files::suggestion::{
 };
 use crate::files::{rank_files, FileEntry};
 use crate::protocol::Envelope;
-use crate::router::{Ctx, HandlerResult};
+use crate::router::{Ctx, HandlerError, HandlerResult};
 use crate::settings::claude::read_merged_claude_settings;
 use serde_json::Value;
 
@@ -89,6 +89,68 @@ pub(super) async fn list_project_files(ctx: Ctx, request: Envelope) -> HandlerRe
     let index = ctx.services.apps.files.fetch(&working_dir).await;
     let ranked = rank_files(&index.files, &index.dirs, &query, limit);
     ctx.ack(&request, fields([("files", entries_json(&ranked))]));
+    Ok(())
+}
+
+/// `LIST_PROJECT_DIRECTORY { workingDir, path }`: one level of the project file panel.
+pub(super) async fn list_project_directory(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let working_dir = request
+        .payload_str("workingDir")
+        .unwrap_or_default()
+        .to_owned();
+    let relative = request.payload_str("path").unwrap_or("").to_owned();
+    if working_dir.is_empty() {
+        ctx.ack(
+            &request,
+            fields([
+                ("status", "error".into()),
+                ("error", "workingDir is required".into()),
+            ]),
+        );
+        return Ok(());
+    }
+    let answer =
+        tokio::task::spawn_blocking(move || crate::files::tree::list(&working_dir, &relative))
+            .await
+            .map_err(|e| HandlerError(e.to_string()))?;
+    match answer {
+        Ok(value) => ctx.ack(&request, value.as_object().cloned().unwrap_or_default()),
+        Err(error) => ctx.ack(
+            &request,
+            fields([("status", "error".into()), ("error", error.into())]),
+        ),
+    }
+    Ok(())
+}
+
+/// `READ_PROJECT_FILE { workingDir, path }`: one file, read-only and bounded.
+pub(super) async fn read_project_file(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let working_dir = request
+        .payload_str("workingDir")
+        .unwrap_or_default()
+        .to_owned();
+    let relative = request.payload_str("path").unwrap_or_default().to_owned();
+    if working_dir.is_empty() || relative.is_empty() {
+        ctx.ack(
+            &request,
+            fields([
+                ("status", "error".into()),
+                ("error", "workingDir and path are required".into()),
+            ]),
+        );
+        return Ok(());
+    }
+    let answer =
+        tokio::task::spawn_blocking(move || crate::files::tree::read(&working_dir, &relative))
+            .await
+            .map_err(|e| HandlerError(e.to_string()))?;
+    match answer {
+        Ok(value) => ctx.ack(&request, value.as_object().cloned().unwrap_or_default()),
+        Err(error) => ctx.ack(
+            &request,
+            fields([("status", "error".into()), ("error", error.into())]),
+        ),
+    }
     Ok(())
 }
 
@@ -303,22 +365,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_empty_query_lists_directories_only() {
+    async fn an_empty_query_lists_top_level_directories_and_files() {
         let rig = TestRig::new();
         let root = temp_dir();
+        touch(root.path(), "test.js");
         touch(root.path(), "src/a.ts");
-        touch(root.path(), "docs/b.md");
         let payload = ask(
             &rig,
             "LIST_PROJECT_FILES",
             json!({ "workingDir": root.path(), "query": "" }),
         )
         .await;
-        assert_eq!(paths_of(&payload), vec!["docs", "src"]);
-        for entry in payload["files"].as_array().unwrap() {
-            assert_eq!(entry["type"], "directory");
-            assert!(entry.get("matchIndices").is_none());
-        }
+        // `@` at the project root sees the file beside `src/`, not just the folder.
+        assert_eq!(paths_of(&payload), vec!["src", "test.js"]);
     }
 
     #[tokio::test]

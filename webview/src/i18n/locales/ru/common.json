@@ -188,6 +188,14 @@
     "quoteSelection": "Процитировать в ответе",
     "copyCode": "Копировать блок кода",
     "copyMessage": "Копировать сообщение",
+    "openFile": "Открыть файл",
+    "revealIn": "Показать в {{app}}",
+    "copyPath": "Копировать путь",
+    "fileManager": {
+      "explorer": "Проводник",
+      "finder": "Finder",
+      "files": "Файлы"
+    },
     "selectMessage": "Выделить сообщение",
     "copied": "Скопировано",
     "pasteUnavailable": "Не удалось прочитать буфер обмена. Вставьте с помощью {{shortcut}}."

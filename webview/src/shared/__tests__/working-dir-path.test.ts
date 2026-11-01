@@ -19,6 +19,13 @@ describe('normalizeWorkingDirPath', () => {
     expect(normalizeWorkingDirPath('/a/b/')).toBe('/a/b');
     expect(normalizeWorkingDirPath('C:\\a\\b\\')).toBe('C:/a/b');
   });
+
+  it('reads a verbatim Windows path the same as its ordinary spelling', () => {
+    expect(normalizeWorkingDirPath('\\\\?\\C:\\a\\b')).toBe('C:/a/b');
+    expect(normalizeWorkingDirPath('\\\\?\\UNC\\host\\share')).toBe('//host/share');
+    expect(isSameWorkingDir('\\\\?\\C:\\Repo', 'c:/repo/')).toBe(true);
+    expect(workingDirName('\\\\?\\C:\\a\\b')).toBe('b');
+  });
 });
 
 describe('isInsideWorkingDir', () => {

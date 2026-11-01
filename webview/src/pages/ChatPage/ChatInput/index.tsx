@@ -25,6 +25,8 @@ import { ContextWindowTag } from './ContextWindowTag';
 import { DragOverlay } from './DragOverlay';
 import { AttachMenu } from './AttachMenu';
 import { ModelSwitchOverlay, SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
+import { NativeModelPicker } from './NativeModelPicker';
+import { ChatAgentNotice } from './ChatAgentNotice';
 import { ModelTag } from './ModelTag';
 import { PromptMenu } from './PromptMenu';
 import { EffortChip } from './EffortChip';
@@ -57,8 +59,9 @@ import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
-import { INSERT_INTO_COMPOSER_EVENT, appendToDraft, type InsertIntoComposerDetail } from './composerEvents';
+import { INSERT_INTO_COMPOSER_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
+import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
 
 /** How long a draft must sit before Claude is started for it. */
 const PREWARM_AFTER_TYPING_MS = 400;
@@ -103,6 +106,10 @@ export const ChatInput = memo(function ChatInput() {
 
   const bridge = useBridgeContext();
   const { subscribe } = bridge;
+  // The built-in agent can always attach text files; images follow the exact profile's flag.
+  const { nativeModel } = chatStream;
+  const imagesEnabled = harness === 'native' ? nativeModel?.imageInput === true : capabilities.attachments;
+  const attachmentsEnabled = harness === 'native' ? true : capabilities.attachments;
   const [isFocused, setIsFocused] = useState(false);
   const paletteWasOpenRef = useRef(false);
   // Known path tokens (e.g. `src/file.ts`) inserted by an @-mention, highlighted as chips in the
@@ -121,7 +128,7 @@ export const ChatInput = memo(function ChatInput() {
     handlePaste,
     handleDrop,
     setIsDragOver,
-  } = useAttachments({ enabled: capabilities.attachments });
+  } = useAttachments({ enabled: attachmentsEnabled, imagesEnabled });
 
   // Keep the editor mounted when folded, preserving native undo, draft and
   // attachments. New external input (Alt+K, file drop, command) reveals it.
@@ -267,14 +274,14 @@ export const ChatInput = memo(function ChatInput() {
   // "/model sonnet" carries the name in detail.query so the overlay switches immediately.
   useEffect(() => {
     const handler = (e: Event) => {
-      if (!capabilities.modelSwitch) return;
+      if (harness !== 'native' && !capabilities.modelSwitch) return;
       const query = (e as CustomEvent<{ query?: string }>).detail?.query;
       setModelSwitchQuery(typeof query === 'string' ? query : null);
       setShowModelSwitch(true);
     };
     window.addEventListener(SWITCH_MODEL_EVENT, handler);
     return () => window.removeEventListener(SWITCH_MODEL_EVENT, handler);
-  }, [capabilities.modelSwitch]);
+  }, [capabilities.modelSwitch, harness]);
 
   // Hook up the command palette "Effort" item: cycles the level on click
   useEffect(() => {
@@ -328,10 +335,13 @@ export const ChatInput = memo(function ChatInput() {
   const workspaces = useWorkspacesOrNull();
   const chatWorkspace = workspaces?.chatWorkspace ?? null;
   const acrossProjects = chatWorkspace && chatWorkspace.projects.length > 1 ? chatWorkspace.projects : undefined;
-  // No ACP harness takes extra roots, so linked projects are used only with Claude Code: a harness
-  // chat is not offered projects to link, and says why (the footer of the menu, and the banner).
-  const harnessIgnoresLinks = harness !== 'claude' && workspaces?.status === 'ready';
-  const linkProjectToChat = workspaces?.status === 'ready' && harness === 'claude' ? workspaces.linkProject : undefined;
+  // Claude Code gets linked projects as `--add-dir` and the built-in agent as workspace roots; no ACP
+  // harness takes extra roots, so a harness chat is not offered projects to link, and says why (the
+  // footer of the menu, and the banner). Only a workspace that really has linked projects has anything to ignore.
+  const hasLinkedProjects = !!chatWorkspace && chatWorkspace.projects.length > 1;
+  const harnessUsesLinks = harness === 'claude' || harness === 'native';
+  const harnessIgnoresLinks = !harnessUsesLinks && hasLinkedProjects && workspaces?.status === 'ready';
+  const linkProjectToChat = workspaces?.status === 'ready' && harnessUsesLinks ? workspaces.linkProject : undefined;
   const reserveSessionId = chatStream.reserveSessionId;
   const onLinkProject = useCallback(
     async (project: WorkspaceProject, options: { saveAsWorkspace: boolean }): Promise<LinkOutcome> => {
@@ -404,29 +414,77 @@ export const ChatInput = memo(function ChatInput() {
     return () => window.removeEventListener(INSERT_INTO_COMPOSER_EVENT, handleInsert);
   }, [onChange, resetHistory, setCollapsed, textareaRef]);
 
-  // Hook up the command palette "Mention file..." item
+  // A command picked from the palette completes the draft to `/<name> ` so its argument can be
+  // typed. This replaces the draft (the palette clears the typed "/query" after its item ran), puts
+  // the caret at the end, and re-runs the `/` detection so the next Enter still goes through the
+  // command's expansion instead of sending the literal text to the model.
   useEffect(() => {
-    const handleMentionFromPalette = () => {
-      // Defer to the next tick so that the palette closes before we insert @
+    const handleSetDraft = (event: Event) => {
+      const text = (event as CustomEvent<SetComposerDraftDetail>).detail?.text;
+      if (typeof text !== 'string') return;
       setTimeout(() => {
-        const el = textareaRef.current;
-        if (!el) return;
-
-        // The palette opens from a button too, over a draft that must survive.
-        const draft = valueRef.current;
-        const next = draft && !/\s$/.test(draft) ? `${draft} @` : `${draft}@`;
-        onChange(next);
-        mention.detectMention(next, next.length);
-
+        onChange(text);
+        resetHistory();
+        setCollapsed(false);
         requestAnimationFrame(() => {
+          const el = textareaRef.current;
+          if (!el) return;
           el.focus();
-          setCaretOffset(el, next.length);
+          setCaretOffset(el, text.length);
+          paletteRef.current?.detectSlashCommand(text, text.length);
         });
       }, 0);
     };
-    window.addEventListener('command-palette:mention-file', handleMentionFromPalette);
-    return () => window.removeEventListener('command-palette:mention-file', handleMentionFromPalette);
+    window.addEventListener(SET_COMPOSER_DRAFT_EVENT, handleSetDraft);
+    return () => window.removeEventListener(SET_COMPOSER_DRAFT_EVENT, handleSetDraft);
+  }, [onChange, resetHistory, setCollapsed, textareaRef, paletteRef]);
+
+  // Hook up the command palette "Mention file..." item, and the Ctrl+P binding:
+  // both put the caret in the composer behind an `@`.
+  const openMentionPicker = useCallback(() => {
+    // Defer to the next tick so that a closing palette gets out of the way before `@` is inserted.
+    setTimeout(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+
+      // The palette opens from a button too, over a draft that must survive.
+      const draft = valueRef.current;
+      const next = draft && !/\s$/.test(draft) ? `${draft} @` : `${draft}@`;
+      onChange(next);
+      mention.detectMention(next, next.length);
+
+      requestAnimationFrame(() => {
+        el.focus();
+        setCaretOffset(el, next.length);
+      });
+    }, 0);
   }, [onChange, mention, textareaRef]);
+
+  useEffect(() => {
+    window.addEventListener('command-palette:mention-file', openMentionPicker);
+    return () => window.removeEventListener('command-palette:mention-file', openMentionPicker);
+  }, [openMentionPicker]);
+
+  // Ctrl/Cmd+P and Ctrl/Cmd+Shift+P ask the composer for one of its panels. The
+  // request is read here when the composer mounts too: the key is pressed at the
+  // window, sometimes on a page where this composer does not exist yet.
+  useEffect(() => {
+    const open = () => {
+      const panel = takeComposerPanelRequest();
+      if (!panel) return;
+      setCollapsed(false);
+      if (panel === 'slash') {
+        // The service owns the panel's state; its button is the same entry point.
+        paletteRef.current?.handleSlashButtonClick();
+        textareaRef.current?.focus();
+        return;
+      }
+      openMentionPicker();
+    };
+    open();
+    window.addEventListener(OPEN_COMPOSER_PANEL_EVENT, open);
+    return () => window.removeEventListener(OPEN_COMPOSER_PANEL_EVENT, open);
+  }, [openMentionPicker, setCollapsed, textareaRef]);
 
   // Focus on session change or when input becomes enabled
   useEffect(() => {
@@ -756,6 +814,7 @@ export const ChatInput = memo(function ChatInput() {
           onClose={dismissAutoFallback}
         />
       )}
+      <ChatAgentNotice />
       {/* A workspace window on a harness: the linked projects are not shared with the agent. */}
       {harnessIgnoresLinks && chatWorkspace && (
         <InputBanner message={tw('harness.linkedProjectsClaudeOnly')} />
@@ -799,7 +858,7 @@ export const ChatInput = memo(function ChatInput() {
             the panel on caret-in-@token; this also covers the paths that open
             it without a caret (e.g. the "/" toolbar button). */}
         {palette.showSlashCommands && !mention.isActive && (
-          <div className="absolute bottom-full start-0 z-30 mb-2 w-full">
+          <div data-slash-panel-slot>
             <CommandPalettePanel
               sections={palette.filteredSections}
               selectedSectionIndex={palette.selectedSectionIndex}
@@ -815,11 +874,15 @@ export const ChatInput = memo(function ChatInput() {
         {/* Model switch panel. Its chip is in this card's bottom row now (it was in the
             header), so the list opens upward from the card, as the composer placement does. */}
         {showModelSwitch && (
-          <ModelSwitchOverlay
-            placement="composer"
-            autoSelectQuery={modelSwitchQuery}
-            onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); }}
-          />
+          harness === 'native'
+            ? <div className="absolute bottom-full start-0 w-full z-30 mb-2">
+                <NativeModelPicker onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); }} />
+              </div>
+            : <ModelSwitchOverlay
+                placement="composer"
+                autoSelectQuery={modelSwitchQuery}
+                onClose={() => { setShowModelSwitch(false); setModelSwitchQuery(null); }}
+              />
         )}
 
         {/* Schedule-send popover (from the Context section). Floats above the
@@ -891,27 +954,29 @@ export const ChatInput = memo(function ChatInput() {
         {isEffortSaving && <p role="status" className="px-3 pb-1 text-xs text-text-tertiary">{t('common:effortControl.saving')}</p>}
         {effortError && <p role="alert" className="px-3 pb-1 text-xs text-state-error-fg">{effortError}</p>}
 
-        {/* Bottom row (board 2A): attach and the model, effort and permission-mode
-            chips at the start; commands, the context ring and send at the end.
-            min-w-0 must allow shrinking so that, when narrow, the chips are
-            truncated with an ellipsis instead of wrapping (issue #217). */}
-        <div className="workbench-composer-toolbar flex items-center justify-between">
-          <div className="flex items-center gap-0.5 xs:gap-1 min-w-0">
+        {/* Bottom row (board 2A): two wrapping groups — who runs the chat, then
+            how it behaves — and the actions that must stay whole. The groups wrap
+            as units, so a long model or mode name moves to its own line instead of
+            being clipped (issue #217, readability brief). */}
+        <div className="workbench-composer-toolbar flex flex-wrap items-center gap-1">
+          <div data-composer-group="identity" className="flex min-w-0 flex-wrap items-center gap-0.5 xs:gap-1">
             {/* The attach menu opens from this button, upward, so it anchors here. */}
             <div className="relative shrink-0">
               <AttachMenu
                 addImageAttachment={addImageAttachment}
                 addFileAttachment={addFileAttachment}
                 addFolderAttachment={addFolderAttachment}
+                imagesEnabled={imagesEnabled}
+                foldersEnabled={harness !== 'native'}
                 isOpen={showAttachMenu}
                 onClose={() => setShowAttachMenu(false)}
               />
               <button
                 type="button"
                 className="workbench-composer-control"
-                disabled={!capabilities.attachments}
+                disabled={!attachmentsEnabled}
                 onClick={() => setShowAttachMenu(prev => !prev)}
-                title={!capabilities.attachments ? t('native.attachmentsUnavailable') : t('chatInput.actionButtons.attachFile')}
+                title={!attachmentsEnabled ? t('native.attachmentsUnavailable') : t('chatInput.actionButtons.attachFile')}
                 aria-label={t('chatInput.actionButtons.attachFile')}
                 aria-haspopup="menu"
                 aria-expanded={showAttachMenu}
@@ -923,6 +988,9 @@ export const ChatInput = memo(function ChatInput() {
             </div>
             <ModelTag />
             {harness === 'native' && <PromptMenu />}
+          </div>
+
+          <div data-composer-group="behavior" className="flex min-w-0 flex-wrap items-center gap-0.5 xs:gap-1">
             {harness !== 'native' && <EffortChip />}
             {/* Anchor to the composer so narrow desktop panels also constrain the menu. */}
             <div className="flex items-center min-w-0" ref={modePanelRef}>
@@ -941,7 +1009,7 @@ export const ChatInput = memo(function ChatInput() {
 
           {/* The commands button and the send controls must always stay whole, so
               shrink-0 protects them (issue #217). */}
-          <div className="flex items-center gap-0.5 xs:gap-1 shrink-0">
+          <div className="ms-auto flex items-center gap-0.5 xs:gap-1 shrink-0">
             {/* The one way into commands and settings; typing "/" opens the same
                 panel. The panel closes itself on any press outside it, this
                 button included, so a press that found it open only closes it. */}

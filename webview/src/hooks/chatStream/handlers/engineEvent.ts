@@ -25,7 +25,8 @@ export function handleEngineEvent(rt: ChatStreamRuntime, message: IPCMessage): v
     rt.latest.onToolUseStartRef.current?.(event.name);
   } else if (event.type === 'error') {
     const error = new Error(event.message);
-    rt.set.setError(error);
+    // A failed native turn is its own transcript row, with its "Switch model…" action; setting the
+    // stream error as well printed the same sentence a second time in the banner below it.
     rt.latest.onErrorRef.current?.(error);
   } else if (event.type === 'turn_ended') {
     endStreaming(rt);

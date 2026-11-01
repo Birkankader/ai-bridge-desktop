@@ -9,6 +9,7 @@ import { useNow } from '@/hooks/useNow';
 import { ConversationDialog } from '@/components/ConversationTools/ConversationDialog';
 import { NativeCheckpointsDialog } from '@/components/ConversationTools/NativeCheckpointsDialog';
 import { NativePermissionPreview } from '../PermissionBanner/NativePermissionPreview';
+import { CommandApprovalExtras } from '../PermissionBanner/CommandApprovalExtras';
 import { ApprovalPanel } from '../ApprovalPanel';
 import { projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
 import { getTextContent } from '@/types';
@@ -28,32 +29,35 @@ function TaskPermission({ task }: { task: NativeTask }) {
   const { t } = useTranslation('chat');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [network, setNetwork] = useState(false);
   const inFlight = useRef(false);
   const permission = native?.pending.find(row => row.taskId === task.taskId)?.pendingPermission;
   if (!permission) return null;
-  const answer = async (approved: boolean) => {
+  const answer = async (approved: boolean, session = false) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true); setError('');
-    try { await native?.answer(task, approved); }
+    try { await native?.answer(task, approved, network, session); }
     catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { inFlight.current = false; setBusy(false); }
   };
   return <ApprovalPanel title={`${task.title} · ${permission.name}`} busy={busy} error={error} showCancelHint={false}
-    preview={<><NativePermissionPreview preview={permission.preview} />{task.workspace && <p className="break-all text-xs text-text-secondary">{t('delegation.permissionWorktree', { path: task.workspace.path, source: task.workspace.sourceCwd })} {t('delegation.notSandbox')}</p>}</>}
-    options={[{ key: '1', label: t('native.allowOnce') }, { key: '2', label: t('native.deny') }]}
-    onOptionSelect={index => { void answer(index === 0); }} onCancel={() => { void answer(false); }} />;
+    preview={<><NativePermissionPreview preview={permission.preview} workingDirectory={task.workspace?.path}
+      networkAllowed={network} showSafetyWarning={false} />{task.workspace && <p className="break-all text-xs text-text-secondary">{t('delegation.permissionWorktree', { path: task.workspace.path, source: task.workspace.sourceCwd })} {t('delegation.notSandbox')}</p>}</>}
+    beforeOptions={<CommandApprovalExtras preview={permission.preview} networkAllowed={network} onNetworkChange={setNetwork} />}
+    options={[{ key: '1', label: t('native.allowOnce') }, { key: '2', label: t('native.allowForTask') }, { key: '3', label: t('native.deny') }]}
+    onOptionSelect={index => { void answer(index < 2, index === 1); }} onCancel={() => { void answer(false); }} />;
 }
 
 function TaskSummary({ task, now }: { task: NativeTask; now: number }) {
   const { t } = useTranslation('chat');
-  const remaining = Math.max(0, Math.ceil((Date.parse(task.deadlineAt) - now) / 1000));
+  const remaining = task.deadlineAt ? Math.max(0, Math.ceil((Date.parse(task.deadlineAt) - now) / 1000)) : 0;
   return <div className="space-y-1 text-xs text-text-secondary">
     <p>{t(`delegation.status.${task.status}`)} · {t(task.workspace ? 'delegation.isolatedWorktree' : 'delegation.legacySharedWorkspace')}{task.readOnly ? ` · ${t('delegation.readOnly')}` : ''}</p>
     <p>{t('delegation.budget', { requests: task.consumed.requests, maxRequests: task.limits.maxRequests, tools: task.consumed.toolCalls, maxTools: task.limits.maxToolCalls })}</p>
     <p>{t('delegation.contextBytes', { used: task.consumed.contextJsonBytes, limit: task.limits.maxContextJsonBytes })}</p>
     <p>{t('delegation.parent', { id: task.parentSessionId })}</p>
-    <p>{t('delegation.deadline')}: <time dateTime={task.deadlineAt}>{new Date(task.deadlineAt).toLocaleString()}</time>{!isNativeTaskTerminal(task.status) ? ` · ${t('delegation.remaining', { seconds: remaining })}` : ''}</p>
+    {task.deadlineAt && <p>{t('delegation.deadline')}: <time dateTime={task.deadlineAt}>{new Date(task.deadlineAt).toLocaleString()}</time>{!isNativeTaskTerminal(task.status) ? ` · ${t('delegation.remaining', { seconds: remaining })}` : ''}</p>}
     <NativeUsage usage={task.usage} label={t('delegation.childUsage')} />
     {task.error && <p role="alert" className="text-state-error-fg">{task.error}</p>}
     {(task.status === 'uncertain' || task.result?.inspectionRequired) && <p role="alert" className="text-state-warning-fg">{t('delegation.inspection')}</p>}
@@ -122,7 +126,7 @@ export function NativeTasksPanel({ onClose }: { onClose: () => void }) {
         <p className="text-xs">{t('delegation.groupBudget', { requests: group.consumed.childRequests, tools: group.consumed.childToolCalls })}</p>
         <p className="text-xs">{t('delegation.parentBudget', { requests: group.parentUsage.requests })}</p>
         <p className="text-xs">{t('delegation.groupContextBytes', { used: group.consumed.childContextJsonBytes, limit: group.limits.maxChildContextJsonBytes })}</p>
-        <p className="text-xs">{t('delegation.groupDeadline')}: <time dateTime={group.deadlineAt}>{new Date(group.deadlineAt).toLocaleString()}</time>{['running', 'waiting', 'stopping'].includes(group.status) ? ` · ${t('delegation.remaining', { seconds: Math.max(0, Math.ceil((Date.parse(group.deadlineAt) - now) / 1000)) })}` : ''}</p>
+        {group.deadlineAt && <p className="text-xs">{t('delegation.groupDeadline')}: <time dateTime={group.deadlineAt}>{new Date(group.deadlineAt).toLocaleString()}</time>{['running', 'waiting', 'stopping'].includes(group.status) ? ` · ${t('delegation.remaining', { seconds: Math.max(0, Math.ceil((Date.parse(group.deadlineAt) - now) / 1000)) })}` : ''}</p>}
         <NativeUsage usage={group.parentUsage} label={t('delegation.parentUsage')} />
         <NativeUsage usage={group.childUsage} label={t('delegation.childrenUsage')} />
         {group.totalUsage ? <NativeUsage usage={group.totalUsage} label={t('delegation.totalUsage')} />

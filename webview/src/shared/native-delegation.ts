@@ -78,6 +78,43 @@ export interface NativeTaskWorkspaceAvailability {
   worktreeError?: string;
   savedChangesError?: string;
 }
+/** The exact parent-file diff one confirmation would write. */
+export interface NativeTaskApplyFile {
+  path: string;
+  change: 'added' | 'modified' | 'deleted' | 'mode_changed';
+  beforeText: string;
+  afterText: string;
+  conflict: string | null;
+}
+export interface NativeTaskApplyPreview {
+  applyId: string | null;
+  files: NativeTaskApplyFile[];
+  conflicts: Array<{ path: string; reason: string }>;
+  canApply: boolean;
+  expiresAt?: string;
+  message?: string;
+}
+export interface NativeTaskApplyResult {
+  status: string;
+  applyId: string;
+  files: string[];
+}
+/** One change run in a recorded native edit, for the review sheet's per-hunk revert. */
+export interface NativeEditRevertHunk {
+  beforeStart: number;
+  afterStart: number;
+  beforeLines: string[];
+  afterLines: string[];
+}
+export interface NativeEditRevertPreview {
+  previewId?: string;
+  path: string;
+  canRevert: boolean;
+  reason?: string;
+  fileLevel?: boolean;
+  hunks: NativeEditRevertHunk[];
+  expiresAt?: string;
+}
 
 /** Immutable owned evidence mirrored into root and child journals. */
 export interface NativeWorktreePreparedReceipt {
@@ -113,7 +150,10 @@ export interface NativeTask {
   createdAt: string;
   startedAt?: string;
   endedAt?: string;
-  deadlineAt: string;
+  /** Absent unless the parent asked for a time limit. */
+  deadlineAt?: string | null;
+  /** The earlier task whose saved changes this one started from. */
+  continuedFrom?: string | null;
   limits: { maxRequests: number; maxToolCalls: number; maxContextJsonBytes: number };
   consumed: { requests: number; toolCalls: number; contextJsonBytes: number };
   usage: NativeTaskUsage;
@@ -150,8 +190,9 @@ export interface NativeTaskGroup {
   revision: number;
   status: 'running' | 'waiting' | 'stopping' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
   tasks: NativeTask[];
-  deadlineAt: string;
-  limits: { maxChildren: 4; maxConcurrentChildren: 2; maxChildRequests: 32; maxChildToolCalls: 128; maxChildContextJsonBytes: number };
+  /** Set only by histories from when a group had a time limit. */
+  deadlineAt?: string | null;
+  limits: { maxChildren: number; maxConcurrentChildren: number; maxChildRequests: number; maxChildToolCalls: number; maxChildContextJsonBytes: number };
   consumed: { children: number; childRequests: number; childToolCalls: number; childContextJsonBytes: number };
   parentUsage: NativeTaskUsage;
   childUsage: NativeTaskUsage;

@@ -8,6 +8,7 @@
 
 use crate::opener;
 use ai_bridge_core::desktop_state::{self, Defaults, Geometry, MonitorArea, Placement};
+use std::sync::Arc;
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow,
@@ -218,12 +219,43 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .find(|w| w.label == MAIN_LABEL)
         .cloned()
         .ok_or_else(|| tauri::Error::WindowNotFound)?;
-    WebviewWindowBuilder::from_config(app, &config)?
+    let window = WebviewWindowBuilder::from_config(app, &config)?
+        .decorations(decorations())
+        .shadow(true)
+        .visible(false)
         .on_navigation(navigation_guard(app))
         .on_new_window(new_window_guard)
         .on_document_title_changed(follow_document_title)
-        .build()
+        .build()?;
+    show_if_the_page_never_does(&window);
+    Ok(window)
 }
+
+/// Whether the OS draws a title bar. On Windows the app header is the title bar
+/// (its empty space drags, and it carries minimize/maximize/close); Linux and
+/// macOS keep their own decorations, so the app draws no controls there.
+fn decorations() -> bool {
+    !cfg!(windows)
+}
+
+/// A window is opened hidden and shown when its page reports `WINDOW_READY`, so a
+/// start (or a restore) never flashes white before the first paint. If the page
+/// never gets that far, show it anyway: a window nobody can see is worse than one
+/// that paints late.
+fn show_if_the_page_never_does(window: &WebviewWindow) {
+    let window = window.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(SHOW_FALLBACK);
+        if window.is_visible().is_ok_and(|visible| !visible) {
+            if let Err(error) = window.show() {
+                tracing::debug!(%error, "a window that never reported ready was not shown");
+            }
+        }
+    });
+}
+
+/// How long the page gets to report its first paint before the window is shown anyway.
+const SHOW_FALLBACK: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn page_builder<'a>(
     app: &'a AppHandle,
@@ -236,6 +268,11 @@ fn page_builder<'a>(
         .title(title)
         .inner_size(size.0, size.1)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
+        .decorations(decorations())
+        .shadow(true)
+        // Kept: a frameless window still has to be resized from its edges.
+        .resizable(true)
+        .visible(false)
         .on_navigation(navigation_guard(app))
         .on_new_window(new_window_guard)
         .on_document_title_changed(follow_document_title)
@@ -249,7 +286,9 @@ pub fn open_page(
     title: &str,
     size: (f64, f64),
 ) -> tauri::Result<WebviewWindow> {
-    page_builder(app, label, path, title, size).build()
+    let window = page_builder(app, label, path, title, size).build()?;
+    show_if_the_page_never_does(&window);
+    Ok(window)
 }
 
 /// Open a window that was open when the app last quit: on its page (`route`, which the core has
@@ -270,9 +309,11 @@ pub fn open_restored(
 ) -> tauri::Result<WebviewWindow> {
     let builder = page_builder(app, label, route, DEFAULT_TITLE, SIZE);
     if saved.is_none() && !maximized {
-        return builder.build();
+        let window = builder.build()?;
+        show_if_the_page_never_does(&window);
+        return Ok(window);
     }
-    let window = builder.visible(false).build()?;
+    let window = builder.build()?;
     // The frame of a window (its title bar and borders) is known only once one exists, and the fit
     // of the saved place needs it: the page is cut to the work area, the window around it must
     // lie on it too.
@@ -298,7 +339,7 @@ pub fn open_restored(
             tracing::debug!(%error, "a restored window was not maximized");
         }
     }
-    window.show()?;
+    show_if_the_page_never_does(&window);
     Ok(window)
 }
 
@@ -391,6 +432,42 @@ pub fn focus(window: &WebviewWindow) {
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
+}
+
+/// The last maximize state pushed for each window, so a resize burst (which a
+/// maximize drag produces) sends one message rather than one per pixel.
+#[derive(Default)]
+pub struct LastMaximized(std::sync::Mutex<std::collections::HashMap<String, bool>>);
+
+/// Tell a window that its maximize state may have changed (a resize, or it came
+/// forward). Only a real change is pushed.
+pub fn push_maximize_change(window: &tauri::Window, last: &LastMaximized) {
+    let Ok(maximized) = window.is_maximized() else {
+        return;
+    };
+    let label = window.label().to_owned();
+    {
+        let mut states = last.0.lock().unwrap_or_else(|p| p.into_inner());
+        if states.insert(label.clone(), maximized) == Some(maximized) {
+            return;
+        }
+    }
+    let Some(services) = window
+        .app_handle()
+        .try_state::<Arc<ai_bridge_core::Services>>()
+    else {
+        return;
+    };
+    ai_bridge_core::window_chrome::push_window_state(services.sink.as_ref(), &label, maximized);
+}
+
+/// A window is gone: forget its state, so a reused label starts clean.
+pub fn forget_maximize(label: &str, last: &LastMaximized) {
+    let _ = last
+        .0
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .remove(label);
 }
 
 /// A second launch: show the main window (or any window that is left).
@@ -547,6 +624,23 @@ mod tests {
         assert_ne!(a, b);
         assert!(a.starts_with("w-") && a.len() == 34, "{a}");
         assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+    }
+
+    /// One title bar: on Windows the app header is the title bar, so every window
+    /// builder must start undecorated (and hidden, so no white frame flashes before
+    /// the page's first paint). Linux and macOS keep the OS frame.
+    #[test]
+    fn windows_draw_their_own_title_bar_on_windows_only() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        // The config's window starts the app, and `open_main` builds it.
+        assert_eq!(config["app"]["windows"][0]["decorations"], false);
+        assert_eq!(decorations(), !cfg!(windows));
+        let source = include_str!("windows.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        assert_eq!(production.matches(".decorations(decorations())").count(), 2);
+        assert_eq!(production.matches(".visible(false)").count(), 2);
+        assert!(production.contains(".shadow(true)") && production.contains(".resizable(true)"));
     }
 
     #[test]

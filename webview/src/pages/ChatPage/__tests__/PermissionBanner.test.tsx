@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { PermissionBanner } from '../PermissionBanner';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
+import { ChatHarnessContext } from '@/hooks/useChatHarness';
 
 const mockStop = vi.fn();
 vi.mock('../../../contexts/ChatStreamContext', () => ({
@@ -51,7 +52,7 @@ describe('native approval review', () => {
         arguments: { record: 'exact-id' }, inputSchema: { type: 'object', properties: { record: { type: 'string' } } }, inputSchemaSha256: 'schema-hash',
         catalogueRevision: 'catalogue-exact', sideEffects: 'unknown', checkpointCoverage: false } }}
       onApprove={approve} onApproveForSession={session} onDeny={deny} />);
-    expect(screen.getByText('Allow Service · update_record?')).toBeInTheDocument();
+    expect(screen.getByText('Allow Service › update_record?')).toBeInTheDocument();
     expect(screen.getByText(/This call may affect external systems/)).toBeInTheDocument();
     expect(screen.getByText('Original input schema')).toBeInTheDocument();
     expect(screen.getAllByText(/"record": "exact-id"/).length).toBeGreaterThan(0);
@@ -64,14 +65,51 @@ describe('native approval review', () => {
     fireEvent.click(screen.getByRole('button', { name: /Deny/ }));
     expect(deny).toHaveBeenCalledOnce();
   });
+  it('names a native command in plain words and scopes its durable answer to this chat', () => {
+    const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
+    render(<ChatHarnessContext.Provider value="native">
+      <PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'run_command',
+        input: { command: 'node test.js' },
+        nativePreview: { tool: 'run_command', shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', cwd: 'C:\\work', command: 'node test.js', timeoutMs: 120000, sandbox: 'unavailable' } }}
+        onApprove={approve} onApproveForSession={session} onDeny={deny} />
+    </ChatHarnessContext.Provider>);
+    // The question is about the command, not about a tool with an identifier name.
+    expect(screen.getByRole('heading', { name: 'Run this command?' })).toBeInTheDocument();
+    expect(screen.getByText(/2 min/)).toBeInTheDocument();
+    // The long-path prefix is gone from what the reader sees.
+    expect(screen.queryByText(/\\\\\?\\/)).toBeNull();
+    // The session grant is exactly this command, for this chat — not "always".
+    expect(screen.getByRole('button', { name: /Allow this exact command for this chat/ })).toBeInTheDocument();
+    expect(screen.queryByText(/Always allow/)).toBeNull();
+    expect(screen.getByPlaceholderText('Tell AI Bridge what to do instead')).toBeInTheDocument();
+  });
+  it('names the provider the query leaves for and says whether a key is used', () => {
+    const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'web_search',
+      input: { query: 'latest rust release' },
+      nativePreview: { tool: 'web_search', query: 'latest rust release', provider: 'Exa', providerId: 'exa', hasKey: false } }}
+      onApprove={approve} onApproveForSession={session} onDeny={deny} />);
+    // What leaves the machine, in full: the query, and the provider by name.
+    expect(screen.getByRole('heading', { name: 'Search the web? This query will be sent to Exa.' })).toBeInTheDocument();
+    expect(screen.getByText('latest rust release')).toBeInTheDocument();
+    expect(screen.getByText(/shared free tier/)).toBeInTheDocument();
+    expect(screen.getByText(/untrusted web content/)).toBeInTheDocument();
+    // The durable answer is bound to this provider; switching provider asks again.
+    expect(screen.getByRole('button', { name: /Allow web search with Exa for this chat/ })).toBeInTheDocument();
+    // A search offers no command prefix rule.
+    expect(screen.queryByText(/Always allow commands starting/)).toBeNull();
+  });
   it('shows the exact file proposal and offers a session-wide edit grant', () => {
     const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
     render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'edit_file',
       nativePreview: { tool: 'edit_file', path: 'D:\\project\\file.ts', before: 'const value = 1;', after: 'const value = 2;', baseHash: 'original' } }}
       onApprove={approve} onApproveForSession={session} onDeny={deny} />);
+    // The title names the file, not the tool; the raw name is in the details.
+    expect(screen.getAllByText(/file\.ts/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Allow edit_file\?/)).toBeNull();
     expect(screen.getByText('const value = 1;')).toBeInTheDocument();
     expect(screen.getByText('const value = 2;')).toBeInTheDocument();
-    expect(screen.getByText('Exact proposal')).toBeInTheDocument();
+    expect(screen.getByText('Technical details')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
     expect(approve).toHaveBeenCalledOnce(); expect(session).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: /Auto-approve all file edits in this chat/ }));
@@ -97,28 +135,28 @@ describe('PermissionBanner', () => {
     onDeny = vi.fn<(reason?: string) => void>();
   });
 
-  it('renders the permission title', () => {
-    render(
+  // Every case here is a Claude Code chat: the banner's wording names the agent,
+  // and the clean-install default is now the built-in one. The placeholder is
+  // the subject of several cases, so the harness is explicit.
+  const banner = () => (
+    <ChatHarnessContext.Provider value="claude">
       <PermissionBanner
         permission={mockPermission}
         onApprove={onApprove}
         onApproveForSession={onApproveForSession}
         onDeny={onDeny}
-      />,
-    );
+      />
+    </ChatHarnessContext.Provider>
+  );
+
+  it('renders the permission title', () => {
+    render(banner());
 
     expect(screen.getByText('Run this command?')).toBeInTheDocument();
   });
 
   it('calls onApprove when option 1 (Yes) is clicked', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     fireEvent.click(screen.getByText('Yes'));
     expect(onApprove).toHaveBeenCalledTimes(1);
@@ -126,14 +164,7 @@ describe('PermissionBanner', () => {
   });
 
   it('calls onApproveForSession when option 2 (session approve) is clicked', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     fireEvent.click(screen.getByText('Yes, allow all commands this session'));
     expect(onApproveForSession).toHaveBeenCalledTimes(1);
@@ -141,14 +172,7 @@ describe('PermissionBanner', () => {
   });
 
   it('calls onDeny without reason when option 3 (No) is clicked', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     fireEvent.click(screen.getByText('No'));
     expect(onDeny).toHaveBeenCalledTimes(1);
@@ -157,14 +181,7 @@ describe('PermissionBanner', () => {
   });
 
   it('calls onDeny with reason text when textarea is submitted via Enter', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     const reason = 'Please use a safer approach';
@@ -180,14 +197,7 @@ describe('PermissionBanner', () => {
   });
 
   it('does not call onDeny when textarea is empty and Enter is pressed', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
@@ -196,14 +206,7 @@ describe('PermissionBanner', () => {
   });
 
   it('does not submit on Shift+Enter (allows multiline input)', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.change(textarea, { target: { value: 'line 1' } });
@@ -213,14 +216,7 @@ describe('PermissionBanner', () => {
   });
 
   it('trims whitespace from reason before passing to onDeny', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.change(textarea, { target: { value: '  use echo instead  ' } });
@@ -241,14 +237,7 @@ describe('PermissionBanner', () => {
     ['the hint is clicked', () => fireEvent.click(screen.getByRole('button', { name: 'Esc to cancel' }))],
     ['Escape is pressed', () => fireEvent.keyDown(window, { key: 'Escape' })],
   ])('ends the turn as well as the request when %s', (_label, cancel) => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     cancel();
 
@@ -263,14 +252,7 @@ describe('PermissionBanner', () => {
 
   it('answers without ending the turn when an option is chosen or a reason typed', () => {
     // Not "always stop": answering the question is not an interruption.
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     fireEvent.click(screen.getByText('No'));
     expect(mockStop).not.toHaveBeenCalled();
@@ -283,14 +265,7 @@ describe('PermissionBanner', () => {
   });
 
   it('calls onDeny (cancel) at least once when Escape is pressed', () => {
-    render(
-      <PermissionBanner
-        permission={mockPermission}
-        onApprove={onApprove}
-        onApproveForSession={onApproveForSession}
-        onDeny={onDeny}
-      />,
-    );
+    render(banner());
 
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.keyDown(textarea, { key: 'Escape' });
@@ -302,6 +277,27 @@ describe('PermissionBanner', () => {
     calls.forEach(call => {
       expect(call[0]).toBeUndefined();
     });
+  });
+
+  // The deny box names the agent, and a clean install now starts on the built-in
+  // one: both names are pinned, so the wording cannot silently fall back to one.
+  it('names a Claude Code chat in the deny placeholder', () => {
+    render(banner());
+    expect(screen.getByPlaceholderText('Tell Claude what to do instead')).toBeInTheDocument();
+  });
+
+  it('names the built-in agent in the deny placeholder', () => {
+    render(
+      <ChatHarnessContext.Provider value="native">
+        <PermissionBanner
+          permission={mockPermission}
+          onApprove={onApprove}
+          onApproveForSession={onApproveForSession}
+          onDeny={onDeny}
+        />
+      </ChatHarnessContext.Provider>,
+    );
+    expect(screen.getByPlaceholderText('Tell AI Bridge what to do instead')).toBeInTheDocument();
   });
 });
 
@@ -459,6 +455,107 @@ describe('PermissionBanner — the card says what it is about', () => {
     expect(screen.getByRole('button', { name: 'README.md' })).toBeInTheDocument();
     expect(screen.queryByText('/')).not.toBeInTheDocument();
     expect(screen.queryByText('./')).not.toBeInTheDocument();
+  });
+});
+
+describe('PermissionBanner — command prefix rules and per-command network', () => {
+  const sandbox = {
+    mode: 'windows-appcontainer', network: 'denied',
+    readWrite: ['C:\\w'], readExecute: ['C:\\tool'],
+    systemRead: 'Windows default', temporary: 'Container profile storage', limits: 'Bounded', gitWorktree: null,
+  };
+  const nativeCommand = (sandboxValue: unknown = sandbox): PendingPermission => ({
+    ...mockPermission,
+    runId: 'native-run',
+    toolName: 'run_command',
+    input: { command: 'cargo test --release' },
+    nativePreview: {
+      tool: 'run_command', shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+      cwd: 'C:\\w', command: 'cargo test --release', timeoutMs: 120000,
+      sandbox: sandboxValue, rulePrefix: 'cargo test',
+    },
+  });
+
+  it('offers the proposed prefix, lets it be edited, and sends the chosen scope', () => {
+    const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
+    const withRule = vi.fn();
+    render(<PermissionBanner permission={nativeCommand()} onApprove={approve}
+      onApproveForSession={session} onDeny={deny} onApproveWithRule={withRule} />);
+    const option = screen.getByRole('button', { name: /Always allow commands starting with/ });
+    expect(option.textContent).toContain('cargo test');
+    fireEvent.click(option);
+    const input = screen.getByRole('textbox', { name: 'Command prefix' });
+    expect(input).toHaveValue('cargo test');
+    // Opening the editor focuses its prefix, and the editor is outside the scrolling preview.
+    expect(input).toHaveFocus();
+    const body = document.querySelector('[data-approval-body]');
+    expect(body?.contains(document.querySelector('[data-rule-editor]'))).toBe(false);
+    fireEvent.change(input, { target: { value: 'cargo' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'All chats' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow prefix' }));
+    expect(withRule).toHaveBeenCalledWith('cargo', 'all');
+    expect(approve).not.toHaveBeenCalled();
+    expect(session).not.toHaveBeenCalled();
+  });
+
+  it('hides the answers while the editor is open and Cancel brings them back', () => {
+    render(<PermissionBanner permission={nativeCommand()} onApprove={vi.fn()}
+      onApproveForSession={vi.fn()} onDeny={vi.fn()} onApproveWithRule={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Always allow commands starting with/ }));
+    expect(screen.queryByRole('button', { name: /Allow once/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: /Allow once/ })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Command prefix' })).toBeNull();
+  });
+
+  it('refuses a prefix with a shell metacharacter before it reaches the core', () => {
+    const withRule = vi.fn();
+    render(<PermissionBanner permission={nativeCommand()} onApprove={vi.fn()}
+      onApproveForSession={vi.fn()} onDeny={vi.fn()} onApproveWithRule={withRule} />);
+    fireEvent.click(screen.getByRole('button', { name: /Always allow commands starting with/ }));
+    const input = screen.getByRole('textbox', { name: 'Command prefix' });
+    fireEvent.change(input, { target: { value: 'cargo test; rm -rf /' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Allow prefix' }));
+    expect(withRule).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/Plain words only/);
+  });
+
+  it('offers network only for a sandboxed Windows command, and sends it with the answer', () => {
+    const approve = vi.fn();
+    render(<PermissionBanner permission={nativeCommand()} onApprove={approve}
+      onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    const checkbox = screen.getByRole('checkbox', { name: /Allow network for this command/ });
+    expect(checkbox).not.toBeChecked();
+    // The switch is in the card's fixed area, not in the scrolling preview.
+    expect(document.querySelector('[data-approval-body]')?.contains(checkbox)).toBe(false);
+    fireEvent.click(checkbox);
+    // The sandbox line says network is on for this command.
+    expect(screen.getByText(/network allowed for this command/i)).toBeInTheDocument();
+    // A rule never carries network, so the rule answer is gone while it is on.
+    expect(screen.queryByRole('button', { name: /Always allow commands starting with/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
+    expect(approve).toHaveBeenCalledWith({ network: true });
+  });
+
+  it('shows no network checkbox where commands are not sandboxed', () => {
+    render(<PermissionBanner permission={nativeCommand({
+      mode: 'unavailable', network: 'not isolated', readWrite: 'the whole file system',
+      readExecute: [], systemRead: 'not isolated', temporary: 'the system temporary directory',
+    })} onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.queryByRole('checkbox', { name: /Allow network for this command/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Always allow commands starting with/ })).toBeInTheDocument();
+  });
+
+  it('shows the core\'s refusal inside the open rule editor', () => {
+    const permission = nativeCommand();
+    const props = { onApprove: vi.fn(), onApproveForSession: vi.fn(), onDeny: vi.fn(), onApproveWithRule: vi.fn() };
+    const { rerender } = render(<PermissionBanner permission={permission} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: /Always allow commands starting with/ }));
+    rerender(<PermissionBanner permission={{ ...permission, error: '`python` is a shell, interpreter or launcher.' }} {...props} />);
+    const editor = screen.getByRole('alert');
+    expect(editor).toHaveTextContent(/shell, interpreter or launcher/);
+    // The request is still open: the editor did not close the card or answer for the user.
+    expect(screen.getByRole('textbox', { name: 'Command prefix' })).toBeInTheDocument();
   });
 });
 

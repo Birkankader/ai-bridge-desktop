@@ -150,17 +150,26 @@ fn is_blank(text: &str) -> bool {
 }
 
 /// `rankFiles`: files and directories against `query`, best first, at most `limit`. An empty
-/// query returns directories only, in their given order.
+/// query lists the project's top level — every directory and the files that sit beside them —
+/// because that is what `@` at the root is asking to see; a nested file needs a query.
 pub fn rank_files(files: &[String], dirs: &[String], query: &str, limit: usize) -> Vec<FileEntry> {
     if is_blank(query) {
+        let top_files = files
+            .iter()
+            .filter(|file| !file.replace('\\', "/").contains('/'));
         return dirs
             .iter()
-            .take(limit)
             .map(|d| FileEntry {
                 relative_path: d.clone(),
                 kind: EntryKind::Directory,
                 match_indices: None,
             })
+            .chain(top_files.map(|f| FileEntry {
+                relative_path: f.clone(),
+                kind: EntryKind::File,
+                match_indices: None,
+            }))
+            .take(limit)
             .collect();
     }
 
@@ -273,13 +282,32 @@ mod tests {
     }
 
     #[test]
-    fn returns_directories_only_when_the_query_is_empty() {
+    fn an_empty_query_lists_top_level_directories_and_files() {
         let (files, dirs) = fixture();
         let result = rank_files(&files, &dirs, "", 20);
-        assert!(result.iter().all(|r| r.kind == EntryKind::Directory));
-        assert_eq!(result.len(), dirs.len());
+        // The root file is offered next to the directories; nested files are not.
+        let found = paths(&result);
+        assert!(found.contains(&"build.gradle.kts"), "{found:?}");
+        assert!(!found.contains(&"webview/src/adapters/BrowserAdapter.ts"));
+        assert!(
+            result
+                .iter()
+                .filter(|r| r.kind == EntryKind::Directory)
+                .count()
+                == dirs.len()
+        );
         // A blank query is an empty one.
-        assert_eq!(rank_files(&files, &dirs, "  \t ", 20).len(), dirs.len());
+        assert_eq!(rank_files(&files, &dirs, "  \t ", 20), result);
+    }
+
+    #[test]
+    fn an_empty_query_keeps_the_limit_over_directories_and_files() {
+        let files = strings(&["a.ts", "b.ts", "src/c.ts"]);
+        let dirs = strings(&["src"]);
+        assert_eq!(
+            paths(&rank_files(&files, &dirs, "", 2)),
+            vec!["src", "a.ts"]
+        );
     }
 
     #[test]

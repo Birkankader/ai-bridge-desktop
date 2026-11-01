@@ -5,6 +5,7 @@ import { getBridgeClient } from '@/api/bridge/BridgeClient';
 import type { CliControlRequestEvent } from '@/types';
 import { MessageType, isEngineEventEnvelope } from '@/shared';
 import { i18n } from '@/i18n';
+import { useSessionParent } from './useSessionParent';
 
 export interface PendingToolRequest {
   runId?: string;
@@ -18,12 +19,20 @@ export interface PendingToolRequest {
   error?: string;
 }
 
+/** The command card's extra decisions: network for this run, and a prefix rule the user typed. */
+export interface PermissionAnswerOptions {
+  network?: boolean;
+  rulePrefix?: string;
+  ruleScope?: 'chat' | 'all';
+}
+
 const keyOf = (sessionId: string, requestId: string) => JSON.stringify([sessionId, requestId]);
 
 /** Backend snapshots restore unanswered questions after navigation/reconnect. */
 export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
   const api = useApi();
-  const { currentSessionId } = useSessionContext();
+  const { currentSessionId, workingDirectory } = useSessionContext();
+  const childChat = useSessionParent(currentSessionId, workingDirectory);
   const sessionRef = useRef(currentSessionId);
   sessionRef.current = currentSessionId;
   const [requests, setRequests] = useState<PendingToolRequest[]>([]);
@@ -117,7 +126,12 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
     return () => { offEvent(); offLoad(); offNative(); offResolved(); offEnd(); };
   }, [acceptsTool]);
 
-  const answer = useCallback(async (id: string, decision: 'approve' | 'session' | 'deny', reason?: string): Promise<boolean> => {
+  const answer = useCallback(async (
+    id: string,
+    decision: 'approve' | 'session' | 'deny',
+    reason?: string,
+    options?: PermissionAnswerOptions,
+  ): Promise<boolean> => {
     const req = requests.find(r => r.sessionId === currentSessionId && r.controlRequestId === id);
     if (!req) return false;
     const key = keyOf(req.sessionId, id);
@@ -127,10 +141,21 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
       r.sessionId === req.sessionId && r.controlRequestId === id ? { ...r, ...patch } : r));
     update({ status: 'sending', error: undefined });
     try {
-      const response = req.runId
+      // A child chat's own request belongs to its parent's task, which the core answers by its scope.
+      const response = req.runId && childChat?.childSessionId === req.sessionId
+        ? await getBridgeClient().request<{ status?: string; error?: string }>(MessageType.ANSWER_NATIVE_TASK_PERMISSION, {
+          workingDir: workingDirectory, rootSessionId: childChat.rootSessionId, rootRunId: childChat.rootRunId,
+          taskId: childChat.taskId, childSessionId: childChat.childSessionId, childRunId: childChat.childRunId,
+          requestId: id, toolCallId: req.toolUseId, approved: decision !== 'deny',
+          ...(options?.network ? { network: true } : {}),
+          ...(decision === 'session' ? { session: true } : {}),
+        })
+        : req.runId
         ? await getBridgeClient().request<{ status?: string; error?: string }>(MessageType.TOOL_RESPONSE, {
           sessionId: req.sessionId, runId: req.runId, controlRequestId: id, toolUseId: req.toolUseId,
           approved: decision !== 'deny', ...(decision === 'session' ? { scope: 'session' } : {}),
+          ...(options?.network ? { network: true } : {}),
+          ...(decision !== 'deny' && options?.rulePrefix ? { rulePrefix: options.rulePrefix, ruleScope: options.ruleScope ?? 'chat' } : {}),
           ...(reason ? { reason } : {}),
         })
         : decision === 'deny'
@@ -138,7 +163,10 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
         : decision === 'session'
           ? await api.tools.approveForSession(req.toolUseId, req.toolName, id, req.input, req.sessionId)
           : await api.tools.approve(req.toolUseId, id, req.input, req.sessionId);
-      if (response?.status === 'error') throw new Error('Permission response failed');
+      if (response?.status === 'error') {
+        // Keep the core's own refusal (a rule, a stale request) so the card can say it in words.
+        throw new Error(response.error || i18n.t('aibridge:errors.permissionResponse'));
+      }
       if (response?.status === 'held') {
         update({ status: 'held' });
         return false;
@@ -146,18 +174,21 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
       processed.current.add(key);
       setRequests(prev => prev.filter(r => r.sessionId !== req.sessionId || r.controlRequestId !== id));
       return sessionRef.current === req.sessionId;
-    } catch {
-      update({ status: undefined, error: i18n.t('aibridge:errors.permissionResponse') });
+    } catch (caught) {
+      update({ status: undefined, error: caught instanceof Error && caught.message
+        ? caught.message
+        : i18n.t('aibridge:errors.permissionResponse') });
       return false;
     } finally {
       sending.current.delete(key);
     }
-  }, [api.tools, requests, currentSessionId]);
+  }, [api.tools, requests, currentSessionId, childChat, workingDirectory]);
 
   return {
     pending: requests.find(r => r.sessionId === currentSessionId) ?? null,
-    approve: useCallback((id: string) => answer(id, 'approve'), [answer]),
-    approveForSession: useCallback((id: string) => answer(id, 'session'), [answer]),
+    approve: useCallback((id: string, options?: PermissionAnswerOptions) => answer(id, 'approve', undefined, options), [answer]),
+    approveForSession: useCallback((id: string, options?: PermissionAnswerOptions) => answer(id, 'session', undefined, options), [answer]),
+    approveWithRule: useCallback((id: string, prefix: string, scope: 'chat' | 'all') => answer(id, 'approve', undefined, { rulePrefix: prefix, ruleScope: scope }), [answer]),
     deny: useCallback((id: string, reason?: string) => answer(id, 'deny', reason), [answer]),
   };
 }

@@ -14,10 +14,10 @@ import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import type { ToolResultBlockDto, ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
 import { LoadedMessageType } from '@/dto/common';
 import { isContentBlockArray, type LoadedMessageDto } from '@/types';
-import { USER_DECLINED_PREFIX } from '@/shared';
+import { USER_DECLINED_PREFIX, type EngineEventEnvelope } from '@/shared';
 
 export interface SessionFileChange {
-  /** The file as the tool named it (absolute when Claude passed an absolute path). */
+  /** The file as the tool named it (absolute when Claude passed an absolute path); a native edit uses the resolved path its intent preview recorded. */
   path: string;
   /** Lines added across every edit of this file in the session. */
   added: number;
@@ -30,6 +30,11 @@ export interface SessionFileChange {
    * `applied`: every edit went through. `rejected`: every edit was declined or failed.
    */
   status: 'pending' | 'applied' | 'rejected';
+  /**
+   * Set after a recorded native revert: the file's text as the revert left it (null means the file
+   * is gone). The sheet's net change ends here instead of at the last edit.
+   */
+  revertedTo?: string | null;
 }
 
 export interface ComputeSessionChangesOptions {
@@ -88,18 +93,45 @@ function diffCounts(before: unknown, after: unknown): { added: number; removed: 
   const ended = (text: string) => (text === '' || text.endsWith('\n') ? text : `${text}\n`);
   try {
     const text = diffAsText(ended(oldText), ended(newText), { context: 0 }) as string;
+    // Both fragments may differ only in their final newline; `ended` makes them equal and the
+    // diff then holds no change at all, which is 0/0 and not a failed parse.
+    if (text === '') return { added: 0, removed: 0 };
+    // Count from the hunk headers: a changed source line may itself begin with `++`, `--` or
+    // `@@`, so a prefix test cannot tell it apart from a diff header.
     let added = 0;
     let removed = 0;
+    let hunks = 0;
     for (const line of text.split('\n')) {
-      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('@@')) continue;
-      if (line.startsWith('+')) added += 1;
-      else if (line.startsWith('-')) removed += 1;
+      const header = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+      if (!header) continue;
+      hunks += 1;
+      removed += header[1] === undefined ? 1 : Number(header[1]);
+      added += header[2] === undefined ? 1 : Number(header[2]);
     }
+    if (hunks === 0) throw new Error('diff has no hunk header');
     return { added, removed };
   } catch {
     // The text is all the diff can be trusted to say: everything old went, everything new came.
     return { added: countLines(newText), removed: countLines(oldText) };
   }
+}
+
+/**
+ * Counts already worked out for one durable native journal event. Journal envelopes are
+ * immutable and kept by identity while the chat streams, so a WeakMap holds one entry per
+ * live event and lets it go with the messages instead of growing an unbounded text map.
+ */
+const nativeCounts = new WeakMap<object, { added: number; removed: number }>();
+
+function cachedNativeCounts(
+  key: object,
+  compute: () => { added: number; removed: number },
+): { added: number; removed: number } {
+  const hit = nativeCounts.get(key);
+  if (hit) return hit;
+  const counts = compute();
+  nativeCounts.set(key, counts);
+  return counts;
 }
 
 function filePathOf(kind: EditKind, input: Record<string, unknown> | undefined): string {
@@ -192,6 +224,23 @@ function normalizedKey(path: string): string {
   return path.replace(/\\/g, '/');
 }
 
+/** The native intent preview as the Write-shaped record the review sheet already understands. */
+export function nativeEditWritten(preview: unknown): Record<string, unknown> | undefined {
+  const value = preview && typeof preview === 'object' ? preview as Record<string, unknown> : undefined;
+  const after = typeof value?.after === 'string' ? value.after : undefined;
+  if (after === undefined) return undefined;
+  const before = typeof value?.before === 'string' ? value.before : undefined;
+  return {
+    type: value?.createsFile === true ? 'create' : 'update',
+    originalFile: value?.createsFile === true ? null : before,
+    content: after,
+  };
+}
+
+function nativeText(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
 /**
  * Every file the loaded messages edit, with the lines added and removed.
  *
@@ -210,6 +259,19 @@ function normalizedKey(path: string): string {
  *
  * Files come back in the order Claude first touched them.
  */
+interface ChangeEntry {
+  change: SessionFileChange;
+  outcomes: Outcome[];
+  /** First applied text state before the agent touched the file ('' for a created file). */
+  baseline?: string;
+  /** Latest text state after an applied edit or a revert. */
+  latestAfter?: string;
+  /** A native revert touched this file; its counts are recomputed from baseline to latestAfter. */
+  reverted?: boolean;
+  /** A full revert left no difference; the entry is not part of the conversation's changes. */
+  empty?: boolean;
+}
+
 export function computeSessionChanges(
   messages: readonly LoadedMessageDto[],
   options: ComputeSessionChangesOptions = {},
@@ -229,7 +291,7 @@ export function computeSessionChanges(
     }
   }
 
-  const byPath = new Map<string, { change: SessionFileChange; outcomes: Outcome[] }>();
+  const byPath = new Map<string, ChangeEntry>();
 
   for (const message of messages) {
     if (message.type !== LoadedMessageType.Assistant) continue;
@@ -265,10 +327,89 @@ export function computeSessionChanges(
     }
   }
 
-  return [...byPath.values()].map(({ change, outcomes }) => ({
-    ...change,
-    status: outcomes.includes('pending') ? 'pending' : outcomes.includes('applied') ? 'applied' : 'rejected',
-  }));
+  // Native edits live in the journal row as app-owned events, not Claude tool_use blocks.
+  // Only a recorded result is shown: a permission that is still waiting has no durable
+  // proposal the review sheet can page through.
+  const nativeEvents = messages.flatMap((message) => message.nativeEvents ?? []);
+  const intents = new Map<string, Extract<EngineEventEnvelope['event'], { type: 'tool_intent' }>>();
+  const permissions = new Map<string, Extract<EngineEventEnvelope['event'], { type: 'permission_requested' }>>();
+  const results = new Map<string, Extract<EngineEventEnvelope['event'], { type: 'tool_result' }>>();
+  for (const envelope of nativeEvents) {
+    if (envelope.event.type === 'tool_intent') intents.set(envelope.event.toolCallId, envelope.event);
+    else if (envelope.event.type === 'permission_requested') permissions.set(envelope.event.toolCallId, envelope.event);
+    else if (envelope.event.type === 'tool_result') results.set(envelope.event.toolCallId, envelope.event);
+  }
+  for (const envelope of nativeEvents) {
+    const event = envelope.event;
+    if (event.type === 'native_apply' && event.kind === 'file_revert') {
+      for (const file of event.files) {
+        const entry = byPath.get(normalizedKey(file.path));
+        if (!entry) continue;
+        entry.reverted = true;
+        entry.latestAfter = file.afterText ?? '';
+      }
+      continue;
+    }
+    if (event.type !== 'tool_call' || (event.name !== 'edit_file' && event.name !== 'write_file')) continue;
+    const result = results.get(event.toolCallId);
+    if (!result) continue;
+    const intent = intents.get(event.toolCallId);
+    // The backend resolves and validates the path before it records the intent or, for a call
+    // that was declined or failed before intent, the approval preview. Either is the one
+    // identity for a file; the call's own argument is the fallback for an older journal row.
+    const preview = intent?.preview ?? permissions.get(event.toolCallId)?.preview;
+    const previewValue = preview && typeof preview === 'object' ? preview as Record<string, unknown> : undefined;
+    const path = nativeText(previewValue?.path) ?? nativeText(event.arguments.path);
+    if (!path) continue;
+    const before = nativeText(previewValue?.before);
+    const after = nativeText(previewValue?.after);
+    const outcome: Outcome = result.isError === true
+      || result.outcome === 'unknown' || result.outcome === 'terminated' || result.outcome === 'not_started'
+      ? 'rejected'
+      : 'applied';
+
+    const key = normalizedKey(path);
+    let entry = byPath.get(key);
+    if (!entry) {
+      entry = { change: { path, added: 0, removed: 0, toolUseIds: [], status: 'rejected' }, outcomes: [] };
+      byPath.set(key, entry);
+    }
+    if (entry.change.toolUseIds.includes(event.toolCallId)) continue;
+    entry.change.toolUseIds.push(event.toolCallId);
+    entry.outcomes.push(outcome);
+    if (outcome === 'rejected') continue;
+    if (entry.baseline === undefined) entry.baseline = before ?? '';
+    const latest = after ?? (event.name === 'write_file' ? nativeText(event.arguments.content) : undefined);
+    if (latest !== undefined) entry.latestAfter = latest;
+    const counts = cachedNativeCounts(intent ?? event, () => (
+      after !== undefined
+        ? diffCounts(before, after)
+        : event.name === 'write_file'
+          ? { added: countLines(event.arguments.content), removed: 0 }
+          : diffCounts(event.arguments.old_string, event.arguments.new_string)
+    ));
+    entry.change.added += counts.added;
+    entry.change.removed += counts.removed;
+  }
+
+  // A revert replaces the net of that file: count from the first recorded before to the text the
+  // revert left, and drop the file when nothing is left. A later edit has already updated
+  // `latestAfter`, so an edit after a revert keeps the difference it really leaves.
+  for (const entry of byPath.values()) {
+    if (!entry.reverted) continue;
+    const counts = diffCounts(entry.baseline ?? '', entry.latestAfter ?? '');
+    entry.change.added = counts.added;
+    entry.change.removed = counts.removed;
+    entry.change.revertedTo = entry.latestAfter ?? '';
+    entry.empty = counts.added === 0 && counts.removed === 0;
+  }
+
+  return [...byPath.values()]
+    .filter((entry) => !entry.empty)
+    .map(({ change, outcomes }) => ({
+      ...change,
+      status: outcomes.includes('pending') ? 'pending' : outcomes.includes('applied') ? 'applied' : 'rejected',
+    }));
 }
 
 /** Totals for the bar: files that changed (or are about to), and their lines. */

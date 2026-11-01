@@ -40,6 +40,15 @@
   "sessionCount": "{{count}} sesiones",
   "sessionCount_one": "{{count}} sesión",
   "sessionCount_other": "{{count}} sesiones",
+  "firstRun": {
+    "lead": "Un agente de código de escritorio que lee, edita y ejecuta tu proyecto.",
+    "openFolder": "Abrir una carpeta de proyecto",
+    "connect": {
+      "title": "Conectar el agente integrado",
+      "body": "AI Bridge ejecuta su propio agente. Añade tu pasarela de modelo y tu clave en Ajustes › Agentes y modelos.",
+      "action": "Configurar el agente"
+    }
+  },
   "errors": {
     "loadFailed": "Error al cargar los proyectos"
   }

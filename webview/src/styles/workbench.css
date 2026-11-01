@@ -7,7 +7,7 @@
   gap: 8px; padding: 0 12px; background: var(--surface-raised);
 }
 .workbench-session-identity { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.workbench-session-name { font-size: 13px; font-weight: 600; letter-spacing: -.02em; }
+.workbench-session-name { font-size: 1rem; font-weight: 600; letter-spacing: -.02em; }
 .workbench-session-identity > button { border-inline-start: 1px solid var(--border-default); border-radius: 0; }
 .workbench-session-context {
   height: 35px; display: flex; align-items: center; gap: 4px;
@@ -19,12 +19,12 @@
 .workbench-session-context > button[aria-pressed='true'] { color: var(--text-secondary); background: var(--surface-overlay); }
 
 .workbench-user-message { padding-top: 20px; padding-bottom: 20px; }
-/* The user's send fills its column, as on board 2A, instead of hugging the far edge. */
-.workbench-user-row { justify-content: flex-start; }
-.workbench-user-row > div { width: 100%; max-width: 100%; }
+/* The user's own messages sit on the end side and hug their text; the agent's run from the start. */
+.workbench-user-row { justify-content: flex-end; }
+.workbench-user-row > div { min-width: 0; max-width: 85%; }
 .workbench-message-author {
   display: flex; align-items: center; gap: 8px; padding: 0 16px;
-  margin-bottom: 8px; color: var(--text-secondary); font-size: 11px; font-weight: 600;
+  margin-bottom: 8px; color: var(--text-secondary); font-size: 0.8462rem; font-weight: 600;
 }
 .workbench-user-message > .workbench-message-author { justify-content: flex-end; padding: 0; }
 .workbench-author-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-claude); }
@@ -54,9 +54,9 @@
 .workbench-transcript.has-message-navigator { padding-inline-start: 14px; }
 .workbench-setting-match { outline: 2px solid var(--border-focus); outline-offset: -2px; border-radius: 6px; }
 .workbench-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 480px; margin-top: 20px; }
-.workbench-starters button { padding: 9px 12px; border: 1px solid var(--border-default); border-radius: 6px; font-size: 13px; background: var(--surface-raised); color: var(--text-primary); }
+.workbench-starters button { padding: 9px 12px; border: 1px solid var(--border-default); border-radius: 6px; font-size: 1rem; background: var(--surface-raised); color: var(--text-primary); }
 .workbench-starters button:hover { background: var(--surface-hover); }
-.workbench-start-context { max-width: 500px; margin: 16px 16px 0; font-size: 12px; color: var(--text-tertiary); text-align: center; overflow-wrap: anywhere; }
+.workbench-start-context { max-width: 500px; margin: 16px 16px 0; font-size: 0.9231rem; color: var(--text-tertiary); text-align: center; overflow-wrap: anywhere; }
 .comfortable-density .workbench-composer button,
 .comfortable-density .workbench-settings button,
 .comfortable-density [role='dialog'] button { min-height: 36px; }
@@ -104,7 +104,7 @@
   border-bottom: 1px solid var(--border-default);
 }
 .workbench-assistant-message [data-streamdown='code-block-header'] > span.font-mono.lowercase {
-  display: inline; color: var(--text-secondary); font-size: 11px;
+  display: inline; color: var(--text-secondary); font-size: 0.8462rem;
 }
 .workbench-assistant-message [data-streamdown='code-block-copy-button'] { opacity: 1; }
 
@@ -130,6 +130,10 @@
 }
 .workbench-composer-command:hover, .workbench-composer-command[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
 .workbench-composer-command:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+/* A mode that changes what may run unasked keeps its warning tint and full name
+   at every width (readability brief): the chip is the only standing reminder. */
+.workbench-composer [data-mode='bypass'] { color: var(--state-warning-fg); background: var(--state-warning-bg); }
+.workbench-composer [data-mode='bypass']:hover { background: var(--state-warning-bg); color: var(--state-warning-fg); }
 .workbench-composer-minimize {
   position: absolute; top: -10px; inset-inline-end: 10px; z-index: 5;
   display: inline-flex; align-items: center; justify-content: center;
@@ -141,7 +145,7 @@
 .workbench-composer-collapsed {
   display: flex; align-items: center; gap: 8px; padding: 2px 8px;
   border: 1px solid var(--border-default); border-radius: 6px;
-  background: var(--surface-sunken); color: var(--text-secondary); font-size: 12px;
+  background: var(--surface-sunken); color: var(--text-secondary); font-size: 0.9231rem;
 }
 .workbench-composer-collapsed > button:first-child { min-height: 32px; }
 .workbench-composer-collapsed > button:first-child:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
@@ -149,34 +153,28 @@
 .workbench-empty { padding: 36px 20px 20px; }
 .workbench-welcome-brand { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .workbench-welcome-brand .workbench-mark { width: 56px; height: 56px; }
-.workbench-welcome-brand h1 { color: var(--text-primary); font-family: var(--ide-font-prose); font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
-.workbench-welcome-hint { max-width: 340px; margin-top: 14px; text-align: center; line-height: 1.6; color: var(--text-secondary); font-size: 14px; }
+.workbench-welcome-brand h1 { color: var(--text-primary); font-family: var(--ide-font-prose); font-size: 1.6923rem; font-weight: 600; letter-spacing: -.01em; }
+.workbench-welcome-hint { max-width: 340px; margin-top: 14px; text-align: center; line-height: 1.6; color: var(--text-secondary); font-size: 1.0769rem; }
 
-/* ---- Settings, in the Odak style (docs/desktop/design). The same ten pages and the
+/* ---- Settings, in the Odak style (docs/desktop/design). The seven pages and the
    same rows; what changed is how they are drawn: the chrome grey around a white card
-   column, the category list the way the session rail draws its rows, pine as the one
-   accent. Every colour is a semantic token, so both themes follow. ---- */
+   column, a header row as tall as the chat's. The page list and the search live in
+   the app shell's rail, so there is no second sidebar here. Every colour is a
+   semantic token, so both themes follow. ---- */
 .workbench-settings { container-type: inline-size; background: var(--surface-base); color: var(--text-primary); }
-.workbench-settings-header { flex-shrink: 0; min-height: 56px; padding: 10px 16px; background: var(--surface-sunken); }
-.workbench-settings-breadcrumb { min-width: 0; flex: 1; display: flex; align-items: center; gap: 10px; color: var(--text-secondary); font-size: 13px; }
-.workbench-settings-breadcrumb h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.workbench-settings-breadcrumb .workbench-mark { width: 24px; height: 24px; }
-.workbench-settings-search { background: var(--surface-sunken); }
-.workbench-settings-nav { width: 232px; padding: 12px 10px; background: var(--surface-sunken); }
-.workbench-settings-nav ul { gap: 2px; padding: 0; }
-.workbench-settings-nav li button { position: relative; min-height: 34px; padding: 6px 10px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; }
-/* The current page is a white card, the way the rail marks the current chat. */
-.workbench-settings-nav li button[aria-current='page'] { background: var(--surface-raised); border-color: var(--border-default); color: var(--text-primary); font-weight: 600; }
-.workbench-settings-nav li button[aria-current='page'] svg { color: var(--accent-primary); }
-.workbench-settings-scope { padding: 16px 32px 0; }
+/* One content column for the header's text, the scope tabs and the boxes: the
+   same maximum width, centring and side padding, so their left edges line up at
+   every width. Only the vertical spacing differs. */
+.workbench-settings-column { width: 100%; max-width: 920px; margin-inline: auto; padding-inline: 32px; }
+.workbench-settings-scope { padding-block: 16px 0; }
 .workbench-settings-scope-group { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--surface-sunken); }
-.workbench-settings-scope-group button { height: 28px; padding: 0 12px; border-radius: 7px; color: var(--text-secondary); font-size: 13px; font-weight: 500; }
+.workbench-settings-scope-group button { height: 28px; padding: 0 12px; border-radius: 7px; color: var(--text-secondary); font-size: 1rem; font-weight: 500; }
 .workbench-settings-scope-group button:hover:not(:disabled):not([aria-pressed='true']) { color: var(--text-primary); }
 .workbench-settings-scope-group button[aria-pressed='true'] { background: var(--surface-raised); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
-.workbench-settings-content { max-width: 816px; margin-inline: auto; padding: 24px 32px 56px; }
+.workbench-settings-content { padding-block: 24px 56px; }
 .workbench-setting-section { margin-bottom: 20px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--surface-raised); }
 .workbench-setting-section-heading { padding: 16px 20px 0; margin-bottom: 2px; }
-.workbench-section-title { font-size: 13px; line-height: 1.4; font-weight: 600; color: var(--text-secondary); }
+.workbench-section-title { font-size: 1rem; line-height: 1.4; font-weight: 600; color: var(--text-secondary); }
 .workbench-setting-section > p { padding: 0 20px; margin: 0 0 10px; color: var(--text-tertiary); line-height: 1.6; }
 .workbench-setting-section-body { padding: 0 20px; }
 .workbench-setting-row { padding-block: 14px; column-gap: 20px; row-gap: 8px; border-color: var(--border-subtle); }
@@ -184,13 +182,13 @@
 /* Each setting sits in its own frame (data-setting-id), so its row is always that
    frame's last child: draw the divider between frames instead. */
 .workbench-setting-entry:not(:last-child) > .workbench-setting-row { border-bottom: 1px solid var(--border-subtle); }
-.workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -8px; color: var(--text-tertiary); font-size: 12px; }
+.workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -8px; color: var(--text-tertiary); font-size: 0.9231rem; }
 .workbench-setting-crumb:hover { color: var(--text-primary); text-decoration: underline; }
 .workbench-setting-row > div:first-child { min-width: 0; }
-.workbench-setting-row > div:first-child > p { font-size: 13px; line-height: 1.5; margin-top: 2px; }
+.workbench-setting-row > div:first-child > p { font-size: 1rem; line-height: 1.5; margin-top: 2px; }
 .workbench-setting-control { max-width: 100%; }
 .workbench-setting-control input:not([type='checkbox']):not([type='range']), .workbench-setting-control textarea { max-width: 100%; }
-.workbench-setting-row label { font-weight: 500; font-size: 14px; }
+.workbench-setting-row label { font-weight: 500; font-size: 1.0769rem; }
 /* Fields and drop-downs: a quiet inset on the white card, pine when focused. */
 .workbench-setting-row input:not([type='checkbox']):not([type='range']),
 .workbench-setting-row select,
@@ -234,13 +232,9 @@
 
 /* Settings are often opened in a narrow IDE panel, independent of device type. */
 @container (max-width: 640px) {
-  /* The category list becomes a strip above the page that scrolls sideways. */
-  .workbench-settings-body { flex-direction: column; }
-  .workbench-settings-nav { width: 100%; padding: 6px 8px; border-inline-end: 0; border-bottom: 1px solid var(--border-default); overflow-x: auto; scrollbar-width: thin; }
-  .workbench-settings-nav ul { flex-direction: row; width: max-content; }
-  .workbench-settings-nav button { white-space: nowrap; }
-  .workbench-settings-scope { padding: 12px 12px 0; }
-  .workbench-settings-content { padding: 16px 12px 32px; }
+  .workbench-settings-column { padding-inline: 12px; }
+  .workbench-settings-scope { padding-block: 12px 0; }
+  .workbench-settings-content { padding-block: 16px 32px; }
   .workbench-setting-section-heading { padding-inline: 16px; }
   .workbench-setting-section-body { padding-inline: 16px; }
 }
@@ -251,10 +245,8 @@
   .workbench-session-identity .workbench-mark { width: 24px; height: 24px; }
   .workbench-user-row { padding-inline-start: 12px; }
   .workbench-user-row > div { max-width: 96%; }
-  .workbench-settings-breadcrumb { gap: 6px; }
-  .workbench-settings-breadcrumb > .workbench-mark { display: none; }
   .workbench-diff-actions { gap: 6px; padding: 10px; }
-  .workbench-diff-actions button { padding-inline: 8px; font-size: 12px; }
+  .workbench-diff-actions button { padding-inline: 8px; font-size: 0.9231rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .workbench-settings *, .workbench-composer *, .workbench-session-header * { scroll-behavior: auto; transition-duration: 0s; }
@@ -262,17 +254,19 @@
 
 .workbench-assistant-message .workbench-prose { padding-inline: 0; }
 .workbench-assistant-message .workbench-prose > div > [data-message-bullet] { display: none; }
+/* The workbench column is 1120px; prose stays at a reading measure of 880px. */
+.workbench-assistant-message .streaming-message--prose { max-width: 880px; }
 
 html.modern-technical [data-streamdown='code-block-body'] > code > span > span {
   color: var(--shiki-modern, var(--shiki-dark, inherit)) !important;
 }
 
-.workbench-diff-columns { display: flex; gap: 12px; padding: 9px 16px; background: var(--surface-sunken); border-bottom: 1px solid var(--border-default); color: var(--text-tertiary); font-size: 11px; }
+.workbench-diff-columns { display: flex; gap: 12px; padding: 9px 16px; background: var(--surface-sunken); border-bottom: 1px solid var(--border-default); color: var(--text-tertiary); font-size: 0.8462rem; }
 .workbench-diff-columns > span:last-child { color: var(--text-secondary); }
 .workbench-diff-columns.workbench-diff-split { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
 .workbench-diff-columns.workbench-diff-split > span:last-child { border-inline-start: 1px solid var(--border-default); padding-inline-start: 16px; }
 
-.modern-technical .workbench-mcp-status { padding: 4px 8px; border-radius: 4px; font-size: 11px; border: 1px solid var(--border-default); }
+.modern-technical .workbench-mcp-status { padding: 4px 8px; border-radius: 4px; font-size: 0.8462rem; border: 1px solid var(--border-default); }
 .modern-technical .workbench-mcp-status[data-status='connected'] { color: var(--state-success-fg); background: var(--state-success-bg); border-color: var(--state-success-border); }
 .modern-technical .workbench-mcp-status[data-status='failed'] { color: var(--state-error-fg); background: var(--state-error-bg); border-color: var(--state-error-border); }
 .modern-technical .workbench-mcp-status[data-status='needs-auth'] { color: var(--state-warning-fg); background: var(--state-warning-bg); border-color: var(--state-warning-border); }
@@ -281,12 +275,11 @@ html.modern-technical [data-streamdown='code-block-body'] > code > span > span {
 
 .workbench-mcp.workbench-mcp-embedded { max-width: none; }
 
-/* App shell: the session rail's scrolling list. A thin scrollbar like the other
-   lists (index.css), so the 248px rail does not lose a classic scrollbar's width. */
-.shell-rail-list::-webkit-scrollbar { width: var(--scrollbar-width); }
-.shell-rail-list::-webkit-scrollbar-track { background: var(--scrollbar-track); }
-.shell-rail-list::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
-.shell-rail-list::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+/* The rail's brand row: the product mark at the size the old mint tile had. */
+.workbench-rail-brand .workbench-mark { width: 18px; height: 18px; }
+
+/* The session rail's scrolling list takes the app's one thin scrollbar
+   (index.css); the `.shell-rail-list` class stays for the list itself. */
 
 /* Tool steps (board 2A): the lines of one card are divided by hairlines. */
 [data-step-group] > [data-message-uuid] + [data-message-uuid] { border-top: 1px solid var(--border-subtle); }

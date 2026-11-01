@@ -72,14 +72,14 @@ const CASES: Case[] = [
   {
     key: SettingKey.CLI_PATH,
     render: () => { render(<CliPathRow />); },
-    controls: async () => [await screen.findByLabelText('CLI Path')],
+    controls: async () => [await screen.findByLabelText('CLI path')],
     isReadOnly: readOnlyAttr,
   },
   {
     key: SettingKey.TERMINAL_APP,
     render: () => { render(<TerminalAppRow />); },
     // The picker, and the box for a terminal that is not in the list (the saved one is not).
-    controls: async () => [await screen.findByRole('button', { name: 'Terminal App' }), await screen.findByLabelText('Custom...')],
+    controls: async () => [await screen.findByRole('button', { name: 'Terminal app' }), await screen.findByLabelText('Custom...')],
     isReadOnly: (control) => (control.tagName === 'INPUT' ? readOnlyAttr(control) : disabled(control)),
   },
   {
@@ -172,7 +172,7 @@ describe('editing on the "All projects" tab still saves', () => {
 
   it('the CLI path', async () => {
     render(<CliPathRow />);
-    fireEvent.change(await screen.findByLabelText('CLI Path'), { target: { value: 'D:/claude.exe' } });
+    fireEvent.change(await screen.findByLabelText('CLI path'), { target: { value: 'D:/claude.exe' } });
     expect(updateSetting).toHaveBeenCalledWith(SettingKey.CLI_PATH, 'D:/claude.exe');
   });
 

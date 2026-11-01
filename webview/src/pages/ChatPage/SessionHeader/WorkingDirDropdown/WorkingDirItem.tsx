@@ -110,7 +110,7 @@ function CountSlot({ entry, isDraft, t }: { entry: WorkingDirEntry; isDraft: boo
   if (isDraft) {
     return (
       <span
-        className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-surface-overlay text-text-tertiary"
+        className="text-[0.7692rem] uppercase tracking-wide px-1.5 py-0.5 rounded bg-surface-overlay text-text-tertiary"
         title={t('sessionHeader.workingDir.draftBadgeTitle')}
       >
         {t('sessionHeader.workingDir.draftBadge')}
@@ -173,7 +173,7 @@ export function WorkingDirItem(props: Props) {
   const label = membership ? (
     <span className="min-w-0 flex-1">
       <span className="block whitespace-nowrap">{entry.name}</span>
-      <span className="block whitespace-nowrap text-[11px] font-normal text-text-tertiary">{membership}</span>
+      <span className="block whitespace-nowrap text-[0.8462rem] font-normal text-text-tertiary">{membership}</span>
     </span>
   ) : (
     <span className="flex-1 whitespace-nowrap">{entry.name}</span>

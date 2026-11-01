@@ -1,14 +1,11 @@
 {
   "rail": {
+    "inChats": "In Chats",
+    "searching": "Suche läuft…",
     "label": "Chats",
     "hide": "Seitenleiste ausblenden",
     "show": "Seitenleiste einblenden",
     "newChat": "Neuer Chat",
-    "chooseProject": "Projekt wählen",
-    "noProject": "Wählen Sie ein Projekt, um dessen Chats zu sehen.",
-    "noSessions": "In diesem Projekt gibt es noch keine Chats.",
-    "otherProjects": "Weitere Projekte",
-    "projects": "Projekte",
     "waiting": "Wartet auf Sie",
     "running": "Läuft",
     "openInNewWindow": "In neuem Fenster öffnen",
@@ -20,10 +17,54 @@
     "backgroundTasks": "Hintergrundaufgaben",
     "mcpServers": "MCP-Server",
     "tasksRunning": "{{count}} laufen",
-    "tasksDone": "{{count}} fertig"
+    "tasksDone": "{{count}} fertig",
+    "resize": "Chat-Liste breiter ziehen",
+    "needsConversation": "Öffnen Sie zuerst einen Chat",
+    "copyTitle": "Titel kopieren",
+    "environments": "Umgebungen",
+    "addEnvironment": "Umgebung hinzufügen",
+    "openFolder": "Ordner öffnen…",
+    "newMultiFolder": "Neue Umgebung mit mehreren Ordnern…",
+    "newChatIn": "Neuer Chat in {{name}}",
+    "renameEnvironment": "{{name}} umbenennen",
+    "rename": "Umbenennen",
+    "addFolder": "Ordner hinzufügen…",
+    "manageFolders": "Ordner verwalten…",
+    "copyPath": "Pfad kopieren",
+    "nestedChats": "Chats aus Unterordnern einbeziehen",
+    "removeFromList": "Aus der Liste entfernen",
+    "removeConfirmTitle": "„{{name}}“ aus der Liste entfernen?",
+    "removeConfirmProject": "Der Ordner und seine Chats werden nicht gelöscht. Er erscheint wieder, wenn du den Ordner erneut öffnest.",
+    "removeConfirmWorkspace": "Weder Ordner noch Chats werden gelöscht. Die Chats kehren zu {{project}} zurück.",
+    "removeConfirm": "Entfernen",
+    "showMore": "Mehr anzeigen",
+    "showAll": "Alle anzeigen ({{count}})",
+    "noChats": "Noch keine Chats",
+    "noEnvironments": "Öffne einen Ordner, um darin zu arbeiten.",
+    "addFolderFailed": "Ordner konnte nicht hinzugefügt werden: {{error}}",
+    "folderAlreadyThere": "Dieser Ordner gehört bereits zu {{name}}.",
+    "renameFailed": "Umbenennen fehlgeschlagen: {{error}}",
+    "showChildChats": "Von {{title}} gestartete Chats anzeigen",
+    "hideChildChats": "Von {{title}} gestartete Chats ausblenden",
+    "childPrompt": "Auftrag",
+    "childResult": "Antwort",
+    "childNoResult": "Noch keine Antwort.",
+    "childStatus": {
+      "failed": "fehlgeschlagen",
+      "cancelled": "abgebrochen",
+      "interrupted": "unterbrochen",
+      "budget_exhausted": "Budget aufgebraucht",
+      "uncertain": "Ergebnis unklar"
+    }
   },
   "header": {
     "newChat": "Neuer Chat",
     "project": "Projekt"
+  },
+  "window": {
+    "minimize": "Minimieren",
+    "maximize": "Maximieren",
+    "restore": "Wiederherstellen",
+    "close": "Schließen"
   }
 }

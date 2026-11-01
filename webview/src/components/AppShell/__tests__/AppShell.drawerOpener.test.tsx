@@ -28,6 +28,7 @@ vi.mock('../SessionRail', () => ({
 
 vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContext: () => ({ send: vi.fn().mockResolvedValue({}), subscribe: () => () => {}, isConnected: true }),
+  useBridgeContextOrNull: () => null,
 }));
 vi.mock('@/contexts/SessionContext', () => ({
   useSessionContext: () => ({ currentSession: { title: 'A chat' }, currentSessionId: 's1' }),

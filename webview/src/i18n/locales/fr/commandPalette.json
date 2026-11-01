@@ -4,9 +4,23 @@
     "quickRequests": "Demandes rapides",
     "model": "Modèle",
     "customize": "Personnaliser",
+    "customCommands": "Vos commandes",
     "slashCommands": "Commandes slash",
     "settings": "Paramètres",
     "support": "Assistance"
+  },
+  "customCommands": {
+    "problem": {
+      "name": "Le nom du fichier doit utiliser des lettres, des chiffres, - et _",
+      "symlink": "Les liens ne sont pas suivis",
+      "unreadable": "Le fichier ne peut pas être lu",
+      "not_utf8": "Le fichier n’est pas de l’UTF-8 valide",
+      "too_large": "Le fichier dépasse 32 Kio",
+      "empty": "Le fichier ne contient pas d’instructions",
+      "frontmatter": "Le bloc d’en-tête n’est pas fermé",
+      "not_a_folder": "Une compétence doit être un dossier",
+      "budget": "Non listée dans le prompt : le budget des compétences est épuisé"
+    }
   },
   "context": {
     "attachFile": "Joindre un fichier...",
@@ -86,5 +100,8 @@
     "refactor": "Simplifier le code",
     "test": "Écrire des tests",
     "fix": "Trouver et corriger les problèmes"
+  },
+  "goal": {
+    "description": "Continuer jusqu'à ce qu'une condition soit remplie : /goal <condition>, /goal pause, resume ou clear"
   }
 }

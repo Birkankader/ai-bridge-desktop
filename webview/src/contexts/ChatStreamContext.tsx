@@ -9,6 +9,7 @@ import { LoadedMessageDto, Context, Attachment, SessionState } from '../types';
 import { InputMode, InputModeValues, CLI_FLAG_TO_INPUT_MODE } from '../types/chatInput';
 import { isAutoModeAvailable, reconcileSessionModel } from '../types/models';
 import { AUTO_CONTINUE_PROMPT, MessageType, UPDATE_INSTALLING_REASON, matchControlRequestCommand } from '@/shared';
+import type { NativeChatModel } from '@/shared';
 import { i18n } from '@/i18n';
 import { useControlRequestCommand } from '../hooks/useControlRequestCommand';
 import { useRuntimeTask } from '@/components/RuntimeResources/useRuntimeTask';
@@ -33,6 +34,8 @@ function reservationHolds(pending: { id: string; locationKey: string }, key: str
 interface SendMessageOptions {
   /** Identifies a scheduled delivery locally, without changing provider data. */
   scheduledMessageId?: string;
+  /** The condition this send sets as the chat's goal (`/goal <condition>`). */
+  goal?: string;
 }
 
 /** SEND_MESSAGE bridge payload */
@@ -124,6 +127,18 @@ interface ChatStreamContextType {
   systemInit: Record<string, unknown> | null;
   sessionModel: string | null;
   setSessionModel: (model: string | null) => void;
+  /**
+   * The profile and model this chat's next request will use, as the loaded session reported it.
+   * A model picked before the first send lives in `nativeModelChoice` instead.
+   */
+  nativeModel: NativeChatModel | null;
+  setNativeModel: (model: NativeChatModel | null) => void;
+  /**
+   * The profile and model picked for a chat that has not sent its first message yet. It travels
+   * with that send, which stores it in the chat's own metadata, and is then cleared.
+   */
+  nativeModelChoice: { profileId: string; model: string } | null;
+  setNativeModelChoice: (choice: { profileId: string; model: string } | null) => void;
   resetForSessionSwitch: () => void;
 
   // Context window usage
@@ -154,6 +169,15 @@ export function useChatStreamContext() {
     throw new Error('useChatStreamContext must be used within a ChatStreamProvider');
   }
   return context;
+}
+
+/**
+ * Whether a turn is running, or null where there is no chat provider (a card
+ * rendered on its own). A tool row that says "running" after the app restarted
+ * uses this to know that no run is behind it any more.
+ */
+export function useChatStreamActiveOrNull(): boolean | null {
+  return useContext(ChatStreamContext)?.isStreaming ?? null;
 }
 
 /** The loaded messages. Re-renders on every streamed frame — subscribe only where they are shown. */
@@ -202,6 +226,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const [isThinkingExpanded, setIsThinkingExpanded] = useState(false);
   const toggleThinkingExpanded = useCallback(() => setIsThinkingExpanded(prev => !prev), []);
   const [sessionModel, setSessionModel] = useState<string | null>(null);
+  const [nativeModel, setNativeModel] = useState<NativeChatModel | null>(null);
+  const [nativeModelChoice, setNativeModelChoice] = useState<{ profileId: string; model: string } | null>(null);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [oldestLoadedUuid, setOldestLoadedUuid] = useState<string | null>(null);
 
@@ -360,6 +386,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     setInput(forkHandoff?.promptText || draft || '');
     setIsThinkingExpanded(false);
     setSessionModel(null);
+    setNativeModel(null);
+    setNativeModelChoice(null);
     prePlanModeRef.current = null;
     setHasMoreOlder(false);
     setOldestLoadedUuid(null);
@@ -470,7 +498,10 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         // default with the strictest mode.
         inputMode: currentSession.requestedInputMode ?? undefined,
         model: sessionModel ?? undefined,
+        // A model picked before this chat's first message; the backend stores it with the send.
+        nativeModel: nativeModelChoice ?? undefined,
         workspaceId: currentSession.workspaceId ?? undefined,
+        goal: options?.goal,
       };
 
       // The backend acknowledges admission immediately and broadcasts whether
@@ -478,7 +509,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       const admission = { sessionId, stopped: false };
       admissionsRef.current.add(admission);
       try {
-        const response = await bridge.send<{ status?: string; error?: string; reason?: string; taskId?: unknown; queued?: boolean } | undefined>(MessageType.SEND_MESSAGE, payload);
+        const response = await bridge.send<{ status?: string; error?: string; reason?: string; taskId?: unknown; queued?: boolean; nativeModel?: NativeChatModel } | undefined>(MessageType.SEND_MESSAGE, payload);
         if (response?.status === 'error') {
           // An update is being installed: nothing was sent, and the draft stays where it is.
           if (response.reason === UPDATE_INSTALLING_REASON) throw new Error(i18n.t('aibridge:updates.refusedSend'));
@@ -489,6 +520,10 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         if (typeof response?.taskId !== 'string' || !response.taskId) {
           throw new Error('The backend did not confirm message admission.');
         }
+        // The chat now owns the choice; a later send must not carry a stale one. The admission
+        // answers with the choice it stored, so the chip keeps naming where this chat goes.
+        if (response.nativeModel) setNativeModel(response.nativeModel);
+        setNativeModelChoice(null);
         if (admission.stopped) requestStop(sessionId);
         return true;
       } catch (error) {
@@ -504,7 +539,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         admissionsRef.current.delete(admission);
       }
     },
-    [addUserMessage, bridge, resolveSendSession, sessionModel, reportSendError, requestStop]
+    [addUserMessage, bridge, resolveSendSession, sessionModel, nativeModelChoice, reportSendError, requestStop]
   );
 
   // Run one of the slash commands the CLI won't take as text over stream-json.
@@ -678,6 +713,10 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     systemInit: chatStream.systemInit,
     sessionModel,
     setSessionModel,
+    nativeModel,
+    setNativeModel,
+    nativeModelChoice,
+    setNativeModelChoice,
     resetForSessionSwitch,
 
     // Context window usage
@@ -722,6 +761,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     prewarm,
     reserveSessionId,
     sessionModel,
+    nativeModel,
+    nativeModelChoice,
     resetForSessionSwitch,
     hasMoreOlder,
     oldestLoadedUuid,

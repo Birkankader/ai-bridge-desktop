@@ -44,6 +44,15 @@
   "sessionCount_few": "{{count}} جلسات",
   "sessionCount_many": "{{count}} جلسة",
   "sessionCount_other": "{{count}} جلسة",
+  "firstRun": {
+    "lead": "وكيل برمجة لسطح المكتب يقرأ مشروعك ويعدله وينفذه.",
+    "openFolder": "فتح مجلد مشروع",
+    "connect": {
+      "title": "ربط الوكيل المدمج",
+      "body": "يشغّل AI Bridge وكيله الخاص. أضف بوابة النموذج والمفتاح في الإعدادات › الوكلاء والنماذج.",
+      "action": "إعداد الوكيل"
+    }
+  },
   "errors": {
     "loadFailed": "فشل تحميل المشاريع"
   }

@@ -107,7 +107,8 @@ describe('native Background tasks surfaces', () => {
     render(<Harness />); await flush();
     expect(screen.getByText('Review child requests (2)')).toBeVisible();
     expect(screen.getByText('original')).toBeVisible(); expect(screen.getByText('updated')).toBeVisible();
-    expect(screen.getByText(/"command": "echo test"/)).toBeVisible();
+    expect(screen.getByText('echo test')).toBeVisible();
+    expect(screen.getAllByText(/powershell/).length).toBeGreaterThan(0);
     const heading = screen.getByRole('heading', { name: 'Inspect tests · run_command' });
     const approval = heading.closest('section')!;
     fireEvent.click(within(approval).getByRole('button', { name: /Allow once/ })); await flush();
@@ -294,5 +295,55 @@ describe('native Background tasks surfaces', () => {
     expect(screen.queryByRole('combobox', { name: 'Task runs' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Earlier tasks · run new-run/ })).not.toBeInTheDocument();
     expect(mocks.send.mock.calls.filter(([type, payload]) => type === MessageType.GET_NATIVE_TASKS && payload?.rootRunId === 'new-run')).toHaveLength(0);
+  });
+
+  it('previews the exact parent diff, names a conflict, and applies only after one confirmation', async () => {
+    group = nativeGroup({ tasks: [isolatedTask()] });
+    const file = { fileId: 'file-1', path: 'src/a.txt', change: 'modified' as const,
+      before: { sha256: 'before', bytes: 3, mode: '100644', encoding: 'utf8' as const },
+      after: { sha256: 'after', bytes: 3, mode: '100644', encoding: 'utf8' as const } };
+    mocks.send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_TASKS) return Promise.resolve({ group });
+      if (type === MessageType.GET_NATIVE_TASK) return Promise.resolve(nativeDetail(group.tasks[0]));
+      if (type === MessageType.GET_NATIVE_TASK_CHANGES) return Promise.resolve({ workspace: isolatedWorkspace, changes: capturedChanges, files: [file], nextOffset: null });
+      if (type === MessageType.PREVIEW_NATIVE_TASK_APPLY) return Promise.resolve({
+        applyId: 'apply-1', canApply: true, conflicts: [],
+        files: [{ path: 'src/a.txt', change: 'modified', beforeText: 'old parent', afterText: 'child result', conflict: null }],
+      });
+      if (type === MessageType.APPLY_NATIVE_TASK_RESULT) return Promise.resolve({ status: 'applied', applyId: 'apply-1', files: ['src/a.txt'] });
+      return Promise.resolve({ status: 'ok' });
+    });
+    render(<Harness />); await flush(); fireEvent.click(screen.getByRole('button', { name: 'Inspect parser' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Load changed files' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview apply' })); await flush();
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.PREVIEW_NATIVE_TASK_APPLY, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1' });
+    expect(screen.getByText('old parent')).toBeVisible();
+    expect(screen.getByText('child result')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to workspace' })); await flush();
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.APPLY_NATIVE_TASK_RESULT, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1', applyId: 'apply-1' });
+    expect(screen.getByText('Applied 1 file(s) to this workspace.')).toBeVisible();
+  });
+
+  it('offers nothing to apply when the preview reports a conflict', async () => {
+    group = nativeGroup({ tasks: [isolatedTask()] });
+    const file = { fileId: 'file-1', path: 'src/a.txt', change: 'modified' as const,
+      before: { sha256: 'before', bytes: 3, mode: '100644', encoding: 'utf8' as const },
+      after: { sha256: 'after', bytes: 3, mode: '100644', encoding: 'utf8' as const } };
+    mocks.send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_TASKS) return Promise.resolve({ group });
+      if (type === MessageType.GET_NATIVE_TASK) return Promise.resolve(nativeDetail(group.tasks[0]));
+      if (type === MessageType.GET_NATIVE_TASK_CHANGES) return Promise.resolve({ workspace: isolatedWorkspace, changes: capturedChanges, files: [file], nextOffset: null });
+      if (type === MessageType.PREVIEW_NATIVE_TASK_APPLY) return Promise.resolve({
+        applyId: null, canApply: false,
+        conflicts: [{ path: 'src/a.txt', reason: 'This file changed since the child task recorded it' }],
+        files: [{ path: 'src/a.txt', change: 'modified', beforeText: 'outside', afterText: 'child result', conflict: 'This file changed since the child task recorded it' }],
+      });
+      return Promise.resolve({ status: 'ok' });
+    });
+    render(<Harness />); await flush(); fireEvent.click(screen.getByRole('button', { name: 'Inspect parser' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Load changed files' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview apply' })); await flush();
+    expect(screen.getByRole('button', { name: 'Apply to workspace' })).toBeDisabled();
+    expect(screen.getAllByText(/src\/a\.txt: This file changed since the child task recorded it/).length).toBeGreaterThan(0);
   });
 });

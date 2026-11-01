@@ -333,7 +333,11 @@ async fn native_mcp_task_required_tool_is_unavailable_and_plan_has_no_client() {
     let mut turn = service
         .connect_turn(
             &[],
-            false,
+            ToolsetScope {
+                plan: false,
+                web_search: true,
+                delegated: false,
+            },
             Arc::new(AtomicBool::new(false)),
             None,
             &mut |_| Ok(()),
@@ -341,7 +345,12 @@ async fn native_mcp_task_required_tool_is_unavailable_and_plan_has_no_client() {
         .await
         .unwrap();
     assert!(turn.snapshot.routes.is_empty());
-    assert_eq!(turn.snapshot.definitions.len(), 10);
+    // The one advertised tool was unavailable, so the snapshot is exactly the built-ins; the
+    // constant this used to pin went stale as tools were added.
+    assert_eq!(
+        turn.snapshot.definitions.len(),
+        crate::native::tools::ToolExecutor::definitions().len()
+    );
     let d = service.get().unwrap();
     assert!(d["servers"][0]["exposedTools"][0]["unavailableReason"]
         .as_str()
@@ -444,7 +453,16 @@ fn native_mcp_projection_preserves_structured_errors_and_truncates_saved_utf8() 
         cancelled: Arc::new(AtomicBool::new(false)),
         output_dir: directory.path().join("output"),
         credential_env: None,
+        command_env: Vec::new(),
+        toolchain_home: None,
+        skills_dir: directory.path().join("skills"),
+        touched_dirs: Default::default(),
         checkpoint: None,
+        processes: None,
+        journal_emitter: None,
+        on_process_change: None,
+        web_search: None,
+        force_card: false,
     };
     let raw = json!({"jsonrpc":"2.0","id":2,"result":{"content":[],"structuredContent":{"body":"ç".repeat(40_000)},"isError":true,"original":"kept"}});
     let original = raw.clone();
@@ -782,4 +800,58 @@ done
         )
     };
     json!({"type":"stdio","command":command,"args":args,"cwd":directory,"env":{}})
+}
+
+/// The tool list the model sees follows the setting: off removes `web_search` and nothing else.
+#[test]
+fn web_search_is_offered_only_while_the_setting_is_on() {
+    let names = |web_search: bool| {
+        ToolsetSnapshot::builtins(ToolsetScope {
+            plan: false,
+            web_search,
+            delegated: false,
+        })
+        .definitions
+        .iter()
+        .filter_map(|definition| definition["function"]["name"].as_str().map(str::to_owned))
+        .collect::<Vec<_>>()
+    };
+    assert!(names(false).iter().all(|name| name != "web_search"));
+    assert!(names(true).iter().any(|name| name == "web_search"));
+    assert_eq!(names(true).len(), names(false).len() + 1);
+    // Plan mode keeps both web readers; a write stays out.
+    let plan = ToolsetSnapshot::builtins(ToolsetScope {
+        plan: true,
+        web_search: true,
+        delegated: false,
+    })
+    .definitions
+    .iter()
+    .filter_map(|definition| definition["function"]["name"].as_str().map(str::to_owned))
+    .collect::<Vec<_>>();
+    assert_eq!(
+        plan,
+        vec![
+            "list_files".to_string(),
+            "read_file".to_string(),
+            "search_files".to_string(),
+            "web_fetch".to_string(),
+            "web_search".to_string(),
+        ]
+    );
+    // A delegated child never gets either web reader, even with search on in plan mode.
+    for plan in [false, true] {
+        let child = ToolsetSnapshot::builtins(ToolsetScope {
+            plan,
+            web_search: true,
+            delegated: true,
+        })
+        .definitions
+        .iter()
+        .filter_map(|definition| definition["function"]["name"].as_str().map(str::to_owned))
+        .collect::<Vec<_>>();
+        assert!(child
+            .iter()
+            .all(|name| name != "web_fetch" && name != "web_search"));
+    }
 }

@@ -1,4 +1,32 @@
 {
+  "hooks": {
+    "title": "الخطافات",
+    "description": "أوامرك الخاصة، تُنفَّذ باسمك وخارج العزل وفي لحظات محددة من عمل الوكيل. يمكنها إيقاف إجراء أو مساءلته، ولا يمكنها أبدًا الموافقة عليه.",
+    "empty": "لا توجد خطافات بعد. أضف واحدًا هنا أو حرّر ملف الخطافات.",
+    "stateEnabled": "مفعّلة",
+    "stateChanged": "تغيّر هذا الملف خارج الإعدادات. لن يُنفَّذ أي خطاف حتى تراجع الأوامر وتفعّله مرة أخرى.",
+    "stateBroken": "لا يمكن استخدام هذا الملف، لذا لن يُنفَّذ أي خطاف.",
+    "stateNotEnabled": "غير مفعّلة بعد. لن يُنفَّذ أي خطاف حتى تراجع الأوامر وتفعّلها.",
+    "enable": "تفعيل هذه الخطافات",
+    "brokenReason": "لا يُنفَّذ أي خطاف: {{reason}}",
+    "unsupportedTitle": "غير مدعوم هنا",
+    "unsupportedRow": "{{event}} · {{type}}",
+    "toolNames": "أسماء الأدوات للمطابقات",
+    "toolNamesNote": "تطابق هذه الأسماء المدمجة فقط. تستخدم أدوات MCP اسم الأداة في الطلب. تُ تجاهل مطابقات الأحداث التي لا موضوع لها (UserPromptSubmit وStop وSessionStart عدا source).",
+    "addTitle": "إضافة خطاف",
+    "event": "الحدث",
+    "matcher": "المطابق",
+    "matcherHint": "الفارغ أو * يطابق كل أداة. run_command|edit_file يطابق هذين بالضبط، وأي شيء آخر تعبير نمطي.",
+    "command": "الأمر",
+    "commandHint": "يُستبدل ${CLAUDE_PROJECT_DIR} بمجلد المشروع.",
+    "timeout": "المهلة (ثوانٍ)",
+    "timeoutHint": "الفارغ يعني 60، والأقصى 600.",
+    "shell": "الصدفة",
+    "shellDefault": "الافتراضي ({{shell}})",
+    "add": "إضافة الخطاف",
+    "delete": "حذف",
+    "openFolder": "فتح المجلد"
+  },
   "nativeMcp": {
     "runtime": "Agent runtime",
     "description": "Global MCP servers for the built-in AI Bridge agent.",
@@ -44,10 +72,49 @@
       "needs-auth": "Authentication required"
     }
   },
+  "webSearch": {
+    "title": "البحث في الويب",
+    "description": "يمكن للوكيل المدمج البحث في الويب عبر المزوّد المختار هنا. كل بحث يعرض لك الاستعلام أولًا.",
+    "provider": "المزوّد",
+    "providerDescription": "بدون مفتاح، تستخدم عمليات البحث الطبقة المجانية المشتركة من {{provider}}، ولها حدود.",
+    "providerOffDescription": "البحث في الويب متوقف: لا يملك الوكيل المدمج أداة web_search.",
+    "providerExa": "Exa",
+    "providerTavily": "Tavily",
+    "providerOff": "متوقف",
+    "key": "مفتاح API (اختياري)",
+    "keyDescription": "لا يُعرض المفتاح مرة أخرى.",
+    "keyStored": "المفتاح مُعدّ",
+    "keyMissing": "لا يوجد مفتاح مُعدّ",
+    "clearKey": "مسح المفتاح",
+    "keyStoredIn": "مكان تخزين المفتاح: {{location}}",
+    "keyStoragePlanned": {
+      "windows_credential_manager": "المفتاح الذي تضيفه يُخزَّن في مدير بيانات اعتماد Windows.",
+      "file_private": "المفتاح الذي تضيفه يُخزَّن في ملف لا يمكن قراءته إلا لك.",
+      "unknown": "تعذّرت قراءة مخزن بيانات الاعتماد؛ مكان تخزين مفتاح جديد غير معروف."
+    },
+    "test": "اختبار البحث",
+    "testDescription": "يشغّل بحثًا واحدًا ثابتًا غير ضار (\"ai bridge test\") عند النقر فقط.",
+    "testing": "جارٍ الاختبار…",
+    "testResults_zero": "لم تُعِد البحث أي نتيجة.",
+    "testResults_one": "عادت نتيجة واحدة.",
+    "testResults_two": "عادت نتيجتان.",
+    "testResults_few": "عادت {{count}} نتائج.",
+    "testResults_many": "عادت {{count}} نتيجة.",
+    "testResults_other": "عادت {{count}} نتيجة."
+  },
   "native": {
-    "title": "موفر AI Bridge",
+    "connectionTitle": "اتصال AI Bridge",
+    "connectionTitleNamed": "اتصال AI Bridge — الملف النشط: {{profile}}",
+    "preset": "المزوّد",
+    "presetDescription": "يملأ البروتوكول ونقطة النهاية. اختر «مخصص» لإدخال قيمك.",
+    "presetCustom": "مخصص",
+    "presetKeyNote": "يبقى مفتاح API لهذا الملف الشخصي. استبدله إذا كان يخص مزوّدًا آخر.",
+    "capabilitiesTitle": "قدرات النموذج",
+    "executionTitle": "التنفيذ",
     "endpoint": "عنوان نقطة النهاية",
     "endpointDescription": "عنوان OpenAI Chat Completions الكامل لجميع المشاريع.",
+    "endpointDescriptionAnthropic": "عنوان Anthropic Messages الكامل لجميع المشاريع.",
+    "endpointNeedsMessages": "يتطلب هذا البروتوكول عنوانًا ينتهي بـ /messages. لا يمكن بدء المحادثات قبل ذلك.",
     "model": "نموذج AI Bridge",
     "modelDescription": "معرّف النموذج الذي تقبله البوابة لجميع المشاريع.",
     "requestBudget": "Model-request budget",
@@ -58,23 +125,68 @@
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
-    "imageInputDescription": "Enable image attachments for AI Bridge chats. Only enable this when the configured model and gateway accept image input.",
+    "imageInputDescription": "لمحادثات AI Bridge: السماح بإرفاق الصور عندما يقبل النموذج والبوابة المهيّأان إدخال الصور.",
+    "commandEnv": "Command environment variables",
+    "commandEnvDescription": "Names of process environment variables passed to approved commands (for example CARGO_HOME, JAVA_HOME). Values stay in this app; project files cannot add variables and the provider credential is never passed.",
+    "commandEnvPlaceholder": "CARGO_HOME, JAVA_HOME",
+    "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
+    "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "apiKey": "مفتاح API",
-    "apiKeyDescription": "يُحفظ بشكل خاص لجميع المشاريع؛ اتركه فارغًا للاحتفاظ بالمفتاح الحالي.",
+    "apiKeyDescription": "تُستخدم لكل المشاريع؛ اتركه فارغًا للاحتفاظ بالمفتاح الحالي. يُذكر مكان التخزين أدناه.",
     "keyStored": "تم إعداد مفتاح API",
     "keyMissing": "لم يتم إعداد مفتاح API",
     "clearKey": "مسح المفتاح",
     "environmentKey": "من البيئة: {{variable}}",
+    "credentialLocation": {
+      "windows_credential_manager": "محفوظ في إدارة بيانات اعتماد Windows",
+      "file_private": "محفوظ في ملف لا تستطيع قراءته سواك",
+      "file_profile": "محفوظ في ملف داخل ملفك الشخصي",
+      "unknown": "تعذّرت قراءة مخزن بيانات الاعتماد"
+    },
+    "moveKeyToStore": "نقل المفتاح إلى إدارة بيانات اعتماد Windows",
+    "movingKey": "جارٍ النقل…",
+    "moveKeyFailed": "تعذّر نقل المفتاح: {{error}}",
     "saveError": "تعذر حفظ ملف الموفر.",
     "test": "اختبار الاتصال",
     "testDescription": "اختبر ملف موفر AI Bridge المحفوظ.",
+    "testNeedsEndpoint": "أدخل عنوان نقطة النهاية أولًا.",
+    "testNeedsModel": "أدخل النموذج أولًا.",
     "testing": "جارٍ الاختبار…",
     "testError": "فشل اختبار الاتصال.",
-    "harnessDescription": "مدمج في AI Bridge؛ لا يحتاج إلى تثبيت وكيل خارجي."
+    "harnessDescription": "مدمج في AI Bridge؛ لا يحتاج إلى تثبيت وكيل خارجي.",
+    "protocol": "البروتوكول",
+    "protocolDescription": "كيف يتحدث AI Bridge مع هذا المزوّد. معرّف النموذج لا يختاره.",
+    "protocolAnthropicNote": "بروتوكول Anthropic Messages جديد ولم يُشغَّل بعد مقابل الخدمة الحقيقية.",
+    "protocols": {
+      "openai_chat_completions": "OpenAI Chat Completions",
+      "anthropic_messages": "Anthropic Messages"
+    },
+    "refreshModels": "تحديث",
+    "refreshingModels": "جارٍ السرد…",
+    "profilesTitle": "ملفات المزوّد",
+    "profilesDescription": "اتصالات مُسمّاة. تبدأ المحادثات الجديدة بالملف النشط، ويمكن لكل محادثة اختيار غيره. لا تُعرض بيانات الاعتماد أبدًا.",
+    "profilesName": "الاسم",
+    "profilesRename": "اسم الملف",
+    "profilesNoModel": "لا يوجد نموذج بعد",
+    "profilesKeySet": "مفتاح API مُهيّأ",
+    "profilesKeyMissing": "لا مفتاح API",
+    "profilesActive": "نشط",
+    "profilesSetActive": "استخدمه للمحادثات الجديدة",
+    "profilesDuplicate": "تكرار",
+    "profilesDelete": "حذف",
+    "profilesDeleteConfirm": "حذف الملف",
+    "profilesCancel": "إلغاء",
+    "profilesNewName": "اسم الملف الجديد",
+    "profilesAdd": "إضافة ملف",
+    "profilesDuplicateNote": "تبدأ النسخة بدون المفتاح المحفوظ؛ أدخل بيانات الاعتماد مرة أخرى.",
+    "profilesCopySuffix": "نسخة"
+  },
+  "agentTabs": {
+    "label": "إعدادات الوكيل المعروضة"
   },
   "search": {
     "label": "ابحث عن إعداد",
-    "placeholder": "ابحث في كل الإعدادات: النموذج، Enter، diff، MCP…",
+    "placeholder": "ابحث في الإعدادات…",
     "results": "الإعدادات المطابقة",
     "empty": "لا توجد إعدادات مطابقة",
     "open": "فتح"
@@ -87,8 +199,7 @@
   },
   "layout": {
     "title": "الإعدادات",
-    "back": "رجوع",
-    "close": "إغلاق"
+    "backToChat": "العودة إلى المحادثة"
   },
   "save": {
     "pending": "لم يُحفظ بعد",
@@ -100,16 +211,43 @@
     "failedFor": "تعذر حفظ {{label}}. أعد فتح الإعدادات للتحقق من القيمة."
   },
   "nav": {
-    "model": "النموذج",
-    "chat": "المحادثة",
-    "permissions": "الأذونات",
-    "editor": "المحرر",
+    "model": "الوكلاء والنماذج",
+    "behaviour": "السلوك والأذونات",
     "appearance": "المظهر",
+    "editor": "المحرر والفروق",
     "mcp": "خوادم MCP",
+    "about": "حول والتشخيص"
+  },
+  "groups": {
+    "permissions": "الأذونات",
+    "chat": "المحادثة",
+    "agentTools": "أدوات الوكيل",
     "notifications": "الإشعارات",
-    "claudeCode": "Claude Code",
-    "advanced": "متقدّم",
-    "about": "حول"
+    "language": "اللغة",
+    "theme": "السمة والنص",
+    "conversation": "الحوار",
+    "diagnostics": "التشخيص"
+  },
+  "commands": {
+    "title": "أوامرك",
+    "description": "ملفات Markdown تضعها في مجلد بياناتك الخاص. تظهر في لوحة / كأوامرك وتُنفَّذ كالرسالة التي كنت ستكتبها.",
+    "empty": "لا توجد أوامر بعد. أضف ملف Markdown إلى مجلد الأوامر.",
+    "openFolder": "فتح المجلد"
+  },
+  "skills": {
+    "title": "المهارات",
+    "description": "مجلدات داخل مجلد بياناتك، في كل منها ملف SKILL.md. كل مهارة مفعّلة هي أمر / لدى كل وكيل، ويستخدمها الوكيل المدمج وClaude Code أيضًا من تلقاء نفسيهما عند الحاجة. يمكن للمهارة أن ترشد العمل لكنها لا تمنح موافقة ولا تضيف صلاحية.",
+    "empty": "لا توجد مهارات مثبَّتة. أضف مجلد مهارة يحتوي على SKILL.md.",
+    "problem": {
+      "name": "يجب أن يستخدم اسم المجلد حروفًا وأرقامًا و - و _",
+      "not_a_folder": "يجب أن تكون المهارة مجلدًا يحتوي على SKILL.md",
+      "unreadable": "تعذّرت قراءة ملف المهارة",
+      "symlink": "لا تُتبَع الروابط",
+      "not_utf8": "ملف المهارة ليس UTF-8 صالحًا",
+      "too_large": "ملف المهارة كبير جدًا",
+      "frontmatter": "يحتاج SKILL.md إلى اسم ووصف في ترويسته، ويجب أن يطابق الاسم اسم المجلد."
+    },
+    "bundled": "يأتي مع التطبيق، لكل وكيل"
   },
   "scope": {
     "label": "نطاق تطبيق التغييرات",
@@ -121,14 +259,14 @@
   },
   "general": {
     "language": {
-      "label": "اللغة",
-      "description": "اللغة المفضّلة لردود Claude",
+      "label": "لغة الردود",
+      "description": "اللغة التي تُكتب بها الردود. ليست لغة الواجهة.",
       "notSet": "غير معيّنة (استخدام الإعداد العام)",
       "placeholder": "الإنجليزية"
     },
     "uiLanguage": {
       "label": "لغة الواجهة",
-      "description": "لغة واجهة التطبيق، بغض النظر عن لغة ردود Claude."
+      "description": "لغة التطبيق نفسه، بما في ذلك القوائم والإعدادات. منفصلة عن لغة الردود."
     },
     "uiDirection": {
       "label": "تفعيل الاتجاه من اليمين إلى اليسار (RTL)"
@@ -145,12 +283,6 @@
       "label": "نقاط تفتيش الملفات",
       "description": "يتم حفظ نسخة من الملفات قبل أن يعدّلها Claude، حتى يتمكن التراجع عن الكود من استعادتها."
     },
-    "openSettings": {
-      "label": "فتح الإعدادات كـ",
-      "descriptionDesktop": "عرض الإعدادات في هذه النافذة أو في نافذة جديدة.",
-      "sameWindow": "في هذه النافذة",
-      "newWindow": "في نافذة جديدة"
-    },
     "chatPagination": {
       "label": "تقسيم سجل المحادثة إلى صفحات",
       "description": "تحميل الرسائل الأقدم أثناء التمرير. الإيقاف يحمّل المحادثة بأكملها دفعة واحدة."
@@ -162,7 +294,7 @@
       "projectUnavailable": "افتح مشروعًا لتعيين قيمة خاصة بالمشروع."
     },
     "fileSuggestion": {
-      "description": "أمر مخصّص يبني فهرس ملفات @. مطابق لإعداد fileSuggestion في settings.json.",
+      "description": "أمر يسرد الملفات التي يعرضها Claude Code بعد @؛ اتركه فارغًا لاستخدام قائمته المدمجة.",
       "placeholder": "مثال: git ls-files --recurse-submodules"
     },
     "autoResumeOnLimit": {
@@ -178,13 +310,13 @@
       "description": "يتيح للوكيل فتح صفحات الويب وفحصها ورسم المظللات في Chrome أو Edge يعمل دون نافذة، ضمن إعدادات الأذونات الخاصة به."
     },
     "textOnlyModels": {
-      "label": "نماذج لا ترى الصور",
-      "description": "تُرسل الصور إلى هذه النماذج كنص: النص المقروء بالتعرّف الضوئي، والتخطيط، والألوان. * تطابق أي شيء.",
+      "label": "نماذج Claude Code التي لا ترى الصور",
+      "description": "يرسل Claude Code الصور إلى هذه النماذج كنص: النص المقروء بالتعرّف الضوئي والتخطيط والألوان. * تطابق أي شيء.",
       "placeholder": "مثال: glm-5.3-flash, glm-*"
     },
     "chatCompletionsImageModels": {
-      "label": "الصور عبر /v1/chat/completions",
-      "description": "لهذه النماذج، يُرسل الطلب الذي يحمل صورة إلى /v1/chat/completions في البوابة. * تطابق أي شيء.",
+      "label": "صور Claude Code عبر /v1/chat/completions",
+      "description": "لهذه النماذج من Claude Code، يُرسل الطلب الذي يحمل صورة إلى /v1/chat/completions في البوابة. * تطابق أي شيء.",
       "placeholder": "مثال: GLM-5.3-Flash"
     }
   },
@@ -208,7 +340,10 @@
       "fontSize": {
         "label": "حجم الخط",
         "description": "حجم الخط الأساسي للواجهة",
-        "notSetPlaceholder": "غير معيّن"
+        "small": "صغير",
+        "medium": "متوسط",
+        "large": "كبير",
+        "custom": "مخصص ({{size}})"
       },
       "lineSpacing": {
         "label": "تباعد الأسطر",
@@ -245,6 +380,15 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "permissionRules": {
+    "title": "قواعد الأوامر",
+    "description": "الأوامر التي سمحت بها حسب البادئة. القاعدة عامة ومرتبطة بالصدفة والمشروع والبيئة التي أُنشئت فيها؛ أي أمر آخر يسأل من جديد. الملفات داخل .git والملفات ذات الروابط الصلبة تسأل دائمًا.",
+    "empty": "لا توجد قواعد أوامر بعد. تعرض بطاقة الموافقة على الأمر حفظ واحدة.",
+    "shell": "الصدفة",
+    "project": "المشروع",
+    "delete": "حذف",
+    "inactive": "غير نشطة"
+  },
   "permissions": {
     "notSet": "غير معيّن (استخدام الإعداد العام)",
     "bypassMode": {
@@ -258,9 +402,8 @@
   },
   "about": {
     "versionInfo": {
-      "title": "معلومات الإصدار",
-      "pluginVersion": "إصدار التطبيق",
       "cliVersion": "إصدار {{appName}}",
+      "environment": "البيئة",
       "ide": "عرض الويب",
       "os": "نظام التشغيل",
       "notDetected": "لم يُكتشف",
@@ -318,7 +461,6 @@
     "model": {
       "label": "النموذج الافتراضي",
       "description": "النموذج الافتراضي للجلسات الجديدة",
-      "claudeOnly": "ينطبق على محادثات Claude Code؛ يختار {{harness}} نموذجه الخاص.",
       "defaultRecommended": "الافتراضي (موصى به)",
       "syncToDefault": {
         "label": "مزامنة تغييرات النموذج مع الإعداد الافتراضي",
@@ -326,6 +468,7 @@
       }
     },
     "harness": {
+      "defaultAgent": "الوكيل الافتراضي للدردشات الجديدة",
       "label": "بيئة تشغيل الوكيل (harness)",
       "description": "الوكيل الذي يشغّل المحادثات الجديدة؛ يحتاج OpenCode وDeepSeek Harness إلى تثبيت واجهة سطر الأوامر الخاصة بكل منهما.",
       "externalNote": "يبدأ {{harness}} بنموذجه الافتراضي؛ ويمكن تغييره لكل محادثة من منتقي النماذج."
@@ -337,7 +480,7 @@
     }
   },
   "badges": {
-    "claudeNative": "إعداد Claude Code الأصلي",
+    "claudeNative": "هذا الصف يعدّل إعدادًا في واجهة Claude Code CLI نفسها، لا إعدادًا في AI Bridge.",
     "claudeNativeLabel": "ك",
     "projectOverride": "إعدادات المشروع تتجاوز هذه القيمة. تغييرها هنا لا يؤثر في شيء",
     "projectOverrideLabel": "م",
@@ -386,8 +529,9 @@
     "windowsUserEnv": "Windows · متغيرات المستخدم"
   },
   "harnesses": {
-    "title": "بيئات تشغيل الوكلاء",
-    "description": "ما يمكنه تشغيل المحادثات هنا. تستخدم المحادثات الجديدة البيئة المستخدمة حاليًا، وتحتفظ كل محادثة ببيئتها.",
+    "title": "التثبيت",
+    "description": "هل هذا الوكيل موجود هنا وأين. تبقى كل محادثة على الوكيل الذي بدأت به.",
+    "claudeDetails": "الإصدار والمسار أدناه.",
     "refresh": "تحقق مجددًا",
     "checking": "جارٍ التحقق…",
     "loadError": "تعذر التحقق من بيئات التشغيل. حاول مرة أخرى.",

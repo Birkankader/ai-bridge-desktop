@@ -445,17 +445,46 @@ async fn admit_native(
     prompt: QueuedPrompt,
 ) -> Result<(), String> {
     let services = &ctx.services;
-    if prompt.attachments.as_ref().is_some_and(|attachments| {
-        attachments
-            .iter()
-            .any(|attachment| attachment["type"] != "image")
-    }) {
-        return Err("Native attachments currently support images only.".into());
+    // The store decides what an attachment may be, and this runs the same function it runs — before
+    // the acknowledgement, so a refused file (binary, oversized, empty, folder, too many, an image
+    // with image input off) is an error on that send instead of a turn that fails after it was
+    // acknowledged. The store runs it again when the turn starts; it stays the authority on what is
+    // written and journaled.
+    if let Some(attachments) = prompt.attachments.as_deref().filter(|all| !all.is_empty()) {
+        crate::native::validate_attachments(attachments)?;
     }
-    services.native.config.load()?;
     // Validate the storage/workspace identity before acknowledging a queued send.
     services.native.store.directory(cwd, id)?;
     services.native.store.ensure_root(cwd, id)?;
+    // A chat that has not sent anything yet carries the model picked in the composer, so its
+    // first request already uses that choice instead of the active profile.
+    if let Some(choice) = request
+        .payload
+        .as_ref()
+        .and_then(|payload| payload.get("nativeModel"))
+        .filter(|choice| choice.is_object())
+    {
+        services.native.config.resolve(Some(choice))?;
+        services.native.store.set_model_choice(cwd, id, choice)?;
+    }
+    // `/goal <condition>` is a send: the goal starts with the turn that works on it, and a refused
+    // condition is an error on the send like the other refusals here.
+    let goal = request
+        .payload_str("goal")
+        .map(crate::native::goal::validate_objective)
+        .transpose()?;
+    let profile = services.native.profile_for(cwd, id)?;
+    // The chat's exact model may take images or not; like the other refusals, this is answered on
+    // the send itself. `start_turn` keeps the same guard for every other entry point.
+    let has_image = prompt
+        .attachments
+        .as_ref()
+        .is_some_and(|attachments| attachments.iter().any(|a| a["type"] == "image"));
+    if has_image && profile.public["imageInput"] != true {
+        return Err(
+            "Enable image input in the AI Bridge provider settings before attaching images.".into(),
+        );
+    }
     let admission_roots = super::native::workspace_roots(ctx, cwd, id).await?;
     services
         .native
@@ -502,7 +531,9 @@ async fn admit_native(
                     workspace
                         .linked_projects
                         .into_iter()
-                        .map(std::path::PathBuf::from),
+                        .map(std::path::PathBuf::from)
+                        // A linked folder that is gone for now stays stored and sits this turn out.
+                        .filter(|path| path.is_dir()),
                 );
             }
             let preparation = (|| {
@@ -525,7 +556,7 @@ async fn admit_native(
                     services
                         .engine
                         .start_turn(crate::engine::TurnStart::Native {
-                            turn: crate::native::Turn {
+                            turn: Box::new(crate::native::Turn {
                                 session_id: id.clone(),
                                 working_dir: cwd,
                                 content: prompt.content,
@@ -534,7 +565,9 @@ async fn admit_native(
                                 mode: prompt.input_mode,
                                 roots,
                                 operation: Some(operation),
-                            },
+                                goal,
+                                origin: None,
+                            }),
                             task_id: &task_id,
                         })
                         .await
@@ -605,11 +638,19 @@ async fn admit_native(
             None,
         );
     }
+    // The answer names the model this chat's next request uses, read back from what the send
+    // stored: the composer chip shows the chat's own choice at once instead of the active
+    // profile's default model, which a reload would then correct.
+    let chat_model = services
+        .native
+        .chat_model(Some(cwd), Some(id))
+        .unwrap_or(Value::Null);
     ctx.ack(
         request,
         fields([
             ("queued", json!(task.state == RuntimeTaskState::Queued)),
             ("taskId", json!(task.id)),
+            ("nativeModel", chat_model),
         ]),
     );
     Ok(())
@@ -957,14 +998,24 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
         );
         return Ok(());
     };
-    if let Some(result) = services.engine.answer_permission(
-        &session_id,
-        payload.get("runId").and_then(Value::as_str).unwrap_or(""),
-        control_request_id.as_deref().unwrap_or(""),
-        &tool_use_id,
-        payload.get("approved") == Some(&Value::Bool(true)),
-        payload.get("scope").and_then(Value::as_str) == Some("session"),
-    ) {
+    let answer = crate::native::PermissionAnswer {
+        run: payload.get("runId").and_then(Value::as_str).unwrap_or(""),
+        request: control_request_id.as_deref().unwrap_or(""),
+        call: &tool_use_id,
+        approved: payload.get("approved") == Some(&Value::Bool(true)),
+        session: payload.get("scope").and_then(Value::as_str) == Some("session"),
+        network: payload.get("network") == Some(&Value::Bool(true)),
+        rule: payload
+            .get("rulePrefix")
+            .and_then(Value::as_str)
+            .map(|prefix| {
+                (
+                    prefix.to_owned(),
+                    payload.get("ruleScope") == Some(&json!("all")),
+                )
+            }),
+    };
+    if let Some(result) = services.engine.answer_permission(&session_id, answer) {
         match result {
             Ok(()) => ctx.ack(&request, fields([("status", "ok".into())])),
             Err(error) => error_ack(&ctx, &request, error),
@@ -1319,6 +1370,76 @@ mod tests {
             .sent_to("main")
             .iter()
             .all(|e| e.kind != "CLI_EVENT"));
+        server.abort();
+        rig.services.shutdown_all().await;
+    }
+
+    #[tokio::test]
+    async fn native_admission_answers_with_the_chats_stored_model_choice() {
+        let rig = TestRig::new();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_string_lossy().into_owned();
+        rig.services
+            .settings
+            .save_setting_to_file("harness", &json!("native"))
+            .await;
+        rig.services.tasks.ready().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        rig.services
+            .native
+            .config
+            .update(&json!({"endpoint":endpoint,"model":"mock-model","apiKey":"mock-only"}))
+            .unwrap();
+        // Hold the request header-less so the turn stays running until the test stops it.
+        let server = tokio::spawn(async move {
+            let mut sockets = Vec::new();
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                sockets.push(socket);
+            }
+        });
+        rig.services.connections.add("main");
+        rig.router()
+            .handle(
+                "main",
+                envelope(
+                    "SEND_MESSAGE",
+                    Some("choice"),
+                    json!({"sessionId":"native-choice","workingDir":cwd,"content":"hello","userMessageId":"u","nativeModel":{"profileId":"default","model":"mock-large"}}),
+                ),
+            )
+            .await;
+        let answer = rig
+            .sink
+            .sent_to("main")
+            .into_iter()
+            .find(|sent| {
+                sent.kind == MessageType::ACK.as_str()
+                    && sent
+                        .payload
+                        .as_ref()
+                        .is_some_and(|p| p["requestId"] == "choice")
+            })
+            .expect("the send is answered");
+        // The answer names the choice the send stored, so the composer chip can keep showing it
+        // instead of the active profile's default model.
+        let body = body(&answer);
+        assert_eq!(body["nativeModel"]["profileId"], "default");
+        assert_eq!(body["nativeModel"]["model"], "mock-large");
+        assert_eq!(body["nativeModel"]["choiceMissing"], false);
+        // A reload reads the same stored choice back.
+        assert_eq!(
+            rig.services
+                .native
+                .chat_model(Some(&cwd), Some("native-choice"))
+                .unwrap()["model"],
+            "mock-large"
+        );
+        rig.services.native.stop("native-choice");
         server.abort();
         rig.services.shutdown_all().await;
     }

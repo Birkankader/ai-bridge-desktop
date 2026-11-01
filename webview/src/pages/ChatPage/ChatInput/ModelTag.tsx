@@ -52,6 +52,10 @@ export function ModelTag() {
   const currentModel = useCurrentModel();
   const { probedAvailable } = useFableProbe();
   const native = useChatHarness() === 'native';
+  // The chat's own profile and model; a model picked before the first send counts too.
+  const { nativeModel, nativeModelChoice } = useChatStreamContext();
+  const nativeLabel = nativeModelChoice?.model ?? nativeModel?.model ?? '';
+  const labelSource = native && nativeLabel ? nativeLabel : currentModel;
   // The version only gates the Fable fallback, which needs a confirmed probe
   // first. The probe runs from the model picker, which loads the version itself.
   const { cliVersion } = useVersionInfo({ enabled: !native && probedAvailable === true });
@@ -65,7 +69,8 @@ export function ModelTag() {
 
   useEffect(() => {
     const handleRotate = () => {
-      if (!capabilities.modelSwitch) return;
+      // A native chat has no ordered catalogue of its own: its picker is the switch.
+      if (native || !capabilities.modelSwitch) return;
       if (models.length === 0) return;
       const info = resolveModelInfo(models, currentModel);
       const idx = info ? models.indexOf(info) : -1;
@@ -88,39 +93,64 @@ export function ModelTag() {
 
     window.addEventListener(ROTATE_MODEL_EVENT, handleRotate);
     return () => window.removeEventListener(ROTATE_MODEL_EVENT, handleRotate);
-  }, [models, currentModel, appendMessage, t, switchModel, capabilities.modelSwitch]);
-
-  // Models not loaded yet — nothing meaningful to show. The CLI config arrives
-  // shortly and fills this in; this is the ONLY case where the tag is hidden.
-  if (models.length === 0) return null;
-
-  // No default fallback here: an unidentified model must show as itself, not
-  // masquerade as "Default" (issue #217). The tag still always renders —
-  // fallbackModelLabel covers the unmatched case.
-  const info = resolveModelInfo(models, currentModel, { allowDefaultFallback: false });
-  const label = info ? resolveModelLabel(info) : fallbackModelLabel(currentModel);
+  }, [models, currentModel, appendMessage, t, switchModel, capabilities.modelSwitch, native]);
 
   const handleClick = () => {
     window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT));
   };
 
+  // Models not loaded yet — nothing meaningful to show. The CLI config arrives
+  // shortly and fills this in; this is the ONLY case where the tag is hidden.
+  // A native chat keeps its chip even when no profile names a model: the answer
+  // has come and there is none, so the chip asks for one and the picker stays
+  // reachable.
+  if (models.length === 0 && !(native && labelSource)) {
+    if (!native || !controlResponse) return null;
+    return (
+      <Tag title={t('chatInput.modelTag.chooseModel')} onClick={handleClick}>
+        <span className="truncate">{t('chatInput.modelTag.chooseModel')}</span>
+        <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />
+      </Tag>
+    );
+  }
+
+  // No default fallback here: an unidentified model must show as itself, not
+  // masquerade as "Default" (issue #217). The tag still always renders —
+  // fallbackModelLabel covers the unmatched case.
+  const info = resolveModelInfo(models, labelSource, { allowDefaultFallback: false });
+  const label = info ? resolveModelLabel(info) : fallbackModelLabel(labelSource);
+
   const isMac = navigator.platform.toUpperCase().includes('MAC');
   const rotateHint = isMac ? '⌘⇧.' : 'Ctrl+Shift+.';
+  // The label may be ellipsized, so the whole name lives in the tooltip.
+  const labelSpans = <>
+    <span className="hidden xs:inline truncate max-w-[12rem]">{label}</span>
+    <span className="inline xs:hidden truncate max-w-[6rem]">{label.split(' ')[0]}</span>
+  </>;
+
+  // A model this chat cannot switch is a fact, not a control: no pointer, no
+  // hover, no press, and its tooltip says where the model actually comes from.
+  if (!capabilities.modelSwitch) {
+    return (
+      <span
+        data-model-chip="fixed"
+        title={`${label} — ${native ? t('chatInput.modelTag.configureNative') : t('chatInput.modelTag.configure')}`}
+        className="inline-flex h-[28px] min-w-0 max-w-full items-center gap-[4px] pe-[8px] ps-[10px] text-[1rem] text-text-secondary"
+      >
+        {labelSpans}
+      </span>
+    );
+  }
 
   return (
     <Tag
       // The label may be ellipsized, so carry the full model name in the
       // tooltip — that is where a truncated custom name stays readable.
-      title={capabilities.modelSwitch ? `${label} — ${t('chatInput.modelTag.switchModel', { hint: rotateHint })}` : `${label} — ${t('commandPalette:settings.generalConfig')} › ${t('settings:nav.model')} › ${t('settings:native.title')}`}
-      disabled={!capabilities.modelSwitch}
+      title={`${label} — ${t('chatInput.modelTag.switchModel', { hint: rotateHint })}`}
       onClick={handleClick}
     >
-      {/* Custom catalogs carry long model names, so cap the width and ellipsize
-          rather than letting the bottom row grow or wrap (issue #217). The full
-          name stays available in the tag's tooltip. */}
-      <span className="hidden xs:inline truncate max-w-[12rem]">{label}</span>
-      <span className="inline xs:hidden truncate max-w-[6rem]">{label.split(' ')[0]}</span>
-      {capabilities.modelSwitch && <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />}
+      {labelSpans}
+      <ChevronDownIcon className="h-[14px] w-[14px] shrink-0 text-text-tertiary" aria-hidden="true" />
     </Tag>
   );
 }

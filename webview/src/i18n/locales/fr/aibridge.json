@@ -33,43 +33,43 @@
   "modes": {
     "plan": {
       "label": "Plan mode",
-      "description": "Claude will explore the code and present a plan before editing"
+      "description": "{{agent}} will explore the code and present a plan before editing"
     },
     "auto": {
       "label": "Auto mode",
-      "description": "Claude will automatically choose the best permission mode for each task"
+      "description": "{{agent}} will automatically choose the best permission mode for each task"
     },
     "bypass": {
       "label": "Bypass permissions",
-      "description": "Claude will not ask for approval before running potentially dangerous commands"
+      "description": "{{agent}} will not ask for approval before running potentially dangerous commands"
     },
     "ask_before_edit": {
       "label": "Ask before edits",
-      "description": "Claude will ask for approval before making each edit"
+      "description": "{{agent}} will ask for approval before making each edit"
     },
     "auto_edit": {
       "label": "Edit automatically",
-      "description": "Claude will make file edits without asking for approval"
+      "description": "{{agent}} will make file edits without asking for approval"
     }
   },
   "independence": {
     "owner": "Owner and developer",
-    "description": "AI Bridge est une application de bureau pour Claude Code. Partagez le contexte du code, examinez les modifications proposées et organisez vos tâches de développement dans un seul espace de travail.",
+    "description": "AI Bridge est un agent de codage de bureau. Son moteur intégré se connecte à la passerelle que vous configurez ; Claude Code, OpenCode et DeepSeek sont des adaptateurs facultatifs.",
     "helpTitle": "Local help",
-    "help": "Connectez votre compte Claude ou le fournisseur configuré dans les paramètres de Claude Code, choisissez un projet et envoyez un message. Utilisez la recherche pour retrouver d’anciens messages et enregistrer des signets ou des notes de décision. Ressources affiche les tâches actives et leur limite de simultanéité. Le mode économe en ressources met en pause les vues masquées pendant que les tâches du backend se poursuivent.",
+    "help": "Configurez la connexion de l'agent intégré dans Paramètres › Agents et modèles, choisissez un projet et envoyez un message. Les agents externes comme Claude Code, OpenCode et DeepSeek se configurent dans Paramètres › Agents et modèles. Utilisez la recherche pour retrouver d’anciens messages et enregistrer des signets ou des notes de décision. Ressources affiche les tâches actives et leur limite de simultanéité. Le mode économe en ressources met en pause les vues masquées pendant que les tâches du backend se poursuivent.",
     "privacyTitle": "Privacy",
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
     "networkTitle": "Connections",
     "network": "Les messages, les fichiers sélectionnés et les requêtes d’outils sont envoyés à Claude ou à l’autre fournisseur que vous configurez. L’authentification auprès du fournisseur, les requêtes au modèle et les serveurs MCP utilisent leurs propres services. Leurs politiques de données s’appliquent.",
     "noTelemetry": "AI Bridge n’envoie au projet d’origine ni télémétrie du produit, ni rapports d’erreurs, ni annonces, ni informations sur des sponsors, ni demandes de paiement. Il n’existe aucun compte AI Bridge hébergé.",
-    "updateCheck": "AI Bridge demande une seule fois à birkankader.com le numéro de la dernière version, peu après le démarrage : une requête web ordinaire, sans compte ni identifiant. Vous pouvez le désactiver dans Paramètres › À propos › Mises à jour. Une mise à jour n’est téléchargée que si vous choisissez de l’installer.",
+    "updateCheck": "AI Bridge demande une seule fois à birkankader.com le numéro de la dernière version, peu après le démarrage : une requête web ordinaire, sans compte ni identifiant. Vous pouvez le désactiver dans Paramètres › À propos et diagnostic. Une mise à jour n’est téléchargée que si vous choisissez de l’installer.",
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
     "providerCredit": "Claude et Claude Code sont des produits d’Anthropic. AI Bridge est maintenu de manière indépendante et n’est pas un produit officiel d’Anthropic."
   },
   "updates": {
-    "title": "Mises à jour",
+    "title": "Version",
     "version": "Version installée",
     "checkOnStartLabel": "Rechercher les mises à jour au démarrage",
     "checkOnStartDescription": "Cherche une nouvelle version une seule fois, peu après le démarrage d’AI Bridge. Rien n’est téléchargé tant que vous n’avez pas choisi de l’installer.",

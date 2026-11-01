@@ -52,6 +52,11 @@ vi.mock('@/contexts/ClaudeSettingsContext', () => ({
 // Rows that pull in unrelated contexts (bridge, IDE detection, …) are stubbed:
 // this suite is about which store each setting is written to.
 vi.mock('../ChatPaginationRow', () => ({ ChatPaginationRow: () => null }));
+// The behaviour page also holds the permission rows and the notification sound;
+// this suite is about which store each chat setting is written to.
+vi.mock('../../Permissions/DefaultModeRow', () => ({ DefaultModeRow: () => null }));
+vi.mock('../../Permissions/DisableBypassRow', () => ({ DisableBypassRow: () => null }));
+vi.mock('../../Notifications/NotificationSoundRow', () => ({ NotificationSoundRow: () => null }));
 // FileSuggestionRow reads useClaudeSettings (fileSuggestion is a native key)
 // and asks the backend for its state; not what this suite checks.
 vi.mock('../FileSuggestionRow', () => ({ FileSuggestionRow: () => null }));
@@ -61,8 +66,8 @@ import { UiLanguageRow } from '../../Appearance/UiLanguageRow';
 import { CategoryPage } from '../../CategoryPage';
 import { categoryById } from '../../catalog';
 
-/** The Chat page as settings renders it, keyed by scope and project. */
-const ChatPage = () => <CategoryPage category={categoryById('chat')} />;
+/** The Behaviour page as settings renders it, keyed by scope and project. */
+const ChatPage = () => <CategoryPage category={categoryById('behaviour')} />;
 
 beforeEach(() => {
   updateSettingMock.mockReset();
@@ -75,7 +80,7 @@ beforeEach(() => {
   mockWorkingDirectory = '/project-a';
 });
 
-const getTrigger = () => screen.getByRole('button', { name: 'Interface Language' }) as HTMLButtonElement;
+const getTrigger = () => screen.getByRole('button', { name: 'Interface language' }) as HTMLButtonElement;
 
 function selectLanguage(label: string) {
   fireEvent.click(getTrigger());
@@ -172,8 +177,8 @@ describe('Chat page — settings are written to the correct store', () => {
   it('clears a response-language override through the native store', async () => {
     mockClaudeScopeSettings = { language: 'English' };
     render(<ChatPage />);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Language' }), { target: { value: '' } });
-    await act(async () => fireEvent.blur(screen.getByRole('textbox', { name: 'Language' })));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Response language' }), { target: { value: '' } });
+    await act(async () => fireEvent.blur(screen.getByRole('textbox', { name: 'Response language' })));
     expect(updateClaudeSettingMock).toHaveBeenCalledWith('language', null);
     expect(screen.getByRole('status')).toHaveTextContent('Saved');
   });
@@ -192,11 +197,11 @@ describe('Chat page — settings are written to the correct store', () => {
 
   it('does not show a pending old-project draft in the next project', async () => {
     const view = render(<ChatPage />);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Language' }), { target: { value: 'Turkish' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Response language' }), { target: { value: 'Turkish' } });
     mockWorkingDirectory = '/project-b';
     mockClaudeScopeSettings = { language: 'French' };
     await act(async () => view.rerender(<ChatPage />));
-    expect(screen.getByRole('textbox', { name: 'Language' })).toHaveValue('French');
+    expect(screen.getByRole('textbox', { name: 'Response language' })).toHaveValue('French');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(updateClaudeSettingMock).toHaveBeenCalledExactlyOnceWith('language', 'Turkish');
   });
@@ -225,11 +230,11 @@ describe('Chat page — settings are written to the correct store', () => {
     mockClaudeScopeSettings = { language: 'english' };
     render(<ChatPage />);
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Language' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Response language' }), {
       target: { value: 'korean' },
     });
     expect(updateClaudeSettingMock).not.toHaveBeenCalled();
-    await act(async () => fireEvent.blur(screen.getByRole('textbox', { name: 'Language' })));
+    await act(async () => fireEvent.blur(screen.getByRole('textbox', { name: 'Response language' })));
 
     expect(updateClaudeSettingMock).toHaveBeenCalledWith('language', 'korean');
     // Never the app store — that would leave the CLI unable to read it.

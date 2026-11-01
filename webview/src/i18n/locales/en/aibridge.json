@@ -33,43 +33,43 @@
   "modes": {
     "plan": {
       "label": "Plan mode",
-      "description": "Claude will explore the code and present a plan before editing"
+      "description": "{{agent}} will explore the code and present a plan before editing"
     },
     "auto": {
       "label": "Auto mode",
-      "description": "Claude will automatically choose the best permission mode for each task"
+      "description": "{{agent}} will automatically choose the best permission mode for each task"
     },
     "bypass": {
       "label": "Bypass permissions",
-      "description": "Claude will not ask for approval before running potentially dangerous commands"
+      "description": "{{agent}} will not ask for approval before running potentially dangerous commands"
     },
     "ask_before_edit": {
       "label": "Ask before edits",
-      "description": "Claude will ask for approval before making each edit"
+      "description": "{{agent}} will ask for approval before making each edit"
     },
     "auto_edit": {
       "label": "Edit automatically",
-      "description": "Claude will make file edits without asking for approval"
+      "description": "{{agent}} will make file edits without asking for approval"
     }
   },
   "independence": {
     "owner": "Owner and developer",
-    "description": "AI Bridge is a desktop app for Claude Code. Share code context, review proposed changes and organize development tasks in one workspace.",
+    "description": "AI Bridge is a desktop coding agent. Its built-in runtime connects to the model gateway you configure; Claude Code, OpenCode and DeepSeek are optional adapters.",
     "helpTitle": "Local help",
-    "help": "Connect your Claude account or configured provider in Claude Code settings, choose a project and send a message. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
+    "help": "Set up the built-in agent's connection in Settings › Agents & models, choose a project and send a message. External agents such as Claude Code, OpenCode and DeepSeek are set up in Settings › Agents & models. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
     "privacyTitle": "Privacy",
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
     "networkTitle": "Connections",
     "network": "Messages, selected files and tool requests are sent to the Claude or other provider you configure. Provider authentication, model requests and MCP servers use their respective services. Their data policies apply.",
     "noTelemetry": "AI Bridge does not send product telemetry, error reports, announcements, sponsor details or payment requests to the original project. There is no hosted AI Bridge account.",
-    "updateCheck": "AI Bridge asks birkankader.com for the latest version number once, shortly after it starts: an ordinary web request without an account or identifier. Turn it off in Settings › About › Updates. An update is downloaded only when you choose to install it.",
+    "updateCheck": "AI Bridge asks birkankader.com for the latest version number once, shortly after it starts: an ordinary web request without an account or identifier. Turn it off in Settings › About & diagnostics. An update is downloaded only when you choose to install it.",
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
     "providerCredit": "Claude and Claude Code are products of Anthropic. AI Bridge is independently maintained and is not an official Anthropic product."
   },
   "updates": {
-    "title": "Updates",
+    "title": "Version",
     "version": "Installed version",
     "checkOnStartLabel": "Check for updates on start",
     "checkOnStartDescription": "Looks for a new version once, shortly after AI Bridge starts. Nothing is downloaded until you choose to install it.",

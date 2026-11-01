@@ -5,6 +5,7 @@ import type { LoadedMessageDto } from '@/types';
 import { buildUserDeclinedContent } from '@/shared';
 import { ToolStep } from '../ToolStep';
 import { StepGroupContext, ToolWrapper, toolStatus } from '../ToolRenderers/common';
+import { AwaitingApprovalToolContext } from '../ToolRenderers/common/awaitingApproval';
 
 // ToolWrapper pulls in the renderer barrel for its context pills; keep that out of a step test.
 vi.mock('@/pages/ChatPage/message-renderers', () => ({ ContextPills: () => null }));
@@ -78,11 +79,26 @@ describe('ToolStep', () => {
   });
 
   it('says a call is running while its reply streams, and that it has no result once it stopped', () => {
-    const { unmount } = render(step(call('Bash', { command: 'make' }), undefined, true));
-    expect(screen.getByRole('button')).toHaveTextContent('Running');
+    const { container, unmount } = render(step(call('Bash', { command: 'make' }), undefined, true));
+    expect(screen.getByRole('button')).toHaveTextContent('Running make');
+    // The verb is the status: no second "Running" word at the end of the row.
+    expect(container.querySelector('[data-step-result]')).toBeNull();
     unmount();
     render(step(call('Bash', { command: 'make' }), undefined, false));
+    expect(screen.getByRole('button')).toHaveTextContent('Run make');
     expect(screen.getByRole('button')).toHaveTextContent('No result');
+  });
+
+  it('reads a call waiting for approval in the base form, with that word at the end', () => {
+    render(
+      <AwaitingApprovalToolContext.Provider value="toolu_1">
+        {step(call('Bash', { command: 'make' }), undefined, true)}
+      </AwaitingApprovalToolContext.Provider>,
+    );
+    const row = screen.getByRole('button');
+    expect(row.textContent).toContain('Run make');
+    expect(row.textContent).toContain('Waiting for approval');
+    expect(row.textContent).not.toContain('Running make');
   });
 
   it('counts as exactly one message for the fold, closed or open', () => {

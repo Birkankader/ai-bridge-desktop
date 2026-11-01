@@ -18,15 +18,14 @@ The icons also **matter to different people in different amounts.** Someone open
 
 ## One ⋮ by default
 
-Configure nothing and the right side holds **just the ⋮**. Open it and you find five items:
+Configure nothing and the right side holds **just the ⋮**. Open it and you find four items:
 
-- **Settings**
 - **Background tasks**
 - **Scheduled messages**
 - **Resources & tasks** — the drawer with the runtime queue and what each chat is using
 - **MCP Servers** — the same dialog `/mcp` opens
 
-Clicking one does exactly what its icon does, and the space the icons gave up goes to the title.
+Clicking one does exactly what its icon does, and the space the icons gave up goes to the title. **Settings** is no longer here: it opens from the user menu at the foot of the session rail, or with `Ctrl+,`. A layout that had it docked simply opens without it.
 
 ## Pull out what you watch
 
@@ -53,7 +52,7 @@ An item you pull into the dock **stays in the ⋮ menu.** Once you have learned 
 Each row carries the **same information** its docked icon would show, so you can see the current state before deciding to pull it out.
 
 - **Scheduled messages / Background tasks** — the icon changes colour while active, with a count badge on the right. **At zero, no badge appears** — an empty badge says nothing the icon alone doesn't
-- **Settings / Resources & tasks / MCP Servers** — one-shot actions with nothing ongoing to report
+- **Resources & tasks / MCP Servers** — one-shot actions with nothing ongoing to report
 
 A docked **Scheduled messages** or **Background tasks** icon only shows up once there is something to show (a reservation, a task). Until then it waits in the menu.
 

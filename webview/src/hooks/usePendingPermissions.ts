@@ -18,7 +18,7 @@ export interface PendingPermission {
 
 function assessRiskLevel(toolName: string, input: Record<string, unknown>): PermissionRiskLevel {
   if (toolName === 'mcp_sampling') return 'high';
-  if (toolName === 'Bash' || toolName === 'PowerShell' || toolName === 'run_command') return 'high';
+  if (toolName === 'Bash' || toolName === 'PowerShell' || toolName === 'run_command' || toolName === 'start_process') return 'high';
   if (toolName === 'Write' || toolName === 'Edit' || toolName === 'edit_file' || toolName === 'write_file') {
     const path = (input.file_path as string) || (input.path as string) || '';
     if (path.includes('/etc/') || path.includes('/System/') || path.includes('C:\\Windows\\')) {

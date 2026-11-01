@@ -514,6 +514,8 @@ async fn runs_claude_mcp_login_no_browser_with_the_working_directory_and_a_strin
     assert!(!args.verbatim_last);
     assert_eq!(options.cwd.as_deref(), Some(dir.as_str()));
     assert_eq!((options.cols, options.rows), (1000, 40));
+    // The sign-in terminal is read as text: no emulator answers the console's cursor query here.
+    assert!(options.answer_cursor_queries);
     let mut env = options.env.clone();
     env.sort();
     assert_eq!(

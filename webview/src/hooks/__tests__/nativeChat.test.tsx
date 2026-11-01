@@ -35,7 +35,9 @@ describe('native chat over IPC', () => {
     expect(result.current.messages.filter(message => message.type === 'user')).toHaveLength(1);
     expect(result.current.messages.some(message => message.isStreaming)).toBe(false);
     expect(result.current.messages.find(message => message.uuid === 'native-assistant')?.message?.content).toBe('I will read it.');
-    expect(result.current.messages.find(message => message.uuid === 'native-result:tool-1')?.message?.content).toContain('export {}');
+    expect(result.current.messages.find(message => message.uuid === 'native-tool:tool-1')?.nativeTool).toMatchObject({
+      name: 'read_file', status: 'done', result: { text: 'export {}' },
+    });
     expect(result.current.messages.flatMap(message => message.nativeEvents ?? [])).toEqual(events);
     expect(projectNativeHistory(events)).toEqual(result.current.messages);
     expect(bridge.send).not.toHaveBeenCalled();
@@ -56,6 +58,23 @@ describe('native chat over IPC', () => {
     expect(result.current.isStreaming).toBe(false);
   });
 
+  it('shows a failed turn once, as its transcript row instead of a second error banner', () => {
+    const { bridge, emit } = createMockBridge();
+    const errored = vi.fn();
+    const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session', onError: errored }));
+    act(() => {
+      emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'error', message: 'Provider repeated a tool call ID; execution stopped.' }) });
+      emit(MessageType.ENGINE_EVENT, { ...envelope(2, { type: 'turn_ended', status: 'failed' }) });
+    });
+    const rows = result.current.messages.filter(row => row.uuid?.startsWith('native-error:'));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.message?.content).toBe('Provider repeated a tool call ID; execution stopped.');
+    // That row carries the "Switch model…" action; the stream error banner would repeat the sentence.
+    expect(result.current.error).toBeNull();
+    // The session still hears about the failure.
+    expect(errored).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps session runtime, selects the built-in engine, and gates unimplemented capabilities', () => {
     expect(resolveChatHarness(null, 'native')).toBe('native');
     expect(resolveChatHarness({ harness: 'native' }, 'claude')).toBe('native');
@@ -68,11 +87,11 @@ describe('native chat over IPC', () => {
     expect(NATIVE_CAPABILITIES.compaction).toBe(true);
     expect(NATIVE_CAPABILITIES.mcp).toBe(true);
     expect(NATIVE_CAPABILITIES.delegation).toBe(true);
+    // A native chat now switches its own profile and model; images stay opt-in per profile.
+    expect(NATIVE_CAPABILITIES.modelSwitch).toBe(true);
     expect(engineCapabilitiesFor('native', { delegation: false }).delegation).toBe(false);
-    for (const capability of ['attachments','modelSwitch'] as const) {
-      expect(NATIVE_CAPABILITIES[capability]).toBe(false);
-    }
-    expect(engineCapabilitiesFor('native', { read: false, attachments: true })).toMatchObject({ read: false, attachments: true, modelSwitch: false });
+    expect(NATIVE_CAPABILITIES.attachments).toBe(false);
+    expect(engineCapabilitiesFor('native', { read: false, attachments: true })).toMatchObject({ read: false, attachments: true, modelSwitch: true });
   });
   it('keeps history and original records while showing a durable restore notice after reload', () => {
     const events = [envelope(1, { type: 'turn_started', messageId: 'u', content: 'Change files' }),

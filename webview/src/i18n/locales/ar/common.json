@@ -190,6 +190,14 @@
     "quoteSelection": "اقتباس في الرد",
     "copyCode": "نسخ كتلة الشيفرة",
     "copyMessage": "نسخ الرسالة",
+    "openFile": "فتح الملف",
+    "revealIn": "إظهار في {{app}}",
+    "copyPath": "نسخ المسار",
+    "fileManager": {
+      "explorer": "المستكشف",
+      "finder": "Finder",
+      "files": "الملفات"
+    },
     "selectMessage": "تحديد الرسالة",
     "copied": "تم النسخ",
     "pasteUnavailable": "تعذّرت قراءة الحافظة. الصق باستخدام {{shortcut}}."

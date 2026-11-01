@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useBridgeContext } from './BridgeContext';
 import { useApi } from './ApiContext';
+import { ROOT_UP_PARAM_KEY } from './rootUpParam';
 import { readKeptPendingSession, readWorkspaceFromSearch, withKeptPendingSession, WORKSPACE_PARAM_KEY } from './workspaceParam';
-import { MessageType } from '@/shared';
+import { MessageType, isSameWorkingDir } from '@/shared';
 import { parseSessionIdFromPath } from '@/router/routes';
 import type {
   CreateWorkspaceInput,
@@ -232,6 +233,27 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
     const search = next.toString();
     navigate({ pathname: location.pathname, search: search ? `?${search}` : '' }, { replace: true, state: location.state });
   }, [status, urlWorkspaceId, windowWorkspace, searchParams, navigate, location.pathname, location.state]);
+
+  // A folder given a second folder became a workspace that holds its chats, so a window
+  // standing in that folder goes on in the workspace: the one it was just added from, a
+  // restored window, an old link. A chat another listed workspace holds stays where it is.
+  const windowFolder = searchParams.has(ROOT_UP_PARAM_KEY) ? null : searchParams.get('workingDir');
+  const heldBy = sessionId ? snapshot.sessions[sessionId] : undefined;
+  const absorbingWorkspaceId = useMemo(() => {
+    if (status !== 'ready' || urlWorkspaceId || !windowFolder) return null;
+    const absorbing = visible.find((workspace) => (
+      workspace.includesProjectChats === true && isSameWorkingDir(workspace.mainProject, windowFolder)
+    ));
+    if (!absorbing) return null;
+    const heldElsewhere = heldBy !== undefined && heldBy !== absorbing.id && visible.some((workspace) => workspace.id === heldBy);
+    return heldElsewhere ? null : absorbing.id;
+  }, [status, urlWorkspaceId, windowFolder, heldBy, visible]);
+  useEffect(() => {
+    if (!absorbingWorkspaceId) return;
+    const next = new URLSearchParams(searchParams);
+    next.set(WORKSPACE_PARAM_KEY, absorbingWorkspaceId);
+    navigate({ pathname: location.pathname, search: `?${next.toString()}` }, { replace: true, state: location.state });
+  }, [absorbingWorkspaceId, searchParams, navigate, location.pathname, location.state]);
 
   const value = useMemo<WorkspacesContextValue>(() => ({
     status,

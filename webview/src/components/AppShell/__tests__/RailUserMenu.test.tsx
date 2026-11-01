@@ -140,21 +140,30 @@ describe('RailUserMenu - the menu', () => {
     ]);
   });
 
-  it('leaves out the panels and the line where their contexts are not provided', () => {
+  it('keeps both conversation panels visible but disabled where their contexts are not provided', () => {
     hasScheduled = false;
     hasWorkflow = false;
-    renderMenu();
+    // No project, so there is no conversation to open them in either.
+    renderMenu('/');
     const menu = openMenu();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Settings', 'MCP servers']);
-    expect(within(menu).queryByRole('separator')).not.toBeInTheDocument();
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Settings', 'MCP servers', 'Scheduled messages', 'Background tasks',
+    ]);
+    // A disabled row still says why it cannot be used.
+    expect(item(/Scheduled messages/)).toBeDisabled();
+    expect(item(/Scheduled messages/).getAttribute('title')).toBeTruthy();
   });
 
-  it('keeps the line for a lone panel', () => {
+  it('keeps the line for a lone panel, and the other panel stays there disabled', () => {
     hasScheduled = false;
     renderMenu();
     const menu = openMenu();
-    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Settings', 'MCP servers', 'Background tasks']);
+    expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Settings', 'MCP servers', 'Scheduled messages', 'Background tasks',
+    ]);
     expect(within(menu).getByRole('separator')).toBeInTheDocument();
+    expect(item(/Scheduled messages/)).toBeDisabled();
+    expect(item(/Background tasks/)).toBeEnabled();
   });
 
   it('says what each has to tell from data the window holds', () => {
@@ -184,7 +193,7 @@ describe('RailUserMenu - the menu', () => {
     const { onNavigate } = renderMenu();
     openMenu();
     fireEvent.click(item('Settings'));
-    expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_GENERAL);
+    expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_MODEL);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
     openMenu();
@@ -223,7 +232,7 @@ describe('RailUserMenu - the menu', () => {
     openMenu();
     expect(item(/Scheduled messages/)).toBeDisabled();
     fireEvent.click(item('Settings'));
-    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_GENERAL);
+    expect(openSettingsAt).toHaveBeenCalledWith(Route.SETTINGS_MODEL);
   });
 
   it('opens above the button: its bottom edge at the button\'s top, its left edge aligned, as wide as the button', () => {

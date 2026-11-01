@@ -186,6 +186,14 @@
     "quoteSelection": "Quote in reply",
     "copyCode": "Copy code block",
     "copyMessage": "Copy message",
+    "openFile": "Open file",
+    "revealIn": "Reveal in {{app}}",
+    "copyPath": "Copy path",
+    "fileManager": {
+      "explorer": "Explorer",
+      "finder": "Finder",
+      "files": "Files"
+    },
     "selectMessage": "Select message",
     "copied": "Copied",
     "pasteUnavailable": "Could not read the clipboard. Paste with {{shortcut}}."

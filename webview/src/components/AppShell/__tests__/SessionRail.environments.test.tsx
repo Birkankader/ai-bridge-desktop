@@ -1,0 +1,624 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { SessionMetaDto } from '@/dto';
+import { MessageType } from '@/shared';
+import type { ProjectsList } from '@/hooks/useProjectsList';
+import type { Workspace } from '@/workspaces/types';
+import { toChatWorkspace } from '@/workspaces/workspaceModel';
+import { AppShellContext, SessionActivityContext, type AppShellValue } from '../AppShellContext';
+
+const AI = '/home/me/ai-bridge';
+const SITE = '/home/me/site';
+const POSTKIT = '/home/me/postkit';
+
+function chat(id: string, title: string, sessionDir?: string): SessionMetaDto {
+  return Object.assign(new SessionMetaDto(), {
+    id, title, updatedAt: new Date(), createdAt: new Date(), messageCount: 2, isSidechain: false, ...(sessionDir ? { sessionDir } : {}),
+  });
+}
+
+const hoisted = vi.hoisted(() => ({
+  store: null as null | Record<string, unknown>,
+  dir: { workingDirectory: null, rootDir: null } as { workingDirectory: string | null; rootDir: string | null },
+  send: vi.fn(),
+  handlers: new Map<string, Set<(message: { payload: unknown }) => void>>(),
+  index: vi.fn(),
+  rename: vi.fn(),
+  destroy: vi.fn(),
+  openSession: vi.fn().mockResolvedValue(undefined),
+  confirm: vi.fn().mockResolvedValue(true),
+  sessions: [] as unknown[],
+  settings: {} as Record<string, unknown>,
+  updateSetting: vi.fn(),
+  resetToNewSession: vi.fn(),
+  toastError: vi.fn(),
+  hasMore: false,
+  loadMore: vi.fn(),
+}));
+
+vi.mock('@/contexts/SessionContext', () => ({
+  useSessionContext: () => ({
+    sessions: hoisted.sessions,
+    currentSessionId: 's1', isLoading: false, sessionsServiceError: null,
+    switchSession: vi.fn(), resetToNewSession: hoisted.resetToNewSession, renameSession: vi.fn(), deleteSession: vi.fn(),
+    loadMoreSessions: hoisted.loadMore, loadAllSessions: vi.fn(), hasMoreSessions: hoisted.hasMore,
+  }),
+}));
+vi.mock('@/contexts/BridgeContext', () => {
+  const bridge = {
+    send: hoisted.send,
+    isConnected: true,
+    subscribe: (type: string, handler: (message: { payload: unknown }) => void) => {
+      if (!hoisted.handlers.has(type)) hoisted.handlers.set(type, new Set());
+      hoisted.handlers.get(type)!.add(handler);
+      return () => { hoisted.handlers.get(type)?.delete(handler); };
+    },
+  };
+  return { useBridgeContext: () => bridge, useBridgeContextOrNull: () => bridge };
+});
+vi.mock('@/contexts/ApiContext', () => {
+  const api = { sessions: { index: hoisted.index, rename: hoisted.rename, destroy: hoisted.destroy } };
+  return { useApi: () => api };
+});
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ isStreaming: false }) }));
+vi.mock('@/contexts/SettingsContext', () => ({
+  useSettings: () => ({ settings: hoisted.settings, updateSettingWithScope: hoisted.updateSetting }),
+}));
+vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => hoisted.dir, useWorkingDir: () => hoisted.dir }));
+vi.mock('@/contexts/WorkspacesContext', () => ({ useWorkspacesOrNull: () => hoisted.store }));
+vi.mock('@/adapters', () => ({ getAdapter: () => ({ openSession: hoisted.openSession }) }));
+vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({
+  useConfirmDialog: () => ({ confirmDialog: null, confirm: hoisted.confirm }),
+}));
+vi.mock('react-hot-toast', () => ({ default: { error: hoisted.toastError } }));
+
+import { SessionRail } from '../SessionRail';
+
+const ws = (over: Partial<Workspace> = {}): Workspace => ({
+  id: 'w1', name: 'AI Bridge and site', mainProject: AI, linkedProjects: [SITE], readLinkedClaudeMd: true, createdAt: '', hidden: false, ...over,
+});
+
+const setProjects = vi.fn();
+const setProjectMeta = vi.fn();
+const baseProjects: ProjectsList = {
+  projects: [
+    { name: 'ai-bridge', path: AI, sessionCount: 4, lastModified: '2026-10-27T10:00:00Z', createdAt: '' },
+    { name: 'site', path: SITE, sessionCount: 2, lastModified: '2026-10-26T10:00:00Z', createdAt: '' },
+    { name: 'postkit', path: POSTKIT, sessionCount: 1, lastModified: '2026-10-20T10:00:00Z', createdAt: '' },
+  ],
+  setProjects, homeDir: null, userName: null, favoritePaths: [], setFavoritePaths: vi.fn(), projectMeta: [], setProjectMeta,
+  isLoading: false, loadFailed: false,
+};
+const shellWith = (projects: Partial<ProjectsList> = {}): AppShellValue => ({
+  railVisible: true, narrow: false, toggleRail: vi.fn(), showRail: vi.fn(), hideRail: vi.fn(), railId: 'rail',
+  projects: { ...baseProjects, ...projects },
+});
+
+const createWorkspace = vi.fn();
+const updateWorkspace = vi.fn();
+const deleteWorkspace = vi.fn();
+const openCreateDialog = vi.fn();
+const openEditDialog = vi.fn();
+
+function provide(workspaces: Workspace[], windowWorkspace: Workspace | null = null, status = 'ready', sessions: Record<string, string> = {}) {
+  hoisted.store = {
+    status, workspaces, sessions,
+    visible: workspaces.filter((workspace) => !workspace.hidden),
+    windowWorkspace: windowWorkspace ? toChatWorkspace(windowWorkspace) : null,
+    createWorkspace, updateWorkspace, deleteWorkspace, openCreateDialog, openEditDialog,
+  };
+}
+
+function Place() {
+  const location = useLocation();
+  return <span data-testid="place">{`${location.pathname}${decodeURIComponent(location.search)}`}</span>;
+}
+
+function renderRail(shell: AppShellValue = shellWith()) {
+  render(
+    <MemoryRouter>
+      <AppShellContext.Provider value={shell}>
+        <SessionActivityContext.Provider value={{ waiting: false, setWaiting: vi.fn() }}>
+          <SessionRail />
+        </SessionActivityContext.Provider>
+      </AppShellContext.Provider>
+      <Place />
+    </MemoryRouter>,
+  );
+  return shell;
+}
+
+const heading = (name: string) => {
+  const found = Array.from(document.querySelectorAll<HTMLElement>('[data-rail-environment]'))
+    .find((element) => element.querySelector('.truncate')?.textContent === name);
+  if (!found) throw new Error(`No environment named ${name}`);
+  return found;
+};
+const sessionRow = (id: string) => document.querySelector(`[data-rail-session="${id}"]`) as HTMLElement;
+const headings = () => Array.from(document.querySelectorAll('[data-rail-environment]')).map((element) => element.textContent);
+const openMenu = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `More actions: ${name}` }));
+  return screen.getByRole('menu', { name });
+};
+const answerSend = (answers: Partial<Record<MessageType, unknown>>) => {
+  hoisted.send.mockImplementation((type: MessageType) => Promise.resolve(answers[type] ?? {}));
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  hoisted.handlers.clear();
+  localStorage.removeItem('aibridge:shell:rail-expanded');
+  hoisted.store = null;
+  hoisted.dir = { workingDirectory: AI, rootDir: AI };
+  hoisted.sessions = [chat('s1', 'Update the site card')];
+  hoisted.settings = {};
+  hoisted.hasMore = false;
+  hoisted.index.mockResolvedValue({ sessions: [], hasMore: false, nextOffset: 0 });
+  answerSend({});
+  hoisted.confirm.mockResolvedValue(true);
+});
+afterEach(cleanup);
+
+describe('the open chat', () => {
+  it('keeps its row when its environment is closed, and only its row', () => {
+    hoisted.sessions = [chat('s1', 'Update the site card'), chat('s2', 'Another chat')];
+    provide([]);
+    renderRail();
+
+    fireEvent.click(heading('ai-bridge'));
+
+    expect(heading('ai-bridge')).toHaveAttribute('aria-expanded', 'false');
+    expect(sessionRow('s1')).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByText('Another chat')).not.toBeInTheDocument();
+    expect(screen.queryByText('Show more')).not.toBeInTheDocument();
+  });
+
+  it('asks for further pages until it is on the list', () => {
+    hoisted.sessions = [chat('s2', 'Another chat')];
+    hoisted.hasMore = true;
+    provide([]);
+    renderRail();
+    expect(hoisted.loadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask for pages when it is already listed', () => {
+    hoisted.hasMore = true;
+    provide([]);
+    renderRail();
+    expect(hoisted.loadMore).not.toHaveBeenCalled();
+  });
+});
+
+describe('the agent of a chat', () => {
+  const harnessChat = (id: string, title: string, harness?: string) => Object.assign(chat(id, title), harness ? { harness } : {});
+
+  it('is named on the row only when a new chat would start on another one', () => {
+    hoisted.settings = { harness: 'native' };
+    hoisted.sessions = [harnessChat('s1', 'Old chat'), harnessChat('s2', 'Built-in chat', 'native'), harnessChat('s3', 'OpenCode chat', 'opencode')];
+    provide([]);
+    renderRail();
+
+    // A chat with no recorded runtime is a Claude Code chat.
+    expect(within(sessionRow('s1')).getByText('Claude Code')).toBeInTheDocument();
+    expect(within(sessionRow('s3')).getByText('OpenCode')).toBeInTheDocument();
+    expect(within(sessionRow('s2')).queryByText('AI Bridge')).not.toBeInTheDocument();
+  });
+});
+
+describe('the list of environments', () => {
+  it('lists every folder and workspace one under another, never a hidden one', () => {
+    provide([ws({ mainProject: SITE, linkedProjects: [POSTKIT] }), ws({ id: 'w2', name: 'Hidden link', hidden: true })]);
+    renderRail();
+    expect(headings()).toEqual(expect.arrayContaining(['ai-bridge', 'AI Bridge and site', 'site', 'postkit']));
+    expect(screen.queryByText('Hidden link')).not.toBeInTheDocument();
+  });
+
+  it('opens the one this window is in and leaves the others closed', () => {
+    provide([]);
+    renderRail();
+    expect(heading('ai-bridge')).toHaveAttribute('aria-expanded', 'true');
+    expect(heading('ai-bridge')).toHaveAttribute('aria-current', 'true');
+    expect(heading('site')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Update the site card')).toBeInTheDocument();
+    expect(hoisted.index).not.toHaveBeenCalled();
+  });
+
+  it('is in the workspace when the window is, and shows its folders while it is open', () => {
+    const current = ws();
+    provide([current], current);
+    renderRail();
+    expect(heading('AI Bridge and site')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByText('ai-bridge · site')).toBeInTheDocument();
+    expect(screen.getByText('Update the site card')).toBeInTheDocument();
+  });
+
+  it('is the list of folders alone where the backend knows no workspaces, or there is no provider', () => {
+    provide([], null, 'unavailable');
+    renderRail();
+    expect(headings()).toEqual(['ai-bridge', 'site', 'postkit']);
+    expect(within(openMenu('site')).queryByRole('menuitem', { name: 'Add a folder…' })).not.toBeInTheDocument();
+    cleanup();
+
+    hoisted.store = null;
+    renderRail();
+    expect(headings()).toEqual(['ai-bridge', 'site', 'postkit']);
+  });
+
+  it('shows twelve and the current one, and the rest on request', () => {
+    const many = Array.from({ length: 15 }, (_, index) => ({
+      name: `p${index}`, path: `/home/me/p${index}`, sessionCount: 1,
+      lastModified: new Date(2026, 9, 28 - index).toISOString(), createdAt: '',
+    }));
+    hoisted.dir = { workingDirectory: '/home/me/p14', rootDir: '/home/me/p14' };
+    renderRail(shellWith({ projects: many }));
+    expect(headings()).toHaveLength(13);
+    expect(headings()).toContain('p14');
+    fireEvent.click(screen.getByRole('button', { name: 'Show all (15)' }));
+    expect(headings()).toHaveLength(15);
+  });
+
+  it('remembers what the user left open, and closes with the arrow key', async () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(heading('site'));
+    await act(async () => {});
+    expect(JSON.parse(localStorage.getItem('aibridge:shell:rail-expanded')!)).toContain(`p:${SITE}`);
+    fireEvent.keyDown(heading('site'), { key: 'ArrowLeft' });
+    expect(heading('site')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.keyDown(heading('site'), { key: 'ArrowRight' });
+    expect(heading('site')).toHaveAttribute('aria-expanded', 'true');
+    await act(async () => {});
+  });
+});
+
+describe('chats of another environment', () => {
+  it('asks the backend when it is opened, and a click moves the window there', async () => {
+    provide([]);
+    hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Landing page', SITE)], hasMore: false, nextOffset: 1 });
+    renderRail();
+    fireEvent.click(heading('site'));
+    const row = await screen.findByRole('button', { name: /^Landing page/ });
+    expect(hoisted.index).toHaveBeenCalledWith(SITE, false, { limit: 20 }, null);
+
+    fireEvent.click(row);
+    expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/x1?workingDir=${SITE}`);
+  });
+
+  it('asks for a workspace\'s chats by its id, and opens them in it', async () => {
+    const other = ws({ id: 'w5', name: 'Site and postkit', mainProject: SITE, linkedProjects: [POSTKIT] });
+    provide([other]);
+    hoisted.index.mockResolvedValue({ sessions: [chat('x2', 'Shared header', SITE)], hasMore: false, nextOffset: 1 });
+    renderRail();
+    fireEvent.click(heading('Site and postkit'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Shared header/ }));
+    expect(hoisted.index).toHaveBeenCalledWith(SITE, false, { limit: 20 }, 'w5');
+    expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/x2?workingDir=${SITE}&workspace=w5`);
+  });
+
+  it('says when it has none, and opens a chat of its own in a window of its own', async () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(heading('site'));
+    expect(await screen.findByText('No chats yet')).toBeInTheDocument();
+    cleanup();
+    localStorage.removeItem('aibridge:shell:rail-expanded');
+
+    hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Landing page', SITE)], hasMore: false, nextOffset: 1 });
+    renderRail();
+    fireEvent.click(heading('site'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Landing page/ }), { ctrlKey: true });
+    expect(hoisted.openSession).toHaveBeenCalledWith('x1', SITE);
+  });
+
+  it('starts a new chat there from its plus button, without touching this window\'s chat', () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'New chat in site' }));
+    expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/new?workingDir=${SITE}`);
+    expect(hoisted.resetToNewSession).not.toHaveBeenCalled();
+  });
+
+  it('resets this window when the plus belongs to the environment it is in', () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'New chat in ai-bridge' }));
+    expect(hoisted.resetToNewSession).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what the chats are doing, wherever they are', () => {
+  const emitTasks = (tasks: unknown[]) => act(() => {
+    hoisted.handlers.get(MessageType.TASK_QUEUE_CHANGED)?.forEach((handler) => handler({ payload: { limit: 4, tasks } }));
+  });
+  const task = (sessionId: string, workingDir: string, over: Record<string, unknown> = {}) => ({
+    id: `t-${sessionId}`, sessionId, workingDir, state: 'running', createdAt: 1, ...over,
+  });
+
+  it('marks a closed environment while one of its chats runs, and clears it after', () => {
+    provide([]);
+    renderRail();
+    emitTasks([task('x1', SITE)]);
+    expect(within(heading('site')).getByRole('img', { name: 'Running' })).toBeInTheDocument();
+    expect(within(heading('postkit')).queryByRole('img')).not.toBeInTheDocument();
+
+    emitTasks([task('x1', SITE, { state: 'completed' })]);
+    expect(within(heading('site')).queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('says it is waiting when the built-in agent asks for an approval', () => {
+    provide([]);
+    renderRail();
+    emitTasks([task('x1', SITE, { native: { pendingPermissionCount: 1 } })]);
+    expect(within(heading('site')).getByRole('img', { name: 'Waiting for you' })).toBeInTheDocument();
+  });
+
+  it('finds the environment by the chat\'s workspace before its folder', () => {
+    const other = ws({ id: 'w5', name: 'Pair' });
+    provide([other], null, 'ready', { x1: 'w5' });
+    renderRail();
+    emitTasks([task('x1', AI)]);
+    expect(within(heading('Pair')).getByRole('img', { name: 'Running' })).toBeInTheDocument();
+  });
+
+  it('shows the word on the row of a chat running in an open environment', async () => {
+    provide([]);
+    hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Landing page', SITE)], hasMore: false, nextOffset: 1 });
+    renderRail();
+    fireEvent.click(heading('site'));
+    await screen.findByRole('button', { name: /^Landing page/ });
+    emitTasks([task('x1', SITE)]);
+    expect(within(screen.getByRole('button', { name: /^Landing page/ })).getByText('Running')).toBeInTheDocument();
+  });
+});
+
+describe('the display name', () => {
+  const rename = (name: string, to: string) => {
+    fireEvent.click(within(openMenu(name)).getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByRole('textbox', { name: `Rename ${name}` });
+    fireEvent.change(input, { target: { value: to } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+  };
+
+  it('of a folder is its alias, and the folder itself keeps its name', async () => {
+    provide([]);
+    answerSend({ [MessageType.SET_PROJECT_META]: { status: 'ok', projectMeta: [{ path: SITE, name: 'Web' }] } });
+    renderRail(shellWith({ projectMeta: [{ path: SITE, name: 'site', description: 'kept' }] }));
+    rename('site', 'Web');
+    await waitFor(() => expect(setProjectMeta).toHaveBeenCalledWith([{ path: SITE, name: 'Web' }]));
+    expect(hoisted.send).toHaveBeenCalledWith(MessageType.SET_PROJECT_META, { path: SITE, name: 'Web', description: 'kept' });
+  });
+
+  it('of a workspace is its name', async () => {
+    provide([ws()]);
+    updateWorkspace.mockResolvedValue({ ok: true, workspace: ws({ name: 'Pair' }) });
+    renderRail();
+    rename('AI Bridge and site', 'Pair');
+    await waitFor(() => expect(updateWorkspace).toHaveBeenCalledWith({ id: 'w1', name: 'Pair' }));
+  });
+
+  it('stays as it was on Escape', () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByRole('textbox', { name: 'Rename site' });
+    fireEvent.change(input, { target: { value: 'Nope' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(hoisted.send).not.toHaveBeenCalledWith(MessageType.SET_PROJECT_META, expect.anything());
+    expect(heading('site')).toBeInTheDocument();
+  });
+});
+
+describe('adding a folder', () => {
+  const addFolder = (name: string) => fireEvent.click(within(openMenu(name)).getByRole('menuitem', { name: 'Add a folder…' }));
+
+  it('makes a folder on its own a workspace under the same name, holding its chats', async () => {
+    provide([]);
+    answerSend({ [MessageType.OPEN_FOLDER_DIALOG]: { path: POSTKIT } });
+    createWorkspace.mockResolvedValue({ ok: true, workspace: ws({ id: 'w9', name: 'site', mainProject: SITE, linkedProjects: [POSTKIT], includesProjectChats: true }) });
+    renderRail();
+    addFolder('site');
+    await waitFor(() => expect(createWorkspace).toHaveBeenCalledWith({
+      name: 'site', mainProject: SITE, linkedProjects: [POSTKIT], readLinkedClaudeMd: true, includesProjectChats: true,
+    }));
+  });
+
+  it('gives a workspace one more', async () => {
+    provide([ws()]);
+    answerSend({ [MessageType.OPEN_FOLDER_DIALOG]: { path: POSTKIT } });
+    updateWorkspace.mockResolvedValue({ ok: true, workspace: ws() });
+    renderRail();
+    addFolder('AI Bridge and site');
+    await waitFor(() => expect(updateWorkspace).toHaveBeenCalledWith({ id: 'w1', linkedProjects: [SITE, POSTKIT] }));
+  });
+
+  it('refuses a folder that is already there, and changes nothing when the dialog is cancelled', async () => {
+    provide([ws()]);
+    answerSend({ [MessageType.OPEN_FOLDER_DIALOG]: { path: SITE } });
+    renderRail();
+    addFolder('AI Bridge and site');
+    await waitFor(() => expect(hoisted.toastError).toHaveBeenCalledWith('This folder is already in AI Bridge and site.'));
+    expect(updateWorkspace).not.toHaveBeenCalled();
+
+    answerSend({ [MessageType.OPEN_FOLDER_DIALOG]: { path: null } });
+    addFolder('site');
+    await act(async () => {});
+    expect(createWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('says why when the backend refuses', async () => {
+    provide([]);
+    answerSend({ [MessageType.OPEN_FOLDER_DIALOG]: { path: POSTKIT } });
+    createWorkspace.mockResolvedValue({ ok: false, error: 'This folder already belongs to an environment.' });
+    renderRail();
+    addFolder('site');
+    await waitFor(() => expect(hoisted.toastError).toHaveBeenCalledWith('Could not add the folder: This folder already belongs to an environment.'));
+  });
+
+  it('manages a workspace\'s folders in the dialog', () => {
+    provide([ws()]);
+    renderRail();
+    fireEvent.click(within(openMenu('AI Bridge and site')).getByRole('menuitem', { name: 'Manage folders…' }));
+    expect(openEditDialog).toHaveBeenCalledWith('w1');
+  });
+});
+
+describe('the plus at the head of the list', () => {
+  const openAddMenu = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add an environment' }));
+    return screen.getByRole('menu', { name: 'Add an environment' });
+  };
+
+  it('opens a folder: it joins the list and a new chat starts there', async () => {
+    provide([]);
+    const projects = [...baseProjects.projects, { name: 'fresh', path: '/home/me/fresh', sessionCount: 0, lastModified: '', createdAt: '' }];
+    answerSend({
+      [MessageType.OPEN_FOLDER_DIALOG]: { path: '/home/me/fresh/' },
+      [MessageType.ADD_PROJECT]: { status: 'ok', projects },
+    });
+    renderRail();
+    fireEvent.click(within(openAddMenu()).getByRole('menuitem', { name: 'Open a folder…' }));
+    await waitFor(() => expect(screen.getByTestId('place')).toHaveTextContent('/sessions/new?workingDir=/home/me/fresh'));
+    expect(hoisted.send).toHaveBeenCalledWith(MessageType.ADD_PROJECT, { path: '/home/me/fresh' });
+    expect(setProjects).toHaveBeenCalledWith(projects);
+  });
+
+  it('says why when the folder cannot be added, and stays where it is', async () => {
+    provide([]);
+    answerSend({
+      [MessageType.OPEN_FOLDER_DIALOG]: { path: '/gone' },
+      [MessageType.ADD_PROJECT]: { status: 'error', error: 'This folder does not exist.' },
+    });
+    renderRail();
+    fireEvent.click(within(openAddMenu()).getByRole('menuitem', { name: 'Open a folder…' }));
+    await waitFor(() => expect(hoisted.toastError).toHaveBeenCalledWith('Could not add the folder: This folder does not exist.'));
+    expect(screen.getByTestId('place')).toHaveTextContent('/');
+    expect(screen.getByTestId('place')).not.toHaveTextContent('/gone');
+  });
+
+  it('makes an environment of several folders in the dialog', () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(within(openAddMenu()).getByRole('menuitem', { name: 'New environment with several folders…' }));
+    expect(openCreateDialog).toHaveBeenCalledWith(null);
+  });
+});
+
+describe('removing from the list', () => {
+  const remove = (name: string) => fireEvent.click(within(openMenu(name)).getByRole('menuitem', { name: 'Remove from list' }));
+
+  it('hides a folder after asking, and deletes nothing', async () => {
+    provide([]);
+    const left = baseProjects.projects.filter((project) => project.path !== SITE);
+    answerSend({ [MessageType.HIDE_PROJECT]: { status: 'ok', projects: left } });
+    renderRail();
+    remove('site');
+    await waitFor(() => expect(setProjects).toHaveBeenCalledWith(left));
+    expect(hoisted.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'The folder and its chats are not deleted. It comes back when you open the folder again.',
+    }));
+    expect(hoisted.send).toHaveBeenCalledWith(MessageType.HIDE_PROJECT, { path: SITE });
+  });
+
+  it('asks first and leaves everything when the answer is no', async () => {
+    provide([]);
+    hoisted.confirm.mockResolvedValue(false);
+    renderRail();
+    remove('site');
+    await act(async () => {});
+    expect(hoisted.send).not.toHaveBeenCalledWith(MessageType.HIDE_PROJECT, expect.anything());
+  });
+
+  it('leaves the folder first when the window stands in it', async () => {
+    provide([]);
+    answerSend({ [MessageType.HIDE_PROJECT]: { status: 'ok', projects: [] } });
+    renderRail();
+    remove('ai-bridge');
+    await waitFor(() => expect(hoisted.send).toHaveBeenCalledWith(MessageType.HIDE_PROJECT, { path: AI }));
+    expect(screen.getByTestId('place').textContent).not.toContain('workingDir');
+  });
+
+  it('deletes a workspace, whose chats go back to its folder', async () => {
+    provide([ws()]);
+    deleteWorkspace.mockResolvedValue({ ok: true });
+    renderRail();
+    remove('AI Bridge and site');
+    await waitFor(() => expect(deleteWorkspace).toHaveBeenCalledWith('w1'));
+    expect(hoisted.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'No folder and no chat is deleted. Its chats go back to ai-bridge.',
+    }));
+  });
+});
+
+describe('the rest of the menu', () => {
+  it('turns the chats of subfolders on and off for every folder, and has no such item on a workspace', () => {
+    provide([ws()]);
+    renderRail();
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Include chats from subfolders' }));
+    expect(hoisted.updateSetting).toHaveBeenCalledWith('includeNestedSessions', true, 'global');
+    expect(within(openMenu('AI Bridge and site')).queryByRole('menuitem', { name: /subfolders/ })).not.toBeInTheDocument();
+  });
+
+  it('copies every folder of the environment', () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    provide([ws()]);
+    renderRail();
+    fireEvent.click(within(openMenu('AI Bridge and site')).getByRole('menuitem', { name: 'Copy path' }));
+    expect(writeText).toHaveBeenCalledWith(`${AI}\n${SITE}`);
+  });
+
+  it('opens on right click too', () => {
+    provide([]);
+    renderRail();
+    fireEvent.contextMenu(heading('site'));
+    expect(screen.getByRole('menu', { name: 'site' })).toBeInTheDocument();
+  });
+});
+
+describe('a folder the list does not know', () => {
+  it('is listed at once and joins the list for the next window', async () => {
+    provide([]);
+    hoisted.dir = { workingDirectory: '/home/me/fresh', rootDir: '/home/me/fresh' };
+    renderRail();
+    expect(heading('fresh')).toHaveAttribute('aria-current', 'true');
+    await waitFor(() => expect(hoisted.send).toHaveBeenCalledWith(MessageType.ADD_PROJECT, { path: '/home/me/fresh' }));
+  });
+
+  it('is left alone while the list is still loading, and in a workspace window', async () => {
+    provide([]);
+    hoisted.dir = { workingDirectory: '/home/me/fresh', rootDir: '/home/me/fresh' };
+    renderRail(shellWith({ isLoading: true, projects: [] }));
+    await act(async () => {});
+    expect(hoisted.send).not.toHaveBeenCalledWith(MessageType.ADD_PROJECT, expect.anything());
+    cleanup();
+
+    const current = ws({ mainProject: '/home/me/fresh' });
+    provide([current], current);
+    renderRail();
+    await act(async () => {});
+    expect(hoisted.send).not.toHaveBeenCalledWith(MessageType.ADD_PROJECT, expect.anything());
+  });
+});
+
+describe('search', () => {
+  const search = (value: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+
+  it('keeps the current environment and the ones that answer by name or folder', () => {
+    provide([]);
+    renderRail();
+    search('post');
+    expect(headings()).toEqual(['ai-bridge', 'postkit']);
+  });
+
+  it('filters the chats loaded in an open environment by title', async () => {
+    provide([]);
+    hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Landing page', SITE), chat('x2', 'Footer', SITE)], hasMore: false, nextOffset: 2 });
+    renderRail();
+    fireEvent.click(heading('site'));
+    await screen.findByRole('button', { name: /^Landing page/ });
+    search('landing');
+    expect(screen.getByRole('button', { name: /^Landing page/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Footer/ })).not.toBeInTheDocument();
+  });
+});

@@ -17,14 +17,15 @@
   animation: review-sheet-fade 160ms ease-out both;
 }
 
-/* 72% of the window from the inline-end edge; full width once the window is narrow. */
+/* 88% of the window from the inline-end edge; the expand control takes it to
+   the full window, and a narrow window keeps it full width from the start. */
 .review-sheet {
   position: absolute;
   top: 0;
   bottom: 0;
   inset-inline-end: 0;
-  width: 72%;
-  min-width: 640px;
+  width: 88%;
+  min-width: 720px;
   display: flex;
   flex-direction: column;
   background: var(--surface-raised);
@@ -45,6 +46,11 @@
 
 .dark[dir='rtl'] .review-sheet {
   box-shadow: 24px 0 56px rgba(0, 0, 0, 0.5);
+}
+
+.review-sheet[data-expanded='true'] {
+  width: 100%;
+  min-width: 0;
 }
 
 .review-sheet:focus {
@@ -101,7 +107,7 @@
   padding: 4px 8px 4px 14px;
   background: var(--surface-base);
   border-bottom: 1px solid var(--border-subtle);
-  font-size: 13px;
+  font-size: 1rem;
 }
 
 .review-lines {
@@ -119,7 +125,7 @@
   display: grid;
   grid-template-columns: 3rem 3rem 1.5rem minmax(0, 1fr);
   font-family: var(--ide-font-code);
-  font-size: 12.5px;
+  font-size: 0.9615rem;
   line-height: 20px;
   background: var(--diff-bg);
   color: var(--diff-normal-text);
@@ -151,6 +157,13 @@
 .review-ln.add { background: var(--diff-add-bg); }
 .review-ln.add > .n { background: var(--diff-add-gutter-bg); color: var(--diff-add-gutter-text); }
 .review-ln.add > .sg { color: var(--diff-add-text); font-weight: 600; }
+
+/* Wrap is a view choice: off keeps one line per row and lets the card scroll
+   sideways, which is what a reader comparing indentation wants. */
+[data-wrap='off'] .review-hunk { overflow-x: auto; }
+[data-wrap='off'] .review-lines { min-width: max-content; }
+[data-wrap='off'] .review-ln { grid-template-columns: 3rem 3rem 1.5rem auto; width: max-content; min-width: 100%; }
+[data-wrap='off'] .review-ln > .c { white-space: pre; overflow-wrap: normal; }
 
 .review-ln.del { background: var(--diff-delete-bg); }
 .review-ln.del > .n { background: var(--diff-delete-gutter-bg); color: var(--diff-delete-gutter-text); }

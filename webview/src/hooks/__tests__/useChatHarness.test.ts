@@ -7,9 +7,9 @@ describe('resolveChatHarness', () => {
     expect(resolveChatHarness({}, 'deepseek')).toBe('claude');
   });
 
-  it('starts a chat with no transcript on the configured harness', () => {
+  it('starts a chat with no transcript on the configured harness, else the built-in one', () => {
     expect(resolveChatHarness(null, 'opencode')).toBe('opencode');
-    expect(resolveChatHarness(undefined, 'not-a-harness')).toBe('claude');
+    expect(resolveChatHarness(undefined, 'not-a-harness')).toBe('native');
   });
 });
 

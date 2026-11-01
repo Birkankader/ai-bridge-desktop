@@ -1,0 +1,46 @@
+import type { ReactNode } from 'react';
+import { useTranslation } from '@/i18n';
+import { windowsSandbox } from './NativePermissionPreview';
+
+/**
+ * The command card's fixed controls: its one-command network switch, the safety warning when the
+ * sandbox policy is missing or contradictory, and (as children) the prefix rule editor.
+ *
+ * They sit outside the scrolling preview. At a 900x600 window the preview can shrink and scroll,
+ * but these stay directly above the answers, so a click on "always allow…" cannot open an editor
+ * the user never sees.
+ */
+export function CommandApprovalExtras({ preview, networkAllowed, onNetworkChange, children }: {
+  preview: unknown;
+  networkAllowed: boolean;
+  onNetworkChange?: (allowed: boolean) => void;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation('chat');
+  const proposal = preview && typeof preview === 'object' ? preview as Record<string, unknown> : {};
+  // Only a command has a sandbox policy or a network switch; file, MCP and plan cards render
+  // nothing here and keep their previous layout.
+  if (typeof proposal.command !== 'string') return null;
+  const sandbox = windowsSandbox(proposal.sandbox);
+  const required = sandbox?.kind === 'required';
+  return (
+    <div data-command-approval-fixed className="space-y-2">
+      {!required && <p className="m-0 text-xs text-state-warning-fg">
+        {sandbox ? t('native.commandSandboxIncomplete') : t('native.commandUnsandboxed')}
+      </p>}
+      {required && onNetworkChange && <label className="flex items-start gap-2 rounded border border-border-subtle bg-surface-hover px-2 py-1.5 text-xs text-text-primary">
+        <input
+          type="checkbox"
+          checked={networkAllowed}
+          onChange={(event) => onNetworkChange(event.target.checked)}
+          className="mt-0.5 accent-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        />
+        <span>
+          {t('native.networkAllow')}
+          <span className="block text-text-secondary">{t('native.networkNote')}</span>
+        </span>
+      </label>}
+      {children}
+    </div>
+  );
+}

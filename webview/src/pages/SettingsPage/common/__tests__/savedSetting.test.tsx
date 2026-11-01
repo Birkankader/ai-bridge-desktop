@@ -13,7 +13,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-const input = () => screen.getByRole('textbox', { name: 'Language' });
+const input = () => screen.getByRole('textbox', { name: 'Response language' });
 const type = (value: string) => fireEvent.change(input(), { target: { value } });
 
 describe('settings persistence feedback', () => {
@@ -47,7 +47,7 @@ describe('settings persistence feedback', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not save');
     view.rerender(<ResponseLanguageInput value="French" onSave={save} />);
     expect(input()).toHaveValue('Türkçe');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry saving Language' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry saving Response language' })));
     expect(save).toHaveBeenLastCalledWith('Türkçe');
     expect(save).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('status')).toHaveTextContent('Saved');
@@ -91,7 +91,7 @@ describe('settings persistence feedback', () => {
     type('Turkish');
     view.unmount();
     await act(async () => pending.reject(new Error('offline')));
-    expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('Could not save Language'));
+    expect(errorToast).toHaveBeenCalledWith(expect.stringContaining('Could not save Response language'));
   });
 
   it('does not automatically retry a failed save when the field unmounts', async () => {

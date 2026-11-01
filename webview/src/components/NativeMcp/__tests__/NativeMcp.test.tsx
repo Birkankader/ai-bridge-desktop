@@ -34,11 +34,14 @@ describe('native MCP route', () => {
   it('mounts native config without any Claude hook or discovery and offers the settings runtime selector', async () => {
     render(<McpServersPanel />);
     expect(await screen.findByText('Local service')).toBeVisible();
-    expect(screen.getByRole('combobox', { name: 'Agent runtime' })).toHaveValue('native');
+    const runtime = screen.getByRole('button', { name: 'Agent runtime' });
+    expect(runtime).toHaveTextContent('AI Bridge');
     expect(state.send.mock.calls.map(([type]) => type)).toEqual([MessageType.GET_NATIVE_MCP_SERVERS]);
     expect(state.claude).not.toHaveBeenCalled();
     expect(screen.getByText(/2026-only servers/)).toBeVisible();
-    await userEvent.setup().selectOptions(screen.getByRole('combobox'), 'claude');
+    const user = userEvent.setup();
+    await user.click(runtime);
+    await user.click(screen.getByRole('option', { name: 'Claude Code' }));
     expect(screen.getByText('Claude MCP route')).toBeVisible();
     expect(state.claude).toHaveBeenCalled();
   });

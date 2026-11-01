@@ -12,7 +12,7 @@ export function GlobalOnlyNote() {
   const showGlobal = useShowGlobalScope();
 
   return (
-    <p data-testid="global-only-note" className="m-0 mt-1 text-[12px] font-medium text-text-secondary">
+    <p data-testid="global-only-note" className="m-0 mt-1 text-[0.9231rem] font-medium text-text-secondary">
       {t('scope.globalOnly')}
       {showGlobal && (
         <>
@@ -20,7 +20,7 @@ export function GlobalOnlyNote() {
           <button
             type="button"
             onClick={showGlobal}
-            className="inline cursor-pointer border-0 bg-transparent p-0 text-[12px] font-medium text-accent-primary-hover underline underline-offset-2 hover:text-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+            className="inline cursor-pointer border-0 bg-transparent p-0 text-[0.9231rem] font-medium text-accent-primary-hover underline underline-offset-2 hover:text-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
             {t('scope.editInGlobal')}
           </button>

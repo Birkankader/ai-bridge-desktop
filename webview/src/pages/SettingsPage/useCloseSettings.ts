@@ -6,7 +6,7 @@ import { Route } from '@/router/routes';
 /**
  * Leave settings, returning to the session they were opened from.
  *
- * When opened from a chat (gear button), `location.state.backgroundLocation`
+ * When opened from a chat (user menu, Ctrl+,), `location.state.backgroundLocation`
  * holds that session. We navigate straight there with `replace` so the
  * WHOLE settings stack collapses at once — history-back would only step one
  * sidebar sub-route at a time and not actually leave the page.

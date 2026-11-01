@@ -72,10 +72,19 @@ export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequ
 
   useInertShell();
   const depth = useDismissableLayer({ root, onClose: onEscape, modal: true, initialFocus: root });
+  // Expansion is view state: it changes how much room the same review has, not
+  // what it shows or answers. Escape and focus ownership stay with the dialog.
+  const [expanded, setExpanded] = useState(false);
 
   const context = useMemo<SheetContextValue>(
-    () => ({ titleId, registerEscape, close: closeReviewSheet }),
-    [titleId, registerEscape],
+    () => ({
+      titleId,
+      registerEscape,
+      close: closeReviewSheet,
+      expanded,
+      toggleExpanded: () => setExpanded((value) => !value),
+    }),
+    [titleId, registerEscape, expanded],
   );
 
   return (
@@ -90,6 +99,7 @@ export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequ
           tabIndex={-1}
           className="review-sheet"
           data-mode={request.mode}
+          data-expanded={expanded || undefined}
         >
           <SheetContext.Provider value={context}>
             {request.mode === 'proposal' ? (
