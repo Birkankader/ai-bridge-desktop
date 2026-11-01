@@ -557,32 +557,6 @@ mod tests {
         assert_eq!((odd.x, odd.y), (0.0, 0.0));
     }
 
-    /// Not a check: which call takes the test program down on Windows Server, one line per call.
-    #[cfg(windows)]
-    #[test]
-    #[ignore = "a diagnosis for CI, it asserts nothing"]
-    fn diagnose_each_windows_ocr_call() {
-        use windows::Media::Ocr::OcrEngine;
-        use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
-        // SAFETY: plain COM/WinRT initialization of the calling thread.
-        eprintln!("RoInitialize: {:?}", unsafe {
-            RoInitialize(RO_INIT_MULTITHREADED)
-        });
-        eprintln!("MaxImageDimension: {:?}", OcrEngine::MaxImageDimension());
-        eprintln!("calling TryCreateFromUserProfileLanguages");
-        let engine = OcrEngine::TryCreateFromUserProfileLanguages();
-        eprintln!("an engine: {:?}", engine.as_ref().map(|_| ()));
-        eprintln!("calling AvailableRecognizerLanguages");
-        let languages = OcrEngine::AvailableRecognizerLanguages();
-        eprintln!(
-            "languages: {:?}",
-            languages.as_ref().map(|languages| languages.Size())
-        );
-        drop(engine);
-        drop(languages);
-        eprintln!("dropped");
-    }
-
     #[tokio::test]
     async fn no_images_need_no_engine() {
         assert!(recognize_text(&[]).await.is_empty());

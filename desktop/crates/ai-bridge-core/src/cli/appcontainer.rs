@@ -1796,6 +1796,29 @@ say ('commands: ' + @(Get-Command -Module Microsoft.PowerShell.Utility -ErrorAct
             &workspace,
         );
         eprintln!("--- inside, exit {code}\n{stdout}\n{stderr}");
+        // Commands that load on their own, which is what fails, with and without the cache switch.
+        let auto_load = powershell_args("Write-Output 'auto-load works'");
+        let (args, verbatim) = argv(&powershell(), &auto_load);
+        for (label, env) in [
+            ("with the switch", environment()),
+            ("without the switch", {
+                let mut env = environment();
+                env.remove("PSModuleAnalysisCachePath");
+                env
+            }),
+        ] {
+            let mut child = sandbox
+                .launch(
+                    OsStr::new(&powershell()),
+                    &args,
+                    verbatim,
+                    &env,
+                    Some(&workspace),
+                )
+                .unwrap();
+            let (code, stdout, stderr) = run_started(&mut child, Duration::from_secs(60));
+            eprintln!("--- {label}, exit {code}\n{stdout}\n{stderr}");
+        }
         let _ = sandbox.close();
     }
 
@@ -1833,6 +1856,8 @@ say ('commands: ' + @(Get-Command -Module Microsoft.PowerShell.Utility -ErrorAct
                 "PSModulePath",
                 format!("{system}\\System32\\WindowsPowerShell\\v1.0\\Modules"),
             );
+        // As a sandboxed command's environment has it (`native::tools::command`).
+        env.set("PSModuleAnalysisCachePath", "NUL");
         // `LOCALAPPDATA` is what CreateProcessW needs to build an AppContainer environment; a
         // command still cannot read the folder, it is only a name.
         for name in ["LOCALAPPDATA", "APPDATA", "USERPROFILE"] {
