@@ -118,16 +118,7 @@ async fn repository(
             .as_deref()
             .map(str::trim)
             .and_then(|path| std::fs::canonicalize(path).ok())
-            .map(|path| {
-                #[cfg(windows)]
-                {
-                    local_git_path(path)
-                }
-                #[cfg(not(windows))]
-                {
-                    path
-                }
-            })
+            .map(local_git_path)
             .is_some_and(|path| path == expected);
         if !points_to_root {
             return Err(

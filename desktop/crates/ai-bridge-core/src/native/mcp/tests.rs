@@ -784,7 +784,7 @@ while IFS= read -r line; do
     printf '%s\n' '{"jsonrpc":"2.0","id":777,"method":"sampling/createMessage","params":'"$params"'}'
   elif [ "$id" = 777 ]; then
     case "$line" in
-    *'"error"'*) printf 'error:' >> "$out"; printf '%s' "$line" | sed -n 's/.*"code":\(-*[0-9]*\).*/\1/p' >> "$out" ;;
+    *'"error"'*) code=$(printf '%s' "$line" | sed -n 's/.*"code":\(-*[0-9]*\).*/\1/p'); printf 'error:%s' "$code" >> "$out" ;;
     *) printf '%s' "$line" | sed -n 's/.*"text":"\([^"]*\)".*/\1/p' > "$out" ;;
     esac
     printf '%s\n' '{"jsonrpc":"2.0","id":'"$call_id"',"result":{"content":[{"type":"text","text":"tool saw '"$(cat "$out")"'"}]}}'

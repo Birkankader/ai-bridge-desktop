@@ -1247,7 +1247,7 @@ mod tests {
             let mut body = format!("echo \"$@\" > '{log_text}'\n");
             if installs {
                 body.push_str(
-                    "DIR=\"$4\"\nmkdir -p \"$DIR/node_modules/@opencode/cli/bin\"\n\
+                    "DIR=\"$4\"\n/bin/mkdir -p \"$DIR/node_modules/@opencode/cli/bin\"\n\
                      echo '{\"name\":\"@opencode/cli\",\"bin\":{\"opencode\":\"bin/opencode.js\"}}' > \"$DIR/node_modules/@opencode/cli/package.json\"\n\
                      echo '//' > \"$DIR/node_modules/@opencode/cli/bin/opencode.js\"\n",
                 );

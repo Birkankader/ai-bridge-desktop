@@ -238,7 +238,6 @@ mod tests {
 
     #[cfg(unix)]
     mod real_bash {
-        use super::*;
         use std::process::Command;
 
         const WRAPPER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/chat/win-bash-env.sh");

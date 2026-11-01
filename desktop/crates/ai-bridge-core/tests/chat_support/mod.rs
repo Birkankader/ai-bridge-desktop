@@ -653,7 +653,26 @@ pub fn turn(text: &str) -> Vec<Value> {
 // --- processes -------------------------------------------------------------------------------------
 
 pub fn is_alive(pid: u32) -> bool {
-    pid_state(pid) == PidState::Alive
+    pid_state(pid) == PidState::Alive && !is_zombie(pid)
+}
+
+/// An ended process its parent has not collected yet still answers `kill(pid, 0)`. A test that
+/// blocks its thread keeps Tokio from collecting it, so that is what "gone" looks like here.
+#[cfg(unix)]
+fn is_zombie(pid: u32) -> bool {
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .is_ok_and(|output| {
+            String::from_utf8_lossy(&output.stdout)
+                .trim_start()
+                .starts_with('Z')
+        })
+}
+
+#[cfg(not(unix))]
+fn is_zombie(_pid: u32) -> bool {
+    false
 }
 
 /// Wait (with the thread, so a paused Tokio clock does not matter) until the process is gone.

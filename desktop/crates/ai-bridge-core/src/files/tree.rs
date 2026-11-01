@@ -34,9 +34,19 @@ fn canonical_working_dir(working_dir: &str) -> Result<PathBuf, String> {
     roots.pop().ok_or_else(|| "Invalid folder".to_owned())
 }
 
-/// One project-relative path, resolved inside `root` without following links.
-fn resolve_inside(root: &Path, relative: &str) -> Result<PathBuf, String> {
+/// One project-relative path, resolved inside `root` without following links. An absolute path
+/// may spell the project as `working_dir` does, which need not be its canonical form (a Windows
+/// short name such as `RUNNER~1`).
+fn resolve_inside(working_dir: &str, root: &Path, relative: &str) -> Result<PathBuf, String> {
     if relative.trim().is_empty() {
+        return Ok(root.to_path_buf());
+    }
+    let relative = Path::new(relative)
+        .strip_prefix(working_dir)
+        .ok()
+        .and_then(Path::to_str)
+        .unwrap_or(relative);
+    if relative.is_empty() {
         return Ok(root.to_path_buf());
     }
     paths::resolve(&[root.to_path_buf()], relative, false)
@@ -52,7 +62,7 @@ fn relative_path(root: &Path, path: &Path) -> String {
 /// `LIST_PROJECT_DIRECTORY`: the immediate children of one directory.
 pub fn list(working_dir: &str, relative: &str) -> Result<Value, String> {
     let root = canonical_working_dir(working_dir)?;
-    let directory = resolve_inside(&root, relative)?;
+    let directory = resolve_inside(working_dir, &root, relative)?;
     if !directory.is_dir() {
         return Err("Not a directory".into());
     }
@@ -124,7 +134,7 @@ pub fn list(working_dir: &str, relative: &str) -> Result<Value, String> {
 /// `READ_PROJECT_FILE`: the whole text, or a named refusal.
 pub fn read(working_dir: &str, relative: &str) -> Result<Value, String> {
     let root = canonical_working_dir(working_dir)?;
-    let path = resolve_inside(&root, relative)?;
+    let path = resolve_inside(working_dir, &root, relative)?;
     let metadata = std::fs::metadata(&path).map_err(|e| e.to_string())?;
     if metadata.is_dir() {
         return Err("This path is a directory".into());

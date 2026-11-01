@@ -293,6 +293,7 @@ enum LinkKind {
     Followable,
     /// A reparse point of another kind (Windows): an app execution alias, whose "target" is a
     /// program to start.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Unfollowable,
 }
 

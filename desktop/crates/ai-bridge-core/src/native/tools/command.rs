@@ -1279,6 +1279,7 @@ async fn watch_background(
     stdout: Option<Box<dyn AsyncRead + Unpin + Send>>,
     stderr: Option<Box<dyn AsyncRead + Unpin + Send>>,
 ) -> (Option<i32>, Vec<String>) {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut cleanup = Vec::new();
     let out = tokio::spawn(drain_into(stdout, Arc::clone(&process)));
     let err = tokio::spawn(drain_into(stderr, Arc::clone(&process)));

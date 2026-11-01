@@ -345,19 +345,20 @@ pub(crate) fn stage(
         .parent()
         .ok_or("Missing parent")?
         .join(format!(".ai-bridge-edit-{}.tmp", uuid::Uuid::new_v4()));
+    let permissions = permissions.or_else(|| std::fs::metadata(path).ok().map(|m| m.permissions()));
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
+    // A file that has permissions keeps its bytes private until they are set. A new file has none
+    // to keep: it gets what any program's new file gets, the user's umask.
     #[cfg(unix)]
-    {
+    if permissions.is_some() {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
     let result = (|| {
         let mut output = options.open(&temp).map_err(|e| e.to_string())?;
         output.write_all(bytes).map_err(|e| e.to_string())?;
-        if let Some(permissions) =
-            permissions.or_else(|| std::fs::metadata(path).ok().map(|m| m.permissions()))
-        {
+        if let Some(permissions) = permissions {
             output
                 .set_permissions(permissions)
                 .map_err(|e| e.to_string())?;

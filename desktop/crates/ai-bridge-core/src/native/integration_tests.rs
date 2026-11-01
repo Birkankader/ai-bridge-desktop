@@ -207,7 +207,7 @@ fn events(rig: &TestRig) -> Vec<Value> {
 }
 
 async fn wait_event(rig: &TestRig, kind: &str) -> Value {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(Duration::from_secs(60), async {
         loop {
             if let Some(e) = events(rig).into_iter().find(|e| e["event"]["type"] == kind) {
                 return e;

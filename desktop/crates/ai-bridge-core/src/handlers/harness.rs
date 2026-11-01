@@ -179,7 +179,12 @@ mod tests {
         let project = rig.project_dir("p");
         let bin = Path::new(&project).join("bin");
         std::fs::create_dir_all(&bin).unwrap();
-        let claude = write_script(&bin, "fake-claude", "echo 2.1.5 (Claude Code)");
+        let version = if cfg!(windows) {
+            "echo 2.1.5 (Claude Code)"
+        } else {
+            "echo '2.1.5 (Claude Code)'"
+        };
+        let claude = write_script(&bin, "fake-claude", version);
         let opencode = write_script(&bin, "fake-opencode", "echo 1.4.2");
         let missing = Path::new(&project).join("nowhere");
         write_settings(&rig, &claude, &opencode, &missing);
@@ -257,7 +262,7 @@ mod tests {
             }
             (true, false) => "echo registry unreachable 1>&2\r\nexit /b 1",
             (false, true) => {
-                "DIR=\"$4\"\nmkdir -p \"$DIR/node_modules/@opencode/cli/bin\"\n\
+                "DIR=\"$4\"\n/bin/mkdir -p \"$DIR/node_modules/@opencode/cli/bin\"\n\
                  echo '{\"name\":\"@opencode/cli\",\"bin\":{\"opencode\":\"bin/opencode.js\"}}' > \"$DIR/node_modules/@opencode/cli/package.json\"\n\
                  echo '//' > \"$DIR/node_modules/@opencode/cli/bin/opencode.js\""
             }

@@ -42,6 +42,15 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
 
+      # The runner's TEMP has a short name in it (RUNNER~1), and fixtures made there are compared
+      # with canonical paths. The same folder, spelled as a developer's machine spells it.
+      - name: Spell the temp folder in full
+        if: runner.os == 'Windows'
+        run: |
+          temp="$USERPROFILE\\AppData\\Local\\Temp"
+          echo "TEMP=$temp" >> "$GITHUB_ENV"
+          echo "TMP=$temp" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -102,6 +111,14 @@ jobs:
       - name: Lint desktop
         if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
         run: bash ./scripts/build.sh desktop-lint
+
+      # On their own and one at a time: a crash of the whole test program loses the messages of
+      # tests that already failed, and these depend most on the machine they run on.
+      - name: Sandbox tests
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' && runner.os == 'Windows' }}
+        run: |
+          icacls "$(cygpath -w "$TEMP")"
+          bash ./scripts/build.sh desktop-test -p ai-bridge-core --lib -- cli::appcontainer --test-threads=1
 
       - name: Desktop tests
         if: ${{ !cancelled() && steps.rust.outcome == 'success' }}

@@ -1842,3 +1842,25 @@ async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode(
     };
     assert!(error.contains("delegated"), "{error}");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_new_file_follows_the_umask_and_an_existing_file_keeps_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    let dir = tempfile::tempdir().unwrap();
+    let plain = dir.path().join("plain");
+    std::fs::write(&plain, "x").unwrap();
+
+    let created = dir.path().join("created");
+    let staged = files::stage(&created, b"x", None).unwrap();
+    files::install(&staged, &created, true).unwrap();
+    assert_eq!(mode(&created), mode(&plain));
+
+    let private = dir.path().join("private");
+    std::fs::write(&private, "x").unwrap();
+    std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let staged = files::stage(&private, b"y", None).unwrap();
+    files::install(&staged, &private, false).unwrap();
+    assert_eq!(mode(&private), 0o600);
+}
