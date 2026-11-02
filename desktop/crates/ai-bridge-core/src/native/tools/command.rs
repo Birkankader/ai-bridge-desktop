@@ -178,6 +178,10 @@ fn launch_program(shell: &Path) -> Result<String, String> {
 /// PowerShell itself exits 0 whatever a native command returned, so `node test.js` failing would
 /// read as success here and in every hook. The last line of the scriptblock reports the native
 /// exit code, or 1 for a failed statement, without touching the user's own `exit`.
+///
+/// The basic modules are imported by name first. In an AppContainer on some machines (seen on an
+/// elevated Windows Server) naming a command does not load its module, while importing it does, and
+/// then not even `New-PSDrive` exists. A module that cannot be imported is left to fail on use.
 fn powershell_command(cwd: &Path, user_script: &str) -> String {
     let root = cwd.to_string_lossy().replace('\'', "''");
     let script = format!(
@@ -185,7 +189,7 @@ fn powershell_command(cwd: &Path, user_script: &str) -> String {
     )
     .replace('\'', "''");
     format!(
-        "try {{ New-PSDrive -Name AIBridgeApprovedWorkspace -PSProvider FileSystem -Root '{root}' -ErrorAction Stop | Out-Null; Set-Location AIBridgeApprovedWorkspace:\\ -ErrorAction Stop }} catch {{ [Console]::Error.WriteLine('AI Bridge: the approved workspace could not be opened: ' + $_.Exception.Message); exit 125 }}; & ([ScriptBlock]::Create('{script}'))"
+        "try {{ Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility, Microsoft.PowerShell.Security -ErrorAction SilentlyContinue; New-PSDrive -Name AIBridgeApprovedWorkspace -PSProvider FileSystem -Root '{root}' -ErrorAction Stop | Out-Null; Set-Location AIBridgeApprovedWorkspace:\\ -ErrorAction Stop }} catch {{ [Console]::Error.WriteLine('AI Bridge: the approved workspace could not be opened: ' + $_.Exception.Message); exit 125 }}; & ([ScriptBlock]::Create('{script}'))"
     )
 }
 

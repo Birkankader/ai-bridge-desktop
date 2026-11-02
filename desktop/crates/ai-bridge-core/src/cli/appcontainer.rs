@@ -1774,12 +1774,14 @@ say ('PSModulePath: ' + $env:PSModulePath)
 $manifest = [IO.Path]::Combine($PSHOME, 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
 try { say ('manifest bytes: ' + [IO.File]::ReadAllBytes($manifest).Length) } catch { say ('manifest: ' + $_.Exception.Message) }
 try { $a = [Reflection.Assembly]::Load('Microsoft.PowerShell.Commands.Utility, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'); say ('assembly: ' + $a.Location) } catch { say ('assembly: ' + $_.Exception.ToString()) }
+foreach ($d in [IO.Directory]::GetDirectories('C:\Program Files\WindowsPowerShell\Modules')) { try { say ($d + ': ' + [IO.Directory]::GetFiles($d, '*', 'AllDirectories').Length) } catch { say ($d + ': ' + $_.Exception.Message) } }
+try { Get-Command Write-Output -ErrorAction Stop | Out-Null; say 'lookup: ok' } catch { say ('lookup: ' + $_.Exception.ToString()) }
 try { Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop; say 'import: ok' } catch { say ('import: ' + $_.Exception.ToString()) }
 foreach ($e in $Error) { say ('error: ' + $e.ToString()) }
 say ('commands: ' + @(Get-Command -Module Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue).Count)
 "#;
         let outside = std::process::Command::new(powershell())
-            .args(powershell_args(script))
+            .args(powershell_args_without_imports(script))
             .output()
             .unwrap();
         eprintln!("--- outside\n{}", String::from_utf8_lossy(&outside.stdout));
@@ -1792,33 +1794,10 @@ say ('commands: ' + @(Get-Command -Module Microsoft.PowerShell.Utility -ErrorAct
         let (code, stdout, stderr) = run(
             &sandbox,
             &powershell(),
-            &powershell_args(script),
+            &powershell_args_without_imports(script),
             &workspace,
         );
         eprintln!("--- inside, exit {code}\n{stdout}\n{stderr}");
-        // Commands that load on their own, which is what fails, with and without the cache switch.
-        let auto_load = powershell_args("Write-Output 'auto-load works'");
-        let (args, verbatim) = argv(&powershell(), &auto_load);
-        for (label, env) in [
-            ("with the switch", environment()),
-            ("without the switch", {
-                let mut env = environment();
-                env.remove("PSModuleAnalysisCachePath");
-                env
-            }),
-        ] {
-            let mut child = sandbox
-                .launch(
-                    OsStr::new(&powershell()),
-                    &args,
-                    verbatim,
-                    &env,
-                    Some(&workspace),
-                )
-                .unwrap();
-            let (code, stdout, stderr) = run_started(&mut child, Duration::from_secs(60));
-            eprintln!("--- {label}, exit {code}\n{stdout}\n{stderr}");
-        }
         let _ = sandbox.close();
     }
 
@@ -2019,7 +1998,14 @@ say ('commands: ' + @(Get-Command -Module Microsoft.PowerShell.Utility -ErrorAct
         )
     }
 
+    /// As `native::tools::command` starts PowerShell: naming a command need not load its module.
     fn powershell_args(script: &str) -> Vec<String> {
+        powershell_args_without_imports(&format!(
+            "Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility; {script}"
+        ))
+    }
+
+    fn powershell_args_without_imports(script: &str) -> Vec<String> {
         vec![
             "-NoLogo".into(),
             "-NoProfile".into(),

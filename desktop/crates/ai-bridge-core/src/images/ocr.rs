@@ -331,7 +331,21 @@ mod windows_engine {
     };
     use windows::Media::Ocr::OcrEngine;
     use windows::Storage::{FileAccessMode, StorageFile};
+    use windows::Win32::System::Com::CoIncrementMTAUsage;
     use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
+
+    /// The `windows` crate caches each activation factory in a static for the life of the process.
+    /// When a process's last multithreaded apartment goes away COM may unload the DLL behind those
+    /// factories, and the next call through the cached pointer takes the whole process down. This
+    /// holds the apartment open until the process ends, without a thread of its own; the cookie
+    /// that could release it is dropped on purpose.
+    fn keep_the_apartment_open() {
+        static KEEP: std::sync::Once = std::sync::Once::new();
+        // SAFETY: takes no pointers; a failure only leaves things as they were.
+        KEEP.call_once(|| {
+            let _ = unsafe { CoIncrementMTAUsage() };
+        });
+    }
 
     fn create_engine() -> Option<OcrEngine> {
         if let Ok(engine) = OcrEngine::TryCreateFromUserProfileLanguages() {
@@ -408,6 +422,7 @@ mod windows_engine {
 
     /// Blocking: runs on a thread of its own (the caller uses `spawn_blocking`).
     pub fn recognize(images: &[OcrImage]) -> Vec<OcrResult> {
+        keep_the_apartment_open();
         // Joins the process-wide multithreaded apartment; an error only says the thread already has one.
         // SAFETY: plain COM/WinRT initialization of the calling thread.
         let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
@@ -619,6 +634,26 @@ mod tests {
             }
         }
         img
+    }
+
+    /// The OCR engine's factory is cached for the life of the process, so it has to outlive the thread
+    /// that first asked for it. Each read here runs on a thread that ends, as a blocking task's does.
+    #[cfg(windows)]
+    #[test]
+    fn the_engine_can_be_used_again_after_the_thread_that_first_used_it_ended() {
+        let image = OcrImage {
+            path: std::env::temp_dir().join("ai-bridge-no-such-image.png"),
+            width: 10,
+            height: 10,
+        };
+        for _ in 0..3 {
+            let image = image.clone();
+            let results = std::thread::spawn(move || windows_engine::recognize(&[image]))
+                .join()
+                .unwrap();
+            assert!(results[0].error.is_some(), "{:?}", results[0]);
+            std::thread::sleep(Duration::from_millis(200));
+        }
     }
 
     /// The real Windows engine on a picture drawn in memory: it reads a file this test writes, never the

@@ -432,7 +432,15 @@ async fn deleting_a_session_drops_its_reservations_so_none_fires_into_a_conversa
     let sessions_dir = locations.claude_sessions_path(&working_dir);
     std::fs::create_dir_all(&sessions_dir).unwrap();
     std::fs::write(sessions_dir.join("sess-gone.jsonl"), "{}\n").unwrap();
-    schedule(&rig, "w1", "sess-gone", &in_ms(250), Some("USER_SCHEDULED")).await;
+    // Long enough that the delete below comes first on a slow machine.
+    schedule(
+        &rig,
+        "w1",
+        "sess-gone",
+        &in_ms(3_000),
+        Some("USER_SCHEDULED"),
+    )
+    .await;
     let other = schedule(
         &rig,
         "w1",
@@ -452,6 +460,6 @@ async fn deleting_a_session_drops_its_reservations_so_none_fires_into_a_conversa
     assert_eq!(answer.payload()["status"], "ok");
 
     assert_eq!(stored(&rig), json!({ "sess-kept": [other] }));
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    tokio::time::sleep(std::time::Duration::from_millis(3_500)).await;
     assert_eq!(deliveries(&rig, "w1"), 0);
 }
