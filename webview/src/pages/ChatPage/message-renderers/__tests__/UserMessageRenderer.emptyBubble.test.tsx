@@ -9,6 +9,10 @@ vi.mock('@/contexts/CliConfigContext', () => ({
   useCliConfig: () => ({ controlResponse: null }),
 }));
 
+vi.mock('../components/NativeImageAttachments', () => ({
+  NativeImageAttachments: () => <div data-testid="native-images" />,
+}));
+
 import { UserMessageRenderer } from '../UserMessageRenderer';
 
 function userMessage(content: unknown, extra: Record<string, unknown> = {}): LoadedMessageDto {
@@ -44,6 +48,27 @@ function expectNothingVisible(container: HTMLElement): void {
   expect(container.children).toHaveLength(1);
   expect(wrapper.style.display).toBe('none');
 }
+
+describe('UserMessageRenderer — a built-in agent send with images', () => {
+  const image = { type: 'image', fileName: 'dot.png', mimeType: 'image/png', path: 'images/h.png', sha256: 'h', bytes: 3 };
+
+  it('draws the images with no empty box when the send has no text', () => {
+    const { container, getByTestId } = render(
+      <UserMessageRenderer message={userMessage('', { nativeImages: [image] })} />,
+    );
+    expect(getByTestId('native-images')).toBeInTheDocument();
+    expect(renderedBox(container)).toBeNull();
+    expect((container.firstElementChild as HTMLElement).style.display).not.toBe('none');
+  });
+
+  it('draws the images below the box when the send has text', () => {
+    const { container, getByTestId } = render(
+      <UserMessageRenderer message={userMessage('look', { nativeImages: [image] })} />,
+    );
+    expect(getByTestId('native-images')).toBeInTheDocument();
+    expect(renderedBox(container)).toHaveTextContent('look');
+  });
+});
 
 describe('UserMessageRenderer — empty bubble guard (issue #232)', () => {
   it('renders nothing when the content is only a system-reminder', () => {

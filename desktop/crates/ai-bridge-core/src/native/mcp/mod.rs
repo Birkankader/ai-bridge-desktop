@@ -1,4 +1,5 @@
 //! Native MCP clients are owned by one turn/discovery, never by a cached catalogue.
+pub mod computer_use;
 pub mod config;
 mod execution;
 mod oauth;
@@ -89,7 +90,7 @@ pub struct Route {
 }
 impl Route {
     pub fn public(&self, model: &str) -> Value {
-        json!({"modelName":model,"serverId":self.server.id,"configRevision":self.server.revision,"catalogueRevision":self.catalogue,"originalName":self.original,"inputSchemaSha256":self.schema_hash})
+        json!({"modelName":model,"serverId":self.server.id,"serverName":self.server.name,"configRevision":self.server.revision,"catalogueRevision":self.catalogue,"originalName":self.original,"inputSchemaSha256":self.schema_hash})
     }
 }
 #[derive(Clone)]
@@ -236,6 +237,10 @@ impl TurnClients {
 pub struct NativeMcp {
     pub config: ConfigStore,
     pub oauth: oauth::OAuth,
+    settings_file: PathBuf,
+    /// Stands in for the helper program, which a test cannot have next to its executable.
+    #[cfg(test)]
+    pub(crate) computer_use_fixture: Mutex<Option<(String, Vec<String>)>>,
     live: Mutex<LiveChildren>,
     cache: Mutex<HashMap<String, Value>>,
     active: Mutex<HashMap<(String, String), Arc<AtomicBool>>>,
@@ -258,6 +263,9 @@ impl NativeMcp {
         Self {
             config: ConfigStore::new(paths),
             oauth: oauth::OAuth::new(paths),
+            settings_file: paths.settings_file(),
+            #[cfg(test)]
+            computer_use_fixture: Mutex::new(None),
             live: Mutex::new(LiveChildren::new()),
             cache: Mutex::new(HashMap::new()),
             active: Mutex::new(HashMap::new()),
@@ -418,23 +426,43 @@ impl NativeMcp {
             .ok_or("Native MCP server was deleted during discovery")?;
         Ok(self.public(&s, on))
     }
-    fn transport(&self, r: &Resolved, authorization: Option<&str>) -> Box<dyn McpTransport> {
+    /// Whether a connected server may still be used: its stored entry, or the setting for the app's
+    /// own server.
+    pub(super) fn check(&self, s: &Server, r: &Resolved, roots: &[PathBuf]) -> Result<(), String> {
+        if computer_use::owned(s) {
+            return self.computer_use_valid();
+        }
+        self.config.check(s, r, roots)
+    }
+    fn transport(
+        &self,
+        s: &Server,
+        r: &Resolved,
+        authorization: Option<&str>,
+    ) -> Box<dyn McpTransport> {
         match r {
             Resolved::Stdio {
                 command,
                 args,
                 cwd,
                 env,
-            } => Box::new(
-                StdioTransport::new(
+            } => {
+                let transport = StdioTransport::new(
                     command.clone(),
                     args.clone(),
                     env.clone(),
                     Some(cwd.clone()),
                     &lock(&self.live),
                 )
-                .native(),
-            ),
+                .native();
+                // Each screenshot is megabytes and a long turn takes many; one response stays
+                // bounded, the connection's total does not.
+                Box::new(if computer_use::owned(s) {
+                    transport.without_total_limit()
+                } else {
+                    transport
+                })
+            }
             Resolved::Http {
                 url,
                 headers,
@@ -468,10 +496,16 @@ impl NativeMcp {
         deadline: tokio::time::Instant,
         emit: &mut impl FnMut(Value) -> Result<(), String>,
     ) -> Result<(Connection, Vec<(String, Route, Value)>, Vec<Value>, String), String> {
-        let resolved = s.config.resolve(roots)?;
-        self.config.check(s, &resolved, roots)?;
+        // The app's own program is not refused for living under a workspace, as a development
+        // build does; everything a stored server's launch is checked for is about stored text.
+        let resolved = if computer_use::owned(s) {
+            computer_use::resolved(s)
+        } else {
+            s.config.resolve(roots)?
+        };
+        self.check(s, &resolved, roots)?;
         let authorization = self.oauth.bearer(s, &resolved).await?;
-        let transport = self.transport(&resolved, authorization.as_deref());
+        let transport = self.transport(s, &resolved, authorization.as_deref());
         let mut c = Connection {
             server: s.clone(),
             resolved,
@@ -485,7 +519,7 @@ impl NativeMcp {
             if let Some(raw)=&c.client.initialize_response {emit(response(s,None,None,"initialize",raw))?;}
             self.cache_put(&s.id,json!({"revision":s.revision,"originalDiscovery":original}))?;
             connected?;
-            self.config.check(s,&c.resolved,roots)?;
+            self.check(s,&c.resolved,roots)?;
             let mut tools=vec![];let mut cursors=HashSet::new();let mut cursor:Option<String>=None;let mut complete=false;
             for _ in 0..MAX_PAGES {
                 let raw=self.await_step(cancel,c.client.list_tools_page(cursor.as_deref())).await?;
@@ -728,7 +762,7 @@ impl NativeMcp {
                     Err(reason)=>exposed.push(json!({"modelName":model,"originalName":name,"inputSchemaSha256":schema_hash,"unavailableReason":reason})),
                 }
             }
-            self.config.check(s,&c.resolved,roots)?;
+            self.check(s,&c.resolved,roots)?;
             self.cache_put(&s.id,json!({"revision":s.revision,"status":"ready","catalogueStale":c.client.catalogue_changed(),"negotiatedProtocolVersion":c.client.protocol_version,"serverInfo":original["initialize"]["result"]["serverInfo"],"tools":tools,"exposedTools":exposed,"catalogueRevision":catalogue,"resources":resources,"resourcesError":resources_error,"resourceCatalogueRevision":resource_catalogue,"prompts":prompts,"promptsError":prompts_error,"originalDiscovery":original}))?;
             Ok((routes, resources, resource_catalogue))
         }).await.unwrap_or_else(|_|Err("Native MCP discovery total deadline exceeded".into()));
@@ -849,24 +883,9 @@ impl NativeMcp {
             }
             let client_id = connection.generation.clone();
             turn.connections.insert(s.id.clone(), connection);
-            for (name, route, definition) in routes {
-                if turn.snapshot.routes.contains_key(&name)
-                    || turn
-                        .snapshot
-                        .definitions
-                        .iter()
-                        .any(|d| d["function"]["name"] == name)
-                    || turn.snapshot.definitions.len() >= MAX_TOOLS
-                {
-                    turn.close().await;
-                    return Err("MCP tool name collision or combined tool limit exceeded".into());
-                }
-                if !catalogue_fits(&turn.snapshot.definitions, &definition, MAX_CATALOGUE) {
-                    turn.close().await;
-                    return Err("Combined native MCP catalogue byte limit exceeded".into());
-                }
-                turn.snapshot.routes.insert(name, route);
-                turn.snapshot.definitions.push(definition);
+            if let Err(error) = install_routes(&mut turn, routes) {
+                turn.close().await;
+                return Err(error);
             }
             for resource in resources {
                 let Some(uri) = resource["uri"].as_str() else {
@@ -1020,7 +1039,7 @@ impl NativeMcp {
         let resolved = s.config.resolve(&[])?;
         self.config.check(&s, &resolved, &[])?;
         let authorization = self.oauth.bearer(&s, &resolved).await?;
-        let transport = self.transport(&resolved, authorization.as_deref());
+        let transport = self.transport(&s, &resolved, authorization.as_deref());
         let mut client = McpClient::new(transport);
         let cancel = Arc::new(AtomicBool::new(false));
         let result = async {
@@ -1075,7 +1094,7 @@ impl NativeMcp {
     }
     pub fn valid_turn(&self, turn: &TurnClients, roots: &[PathBuf]) -> Result<(), String> {
         for c in turn.connections.values() {
-            self.config.check(&c.server, &c.resolved, roots)?;
+            self.check(&c.server, &c.resolved, roots)?;
         }
         Ok(())
     }
@@ -1095,13 +1114,37 @@ impl NativeMcp {
                 tokio::time::sleep(Duration::from_millis(25)).await;
                 if checks
                     .iter()
-                    .any(|(s, r)| self.config.check(s, r, &roots).is_err())
+                    .any(|(s, r)| self.check(s, r, &roots).is_err())
                 {
                     return;
                 }
             }
         }
     }
+}
+/// Adds one server's tools to the turn's snapshot under the combined limits.
+fn install_routes(
+    turn: &mut TurnClients,
+    routes: Vec<(String, Route, Value)>,
+) -> Result<(), String> {
+    for (name, route, definition) in routes {
+        if turn.snapshot.routes.contains_key(&name)
+            || turn
+                .snapshot
+                .definitions
+                .iter()
+                .any(|d| d["function"]["name"] == name)
+            || turn.snapshot.definitions.len() >= MAX_TOOLS
+        {
+            return Err("MCP tool name collision or combined tool limit exceeded".into());
+        }
+        if !catalogue_fits(&turn.snapshot.definitions, &definition, MAX_CATALOGUE) {
+            return Err("Combined native MCP catalogue byte limit exceeded".into());
+        }
+        turn.snapshot.routes.insert(name, route);
+        turn.snapshot.definitions.push(definition);
+    }
+    Ok(())
 }
 fn sanitize(e: &crate::mcp::client::McpError) -> String {
     if let Some(code) = e.code {

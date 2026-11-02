@@ -179,10 +179,11 @@ fn launch_program(shell: &Path) -> Result<String, String> {
 /// read as success here and in every hook. The last line of the scriptblock reports the native
 /// exit code, or 1 for a failed statement, without touching the user's own `exit`.
 ///
-/// The basic modules are imported by name first. In an AppContainer on some machines (seen on an
-/// elevated Windows Server) naming a command does not load its module, while importing it does, and
-/// then not even `New-PSDrive` exists. A module that cannot be imported is left to fail on use.
-fn powershell_command(cwd: &Path, user_script: &str) -> String {
+/// The basic modules are imported by name first. One module folder an AppContainer cannot read
+/// (seen on a Windows Server image) is enough for PowerShell to find no command by its name, not
+/// even `New-PSDrive`, while importing a module by name still works. A module that cannot be
+/// imported is left to fail on use.
+pub(crate) fn powershell_command(cwd: &Path, user_script: &str) -> String {
     let root = cwd.to_string_lossy().replace('\'', "''");
     let script = format!(
         "{user_script}\nif (-not $?) {{ if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }} else {{ exit 1 }} }}"

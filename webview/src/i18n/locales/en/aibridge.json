@@ -149,7 +149,7 @@
     "expand": "Expand queue",
     "collapse": "Collapse queue",
     "steer": "Send now",
-    "steerHint": "Claude stops the reply it is thinking or writing and reads this now. A running tool finishes first.",
+    "steerHint": "The agent stops the reply it is thinking or writing and reads this now. A running tool finishes first.",
     "delivering": "Delivering…",
     "queuedAttachment": "Message with attachment",
     "loadFailed": "Queued tasks could not be loaded.",

@@ -305,6 +305,7 @@ pub struct StdioTransport {
     stdin: Option<CliStdin>,
     stdout: Option<CliStdout>,
     native: bool,
+    max_total_bytes: usize,
     catalogue_changed: bool,
     server_requests: Option<Arc<dyn ServerRequestHandler>>,
 }
@@ -327,6 +328,7 @@ impl StdioTransport {
             stdin: None,
             stdout: None,
             native: false,
+            max_total_bytes: 4 * MAX_NATIVE_RESPONSE,
             catalogue_changed: false,
             server_requests: None,
         }
@@ -334,6 +336,12 @@ impl StdioTransport {
 
     pub fn native(mut self) -> Self {
         self.native = true;
+        self
+    }
+    /// For the app's own server, whose responses are large by nature: each one stays bounded by
+    /// `MAX_NATIVE_RESPONSE`, what a connection delivers altogether does not.
+    pub fn without_total_limit(mut self) -> Self {
+        self.max_total_bytes = usize::MAX;
         self
     }
     async fn write(&self, message: &Value) -> Result<(), McpError> {
@@ -358,7 +366,7 @@ impl McpTransport for StdioTransport {
             spec.private_diagnostics = true;
             spec.stdout_limits = Some(crate::cli::StdoutLimits {
                 max_line_bytes: MAX_NATIVE_RESPONSE,
-                max_total_bytes: 4 * MAX_NATIVE_RESPONSE,
+                max_total_bytes: self.max_total_bytes,
             });
         }
         if let Some(cwd) = &self.cwd {

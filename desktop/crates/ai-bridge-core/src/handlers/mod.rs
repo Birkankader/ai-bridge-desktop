@@ -45,6 +45,7 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::STOP_NATIVE_PROCESS, native::stop_process)
         .register(MessageType::GET_NATIVE_TASK, native::get_native_task)
         .register(MessageType::FORK_NATIVE_SESSION, native::fork_session)
+        .register(MessageType::GET_NATIVE_IMAGE, native::get_image)
         .register(
             MessageType::GET_NATIVE_TASK_CHANGES,
             native::get_native_task_changes,
@@ -133,6 +134,18 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::OPEN_NATIVE_HOOKS_FOLDER,
             native::open_hooks_folder,
+        )
+        .register(
+            MessageType::GET_NATIVE_SYSTEM_PROMPT,
+            native::get_system_prompt,
+        )
+        .register(
+            MessageType::UPDATE_NATIVE_SYSTEM_PROMPT,
+            native::update_system_prompt,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_SYSTEM_PROMPT,
+            native::delete_system_prompt,
         )
         .register(MessageType::GET_NATIVE_WEB_SEARCH, native::get_web_search)
         .register(

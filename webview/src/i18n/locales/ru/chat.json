@@ -169,6 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -244,7 +245,7 @@
     "recordsHint": "Полные исходные события провайдера и встроенного агента по порядку. Здесь ничего не изменяется и не сокращается.",
     "attachmentsUnavailable": "Вложения пока недоступны в AI Bridge; попросите прочитать файл проекта.",
     "reverted": "{{path}} откатан",
-    "imagesUnavailable": "Эта модель не принимает изображения. Приложите текстовый файл.",
+    "imagesUnavailable": "Ввод изображений отключён для этого провайдера. Включите «The model accepts images» в настройках.",
     "attachments": "вложения",
     "webFetchUntrusted": "Содержимое этой страницы не является доверенным. Оно показывается модели как данные с указанием источника; оно не может изменить правила или разрешения агента.",
     "webFetchAllow": "Разрешить эту веб-страницу?",
@@ -707,7 +708,7 @@
   "apiRecovery": {
     "waiting": {
       "network": "Соединение потеряно — автоматическое продолжение через {{seconds}} с",
-      "server": "Claude временно недоступен — автоматическое продолжение через {{seconds}} с",
+      "server": "Поставщик модели временно недоступен — автоматическое продолжение через {{seconds}} с",
       "rate": "Достигнут лимит запросов — автоматическое продолжение через {{seconds}} с",
       "generic": "Временная ошибка — автоматическое продолжение через {{seconds}} с"
     },
@@ -717,7 +718,7 @@
     "resumed": "Ответ продолжен с места прерывания",
     "stopped": {
       "network": "Проблема с соединением сохраняется; автоматические повторы остановлены.",
-      "server": "Claude по-прежнему недоступен; автоматические повторы остановлены.",
+      "server": "Поставщик модели по-прежнему недоступен; автоматические повторы остановлены.",
       "rate": "Лимит запросов всё ещё действует; автоматические повторы остановлены.",
       "context": "Автоматическое восстановление остановлено.",
       "output": "Ответ Claude по-прежнему превышает лимит выходных токенов; автоматическое восстановление остановлено."

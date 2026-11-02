@@ -35,7 +35,7 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
   if (message.nativeTool) {
     // Its plan is drawn by NativePlanNotice instead; the journal entry stays.
     if (message.nativeTool.name === 'update_plan') return null;
-    const card = <NativeToolCard tool={message.nativeTool} timestamp={message.timestamp} />;
+    const card = <NativeToolCard tool={message.nativeTool} timestamp={message.timestamp} sessionId={message.sessionId} />;
     // A member of a step card: the card is the entry for the whole run.
     return inStepGroup ? card : (
       <EntryFrame label={agentName(harness)}>{card}</EntryFrame>

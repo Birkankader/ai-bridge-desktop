@@ -128,9 +128,29 @@ pub struct Steering {
     pub write: Arc<dyn Fn(String) -> BoxFuture<Result<bool, String>> + Send + Sync>,
     /// The CLI consumed the message at a safe boundary. Runs under the limiter's lock.
     pub accepted: Arc<dyn Fn() + Send + Sync>,
+    /// The message is not written into the running turn: `write` asks that turn to end at its next
+    /// boundary, and the message starts as the session's next turn, ahead of its other messages.
+    /// Until it starts it is still a waiting message, so it can be cancelled and a failed `write`
+    /// leaves it queued.
+    pub next_turn: bool,
 }
 
 impl Steering {
+    /// Steering for a runtime whose turn ends so that the message can start ([`Self::next_turn`]).
+    pub fn for_next_turn<W, Fut>(
+        validate: impl Fn() -> Result<(), String> + Send + Sync + 'static,
+        write: W,
+    ) -> Self
+    where
+        W: Fn(String) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<bool, String>> + Send + 'static,
+    {
+        Self {
+            next_turn: true,
+            ..Self::new(validate, write, || {})
+        }
+    }
+
     pub fn new<W, Fut>(
         validate: impl Fn() -> Result<(), String> + Send + Sync + 'static,
         write: W,
@@ -144,6 +164,7 @@ impl Steering {
             validate: Arc::new(validate),
             write: Arc::new(move |message_id| Box::pin(write(message_id))),
             accepted: Arc::new(accepted),
+            next_turn: false,
         }
     }
 }
@@ -304,6 +325,17 @@ impl State {
         self.active.get(session_id).is_some_and(|id| id == task_id)
     }
 
+    /// Puts a waiting message ahead of its session's other waiting messages, so it starts next.
+    fn move_to_front_of_session(&mut self, task_id: &str, session_id: &str) {
+        let first = self.entries.iter().position(|e| {
+            e.task.session_id == session_id && e.task.state == RuntimeTaskState::Queued
+        });
+        if let (Some(first), Some(from)) = (first, self.position(task_id)) {
+            let entry = self.entries.remove(from);
+            self.entries.insert(first, entry);
+        }
+    }
+
     fn occupied(&self) -> usize {
         self.entries
             .iter()
@@ -328,6 +360,12 @@ impl State {
             .filter(|e| is_editable(e, session_id))
             .collect()
     }
+}
+
+/// The message was written into the running turn, so the runtime holds it and it cannot start or be
+/// cancelled here.
+fn written_into_turn(entry: &Entry) -> bool {
+    entry.task.steering && !entry.steering.as_ref().is_some_and(|s| s.next_turn)
 }
 
 fn is_editable(entry: &Entry, session_id: &str) -> bool {
@@ -454,7 +492,7 @@ impl Inner {
             }
             let entry = &mut state.entries[index];
             if entry.task.state != RuntimeTaskState::Queued
-                || entry.task.steering
+                || written_into_turn(entry)
                 || state.active.contains_key(&entry.task.session_id)
             {
                 continue;
@@ -465,6 +503,7 @@ impl Inner {
             if entry.task.native.is_some() {
                 entry.task.slot_held = Some(true);
             }
+            entry.task.steering = false;
             entry.task.state = RuntimeTaskState::Starting;
             entry.task.started_at = Some(now_millis());
             let (task, work, on_error, flags) = (
@@ -958,9 +997,11 @@ impl TaskLimiter {
 
     /// Claim before writing so two views cannot deliver the same message twice. The message is
     /// written into the running turn of its session, which stays in its slot and waits for the CLI
-    /// to acknowledge the message ([`Self::accept_steering`]).
+    /// to acknowledge the message ([`Self::accept_steering`]). A message for the next turn
+    /// ([`Steering::next_turn`]) moves to the front of its session's waiting messages instead, and
+    /// the running turn is asked to end.
     pub async fn steer_queued(&self, task_id: &str) -> Result<(), TaskError> {
-        let (session_id, owner_id, write) = {
+        let (session_id, owner_id, next_turn, write) = {
             let mut state = self.inner.lock();
             let entry = state
                 .get(task_id)
@@ -979,7 +1020,7 @@ impl TaskLimiter {
                 Some(steering) if !state.closed && owner_running => steering.clone(),
                 _ => {
                     return Err(TaskError(
-                        "Wait until Claude is running before steering.".into(),
+                        "Wait until the agent is running before steering.".into(),
                     ))
                 }
             };
@@ -988,7 +1029,9 @@ impl TaskLimiter {
             if let Some(entry) = state.get_mut(task_id) {
                 entry.task.steering = true;
             }
-            if let Some(owner) = state.get_mut(&owner_id) {
+            if steering.next_turn {
+                state.move_to_front_of_session(task_id, &session_id);
+            } else if let Some(owner) = state.get_mut(&owner_id) {
                 if !owner.pending_steers.iter().any(|id| id == task_id) {
                     owner.pending_steers.push(task_id.to_owned());
                 }
@@ -997,7 +1040,12 @@ impl TaskLimiter {
                 let task = entry.task.clone();
                 self.inner.emit(&state, Some(&task));
             }
-            (session_id, owner_id, (steering.write)(task_id.to_owned()))
+            (
+                session_id,
+                owner_id,
+                steering.next_turn,
+                (steering.write)(task_id.to_owned()),
+            )
         };
 
         let failure = match write.await {
@@ -1006,6 +1054,20 @@ impl TaskLimiter {
             Err(message) => message,
         };
         let mut state = self.inner.lock();
+        if next_turn {
+            // Nothing was delivered, so the message simply goes on waiting; or the turn ended
+            // meanwhile and it already started.
+            let Some(entry) = state
+                .get_mut(task_id)
+                .filter(|e| e.task.state == RuntimeTaskState::Queued)
+            else {
+                return Ok(());
+            };
+            entry.task.steering = false;
+            let task = entry.task.clone();
+            self.inner.emit(&state, Some(&task));
+            return Err(TaskError(failure));
+        }
         if let Some(owner) = state.get_mut(&owner_id) {
             owner.pending_steers.retain(|id| id != task_id);
         }
@@ -1116,13 +1178,13 @@ impl TaskLimiter {
     }
 
     /// Cancels a message that still waits. `false` when it is gone, already started, or being
-    /// steered (the CLI already holds it).
+    /// steered into the running turn (the CLI already holds it).
     pub fn cancel_queued(&self, task_id: &str) -> bool {
         let mut state = self.inner.lock();
         let Some(entry) = state.get(task_id) else {
             return false;
         };
-        if entry.task.state != RuntimeTaskState::Queued || entry.task.steering {
+        if entry.task.state != RuntimeTaskState::Queued || written_into_turn(entry) {
             return false;
         }
         entry.cancel();
@@ -1142,7 +1204,7 @@ impl TaskLimiter {
             .filter(|e| {
                 e.task.session_id == session_id
                     && e.task.state == RuntimeTaskState::Queued
-                    && !e.task.steering
+                    && !written_into_turn(e)
             })
             .map(|e| e.task.id.clone())
             .collect();
@@ -2338,7 +2400,102 @@ mod tests {
             .enqueue_user(turn("a", counting(&Arc::default())), user("plain"))
             .unwrap();
         let error = s.limiter.steer_queued(&plain.id).await.unwrap_err();
-        assert_eq!(error.0, "Wait until Claude is running before steering.");
+        assert_eq!(error.0, "Wait until the agent is running before steering.");
+    }
+
+    /// A running turn "a" and two waiting messages; the second is steered into the next turn.
+    async fn next_turn_steer(
+        write: Result<bool, String>,
+    ) -> (
+        TaskLimiter,
+        RuntimeTask,
+        RuntimeTask,
+        RuntimeTask,
+        Arc<AtomicUsize>,
+    ) {
+        let limiter = limiter(1);
+        let owner = limiter
+            .enqueue_user(turn("a", counting(&Arc::default())), user("a"))
+            .unwrap();
+        flush().await;
+        let asked = Arc::new(AtomicUsize::new(0));
+        let first = limiter
+            .enqueue_user(turn("a", counting(&Arc::default())), user("first"))
+            .unwrap();
+        let second = limiter
+            .enqueue_user(
+                turn("a", counting(&Arc::default())),
+                UserTurn {
+                    user_message_id: "second".into(),
+                    steering: Some(Steering::for_next_turn(|| Ok(()), {
+                        let asked = Arc::clone(&asked);
+                        move |_| {
+                            asked.fetch_add(1, Ordering::SeqCst);
+                            let write = write.clone();
+                            async move { write }
+                        }
+                    })),
+                    message: None,
+                },
+            )
+            .unwrap();
+        (limiter, owner, first, second, asked)
+    }
+
+    #[tokio::test]
+    async fn a_next_turn_steer_starts_ahead_of_the_other_messages_when_the_turn_ends() {
+        let (limiter, owner, first, second, asked) = next_turn_steer(Ok(true)).await;
+        limiter.steer_queued(&second.id).await.unwrap();
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert!(limiter.get(&second.id).unwrap().steering);
+        assert!(!limiter.has_pending_steering("a"));
+        // The turn is not ended by the steer itself; its own end frees the slot.
+        assert_eq!(
+            limiter.get(&owner.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
+        assert_eq!(
+            limiter.get(&second.id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
+
+        limiter.release("a", Outcome::Completed, Some(&owner.id));
+        flush().await;
+        let started = limiter.get(&second.id).unwrap();
+        assert_ne!(started.state, RuntimeTaskState::Queued);
+        assert!(!started.steering);
+        assert_eq!(
+            limiter.get(&first.id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
+    }
+
+    #[tokio::test]
+    async fn a_next_turn_steer_that_could_not_be_asked_for_goes_on_waiting() {
+        let (limiter, owner, _, second, _) = next_turn_steer(Err("no run".into())).await;
+        let error = limiter.steer_queued(&second.id).await.unwrap_err();
+        assert_eq!(error.0, "no run");
+        let waiting = limiter.get(&second.id).unwrap();
+        assert_eq!(waiting.state, RuntimeTaskState::Queued);
+        assert!(!waiting.steering);
+        assert_eq!(
+            limiter.get(&owner.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
+    }
+
+    #[tokio::test]
+    async fn a_next_turn_steer_still_waits_so_cancelling_and_stop_end_it() {
+        let (limiter, _, _, second, _) = next_turn_steer(Ok(true)).await;
+        limiter.steer_queued(&second.id).await.unwrap();
+        assert!(limiter.cancel_queued(&second.id));
+        assert!(limiter.get(&second.id).is_none());
+
+        let (limiter, _, first, second, _) = next_turn_steer(Ok(true)).await;
+        limiter.steer_queued(&second.id).await.unwrap();
+        assert!(limiter.cancel_session("a"));
+        assert!(limiter.get(&second.id).is_none());
+        assert!(limiter.get(&first.id).is_none());
     }
 
     #[tokio::test]

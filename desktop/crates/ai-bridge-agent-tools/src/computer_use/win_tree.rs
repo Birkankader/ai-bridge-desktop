@@ -17,9 +17,11 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
 use serde_json::{json, Map, Value};
-use windows::core::BSTR;
-use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+use windows::core::{BOOL, BSTR};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Dwm::{
+    DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+};
 use windows::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, ReleaseDC, LOGPIXELSX};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -31,16 +33,17 @@ use windows::Win32::UI::Accessibility::{
     AutomationElementMode_Full, CUIAutomation, IUIAutomation, IUIAutomationCacheRequest,
     IUIAutomationElement, IUIAutomationScrollPattern, IUIAutomationSelectionItemPattern,
     IUIAutomationTogglePattern, IUIAutomationValuePattern, ToggleState_Indeterminate,
-    ToggleState_Off, ToggleState_On, TreeScope_Children, UIA_AutomationIdPropertyId,
-    UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId,
-    UIA_FrameworkIdPropertyId, UIA_HasKeyboardFocusPropertyId, UIA_IsEnabledPropertyId,
-    UIA_IsOffscreenPropertyId, UIA_IsPasswordPropertyId, UIA_NamePropertyId,
-    UIA_NativeWindowHandlePropertyId, UIA_ProcessIdPropertyId, UIA_ScrollPatternId,
+    ToggleState_Off, ToggleState_On, UIA_AutomationIdPropertyId, UIA_BoundingRectanglePropertyId,
+    UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_FrameworkIdPropertyId,
+    UIA_HasKeyboardFocusPropertyId, UIA_IsEnabledPropertyId, UIA_IsOffscreenPropertyId,
+    UIA_IsPasswordPropertyId, UIA_NamePropertyId, UIA_ScrollPatternId,
     UIA_SelectionItemIsSelectedPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
     UIA_ToggleToggleStatePropertyId, UIA_ValuePatternId, UIA_ValueValuePropertyId,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetAncestor, GetForegroundWindow, GetWindowRect, IsIconic, GA_ROOT,
+    EnumWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindowRect,
+    GetWindowThreadProcessId, InternalGetWindowText, IsHungAppWindow, IsIconic, IsWindowVisible,
+    GA_ROOT,
 };
 
 use super::driver::{DriverResult, WindowQuery};
@@ -135,86 +138,113 @@ fn automation() -> windows::core::Result<IUIAutomation> {
 
 // --- Choosing the window --------------------------------------------------------------------------
 
-fn top_request(automation: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest> {
-    // SAFETY: COM calls on interfaces this function owns.
-    unsafe {
-        let request = automation.CreateCacheRequest()?;
-        request.AddProperty(UIA_NamePropertyId)?;
-        request.AddProperty(UIA_ProcessIdPropertyId)?;
-        request.AddProperty(UIA_ClassNamePropertyId)?;
-        request.AddProperty(UIA_NativeWindowHandlePropertyId)?;
-        request.AddProperty(UIA_FrameworkIdPropertyId)?;
-        request.SetAutomationElementMode(AutomationElementMode_Full)?;
-        Ok(request)
-    }
+/// One top-level window, known from calls that never wait for its thread. UI Automation asks a window's
+/// thread and waits for as long as that thread does, so one window that is not responding would hold up a
+/// read of every other window. Only the window being read is asked.
+#[derive(Clone)]
+struct TopWindow {
+    hwnd: HWND,
+    title: String,
+    pid: u32,
+    class_name: String,
 }
 
-/// The top-level windows, front to back.
-fn top_windows(automation: &IUIAutomation) -> windows::core::Result<Vec<IUIAutomationElement>> {
-    // SAFETY: COM calls on interfaces this function owns.
-    unsafe {
-        let request = top_request(automation)?;
-        let all = automation.GetRootElement()?.FindAllBuildCache(
-            TreeScope_Children,
-            &automation.CreateTrueCondition()?,
-            &request,
-        )?;
-        let mut windows = Vec::new();
-        for index in 0..all.Length()? {
-            windows.push(all.GetElement(index)?);
+impl TopWindow {
+    fn new(hwnd: HWND) -> Self {
+        let mut title = [0u16; 1024];
+        let mut class_name = [0u16; 256];
+        let mut pid = 0u32;
+        // SAFETY: plain window queries into local buffers; none of them sends the window a message.
+        let (title_len, class_len) = unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            (
+                InternalGetWindowText(hwnd, &mut title),
+                GetClassNameW(hwnd, &mut class_name),
+            )
+        };
+        Self {
+            hwnd,
+            title: String::from_utf16_lossy(&title[..title_len.max(0) as usize]),
+            pid,
+            class_name: String::from_utf16_lossy(&class_name[..class_len.max(0) as usize]),
         }
-        Ok(windows)
+    }
+
+    fn trimmed_title(&self) -> &str {
+        self.title.trim()
     }
 }
 
-fn title(element: &IUIAutomationElement) -> String {
-    // SAFETY: a cached property read.
-    bstr(unsafe { element.CachedName() }).trim().to_string()
+unsafe extern "system" fn collect_window(hwnd: HWND, list: LPARAM) -> BOOL {
+    // SAFETY: `top_windows` passes a live Vec that outlives EnumWindows.
+    unsafe { (*(list.0 as *mut Vec<HWND>)).push(hwnd) };
+    true.into()
 }
 
-fn process_id(element: &IUIAutomationElement) -> u32 {
-    // SAFETY: a cached property read.
-    unsafe { element.CachedProcessId() }.unwrap_or(0).max(0) as u32
+/// The visible top-level windows, front to back.
+fn top_windows() -> Vec<TopWindow> {
+    let mut handles: Vec<HWND> = Vec::new();
+    // SAFETY: the callback only pushes into `handles`, which outlives the call.
+    let _ = unsafe {
+        EnumWindows(
+            Some(collect_window),
+            LPARAM(&mut handles as *mut Vec<HWND> as isize),
+        )
+    };
+    handles
+        .into_iter()
+        // SAFETY: a plain window query.
+        .filter(|hwnd| unsafe { IsWindowVisible(*hwnd) }.as_bool() && !is_cloaked(*hwnd))
+        .map(TopWindow::new)
+        .collect()
 }
 
-fn native_handle(element: &IUIAutomationElement) -> isize {
-    // SAFETY: a cached property read.
-    unsafe { element.CachedNativeWindowHandle() }
-        .map(|h| h.0 as isize)
-        .unwrap_or(0)
+/// A cloaked window counts as visible but is not on the screen: a suspended store app, for one.
+fn is_cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    // SAFETY: an out-pointer to a local of the size the attribute takes.
+    unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            (&mut cloaked as *mut u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        )
+    }
+    .is_ok()
+        && cloaked != 0
 }
 
 /// The window asked for, front-most first; the others that also match go to `others`.
 fn choose(
-    automation: &IUIAutomation,
-    tops: &[IUIAutomationElement],
+    tops: &[TopWindow],
     query: &WindowQuery,
-    others: &mut Vec<IUIAutomationElement>,
-) -> Option<IUIAutomationElement> {
-    let mut found: Vec<IUIAutomationElement> = Vec::new();
+    others: &mut Vec<TopWindow>,
+) -> Option<TopWindow> {
+    let mut found: Vec<TopWindow> = Vec::new();
     if let Some(pid) = query.pid.filter(|pid| *pid > 0) {
         // A process's untitled windows are mostly helpers, so titled ones first.
         found.extend(
             tops.iter()
-                .filter(|e| u64::from(process_id(e)) == pid && !title(e).is_empty())
+                .filter(|e| u64::from(e.pid) == pid && !e.trimmed_title().is_empty())
                 .cloned(),
         );
         found.extend(
             tops.iter()
-                .filter(|e| u64::from(process_id(e)) == pid && title(e).is_empty())
+                .filter(|e| u64::from(e.pid) == pid && e.trimmed_title().is_empty())
                 .cloned(),
         );
     } else if let Some(wanted) = query.title.as_deref().filter(|t| !t.is_empty()) {
         let wanted = wanted.trim().to_lowercase();
         found.extend(
             tops.iter()
-                .filter(|e| title(e).to_lowercase() == wanted)
+                .filter(|e| e.trimmed_title().to_lowercase() == wanted)
                 .cloned(),
         );
         found.extend(
             tops.iter()
                 .filter(|e| {
-                    let name = title(e).to_lowercase();
+                    let name = e.trimmed_title().to_lowercase();
                     name != wanted && name.contains(&wanted)
                 })
                 .cloned(),
@@ -222,20 +252,9 @@ fn choose(
     } else {
         // SAFETY: plain window queries.
         let foreground = unsafe { GetAncestor(GetForegroundWindow(), GA_ROOT) };
-        found.extend(
-            tops.iter()
-                .filter(|e| native_handle(e) == foreground.0 as isize)
-                .cloned(),
-        );
+        found.extend(tops.iter().filter(|e| e.hwnd == foreground).cloned());
         if found.is_empty() && !foreground.0.is_null() {
-            if let Ok(request) = top_request(automation) {
-                // SAFETY: COM call on a live interface.
-                if let Ok(element) =
-                    unsafe { automation.ElementFromHandleBuildCache(foreground, &request) }
-                {
-                    found.push(element);
-                }
-            }
+            found.push(TopWindow::new(foreground));
         }
     }
     if found.is_empty() {
@@ -246,57 +265,57 @@ fn choose(
     Some(first)
 }
 
-fn top_entry(element: &IUIAutomationElement, names: &HashMap<u32, String>) -> Value {
+fn top_entry(window: &TopWindow, names: &HashMap<u32, String>) -> Value {
     let mut entry = Map::new();
-    // SAFETY: cached property reads.
-    entry.insert(
-        "title".to_string(),
-        Value::String(clip_text(&bstr(unsafe { element.CachedName() }))),
-    );
-    let pid = process_id(element);
-    entry.insert("pid".to_string(), json!(pid));
+    entry.insert("title".to_string(), Value::String(clip_text(&window.title)));
+    entry.insert("pid".to_string(), json!(window.pid));
     put_text(
         &mut entry,
         "process",
-        names.get(&pid).map_or("", String::as_str),
+        names.get(&window.pid).map_or("", String::as_str),
     );
-    put_text(
-        &mut entry,
-        "className",
-        &bstr(unsafe { element.CachedClassName() }),
-    );
+    put_text(&mut entry, "className", &window.class_name);
     Value::Object(entry)
 }
 
 /// Reads the window asked for and its elements as one JSON object.
 pub fn read(query: &WindowQuery) -> DriverResult<Value> {
     let clock = Instant::now();
-    let automation =
-        automation().map_err(|e| format!("UI Automation is not available: {}", e.message()))?;
-    let tops = top_windows(&automation).map_err(|e| e.message())?;
+    let tops = top_windows();
     let names = process_names();
-    let mut others: Vec<IUIAutomationElement> = Vec::new();
-    let window = choose(&automation, &tops, query, &mut others);
+    let mut others: Vec<TopWindow> = Vec::new();
+    let window = choose(&tops, query, &mut others);
     let mut result = Map::new();
     result.insert("dpi".to_string(), json!(system_dpi()));
     let Some(window) = window else {
         let listed: Vec<Value> = tops
             .iter()
-            .filter(|e| !title(e).is_empty())
+            .filter(|e| !e.trimmed_title().is_empty())
             .map(|e| top_entry(e, &names))
             .collect();
         result.insert("windows".to_string(), Value::Array(listed));
         return Ok(Value::Object(result));
     };
-    // SAFETY: cached property reads and plain window queries.
-    let hwnd = HWND(native_handle(&window) as *mut _);
-    let class_name = bstr(unsafe { window.CachedClassName() });
-    let pid = process_id(&window);
+    let hwnd = window.hwnd;
+    // SAFETY: a plain window query that does not wait for the window's thread.
+    let not_responding = unsafe { IsHungAppWindow(hwnd) }.as_bool();
+    let automation = if not_responding {
+        None
+    } else {
+        Some(automation().map_err(|e| format!("UI Automation is not available: {}", e.message()))?)
+    };
+    let element = automation
+        .as_ref()
+        .map(|automation| {
+            // SAFETY: COM calls on interfaces this function owns.
+            unsafe { automation.ElementFromHandleBuildCache(hwnd, &framework_request(automation)?) }
+        })
+        .transpose()
+        .map_err(|e| e.message())?;
+    let class_name = window.class_name.clone();
+    let pid = window.pid;
     let mut info = Map::new();
-    info.insert(
-        "title".to_string(),
-        Value::String(clip_text(&bstr(unsafe { window.CachedName() }))),
-    );
+    info.insert("title".to_string(), Value::String(clip_text(&window.title)));
     info.insert("pid".to_string(), json!(pid));
     put_text(
         &mut info,
@@ -304,11 +323,17 @@ pub fn read(query: &WindowQuery) -> DriverResult<Value> {
         names.get(&pid).map_or("", String::as_str),
     );
     put_text(&mut info, "className", &class_name);
-    put_text(
-        &mut info,
-        "frameworkId",
-        &bstr(unsafe { window.CachedFrameworkId() }),
-    );
+    if let Some(element) = &element {
+        put_text(
+            &mut info,
+            "frameworkId",
+            // SAFETY: a cached property read.
+            &bstr(unsafe { element.CachedFrameworkId() }),
+        );
+    }
+    if not_responding {
+        info.insert("isNotResponding".to_string(), json!(true));
+    }
     // The frame as drawn, without the invisible resize borders GetWindowRect includes.
     let mut frame = RECT::default();
     let has_frame = !hwnd.0.is_null()
@@ -347,6 +372,9 @@ pub fn read(query: &WindowQuery) -> DriverResult<Value> {
             ),
         );
     }
+    let (Some(automation), Some(element)) = (automation, element) else {
+        return Ok(Value::Object(result));
+    };
     if class_name.starts_with("SunAwt") && !hwnd.0.is_null() {
         match super::win_jab::read(hwnd, pid, query.max_elements, query.budget_ms, &clock) {
             Ok(walk) => {
@@ -364,7 +392,7 @@ pub fn read(query: &WindowQuery) -> DriverResult<Value> {
     }
     uia_walk(
         &automation,
-        &window,
+        &element,
         query.max_elements,
         query.budget_ms,
         &clock,
@@ -375,6 +403,18 @@ pub fn read(query: &WindowQuery) -> DriverResult<Value> {
 }
 
 // --- UI Automation --------------------------------------------------------------------------------
+
+fn framework_request(
+    automation: &IUIAutomation,
+) -> windows::core::Result<IUIAutomationCacheRequest> {
+    // SAFETY: COM calls on interfaces this function owns.
+    unsafe {
+        let request = automation.CreateCacheRequest()?;
+        request.AddProperty(UIA_FrameworkIdPropertyId)?;
+        request.SetAutomationElementMode(AutomationElementMode_Full)?;
+        Ok(request)
+    }
+}
 
 fn element_request(automation: &IUIAutomation) -> windows::core::Result<IUIAutomationCacheRequest> {
     // SAFETY: COM calls on interfaces this function owns.
@@ -652,5 +692,72 @@ mod tests {
             .all(|n| !n.to_ascii_lowercase().ends_with(".exe")));
         // This test process itself is among them.
         assert!(names.contains_key(&std::process::id()));
+    }
+
+    #[test]
+    fn a_window_that_is_not_responding_is_named_and_holds_up_nothing() {
+        use std::time::Duration;
+        use windows::core::w;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        };
+        const TITLE: &str = "AI Bridge test window that stopped responding";
+
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        // The window's thread never pumps messages, which is what a hung application looks like.
+        let owner = std::thread::spawn(move || {
+            // SAFETY: a predefined window class and constant strings; the window ends with this thread.
+            let created = unsafe {
+                CreateWindowExW(
+                    WS_EX_NOACTIVATE,
+                    w!("STATIC"),
+                    w!("AI Bridge test window that stopped responding"),
+                    WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                    0,
+                    0,
+                    120,
+                    80,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            assert!(created.is_ok());
+            let _ = wait.recv();
+        });
+        let hung = || {
+            top_windows()
+                .iter()
+                // SAFETY: a plain window query.
+                .any(|w| w.title == TITLE && unsafe { IsHungAppWindow(w.hwnd) }.as_bool())
+        };
+        let clock = Instant::now();
+        while !hung() && clock.elapsed() < Duration::from_secs(15) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(hung(), "Windows should call the window hung within seconds");
+
+        let query = |title: &str| WindowQuery {
+            title: Some(title.to_string()),
+            pid: None,
+            max_elements: 10,
+            budget_ms: 1_000,
+        };
+        let clock = Instant::now();
+        let named = read(&query(TITLE)).unwrap();
+        assert_eq!(named["window"]["isNotResponding"], true);
+        assert_eq!(named["window"]["title"], TITLE);
+        assert!(named.get("elements").is_none());
+        let missing = read(&query("no window has this title")).unwrap();
+        assert!(missing["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w["title"] == TITLE));
+        assert!(clock.elapsed() < Duration::from_secs(5));
+
+        drop(done);
+        owner.join().unwrap();
     }
 }

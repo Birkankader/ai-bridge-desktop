@@ -13,6 +13,7 @@
 //! use a fake driver). The pure parts - the key table and the BGRA conversion - are tested.
 
 use std::mem::size_of;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use base64::Engine;
@@ -335,6 +336,30 @@ impl WindowsDriver {
     }
 }
 
+/// What a window tree read may take past its own budget. The budget is only checked between UI Automation
+/// calls, and one call waits for as long as the window's thread does.
+const WINDOW_TREE_GRACE_MS: u64 = 4_000;
+
+/// Runs a window tree read on a thread of its own and stops waiting at the limit. The thread is left to
+/// finish when the call it is stuck in returns: a blocking task of the runtime could hold up its shutdown.
+async fn within<F>(limit: Duration, read: F) -> DriverResult<Value>
+where
+    F: FnOnce() -> DriverResult<Value> + Send + 'static,
+{
+    let (sender, answer) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(read());
+    });
+    match tokio::time::timeout(limit, answer).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err("The window tree reader stopped before it answered.".to_string()),
+        Err(_) => Err(format!(
+            "The window did not answer UI Automation within {} seconds, so it may be busy or not responding. Nothing was changed. The screenshot tool still shows it; call window_layout again later.",
+            limit.as_secs()
+        )),
+    }
+}
+
 #[async_trait]
 impl Driver for WindowsDriver {
     async fn screen_size(&self) -> DriverResult<ScreenSize> {
@@ -347,9 +372,8 @@ impl Driver for WindowsDriver {
 
     async fn window_tree(&self, query: &WindowQuery) -> DriverResult<Value> {
         let query = query.clone();
-        tokio::task::spawn_blocking(move || super::win_tree::read(&query))
-            .await
-            .map_err(|error| error.to_string())?
+        let limit = Duration::from_millis(query.budget_ms + WINDOW_TREE_GRACE_MS);
+        within(limit, move || super::win_tree::read(&query)).await
     }
 
     async fn screenshot(&self, max_width: i64, max_height: i64) -> DriverResult<Screenshot> {
@@ -434,6 +458,27 @@ impl Driver for WindowsDriver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_window_tree_read_that_never_returns_ends_at_the_limit() {
+        let (release, stuck) = std::sync::mpsc::channel::<()>();
+        let error = within(Duration::from_millis(50), move || {
+            let _ = stuck.recv();
+            Ok(Value::Null)
+        })
+        .await
+        .unwrap_err();
+        assert!(error.contains("did not answer UI Automation"), "{error}");
+        drop(release);
+    }
+
+    #[tokio::test]
+    async fn a_window_tree_read_within_the_limit_answers() {
+        let answer = within(Duration::from_secs(30), || Ok(Value::Bool(true))).await;
+        assert_eq!(answer, Ok(Value::Bool(true)));
+        let refused = within(Duration::from_secs(30), || Err("no".to_string())).await;
+        assert_eq!(refused, Err("no".to_string()));
+    }
 
     /// `hold_keys` over `keys` with the key event number `fail_at` (from 1) refused; the events
     /// made, as `(key, up)`, and the outcome.

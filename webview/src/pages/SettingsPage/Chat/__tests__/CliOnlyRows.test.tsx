@@ -25,15 +25,25 @@ afterEach(() => {
 });
 
 describe('CLI-only settings under the built-in agent', () => {
-  it('disables web tools and computer use with an explanation', () => {
+  it('disables web tools with an explanation', () => {
     state.scope = 'global';
     state.scopeSettings = { harness: 'native' };
     state.settings = { harness: 'native' };
-    render(<><WebToolsRow /><ComputerUseRow /></>);
-    const switches = screen.getAllByRole('switch');
-    expect(switches).toHaveLength(2);
-    for (const toggle of switches) expect(toggle).toBeDisabled();
-    expect(screen.getAllByText(i18n.t('native.cliOnlySetting', { ns: 'settings' }))).toHaveLength(2);
+    render(<WebToolsRow />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText(i18n.t('native.cliOnlySetting', { ns: 'settings' }))).toBeInTheDocument();
+  });
+
+  it('keeps computer use editable on the global tab, the only place the built-in agent reads it', () => {
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'native' };
+    state.settings = { harness: 'native' };
+    render(<ComputerUseRow />);
+    const toggle = screen.getByRole('switch');
+    expect(toggle).toBeEnabled();
+    fireEvent.click(toggle);
+    expect(state.updateSetting).toHaveBeenCalledWith('computerUse', true);
+    expect(screen.getByText(i18n.t('general.computerUse.description', { ns: 'settings' }))).toBeInTheDocument();
   });
 
   it('leaves them editable for Claude Code', () => {
@@ -52,7 +62,8 @@ describe('CLI-only settings under the built-in agent', () => {
     state.settings = { harness: 'native' };
     render(<><WebToolsRow /><ComputerUseRow /></>);
     for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeDisabled();
-    expect(screen.getAllByText(i18n.t('native.cliOnlySetting', { ns: 'settings' }))).toHaveLength(2);
+    expect(screen.getByText(i18n.t('native.cliOnlySetting', { ns: 'settings' }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('native.computerUseGlobalOnly', { ns: 'settings' }))).toBeInTheDocument();
   });
 
   it('respects an explicit project override back to Claude Code or an ACP harness', () => {

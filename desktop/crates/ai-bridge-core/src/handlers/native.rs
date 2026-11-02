@@ -117,6 +117,23 @@ pub(super) async fn open_hooks_folder(ctx: Ctx, request: Envelope) -> HandlerRes
     Ok(())
 }
 /// The global web search choice. Never the key, only whether one resolves and where it lives.
+pub(super) async fn get_system_prompt(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.system_prompt.view()));
+    Ok(())
+}
+/// Save the built-in agent's system prompt. Global only, and used from the next model request.
+pub(super) async fn update_system_prompt(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let text = request.payload_non_empty_str("text").unwrap_or("");
+    let result = ctx.services.native.system_prompt.update(text);
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Return the built-in agent to its default system prompt.
+pub(super) async fn delete_system_prompt(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = ctx.services.native.system_prompt.delete();
+    answer(&ctx, &request, result);
+    Ok(())
+}
 pub(super) async fn get_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, Ok(ctx.services.native.web_search.view()));
     Ok(())
@@ -422,6 +439,22 @@ async fn checkpoint_request(
         return Ok((cwd.into(), id.into(), roots));
     }
     Ok((cwd.into(), id.into(), workspace_roots(ctx, cwd, id).await?))
+}
+/// One image a turn stored. The bytes stay out of the journal, so a transcript asks for them here;
+/// the stored copy is rechecked exactly as a provider request does, so only that file can answer.
+pub(super) async fn get_image(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let id = request
+            .payload_non_empty_str("sessionId")
+            .ok_or("sessionId is required")?;
+        let cwd = request
+            .payload_non_empty_str("workingDir")
+            .ok_or("workingDir is required")?;
+        let attachment = request.payload.as_ref().ok_or("path is required")?;
+        ctx.services.native.stored_image(cwd, id, attachment)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
 }
 pub(super) async fn get_checkpoints(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
@@ -1187,6 +1220,49 @@ mod tests {
         let dir = rig.services.native.store.directory(&cwd, "source").unwrap();
         std::fs::write(dir.join("title.txt"), "Source title").unwrap();
         cwd
+    }
+
+    #[tokio::test]
+    async fn get_native_image_answers_only_the_exact_stored_file() {
+        use base64::Engine as _;
+        let rig = TestRig::new();
+        let cwd = source(&rig);
+        let dir = rig.services.native.store.directory(&cwd, "source").unwrap();
+        let bytes = b"\x89PNG\r\n\x1a\nimage";
+        let hash = crate::native::mcp::digest(bytes);
+        std::fs::create_dir_all(dir.join("images")).unwrap();
+        std::fs::write(dir.join("images").join(format!("{hash}.png")), bytes).unwrap();
+        std::fs::write(dir.join("secret.txt"), "secret").unwrap();
+        let ask = |payload: Value| {
+            let rig = &rig;
+            async move {
+                let answers = request(rig, MessageType::GET_NATIVE_IMAGE, payload).await;
+                let answer = answers
+                    .iter()
+                    .find(|e| e.kind == "ACK" || e.kind == "ERROR")
+                    .unwrap();
+                answer.payload.clone().unwrap()
+            }
+        };
+        let path = format!("images/{hash}.png");
+        let found = ask(json!({"workingDir":cwd,"sessionId":"source","path":path,"sha256":hash,"bytes":bytes.len()})).await;
+        assert_eq!(found["mimeType"], "image/png", "{found}");
+        assert_eq!(
+            found["base64"],
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        );
+        for refused in [
+            json!({"workingDir":cwd,"sessionId":"source","path":"secret.txt","sha256":hash,"bytes":6}),
+            json!({"workingDir":cwd,"sessionId":"source","path":format!("images/../{hash}.png"),"sha256":hash,"bytes":bytes.len()}),
+            json!({"workingDir":cwd,"sessionId":"source","path":path,"sha256":"0".repeat(64),"bytes":bytes.len()}),
+            json!({"workingDir":cwd,"sessionId":"source","path":path,"sha256":hash,"bytes":1}),
+            json!({"workingDir":cwd,"sessionId":"missing","path":path,"sha256":hash,"bytes":bytes.len()}),
+            json!({"workingDir":cwd,"sessionId":"source"}),
+        ] {
+            let answer = ask(refused).await;
+            assert!(answer["error"].is_string(), "{answer}");
+            assert!(answer.get("base64").is_none());
+        }
     }
 
     #[tokio::test]

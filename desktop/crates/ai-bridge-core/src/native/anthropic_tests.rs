@@ -267,7 +267,8 @@ async fn the_messages_protocol_assembles_a_tool_call_across_deltas_and_sends_the
 }
 
 #[tokio::test]
-async fn a_mid_stream_messages_error_stops_the_turn_and_keeps_the_original_frame() {
+async fn a_mid_stream_messages_error_that_does_not_heal_stops_the_turn_and_keeps_the_original_frame(
+) {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-anthropic-error");
     let session = "native-anthropic-error";
@@ -289,7 +290,8 @@ async fn a_mid_stream_messages_error_stops_the_turn_and_keeps_the_original_frame
             json!({"type":"error","error":{"type":"overloaded_error","message":"Overloaded","future_field":true}}),
         ),
     ]);
-    let gateway = Gateway::new(vec![body]).await;
+    // The first attempt and the six a server failure gets.
+    let gateway = Gateway::new(vec![body; 7]).await;
     start(&rig, &gateway, session, &cwd);
     let error = rig
         .services
@@ -299,6 +301,7 @@ async fn a_mid_stream_messages_error_stops_the_turn_and_keeps_the_original_frame
         .unwrap_err();
     assert!(error.contains("Provider is overloaded"), "{error}");
     assert!(provider::outage(&error));
+    assert_eq!(gateway.requests.lock().unwrap().len(), 7);
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     let raw = records
         .iter()

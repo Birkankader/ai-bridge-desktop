@@ -167,6 +167,15 @@ pub(super) async fn start(
     session: &str,
     cwd: &str,
 ) -> tokio::sync::oneshot::Receiver<Result<(), String>> {
+    start_in_roots(rig, session, cwd, vec![cwd.into()]).await
+}
+/// The same turn in a chat over these workspace folders, each one a repository.
+pub(super) async fn start_in_roots(
+    rig: &TestRig,
+    session: &str,
+    cwd: &str,
+    roots: Vec<std::path::PathBuf>,
+) -> tokio::sync::oneshot::Receiver<Result<(), String>> {
     // Serializes only unrelated process-heavy test fixtures; each fixture still exercises
     // its own simultaneous children and their real limiter/effect behavior.
     let fixture_slot = DELEGATION_FIXTURE_SLOTS
@@ -175,10 +184,13 @@ pub(super) async fn start(
         .acquire_owned()
         .await
         .unwrap();
-    if !std::path::Path::new(cwd).join(".git").exists() {
+    for root in &roots {
+        if root.join(".git").exists() {
+            continue;
+        }
         let init = fixture_git()
             .args(["init", "--template="])
-            .current_dir(cwd)
+            .current_dir(root)
             .output()
             .unwrap();
         assert!(
@@ -199,7 +211,7 @@ pub(super) async fn start(
                 "-m",
                 "baseline",
             ])
-            .current_dir(cwd)
+            .current_dir(root)
             .output()
             .unwrap();
         assert!(
@@ -209,11 +221,12 @@ pub(super) async fn start(
         );
     }
     let native = rig.services.native.clone();
-    let turn = turn(
+    let mut turn = turn(
         session,
         cwd,
         "Delegate two coding tasks and synthesize them",
     );
+    turn.roots = roots;
     let (finished, result) = tokio::sync::oneshot::channel();
     let (identity, received) = tokio::sync::oneshot::channel::<String>();
     let task = rig

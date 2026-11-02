@@ -60,6 +60,7 @@ pub struct WindowInfo {
     pub bounding_rectangle: Option<Rect>,
     pub is_minimized: Option<bool>,
     pub is_foreground: Option<bool>,
+    pub is_not_responding: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -191,6 +192,7 @@ pub fn parse_window_tree(raw: &Value) -> Result<WindowTree, String> {
             bounding_rectangle: rect(w.and_then(|w| w.get("boundingRectangle"))),
             is_minimized: w.and_then(|w| bool_field(w, "isMinimized")),
             is_foreground: w.and_then(|w| bool_field(w, "isForeground")),
+            is_not_responding: w.and_then(|w| bool_field(w, "isNotResponding")),
         }
     });
     let dpi = int(raw.get("dpi"), 96);
@@ -1065,6 +1067,11 @@ pub fn format_window_layout(tree: &WindowTree, context: &LayoutContext) -> Strin
         out.extend(notes);
         return out.join("\n");
     }
+    if window.is_not_responding == Some(true) {
+        out.push(String::new());
+        out.push("The window is not responding, so its controls cannot be read now. The screenshot tool still shows it; call window_layout again once it recovers.".to_string());
+        return out.join("\n");
+    }
     let engine = engine_of(window);
     let content = nodes.iter().filter(|n| n.parent >= 0 && !n.chrome).count();
     if let Some(problem) = &tree.java {
@@ -1582,6 +1589,10 @@ mod tests {
         );
         assert!(layout(&frame_only(json!({"isMinimized": true}), json!({})))
             .contains("The window is minimized"));
+        assert!(
+            layout(&frame_only(json!({"isNotResponding": true}), json!({})))
+                .contains("The window is not responding")
+        );
     }
 
     #[test]

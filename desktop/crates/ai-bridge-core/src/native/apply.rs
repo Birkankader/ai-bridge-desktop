@@ -415,6 +415,8 @@ async fn write(
 /// What a task that continues an earlier one starts from.
 pub struct Continuation {
     pub task_id: String,
+    /// The workspace root the earlier task copied, which the new child copies too.
+    pub source: PathBuf,
     pub report: String,
     pub changes: Vec<SavedChange>,
 }
@@ -573,6 +575,7 @@ impl NativeRuntime {
         }
         Ok(Continuation {
             task_id: task_id.into(),
+            source,
             report: task["result"]["text"].as_str().unwrap_or_default().into(),
             changes,
         })

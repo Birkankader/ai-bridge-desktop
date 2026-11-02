@@ -89,7 +89,7 @@ export interface NativeMcpToolIdentity {
 }
 
 export interface NativeMcpToolRoute {
-  modelName: string; serverId: string; configRevision: string; catalogueRevision: string;
+  modelName: string; serverId: string; serverName?: string; configRevision: string; catalogueRevision: string;
   originalName: string; inputSchemaSha256: string;
 }
 

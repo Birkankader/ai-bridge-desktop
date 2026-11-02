@@ -149,7 +149,7 @@
     "expand": "Développer la file d’attente",
     "collapse": "Réduire la file d’attente",
     "steer": "Envoyer maintenant",
-    "steerHint": "Claude interrompt la réponse qu’il est en train d’élaborer ou de rédiger et lit ceci tout de suite. Un outil en cours d’exécution se termine d’abord.",
+    "steerHint": "L’agent interrompt la réponse qu’il est en train d’élaborer ou de rédiger et lit ceci tout de suite. Un outil en cours d’exécution se termine d’abord.",
     "delivering": "Envoi en cours…",
     "queuedAttachment": "Message avec pièce jointe",
     "loadFailed": "Impossible de charger les tâches en file d’attente.",

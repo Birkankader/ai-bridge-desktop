@@ -27,7 +27,7 @@ Production endpoints require HTTPS with system trust; loopback HTTP exists for d
 
 `index.json` caches only the fields the session list needs: the title derived from the first user turn, creation/last timestamps and the message count. The journal remains authoritative; the cache is accepted only when its recorded byte length and the SHA-256 of the last up-to-256 journal bytes match exactly. Any append, truncation or rewritten tail invalidates it. `GET_SESSIONS` still reads `metadata.json` (task ownership) and `title.txt` live, so a rename or an owned child is never stale. A missing, unreadable or stale index falls back to reading the journal exactly as before and rebuilds the cache from the same bytes; it never hides, reorders or silently empties a chat. An unreadable/torn journal is still listed with `historyError` and no cache is written for it. Turn bodies, provider frames and tool results are never indexed, and opening a chat always reads the journal.
 
-This delivery loads complete native journals. Session listing uses the sidecar cache above; reading a chat still loads its complete journal. Turn-aware pagination remains a follow-up; native conversation text is now searched by the bounded journal scan described below. Native history is not represented as searchable Claude JSONL. Image input is opt-in in the provider profile and is described below. Compatibility is established only against deterministic local HTTP/SSE fixtures, not the office gateway, GLM deployment or every OpenAI-compatible service.
+This delivery loads complete native journals. Session listing uses the sidecar cache above; reading a chat still loads its complete journal. Turn-aware pagination remains a follow-up; native conversation text is now searched by the bounded journal scan described below. Native history is not represented as searchable Claude JSONL. Image input follows a switch in the provider profile and is described below. Compatibility is established only against deterministic local HTTP/SSE fixtures, not the office gateway, GLM deployment or every OpenAI-compatible service.
 
 ## Roadmap
 
@@ -118,9 +118,9 @@ These checks used temporary homes/workspaces and local gateways on Windows. They
 
 ## Harness resilience
 
-A provider connection error or an HTTP 408, 429, 500, 502, 503, 504 or 529 is retried up to four times, but only before the first response byte. The wait comes from `Retry-After`, then a "retry after N seconds" body, then jittered exponential backoff; it is capped at 60 seconds and is interrupted by cancellation. Every wait is an app-owned `provider_retry` event. Once the stream has started, or an action has been dispatched, nothing is replayed.
+A provider connection error or an HTTP 408, 429, 500, 502, 503, 504 or 529 is retried up to four times, but only before the first response byte. The wait comes from `Retry-After`, then a "retry after N seconds" body, then jittered exponential backoff; it is capped at 60 seconds and is interrupted by cancellation. Every wait is an app-owned `provider_retry` event. A failure these retries give up on, and a stream that breaks off, go to the turn's own recovery (see [Automatic recovery](#automatic-recovery-of-a-native-turn--2026-11-02)), which sends the same request again because a tool call only runs from a complete message. An action that has been dispatched is never replayed.
 
-Malformed tool arguments, unknown tool names and a response cut off by the model's output limit no longer end the turn. The assistant message stays in the journal exactly as received; the provider projection replaces invalid JSON arguments with `{}` so the next request is accepted; the model receives an `isError` tool result with `outcome: "not_started"` and can resend or split the call. Four consecutive invalid calls stop the turn. A `finish_reason: "length"` response with text records the partial text and a `response_truncated` notice; with a tool call it never executes the cut call. A command that times out or reaches its output limit is returned to the model with `outcome:"terminated"`, `inspectionRequired`, its complete saved output and an instruction to inspect before retrying; the resolved result lets later compaction proceed. `COMMAND_UNCERTAIN`, checkpoint failures, cancellation and a live delegation group keep their stop rules. The per-turn model-request budget defaults to 100 (setting range 1–300, ceiling 300); reaching it ends with `turn_ended {status:"budget_exhausted"}` and a notice instead of an error, and the next send starts a fresh turn.
+Malformed tool arguments, unknown tool names and a response cut off by the model's output limit no longer end the turn. The assistant message stays in the journal exactly as received; the provider projection replaces invalid JSON arguments with `{}` so the next request is accepted; the model receives an `isError` tool result with `outcome: "not_started"` and can resend or split the call. Four consecutive invalid calls stop the turn. A `finish_reason: "length"` response with text records the partial text and goes on by itself up to three times (`auto_continue`), then ends with a `response_truncated` notice; with a tool call it never executes the cut call. A command that times out or reaches its output limit is returned to the model with `outcome:"terminated"`, `inspectionRequired`, its complete saved output and an instruction to inspect before retrying; the resolved result lets later compaction proceed. `COMMAND_UNCERTAIN`, checkpoint failures, cancellation and a live delegation group keep their stop rules. The per-turn model-request budget defaults to 100 (setting range 1–300, ceiling 300); reaching it ends with `turn_ended {status:"budget_exhausted"}` and a notice instead of an error, and the next send starts a fresh turn.
 
 ## Prompt, project rules and environment
 
@@ -144,7 +144,7 @@ When the window is known and the last request's recorded usage reaches the 75% t
 
 ## Image input
 
-Image input is opt-in in the provider settings (`imageInput`), because an arbitrary gateway may not accept it. When enabled, the composer advertises attachment support; image attachments are decoded, checked against PNG/JPEG/GIF/WebP magic bytes, bounded to four files, 10 MiB each and 20 MiB per turn, stored under the session's `images/` folder by SHA-256, and the journal keeps only the relative path, MIME type, hash and byte count. User messages are projected as OpenAI `text` + `image_url` data URLs only when the provider flag is on; the exact original bytes live in the image file, and the projection rechecks the strict `images/<64 hex>.<ext>` path, regular-file type, size, hash and byte count. With the flag off, old images become text placeholders. File and folder attachments are refused with a clear message. Compaction summaries use a text placeholder instead of image bytes, and a fork copies the referenced image files into the branch.
+Image input is on unless the user turns it off in the provider settings (`imageInput`). A profile counts as off only when that switch was saved off (`imageInputChosen` beside it): earlier releases stored `imageInput:false` in every new profile, so that value alone is not a choice. An arbitrary gateway may refuse images, and an image stays in the chat's history, so a 400, 413, 415 or 422 on a request carrying an image names the switch; turning it off lets the same chat continue. The composer reads the flag of the profile the next request uses (the model picked before the first send, the chat's model, else the active profile), so a new chat and a save in Settings are both current. Image attachments are decoded, checked against PNG/JPEG/GIF/WebP magic bytes, bounded to four files, 10 MiB each and 20 MiB per turn, stored under the session's `images/` folder by SHA-256, and the journal keeps only the relative path, MIME type, hash and byte count. User messages are projected as OpenAI `text` + `image_url` data URLs only when the provider flag is on; the exact original bytes live in the image file, and the projection rechecks the strict `images/<64 hex>.<ext>` path, regular-file type, size, hash and byte count. With the flag off, old images become text placeholders. A send's bubble draws its images from those stored copies: `GET_NATIVE_IMAGE` takes one journaled record and applies the same checks, so the journal and the transcript's rows stay free of image bytes, and an image that can no longer be read shows its file name. File and folder attachments are refused with a clear message. Compaction summaries use a text placeholder instead of image bytes, and a fork copies the referenced image files into the branch.
 
 Text-file attachments do not depend on that flag. Up to 10 files of at most 256 KiB each and 1 MiB per message are read, decoded, and refused as binary (a NUL, a control byte or a non-UTF-8/UTF-16 encoding) with the file named. The exact bytes are copied under the session's `files/<sha256>.txt`; the journal keeps that relative path, the hash, the byte count, the original path and the encoding — never a second copy of the content. The provider view wraps each one as `<file path="…" sha256="…">…</file>`, and the transcript shows a chip for each file. Compaction and the flag-off view use a short placeholder instead. Folders are still refused.
 
@@ -162,7 +162,7 @@ Explicit discovery and each non-plan chat turn own their clients through cleanup
 
 Every MCP call, including `readOnlyHint` tools and native bypass modes, requires one exact decision: Allow once, Deny, or **Allow this tool for this chat**, which remembers that exact server, revision, catalogue and original tool name for the rest of the conversation and ends when the chat's process ends or the revision/catalogue changes. There is no global MCP allow, and sampling is not covered by it. The preview binds original server/tool identity, revision, arguments, unaltered schema/hash, catalogue, client generation, canonical roots and the launch/environment authorization. JSON Schema validation uses `jsonschema` 0.33 with remote/file reference fetching disabled; unsupported schemas stay visible but unavailable. Approved dispatch flushes its intent first. Calls are serial and cannot reuse approvals after configuration/client/environment/root changes.
 
-`mcp_response` records retain full matching initialize/list/call JSON-RPC objects, including error data, unknown fields, structured content and nontext blocks. They stay separate from provider originals. Bounded model projections preserve text order, structuredContent and isError, count unsupported content and exclude binary content blocks. Oversized projections have paged saved output; raw originals remain in the journal UI. Malformed/oversize captures explicitly fail rather than claiming complete retention. Resource links and returned embedded resources do not authorize fetching or opening them.
+`mcp_response` records retain full matching initialize/list/call JSON-RPC objects, including error data, unknown fields, structured content and nontext blocks. They stay separate from provider originals. Bounded model projections preserve text order, structuredContent and isError, count unsupported content and exclude binary content blocks (the app's own computer use server is the one exception, see [Computer use](#computer-use-on-the-built-in-agent--2026-11-02)). Oversized projections have paged saved output; raw originals remain in the journal UI. Malformed/oversize captures explicitly fail rather than claiming complete retention. Resource links and returned embedded resources do not authorize fetching or opening them.
 
 An accepted protocol error is recorded as an error outcome; `isError` is a completed response with an error result. A cancellation/timeout/lost response after attempted dispatch is unknown: the current turn stops before another model request, cancellation is best effort, and the call is never automatically retried. A pinned `mcp_uncertain` notice names possible external effects and inspection before acting. Its intent remains unresolved for compaction even when an error-shaped result exists. Command and MCP effects are outside file checkpoint coverage.
 
@@ -283,7 +283,7 @@ The next turn is enqueued like a message, with `origin: "goal"` on its `turn_sta
 
 **Implementation status, 2026-10-29:** delivered in the working tree and verified by the checks at the end of this section. No automatic apply, merge or prune is included; retained packages are removed only by the explicit cleanup described below. See [status report](../reports/2026-10-29-native-worktree-status.md) for the work and its evidence.
 
-New native children use an app-owned detached Git worktree. The source must be one canonical checkout root with a valid local HEAD; ordinary root chats still work outside Git. Delegation fails with a reason for unsupported layouts instead of falling back to shared files. Existing task history without worktree metadata continues to describe the original shared workspace.
+New native children use an app-owned detached Git worktree. The source must be one canonical checkout root with a valid local HEAD; ordinary root chats still work outside Git. In a chat with several workspace roots the child copies exactly one (`delegation::source_root`): the root `delegate_task` names, the earlier task's for `continue_from` (naming another is refused), otherwise the chat's own folder; a path that is not one of the chat's roots starts no child. The owner record then holds that one root, `canonicalRoots` still holds the chat's, and `apply_task_result` writes back to the copied root. A child never sees the other roots. Delegation fails with a reason for unsupported layouts instead of falling back to shared files. Existing task history without worktree metadata continues to describe the original shared workspace.
 
 Preparation uses the hardened `SafeGit` path and the official `git worktree add --detach --no-checkout` command. It captures the union of HEAD/index paths and nonignored untracked files as exact current disk bytes, including staged and unstaged changes and tracked deletions. Source files, staging and branches are preserved. Untracked files excluded by repository `.gitignore`/`info/exclude` rules are not copied. SafeGit does not read global Git configuration, so global ignore rules do not apply and globally ignored files can be copied. Source staging distinctions are not recreated in the child index. The child baseline is the captured disk state, not HEAD, so inherited changes are not counted as the child's work. Unsupported links, paths, repository states, bounds or observed concurrent source changes stop preparation before a child model/tool request.
 
@@ -410,7 +410,7 @@ Source: `94a5a22` plus the W1/W2/W4 change set from [HARNESS_REVIEW_AND_WORK_PLA
 | Compaction | Manual, automatic and threshold | CLI-owned | CLI/ACP-owned |
 | MCP | Inert global config, per-call approval | `claude mcp`-owned | ACP-owned |
 | Delegation | One level, retained worktrees | No app contract | No app contract |
-| Image input | Opt-in; path/hash journaled | Model/gateway-dependent | ACP-owned |
+| Image input | On unless turned off; path/hash journaled | Model/gateway-dependent | ACP-owned |
 | Per-chat model switch | Yes, profile + model per chat | Inherited from the CLI | Inherited |
 | Runtime of an existing chat | Stored; never migrated | Stored | Stored |
 
@@ -478,7 +478,7 @@ Complete Rust workspace: **3,412 passed / 9 ignored / 0 failed**, workspace clip
 3. **First mutation gate.** Before an edit, write or command, the core checks the target directory's rule files. If one exists but was not in the prompt the model just received, the mutation returns `not_started` without an approval or file change, the target is marked touched, and the next request carries its rules so the model re-evaluates. This covers a write in a new package and a read+edit pair in the same assistant response. If the 64-file rule cap was hit, the gate is skipped because the model already has the continuation note.
 4. **Image capability is one table.** `GET_CLI_CONFIG` and `GET_ENGINE_CAPABILITIES` both use `engine::native_capabilities(imageInput)`, so enabling the provider image flag enables the composer attachment button. A backend test covers the response with the setting on and off; the existing attachment tests cover encode/limits/send.
 5. **Tool cards and approval previews.** Native tool calls render as one card per `toolCallId`, with status, path/command/query summary, the file diff or command text, and the raw arguments/preview/result behind a details control. A `run_command` card takes its status from the command's recorded exit result (a non-zero exit is **Failed**, even though the call itself returned), while unknown, terminated and declined outcomes keep their own status. File approval draws the existing read-only diff cards; command approval shows shell, cwd, timeout and passed environment names, then the enforced sandbox policy — network denial, workspace write roots, read/execute exceptions, private temporary/profile storage, limits and the worktree caveat — or, when the payload is legacy, missing or malformed, the unsandboxed/unavailable or incomplete warning instead of raw JSON first. It never shows a success or "active" sandbox badge: the command has not started yet.
-6. **Settings match the selected agent.** Web tools and Computer use are disabled under the built-in agent with an explanation that they belong to the CLI/ACP adapters; switching back to Claude Code leaves them editable. The project scope follows the inherited harness unless the project overrides it, while the global tab reads the global value. Native MCP is configured on its own settings page.
+6. **Settings match the selected agent.** (Computer use has since moved to the built-in agent as well; see [Computer use](#computer-use-on-the-built-in-agent--2026-11-02).) Web tools and Computer use are disabled under the built-in agent with an explanation that they belong to the CLI/ACP adapters; switching back to Claude Code leaves them editable. The project scope follows the inherited harness unless the project overrides it, while the global tab reads the global value. Native MCP is configured on its own settings page.
 7. **First-run identity.** The README presents the built-in agent as the recommended first setup, with Claude Code/OpenCode/DeepSeek as optional adapters, and the welcome screen offers a **Set up the built-in agent** button that opens the provider settings when endpoint/model/key are incomplete. A clean install defaults to the built-in agent; an existing `settings.js` without the `harness` key keeps Claude Code, so existing chats and preferences are not migrated.
 8. **Stable actions.** Native checkpoints use a clock icon and their own label; the magnifier remains conversation search for Claude chats only. Native conversation full-text search is still not part of the search path and is recorded as a known gap, not disguised as checkpoints.
 
@@ -639,14 +639,14 @@ for about 120 ms, checks cancellation between lines, and carries a byte-offset c
 (`ns1:{…}`). The two sources share one `combined1:{claude,native}` cursor only while the native half
 has more; a page with no native continuation keeps the plain Claude cursor. No index is written.
 
-**Text attachments.** Images remain opt-in per profile; text files do not. Up to 10 files of 256 KiB
+**Text attachments.** Images follow a per-profile switch; text files do not. Up to 10 files of 256 KiB
 each and 1 MiB per message are decoded (`files::decode`), refused as binary when they contain a NUL,
 a control byte or an unsupported encoding, copied to `files/<sha256>.txt`, and journaled as
 `{type:"file", fileName, sourcePath, encoding, path, sha256, bytes}`. The provider projection
 validates that exact path and hash and wraps the text as `<file path="…" sha256="…">`. Compaction and
 a flag-off view use a placeholder. Folders are refused. `engine::native_capabilities` now reports
 `attachments: true` for native, so the welcome text and the paperclip tooltip are true; the image
-entry is disabled when the chat's model does not take images.
+entry is disabled when the profile has image input turned off.
 
 Limits of this delivery: no push/reset/rebase/force/config/amend; hooks are disabled even when the
 user wanted one; `web_fetch` has no proxy and cannot fetch from a delegated child; `web_search` has
@@ -779,6 +779,22 @@ cannot be read enables **nothing** with a notice, and is never rewritten from th
 
 `prompt_context` now carries `skills` (the listed ones) and `skippedSkills` (with the reason), so the
 transcript shows **Skills loaded: …** beside the project rules.
+
+### Editable system prompt
+
+The compiled-in policy (`native/prompt/base.md`) is the default.
+Settings › Agents & models › **System prompt** edits
+that message: the text is saved on blur to `~/.ai-bridge/native-system-prompt.md` and replaces only the
+first system message of every chat request, for root and child runs, from the next request on. The
+project rules, skills, environment, mode and goal messages still follow it, and the goal check and
+summary requests keep their own instructions. A missing file means the default, so a later release's
+default reaches anyone without an edit; **Restore default** or saving the default's own text removes the
+file. A file that cannot be read, is empty or is over 64 KiB means the default plus a notice and is not
+rewritten until the user saves. It is global and never read from a project. An edit changes what the
+model is told, not what it may do: approvals, the sandbox and the policy in `native/policy.rs` do not
+read it. An edit also freezes the tool descriptions it holds, so a later release's new tools are not
+described until the user restores or updates the text. Claude Code, OpenCode and DeepSeek chats keep
+their own system prompts.
 
 ### Web search (W8)
 
@@ -938,3 +954,60 @@ document. A user command is message text, not a shell command, so it has no side
 Not verified for this delivery: the tests and lints were not run here, the Windows Credential Manager
 path was not exercised against the real store (the fake is what the tests use), and no live gateway
 or real skill/command folder outside a temporary fixture was used.
+
+## Automatic recovery of a native turn — 2026-11-02
+
+A native turn goes on through provider failures that time can fix, with the kinds, limits and delays of the CLI path (`recovery::api_failure`, `native/turn_recovery.rs`). What each path does:
+
+| Situation | CLI adapter | Built-in agent |
+|------|------|------|
+| Failure before the first response byte | The CLI's own retries | `provider_retry`, four attempts (unchanged) |
+| Those retries give up, or the stream breaks off | `ApiRecovery`: sends `AUTO_CONTINUE_PROMPT` to a resumed CLI | `provider_recovery`: **the same request is sent again**; network 8 attempts (2 s to 30 s), server 6 (5 s to 60 s), rate 4 (60 s, a longer `Retry-After` is honoured), 12 altogether |
+| Attempts run out | `SERVICE_ERROR` with `API_RECOVERY_STOPPED` | The same banner, plus the `error` row with the provider path's text unchanged |
+| Context overflow | Compaction, then continue | Compaction, then the same request (unchanged) |
+| Compaction hits an outage | Retried by the machine | Retried through the same attempts; a refusal still fails the turn |
+| Context fills up | The budget's threshold | `trigger:"threshold"` at 75% of a known window (unchanged) |
+| Reply cut off by the output limit | Compaction, then `OUTPUT_CONTINUE_PROMPT`, 3 attempts | `auto_continue` with `OUTPUT_CONTINUE_PROMPT`, 3 attempts, then `response_truncated` |
+| Tool call cut off | Not applicable | `not_started` result, the model resends (unchanged) |
+
+Decisions where the built-in agent differs from the CLI path:
+
+- **The same request, not a "continue" message.** The CLI has to be asked to go on, because the partial reply is in its own transcript. A native attempt that failed left nothing in the provider view, and no tool ran, so resending is exact. Its partial text stays in the journal as `text_delta` events; the transcript drops the row when `provider_recovery` names its `messageId`.
+- **Attempts count consecutive failures.** The CLI counts one cycle per user message. A native turn can make 300 requests, so a completed response starts the counts over, and a provider that fails on every other request keeps being retried only while it keeps answering.
+- **No compaction for a cut-off reply.** A summary loses detail, and a reply that outgrew the output limit says nothing about the context. The threshold still compacts a context that is really full.
+- **A chat with a working goal waits as it did.** The goal's own wait holds no queue slot, so its turns end at the first failure and the goal starts the next one (`goal_waits`).
+
+The wait is an app-owned `provider_recovery` event (`phase:"waiting"`, with `kind`, `attempt`, `maxAttempts`, `delaySeconds`, `retryAt`, `purpose`, `messageId` and the error), and `API_RECOVERY_STATUS` drives the same line above the input as on the CLI path: `waiting`, `continuing`, then `idle` when a response completes or the turn ends however it ends. Stop ends the wait, and so does a change to the turn's MCP authority. A delegated child recovers too, and each attempt counts against its request budget; it shows no banner, since its parent gets the result. `auto_continue` projects as a `user` message right after the partial text and draws as the "Resumed where the reply was interrupted" line, because its content is the known prompt.
+
+Not added, on purpose: the CLI's refusal before sending a message larger than the whole window (a native provider's overflow refusal already leads to compaction), and `AUTO_RESUME` at a usage limit (it reads Claude's own limit message with its reset time, which an arbitrary gateway does not have). A rate failure is retried as above. There is no setting, as on the CLI path.
+
+## Computer use on the built-in agent — 2026-11-02
+
+The `computerUse` setting now also gives a built-in chat the screenshot, mouse and keyboard tools. The program is the helper the adapters get (`ai-bridge-agent-tools computer-use-mcp`), spawned over stdio, since the helper crate depends on the core and the core cannot link it. It speaks through the native MCP path (`native/mcp/computer_use.rs`), so each call has the exact approval card, "Allow this tool for this chat", schema validation, `tool_intent`, journal record and unknown-outcome stop of any MCP call.
+
+- **The authority is global.** A built-in chat reads `computerUse` from `~/.ai-bridge/settings.js` only: repository text never becomes authority, so a project value cannot turn it on, and Settings disables the row on the project tab under this agent. It is off by default. The helper is not an entry of `native-mcp.json` and does not appear in the MCP server list.
+- **A running turn follows the setting.** The turn's validity check, which a stored server answers from its file, reads the setting for this server; turning it off cancels a pending card and stops the turn. A settings file that cannot be read for a moment does not.
+- **Where it is not.** Plan mode only reads, and a delegated child's card is about its worktree, so neither gets the tools or starts the helper. Turning the setting on with the helper missing fails the turn with the same message as the CLI path instead of running without a screen.
+- **Screenshots.** Each image moves out of the response to the session's `images/<sha256>.<ext>`, the same store and checks as an image attachment, before the `mcp_response` record is written; the record keeps `{type, fileName, mimeType, path, sha256, bytes}` in the block's place. This is the one edit of an MCP original, recorded here as a decision: a long turn takes hundreds of screenshots of a megabyte or more, the journal is read whole, and the bytes stay fully reachable through the record. `tool_result.content.images` names the same records, and the tool card draws them through `GET_NATIVE_IMAGE`.
+- **What the model sees.** After the closed tool group, a `user` message holds the group's screenshots, labelled as screen content and not instructions (a tool message cannot carry an image on every protocol). Only the newest three in the view are pictures; older ones are a one-line placeholder. A summary's source and a goal check see the placeholder too, so a summary hash never depends on a file. A model without image input (`imageInput` off, or `textOnlyModels`) gets `--text-screenshots`, as on the CLI path. A fork copies the screenshots, newest first, up to the 40 MiB of attachments; one left behind costs nothing the model still reads.
+- **Limits that remain.** One response is bounded by 16 MiB; the connection's total limit is lifted for this server only, since many screenshots are normal. The helper starts once per turn. There is no sandbox: the actions run as the user, outside checkpoints, and a restore cannot undo them. Two chats running at once share one mouse.
+
+### Verification
+
+`bash ./scripts/build.sh desktop-test`, `wv-test`, `desktop-lint` and `wv-lint`; the loopback gateway drives a stream that breaks off, attempts that run out, a summary that breaks off and cut-off replies, and a stdio fixture stands in for the helper. Not verified: a real desktop being driven through the real helper by a real model, and live gateways.
+
+## Steering a built-in turn and a window that does not respond — 2026-11-02
+
+**Steer.** `STEER_QUEUED_TASK` works on a built-in chat through `Steering::for_next_turn`. The limiter moves the message to the front of its session's waiting messages and keeps it a waiting message, so Stop and Cancel still end it and a failed request leaves it queued; `NativeRuntime::steer` sets `Run.steered`. The run returns `Ok` at its next boundary: before a model request (`gives_way`), or during one (`given_way`, a `select!` arm that drops the stream without touching the cancel flag). The turn ends `completed`, `release` pumps, and the message starts as an ordinary turn.
+
+- **Why a next turn and not a message inside the run.** One `turn_started` is one run: compaction's turns, fork, checkpoints, search and the index all rely on it. Attachments, hooks and checkpoints then need no second path. The CLI adapters still write into the running turn, as the CLI defines it.
+- **What waits.** A tool batch in flight, its approval cards included, because every tool call needs its result; and delegated results the model has not seen (`undelivered`), because this run delivers them. A pending approval therefore holds the steer until it is answered.
+- **What is lost.** Partial text stays on screen through `text_delta` but is not in the next request, the same as Stop.
+- **Goals.** `goal_after_turn` neither judges nor pauses a steered turn; the next turn does.
+- **Refused.** A message starting with `/` (the same `validate_steering_message` as the CLI path), and an owner that is not `running` (a parked turn waiting for children).
+
+**`window_layout`.** UI Automation asks a window's thread and waits as long as that thread does, and the old reader asked every top-level window through `FindAllBuildCache` over the root, so one window that was not responding held the read past the 60 s MCP limit while `screenshot` worked. The reader now lists windows with calls that send no message (`EnumWindows`, `IsWindowVisible`, `DWMWA_CLOAKED`, `InternalGetWindowText`, `GetClassNameW`, `GetWindowThreadProcessId`) and asks only the chosen one. `IsHungAppWindow` answers `isNotResponding` without asking it. The read runs on its own thread under budget + 4 s, because the 8 s budget is only checked between calls: past that the tool answers an error and the thread is left to its call. The list differs slightly from UI Automation's: on the test machine it held one more process. The toolset snapshot's routes now carry `serverName`, so a running row reads `Computer use · window_layout` and not the server's id.
+
+### Verification
+
+`bash ./scripts/build.sh desktop-test`, `wv-test`, `desktop-lint` and `wv-lint`. A test window whose thread never pumps stands in for a hung application; `native_steer_*` drive a real open HTTP stream, an approval and a goal on the loopback gateway. Live, with the debug app, a mock gateway and the real helper: before the fix `window_layout` gave no answer in 90 s with such a window open, and after it answers in 0.02 s and the turn finishes; **Send now** during a slow stream started the second message within a second with no error. Not verified: a real model, and the exact machine state of the original report (its journal was not available, so the hung window is the cause reproduced here, not one read from that chat).

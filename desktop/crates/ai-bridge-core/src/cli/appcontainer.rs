@@ -1761,44 +1761,61 @@ mod tests {
             .into_owned()
     }
 
-    /// Not a check: what CI has to show about why PowerShell in a container finds no cmdlets on
-    /// Windows Server. Nothing but core commands and .NET, since those are what still work there.
+    /// One folder among the modules that a container cannot read, as on the Windows Server image
+    /// CI runs on. PowerShell then finds no command by its name, not even `New-PSDrive`, while
+    /// importing a module by name still works, so the command bootstrap imports them.
     #[test]
-    #[ignore = "a diagnosis for CI, it asserts nothing"]
-    fn diagnose_powershell_modules_in_the_container() {
-        let script = r#"
-function say($text) { [Console]::Out.WriteLine($text) }
-say ('language mode: ' + $ExecutionContext.SessionState.LanguageMode)
-say ('PSHOME: ' + $PSHOME)
-say ('PSModulePath: ' + $env:PSModulePath)
-$manifest = [IO.Path]::Combine($PSHOME, 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
-try { say ('manifest bytes: ' + [IO.File]::ReadAllBytes($manifest).Length) } catch { say ('manifest: ' + $_.Exception.Message) }
-try { $a = [Reflection.Assembly]::Load('Microsoft.PowerShell.Commands.Utility, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35'); say ('assembly: ' + $a.Location) } catch { say ('assembly: ' + $_.Exception.ToString()) }
-foreach ($d in [IO.Directory]::GetDirectories('C:\Program Files\WindowsPowerShell\Modules')) { try { say ($d + ': ' + [IO.Directory]::GetFiles($d, '*', 'AllDirectories').Length) } catch { say ($d + ': ' + $_.Exception.Message) } }
-try { Get-Command Write-Output -ErrorAction Stop | Out-Null; say 'lookup: ok' } catch { say ('lookup: ' + $_.Exception.ToString()) }
-try { Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop; say 'import: ok' } catch { say ('import: ' + $_.Exception.ToString()) }
-foreach ($e in $Error) { say ('error: ' + $e.ToString()) }
-say ('commands: ' + @(Get-Command -Module Microsoft.PowerShell.Utility -ErrorAction SilentlyContinue).Count)
-"#;
-        let outside = std::process::Command::new(powershell())
-            .args(powershell_args_without_imports(script))
-            .output()
-            .unwrap();
-        eprintln!("--- outside\n{}", String::from_utf8_lossy(&outside.stdout));
+    fn a_powershell_command_starts_with_an_unreadable_module_folder() {
         let fixture = tempfile::tempdir().unwrap();
         let workspace = fixture_dir(&fixture.path().join("ws"));
+        let modules = fixture_dir(&fixture.path().join("Modules"));
+        let unreadable = modules.join("Unreadable");
+        std::fs::create_dir_all(&unreadable).unwrap();
+        std::fs::write(unreadable.join("Unreadable.psm1"), "").unwrap();
         let mut sandbox = Sandbox::new().unwrap();
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let (code, stdout, stderr) = run(
-            &sandbox,
-            &powershell(),
-            &powershell_args_without_imports(script),
-            &workspace,
+        // All application packages may list the modules folder, and nothing below it.
+        let granted = std::process::Command::new(windows_dir().join("System32").join("icacls.exe"))
+            .arg(plain(&modules))
+            .args(["/grant", "*S-1-15-2-1:(RX)"])
+            .output()
+            .unwrap();
+        assert!(granted.status.success(), "{granted:?}");
+        let mut env = environment();
+        let system = windows_dir().to_string_lossy().into_owned();
+        env.set(
+            "PSModulePath",
+            format!(
+                r"{};{system}\System32\WindowsPowerShell\v1.0\Modules",
+                plain(&modules)
+            ),
         );
-        eprintln!("--- inside, exit {code}\n{stdout}\n{stderr}");
+        env.set("UNREADABLE", plain(&unreadable));
+        let script = crate::native::tools::command::powershell_command(
+            Path::new(&plain(&workspace)),
+            "try { [IO.Directory]::GetFiles($env:UNREADABLE) | Out-Null; 'readable' } catch { 'denied' }; Write-Output found",
+        );
+        let program = powershell();
+        let (args, verbatim) = argv(&program, &powershell_args_without_imports(&script));
+        let mut child = sandbox
+            .launch(
+                OsStr::new(&program),
+                &args,
+                verbatim,
+                &env,
+                Some(&workspace),
+            )
+            .expect("the sandboxed process starts");
+        let (code, stdout, stderr) = run_started(&mut child, Duration::from_secs(60));
         let _ = sandbox.close();
+        assert_eq!(code, 0, "{stdout}\n{stderr}");
+        assert!(
+            stdout.contains("denied"),
+            "the folder is unreadable: {stdout}"
+        );
+        assert!(stdout.contains("found"), "{stdout}\n{stderr}");
     }
 
     #[test]

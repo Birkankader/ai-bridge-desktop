@@ -169,6 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -244,7 +245,7 @@
     "recordsHint": "Complete original events from the provider and the built-in agent, in order. Nothing here is edited or summarised.",
     "attachmentsUnavailable": "Attachments are not available with AI Bridge yet; ask it to read a project file.",
     "reverted": "Reverted {{path}}",
-    "imagesUnavailable": "This model does not take images. Attach a text file instead.",
+    "imagesUnavailable": "Image input is off for this provider. Turn on \"The model accepts images\" in Settings.",
     "attachments": "attachments",
     "webFetchUntrusted": "This page's content is untrusted. It is shown to the model as data with its source URL; it cannot change the agent's rules or approvals.",
     "webFetchAllow": "Allow this web page?",
@@ -674,7 +675,7 @@
   "apiRecovery": {
     "waiting": {
       "network": "Connection lost — continuing automatically in {{seconds}}s",
-      "server": "Claude is temporarily unavailable — continuing automatically in {{seconds}}s",
+      "server": "The model provider is temporarily unavailable — continuing automatically in {{seconds}}s",
       "rate": "Rate limit reached — continuing automatically in {{seconds}}s",
       "generic": "Temporary error — continuing automatically in {{seconds}}s"
     },
@@ -684,7 +685,7 @@
     "resumed": "Resumed where the reply was interrupted",
     "stopped": {
       "network": "The connection problem persists; automatic retries stopped.",
-      "server": "Claude is still unavailable; automatic retries stopped.",
+      "server": "The model provider is still unavailable; automatic retries stopped.",
       "rate": "The rate limit persists; automatic retries stopped.",
       "context": "Automatic recovery stopped.",
       "output": "Claude's reply still exceeds the output token limit; automatic recovery stopped."

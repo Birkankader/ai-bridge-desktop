@@ -495,6 +495,13 @@ async fn pausing_and_clearing_a_goal_between_turns_is_saved_and_clearing_ends_it
 
 /// A root turn scripted by how many tool results it has seen; a child that writes twice.
 async fn workflow_gateway() -> Gateway {
+    workflow_gateway_launching(
+        json!({"title":"Develop","prompt":"Build it","max_requests":64,"max_tool_calls":256}),
+    )
+    .await
+}
+
+async fn workflow_gateway_launching(launch: Value) -> Gateway {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let endpoint = format!(
         "http://{}/exact/chat/completions",
@@ -506,6 +513,7 @@ async fn workflow_gateway() -> Gateway {
         loop {
             let (mut socket, _) = listener.accept().await.unwrap();
             let seen = seen.clone();
+            let launch = launch.clone();
             tokio::spawn(async move {
                 let (_, body) = request(&mut socket).await;
                 seen.lock().unwrap().push(body.clone());
@@ -540,11 +548,7 @@ async fn workflow_gateway() -> Gateway {
                             .clone()
                     });
                     match results.len() {
-                        0 => Reply::tools(vec![(
-                            "launch",
-                            "delegate_task",
-                            json!({"title":"Develop","prompt":"Build it","max_requests":64,"max_tool_calls":256}),
-                        )]),
+                        0 => Reply::tools(vec![("launch", "delegate_task", launch)]),
                         1 => Reply::tools(vec![(
                             "wait",
                             "wait_for_tasks",
@@ -678,8 +682,160 @@ async fn a_child_allowed_for_its_task_is_applied_to_the_project_after_the_parent
     assert_eq!(listed[0]["childCount"], 1);
 }
 
+/// One child in a chat over two folders, allowed for its task, then the parent's apply. Returns the
+/// chat's own folder and the linked one once the turn has finished.
+async fn develop_in_two_folders(
+    rig: &TestRig,
+    launch: impl FnOnce(&str) -> Value,
+) -> (String, String) {
+    let cwd = rig.project_dir("native-several-own");
+    let linked = rig.project_dir("native-several-linked");
+    let gateway = workflow_gateway_launching(launch(&linked)).await;
+    let session = "root";
+    configure(rig, &gateway, session, &cwd);
+    let running = super::delegation_tests::start_in_roots(
+        rig,
+        session,
+        &cwd,
+        vec![cwd.clone().into(), linked.clone().into()],
+    )
+    .await;
+
+    let task = wait_task_permission(rig).await;
+    let pending = &task["pendingPermission"];
+    rig.services
+        .native
+        .answer_native_task(
+            &cwd,
+            session,
+            task["rootRunId"].as_str().unwrap(),
+            task["taskId"].as_str().unwrap(),
+            task["childSessionId"].as_str().unwrap(),
+            task["childRunId"].as_str().unwrap(),
+            pending["requestId"].as_str().unwrap(),
+            pending["toolCallId"].as_str().unwrap(),
+            true,
+            false,
+            true,
+        )
+        .unwrap();
+    let card = wait_event(rig, "permission_requested").await;
+    assert_eq!(card["event"]["preview"]["tool"], "apply_task_result");
+    answer(&rig.services.native, &card, true).unwrap();
+    tokio::time::timeout(Duration::from_secs(60), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    (cwd, linked)
+}
+
+#[tokio::test]
+async fn a_child_in_a_chat_over_several_folders_works_in_the_chats_own_folder() {
+    let rig = TestRig::new();
+    let (cwd, linked) = develop_in_two_folders(
+        &rig,
+        |_| json!({"title":"Develop","prompt":"Build it","max_requests":64,"max_tool_calls":256}),
+    )
+    .await;
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&cwd).join("feature.txt")).unwrap(),
+        "the feature"
+    );
+    assert!(!std::path::Path::new(&linked).join("feature.txt").exists());
+}
+
+#[tokio::test]
+async fn a_child_named_onto_a_linked_folder_copies_it_and_applies_back_to_it() {
+    let rig = TestRig::new();
+    let (cwd, linked) = develop_in_two_folders(&rig, |linked| {
+        json!({"title":"Develop","prompt":"Build it","root":linked,"max_requests":64,"max_tool_calls":256})
+    })
+    .await;
+    assert_eq!(
+        std::fs::read_to_string(std::path::Path::new(&linked).join("feature.txt")).unwrap(),
+        "the feature"
+    );
+    assert!(!std::path::Path::new(&cwd).join("feature.txt").exists());
+    let rows = rig.services.native.child_sessions(&cwd, "root").unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["status"], "completed");
+}
+
+#[tokio::test]
+async fn a_root_that_is_not_one_of_the_chats_folders_starts_no_child() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-several-refused");
+    let linked = rig.project_dir("native-several-refused-linked");
+    let outside = rig.project_dir("native-several-refused-outside");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "launch",
+            "delegate_task",
+            json!({"title":"Develop","prompt":"Build it","root":outside}),
+        )]),
+        Reply::final_text("NO_CHILD"),
+    ])
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    let running = super::delegation_tests::start_in_roots(
+        &rig,
+        "root",
+        &cwd,
+        vec![cwd.clone().into(), linked.into()],
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(60), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, "root").unwrap();
+    let refused = records
+        .iter()
+        .find(|record| record["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(refused["event"]["isError"], true);
+    assert!(refused["event"]["content"]
+        .to_string()
+        .contains("workspace roots"));
+    assert!(!records.iter().any(|record| record["event"]["type"]
+        .as_str()
+        .is_some_and(|name| name.starts_with("delegation_"))));
+}
+
+#[tokio::test]
+async fn a_childs_source_is_the_named_root_the_earlier_tasks_or_the_chats_own() {
+    use crate::native::delegation::source_root;
+    use std::path::{Path, PathBuf};
+    let rig = TestRig::new();
+    let own = rig.project_dir("native-source-own");
+    let linked = rig.project_dir("native-source-linked");
+    let outside = rig.project_dir("native-source-outside");
+    let roots: Vec<PathBuf> = vec![own.clone().into(), linked.clone().into()];
+    let linked_path = Path::new(&linked);
+    let pick =
+        |named: Option<&str>, earlier: Option<&Path>| source_root(&roots, &own, named, earlier);
+
+    assert_eq!(pick(None, None).unwrap(), Path::new(&own));
+    assert_eq!(pick(Some(&linked), None).unwrap(), linked_path);
+    assert_eq!(pick(None, Some(linked_path)).unwrap(), linked_path);
+    assert_eq!(pick(Some(&linked), Some(linked_path)).unwrap(), linked_path);
+    assert!(pick(Some(&own), Some(linked_path))
+        .unwrap_err()
+        .contains("continue_from"));
+    assert!(pick(Some(&outside), None)
+        .unwrap_err()
+        .contains("workspace roots"));
+}
+
 /// A child that runs out of requests after its first write, and a second child that continues it.
 async fn continuation_gateway() -> Gateway {
+    continuation_gateway_launching(json!({"title":"Develop","prompt":"Build it","max_requests":1}))
+        .await
+}
+
+async fn continuation_gateway_launching(launch: Value) -> Gateway {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let endpoint = format!(
         "http://{}/exact/chat/completions",
@@ -691,6 +847,7 @@ async fn continuation_gateway() -> Gateway {
         loop {
             let (mut socket, _) = listener.accept().await.unwrap();
             let seen = seen.clone();
+            let launch = launch.clone();
             tokio::spawn(async move {
                 let (_, body) = request(&mut socket).await;
                 seen.lock().unwrap().push(body.clone());
@@ -731,11 +888,7 @@ async fn continuation_gateway() -> Gateway {
                     )])
                 } else {
                     match results.len() {
-                        0 => Reply::tools(vec![(
-                            "launch",
-                            "delegate_task",
-                            json!({"title":"Develop","prompt":"Build it","max_requests":1}),
-                        )]),
+                        0 => Reply::tools(vec![("launch", "delegate_task", launch)]),
                         1 => Reply::tools(vec![(
                             "wait",
                             "wait_for_tasks",
@@ -816,6 +969,41 @@ async fn answer_next_child(rig: &TestRig, session: &str, cwd: &str, done: &[Stri
         )
         .unwrap();
     task["taskId"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn a_task_on_a_linked_folder_is_continued_on_that_folder() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-continue-own");
+    let linked = rig.project_dir("native-continue-linked");
+    let gateway = continuation_gateway_launching(
+        json!({"title":"Develop","prompt":"Build it","root":linked,"max_requests":1}),
+    )
+    .await;
+    let session = "root";
+    configure(&rig, &gateway, session, &cwd);
+    let running = super::delegation_tests::start_in_roots(
+        &rig,
+        session,
+        &cwd,
+        vec![cwd.clone().into(), linked.clone().into()],
+    )
+    .await;
+
+    let first = answer_next_child(&rig, session, &cwd, &[]).await;
+    answer_next_child(&rig, session, &cwd, std::slice::from_ref(&first)).await;
+    let card = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &card, true).unwrap();
+    tokio::time::timeout(Duration::from_secs(60), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    for file in ["feature.txt", "second.txt"] {
+        assert!(std::path::Path::new(&linked).join(file).exists());
+        assert!(!std::path::Path::new(&cwd).join(file).exists());
+    }
 }
 
 #[tokio::test]

@@ -1,7 +1,20 @@
 //! Complete originals live in the journal; only a bounded text projection reaches the model.
 use super::super::tools::{result_text, ToolContext};
+use super::super::{store_attachment, MAX_IMAGE_BYTES};
+use base64::Engine as _;
 use serde_json::{json, Value};
+use std::path::Path;
+#[cfg(test)]
 pub fn project(context: &ToolContext, raw: &Value) -> Result<(Value, bool), String> {
+    project_with_images(context, raw, &[])
+}
+/// The computer use server's images, moved out of its response by [`store_images`]. They reach the
+/// model through the provider view, so the text does not call them left out.
+pub fn project_with_images(
+    context: &ToolContext,
+    raw: &Value,
+    images: &[Value],
+) -> Result<(Value, bool), String> {
     validate(raw)?;
     if raw.get("error").is_some() {
         let text = json!({"protocolError":raw["error"]}).to_string();
@@ -16,6 +29,8 @@ pub fn project(context: &ToolContext, raw: &Value) -> Result<(Value, bool), Stri
                 if let Some(t) = b["text"].as_str() {
                     text.push(t.to_owned());
                 }
+            } else if b["type"] == "image" && !images.is_empty() && b["path"].is_string() {
+                continue;
             } else {
                 *unsupported
                     .entry(b["type"].as_str().unwrap_or("unknown").into())
@@ -28,10 +43,63 @@ pub fn project(context: &ToolContext, raw: &Value) -> Result<(Value, bool), Stri
     if let Some(structured) = r.get("structuredContent") {
         value["structuredContent"] = structured.clone();
     }
-    Ok((
-        result_text(context, &value.to_string())?,
-        r["isError"] == true,
-    ))
+    let mut projected = result_text(context, &value.to_string())?;
+    if !images.is_empty() {
+        projected["images"] = json!(images);
+    }
+    Ok((projected, r["isError"] == true))
+}
+
+/// Moves the images of a computer use response to the session's `images/` folder, named by their
+/// hash, and leaves their records in the response. A long turn takes hundreds of screenshots of a
+/// megabyte or more, and the journal is read whole. The bytes stay reachable through the record, as
+/// an image attachment's do.
+pub fn store_images(dir: &Path, raw: &mut Value) -> Result<Vec<Value>, String> {
+    let Some(content) = raw
+        .get_mut("result")
+        .and_then(|result| result.get_mut("content"))
+        .and_then(Value::as_array_mut)
+    else {
+        return Ok(vec![]);
+    };
+    let mut images = vec![];
+    for block in content {
+        if block["type"] != "image" {
+            continue;
+        }
+        let Some(data) = block["data"].as_str() else {
+            continue;
+        };
+        let (mime, extension) = match block["mimeType"].as_str() {
+            Some("image/png") => ("image/png", "png"),
+            Some("image/jpeg") => ("image/jpeg", "jpg"),
+            Some("image/gif") => ("image/gif", "gif"),
+            Some("image/webp") => ("image/webp", "webp"),
+            _ => return Err("MCP returned an image of an unsupported type".into()),
+        };
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|_| "MCP returned an image that is not valid base64")?;
+        if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+            return Err("MCP returned an image over the 10 MiB limit".into());
+        }
+        let hash = super::digest(&bytes);
+        let file_name = format!("{hash}.{extension}");
+        let image_dir = dir.join("images");
+        std::fs::create_dir_all(&image_dir).map_err(|_| "Image storage is unavailable.")?;
+        store_attachment(&image_dir, &file_name, &bytes)?;
+        let record = json!({
+            "type":"image",
+            "fileName":format!("screenshot.{extension}"),
+            "mimeType":mime,
+            "path":format!("images/{file_name}"),
+            "sha256":hash,
+            "bytes":bytes.len(),
+        });
+        *block = record.clone();
+        images.push(record);
+    }
+    Ok(images)
 }
 
 fn malformed_resource() -> String {
@@ -119,6 +187,7 @@ fn validate(raw: &Value) -> Result<(), String> {
             .ok_or_else(malformed)?;
         let valid = match kind {
             "text" => b["text"].is_string(),
+            "image" if b["path"].is_string() => b["mimeType"].is_string(),
             "image" | "audio" => b["data"].is_string() && b["mimeType"].is_string(),
             "resource_link" => b["uri"].is_string() && b["name"].is_string(),
             "resource" => {

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { projectNativeEvent } from '../nativeProjection';
 import { describeNativeToolStep } from '@/pages/ChatPage/message-renderers/stepSummary';
 import { i18n } from '@/i18n';
-import type { EngineEvent, EngineEventEnvelope } from '@/shared';
+import { isAutoContinuePrompt, OUTPUT_CONTINUE_PROMPT, type EngineEvent, type EngineEventEnvelope } from '@/shared';
+import { LoadedMessageType, MessageRole } from '@/dto/common';
+import type { LoadedMessageDto } from '@/types';
 
 const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
   schemaVersion: 1, runtimeId: 'native', sessionId: 'session', runId: 'run', seq,
@@ -40,7 +42,64 @@ describe('native resilience projection', () => {
     expect(text).toContain('symbolic links are not followed');
     expect(text).toContain(i18n.t('native.skillsLoaded', { ns: 'chat', files: 'release' }));
     expect(text).toContain(i18n.t('native.skillsSkipped', { ns: 'chat', files: 'huge' }));
-    expect(text).toContain('dot.png');
+  });
+
+  it('drops the partial text of a reply that is sent again and says it is continuing', () => {
+    let messages = projectNativeEvent([], frame(1, { type: 'text_delta', messageId: 'answer', text: 'half an' }));
+    messages = projectNativeEvent(messages, frame(2, {
+      type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: 'answer', kind: 'network',
+      attempt: 1, maxAttempts: 8, delaySeconds: 2, retryAt: 1, message: 'Provider stream was interrupted.',
+    }));
+    expect(messages.find(message => message.uuid === 'answer')).toBeUndefined();
+    expect(messages.find(message => message.uuid === 'native-recovery:2')?.message?.content)
+      .toBe(i18n.t('native.recoveryNotice', { ns: 'chat', seconds: '2', attempt: '1', max: '8' }));
+    messages = projectNativeEvent(messages, frame(3, { type: 'text_delta', messageId: 'answer', text: 'whole' }));
+    expect(messages.find(message => message.uuid === 'answer')?.message?.content).toBe('whole');
+  });
+
+  it('adds no row when recovery stops: the error row and the banner say it', () => {
+    const before = projectNativeEvent([], frame(1, { type: 'session_started' }));
+    const after = projectNativeEvent(before, frame(2, {
+      type: 'provider_recovery', phase: 'stopped', kind: 'network', attempts: 8, message: 'Provider stream was interrupted.',
+    }));
+    expect(after).toHaveLength(before.length);
+  });
+
+  it('shows the automatic continuation as a user row carrying the prompt the renderer recognizes', () => {
+    const messages = projectNativeEvent([], frame(1, {
+      type: 'auto_continue', messageId: 'continue', content: OUTPUT_CONTINUE_PROMPT, reason: 'output', attempt: 1, maxAttempts: 3,
+    }));
+    const row = messages.find(message => message.uuid === 'continue');
+    expect(row?.type).toBe(LoadedMessageType.User);
+    expect(isAutoContinuePrompt(row?.message?.content as string)).toBe(true);
+  });
+
+  it('keeps an image send as its record for the bubble to draw, not as a name in the text', () => {
+    const image = { type: 'image' as const, fileName: 'dot.png', mimeType: 'image/png', path: 'images/hash.png', sha256: 'h', bytes: 3 };
+    const file = { type: 'file' as const, fileName: 'notes.txt', path: 'files/hash.txt', sha256: 'h', bytes: 3, sourcePath: '/work/notes.txt' };
+    // A journal record of an earlier release may not say its type; it is still an image.
+    const untyped = { fileName: 'old.png', mimeType: 'image/png', path: 'images/old.png', sha256: 'o', bytes: 3 };
+    const messages = projectNativeEvent([], frame(1, {
+      type: 'turn_started', messageId: 'image-turn', content: 'look', attachments: [image, file, untyped],
+    }));
+    const row = messages.find(message => message.uuid === 'image-turn');
+    expect(row?.nativeImages).toEqual([image, untyped]);
+    expect(row?.message?.content).toContain('notes.txt');
+    expect(row?.message?.content).not.toContain('dot.png');
+    // The journal keeps no bytes, so the row does not either.
+    expect(JSON.stringify(row?.nativeImages)).not.toContain('base64');
+  });
+
+  it('replaces the optimistic bubble of an image send and leaves no name behind', () => {
+    const optimistic = { type: LoadedMessageType.User, uuid: 'image-turn', message: { role: MessageRole.User, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }] } } as unknown as LoadedMessageDto;
+    const messages = projectNativeEvent([optimistic], frame(1, {
+      type: 'turn_started', messageId: 'image-turn', content: '',
+      attachments: [{ type: 'image', fileName: 'dot.png', mimeType: 'image/png', path: 'images/hash.png', sha256: 'h', bytes: 3 }],
+    }));
+    const rows = messages.filter(message => message.uuid === 'image-turn');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].message?.content).toBe('');
+    expect(rows[0].nativeImages).toHaveLength(1);
   });
 
   it('keeps a text file attachment as a chip and names it beside the message', () => {
@@ -71,6 +130,19 @@ describe('native resilience projection', () => {
     }));
     const ended = projectNativeEvent(started, frame(2, { type: 'turn_ended', status: 'cancelled' }));
     expect(ended.find(message => message.uuid === 'native-tool:call')?.nativeTool?.status).toBe('unknown');
+  });
+
+  it('names an MCP call by its server while it runs, and by the id only in an older journal', () => {
+    const route = { modelName: 'mcp_hash', serverId: 'server-id', configRevision: 'r', catalogueRevision: 'c', originalName: 'window_layout', inputSchemaSha256: 'h' };
+    const name = (serverName?: string) => {
+      const snapshot = projectNativeEvent([], frame(1, {
+        type: 'toolset_snapshot', toolsetId: 'snapshot', definitions: [], mcp: [{ ...route, ...(serverName ? { serverName } : {}) }],
+      }));
+      return projectNativeEvent(snapshot, frame(2, { type: 'tool_call', toolCallId: 'call', name: 'mcp_hash', arguments: {} }))
+        .find(message => message.uuid === 'native-tool:call')?.nativeTool?.name;
+    };
+    expect(name('Computer use')).toBe('Computer use · window_layout');
+    expect(name()).toBe('window_layout · server-id');
   });
 
   it('draws a call the turn ended under as "List ." with "No result", not as still listing', () => {

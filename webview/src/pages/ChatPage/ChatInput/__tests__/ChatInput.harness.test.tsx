@@ -5,25 +5,34 @@
  * above the composer when the window is a workspace's.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 import { SettingsProvider } from '@/contexts/SettingsContext';
 import { ChatInputStateProvider } from '@/contexts/ChatInputStateContext';
 import { ChatInputFocusProvider } from '@/contexts/ChatInputFocusContext';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
-import type { HarnessId } from '@/shared';
+import { MessageType, type HarnessId } from '@/shared';
 import { SessionState } from '@/types';
 import { buildProjects } from '@/workspaces/projectTags';
 import { ChatInput } from '../index';
 
 const SENTENCE = "Linked projects are used only with Claude Code and the built-in agent; this chat's agent works in the main project alone.";
+const IMAGES_OFF = 'Image input is off for this provider. Turn on "The model accepts images" in Settings.';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' },
   noop: vi.fn(), mentionParams: [] as Array<Record<string, unknown>>, mentionActive: false,
   workspaces: null as null | Record<string, unknown>,
+  provider: null as null | Record<string, unknown>,
+  nativeModel: null as null | { profileId: string; imageInput: boolean },
+  nativeModelChoice: null as null | { profileId: string; model: string },
 }));
+/** The active profile `on` has images as asked; `off` never does. */
+const provider = (imageInput: boolean) => ({
+  activeProfileId: 'on',
+  profiles: [{ id: 'on', imageInput }, { id: 'off', imageInput: false }],
+});
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send, subscribe: mocks.subscribe, isConnected: true }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDir: () => ({ workingDirectory: '/work/ai-bridge' }) }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({
@@ -32,7 +41,7 @@ vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({
 }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({
   handleSubmit: mocks.noop, isStreaming: false, isBusy: false, stop: mocks.noop, error: null, prewarm: mocks.noop,
-  reserveSessionId: () => 'reserved',
+  reserveSessionId: () => 'reserved', nativeModel: mocks.nativeModel, nativeModelChoice: mocks.nativeModelChoice,
 }) }));
 vi.mock('@/contexts/WorkspacesContext', () => ({ useWorkspacesOrNull: () => mocks.workspaces }));
 vi.mock('@/contexts/ClaudeSettingsContext', () => ({ useClaudeSettings: () => ({
@@ -92,11 +101,16 @@ beforeEach(() => {
   mocks.mentionParams.length = 0;
   mocks.mentionActive = false;
   mocks.workspaces = null;
-  mocks.send.mockResolvedValue({ status: 'ok' });
+  mocks.provider = null;
+  mocks.nativeModel = null;
+  mocks.nativeModelChoice = null;
+  mocks.send.mockImplementation(async (type: string) =>
+    type === MessageType.GET_NATIVE_PROVIDER && mocks.provider ? mocks.provider : { status: 'ok' });
 });
 
 describe('a chat on a harness, in a workspace window', () => {
-  it('keeps text attachments available for the built-in agent while images follow the model', () => {
+  it('keeps text attachments available for the built-in agent while images follow the model', async () => {
+    mocks.provider = provider(false);
     mount('native');
     // Text files work without image input, so the paperclip is enabled; only the image entry is
     // disabled, with the explanation that used to be the paperclip's.
@@ -105,15 +119,36 @@ describe('a chat on a harness, in a workspace window', () => {
     expect(attach).toHaveAttribute('title', 'Attach file');
     fireEvent.click(attach);
     const image = screen.getByRole('button', { name: 'Image' });
-    expect(image).toBeDisabled();
-    expect(image).toHaveAttribute('title', 'This model does not take images. Attach a text file instead.');
+    await waitFor(() => expect(image).toBeDisabled());
+    expect(image).toHaveAttribute('title', IMAGES_OFF);
     // The explanation is visible in the menu, not only a title on a disabled control.
-    expect(
-      screen.getByText('This model does not take images. Attach a text file instead.'),
-    ).toBeVisible();
+    expect(screen.getByText(IMAGES_OFF)).toBeVisible();
     // A folder attachment can only be refused by the built-in agent, so it is not offered at all.
     expect(screen.queryByRole('button', { name: 'Folder' })).toBeNull();
     expect(screen.getByRole('button', { name: 'File' })).toBeVisible();
+  });
+  it('offers images in a new chat, before any session has reported its model', async () => {
+    mocks.provider = provider(true);
+    mount('native');
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_PROVIDER));
+    fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+    expect(screen.getByRole('button', { name: 'Image' })).toBeEnabled();
+    expect(screen.queryByText(IMAGES_OFF)).toBeNull();
+  });
+  it('follows the profile picked before the first send', async () => {
+    mocks.provider = provider(true);
+    mocks.nativeModelChoice = { profileId: 'off', model: 'text-only' };
+    mount('native');
+    fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Image' })).toBeDisabled());
+  });
+  it('follows a save in Settings over the model the chat loaded with', async () => {
+    mocks.provider = provider(true);
+    mocks.nativeModel = { profileId: 'on', imageInput: false };
+    mount('native');
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_PROVIDER));
+    fireEvent.click(screen.getByRole('button', { name: 'Attach file' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Image' })).toBeEnabled());
   });
   it('says above the composer that linked projects are used only with Claude Code', () => {
     mocks.workspaces = workspaces('ready', true);

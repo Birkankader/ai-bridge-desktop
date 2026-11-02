@@ -248,6 +248,10 @@ impl NativeRuntime {
         }
         // This turn reached the provider, so an outage this chat was waiting out is over.
         self.forget_goal_outage(&turn.session_id);
+        // A steered message starts next and the goal is judged after it, with what it said.
+        if run.steered.load(Ordering::SeqCst) {
+            return None;
+        }
         if run.plan_mode() {
             save(
                 &mut goal,

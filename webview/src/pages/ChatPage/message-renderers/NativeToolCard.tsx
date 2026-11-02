@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from '@/i18n';
-import type { NativeToolProjection } from '@/types';
+import type { NativeImageRecord, NativeToolProjection } from '@/types';
 import { buildDiffCards, diffOfTexts } from '@/components/ReviewSheet/diffRows';
 import { DiffCards } from '@/components/ReviewSheet/DiffCards';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
@@ -10,6 +10,7 @@ import { useAwaitingApprovalToolId } from './ToolRenderers/common/awaitingApprov
 import { useChatStreamActiveOrNull } from '@/contexts/ChatStreamContext';
 import { describeNativeToolStep, nativeToolPath, nativeToolStatus } from './stepSummary';
 import { StepLine, STEP_TARGET_MARKER } from './StepLine';
+import { NativeImageAttachments } from './components/NativeImageAttachments';
 
 const STATUS_CLASS: Record<NativeToolProjection['status'], string> = {
   running: 'bg-state-pending-bg text-state-pending-fg',
@@ -35,7 +36,7 @@ function resultText(result: unknown): string {
  * raw record. Paths are relative to the project on the line; the absolute path
  * and the raw tool name stay in the details.
  */
-export function NativeToolCard({ tool, timestamp }: { tool: NativeToolProjection; timestamp?: string }) {
+export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToolProjection; timestamp?: string; sessionId?: string }) {
   const { t, i18n } = useTranslation('chat');
   const { t: tt } = useTranslation('chatTools');
   const bodyId = useId();
@@ -66,6 +67,10 @@ export function NativeToolCard({ tool, timestamp }: { tool: NativeToolProjection
   const searchHits = tool.name === 'web_search' && tool.result && typeof tool.result === 'object'
     ? ((tool.result as Record<string, unknown>).results as Array<Record<string, unknown>> | undefined ?? [])
       .filter((hit) => typeof hit.url === 'string' && hit.url !== '')
+    : [];
+  // The screenshots a computer use call returned; the record names the stored files.
+  const screenshots = tool.result && typeof tool.result === 'object'
+    ? (tool.result as { images?: NativeImageRecord[] }).images ?? []
     : [];
   const summary = useMemo(() => {
     const described = describeNativeToolStep({
@@ -107,6 +112,7 @@ export function NativeToolCard({ tool, timestamp }: { tool: NativeToolProjection
           </span>
         </p>
         {diff.length > 0 && <DiffCards cards={diff} numbered />}
+        {screenshots.length > 0 && <NativeImageAttachments images={screenshots} sessionId={sessionId} />}
         {searchHits.length > 0 && (
           <ul className="m-0 list-none space-y-1 p-0">
             {searchHits.map((hit) => {

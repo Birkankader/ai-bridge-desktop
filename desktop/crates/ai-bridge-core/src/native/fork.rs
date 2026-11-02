@@ -106,6 +106,29 @@ fn copy_outputs(references: &[(PathBuf, String)], output: &Path) -> Result<(), S
     }
     Ok(())
 }
+/// The computer use screenshots of a branch, newest first, up to the same total as attachments. A
+/// long chat can have far more, and one that is left behind costs nothing the model still reads: the
+/// provider view sends only the newest few, and the transcript shows a missing one by its name.
+fn copy_screenshots(branch: &[Value], source: &Path, destination: &Path) {
+    let mut total = 0u64;
+    let mut seen = HashSet::new();
+    for record in branch.iter().rev() {
+        let images = record["event"]["content"]["images"].as_array();
+        for image in images.into_iter().flatten().rev() {
+            let Some(bytes) = super::compaction::context::image_bytes(source, image) else {
+                continue;
+            };
+            let Some(relative) = image["path"].as_str().filter(|path| seen.insert(*path)) else {
+                continue;
+            };
+            total = total.saturating_add(bytes.len() as u64);
+            if total > 40 * 1024 * 1024 {
+                return;
+            }
+            let _ = write_file(&destination.join(relative), &bytes);
+        }
+    }
+}
 fn copy_images(references: &[String], source: &Path, destination: &Path) -> Result<(), String> {
     let mut seen = HashSet::new();
     let mut total = 0u64;
@@ -243,6 +266,7 @@ pub fn create(store: &Store, cwd: &str, session: &str, message_id: &str) -> Resu
     super::compaction::context::validate(&branch, Some(&new_id))?;
     copy_outputs(&references, &destination_output)?;
     copy_images(&images, &source, &temporary.0)?;
+    copy_screenshots(&branch, &source, &temporary.0);
     if let Ok(title) = std::fs::read(source.join("title.txt")) {
         write_file(&temporary.0.join("title.txt"), &title)
             .map_err(|_| "Could not copy the native conversation title.")?;

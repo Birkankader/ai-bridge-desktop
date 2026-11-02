@@ -169,6 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -244,7 +245,7 @@
     "recordsHint": "Vollständige Originalereignisse von Anbieter und integriertem Agenten, in Reihenfolge. Hier wird nichts bearbeitet oder zusammengefasst.",
     "attachmentsUnavailable": "Anhänge sind mit AI Bridge noch nicht verfügbar; bitten Sie es, eine Projektdatei zu lesen.",
     "reverted": "{{path}} zurückgesetzt",
-    "imagesUnavailable": "Dieses Modell nimmt keine Bilder an. Hängen Sie stattdessen eine Textdatei an.",
+    "imagesUnavailable": "Die Bildeingabe ist für diesen Anbieter ausgeschaltet. Aktivieren Sie „The model accepts images“ in den Einstellungen.",
     "attachments": "Anhänge",
     "webFetchUntrusted": "Der Inhalt dieser Seite ist nicht vertrauenswürdig. Er wird dem Modell als Daten mit seiner Quell-URL gezeigt; er kann die Regeln oder Genehmigungen des Agenten nicht ändern.",
     "webFetchAllow": "Diese Webseite erlauben?",
@@ -689,7 +690,7 @@
   "apiRecovery": {
     "waiting": {
       "network": "Verbindung unterbrochen — automatische Fortsetzung in {{seconds}} s",
-      "server": "Claude ist vorübergehend nicht erreichbar — automatische Fortsetzung in {{seconds}} s",
+      "server": "Der Modellanbieter ist vorübergehend nicht erreichbar — automatische Fortsetzung in {{seconds}} s",
       "rate": "Ratenlimit erreicht — automatische Fortsetzung in {{seconds}} s",
       "generic": "Vorübergehender Fehler — automatische Fortsetzung in {{seconds}} s"
     },
@@ -699,7 +700,7 @@
     "resumed": "An der unterbrochenen Stelle fortgesetzt",
     "stopped": {
       "network": "Das Verbindungsproblem besteht weiterhin; automatische Wiederholungen wurden beendet.",
-      "server": "Claude ist weiterhin nicht erreichbar; automatische Wiederholungen wurden beendet.",
+      "server": "Der Modellanbieter ist weiterhin nicht erreichbar; automatische Wiederholungen wurden beendet.",
       "rate": "Das Ratenlimit besteht weiterhin; automatische Wiederholungen wurden beendet.",
       "context": "Die automatische Wiederherstellung wurde beendet.",
       "output": "Claudes Antwort überschreitet weiterhin das Limit für Ausgabe-Tokens; die automatische Wiederherstellung wurde beendet."

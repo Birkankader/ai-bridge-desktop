@@ -54,7 +54,16 @@ pub struct Profile {
 }
 
 fn empty_profile(id: &str, name: &str) -> Value {
-    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":"","credentialSource":"stored","requestBudget":100,"imageInput":false,"commandEnv":[]})
+    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":"","credentialSource":"stored","requestBudget":100,"imageInput":true,"commandEnv":[]})
+}
+
+/// Written next to `imageInput` when the user saves that switch. Earlier releases wrote
+/// `imageInput:false` into every new profile, so only a saved choice can turn images off.
+const IMAGE_INPUT_CHOSEN: &str = "imageInputChosen";
+
+fn image_input(profile: &Value) -> bool {
+    profile.get(IMAGE_INPUT_CHOSEN).and_then(Value::as_bool) != Some(true)
+        || profile.get("imageInput").and_then(Value::as_bool) == Some(true)
 }
 
 /// A fresh install: the same defaults one profile had before profiles were named.
@@ -417,7 +426,7 @@ impl ProviderConfig {
                 && stored.is_none()
                 && profile["apiKey"].as_str().is_some_and(|key| !key.is_empty()),
             "requestBudget": profile.get("requestBudget").and_then(Value::as_u64).unwrap_or(100),
-            "imageInput": profile.get("imageInput").and_then(Value::as_bool).unwrap_or(false),
+            "imageInput": image_input(profile),
             "commandEnv": profile.get("commandEnv").and_then(Value::as_array).cloned().unwrap_or_default(),
         });
         if let Some(variable) = profile.get("environmentVariable") {
@@ -538,6 +547,9 @@ impl ProviderConfig {
             if let Some(field_value) = patch.get(field) {
                 profile[field] = field_value.clone();
             }
+        }
+        if patch.get("imageInput").is_some() {
+            profile[IMAGE_INPUT_CHOSEN] = json!(true);
         }
         // Changing the protocol alone is never refused for the URL it leaves behind: a URL with a
         // known path follows the protocol, anything else waits for the user. A URL the user does
@@ -702,6 +714,9 @@ impl ProviderConfig {
                 if let Some(field_value) = source.get(field) {
                     profile[field] = field_value.clone();
                 }
+            }
+            if let Some(chosen) = source.get(IMAGE_INPUT_CHOSEN) {
+                profile[IMAGE_INPUT_CHOSEN] = chosen.clone();
             }
         }
         profile["id"] = json!(id);
@@ -1167,6 +1182,33 @@ mod tests {
         assert_eq!(stored["profiles"][0]["futureToken"], "newer-version");
         assert_eq!(stored["profiles"][0]["requestBudget"], 42);
         assert_eq!(stored["profiles"][0]["apiKey"], "secret");
+    }
+
+    #[test]
+    fn images_are_on_until_the_user_saves_the_switch_off() {
+        let d = tempfile::tempdir().unwrap();
+        let c = config_with_dir(&d);
+        assert_eq!(c.get().unwrap()["imageInput"], true);
+        // Every profile of an earlier release has this stored without the user ever choosing it.
+        std::fs::write(&c.path, json!({"schemaVersion":2,"activeProfileId":"a",
+            "profiles":[{"id":"a","name":"A","protocol":"openai_chat_completions","endpoint":"","model":"","credentialSource":"stored","imageInput":false}]}).to_string()).unwrap();
+        assert_eq!(c.get().unwrap()["imageInput"], true);
+        assert_eq!(c.get().unwrap()["profiles"][0]["imageInput"], true);
+        c.update(&json!({"imageInput":false})).unwrap();
+        let reopened = config_with_dir(&d);
+        assert_eq!(reopened.get().unwrap()["imageInput"], false);
+        let created = reopened.create("Copy", Some("a")).unwrap();
+        assert_eq!(created["profiles"][1]["imageInput"], false);
+        let created = reopened.create("Fresh", None).unwrap();
+        assert_eq!(created["profiles"][2]["imageInput"], true);
+        reopened.update(&json!({"imageInput":true})).unwrap();
+        assert_eq!(config_with_dir(&d).get().unwrap()["imageInput"], true);
+        // The marker is the file's own: it never reaches the webview.
+        assert!(!reopened
+            .get()
+            .unwrap()
+            .to_string()
+            .contains(IMAGE_INPUT_CHOSEN));
     }
 
     /// A duplicate carries the known configuration only: never the stored key, never a field a

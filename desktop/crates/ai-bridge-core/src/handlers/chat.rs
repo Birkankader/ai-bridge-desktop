@@ -607,6 +607,22 @@ async fn admit_native(
     let on_error = |error: WorkError| {
         tracing::error!(%error,"native task failed");
     };
+    let steering = {
+        let chat = Arc::clone(&services.chat);
+        let native = Arc::clone(&services.native);
+        let (prompt, session, session_for_write) =
+            (Arc::clone(&shared), id.to_owned(), id.to_owned());
+        Steering::for_next_turn(
+            move || {
+                let content = lock(&prompt).content.clone();
+                chat.validate_steering_message(&session, &content)
+            },
+            move |_| {
+                native.steer(&session_for_write);
+                async { Ok(true) }
+            },
+        )
+    };
     let _native_admission = lock(&services.native.admission);
     let task = services
         .native
@@ -620,7 +636,7 @@ async fn admit_native(
                     TurnRequest::new(id, cwd, work, on_error),
                     UserTurn {
                         user_message_id: message_id.into(),
-                        steering: None,
+                        steering: Some(steering),
                         message: Some(PendingMessage {
                             prompt: shared,
                             updated: Arc::new(|| {}),

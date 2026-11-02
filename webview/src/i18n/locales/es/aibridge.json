@@ -149,7 +149,7 @@
     "expand": "Expandir la cola",
     "collapse": "Contraer la cola",
     "steer": "Enviar ahora",
-    "steerHint": "Claude detiene la respuesta que está pensando o escribiendo y lee esto ahora. Una herramienta en ejecución termina primero.",
+    "steerHint": "El agente detiene la respuesta que está pensando o escribiendo y lee esto ahora. Una herramienta en ejecución termina primero.",
     "delivering": "Entregando…",
     "queuedAttachment": "Mensaje con adjunto",
     "loadFailed": "No se pudieron cargar las tareas en cola.",

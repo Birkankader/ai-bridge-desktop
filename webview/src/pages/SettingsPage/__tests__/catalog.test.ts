@@ -91,7 +91,7 @@ describe('settings catalog', () => {
       'native-profiles',
       'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-model', 'native-test',
       'native-context-window', 'native-image-input',
-      'native-budget', 'native-command-env',
+      'native-budget', 'native-command-env', 'native-system-prompt',
       'web-search',
     ]);
     expect(ofAgent('claude')).toEqual([

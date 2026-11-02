@@ -6,6 +6,7 @@ import { ContentBlockType } from '../../../dto/message/ContentBlockDto';
 import { useCopyToClipboard } from './hooks/useCopyToClipboard';
 import { ContextPills } from './components/ContextPills';
 import { ImageAttachments } from './components/ImageAttachments';
+import { NativeImageAttachments } from './components/NativeImageAttachments';
 import { ImageSummaries } from './components/ImageSummaries';
 import { MessageActions } from './components/MessageActions';
 import { SendActionMenu } from './components/SendActionMenu';
@@ -212,9 +213,14 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
   }
 
   const imageSummaries = parsedContent.imageSummaries ?? [];
+  const nativeImages = message.nativeImages ?? [];
+  const imagesOnly = nativeImages.length > 0 && !hasVisibleGlyph(parsedContent.text);
+  const nativeImageList = nativeImages.length > 0
+    ? <NativeImageAttachments images={nativeImages} sessionId={message.sessionId} />
+    : null;
 
   return (
-    <IfVisible extra={imageBlocks.length > 0 || imageSummaries.length > 0 || allContexts.length > 0} debugId={debugId}>
+    <IfVisible extra={imageBlocks.length > 0 || nativeImages.length > 0 || imageSummaries.length > 0 || allContexts.length > 0} debugId={debugId}>
       <EntryFrame
         label={hasVisibleGlyph(parsedContent.text) ? t('messageAuthor') : undefined}
         className="workbench-user-message workbench-user-send group pt-2 pb-4"
@@ -232,6 +238,8 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
           <div className="relative min-w-0">
             {/* Folds the reply below this send; see `SendFoldToggle`. */}
             <SendFoldToggle />
+            {/* A send of images alone has no text for a box to hold; the images take its place. */}
+            {imagesOnly ? nativeImageList : (
             <MessageBox>
               <div className="text-text-primary text-[1.0769rem] leading-[1.55] whitespace-pre-wrap break-words">
                 {tokenizeMessagePaths(parsedContent.text).map((seg, idx) =>
@@ -243,6 +251,7 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
                 )}
               </div>
             </MessageBox>
+            )}
 
             {/*<MessageActions copied={copied} onCopy={handleCopy} />*/}
 
@@ -253,6 +262,8 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
         {imageBlocks.length > 0 && (
             <ImageAttachments images={imageBlocks} />
         )}
+
+        {!imagesOnly && nativeImageList}
 
         {imageSummaries.length > 0 && <ImageSummaries summaries={imageSummaries} />}
 

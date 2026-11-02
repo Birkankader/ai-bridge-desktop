@@ -169,6 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -244,7 +245,7 @@
     "recordsHint": "أحداث أصلية كاملة من المزوّد والوكيل المدمج بالترتيب. لا يُعدَّل أي شيء هنا ولا يُختصر.",
     "attachmentsUnavailable": "المرفقات غير متاحة بعد في AI Bridge؛ اطلب منه قراءة ملف من المشروع.",
     "reverted": "تم التراجع عن {{path}}",
-    "imagesUnavailable": "هذا النموذج لا يقبل الصور. أرفق ملفًا نصيًا بدلًا من ذلك.",
+    "imagesUnavailable": "إدخال الصور متوقف لهذا المزوّد. فعّل «The model accepts images» في الإعدادات.",
     "attachments": "المرفقات",
     "webFetchUntrusted": "محتوى هذه الصفحة غير موثوق. يُعرض للنموذج كبيانات مع رابط المصدر؛ ولا يمكنه تغيير قواعد الوكيل أو موافقاته.",
     "webFetchAllow": "هل تسمح بهذه الصفحة؟",
@@ -725,7 +726,7 @@
   "apiRecovery": {
     "waiting": {
       "network": "انقطع الاتصال — ستتم المتابعة تلقائيًا خلال {{seconds}} ث",
-      "server": "Claude غير متاح مؤقتًا — ستتم المتابعة تلقائيًا خلال {{seconds}} ث",
+      "server": "مزوّد النموذج غير متاح مؤقتًا — ستتم المتابعة تلقائيًا خلال {{seconds}} ث",
       "rate": "تم بلوغ حد الطلبات — ستتم المتابعة تلقائيًا خلال {{seconds}} ث",
       "generic": "حدث خطأ مؤقت — ستتم المتابعة تلقائيًا خلال {{seconds}} ث"
     },
@@ -735,7 +736,7 @@
     "resumed": "تمت متابعة الرد من حيث انقطع",
     "stopped": {
       "network": "لا تزال مشكلة الاتصال قائمة؛ تم إيقاف إعادة المحاولة التلقائية.",
-      "server": "لا يزال Claude غير متاح؛ تم إيقاف إعادة المحاولة التلقائية.",
+      "server": "لا يزال مزوّد النموذج غير متاح؛ تم إيقاف إعادة المحاولة التلقائية.",
       "rate": "لا يزال حد الطلبات ساريًا؛ تم إيقاف إعادة المحاولة التلقائية.",
       "context": "تم إيقاف الاسترداد التلقائي.",
       "output": "لا يزال رد Claude يتجاوز حد رموز الإخراج؛ تم إيقاف الاسترداد التلقائي."

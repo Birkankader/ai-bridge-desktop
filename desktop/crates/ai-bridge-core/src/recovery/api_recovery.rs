@@ -64,7 +64,7 @@ pub const MAX_OUTPUT_ATTEMPTS: u32 = 3;
 /// then finds that dispatch in flight and schedules it once more.)
 pub const MAX_UNREAD_RESENDS: u32 = 3;
 /// Bounds alternating failure kinds, which each keep their own budget.
-const MAX_TOTAL_TRANSIENT_ATTEMPTS: u32 = 12;
+pub(crate) const MAX_TOTAL_TRANSIENT_ATTEMPTS: u32 = 12;
 /// `setTimeout` overflows above this; a longer wait is never scheduled.
 const MAX_TIMER_MS: i64 = 2_147_483_647;
 /// The room kept free of the prompt when the whole window is the limit (`SAFETY_TOKENS`).

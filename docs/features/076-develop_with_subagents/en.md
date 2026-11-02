@@ -67,3 +67,4 @@ Every child keeps its own folder until you remove it in Settings › Advanced, s
 - OpenCode and DeepSeek Harness do not pick the skill up by themselves. Use the command.
 - Children are shown for the chats of the window's current environment, not under chats listed from other environments, and not while the sidebar search is filtering them out.
 - On OpenCode and DeepSeek Harness a chat's arrow appears once the chat is open, because telling that it has children means reading its whole history.
+- In an environment with several folders, a built-in child works in a copy of one folder: the first unless the agent names another. Work across folders is one child per folder.

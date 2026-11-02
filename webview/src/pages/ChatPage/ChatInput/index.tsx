@@ -18,6 +18,7 @@ import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
 import { EscapeStreak } from './hooks/escapeStreak';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useAttachments } from './hooks/useAttachments';
+import { useNativeImagesEnabled } from './hooks/useNativeImagesEnabled';
 import { useDesktopDropHighlight } from './hooks/useDesktopDropHighlight';
 import { clipboardCarriesImage } from './clipboardCarriesImage';
 import { AttachmentPreview } from './AttachmentPreview';
@@ -107,8 +108,8 @@ export const ChatInput = memo(function ChatInput() {
   const bridge = useBridgeContext();
   const { subscribe } = bridge;
   // The built-in agent can always attach text files; images follow the exact profile's flag.
-  const { nativeModel } = chatStream;
-  const imagesEnabled = harness === 'native' ? nativeModel?.imageInput === true : capabilities.attachments;
+  const nativeImagesEnabled = useNativeImagesEnabled(harness === 'native');
+  const imagesEnabled = harness === 'native' ? nativeImagesEnabled : capabilities.attachments;
   const attachmentsEnabled = harness === 'native' ? true : capabilities.attachments;
   const [isFocused, setIsFocused] = useState(false);
   const paletteWasOpenRef = useRef(false);

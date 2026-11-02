@@ -72,6 +72,8 @@ export interface NativeGoal {
   reason?: string | null;
 }
 
+export type NativeImageRecord = NonNullable<Extract<EngineEvent, { type: 'turn_started' }>['attachments']>[number];
+
 export class LoadedMessageDto {
   /** UI projection marker: native data is never represented as original Claude JSONL. */
   runtimeId?: 'native';
@@ -86,6 +88,8 @@ export class LoadedMessageDto {
   nativeGoal?: NativeGoal;
   /** Who started this turn when it was not the user. */
   nativeOrigin?: string;
+  /** The images this native send carried: the journal's records, whose bytes are read on demand. */
+  nativeImages?: NativeImageRecord[];
   /** One command hook of the user's own that had something to say. */
   nativeHook?: Extract<EngineEvent, { type: 'hook_run' }>;
   type!: LoadedMessageType;

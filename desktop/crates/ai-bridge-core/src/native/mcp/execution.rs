@@ -168,13 +168,13 @@ impl NativeRuntime {
         )?;
         emit(json!({"type":"tool_started","toolCallId":id,"name":name}))?;
         let c = clients.connections.get_mut(&route.server.id).unwrap();
-        let config = &self.mcp.config;
+        let mcp = &self.mcp;
         let s = c.server.clone();
         let resolved = c.resolved.clone();
         let changed = async {
             loop {
                 tokio::time::sleep(Duration::from_millis(25)).await;
-                if config.check(&s, &resolved, &context.roots).is_err() {
+                if mcp.check(&s, &resolved, &context.roots).is_err() {
                     break;
                 }
             }
@@ -192,22 +192,31 @@ impl NativeRuntime {
             return Err("MCP call was not started".into());
         }
         let result: Result<(), String> = match result {
-            Ok(raw) => {
+            Ok(mut raw) => {
                 if c.client.catalogue_changed() {
                     self.mcp.mark_stale(&route.server.id);
                 }
-                if emit(response(
-                    &route.server,
-                    Some(&route.catalogue),
-                    Some(id),
-                    "tools/call",
-                    &raw,
-                ))
-                .is_err()
-                {
-                    Err("MCP response could not be durably recorded; external effects may have occurred".to_owned())
+                let images = if super::computer_use::owned(&route.server) {
+                    let dir = lock(journal).dir.clone();
+                    super::results::store_images(&dir, &mut raw)
                 } else {
-                    match super::results::project(context, &raw) {
+                    Ok(vec![])
+                };
+                let images = images.and_then(|images| {
+                    emit(response(
+                        &route.server,
+                        Some(&route.catalogue),
+                        Some(id),
+                        "tools/call",
+                        &raw,
+                    ))
+                    .map(|()| images)
+                    .map_err(|_| "MCP response could not be durably recorded; external effects may have occurred".to_owned())
+                });
+                match images {
+                    Err(error) => Err(error),
+                    Ok(images) => match super::results::project_with_images(context, &raw, &images)
+                    {
                         Ok((value, is_error)) => {
                             let outcome = if raw.get("error").is_some() {
                                 "error"
@@ -221,7 +230,7 @@ impl NativeRuntime {
                         Err(_) => {
                             Err("MCP model projection could not be saved after dispatch".to_owned())
                         }
-                    }
+                    },
                 }
             }
             Err(e) => Err(e),
@@ -405,13 +414,13 @@ impl NativeRuntime {
         )?;
         emit(json!({"type":"tool_started","toolCallId":id,"name":"read_mcp_resource"}))?;
         let c = clients.connections.get_mut(&route.server.id).unwrap();
-        let config = &self.mcp.config;
+        let mcp = &self.mcp;
         let s = c.server.clone();
         let resolved = c.resolved.clone();
         let changed = async {
             loop {
                 tokio::time::sleep(Duration::from_millis(25)).await;
-                if config.check(&s, &resolved, &context.roots).is_err() {
+                if mcp.check(&s, &resolved, &context.roots).is_err() {
                     break;
                 }
             }

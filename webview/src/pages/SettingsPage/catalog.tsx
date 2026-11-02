@@ -15,6 +15,7 @@ import { NativeBudgetRow } from './Model/NativeBudgetRow';
 import { NativeContextWindowRow } from './Model/NativeContextWindowRow';
 import { NativeImageInputRow } from './Model/NativeImageInputRow';
 import { NativeCommandEnvRow } from './Model/NativeCommandEnvRow';
+import { NativeSystemPromptRow } from './Model/NativeSystemPromptRow';
 import { WebSearchPanel } from './Model/WebSearchPanel';
 import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
 import { NativeProviderTestRow } from './Model/NativeProviderTestRow';
@@ -179,6 +180,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-command-env', category: 'model', agent: 'native', kind: 'row', component: NativeCommandEnvRow,
     group: 'native.executionTitle', label: 'native.commandEnv', description: 'native.commandEnvDescription',
     keywords: 'native command komut env environment ortam CARGO_HOME JAVA_HOME build toolchain global' },
+  { id: 'native-system-prompt', category: 'model', agent: 'native', kind: 'row', component: NativeSystemPromptRow,
+    group: 'native.executionTitle', label: 'native.systemPrompt', description: 'native.systemPromptDescription',
+    keywords: 'system prompt sistem promptu istem talimat instructions identity kimlik ~/.ai-bridge/native-system-prompt.md' },
   { id: 'web-search', category: 'model', agent: 'native', kind: 'panel', component: WebSearchPanel,
     label: 'webSearch.title', description: 'webSearch.description',
     keywords: 'web search arama internet exa tavily provider sağlayıcı key anahtar api ~/.ai-bridge/native-web-search.json web_search' },

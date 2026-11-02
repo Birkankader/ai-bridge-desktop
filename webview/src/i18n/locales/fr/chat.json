@@ -169,6 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -244,7 +245,7 @@
     "recordsHint": "Événements originaux complets du fournisseur et de l'agent intégré, dans l'ordre. Rien ici n'est modifié ni résumé.",
     "attachmentsUnavailable": "Les pièces jointes ne sont pas encore disponibles avec AI Bridge ; demandez-lui de lire un fichier du projet.",
     "reverted": "{{path}} annulé",
-    "imagesUnavailable": "Ce modèle n'accepte pas les images. Joignez plutôt un fichier texte.",
+    "imagesUnavailable": "L'entrée d'images est désactivée pour ce fournisseur. Activez « The model accepts images » dans les paramètres.",
     "attachments": "pièces jointes",
     "webFetchUntrusted": "Le contenu de cette page n'est pas fiable. Il est présenté au modèle comme des données avec son URL source ; il ne peut pas modifier les règles ni les approbations de l'agent.",
     "webFetchAllow": "Autoriser cette page web ?",
@@ -689,7 +690,7 @@
   "apiRecovery": {
     "waiting": {
       "network": "Connexion perdue — reprise automatique dans {{seconds}} s",
-      "server": "Claude est temporairement indisponible — reprise automatique dans {{seconds}} s",
+      "server": "Le fournisseur du modèle est temporairement indisponible — reprise automatique dans {{seconds}} s",
       "rate": "Limite de requêtes atteinte — reprise automatique dans {{seconds}} s",
       "generic": "Erreur temporaire — reprise automatique dans {{seconds}} s"
     },
@@ -699,7 +700,7 @@
     "resumed": "Reprise là où la réponse avait été interrompue",
     "stopped": {
       "network": "Le problème de connexion persiste ; les nouvelles tentatives automatiques sont arrêtées.",
-      "server": "Claude est toujours indisponible ; les nouvelles tentatives automatiques sont arrêtées.",
+      "server": "Le fournisseur du modèle est toujours indisponible ; les nouvelles tentatives automatiques sont arrêtées.",
       "rate": "La limite de requêtes persiste ; les nouvelles tentatives automatiques sont arrêtées.",
       "context": "La récupération automatique est arrêtée.",
       "output": "La réponse de Claude dépasse toujours la limite de tokens de sortie ; la récupération automatique est arrêtée."

@@ -1,6 +1,8 @@
 //! Real loopback HTTP/SSE, temporary home/workspace, real native tools, no external agent/API.
 #[path = "anthropic_tests.rs"]
 mod anthropic_tests;
+#[path = "computer_use_tests.rs"]
+mod computer_use_tests;
 #[path = "delegation_tests.rs"]
 mod delegation_tests;
 #[path = "goal_tests.rs"]
@@ -9,6 +11,8 @@ mod goal_tests;
 mod hooks_tests;
 #[path = "provider_profiles_tests.rs"]
 mod provider_profiles_tests;
+#[path = "recovery_tests.rs"]
+mod recovery_tests;
 use super::{NativeRuntime, PermissionAnswer, Turn};
 use crate::host::Host as _;
 use crate::protocol::MessageType;
@@ -621,6 +625,55 @@ async fn native_mcp_stdio_approved_call_and_unknown_cancellation_reap_process_tr
 }
 
 #[tokio::test]
+async fn native_requests_use_the_edited_system_prompt_until_it_is_deleted() {
+    let gateway = Gateway::new(vec![
+        Reply::final_text("default"),
+        Reply::final_text("edited"),
+        Reply::final_text("restored"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("system-prompt");
+    let session = "system-prompt";
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    native
+        .execute(turn(session, &cwd, "one"), "default")
+        .await
+        .unwrap();
+    native.system_prompt.update("Only GIS work.").unwrap();
+    native
+        .execute(turn(session, &cwd, "two"), "edited")
+        .await
+        .unwrap();
+    native.system_prompt.delete().unwrap();
+    native
+        .execute(turn(session, &cwd, "three"), "restored")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    let first = |index: usize| requests[index]["messages"][0].clone();
+    assert_eq!(
+        first(0),
+        json!({"role":"system","content":super::prompt::BASE})
+    );
+    assert_eq!(
+        first(1),
+        json!({"role":"system","content":"Only GIS work."})
+    );
+    assert_eq!(first(2), first(0));
+    // The rest of the prompt stays: only the policy message is replaced.
+    assert!(requests[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|m| m["content"]
+            .as_str()
+            .is_some_and(|s| s.contains("Workspace roots"))));
+    assert!(!requests[1].to_string().contains("You are AI Bridge"));
+}
+
+#[tokio::test]
 async fn native_checkpoint_post_install_failure_aborts_remaining_tools_and_provider_requests() {
     let gateway = Gateway::new(vec![Reply::tools(vec![
         (
@@ -987,6 +1040,144 @@ async fn native_stop_cancels_a_real_open_http_stream() {
     assert!(events(&rig)
         .iter()
         .any(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "cancelled"));
+}
+
+#[tokio::test]
+async fn native_steer_ends_the_open_stream_and_the_next_turn_reads_both_messages() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!(
+        "http://{}/exact/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = requests.clone();
+    let task = tokio::spawn(async move {
+        let partial =
+            json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]});
+        let (mut first, _) = listener.accept().await.unwrap();
+        let (_, body) = request(&mut first).await;
+        seen.lock().unwrap().push(body);
+        first.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 100000\r\nConnection: close\r\n\r\ndata: {partial}\n\n").as_bytes()).await.unwrap();
+        let (mut second, _) = listener.accept().await.unwrap();
+        let (_, body) = request(&mut second).await;
+        seen.lock().unwrap().push(body);
+        let reply = Reply::final_text("Read both").body;
+        second.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",reply.len()).as_bytes()).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    });
+    let gateway = Gateway {
+        endpoint,
+        requests,
+        task,
+    };
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-steer");
+    let session = "native-steer";
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "first message");
+    let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+    wait_event(&rig, "text_delta").await;
+    rig.services.native.steer(session);
+    tokio::time::timeout(Duration::from_secs(3), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert!(!rig.services.native.active(session));
+    assert!(events(&rig)
+        .iter()
+        .any(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "completed"));
+
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "steered message"), "next-task")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    let conversation = requests[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] != "system")
+        .map(|m| m.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (first, steered) = (
+        conversation.find("first message").unwrap(),
+        conversation.find("steered message").unwrap(),
+    );
+    assert!(first < steered);
+    // Like Stop, a reply that was given up is not part of what the model reads.
+    assert!(!conversation.contains("partial"));
+}
+
+#[tokio::test]
+async fn native_steer_waits_for_the_tool_batch_and_makes_no_further_request() {
+    let gateway = Gateway::new(vec![Reply::tools(vec![(
+        "edit",
+        "edit_file",
+        json!({"path":"code","old_string":"old","new_string":"new"}),
+    )])])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-steer-tool");
+    let session = "native-steer-tool";
+    configure(&rig, &gateway, session, &cwd);
+    let path = std::path::Path::new(&cwd).join("code");
+    std::fs::write(&path, "old").unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "edit");
+    let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    rig.services.native.steer(session);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(rig.services.native.active(session));
+    answer(&rig.services.native, &permission, true).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    assert!(events(&rig)
+        .iter()
+        .any(|r| r["event"]["type"] == "tool_result" && r["event"]["toolCallId"] == "edit"));
+}
+
+#[tokio::test]
+async fn native_steer_leaves_the_goal_working_and_unjudged() {
+    let partial =
+        json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]});
+    let gateway = Gateway::new(vec![Reply {
+        body: format!("data: {partial}\n\n"),
+        hold: true,
+        status: 200,
+        content_type: "text/event-stream",
+    }])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-steer-goal");
+    let session = "native-steer-goal";
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let mut request = turn(session, &cwd, "work on it");
+    request.goal = Some("the build passes".into());
+    let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+    wait_event(&rig, "text_delta").await;
+    rig.services.native.steer(session);
+    tokio::time::timeout(Duration::from_secs(3), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    // A check of the goal would have been a second request.
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let goal = crate::native::goal::current(&records).unwrap();
+    assert!(goal.working());
 }
 
 #[tokio::test]
@@ -2008,18 +2199,28 @@ async fn native_length_text_completes_with_a_truncation_notice() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-length-text");
     let session = "native-length-text";
-    let truncated = Reply::frames(vec![
-        json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":"length"}]}),
-    ]);
-    let gateway = Gateway::new(vec![truncated]).await;
+    let truncated = || {
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":"length"}]}),
+        ])
+    };
+    let gateway = Gateway::new((0..4).map(|_| truncated()).collect()).await;
     configure(&rig, &gateway, session, &cwd);
     rig.services
         .native
         .execute(turn(session, &cwd, "write"), "length")
         .await
         .unwrap();
-    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    // The reply and its three automatic continuations.
+    assert_eq!(gateway.requests.lock().unwrap().len(), 4);
     let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["event"]["type"] == "auto_continue")
+            .count(),
+        3
+    );
     assert!(records
         .iter()
         .any(|record| record["event"]["type"] == "response_truncated"));
@@ -2756,6 +2957,48 @@ async fn native_image_attachment_is_saved_by_hash_and_read_back_as_openai_conten
         !requests[1]["messages"].to_string().contains("image_url"),
         "turning image input off must replace old images with placeholders"
     );
+}
+#[tokio::test]
+async fn a_new_profile_sends_images_and_a_refusal_names_the_switch() {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-image-refused");
+    let session = "native-image-refused";
+    let gateway = Gateway::new(vec![
+        Reply::error(400, "this model takes text only"),
+        Reply::final_text("after switch"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let mut request = turn(session, &cwd, "What is in this image?");
+    request.attachments = vec![json!({
+        "type":"image","fileName":"dot.png","mimeType":"image/png","base64":PNG
+    })];
+    let error = rig
+        .services
+        .native
+        .execute(request, "image")
+        .await
+        .unwrap_err();
+    assert!(error.starts_with("Provider returned HTTP 400."), "{error}");
+    assert!(error.contains("The model accepts images"), "{error}");
+    assert!(gateway.requests.lock().unwrap()[0]["messages"]
+        .to_string()
+        .contains("image_url"));
+    // The switch the refusal names lets the same chat continue.
+    rig.services
+        .native
+        .config
+        .update(&json!({"imageInput":false}))
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "second"), "image-off")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(!requests[1]["messages"].to_string().contains("image_url"));
 }
 #[tokio::test]
 async fn task_result_apply_preview_names_a_conflict_per_file() {

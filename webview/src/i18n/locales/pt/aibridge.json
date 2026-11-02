@@ -149,7 +149,7 @@
     "expand": "Expandir a fila",
     "collapse": "Recolher a fila",
     "steer": "Enviar agora",
-    "steerHint": "O Claude interrompe a resposta que está elaborando ou escrevendo e lê isto agora. Uma ferramenta em execução termina primeiro.",
+    "steerHint": "O agente interrompe a resposta que está elaborando ou escrevendo e lê isto agora. Uma ferramenta em execução termina primeiro.",
     "delivering": "Entregando…",
     "queuedAttachment": "Mensagem com anexo",
     "loadFailed": "Não foi possível carregar as tarefas na fila.",

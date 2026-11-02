@@ -70,6 +70,25 @@ pub fn retry_after(error: &str) -> Option<u64> {
 pub fn context_overflow(error: &str) -> bool {
     error.starts_with(CONTEXT_OVERFLOW)
 }
+pub fn carries_image(messages: &[Value]) -> bool {
+    messages.iter().any(|message| {
+        message["content"]
+            .as_array()
+            .is_some_and(|blocks| blocks.iter().any(|block| block["type"] == "image_url"))
+    })
+}
+/// Images stay in a chat's history, so a gateway that refuses them refuses every later request too.
+/// The refusal names the one switch that lets the chat continue; other failures stay as they are.
+pub fn with_image_hint(error: String, carries_image: bool) -> String {
+    let refused = ["400", "413", "415", "422"]
+        .iter()
+        .any(|status| error == format!("Provider returned HTTP {status}."));
+    if carries_image && refused {
+        format!("{error} This conversation has an image; if this model or gateway refuses images, turn off \"The model accepts images\" in the AI Bridge provider settings.")
+    } else {
+        error
+    }
+}
 pub async fn cancelled(cancel: &AtomicBool) {
     while !cancel.load(Ordering::SeqCst) {
         tokio::time::sleep(Duration::from_millis(25)).await;

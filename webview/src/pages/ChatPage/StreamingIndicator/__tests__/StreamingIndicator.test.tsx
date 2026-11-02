@@ -86,7 +86,7 @@ describe('RecoveryIndicator', () => {
 
   it('names provider failures, the resume itself and compaction', () => {
     const { rerender } = render(<RecoveryIndicator status={{ phase: 'waiting', kind: 'server', attempt: 1, maxAttempts: 6, retryAt: Date.now() + 5000 }} />);
-    expect(screen.getByText('Claude is temporarily unavailable — continuing automatically in 5s…')).toBeInTheDocument();
+    expect(screen.getByText('The model provider is temporarily unavailable — continuing automatically in 5s…')).toBeInTheDocument();
     rerender(<RecoveryIndicator status={{ phase: 'continuing', kind: 'server', attempt: 1, maxAttempts: 6 }} />);
     expect(screen.getByText('Resuming where it left off…')).toBeInTheDocument();
     rerender(<RecoveryIndicator status={{ phase: 'waiting', kind: 'context', attempt: 1, retryAt: Date.now() + 2000 }} />);

@@ -575,6 +575,8 @@ export enum MessageType {
   COMPACT_NATIVE_CONTEXT = 'COMPACT_NATIVE_CONTEXT',
   /** Inbound webview→core: cancel only the native compaction identified by compactionId. */
   CANCEL_NATIVE_COMPACTION = 'CANCEL_NATIVE_COMPACTION',
+  /** Inbound webview→host: one image a native turn stored, by its journaled path, hash and size; answers mimeType and base64. */
+  GET_NATIVE_IMAGE = 'GET_NATIVE_IMAGE',
   /** Inbound webview→host: list native file checkpoints and pending restore/recovery state. */
   GET_NATIVE_CHECKPOINTS = 'GET_NATIVE_CHECKPOINTS',
   /** Inbound webview→host: preview current-to-restored native file changes without writing. */
@@ -653,6 +655,12 @@ export enum MessageType {
   ENABLE_NATIVE_HOOKS = 'ENABLE_NATIVE_HOOKS',
   /** Inbound webview→core: show the folder that holds the global hooks file. */
   OPEN_NATIVE_HOOKS_FOLDER = 'OPEN_NATIVE_HOOKS_FOLDER',
+  /** Inbound webview→core: read the built-in agent's system prompt in use, its default and any notice; global only. */
+  GET_NATIVE_SYSTEM_PROMPT = 'GET_NATIVE_SYSTEM_PROMPT',
+  /** Inbound webview→core: save the built-in agent's system prompt; global only, used from the next model request. */
+  UPDATE_NATIVE_SYSTEM_PROMPT = 'UPDATE_NATIVE_SYSTEM_PROMPT',
+  /** Inbound webview→core: delete the edited system prompt so the built-in agent returns to its default. */
+  DELETE_NATIVE_SYSTEM_PROMPT = 'DELETE_NATIVE_SYSTEM_PROMPT',
   /** Inbound webview→core: read the global web search provider choice; never returns a key. */
   GET_NATIVE_WEB_SEARCH = 'GET_NATIVE_WEB_SEARCH',
   /** Inbound webview→core: save the web search provider (`exa`, `tavily` or `off`); global only. */

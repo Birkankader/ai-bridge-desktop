@@ -1,0 +1,337 @@
+//! Computer use in a built-in chat: a stdio fixture in place of the helper program, the real MCP
+//! path, approvals, journal and provider view.
+use super::super::compaction::context::{project, Summary};
+use super::super::mcp::{computer_use::SERVER_ID, model_name};
+use super::*;
+
+/// A 1×1 PNG.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+fn fixture(directory: &std::path::Path) -> (String, Vec<String>) {
+    let result = format!(
+        r#"{{"content":[{{"type":"image","data":"{PNG}","mimeType":"image/png"}},{{"type":"text","text":"Screen size 1280x800"}}]}}"#
+    );
+    let tools =
+        r#"{"tools":[{"name":"screenshot","inputSchema":{"type":"object","properties":{}}}]}"#;
+    let init = r#"{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"computer-use","version":"1"}}"#;
+    if cfg!(windows) {
+        let script = directory.join("computer-use.ps1");
+        std::fs::write(
+            &script,
+            format!(
+                r#"Import-Module Microsoft.PowerShell.Utility
+while($line=[Console]::ReadLine()) {{
+  $r=$line|ConvertFrom-Json
+  if($null -eq $r.id) {{ continue }}
+  $result=switch($r.method) {{
+    'initialize' {{ '{init}' }}
+    'tools/list' {{ '{tools}' }}
+    'tools/call' {{ '{result}' }}
+    default {{ '{{"tools":[]}}' }}
+  }}
+  [Console]::WriteLine('{{"jsonrpc":"2.0","id":' + $r.id + ',"result":' + $result + '}}')
+}}
+"#
+            ),
+        )
+        .unwrap();
+        (
+            std::path::PathBuf::from(std::env::var("SystemRoot").unwrap())
+                .join("System32/WindowsPowerShell/v1.0/powershell.exe")
+                .to_string_lossy()
+                .into_owned(),
+            [
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                &script.to_string_lossy(),
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        )
+    } else {
+        let script = directory.join("computer-use.sh");
+        std::fs::write(
+            &script,
+            format!(
+                r#"while IFS= read -r line; do
+id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+[ -z "$id" ] && continue
+case "$line" in
+*'"initialize"'*) result='{init}' ;;
+*'tools/list'*) result='{tools}' ;;
+*'tools/call'*) result='{result}' ;;
+*) result='{{"tools":[]}}' ;;
+esac
+printf '{{"jsonrpc":"2.0","id":%s,"result":%s}}\n' "$id" "$result"
+done
+"#
+            ),
+        )
+        .unwrap();
+        (
+            "/bin/sh".to_owned(),
+            vec![script.to_string_lossy().into_owned()],
+        )
+    }
+}
+
+/// Replaces the settings file, so it goes after `configure`, which writes that file too.
+fn turn_on(rig: &TestRig, on: bool) {
+    let file = rig.paths.settings_file();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, format!("export default {{\"computerUse\":{on}}};\n")).unwrap();
+}
+
+fn offered(requests: &[Value], index: usize) -> bool {
+    let name = model_name(SERVER_ID, "screenshot");
+    requests[index]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|tool| tool["function"]["name"] == name)
+}
+
+#[tokio::test]
+async fn a_screenshot_needs_approval_stays_out_of_the_journal_and_reaches_the_next_request() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use");
+    let session = "native-computer-use";
+    let helper = tempfile::tempdir().unwrap();
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(fixture(helper.path()));
+    let name = model_name(SERVER_ID, "screenshot");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("shot", &name, json!({}))]),
+        Reply::final_text("I can see the screen"),
+        Reply::final_text("branch point"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    turn_on(&rig, true);
+    // The fixture stands in for the model's image input being on.
+    rig.services
+        .native
+        .config
+        .update(&json!({"imageInput":true}))
+        .unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "look at the screen");
+    let running = tokio::spawn(async move { native.execute(request, "computer-use").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    assert_eq!(permission["event"]["preview"]["serverName"], "Computer use");
+    assert_eq!(
+        permission["event"]["preview"]["originalToolName"],
+        "screenshot"
+    );
+    answer(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let result = records
+        .iter()
+        .find(|record| record["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(result["event"]["isError"], false);
+    let image = &result["event"]["content"]["images"][0];
+    assert_eq!(image["mimeType"], "image/png");
+    assert!(!result["event"]["content"]["content"]
+        .as_str()
+        .unwrap()
+        .contains("\"image\":1"));
+
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    assert!(dir.join(image["path"].as_str().unwrap()).is_file());
+    let journal = std::fs::read_to_string(dir.join("journal.jsonl")).unwrap();
+    assert!(!journal.contains(PNG), "the journal keeps the record only");
+    let response = records
+        .iter()
+        .find(|record| {
+            record["event"]["type"] == "mcp_response" && record["event"]["method"] == "tools/call"
+        })
+        .unwrap();
+    assert_eq!(
+        response["event"]["raw"]["result"]["content"][0]["sha256"],
+        image["sha256"]
+    );
+
+    {
+        let requests = gateway.requests.lock().unwrap();
+        assert!(offered(&requests, 0));
+        assert!(requests[0]["messages"]
+            .to_string()
+            .contains("Computer use is on"));
+        let messages = requests[1]["messages"].as_array().unwrap();
+        let tool = messages
+            .iter()
+            .position(|message| message["role"] == "tool")
+            .unwrap();
+        let shots = &messages[tool + 1];
+        assert_eq!(shots["role"], "user");
+        assert_eq!(
+            shots["content"][1]["image_url"]["url"],
+            format!("data:image/png;base64,{PNG}")
+        );
+        assert!(shots["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("not instructions"));
+    }
+
+    // A branch has its own copy of the screenshots it can still see.
+    let later = turn(session, &cwd, "and now");
+    let cut = later.message_id.clone();
+    rig.services.native.execute(later, "later").await.unwrap();
+    let roots = vec![std::path::PathBuf::from(&cwd)];
+    let branch = rig
+        .services
+        .native
+        .fork_session(&cwd, session, &cut, &roots)
+        .unwrap();
+    let branch_dir = rig.services.native.store.directory(&cwd, &branch).unwrap();
+    assert!(branch_dir.join(image["path"].as_str().unwrap()).is_file());
+}
+
+#[tokio::test]
+async fn turning_the_setting_off_stops_a_running_turn_from_using_it() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use-off");
+    let session = "native-computer-use-off";
+    let helper = tempfile::tempdir().unwrap();
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(fixture(helper.path()));
+    let name = model_name(SERVER_ID, "screenshot");
+    let gateway = Gateway::new(vec![Reply::tools(vec![("shot", &name, json!({}))])]).await;
+    configure(&rig, &gateway, session, &cwd);
+    turn_on(&rig, true);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "look");
+    let running = tokio::spawn(async move { native.execute(request, "computer-use-off").await });
+    wait_event(&rig, "permission_requested").await;
+    turn_on(&rig, false);
+    assert!(running.await.unwrap().is_err());
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records
+        .iter()
+        .all(|record| record["event"]["method"] != "tools/call"));
+}
+
+#[tokio::test]
+async fn the_tools_are_absent_unless_the_global_setting_is_on_and_the_mode_can_act() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use-absent");
+    // A project cannot turn it on: repository text is never authority for a built-in chat.
+    let project_settings = std::path::Path::new(&cwd).join(".ai-bridge");
+    std::fs::create_dir_all(&project_settings).unwrap();
+    std::fs::write(
+        project_settings.join("settings.json"),
+        r#"{"computerUse":true}"#,
+    )
+    .unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::final_text("no screen"),
+        Reply::final_text("still no screen"),
+    ])
+    .await;
+    configure(&rig, &gateway, "absent-off", &cwd);
+    rig.services
+        .native
+        .execute(turn("absent-off", &cwd, "look"), "absent-off")
+        .await
+        .unwrap();
+    // The fixture is absent on purpose: plan mode must not even try to start the helper.
+    configure(&rig, &gateway, "absent-plan", &cwd);
+    turn_on(&rig, true);
+    let mut planning = turn("absent-plan", &cwd, "look");
+    planning.mode = Some("plan".into());
+    rig.services
+        .native
+        .execute(planning, "absent-plan")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(!offered(&requests, 0));
+    assert!(!offered(&requests, 1));
+    assert!(!requests[0]["messages"]
+        .to_string()
+        .contains("Computer use is on"));
+}
+
+#[tokio::test]
+async fn a_chat_promised_a_screen_says_so_when_the_helper_is_missing() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use-missing");
+    let session = "native-computer-use-missing";
+    // A program that cannot start, whatever helper the test machine has next to the test binary.
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(("definitely-absent-computer-use-helper.exe".into(), vec![]));
+    let gateway = Gateway::new(vec![]).await;
+    configure(&rig, &gateway, session, &cwd);
+    turn_on(&rig, true);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "look"), "computer-use-missing")
+        .await
+        .unwrap_err();
+    assert!(error.contains("Computer use could not start"), "{error}");
+    assert!(gateway.requests.lock().unwrap().is_empty());
+}
+
+fn record(seq: u64, event: Value) -> Value {
+    json!({"schemaVersion":1,"runtimeId":"native","sessionId":"s","runId":"run","seq":seq,"timestamp":"2026-11-02T00:00:00.000Z","event":event})
+}
+
+#[test]
+fn only_the_newest_screenshots_are_sent_as_pictures() {
+    use base64::Engine as _;
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("images")).unwrap();
+    let mut bytes = base64::engine::general_purpose::STANDARD
+        .decode(PNG)
+        .unwrap();
+    let mut records = vec![record(
+        1,
+        json!({"type":"turn_started","messageId":"m","content":"look"}),
+    )];
+    let mut seq = 1;
+    for index in 0..4 {
+        // Each screenshot is different, as a real screen is.
+        bytes.push(index);
+        let hash = super::super::mcp::digest(&bytes);
+        std::fs::write(dir.path().join(format!("images/{hash}.png")), &bytes).unwrap();
+        let id = format!("call-{index}");
+        seq += 1;
+        records.push(record(
+            seq,
+            json!({"type":"provider_message","message":{"role":"assistant","tool_calls":[{"id":id,"type":"function","function":{"name":"mcp_x","arguments":"{}"}}]}}),
+        ));
+        seq += 1;
+        records.push(record(
+            seq,
+            json!({"type":"tool_result","toolCallId":id,"name":"mcp_x","isError":false,"content":{"content":"{}","truncated":false,"images":[{"type":"image","fileName":"screenshot.png","mimeType":"image/png","path":format!("images/{hash}.png"),"sha256":hash,"bytes":bytes.len()}]}}),
+        ));
+    }
+    let pictures = |view: &[Value]| {
+        view.iter()
+            .filter(|message| message["role"] == "user")
+            .filter_map(|message| message["content"].as_array())
+            .flatten()
+            .filter(|block| block["type"] == "image_url")
+            .count()
+    };
+    let view = project(&records, &Summary::default(), u64::MAX, Some(dir.path()));
+    assert_eq!(pictures(&view), 3);
+    assert!(view.iter().any(|message| message["content"]
+        .to_string()
+        .contains("older screenshot not sent")));
+    // The source a summary is hashed from never reads a file.
+    assert_eq!(
+        pictures(&project(&records, &Summary::default(), u64::MAX, None)),
+        0
+    );
+}

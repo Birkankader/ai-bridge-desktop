@@ -173,6 +173,8 @@ async fn native_mcp_missing_environment_failure_is_terminal_and_never_connects()
     assert!(lock(&mock.requests).is_empty());
 }
 
+/// The PowerShell fixtures import what they use: naming a cmdlet makes PowerShell analyse every
+/// module on the machine, and on a CI image with many of them that outlasts the MCP round trip.
 pub(crate) fn stdio_config(directory: &std::path::Path, hold: bool) -> Value {
     let script = directory.join(if cfg!(windows) {
         "tool-server.ps1"
@@ -180,7 +182,8 @@ pub(crate) fn stdio_config(directory: &std::path::Path, hold: bool) -> Value {
         "tool-server.sh"
     });
     let (command, args) = if cfg!(windows) {
-        std::fs::write(&script,r#"while($line=[Console]::ReadLine()) {
+        std::fs::write(&script,r#"Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
+while($line=[Console]::ReadLine()) {
   $r=$line|ConvertFrom-Json
   if($null -eq $r.id) { continue }
   switch($r.method) {
@@ -368,7 +371,8 @@ async fn native_mcp_stdio_fixed_identity_cleanup_and_private_diagnostics() {
         "server.sh"
     });
     let (command, args) = if cfg!(windows) {
-        std::fs::write(&path,r#"[Console]::Error.WriteLine('fixture-private-credential')
+        std::fs::write(&path,r#"Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
+[Console]::Error.WriteLine('fixture-private-credential')
 while($line=[Console]::ReadLine()) {
   $request=$line|ConvertFrom-Json
   if($null -eq $request.id) { continue }
@@ -718,7 +722,8 @@ pub(crate) fn sampling_stdio_config(directory: &std::path::Path, mode: &str) -> 
         "sampling-server.sh"
     });
     let (command, args) = if cfg!(windows) {
-        let template = r#"$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
+        let template = r#"Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility
+$dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $out = Join-Path $dir 'sampling-result'
 $callId = $null
 while($line=[Console]::ReadLine()) {

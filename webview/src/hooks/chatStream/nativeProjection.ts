@@ -74,7 +74,8 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       const frame = active.events[index];
       if (frame.event.type !== 'toolset_snapshot') continue;
       const route = frame.event.mcp.find(tool => tool.modelName === name);
-      if (route) return `${route.originalName} · ${route.serverId}`;
+      // A journal written before routes carried the server's name has only its id.
+      if (route) return route.serverName ? `${route.serverName} · ${route.originalName}` : `${route.originalName} · ${route.serverId}`;
     }
     return name;
   };
@@ -132,7 +133,9 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
         if (removed) rebuildPositions(projection);
       }
       const files = event.attachments?.filter(attachment => attachment.type === 'file') ?? [];
-      const attachments = event.attachments?.map(attachment => attachment.fileName).join(', ');
+      // Anything that is not a text file is an image, as the provider projection reads it too.
+      const images = event.attachments?.filter(attachment => attachment.type !== 'file') ?? [];
+      const attachments = files.map(attachment => attachment.fileName).join(', ');
       upsert(event.messageId, LoadedMessageType.User,
         attachments ? `${event.content}\n\n[${i18n.t('native.attachments', { ns: 'chat' })}: ${attachments}]` : event.content,
         false, false,
@@ -143,6 +146,10 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
               content: attachment.fileName,
             }))
           : undefined);
+      if (images.length > 0) {
+        const at = positions.get(event.messageId);
+        if (at !== undefined) messages[at] = { ...messages[at], nativeImages: images } as LoadedMessageDto;
+      }
       if (event.origin) {
         const at = positions.get(event.messageId);
         if (at !== undefined) messages[at] = { ...messages[at], nativeOrigin: event.origin } as LoadedMessageDto;
@@ -225,6 +232,21 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       upsert(`native-retry:${event.requestId}:${event.attempt}`, LoadedMessageType.System, text);
       break;
     }
+    case 'provider_recovery': {
+      if (event.phase !== 'waiting') break;
+      // The same request goes out again and answers from the start, so the partial text is gone.
+      if (event.messageId !== null && positions.has(event.messageId)) {
+        messages.splice(positions.get(event.messageId)!, 1);
+        projection.streamingIds?.delete(event.messageId);
+        rebuildPositions(projection);
+      }
+      upsert(`native-recovery:${envelope.seq}`, LoadedMessageType.System,
+        i18n.t('native.recoveryNotice', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt), max: String(event.maxAttempts) }));
+      break;
+    }
+    case 'auto_continue':
+      upsert(event.messageId, LoadedMessageType.User, event.content);
+      break;
     case 'response_truncated':
       upsert(`native-truncated:${event.messageId}`, LoadedMessageType.System, i18n.t('native.responseTruncated', { ns: 'chat' }));
       break;

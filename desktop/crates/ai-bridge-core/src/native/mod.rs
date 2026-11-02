@@ -23,14 +23,17 @@ pub(crate) mod sandbox;
 pub(crate) mod search;
 pub mod skills;
 pub mod store;
+pub mod system_prompt;
 pub mod tools;
+mod turn_recovery;
 mod user_files;
 pub mod web_search;
 mod workspace;
 pub mod worktrees;
 use crate::{
     protocol::MessageType,
-    sessions::{LiveProcess, LiveSessions},
+    recovery::MAX_OUTPUT_ATTEMPTS,
+    sessions::{continue_prompts::OUTPUT_CONTINUE_PROMPT, LiveProcess, LiveSessions},
     tasks::{Outcome, RuntimeTasks},
     Paths,
 };
@@ -208,6 +211,8 @@ pub struct Run {
     limiter: crate::tasks::TaskLimiter,
     done: AtomicBool,
     budget_exhausted: AtomicBool,
+    /// A waiting message was sent now ([`NativeRuntime::steer`]): this turn ends at its next boundary.
+    steered: AtomicBool,
     /// One notice per run when the global rules file is unreadable; it is never fatal.
     rule_notice: AtomicBool,
     /// Directories the model has read, listed, searched, edited or run a command in this turn.
@@ -221,6 +226,18 @@ impl Run {
     }
     fn group(&self) -> Option<Arc<delegation::Group>> {
         lock(&self.group).clone()
+    }
+    /// The turn gives way to a steered message. Results of delegated tasks the model has not seen
+    /// yet come first, because this run is the one that delivers them.
+    fn gives_way(&self) -> bool {
+        self.steered.load(Ordering::SeqCst)
+            && self.group().is_none_or(|g| g.undelivered().is_empty())
+    }
+    /// Resolves when the model request in flight should be given up for a steered message.
+    async fn given_way(&self) {
+        while !self.gives_way() {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
     }
     fn plan_mode(&self) -> bool {
         self.read_only
@@ -543,6 +560,7 @@ pub struct NativeRuntime {
     pub commands: commands::Commands,
     pub skills: skills::Skills,
     pub hooks: hooks::Hooks,
+    pub system_prompt: system_prompt::SystemPrompt,
     pub web_search: web_search::WebSearch,
     pub mcp: mcp::NativeMcp,
     pub store: store::Store,
@@ -600,6 +618,7 @@ impl NativeRuntime {
             commands: commands::Commands::new(paths),
             skills: skills::Skills::new(paths),
             hooks: hooks::Hooks::new(paths),
+            system_prompt: system_prompt::SystemPrompt::new(paths),
             web_search: web_search::WebSearch::new(paths),
             mcp: mcp::NativeMcp::new(paths),
             store: store::Store::new(paths),
@@ -669,6 +688,29 @@ impl NativeRuntime {
             None => Ok(view(&active, active["model"].clone(), true)),
         }
     }
+    /// `GET_NATIVE_IMAGE`: the stored copy of one journaled image, for the transcript to draw.
+    pub fn stored_image(
+        &self,
+        cwd: &str,
+        session: &str,
+        attachment: &Value,
+    ) -> Result<Value, String> {
+        let dir = self.store.directory(cwd, session)?;
+        let bytes = compaction::context::image_bytes(&dir, attachment)
+            .ok_or("This image is no longer available.")?;
+        let extension = attachment["path"]
+            .as_str()
+            .and_then(|path| path.rsplit_once('.'))
+            .map(|(_, extension)| extension);
+        let mime = match extension {
+            Some("jpg") => "image/jpeg",
+            Some("gif") => "image/gif",
+            Some("webp") => "image/webp",
+            _ => "image/png",
+        };
+        let base64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+        Ok(json!({"mimeType":mime,"base64":base64}))
+    }
     /// `SET_NATIVE_MODEL`: applies from the next request and is journaled as an app-owned event.
     /// Nothing changes while a turn is running or queued for this chat.
     pub fn set_model(
@@ -731,6 +773,16 @@ impl NativeRuntime {
             }
         }
         self.worktrees.delete_package(id)
+    }
+    /// "Send now" on this chat's waiting message: the limiter moved it to the front of the queue, and
+    /// the running turn ends at its next boundary so that it starts at once, as a turn of its own.
+    /// Every turn stays one run in the journal, so history, checkpoints, compaction and fork need no
+    /// mid-turn message. A tool batch in flight, its approvals included, finishes first. With no run
+    /// the turn already ended and the queue starts the message anyway.
+    pub fn steer(&self, id: &str) {
+        if let Some(run) = lock(&self.runs).get(id) {
+            run.steered.store(true, Ordering::SeqCst);
+        }
     }
     pub fn stop(&self, id: &str) -> bool {
         // A chat stop ends the background processes it started, whether or not a
@@ -1267,6 +1319,7 @@ impl NativeRuntime {
                 limiter: self.tasks.limiter().clone(),
                 done: AtomicBool::new(false),
                 budget_exhausted: AtomicBool::new(false),
+                steered: AtomicBool::new(false),
                 rule_notice: AtomicBool::new(false),
                 touched_dirs: Arc::new(Mutex::new(HashSet::new())),
             });
@@ -1527,6 +1580,27 @@ impl NativeRuntime {
                 &mut |event| emit(event, None),
             )
             .await?;
+        // A delegated child never controls the screen, and plan mode only reads. Read once for the
+        // tool set; each call checks the setting again, so turning it off stops a running turn.
+        let computer_use = run.child.is_none() && !plan_mode && self.mcp.computer_use_on();
+        if computer_use {
+            let model = profile.public["model"].as_str().unwrap_or("");
+            let text_only = profile.public["imageInput"] != true || self.mcp.text_only_model(model);
+            if let Err(error) = self
+                .mcp
+                .connect_computer_use(
+                    &mut clients,
+                    &turn.roots,
+                    text_only,
+                    run.cancel.clone(),
+                    &mut |event| emit(event, None),
+                )
+                .await
+            {
+                clients.close().await;
+                return Err(error);
+            }
+        }
         let _registrations = clients
             .snapshot
             .routes
@@ -1623,6 +1697,7 @@ impl NativeRuntime {
         let mut rules_truncated = false;
         let mut prompt_submitted = false;
         let mut stop_blocks = 0u8;
+        let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
         // Read once per turn: the installed skills do not change mid-turn, and a stable block keeps
         // the provider prefix cache useful.
         let (skills, skipped_skills) = self.skills.for_prompt();
@@ -1652,6 +1727,9 @@ impl NativeRuntime {
                 }
             }
             prompt_submitted = true;
+            if run.gives_way() {
+                return Ok(());
+            }
             self.mcp.valid_turn(&clients,&turn.roots)?;
             let touched = {
                 let mut dirs = lock(&run.touched_dirs).iter().cloned().collect::<Vec<_>>();
@@ -1690,6 +1768,9 @@ impl NativeRuntime {
                 let journal = lock(journal);
                 store::messages_for_turn(&journal, profile.public["imageInput"] == true)?
             };
+            if let Some(text) = self.system_prompt.custom() {
+                messages[0]["content"] = json!(text);
+            }
             let mut extra = prepared_prompt
                 .messages
                 .iter()
@@ -1698,6 +1779,9 @@ impl NativeRuntime {
                 .collect::<Vec<_>>();
             if web_search_on {
                 extra.push(prompt::web_search_message());
+            }
+            if computer_use {
+                extra.push(prompt::computer_use_message());
             }
             extra.push(prompt::mode_message(if run.plan_mode() {
                 "plan"
@@ -1745,28 +1829,57 @@ impl NativeRuntime {
                 }
             }
             if let Some((group,child))=&run.child {group.reserve_request(child,provider::context_bytes(&messages,&clients.snapshot.definitions))?;}
+            let carries_image = provider::carries_image(&messages);
             let streamed = Arc::new(AtomicBool::new(false));
             let streamed_request = streamed.clone();
             let usage_seen = Arc::new(Mutex::new(Value::Null));
             let usage_seen_request = usage_seen.clone();
-            let request = provider::stream(
-                profile,
-                messages,
-                clients.snapshot.definitions.clone(),
-                Arc::clone(&run.cancel),
-                |mut event, raw| {
-                    if event["type"] == "provider_request" {event["toolsetId"]=json!(clients.snapshot.id);}
-                    if event["type"] == "usage" {
-                        *lock(&usage_seen_request) = event["usage"].clone();
+            let attempted = loop {
+                streamed.store(false, Ordering::SeqCst);
+                let request = provider::stream(
+                    profile,
+                    messages.clone(),
+                    clients.snapshot.definitions.clone(),
+                    Arc::clone(&run.cancel),
+                    |mut event, raw| {
+                        if event["type"] == "provider_request" {event["toolsetId"]=json!(clients.snapshot.id);}
+                        if event["type"] == "usage" {
+                            *lock(&usage_seen_request) = event["usage"].clone();
+                        }
+                        if event["type"] == "text_delta" {
+                            streamed_request.store(true, Ordering::SeqCst);
+                            event["messageId"] = json!(message_id);
+                        }
+                        emit(event, raw)
+                    },
+                );
+                let attempted=tokio::select!{r=request=>r,_=self.mcp.invalidated(&clients,&turn.roots)=>return Err("Native MCP config/authorization changed during provider request".into()),_=run.given_way()=>return Ok(())};
+                let Err(error) = &attempted else {
+                    recovery.completed();
+                    break attempted;
+                };
+                if turn_recovery::goal_waits(journal, run) {
+                    break attempted;
+                }
+                match recovery.next(error) {
+                    turn_recovery::Next::Refused => break attempted,
+                    turn_recovery::Next::Exhausted(kind, attempts) => {
+                        recovery.stopped(kind, attempts, error, run)?;
+                        break attempted;
                     }
-                    if event["type"] == "text_delta" {
-                        streamed_request.store(true, Ordering::SeqCst);
-                        event["messageId"] = json!(message_id);
+                    turn_recovery::Next::Retry(retry) => {
+                        let invalidated = self.mcp.invalidated(&clients, &turn.roots);
+                        recovery
+                            .wait(&retry, error, Some(&message_id), "chat", run, invalidated)
+                            .await?;
+                        if let Some(group)=run.group(){group.safe()?;}
+                        if let Some((group,child))=&run.child {
+                            group.safe()?;
+                            group.reserve_request(child,provider::context_bytes(&messages,&clients.snapshot.definitions))?;
+                        }
                     }
-                    emit(event, raw)
-                },
-            );
-            let attempted=tokio::select!{r=request=>r,_=self.mcp.invalidated(&clients,&turn.roots)=>return Err("Native MCP config/authorization changed during provider request".into())};
+                }
+            };
             let message = match attempted {
                 Ok(message) => message,
                 Err(error) => {
@@ -1783,14 +1896,29 @@ impl NativeRuntime {
                             )
                         });
                     if !eligible {
-                        return Err(error);
+                        return Err(provider::with_image_hint(error, carries_image));
                     }
-                    match self
+                    let mut compaction = self
                         .compaction
                         .automatic(self, journal, run.cancel.clone(), profile, "automatic")
-                        .await
-                    {
+                        .await;
+                    // The summary is a provider request too; an outage must not cost the turn.
+                    while let Err(failure) = &compaction {
+                        let turn_recovery::Next::Retry(retry) = recovery.next(failure) else {
+                            break;
+                        };
+                        let invalidated = self.mcp.invalidated(&clients, &turn.roots);
+                        recovery
+                            .wait(&retry, failure, None, "compaction", run, invalidated)
+                            .await?;
+                        compaction = self
+                            .compaction
+                            .automatic(self, journal, run.cancel.clone(), profile, "automatic")
+                            .await;
+                    }
+                    match compaction {
                         Ok(()) => {
+                            recovery.completed();
                             compacted = true;
                             budget.input_tokens = 0;
                             budget.output_tokens = 0;
@@ -1852,12 +1980,24 @@ impl NativeRuntime {
                     if run.cancel.load(Ordering::SeqCst){return Err("Cancelled".into());}
                     continue;
                 }
+                // Asked to go on in smaller steps, as on the CLI. The attempts are bounded and each
+                // one is a request of this turn's budget.
+                if request_index + 1 < request_budget {
+                    if let Some(attempt) = recovery.output_attempt() {
+                        emit(
+                            json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":OUTPUT_CONTINUE_PROMPT,"reason":"output","attempt":attempt,"maxAttempts":MAX_OUTPUT_ATTEMPTS}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                }
                 emit(
                     json!({"type":"response_truncated","messageId":message_id,"message":"The provider response was cut off by its output limit. Send a message to continue; the partial text above is not a completed answer."}),
                     None,
                 )?;
                 return Ok(());
             }
+            recovery.output_completed();
             let Some(calls) = message["tool_calls"].as_array().filter(|c| !c.is_empty()) else {
                 if let Some(group)=run.group(){
                     let undelivered=group.undelivered();

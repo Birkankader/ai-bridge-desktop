@@ -19,17 +19,18 @@ export function ComputerUseRow() {
   const harness = scope === 'project'
     ? settings[SettingKey.HARNESS]
     : scopeSettings[SettingKey.HARNESS] ?? DEFAULT_SETTINGS[SettingKey.HARNESS];
-  const native = harness === 'native';
+  // The built-in agent reads this from the global file only, so a repository cannot turn it on.
+  const globalOnly = harness === 'native' && scope === 'project';
 
   return (
     <SettingRow
       label={t('general.computerUse.label')}
-      description={native ? t('native.cliOnlySetting') : t('general.computerUse.description')}
+      description={globalOnly ? t('native.computerUseGlobalOnly') : t('general.computerUse.description')}
       isOverridden={isOverridden(SettingKey.COMPUTER_USE)}
     >
       <ToggleSwitch
         checked={enabled}
-        disabled={native}
+        disabled={globalOnly}
         onChange={(checked) => updateSetting(SettingKey.COMPUTER_USE, checked)}
         ariaLabel={t('general.computerUse.label')}
       />

@@ -112,31 +112,10 @@ jobs:
         if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
         run: bash ./scripts/build.sh desktop-lint
 
-      # What Windows Server does differently from a desktop Windows, in the log. Comes out again once
-      # the contained PowerShell and the crash of the whole test program are understood.
-      - name: Windows diagnosis
-        if: ${{ !cancelled() && steps.rust.outcome == 'success' && runner.os == 'Windows' }}
-        continue-on-error: true
-        run: |
-          powershell -NoProfile -Command 'C:\Windows\System32\whoami.exe /groups; Get-WindowsCapability -Online -Name Language.OCR* | Format-Table Name,State; icacls C:\Windows\System32\WindowsPowerShell\v1.0\Modules\Microsoft.PowerShell.Utility' || true
-          bash ./scripts/build.sh desktop-test -p ai-bridge-core --lib -- diagnose_ --ignored --nocapture --test-threads=1 || true
-          bash ./scripts/build.sh desktop-test -p ai-bridge-core --lib -- a_sandboxed_powershell --nocapture --test-threads=1 || true
-          cdb="/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe"
-          ls -la "$cdb" || true
-          exe="$(cygpath -w "$PWD/$(ls -t desktop/target/debug/deps/ai_bridge_core-*.exe | head -1)")"
-          (cd desktop/crates/ai-bridge-core && MSYS2_ARG_CONV_EXCL='*' timeout 1500 "$cdb" -lines -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -c 'sxd av; g; .lastevent; .ecxr; kn 40; ~*kn 14; q' "$exe") 2>&1 | grep -a -v -E '^test .* \.\.\. ok' || true
-
-      # On their own and one at a time: a crash of the whole test program loses the messages of
-      # tests that already failed, and these depend most on the machine they run on.
-      - name: Sandbox tests
-        if: ${{ !cancelled() && steps.rust.outcome == 'success' && runner.os == 'Windows' }}
-        run: |
-          icacls "$(cygpath -w "$TEMP")"
-          bash ./scripts/build.sh desktop-test -p ai-bridge-core --lib -- cli::appcontainer --test-threads=1
-
+      # Without --no-fail-fast cargo stops at the first failing test program and the rest never run.
       - name: Desktop tests
         if: ${{ !cancelled() && steps.rust.outcome == 'success' }}
-        run: bash ./scripts/build.sh desktop-test
+        run: bash ./scripts/build.sh desktop-test --no-fail-fast
 
       # release-desktop and the updater configuration checks, against temporary git repositories
       # (the real builds are replaced there, so no key or network is needed).

@@ -149,7 +149,7 @@
     "expand": "Kuyruğu aç",
     "collapse": "Kuyruğu daralt",
     "steer": "Şimdi ilet",
-    "steerHint": "Claude düşündüğü ya da yazdığı cevabı bırakıp bunu hemen okur. Çalışan bir araç önce tamamlanır.",
+    "steerHint": "Ajan düşündüğü ya da yazdığı cevabı bırakıp bunu hemen okur. Çalışan bir araç önce tamamlanır.",
     "delivering": "İletiliyor…",
     "queuedAttachment": "Ekli mesaj",
     "loadFailed": "Sıradaki görevler yüklenemedi.",

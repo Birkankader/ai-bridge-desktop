@@ -169,6 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -244,7 +245,7 @@
     "recordsHint": "رویدادهای اصلی کامل از ارائه‌دهنده و عامل داخلی، به ترتیب. هیچ چیزی اینجا ویرایش یا خلاصه نمی‌شود.",
     "attachmentsUnavailable": "پیوست‌ها هنوز در AI Bridge در دسترس نیستند؛ از آن بخواهید فایل پروژه را بخواند.",
     "reverted": "{{path}} بازگردانی شد",
-    "imagesUnavailable": "این مدل تصویر نمی‌پذیرد. به‌جای آن یک فایل متنی پیوست کنید.",
+    "imagesUnavailable": "ورودی تصویر برای این ارائه‌دهنده خاموش است. «The model accepts images» را در تنظیمات روشن کنید.",
     "attachments": "پیوست‌ها",
     "webFetchUntrusted": "محتوای این صفحه قابل اعتماد نیست. به مدل به‌عنوان داده همراه نشانی منبع نشان داده می‌شود و نمی‌تواند قواعد یا تأییدهای عامل را تغییر دهد.",
     "webFetchAllow": "این صفحه وب مجاز باشد؟",
@@ -689,7 +690,7 @@
   "apiRecovery": {
     "waiting": {
       "network": "اتصال قطع شد — ادامه خودکار تا {{seconds}} ثانیه دیگر",
-      "server": "Claude موقتاً در دسترس نیست — ادامه خودکار تا {{seconds}} ثانیه دیگر",
+      "server": "ارائه‌دهنده مدل موقتاً در دسترس نیست — ادامه خودکار تا {{seconds}} ثانیه دیگر",
       "rate": "به سقف درخواست‌ها رسیدید — ادامه خودکار تا {{seconds}} ثانیه دیگر",
       "generic": "خطای موقت — ادامه خودکار تا {{seconds}} ثانیه دیگر"
     },
@@ -699,7 +700,7 @@
     "resumed": "پاسخ از جایی که قطع شده بود ادامه یافت",
     "stopped": {
       "network": "مشکل اتصال همچنان پابرجاست؛ تلاش‌های خودکار متوقف شد.",
-      "server": "Claude همچنان در دسترس نیست؛ تلاش‌های خودکار متوقف شد.",
+      "server": "ارائه‌دهنده مدل همچنان در دسترس نیست؛ تلاش‌های خودکار متوقف شد.",
       "rate": "سقف درخواست‌ها همچنان برقرار است؛ تلاش‌های خودکار متوقف شد.",
       "context": "بازیابی خودکار متوقف شد.",
       "output": "پاسخ Claude همچنان از سقف توکن‌های خروجی فراتر می‌رود؛ بازیابی خودکار متوقف شد."

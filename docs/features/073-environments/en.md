@@ -36,6 +36,8 @@ To make one from nothing, use **+ › New environment with several folders…** 
 
 A linked folder that is missing (an unplugged drive, say) is left out of the turn rather than stopping it.
 
+Subagents of the built-in agent work here too. Each one works in a copy of one folder: the first folder unless the agent names another, and only that folder. Work across two folders is one subagent per folder, and each result comes back to the folder it was copied from, after the usual card. Each folder a subagent works in has to be the top of its own Git repository, as for any subagent.
+
 ## Adding and removing
 
 **+ › Open a folder…** puts a folder on the list and starts a chat in it. Folders are on the list if you opened them, if they have Claude Code chats, or if they only have built-in agent chats.

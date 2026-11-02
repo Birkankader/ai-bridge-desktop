@@ -149,7 +149,7 @@
     "expand": "Warteschlange ausklappen",
     "collapse": "Warteschlange einklappen",
     "steer": "Jetzt senden",
-    "steerHint": "Claude unterbricht die gerade entstehende Antwort und liest dies sofort. Ein laufendes Tool wird zuerst beendet.",
+    "steerHint": "Der Agent unterbricht die gerade entstehende Antwort und liest dies sofort. Ein laufendes Tool wird zuerst beendet.",
     "delivering": "Wird zugestellt…",
     "queuedAttachment": "Nachricht mit Anhang",
     "loadFailed": "Die wartenden Aufgaben konnten nicht geladen werden.",

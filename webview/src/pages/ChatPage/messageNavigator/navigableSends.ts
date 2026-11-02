@@ -33,7 +33,8 @@ export function navigableSends(messages: LoadedMessageDto[]): NavigableSend[] {
     if (parsed.hasLocalCommandStdout || parsed.commandName === 'model') continue;
     const command = hasVisibleGlyph(parsed.commandName) ? `/${parsed.commandName}` : '';
     const content = message.message?.content;
-    const hasImage = isContentBlockArray(content) && content.some(block => block.type === ContentBlockType.Image);
+    const hasImage = !!message.nativeImages?.length
+      || (isContentBlockArray(content) && content.some(block => block.type === ContentBlockType.Image));
     if (!command && !hasVisibleGlyph(text) && !hasImage) continue;
     const preview = [command, text].filter(Boolean).join(' ').replace(/\s+/g, ' ');
     sends.push({ uuid: message.uuid, preview: preview.length > PREVIEW_LENGTH ? `${preview.slice(0, PREVIEW_LENGTH - 1)}…` : preview });

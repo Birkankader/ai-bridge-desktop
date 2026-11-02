@@ -169,6 +169,7 @@
     },
     "retryNotice": "Sağlayıcı {{status}} · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
     "retryConnection": "Sağlayıcı bağlantısı kurulamadı · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
+    "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}/{{max}}).",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
     "budgetExhausted": "Tur, model isteği bütçesine ulaştı. Devam etmek için bir mesaj yazın; hiçbir işlem yeniden oynatılmadı.",
     "hook": {
@@ -244,7 +245,7 @@
     "recordsHint": "Sağlayıcının ve yerleşik ajanın eksiksiz özgün olayları, sırasıyla. Burada hiçbir şey düzenlenmez veya özetlenmez.",
     "attachmentsUnavailable": "AI Bridge henüz ekleri desteklemiyor; bir proje dosyasını okumasını isteyin.",
     "reverted": "{{path}} geri alındı",
-    "imagesUnavailable": "Bu model görsel kabul etmiyor. Bunun yerine bir metin dosyası ekleyin.",
+    "imagesUnavailable": "Bu sağlayıcıda görsel girdi kapalı. Ayarlar'dan \"Model görsel kabul ediyor\" seçeneğini açın.",
     "attachments": "ekler",
     "webFetchUntrusted": "Bu sayfanın içeriği güvenilmezdir. Modele kaynak adresiyle birlikte veri olarak gösterilir; aracın kurallarını veya onaylarını değiştiremez.",
     "webFetchAllow": "Bu web sayfasına izin verilsin mi?",
@@ -677,7 +678,7 @@
   "apiRecovery": {
     "waiting": {
       "network": "Bağlantı koptu — {{seconds}} sn içinde otomatik olarak devam edilecek",
-      "server": "Claude geçici olarak yanıt vermiyor — {{seconds}} sn içinde otomatik olarak devam edilecek",
+      "server": "Model sağlayıcısı geçici olarak yanıt vermiyor — {{seconds}} sn içinde otomatik olarak devam edilecek",
       "rate": "İstek sınırına ulaşıldı — {{seconds}} sn içinde otomatik olarak devam edilecek",
       "generic": "Geçici bir hata oluştu — {{seconds}} sn içinde otomatik olarak devam edilecek"
     },
@@ -687,7 +688,7 @@
     "resumed": "Yanıt kesildiği yerden sürdürüldü",
     "stopped": {
       "network": "Bağlantı sorunu sürüyor; otomatik denemeler durduruldu.",
-      "server": "Claude hâlâ yanıt vermiyor; otomatik denemeler durduruldu.",
+      "server": "Model sağlayıcısı hâlâ yanıt vermiyor; otomatik denemeler durduruldu.",
       "rate": "İstek sınırı sürüyor; otomatik denemeler durduruldu.",
       "context": "Otomatik kurtarma durduruldu.",
       "output": "Claude'un yanıtı hâlâ çıktı token sınırını aşıyor; otomatik kurtarma durduruldu."
