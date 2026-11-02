@@ -21,23 +21,21 @@ use std::{
 pub use validation::validate;
 
 pub const CHILD_CONTEXT: usize = 2 * 1024 * 1024;
-pub const GROUP_CONTEXT: usize = 1024 * 1024 * 1024;
-/// One child's ceilings. The defaults below stay small; a real development task asks for more.
-pub const MAX_CHILD_REQUESTS: u64 = 256;
-pub const MAX_CHILD_TOOL_CALLS: u64 = 1024;
+pub const GROUP_CONTEXT: usize = MAX_SAFE_USAGE as usize;
+/// A child stops only where its parent asked: with no limit given it runs until it finishes, because a
+/// user may leave a turn running for days. These are the largest numbers the journal can carry.
+pub const MAX_CHILD_REQUESTS: u64 = MAX_SAFE_USAGE;
+pub const MAX_CHILD_TOOL_CALLS: u64 = MAX_SAFE_USAGE;
 /// Only for a parent that asks for a time limit. By default a child has none: time does not measure
-/// its work, because queue and approval waits count. Requests and tool calls bound what it spends,
-/// and every provider request, command and MCP call has a timeout of its own.
+/// its work, because queue and approval waits count.
 pub const MAX_CHILD_SECONDS: u64 = 24 * 3600;
 /// A child with no time limit still gets its worktree ready within this long.
 const PREPARE_SECONDS: u64 = 1800;
-/// One root turn's ceilings: enough for develop, test and validate, rounds of fixes, and children
-/// that continue one another.
-pub const MAX_CHILDREN: usize = 16;
-pub const MAX_GROUP_REQUESTS: u64 = 1024;
-pub const MAX_GROUP_TOOL_CALLS: u64 = 4096;
-/// Past this many parent requests a launch is refused, so synthesis still has requests left.
-pub const MAX_PARENT_REQUESTS_AT_LAUNCH: u64 = 96;
+/// One root turn's children, kept in every snapshot of its group. A refused launch goes back to the
+/// model, which goes on by itself.
+pub const MAX_CHILDREN: usize = 1024;
+pub const MAX_GROUP_REQUESTS: u64 = MAX_SAFE_USAGE;
+pub const MAX_GROUP_TOOL_CALLS: u64 = MAX_SAFE_USAGE;
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Launch {
@@ -59,10 +57,10 @@ pub struct Launch {
     root: Option<String>,
 }
 fn requests() -> u64 {
-    8
+    MAX_CHILD_REQUESTS
 }
 fn calls() -> u64 {
-    32
+    MAX_CHILD_TOOL_CALLS
 }
 impl Launch {
     fn parse(args: &Value) -> Result<Self, String> {
@@ -128,16 +126,12 @@ pub(crate) fn source_root(
             format!("root must be one of this chat's workspace roots: {listed}")
         })
 }
-pub fn validate_launch(args: &Value, parent_requests: u64) -> Result<(), String> {
-    Launch::parse(args)?;
-    if parent_requests >= MAX_PARENT_REQUESTS_AT_LAUNCH {
-        return Err("No parent synthesis request remains".into());
-    }
-    Ok(())
+pub fn validate_launch(args: &Value) -> Result<(), String> {
+    Launch::parse(args).map(|_| ())
 }
 pub fn definitions() -> Vec<Value> {
     vec![
-        json!({"type":"function","function":{"name":"delegate_task","description":"Launch a bounded coding task in a separate retained Git worktree copied from current disk files of one repository-root project. With several workspace roots, root names the one to copy and defaults to the chat's own folder; the child sees only that one, so work in several roots is one task per root. Repository-ignored untracked files are excluded; global ignore rules are not read, so globally ignored files may copy. Children cannot delegate. Changes remain in the task folder until apply_task_result copies them to source. Each edit, command and MCP call requires approval; commands run under the platform's command policy and MCP tools are not sandboxed. Defaults are 8 requests and 32 tool calls: a task that writes code or runs tests needs more. A task has no time limit unless timeout_seconds is set. A finished task that stopped early (budget_exhausted, failed, interrupted) keeps its saved changes: to go on from where it stopped, launch with continue_from set to its task id. The new child starts with those changes in its folder, and applying its result brings in both, so apply only the last task of such a chain.","parameters":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":120},"prompt":{"type":"string","minLength":1,"maxLength":16384},"context":{"type":"string","maxLength":49152},"read_only":{"type":"boolean"},"max_requests":{"type":"integer","minimum":1,"maximum":MAX_CHILD_REQUESTS},"max_tool_calls":{"type":"integer","minimum":1,"maximum":MAX_CHILD_TOOL_CALLS},"timeout_seconds":{"type":"integer","minimum":30,"maximum":MAX_CHILD_SECONDS},"continue_from":{"type":"string","minLength":1,"maxLength":128},"root":{"type":"string","minLength":1,"maxLength":4096}},"required":["title","prompt"],"additionalProperties":false}}}),
+        json!({"type":"function","function":{"name":"delegate_task","description":"Launch a bounded coding task in a separate retained Git worktree copied from current disk files of one repository-root project. With several workspace roots, root names the one to copy and defaults to the chat's own folder; the child sees only that one, so work in several roots is one task per root. Repository-ignored untracked files are excluded; global ignore rules are not read, so globally ignored files may copy. Children cannot delegate. Changes remain in the task folder until apply_task_result copies them to source. Each edit, command and MCP call requires approval; commands run under the platform's command policy and MCP tools are not sandboxed. A task has no limit on requests or tool calls unless max_requests or max_tool_calls is set, and no time limit unless timeout_seconds is set. A finished task that stopped early (budget_exhausted, failed, interrupted) keeps its saved changes: to go on from where it stopped, launch with continue_from set to its task id. The new child starts with those changes in its folder, and applying its result brings in both, so apply only the last task of such a chain.","parameters":{"type":"object","properties":{"title":{"type":"string","minLength":1,"maxLength":120},"prompt":{"type":"string","minLength":1,"maxLength":16384},"context":{"type":"string","maxLength":49152},"read_only":{"type":"boolean"},"max_requests":{"type":"integer","minimum":1},"max_tool_calls":{"type":"integer","minimum":1},"timeout_seconds":{"type":"integer","minimum":30,"maximum":MAX_CHILD_SECONDS},"continue_from":{"type":"string","minLength":1,"maxLength":128},"root":{"type":"string","minLength":1,"maxLength":4096}},"required":["title","prompt"],"additionalProperties":false}}}),
         json!({"type":"function","function":{"name":"wait_for_tasks","description":"Join these direct tasks and receive their saved results. Releases execution capacity while waiting.","parameters":{"type":"object","properties":{"task_ids":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":MAX_CHILDREN,"uniqueItems":true}},"required":["task_ids"],"additionalProperties":false}}}),
         json!({"type":"function","function":{"name":"apply_task_result","description":"Copy one finished child task's saved file changes into the source project, after an approval showing them. A later child's worktree copies current disk files, so apply the developer's result before launching a tester. Refused when a file changed since the task recorded it: the error names each conflict.","parameters":{"type":"object","properties":{"task_id":{"type":"string"}},"required":["task_id"],"additionalProperties":false}}}),
         json!({"type":"function","function":{"name":"cancel_task","description":"Cancel and join one direct child task, returning its actual terminal outcome.","parameters":{"type":"object","properties":{"task_id":{"type":"string"}},"required":["task_id"],"additionalProperties":false}}}),
@@ -374,12 +368,7 @@ impl Group {
             .cloned()
             .ok_or_else(|| "Task does not belong to this root run".into())
     }
-    pub fn launch(
-        self: &Arc<Self>,
-        args: &Value,
-        call: &str,
-        parent_requests: u64,
-    ) -> Result<Value, String> {
+    pub fn launch(self: &Arc<Self>, args: &Value, call: &str) -> Result<Value, String> {
         let launch = Launch::parse(args)?;
         let runtime = self.runtime()?;
         let continuation = launch
@@ -410,9 +399,6 @@ impl Group {
         }
         if state.closed || state.unsafe_group || root.cancel.load(Ordering::SeqCst) {
             return Err("Root task group is stopping".into());
-        }
-        if parent_requests >= MAX_PARENT_REQUESTS_AT_LAUNCH {
-            return Err("No parent synthesis request remains".into());
         }
         if state.children.len() >= MAX_CHILDREN {
             return Err(format!(
@@ -933,6 +919,14 @@ impl Group {
     pub fn ids(&self) -> Vec<String> {
         lock(&self.state).children.keys().cloned().collect()
     }
+    /// No child is running, so nothing else writes to the parent's journal.
+    pub fn quiet(&self) -> bool {
+        lock(&self.state).group["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| terminal(t["status"].as_str().unwrap_or("")))
+    }
     pub fn undelivered(&self) -> Vec<String> {
         let state = lock(&self.state);
         state.group["tasks"]
@@ -1195,9 +1189,9 @@ mod tests {
     fn native_delegation_arguments_and_unknown_usage_remain_bounded_and_honest() {
         for args in [
             json!({"title":"","prompt":"x"}),
-            json!({"title":"x","prompt":"x","max_requests":257}),
+            json!({"title":"x","prompt":"x","max_requests":0}),
             json!({"title":"x","prompt":"x","max_requests":1.5}),
-            json!({"title":"x","prompt":"x","max_tool_calls":1025}),
+            json!({"title":"x","prompt":"x","max_tool_calls":0}),
             json!({"title":"x","prompt":"x","timeout_seconds":86401}),
             json!({"title":"x","prompt":"x","timeout_seconds":29}),
             json!({"title":"x","prompt":"x","continue_from":""}),

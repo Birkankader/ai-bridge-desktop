@@ -115,9 +115,6 @@
     "endpointNeedsMessages": "Этому протоколу нужен URL, оканчивающийся на /messages. До этого чаты не запустятся.",
     "model": "Модель AI Bridge",
     "modelDescription": "Идентификатор модели, принимаемый шлюзом, для всех проектов.",
-    "requestBudget": "Model-request budget",
-    "requestBudgetDescription": "Maximum model requests in one turn (1–300). When it is reached the turn pauses; send a message to continue.",
-    "requestBudgetError": "Enter a whole number between 1 and 300.",
     "contextWindow": "Context window (tokens)",
     "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
     "contextWindowUnknown": "Unknown",
@@ -306,6 +303,11 @@
     "computerUse": {
       "label": "Управление компьютером (экспериментально)",
       "description": "Позволяет агенту видеть экран и использовать мышь и клавиатуру в пределах его настроек разрешений."
+    },
+    "computerUseFullControl": {
+      "label": "Полное управление компьютером",
+      "description": "Управление компьютером работает без подтверждения каждого действия; агент действует от вашего имени, и восстановление этого не отменит.",
+      "builtInOnly": "Это доступно только встроенному агенту."
     },
     "webTools": {
       "label": "Инструменты для веб-страниц и шейдеров (экспериментально)",

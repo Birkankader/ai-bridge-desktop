@@ -169,7 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
-    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -757,15 +757,35 @@
     "attachmentOnly": "Вложение"
   },
   "stepGroup": {
-    "reading": "Чтение файлов",
-    "searching": "Поиск по проекту",
-    "exploring": "Изучение проекта",
-    "editing": "Правка файлов",
-    "commands": "Выполнение команд",
-    "agentActivity": "Активность агента",
+    "parts": {
+      "read_one": "{{count}} файл прочитан",
+      "read_few": "{{count}} файла прочитано",
+      "read_many": "{{count}} файлов прочитано",
+      "read_other": "{{count}} файла прочитано",
+      "searched_one": "{{count}} поиск",
+      "searched_few": "{{count}} поиска",
+      "searched_many": "{{count}} поисков",
+      "searched_other": "{{count}} поиска",
+      "edited_one": "{{count}} файл изменён",
+      "edited_few": "{{count}} файла изменено",
+      "edited_many": "{{count}} файлов изменено",
+      "edited_other": "{{count}} файла изменено",
+      "ran_one": "{{count}} команда выполнена",
+      "ran_few": "{{count}} команды выполнено",
+      "ran_many": "{{count}} команд выполнено",
+      "ran_other": "{{count}} команды выполнено",
+      "other_one": "{{count}} инструмент использован",
+      "other_few": "{{count}} инструмента использовано",
+      "other_many": "{{count}} инструментов использовано",
+      "other_other": "{{count}} инструмента использовано",
+      "failed_one": "{{count}} с ошибкой",
+      "failed_few": "{{count}} с ошибкой",
+      "failed_many": "{{count}} с ошибкой",
+      "failed_other": "{{count}} с ошибкой"
+    },
+    "separator": ", ",
     "status": {
       "running": "Выполняется",
-      "failed": "Ошибка",
       "declined": "Отклонено",
       "unavailable": "Нет результата"
     }
@@ -869,6 +889,7 @@
     "contextBytes": "Serialized context: {{bytes}} bytes · {{count}} messages",
     "unknownLimit": "Model context limit unknown. Bytes are not tokens; no context percentage is estimated.",
     "providerUsage": "Last provider request · {{purpose}} · {{model}} · input {{prompt}} tokens · output {{completion}} tokens · {{requestId}}",
+    "providerCache": "{{cached}} входных токенов получено из кэша промптов провайдера",
     "purpose": {
       "chat": "chat",
       "compaction": "compaction"

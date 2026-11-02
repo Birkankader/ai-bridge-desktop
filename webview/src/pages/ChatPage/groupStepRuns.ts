@@ -9,9 +9,6 @@ export type BodyItem =
   /** A run of consecutive messages that are nothing but tool steps, drawn as one card. */
   | { kind: 'steps'; messages: LoadedMessageDto[]; stepCount: number; summary: StepRunSummary };
 
-/** The kinds of work a compact step card can be titled by. */
-export type StepRunKind = 'reading' | 'searching' | 'exploring' | 'editing' | 'commands' | 'agentActivity';
-
 /**
  * What the run is actually doing, from its recorded results:
  * `running` while a call has no result and the reply is still streaming,
@@ -21,25 +18,27 @@ export type StepRunKind = 'reading' | 'searching' | 'exploring' | 'editing' | 'c
  */
 export type StepRunStatus = 'running' | 'failed' | 'declined' | 'unavailable' | 'completed';
 
+/** What a run did, counted the way its card says it: "Read 3 files, ran 2 commands". */
 export interface StepRunSummary {
-  kind: StepRunKind;
   /** Compact operations in the run, the secondary figure beside the title. */
   count: number;
   status: StepRunStatus;
+  /** The distinct files read and edited: one file read in thirty pages is one file. */
+  read: Set<string>;
+  edited: Set<string>;
+  searched: number;
+  commands: number;
+  other: number;
+  failed: number;
 }
 
-const READ_TOOLS = new Set(['Read', 'NotebookRead', 'read_file', 'list_files']);
-const SEARCH_TOOLS = new Set(['Grep', 'Glob', 'WebSearch', 'WebFetch', 'ToolSearch', 'search_files', 'git_status', 'git_diff', 'git_log']);
+const READ_TOOLS = new Set(['Read', 'NotebookRead', 'read_file']);
+const SEARCH_TOOLS = new Set([
+  'Grep', 'Glob', 'WebSearch', 'WebFetch', 'ToolSearch', 'search_files', 'list_files', 'git_status', 'git_diff', 'git_log',
+  'web_search', 'web_fetch',
+]);
 const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'edit_file', 'write_file']);
 const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'run_command', 'start_process']);
-
-/**
- * Looking around is one kind of work: reading a file, listing a folder and
- * searching the project are all exploring it. A run built from these is
- * "Exploring the project"; "Agent activity" stays for runs that mix in edits,
- * commands or other tools.
- */
-const EXPLORING_KINDS = new Set<StepRunKind>(['reading', 'searching', 'exploring']);
 
 /**
  * The native tools that are not part of a step run: `update_plan` is drawn as
@@ -52,20 +51,6 @@ const STATUS_RANK: Record<StepRunStatus, number> = {
   completed: 0, unavailable: 1, running: 2, declined: 3, failed: 4,
 };
 
-function kindOf(name: string): StepRunKind {
-  if (READ_TOOLS.has(name)) return 'reading';
-  if (SEARCH_TOOLS.has(name)) return 'searching';
-  if (EDIT_TOOLS.has(name)) return 'editing';
-  if (COMMAND_TOOLS.has(name)) return 'commands';
-  return 'agentActivity';
-}
-
-/** The title two kinds of work share when one run holds both. */
-function combineKinds(left: StepRunKind, right: StepRunKind): StepRunKind {
-  if (left === right) return left;
-  return EXPLORING_KINDS.has(left) && EXPLORING_KINDS.has(right) ? 'exploring' : 'agentActivity';
-}
-
 function statusOf(toolResult: LoadedMessageDto | undefined, isStreaming: boolean): StepRunStatus {
   switch (toolStatus(toolResult, isStreaming)) {
     case 'success': return 'completed';
@@ -76,18 +61,35 @@ function statusOf(toolResult: LoadedMessageDto | undefined, isStreaming: boolean
   }
 }
 
-/** The title and status of one step card, from the tools it actually holds. */
+function emptySummary(): StepRunSummary {
+  return { count: 0, status: 'completed', read: new Set(), edited: new Set(), searched: 0, commands: 0, other: 0, failed: 0 };
+}
+
+/** The file a call is about, or its own id when it names none, so it still counts once. */
+function targetOf(input: unknown, id: string): string {
+  const fields = input && typeof input === 'object' ? input as Record<string, unknown> : {};
+  const path = fields.path ?? fields.file_path ?? fields.notebook_path;
+  return typeof path === 'string' && path ? path : `call:${id}`;
+}
+
+function addCall(summary: StepRunSummary, name: string, input: unknown, id: string, status: StepRunStatus) {
+  summary.count += 1;
+  if (READ_TOOLS.has(name)) summary.read.add(targetOf(input, id));
+  else if (EDIT_TOOLS.has(name)) summary.edited.add(targetOf(input, id));
+  else if (SEARCH_TOOLS.has(name)) summary.searched += 1;
+  else if (COMMAND_TOOLS.has(name)) summary.commands += 1;
+  else summary.other += 1;
+  if (status === 'failed') summary.failed += 1;
+  if (STATUS_RANK[status] > STATUS_RANK[summary.status]) summary.status = status;
+}
+
+/** What one step card did and how it stands, from the tools it actually holds. */
 export function summarizeStepRun(messages: readonly LoadedMessageDto[]): StepRunSummary {
-  let kind: StepRunKind | null = null;
-  let count = 0;
-  let status: StepRunStatus = 'completed';
+  const summary = emptySummary();
   for (const message of messages) {
     if (message.nativeTool) {
-      count += 1;
-      const thisKind = kindOf(message.nativeTool.name);
-      kind = kind === null ? thisKind : combineKinds(kind, thisKind);
-      const thisStatus = nativeStatusOf(message.nativeTool);
-      if (STATUS_RANK[thisStatus] > STATUS_RANK[status]) status = thisStatus;
+      const tool = message.nativeTool;
+      addCall(summary, tool.name, tool.arguments, tool.toolCallId, nativeStatusOf(tool));
       continue;
     }
     const content = message.message?.content;
@@ -95,14 +97,10 @@ export function summarizeStepRun(messages: readonly LoadedMessageDto[]): StepRun
     for (const block of content) {
       if (block.type !== ContentBlockType.ToolUse) continue;
       const use = block as ToolUseBlockDto & { tool_result?: LoadedMessageDto };
-      count += 1;
-      const thisKind = kindOf(use.name);
-      kind = kind === null ? thisKind : combineKinds(kind, thisKind);
-      const thisStatus = statusOf(use.tool_result, message.isStreaming ?? false);
-      if (STATUS_RANK[thisStatus] > STATUS_RANK[status]) status = thisStatus;
+      addCall(summary, use.name, use.input, use.id, statusOf(use.tool_result, message.isStreaming ?? false));
     }
   }
-  return { kind: kind ?? 'agentActivity', count, status };
+  return summary;
 }
 
 /** A native call's outcome in the run's vocabulary; nothing is inferred from its text. */
@@ -118,16 +116,20 @@ function nativeStatusOf(tool: NativeToolProjection): StepRunStatus {
 }
 
 /**
- * One message's contribution to a run, merged as the run is built. Merging is
- * O(1) in the number of earlier messages, so a long run costs one pass per
- * message rather than re-summarising the whole run on every append.
+ * One message's contribution, merged into the run being built, which it changes
+ * and returns. Merging costs only the new message's calls, so a long run takes
+ * one pass per message rather than re-summarising the whole run on every append.
  */
-export function mergeStepRunSummaries(left: StepRunSummary, right: StepRunSummary): StepRunSummary {
-  return {
-    kind: combineKinds(left.kind, right.kind),
-    count: left.count + right.count,
-    status: STATUS_RANK[right.status] > STATUS_RANK[left.status] ? right.status : left.status,
-  };
+export function mergeStepRunSummaries(run: StepRunSummary, next: StepRunSummary): StepRunSummary {
+  run.count += next.count;
+  next.read.forEach(path => run.read.add(path));
+  next.edited.forEach(path => run.edited.add(path));
+  run.searched += next.searched;
+  run.commands += next.commands;
+  run.other += next.other;
+  run.failed += next.failed;
+  if (STATUS_RANK[next.status] > STATUS_RANK[run.status]) run.status = next.status;
+  return run;
 }
 
 /**
@@ -145,6 +147,17 @@ export function isStepOnlyMessage(message: LoadedMessageDto): boolean {
   );
 }
 
+/**
+ * The text of a built-in reply that only called a tool: most models send it empty
+ * or as a line break, and it draws nothing. It stays in the journal; as a row it
+ * would only split the steps on both sides of it into runs of one.
+ */
+function isBlankNativeReply(message: LoadedMessageDto): boolean {
+  if (message.runtimeId !== 'native' || message.type !== LoadedMessageType.Assistant || message.nativeTool) return false;
+  const content: unknown = message.message?.content;
+  return !content || (typeof content === 'string' && content.trim() === '');
+}
+
 function stepsIn(message: LoadedMessageDto): number {
   if (message.nativeTool) return 1;
   const content = message.message?.content;
@@ -154,17 +167,18 @@ function stepsIn(message: LoadedMessageDto): number {
 /**
  * Folds a send's reply into rows and step cards: each maximal run of
  * step-only messages becomes one `steps` item, everything else stays a row.
- * Order is untouched, and no message is dropped or edited — a native
- * `update_plan` row is not an item at all, because the plan is drawn as itself.
+ * Order is untouched, and no message is edited; a native `update_plan` row and a
+ * blank native reply are not items at all, because they draw nothing here.
  *
- * A run of one step is not a run: a card around the only call says "Editing
- * files · 1 step" where the row itself would say "Editing src/math.js". It is
+ * A run of one step is not a run: a card around the only call says "Edited 1
+ * file · 1 step" where the row itself would say "Edited src/math.js". It is
  * drawn as the step's own row, and its details still open on click.
  */
 export function groupStepRuns(messages: readonly LoadedMessageDto[]): BodyItem[] {
   const items: BodyItem[] = [];
   for (const message of messages) {
     if (message.nativeTool && HIDDEN_NATIVE_TOOLS.has(message.nativeTool.name)) continue;
+    if (isBlankNativeReply(message)) continue;
     if (isStepOnlyMessage(message)) {
       const summary = summarizeStepRun([message]);
       const last = items[items.length - 1];

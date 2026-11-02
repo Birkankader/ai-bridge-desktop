@@ -196,6 +196,7 @@ fn top_windows() -> Vec<TopWindow> {
         // SAFETY: a plain window query.
         .filter(|hwnd| unsafe { IsWindowVisible(*hwnd) }.as_bool() && !is_cloaked(*hwnd))
         .map(TopWindow::new)
+        .filter(|window| window.class_name != super::win_frame::CLASS_NAME)
         .collect()
 }
 

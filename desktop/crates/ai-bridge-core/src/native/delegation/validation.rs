@@ -1,8 +1,6 @@
 use super::{terminal, types::*, *};
-/// The most model requests a root run can make: `requestBudget` is clamped to 300 and compaction
-/// adds its own, with room to spare. An earlier release could write more than its own limit of 32
-/// here when a chat's budget allowed it, and such a history must still open.
-const MAX_PARENT_REQUESTS: u64 = 1024;
+/// A root run has no limit on its requests, so this is only the largest number the journal can carry.
+const MAX_PARENT_REQUESTS: u64 = MAX_SAFE_USAGE;
 fn invalid() -> String {
     "Native delegation ownership/receipt metadata is invalid; history was preserved".into()
 }

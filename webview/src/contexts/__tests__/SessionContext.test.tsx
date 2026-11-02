@@ -178,6 +178,26 @@ describe('SessionContext', () => {
     });
   });
 
+  it('starts a built-in chat in bypass only when the user picks it, and never when bypass is disabled', () => {
+    mockSettings = { settings: { harness: 'native' }, isLoading: false };
+    mockClaudeSettings = { permissions: { defaultMode: 'bypassPermissions' } };
+    mockPathname = '/';
+    let current!: ReturnType<typeof useSessionContext>;
+    const onMount = (context: ReturnType<typeof useSessionContext>) => { current = context; };
+    const view = render(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
+    expect(current.inputMode).toBe('ask_before_edit');
+    expect(current.requestedInputMode).toBe('ask_before_edit');
+
+    act(() => current.setInputMode('bypass'));
+    expect(current.inputMode).toBe('bypass');
+    expect(current.requestedInputMode).toBe('bypass');
+
+    mockClaudeSettings = { permissions: { disableBypassPermissionsMode: 'disable' } };
+    view.rerender(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
+    expect(current.availableModes).toEqual(['ask_before_edit', 'plan']);
+    expect(current.inputMode).toBe('ask_before_edit');
+  });
+
   it('keeps a restored native runtime authoritative outside the first rail page and scoped to its session', async () => {
     mockSettings = { settings: { harness: 'claude' }, isLoading: false };
     mockClaudeSettings = { permissions: { defaultMode: 'bypassPermissions' } };
@@ -201,7 +221,8 @@ describe('SessionContext', () => {
     expect(current.currentSession).toBeNull();
     expect(current.currentSessionHarness).toBe('native');
     expect(current.inputMode).toBe('ask_before_edit');
-    expect(current.availableModes).toEqual(['ask_before_edit', 'plan']);
+    // A repository's defaultMode above must not start a built-in chat in bypass, though the user may pick it.
+    expect(current.availableModes).toEqual(['ask_before_edit', 'plan', 'bypass']);
     const harness = resolveChatHarness(current.currentSession, 'claude', current.currentSessionHarness);
     expect(harness).toBe('native');
     expect(engineCapabilitiesFor(harness)).toMatchObject({ attachments: false, mcp: true, modelSwitch: true });

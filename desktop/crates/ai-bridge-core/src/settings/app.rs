@@ -422,8 +422,8 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
             )
         }
         "autoOpenDiffOnPermission" | "chatPagination" | "includeNestedSessions" | "softWrap"
-        | "messageNavigator" | "lowResourceMode" | "computerUse" | "webTools"
-        | "useCtrlEnterToSend" | "focusInputOnEditorContext" | "autoResumeOnLimit"
+        | "messageNavigator" | "lowResourceMode" | "computerUse" | "computerUseFullControl"
+        | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext" | "autoResumeOnLimit"
         | "autoResumeDefaultReset" | "attachEditorContext" | "syncModelToDefault"
         | "checkForUpdatesOnStart"
             if !value.is_boolean() =>
@@ -1154,6 +1154,7 @@ mod tests {
             "messageNavigator",
             "lowResourceMode",
             "computerUse",
+            "computerUseFullControl",
             "webTools",
             "useCtrlEnterToSend",
             "focusInputOnEditorContext",

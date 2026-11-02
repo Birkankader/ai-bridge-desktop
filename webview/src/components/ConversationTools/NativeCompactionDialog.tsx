@@ -157,6 +157,7 @@ function CompactionContent({ sessionId, workingDir }: { sessionId: string; worki
           <p className="text-xs text-text-secondary">{t('compaction.unknownLimit')}</p>
           {usage && <p className="break-all text-xs text-text-secondary">{t('compaction.providerUsage', { purpose: t(`compaction.purpose.${usage.purpose}`), model: usage.model,
             prompt: usage.promptTokens ?? t('compaction.unknown'), completion: usage.completionTokens ?? t('compaction.unknown'), requestId: usage.requestId })}</p>}
+          {usage?.cachedPromptTokens != null && <p className="text-xs text-text-secondary">{t('compaction.providerCache', { cached: usage.cachedPromptTokens })}</p>}
         </div>
       </details>
     </section>}

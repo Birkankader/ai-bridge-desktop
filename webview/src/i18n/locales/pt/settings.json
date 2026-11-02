@@ -113,9 +113,6 @@
     "endpointNeedsMessages": "Este protocolo precisa de uma URL terminada em /messages. Até lá, os chats não podem começar.",
     "model": "Modelo do AI Bridge",
     "modelDescription": "Identificador de modelo aceito pelo gateway para todos os projetos.",
-    "requestBudget": "Model-request budget",
-    "requestBudgetDescription": "Maximum model requests in one turn (1–300). When it is reached the turn pauses; send a message to continue.",
-    "requestBudgetError": "Enter a whole number between 1 and 300.",
     "contextWindow": "Context window (tokens)",
     "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
     "contextWindowUnknown": "Unknown",
@@ -304,6 +301,11 @@
     "computerUse": {
       "label": "Uso do computador (experimental)",
       "description": "Permite que o agente veja a tela e use o mouse e o teclado, dentro das configurações de permissão."
+    },
+    "computerUseFullControl": {
+      "label": "Controle total do computador",
+      "description": "O uso do computador funciona sem perguntar antes de cada ação; age em seu nome e uma restauração não pode desfazê-lo.",
+      "builtInOnly": "Somente o agente integrado pode usar isto."
     },
     "webTools": {
       "label": "Ferramentas de páginas web e shaders (experimental)",

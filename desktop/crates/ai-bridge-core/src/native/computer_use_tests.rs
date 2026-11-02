@@ -86,6 +86,16 @@ fn turn_on(rig: &TestRig, on: bool) {
     std::fs::write(file, format!("export default {{\"computerUse\":{on}}};\n")).unwrap();
 }
 
+fn hand_over(rig: &TestRig) {
+    let file = rig.paths.settings_file();
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(
+        file,
+        "export default {\"computerUse\":true,\"computerUseFullControl\":true};\n",
+    )
+    .unwrap();
+}
+
 fn offered(requests: &[Value], index: usize) -> bool {
     let name = model_name(SERVER_ID, "screenshot");
     requests[index]["tools"]
@@ -196,6 +206,84 @@ async fn a_screenshot_needs_approval_stays_out_of_the_journal_and_reaches_the_ne
 }
 
 #[tokio::test]
+async fn a_handed_over_computer_runs_every_call_without_a_card_and_keeps_the_record() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use-handed-over");
+    let session = "native-computer-use-handed-over";
+    let helper = tempfile::tempdir().unwrap();
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(fixture(helper.path()));
+    let name = model_name(SERVER_ID, "screenshot");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("one", &name, json!({})), ("two", &name, json!({}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    hand_over(&rig);
+    // Nothing answers a card here: a card would hold the turn until the test times out.
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "look twice"), "handed-over")
+        .await
+        .unwrap();
+
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let of = |kind: &str| {
+        records
+            .iter()
+            .filter(|record| record["event"]["type"] == kind)
+            .collect::<Vec<_>>()
+    };
+    assert!(of("permission_requested").is_empty());
+    let granted = of("permission_granted");
+    assert_eq!(granted.len(), 2);
+    assert!(granted
+        .iter()
+        .all(|record| record["event"]["scope"] == "setting"));
+    assert_eq!(granted[0]["event"]["preview"]["serverName"], "Computer use");
+    assert_eq!(of("tool_result").len(), 2);
+    let requests = gateway.requests.lock().unwrap();
+    assert!(requests[0]["messages"]
+        .to_string()
+        .contains("handed the computer over"));
+}
+
+#[tokio::test]
+async fn a_project_cannot_hand_the_computer_over() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use-project-hand-over");
+    let session = "native-computer-use-project-hand-over";
+    let project_settings = std::path::Path::new(&cwd).join(".ai-bridge");
+    std::fs::create_dir_all(&project_settings).unwrap();
+    std::fs::write(
+        project_settings.join("settings.json"),
+        r#"{"computerUseFullControl":true}"#,
+    )
+    .unwrap();
+    let helper = tempfile::tempdir().unwrap();
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(fixture(helper.path()));
+    let name = model_name(SERVER_ID, "screenshot");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("shot", &name, json!({}))]),
+        Reply::final_text("seen"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    turn_on(&rig, true);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "look");
+    let running = tokio::spawn(async move { native.execute(request, "project-hand-over").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(gateway.requests.lock().unwrap()[0]["messages"]
+        .to_string()
+        .contains("each after an approval"));
+}
+
+#[tokio::test]
 async fn turning_the_setting_off_stops_a_running_turn_from_using_it() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-computer-use-off");
@@ -299,7 +387,8 @@ fn only_the_newest_screenshots_are_sent_as_pictures() {
         json!({"type":"turn_started","messageId":"m","content":"look"}),
     )];
     let mut seq = 1;
-    for index in 0..4 {
+    let mut views = Vec::new();
+    for index in 0..9 {
         // Each screenshot is different, as a real screen is.
         bytes.push(index);
         let hash = super::super::mcp::digest(&bytes);
@@ -315,6 +404,12 @@ fn only_the_newest_screenshots_are_sent_as_pictures() {
             seq,
             json!({"type":"tool_result","toolCallId":id,"name":"mcp_x","isError":false,"content":{"content":"{}","truncated":false,"images":[{"type":"image","fileName":"screenshot.png","mimeType":"image/png","path":format!("images/{hash}.png"),"sha256":hash,"bytes":bytes.len()}]}}),
         ));
+        views.push(project(
+            &records,
+            &Summary::default(),
+            u64::MAX,
+            Some(dir.path()),
+        ));
     }
     let pictures = |view: &[Value]| {
         view.iter()
@@ -324,14 +419,111 @@ fn only_the_newest_screenshots_are_sent_as_pictures() {
             .filter(|block| block["type"] == "image_url")
             .count()
     };
-    let view = project(&records, &Summary::default(), u64::MAX, Some(dir.path()));
-    assert_eq!(pictures(&view), 3);
+    let counts = views.iter().map(|view| pictures(view)).collect::<Vec<_>>();
+    assert_eq!(counts, [1, 2, 3, 4, 5, 6, 7, 3, 4]);
+    let view = views.last().unwrap();
     assert!(view.iter().any(|message| message["content"]
         .to_string()
         .contains("older screenshot not sent")));
+    // Between two drops the history only grows, so the provider's cache of it stays good.
+    for pair in views[..7].windows(2).chain(views[7..].windows(2)) {
+        assert_eq!(pair[1][..pair[0].len()], pair[0][..]);
+    }
     // The source a summary is hashed from never reads a file.
     assert_eq!(
         pictures(&project(&records, &Summary::default(), u64::MAX, None)),
         0
     );
+}
+
+// Bypass mode reaches computer use like any other MCP server, so its tests share this fixture.
+#[tokio::test]
+async fn bypass_runs_edits_commands_and_mcp_calls_without_a_card() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-bypass");
+    let session = "native-bypass";
+    let helper = tempfile::tempdir().unwrap();
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(fixture(helper.path()));
+    let name = model_name(SERVER_ID, "screenshot");
+    let command = if cfg!(windows) {
+        "Write-Output bypassed"
+    } else {
+        "printf bypassed"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![
+            (
+                "edit",
+                "write_file",
+                json!({"path":"file.txt","content":"one"}),
+            ),
+            ("command", "run_command", json!({"command":command})),
+            ("shot", &name, json!({})),
+        ]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    turn_on(&rig, true);
+    let mut request = turn(session, &cwd, "go on");
+    request.mode = Some("bypass".into());
+    // Nothing answers a card here: a card would hold the turn until the test times out.
+    rig.services
+        .native
+        .execute(request, "bypass")
+        .await
+        .unwrap();
+
+    assert!(std::path::Path::new(&cwd).join("file.txt").exists());
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let of = |kind: &str| {
+        records
+            .iter()
+            .filter(|record| record["event"]["type"] == kind)
+            .collect::<Vec<_>>()
+    };
+    assert!(of("permission_requested").is_empty());
+    let granted = of("permission_granted");
+    assert_eq!(granted.len(), 3);
+    assert!(granted
+        .iter()
+        .all(|record| record["event"]["scope"] == "mode"));
+    let of_command = granted
+        .iter()
+        .find(|record| record["event"]["name"] == "run_command")
+        .unwrap();
+    assert_eq!(of_command["event"]["network"], cfg!(windows));
+    let requests = gateway.requests.lock().unwrap();
+    assert!(requests[0]["messages"]
+        .to_string()
+        .contains("Current mode: bypass"));
+}
+
+#[tokio::test]
+async fn bypass_still_asks_before_a_change_under_git() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-bypass-git");
+    let session = "native-bypass-git";
+    std::fs::create_dir_all(std::path::Path::new(&cwd).join(".git/hooks")).unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "edit",
+            "write_file",
+            json!({"path":".git/hooks/pre-commit","content":"one"}),
+        )]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let mut request = turn(session, &cwd, "go on");
+    request.mode = Some("bypass".into());
+    let running = tokio::spawn(async move { native.execute(request, "bypass-git").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &permission, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(!std::path::Path::new(&cwd)
+        .join(".git/hooks/pre-commit")
+        .exists());
 }

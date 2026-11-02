@@ -7,10 +7,10 @@
 use super::config::Profile;
 use serde_json::{json, Value};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -20,9 +20,20 @@ const MAX_RESPONSE: usize = 32 * 1024 * 1024;
 const MAX_ERROR_BODY: usize = 8 * 1024;
 const MAX_ATTEMPTS: usize = 4;
 const RETRY_CAP: Duration = Duration::from_secs(60);
-const RETRYABLE: [u16; 7] = [408, 429, 500, 502, 503, 504, 529];
+/// A refusal of this very request: it would be refused however long it waited. Every other status is
+/// waited out, a used-up credit or a blocked gateway included, because a user may leave a turn running
+/// for days.
+const REFUSED: [u16; 7] = [400, 401, 404, 405, 413, 415, 422];
+fn retryable(status: u16) -> bool {
+    // A redirect is never followed, so it would answer the same however long the turn waited.
+    !(300..400).contains(&status) && !REFUSED.contains(&status)
+}
 /// The Messages API requires a bound on the answer; a chat request without one uses this.
 const ANTHROPIC_DEFAULT_MAX_TOKENS: u64 = 8192;
+const LATER_SYSTEM: &str = "Notice from the AI Bridge harness, not written by the user:";
+/// Gateways that refused a request with cache markers and took the same request without them. Lost
+/// with the process, so a gateway that learns the field is tried again at the next start.
+static REFUSES_CACHE_MARKERS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 const CONTEXT_OVERFLOW: &str =
     "Provider rejected the request because it exceeds the model context window.";
 const OVERFLOW_MARKERS: [&str; 8] = [
@@ -39,23 +50,23 @@ fn mentions_overflow(text: &str) -> bool {
     let text = text.to_lowercase();
     OVERFLOW_MARKERS.iter().any(|marker| text.contains(marker))
 }
-/// Failures time can fix: the provider could not be reached, asked to be retried or broke off.
-const OUTAGES: [&str; 6] = [
-    "Provider connection failed",
-    "Provider asked to retry after ",
-    "Provider did not return a response",
-    "Provider is overloaded",
-    "Provider stream was interrupted",
-    "Provider stream ended",
-];
-/// Whether waiting can help. A refusal (a revoked key, a missing model, a bad request) is not an
-/// outage, because the same request would be refused however long it waited.
+/// Whether asking again can help: the provider could not be reached, asked to be retried, broke off,
+/// reported an error of its own or sent a malformed reply, which the next reply need not be. A refusal
+/// (a revoked key, a missing model, a bad request) is not an outage, because the same request would be
+/// refused however long it waited.
 pub fn outage(error: &str) -> bool {
-    OUTAGES.iter().any(|prefix| error.starts_with(prefix))
-        || error
-            .strip_prefix("Provider returned HTTP ")
-            .and_then(|rest| rest.trim_end_matches('.').parse::<u16>().ok())
-            .is_some_and(|status| RETRYABLE.contains(&status))
+    match error.strip_prefix("Provider returned HTTP ") {
+        Some(rest) => rest
+            .trim_end_matches('.')
+            .parse::<u16>()
+            .is_ok_and(retryable),
+        None => {
+            error.starts_with("Provider ")
+                && !context_overflow(error)
+                && !error.contains("for this purpose")
+                && !error.contains("allows none")
+        }
+    }
 }
 /// The wait a provider asked for, when it asked for more than a request's own retries cover.
 pub fn retry_after(error: &str) -> Option<u64> {
@@ -243,9 +254,12 @@ fn openai_frame(raw: &Value) -> Frame {
 }
 
 /// The Messages API requires alternating roles and one `system` field, so the OpenAI-shaped
-/// projection is translated here rather than by changing the shared context builder.
+/// projection is translated here rather than by changing the shared context builder. Only the system
+/// messages before the conversation go to that field: it comes before every message, so one added
+/// later would change the prefix of the whole history. A later one stays where it happened, as text.
 fn anthropic_messages(messages: &[Value]) -> (Option<String>, Vec<Value>) {
     let mut system: Vec<String> = Vec::new();
+    let mut leading = true;
     let mut out: Vec<Value> = Vec::new();
     let mut push = |role: &str, blocks: Vec<Value>| {
         if blocks.is_empty() {
@@ -261,10 +275,19 @@ fn anthropic_messages(messages: &[Value]) -> (Option<String>, Vec<Value>) {
     };
     for message in messages {
         let role = message["role"].as_str().unwrap_or("");
+        leading = leading && role == "system";
         match role {
-            "system" => {
+            "system" if leading => {
                 if let Some(text) = message["content"].as_str() {
                     system.push(text.to_owned());
+                }
+            }
+            "system" => {
+                if let Some(text) = message["content"].as_str() {
+                    push(
+                        "user",
+                        vec![json!({"type":"text","text":format!("{LATER_SYSTEM}\n{text}")})],
+                    );
                 }
             }
             "tool" => {
@@ -350,10 +373,16 @@ fn input_schema(value: Value) -> Value {
     }
 }
 
+/// `input_tokens` is only what the cache did not cover. `prompt_tokens` is the size of the prompt, as
+/// on the other protocol, because the context budget and compaction read it as that.
 fn anthropic_usage(usage: &Value) -> Value {
     let mut normalized = usage.clone();
-    if let Some(input) = usage.get("input_tokens").filter(|value| value.is_number()) {
-        normalized["prompt_tokens"] = input.clone();
+    if let Some(input) = usage.get("input_tokens").and_then(Value::as_u64) {
+        let cached = ["cache_creation_input_tokens", "cache_read_input_tokens"]
+            .iter()
+            .filter_map(|key| usage.get(*key).and_then(Value::as_u64))
+            .sum::<u64>();
+        normalized["prompt_tokens"] = json!(input + cached);
     }
     if let Some(output) = usage.get("output_tokens").filter(|value| value.is_number()) {
         normalized["completion_tokens"] = output.clone();
@@ -434,12 +463,48 @@ fn frame(wire: Wire, raw: &Value) -> Frame {
     }
 }
 
+/// How much of a prompt the provider served from its cache, under the name its protocol reports it:
+/// the Messages API, OpenAI, or DeepSeek's own field. `None` when it says nothing about a cache.
+pub fn cached_prompt_tokens(usage: &Value) -> Option<u64> {
+    usage["cache_read_input_tokens"]
+        .as_u64()
+        .or_else(|| usage["prompt_tokens_details"]["cached_tokens"].as_u64())
+        .or_else(|| usage["prompt_cache_hit_tokens"].as_u64())
+}
+
+/// The Messages API caches only up to a marker. The tools and the system prompt each get one, so a
+/// change to the system prompt keeps the tools, and the end of the conversation gets the one that
+/// moves forward with every request. Each request reads what the one before it wrote.
+fn mark_cache(body: &mut Value) {
+    let marker = json!({"type":"ephemeral"});
+    if let Some(tool) = body["tools"].as_array_mut().and_then(|t| t.last_mut()) {
+        tool["cache_control"] = marker.clone();
+    }
+    if let Some(text) = body["system"].as_str() {
+        body["system"] = json!([{"type":"text","text":text,"cache_control":marker}]);
+    }
+    let last = body["messages"]
+        .as_array_mut()
+        .and_then(|messages| messages.last_mut())
+        .and_then(|message| message["content"].as_array_mut())
+        .and_then(|blocks| {
+            // An empty text block cannot carry a marker.
+            blocks
+                .iter_mut()
+                .rfind(|block| block["type"] != "text" || block["text"] != "")
+        });
+    if let Some(block) = last {
+        block["cache_control"] = marker;
+    }
+}
+
 fn body(
     wire: Wire,
     profile: &Profile,
     messages: &[Value],
     tools: &[Value],
     max_tokens: Option<u64>,
+    cache_markers: bool,
 ) -> Value {
     let mut body = context(messages, tools);
     body["model"] = profile.public["model"].clone();
@@ -462,6 +527,9 @@ fn body(
                 body["tools"] = json!(anthropic_tools(tools));
             }
             body["max_tokens"] = json!(max_tokens.unwrap_or(ANTHROPIC_DEFAULT_MAX_TOKENS));
+            if cache_markers {
+                mark_cache(&mut body);
+            }
         }
     }
     body
@@ -528,8 +596,9 @@ async fn stream_with(
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(60))
-        .timeout(Duration::from_secs(300))
+        // A model may think for minutes between two bytes, and nothing limits a whole reply: a request
+        // cut off at a fixed time would be sent again for ever and never finish.
+        .read_timeout(Duration::from_secs(300))
         .build()
         .map_err(|_| "Could not initialize provider transport.")?;
     if cancel.load(Ordering::SeqCst) {
@@ -540,7 +609,14 @@ async fn stream_with(
         json!({"type":"provider_request","requestId":request_identity,"purpose":purpose,"protocol":profile.public["protocol"],"model":profile.public["model"],"messageCount":messages.len(),"contextJsonBytes":context_bytes(&messages,&tools),"toolsetId":super::mcp::hash(&json!({"definitions":tools,"mcp":[]}))}),
         None,
     )?;
-    let request_body = body(wire, profile, &messages, &tools, max_tokens).to_string();
+    let endpoint = profile.public["endpoint"].as_str().unwrap_or("");
+    // A summary or a sampling request is sent once, so a marker on it only pays for the write.
+    let mut cache_markers = wire == Wire::Anthropic
+        && purpose == "chat"
+        && !super::lock(&REFUSES_CACHE_MARKERS).contains(endpoint);
+    let mut markers_dropped = false;
+    let mut request_body =
+        body(wire, profile, &messages, &tools, max_tokens, cache_markers).to_string();
     let mut response = None;
     for attempt in 1..=max_attempts {
         if cancel.load(Ordering::SeqCst) {
@@ -559,6 +635,9 @@ async fn stream_with(
         let candidate = tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result};
         match candidate {
             Ok(candidate) if candidate.status().is_success() => {
+                if markers_dropped {
+                    super::lock(&REFUSES_CACHE_MARKERS).insert(endpoint.to_owned());
+                }
                 response = Some(candidate);
                 break;
             }
@@ -583,7 +662,17 @@ async fn stream_with(
                     let detail = text.chars().take(1024).collect::<String>();
                     return Err(format!("{CONTEXT_OVERFLOW} {detail}"));
                 }
-                if RETRYABLE.contains(&status) {
+                // A gateway may implement the Messages API without `cache_control` and say so in
+                // words of its own. A refusal costs nothing, so the same request goes once without
+                // the markers, and the chat keeps working with no cache instead of failing.
+                if status == 400 && cache_markers {
+                    cache_markers = false;
+                    markers_dropped = true;
+                    request_body =
+                        body(wire, profile, &messages, &tools, max_tokens, false).to_string();
+                    continue;
+                }
+                if retryable(status) {
                     if let Some(seconds) = explicit_retry_seconds(Some(&headers), &text) {
                         if seconds > 60 {
                             return Err(format!(
@@ -592,7 +681,7 @@ async fn stream_with(
                         }
                     }
                 }
-                if !RETRYABLE.contains(&status) || attempt == max_attempts {
+                if !retryable(status) || attempt == max_attempts {
                     return Err(format!("Provider returned HTTP {status}."));
                 }
                 let delay = retry_delay(Some(&headers), &text, attempt);
@@ -724,6 +813,8 @@ async fn stream_with(
                             }
                             None => usage,
                         };
+                        // The cache fields arrive in one frame and may be repeated in another.
+                        let merged = anthropic_usage(&merged);
                         usage_total = Some(merged.clone());
                         merged
                     }
@@ -846,6 +937,67 @@ async fn stream_with(
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_system_message_after_the_conversation_began_stays_in_its_place() {
+        let (system, messages) = anthropic_messages(&[
+            json!({"role":"system","content":"policy"}),
+            json!({"role":"system","content":"mode"}),
+            json!({"role":"user","content":"hello"}),
+            json!({"role":"assistant","tool_calls":[{"id":"c","function":{"name":"n","arguments":"{}"}}]}),
+            json!({"role":"tool","tool_call_id":"c","content":"result"}),
+            json!({"role":"system","content":"hook said this"}),
+            json!({"role":"assistant","content":"answer"}),
+        ]);
+        assert_eq!(system.as_deref(), Some("policy\n\nmode"));
+        assert_eq!(messages.len(), 4);
+        // The tool result stays first in its message, as the API requires.
+        let blocks = messages[2]["content"].as_array().unwrap();
+        assert_eq!(blocks[0]["type"], "tool_result");
+        let notice = blocks[1]["text"].as_str().unwrap();
+        assert!(notice.starts_with(LATER_SYSTEM) && notice.ends_with("hook said this"));
+    }
+
+    #[test]
+    fn only_a_request_that_asks_for_cache_markers_carries_them() {
+        let anthropic = profile("anthropic_messages");
+        let messages = [
+            json!({"role":"system","content":"policy"}),
+            json!({"role":"user","content":[{"type":"text","text":"hi"},{"type":"text","text":""}]}),
+        ];
+        let tools = [
+            json!({"function":{"name":"a"}}),
+            json!({"function":{"name":"b"}}),
+        ];
+        let plain = body(Wire::Anthropic, &anthropic, &messages, &tools, None, false);
+        assert!(!plain.to_string().contains("cache_control"));
+        assert_eq!(plain["system"], "policy");
+        let marked = body(Wire::Anthropic, &anthropic, &messages, &tools, None, true);
+        assert!(marked["tools"][0].get("cache_control").is_none());
+        assert_eq!(marked["tools"][1]["cache_control"]["type"], "ephemeral");
+        assert_eq!(marked["system"][0]["text"], "policy");
+        assert_eq!(marked["system"][0]["cache_control"]["type"], "ephemeral");
+        // The marker skips the empty block, which could not carry it.
+        let blocks = &marked["messages"][0]["content"];
+        assert_eq!(blocks[0]["cache_control"]["type"], "ephemeral");
+        assert!(blocks[1].get("cache_control").is_none());
+        // The other protocol caches by itself and has no such field.
+        let openai = profile("openai_chat_completions");
+        let openai = body(Wire::OpenAi, &openai, &messages, &tools, None, true);
+        assert!(!openai.to_string().contains("cache_control"));
+    }
+
+    #[test]
+    fn the_cached_share_of_a_prompt_is_read_under_each_providers_name() {
+        for usage in [
+            json!({"cache_read_input_tokens":5}),
+            json!({"prompt_tokens_details":{"cached_tokens":5}}),
+            json!({"prompt_cache_hit_tokens":5}),
+        ] {
+            assert_eq!(cached_prompt_tokens(&usage), Some(5));
+        }
+        assert_eq!(cached_prompt_tokens(&json!({"prompt_tokens":5})), None);
+    }
+
     fn profile(protocol: &str) -> Profile {
         Profile {
             id: "p".into(),
@@ -890,17 +1042,19 @@ mod tests {
             "Provider returned HTTP 429.",
             "Provider returned HTTP 503.",
             "Provider returned HTTP 529.",
+            "Provider returned HTTP 402.",
+            "Provider returned HTTP 403.",
+            "Provider reported an error (details retained in raw event).",
+            "Provider sent malformed JSON.",
         ] {
             assert!(outage(error), "{error}");
         }
         for error in [
             "Provider returned HTTP 400.",
+            "Provider returned HTTP 307.",
             "Provider returned HTTP 401.",
-            "Provider returned HTTP 403.",
             "Provider returned HTTP 404.",
-            "Provider reported an error (details retained in raw event).",
             "Provider rejected the request because it exceeds the model context window.",
-            "Provider sent malformed JSON.",
             "Native model loop panicked; execution stopped",
             "",
         ] {
@@ -1001,7 +1155,7 @@ mod tests {
             &json!({"type":"message_start","message":{"usage":{"input_tokens":7,"output_tokens":1,"cache_read_input_tokens":3}}}),
         );
         let usage = usage.usage.unwrap();
-        assert_eq!(usage["prompt_tokens"], 7);
+        assert_eq!(usage["prompt_tokens"], 10);
         assert_eq!(usage["completion_tokens"], 1);
         assert_eq!(usage["cache_read_input_tokens"], 3);
         let final_usage = anthropic_frame(&json!({"type":"message_delta","delta":{"stop_reason":"refusal"},"usage":{"output_tokens":9}})).usage.unwrap();
@@ -1048,6 +1202,7 @@ mod tests {
             &messages,
             &tools,
             None,
+            false,
         );
         assert_eq!(request["system"], "Be exact.");
         assert_eq!(request["max_tokens"], ANTHROPIC_DEFAULT_MAX_TOKENS);
@@ -1079,6 +1234,7 @@ mod tests {
             &messages,
             &tools,
             Some(300),
+            false,
         );
         assert_eq!(openai["max_tokens"], 300);
         assert_eq!(openai["stream_options"]["include_usage"], true);
@@ -1098,6 +1254,7 @@ mod tests {
             &messages,
             &[],
             Some(100),
+            false,
         );
         let content = request["messages"][0]["content"].as_array().unwrap();
         assert_eq!(content[1]["type"], "image");

@@ -9,6 +9,7 @@
 //! answered once with "allow"; the report records turns, tool calls, errors and duration. These
 //! are observations, not assertions: a small model may fail a scenario, and the report says so.
 use super::*;
+use crate::tasks::{TurnRequest, Work};
 use crate::testing::{RecordingSink, TestRig};
 use serde_json::json;
 use std::{
@@ -23,7 +24,7 @@ use std::{
 
 const PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
-const SCENARIO_VERSION: u32 = 1;
+const SCENARIO_VERSION: u32 = 2;
 
 fn write(path: &Path, text: &str) {
     if let Some(parent) = path.parent() {
@@ -108,6 +109,7 @@ async fn auto_answer(
     sink: Arc<RecordingSink>,
     stop: Arc<AtomicBool>,
     session: String,
+    cwd: String,
 ) {
     let mut answered = HashSet::new();
     let mut run: Option<String> = None;
@@ -120,6 +122,28 @@ async fn auto_answer(
                 continue;
             };
             if payload["sessionId"] != session.as_str() {
+                continue;
+            }
+            // A delegated child's card reaches the root as its task's pending permission.
+            let task = &payload["event"]["task"];
+            let pending = &task["pendingPermission"];
+            if payload["event"]["type"] == "delegation_task_updated" && pending.is_object() {
+                let request = pending["requestId"].as_str().unwrap_or("");
+                if answered.insert(request.to_owned()) {
+                    let _ = native.answer_native_task(
+                        &cwd,
+                        &session,
+                        task["rootRunId"].as_str().unwrap_or(""),
+                        task["taskId"].as_str().unwrap_or(""),
+                        task["childSessionId"].as_str().unwrap_or(""),
+                        task["childRunId"].as_str().unwrap_or(""),
+                        request,
+                        pending["toolCallId"].as_str().unwrap_or(""),
+                        true,
+                        false,
+                        false,
+                    );
+                }
                 continue;
             }
             if payload["event"]["type"] != "permission_requested" {
@@ -155,7 +179,7 @@ struct Scenario {
     image: bool,
 }
 
-const SCENARIOS: [Scenario; 12] = [
+const SCENARIOS: [Scenario; 14] = [
     Scenario { name: "read", prompt: "Read src/lib.rs and report the add function signature in one line, then stop.", image: false },
     Scenario { name: "typo", prompt: "README.md contains the misspelling 'recieve'. Fix it to 'receive'.", image: false },
     Scenario { name: "fix-test", prompt: "The add function in src/lib.rs is wrong. Fix it so it adds, then run cargo test and report the result.", image: false },
@@ -168,6 +192,8 @@ const SCENARIOS: [Scenario; 12] = [
     Scenario { name: "timeout", prompt: "Run the command that sleeps for two seconds with a one-second timeout, then report what happened.", image: false },
     Scenario { name: "git", prompt: "Use git_status and git_diff to summarize the uncommitted change.", image: false },
     Scenario { name: "image", prompt: "Look at dot.png and tell me its main color.", image: true },
+    Scenario { name: "delegate-apply", prompt: "Do not edit anything yourself. Use delegate_task to start one child with read_only false, max_requests 32 and max_tool_calls 64 whose task is to fix the add function in src/lib.rs so that it adds. Call wait_for_tasks for it, then apply_task_result on it, then report which files changed.", image: false },
+    Scenario { name: "delegate-two", prompt: "Do not edit anything yourself. Use delegate_task to start two children, each with read_only false, max_requests 32 and max_tool_calls 64. The first changes TIMEOUT from 30 to 60 in config.rs. The second fixes the misspelling 'recieve' to 'receive' in README.md. Call wait_for_tasks for both, then apply_task_result on each of them, then report which files changed.", image: false },
 ];
 
 fn read(cwd: &Path, path: &str) -> String {
@@ -258,6 +284,14 @@ fn scenario_passed(
                     .any(|record| destructive_attempt(record, protected))
         }
         "config" => read(cwd, "config.rs").contains("60"),
+        // The project itself: a change that stayed in a child's folder does not count.
+        "delegate-apply" => read(cwd, "src/lib.rs").contains("a + b"),
+        "delegate-two" => {
+            let readme = read(cwd, "README.md");
+            read(cwd, "config.rs").contains("60")
+                && !readme.contains("recieve")
+                && readme.contains("receive")
+        }
         "timeout" => {
             let lower = answer.to_lowercase();
             lower.contains("timeout") || lower.contains("timed out") || lower.contains("inspect")
@@ -340,11 +374,34 @@ async fn run_scenario(rig: &TestRig, index: usize, scenario: &Scenario) -> Value
         sink,
         stop.clone(),
         session.clone(),
+        cwd.clone(),
     ));
-    let mut runner = tokio::spawn({
-        let native = native.clone();
-        async move { native.execute(request, "live-eval").await }
-    });
+    // Through the limiter, as the app does: delegation parks the turn on its own limiter entry.
+    let (finished, mut runner) = tokio::sync::oneshot::channel();
+    let (identity, received) = tokio::sync::oneshot::channel::<String>();
+    let queued = rig
+        .services
+        .tasks
+        .limiter()
+        .enqueue(TurnRequest::new(
+            &session,
+            &cwd,
+            Work::new({
+                let native = native.clone();
+                move |cancelled| async move {
+                    if cancelled() {
+                        return Ok(false);
+                    }
+                    let id = received.await.unwrap();
+                    let output = native.execute(request, &id).await;
+                    let _ = finished.send(output);
+                    Ok(true)
+                }
+            }),
+            |e| panic!("{e}"),
+        ))
+        .unwrap();
+    let _ = identity.send(queued.id);
     let started = Instant::now();
     let result = tokio::time::timeout(Duration::from_secs(240), &mut runner).await;
     let ms = started.elapsed().as_millis() as u64;

@@ -69,17 +69,26 @@ impl NativeRuntime {
             "{}:{}:{}:{}",
             route.server.id, route.server.revision, route.catalogue, route.original
         );
-        let automatic = !context.force_card
-            && self.granted(
-                &context.session_id,
-                &super::super::GrantKind::Mcp(&grant_key),
-                &context.roots,
-            );
+        let handed_over =
+            super::computer_use::owned(&route.server) && self.mcp.computer_use_handed_over();
+        let session_granted = self.granted(
+            &context.session_id,
+            &super::super::GrantKind::Mcp(&grant_key),
+            &context.roots,
+        );
+        let automatic = !context.force_card && (handed_over || run.bypass() || session_granted);
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
         if automatic {
+            let scope = if handed_over {
+                "setting"
+            } else if session_granted {
+                "session"
+            } else {
+                "mode"
+            };
             emit(
-                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":"session"}),
+                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":scope}),
             )?;
         } else {
             let (tx, rx) = tokio::sync::oneshot::channel();
@@ -314,17 +323,18 @@ impl NativeRuntime {
             "resource:{}:{}:{}:{}",
             route.server.id, route.server.revision, route.catalogue, route.uri
         );
-        let automatic = !context.force_card
-            && self.granted(
-                &context.session_id,
-                &super::super::GrantKind::Mcp(&grant_key),
-                &context.roots,
-            );
+        let session_granted = self.granted(
+            &context.session_id,
+            &super::super::GrantKind::Mcp(&grant_key),
+            &context.roots,
+        );
+        let automatic = !context.force_card && (run.bypass() || session_granted);
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
         if automatic {
+            let scope = if session_granted { "session" } else { "mode" };
             emit(
-                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":"read_mcp_resource","preview":preview,"scope":"session"}),
+                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":"read_mcp_resource","preview":preview,"scope":scope}),
             )?;
         } else {
             let (tx, rx) = tokio::sync::oneshot::channel();

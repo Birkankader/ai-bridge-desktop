@@ -7,7 +7,7 @@ export type EngineEvent =
   | { type: 'tool_call'; toolCallId: string; name: string; arguments: Record<string, unknown> }
   | { type: 'permission_requested'; requestId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; preview: unknown }
   | { type: 'permission_resolved'; requestId: string; toolCallId: string; approved: boolean; network?: boolean }
-  | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' | 'rule'; rule?: string }
+  | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' | 'rule' | 'setting' | 'mode'; rule?: string; network?: boolean }
   | { type: 'permission_rule_notice'; message: string }
   | { type: 'tool_started'; toolCallId: string; name: string }
   | { type: 'tool_result'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome?: 'completed' | 'error' | 'not_started' | 'unknown' | 'terminated'; mcp?: import('./native-mcp').NativeMcpToolIdentity }
@@ -19,10 +19,10 @@ export type EngineEvent =
   | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; protocol?: NativeProviderProtocol; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
   | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection' }
   /** Automatic recovery from a failure the provider's own retries gave up on, or a stream that broke off. `messageId` is the reply whose partial text was discarded. */
-  | { type: 'provider_recovery'; phase: 'waiting'; purpose: 'chat' | 'compaction'; messageId: string | null; kind: string; attempt: number; maxAttempts: number; delaySeconds: number; retryAt: number; message: string }
+  | { type: 'provider_recovery'; phase: 'waiting'; purpose: 'chat' | 'compaction'; messageId: string | null; kind: string; attempt: number; maxAttempts?: number; delaySeconds: number; retryAt: number; message: string }
   | { type: 'provider_recovery'; phase: 'stopped'; kind: string; attempts: number; message: string }
   /** The app's own request to go on after a reply was cut off by the output limit. */
-  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output'; attempt: number; maxAttempts: number }
+  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output'; attempt: number; maxAttempts?: number }
   | { type: 'prompt_context'; rules: Array<{ path: string; bytes: number; truncated: boolean }>; skipped: Array<{ path: string; reason: string }>; skills?: Array<{ name: string; description: string }>; skippedSkills?: Array<{ name: string; reason: string }> }
   | { type: 'response_truncated'; messageId: string; message: string }
   | { type: 'turn_budget_exhausted'; message: string }

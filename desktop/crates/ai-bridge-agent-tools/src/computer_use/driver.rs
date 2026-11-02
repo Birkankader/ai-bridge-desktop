@@ -56,6 +56,9 @@ pub trait Driver: Send + Sync {
         false
     }
 
+    /// A step of the agent: the user should see that it has the computer. Only Windows draws this so far.
+    fn show_agent_in_control(&self) {}
+
     /// A window's UI tree as the platform's reader reports it, in screen coordinates.
     async fn window_tree(&self, _query: &WindowQuery) -> DriverResult<Value> {
         Err("window_layout is not supported on this platform yet.".to_string())

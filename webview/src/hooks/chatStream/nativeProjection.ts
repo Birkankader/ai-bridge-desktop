@@ -39,6 +39,8 @@ function toolStatus(
   return 'done';
 }
 
+const WAIT_NOTICE = 'native-wait-notice';
+
 function rebuildPositions(projection: Projection) {
   projection.positions.clear();
   projection.messages.forEach((message, index) => {
@@ -96,6 +98,14 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     }
     if (streaming) projection.streamingIds?.add(id);
     else projection.streamingIds?.delete(id);
+  };
+  // A provider wait is one line at the end of the chat that goes away when the reply comes: over days
+  // of a turn, a row per attempt would bury the work. The journal keeps every attempt.
+  const clearWaitNotice = () => {
+    const at = positions.get(WAIT_NOTICE);
+    if (at === undefined) return;
+    messages.splice(at, 1);
+    rebuildPositions(projection);
   };
   const upsertTool = (toolCallId: string, update: (tool: NativeToolProjection) => NativeToolProjection) => {
     const id = `native-tool:${toolCallId}`;
@@ -156,8 +166,14 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       }
       break;
     }
-    case 'text_delta': upsert(event.messageId, LoadedMessageType.Assistant, event.text, true, true); break;
-    case 'assistant_message': upsert(event.messageId, LoadedMessageType.Assistant, event.text); break;
+    case 'text_delta':
+      clearWaitNotice();
+      upsert(event.messageId, LoadedMessageType.Assistant, event.text, true, true);
+      break;
+    case 'assistant_message':
+      clearWaitNotice();
+      upsert(event.messageId, LoadedMessageType.Assistant, event.text);
+      break;
     case 'tool_call':
       upsertTool(event.toolCallId, tool => ({
         ...tool, name: toolLabel(event.name), arguments: event.arguments,
@@ -229,7 +245,8 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       const text = event.reason === 'connection'
         ? i18n.t('native.retryConnection', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) })
         : i18n.t('native.retryNotice', { ns: 'chat', status: String(event.status), seconds: String(event.delaySeconds), attempt: String(event.attempt) });
-      upsert(`native-retry:${event.requestId}:${event.attempt}`, LoadedMessageType.System, text);
+      clearWaitNotice();
+      upsert(WAIT_NOTICE, LoadedMessageType.System, text);
       break;
     }
     case 'provider_recovery': {
@@ -240,8 +257,9 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
         projection.streamingIds?.delete(event.messageId);
         rebuildPositions(projection);
       }
-      upsert(`native-recovery:${envelope.seq}`, LoadedMessageType.System,
-        i18n.t('native.recoveryNotice', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt), max: String(event.maxAttempts) }));
+      clearWaitNotice();
+      upsert(WAIT_NOTICE, LoadedMessageType.System,
+        i18n.t('native.recoveryNotice', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) }));
       break;
     }
     case 'auto_continue':
@@ -329,6 +347,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       }
       break;
     case 'turn_ended':
+      clearWaitNotice();
       if (projection.streamingIds) {
         for (const id of projection.streamingIds) {
           const index = positions.get(id);

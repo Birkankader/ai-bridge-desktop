@@ -169,7 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
-    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -739,15 +739,23 @@
     "attachmentOnly": "Anhang"
   },
   "stepGroup": {
-    "reading": "Dateien lesen",
-    "searching": "Projekt durchsuchen",
-    "exploring": "Projekt erkunden",
-    "editing": "Dateien bearbeiten",
-    "commands": "Befehle ausführen",
-    "agentActivity": "Agentenaktivität",
+    "parts": {
+      "read_one": "{{count}} Datei gelesen",
+      "read_other": "{{count}} Dateien gelesen",
+      "searched_one": "{{count}}-mal gesucht",
+      "searched_other": "{{count}}-mal gesucht",
+      "edited_one": "{{count}} Datei bearbeitet",
+      "edited_other": "{{count}} Dateien bearbeitet",
+      "ran_one": "{{count}} Befehl ausgeführt",
+      "ran_other": "{{count}} Befehle ausgeführt",
+      "other_one": "{{count}} Werkzeug verwendet",
+      "other_other": "{{count}} Werkzeuge verwendet",
+      "failed_one": "{{count}} fehlgeschlagen",
+      "failed_other": "{{count}} fehlgeschlagen"
+    },
+    "separator": ", ",
     "status": {
       "running": "Läuft",
-      "failed": "Fehlgeschlagen",
       "declined": "Abgelehnt",
       "unavailable": "Kein Ergebnis"
     }
@@ -841,6 +849,7 @@
     "contextBytes": "Serialized context: {{bytes}} bytes · {{count}} messages",
     "unknownLimit": "Model context limit unknown. Bytes are not tokens; no context percentage is estimated.",
     "providerUsage": "Last provider request · {{purpose}} · {{model}} · input {{prompt}} tokens · output {{completion}} tokens · {{requestId}}",
+    "providerCache": "{{cached}} der Eingabe-Tokens stammen aus dem Prompt-Cache des Anbieters",
     "purpose": {
       "chat": "chat",
       "compaction": "compaction"

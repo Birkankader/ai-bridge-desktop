@@ -199,7 +199,7 @@ fn screen_metrics() -> ScreenSize {
 }
 
 /// The primary screen as top-down BGRA, `width` x `height`.
-fn capture_bgra(width: i32, height: i32) -> DriverResult<Vec<u8>> {
+pub(super) fn capture_bgra(width: i32, height: i32) -> DriverResult<Vec<u8>> {
     if width <= 0 || height <= 0 {
         return Err("The screen has no size.".to_string());
     }
@@ -368,6 +368,10 @@ impl Driver for WindowsDriver {
 
     fn has_window_tree(&self) -> bool {
         true
+    }
+
+    fn show_agent_in_control(&self) {
+        super::win_frame::keep_on();
     }
 
     async fn window_tree(&self, query: &WindowQuery) -> DriverResult<Value> {

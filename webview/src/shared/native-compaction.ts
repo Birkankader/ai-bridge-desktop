@@ -13,6 +13,8 @@ export interface NativeContextAccounting {
     purpose: 'chat' | 'compaction';
     model: string;
     promptTokens: number | null;
+    /** How much of the prompt the provider served from its cache; null when it does not say. */
+    cachedPromptTokens?: number | null;
     completionTokens: number | null;
     seq: number;
   };

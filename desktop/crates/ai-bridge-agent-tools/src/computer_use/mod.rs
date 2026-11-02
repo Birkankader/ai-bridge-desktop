@@ -4,6 +4,7 @@
 //! * [`server`] - the tools ([`server::ComputerUse`]).
 //! * [`window_layout`] - a window's controls as text.
 //! * `win_driver` / `win_tree` - Windows: user32 and gdi32 called directly, UI Automation for the tree.
+//! * `win_frame` - Windows: the frame around the screens while the agent has the computer.
 //! * [`posix_driver`] - macOS and Linux: the external commands of the Node code.
 
 pub mod driver;
@@ -11,6 +12,8 @@ pub mod posix_driver;
 pub mod server;
 #[cfg(windows)]
 pub mod win_driver;
+#[cfg(windows)]
+mod win_frame;
 #[cfg(windows)]
 pub mod win_jab;
 #[cfg(windows)]

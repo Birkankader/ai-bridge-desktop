@@ -13,7 +13,7 @@ open, so there is no second sidebar and nothing looks like a dialog.
 
 | Page | What's on it |
 |------|--------------|
-| **Agents & models** | Default agent for new chats, then one agent at a time. AI Bridge: the **AI Bridge connection** (endpoint, API key, model, test connection), **Model capabilities** (context window, images) and **Execution** (request budget, command environment). Claude Code: availability, default model, model sync, image support, CLI version and path, `CLAUDE_CONFIG_DIR` and the API connection. OpenCode and DeepSeek Harness: availability, location, install or update |
+| **Agents & models** | Default agent for new chats, then one agent at a time. AI Bridge: the **AI Bridge connection** (endpoint, API key, model, test connection), **Model capabilities** (context window, images) and **Execution** (command environment, system prompt). Claude Code: availability, default model, model sync, image support, CLI version and path, `CLAUDE_CONFIG_DIR` and the API connection. OpenCode and DeepSeek Harness: availability, location, install or update |
 | **Behaviour & permissions** | **Permissions** (default mode, disable bypass), **Chat** (response language, send key, auto-resume, file checkpointing, `.gitignore`, `fileSuggestion`, history pages), **Agent tools** (computer use, web tools) and **Notifications** (sound) |
 | **Appearance** | **Language** (interface language, right-to-left), **Theme and text** (theme, density, font size, line spacing, soft wrap, low resource mode) and **Conversation** (message colors, dots, auto-scroll) |
 | **Editor & diff** | Open files with, terminal app, and the **Diff View** box |

@@ -24,8 +24,17 @@ function command(status: 'running' | 'failed' | 'unavailable'): LoadedMessageDto
   } as unknown as LoadedMessageDto;
 }
 
+function running(name: string): LoadedMessageDto {
+  return {
+    uuid: name,
+    type: LoadedMessageType.Assistant,
+    timestamp: '2026-10-30T10:00:00.000Z',
+    message: { role: MessageRole.Assistant, content: [{ type: 'tool_use', id: name, name, input: {} }] },
+  } as unknown as LoadedMessageDto;
+}
+
 describe('StepGroup status', () => {
-  it('says running without asking for attention, and opens while it runs', () => {
+  it('says running without asking for attention, and stays one line while it runs', () => {
     const message = command('running');
     render(
       <StepGroup summary={summarizeStepRun([message])}>
@@ -34,22 +43,20 @@ describe('StepGroup status', () => {
     );
     const group = document.querySelector('[data-step-group]') as HTMLElement;
     expect(group).toHaveAttribute('data-status', 'running');
-    expect(group).toHaveAttribute('open');
+    expect(group).not.toHaveAttribute('open');
+    expect(screen.getByText('Ran 1 command')).toBeInTheDocument();
     expect(screen.getByText('Running')).toBeInTheDocument();
-    expect(screen.queryByText('Failed')).toBeNull();
+    expect(screen.queryByText(/failed/)).toBeNull();
   });
 
-  it('keeps a later failure visible after the reader collapsed a running group', () => {
+  it('says how many failed without opening, and leaves the fold to the reader', () => {
     const running = command('running');
     const { rerender } = render(
       <StepGroup summary={summarizeStepRun([running])}>
         <div>npm test</div>
       </StepGroup>,
     );
-    fireEvent.click(screen.getByText('Running'));
     const group = document.querySelector('[data-step-group]') as HTMLElement;
-    expect(group).not.toHaveAttribute('open');
-
     const failed = command('failed');
     rerender(
       <StepGroup summary={summarizeStepRun([failed])}>
@@ -58,7 +65,21 @@ describe('StepGroup status', () => {
     );
     expect(group).toHaveAttribute('data-status', 'failed');
     expect(group).not.toHaveAttribute('open');
-    expect(screen.getByText('Failed')).toBeInTheDocument();
+    expect(screen.getByText('1 failed')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Ran 1 command'));
+    expect(group).toHaveAttribute('open');
+    rerender(
+      <StepGroup summary={summarizeStepRun([running])}>
+        <div>npm test</div>
+      </StepGroup>,
+    );
+    expect(group).toHaveAttribute('open');
+  });
+
+  it('writes the work in a fixed order, starting with a capital', () => {
+    const summary = summarizeStepRun([running('Bash'), running('Read'), running('Edit'), running('Grep'), running('Task')]);
+    render(<StepGroup summary={summary}><div /></StepGroup>);
+    expect(screen.getByText('Read 1 file, searched 1 time, edited 1 file, ran 1 command, used 1 tool')).toBeInTheDocument();
   });
 
   it('names a missing result without calling it a failure', () => {
@@ -71,6 +92,6 @@ describe('StepGroup status', () => {
     const group = document.querySelector('[data-step-group]') as HTMLElement;
     expect(group).toHaveAttribute('data-status', 'unavailable');
     expect(screen.getByText('No result')).toBeInTheDocument();
-    expect(screen.queryByText('Failed')).toBeNull();
+    expect(screen.queryByText(/failed/)).toBeNull();
   });
 });

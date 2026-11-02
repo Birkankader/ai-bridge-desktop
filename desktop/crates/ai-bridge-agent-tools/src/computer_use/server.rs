@@ -8,8 +8,8 @@
 //! Coordinates in and out are in the pixels of the last screenshot the model received (scaled to fit
 //! 1280x800); the server converts them to the screen's.
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use ai_bridge_core::images::summary::{summarize_images, ImageAttachment, SummaryOptions};
 use async_trait::async_trait;
@@ -35,6 +35,9 @@ const TEXT_MAX_HEIGHT: i64 = 2400;
 const MAX_TEXT: usize = 5000;
 /// How long window_layout walks a window's tree before answering with what it has.
 const WINDOW_BUDGET_MS: u64 = 8000;
+/// What a look at the screen waits after input, so that a click and a screenshot in one reply show the
+/// click's result and the model does not have to look again.
+const SCREEN_SETTLES: Duration = Duration::from_millis(250);
 
 type Args = Map<String, Value>;
 
@@ -217,6 +220,7 @@ pub struct ComputerUse {
     driver: Arc<dyn Driver>,
     text_screenshots: bool,
     describe: Arc<dyn DescribeImages>,
+    last_input: Mutex<Option<Instant>>,
 }
 
 impl ComputerUse {
@@ -227,6 +231,7 @@ impl ComputerUse {
             driver,
             text_screenshots,
             describe: Arc::new(SystemDescribe),
+            last_input: Mutex::new(None),
         }
     }
 
@@ -293,8 +298,39 @@ impl ComputerUse {
         Ok(text("Clicked."))
     }
 
+    /// Waits out the rest of [`SCREEN_SETTLES`] after the latest input, if there is any left.
+    async fn screen_settled(&self) {
+        let input = *self.last_input.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(rest) = input.and_then(|input| SCREEN_SETTLES.checked_sub(input.elapsed())) {
+            tokio::time::sleep(rest).await;
+        }
+    }
+
     /// Runs one tool; `Err` is the message the model reads.
     pub async fn run(&self, name: &str, args: &Args) -> Result<Vec<Value>, String> {
+        if matches!(name, "screenshot" | "window_layout") {
+            self.screen_settled().await;
+        }
+        let result = self.act(name, args).await;
+        if matches!(
+            name,
+            "mouse_move"
+                | "left_click"
+                | "right_click"
+                | "middle_click"
+                | "double_click"
+                | "triple_click"
+                | "left_click_drag"
+                | "scroll"
+                | "type"
+                | "key"
+        ) {
+            *self.last_input.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+        }
+        result
+    }
+
+    async fn act(&self, name: &str, args: &Args) -> Result<Vec<Value>, String> {
         match name {
             "screenshot" => {
                 if self.text_screenshots {
@@ -470,7 +506,11 @@ impl ToolServer for ComputerUse {
     }
 
     async fn call(&self, name: &str, arguments: Map<String, Value>) -> Result<Vec<Value>, String> {
-        self.run(name, &arguments).await
+        // Before, because a step can be long, and after, because the time to the next one starts here.
+        self.driver.show_agent_in_control();
+        let result = self.run(name, &arguments).await;
+        self.driver.show_agent_in_control();
+        result
     }
 }
 
@@ -488,6 +528,7 @@ pub(crate) mod fake {
         pub log: Mutex<Vec<String>>,
         pub tree: Option<Value>,
         pub queries: Mutex<Vec<WindowQuery>>,
+        pub in_control: Mutex<usize>,
     }
 
     pub const SCREEN: ScreenSize = ScreenSize {
@@ -501,6 +542,7 @@ pub(crate) mod fake {
                 log: Mutex::new(Vec::new()),
                 tree: None,
                 queries: Mutex::new(Vec::new()),
+                in_control: Mutex::new(0),
             })
         }
 
@@ -509,6 +551,7 @@ pub(crate) mod fake {
                 log: Mutex::new(Vec::new()),
                 tree: Some(tree),
                 queries: Mutex::new(Vec::new()),
+                in_control: Mutex::new(0),
             })
         }
 
@@ -525,6 +568,9 @@ pub(crate) mod fake {
     impl Driver for FakeDriver {
         async fn screen_size(&self) -> DriverResult<ScreenSize> {
             Ok(SCREEN)
+        }
+        fn show_agent_in_control(&self) {
+            *self.in_control.lock().unwrap() += 1;
         }
         fn has_window_tree(&self) -> bool {
             self.tree.is_some()
@@ -626,6 +672,37 @@ mod tests {
                 })
                 .collect())
         }
+    }
+
+    #[tokio::test]
+    async fn a_look_at_the_screen_waits_only_right_after_input() {
+        let settled =
+            |cu: &'static ComputerUse| tokio::time::timeout(Duration::ZERO, cu.screen_settled());
+        let cu: &'static ComputerUse =
+            Box::leak(Box::new(ComputerUse::new(FakeDriver::new(), false)));
+        assert!(settled(cu).await.is_ok(), "nothing happened yet");
+        cu.run("screenshot", &Args::new()).await.unwrap();
+        cu.run("cursor_position", &Args::new()).await.unwrap();
+        assert!(settled(cu).await.is_ok(), "a look is not input");
+        cu.run("left_click", &Args::new()).await.unwrap();
+        assert!(settled(cu).await.is_err(), "right after a click");
+        let started = Instant::now();
+        cu.run("screenshot", &Args::new()).await.unwrap();
+        assert!(started.elapsed() >= SCREEN_SETTLES - Duration::from_millis(50));
+        assert!(settled(cu).await.is_ok(), "the wait is over");
+    }
+
+    #[tokio::test]
+    async fn every_step_shows_that_the_agent_has_the_computer() {
+        let driver = FakeDriver::new();
+        let cu = ComputerUse::new(driver.clone(), false);
+        assert_eq!(
+            *driver.in_control.lock().unwrap(),
+            0,
+            "connecting is no step"
+        );
+        cu.call("cursor_position", Map::new()).await.unwrap();
+        assert_eq!(*driver.in_control.lock().unwrap(), 2, "before and after");
     }
 
     #[tokio::test]

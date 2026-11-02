@@ -117,9 +117,6 @@
     "endpointNeedsMessages": "يتطلب هذا البروتوكول عنوانًا ينتهي بـ /messages. لا يمكن بدء المحادثات قبل ذلك.",
     "model": "نموذج AI Bridge",
     "modelDescription": "معرّف النموذج الذي تقبله البوابة لجميع المشاريع.",
-    "requestBudget": "Model-request budget",
-    "requestBudgetDescription": "Maximum model requests in one turn (1–300). When it is reached the turn pauses; send a message to continue.",
-    "requestBudgetError": "Enter a whole number between 1 and 300.",
     "contextWindow": "Context window (tokens)",
     "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
     "contextWindowUnknown": "Unknown",
@@ -308,6 +305,11 @@
     "computerUse": {
       "label": "استخدام الحاسوب (تجريبي)",
       "description": "يتيح للوكيل رؤية الشاشة واستخدام الفأرة ولوحة المفاتيح ضمن إعدادات الأذونات الخاصة به."
+    },
+    "computerUseFullControl": {
+      "label": "التحكم الكامل في الحاسوب",
+      "description": "يعمل استخدام الحاسوب دون طلب الموافقة قبل كل إجراء؛ يتصرف باسمك ولا يمكن للاستعادة التراجع عنه.",
+      "builtInOnly": "يمكن للوكيل المدمج فقط استخدام هذا."
     },
     "webTools": {
       "label": "أدوات صفحات الويب والمظللات (تجريبي)",

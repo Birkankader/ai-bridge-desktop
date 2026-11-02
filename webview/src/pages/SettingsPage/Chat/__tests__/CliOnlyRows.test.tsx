@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/i18n';
 import { WebToolsRow } from '../WebToolsRow';
 import { ComputerUseRow } from '../ComputerUseRow';
+import { ComputerUseFullControlRow } from '../ComputerUseFullControlRow';
 
 const state = vi.hoisted(() => ({
   scope: 'global' as 'global' | 'project',
@@ -84,6 +85,35 @@ describe('CLI-only settings under the built-in agent', () => {
     state.settings = { harness: 'native' };
     render(<><WebToolsRow /><ComputerUseRow /></>);
     for (const toggle of screen.getAllByRole('switch')) expect(toggle).toBeEnabled();
+  });
+
+  it('hands the computer over only on the global tab, with computer use on, under the built-in agent', () => {
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'native', computerUse: true };
+    state.settings = { harness: 'native', computerUse: true };
+    render(<ComputerUseFullControlRow />);
+    fireEvent.click(screen.getByRole('switch'));
+    expect(state.updateSetting).toHaveBeenCalledWith('computerUseFullControl', true);
+    expect(screen.getByText(i18n.t('general.computerUseFullControl.description', { ns: 'settings' }))).toBeInTheDocument();
+    cleanup();
+
+    state.scopeSettings = { harness: 'native', computerUse: false };
+    render(<ComputerUseFullControlRow />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    cleanup();
+
+    state.scope = 'project';
+    state.scopeSettings = { computerUse: true };
+    render(<ComputerUseFullControlRow />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText(i18n.t('native.computerUseGlobalOnly', { ns: 'settings' }))).toBeInTheDocument();
+    cleanup();
+
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'claude', computerUse: true };
+    render(<ComputerUseFullControlRow />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText(i18n.t('general.computerUseFullControl.builtInOnly', { ns: 'settings' }))).toBeInTheDocument();
   });
 
   it('saves the toggle in the selected scope', () => {

@@ -243,8 +243,13 @@ export function SessionProvider({ children }: SessionProviderProps) {
 
   // The mode shown on screen: the session-produced value if any, otherwise the settings default,
   // otherwise the app's last-resort default.
-  const inputMode = native ? sessionInputMode === InputModeValues.PLAN ? InputModeValues.PLAN : InputModeValues.ASK_BEFORE_EDIT
-    : sessionInputMode ?? configuredInputMode ?? FALLBACK_INPUT_MODE;
+  // A built-in chat never reads the settings default: a repository's `permissions.defaultMode` must not
+  // turn its approvals off, so it stays at ask until the user picks another mode in this chat.
+  const nativeInputMode = sessionInputMode === InputModeValues.PLAN
+    || (sessionInputMode === InputModeValues.BYPASS && !bypassDisabled)
+    ? sessionInputMode
+    : InputModeValues.ASK_BEFORE_EDIT;
+  const inputMode = native ? nativeInputMode : sessionInputMode ?? configuredInputMode ?? FALLBACK_INPUT_MODE;
 
   // The mode to request via `--permission-mode` when launching the CLI. Unlike the displayed mode it
   // can be null — when there is neither a session-produced mode nor a default read from settings.
@@ -285,7 +290,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
 
   // Currently available modes (shared by cycling and the select panel).
   const availableModes = useMemo(
-    () => native ? [InputModeValues.ASK_BEFORE_EDIT, InputModeValues.PLAN] : getAvailableModes(bypassDisabled, autoModeAvailable),
+    () => native
+      ? [InputModeValues.ASK_BEFORE_EDIT, InputModeValues.PLAN, ...(bypassDisabled ? [] : [InputModeValues.BYPASS])]
+      : getAvailableModes(bypassDisabled, autoModeAvailable),
     [bypassDisabled, autoModeAvailable, native],
   );
 

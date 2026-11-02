@@ -91,7 +91,7 @@ describe('settings catalog', () => {
       'native-profiles',
       'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-model', 'native-test',
       'native-context-window', 'native-image-input',
-      'native-budget', 'native-command-env', 'native-system-prompt',
+      'native-command-env', 'native-system-prompt',
       'web-search',
     ]);
     expect(ofAgent('claude')).toEqual([
@@ -128,7 +128,7 @@ describe('settings catalog', () => {
       'default-mode', 'disable-bypass', 'permission-rules', 'commands', 'skills', 'hooks',
       'response-language', 'send-key', 'auto-resume', 'file-checkpointing', 'respect-gitignore',
       'file-suggestion', 'chat-pagination',
-      'computer-use', 'web-tools',
+      'computer-use', 'computer-use-full-control', 'web-tools',
       'notification-sound',
     ]);
     // A panel brings its own box, so only the rows take a group.

@@ -12,26 +12,28 @@ interface Props {
   children: ReactNode;
 }
 
-/** Running and unhappy states open by default; a completed group stays out of the way. */
-function startsOpen(status: StepRunSummary['status']): boolean {
-  return status === 'running' || status === 'failed' || status === 'declined';
-}
-
 /**
- * Consecutive tool steps as one card (readability brief, 30 Oct 2026). The card
- * is titled by what the tools actually did, folds to that one line, and keeps
- * its full rows — commands, output, paths, timing — when opened.
+ * Consecutive tool steps as one line, as in Claude Code: "Read 3 files, edited 4
+ * files, ran 2 commands". It counts up while the agent works and keeps its full
+ * rows — commands, output, paths, timing — when opened.
  *
- * The reader's own fold choice wins: a group they closed stays closed when a
- * later result fails, and the summary then carries the failed status. A group
- * never claims the task succeeded: "completed" means only that every call has a
- * successful result.
+ * It stays folded until the reader opens it, also while it runs and when a call
+ * fails: the line says how many failed, and an approval has its own card above
+ * the composer. A group never claims the task succeeded: "completed" means only
+ * that every call has a successful result.
  */
 export function StepGroup({ summary, children }: Props) {
-  const { t } = useTranslation('chat');
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const open = toggled ?? startsOpen(summary.status);
+  const { t, i18n } = useTranslation('chat');
+  const [open, setOpen] = useState(false);
   const unhappy = summary.status === 'failed' || summary.status === 'declined';
+  const parts = [
+    summary.read.size > 0 && t('stepGroup.parts.read', { count: summary.read.size }),
+    summary.searched > 0 && t('stepGroup.parts.searched', { count: summary.searched }),
+    summary.edited.size > 0 && t('stepGroup.parts.edited', { count: summary.edited.size }),
+    summary.commands > 0 && t('stepGroup.parts.ran', { count: summary.commands }),
+    summary.other > 0 && t('stepGroup.parts.other', { count: summary.other }),
+  ].filter(Boolean).join(t('stepGroup.separator'));
+  const title = parts.charAt(0).toLocaleUpperCase(i18n.language) + parts.slice(1);
 
   return (
     <EntryFrame>
@@ -46,7 +48,7 @@ export function StepGroup({ summary, children }: Props) {
             // Controlled through state so the reader's fold survives result
             // updates; `details` itself would otherwise keep its last native state.
             event.preventDefault();
-            setToggled(current => !(current ?? startsOpen(summary.status)));
+            setOpen(current => !current);
           }}
           className="flex min-h-[34px] cursor-pointer list-none items-center gap-2.5 px-3 text-start text-[1.0385rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus [&::-webkit-details-marker]:hidden"
         >
@@ -54,13 +56,15 @@ export function StepGroup({ summary, children }: Props) {
             aria-hidden="true"
             className={cn('h-3.5 w-3.5 shrink-0 text-text-tertiary transition-transform', open && 'rotate-90')}
           />
-          <span className="min-w-0 truncate">{t(`stepGroup.${summary.kind}`)}</span>
+          <span className="min-w-0 truncate">{title}</span>
           {summary.status !== 'completed' && (
             <span className={cn(
               'shrink-0 text-[0.9615rem]',
               unhappy ? 'font-medium text-state-error-fg' : 'text-text-secondary',
             )}>
-              {t(`stepGroup.status.${summary.status}`)}
+              {summary.status === 'failed'
+                ? t('stepGroup.parts.failed', { count: summary.failed })
+                : t(`stepGroup.status.${summary.status}`)}
             </span>
           )}
           <span className="ms-auto shrink-0 ps-3 text-[0.9615rem] tabular-nums text-text-secondary">

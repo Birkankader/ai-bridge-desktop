@@ -113,9 +113,6 @@
     "endpointNeedsMessages": "Bu protokol /messages ile biten bir URL ister. O zamana dek sohbet başlatılamaz.",
     "model": "AI Bridge modeli",
     "modelDescription": "Tüm projeler için ağ geçidinizin kabul ettiği model kimliği.",
-    "requestBudget": "Model isteği bütçesi",
-    "requestBudgetDescription": "Bir turda en fazla model isteği (1–300). Bütçe dolunca tur durur; devam etmek için bir mesaj yazın.",
-    "requestBudgetError": "1 ile 300 arasında bir tam sayı girin.",
     "contextWindow": "Bağlam penceresi (token)",
     "contextWindowDescription": "İsteğe bağlı model bağlam sınırı. Boşsa yalnızca sağlayıcının taşma hatasından öğrenilen sınır kullanılır.",
     "contextWindowUnknown": "Bilinmiyor",
@@ -304,6 +301,11 @@
     "computerUse": {
       "label": "Bilgisayar kullanımı (deneysel)",
       "description": "Ajanın, izin ayarları dahilinde ekranı görmesini ve fare ile klavyeyi kullanmasını sağlar."
+    },
+    "computerUseFullControl": {
+      "label": "Bilgisayarın tam kontrolü",
+      "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri senin adına yapar ve geri yükleme bunları geri alamaz.",
+      "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
     },
     "webTools": {
       "label": "Web sayfası ve shader araçları (deneysel)",

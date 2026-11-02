@@ -169,7 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
-    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -732,15 +732,23 @@
     "attachmentOnly": "Attachment"
   },
   "stepGroup": {
-    "reading": "Reading files",
-    "searching": "Searching the project",
-    "exploring": "Exploring the project",
-    "editing": "Editing files",
-    "commands": "Running commands",
-    "agentActivity": "Agent activity",
+    "parts": {
+      "read_one": "read {{count}} file",
+      "read_other": "read {{count}} files",
+      "searched_one": "searched {{count}} time",
+      "searched_other": "searched {{count}} times",
+      "edited_one": "edited {{count}} file",
+      "edited_other": "edited {{count}} files",
+      "ran_one": "ran {{count}} command",
+      "ran_other": "ran {{count}} commands",
+      "other_one": "used {{count}} tool",
+      "other_other": "used {{count}} tools",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed"
+    },
+    "separator": ", ",
     "status": {
       "running": "Running",
-      "failed": "Failed",
       "declined": "Declined",
       "unavailable": "No result"
     }
@@ -834,6 +842,7 @@
     "contextBytes": "Serialized context: {{bytes}} bytes · {{count}} messages",
     "unknownLimit": "Model context limit unknown. Bytes are not tokens; no context percentage is estimated.",
     "providerUsage": "Last provider request · {{purpose}} · {{model}} · input {{prompt}} tokens · output {{completion}} tokens · {{requestId}}",
+    "providerCache": "{{cached}} of the input tokens came from the provider's prompt cache",
     "purpose": {
       "chat": "chat",
       "compaction": "compaction"

@@ -48,13 +48,49 @@ describe('native resilience projection', () => {
     let messages = projectNativeEvent([], frame(1, { type: 'text_delta', messageId: 'answer', text: 'half an' }));
     messages = projectNativeEvent(messages, frame(2, {
       type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: 'answer', kind: 'network',
-      attempt: 1, maxAttempts: 8, delaySeconds: 2, retryAt: 1, message: 'Provider stream was interrupted.',
+      attempt: 1, delaySeconds: 2, retryAt: 1, message: 'Provider stream was interrupted.',
     }));
     expect(messages.find(message => message.uuid === 'answer')).toBeUndefined();
-    expect(messages.find(message => message.uuid === 'native-recovery:2')?.message?.content)
-      .toBe(i18n.t('native.recoveryNotice', { ns: 'chat', seconds: '2', attempt: '1', max: '8' }));
+    expect(messages.find(message => message.uuid === 'native-wait-notice')?.message?.content)
+      .toBe(i18n.t('native.recoveryNotice', { ns: 'chat', seconds: '2', attempt: '1' }));
     messages = projectNativeEvent(messages, frame(3, { type: 'text_delta', messageId: 'answer', text: 'whole' }));
     expect(messages.find(message => message.uuid === 'answer')?.message?.content).toBe('whole');
+  });
+
+  it('shows a long wait as one line at the end, which the next reply takes away', () => {
+    let messages = projectNativeEvent([], frame(1, { type: 'assistant_message', messageId: 'first', text: 'Working.' }));
+    let seq = 2;
+    for (let attempt = 1; attempt <= 200; attempt += 1) {
+      messages = projectNativeEvent(messages, frame(seq++, {
+        type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: 'next', kind: 'rate',
+        attempt, delaySeconds: 60, retryAt: 1, message: 'Provider returned HTTP 429.',
+      }));
+      messages = projectNativeEvent(messages, frame(seq++, {
+        type: 'provider_retry', requestId: `request-${attempt}`, purpose: 'chat', attempt, delaySeconds: 5, status: 503, reason: 'http',
+      }));
+    }
+    const notices = messages.filter(message => message.uuid === 'native-wait-notice');
+    expect(notices).toHaveLength(1);
+    expect(messages[messages.length - 1]).toBe(notices[0]);
+    expect(notices[0].message?.content)
+      .toBe(i18n.t('native.retryNotice', { ns: 'chat', status: '503', seconds: '5', attempt: '200' }));
+
+    messages = projectNativeEvent(messages, frame(seq++, { type: 'assistant_message', messageId: 'next', text: 'Back.' }));
+    expect(messages.find(message => message.uuid === 'native-wait-notice')).toBeUndefined();
+    messages = projectNativeEvent(messages, frame(seq++, {
+      type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: 'later', kind: 'network',
+      attempt: 1, delaySeconds: 1, retryAt: 1, message: 'Provider stream was interrupted.',
+    }));
+    messages = projectNativeEvent(messages, frame(seq, { type: 'turn_ended', status: 'cancelled' }));
+    expect(messages.find(message => message.uuid === 'native-wait-notice')).toBeUndefined();
+  });
+
+  it('still shows the attempts of a wait an older release recorded', () => {
+    const messages = projectNativeEvent([], frame(1, {
+      type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: 'answer', kind: 'network',
+      attempt: 3, maxAttempts: 8, delaySeconds: 2, retryAt: 1, message: 'Provider stream was interrupted.',
+    }));
+    expect(messages[messages.length - 1]?.message?.content).toBe(i18n.t('native.recoveryNotice', { ns: 'chat', seconds: '2', attempt: '3' }));
   });
 
   it('adds no row when recovery stops: the error row and the banner say it', () => {

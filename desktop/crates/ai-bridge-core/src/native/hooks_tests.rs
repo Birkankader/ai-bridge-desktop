@@ -173,6 +173,37 @@ async fn an_ask_forces_the_card_over_a_session_grant() {
 }
 
 #[tokio::test]
+async fn an_ask_forces_the_card_in_bypass_mode_too() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("hook-ask-bypass");
+    let session = "hook-ask-bypass";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "w1",
+            "write_file",
+            json!({"path":"file.txt","content":"one"}),
+        )]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    install(
+        &rig,
+        json!({"hooks":{"PreToolUse":[{"matcher":"write_file","hooks":[{"type":"command","command":speak(
+            r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}"#
+        )}]}]}}),
+    );
+    let native = rig.services.native.clone();
+    let mut request = turn(session, &cwd, "write");
+    request.mode = Some("bypass".into());
+    let running = tokio::spawn(async move { native.execute(request, "ask-bypass").await });
+    let card = wait_tool_card(&rig, "w1").await;
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(!std::path::Path::new(&cwd).join("file.txt").exists());
+}
+
+#[tokio::test]
 async fn a_pre_tool_deny_stops_before_preparation_and_nothing_runs() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("hook-pre-deny");

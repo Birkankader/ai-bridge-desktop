@@ -14,6 +14,17 @@ function nativeTool(name: string, status: NativeToolProjection['status'], toolCa
   } as LoadedMessageDto;
 }
 
+/** The reply a model sends with its tool calls: no words, or only a line break. */
+function blankReply(uuid: string, content: string | null): LoadedMessageDto {
+  return {
+    type: LoadedMessageType.Assistant,
+    uuid,
+    runtimeId: 'native',
+    timestamp: '2026-10-30T10:00:01.000Z',
+    message: { role: MessageRole.Assistant, content },
+  } as LoadedMessageDto;
+}
+
 function prose(text: string): LoadedMessageDto {
   return {
     type: LoadedMessageType.Assistant,
@@ -34,15 +45,37 @@ describe('native tool steps in a run', () => {
     expect(items[0].kind).toBe('steps');
     if (items[0].kind !== 'steps') return;
     expect(items[0].messages.map(message => message.nativeTool?.name)).toEqual(['read_file', 'list_files', 'search_files']);
-    // Reading and listing are reading; adding a search makes it exploration.
-    expect(items[0].summary).toMatchObject({ kind: 'exploring', count: 3, status: 'completed' });
+    expect(items[0].summary).toMatchObject({ count: 3, searched: 2, status: 'completed' });
+    expect(items[0].summary.read.size).toBe(1);
   });
 
-  it('names a run of one kind after that kind, and reports a failure as the run status', () => {
-    const editing = groupStepRuns([nativeTool('edit_file', 'done'), nativeTool('write_file', 'done')]);
-    expect(editing[0].kind === 'steps' && editing[0].summary.kind).toBe('editing');
+  it('folds the calls of many replies into one card when the replies said nothing', () => {
+    const reads = Array.from({ length: 6 }, (_, index) => {
+      const read = nativeTool('read_file', 'done', `read-${index}`);
+      read.nativeTool!.arguments = { path: 'output/big-output.txt', offset: index * 32768 };
+      return read;
+    });
+    const items = groupStepRuns(reads.flatMap((read, index) => [
+      blankReply(`reply-${index}`, index % 2 ? '\n' : ''), read,
+    ]));
+    expect(items).toHaveLength(1);
+    if (items[0].kind !== 'steps') throw new Error('Expected one step card');
+    expect(items[0].stepCount).toBe(6);
+    expect(items[0].summary.read.size).toBe(1);
+  });
+
+  it('keeps a reply with words between two runs, and a blank row is no row at all', () => {
+    const items = groupStepRuns([
+      nativeTool('read_file', 'done', 'a'), nativeTool('read_file', 'done', 'b'),
+      { ...prose('Found it.'), runtimeId: 'native' },
+      blankReply('blank', null),
+    ]);
+    expect(items.map(item => item.kind)).toEqual(['steps', 'message']);
+  });
+
+  it('reports a failure as the run status and counts it', () => {
     const failed = groupStepRuns([nativeTool('edit_file', 'done'), nativeTool('write_file', 'error')]);
-    expect(failed[0].kind === 'steps' && failed[0].summary.status).toBe('failed');
+    expect(failed[0].kind === 'steps' && failed[0].summary).toMatchObject({ status: 'failed', failed: 1 });
     // A lone call is drawn as its own row, so its status is read from the summary.
     expect(summarizeStepRun([nativeTool('run_command', 'declined')]).status).toBe('declined');
     expect(summarizeStepRun([nativeTool('run_command', 'running')]).status).toBe('running');

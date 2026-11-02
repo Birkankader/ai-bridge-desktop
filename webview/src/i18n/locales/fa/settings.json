@@ -113,9 +113,6 @@
     "endpointNeedsMessages": "این پروتکل نشانی‌ای می‌خواهد که به /messages ختم شود. تا آن زمان گفتگو شروع نمی‌شود.",
     "model": "مدل AI Bridge",
     "modelDescription": "شناسه مدل پذیرفته‌شده توسط درگاه برای همه پروژه‌ها.",
-    "requestBudget": "Model-request budget",
-    "requestBudgetDescription": "Maximum model requests in one turn (1–300). When it is reached the turn pauses; send a message to continue.",
-    "requestBudgetError": "Enter a whole number between 1 and 300.",
     "contextWindow": "Context window (tokens)",
     "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
     "contextWindowUnknown": "Unknown",
@@ -304,6 +301,11 @@
     "computerUse": {
       "label": "استفاده از رایانه (آزمایشی)",
       "description": "به عامل اجازه می‌دهد در چارچوب تنظیمات مجوزش صفحه را ببیند و از ماوس و صفحه‌کلید استفاده کند."
+    },
+    "computerUseFullControl": {
+      "label": "کنترل کامل رایانه",
+      "description": "استفاده از رایانه بدون پرسش پیش از هر کار انجام می‌شود؛ از طرف شما عمل می‌کند و بازیابی نمی‌تواند آن را برگرداند.",
+      "builtInOnly": "فقط عامل داخلی می‌تواند از این استفاده کند."
     },
     "webTools": {
       "label": "ابزارهای صفحه وب و شیدر (آزمایشی)",

@@ -78,31 +78,31 @@ describe('groupStepRuns', () => {
 describe('summarizeStepRun', () => {
   const summary = (...blocks: Array<Record<string, unknown>>) => summarizeStepRun([assistant('a', ...blocks)]);
 
-  it('titles a run by the work its tools actually did', () => {
-    expect(summary(done('1', 'Read'), done('2', 'Read'))).toEqual({ kind: 'reading', count: 2, status: 'completed' });
-    expect(summary(done('1', 'Grep'), done('2', 'Glob')).kind).toBe('searching');
-    expect(summary(done('1', 'Edit'), done('2', 'Write')).kind).toBe('editing');
-    expect(summary(done('1', 'Bash'), done('2', 'PowerShell')).kind).toBe('commands');
-    expect(summary(done('1', 'Task')).kind).toBe('agentActivity');
-    expect(summary(done('1', 'mcp__fs__read')).kind).toBe('agentActivity');
+  it('counts a run by the work its tools actually did', () => {
+    const counted = summary(
+      done('1', 'Read'), done('2', 'read_file'),
+      done('3', 'Grep'), done('4', 'list_files'), done('5', 'search_files'),
+      done('6', 'Edit'), done('7', 'write_file'),
+      done('8', 'Bash'), done('9', 'run_command'),
+      done('10', 'Task'), done('11', 'mcp__fs__read'), done('12', 'SomethingNew'),
+    );
+    expect(counted).toMatchObject({ count: 12, searched: 3, commands: 2, other: 3, failed: 0, status: 'completed' });
+    expect(counted.read.size).toBe(2);
+    expect(counted.edited.size).toBe(2);
   });
 
-  it('calls a mixed or unknown run agent activity rather than guessing at one', () => {
-    expect(summary(done('1', 'Read'), done('2', 'Bash'))).toEqual({ kind: 'agentActivity', count: 2, status: 'completed' });
-    expect(summary(done('1', 'SomethingNew')).kind).toBe('agentActivity');
-  });
-
-  it('treats reading and listing as one kind of work, and both with searching as exploring', () => {
-    expect(summary(done('1', 'Read'), done('2', 'list_files'))).toMatchObject({ kind: 'reading' });
-    expect(summary(done('1', 'read_file'), done('2', 'list_files'))).toMatchObject({ kind: 'reading' });
-    expect(summary(done('1', 'read_file'), done('2', 'search_files'))).toMatchObject({ kind: 'exploring' });
-    expect(summary(done('1', 'list_files'), done('2', 'search_files'))).toMatchObject({ kind: 'exploring' });
-    // Exploring and editing are different work: that is still agent activity.
-    expect(summary(done('1', 'search_files'), done('2', 'edit_file'))).toMatchObject({ kind: 'agentActivity' });
-    expect(mergeStepRunSummaries({ kind: 'reading', count: 1, status: 'completed' },
-      { kind: 'searching', count: 1, status: 'completed' })).toEqual({ kind: 'exploring', count: 2, status: 'completed' });
-    expect(mergeStepRunSummaries({ kind: 'exploring', count: 1, status: 'completed' },
-      { kind: 'reading', count: 1, status: 'completed' }).kind).toBe('exploring');
+  it('counts one file read in many pages once, and a call that names no file on its own', () => {
+    const page = (id: string, input: Record<string, unknown>) => ({ ...done(id, 'read_file'), input });
+    const pages = summary(
+      page('1', { path: 'big.txt' }), page('2', { path: 'big.txt', offset: 32768 }),
+      { ...done('3', 'Read'), input: { file_path: 'other.txt' } },
+      page('4', {}), page('5', {}),
+    );
+    expect(pages.count).toBe(5);
+    expect(pages.read.size).toBe(4);
+    const run = mergeStepRunSummaries(summary(page('1', { path: 'big.txt' })), summary(page('2', { path: 'big.txt' })));
+    expect(run).toMatchObject({ count: 2 });
+    expect(run.read.size).toBe(1);
   });
 
   it('tells running work, a missing result and an error apart', () => {
@@ -117,11 +117,11 @@ describe('summarizeStepRun', () => {
     } })).toMatchObject({ status: 'declined' });
   });
 
-  it('reports the worst outcome in a mixed run', () => {
-    const mixed = summarizeStepRun([assistant('a', done('1', 'Read'), done('2', 'Bash', true))]);
-    expect(mixed).toEqual({ kind: 'agentActivity', count: 2, status: 'failed' });
-    expect(mergeStepRunSummaries({ kind: 'reading', count: 1, status: 'running' },
-      { kind: 'reading', count: 1, status: 'completed' })).toEqual({ kind: 'reading', count: 2, status: 'running' });
+  it('reports the worst outcome in a mixed run and how many calls failed', () => {
+    const mixed = summarizeStepRun([assistant('a', done('1', 'Read'), done('2', 'Bash', true), done('3', 'Bash', true))]);
+    expect(mixed).toMatchObject({ count: 3, status: 'failed', failed: 2 });
+    const running = summarizeStepRun([{ ...assistant('a', tool('1', 'Bash')), isStreaming: true }]);
+    expect(mergeStepRunSummaries(running, summary(done('2', 'Read')))).toMatchObject({ count: 2, status: 'running' });
   });
 
   it('reads each message once, not the growing run', () => {

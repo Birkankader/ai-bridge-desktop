@@ -169,7 +169,7 @@
     },
     "retryNotice": "Sağlayıcı {{status}} · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
     "retryConnection": "Sağlayıcı bağlantısı kurulamadı · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
-    "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}/{{max}}).",
+    "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}).",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
     "budgetExhausted": "Tur, model isteği bütçesine ulaştı. Devam etmek için bir mesaj yazın; hiçbir işlem yeniden oynatılmadı.",
     "hook": {
@@ -735,15 +735,23 @@
     "attachmentOnly": "Ek"
   },
   "stepGroup": {
-    "reading": "Dosya okuma",
-    "searching": "Projede arama",
-    "exploring": "Projeyi keşfetme",
-    "editing": "Dosya düzenleme",
-    "commands": "Komut çalıştırma",
-    "agentActivity": "Ajan etkinliği",
+    "parts": {
+      "read_one": "{{count}} dosya okundu",
+      "read_other": "{{count}} dosya okundu",
+      "searched_one": "{{count}} kez arandı",
+      "searched_other": "{{count}} kez arandı",
+      "edited_one": "{{count}} dosya düzenlendi",
+      "edited_other": "{{count}} dosya düzenlendi",
+      "ran_one": "{{count}} komut çalıştırıldı",
+      "ran_other": "{{count}} komut çalıştırıldı",
+      "other_one": "{{count}} araç kullanıldı",
+      "other_other": "{{count}} araç kullanıldı",
+      "failed_one": "{{count}} başarısız",
+      "failed_other": "{{count}} başarısız"
+    },
+    "separator": ", ",
     "status": {
       "running": "Çalışıyor",
-      "failed": "Başarısız",
       "declined": "Reddedildi",
       "unavailable": "Sonuç yok"
     }
@@ -837,6 +845,7 @@
     "contextBytes": "Serileştirilmiş bağlam: {{bytes}} bayt · {{count}} mesaj",
     "unknownLimit": "Modelin bağlam sınırı bilinmiyor. Baytlar token değildir; bağlam yüzdesi tahmin edilmez.",
     "providerUsage": "Son sağlayıcı isteği · {{purpose}} · {{model}} · girdi {{prompt}} token · çıktı {{completion}} token · {{requestId}}",
+    "providerCache": "Girdi token'larının {{cached}} tanesi sağlayıcının istem önbelleğinden geldi",
     "purpose": {
       "chat": "sohbet",
       "compaction": "özetleme"

@@ -65,7 +65,7 @@ Tool hooks also run for delegated child tasks, so delegating cannot bypass a gua
 
 `Stop` may block at most **eight times in one turn**. The hook is asked again after the eighth, and
 only if it blocks then does the turn end, with a visible notice — a hook that stops blocking is
-honoured at once. Each extra step also counts against the turn's request budget.
+honoured at once.
 
 ## Writing a hook
 

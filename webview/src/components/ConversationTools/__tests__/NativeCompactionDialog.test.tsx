@@ -181,5 +181,12 @@ describe('native manual context compaction', () => {
     expect(screen.getByText(label('unknownLimit'))).toBeVisible();
     expect(screen.getByText(/Last provider request · compaction · custom-model · input unknown tokens · output unknown tokens/)).toBeVisible();
     expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/prompt cache/)).not.toBeInTheDocument();
+  });
+  it('says how much of the last prompt came from the cache only when the provider reports it', async () => {
+    current = { ...page, accounting: { ...page.accounting,
+      lastProviderUsage: { requestId: 'request-chat', purpose: 'chat', model: 'custom-model', promptTokens: 2105, cachedPromptTokens: 2000, completionTokens: 9, seq: 19 } } };
+    render(<NativeCompactionDialog onClose={vi.fn()} />);
+    expect(await screen.findByText(/2000 of the input tokens came from the provider's prompt cache/)).toBeInTheDocument();
   });
 });

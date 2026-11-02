@@ -50,12 +50,12 @@ On the built-in agent a child's edits stay in its own folder. When it finishes, 
 
 - A child's card now has **Allow for this task**. For edits it covers the rest of that child's edits; for a command, that exact command. It lasts for that child only and never reaches the main chat or another child.
 - **No time limit.** A child runs as long as its work takes, and so does the group: a three-hour task is fine. The old limits also counted the time a child spent waiting for your approval. You can stop a child at any moment, and its requests and tool calls still have limits.
-- A single child can now be given up to 256 requests and 1,024 tool calls, up from 16 and 64. The defaults are unchanged, so a child gets more only when asked; the skill asks.
-- One turn of the main chat can start up to 16 children, up from 4, with 1,024 requests and 4,096 tool calls between them. At most 2 still run at once.
+- A child has no limit on its requests and tool calls unless the main chat sets one.
+- One turn of the main chat can start up to 1,024 children, up from 4, with no shared limit between them. At most 2 still run at once.
 
 ## When a child stops before it finished
 
-A child that runs out of its budget, or whose run breaks, keeps what it did. The main chat reads its report and starts another child that goes on from there, with those changes already in its folder, instead of starting over. Applying the last child's result brings in the whole chain, on one card. If a file changed in your project in the meantime, the agent is told which one before a new child starts.
+A child that runs out of a limit it was given, or whose run breaks, keeps what it did. The main chat reads its report and starts another child that goes on from there, with those changes already in its folder, instead of starting over. Applying the last child's result brings in the whole chain, on one card. If a file changed in your project in the meantime, the agent is told which one before a new child starts.
 
 A child you stopped stays stopped. The decision to go on is the main chat's, from what the report says; there is no automatic restart behind it.
 

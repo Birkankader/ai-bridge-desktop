@@ -7,7 +7,7 @@ including a chat that talks to a different company from the one next to it.
 ## Named profiles
 
 Settings › Agents & models starts with the list of your provider profiles. Each one has its own
-name, protocol, endpoint, model, request budget, optional context window, image capability, command
+name, protocol, endpoint, model, optional context window, image capability, command
 environment names and credential.
 
 - **Add profile** creates an empty one. **Duplicate** copies a profile's non-secret settings — the
@@ -41,8 +41,8 @@ and a model you pick before its first message travels with that first send; once
 the chip shows the choice the chat stored, and reopening the chat shows the same one.
 
 Switching the connection mid-chat sends the rest of the conversation to another provider. The picker
-says so in one line before you do it. The context window, the image capability, the request budget
-and the command environment all follow the connection the chat uses, and delegated tasks and
+says so in one line before you do it. The context window, the image capability and the command
+environment all follow the connection the chat uses, and delegated tasks and
 compaction use the chat's current model.
 
 **Refresh** on the model row asks the provider's documented model-list endpoint and shows what it

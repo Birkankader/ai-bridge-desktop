@@ -11,7 +11,6 @@ import { NativeConnectionTitle } from './Model/NativeConnectionTitle';
 import { NativeModelRow } from './Model/NativeModelRow';
 import { NativeProtocolRow } from './Model/NativeProtocolRow';
 import { NativeProfilesPanel } from './Model/NativeProfilesPanel';
-import { NativeBudgetRow } from './Model/NativeBudgetRow';
 import { NativeContextWindowRow } from './Model/NativeContextWindowRow';
 import { NativeImageInputRow } from './Model/NativeImageInputRow';
 import { NativeCommandEnvRow } from './Model/NativeCommandEnvRow';
@@ -32,6 +31,7 @@ import { FileCheckpointingRow } from './Chat/FileCheckpointingRow';
 import { RespectGitignoreRow } from './Chat/RespectGitignoreRow';
 import { FileSuggestionRow } from './Chat/FileSuggestionRow';
 import { ComputerUseRow } from './Chat/ComputerUseRow';
+import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
@@ -174,9 +174,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-image-input', category: 'model', agent: 'native', kind: 'row', component: NativeImageInputRow,
     group: 'native.capabilitiesTitle', label: 'native.imageInput', description: 'native.imageInputDescription',
     keywords: 'native image görsel vision multimodal input girdi yetenek capability' },
-  { id: 'native-budget', category: 'model', agent: 'native', kind: 'row', component: NativeBudgetRow,
-    group: 'native.executionTitle', label: 'native.requestBudget', description: 'native.requestBudgetDescription',
-    keywords: 'native budget bütçe request istek limit execution yürütme' },
   { id: 'native-command-env', category: 'model', agent: 'native', kind: 'row', component: NativeCommandEnvRow,
     group: 'native.executionTitle', label: 'native.commandEnv', description: 'native.commandEnvDescription',
     keywords: 'native command komut env environment ortam CARGO_HOME JAVA_HOME build toolchain global' },
@@ -265,6 +262,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'computer-use', category: 'behaviour', kind: 'row', component: ComputerUseRow, scoped: true,
     group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
     keywords: 'computer use bilgisayar ekran screen' },
+  { id: 'computer-use-full-control', category: 'behaviour', kind: 'row', component: ComputerUseFullControlRow,
+    group: 'groups.agentTools', label: 'general.computerUseFullControl.label', description: 'general.computerUseFullControl.description',
+    keywords: 'computer use bilgisayar onay approve approval izin permission tam kontrol full control computerUseFullControl' },
   { id: 'web-tools', category: 'behaviour', kind: 'row', component: WebToolsRow, scoped: true,
     group: 'groups.agentTools', label: 'general.webTools.label', description: 'general.webTools.description',
     keywords: 'web search fetch arama internet' },

@@ -13,6 +13,8 @@ mod hooks_tests;
 mod provider_profiles_tests;
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
+#[path = "team_stage0_tests.rs"]
+mod team_stage0_tests;
 use super::{NativeRuntime, PermissionAnswer, Turn};
 use crate::host::Host as _;
 use crate::protocol::MessageType;
@@ -1696,6 +1698,87 @@ async fn failed_automatic_compaction_keeps_the_conversation_usable() {
 }
 
 #[tokio::test]
+async fn one_long_turn_runs_past_any_number_of_full_contexts() {
+    let mut replies = vec![];
+    for round in 0..3 {
+        for step in 0..4 {
+            replies.push(Reply::tools(vec![(
+                ["a", "b", "c", "d"][step],
+                "list_files",
+                json!({}),
+            )]));
+        }
+        replies.push(Reply::error(400, OVERFLOW_BODY));
+        replies.push(Reply::final_text(
+            ["SUMMARY 0", "SUMMARY 1", "SUMMARY 2"][round],
+        ));
+    }
+    replies.push(Reply::final_text("DONE"));
+    let gateway = Gateway::new(replies).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-long-turn");
+    let session = "long-turn";
+    configure(&rig, &gateway, session, &cwd);
+    for name in ["one.txt", "two.txt", "three.txt"] {
+        std::fs::write(std::path::Path::new(&cwd).join(name), "text").unwrap();
+    }
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "the one request"), "long")
+        .await
+        .unwrap();
+    // Read back through the validation every later request and restart goes through.
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let commits: Vec<_> = records
+        .iter()
+        .filter(|r| r["event"]["type"] == "compaction_committed")
+        .collect();
+    assert_eq!(commits.len(), 3);
+    assert!(commits.iter().all(|c| c["event"]["withinTurn"] == true));
+    assert!(commits.windows(2).all(|pair| {
+        pair[0]["event"]["coveredThroughSeq"].as_u64()
+            < pair[1]["event"]["coveredThroughSeq"].as_u64()
+    }));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+
+    let requests = gateway.requests.lock().unwrap();
+    let last = requests.last().unwrap()["messages"].as_array().unwrap();
+    let text = serde_json::to_string(last).unwrap();
+    assert!(text.contains("SUMMARY 2"));
+    assert!(!text.contains("SUMMARY 1"));
+    let users: Vec<_> = last.iter().filter(|m| m["role"] == "user").collect();
+    assert_eq!(users.len(), 1);
+    assert_eq!(users[0]["content"], "the one request");
+    // Every tool result the model sees answers the call right before it.
+    for (index, message) in last.iter().enumerate() {
+        if message["role"] == "tool" {
+            let call = &last[index - 1]["tool_calls"][0]["id"];
+            assert_eq!(*call, message["tool_call_id"]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_overflow_with_nothing_left_to_summarize_ends_the_turn_and_says_so() {
+    let gateway = Gateway::new(vec![Reply::error(400, OVERFLOW_BODY)]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-nothing-to-summarize");
+    let session = "nothing-to-summarize";
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "far too long"), "nothing")
+        .await
+        .unwrap_err();
+    assert!(
+        error.contains("Automatic context compaction did not complete"),
+        "{error}"
+    );
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn generic_provider_errors_never_start_an_automatic_compaction() {
     let gateway = Gateway::new(vec![Reply::error(
         400,
@@ -2195,44 +2278,16 @@ async fn native_returns_invalid_and_unknown_calls_to_the_model_and_sanitizes_his
 }
 
 #[tokio::test]
-async fn native_length_text_completes_with_a_truncation_notice() {
-    let rig = TestRig::new();
-    let cwd = rig.project_dir("native-length-text");
-    let session = "native-length-text";
-    let truncated = || {
-        Reply::frames(vec![
-            json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":"length"}]}),
-        ])
-    };
-    let gateway = Gateway::new((0..4).map(|_| truncated()).collect()).await;
-    configure(&rig, &gateway, session, &cwd);
-    rig.services
-        .native
-        .execute(turn(session, &cwd, "write"), "length")
-        .await
-        .unwrap();
-    // The reply and its three automatic continuations.
-    assert_eq!(gateway.requests.lock().unwrap().len(), 4);
-    let records = rig.services.native.store.read(&cwd, session).unwrap();
-    assert_eq!(
-        records
-            .iter()
-            .filter(|record| record["event"]["type"] == "auto_continue")
-            .count(),
-        3
-    );
-    assert!(records
-        .iter()
-        .any(|record| record["event"]["type"] == "response_truncated"));
-    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
-}
-
-#[tokio::test]
-async fn native_budget_exhaustion_ends_the_turn_without_an_error() {
+async fn a_profiles_old_request_budget_no_longer_ends_a_turn() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-budget");
     let session = "native-budget";
-    let gateway = Gateway::new(vec![Reply::tools(vec![("list", "list_files", json!({}))])]).await;
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("first", "list_files", json!({}))]),
+        Reply::tools(vec![("second", "list_files", json!({}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
     configure(&rig, &gateway, session, &cwd);
     rig.services
         .native
@@ -2244,15 +2299,96 @@ async fn native_budget_exhaustion_ends_the_turn_without_an_error() {
         .execute(turn(session, &cwd, "list"), "budget")
         .await
         .unwrap();
-    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    assert_eq!(gateway.requests.lock().unwrap().len(), 3);
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     assert!(records
         .iter()
-        .any(|record| record["event"]["type"] == "turn_budget_exhausted"));
-    assert_eq!(
-        records.last().unwrap()["event"]["status"],
-        "budget_exhausted"
-    );
+        .all(|record| record["event"]["type"] != "turn_budget_exhausted"));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn a_model_that_numbers_its_calls_from_the_start_of_every_reply_goes_on() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-repeated-call-id");
+    let session = "native-repeated-call-id";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("call_0", "list_files", json!({}))]),
+        Reply::tools(vec![("call_0", "list_files", json!({}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "list"), "repeated")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+    let ids: std::collections::HashSet<_> = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "tool_result")
+        .map(|record| record["event"]["toolCallId"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    // The next request names each call once, and `provider.raw` still holds what the model sent.
+    let requests = gateway.requests.lock().unwrap();
+    let last = requests.last().unwrap()["messages"].as_array().unwrap();
+    let sent: Vec<_> = last
+        .iter()
+        .filter(|message| message["role"] == "tool")
+        .map(|message| message["tool_call_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(sent.len(), 2);
+    assert_ne!(sent[0], sent[1]);
+}
+
+#[tokio::test]
+async fn a_reply_without_calls_is_journaled_without_a_tool_calls_field() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-no-calls-field");
+    let session = "native-no-calls-field";
+    let gateway = Gateway::new(vec![Reply::final_text("done")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "no-calls")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let message = records
+        .iter()
+        .find(|record| record["event"]["type"] == "provider_message")
+        .unwrap();
+    assert!(message["event"]["message"].get("tool_calls").is_none());
+}
+
+#[tokio::test]
+async fn invalid_tool_calls_go_back_to_the_model_however_many_there_are() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-invalid-calls");
+    let session = "native-invalid-calls";
+    let mut replies: Vec<Reply> = (0..6)
+        .map(|index| {
+            Reply::tools(vec![(
+                ["a", "b", "c", "d", "e", "f"][index],
+                "no_such_tool",
+                json!({}),
+            )])
+        })
+        .collect();
+    replies.push(Reply::final_text("done"));
+    let gateway = Gateway::new(replies).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "go"), "invalid")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 7);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
 }
 
 #[tokio::test]
@@ -3257,6 +3393,77 @@ async fn nested_rules_follow_only_the_package_the_model_touched() {
         .any(|rule| rule["path"]
             .as_str()
             .is_some_and(|path| path.replace('\\', "/").ends_with("packages/a/AGENTS.md"))));
+}
+
+#[tokio::test]
+async fn a_package_rule_stays_for_the_next_turn_so_the_prompt_does_not_change_back() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-rule-stays");
+    let root = std::path::Path::new(&cwd);
+    std::fs::create_dir_all(root.join("packages/a")).unwrap();
+    std::fs::write(root.join("packages/a/AGENTS.md"), "package a rule").unwrap();
+    std::fs::write(root.join("packages/a/file.txt"), "hello").unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "read-1",
+            "read_file",
+            json!({"path":"packages/a/file.txt"}),
+        )]),
+        Reply::final_text("done"),
+        Reply::final_text("done again"),
+    ])
+    .await;
+    configure(&rig, &gateway, "rule-stays", &cwd);
+    let native = rig.services.native.clone();
+    native
+        .execute(turn("rule-stays", &cwd, "read the file"), "rule-stays-1")
+        .await
+        .unwrap();
+    native
+        .execute(turn("rule-stays", &cwd, "and now?"), "rule-stays-2")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    let (second, third) = (
+        requests[1]["messages"].as_array().unwrap(),
+        requests[2]["messages"].as_array().unwrap(),
+    );
+    assert!(serde_json::to_string(second)
+        .unwrap()
+        .contains("package a rule"));
+    assert_eq!(third[..second.len()], second[..]);
+}
+
+#[tokio::test]
+async fn each_request_of_a_turn_starts_with_the_request_before_it() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-stable-prefix");
+    std::fs::write(std::path::Path::new(&cwd).join("file.txt"), "hello").unwrap();
+    let steps = |status: &str| json!({"steps":[{"step":"look","status":status}]});
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("plan-1", "update_plan", steps("in_progress"))]),
+        Reply::tools(vec![("read-1", "read_file", json!({"path":"file.txt"}))]),
+        Reply::tools(vec![("plan-2", "update_plan", steps("done"))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, "stable-prefix", &cwd);
+    rig.services
+        .native
+        .execute(turn("stable-prefix", &cwd, "look"), "stable-prefix")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 4);
+    for pair in requests.windows(2) {
+        assert_eq!(pair[0]["tools"], pair[1]["tools"]);
+        let (old, new) = (
+            pair[0]["messages"].as_array().unwrap(),
+            pair[1]["messages"].as_array().unwrap(),
+        );
+        assert_eq!(new[..old.len()], old[..]);
+    }
 }
 
 #[tokio::test]

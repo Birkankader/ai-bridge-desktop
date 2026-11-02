@@ -49,12 +49,17 @@ function TaskPermission({ task }: { task: NativeTask }) {
     onOptionSelect={index => { void answer(index < 2, index === 1); }} onCancel={() => { void answer(false); }} />;
 }
 
+/** A task's limit as a reader wants it: a task nobody limited carries the largest number there is. */
+function limitText(limit: number): string {
+  return limit >= Number.MAX_SAFE_INTEGER ? '∞' : String(limit);
+}
+
 function TaskSummary({ task, now }: { task: NativeTask; now: number }) {
   const { t } = useTranslation('chat');
   const remaining = task.deadlineAt ? Math.max(0, Math.ceil((Date.parse(task.deadlineAt) - now) / 1000)) : 0;
   return <div className="space-y-1 text-xs text-text-secondary">
     <p>{t(`delegation.status.${task.status}`)} · {t(task.workspace ? 'delegation.isolatedWorktree' : 'delegation.legacySharedWorkspace')}{task.readOnly ? ` · ${t('delegation.readOnly')}` : ''}</p>
-    <p>{t('delegation.budget', { requests: task.consumed.requests, maxRequests: task.limits.maxRequests, tools: task.consumed.toolCalls, maxTools: task.limits.maxToolCalls })}</p>
+    <p>{t('delegation.budget', { requests: task.consumed.requests, maxRequests: limitText(task.limits.maxRequests), tools: task.consumed.toolCalls, maxTools: limitText(task.limits.maxToolCalls) })}</p>
     <p>{t('delegation.contextBytes', { used: task.consumed.contextJsonBytes, limit: task.limits.maxContextJsonBytes })}</p>
     <p>{t('delegation.parent', { id: task.parentSessionId })}</p>
     {task.deadlineAt && <p>{t('delegation.deadline')}: <time dateTime={task.deadlineAt}>{new Date(task.deadlineAt).toLocaleString()}</time>{!isNativeTaskTerminal(task.status) ? ` · ${t('delegation.remaining', { seconds: remaining })}` : ''}</p>}
@@ -125,7 +130,7 @@ export function NativeTasksPanel({ onClose }: { onClose: () => void }) {
         <p className="text-sm">{group.status === 'waiting' ? t('delegation.waitingParent') : t(`delegation.groupStatus.${group.status}`)}</p>
         <p className="text-xs">{t('delegation.groupBudget', { requests: group.consumed.childRequests, tools: group.consumed.childToolCalls })}</p>
         <p className="text-xs">{t('delegation.parentBudget', { requests: group.parentUsage.requests })}</p>
-        <p className="text-xs">{t('delegation.groupContextBytes', { used: group.consumed.childContextJsonBytes, limit: group.limits.maxChildContextJsonBytes })}</p>
+        <p className="text-xs">{t('delegation.groupContextBytes', { used: group.consumed.childContextJsonBytes, limit: limitText(group.limits.maxChildContextJsonBytes) })}</p>
         {group.deadlineAt && <p className="text-xs">{t('delegation.groupDeadline')}: <time dateTime={group.deadlineAt}>{new Date(group.deadlineAt).toLocaleString()}</time>{['running', 'waiting', 'stopping'].includes(group.status) ? ` · ${t('delegation.remaining', { seconds: Math.max(0, Math.ceil((Date.parse(group.deadlineAt) - now) / 1000)) })}` : ''}</p>}
         <NativeUsage usage={group.parentUsage} label={t('delegation.parentUsage')} />
         <NativeUsage usage={group.childUsage} label={t('delegation.childrenUsage')} />

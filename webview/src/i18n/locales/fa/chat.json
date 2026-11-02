@@ -169,7 +169,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
-    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}/{{max}}).",
+    "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "hook": {
@@ -739,15 +739,23 @@
     "attachmentOnly": "پیوست"
   },
   "stepGroup": {
-    "reading": "خواندن فایل‌ها",
-    "searching": "جست‌وجو در پروژه",
-    "exploring": "کاوش در پروژه",
-    "editing": "ویرایش فایل‌ها",
-    "commands": "اجرای فرمان‌ها",
-    "agentActivity": "فعالیت عامل",
+    "parts": {
+      "read_one": "{{count}} فایل خوانده شد",
+      "read_other": "{{count}} فایل خوانده شد",
+      "searched_one": "{{count}} جستجو",
+      "searched_other": "{{count}} جستجو",
+      "edited_one": "{{count}} فایل ویرایش شد",
+      "edited_other": "{{count}} فایل ویرایش شد",
+      "ran_one": "{{count}} دستور اجرا شد",
+      "ran_other": "{{count}} دستور اجرا شد",
+      "other_one": "{{count}} ابزار استفاده شد",
+      "other_other": "{{count}} ابزار استفاده شد",
+      "failed_one": "{{count}} ناموفق",
+      "failed_other": "{{count}} ناموفق"
+    },
+    "separator": "، ",
     "status": {
       "running": "در حال اجرا",
-      "failed": "ناموفق",
       "declined": "رد شد",
       "unavailable": "بدون نتیجه"
     }
@@ -841,6 +849,7 @@
     "contextBytes": "Serialized context: {{bytes}} bytes · {{count}} messages",
     "unknownLimit": "Model context limit unknown. Bytes are not tokens; no context percentage is estimated.",
     "providerUsage": "Last provider request · {{purpose}} · {{model}} · input {{prompt}} tokens · output {{completion}} tokens · {{requestId}}",
+    "providerCache": "{{cached}} از توکن‌های ورودی از حافظهٔ پنهان ارائه‌دهنده آمد",
     "purpose": {
       "chat": "chat",
       "compaction": "compaction"

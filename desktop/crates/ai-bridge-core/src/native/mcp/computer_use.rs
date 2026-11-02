@@ -4,7 +4,8 @@
 //!
 //! It is not an entry of `native-mcp.json`: the user turns it on with the `computerUse` setting of
 //! the global settings file, and nothing in a project can turn it on. A turn that started with it
-//! stops using it the moment the setting goes off.
+//! stops using it the moment the setting goes off. `computerUseFullControl`, in the same file, takes
+//! the approval cards away; each call is still journaled, and a hook's `ask` still brings its card.
 use super::config::{Config, Resolved, Server};
 use super::{install_routes, NativeMcp, TurnClients, DISCOVERY};
 use crate::{
@@ -54,6 +55,14 @@ impl NativeMcp {
     pub(in crate::native) fn computer_use_on(&self) -> bool {
         self.settings()
             .is_some_and(|settings| settings.get("computerUse") == Some(&Value::Bool(true)))
+    }
+    /// Whether the user handed the computer over: calls of this server run without a card. Read for
+    /// every call, so turning it off holds from the next one. Only the global file can say so, and a
+    /// file that cannot be read says no.
+    pub(in crate::native) fn computer_use_handed_over(&self) -> bool {
+        self.settings().is_some_and(|settings| {
+            settings.get("computerUseFullControl") == Some(&Value::Bool(true))
+        })
     }
     /// Whether the model reads images, as the `textOnlyModels` setting says. Its screenshots then
     /// come back as a text description, as on the CLI path.

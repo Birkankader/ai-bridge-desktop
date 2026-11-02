@@ -12,11 +12,11 @@ Nothing was deleted to do it. The original provider records, the tool arguments,
 
 ### Tool work is grouped, and titled by what it did
 
-Consecutive tool steps of one turn are folded into one card — **Reading files** (reading a file or listing a folder), **Searching the project**, **Exploring the project** when a run both reads and searches, **Editing files**, **Running commands**, or **Agent activity** when the run mixes in edits, commands or other tools — with the operation count at the end. The same grouping covers the built-in agent's own tools (`read_file`, `list_files`, `search_files`, `edit_file`, `write_file`, `run_command`, the git readers). A group opens by itself while it is running, and when something failed or was declined, so those states never hide behind a fold; everything inside — the command, its output, the working directory, the path, the time — is in the card when you open it.
+Consecutive tool steps of one turn are folded into one line that counts what they did, such as **Read 3 files, edited 4 files, ran 2 commands**, with the operation count at the end. The same grouping covers the built-in agent's own tools (`read_file`, `list_files`, `search_files`, `edit_file`, `write_file`, `run_command`, the git readers). The line stays folded until you open it, and it says when something is running, failed or was declined; everything inside — the command, its output, the working directory, the path, the time — is in the card when you open it.
 
-A run of **one** step is not a card. The step is drawn as its own row, so the only call in a turn is not hidden behind "Editing files · 1 step", and its details still open on click.
+A run of **one** step is not a card. The step is drawn as its own row, so the only call in a turn is not hidden behind "Edited 1 file · 1 step", and its details still open on click.
 
-Failures, declined requests, running and waiting steps, permission cards, questions, plans and substantial replies are never folded away.
+Permission cards, questions, plans and substantial replies are never folded away.
 
 ### One time per run, and a quieter gutter
 

@@ -32,7 +32,6 @@ mod workspace;
 pub mod worktrees;
 use crate::{
     protocol::MessageType,
-    recovery::MAX_OUTPUT_ATTEMPTS,
     sessions::{continue_prompts::OUTPUT_CONTINUE_PROMPT, LiveProcess, LiveSessions},
     tasks::{Outcome, RuntimeTasks},
     Paths,
@@ -210,7 +209,6 @@ pub struct Run {
     requests: std::sync::atomic::AtomicU64,
     limiter: crate::tasks::TaskLimiter,
     done: AtomicBool,
-    budget_exhausted: AtomicBool,
     /// A waiting message was sent now ([`NativeRuntime::steer`]): this turn ends at its next boundary.
     steered: AtomicBool,
     /// One notice per run when the global rules file is unreadable; it is never fatal.
@@ -246,6 +244,16 @@ impl Run {
                 .parent_mode
                 .as_ref()
                 .is_some_and(|m| *lock(m) == "plan")
+    }
+    /// The user turned approvals off for this chat, a delegated child's parent included. The mode is
+    /// only ever what the user picked in the composer: nothing in a project sets it.
+    fn bypass(&self) -> bool {
+        !self.plan_mode()
+            && (*lock(&self.mode) == "bypass"
+                || self
+                    .parent_mode
+                    .as_ref()
+                    .is_some_and(|m| *lock(m) == "bypass"))
     }
 }
 #[async_trait::async_trait]
@@ -1318,7 +1326,6 @@ impl NativeRuntime {
                 requests: std::sync::atomic::AtomicU64::new(0),
                 limiter: self.tasks.limiter().clone(),
                 done: AtomicBool::new(false),
-                budget_exhausted: AtomicBool::new(false),
                 steered: AtomicBool::new(false),
                 rule_notice: AtomicBool::new(false),
                 touched_dirs: Arc::new(Mutex::new(HashSet::new())),
@@ -1390,8 +1397,6 @@ impl NativeRuntime {
             let cancelled = run.cancel.load(Ordering::SeqCst);
             let status = if cancelled {
                 "cancelled"
-            } else if result.is_ok() && run.budget_exhausted.load(Ordering::SeqCst) {
-                "budget_exhausted"
             } else if result.is_ok() {
                 "completed"
             } else {
@@ -1541,7 +1546,13 @@ impl NativeRuntime {
                 .as_str()
                 .filter(|_| profile.public["credentialSource"] == "environment"),
             command_env: &command_env_names,
-            permission_mode: if run.plan_mode() { "plan" } else { "default" },
+            permission_mode: if run.plan_mode() {
+                "plan"
+            } else if run.bypass() {
+                "bypassPermissions"
+            } else {
+                "default"
+            },
         };
         // `SessionStart` is the first turn of a chat in this app run, and root-only. Enabling hooks
         // mid-session still gives that chat its start hook, so it is only consumed when it ran.
@@ -1683,26 +1694,20 @@ impl NativeRuntime {
             budget.view().to_payload(),
             None,
         );
-        let request_budget = if run.child.is_some() {
-            delegation::MAX_CHILD_REQUESTS as usize
-        } else {
-            profile.public["requestBudget"]
-                .as_u64()
-                .unwrap_or(100)
-                .clamp(1, 300) as usize
-        };
-        let mut invalid_calls = 0u32;
         let mut last_prompt: Option<PromptKey> = None;
         let mut delivered_rules: HashSet<String> = HashSet::new();
         let mut rules_truncated = false;
         let mut prompt_submitted = false;
+        lock(&run.touched_dirs).extend(prompt::delivered_dirs(&lock(journal).records));
         let mut stop_blocks = 0u8;
         let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
         // Read once per turn: the installed skills do not change mid-turn, and a stable block keeps
         // the provider prefix cache useful.
         let (skills, skipped_skills) = self.skills.for_prompt();
-        for request_index in 0..request_budget {
-            run.requests.store(request_index as u64+1,Ordering::SeqCst);
+        // A turn has no limit of its own: a user may leave it running for days, and Stop ends it. A
+        // profile's older `requestBudget` stays in its file and limits nothing.
+        loop {
+            run.requests.fetch_add(1, Ordering::SeqCst);
             if let Some(group)=run.group(){group.safe()?;}
             if let Some((group,_))=&run.child{group.safe()?;}
             if run.cancel.load(Ordering::SeqCst) {
@@ -1781,10 +1786,14 @@ impl NativeRuntime {
                 extra.push(prompt::web_search_message());
             }
             if computer_use {
-                extra.push(prompt::computer_use_message());
+                extra.push(prompt::computer_use_message(
+                    self.mcp.computer_use_handed_over(),
+                ));
             }
             extra.push(prompt::mode_message(if run.plan_mode() {
                 "plan"
+            } else if run.bypass() {
+                "bypass"
             } else {
                 "ask_before_edit"
             }));
@@ -1799,7 +1808,7 @@ impl NativeRuntime {
             if !threshold_attempted
                 && !compacted
                 && run.child.is_none()
-                && run.group().is_none()
+                && run.group().is_none_or(|group| group.quiet())
                 && budget.should_compact(0)
             {
                 threshold_attempted = true;
@@ -1810,6 +1819,7 @@ impl NativeRuntime {
                 {
                     Ok(()) => {
                         compacted = true;
+                        threshold_attempted = false;
                         budget.input_tokens = 0;
                         budget.output_tokens = 0;
                         budget.has_usage = false;
@@ -1863,10 +1873,6 @@ impl NativeRuntime {
                 }
                 match recovery.next(error) {
                     turn_recovery::Next::Refused => break attempted,
-                    turn_recovery::Next::Exhausted(kind, attempts) => {
-                        recovery.stopped(kind, attempts, error, run)?;
-                        break attempted;
-                    }
                     turn_recovery::Next::Retry(retry) => {
                         let invalidated = self.mcp.invalidated(&clients, &turn.roots);
                         recovery
@@ -1884,19 +1890,24 @@ impl NativeRuntime {
                 Ok(message) => message,
                 Err(error) => {
                     budget.learn_error(&error);
-                    // A summary without a user request only answers the provider's own context-window refusal.
-                    let eligible = !compacted
-                        && run.child.is_none()
+                    // A summary without a user request only answers the provider's own context-window
+                    // refusal. Each one covers more than the last, so this ends when nothing is left to
+                    // cover.
+                    let eligible = run.child.is_none()
                         && provider::context_overflow(&error)
-                        && !streamed.load(Ordering::SeqCst)
-                        && run.group().is_none_or(|group| {
-                            matches!(
-                                group.snapshot()["status"].as_str(),
-                                Some("completed" | "failed" | "cancelled")
-                            )
-                        });
+                        && !streamed.load(Ordering::SeqCst);
                     if !eligible {
                         return Err(provider::with_image_hint(error, carries_image));
+                    }
+                    // A running child writes to this journal, and its result is part of what the
+                    // summary has to cover.
+                    if let Some(group) = run.group() {
+                        let undelivered = group.undelivered();
+                        if !undelivered.is_empty() {
+                            let results = group.join(&undelivered, true).await?;
+                            group.safe()?;
+                            group.deliver(results, "automatic")?;
+                        }
                     }
                     let mut compaction = self
                         .compaction
@@ -1920,6 +1931,7 @@ impl NativeRuntime {
                         Ok(()) => {
                             recovery.completed();
                             compacted = true;
+                            threshold_attempted = false;
                             budget.input_tokens = 0;
                             budget.output_tokens = 0;
                             budget.has_usage = false;
@@ -1938,6 +1950,9 @@ impl NativeRuntime {
                     }
                 }
             };
+            // A reply came through the summary, so the context can fill up and be summarized again. Only
+            // a request the summary did not make small enough ends the turn.
+            compacted = false;
             let usage = lock(&usage_seen).clone();
             if let Some(prompt) = usage["prompt_tokens"].as_i64() {
                 budget.input_tokens = prompt.max(0);
@@ -1959,6 +1974,18 @@ impl NativeRuntime {
             if let Some(object) = message.as_object_mut() {
                 object.remove("__nativeTruncated");
             }
+            // Some models number their calls from the start of every reply. The journal and the next
+            // request need each ID once, so a repeat gets a new one; `provider.raw` keeps what was sent.
+            if let Some(calls) = message
+                .get_mut("tool_calls")
+                .and_then(Value::as_array_mut)
+            {
+                for call in calls {
+                    if call["id"].as_str().is_some_and(|id| seen.contains(id)) {
+                        call["id"] = json!(format!("call_{}", uuid::Uuid::new_v4()));
+                    }
+                }
+            }
             emit(
                 json!({"type":"assistant_message","messageId":message_id,"text":message["content"]}),
                 None,
@@ -1969,9 +1996,7 @@ impl NativeRuntime {
                     for call in calls {
                         let id = call["id"].as_str().unwrap_or("truncated");
                         let name = call["function"]["name"].as_str().unwrap_or("unknown");
-                        if !seen.insert(id.to_owned()) {
-                            return Err("Provider repeated a tool call ID; execution stopped.".into());
-                        }
+                        seen.insert(id.to_owned());
                         emit(
                             json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":"The provider response was cut off by its output limit. This call was not executed; retry it with smaller arguments or split the change."},"isError":true,"outcome":"not_started"}),
                             None,
@@ -1980,22 +2005,13 @@ impl NativeRuntime {
                     if run.cancel.load(Ordering::SeqCst){return Err("Cancelled".into());}
                     continue;
                 }
-                // Asked to go on in smaller steps, as on the CLI. The attempts are bounded and each
-                // one is a request of this turn's budget.
-                if request_index + 1 < request_budget {
-                    if let Some(attempt) = recovery.output_attempt() {
-                        emit(
-                            json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":OUTPUT_CONTINUE_PROMPT,"reason":"output","attempt":attempt,"maxAttempts":MAX_OUTPUT_ATTEMPTS}),
-                            None,
-                        )?;
-                        continue;
-                    }
-                }
+                // Asked to go on in smaller steps, as on the CLI.
+                let attempt = recovery.output_attempt();
                 emit(
-                    json!({"type":"response_truncated","messageId":message_id,"message":"The provider response was cut off by its output limit. Send a message to continue; the partial text above is not a completed answer."}),
+                    json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":OUTPUT_CONTINUE_PROMPT,"reason":"output","attempt":attempt}),
                     None,
                 )?;
-                return Ok(());
+                continue;
             }
             recovery.output_completed();
             let Some(calls) = message["tool_calls"].as_array().filter(|c| !c.is_empty()) else {
@@ -2005,13 +2021,11 @@ impl NativeRuntime {
                         let results=group.join(&undelivered,true).await?;
                         group.safe()?;
                         group.deliver(results,"automatic")?;
-                        if request_index+1==request_budget{break;}
                         continue;
                     }
                 }
                 // `Stop` runs when the turn is about to end, root-only. A block is one more step
-                // until eight have been spent in this turn; each extra step counts against the
-                // same request budget.
+                // until eight have been spent in this turn.
                 if run.child.is_none() {
                     let blocked = self
                         .hook_stop(&hook_context, stop_blocks > 0)
@@ -2027,9 +2041,6 @@ impl NativeRuntime {
                             )?;
                             return Ok(());
                         }
-                        if request_index + 1 == request_budget {
-                            break;
-                        }
                         stop_blocks += 1;
                         self.emit_hook_context(&hook_context, "Stop", &reason)?;
                         continue;
@@ -2040,34 +2051,24 @@ impl NativeRuntime {
             for call in calls {
                 let id = call["id"].as_str().unwrap();
                 let name = call["function"]["name"].as_str().unwrap();
-                if !seen.insert(id.to_owned()) {
-                    return Err("Provider repeated a tool call ID; execution stopped.".into());
-                }
+                seen.insert(id.to_owned());
                 let raw_args = call["function"]["arguments"].as_str().unwrap_or("");
                 let args: Value = match serde_json::from_str(raw_args) {
                     Ok(args) => args,
                     Err(_) => {
-                        invalid_calls += 1;
                         let preview = raw_args.chars().take(200).collect::<String>();
                         emit(
                             json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":format!("Tool arguments were not valid JSON: {preview}. Resend this call with complete JSON arguments.")},"isError":true,"outcome":"not_started"}),
                             None,
                         )?;
-                        if invalid_calls > 3 {
-                            return Err("The model produced four consecutive invalid tool calls; execution stopped.".into());
-                        }
                         continue;
                     }
                 };
                 if !clients.snapshot.definitions.iter().any(|d|d["function"]["name"]==name) {
-                    invalid_calls += 1;
                     emit(
                         json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":format!("Tool '{name}' is not available in this request snapshot. Use one of the provided tools.")},"isError":true,"outcome":"not_started"}),
                         None,
                     )?;
-                    if invalid_calls > 3 {
-                        return Err("The model produced four consecutive invalid tool calls; execution stopped.".into());
-                    }
                     continue;
                 }
                 if name == "update_plan" {
@@ -2076,7 +2077,6 @@ impl NativeRuntime {
                     }
                     match plan_steps(&args) {
                         Ok(steps) => {
-                            invalid_calls = 0;
                             let verdict = self
                                 .hook_pre_tool(&hook_context, name, &args, id)
                                 .await;
@@ -2103,14 +2103,10 @@ impl NativeRuntime {
                             cancelled(run)?;
                         }
                         Err(error) => {
-                            invalid_calls += 1;
                             emit(
                                 json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
                                 None,
                             )?;
-                            if invalid_calls > 3 {
-                                return Err("The model produced four consecutive invalid tool calls; execution stopped.".into());
-                            }
                         }
                     }
                     continue;
@@ -2151,7 +2147,6 @@ impl NativeRuntime {
                     cancelled(run)?;
                     continue;
                 }
-                invalid_calls = 0;
                 if let Some((group,child))=&run.child{group.reserve_tool(child)?;}
                 if let Some((_,child))=&run.child {
                     let baseline=lock(&child.baseline_sha256).clone().ok_or("Child prepared baseline is missing")?;
@@ -2207,7 +2202,7 @@ impl NativeRuntime {
                     if run.child.is_some(){return Err("Children cannot delegate".into());}
                     let existing=run.group();
                     let validation=match name {
-                        "delegate_task"=>delegation::validate_launch(&args,run.requests.load(Ordering::SeqCst)),
+                        "delegate_task"=>delegation::validate_launch(&args),
                         "wait_for_tasks"=>delegation::parse_wait(&args).map(|_|()),
                         _=>delegation::parse_cancel(&args).map(|_|())
                     }.and_then(|_|if name!="delegate_task"&&existing.is_none(){Err("No accepted native task group exists in this root run".into())}else{Ok(())});
@@ -2232,7 +2227,7 @@ impl NativeRuntime {
                     };
                     let control=async {
                         match name {
-                            "delegate_task"=>group.launch(&args,id,run.requests.load(Ordering::SeqCst)),
+                            "delegate_task"=>group.launch(&args,id),
                             "wait_for_tasks"=>{let ids=delegation::parse_wait(&args)?;Ok(json!(group.join(&ids,true).await?))},
                             _=>{let task=delegation::parse_cancel(&args)?;group.cancel(&task)?;Ok(json!(group.join(&[task],true).await?))}
                         }
@@ -2455,8 +2450,13 @@ impl NativeRuntime {
                         let mut allowed_by_rule: Option<String> = None;
                         // Hooks can only tighten: a hook's `ask` forces the card below even when a
                         // session grant or a prefix rule would have skipped it.
+                        let bypass = run.bypass();
                         let mut automatic = !context.force_card
-                            && policy::may_skip_approval(session_granted, git_metadata, hardlinked);
+                            && policy::may_skip_approval(
+                                session_granted || bypass,
+                                git_metadata,
+                                hardlinked,
+                            );
                         // User-created prefix rules are the second automatic path. A broken rules
                         // file never matches and never widens anything: it only shows one notice.
                         // Delegated children never use a rule: their own card is the documented
@@ -2513,6 +2513,15 @@ impl NativeRuntime {
                             if let Some(rule) = &allowed_by_rule {
                                 granted["scope"] = json!("rule");
                                 granted["rule"] = json!(rule);
+                            }
+                            if bypass {
+                                if !session_granted {
+                                    granted["scope"] = json!("mode");
+                                }
+                                // The card's network checkbox is the only other way to allow it,
+                                // and with no card a build that needs it could never run.
+                                network = cfg!(windows) && is_command;
+                                granted["network"] = json!(network);
                             }
                             emit(granted, None)?;
                             true
@@ -2710,14 +2719,6 @@ impl NativeRuntime {
                 if run.cancel.load(Ordering::SeqCst){return Err("Cancelled".into());}
             }
         }
-        run.budget_exhausted.store(true, Ordering::SeqCst);
-        self.emit(
-            journal,
-            &run.id,
-            json!({"type":"turn_budget_exhausted","message":"The turn reached its model-request budget. Send a message to continue; nothing was replayed."}),
-            None,
-        )?;
-        Ok(())
         }.await;
         #[cfg(test)]
         {
