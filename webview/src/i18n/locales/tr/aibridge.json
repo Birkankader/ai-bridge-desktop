@@ -130,6 +130,7 @@
     "cancelled": "İptal edildi",
     "failed": "Başarısız",
     "cancel": "İptal et",
+    "remove": "Kuyruktan kaldır",
     "stop": "Durdur",
     "empty": "Etkin veya sırada görev yok.",
     "noCli": "Çalışan Claude işlemi yok.",

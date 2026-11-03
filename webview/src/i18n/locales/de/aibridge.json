@@ -130,6 +130,7 @@
     "cancelled": "Abgebrochen",
     "failed": "Fehlgeschlagen",
     "cancel": "Abbrechen",
+    "remove": "Aus der Warteschlange entfernen",
     "stop": "Stoppen",
     "empty": "Keine aktiven oder wartenden Aufgaben.",
     "noCli": "Es laufen keine Claude-Prozesse.",

@@ -35,6 +35,8 @@ mod resilience_tests;
 mod secrets_tests;
 #[path = "simulate_tests.rs"]
 mod simulate_tests;
+#[path = "stop_tests.rs"]
+mod stop_tests;
 #[path = "team_stage0_tests.rs"]
 mod team_stage0_tests;
 #[path = "title_patch_tests.rs"]

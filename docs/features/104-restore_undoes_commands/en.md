@@ -13,7 +13,7 @@ Your repository stays as it was. Snapshots use a private index and object store 
 ## What to keep in mind
 
 - Only Git folders get snapshots. A folder outside Git still has the file tools' checkpoints and nothing more.
-- Plan-mode turns and subagents take no snapshots.
+- Plan-mode turns and subagents take no snapshots. Neither does a turn you stop before its starting snapshot is done: Stop does not wait for it, and such a turn has changed nothing.
 - These are skipped and named in the preview: untracked files over 2 MiB, tracked files over 64 MiB, links and nested repositories.
 - A snapshot gets 10 seconds per folder. A folder with more than 300,000 files is not tried. After three timeouts in a row, that chat stops trying for that folder.
 - A command's other effects are not undone: a database it changed, a package it published, a file outside the folder.

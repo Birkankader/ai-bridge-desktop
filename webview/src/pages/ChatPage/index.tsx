@@ -561,7 +561,6 @@ function ChatPageContent() {
                 {t('chatPage.scrollToBottom')}
               </button>
           )}
-          <QueueStatusBanner key={currentSessionId} />
           <NativeChildRequests />
           {/* Max width and gutters of the composer, so the bar and the card line up. */}
           <div className="mx-auto w-full max-w-column px-4">
@@ -571,6 +570,8 @@ function ChatPageContent() {
             {harness === 'native' && <JournalStatusLine />}
             {harness === 'native' && <NativeProcessesBar />}
             <ChangesBar changes={sessionChanges} askGit={askGitForChanges} />
+            {/* Right above the composer: these are its own sends, waiting their turn. */}
+            <QueueStatusBanner key={currentSessionId} />
           </div>
           {childChat ? <ChildChatBar parent={childChat} active={isStreaming || waitingForUser} /> : <ChatInput />}
         </div>

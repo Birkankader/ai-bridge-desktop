@@ -787,6 +787,9 @@ pub struct NativeRuntime {
     before_native_cleanup: Mutex<HashMap<String, CleanupBarrier>>,
     #[cfg(test)]
     before_child_capture: Mutex<Option<ChildCaptureHook>>,
+    /// Holds a turn after its queue slot started it and before its run is registered.
+    #[cfg(test)]
+    before_run_registered: Mutex<HashMap<String, CleanupBarrier>>,
 }
 pub struct Turn {
     pub session_id: String,
@@ -898,6 +901,8 @@ impl NativeRuntime {
             before_native_cleanup: Mutex::new(HashMap::new()),
             #[cfg(test)]
             before_child_capture: Mutex::new(None),
+            #[cfg(test)]
+            before_run_registered: Mutex::new(HashMap::new()),
         })
     }
     pub fn active(&self, id: &str) -> bool {
@@ -1582,6 +1587,14 @@ impl NativeRuntime {
             } else {
                 Some(operation)
             };
+            #[cfg(test)]
+            {
+                let hook = lock(&self.before_run_registered).remove(&turn.session_id);
+                if let Some((entered, release)) = hook {
+                    let _ = entered.send(());
+                    let _ = release.await;
+                }
+            }
             let activation = lock(&self.admission);
             self.checkpoints
                 .reconcile(self, &turn.working_dir, &turn.session_id, &turn.roots)?;
@@ -1646,6 +1659,12 @@ impl NativeRuntime {
             });
             lock(&self.runs).insert(turn.session_id.clone(), Arc::clone(&run));
             drop(activation);
+            // A Stop between the queue starting this turn and the line above had no run to
+            // interrupt, and the queue kept it as a stop of this task. Stop marks the task before
+            // it looks for the run, so one of the two sides always sees the other.
+            if self.tasks.limiter().cancelled(task_id) {
+                run.interrupt();
+            }
             let _lifecycle = Lifecycle {
                 runtime: self,
                 session: &turn.session_id,
@@ -1870,8 +1889,13 @@ impl NativeRuntime {
                 (j.dir.clone(), seq.unwrap_or(0))
             };
             let phase = checkpoints::workspace::Phase::Before;
-            checkpoints::workspace::take(&dir, &turn.session_id, &run.id, seq, phase, &turn.roots)
-                .await;
+            // A snapshot may take seconds in a large folder, and Stop does not wait for it. A turn
+            // stopped before it was taken changed nothing, so it has no snapshot to close either.
+            tokio::select! {
+                biased;
+                _ = provider::cancelled(&run.cancel) => return Err("Cancelled".into()),
+                _ = checkpoints::workspace::take(&dir, &turn.session_id, &run.id, seq, phase, &turn.roots) => {}
+            }
         }
         if let Some(objective) = &turn.goal {
             emit(goal::set_event(objective), None)?;

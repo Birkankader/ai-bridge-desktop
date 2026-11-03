@@ -16,7 +16,7 @@ Its tool steps are also drawn together now, the way Claude Code draws them.
 
 ## What still ends a turn
 
-- **Stop.** It also ends any wait.
+- **Stop.** It also ends any wait, and it works from the moment you send: a turn stopped before it has asked the model anything ends without asking it. Before, a Stop in the first moment of a turn could be lost, and the turn then ran to its end. Stop also no longer waits for the turn's starting snapshot of your Git folders ([Restore undoes what commands changed](../104-restore_undoes_commands/en.md)); a turn stopped before that snapshot changed nothing, so it takes none.
 - **A refusal that waiting cannot change.** HTTP 400, 401, 404, 405, 413, 415, 422 and redirects. A wrong key or model name would fail the same way forever, so the error is shown at once. Fix it and send a message.
 - **A request that is too big with nothing left to summarize**, such as one single attachment larger than the model's whole window, or a summary the model could not write in a usable form.
 - **A limit you asked for.** A goal you pause, a limit the main chat gives one subagent, and a [Stop hook](../072-hooks/en.md) that blocks more than eight times.

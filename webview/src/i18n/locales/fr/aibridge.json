@@ -130,6 +130,7 @@
     "cancelled": "Annulée",
     "failed": "Échouée",
     "cancel": "Annuler",
+    "remove": "Retirer de la file d’attente",
     "stop": "Arrêter",
     "empty": "Aucune tâche active ou en file d’attente.",
     "noCli": "Aucun processus Claude n’est en cours d’exécution.",

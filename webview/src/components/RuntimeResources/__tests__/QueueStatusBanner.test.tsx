@@ -23,17 +23,18 @@ it('shows the preview and cancels only its queued task', async () => {
   render(<QueueStatusBanner />);
   expect(screen.getByRole('status')).toHaveTextContent('Queued');
   expect(screen.getByText('My latest instruction')).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel 1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove from queue 1' }));
   await waitFor(() => expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.CANCEL_QUEUED_TASK, { taskId: 'pending-task' }));
 });
-it('steers by backend task ID and disables repeated clicks while sending', async () => {
+it('steers by backend task ID from the row itself and disables repeated clicks while sending', async () => {
   let resolve!: () => void;
   mocks.send.mockImplementation(() => new Promise<void>(done => { resolve = done; }));
   render(<QueueStatusBanner />);
-  fireEvent.click(screen.getByRole('button', { name: 'Message actions 1' }));
+  // Send now is on the row: no menu to open first.
+  expect(screen.getByRole('button', { name: 'Message actions 1' })).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
   expect(screen.getByRole('button', { name: 'Send now' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Cancel 1' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Remove from queue 1' })).toBeDisabled();
   expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.STEER_QUEUED_TASK, { taskId: 'pending-task' });
   resolve();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Send now' })).toBeEnabled());
@@ -43,13 +44,36 @@ it.each(['waiting', 'compacting', 'continuing'])('keeps normal queuing during %s
   render(<QueueStatusBanner />);
   fireEvent.click(screen.getByRole('button', { name: 'Message actions 1' }));
   expect(screen.queryByRole('button', { name: 'Send now' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Cancel 1' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Remove from queue 1' })).toBeEnabled();
+});
+it('names the row actions and keeps them reachable from the keyboard', () => {
+  render(<QueueStatusBanner />);
+  const row = screen.getByText('My latest instruction').closest('li')!;
+  const buttons = Array.from(row.querySelectorAll('button'));
+  expect(buttons.map(button => button.getAttribute('aria-label') ?? button.textContent))
+    .toEqual(['Send now', 'Message actions 1', 'Remove from queue 1']);
+  // Nothing takes a button out of the tab order: hover only changes how they look.
+  expect(buttons.every(button => button.tabIndex === 0)).toBe(true);
+  // One message has nothing to merge or reorder.
+  expect(screen.queryByRole('button', { name: /Select message|Merge/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Message actions 1' }));
+  expect(screen.getByRole('button', { name: 'Message actions 1' })).toHaveAttribute('aria-expanded', 'true');
+  expect(row).toHaveAttribute('data-open', 'true');
+});
+it('shows the stop of a turn that is starting, not a queue removal', async () => {
+  mocks.state.pendingTasks = [];
+  mocks.state.runtimeTask = { id: 'starting-task', state: 'starting', userMessageId: 'latest', sessionId: 's' };
+  render(<QueueStatusBanner />);
+  expect(screen.getByRole('status', { name: 'Starting' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Send now' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop 1' }));
+  await waitFor(() => expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.STOP_RUNTIME_TASK, { taskId: 'starting-task' }));
 });
 it('shows delivery state until the CLI consumes the message', () => {
   mocks.state.pendingTask!.steering = true;
   render(<QueueStatusBanner />);
   expect(screen.getByRole('status', { name: 'Delivering…' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Cancel 1' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Remove from queue 1' })).toBeDisabled();
 });
 it('does not offer steering for a globally queued session', () => {
   mocks.state.runtimeTask = mocks.state.pendingTask;
@@ -60,7 +84,6 @@ it('does not offer steering for a globally queued session', () => {
 it('keeps an action failure visible even if the failed task leaves the queue', async () => {
   mocks.send.mockRejectedValue(new Error('Broken pipe'));
   const view = render(<QueueStatusBanner />);
-  fireEvent.click(screen.getByRole('button', { name: 'Message actions 1' }));
   fireEvent.click(screen.getByRole('button', { name: 'Send now' }));
   await screen.findByRole('alert');
   mocks.state.pendingTask = null;

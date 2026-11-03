@@ -1282,6 +1282,13 @@ impl TaskLimiter {
         self.inner.lock().get(task_id).map(|e| e.task.clone())
     }
 
+    /// Whether a Stop or a cancel reached this task while it is still in the queue. Work that only
+    /// becomes stoppable some time after it started (a built-in turn registers its run late) asks
+    /// this once it can be stopped, because a Stop in between found nothing to interrupt.
+    pub fn cancelled(&self, task_id: &str) -> bool {
+        self.inner.lock().get(task_id).is_some_and(Entry::cancelled)
+    }
+
     /// Whether anything of this session is in the queue - waiting, starting, running or stopping
     /// (`snapshot().tasks.some(task => task.sessionId === sessionId)`).
     pub fn has_task(&self, session_id: &str) -> bool {

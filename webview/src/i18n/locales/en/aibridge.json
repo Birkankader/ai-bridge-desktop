@@ -130,6 +130,7 @@
     "cancelled": "Cancelled",
     "failed": "Failed",
     "cancel": "Cancel",
+    "remove": "Remove from queue",
     "stop": "Stop",
     "empty": "No active or queued tasks.",
     "noCli": "No Claude processes are running.",

@@ -130,6 +130,7 @@
     "cancelled": "Cancelada",
     "failed": "Fallida",
     "cancel": "Cancelar",
+    "remove": "Quitar de la cola",
     "stop": "Detener",
     "empty": "No hay tareas activas ni en cola.",
     "noCli": "No hay procesos de Claude en ejecución.",

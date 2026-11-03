@@ -1,18 +1,33 @@
-import { useRef, useState } from 'react';
-import { ArrowsPointingInIcon, Bars2Icon, BoltIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, EllipsisHorizontalIcon, QueueListIcon, XMarkIcon } from '@heroicons/react/20/solid';
+import { useId, useRef, useState } from 'react';
+import { ArrowUpIcon, ArrowsPointingInIcon, Bars2Icon, CheckIcon, ChevronDownIcon, ChevronUpIcon, EllipsisHorizontalIcon, QueueListIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { useChatStreamContext, useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, type RuntimeTask } from '@/shared';
+import { cn } from '@/utils/cn';
 import { useRuntimeLabels } from './labels';
 import { getTextContent } from '@/types';
 import { parseUserContent } from '@/pages/ChatPage/message-renderers/utils/parseUserContent';
 import './queue.css';
 
+const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+const iconButton = cn('message-queue__icon inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[6px] text-text-tertiary',
+  'hover:bg-surface-hover hover:text-text-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-tertiary', focusRing);
+const textButton = cn('inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] px-[8px] text-[0.923rem] text-text-secondary',
+  'hover:bg-surface-hover hover:text-text-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent', focusRing);
+
+/**
+ * The messages waiting while a turn runs, in a slim bar right above the composer (the house style
+ * of the changes bar): a header with the count that folds the list away, and one quiet row per
+ * message. A row's actions show on hover and keyboard focus: **Send now**, the details (the whole
+ * text, Move up and Move down) and remove. Rows are dragged by the grip and picked by their number
+ * to merge them.
+ */
 export function QueueStatusBanner() {
   const { runtimeTask, pendingTasks, queuedMessages, apiRecoveryStatus, runtimeTaskError, reloadRuntimeTasks } = useChatStreamContext();
   const messages = useChatStreamMessages();
   const { send, isConnected } = useBridgeContext();
   const labels = useRuntimeLabels();
+  const listId = useId();
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -24,6 +39,8 @@ export function QueueStatusBanner() {
   const tasks = (pendingTasks.length ? pendingTasks : runtimeTask && ['queued', 'starting'].includes(runtimeTask.state) ? [runtimeTask] : []).filter(task => !task.native?.nativeTaskId);
   const editable = tasks.filter(task => task.state === 'queued' && !task.steering && task.userMessageId);
   const selected = editable.filter(task => selectedIds.includes(task.id));
+  // Picking rows only means something when there are two to merge.
+  const selectable = editable.length > 1;
   const disabled = busy || isConnected === false;
   const recovering = apiRecoveryStatus && !['idle', 'failed'].includes(apiRecoveryStatus.phase);
   const preview = (task: RuntimeTask) => {
@@ -51,102 +68,121 @@ export function QueueStatusBanner() {
     void perform(MessageType.REORDER_QUEUED_TASKS, { sessionId: editable[0].sessionId, taskIds: ids });
   };
   if (!tasks.length && !failure && !runtimeTaskError) return null;
+  const toggleLabel = collapsed ? labels.expand : labels.collapse;
 
-  return <section className="message-queue" aria-label={labels.queue} data-queued-message>
-    <div className="message-queue__card">
-      {!!tasks.length && <>
-        <div className="message-queue__rail">
-          <button type="button" className="message-queue__toggle" aria-label={collapsed ? labels.expand : labels.collapse}
-            title={labels.queue} aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
-            <QueueListIcon className="h-3.5 w-3.5" />
-            <span className="tabular-nums">{tasks.length}</span>
-            {collapsed && <span className="message-queue__summary">{preview(tasks[0])}</span>}
-          </button>
-          <span className="sr-only" role="status">{labels.queue}: {tasks.length}</span>
-          {editable.length > 1 && <button type="button" className="message-queue__icon" title={labels.merge} aria-label={labels.merge}
-            disabled={disabled || selected.length < 2}
-            onClick={() => void perform(MessageType.MERGE_QUEUED_TASKS, { sessionId: selected[0].sessionId, taskIds: selected.map(task => task.id) })}>
-            <ArrowsPointingInIcon className="h-3.5 w-3.5" />
-          </button>}
-          <button type="button" className="message-queue__icon" title={collapsed ? labels.expand : labels.collapse}
-            aria-label={collapsed ? labels.expand : labels.collapse} aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>
-            {collapsed ? <ChevronUpIcon className="h-3.5 w-3.5" /> : <ChevronDownIcon className="h-3.5 w-3.5" />}
-          </button>
-        </div>
-        {!collapsed && <ol className="message-queue__list">
-          {tasks.map((task, index) => {
-            const text = preview(task);
-            const locked = disabled || !!task.steering;
-            const movableIndex = editable.findIndex(item => item.id === task.id);
-            const canSteer = task.state === 'queued' && runtimeTask?.state === 'running'
-              && runtimeTask.sessionId === task.sessionId && !recovering && !text.trimStart().startsWith('/');
-            const open = openRow === task.id;
-            return <li key={task.id} className="message-queue__item" data-queue-task={task.id} data-drop-target={dropId === task.id || undefined}>
-              <div className="message-queue__row">
-                <span className="message-queue__grip" data-disabled={locked || movableIndex < 0 || undefined}
-                  title={labels.drag} aria-hidden="true"
-                  onPointerDown={event => {
-                    if (locked || movableIndex < 0 || event.button !== 0) return;
-                    event.preventDefault();
-                    event.currentTarget.setPointerCapture(event.pointerId);
-                    drag.current = { id: task.id, startY: event.clientY, target: null };
-                  }}
-                  onPointerMove={event => {
-                    if (!drag.current || Math.abs(event.clientY - drag.current.startY) < 4) return;
-                    const list = event.currentTarget.closest('ol');
-                    const bounds = list?.getBoundingClientRect();
-                    if (bounds && list) {
-                      if (event.clientY < bounds.top + 16) list.scrollTop -= 12;
-                      if (event.clientY > bounds.bottom - 16) list.scrollTop += 12;
-                    }
-                    const id = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-queue-task]')?.getAttribute('data-queue-task');
-                    const target = id && id !== drag.current.id && editable.some(item => item.id === id) ? id : null;
-                    drag.current.target = target;
-                    setDropId(target);
-                  }}
-                  onPointerUp={() => {
-                    if (drag.current?.target) move(drag.current.id, drag.current.target);
-                    drag.current = null; setDropId(null);
-                  }}
-                  onLostPointerCapture={() => { drag.current = null; setDropId(null); }}><Bars2Icon className="h-3 w-3" /></span>
-                <button type="button" className="message-queue__number" title={labels.select} aria-label={`${labels.select} ${index + 1}`}
-                  aria-pressed={selectedIds.includes(task.id)} disabled={locked || movableIndex < 0}
-                  onClick={() => setSelectedIds(previous => previous.includes(task.id) ? previous.filter(id => id !== task.id) : [...previous, task.id])}>
-                  {selectedIds.includes(task.id) ? <CheckIcon className="h-3 w-3" /> : index + 1}
+  return <section className="message-queue mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-[1rem]"
+    aria-label={labels.queue} data-queued-message>
+    {!!tasks.length && <>
+      <div className="flex h-[34px] items-center gap-[4px] px-[6px]">
+        <button type="button" aria-label={toggleLabel} title={toggleLabel} aria-expanded={!collapsed} aria-controls={collapsed ? undefined : listId}
+          onClick={() => setCollapsed(value => !value)}
+          className={cn('flex h-[28px] min-w-0 flex-1 items-center gap-[8px] rounded-md ps-[6px] pe-[4px] text-start hover:bg-surface-hover', focusRing)}>
+          <QueueListIcon className="h-[16px] w-[16px] shrink-0 text-text-secondary" aria-hidden="true" />
+          <span className="shrink-0 text-text-primary">{labels.queue}</span>
+          <span className="shrink-0 rounded-full bg-surface-hover px-[7px] text-[0.846rem] leading-[18px] tabular-nums text-text-secondary">{tasks.length}</span>
+          {collapsed && <span dir="auto" className="min-w-0 truncate text-[0.9615rem] text-text-tertiary">{preview(tasks[0])}</span>}
+          <ChevronDownIcon aria-hidden="true"
+            className={cn('ms-auto h-[14px] w-[14px] shrink-0 text-text-tertiary transition-transform', !collapsed && 'rotate-180')} />
+        </button>
+        <span className="sr-only" role="status">{labels.queue}: {tasks.length}</span>
+        {selectable && !collapsed && <button type="button" className={iconButton} title={labels.merge} aria-label={labels.merge}
+          disabled={disabled || selected.length < 2}
+          onClick={() => void perform(MessageType.MERGE_QUEUED_TASKS, { sessionId: selected[0].sessionId, taskIds: selected.map(task => task.id) })}>
+          <ArrowsPointingInIcon className="h-[14px] w-[14px]" />
+        </button>}
+      </div>
+      {!collapsed && <ol id={listId} className="message-queue__list m-0 list-none border-t border-border-subtle p-[4px]">
+        {tasks.map((task, index) => {
+          const text = preview(task);
+          const locked = disabled || !!task.steering;
+          const movableIndex = editable.findIndex(item => item.id === task.id);
+          const movable = !locked && movableIndex >= 0;
+          const draggable = movable && selectable;
+          // A message already on its way has nothing left to send now.
+          const canSteer = task.state === 'queued' && !task.steering && runtimeTask?.state === 'running'
+            && runtimeTask.sessionId === task.sessionId && !recovering && !text.trimStart().startsWith('/');
+          const open = openRow === task.id;
+          const picked = selectedIds.includes(task.id);
+          const activity = task.steering ? labels.delivering : task.state === 'starting' ? labels.starting : null;
+          const remove = task.state === 'queued' ? labels.remove : labels.stop;
+          return <li key={task.id} data-queue-task={task.id} data-drop-target={dropId === task.id || undefined} data-open={open || undefined}
+            className="message-queue__item group rounded-[7px] hover:bg-surface-hover focus-within:bg-surface-hover data-[open]:bg-surface-hover">
+            <div className={cn('message-queue__row relative flex min-h-[32px] gap-[6px] pe-[4px]', open ? 'items-start py-[4px]' : 'items-center')}>
+              <span className="message-queue__grip flex h-[24px] w-[14px] shrink-0 items-center justify-center text-text-tertiary"
+                data-disabled={!draggable || undefined} title={labels.drag} aria-hidden="true"
+                onPointerDown={event => {
+                  if (!draggable || event.button !== 0) return;
+                  event.preventDefault();
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  drag.current = { id: task.id, startY: event.clientY, target: null };
+                }}
+                onPointerMove={event => {
+                  if (!drag.current || Math.abs(event.clientY - drag.current.startY) < 4) return;
+                  const list = event.currentTarget.closest('ol');
+                  const bounds = list?.getBoundingClientRect();
+                  if (bounds && list) {
+                    if (event.clientY < bounds.top + 16) list.scrollTop -= 12;
+                    if (event.clientY > bounds.bottom - 16) list.scrollTop += 12;
+                  }
+                  const id = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-queue-task]')?.getAttribute('data-queue-task');
+                  const target = id && id !== drag.current.id && editable.some(item => item.id === id) ? id : null;
+                  drag.current.target = target;
+                  setDropId(target);
+                }}
+                onPointerUp={() => {
+                  if (drag.current?.target) move(drag.current.id, drag.current.target);
+                  drag.current = null; setDropId(null);
+                }}
+                onLostPointerCapture={() => { drag.current = null; setDropId(null); }}><Bars2Icon className="h-[12px] w-[12px]" /></span>
+              {selectable && (movableIndex >= 0
+                ? <button type="button" title={labels.select} aria-label={`${labels.select} ${index + 1}`} aria-pressed={picked} disabled={!movable}
+                  onClick={() => setSelectedIds(previous => previous.includes(task.id) ? previous.filter(id => id !== task.id) : [...previous, task.id])}
+                  className={cn('inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[5px] border px-[3px] text-[0.8077rem] tabular-nums',
+                    picked ? 'border-text-link bg-accent-primary-subtle text-text-link' : 'border-transparent text-text-tertiary hover:border-border-default hover:text-text-primary',
+                    'disabled:cursor-default disabled:opacity-40', focusRing)}>
+                  {picked ? <CheckIcon className="h-[12px] w-[12px]" aria-hidden="true" /> : index + 1}
                 </button>
-                <span className="message-queue__preview" title={text}>{text}</span>
-                {(task.steering || task.state === 'starting') && <span className="message-queue__activity" role="status"
-                  aria-label={task.steering ? labels.delivering : labels.startingHint} title={task.steering ? labels.delivering : labels.startingHint} />}
-                <button type="button" className="message-queue__icon" title={labels.actions} aria-label={`${labels.actions} ${index + 1}`}
-                  aria-expanded={open} onClick={() => setOpenRow(open ? null : task.id)}><EllipsisHorizontalIcon className="h-3.5 w-3.5" /></button>
-                <button type="button" className="message-queue__icon" title={labels.cancel} aria-label={`${labels.cancel} ${index + 1}`} disabled={locked}
+                : <span aria-hidden="true" className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center text-[0.8077rem] tabular-nums text-text-tertiary">{index + 1}</span>)}
+              {/* An open row shows the whole message where its first line was. */}
+              <span dir="auto" title={open ? undefined : text} className={cn('min-w-0 flex-1 text-start text-[0.9615rem] text-text-primary',
+                open ? 'message-queue__text whitespace-pre-wrap py-[2px] [overflow-wrap:anywhere]' : 'truncate')}>{text}</span>
+              {activity && <span role="status" aria-label={activity} title={activity}
+                className="inline-flex shrink-0 items-center gap-[6px] text-[0.923rem] text-text-secondary">
+                <span aria-hidden="true" className="h-[6px] w-[6px] rounded-full bg-text-link motion-safe:animate-pulse" />
+                <span aria-hidden="true">{activity}</span>
+              </span>}
+              <div className="message-queue__actions flex shrink-0 items-center gap-[2px]">
+                {canSteer && <button type="button" disabled={locked} title={labels.steerHint}
+                  onClick={() => void perform(MessageType.STEER_QUEUED_TASK, { taskId: task.id })}
+                  className={cn('me-[2px] inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] bg-accent-primary-subtle px-[8px] text-[0.923rem] font-semibold text-text-link',
+                    'hover:bg-surface-pressed disabled:cursor-default disabled:opacity-40', focusRing)}>
+                  <ArrowUpIcon className="h-[13px] w-[13px]" aria-hidden="true" />{labels.steer}
+                </button>}
+                <button type="button" className={iconButton} title={labels.actions} aria-label={`${labels.actions} ${index + 1}`}
+                  aria-expanded={open} onClick={() => setOpenRow(open ? null : task.id)}><EllipsisHorizontalIcon className="h-[16px] w-[16px]" /></button>
+                <button type="button" className={iconButton} title={remove} aria-label={`${remove} ${index + 1}`} disabled={locked}
                   onClick={() => void perform(task.state === 'queued' ? MessageType.CANCEL_QUEUED_TASK : MessageType.STOP_RUNTIME_TASK, { taskId: task.id })}>
-                  <XMarkIcon className="h-3.5 w-3.5" />
+                  <XMarkIcon className="h-[15px] w-[15px]" />
                 </button>
               </div>
-              {open && <div className="message-queue__details">
-                <p>{text}</p>
-                <div className="message-queue__actions">
-                  <button type="button" className="message-queue__icon" title={labels.moveUp} aria-label={labels.moveUp}
-                    disabled={locked || movableIndex <= 0} onClick={() => move(task.id, editable[movableIndex - 1].id)}><ChevronUpIcon className="h-3.5 w-3.5" /></button>
-                  <button type="button" className="message-queue__icon" title={labels.moveDown} aria-label={labels.moveDown}
-                    disabled={locked || movableIndex < 0 || movableIndex === editable.length - 1} onClick={() => move(task.id, editable[movableIndex + 1].id)}><ChevronDownIcon className="h-3.5 w-3.5" /></button>
-                  {canSteer && <button type="button" className="message-queue__steer" disabled={locked} title={labels.steerHint}
-                    onClick={() => void perform(MessageType.STEER_QUEUED_TASK, { taskId: task.id })}><BoltIcon className="h-3 w-3" />{labels.steer}</button>}
-                </div>
-              </div>}
-            </li>;
-          })}
-        </ol>}
-      </>}
-      {runtimeTaskError && <div className="message-queue__error">
-        <p role="alert">{labels.loadFailed}</p>
-        <button type="button" className="message-queue__steer" onClick={reloadRuntimeTasks}>{labels.retry}</button>
-      </div>}
-      {failure && <div className="message-queue__error">
-        <p role="alert">{failure}</p>
-        <button type="button" className="message-queue__icon" title={labels.close} aria-label={labels.close} onClick={() => setFailure(null)}><XMarkIcon className="h-3.5 w-3.5" /></button>
-      </div>}
-    </div>
+            </div>
+            {open && selectable && movableIndex >= 0 && <div className="flex items-center gap-[2px] pb-[4px] ps-[36px]">
+                <button type="button" className={textButton} disabled={!movable || movableIndex <= 0}
+                  onClick={() => move(task.id, editable[movableIndex - 1].id)}><ChevronUpIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.moveUp}</button>
+                <button type="button" className={textButton} disabled={!movable || movableIndex === editable.length - 1}
+                  onClick={() => move(task.id, editable[movableIndex + 1].id)}><ChevronDownIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.moveDown}</button>
+            </div>}
+          </li>;
+        })}
+      </ol>}
+    </>}
+    {runtimeTaskError && <div className="flex items-center gap-[8px] border-t border-border-subtle px-[12px] py-[6px] text-[0.923rem] text-state-error-fg first:border-t-0">
+      <p role="alert" className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{labels.loadFailed}</p>
+      <button type="button" className={textButton} onClick={reloadRuntimeTasks}>{labels.retry}</button>
+    </div>}
+    {failure && <div className="flex items-start gap-[8px] border-t border-border-subtle px-[12px] py-[6px] text-[0.923rem] text-state-error-fg first:border-t-0">
+      <p role="alert" className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{failure}</p>
+      <button type="button" className={iconButton} title={labels.close} aria-label={labels.close} onClick={() => setFailure(null)}><XMarkIcon className="h-[15px] w-[15px]" /></button>
+    </div>}
   </section>;
 }
