@@ -1,0 +1,9 @@
+/* Find in chat paints with the CSS Custom Highlight API (see findInTranscript.ts). */
+::highlight(chat-find) {
+  background-color: rgb(250 204 21 / 0.35);
+}
+
+::highlight(chat-find-active) {
+  background-color: rgb(249 115 22 / 0.75);
+  color: #111;
+}

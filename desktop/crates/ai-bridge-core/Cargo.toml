@@ -10,6 +10,10 @@ repository.workspace = true
 build = "build.rs"
 
 [dependencies]
+# The small scripts of MCP Code Mode (src/native/mcp/script). An interpreter in Rust with nothing to
+# reach the outside world, and limits of its own on work, time, depth and size. No modules, no clock,
+# and no closures, which are the only way a value could come to hold itself.
+rhai = { version = "1", default-features = false, features = ["std", "only_i64", "no_module", "no_time", "no_closure", "no_custom_syntax"] }
 # Real JSON Schema validation; default remote/file fetching is disabled.
 jsonschema = { version = "=0.33.0", default-features = false }
 async-trait.workspace = true
@@ -53,6 +57,9 @@ base64 = "0.22"
 # The context budget names its cache file by a SHA-256 of the provider scope (the Node code hashed it
 # the same way). Already in Cargo.lock through Tauri, so no new version.
 sha2 = "0.10"
+# The constant-time compare of a paired device's key and of a pairing code (src/remote). Already in
+# Cargo.lock through Tauri's dependencies, so no new version.
+subtle = "2"
 thiserror.workspace = true
 # `net` for the image proxy's listener (src/image_proxy).
 tokio = { workspace = true, features = ["net"] }

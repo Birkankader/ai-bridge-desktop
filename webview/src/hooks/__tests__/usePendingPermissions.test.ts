@@ -399,4 +399,11 @@ describe('native permission IPC', () => {
       engineEvents: [request(), frame({ type: 'permission_resolved', requestId: 'native-request', toolCallId: 'native-tool', approved: false })] }));
     expect(result.current.pending).toBeNull();
   });
+  it('keeps a waiting native approval when an older page of the journal arrives', () => {
+    const { result } = renderHook(() => usePendingPermissions());
+    act(() => mockEmit(MessageType.SESSION_LOADED, { sessionId: 'session-1', runtimeId: 'native', nativeRunActive: true, engineEvents: [request()] }));
+    expect(result.current.pending?.runId).toBe('native-run');
+    act(() => mockEmit(MessageType.SESSION_LOADED, { sessionId: 'session-1', runtimeId: 'native', nativeRunActive: true, prepend: true, engineEvents: [] }));
+    expect(result.current.pending?.runId).toBe('native-run');
+  });
 });

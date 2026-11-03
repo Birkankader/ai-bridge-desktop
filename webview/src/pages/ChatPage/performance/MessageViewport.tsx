@@ -3,6 +3,7 @@ import { observeMessageViewport } from './observeMessageViewport';
 import { useDeferredPageActivity } from './usePageActivity';
 import { MessageActivityContext } from './MessageActivityContext';
 import { observeMessageLayout } from './observeMessageLayout';
+import { isChatFindOpen, subscribeChatFind } from '../find/chatFindState';
 
 const selectionListeners = new Set<() => void>();
 function selectionChanged() { selectionListeners.forEach(listener => listener()); }
@@ -33,7 +34,10 @@ function selectionReaches(element: HTMLElement | null): boolean {
 interface Props {
   children: ReactNode;
   messageUuid?: string;
+  /** Low resource mode: also stop reconciling a distant row, and release a stateless one. */
   enabled: boolean;
+  /** Skip the layout and paint of this row while it is far away. DOM and state stay as they are. */
+  skipDistant?: boolean;
   /** Fold counts must keep reading the current rendered bullets. */
   forceActive?: boolean;
   /** Only completed, stateless rows may release their heavy subtree. */
@@ -42,10 +46,17 @@ interface Props {
 }
 
 /**
- * Keep the DOM and component state, but stop reconciling a distant message's
- * changing props. CSS skips its layout/paint using the last measured block
- * size. One initial render establishes real geometry, avoiding estimated-height
- * jumps, lost selections, and reset tool-card state from destructive windowing.
+ * Two levels of saving for a row far from the viewport.
+ *
+ * `skipDistant`, on by default in a long chat: CSS skips its layout and paint using
+ * the last measured block size. Nothing about the row changes for React, so its
+ * state, selection and tool cards are untouched.
+ *
+ * `enabled`, low resource mode: the same, and the row also stops reconciling its
+ * changing props, and a completed stateless one releases its subtree.
+ *
+ * One initial render establishes real geometry, avoiding estimated-height jumps,
+ * lost selections, and reset tool-card state from destructive windowing.
  *
  * That first render has to be a real one. With `content-visibility: auto` on
  * from mount, the browser skips a fresh message that starts off screen and it
@@ -54,15 +65,22 @@ interface Props {
  * geometry meanwhile was wrong: the prepend anchor, auto-follow (a collapsed
  * transcript sits "at the bottom") and the scrollbar, so a small scroll landed
  * somewhere else. So skipping starts only once the message has been measured.
+ *
+ * It also ends before the row can be seen. `content-visibility` brings paint
+ * containment with it, which would clip a card's shadow and any menu opened from
+ * the row, so the property is only ever set on a row beyond the viewport's margin.
  */
-export function MessageViewport({ children, messageUuid, enabled, forceActive = false, reclaim = false, onClick }: Props) {
+export function MessageViewport({ children, messageUuid, enabled, skipDistant = false, forceActive = false, reclaim = false, onClick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
+  const tracked = enabled || skipDistant;
   const [nearViewport, setNearViewport] = useState(true);
   const [focused, setFocused] = useState(false);
   const [interacted, setInteracted] = useState(false);
   const [height, setHeight] = useState<number>();
   const measured = height !== undefined;
   const pageActive = useDeferredPageActivity();
+  // Find reads the text of the whole chat: every row is current and in the document.
+  const finding = useSyncExternalStore(subscribeChatFind, isChatFindOpen, () => false);
   const selected = useSyncExternalStore(subscribeSelection, () => selectionReaches(ref.current), () => false);
   // Restore the complete text during range selection so dragging/copying across
   // viewport boundaries does not skip temporarily absent message contents.
@@ -70,37 +88,42 @@ export function MessageViewport({ children, messageUuid, enabled, forceActive = 
     const selection = document.getSelection();
     return !!selection && !selection.isCollapsed;
   }, () => false);
-  const frozen = enabled && !focused && !selected && !forceActive && (!pageActive || !nearViewport);
+  const frozen = enabled && !finding && !focused && !selected && !forceActive && (!pageActive || !nearViewport);
   const unmounted = reclaim && frozen && measured && !nearViewport && !interacted && !selectionActive;
+  const skipped = tracked && measured && !nearViewport && !selected && !focused;
   const snapshot = useRef(children);
   if (!frozen) snapshot.current = children;
 
   useEffect(() => {
-    if (!enabled || !ref.current) return;
+    if (!tracked || !ref.current) return;
     return observeMessageViewport(ref.current, setNearViewport);
-  }, [enabled]);
+  }, [tracked]);
 
+  // A width, zoom or density change rewraps the text, so a remembered height is
+  // stale. The row is laid out once more, which is what it would cost without skipping.
   useEffect(() => {
-    if (!enabled || !reclaim || !ref.current) return;
+    if (!tracked || !ref.current) return;
     return observeMessageLayout(ref.current, () => setHeight(undefined));
-  }, [enabled, reclaim]);
+  }, [tracked]);
 
   useLayoutEffect(() => {
     const element = ref.current;
     // A distant message still gets its first measurement: without one it is
     // never skipped, which costs paint time but cannot move the transcript.
-    if (!enabled || !element || !pageActive || (!nearViewport && measured)) return;
+    if (!tracked || !element || !pageActive || (!nearViewport && measured)) return;
     const observer = new ResizeObserver(entries => {
       const size = entries[0]?.borderBoxSize;
       const blockSize = size?.[0]?.blockSize;
       const next = blockSize ?? entries[0]?.contentRect.height;
-      if (next !== undefined && Number.isFinite(next) && next >= 0) {
+      // Zero is a row inside a closed step group or a folded section, not its size:
+      // remembered, the row would open at 0px until the browser reached it.
+      if (next !== undefined && Number.isFinite(next) && next > 0) {
         setHeight(previous => previous === next ? previous : next);
       }
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [enabled, pageActive, nearViewport, measured]);
+  }, [tracked, pageActive, nearViewport, measured]);
 
   return (
     <div
@@ -118,7 +141,7 @@ export function MessageViewport({ children, messageUuid, enabled, forceActive = 
       onBlurCapture={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
-      style={unmounted ? { height, overflow: 'hidden' } : enabled && measured && !selected && !focused ? {
+      style={unmounted ? { height, overflow: 'hidden' } : skipped ? {
         contentVisibility: 'auto',
         containIntrinsicBlockSize: `auto ${height}px`,
       } : undefined}

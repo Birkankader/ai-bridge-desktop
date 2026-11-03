@@ -1,12 +1,30 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBridge } from '@/hooks/useBridge';
-import { MessageType, type NativeProviderFile, type NativeProviderProfile } from '@/shared';
+import {
+  MessageType,
+  type NativeModelList,
+  type NativeProviderFile,
+  type NativeProviderProfile,
+  type NativeReasoningEffort,
+} from '@/shared';
 
 export type NativeProviderPatch =
   Partial<Pick<NativeProviderProfile,
     'name' | 'protocol' | 'endpoint' | 'model' | 'requestBudget' | 'contextWindow'
-    | 'imageInput' | 'commandEnv' | 'credentialSource' | 'environmentVariable'>>
-  & { apiKey?: string | null; profileId?: string; activeProfileId?: string };
+    | 'imageInput' | 'commandEnv' | 'credentialSource' | 'environmentVariable' | 'replayReasoning' | 'oauth'>>
+  & {
+    apiKey?: string | null;
+    profileId?: string;
+    activeProfileId?: string;
+    // Null clears each of these.
+    reasoningEffort?: NativeReasoningEffort | null;
+    headers?: Record<string, string> | null;
+    extraBody?: Record<string, unknown> | null;
+    sideModel?: string | null;
+    summariesUseSideModel?: boolean | null;
+    promptCacheKey?: boolean | null;
+    cacheMarkers?: boolean | null;
+  };
 
 export function useNativeProvider() {
   const { send, isConnected } = useBridge();
@@ -40,9 +58,13 @@ export function useNativeProvider() {
     await settled();
   };
   const models = async (profileId: string, refresh = false) => {
-    const result = await send<{ models: string[] }>(MessageType.GET_NATIVE_MODELS,
+    const result = await send<NativeModelList>(MessageType.GET_NATIVE_MODELS,
       refresh ? { profileId, refresh } : { profileId });
-    return result.models;
+    // A list also says what the model can do, and Settings shows where the window comes from.
+    if (result.source === 'gateway') {
+      await client.invalidateQueries({ queryKey: [MessageType.GET_NATIVE_PROVIDER] });
+    }
+    return result;
   };
   // The one action that removes a key from the provider file: the core writes it to Windows
   // Credential Manager, reads it back, compares, and only then rewrites the file without it.
@@ -51,9 +73,22 @@ export function useNativeProvider() {
     client.setQueryData([MessageType.GET_NATIVE_PROVIDER], profile);
     await settled();
   };
+  // The tokens stay in the core: an answer here holds only where to go and what to type.
+  const signIn = (profileId: string, flow: 'browser' | 'device') => send<{
+    url?: string; userCode?: string; verificationUri?: string;
+  }>(MessageType.SIGN_IN_NATIVE_PROVIDER, { profileId, flow });
+  const cancelSignIn = (profileId: string) => send(MessageType.CANCEL_NATIVE_PROVIDER_SIGN_IN, { profileId });
+  const signOut = async (profileId: string) => {
+    await send(MessageType.SIGN_OUT_NATIVE_PROVIDER, { profileId });
+    await settled();
+  };
   return {
     ...query,
     update,
+    signIn,
+    cancelSignIn,
+    signOut,
+    refresh: settled,
     create,
     remove,
     models,

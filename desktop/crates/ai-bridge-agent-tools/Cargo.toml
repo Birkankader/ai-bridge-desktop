@@ -1,6 +1,6 @@
 [package]
 name = "ai-bridge-agent-tools"
-description = "AI Bridge Desktop: helper programs the app starts next to a chat (the ACP bridge and the computer-use and web MCP servers)."
+description = "AI Bridge Desktop: helper programs the app starts next to a chat (the ACP bridge and the computer-use and web MCP servers), and one built-in agent turn from a console."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

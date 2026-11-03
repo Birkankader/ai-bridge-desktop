@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useThemeContext } from '@/contexts/ThemeContext';
@@ -24,10 +24,13 @@ interface ReadAnswer {
 export function FileViewer({
   workingDir,
   path,
+  reveal = null,
   onClose,
 }: {
   workingDir: string;
   path: string;
+  /** Scroll to and mark this line (from 1). A new object asks again for the same line. */
+  reveal?: { line: number } | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation('chat');
@@ -36,6 +39,7 @@ export function FileViewer({
   const [answer, setAnswer] = useState<ReadAnswer | null>(null);
   const [html, setHtml] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -73,6 +77,17 @@ export function FileViewer({
     };
   }, [shown, path, isDark]);
 
+  // After the content is in the document, whichever form it took: both draw `.line` per line.
+  useEffect(() => {
+    const root = body.current;
+    if (!root) return;
+    root.querySelectorAll('.workbench-file-line-target').forEach((row) => row.classList.remove('workbench-file-line-target'));
+    if (!reveal || !shown) return;
+    const row = root.querySelectorAll('.line')[reveal.line - 1];
+    row?.classList.add('workbench-file-line-target');
+    row?.scrollIntoView?.({ block: 'center' });
+  }, [reveal, shown, html]);
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-2 py-1">
@@ -93,7 +108,7 @@ export function FileViewer({
           {t('files.closeViewer')}
         </button>
       </div>
-      <div className="workbench-panel-scroll min-h-0 flex-1 overflow-auto">
+      <div ref={body} className="workbench-panel-scroll min-h-0 flex-1 overflow-auto">
         {answer?.status === 'error' && (
           <p role="alert" className="p-3 text-[0.923rem] text-state-error-fg">
             {answer.error}
@@ -114,7 +129,13 @@ export function FileViewer({
         )}
         {!!shown && (html
           ? <div className="workbench-file-code" dir="ltr" dangerouslySetInnerHTML={{ __html: html }} />
-          : <pre dir="ltr" className="m-0 p-3 font-mono text-[0.9rem] text-text-primary">{shown}</pre>)}
+          : (
+            <pre dir="ltr" className="m-0 p-3 font-mono text-[0.9rem] text-text-primary">
+              {reveal
+                ? shown.split('\n').map((line, index) => <span key={index} className="line block min-h-[1em]">{line}</span>)
+                : shown}
+            </pre>
+          ))}
       </div>
     </div>
   );

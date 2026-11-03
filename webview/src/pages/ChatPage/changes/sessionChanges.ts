@@ -237,6 +237,37 @@ export function nativeEditWritten(preview: unknown): Record<string, unknown> | u
   };
 }
 
+/** One file of an `apply_patch` preview, in the shape of a single edit's preview. */
+export interface NativePatchFile {
+  tool?: unknown;
+  path?: unknown;
+  before?: unknown;
+  after?: unknown;
+  createsFile?: unknown;
+}
+
+/** The files one `apply_patch` card lists, in its order. */
+export function nativePatchFiles(preview: unknown): NativePatchFile[] {
+  const value = preview && typeof preview === 'object' ? preview as Record<string, unknown> : undefined;
+  return value?.tool === 'apply_patch' && Array.isArray(value.files) ? value.files as NativePatchFile[] : [];
+}
+
+/** A patch is one call that changes many files; each file is one row, so each needs its own id. */
+export function nativePatchEditId(toolCallId: string, index: number): string {
+  return `${toolCallId}#${index}`;
+}
+
+/** Whether this file of a patch reached the disk: a write that stopped midway names what it wrote. */
+export function nativePatchFileWritten(
+  result: { isError?: boolean; outcome?: string; content?: unknown },
+  path: unknown,
+): boolean {
+  const content = result.content && typeof result.content === 'object' ? result.content as Record<string, unknown> : undefined;
+  if (Array.isArray(content?.written)) return content.written.includes(path);
+  return result.isError !== true
+    && result.outcome !== 'unknown' && result.outcome !== 'terminated' && result.outcome !== 'not_started';
+}
+
 function nativeText(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
@@ -350,6 +381,35 @@ export function computeSessionChanges(
       }
       continue;
     }
+    if (event.type === 'tool_call' && event.name === 'apply_patch') {
+      const result = results.get(event.toolCallId);
+      if (!result) continue;
+      const preview = intents.get(event.toolCallId)?.preview ?? permissions.get(event.toolCallId)?.preview;
+      nativePatchFiles(preview).forEach((file, index) => {
+        const path = nativeText(file.path);
+        if (!path) return;
+        const key = normalizedKey(path);
+        let entry = byPath.get(key);
+        if (!entry) {
+          entry = { change: { path, added: 0, removed: 0, toolUseIds: [], status: 'rejected' }, outcomes: [] };
+          byPath.set(key, entry);
+        }
+        const id = nativePatchEditId(event.toolCallId, index);
+        if (entry.change.toolUseIds.includes(id)) return;
+        entry.change.toolUseIds.push(id);
+        const written = nativePatchFileWritten(result, path);
+        entry.outcomes.push(written ? 'applied' : 'rejected');
+        if (!written) return;
+        const before = nativeText(file.before);
+        const after = nativeText(file.after);
+        if (entry.baseline === undefined) entry.baseline = before ?? '';
+        if (after !== undefined) entry.latestAfter = after;
+        const counts = cachedNativeCounts(file, () => diffCounts(before, after));
+        entry.change.added += counts.added;
+        entry.change.removed += counts.removed;
+      });
+      continue;
+    }
     if (event.type !== 'tool_call' || (event.name !== 'edit_file' && event.name !== 'write_file')) continue;
     const result = results.get(event.toolCallId);
     if (!result) continue;
@@ -410,6 +470,28 @@ export function computeSessionChanges(
       ...change,
       status: outcomes.includes('pending') ? 'pending' : outcomes.includes('applied') ? 'applied' : 'rejected',
     }));
+}
+
+/**
+ * Whether the loaded messages ran a command: its effects are not in {@link computeSessionChanges},
+ * which is why the bar then asks git what the working tree says.
+ */
+export function hasCommandCalls(messages: readonly LoadedMessageDto[]): boolean {
+  for (const message of messages) {
+    for (const envelope of message.nativeEvents ?? []) {
+      const { event } = envelope;
+      if (event.type === 'tool_call' && (event.name === 'run_command' || event.name === 'start_process')) return true;
+    }
+    if (message.type !== LoadedMessageType.Assistant) continue;
+    const content = message.message?.content;
+    if (!isContentBlockArray(content)) continue;
+    for (const block of content) {
+      if (block.type !== ContentBlockType.ToolUse) continue;
+      const name = (block as ToolUseBlockDto).name;
+      if (name === 'Bash' || name === 'PowerShell') return true;
+    }
+  }
+  return false;
 }
 
 /** Totals for the bar: files that changed (or are about to), and their lines. */

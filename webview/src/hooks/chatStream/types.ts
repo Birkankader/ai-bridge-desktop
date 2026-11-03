@@ -1,5 +1,5 @@
 import type { Attachment, Context, LoadedMessageDto } from '@/types';
-import type { ApiFailureKind } from '@/shared';
+import type { ApiFailureKind, EngineEventEnvelope } from '@/shared';
 import type { ControlRequestResult } from '@/hooks/controlRequestResult';
 
 export interface ApiRecoveryStatus {
@@ -35,6 +35,8 @@ export interface ContextWindowUsage {
   totalTokens: number;
   contextWindow: number;
   maxOutputTokens: number;
+  /** How much of that input the provider served from its cache; absent when it said nothing. */
+  cachedPromptTokens?: number;
 }
 
 /** Env API keys found when an auth error happened (AUTH_ERROR_DIAGNOSIS). */
@@ -83,6 +85,8 @@ export interface UseChatStreamReturn {
   clearMessages: () => void;
   loadMessages: (msgs: LoadedMessageDto[]) => void;
   prependOlderMessages: (msgs: LoadedMessageDto[]) => void;
+  /** An older page of a built-in chat's journal, by its records rather than its rows. */
+  prependNativeEvents: (sessionId: string, older: EngineEventEnvelope[]) => void;
   appendMessage: (message: LoadedMessageDto) => void;
   updateMessage: (id: string, updates: Partial<LoadedMessageDto>) => void;
 

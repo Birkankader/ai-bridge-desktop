@@ -5,8 +5,9 @@ import {
   ContextType, getTextContent, isImageAttachment, LoadedMessageDto,
   type Attachment, type Context, type FileAttachment, type FolderAttachment,
 } from '@/types';
-import { MessageType } from '@/shared';
+import { MessageType, type EngineEventEnvelope } from '@/shared';
 import { generateMessageId, mergeOlderMessages } from './messageList';
+import { prependNativeHistory } from './nativeProjection';
 import { endStreaming, startStreaming } from './resets';
 import { appendMessage, type ChatStreamRuntime } from './runtime';
 import { restoredContextUsage } from './usage';
@@ -160,6 +161,10 @@ export function loadMessages(rt: ChatStreamRuntime, msgs: LoadedMessageDto[]): v
 export function prependOlderMessages(rt: ChatStreamRuntime, msgs: LoadedMessageDto[]): void {
   const convertedMessages = msgs.map(raw => toInstance(LoadedMessageDto, raw));
   rt.set.setMessages(prev => mergeOlderMessages(prev, convertedMessages));
+}
+
+export function prependNativeEvents(rt: ChatStreamRuntime, sessionId: string, older: EngineEventEnvelope[]): void {
+  rt.set.setMessages(prev => prependNativeHistory(prev, sessionId, older));
 }
 
 /**

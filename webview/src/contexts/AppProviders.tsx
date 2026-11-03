@@ -60,7 +60,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
     loadSessions, currentSessionId, navigateToNewSession,
     isNewlyCreatedSession, setSessionState, syncEffectiveMode,
   } = useSessionContext();
-  const { loadMessages, prependOlderMessages, setPaginationState, resetForSessionSwitch, setNativeModel } = useChatStreamContext();
+  const { loadMessages, prependOlderMessages, prependNativeEvents, setPaginationState, resetForSessionSwitch, setNativeModel } = useChatStreamContext();
   const { settings } = useSettings();
   // Not read directly — it is what makes the session-loading effect re-run when
   // a navigation swaps the working directory alongside the session id.
@@ -177,11 +177,18 @@ export function SessionLoader({ children }: { children: ReactNode }) {
   useEffect(() => {
     return subscribe(MessageType.SESSION_LOADED, (message) => {
       if (message.payload?.messages) {
-        const rawMessages = message.payload.runtimeId === 'native' && Array.isArray(message.payload.engineEvents)
-          ? projectNativeHistory(message.payload.engineEvents as EngineEventEnvelope[])
-          : message.payload.messages as LoadedMessageDto[];
+        const engineEvents = message.payload.runtimeId === 'native' && Array.isArray(message.payload.engineEvents)
+          ? message.payload.engineEvents as EngineEventEnvelope[]
+          : null;
         const sid = message.payload?.sessionId as string | undefined;
         const prepend = message.payload?.prepend as boolean | undefined;
+        // A long built-in chat opens on its newest turns. What the chat shows now but folds out of
+        // older records (its goal, its plan, its safety notices) comes with them, in journal order.
+        const rawMessages = !engineEvents
+          ? message.payload.messages as LoadedMessageDto[]
+          : prepend
+            ? []
+            : projectNativeHistory([...(message.payload.earlierEngineEvents as EngineEventEnvelope[] | undefined ?? []), ...engineEvents]);
         const hasMore = message.payload?.hasMore as boolean | undefined;
         const oldestUuid = message.payload?.oldestUuid as string | undefined;
         const lastReportedMode = message.payload?.lastReportedMode as string | null | undefined;
@@ -205,9 +212,10 @@ export function SessionLoader({ children }: { children: ReactNode }) {
           return;
         }
 
-        console.log('[SessionLoader] Session loaded:', rawMessages.length, 'messages, prepend:', !!prepend, 'hasMore:', !!hasMore);
+        console.log('[SessionLoader] Session loaded:', engineEvents?.length ?? rawMessages.length, engineEvents ? 'records, prepend:' : 'messages, prepend:', !!prepend, 'hasMore:', !!hasMore);
         if (prepend) {
-          prependOlderMessages(rawMessages);
+          if (engineEvents && sid) prependNativeEvents(sid, engineEvents);
+          else prependOlderMessages(rawMessages);
         } else {
           initialCreationRef.current = null;
           markStartup('history-received');
@@ -232,7 +240,7 @@ export function SessionLoader({ children }: { children: ReactNode }) {
         }
       }
     });
-  }, [subscribe, loadMessages, prependOlderMessages, setPaginationState, isNewlyCreatedSession, syncEffectiveMode, navigateToNewSession, setNativeModel]);
+  }, [subscribe, loadMessages, prependOlderMessages, prependNativeEvents, setPaginationState, isNewlyCreatedSession, syncEffectiveMode, navigateToNewSession, setNativeModel]);
 
   return <>{children}</>;
 }

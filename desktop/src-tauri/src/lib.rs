@@ -6,13 +6,17 @@
 //! * [`window_state`]: which windows were open (`~/.ai-bridge/desktop-state.json`) and their restore;
 //! * [`opener`]: URLs to the OS browser;
 //! * [`native_drop`]: files dropped on a window, as the `NATIVE_DROP_ENTRIES` push;
+//! * [`remote`]: the transport for a paired device, off until the user turns it on;
 //! * [`logging`]: `~/.ai-bridge/logs/desktop.log` and `webview.log`.
 
 mod host;
 mod ipc;
+mod keep_awake;
 mod logging;
 mod native_drop;
 mod opener;
+mod preview;
+mod remote;
 mod window_state;
 mod windows;
 
@@ -125,13 +129,21 @@ pub fn run() {
             window_state.set_refresh(Arc::new(move || window_state::all_facts(&refresh_handle)));
             app.manage(window_state.clone());
             app.manage(windows::LastMaximized::default());
+            let remote_hub = Arc::new(remote::RemoteHub::default());
             let host = Arc::new(host::DesktopHost::new(
                 handle.clone(),
                 setup_paths.clone(),
                 updates_configured,
                 window_state.clone(),
+                remote::RemoteListener::new(
+                    Arc::clone(&remote_hub),
+                    Arc::new(remote::TauriPageFiles::new(handle.clone())),
+                ),
             ));
-            let sink = Arc::new(ipc::TauriSink::new(handle.clone()));
+            let sink = Arc::new(remote::RemoteSink::new(
+                ipc::TauriSink::new(handle.clone()),
+                remote_hub,
+            ));
             let info = AppInfo {
                 client_info: format!("AI Bridge Desktop {version}"),
                 version,

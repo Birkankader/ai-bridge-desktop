@@ -23,14 +23,17 @@
 //! on Windows an installed app's toasts carry the app's name and icon; a development build's carry
 //! PowerShell's.
 
-use crate::{opener, window_state, windows};
+use crate::keep_awake::KeepAwake;
+use crate::remote::RemoteListener;
+use crate::{ipc, opener, preview, window_state, windows};
+use ai_bridge_core::app_update::newest_of_channels;
 use ai_bridge_core::apps::open::AppOpener;
 use ai_bridge_core::desktop_state::WindowTracker;
 use ai_bridge_core::files::watch::watch_file_content;
 use ai_bridge_core::host::{
-    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, TaskbarState,
-    UpdateCheck, UpdateInfo, UpdateProgress, WatchHandle, WindowChrome, WindowTheme,
-    UPDATES_NOT_CONFIGURED,
+    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, PreviewEvents,
+    TaskbarState, UpdateChannel, UpdateCheck, UpdateInfo, UpdateProgress, WatchHandle,
+    WindowChrome, WindowTheme, UPDATES_NOT_CONFIGURED,
 };
 use ai_bridge_core::Paths;
 use async_trait::async_trait;
@@ -69,6 +72,9 @@ pub struct DesktopHost {
     pending: Mutex<Option<PendingUpdate>>,
     /// The list of open windows that `desktop-state.json` holds (shared with the window events).
     window_state: WindowTracker,
+    keep_awake: KeepAwake,
+    /// Listens for other devices once the user has turned that on, and not before.
+    remote: RemoteListener,
 }
 
 impl DesktopHost {
@@ -77,6 +83,7 @@ impl DesktopHost {
         paths: Paths,
         updates_configured: bool,
         window_state: WindowTracker,
+        remote: RemoteListener,
     ) -> Self {
         Self {
             app,
@@ -84,11 +91,35 @@ impl DesktopHost {
             updates_configured,
             pending: Mutex::new(None),
             window_state,
+            keep_awake: KeepAwake::default(),
+            remote,
         }
     }
 
     fn pending(&self) -> MutexGuard<'_, Option<PendingUpdate>> {
         self.pending.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Ask one feed: the one the build names (`None`) or another under the same key.
+    async fn ask_feed(&self, endpoint: Option<tauri::Url>) -> HostResult<Option<Update>> {
+        let mut builder = self.app.updater_builder().timeout(CHECK_TIMEOUT);
+        if let Some(endpoint) = endpoint {
+            builder = builder.endpoints(vec![endpoint]).map_err(update_failed)?;
+        }
+        let updater = builder.build().map_err(update_failed)?;
+        updater.check().await.map_err(update_failed)
+    }
+
+    /// The beta channel: the newer of the two feeds, and a beta feed that fails costs nothing.
+    async fn ask_beta_and_stable(&self) -> HostResult<Option<Update>> {
+        let beta = match beta_endpoint(self.app.config()) {
+            Some(endpoint) => self.ask_feed(Some(endpoint)).await,
+            None => Err(HostError::Failed(
+                "the update feed of this build has no beta sibling".into(),
+            )),
+        };
+        let stable = self.ask_feed(None).await;
+        newest_of_channels(beta, stable, |update: &Update| update.version.as_str())
     }
 
     fn window(&self, label: &str) -> Option<tauri::WebviewWindow> {
@@ -97,11 +128,11 @@ impl DesktopHost {
 
     /// The window the user is looking at, else any.
     fn focused_window(&self) -> Option<tauri::WebviewWindow> {
-        let windows = self.app.webview_windows();
+        let windows = preview::app_windows(&self.app);
         windows
-            .values()
+            .iter()
             .find(|w| w.is_focused().unwrap_or(false))
-            .or_else(|| windows.values().next())
+            .or_else(|| windows.first())
             .cloned()
     }
 
@@ -111,7 +142,7 @@ impl DesktopHost {
         session_id
             .and_then(|id| windows::find_session_window(&self.app, id))
             .or_else(|| self.window(windows::MAIN_LABEL))
-            .or_else(|| self.app.webview_windows().into_values().next())
+            .or_else(|| preview::app_windows(&self.app).into_iter().next())
     }
 }
 
@@ -121,6 +152,22 @@ fn failed(error: tauri::Error) -> HostError {
 
 fn update_failed(error: tauri_plugin_updater::Error) -> HostError {
     HostError::Failed(error.to_string())
+}
+
+/// The beta feed of a build: `beta/latest.json` next to the `latest.json` its update configuration
+/// names. The public feed itself is never moved or rewritten, and the signature is checked against
+/// the same public key. `None` for a configuration that names no such feed.
+fn beta_endpoint(config: &tauri::Config) -> Option<tauri::Url> {
+    let section = config.plugins.0.get("updater")?.clone();
+    let updater: tauri_plugin_updater::Config = serde_json::from_value(section).ok()?;
+    beta_sibling(updater.endpoints.first()?)
+}
+
+fn beta_sibling(stable: &tauri::Url) -> Option<tauri::Url> {
+    if !stable.path().ends_with("/latest.json") {
+        return None;
+    }
+    stable.join("beta/latest.json").ok()
 }
 
 /// What a check found, as the core reports it. The date is the feed's own `pub_date` text.
@@ -333,6 +380,26 @@ impl Host for DesktopHost {
         Ok(())
     }
 
+    async fn open_preview(
+        &self,
+        panel_id: &str,
+        url: &str,
+        on_event: PreviewEvents,
+    ) -> HostResult<()> {
+        preview::open(&self.app, panel_id, url, on_event).map_err(failed)
+    }
+
+    async fn set_preview_picking(&self, panel_id: &str, on: bool) -> HostResult<()> {
+        match preview::set_picking(&self.app, panel_id, on).map_err(failed)? {
+            true => Ok(()),
+            false => Err(HostError::Failed("the preview window is closed".into())),
+        }
+    }
+
+    async fn close_preview(&self, panel_id: &str) -> HostResult<()> {
+        preview::close(&self.app, panel_id).map_err(failed)
+    }
+
     async fn reveal_path(&self, path: &str) -> HostResult<()> {
         self.opener
             .reveal_path(path)
@@ -386,6 +453,28 @@ impl Host for DesktopHost {
             .map_err(|_| HostError::Failed("the dialog closed without an answer".into()))
     }
 
+    /// The native save dialog over the window the user is in. The OS asks about replacing a file
+    /// that exists, so the answer is a path the user has agreed to write.
+    async fn pick_save_path(&self, file_name: &str) -> HostResult<Option<String>> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let dialog = self.app.dialog().file();
+        let dialog = match self.focused_window() {
+            Some(parent) => dialog.set_parent(&parent),
+            None => dialog,
+        };
+        dialog
+            .set_file_name(file_name)
+            .add_filter("Markdown", &["md"])
+            .save_file(move |picked| {
+                let path = picked
+                    .and_then(|path| path.into_path().ok())
+                    .map(|path| path.to_string_lossy().into_owned());
+                let _ = tx.send(path);
+            });
+        rx.await
+            .map_err(|_| HostError::Failed("the dialog closed without an answer".into()))
+    }
+
     /// An OS notification, and the taskbar flash for the window it is about when that window is
     /// not the one in front.
     async fn show_notification(
@@ -430,19 +519,18 @@ impl Host for DesktopHost {
         self.updates_configured
     }
 
-    /// Asks the feed named in `tauri.updater.conf.json`. Whatever it finds is kept for
-    /// `download_update`; a version that was already downloaded keeps its installer.
-    async fn check_update(&self) -> HostResult<UpdateCheck> {
+    /// Asks the feed named in `tauri.updater.conf.json`, and on the beta channel its sibling too.
+    /// Whatever it finds is kept for `download_update`; a version that was already downloaded keeps
+    /// its installer.
+    async fn check_update(&self, channel: UpdateChannel) -> HostResult<UpdateCheck> {
         if !self.updates_configured {
             return Ok(UpdateCheck::NotConfigured);
         }
-        let updater = self
-            .app
-            .updater_builder()
-            .timeout(CHECK_TIMEOUT)
-            .build()
-            .map_err(update_failed)?;
-        match updater.check().await.map_err(update_failed)? {
+        let found = match channel {
+            UpdateChannel::Stable => self.ask_feed(None).await?,
+            UpdateChannel::Beta => self.ask_beta_and_stable().await?,
+        };
+        match found {
             Some(update) => {
                 let info = update_info(&update);
                 let mut pending = self.pending();
@@ -543,6 +631,31 @@ impl Host for DesktopHost {
         }
     }
 
+    async fn start_remote_listener(
+        &self,
+        address: std::net::SocketAddr,
+    ) -> HostResult<std::net::SocketAddr> {
+        let router = self
+            .app
+            .try_state::<ipc::AppState>()
+            .ok_or_else(|| HostError::Failed("the app is still starting".into()))?
+            .router
+            .clone();
+        self.remote
+            .start(address, router)
+            .await
+            .map_err(|error| HostError::Failed(error.to_string()))
+    }
+
+    async fn stop_remote_listener(&self) -> HostResult<()> {
+        self.remote.stop().await;
+        Ok(())
+    }
+
+    fn set_keep_awake(&self, on: bool) {
+        self.keep_awake.set(on);
+    }
+
     /// Windows Credential Manager on Windows; elsewhere the provider file is the only place this
     /// app can keep a key, and the store says so instead of pretending otherwise.
     fn credential_store(&self) -> Arc<dyn ai_bridge_core::credential_store::CredentialStore> {
@@ -564,6 +677,40 @@ fn restart_after_install(_app: &AppHandle) -> Result<(), (HostError, Vec<u8>)> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// The public feed is a contract: stable asks it as the build names it, and beta is its sibling.
+    #[test]
+    fn the_beta_feed_is_the_sibling_of_the_public_one_and_the_public_one_stays() {
+        let example: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.updater.conf.json.example")).unwrap();
+        let mut config = tauri::Config::default();
+        let mut section = example["plugins"]["updater"].clone();
+        section["pubkey"] = "dW50cnVzdGVkIGNvbW1lbnQ6IHRlc3Q=".into();
+        config.plugins.0.insert("updater".into(), section);
+        assert_eq!(
+            beta_endpoint(&config).unwrap().as_str(),
+            "https://birkankader.com/apps/ai-bridge/beta/latest.json"
+        );
+        assert_eq!(
+            example["plugins"]["updater"]["endpoints"],
+            serde_json::json!(["https://birkankader.com/apps/ai-bridge/latest.json"])
+        );
+
+        // No updater section, or a feed of another shape: no beta, and stable goes on as it is.
+        assert!(beta_endpoint(&tauri::Config::default()).is_none());
+        let other = tauri::Url::parse("https://example.com/update/{{target}}").unwrap();
+        assert!(beta_sibling(&other).is_none());
+    }
+
+    /// The stable channel must not take the path that sets endpoints: it reads what the build names.
+    #[test]
+    fn the_stable_channel_reads_the_feed_of_the_build_and_nothing_else() {
+        let source = include_str!("host.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        assert!(production.contains("UpdateChannel::Stable => self.ask_feed(None).await?"));
+    }
+
     /// `Host::save_window_state` has a default that does nothing (the hosts of tests have no
     /// windows), so a missing override would compile and silently lose the windows at the install
     /// of an update. This pins that `DesktopHost` has one that asks the windows and saves.
@@ -593,7 +740,8 @@ mod tests {
         let implementation = production
             .split("impl Host for DesktopHost")
             .nth(1)
-            .expect("the Host implementation");
+            .expect("the Host implementation")
+            .replace("\r\n", "\n");
         for marker in [
             "window.start_dragging()",
             "window.minimize()",
@@ -606,6 +754,12 @@ mod tests {
             "ProgressBarStatus::Indeterminate",
             "request_user_attention(Some(UserAttentionType::Informational))",
             "reveal_path(path)",
+            "preview::open(&self.app, panel_id, url, on_event)",
+            "preview::set_picking(&self.app, panel_id, on)",
+            "preview::close(&self.app, panel_id)",
+            "self.keep_awake.set(on)",
+            "self.remote\n            .start(address, router)",
+            "self.remote.stop().await",
         ] {
             assert!(implementation.contains(marker), "DesktopHost: {marker}");
         }

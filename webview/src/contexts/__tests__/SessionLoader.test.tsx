@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
   setSessionState: vi.fn(),
   syncEffectiveMode: vi.fn(),
   prependOlderMessages: vi.fn(),
+  prependNativeEvents: vi.fn(),
   setPaginationState: vi.fn(),
   bridgeConnected: true,
   toastError: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock('../ChatStreamContext', () => ({
     resetForSessionSwitch: state.reset,
     loadMessages: state.loadMessages,
     prependOlderMessages: state.prependOlderMessages,
+    prependNativeEvents: state.prependNativeEvents,
     setPaginationState: state.setPaginationState,
   }),
 }));
@@ -104,6 +106,31 @@ describe('SessionLoader locally created session lifecycle', () => {
     expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ uuid: 'a', runtimeId: 'native', message: { role: 'assistant', content: 'Read complete' } })]));
     expect(rows.flatMap((row: { nativeEvents?: unknown[] }) => row.nativeEvents ?? [])).toEqual(events);
     expect(state.setPaginationState).toHaveBeenCalledWith(false, null);
+  });
+
+  it('opens a long native chat with the records of its current state, and prepends an older page by its records', () => {
+    state.sessionId = 'native-session';
+    render(<SessionLoader><span>native chat</span></SessionLoader>);
+    const frame = (seq: number, event: Record<string, unknown>) => ({ schemaVersion: 1, runtimeId: 'native',
+      sessionId: 'native-session', runId: `run-${seq}`, seq, timestamp: '2026-10-28T12:00:00Z', event });
+    const goal = frame(2, { type: 'goal_set', goalId: 'g', objective: 'Ship it', status: 'active', turnsUsed: 0 });
+    const page = [frame(7, { type: 'turn_started', messageId: 'u', content: 'Newest' })];
+    act(() => state.listeners.get(MessageType.SESSION_LOADED)?.({ payload: {
+      sessionId: 'native-session', runtimeId: 'native', messages: [], engineEvents: page, earlierEngineEvents: [goal], hasMore: true, oldestUuid: '7',
+    } }));
+    const rows = state.loadMessages.mock.calls[0][0];
+    expect(rows.flatMap((row: { nativeEvents?: unknown[] }) => row.nativeEvents ?? [])).toEqual([goal, ...page]);
+    expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ uuid: 'native-goal' }), expect.objectContaining({ uuid: 'u' })]));
+    expect(state.setPaginationState).toHaveBeenLastCalledWith(true, '7');
+
+    const older = [frame(1, { type: 'turn_started', messageId: 'first', content: 'First' })];
+    act(() => state.listeners.get(MessageType.SESSION_LOADED)?.({ payload: {
+      sessionId: 'native-session', runtimeId: 'native', messages: [], engineEvents: older, hasMore: false, oldestUuid: '1', prepend: true,
+    } }));
+    expect(state.prependNativeEvents).toHaveBeenCalledWith('native-session', older);
+    expect(state.loadMessages).toHaveBeenCalledTimes(1);
+    expect(state.prependOlderMessages).not.toHaveBeenCalled();
+    expect(state.setPaginationState).toHaveBeenLastCalledWith(false, '1');
   });
 
   it('preserves the first optimistic send without loading before the CLI writes history', () => {

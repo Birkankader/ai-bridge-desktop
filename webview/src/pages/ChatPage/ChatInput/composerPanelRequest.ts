@@ -1,4 +1,5 @@
 import { topLayerDepth } from '@/components/Dialog';
+import { shortcutLabel, shortcutMatches } from '@/shortcuts/registry';
 
 /**
  * A key binding that puts the keyboard in the composer and opens one of its two
@@ -28,24 +29,19 @@ export function takeComposerPanelRequest(): ComposerPanel | null {
   return request;
 }
 
-function isMac(): boolean {
-  return typeof navigator !== 'undefined' && navigator.platform.toUpperCase().includes('MAC');
-}
-
 /** How the shortcut is written where shortcuts are listed. */
 export function composerPanelShortcutLabel(panel: ComposerPanel): string {
-  const modifier = isMac() ? '⌘' : 'Ctrl+';
-  return panel === 'mention' ? `${modifier}P` : `${modifier}Shift+P`;
+  return shortcutLabel(panel === 'mention' ? 'mention-file' : 'command-panel');
 }
 
-/** Ctrl+P / ⌘P: open the file picker. */
+/** Ctrl+P / ⌘P unless rebound: open the file picker. */
 export function isMentionPanelShortcut(e: KeyboardEvent): boolean {
-  return (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'p' || e.key === 'P');
+  return shortcutMatches('mention-file', e);
 }
 
-/** Ctrl+Shift+P / ⌘Shift+P: open the command panel. */
+/** Ctrl+Shift+P / ⌘⇧P unless rebound: open the command panel. */
 export function isCommandPanelShortcut(e: KeyboardEvent): boolean {
-  return (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'p' || e.key === 'P');
+  return shortcutMatches('command-panel', e);
 }
 
 /**

@@ -58,9 +58,10 @@
     "openParent": "Open parent",
     "resourceRoot": "Native parent {{id}}",
     "resourceChild": "Child of native parent {{id}}",
-    "workspacePolicy": "New native children use separate retained worktrees. Earlier children without worktree metadata used a shared workspace.",
+    "workspacePolicy": "زیرکارهای بومی جدید که می‌توانند ویرایش کنند از درخت‌های کاری جدا و نگه‌داشته‌شده استفاده می‌کنند. زیرکارهای فقط‌خواندنی پوشه‌های خود گفتگو را می‌خوانند و به درخت کاری نیاز ندارند. زیرکارهای قدیمی‌تر بدون اطلاعات درخت کاری از یک فضای کاری مشترک استفاده می‌کردند.",
     "isolatedWorktree": "Isolated worktree",
     "legacySharedWorkspace": "Legacy shared workspace",
+    "readOnlyInPlace": "پوشه‌های خود گفتگو را می‌خواند",
     "changes": "Changes",
     "sourceProject": "Source project",
     "retainedWorktree": "Retained child worktree",
@@ -142,9 +143,27 @@
       "not_started": "Not started"
     },
     "toolRaw": "Raw record",
+    "liveOutput": "خروجی تا این لحظه",
+    "liveOutputSkipped": "[... در اینجا {{bytes}} بایت حذف شد؛ خروجی ذخیره‌شده آن‌ها را دارد ...]",
+    "commandStdout": "خروجی (stdout)",
+    "commandStderr": "خروجی خطا (stderr)",
+    "commandExitCode": "کد خروج: {{code}}",
     "newFile": "New file",
     "noTextChange": "No textual change.",
     "commandEnvironment": "Passed environment: {{names}}",
+    "askReason": {
+      "hook": "یک هوک این تأیید را خواسته است، بنابراین حالت دسترسی کامل باز هم می‌پرسد.",
+      "gitMetadata": "این تغییر به پوشه .git دست می‌زند، بنابراین حالت دسترسی کامل باز هم می‌پرسد.",
+      "hardlinked": "این فایل یک پیوند سخت به فایل دیگری است، بنابراین حالت دسترسی کامل باز هم می‌پرسد."
+    },
+    "secret": {
+      "title": "عامل {{name}} را می‌خواهد",
+      "label": "مقدار",
+      "note": "در طول این نوبت در حافظه می‌ماند و به‌عنوان متغیر محیطی به یک فرمان داده می‌شود. هرگز ذخیره یا به مدل فرستاده نمی‌شود.",
+      "submit": "ارائه",
+      "cancel": "لغو"
+    },
+    "secretVariables": "رازها را با این نام‌ها می‌گیرد: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxRequired": "جعبه شنی Windows لازم است. اگر جداسازی برقرار نشود، فرمان اجرا نمی‌شود.",
     "commandSandboxNetworkDenied": "دسترسی شبکه: مسدود.",
@@ -169,6 +188,8 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "signInNeeded": "در انتظار ورود دوبارهٔ شما به این ارائه‌دهنده از تنظیمات. پس از ورود، نوبت از همین‌جا ادامه می‌یابد.",
+    "contextTrimmed": "پنجرهٔ زمینه پر است و خلاصه نشد، پس این نوبت نتیجه‌های طولانی ابزارها را کوتاه‌شده می‌فرستد. گفتگو آن‌ها را کامل نگه می‌دارد.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -216,10 +237,11 @@
     "allowedByRule": "مجاز به واسطه قاعده شما: {{prefix}}",
     "mcpAllow": "اجازه {{server}} › {{tool}}؟",
     "resourceAllow": "خواندن {{server}} › {{resource}}؟",
-    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed; command and MCP effects are excluded from file checkpoints.",
+    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed, and what it changes is outside file checkpoints.",
     "mcpVersion": "Protocol {{version}} · configuration {{revision}}",
     "mcpArguments": "Exact arguments",
     "mcpSchema": "Original input schema",
+    "mcpServerSkipped": "سرور MCP {{server}} در این نوبت در دسترس نیست و در نوبت بعد دوباره امتحان می‌شود: {{message}}",
     "mcpUnknown": "MCP outcome unknown",
     "mcpInspect": "This call may have affected external systems. It will not be replayed automatically. Inspect the server and external state before acting; file checkpoints cannot undo these effects.",
     "mcpOriginal": "MCP responses are complete original server data. The model receives a bounded text/JSON projection; nontext content here is not sent as model input.",
@@ -243,6 +265,7 @@
     "records": "رویدادهای AI Bridge",
     "recordsEmpty": "این گفتگو هنوز رویداد بومی ثبت‌شده‌ای ندارد.",
     "recordsHint": "رویدادهای اصلی کامل از ارائه‌دهنده و عامل داخلی، به ترتیب. هیچ چیزی اینجا ویرایش یا خلاصه نمی‌شود.",
+    "recordsNotLoaded": "سوابق قدیمی‌تر این گفتگوی طولانی هنوز بارگذاری نشده‌اند. برای بارگذاری، در گفتگو به بالا پیمایش کنید.",
     "attachmentsUnavailable": "پیوست‌ها هنوز در AI Bridge در دسترس نیستند؛ از آن بخواهید فایل پروژه را بخواند.",
     "reverted": "{{path}} بازگردانی شد",
     "imagesUnavailable": "ورودی تصویر برای این ارائه‌دهنده خاموش است. «The model accepts images» را در تنظیمات روشن کنید.",
@@ -276,8 +299,13 @@
     "modelPickerProviderSwitch": "این گفت‌وگو از پیام بعدی به {{profile}} ({{protocol}}) می‌رود.",
     "modelPickerMissing": "پروفایل ارائه‌دهندهٔ این گفت‌وگو حذف شده است. پیش از ارسال دوباره مدلی برگزینید.",
     "modelPickerClose": "بستن",
+    "modelPickerEffortHint": "از پیام بعدی روی همهٔ گفتگوهای این نمایه اعمال می‌شود.",
     "switchModelAction": "تغییر مدل…",
     "allowForTask": "اجازه برای این کار",
+    "applyPatch": {
+      "title_one": "تغییر {{count}} فایل؟",
+      "title_other": "تغییر {{count}} فایل؟"
+    },
     "applyTask": {
       "title": "تغییرات «{{task}}» به پروژه آورده شود؟",
       "intro": "فایل‌های در حال تغییر: {{count}}. در پوشه خود گفتگوی فرعی ساخته شده‌اند و همان‌طور که نشان داده شده به اینجا کپی می‌شوند.",
@@ -330,6 +358,7 @@
     "reason": "دلیل: {{reason}}",
     "hint": "برنامه از تنظیمات پیش‌فرض استفاده می‌کند و این فایل را بازنویسی نخواهد کرد. آن را اصلاح یا حذف کنید و سپس بارگذاری مجدد کنید."
   },
+  "journalHeld": "دیسک دفتر این گفتگو را نمی‌پذیرد ({{message}}). {{records}} رکورد در حافظه منتظر است و گفتگو ادامه دارد؛ وقتی دیسک دوباره کار کند ذخیره می‌شوند.",
   "inputBanner": {
     "close": "بستن"
   },
@@ -375,7 +404,9 @@
       "remaining": "{{percent}}٪ از زمینه تا فشرده‌سازی خودکار باقی مانده است.",
       "tokensUsed": "{{tokens}} توکن استفاده شده",
       "used": "{{percent}}٪ استفاده شده",
-      "compactHint": "برای فشرده‌سازی اکنون /compact را بنویسید."
+      "compactHint": "برای فشرده‌سازی اکنون /compact را بنویسید.",
+      "cacheShare": "{{percent}}٪ از آخرین پرامپت از حافظهٔ نهان ارائه‌دهنده آمد.",
+      "cacheShort": "{{percent}}٪ حافظهٔ نهان"
     },
     "dragOverlay": {
       "dropHere": "فایل‌ها یا پوشه‌ها را اینجا رها کنید"
@@ -569,7 +600,8 @@
       "workflow": "بله، همه جریان‌های کاری در این نشست مجاز باشند",
       "mcp": "بله، همه {{scope}} در این نشست مجاز باشند",
       "default": "بله، همه {{tool}} در این نشست مجاز باشند"
-    }
+    },
+    "hiddenChars": "شامل نویسه‌های نامرئی است که اینجا به‌صورت گریز نشان داده شده‌اند ({{names}}). آنچه اجرا می‌شود ممکن است آن چیزی نباشد که به نظر می‌رسد."
   },
   "streamingIndicator": {
     "thinking": "در حال فکر کردن",
@@ -780,6 +812,26 @@
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
     "setupAgent": "Set up the built-in agent"
   },
+  "setupWizard": {
+    "title": "اتصال عامل داخلی",
+    "step": "مرحله {{step}} از ۳",
+    "endpointLabel": "نشانی نقطه پایانی",
+    "endpointHint": "نشانی کامل گفتگوی درگاه شما که به /chat/completions (یا برای API انتروپیک به /messages) ختم می‌شود.",
+    "presets": "ارائه‌دهندگان شناخته‌شده",
+    "keyLabel": "کلید API",
+    "keyHint": "مانند تنظیمات ذخیره می‌شود و دیگر نمایش داده نمی‌شود.",
+    "keyStored": "کلیدی ذخیره شده است؛ برای نگه داشتن آن خالی بگذارید",
+    "modelLabel": "مدل",
+    "modelListing": "در حال درخواست مدل‌ها از درگاه…",
+    "modelHint": "یکی را انتخاب کنید یا شناسه مدل دیگری بنویسید.",
+    "modelListFailed": "درگاه فهرستی نداد؛ می‌توانید این مدل را نگه دارید یا تغییر دهید. پاسخ آن: {{error}}",
+    "test": "ارسال درخواست آزمایشی",
+    "testing": "در حال آزمایش…",
+    "skip": "فعلاً رد شدن",
+    "back": "بازگشت",
+    "next": "بعدی",
+    "done": "پایان"
+  },
   "mcpPrompts": {
     "button": "MCP prompts",
     "title": "MCP prompts",
@@ -796,7 +848,7 @@
   "checkpoints": {
     "title": "File checkpoints",
     "noSession": "Open a saved native conversation to inspect file checkpoints.",
-    "coverage": "تنها فایل‌هایی که عامل ویرایش کرده پوشش داده می‌شوند. فرمان‌ها و ابزارهای MCP هم می‌توانند فایل‌ها و سامانه‌های بیرونی را تغییر دهند و این اثرها اینجا بازگردانده نمی‌شوند.",
+    "coverage": "فایل‌هایی که عامل ویرایش کرده دقیقاً پوشش داده می‌شوند. در یک درخت کاری Git فایل‌هایی که فرمان‌ها تغییر داده‌اند هم با یک تصویر لحظه‌ای از هر نوبت پوشش داده می‌شوند. اثرهای بیرون از پوشه، فایل‌های نادیده‌گرفته‌شده یا بسیار بزرگ، فرایندهای در حال اجرا، پایگاه‌های داده و ابزارهای MCP بازگردانده نمی‌شوند.",
     "historyKept": "فایل‌ها را به وضعیت پیش از نوبت انتخاب‌شده برمی‌گرداند، از جمله ویرایش‌های بعدی عامل. گفتگوی کامل در دسترس می‌ماند.",
     "noCheckpoint": "This turn has no recorded file checkpoint.",
     "restoring": "Restoring files…",
@@ -812,16 +864,16 @@
     "empty": "هنوز نقطه بازیابی فایلی وجود ندارد.",
     "stateNeedsAttention": "نیازمند بررسی",
     "previewThisTurn": "بررسی بازیابی",
-    "restoreExplains": "بازیابی هر فایلی را که عامل در این نوبت یا پس از آن ویرایش کرده به حال پیش از این نوبت برمی‌گرداند. فرمان‌ها و اثرهای MCP بازگردانده نمی‌شوند و خود گفتگو حفظ می‌شود.",
+    "restoreExplains": "بازیابی فایل‌های فهرست‌شده در اینجا را، یعنی آن‌هایی که عامل ویرایش کرده و آن‌هایی که فرمان‌ها در این نوبت یا پس از آن تغییر داده‌اند، به حال پیش از این نوبت برمی‌گرداند. خود گفتگو حفظ می‌شود.",
     "confirmTitle": "این فایل‌ها بازیابی شوند؟",
-    "confirmMessage": "فایل‌هایی که عامل در این نوبت ویرایش کرده به حال پیش از آن برمی‌گردند. این کار در فضای کاری می‌نویسد و از اینجا قابل بازگشت نیست.",
+    "confirmMessage": "فایل‌های فهرست‌شده به حال پیش از این نوبت برمی‌گردند. این کار در فضای کاری می‌نویسد و از اینجا قابل بازگشت نیست.",
     "files_one": "{{count}} فایل",
     "files_other": "{{count}} فایل",
     "commands_one": "{{count}} فرمان",
     "commands_other": "{{count}} فرمان",
     "commandCount_one": "{{count}} فرمان تأییدشده در این نوبت اجرا شد.",
     "commandCount_other": "{{count}} فرمان تأییدشده در این نوبت اجرا شد.",
-    "commandEffectsDetail": "اثر فرمان‌ها ثبت یا بازگردانده نمی‌شود: یک فرمان می‌تواند هر جا که دسترسی دارد فایل بسازد، تغییر دهد، جابه‌جا کند یا حذف کند، حتی بیرون از این فضای کاری. فقط فایل‌هایی که عامل ویرایش کرده بازگردانده می‌شوند.",
+    "commandEffectsDetail": "یک فرمان می‌تواند هر جا که دسترسی دارد فایل‌ها را تغییر دهد. آنچه درون یک درخت کاری Git تغییر داده اینجا فهرست شده و از تصویر لحظه‌ای بازگردانده می‌شود؛ بقیه نه.",
     "commandUnknown": "At least one command's outcome is unknown; inspect the workspace before restoring.",
     "previewing": "Checking current files…",
     "preview": "File restore preview",
@@ -829,6 +881,36 @@
     "deleteFile": "Delete created file",
     "blocked": "Restore is unavailable. Resolve conflicts or wait for overlapping native work to finish, then refresh the preview.",
     "restore": "Restore these files",
+    "snapshot": {
+      "commandFile": "تغییرداده‌شده با یک فرمان",
+      "commandFiles": "فایل‌هایی که فرمان‌ها تغییر داده‌اند: {{count}}",
+      "binary": "فایل دودویی، چیزی برای مقایسه به‌صورت متن نیست. بایت به بایت بازگردانده می‌شود.",
+      "textOmitted": "برای نمایش در اینجا بیش از حد بزرگ است. بایت به بایت بازگردانده می‌شود.",
+      "limits": "تصویر لحظه‌ای فایل‌های نادیده‌گرفته‌شده، فایل‌های ردیابی‌نشده بالای ۲ مبی‌بایت، فایل‌های ردیابی‌شده بالای ۶۴ مبی‌بایت، پیوندها و مخزن‌های تودرتو را نگه نمی‌دارد. اثرهای بیرون از پوشه، فرایندهای در حال اجرا، پایگاه‌های داده و ابزارهای MCP را برنمی‌گرداند. پوشه‌هایی که خالی شده‌اند می‌مانند.",
+      "status": {
+        "captured": "{{root}}: تصویر لحظه‌ای پیش از این نوبت گرفته شد.",
+        "not_git": "{{root}}: درخت کاری Git نیست، پس فایل‌هایی که فرمان‌ها اینجا تغییر داده‌اند بازگردانده نمی‌شوند.",
+        "timed_out": "{{root}}: تصویر لحظه‌ای بیش از حد طول کشید و رها شد، پس فایل‌هایی که فرمان‌ها اینجا تغییر داده‌اند بازگردانده نمی‌شوند.",
+        "too_slow": "{{root}}: این پوشه برای تصویر لحظه‌ای بیش از حد کند است، این گفتگو دیگر تلاش نمی‌کند و فایل‌هایی که فرمان‌ها اینجا تغییر داده‌اند بازگردانده نمی‌شوند.",
+        "failed": "{{root}}: تصویر لحظه‌ای ناموفق بود، پس فایل‌هایی که فرمان‌ها اینجا تغییر داده‌اند بازگردانده نمی‌شوند.",
+        "none": "{{root}}: برای این نوبت تصویر لحظه‌ای نیست، پس فایل‌هایی که فرمان‌ها اینجا تغییر داده‌اند بازگردانده نمی‌شوند. تصویرهای قدیمی‌تر برای صرفه‌جویی در دیسک حذف می‌شوند."
+      },
+      "partial": "نوبتی بعدی تصویر لحظه‌ای کامل ندارد، پس ممکن است آنچه فرمان‌هایش تغییر داده‌اند اینجا نباشد.",
+      "skipped": "بیرون از تصویر لحظه‌ای و به همان حال رهاشده ({{count}}):",
+      "skipReason": {
+        "too_large": "بیش از حد بزرگ",
+        "link": "پیوند",
+        "nested_repository": "مخزن تودرتو",
+        "unreadable": "خوانده نشد",
+        "unsupported_name": "نام پشتیبانی نمی‌شود"
+      },
+      "left": "حذف نمی‌شوند، چون تصویر لحظه‌ای نمی‌تواند نشان دهد این نوبت آن‌ها را ساخته است:",
+      "leftReason": {
+        "ignore_rules_changed": "قوانین نادیده‌گیری تغییر کرد",
+        "not_all_skips_named": "فایل‌های بسیار زیادی بیرون از تصویر لحظه‌ای",
+        "older_than_turn": "قدیمی‌تر از این نوبت"
+      }
+    },
     "result": {
       "completed": "Files restored. Conversation history is preserved.",
       "cancelled": "Restore cancelled and applied changes undone.",
@@ -889,11 +971,110 @@
       "interrupted": "Compaction interrupted. Refresh and preview again to retry."
     }
   },
+  "preview": {
+    "title": "پیش‌نمایش مرورگر",
+    "address": "نشانی برای پیش‌نمایش",
+    "open": "باز کردن",
+    "pick": "انتخاب عنصر",
+    "stopPicking": "توقف انتخاب",
+    "close": "بستن پیش‌نمایش",
+    "seenPorts": "درگاه‌های دیده‌شده در این گفتگو:",
+    "hint": "در پنجرهٔ جداگانه باز می‌شود. صفحه به برنامه دسترسی ندارد.",
+    "pickingHint": "روی یک عنصر در پنجرهٔ پیش‌نمایش کلیک کنید. Esc لغو می‌کند.",
+    "showing": "در حال نمایش {{url}}",
+    "failed": "پیش‌نمایش پاسخ نداد."
+  },
+  "git": {
+    "title": "Git",
+    "refresh": "تازه‌سازی",
+    "loading": "در حال خواندن مخزن…",
+    "noProject": "برای استفاده از Git یک پروژه باز کنید.",
+    "repository": "مخزن",
+    "detached": "HEAD جداشده",
+    "noUpstream": "بدون شاخه بالادست",
+    "aheadBehind": "{{ahead}} جلوتر، {{behind}} عقب‌تر",
+    "staged": "آماده‌شده‌ها",
+    "unstaged": "تغییرات",
+    "nothingChanged": "تغییری نیست.",
+    "stage": "آماده‌سازی {{path}}",
+    "unstage": "لغو آماده‌سازی {{path}}",
+    "stageAll": "آماده‌سازی همه",
+    "unstageAll": "لغو آماده‌سازی همه",
+    "messageLabel": "پیام کامیت",
+    "messagePlaceholder": "این کامیت چه کاری انجام می‌دهد؟",
+    "writeMessage": "نوشتن پیام",
+    "writeMessageTitle": "دیف را یک بار به مدل فعال می‌فرستد و پاسخ آن را اینجا می‌گذارد",
+    "writingMessage": "در حال نوشتن…",
+    "commit": "کامیت",
+    "commitHint": "برای کامیت، ابتدا یک فایل را آماده کنید.",
+    "push": "پوش",
+    "createPr": "ایجاد PR",
+    "prTitle": "عنوان پول‌ریکوئست",
+    "prTitlePlaceholder": "عنوان (اگر خالی باشد، gh آن را از کامیت‌ها پر می‌کند)",
+    "prBody": "توضیحات",
+    "prCreate": "ایجاد پول‌ریکوئست",
+    "running": "در حال اجرا…",
+    "selectFile": "برای دیدن دیف یک فایل، آن را انتخاب کنید.",
+    "failed": "دستور ناموفق بود.",
+    "gitMissing": "git در PATH پیدا نشد. Git را نصب کنید و AI Bridge را دوباره راه‌اندازی کنید.",
+    "ghMissing": "gh در PATH پیدا نشد. GitHub CLI را نصب کنید و سپس gh auth login را اجرا کنید.",
+    "beyondConversation": "تغییرات دیگر در درخت کاری: {{count}}",
+    "beyondOpen": "دیدن دیف"
+  },
+  "undoTurn": {
+    "menu": "واگرد این نوبت…",
+    "title": "واگرد این نوبت",
+    "explains": "فایل‌ها را به حالت پیش از این نوبت برمی‌گرداند، سپس گفتگوی تازه‌ای را که درست پیش از آن منشعب شده باز می‌کند و پیام شما دوباره در کادر قرار می‌گیرد. این گفتگو همان‌طور می‌ماند.",
+    "confirmTitle": "این نوبت واگرد شود؟",
+    "confirmMessage": "فایل‌های نشان‌داده‌شده نوشته می‌شوند و سپس گفتگو در یک شاخه تازه به عقب برمی‌گردد.",
+    "noFiles": "این نوبت ویرایش فایلی برای واگرد باقی نگذاشته است. فقط گفتگو، در یک شاخه تازه، به عقب برمی‌گردد.",
+    "button": "واگرد این نوبت",
+    "forkFailed": "فایل‌ها بازیابی شدند، اما گفتگو به عقب برنگشت. روی این پیام از «انشعاب گفتگو» استفاده کنید."
+  },
   "panels": {
     "close": "بستن پنل",
     "resize": "تغییر اندازه پنل"
   },
+  "chatFind": {
+    "label": "جستجو در گفتگو",
+    "placeholder": "جستجو در گفتگو",
+    "count": "{{current}} از {{total}}",
+    "countTruncated": "{{current}} از {{total}}+",
+    "noResults": "نتیجه‌ای نیست",
+    "next": "مورد بعدی",
+    "previous": "مورد قبلی",
+    "close": "بستن"
+  },
+  "pasteAttachment": {
+    "failed": "متن چسبانده‌شده به‌عنوان پیوست ذخیره نشد."
+  },
+  "nativeTransfer": {
+    "export": "خروجی گرفتن از گفتگوی داخلی",
+    "import": "وارد کردن گفتگوی داخلی",
+    "exported": "از گفتگو خروجی گرفته شد",
+    "imported": "گفتگو وارد شد",
+    "failed": "انجام نشد: {{error}}"
+  },
+  "unattended": {
+    "title": "رد شده وقتی کسی نبود: {{count}}",
+    "more": "و {{count}} مورد دیگر",
+    "dismiss": "بستن"
+  },
+  "projectRules": {
+    "notice": "فایل‌های قوانین این پوشه بخشی از پرامپت هستند:"
+  },
+  "exportChat": {
+    "action": "برون‌بری به‌صورت Markdown",
+    "saved": "گفتگو برون‌بری شد",
+    "failed": "برون‌بری گفتگو انجام نشد: {{error}}",
+    "user": "شما",
+    "assistant": "دستیار",
+    "tool": "ابزار: {{name}}",
+    "result": "نتیجه"
+  },
   "terminal": {
+    "addToChat": "افزودن به گفتگو",
+    "linkHint": "برای باز کردن، Ctrl یا Cmd را نگه دارید و کلیک کنید",
     "title": "ترمینال",
     "empty": "هیچ ترمینالی باز نیست. برای شروع یکی در این پروژه از + استفاده کنید.",
     "loading": "در حال بارگذاری ترمینال…",
@@ -917,7 +1098,14 @@
     "closeViewer": "بستن نمایشگر",
     "tooLarge": "این فایل بزرگ‌تر از {{limit}} کیلوبایتی است که نمایشگر می‌خواند ({{bytes}} بایت)، بنابراین باز نشد. از ترمینال یا ویرایشگر خود استفاده کنید.",
     "binary": "به نظر یک فایل دودویی است، بنابراین نمایش داده نمی‌شود.",
-    "bytes": "{{bytes}} بایت"
+    "bytes": "{{bytes}} بایت",
+    "searchPlaceholder": "جستجو در فایل‌ها",
+    "searchRegex": "عبارت باقاعده",
+    "searching": "در حال جستجو…",
+    "searchEmpty": "نتیجه‌ای نیست",
+    "searchTruncated": "نمایش {{count}} نتیجه نخست.",
+    "searchTimedOut": "در محدودیت زمانی متوقف شد: برخی فایل‌ها جستجو نشدند.",
+    "searchSkippedLarge": "{{count}} فایل برای جستجو بیش از حد بزرگ بودند."
   },
   "processes": {
     "running_one": "{{count}} فرایند پس‌زمینه در حال اجراست",
@@ -925,6 +1113,11 @@
     "stop": "توقف",
     "stopAll": "توقف همه",
     "stopFailed": "فرایند متوقف نشد.",
+    "showOutput": "نمایش خروجی",
+    "hideOutput": "پنهان کردن خروجی",
+    "noOutput": "هنوز خروجی‌ای نیست.",
+    "outputUnavailable": "خروجی این فرایند در دسترس نیست.",
+    "outputTail": "پایان خروجی",
     "startProcessTitle": "اجرای یک فرایند پس‌زمینه؟",
     "keepsRunning": "این فرایند مهلت زمانی ندارد: پس از پاسخ نیز تا زمانی که متوقفش کنید، این گفتگو متوقف یا حذف شود یا برنامه بسته شود ادامه می‌یابد. در ویندوز، سروری که در محیط ایزوله شروع شده از یک مرورگر معمولی قابل دسترسی نیست (حلقه AppContainer به استثنای مدیر نیاز دارد که برنامه آن را اضافه نمی‌کند)؛ ناظرها، ساخت و اجرای تست‌ها کاربرد موردنظر است."
   },
@@ -947,5 +1140,8 @@
     "resume": "ادامه",
     "clear": "حذف",
     "nextTurn": "هدف هنوز محقق نشده است، عامل به کار ادامه می‌دهد"
+  },
+  "quoteSelection": {
+    "action": "نقل قول"
   }
 }

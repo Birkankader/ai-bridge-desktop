@@ -101,6 +101,16 @@ describe('native resilience projection', () => {
     expect(after).toHaveLength(before.length);
   });
 
+  it('says a turn waits for a sign-in, and takes the line back when the sign-in is done', () => {
+    const waiting = projectNativeEvent([], frame(1, {
+      type: 'provider_sign_in_needed', profileId: 'p', purpose: 'chat', message: 'Sign in to this provider again in Settings.',
+    }));
+    expect(waiting.find(row => row.uuid === 'native-wait-notice')?.message?.content)
+      .toBe(i18n.t('native.signInNeeded', { ns: 'chat' }));
+    const after = projectNativeEvent(waiting, frame(2, { type: 'provider_sign_in_finished', profileId: 'p' }));
+    expect(after.find(row => row.uuid === 'native-wait-notice')).toBeUndefined();
+  });
+
   it('shows the automatic continuation as a user row carrying the prompt the renderer recognizes', () => {
     const messages = projectNativeEvent([], frame(1, {
       type: 'auto_continue', messageId: 'continue', content: OUTPUT_CONTINUE_PROMPT, reason: 'output', attempt: 1, maxAttempts: 3,
@@ -249,5 +259,22 @@ describe('native resilience projection', () => {
       content: { exitCode: null, success: false, termination: 'declined' }, isError: true,
     }));
     expect(messages.find(message => message.uuid === 'native-tool:declined')?.nativeTool?.status).toBe('declined');
+  });
+
+  it('gathers a running command\'s output on its tool and keeps the frames on the record', () => {
+    let messages = projectNativeEvent([], frame(1, {
+      type: 'tool_call', toolCallId: 'live', name: 'run_command', arguments: { command: 'make' },
+    }));
+    const delta = (seq: number, text: string, skippedBytes?: number) => frame(seq, {
+      type: 'tool_output_delta', toolCallId: 'live', stream: 'stdout', text, ...(skippedBytes ? { skippedBytes } : {}),
+    });
+    messages = projectNativeEvent(messages, delta(2, 'one\n'));
+    messages = projectNativeEvent(messages, delta(3, 'two\n', 5000));
+    const tool = messages.find(message => message.uuid === 'native-tool:live')?.nativeTool;
+    expect(tool?.status).toBe('running');
+    expect(tool?.name).toBe('run_command');
+    expect(tool?.liveOutput).toMatch(/^one\n.*5000.*\ntwo\n$/);
+    const journal = messages.find(message => message.uuid === 'native-journal:session')?.nativeEvents ?? [];
+    expect(journal.map(event => event.event.type)).toEqual(['tool_call', 'tool_output_delta', 'tool_output_delta']);
   });
 });

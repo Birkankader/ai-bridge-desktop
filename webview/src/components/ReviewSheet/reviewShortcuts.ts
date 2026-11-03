@@ -43,13 +43,16 @@ function isEditable(target: EventTarget | null): boolean {
  * Null while the sheet is closed, so the keys keep their ordinary meaning in the
  * conversation behind it; and null inside a text field, where Ctrl+Backspace
  * deletes a word and Alt+Arrow moves the caret. The text fields inside the
- * sheet handle their own Ctrl+Enter.
+ * sheet handle their own Ctrl+Enter. And null outside the panel: the conversation stays usable beside
+ * a review, so a key pressed in it means what it means there, and a Ctrl+Enter meant for a button in
+ * the chat never accepts an edit. A key with no element behind it (focus on the page) still counts.
  */
 export function matchReviewShortcut(e: KeyboardEvent): ReviewSheetCommand | null {
   if (!isReviewSheetOpen()) return null;
   const command = reviewShortcutFor(e);
   if (command === null) return null;
   if (isEditable(e.target)) return null;
+  if (e.target instanceof Element && e.target !== document.body && !e.target.closest('[data-review-sheet]')) return null;
   return command;
 }
 

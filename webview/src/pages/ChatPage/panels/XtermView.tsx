@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
+import toast from 'react-hot-toast';
+import { getAdapter } from '@/adapters';
+import { useTranslation } from '@/i18n';
+import { shortcutMatches } from '@/shortcuts/registry';
+import { insertIntoComposer } from '../ChatInput/composerEvents';
+import { resolveFilePath } from '../message-renderers/utils/tokenizeMessagePaths';
+import { terminalLinkProvider, terminalSelectionForChat, type TerminalLinkTarget } from './terminalLinks';
 import { registerTerminalPaste, setTerminalSelection } from './terminalSelection';
 
 const DARK = {
@@ -48,6 +55,8 @@ export interface XtermViewProps {
   fontSize: number;
   /** The OS, from the window chrome: xterm must know which console is behind it. */
   platform: 'windows' | 'macos' | 'linux' | null;
+  /** The folder the shell opened in: what a relative path in its output is read against. */
+  workingDir?: string | null;
   /** What the user typed, on its way to the shell. */
   onInput: (terminalId: string, data: string) => void;
   onResize: (terminalId: string, cols: number, rows: number) => void;
@@ -65,19 +74,30 @@ export interface XtermViewProps {
  * Ctrl+Shift+C and Ctrl+Shift+V are the terminal's copy and paste: the browser
  * guard lets those keys through inside the panel, and this handler gives them the
  * shell's meaning instead (the selection, and the clipboard text).
+ *
+ * Ctrl or Cmd and a click follows a web link or a file path in the output, as in
+ * Cursor's terminal; a plain click stays the terminal's. A selection can be sent to
+ * the chat with its button or Ctrl+Shift+L: it goes into the draft, never straight to
+ * the agent, which otherwise neither sees nor controls this shell.
  */
 export default function XtermView({
   terminalId,
   dark,
   fontSize,
   platform,
+  workingDir = null,
   onInput,
   onResize,
   register,
 }: XtermViewProps) {
+  const { t } = useTranslation('chat');
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
+  const [hasSelection, setHasSelection] = useState(false);
+  // Read by handlers that live as long as the terminal does.
+  const latest = useRef({ workingDir, t });
+  latest.current = { workingDir, t };
   // The bundled web font may not be ready when the panel opens. xterm measures its
   // cell when the terminal opens and only re-measures when a font option changes, so
   // opening before the font is usable measures the fallback face and draws DM Mono.
@@ -127,9 +147,17 @@ export default function XtermView({
     // was never sent and ConPTY stayed 80 columns wide.
     const input = term.onData((data) => onInput(terminalId, data));
     const resize = term.onResize(({ cols, rows }) => onResize(terminalId, cols, rows));
-    const selection = term.onSelectionChange(() =>
-      setTerminalSelection(terminalId, term.getSelection()),
-    );
+    const selection = term.onSelectionChange(() => {
+      const text = term.getSelection();
+      setTerminalSelection(terminalId, text);
+      setHasSelection(text.trim() !== '');
+    });
+    const links = term.registerLinkProvider(terminalLinkProvider(term, {
+      open: (target) => openTerminalLink(target, latest.current.workingDir, latest.current.t),
+      hover: (over) => {
+        element.title = over ? latest.current.t('terminal.linkHint') : '';
+      },
+    }));
     const fitNow = () => {
       if (disposed) return;
       // A hidden panel measures 0x0. `fit()` does not throw at zero: it proposes the minimum and
@@ -153,7 +181,15 @@ export default function XtermView({
     // The font is loaded; fit once the document's own font work has settled too.
     void (document.fonts?.ready ?? Promise.resolve()).then(fitNow);
     term.attachCustomKeyEventHandler((event) => {
-      if (event.type !== 'keydown' || !event.ctrlKey || !event.shiftKey) return true;
+      if (event.type !== 'keydown') return true;
+      if (shortcutMatches('send-terminal-selection', event)) {
+        const selected = term.getSelection();
+        if (!selected.trim()) return true;
+        event.preventDefault();
+        sendSelectionToChat(term);
+        return false;
+      }
+      if (!event.ctrlKey || !event.shiftKey) return true;
       const key = event.key.toLowerCase();
       if (key === 'c') {
         event.preventDefault();
@@ -190,7 +226,9 @@ export default function XtermView({
       input.dispose();
       resize.dispose();
       selection.dispose();
+      links.dispose();
       setTerminalSelection(terminalId, '');
+      setHasSelection(false);
       term.dispose();
       terminal.current = null;
       fit.current = null;
@@ -214,5 +252,45 @@ export default function XtermView({
     });
   }, [dark, fontSize]);
 
-  return <div ref={host} className="workbench-terminal-host h-full w-full" dir="ltr" />;
+  return (
+    <div className="relative h-full w-full">
+      <div ref={host} className="workbench-terminal-host h-full w-full" dir="ltr" />
+      {hasSelection && (
+        <button
+          type="button"
+          data-terminal-add-to-chat
+          // Pressing here must not take the selection away before the click reads it.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (terminal.current) sendSelectionToChat(terminal.current);
+          }}
+          className="absolute end-3 top-2 z-10 rounded-md border border-border-default bg-surface-raised px-2 py-1 text-[0.8461rem] text-text-secondary shadow-sm hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        >
+          {t('terminal.addToChat')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function sendSelectionToChat(term: Terminal): void {
+  const selection = term.getSelection();
+  if (!selection.trim()) return;
+  insertIntoComposer(terminalSelectionForChat(selection));
+  term.clearSelection();
+}
+
+function openTerminalLink(target: TerminalLinkTarget, workingDir: string | null, t: (key: string, options?: Record<string, unknown>) => string): void {
+  const adapter = getAdapter();
+  if (target.kind === 'url') {
+    adapter.openUrl(target.url).catch((error: unknown) => {
+      console.error('[XtermView] Failed to open a link:', error);
+    });
+    return;
+  }
+  const path = resolveFilePath(target.path, workingDir);
+  adapter.openFile(path, target.line, target.column).catch((error: unknown) => {
+    console.error('[XtermView] Failed to open a file:', error);
+    toast.error(t('fileOpenFailed', { path }));
+  });
 }

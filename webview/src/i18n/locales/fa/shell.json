@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "سنجاق کردن گفتگو",
+    "unpinChat": "برداشتن سنجاق گفتگو",
+    "unread": "خوانده‌نشده",
+    "pinned": "سنجاق‌شده",
     "inChats": "در گفتگوها",
     "searching": "در حال جستجو…",
     "label": "گفتگوها",
@@ -66,5 +70,20 @@
     "maximize": "بزرگ کردن",
     "restore": "بازیابی",
     "close": "بستن"
+  },
+  "palette": {
+    "title": "پالت فرمان",
+    "placeholder": "یک فرمان یا عنوان گفتگو بنویسید",
+    "empty": "نتیجه‌ای نیست",
+    "newChat": "گفتگوی جدید",
+    "newWindow": "پنجره جدید",
+    "searchChats": "جستجوی گفتگوها",
+    "toggleRail": "نمایش یا پنهان کردن نوار جلسه‌ها",
+    "groupActions": "کنش",
+    "groupSettings": "تنظیمات",
+    "groupPanels": "پنل",
+    "groupModes": "حالت",
+    "groupCommands": "فرمان",
+    "groupChats": "گفتگو"
   }
 }

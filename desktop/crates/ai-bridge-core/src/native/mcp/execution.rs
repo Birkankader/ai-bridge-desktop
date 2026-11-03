@@ -1,16 +1,180 @@
 //! Single-call authority is never inferred from launch grants or server annotations.
-use super::super::{
-    provider, store,
-    tools::{paths, ToolContext},
-    NativeRuntime, Pending, Run,
-};
+use super::super::{provider, store, tools::ToolContext, NativeRuntime, Pending, Run};
 use super::{lock, response, TurnClients};
+const UNKNOWN_OUTCOME: &str = "has an unknown outcome.";
+/// The error of a call whose outcome is on record as unknown, as opposed to one that could not be
+/// recorded at all.
+pub(in crate::native) fn unknown_outcome(error: &str) -> bool {
+    error.starts_with("MCP server ") && error.contains(UNKNOWN_OUTCOME)
+}
+use super::results::Origin;
 use serde_json::{json, Value};
 use std::{
-    sync::{atomic::Ordering, Mutex},
+    future::Future,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex,
+    },
     time::Duration,
 };
+
+/// How long one call may run with no word from the server. A slow tool is not a broken one, and a
+/// call that runs out ends in an unknown outcome, so this is generous.
+const CALL_QUIET_LIMIT: Duration = Duration::from_secs(600);
+/// A server that keeps reporting progress may go on past the quiet limit, up to this. The protocol
+/// asks clients for a maximum, because a server could otherwise hold a call for ever.
+const CALL_TOTAL_LIMIT: Duration = Duration::from_secs(4 * 60 * 60);
+
+/// `None` when `call` ran out of time. Each counted progress notification buys one more quiet window.
+async fn within_call_limit<F: Future>(
+    progress: &AtomicU64,
+    quiet: Duration,
+    total: Duration,
+    call: F,
+) -> Option<F::Output> {
+    tokio::pin!(call);
+    let end = tokio::time::Instant::now() + total;
+    let mut seen = progress.load(Ordering::SeqCst);
+    let mut wake = tokio::time::Instant::now() + quiet;
+    loop {
+        tokio::select! {
+            output = &mut call => return Some(output),
+            _ = tokio::time::sleep_until(wake.min(end)) => {
+                let now = progress.load(Ordering::SeqCst);
+                if now == seen || tokio::time::Instant::now() >= end {
+                    return None;
+                }
+                seen = now;
+                wake = tokio::time::Instant::now() + quiet;
+            }
+        }
+    }
+}
+
+/// HTTP statuses that mean the server turned the request away without running it.
+fn refused(code: Option<i64>) -> Option<i64> {
+    code.filter(|code| matches!(code, 401 | 403 | 404 | 429))
+}
+
+#[derive(Clone, Copy)]
+enum McpRequest<'a> {
+    Tool { name: &'a str, arguments: &'a Value },
+    Resource { uri: &'a str },
+}
+
+/// What became of one call a script made: its result record, and the value the script gets.
+#[derive(Default)]
+pub(super) struct ScriptStep {
+    pub event: Mutex<Value>,
+    pub value: Mutex<Value>,
+}
+
+enum Dispatched {
+    Answered(Value),
+    /// Stopped before the request was even attempted.
+    NotStarted,
+    /// The server did not run it, and the message says why. The turn goes on.
+    NotRun(String),
+    /// It may have run. The message says what happened.
+    Lost(String),
+}
+
 impl NativeRuntime {
+    /// Sends one approved request. A request that could not leave this process gets one reconnect
+    /// and one more try, because nothing was sent; anything that may have reached the server is
+    /// never sent twice.
+    #[allow(clippy::too_many_arguments)]
+    async fn dispatch(
+        &self,
+        clients: &mut TurnClients,
+        run: &Run,
+        context: &ToolContext,
+        server: &str,
+        request: McpRequest<'_>,
+        what: &str,
+        lost: &str,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<Dispatched, String> {
+        let mcp = &self.mcp;
+        let mut reconnected = false;
+        loop {
+            let c = clients
+                .connections
+                .get_mut(server)
+                .ok_or("MCP client is no longer connected")?;
+            let s = c.server.clone();
+            let resolved = c.resolved.clone();
+            let progress = c.client.progress();
+            let changed = async {
+                loop {
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                    if mcp.check(&s, &resolved, &context.roots).is_err() {
+                        break;
+                    }
+                }
+            };
+            let dispatched_before = c.client.request_generation();
+            let call = async {
+                match request {
+                    McpRequest::Tool { name, arguments } => {
+                        c.client.call_tool(name, arguments).await
+                    }
+                    McpRequest::Resource { uri } => c.client.read_resource(uri).await,
+                }
+            };
+            // Once the request has been polled, any failure below is conservatively unknown unless
+            // it says otherwise. There is no replay.
+            let answer = tokio::select! {
+                biased;
+                _ = provider::cancelled(&run.cancel) => Err(format!("MCP {what} cancelled after dispatch may have external effects")),
+                _ = changed => Err("MCP configuration changed during dispatch; external effects may have occurred".to_owned()),
+                answer = within_call_limit(&progress, CALL_QUIET_LIMIT, CALL_TOTAL_LIMIT, call) => Ok(answer),
+            };
+            let answer = match answer {
+                Err(stopped) => {
+                    return Ok(if c.client.request_generation() == dispatched_before {
+                        Dispatched::NotStarted
+                    } else {
+                        Dispatched::Lost(stopped)
+                    });
+                }
+                Ok(answer) => answer,
+            };
+            let failure = match answer {
+                Some(Ok(raw)) => return Ok(Dispatched::Answered(raw)),
+                None => return Ok(Dispatched::Lost(lost.to_owned())),
+                Some(Err(failure)) => failure,
+            };
+            if failure.not_sent {
+                if reconnected {
+                    return Ok(Dispatched::NotRun(format!(
+                        "The MCP server could not be reached, so this {what} was not sent."
+                    )));
+                }
+                reconnected = true;
+                match mcp
+                    .reconnect(clients, server, &context.roots, &run.cancel, emit)
+                    .await
+                {
+                    Ok(()) => continue,
+                    Err(error) => {
+                        return Ok(Dispatched::NotRun(format!(
+                            "The MCP server could not be reached and reconnecting failed, so this {what} was not sent. {error}"
+                        )));
+                    }
+                }
+            }
+            if let Some(status) = refused(failure.code) {
+                // A token that expired or a session the server forgot: the next call starts over.
+                c.dead = matches!(status, 401 | 404);
+                return Ok(Dispatched::NotRun(format!(
+                    "The MCP server refused this {what} without running it (HTTP {status}). You may try again."
+                )));
+            }
+            return Ok(Dispatched::Lost(lost.to_owned()));
+        }
+    }
+
     pub(in crate::native) async fn mcp_call(
         &self,
         clients: &mut TurnClients,
@@ -19,6 +183,24 @@ impl NativeRuntime {
         context: &ToolContext,
         name: &str,
         args: &Value,
+    ) -> Result<(), String> {
+        self.mcp_step(clients, run, journal, context, name, args, None)
+            .await
+    }
+
+    /// One MCP tool call. With a `step` it is one of a script's: its approval, intent and response
+    /// records are the script's tool call's, and the assistant message has no call of its own for
+    /// its result, which is therefore recorded as `mcp_script_call` and not as a `tool_result`.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn mcp_step(
+        &self,
+        clients: &mut TurnClients,
+        run: &Run,
+        journal: &Mutex<store::Journal>,
+        context: &ToolContext,
+        name: &str,
+        args: &Value,
+        step: Option<&ScriptStep>,
     ) -> Result<(), String> {
         let route = clients
             .snapshot
@@ -29,26 +211,39 @@ impl NativeRuntime {
         let emit = |e| self.emit(journal, &run.id, e, None);
         let id = &context.tool_call_id;
         let metadata = json!({"serverId":route.server.id,"serverName":route.server.name,"originalToolName":route.original,"configRevision":route.server.revision,"catalogueRevision":route.catalogue});
+        let finish = |mut event: Value| {
+            if let Some(step) = step {
+                *lock(&step.event) = event.clone();
+                event["type"] = json!("mcp_script_call");
+            }
+            emit(event)
+        };
         let rejected = |message: &str| {
-            emit(
+            finish(
                 json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":message},"isError":true,"outcome":"not_started","mcp":metadata}),
             )
         };
         if context.plan_mode || run.cancel.load(Ordering::SeqCst) {
             rejected("MCP execution is unavailable in plan mode or after cancellation")?;
-            return Err("MCP execution refused".into());
+            return if run.cancel.load(Ordering::SeqCst) {
+                Err("MCP execution refused".into())
+            } else {
+                Ok(())
+            };
         }
         if !args.is_object() || !route.validator.is_valid(args) {
             rejected("Arguments do not satisfy the discovered inputSchema")?;
             return Ok(());
         }
         self.mcp.valid_turn(clients, &context.roots)?;
-        let connection = clients
-            .connections
-            .get(&route.server.id)
-            .ok_or("MCP client is no longer connected")?;
+        // Nothing was sent: the model hears it and can go on, or call again with the current list.
+        let Some(connection) = clients.connections.get(&route.server.id) else {
+            rejected("This MCP server is no longer connected; nothing was sent.")?;
+            return Ok(());
+        };
         if route.client_id != connection.generation {
-            return Err("MCP client generation changed; approval refused".into());
+            rejected("This MCP server's connection changed since the tool list was made; nothing was sent. Call it again.")?;
+            return Ok(());
         }
         let (transport, endpoint, cwd) = match &route.server.config {
             super::config::Config::Stdio {
@@ -62,8 +257,12 @@ impl NativeRuntime {
             super::config::Config::Sse { url, .. } => ("sse", json!(url), None),
         };
         let mut preview = json!({"tool":"mcp","proposalId":uuid::Uuid::new_v4().to_string(),"sessionId":context.session_id,"runId":context.run_id,"toolCallId":id,"serverId":route.server.id,"serverName":route.server.name,"configRevision":route.server.revision,"transport":transport,"endpointOrCommand":endpoint,"cwd":cwd,"originalToolName":route.original,"modelToolName":name,"arguments":args,"inputSchema":route.schema,"inputSchemaSha256":route.schema_hash,"catalogueRevision":route.catalogue,"protocolVersion":connection.client.protocol_version,"sideEffects":"unknown","checkpointCoverage":false});
-        if let Some((_, child)) = &run.child {
-            preview["workspace"] = json!({"kind":"worktree","worktreeId":child.worktree.worktree_id,"cwd":context.roots[0],"sourceCwd":child.worktree.source_cwd,"note":"MCP servers can address paths and services outside this worktree."});
+        if let Some(worktree) = run
+            .child
+            .as_ref()
+            .and_then(|(_, child)| child.worktree.as_ref())
+        {
+            preview["workspace"] = json!({"kind":"worktree","worktreeId":worktree.worktree_id,"cwd":context.roots[0],"sourceCwd":worktree.source_cwd,"note":"MCP servers can address paths and services outside this worktree."});
         }
         let grant_key = format!(
             "{}:{}:{}:{}",
@@ -97,7 +296,16 @@ impl NativeRuntime {
                 call: id.clone(),
                 sender: tx,
                 command: None,
+                secret: false,
             });
+            // The only reason an MCP call asks in full-access mode, so the card can say it.
+            if run.bypass() {
+                preview["askReason"] = json!(crate::native::policy::bypass_card_reason(
+                    context.force_card,
+                    false,
+                    false
+                ));
+            }
             emit(
                 json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
             )?;
@@ -143,14 +351,7 @@ impl NativeRuntime {
             .unwrap_or_else(|| context.roots.clone());
         let _lease = self.effects.acquire(&effect_roots, &run.cancel).await?;
         if let Some((_, child)) = &run.child {
-            let baseline = super::super::lock(&child.baseline_sha256)
-                .clone()
-                .ok_or("Child prepared baseline is missing")?;
-            if self
-                .worktrees
-                .verify_live_prepared(&child.worktree, &baseline)?
-                != context.roots[0]
-            {
+            if !child.on_prepared_worktree(&self.worktrees, &context.roots[0])? {
                 return Err("Approved child worktree changed".into());
             }
         }
@@ -161,45 +362,83 @@ impl NativeRuntime {
         if let Some(group) = lock(&run.group).clone() {
             group.safe()?;
         }
-        if run.plan_mode()
-            || run.cancel.load(Ordering::SeqCst)
-            || paths::canonical_roots(&context.roots)? != context.roots
-        {
-            rejected("MCP permission became stale")?;
-            return Err("MCP permission became stale".into());
+        if run.cancel.load(Ordering::SeqCst) {
+            rejected("The turn was stopped before this ran.")?;
+            return Err("Cancelled".into());
+        }
+        if let Some(stale) = crate::native::stale_approval(run.plan_mode(), &context.roots) {
+            rejected(
+                stale["error"]
+                    .as_str()
+                    .unwrap_or("This approved action did not run."),
+            )?;
+            return Ok(());
         }
         if let Err(e) = self.mcp.valid_turn(clients, &context.roots) {
             rejected(&e)?;
             return Err(e);
         }
+        // Nothing has been sent yet, so a server that died since the last call can be started again.
+        if let Err(error) = self
+            .mcp
+            .ensure_connected(
+                clients,
+                &route.server.id,
+                &context.roots,
+                &run.cancel,
+                &mut |event| emit(event),
+            )
+            .await
+        {
+            rejected(&error)?;
+            return if run.cancel.load(Ordering::SeqCst) {
+                Err("MCP call was not started".into())
+            } else {
+                Ok(())
+            };
+        }
         emit(
             json!({"type":"tool_intent","toolCallId":id,"name":name,"arguments":args,"preview":preview}),
         )?;
-        emit(json!({"type":"tool_started","toolCallId":id,"name":name}))?;
-        let c = clients.connections.get_mut(&route.server.id).unwrap();
-        let mcp = &self.mcp;
-        let s = c.server.clone();
-        let resolved = c.resolved.clone();
-        let changed = async {
-            loop {
-                tokio::time::sleep(Duration::from_millis(25)).await;
-                if mcp.check(&s, &resolved, &context.roots).is_err() {
-                    break;
-                }
-            }
-        };
-        // After polling the request, any failure is conservatively unknown. No retry/reconnect.
-        let dispatched_before = c.client.request_generation();
-        let result = tokio::select! {
-            biased;
-            _=provider::cancelled(&run.cancel)=>Err("MCP call cancelled after dispatch may have external effects".to_owned()),
-            _=changed=>Err("MCP configuration changed during dispatch; external effects may have occurred".to_owned()),
-            result=tokio::time::timeout(Duration::from_secs(60),c.client.call_tool(&route.original,args))=>match result {Ok(Ok(raw))=>Ok(raw),_=>Err("MCP response was lost, malformed, oversized or timed out; complete capture unavailable".to_owned())}
-        };
-        if result.is_err() && c.client.request_generation() == dispatched_before {
-            rejected("MCP call cancelled before dispatch")?;
-            return Err("MCP call was not started".into());
+        if step.is_none() {
+            emit(json!({"type":"tool_started","toolCallId":id,"name":name}))?;
         }
+        if !crate::native::journal_saved(run, journal).await {
+            rejected("The turn was stopped while the journal waited for the disk; this call was not sent.")?;
+            return Err("Cancelled".into());
+        }
+        let dispatched = self
+            .dispatch(
+                clients,
+                run,
+                context,
+                &route.server.id,
+                McpRequest::Tool {
+                    name: &route.original,
+                    arguments: args,
+                },
+                "call",
+                "MCP response was lost, malformed, oversized or timed out; complete capture unavailable",
+                &mut |event| emit(event),
+            )
+            .await?;
+        let result = match dispatched {
+            Dispatched::Answered(raw) => Ok(raw),
+            Dispatched::NotStarted => {
+                rejected("MCP call cancelled before dispatch")?;
+                return Err("MCP call was not started".into());
+            }
+            Dispatched::NotRun(message) => {
+                rejected(&message)?;
+                return if run.cancel.load(Ordering::SeqCst) {
+                    Err("MCP call was not started".into())
+                } else {
+                    Ok(())
+                };
+            }
+            Dispatched::Lost(error) => Err(error),
+        };
+        let c = clients.connections.get_mut(&route.server.id).unwrap();
         let result: Result<(), String> = match result {
             Ok(mut raw) => {
                 if c.client.catalogue_changed() {
@@ -224,15 +463,25 @@ impl NativeRuntime {
                 });
                 match images {
                     Err(error) => Err(error),
-                    Ok(images) => match super::results::project_with_images(context, &raw, &images)
-                    {
+                    Ok(images) => match super::results::project_with_images(
+                        context,
+                        Origin {
+                            server: &route.server.name,
+                            item: &route.original,
+                        },
+                        &raw,
+                        &images,
+                    ) {
                         Ok((value, is_error)) => {
                             let outcome = if raw.get("error").is_some() {
                                 "error"
                             } else {
                                 "completed"
                             };
-                            return emit(
+                            if let Some(step) = step {
+                                *lock(&step.value) = super::results::script_value(&raw);
+                            }
+                            return finish(
                                 json!({"type":"tool_result","toolCallId":id,"name":name,"content":value,"isError":is_error,"outcome":outcome,"mcp":metadata}),
                             );
                         }
@@ -245,12 +494,13 @@ impl NativeRuntime {
             Err(e) => Err(e),
         };
         let error = result.unwrap_err();
+        c.unsettled = true;
         c.client.cancel_request().await;
-        let notice=format!("MCP server {} / {} (call {}) has an unknown outcome. External systems may have changed. This call will not be replayed automatically. Inspect before acting. {}",route.server.name,route.original,id,error);
+        let notice=format!("MCP server {} / {} (call {}) {UNKNOWN_OUTCOME} External systems may have changed. This call will not be replayed automatically. Inspect before acting. {}",route.server.name,route.original,id,error);
         let uncertain = emit(
             json!({"type":"mcp_uncertain","toolCallId":id,"serverId":route.server.id,"serverName":route.server.name,"originalToolName":route.original,"configRevision":route.server.revision,"message":notice}),
         );
-        let _ = emit(
+        let _ = finish(
             json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":notice},"isError":true,"outcome":"unknown","mcp":metadata}),
         );
         uncertain?;
@@ -294,15 +544,21 @@ impl NativeRuntime {
         };
         if context.plan_mode || run.cancel.load(Ordering::SeqCst) {
             rejected("MCP resource read is unavailable in plan mode or after cancellation")?;
-            return Err("MCP resource read refused".into());
+            return if run.cancel.load(Ordering::SeqCst) {
+                Err("MCP resource read refused".into())
+            } else {
+                Ok(())
+            };
         }
         self.mcp.valid_turn(clients, &context.roots)?;
-        let connection = clients
-            .connections
-            .get(&route.server.id)
-            .ok_or("MCP client is no longer connected")?;
+        // Nothing was sent: the model hears it and can go on, or call again with the current list.
+        let Some(connection) = clients.connections.get(&route.server.id) else {
+            rejected("This MCP server is no longer connected; nothing was sent.")?;
+            return Ok(());
+        };
         if route.client_id != connection.generation {
-            return Err("MCP client generation changed; approval refused".into());
+            rejected("This MCP server's connection changed since the tool list was made; nothing was sent. Call it again.")?;
+            return Ok(());
         }
         let (transport, endpoint, cwd) = match &route.server.config {
             super::config::Config::Stdio {
@@ -316,8 +572,12 @@ impl NativeRuntime {
             super::config::Config::Sse { url, .. } => ("sse", json!(url), None),
         };
         let mut preview = json!({"tool":"mcp_resource","proposalId":uuid::Uuid::new_v4().to_string(),"sessionId":context.session_id,"runId":context.run_id,"toolCallId":id,"serverId":route.server.id,"serverName":route.server.name,"uri":route.uri,"resourceName":route.name,"description":route.description,"mimeType":route.mime_type,"configRevision":route.server.revision,"catalogueRevision":route.catalogue,"transport":transport,"endpointOrCommand":endpoint,"cwd":cwd,"protocolVersion":connection.client.protocol_version,"sideEffects":"unknown","checkpointCoverage":false});
-        if let Some((_, child)) = &run.child {
-            preview["workspace"] = json!({"kind":"worktree","worktreeId":child.worktree.worktree_id,"cwd":context.roots[0],"sourceCwd":child.worktree.source_cwd,"note":"MCP servers can address paths and services outside this worktree."});
+        if let Some(worktree) = run
+            .child
+            .as_ref()
+            .and_then(|(_, child)| child.worktree.as_ref())
+        {
+            preview["workspace"] = json!({"kind":"worktree","worktreeId":worktree.worktree_id,"cwd":context.roots[0],"sourceCwd":worktree.source_cwd,"note":"MCP servers can address paths and services outside this worktree."});
         }
         let grant_key = format!(
             "resource:{}:{}:{}:{}",
@@ -343,7 +603,15 @@ impl NativeRuntime {
                 call: id.clone(),
                 sender: tx,
                 command: None,
+                secret: false,
             });
+            if run.bypass() {
+                preview["askReason"] = json!(crate::native::policy::bypass_card_reason(
+                    context.force_card,
+                    false,
+                    false
+                ));
+            }
             emit(
                 json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":preview}),
             )?;
@@ -390,14 +658,7 @@ impl NativeRuntime {
             .unwrap_or_else(|| context.roots.clone());
         let _lease = self.effects.acquire(&effect_roots, &run.cancel).await?;
         if let Some((_, child)) = &run.child {
-            let baseline = super::super::lock(&child.baseline_sha256)
-                .clone()
-                .ok_or("Child prepared baseline is missing")?;
-            if self
-                .worktrees
-                .verify_live_prepared(&child.worktree, &baseline)?
-                != context.roots[0]
-            {
+            if !child.on_prepared_worktree(&self.worktrees, &context.roots[0])? {
                 return Err("Approved child worktree changed".into());
             }
         }
@@ -408,45 +669,73 @@ impl NativeRuntime {
         if let Some(group) = lock(&run.group).clone() {
             group.safe()?;
         }
-        if run.plan_mode()
-            || run.cancel.load(Ordering::SeqCst)
-            || paths::canonical_roots(&context.roots)? != context.roots
-        {
-            rejected("MCP permission became stale")?;
-            return Err("MCP permission became stale".into());
+        if run.cancel.load(Ordering::SeqCst) {
+            rejected("The turn was stopped before this ran.")?;
+            return Err("Cancelled".into());
+        }
+        if let Some(stale) = crate::native::stale_approval(run.plan_mode(), &context.roots) {
+            rejected(
+                stale["error"]
+                    .as_str()
+                    .unwrap_or("This approved action did not run."),
+            )?;
+            return Ok(());
         }
         if let Err(e) = self.mcp.valid_turn(clients, &context.roots) {
             rejected(&e)?;
             return Err(e);
         }
+        if let Err(error) = self
+            .mcp
+            .ensure_connected(
+                clients,
+                &route.server.id,
+                &context.roots,
+                &run.cancel,
+                &mut |event| emit(event),
+            )
+            .await
+        {
+            rejected(&error)?;
+            return if run.cancel.load(Ordering::SeqCst) {
+                Err("MCP resource read was not started".into())
+            } else {
+                Ok(())
+            };
+        }
         emit(
             json!({"type":"tool_intent","toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":preview}),
         )?;
         emit(json!({"type":"tool_started","toolCallId":id,"name":"read_mcp_resource"}))?;
-        let c = clients.connections.get_mut(&route.server.id).unwrap();
-        let mcp = &self.mcp;
-        let s = c.server.clone();
-        let resolved = c.resolved.clone();
-        let changed = async {
-            loop {
-                tokio::time::sleep(Duration::from_millis(25)).await;
-                if mcp.check(&s, &resolved, &context.roots).is_err() {
-                    break;
-                }
+        let dispatched = self
+            .dispatch(
+                clients,
+                run,
+                context,
+                &route.server.id,
+                McpRequest::Resource { uri: &route.uri },
+                "resource read",
+                "MCP resource response was lost, malformed, oversized or timed out; complete capture unavailable",
+                &mut |event| emit(event),
+            )
+            .await?;
+        let result = match dispatched {
+            Dispatched::Answered(raw) => Ok(raw),
+            Dispatched::NotStarted => {
+                rejected("MCP resource read cancelled before dispatch")?;
+                return Err("MCP resource read was not started".into());
             }
+            Dispatched::NotRun(message) => {
+                rejected(&message)?;
+                return if run.cancel.load(Ordering::SeqCst) {
+                    Err("MCP resource read was not started".into())
+                } else {
+                    Ok(())
+                };
+            }
+            Dispatched::Lost(error) => Err(error),
         };
-        // After dispatch, any failure is conservatively unknown. No retry/reconnect.
-        let dispatched_before = c.client.request_generation();
-        let result = tokio::select! {
-            biased;
-            _=provider::cancelled(&run.cancel)=>Err("MCP resource read cancelled after dispatch may have external effects".to_owned()),
-            _=changed=>Err("MCP configuration changed during dispatch; external effects may have occurred".to_owned()),
-            result=tokio::time::timeout(Duration::from_secs(60),c.client.read_resource(&route.uri))=>match result {Ok(Ok(raw))=>Ok(raw),_=>Err("MCP resource response was lost, malformed, oversized or timed out; complete capture unavailable".to_owned())}
-        };
-        if result.is_err() && c.client.request_generation() == dispatched_before {
-            rejected("MCP resource read cancelled before dispatch")?;
-            return Err("MCP resource read was not started".into());
-        }
+        let c = clients.connections.get_mut(&route.server.id).unwrap();
         let result: Result<(), String> = match result {
             Ok(raw) => {
                 if c.client.catalogue_changed() {
@@ -463,7 +752,14 @@ impl NativeRuntime {
                 {
                     Err("MCP resource response could not be durably recorded; external effects may have occurred".to_owned())
                 } else {
-                    match super::results::project_resource(context, &raw) {
+                    match super::results::project_resource(
+                        context,
+                        Origin {
+                            server: &route.server.name,
+                            item: &route.uri,
+                        },
+                        &raw,
+                    ) {
                         Ok((value, is_error)) => {
                             let outcome = if raw.get("error").is_some() {
                                 "error"
@@ -481,8 +777,9 @@ impl NativeRuntime {
             Err(e) => Err(e),
         };
         let error = result.unwrap_err();
+        c.unsettled = true;
         c.client.cancel_request().await;
-        let notice=format!("MCP server {} / resource {} (call {}) has an unknown outcome. External systems may have changed. This call will not be replayed automatically. Inspect before acting. {}",route.server.name,route.uri,id,error);
+        let notice=format!("MCP server {} / resource {} (call {}) {UNKNOWN_OUTCOME} External systems may have changed. This call will not be replayed automatically. Inspect before acting. {}",route.server.name,route.uri,id,error);
         let uncertain = emit(
             json!({"type":"mcp_uncertain","toolCallId":id,"serverId":route.server.id,"serverName":route.server.name,"resourceUri":route.uri,"configRevision":route.server.revision,"message":notice}),
         );
@@ -491,5 +788,77 @@ impl NativeRuntime {
         );
         uncertain?;
         Err(notice)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const QUIET: Duration = Duration::from_secs(600);
+    const TOTAL: Duration = Duration::from_secs(4 * 60 * 60);
+
+    #[tokio::test(start_paused = true)]
+    async fn a_call_may_take_the_whole_quiet_limit_and_no_more() {
+        let progress = AtomicU64::new(0);
+        let slow = tokio::time::sleep(QUIET - Duration::from_secs(1));
+        assert!(within_call_limit(&progress, QUIET, TOTAL, slow)
+            .await
+            .is_some());
+        let too_slow = tokio::time::sleep(QUIET + Duration::from_secs(1));
+        assert!(within_call_limit(&progress, QUIET, TOTAL, too_slow)
+            .await
+            .is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn progress_buys_more_time_up_to_the_total() {
+        let progress = std::sync::Arc::new(AtomicU64::new(0));
+        let ticking = progress.clone();
+        let ticker = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(QUIET / 2).await;
+                ticking.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+        let long = tokio::time::sleep(QUIET * 5);
+        assert!(within_call_limit(&progress, QUIET, TOTAL, long)
+            .await
+            .is_some());
+        // A server that reports for ever does not hold a call for ever.
+        let started = tokio::time::Instant::now();
+        let never = std::future::pending::<()>();
+        assert!(within_call_limit(&progress, QUIET, TOTAL, never)
+            .await
+            .is_none());
+        assert!(started.elapsed() >= TOTAL && started.elapsed() <= TOTAL + QUIET);
+        ticker.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn progress_that_stops_ends_the_call_one_quiet_window_later() {
+        let progress = std::sync::Arc::new(AtomicU64::new(0));
+        let ticking = progress.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(QUIET / 2).await;
+            ticking.fetch_add(1, Ordering::SeqCst);
+        });
+        let started = tokio::time::Instant::now();
+        let never = std::future::pending::<()>();
+        assert!(within_call_limit(&progress, QUIET, TOTAL, never)
+            .await
+            .is_none());
+        assert_eq!(started.elapsed(), QUIET * 2);
+    }
+
+    #[test]
+    fn only_what_a_server_says_it_turned_away_counts_as_refused() {
+        for status in [401, 403, 404, 429] {
+            assert_eq!(refused(Some(status)), Some(status));
+        }
+        for status in [400, 500, 502, 503] {
+            assert_eq!(refused(Some(status)), None);
+        }
+        assert_eq!(refused(None), None);
     }
 }

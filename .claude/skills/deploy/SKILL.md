@@ -20,6 +20,7 @@ What `release-desktop` writes, under `<website-checkout>/public/apps/ai-bridge/`
 
 ```
 latest.json                                                    the feed (Tauri's static format)
+beta/latest.json                                               the beta feed, only with --beta on both runs; the public latest.json stays as it is
 <ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe         the installer
 <ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe.sig     its update signature
 <ver>/ai-bridge-desktop-<ver>-source.zip                       the AGPL corresponding source

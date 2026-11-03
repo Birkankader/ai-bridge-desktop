@@ -37,10 +37,24 @@ tauri-plugin-single-instance = "2"
 # later ask for tauri ^2.12 (which needs Rust 1.90). Used from Rust only, and registered only when the
 # build was given a public key (tauri.updater.conf.json); the webview is granted none of its commands.
 tauri-plugin-updater = "~2.12"
-tokio.workspace = true
+# Access from another device (src/remote): the server half of the hyper already in Cargo.lock through
+# reqwest and the core's image proxy, and the WebSocket crate the helper program already uses.
+bytes = "1"
+futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink", "std"] }
+http-body-util = "0.1"
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
+tokio = { workspace = true, features = ["net"] }
+tokio-tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
+# SetThreadExecutionState: the machine stays awake while the agent works (src/keep_awake.rs). An existing
+# major of windows-sys, already in Cargo.lock through Tauri's dependencies.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

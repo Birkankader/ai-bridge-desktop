@@ -2,16 +2,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MessageViewport } from '../MessageViewport';
 import { PANEL_VISIBILITY_EVENT } from '../usePageActivity';
+import { setChatFindOpen } from '../../find/chatFindState';
 
-const viewport = vi.hoisted(() => ({ listener: (_visible: boolean) => {}, stop: vi.fn() }));
+const viewport = vi.hoisted(() => ({
+  listener: (_visible: boolean) => {},
+  listeners: new Set<(visible: boolean) => void>(),
+  stop: vi.fn(),
+}));
 vi.mock('../observeMessageViewport', () => ({
   observeMessageViewport: (_element: HTMLElement, listener: (visible: boolean) => void) => {
     viewport.listener = listener;
-    return viewport.stop;
+    viewport.listeners.add(listener);
+    return () => {
+      viewport.listeners.delete(listener);
+      viewport.stop();
+    };
   },
 }));
 
-let measure: ResizeObserverCallback;
 let observers: { callback: ResizeObserverCallback; connected: boolean }[] = [];
 let hidden = false;
 const native = window as Window & { __AI_BRIDGE_PANEL_VISIBLE__?: boolean };
@@ -27,7 +35,6 @@ beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class {
     private entry: { callback: ResizeObserverCallback; connected: boolean };
     constructor(callback: ResizeObserverCallback) {
-      measure = callback;
       this.entry = { callback, connected: true };
       observers.push(this.entry);
     }
@@ -136,7 +143,7 @@ describe('MessageViewport', () => {
     const view = render(<div data-chat-scroll><MessageViewport messageUuid="m" enabled><span>text</span></MessageViewport></div>);
     const scroll = view.container.firstElementChild as HTMLElement;
     scroll.scrollTop = 740;
-    act(() => measure([{ borderBoxSize: [{ blockSize: 360 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver));
+    act(() => measureAll(360));
     act(() => viewport.listener(false));
     const message = view.container.querySelector<HTMLElement>('[data-message-uuid]')!;
     expect(message.style.containIntrinsicBlockSize).toBe('auto 360px');
@@ -169,6 +176,7 @@ describe('MessageViewport', () => {
     </>);
     const message = (uuid: string) => document.querySelector<HTMLElement>(`[data-message-uuid="${uuid}"]`)!;
     act(() => measureAll(120));
+    act(() => viewport.listeners.forEach(listener => listener(false)));
     expect(message('selected').style.contentVisibility).toBe('auto');
 
     const range = document.createRange();
@@ -196,5 +204,73 @@ describe('MessageViewport', () => {
     fireEvent.blur(screen.getByRole('textbox'));
     view.rerender(<MessageViewport enabled={false}><span>mode disabled</span></MessageViewport>);
     expect(screen.getByText('mode disabled')).toBeInTheDocument();
+  });
+
+  describe('skipping distant rows of a long chat outside low resource mode', () => {
+    const row = () => document.querySelector<HTMLElement>('[data-message-uuid="m"]')!;
+
+    it('skips layout and paint of a far row but keeps it mounted and current', () => {
+      const view = render(<MessageViewport messageUuid="m" enabled={false} skipDistant><span>first</span></MessageViewport>);
+      act(() => measureAll(240));
+      act(() => viewport.listener(false));
+      expect(row().style.contentVisibility).toBe('auto');
+      expect(row().style.containIntrinsicBlockSize).toBe('auto 240px');
+      // A streaming reply or a new result still reaches it: only low resource mode freezes.
+      view.rerender(<MessageViewport messageUuid="m" enabled={false} skipDistant><span>latest</span></MessageViewport>);
+      expect(screen.getByText('latest')).toBeInTheDocument();
+      expect(row().dataset.messageWindowed).toBeUndefined();
+    });
+
+    it('never skips a row near the viewport, where paint containment would clip its menus and shadows', () => {
+      render(<MessageViewport messageUuid="m" enabled={false} skipDistant><span>near</span></MessageViewport>);
+      act(() => measureAll(240));
+      expect(row().style.contentVisibility).toBe('');
+      act(() => viewport.listener(false));
+      expect(row().style.contentVisibility).toBe('auto');
+      act(() => viewport.listener(true));
+      expect(row().style.contentVisibility).toBe('');
+      // The remembered size stays, so the row does not jump on its way back out.
+      act(() => viewport.listener(false));
+      expect(row().style.containIntrinsicBlockSize).toBe('auto 240px');
+    });
+
+    it('does not remember the zero height of a row inside a closed group or a folded section', () => {
+      render(<MessageViewport messageUuid="m" enabled={false} skipDistant><span>inside a fold</span></MessageViewport>);
+      act(() => measureAll(0));
+      act(() => viewport.listener(false));
+      expect(row().style.contentVisibility).toBe('');
+      expect(row().style.containIntrinsicBlockSize).toBe('');
+    });
+
+    it('forgets a height the width made wrong, so a rewrapped row is laid out again', () => {
+      render(<div data-chat-scroll><MessageViewport messageUuid="m" enabled={false} skipDistant><span>wrapped</span></MessageViewport></div>);
+      act(() => measureAll(300));
+      act(() => viewport.listener(false));
+      expect(row().style.contentVisibility).toBe('auto');
+      act(() => observers.filter(o => o.connected).forEach(o => o.callback([
+        { contentRect: { width: 320 } } as unknown as ResizeObserverEntry,
+      ], {} as ResizeObserver)));
+      expect(row().style.contentVisibility).toBe('');
+    });
+
+    it('does nothing at all without the flag', () => {
+      render(<MessageViewport messageUuid="m" enabled={false}><span>short chat</span></MessageViewport>);
+      act(() => viewport.listeners.forEach(listener => listener(false)));
+      expect(viewport.listeners.size).toBe(0);
+      expect(row().style.contentVisibility).toBe('');
+    });
+  });
+
+  it('brings reclaimed rows back and keeps them current while find in chat is open', () => {
+    const view = render(<MessageViewport messageUuid="m" enabled reclaim><span>old answer</span></MessageViewport>);
+    act(() => measureAll(300));
+    act(() => viewport.listener(false));
+    expect(screen.queryByText('old answer')).toBeNull();
+    act(() => setChatFindOpen(true));
+    expect(screen.getByText('old answer')).toBeInTheDocument();
+    view.rerender(<MessageViewport messageUuid="m" enabled reclaim><span>edited answer</span></MessageViewport>);
+    expect(screen.getByText('edited answer')).toBeInTheDocument();
+    act(() => setChatFindOpen(false));
+    expect(screen.queryByText('edited answer')).toBeNull();
   });
 });

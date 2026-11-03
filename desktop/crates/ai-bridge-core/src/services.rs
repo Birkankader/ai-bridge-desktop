@@ -86,6 +86,8 @@ pub struct Services {
     pub background: Arc<BackgroundTasks>,
     /// The user's own terminals: one PTY per tab, owned by the window that opened it.
     pub terminals: Arc<crate::terminal::Terminals>,
+    /// The browser preview of each chat window.
+    pub previews: Arc<crate::preview::Previews>,
     /// Workspaces (`~/.ai-bridge/workspaces.json`): a main project plus linked projects, and which
     /// sessions belong to which. Every change is pushed to all windows as `WORKSPACES_UPDATED`.
     pub workspaces: Arc<WorkspaceService>,
@@ -99,6 +101,8 @@ pub struct Services {
     /// The file rewinds in flight (`REWIND_CODE`): an app update waits for them, because the
     /// installer would leave the project's files half rewound.
     pub rewinds: RewindRuns,
+    /// Access from another device: off until the user turns it on (`~/.ai-bridge/remote-access.json`).
+    pub remote: Arc<crate::remote::RemoteAccess>,
     pub app: AppInfo,
     /// The projects each window asked about, so their settings stay watched exactly as long as a
     /// window needs them.
@@ -108,6 +112,9 @@ pub struct Services {
     #[cfg(test)]
     pub(crate) restart_core_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
 }
+
+/// How long after the start unfinished goals go on.
+const GOAL_RESUME_DELAY: std::time::Duration = std::time::Duration::from_secs(5);
 
 impl Services {
     /// Must be called inside a Tokio runtime: the settings watcher spawns onto it.
@@ -227,12 +234,19 @@ impl Services {
         }
         let conversation_search = ConversationSearch::new(&connections);
         let annotations = ConversationAnnotationStore::in_data_dir(&paths.data_dir());
+        let remote = crate::remote::RemoteAccess::new(&paths, Arc::clone(&sink));
         let background = BackgroundTasks::new(Arc::clone(&sink), &connections);
         let terminals = Arc::new(crate::terminal::Terminals::new(Arc::clone(&sink)));
         {
             // A window that goes away takes its shells with it.
             let terminals = Arc::clone(&terminals);
             connections.on_disconnect(move |connection| terminals.close_connection(connection));
+        }
+        let previews = crate::preview::Previews::new(Arc::clone(&host), Arc::clone(&sink));
+        {
+            // A window that goes away takes its preview with it.
+            let previews = Arc::clone(&previews);
+            connections.on_disconnect(move |connection| previews.connection_gone(connection));
         }
         let project_watches: Arc<Mutex<HashMap<String, HashSet<String>>>> = Arc::default();
         {
@@ -268,9 +282,14 @@ impl Services {
         let native =
             crate::native::NativeRuntime::new(&paths, Arc::clone(&sessions), Arc::clone(&tasks));
         // Where a provider key can live is the host's answer, never a guess in the core.
+        native.set_host(Arc::clone(&host));
         native.config.set_credential_store(host.credential_store());
         native
             .web_search
+            .set_credential_store(host.credential_store());
+        native
+            .mcp
+            .oauth
             .set_credential_store(host.credential_store());
         native.mcp.set_live(cli.live());
         native.mcp.operations.set_install_gate(&install_gate);
@@ -305,8 +324,10 @@ impl Services {
             harness_installer,
             conversation_search,
             annotations,
+            remote,
             background,
             terminals,
+            previews,
             workspaces,
             app_updates,
             install_gate,
@@ -351,6 +372,8 @@ impl Services {
 
     /// Start the file watchers that tell every window about settings changed outside the app.
     pub async fn start(self: &Arc<Self>) {
+        // Nothing listens unless the user left access from another device on.
+        self.remote.restore(self.host.as_ref()).await;
         self.watcher.start_global_watchers().await;
         // CLIs a crashed run left behind (the registry), before any chat can start.
         self.cli.start().await;
@@ -364,9 +387,50 @@ impl Services {
                 crate::workspaces::tidy_at_start(&services).await;
             });
         }
+        {
+            // A built-in chat has no CLI whose start re-arms its "send later" reservations, and its
+            // goal has nothing that picks it up again. A moment later, so a window can be there.
+            let services = Arc::clone(self);
+            tokio::spawn(async move {
+                services.scheduled.restore_all_schedules().await;
+                tokio::time::sleep(GOAL_RESUME_DELAY).await;
+                services.resume_goals().await;
+            });
+        }
         // The one automatic update check of this run (it does nothing when the setting is off or
         // the build has no update feed).
         self.app_updates.spawn_startup_check(STARTUP_CHECK_DELAY);
+    }
+
+    /// The folders a chat works in: its project, and the linked ones of its workspace that are there.
+    pub(crate) async fn roots_of(
+        &self,
+        cwd: &str,
+        id: &str,
+    ) -> Result<Vec<std::path::PathBuf>, String> {
+        let mut roots = vec![std::path::PathBuf::from(cwd)];
+        if let Some(workspace) = self.workspaces.snapshot().await.workspace_of_session(id) {
+            roots.extend(
+                workspace
+                    .linked_projects
+                    .into_iter()
+                    .map(std::path::PathBuf::from)
+                    // A linked folder that is gone for now stays stored and sits this turn out.
+                    .filter(|path| path.is_dir()),
+            );
+        }
+        crate::native::tools::paths::canonical_roots(&roots)
+    }
+
+    pub(crate) async fn resume_goals(&self) {
+        for (cwd, session, mode) in self.native.goals_to_resume() {
+            match self.roots_of(&cwd, &session).await {
+                Ok(roots) => self.native.resume_goal(&cwd, &session, roots, mode),
+                Err(error) => {
+                    tracing::warn!(session, %error, "a goal could not go on after the app started");
+                }
+            }
+        }
     }
 
     /// Stop background work (watchers). Call on exit.

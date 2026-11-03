@@ -209,6 +209,29 @@ pub(super) async fn open_folder_dialog(ctx: Ctx, request: Envelope) -> HandlerRe
     Ok(())
 }
 
+/// `EXPORT_CHAT`: the OS save dialog, then the text at the path the user chose. The webview says
+/// what the file holds, because the view of a chat it was drawn from is only assembled there.
+pub(super) async fn export_chat(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let failed = |error: String| fields([("status", "error".into()), ("error", error.into())]);
+    let Some(text) = request.payload_non_empty_str("text").map(str::to_owned) else {
+        ctx.error(&request, "text is required");
+        return Ok(());
+    };
+    let file_name = request
+        .payload_non_empty_str("fileName")
+        .unwrap_or("chat.md");
+    let answer = match ctx.services.host.pick_save_path(file_name).await {
+        Ok(None) => fields([("status", "cancelled".into())]),
+        Ok(Some(path)) => match tokio::fs::write(&path, text).await {
+            Ok(()) => fields([("status", "saved".into()), ("path", path.into())]),
+            Err(error) => failed(error.to_string()),
+        },
+        Err(error) => failed(error.to_string()),
+    };
+    ctx.ack(&request, answer);
+    Ok(())
+}
+
 /// `PICK_FILES`: files and/or folders; answers `{ paths }`, or `{ status: 'error', error }`.
 pub(super) async fn pick_files(ctx: Ctx, request: Envelope) -> HandlerResult {
     let mode = request
@@ -581,6 +604,67 @@ mod tests {
             rig.host.calls().last(),
             Some(&HostCall::PickFiles(PickMode::Folders, false))
         );
+    }
+
+    fn export_request() -> Value {
+        json!({ "fileName": "My chat.md", "text": "# My chat\n" })
+    }
+
+    #[tokio::test]
+    async fn exporting_a_chat_writes_it_where_the_user_chose() {
+        let rig = TestRig::new();
+        let folder = rig.paths.home().join("exports");
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("chosen.md").to_string_lossy().into_owned();
+        rig.host.set_picked(vec![path.clone()]);
+        rig.router()
+            .handle("main", envelope("EXPORT_CHAT", Some("1"), export_request()))
+            .await;
+        assert_eq!(
+            rig.host.calls(),
+            vec![HostCall::PickSavePath("My chat.md".into())]
+        );
+        assert_eq!(
+            ack(&rig, "1"),
+            json!({ "requestId": "1", "status": "saved", "path": path })
+        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "# My chat\n");
+    }
+
+    #[tokio::test]
+    async fn cancelling_the_save_dialog_writes_nothing() {
+        let rig = TestRig::new();
+        rig.host.set_picked(vec![]);
+        rig.router()
+            .handle("main", envelope("EXPORT_CHAT", Some("1"), export_request()))
+            .await;
+        assert_eq!(
+            ack(&rig, "1"),
+            json!({ "requestId": "1", "status": "cancelled" })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_export_says_why() {
+        let rig = TestRig::new();
+        let missing = rig.paths.home().join("no/such/folder/chat.md");
+        rig.host
+            .set_picked(vec![missing.to_string_lossy().into_owned()]);
+        rig.router()
+            .handle("main", envelope("EXPORT_CHAT", Some("1"), export_request()))
+            .await;
+        let answer = ack(&rig, "1");
+        assert_eq!(answer["status"], "error");
+        assert!(answer["error"]
+            .as_str()
+            .is_some_and(|text| !text.is_empty()));
+
+        rig.host
+            .fail_with(HostError::not_implemented("pick_save_path", "R2"));
+        rig.router()
+            .handle("main", envelope("EXPORT_CHAT", Some("2"), export_request()))
+            .await;
+        assert_eq!(ack(&rig, "2")["status"], "error");
     }
 
     #[tokio::test]

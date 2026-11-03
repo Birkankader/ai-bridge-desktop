@@ -105,7 +105,7 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
         return { session: currentSessionId, group: withoutResolved(incoming ?? null) };
       }); setAuthority(connectionEpoch); setError('');
     }).catch(reason => { if (alive) setError(String(reason instanceof Error ? reason.message : reason)); });
-    const loaded = subscribe(MessageType.SESSION_LOADED, message => { if (message.payload?.sessionId === currentSessionId) reload(); });
+    const loaded = subscribe(MessageType.SESSION_LOADED, message => { if (message.payload?.sessionId === currentSessionId && !message.payload?.prepend) reload(); });
     return () => { alive = false; unsubscribe(); loaded(); };
   }, [send, subscribe, isConnected, isNative, currentSessionId, workingDirectory, refresh, reload, withoutResolved, connectionEpoch]);
   const scope = useCallback((task: NativeTask) => {

@@ -6,19 +6,52 @@ use crate::cli::process_tree::KillHandle;
 #[cfg(not(windows))]
 use crate::cli::spawn::start;
 use crate::cli::spawn::LaunchPlan;
-use crate::native::processes::{self, Process};
+use crate::native::processes::{self, AnsiStripper, Process};
+use crate::native::secrets::OutputScrubber;
+use crate::native::tools::JournalEmitter;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 const MAX_DISK_OUTPUT: u64 = 64 * 1024 * 1024;
 const MAX_TIMEOUT_MS: u64 = 30 * 60 * 1000;
+const MAX_COMMAND_SECRETS: usize = 8;
+
+/// What the model gets of one output stream: the start of it and, larger, the end of it, because a
+/// long build ends with its error. Together with the marker between them this stays inside the
+/// stream's half of `MODEL_OUTPUT`.
+const MODEL_HEAD: usize = 5 * 1024;
+const MODEL_TAIL: usize = 10 * 1024;
+/// The start of the kept end is moved to the next line when one is this close, so it does not open
+/// on half a line or half an escape sequence.
+const TAIL_LINE_SEARCH: usize = 512;
+
+/// One frame of a running command's output at most this often. A frame carries one stream.
+const LIVE_TICK: Duration = Duration::from_millis(250);
+/// The most output one frame holds; what arrived before that in the same window is counted as skipped.
+const LIVE_FRAME: usize = 8 * 1024;
+/// A command that has shown this much keeps showing that it is alive, with a little of its newest
+/// output every few seconds. The journal holds these frames, and a command may run for 30 minutes.
+const LIVE_BUDGET: u64 = 256 * 1024;
+const LIVE_LATE_FRAME: usize = 1024;
+const LIVE_LATE_TICKS: u32 = 20;
+const STREAM_NAMES: [&str; 2] = ["stdout", "stderr"];
+
+/// The text of the error for pipes that stayed open past the command's end.
+const PIPES_OPEN: &str = "COMMAND_UNCERTAIN: Output pipes did not close";
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// PowerShell's module-analysis cache file. A sandboxed command points it at `NUL`: inside the
 /// AppContainer the local-app-data folder does not resolve, so PowerShell would write the cache
@@ -47,9 +80,35 @@ pub(super) struct PreparedCommand {
     sandbox_read_write: Vec<PathBuf>,
     #[cfg_attr(not(windows), allow(dead_code))]
     sandbox_read_execute: Vec<PathBuf>,
+    /// The `request_secret` references this command names, as the model sent them. The runtime
+    /// resolves them; only then do their values reach `env`.
+    secret_references: Vec<String>,
+    /// The literal values this run holds, removed from the output before anything keeps it.
+    scrub: Vec<Vec<u8>>,
 }
 
 impl PreparedCommand {
+    pub(super) fn secret_references(&self) -> &[String] {
+        &self.secret_references
+    }
+
+    /// Put resolved secrets in this command's environment. After the digest on purpose: a value
+    /// never enters a digest the journal keeps, where a short one could be guessed back.
+    pub(super) fn attach_secrets(
+        &mut self,
+        secrets: Vec<(String, crate::native::secrets::SecretValue)>,
+        scrub: Vec<Vec<u8>>,
+    ) {
+        for (variable, value) in &secrets {
+            self.env.set(variable.clone(), value.expose());
+        }
+        self.scrub = scrub;
+    }
+
+    pub(super) fn set_scrub(&mut self, scrub: Vec<Vec<u8>>) {
+        self.scrub = scrub;
+    }
+
     pub(super) fn summary(&self) -> Value {
         json!({
             "tool": "run_command",
@@ -62,7 +121,7 @@ impl PreparedCommand {
             "sandbox": self.sandbox,
             // What the approval card proposes as "always allow commands starting with …"; `None`
             // means this command is not one simple command and no rule is offered.
-            "rulePrefix": crate::native::policy::proposed_prefix(&self.command)
+            "rulePrefix": crate::native::policy::proposed_prefix(&self.command, &self.shell.to_string_lossy())
         })
     }
 
@@ -288,6 +347,21 @@ pub(super) fn prepare(
     let sandbox = crate::native::sandbox::preview(roots, context.toolchain_home.as_deref());
     let sandbox_read_write = sandbox_paths(&sandbox["readWrite"]);
     let sandbox_read_execute = sandbox_paths(&sandbox["readExecute"]);
+    let secret_references = match args.get("secrets") {
+        None => Vec::new(),
+        Some(value) => value
+            .as_array()
+            .filter(|items| items.len() <= MAX_COMMAND_SECRETS)
+            .and_then(|items| {
+                items
+                    .iter()
+                    .map(|item| item.as_str().map(str::to_owned))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .ok_or_else(|| {
+                format!("secrets must be a list of at most {MAX_COMMAND_SECRETS} request_secret references")
+            })?,
+    };
     Ok(PreparedCommand {
         shell,
         shell_name: shell_name.into(),
@@ -301,6 +375,8 @@ pub(super) fn prepare(
         sandbox_read_write,
         sandbox_read_execute,
         network: false,
+        secret_references,
+        scrub: Vec::new(),
     })
 }
 
@@ -397,9 +473,255 @@ impl Drop for KillOnDrop {
     }
 }
 
-struct Captured {
-    preview: Vec<u8>,
+/// What a capture holds on to of one stream, shared so that what it read is still there if its task
+/// has to be given up on.
+#[derive(Default)]
+struct KeptOutput {
+    head: Vec<u8>,
+    tail: VecDeque<u8>,
     bytes: u64,
+    /// The saved copy stopped here: the disk may be full. The command does not stop for that.
+    save_error: Option<String>,
+}
+
+impl KeptOutput {
+    fn push(&mut self, chunk: &[u8]) {
+        self.bytes += chunk.len() as u64;
+        let room = MODEL_HEAD.saturating_sub(self.head.len()).min(chunk.len());
+        self.head.extend_from_slice(&chunk[..room]);
+        let rest = &chunk[room..];
+        let rest = &rest[rest.len().saturating_sub(MODEL_TAIL)..];
+        let over = (self.tail.len() + rest.len()).saturating_sub(MODEL_TAIL);
+        self.tail.drain(..over);
+        self.tail.extend(rest);
+    }
+
+    /// Whether what is kept is less than what the stream wrote.
+    fn truncated(&self) -> bool {
+        self.bytes > self.head.len() as u64 + self.tail.len() as u64
+    }
+
+    /// The stream as the model reads it: head and tail, with no escape codes, and between them how
+    /// much is missing and where all of it is. The saved file keeps the original bytes.
+    fn model_text(&self, stream: &str, path: &Path) -> String {
+        let tail: Vec<u8> = self.tail.iter().copied().collect();
+        if !self.truncated() {
+            let mut whole = self.head.clone();
+            whole.extend_from_slice(&tail);
+            let text = processes::clean_output(&String::from_utf8_lossy(&whole));
+            return bounded(&text, MODEL_OUTPUT / 2).to_owned();
+        }
+        let head = &self.head[..processes::complete_utf8_len(&self.head)];
+        let cut = tail_start(&tail);
+        let tail = &tail[cut..];
+        let left_out = self.bytes - head.len() as u64 - tail.len() as u64;
+        let head_text = processes::clean_output(&String::from_utf8_lossy(head));
+        let tail_text = processes::clean_output(&String::from_utf8_lossy(tail));
+        let saved = match &self.save_error {
+            None => format!(
+                "the complete original output is saved at {}; read_file reads it with offset and limit",
+                path.display()
+            ),
+            Some(error) => format!(
+                "the copy saved at {} is incomplete because of an error: {error}",
+                path.display()
+            ),
+        };
+        format!(
+            "{}\n\n[... {left_out} bytes of {stream} left out here; {saved} ...]\n\n{}",
+            bounded(&head_text, MODEL_HEAD),
+            bounded_end(&tail_text, MODEL_TAIL),
+        )
+    }
+}
+
+/// Where the kept end of a stream should start: past a character the cut went through and, when a line
+/// starts soon after, at that line.
+fn tail_start(tail: &[u8]) -> usize {
+    let whole = tail
+        .iter()
+        .position(|byte| byte & 0xC0 != 0x80)
+        .unwrap_or(0);
+    tail[whole..]
+        .iter()
+        .take(TAIL_LINE_SEARCH)
+        .position(|byte| *byte == b'\n')
+        .map_or(whole, |line| whole + line + 1)
+}
+
+/// At most `limit` bytes from the end of `text`, on a character boundary.
+fn bounded_end(text: &str, limit: usize) -> &str {
+    let mut start = text.len().saturating_sub(limit);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
+}
+
+/// The frames of a running command's output (`tool_output_delta`). They are for watching: bounded,
+/// droppable and never part of what the model reads, and one that cannot be written changes nothing
+/// about the command. The captures only leave bytes here, so a slow journal cannot hold up a pipe.
+struct LiveOutput {
+    emit: JournalEmitter,
+    tool_call_id: String,
+    state: Mutex<LiveState>,
+}
+
+#[derive(Default)]
+struct LiveStream {
+    pending: Vec<u8>,
+    skipped: u64,
+    ansi: AnsiStripper,
+}
+
+#[derive(Default)]
+struct LiveState {
+    streams: [LiveStream; 2],
+    sent: u64,
+    ticks: u32,
+    next: usize,
+    closed: bool,
+}
+
+impl LiveState {
+    fn late(&self) -> bool {
+        self.sent >= LIVE_BUDGET
+    }
+
+    fn frame_limit(&self) -> usize {
+        if self.late() {
+            LIVE_LATE_FRAME
+        } else {
+            LIVE_FRAME
+        }
+    }
+
+    /// The next frame of one stream. `last` also gives up the bytes of a character cut in two.
+    fn take_frame(&mut self, stream: usize, tool_call_id: &str, last: bool) -> Option<Value> {
+        let entry = &mut self.streams[stream];
+        let whole = if last {
+            entry.pending.len()
+        } else {
+            processes::complete_utf8_len(&entry.pending)
+        };
+        let bytes: Vec<u8> = entry.pending.drain(..whole).collect();
+        let text = entry.ansi.push(&String::from_utf8_lossy(&bytes));
+        let skipped = std::mem::take(&mut entry.skipped);
+        if text.is_empty() && skipped == 0 {
+            return None;
+        }
+        self.sent += text.len() as u64;
+        let mut frame = json!({
+            "type": "tool_output_delta",
+            "toolCallId": tool_call_id,
+            "stream": STREAM_NAMES[stream],
+            "text": text,
+        });
+        if skipped > 0 {
+            frame["skippedBytes"] = json!(skipped);
+        }
+        Some(frame)
+    }
+}
+
+impl LiveOutput {
+    fn new(emit: JournalEmitter, tool_call_id: String) -> LiveOutput {
+        LiveOutput {
+            emit,
+            tool_call_id,
+            state: Mutex::new(LiveState::default()),
+        }
+    }
+
+    fn push(&self, stream: usize, chunk: &[u8]) {
+        let mut state = lock(&self.state);
+        if state.closed {
+            return;
+        }
+        let limit = state.frame_limit();
+        let entry = &mut state.streams[stream];
+        entry.pending.extend_from_slice(chunk);
+        if entry.pending.len() <= limit {
+            return;
+        }
+        let over = entry.pending.len() - limit;
+        let over = over
+            + entry.pending[over..]
+                .iter()
+                .position(|byte| byte & 0xC0 != 0x80)
+                .unwrap_or(0);
+        entry.pending.drain(..over);
+        entry.skipped += over as u64;
+        // The cut may have gone through an escape sequence, whose end is now in view.
+        entry.ansi = AnsiStripper::default();
+    }
+
+    fn send(&self, frame: Value) {
+        if let Err(error) = (self.emit)(frame) {
+            tracing::warn!(%error, "live command output could not be recorded");
+            lock(&self.state).closed = true;
+        }
+    }
+
+    /// One tick of the throttle: at most one frame, the streams taking turns.
+    fn tick(&self) {
+        let frame = {
+            let mut state = lock(&self.state);
+            state.ticks = state.ticks.wrapping_add(1);
+            if state.closed || (state.late() && !state.ticks.is_multiple_of(LIVE_LATE_TICKS)) {
+                return;
+            }
+            let first = state.next;
+            state.next = 1 - first;
+            let tool_call_id = self.tool_call_id.as_str();
+            state
+                .take_frame(first, tool_call_id, false)
+                .or_else(|| state.take_frame(1 - first, tool_call_id, false))
+        };
+        if let Some(frame) = frame {
+            self.send(frame);
+        }
+    }
+
+    /// The command is over: whatever waits goes out before its result, and nothing after.
+    fn finish(&self) {
+        let frames: Vec<Value> = {
+            let mut state = lock(&self.state);
+            if state.closed {
+                return;
+            }
+            let tool_call_id = self.tool_call_id.as_str();
+            (0..STREAM_NAMES.len())
+                .filter_map(|stream| state.take_frame(stream, tool_call_id, true))
+                .collect()
+        };
+        for frame in frames {
+            self.send(frame);
+        }
+        lock(&self.state).closed = true;
+    }
+}
+
+/// Runs the throttle for as long as the command runs, and no longer than the future that owns it.
+struct LiveTicker(tokio::task::JoinHandle<()>);
+
+impl LiveTicker {
+    fn start(live: Arc<LiveOutput>) -> LiveTicker {
+        LiveTicker(tokio::spawn(async move {
+            let mut ticks = tokio::time::interval(LIVE_TICK);
+            ticks.tick().await;
+            loop {
+                ticks.tick().await;
+                live.tick();
+            }
+        }))
+    }
+}
+
+impl Drop for LiveTicker {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
 }
 
 /// The two bounded local captures a started command owns.
@@ -408,53 +730,95 @@ struct CaptureTargets {
     stdout_path: PathBuf,
     err_file: std::fs::File,
     stderr_path: PathBuf,
+    scrub: Vec<Vec<u8>>,
+}
+
+/// Where one capture puts what it reads.
+struct CaptureSink {
+    kept: Arc<Mutex<KeptOutput>>,
+    total: Arc<AtomicU64>,
+    overflow: Arc<AtomicBool>,
+    live: Option<Arc<LiveOutput>>,
+    stream: usize,
+    /// Set when this run holds a secret. Everything below it, the saved file included, only ever
+    /// sees what comes out of it.
+    scrubber: Option<OutputScrubber>,
+}
+
+/// Save, keep and show one piece of a stream.
+async fn deliver(file: &mut Option<tokio::fs::File>, sink: &CaptureSink, chunk: &[u8]) {
+    // A full disk ends the saved copy, not the command: the pipe keeps draining, the model still
+    // gets what is kept in memory, and the result says the copy is incomplete.
+    if let Some(open) = file {
+        if let Err(error) = open.write_all(chunk).await {
+            lock(&sink.kept).save_error = Some(error.to_string());
+            *file = None;
+        }
+    }
+    lock(&sink.kept).push(chunk);
+    if let Some(live) = &sink.live {
+        live.push(sink.stream, chunk);
+    }
 }
 
 async fn capture(
     pipe: &mut (dyn AsyncRead + Unpin + Send),
     file: std::fs::File,
-    total: Arc<AtomicU64>,
-    overflow: Arc<AtomicBool>,
+    mut sink: CaptureSink,
     inject_failure: bool,
-) -> Result<Captured, String> {
-    let mut file = tokio::fs::File::from_std(file);
-    let mut preview = Vec::new();
-    let mut bytes = 0;
+) -> Result<(), String> {
+    let mut file = Some(tokio::fs::File::from_std(file));
     let mut buffer = [0_u8; 8192];
+    // A read that fails ends the reading, not what was read: that still goes to the file and the model.
+    let mut failure = None;
     loop {
-        let count = pipe.read(&mut buffer).await.map_err(|e| e.to_string())?;
+        let count = match pipe.read(&mut buffer).await {
+            Ok(count) => count,
+            Err(error) => {
+                failure = Some(error.to_string());
+                break;
+            }
+        };
         if count == 0 {
             break;
         }
-        if inject_failure {
-            return Err("Injected post-dispatch command capture failure".into());
-        }
-        let previous = total.fetch_add(count as u64, Ordering::SeqCst);
+        let previous = sink.total.fetch_add(count as u64, Ordering::SeqCst);
         let count_to_write = (MAX_DISK_OUTPUT.saturating_sub(previous) as usize).min(count);
-        file.write_all(&buffer[..count_to_write])
-            .await
-            .map_err(|e| e.to_string())?;
-        bytes += count_to_write as u64;
-        let preview_count = (MODEL_OUTPUT / 2)
-            .saturating_sub(preview.len())
-            .min(count_to_write);
-        preview.extend_from_slice(&buffer[..preview_count]);
+        let chunk = &buffer[..count_to_write];
+        match &mut sink.scrubber {
+            Some(scrubber) => {
+                let clean = scrubber.push(chunk);
+                deliver(&mut file, &sink, &clean).await;
+            }
+            None => deliver(&mut file, &sink, chunk).await,
+        }
         if count_to_write != count {
-            overflow.store(true, Ordering::SeqCst);
+            sink.overflow.store(true, Ordering::SeqCst);
+            break;
+        }
+        if inject_failure {
+            failure = Some("Injected post-dispatch command capture failure".to_owned());
             break;
         }
     }
-    file.flush().await.map_err(|e| e.to_string())?;
-    Ok(Captured { preview, bytes })
+    if let Some(rest) = sink.scrubber.as_mut().map(OutputScrubber::finish) {
+        deliver(&mut file, &sink, &rest).await;
+    }
+    if let Some(open) = &mut file {
+        if let Err(error) = open.flush().await {
+            lock(&sink.kept).save_error = Some(error.to_string());
+        }
+    }
+    failure.map_or(Ok(()), Err)
 }
 
 async fn finish_captures(
-    mut stdout: tokio::task::JoinHandle<Result<Captured, String>>,
-    mut stderr: tokio::task::JoinHandle<Result<Captured, String>>,
+    mut stdout: tokio::task::JoinHandle<Result<(), String>>,
+    mut stderr: tokio::task::JoinHandle<Result<(), String>>,
     timeout: Duration,
     stdout_path: &std::path::Path,
     stderr_path: &std::path::Path,
-) -> Result<(Captured, Captured), String> {
+) -> Result<(), String> {
     let (mut out, mut err) = (None, None);
     let completed=tokio::time::timeout(timeout,async{
         while out.is_none()||err.is_none(){tokio::select!{value=&mut stdout,if out.is_none()=>out=Some(value.map_err(|e|e.to_string()).and_then(|v|v)),value=&mut stderr,if err.is_none()=>err=Some(value.map_err(|e|e.to_string()).and_then(|v|v))}}
@@ -469,17 +833,14 @@ async fn finish_captures(
             let _ = stderr.await;
         }
         return Err(format!(
-            "COMMAND_UNCERTAIN: Output pipes did not close; partial local output: {}, {}",
+            "{PIPES_OPEN}; partial local output: {}, {}",
             stdout_path.display(),
             stderr_path.display()
         ));
     }
-    Ok((
-        out.unwrap()
-            .map_err(|e| format!("COMMAND_UNCERTAIN: command capture failed after spawn: {e}"))?,
-        err.unwrap()
-            .map_err(|e| format!("COMMAND_UNCERTAIN: command capture failed after spawn: {e}"))?,
-    ))
+    out.unwrap()?;
+    err.unwrap()?;
+    Ok(())
 }
 
 struct CaptureWatch {
@@ -496,16 +857,15 @@ impl Drop for CaptureWatch {
 async fn watched_capture(
     pipe: &mut (dyn AsyncRead + Unpin + Send),
     file: std::fs::File,
-    total: Arc<AtomicU64>,
-    overflow: Arc<AtomicBool>,
+    sink: CaptureSink,
     failed: Arc<AtomicBool>,
     inject: bool,
-) -> Result<Captured, String> {
+) -> Result<(), String> {
     let mut watch = CaptureWatch {
         failed: failed.clone(),
         finished: false,
     };
-    let result = capture(pipe, file, total, overflow, inject).await;
+    let result = capture(pipe, file, sink, inject).await;
     if result.is_err() {
         failed.store(true, Ordering::SeqCst);
     }
@@ -600,8 +960,18 @@ impl CommandChild for DirectChild {
     }
 }
 
-/// Run a started command to its bounded end and return the recorded result. Any cleanup problem
-/// that is not a command outcome is appended to `cleanup` instead of changing the exit result.
+/// What the model is told when a stop did not visibly end the command.
+fn still_running_notice(reason: Option<&str>, pid: u32) -> String {
+    format!(
+        "The app told this command to stop ({}), but it did not end in time. It may still be running as process {pid}, and it may still change files. Inspect before you rely on anything it does, and do not run it again unchanged.",
+        reason.unwrap_or("wait_failed")
+    )
+}
+
+/// Run a started command to its bounded end and return the recorded result. Whatever goes wrong after
+/// the start is part of that result, with the output read so far: a command that ran is never a turn
+/// that failed. Any cleanup problem that is not a command outcome is appended to `cleanup` instead of
+/// changing the exit result.
 async fn run_child(
     mut child: impl CommandChild,
     kill: KillOnDrop,
@@ -619,6 +989,7 @@ async fn run_child(
         stdout_path,
         err_file,
         stderr_path,
+        scrub,
     } = captures;
     let total = Arc::new(AtomicU64::new(0));
     let overflow = Arc::new(AtomicBool::new(false));
@@ -633,40 +1004,62 @@ async fn run_child(
             drop(child);
             wait_job_empty(&kill.0, cleanup).await;
         }
+        #[cfg(windows)]
+        let ended = true;
         #[cfg(not(windows))]
-        {
-            if poll_ended(&mut child, Duration::from_secs(2))
+        let ended = {
+            let ended = poll_ended(&mut child, Duration::from_secs(2))
                 .await
-                .is_some()
-            {
+                .is_some();
+            if ended {
                 child.mark_exited();
             }
             kill.0.reap_leftovers();
+            ended
+        };
+        let unavailable = "The command started, but its output pipes were not available, so the app stopped it and nothing it printed could be read. It may have had partial effects; inspect before retrying.";
+        let notice = if ended {
+            unavailable.to_owned()
+        } else {
+            format!(
+                "{unavailable} {}",
+                still_running_notice(Some("capture_failed"), kill.0.pid())
+            )
+        };
+        let mut value = json!({"exitCode":null,"success":false,"termination":"capture_failed","stdout":"","stderr":"","stdoutPath":stdout_path,"stderrPath":stderr_path,"stdoutBytes":0,"stderrBytes":0,"truncated":false,"outputLimitReached":false,"outputIncomplete":true,"inspectionRequired":true,"notice":notice});
+        if !ended {
+            value["mayStillBeRunning"] = json!(true);
+            value["processId"] = json!(kill.0.pid());
         }
-        return Err("COMMAND_UNCERTAIN: command output pipes unavailable after spawn".into());
+        return Ok(value);
+    };
+    let live = context
+        .journal_emitter
+        .clone()
+        .map(|emit| Arc::new(LiveOutput::new(emit, context.tool_call_id.clone())));
+    let ticker = live.clone().map(LiveTicker::start);
+    let kept_stdout = Arc::new(Mutex::new(KeptOutput::default()));
+    let kept_stderr = Arc::new(Mutex::new(KeptOutput::default()));
+    let sink = |stream: usize, kept: &Arc<Mutex<KeptOutput>>| CaptureSink {
+        kept: kept.clone(),
+        total: total.clone(),
+        overflow: overflow.clone(),
+        live: live.clone(),
+        stream,
+        scrubber: OutputScrubber::new(scrub.clone()),
     };
     let stdout = tokio::spawn({
-        let (total, overflow, capture_failed) =
-            (total.clone(), overflow.clone(), capture_failed.clone());
+        let (sink, capture_failed) = (sink(0, &kept_stdout), capture_failed.clone());
         async move {
             let mut pipe = out;
-            watched_capture(
-                &mut *pipe,
-                out_file,
-                total,
-                overflow,
-                capture_failed,
-                inject_failure,
-            )
-            .await
+            watched_capture(&mut *pipe, out_file, sink, capture_failed, inject_failure).await
         }
     });
     let stderr = tokio::spawn({
-        let (total, overflow, capture_failed) =
-            (total.clone(), overflow.clone(), capture_failed.clone());
+        let (sink, capture_failed) = (sink(1, &kept_stderr), capture_failed.clone());
         async move {
             let mut pipe = err;
-            watched_capture(&mut *pipe, err_file, total, overflow, capture_failed, false).await
+            watched_capture(&mut *pipe, err_file, sink, capture_failed, false).await
         }
     });
     let deadline = tokio::time::Instant::now() + Duration::from_millis(timeout_ms);
@@ -695,6 +1088,7 @@ async fn run_child(
             }
             Err(error) => {
                 poll_error = Some(error);
+                reason = Some("wait_failed");
                 kill.0.kill_tree_force();
                 break poll_ended(&mut child, Duration::from_secs(2)).await;
             }
@@ -732,31 +1126,63 @@ async fn run_child(
         drop(child);
         wait_job_empty(&kill.0, cleanup).await;
     }
-    let (stdout, stderr) = finish_captures(
+    let captures = finish_captures(
         stdout,
         stderr,
         Duration::from_secs(2),
         &stdout_path,
         &stderr_path,
     )
-    .await?;
-    if let Some(error) = poll_error {
-        return Err(format!(
-            "COMMAND_UNCERTAIN: command wait failed after spawn: {error}"
+    .await;
+    drop(ticker);
+    if let Some(live) = &live {
+        live.finish();
+    }
+    let unread = captures.err();
+    // Something the command started may hold its pipes after the command itself ended. The command's
+    // own outcome is known then, and that is what the model gets, with the output read so far.
+    let pipes_open = code.is_some()
+        && poll_error.is_none()
+        && unread
+            .as_ref()
+            .is_some_and(|error| error.starts_with(PIPES_OPEN));
+    let ended = code.is_some();
+    let code = code.flatten();
+    let stdout = lock(&kept_stdout);
+    let stderr = lock(&kept_stderr);
+    let mut value = json!({"exitCode":code,"success":code == Some(0) && reason.is_none() && !overflow.load(Ordering::SeqCst),"termination":reason,"stdout":stdout.model_text(STREAM_NAMES[0],&stdout_path),"stderr":stderr.model_text(STREAM_NAMES[1],&stderr_path),"stdoutPath":stdout_path,"stderrPath":stderr_path,"stdoutBytes":stdout.bytes,"stderrBytes":stderr.bytes,"truncated":stdout.truncated() || stderr.truncated(),"outputLimitReached":overflow.load(Ordering::SeqCst)});
+    if let Some(error) = stdout.save_error.as_ref().or(stderr.save_error.as_ref()) {
+        value["outputSaveError"] = json!(error);
+    }
+    let mut notices = Vec::new();
+    if pipes_open {
+        value["outputIncomplete"] = json!(true);
+        notices.push("The command itself ended, but something it started kept its output pipes open, so output after that point was not read. A process it left running may still be at work.".to_owned());
+    } else if let Some(error) = &unread {
+        value["outputIncomplete"] = json!(true);
+        let detail = error.strip_prefix("COMMAND_UNCERTAIN: ").unwrap_or(error);
+        notices.push(format!(
+            "Reading this command's output failed ({detail}). The output here is what arrived before that."
         ));
     }
-    let Some(code) = code else {
-        return Err(format!(
-            "COMMAND_UNCERTAIN: the stopped command did not end; partial local output: {}, {}",
-            stdout_path.display(),
-            stderr_path.display()
+    if let Some(error) = &poll_error {
+        notices.push(format!(
+            "The app could not ask whether this command had ended ({error}), so it stopped it."
         ));
-    };
-    let out = String::from_utf8_lossy(&stdout.preview);
-    let err = String::from_utf8_lossy(&stderr.preview);
-    Ok(
-        json!({"exitCode":code,"success":code == Some(0) && reason.is_none() && !overflow.load(Ordering::SeqCst),"termination":reason,"stdout":bounded(&out,MODEL_OUTPUT/2),"stderr":bounded(&err,MODEL_OUTPUT/2),"stdoutPath":stdout_path,"stderrPath":stderr_path,"stdoutBytes":stdout.bytes,"stderrBytes":stderr.bytes,"truncated":stdout.bytes>stdout.preview.len() as u64 || stderr.bytes>stderr.preview.len() as u64,"outputLimitReached":overflow.load(Ordering::SeqCst)}),
-    )
+    }
+    if !ended {
+        value["mayStillBeRunning"] = json!(true);
+        value["processId"] = json!(kill.0.pid());
+        notices.push(still_running_notice(reason, kill.0.pid()));
+    }
+    if !ended || matches!(reason, Some("capture_failed" | "wait_failed")) {
+        value["inspectionRequired"] = json!(true);
+        notices.push("Partial local effects may exist; inspect the files and the saved output before retrying.".to_owned());
+    }
+    if !notices.is_empty() {
+        value["notice"] = json!(notices.join(" "));
+    }
+    Ok(value)
 }
 
 /// Wait, without blocking a worker, for a stopped command to be reaped.
@@ -1167,6 +1593,7 @@ pub(super) async fn execute(
                 stdout_path,
                 err_file: stderr_file,
                 stderr_path,
+                scrub: command.scrub.clone(),
             },
             inject_failure,
             &mut cleanup,
@@ -1212,6 +1639,7 @@ pub(super) async fn execute(
                 stdout_path,
                 err_file: stderr_file,
                 stderr_path,
+                scrub: command.scrub.clone(),
             },
             inject_failure,
             &mut cleanup,
@@ -1224,31 +1652,42 @@ pub(super) async fn execute(
 ///
 /// A failed write is reported and the pipe keeps draining: the program must never
 /// block because our log could not be written.
-async fn drain_into(pipe: Option<Box<dyn AsyncRead + Unpin + Send>>, process: Arc<Process>) {
+async fn drain_into(
+    pipe: Option<Box<dyn AsyncRead + Unpin + Send>>,
+    process: Arc<Process>,
+    scrub: Vec<Vec<u8>>,
+) {
     let Some(mut pipe) = pipe else {
         return;
     };
+    let save = |bytes: &[u8]| {
+        if let Err(error) = processes::append(&process, bytes) {
+            tracing::warn!(%error, "background process output could not be saved");
+        }
+    };
+    // A background process never receives a secret, but it can print a file a command left one in.
+    let mut scrubber = OutputScrubber::new(scrub);
     let mut buffer = [0_u8; 8192];
     loop {
         match pipe.read(&mut buffer).await {
             Ok(0) | Err(_) => break,
-            Ok(count) => {
-                if let Err(error) = processes::append(&process, &buffer[..count]) {
-                    tracing::warn!(%error, "background process output could not be saved");
-                }
-            }
+            Ok(count) => match &mut scrubber {
+                Some(scrubber) => save(&scrubber.push(&buffer[..count])),
+                None => save(&buffer[..count]),
+            },
         }
+    }
+    if let Some(scrubber) = &mut scrubber {
+        save(&scrubber.finish());
     }
 }
 
 fn process_lock(process: &Process) -> std::sync::MutexGuard<'_, Option<i32>> {
-    process
-        .exit
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    lock(&process.exit)
 }
 
-/// Record a background process's end once: the flag, the journal and the UI.
+/// Record a background process's end once: the flag, the journal and the UI. The model reads the
+/// journal record at its next request (`processes::deliver_ended`), so it never has to poll.
 fn finish_background(
     process: &Arc<Process>,
     exit: Option<i32>,
@@ -1262,6 +1701,7 @@ fn finish_background(
         let event = json!({
             "type": "process_ended",
             "processId": process.id,
+            "command": process.command,
             "exitCode": exit,
             "stopped": process.stopped.load(Ordering::SeqCst),
             "bytes": process.bytes.load(Ordering::SeqCst),
@@ -1283,11 +1723,12 @@ async fn watch_background(
     process: Arc<Process>,
     stdout: Option<Box<dyn AsyncRead + Unpin + Send>>,
     stderr: Option<Box<dyn AsyncRead + Unpin + Send>>,
+    scrub: Vec<Vec<u8>>,
 ) -> (Option<i32>, Vec<String>) {
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut cleanup = Vec::new();
-    let out = tokio::spawn(drain_into(stdout, Arc::clone(&process)));
-    let err = tokio::spawn(drain_into(stderr, Arc::clone(&process)));
+    let out = tokio::spawn(drain_into(stdout, Arc::clone(&process), scrub.clone()));
+    let err = tokio::spawn(drain_into(stderr, Arc::clone(&process), scrub));
     let mut exit = None;
     loop {
         match child.poll_exit() {
@@ -1467,9 +1908,10 @@ pub(super) async fn execute_background(
     {
         let (emitter, notify) = (emitter.clone(), notify.clone());
         let monitor = Arc::clone(&process);
+        let scrub = command.scrub.clone();
         tokio::spawn(async move {
             let (exit, cleanup) =
-                watch_background(child, kill, Arc::clone(&monitor), stdout, stderr).await;
+                watch_background(child, kill, Arc::clone(&monitor), stdout, stderr, scrub).await;
             let mut cleanup = cleanup;
             cleanup.extend(close_sandbox(sandbox).await);
             finish_background(&monitor, exit, cleanup, emitter, notify);
@@ -1479,9 +1921,10 @@ pub(super) async fn execute_background(
     {
         let (emitter, notify) = (emitter, notify);
         let monitor = Arc::clone(&process);
+        let scrub = command.scrub.clone();
         tokio::spawn(async move {
             let (exit, cleanup) =
-                watch_background(child, kill, Arc::clone(&monitor), stdout, stderr).await;
+                watch_background(child, kill, Arc::clone(&monitor), stdout, stderr, scrub).await;
             finish_background(&monitor, exit, cleanup, emitter, notify);
         });
     }
@@ -1546,16 +1989,160 @@ mod tests {
         }
         assert!(!command_env(Some("HOME"), &[]).contains("HOME"));
     }
+    /// A pipe that hands over some text and then breaks.
+    struct BreakingPipe(Option<&'static [u8]>);
+    impl AsyncRead for BreakingPipe {
+        fn poll_read(
+            mut self: std::pin::Pin<&mut Self>,
+            _: &mut std::task::Context<'_>,
+            buffer: &mut tokio::io::ReadBuf<'_>,
+        ) -> std::task::Poll<std::io::Result<()>> {
+            std::task::Poll::Ready(match self.0.take() {
+                Some(text) => {
+                    buffer.put_slice(text);
+                    Ok(())
+                }
+                None => Err(std::io::Error::other("the pipe broke")),
+            })
+        }
+    }
+    /// A command that never ends, however it is told to.
+    struct Unending {
+        stdout: Option<Box<dyn AsyncRead + Unpin + Send>>,
+        stderr: Option<Box<dyn AsyncRead + Unpin + Send>>,
+        poll: Result<(), &'static str>,
+    }
+    impl CommandChild for Unending {
+        fn poll_exit(&mut self) -> Result<Exit, String> {
+            self.poll.map(|()| Exit::Running).map_err(str::to_owned)
+        }
+        fn take_stdout(&mut self) -> Option<Box<dyn AsyncRead + Unpin + Send>> {
+            self.stdout.take()
+        }
+        fn take_stderr(&mut self) -> Option<Box<dyn AsyncRead + Unpin + Send>> {
+            self.stderr.take()
+        }
+        #[cfg(unix)]
+        fn pid(&self) -> u32 {
+            0
+        }
+        #[cfg(unix)]
+        fn mark_exited(&self) {}
+    }
+    fn silent() -> Option<Box<dyn AsyncRead + Unpin + Send>> {
+        Some(Box::new(tokio::io::empty()))
+    }
+    async fn run_fake(child: Unending, timeout_ms: u64) -> Value {
+        let directory = tempfile::tempdir().unwrap();
+        let (_, context) = emitting_context(directory.path(), &directory.path().join("output"));
+        let (out_file, stdout_path) = super::output_file(&context, "stdout.txt").unwrap();
+        let (err_file, stderr_path) = super::output_file(&context, "stderr.txt").unwrap();
+        let mut cleanup = Vec::new();
+        run_child(
+            child,
+            KillOnDrop(crate::cli::process_tree::KillHandle::nobody(4242)),
+            &context,
+            timeout_ms,
+            CaptureTargets {
+                out_file,
+                stdout_path,
+                err_file,
+                stderr_path,
+                scrub: Vec::new(),
+            },
+            false,
+            &mut cleanup,
+        )
+        .await
+        .expect("a command that started always comes back as a result")
+    }
+
+    #[tokio::test]
+    async fn a_broken_pipe_returns_what_arrived_before_it() {
+        let value = run_fake(
+            Unending {
+                stdout: Some(Box::new(BreakingPipe(Some(b"read so far\n")))),
+                stderr: silent(),
+                poll: Ok(()),
+            },
+            60_000,
+        )
+        .await;
+        assert_eq!(value["stdout"], "read so far\n", "{value}");
+        assert_eq!(value["outputIncomplete"], true);
+        assert_eq!(value["termination"], "capture_failed");
+        assert_eq!(value["inspectionRequired"], true);
+        let notice = value["notice"].as_str().unwrap();
+        assert!(
+            notice.contains("Reading this command's output failed"),
+            "{notice}"
+        );
+        assert!(notice.contains("the pipe broke"), "{notice}");
+        assert!(!notice.contains("COMMAND_UNCERTAIN"), "{notice}");
+    }
+
+    #[tokio::test]
+    async fn a_stopped_command_that_does_not_end_is_a_result_with_its_process_id() {
+        let value = run_fake(
+            Unending {
+                stdout: silent(),
+                stderr: silent(),
+                poll: Ok(()),
+            },
+            1,
+        )
+        .await;
+        assert_eq!(value["termination"], "timed_out", "{value}");
+        assert_eq!(value["mayStillBeRunning"], true);
+        assert_eq!(value["processId"], 4242);
+        assert_eq!(value["inspectionRequired"], true);
+        assert!(value["exitCode"].is_null());
+        let notice = value["notice"].as_str().unwrap();
+        assert!(
+            notice.contains("may still be running as process 4242"),
+            "{notice}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_command_that_cannot_be_asked_whether_it_ended_is_a_result() {
+        let value = run_fake(
+            Unending {
+                stdout: silent(),
+                stderr: silent(),
+                poll: Err("the handle is gone"),
+            },
+            60_000,
+        )
+        .await;
+        assert_eq!(value["termination"], "wait_failed", "{value}");
+        assert_eq!(value["inspectionRequired"], true);
+        assert!(value["notice"]
+            .as_str()
+            .unwrap()
+            .contains("the handle is gone"));
+    }
+
+    #[tokio::test]
+    async fn a_command_without_output_pipes_is_a_result() {
+        let value = run_fake(
+            Unending {
+                stdout: None,
+                stderr: None,
+                poll: Ok(()),
+            },
+            60_000,
+        )
+        .await;
+        assert_eq!(value["termination"], "capture_failed", "{value}");
+        assert_eq!(value["outputIncomplete"], true);
+        assert_eq!(value["inspectionRequired"], true);
+    }
+
     #[tokio::test]
     async fn native_command_completed_capture_is_not_polled_again_when_other_pipe_times_out() {
-        let stdout = tokio::spawn(async {
-            Ok(Captured {
-                preview: vec![],
-                bytes: 0,
-            })
-        });
-        let stderr =
-            tokio::spawn(async { std::future::pending::<Result<Captured, String>>().await });
+        let stdout = tokio::spawn(async { Ok(()) });
+        let stderr = tokio::spawn(async { std::future::pending::<Result<(), String>>().await });
         let result = finish_captures(
             stdout,
             stderr,
@@ -1564,7 +2151,291 @@ mod tests {
             std::path::Path::new("stderr"),
         )
         .await;
-        assert!(result.err().unwrap().starts_with("COMMAND_UNCERTAIN:"));
+        assert!(result.err().unwrap().starts_with(PIPES_OPEN));
+    }
+
+    fn kept(bytes: &[u8]) -> KeptOutput {
+        let mut kept = KeptOutput::default();
+        for chunk in bytes.chunks(8192) {
+            kept.push(chunk);
+        }
+        kept
+    }
+
+    #[test]
+    fn short_output_reaches_the_model_whole_and_clean() {
+        let path = Path::new("stdout.txt");
+        let output = kept(b"\x1b[32mok\x1b[0m\nline two\n");
+        assert!(!output.truncated());
+        assert_eq!(output.model_text("stdout", path), "ok\nline two\n");
+        // Exactly what fits in the head and the tail is not cut either.
+        let fits = vec![b'x'; MODEL_HEAD + MODEL_TAIL];
+        let output = kept(&fits);
+        assert!(!output.truncated());
+        assert_eq!(output.model_text("stdout", path).len(), fits.len());
+    }
+
+    /// The end of a long build is where its error is.
+    #[test]
+    fn long_output_keeps_its_start_and_its_end_and_says_what_is_missing_and_where() {
+        let mut text = String::from("compiling first crate\n");
+        for index in 0..20_000 {
+            text.push_str(&format!("line {index} of noise\n"));
+        }
+        text.push_str("error[E0308]: mismatched types\n");
+        let output = kept(text.as_bytes());
+        assert!(output.truncated());
+        assert_eq!(output.bytes, text.len() as u64);
+        let path = Path::new("/saved/stdout.txt");
+        let model = output.model_text("stdout", path);
+        assert!(model.starts_with("compiling first crate\n"), "{model}");
+        assert!(
+            model.ends_with("error[E0308]: mismatched types\n"),
+            "{model}"
+        );
+        assert!(model.contains("/saved/stdout.txt") || model.contains("\\saved\\stdout.txt"));
+        assert!(model.contains("bytes of stdout left out here"), "{model}");
+        assert!(model.len() <= MODEL_OUTPUT / 2, "{}", model.len());
+
+        // The marker's count and what is shown add up to the whole stream.
+        let count: u64 = model
+            .split("[... ")
+            .nth(1)
+            .and_then(|rest| rest.split(' ').next())
+            .and_then(|digits| digits.parse().ok())
+            .unwrap();
+        assert!(count > 0 && count < text.len() as u64);
+        let tail_kept = model.split(" ...]\n\n").nth(1).unwrap().len() as u64;
+        let head_kept = model.split("\n\n[... ").next().unwrap().len() as u64;
+        assert_eq!(count + head_kept + tail_kept, text.len() as u64);
+
+        // Bytes that are not text cannot grow past the limit when they are decoded.
+        let binary = kept(&vec![0xFF_u8; 100_000]);
+        let model = binary.model_text("stdout", path);
+        assert!(model.len() <= MODEL_OUTPUT / 2, "{}", model.len());
+    }
+
+    #[test]
+    fn the_cut_never_opens_on_half_a_character_or_half_an_escape_sequence() {
+        let mut bytes = vec![b'a'; MODEL_HEAD];
+        bytes.extend(std::iter::repeat_n(b'b', 64 * 1024));
+        // The tail starts one byte into a two-byte character.
+        let mut tail = vec![0xA9_u8];
+        tail.extend(std::iter::repeat_n(b'c', MODEL_TAIL - 1));
+        bytes.extend_from_slice(&tail);
+        let model = kept(&bytes).model_text("stdout", Path::new("s"));
+        assert!(!model.contains('\u{fffd}'), "{model}");
+
+        // Cut inside an escape sequence, with a line starting soon after.
+        let mut bytes = vec![b'a'; MODEL_HEAD];
+        bytes.extend(std::iter::repeat_n(b'b', 64 * 1024));
+        let mut tail = b"1;31mhalf\nwhole line\n".to_vec();
+        tail.extend(std::iter::repeat_n(b'c', MODEL_TAIL - tail.len()));
+        bytes.extend_from_slice(&tail);
+        let model = kept(&bytes).model_text("stdout", Path::new("s"));
+        assert!(!model.contains("31m"), "{model}");
+        assert!(model.contains("\n\nwhole line\n"), "{model}");
+
+        assert_eq!(bounded_end("aé", 2), "é");
+        assert_eq!(bounded_end("aé", 1), "");
+        assert_eq!(bounded_end("ab", 9), "ab");
+    }
+
+    #[test]
+    fn a_saved_copy_that_failed_is_named_as_incomplete() {
+        let mut output = kept(&vec![b'x'; 100_000]);
+        output.save_error = Some("no space left".into());
+        let model = output.model_text("stderr", Path::new("stderr.txt"));
+        assert!(
+            model.contains("is incomplete because of an error: no space left"),
+            "{model}"
+        );
+        assert!(!model.contains("complete original output"), "{model}");
+    }
+
+    fn live_output() -> (Arc<Mutex<Vec<Value>>>, LiveOutput) {
+        let frames: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let sink = frames.clone();
+        let emit: JournalEmitter = Arc::new(move |event| {
+            lock(&sink).push(event);
+            Ok(())
+        });
+        (frames, LiveOutput::new(emit, "call".into()))
+    }
+
+    fn live_text(frames: &[Value]) -> String {
+        frames
+            .iter()
+            .map(|frame| frame["text"].as_str().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn live_frames_name_the_call_and_stream_and_take_turns_at_one_a_tick() {
+        let (frames, live) = live_output();
+        live.push(0, b"out");
+        live.push(1, b"err");
+        live.tick();
+        assert_eq!(lock(&frames).len(), 1, "one frame a tick");
+        live.tick();
+        let sent = lock(&frames).clone();
+        assert_eq!(sent.len(), 2);
+        assert_eq!(sent[0]["type"], "tool_output_delta");
+        assert_eq!(sent[0]["toolCallId"], "call");
+        assert_eq!(sent[0]["stream"], "stdout");
+        assert_eq!(sent[0]["text"], "out");
+        assert_eq!(sent[1]["stream"], "stderr");
+        assert_eq!(sent[1]["text"], "err");
+        assert!(sent[0].get("skippedBytes").is_none());
+        live.tick();
+        assert_eq!(lock(&frames).len(), 2, "nothing waited, nothing is sent");
+    }
+
+    #[test]
+    fn live_frames_have_no_escape_codes_even_when_one_is_cut_between_frames() {
+        let (frames, live) = live_output();
+        live.push(0, b"a\x1b[3");
+        live.tick();
+        live.push(0, b"1mb\xE2\x82");
+        live.tick();
+        live.push(0, b"\xAC");
+        live.tick();
+        assert_eq!(live_text(&lock(&frames)), "ab€");
+    }
+
+    #[test]
+    fn live_output_is_bounded_per_frame_and_says_what_it_skipped() {
+        let (frames, live) = live_output();
+        for _ in 0..4 {
+            live.push(0, &[b'x'; 8192]);
+        }
+        live.tick();
+        let sent = lock(&frames).clone();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["text"].as_str().unwrap().len(), LIVE_FRAME);
+        assert_eq!(sent[0]["skippedBytes"], 3 * 8192);
+    }
+
+    #[test]
+    fn a_command_past_its_live_budget_only_shows_that_it_is_alive() {
+        let (frames, live) = live_output();
+        let mut ticks = 0;
+        while lock(&live.state).sent < LIVE_BUDGET {
+            live.push(0, &[b'x'; 8192]);
+            live.tick();
+            ticks += 1;
+            assert!(ticks < 1000);
+        }
+        lock(&frames).clear();
+        // Far more than a 30-minute command could write in frames.
+        for _ in 0..LIVE_LATE_TICKS * 3 {
+            live.push(0, &[b'y'; 8192]);
+            live.tick();
+        }
+        let sent = lock(&frames).clone();
+        assert_eq!(sent.len(), 3);
+        assert!(sent
+            .iter()
+            .all(|frame| frame["text"].as_str().unwrap().len() <= LIVE_LATE_FRAME));
+    }
+
+    #[test]
+    fn the_last_frame_goes_out_before_the_result_and_nothing_after_it() {
+        let (frames, live) = live_output();
+        live.push(0, b"tail\xE2\x82");
+        live.push(1, b"problem");
+        live.finish();
+        let sent = lock(&frames).clone();
+        assert_eq!(sent.len(), 2);
+        assert!(sent[0]["text"].as_str().unwrap().starts_with("tail"));
+        assert_eq!(sent[1]["text"], "problem");
+        live.push(0, b"late");
+        live.tick();
+        live.finish();
+        assert_eq!(lock(&frames).len(), 2);
+    }
+
+    #[test]
+    fn a_frame_that_cannot_be_recorded_stops_the_frames_and_nothing_else() {
+        let calls = Arc::new(AtomicU64::new(0));
+        let counted = calls.clone();
+        let emit: JournalEmitter = Arc::new(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Err("the disk is full".into())
+        });
+        let live = LiveOutput::new(emit, "call".into());
+        live.push(0, b"one");
+        live.tick();
+        live.push(0, b"two");
+        live.tick();
+        live.finish();
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    fn emitting_context(workspace: &Path, output: &Path) -> (Arc<Mutex<Vec<Value>>>, ToolContext) {
+        let frames: Arc<Mutex<Vec<Value>>> = Arc::default();
+        let sink = frames.clone();
+        let context = ToolContext {
+            roots: vec![workspace.to_path_buf()],
+            isolated_worktree: false,
+            session_id: "session".into(),
+            run_id: "run".into(),
+            tool_call_id: "call".into(),
+            plan_mode: false,
+            cancelled: Arc::new(AtomicBool::new(false)),
+            output_dir: output.to_path_buf(),
+            credential_env: None,
+            command_env: Vec::new(),
+            toolchain_home: None,
+            skills_dir: output.join("skills"),
+            touched_dirs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            checkpoint: None,
+            processes: None,
+            journal_emitter: Some(Arc::new(move |event| {
+                lock(&sink).push(event);
+                Ok(())
+            })),
+            on_process_change: None,
+            web_search: None,
+            force_card: false,
+            formatter: None,
+        };
+        (frames, context)
+    }
+
+    /// The whole path on a real shell: output arrives while the command runs, the model's copy has no
+    /// escape codes, and the saved file has the original bytes.
+    #[tokio::test]
+    async fn a_running_command_streams_its_output_and_saves_the_original_bytes() {
+        let fixture = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(fixture.path()).unwrap();
+        #[cfg(windows)]
+        let root = crate::native::sandbox::plain_canonical(root);
+        let (frames, context) = emitting_context(&root, output.path());
+        let script = if cfg!(windows) {
+            "$e=[string][char]27; [Console]::Out.Write($e+'[31mfirst'+$e+'[0m'); Start-Sleep -Milliseconds 1200; [Console]::Out.Write('second'); [Console]::Error.Write('oops')"
+        } else {
+            "printf '\\033[31mfirst\\033[0m'; sleep 1; printf second; printf oops >&2"
+        };
+        let roots = std::slice::from_ref(&root);
+        let command = prepare(&context, roots, &json!({"command": script})).unwrap();
+        let result = execute(&context, roots, command).await.unwrap();
+        assert_eq!(result["exitCode"], 0, "{result}");
+        assert_eq!(result["stdout"], "firstsecond", "{result}");
+        assert_eq!(result["stderr"], "oops", "{result}");
+
+        let sent = lock(&frames).clone();
+        // The first part was on its way while the command still had the second part to write.
+        assert_eq!(sent[0]["text"], "first", "{sent:?}");
+        let stdout: String = sent
+            .iter()
+            .filter(|frame| frame["stream"] == "stdout")
+            .map(|frame| frame["text"].as_str().unwrap())
+            .collect();
+        assert_eq!(stdout, "firstsecond", "{sent:?}");
+        let saved = std::fs::read(result["stdoutPath"].as_str().unwrap()).unwrap();
+        assert!(saved.starts_with(b"\x1b[31mfirst\x1b[0m"), "{saved:?}");
     }
 
     /// A case-only difference is a different path for this boundary, even on default NTFS: a
@@ -1735,6 +2606,7 @@ mod tests {
             on_process_change: None,
             web_search: None,
             force_card: false,
+            formatter: None,
         }
     }
 

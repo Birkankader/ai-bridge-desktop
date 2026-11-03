@@ -332,6 +332,32 @@ impl SafeGit {
         Ok(command.exec_raw().await?)
     }
 
+    /// [`Self::exec_raw`] with further variables for this one command and bytes on its stdin. The
+    /// workspace snapshots name their private index and object store this way; a variable given
+    /// here is not removed again by the stripping of what the app itself inherited.
+    pub async fn exec_with(
+        &self,
+        working_dir: &str,
+        variables: &[(&str, String)],
+        args: &[&str],
+        limits: Limits,
+        input: Option<Vec<u8>>,
+    ) -> Result<RawCommandResult, GitError> {
+        let mut command = self.command(working_dir, &[], args, limits)?;
+        let mut env = command.options.env.take().unwrap_or_default();
+        for (name, value) in variables {
+            env.set(*name, value.clone());
+        }
+        command.options.env = Some(env);
+        command.options.env_remove.retain(|name| {
+            !variables
+                .iter()
+                .any(|(given, _)| name.eq_ignore_ascii_case(given))
+        });
+        command.options.input = input;
+        Ok(command.exec_raw().await?)
+    }
+
     /// The `-c` settings that turn every filter driver of the repository in `working_dir` into one
     /// that does nothing and may not fail. `Err` when they cannot be had: the real command must not
     /// run then.

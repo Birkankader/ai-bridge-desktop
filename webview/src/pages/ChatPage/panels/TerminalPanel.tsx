@@ -332,6 +332,7 @@ export function TerminalPanel() {
                   dark={isDark}
                   fontSize={fontSize}
                   platform={chrome?.platform ?? null}
+                  workingDir={workingDir}
                   onInput={onInput}
                   onResize={onResize}
                   register={register}

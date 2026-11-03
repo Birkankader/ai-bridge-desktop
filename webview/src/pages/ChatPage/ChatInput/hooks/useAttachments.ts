@@ -9,6 +9,8 @@ export interface UseAttachmentsReturn {
   addFolderAttachment: (absolutePath: string, folderName: string) => void;
   removeAttachment: (id: string) => void;
   clearAttachments: () => void;
+  /** Puts a saved draft's attachments back, ahead of anything added while they loaded. */
+  restoreAttachments: (restored: Attachment[]) => void;
   error: string | null;
   isDragOver: boolean;
   setIsDragOver: (v: boolean) => void;
@@ -98,6 +100,10 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     setError(null);
   }, []);
 
+  const restoreAttachments = useCallback((restored: Attachment[]) => {
+    setAttachments((prev) => [...restored, ...prev]);
+  }, []);
+
   const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLElement>) => {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -141,10 +147,11 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     addFolderAttachment,
     removeAttachment,
     clearAttachments,
+    restoreAttachments,
     error,
     isDragOver,
     setIsDragOver,
     handlePaste,
     handleDrop,
-  }), [attachments, addImageAttachment, addFileAttachment, addFolderAttachment, removeAttachment, clearAttachments, error, isDragOver, setIsDragOver, handlePaste, handleDrop]);
+  }), [attachments, addImageAttachment, addFileAttachment, addFolderAttachment, removeAttachment, clearAttachments, restoreAttachments, error, isDragOver, setIsDragOver, handlePaste, handleDrop]);
 }

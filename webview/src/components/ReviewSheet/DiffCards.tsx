@@ -2,8 +2,9 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { ChatBubbleLeftIcon, CheckIcon, PlusIcon } from '@heroicons/react/20/solid';
 import { useTranslation } from '@/i18n';
 import type { HunkDecision } from '@/pages/DiffPage/useHunkDecisions';
+import { tokenStyle, useRowTokens, type DiffToken } from './diffHighlight';
 import type { DiffCard, DiffRow } from './diffRows';
-import { noteKey, type LineNote, type LineNotes } from './lineNotes';
+import { noteKey, useLineComments, type LineNote, type LineNotes } from './lineNotes';
 import './reviewSheet.css';
 
 /** How the reviewer's answer for a card is read and changed. */
@@ -24,6 +25,8 @@ interface Props {
   disabled?: boolean;
   /** Whether the line numbers mean positions in the file. False for a diff of two snippets, which names no line. */
   numbered?: boolean;
+  /** The file the cards are from: its name picks the syntax colour. Absent draws the lines as plain text. */
+  filePath?: string;
 }
 
 /** Rows drawn per card before the rest wait behind a button; a rewritten file can run to thousands. */
@@ -39,7 +42,7 @@ const ROW_LIMIT = 300;
  * The arrow keys move between lines of a card and Enter writes a note on the
  * one selected, so notes do not depend on a pointer.
  */
-export function DiffCards({ cards, decisions, notes, disabled = false, numbered = true }: Props) {
+export function DiffCards({ cards, decisions, notes, disabled = false, numbered = true, filePath }: Props) {
   return (
     <div className="flex flex-col gap-3">
       {cards.map((card, position) => (
@@ -52,10 +55,20 @@ export function DiffCards({ cards, decisions, notes, disabled = false, numbered 
           notes={notes}
           disabled={disabled}
           numbered={numbered}
+          filePath={filePath}
         />
       ))}
     </div>
   );
+}
+
+/**
+ * A change already made, each of its lines open to a comment that goes into the chat composer as
+ * context. The one way these cards are drawn wherever a diff is read rather than decided.
+ */
+export function CommentableDiffCards({ cards, filePath, numbered = true }: { cards: readonly DiffCard[]; filePath: string; numbered?: boolean }) {
+  const notes = useLineComments(filePath);
+  return <DiffCards cards={cards} notes={notes} numbered={numbered} filePath={filePath} />;
 }
 
 interface CardProps {
@@ -66,27 +79,34 @@ interface CardProps {
   notes?: LineNotes;
   disabled: boolean;
   numbered: boolean;
+  filePath?: string;
 }
 
-function DiffCardView({ card, number, decision, decisions, notes, disabled, numbered }: CardProps) {
+function DiffCardView({ card, number, decision, decisions, notes, disabled, numbered, filePath }: CardProps) {
   const { t } = useTranslation('review');
   const id = useId();
   const [limit, setLimit] = useState(ROW_LIMIT);
   const [active, setActive] = useState<number | null>(null);
   const linesRef = useRef<HTMLDivElement>(null);
+  const tokens = useRowTokens(card, filePath);
 
   const rows = card.rows.slice(0, limit);
   const hidden = card.rows.length - rows.length;
   const index = card.block.index;
   const cardNotes = notes ? notes.notes.filter((n) => card.rows.some((r) => anchorOf(r)?.key === noteKey(n.side, n.line))) : [];
+  const toComposer = notes?.toComposer === true;
+  // A comment can go on a line of a snippet too, which has no number: it is named by its text, and
+  // this stand-in, below every real line, only says which row the box is open under.
+  const anchorAt = (row: DiffRow, position: number) =>
+    anchorOf(row) ?? (toComposer ? unnumberedAnchor(row, index, position) : null);
 
   const openNoteFor = useCallback(
-    (row: DiffRow) => {
-      const anchor = anchorOf(row);
+    (row: DiffRow, position: number) => {
+      const anchor = anchorOf(row) ?? (notes?.toComposer ? unnumberedAnchor(row, index, position) : null);
       if (!notes || !anchor) return;
       notes.openComposer({ side: anchor.side, line: anchor.line, excerpt: row.text });
     },
-    [notes],
+    [notes, index],
   );
 
   const onKeyDown = (event: React.KeyboardEvent) => {
@@ -100,7 +120,7 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
       });
     } else if (event.key === 'Enter' && active !== null && notes) {
       event.preventDefault();
-      openNoteFor(rows[active]);
+      openNoteFor(rows[active], active);
     }
   };
 
@@ -148,7 +168,7 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
 
       {notes && (
         <span id={`${id}-hint`} className="sr-only">
-          {t('lines.hint')}
+          {toComposer ? t('comment.hint') : t('lines.hint')}
         </span>
       )}
       <div
@@ -163,9 +183,10 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
         onBlur={() => setActive(null)}
       >
         {rows.map((row, position) => {
-          const anchor = anchorOf(row);
+          const anchor = anchorAt(row, position);
           const note = notes && anchor ? notes.noteAt(anchor.side, anchor.line) : undefined;
           const composing = notes?.composer && anchor && notes.composer.side === anchor.side && notes.composer.line === anchor.line;
+          const label = !anchor ? '' : toComposer ? commentLabel(t, anchor.line) : t('note.add', { line: anchor.line });
           return (
             <div key={position}>
               <div
@@ -182,18 +203,18 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
                 <span className="n">{row.oldNo ?? ''}</span>
                 <span className="n">{row.newNo ?? ''}</span>
                 <span className="sg" aria-hidden>{row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}</span>
-                <span className="c">{row.text}</span>
+                <span className="c"><RowText text={row.text} tokens={tokens?.get(position)} /></span>
                 {notes && anchor && (
                   <button
                     type="button"
                     className="note-btn"
                     tabIndex={-1}
-                    aria-label={t('note.add', { line: anchor.line })}
-                    title={t('note.add', { line: anchor.line })}
+                    aria-label={label}
+                    title={label}
                     disabled={disabled}
                     onClick={(event) => {
                       event.stopPropagation();
-                      openNoteFor(row);
+                      openNoteFor(row, position);
                     }}
                   >
                     <PlusIcon className="h-3.5 w-3.5" aria-hidden />
@@ -231,6 +252,29 @@ function anchorOf(row: DiffRow): { side: 'old' | 'new'; line: number; key: strin
   if (row.kind === 'del' && row.oldNo !== null) return { side: 'old', line: row.oldNo, key: noteKey('old', row.oldNo) };
   if (row.newNo !== null) return { side: 'new', line: row.newNo, key: noteKey('new', row.newNo) };
   return null;
+}
+
+/** The anchor of a row with no number, for a comment only: negative, and different for each row of the diff. */
+function unnumberedAnchor(row: DiffRow, cardIndex: number, position: number): { side: 'old' | 'new'; line: number; key: string } {
+  const side = row.kind === 'del' ? 'old' : 'new';
+  const line = -(cardIndex * 100000 + position + 1);
+  return { side, line, key: noteKey(side, line) };
+}
+
+function commentLabel(t: (key: string, options?: Record<string, unknown>) => string, line: number): string {
+  return line > 0 ? t('comment.add', { line }) : t('comment.addNoLine');
+}
+
+/** A line's text, in colour once its tokens are ready. The tokens join up to the same text. */
+function RowText({ text, tokens }: { text: string; tokens?: readonly DiffToken[] }) {
+  if (!tokens || tokens.map((token) => token.content).join('') !== text) return <>{text}</>;
+  return (
+    <>
+      {tokens.map((token, position) => (
+        <span key={position} style={tokenStyle(token.htmlStyle)}>{token.content}</span>
+      ))}
+    </>
+  );
 }
 
 function rowLabel(t: (key: string, options?: Record<string, unknown>) => string, row: DiffRow): string {
@@ -338,10 +382,13 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
     field.current?.focus();
   }, []);
 
-  const title = removed ? t('note.titleRemoved', { line }) : t('note.title', { line });
+  const toComposer = notes.toComposer === true;
+  const title = toComposer
+    ? line <= 0 ? t('comment.titleNoLine') : removed ? t('comment.titleRemoved', { line }) : t('comment.title', { line })
+    : removed ? t('note.titleRemoved', { line }) : t('note.title', { line });
 
   return (
-    <div className="review-note" data-testid="review-note-composer">
+    <div className="review-note" data-testid="review-note-composer" data-line-comment={toComposer || undefined}>
       <div id={labelId} className="flex items-center gap-1.5 text-[0.9615rem] font-semibold text-accent-primary">
         <ChatBubbleLeftIcon className="h-3.5 w-3.5" aria-hidden />
         {title}
@@ -352,10 +399,17 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
         value={text}
         dir="auto"
         aria-labelledby={labelId}
-        placeholder={t('note.placeholder')}
+        placeholder={toComposer ? t('comment.placeholder') : t('note.placeholder')}
         className="w-full resize-none rounded-lg border border-border-default bg-surface-raised px-2.5 py-1.5 text-[1.0385rem] leading-[1.45] text-text-primary outline-none focus:border-border-focus focus:ring-2 focus:ring-accent-primary-subtle"
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
+          // A comment box can sit anywhere a diff is drawn, with no sheet around it to own the key.
+          if (toComposer && event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            notes.closeComposer();
+            return;
+          }
           // Enter alone is a new line; the modifier saves, as it sends in the composer.
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
             event.preventDefault();
@@ -365,7 +419,7 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
         }}
       />
       <div className="flex items-center gap-1.5">
-        <span className="me-auto text-[0.9231rem] text-text-secondary">{t('note.hint')}</span>
+        <span className="me-auto text-[0.9231rem] text-text-secondary">{toComposer ? t('comment.composerHint') : t('note.hint')}</span>
         <button
           type="button"
           className="h-[26px] rounded-md px-2.5 text-[0.9615rem] font-semibold text-text-secondary hover:bg-surface-hover"
@@ -376,9 +430,10 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
         <button
           type="button"
           className="h-[26px] rounded-md border border-border-default bg-surface-raised px-2.5 text-[0.9615rem] font-semibold text-text-primary hover:bg-surface-hover"
+          disabled={toComposer && !text.trim()}
           onClick={() => notes.saveNote(text)}
         >
-          {initial ? t('note.update') : t('note.save')}
+          {toComposer ? t('comment.save') : initial ? t('note.update') : t('note.save')}
         </button>
       </div>
     </div>

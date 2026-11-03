@@ -51,6 +51,11 @@
   user-select: none;
 }
 
+/* The line a project search result opened. */
+.workbench-file-line-target {
+  background: var(--state-warning-bg);
+}
+
 /* The terminal canvas fills its tab; xterm draws its own scrollbar. */
 .workbench-terminal-host .xterm {
   height: 100%;

@@ -9,6 +9,7 @@ import { useCurrentModel } from '@/hooks/useCurrentModel';
 import { useModelSwitch } from '@/hooks/useModelSwitch';
 import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { LoadedMessageType } from '@/types';
+import { useShortcutLabel } from '@/shortcuts/registry';
 import {
   findModelForSelection,
   resolveModelInfo,
@@ -66,7 +67,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
   // ticked — better than ticking "Default" and claiming a selection the user
   // never made (issue #217).
   const currentInfo = resolveModelInfo(models, currentModel, { allowDefaultFallback: false });
-  const isMac = navigator.platform.toUpperCase().includes('MAC');
+  const shortcut = useShortcutLabel('switch-model');
   // Mounted only while open, and it closes on Escape itself: the card waiting in the
   // stream must leave that Escape to it.
   useEscapeLayer(true);
@@ -203,7 +204,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
       <div className="flex-shrink-0 pt-1 pb-1.5 px-3 text-[0.9230rem] text-text-tertiary flex items-center justify-between">
         <span>{t('modelSwitch.selectModel')}</span>
         <kbd className="inline-flex items-center px-1.5 py-0.5 bg-surface-tooltip rounded text-text-secondary text-xs font-mono">
-          {isMac ? '⌘⇧M' : 'Ctrl+Shift+M'}
+          {shortcut}
         </kbd>
       </div>
 

@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
+use std::sync::{Mutex, OnceLock};
 
 pub use super::super::prompt::BASE;
 const INTERRUPTED: &str = "A previous tool operation was interrupted and may have affected workspace files or external systems. Inspect before acting; do not replay it automatically.";
@@ -229,10 +230,75 @@ fn notices(records: &[Value], end: u64) -> Vec<Value> {
     }).collect()
 }
 
+/// How far a turn may cut long tool results when no summary can make its context fit, one step at a
+/// time. The journal keeps every byte, and a cut result says how to read it again.
+pub const TRIM_LADDER: [usize; 4] = [32 * 1024, 8 * 1024, 2 * 1024, 512];
+/// Cuts a string to its start and end, on character boundaries, saying how much went.
+fn cut_middle(text: &str, limit: usize) -> Option<String> {
+    if text.len() <= limit {
+        return None;
+    }
+    let mut head = limit / 2;
+    while !text.is_char_boundary(head) {
+        head -= 1;
+    }
+    let mut tail = text.len() - limit / 2;
+    while !text.is_char_boundary(tail) {
+        tail += 1;
+    }
+    Some(format!(
+        "{}\n[{} bytes left out to fit the context window; run the tool again for what you need]\n{}",
+        &text[..head],
+        tail - head,
+        &text[tail..]
+    ))
+}
+/// The turn's own view with long tool results cut. Nothing else is touched.
+pub fn trim_tool_results(messages: &mut [Value], limit: usize) {
+    for message in messages.iter_mut().filter(|m| m["role"] == "tool") {
+        if let Some(cut) = message["content"]
+            .as_str()
+            .and_then(|text| cut_middle(text, limit))
+        {
+            message["content"] = json!(cut);
+        }
+    }
+}
+/// A summary's source with every long string cut, for a source too big for the window itself. It is
+/// what is sent, not what is recorded: a committed summary is still checked against the whole source.
+pub(super) fn trimmed_source(value: &Value, limit: usize) -> Value {
+    match value {
+        Value::String(text) => cut_middle(text, limit).map_or_else(|| value.clone(), Value::String),
+        Value::Array(items) => {
+            Value::Array(items.iter().map(|v| trimmed_source(v, limit)).collect())
+        }
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .map(|(key, v)| (key.clone(), trimmed_source(v, limit)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// How a chat turn's view differs from the view a summary is hashed from, which cannot change.
+#[derive(Clone, Copy, Default)]
+pub struct TurnStyle {
+    /// Send the model's earlier thinking back with its messages, for a provider that wants it.
+    pub replay_reasoning: bool,
+}
+
 /// Provider history cannot carry malformed argument strings. The journal keeps the original;
 /// only the projected copy replaces invalid arguments with `{}` so the next request is accepted.
-fn provider_message(message: &Value) -> Value {
+/// The model's thinking stays out unless a chat turn asks for it: the journal keeps it either way.
+fn provider_message(message: &Value, replay_reasoning: bool) -> Value {
     let mut message = message.clone();
+    if !replay_reasoning {
+        if let Some(object) = message.as_object_mut() {
+            object.remove("reasoning_content");
+        }
+    }
     if let Some(calls) = message["tool_calls"].as_array_mut() {
         for call in calls {
             let valid = call["function"]["arguments"]
@@ -408,15 +474,19 @@ pub fn project(
     images: Option<&Path>,
 ) -> Vec<Value> {
     let plan = latest_plan(records, end, CURRENT_PLAN);
-    view(records, summary, end, images, plan)
+    view(records, summary, end, end, images, plan, None)
 }
 
+/// `end` is the end of the view a request is built from, and what is sent stops at `shown`: a screenshot
+/// is sent or not by how many the whole view holds, so a shorter view would not repeat the same bytes.
 fn view(
     records: &[Value],
     summary: &Summary,
     end: u64,
+    shown: u64,
     images: Option<&Path>,
     plan: Option<String>,
+    turn: Option<TurnStyle>,
 ) -> Vec<Value> {
     let mut out = vec![json!({"role":"system","content":BASE})];
     let screenshots = |record: &Value| {
@@ -487,7 +557,7 @@ fn view(
     }
     for r in records
         .iter()
-        .filter(|r| seq(r) > summary.cut && seq(r) <= end)
+        .filter(|r| seq(r) > summary.cut && seq(r) <= shown)
     {
         let e = &r["event"];
         let run_blocked = |record: &Value| {
@@ -509,7 +579,10 @@ fn view(
                 }
             }
             Some("provider_message") => {
-                let m = provider_message(&e["message"]);
+                let m = provider_message(
+                    &e["message"],
+                    turn.is_some_and(|turn| turn.replay_reasoning),
+                );
                 if m["tool_calls"].as_array().is_some_and(|a| !a.is_empty()) {
                     if pending.take().is_some() {
                         out.push(json!({"role":"system","content":INTERRUPTED}));
@@ -555,9 +628,14 @@ fn view(
                     if !ids.contains(id) || results.iter().any(|r| r["tool_call_id"] == id) {
                         unsafe_group = true;
                     }
-                    results.push(
-                        json!({"role":"tool","tool_call_id":id,"content":e["content"].to_string()}),
-                    );
+                    // `project` is hashed for committed summaries, so its bytes stay the JSON text;
+                    // the model reads the plain text.
+                    let text = if turn.is_some() {
+                        super::super::tools::tool_text(&e["content"])
+                    } else {
+                        e["content"].to_string()
+                    };
+                    results.push(json!({"role":"tool","tool_call_id":id,"content":text}));
                     if let Some(images) = e["content"]["images"].as_array() {
                         shots.extend(images.iter().enumerate().map(|(index, image)| {
                             (image.clone(), first_here + index >= first_sent)
@@ -658,13 +736,93 @@ pub fn source(records: &[Value], previous: &Summary, cut: u64) -> Value {
     }
     value
 }
+/// Compactions already checked against exactly the records before them. Every request of a turn
+/// validates the journal, and replaying each summary again made every step of a chat slower with each
+/// compaction it had: a chat that runs for days would spend its steps re-checking its own history. The
+/// key covers those records byte for byte, so a history that changed is checked again.
+static VERIFIED: OnceLock<Mutex<HashSet<[u8; 32]>>> = OnceLock::new();
+const VERIFIED_LIMIT: usize = 4096;
+
+struct Feed<'a>(&'a mut Sha256);
+impl std::io::Write for Feed<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+fn feed(hasher: &mut Sha256, value: &Value) {
+    let _ = serde_json::to_writer(Feed(hasher), value);
+}
+fn verified() -> std::sync::MutexGuard<'static, HashSet<[u8; 32]>> {
+    VERIFIED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// What validating a journal's records has digested so far, kept by its handle. A chat's records only
+/// grow, so validating them again reads only what came since, not the whole chat. Only records before a
+/// compaction's start are read, and those never change: a running chat replaces at most its newest
+/// streaming record.
+#[derive(Default)]
+pub struct Digested {
+    hasher: Sha256,
+    /// How many records the hasher has read, and the sequence number of the last of them.
+    read: usize,
+    last_seq: u64,
+    /// The digest of every record before each start, by the start's sequence number.
+    starts: HashMap<u64, [u8; 32]>,
+}
+impl Digested {
+    /// Whether these are still the records it read.
+    fn fits(&self, records: &[Value]) -> bool {
+        self.read <= records.len()
+            && (self.read == 0 || seq(&records[self.read - 1]) == self.last_seq)
+            && records[..self.read]
+                .iter()
+                .filter(|r| r["event"]["type"] == "compaction_started")
+                .all(|r| self.starts.contains_key(&seq(r)))
+    }
+}
+
 pub fn validate(records: &[Value], session: Option<&str>) -> Result<Summary, String> {
+    validate_digested(records, session, &mut Digested::default())
+}
+pub fn validate_digested(
+    records: &[Value],
+    session: Option<&str>,
+    digested: &mut Digested,
+) -> Result<Summary, String> {
+    if !digested.fits(records) {
+        *digested = Digested::default();
+    }
     let mut previous_seq = 0;
     let mut identity = session;
     let mut summary = Summary::default();
-    let mut starts: HashMap<&str, &Value> = HashMap::new();
+    // A start, where it is, and the digest of every record before it.
+    let mut starts: HashMap<&str, (&Value, usize, [u8; 32])> = HashMap::new();
     let mut terminal = HashSet::new();
+    let last_start = records
+        .iter()
+        .rposition(|r| r["event"]["type"] == "compaction_started");
     for (i, r) in records.iter().enumerate() {
+        let before: [u8; 32] = if r["event"]["type"] != "compaction_started" {
+            [0; 32]
+        } else if i < digested.read {
+            digested.starts[&seq(r)]
+        } else {
+            let before = digested.hasher.clone().finalize().into();
+            digested.starts.insert(seq(r), before);
+            before
+        };
+        if i >= digested.read && last_start.is_some_and(|last| i < last) {
+            feed(&mut digested.hasher, r);
+            digested.read = i + 1;
+            digested.last_seq = seq(r);
+        }
         let sid = r["sessionId"].as_str().ok_or_else(invalid)?;
         if identity.is_none() {
             identity = Some(sid);
@@ -690,7 +848,7 @@ pub fn validate(records: &[Value], session: Option<&str>) -> Result<Summary, Str
             Some("compaction_started") => {
                 let id = e["compactionId"].as_str().ok_or_else(invalid)?;
                 if r["runId"] != id
-                    || starts.insert(id, e).is_some()
+                    || starts.insert(id, (e, i, before)).is_some()
                     || e["sourceHeadSeq"].as_u64() != Some(n - 1)
                     || e["coveredThroughSeq"].as_u64().is_none()
                     || e["beforeContextJsonBytes"].as_u64().is_none()
@@ -700,7 +858,7 @@ pub fn validate(records: &[Value], session: Option<&str>) -> Result<Summary, Str
             }
             Some("compaction_committed" | "compaction_finished") => {
                 let id = e["compactionId"].as_str().ok_or_else(invalid)?;
-                let start = starts.get(id).ok_or_else(invalid)?;
+                let &(start, at, prefix_digest) = starts.get(id).ok_or_else(invalid)?;
                 if r["runId"] != id || !terminal.insert(id) {
                     return Err(invalid());
                 }
@@ -715,38 +873,51 @@ pub fn validate(records: &[Value], session: Option<&str>) -> Result<Summary, Str
                     .filter(|s| !s.trim().is_empty() && s.len() <= MAX_SUMMARY)
                     .ok_or_else(invalid)?;
                 let cut = e["coveredThroughSeq"].as_u64().ok_or_else(invalid)?;
-                let head = e["sourceHeadSeq"].as_u64().ok_or_else(invalid)?;
-                let prefix: Vec<Value> = records[..i]
-                    .iter()
-                    .filter(|r| seq(r) <= head)
-                    .cloned()
-                    .collect();
-                let plan = if e["withinTurn"] == true {
-                    plan_within_turn(&prefix, summary.clone())?
-                } else {
-                    plan_with(&prefix, summary.clone())?
-                };
-                let next = Summary {
+                // The start's head is the record before it, so the summary's source is everything
+                // before the start.
+                if e["sourceHeadSeq"].as_u64().is_none()
+                    || e["sourceHeadSeq"] != start["sourceHeadSeq"]
+                {
+                    return Err(invalid());
+                }
+                let mut key = Sha256::new();
+                key.update(prefix_digest);
+                feed(&mut key, &records[at]);
+                feed(&mut key, r);
+                feed(&mut key, &json!([summary.id, summary.cut, summary.text]));
+                let key: [u8; 32] = key.finalize().into();
+                if !verified().contains(&key) {
+                    let prefix = &records[..at];
+                    let plan = if e["withinTurn"] == true {
+                        plan_within_turn(prefix, summary.clone())?
+                    } else {
+                        plan_with(prefix, summary.clone())?
+                    };
+                    let before = e["beforeContextJsonBytes"].as_u64().ok_or_else(invalid)?;
+                    let after = e["afterContextJsonBytes"].as_u64().ok_or_else(invalid)?;
+                    if cut != plan.cut
+                        || cut <= summary.cut
+                        || e["previousCompactionId"] != json!(summary.id)
+                        || e["sourceContextSha256"] != hash(&source(prefix, &summary, cut))
+                        || e["coveredThroughSeq"] != start["coveredThroughSeq"]
+                        || e["beforeContextJsonBytes"] != start["beforeContextJsonBytes"]
+                        || after >= before
+                        || e["compactedTurnCount"].as_u64() != Some(plan.compacted as u64)
+                        || e["retainedTurnCount"].as_u64() != Some(plan.retained as u64)
+                    {
+                        return Err(invalid());
+                    }
+                    let mut known = verified();
+                    if known.len() >= VERIFIED_LIMIT {
+                        known.clear();
+                    }
+                    known.insert(key);
+                }
+                summary = Summary {
                     id: Some(id.into()),
                     cut,
                     text: text.into(),
                 };
-                let before = e["beforeContextJsonBytes"].as_u64().ok_or_else(invalid)?;
-                let after = e["afterContextJsonBytes"].as_u64().ok_or_else(invalid)?;
-                if cut != plan.cut
-                    || cut <= summary.cut
-                    || e["previousCompactionId"] != json!(summary.id)
-                    || e["sourceContextSha256"] != hash(&source(&prefix, &summary, cut))
-                    || e["sourceHeadSeq"] != start["sourceHeadSeq"]
-                    || e["coveredThroughSeq"] != start["coveredThroughSeq"]
-                    || e["beforeContextJsonBytes"] != start["beforeContextJsonBytes"]
-                    || after >= before
-                    || e["compactedTurnCount"].as_u64() != Some(plan.compacted as u64)
-                    || e["retainedTurnCount"].as_u64() != Some(plan.retained as u64)
-                {
-                    return Err(invalid());
-                }
-                summary = next;
             }
             _ => {}
         }
@@ -765,34 +936,88 @@ pub fn messages(records: &[Value]) -> Result<Vec<Value>, String> {
 /// covered is pinned, because a pin of the newest plan would sit in front of the whole history and
 /// every update would change the prefix of everything after it.
 pub fn messages_in(records: &[Value], images: &Path) -> Result<Vec<Value>, String> {
-    Ok(turn_view(records, &validate(records, None)?, images))
+    Ok(turn_view(
+        records,
+        &validate(records, None)?,
+        images,
+        TurnStyle::default(),
+    ))
 }
-pub(super) fn turn_view(records: &[Value], summary: &Summary, images: &Path) -> Vec<Value> {
+pub(super) fn turn_view(
+    records: &[Value],
+    summary: &Summary,
+    images: &Path,
+    style: TurnStyle,
+) -> Vec<Value> {
     let plan = latest_plan(records, summary.cut, PLAN_IN_SUMMARY);
-    view(records, summary, u64::MAX, Some(images), plan)
+    view(
+        records,
+        summary,
+        u64::MAX,
+        u64::MAX,
+        Some(images),
+        plan,
+        Some(style),
+    )
+}
+
+/// What a chat turn's request holds of the conversation up to `cut`, byte for byte, so a summary built
+/// on it reads what that request left in the provider's cache.
+pub(super) fn messages_through(
+    records: &[Value],
+    dir: &Path,
+    summary: &Summary,
+    cut: u64,
+    image_input: bool,
+    style: TurnStyle,
+) -> Vec<Value> {
+    let plan = latest_plan(records, summary.cut, PLAN_IN_SUMMARY);
+    let mut messages = view(
+        records,
+        summary,
+        u64::MAX,
+        cut,
+        Some(dir),
+        plan,
+        Some(style),
+    );
+    if !image_input {
+        without_images(&mut messages);
+    }
+    messages
 }
 
 /// A chat turn's provider view with images either projected or replaced by placeholders. Text-file
 /// attachments are unaffected, because they do not depend on the model's image capability.
 pub fn messages_for_turn(
     records: &[Value],
+    digested: &mut Digested,
     dir: &Path,
     image_input: bool,
+    style: TurnStyle,
 ) -> Result<Vec<Value>, String> {
-    let mut messages = messages_in(records, dir)?;
+    let mut messages = turn_view(
+        records,
+        &validate_digested(records, None, digested)?,
+        dir,
+        style,
+    );
     if !image_input {
-        for message in &mut messages {
-            let Some(blocks) = message.get_mut("content").and_then(Value::as_array_mut) else {
-                continue;
-            };
-            for block in blocks {
-                if block["type"] == "image_url" {
-                    *block = json!({"type":"text","text":"[image attachment]"});
-                }
+        without_images(&mut messages);
+    }
+    Ok(messages)
+}
+fn without_images(messages: &mut [Value]) {
+    for message in messages {
+        let Some(blocks) = message.get_mut("content").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        for block in blocks {
+            if block["type"] == "image_url" {
+                *block = json!({"type":"text","text":"[image attachment]"});
             }
         }
     }
-    Ok(messages)
 }
 fn plan_with(records: &[Value], previous: Summary) -> Result<Plan, String> {
     let turns = turns(records)?;
@@ -900,7 +1125,34 @@ pub(super) fn plan_within_turn(records: &[Value], previous: Summary) -> Result<P
 }
 /// The plan of a summary a running turn asked for: whole turns first, as the user's own compaction,
 /// then inside a turn.
+///
+/// Whole turns alone do not help when the recent turns are what filled the context, since the latest two
+/// stay verbatim whatever their size: when more than half would stay, the cut goes inside a turn too.
 pub fn plan_for_running_turn(records: &[Value]) -> Result<Plan, String> {
     let previous = validate(records, None)?;
-    plan_with(records, previous.clone()).or_else(|_| plan_within_turn(records, previous))
+    let inner = plan_within_turn(records, previous.clone());
+    match plan_with(records, previous) {
+        Ok(whole) => Ok(match inner {
+            Ok(inner)
+                if inner.cut > whole.cut && kept_bytes(records, whole.cut) > whole.before / 2 =>
+            {
+                inner
+            }
+            _ => whole,
+        }),
+        Err(_) => inner,
+    }
+}
+fn kept_bytes(records: &[Value], cut: u64) -> usize {
+    records
+        .iter()
+        .filter(|r| {
+            seq(r) > cut
+                && matches!(
+                    r["event"]["type"].as_str(),
+                    Some("turn_started" | "provider_message" | "tool_result")
+                )
+        })
+        .map(|r| r["event"].to_string().len())
+        .sum()
 }

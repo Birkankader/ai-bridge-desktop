@@ -26,7 +26,7 @@ pub const MAX_VIEW_BYTES: u64 = 512 * 1024;
 /// Entries returned per directory; the panel says when it stopped early.
 pub const MAX_ENTRIES: usize = 2000;
 
-fn canonical_working_dir(working_dir: &str) -> Result<PathBuf, String> {
+pub(super) fn canonical_working_dir(working_dir: &str) -> Result<PathBuf, String> {
     // The same canonicalisation as the native file tools: on Windows the verbatim
     // `\\?\` prefix is stripped, so an absolute path the UI sends compares equal to
     // the root instead of reading as "outside the workspace".
@@ -52,7 +52,7 @@ fn resolve_inside(working_dir: &str, root: &Path, relative: &str) -> Result<Path
     paths::resolve(&[root.to_path_buf()], relative, false)
 }
 
-fn relative_path(root: &Path, path: &Path) -> String {
+pub(super) fn relative_path(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
         .to_string_lossy()

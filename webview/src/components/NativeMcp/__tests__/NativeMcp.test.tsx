@@ -5,13 +5,13 @@ import { RuntimeMcpModal } from '@/components/McpModal/RuntimeMcpModal';
 import { McpServersPanel } from '@/pages/SettingsPage/McpServersPanel';
 import { MessageType, NATIVE_MCP_AUTH_TIMEOUT_MS, NATIVE_MCP_DISCOVERY_TIMEOUT_MS, type NativeMcpServer } from '@/shared';
 
-const state = vi.hoisted(() => ({ send: vi.fn(), claude: vi.fn(), runtime: 'native', handlers: new Map<string, (message: IPCMessage) => void>() }));
+const state = vi.hoisted(() => ({ send: vi.fn(), claude: vi.fn(), updateSetting: vi.fn(), codeMode: false, runtime: 'native', handlers: new Map<string, (message: IPCMessage) => void>() }));
 vi.mock('@/contexts/BridgeContext', () => {
   const bridge = { send: state.send,
     subscribe: (type: string, handler: (message: IPCMessage) => void) => { state.handlers.set(type, handler); return () => state.handlers.delete(type); } };
   return { useBridgeContext: () => bridge };
 });
-vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: { harness: state.runtime } }) }));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: { harness: state.runtime }, updateSettingWithScope: state.updateSetting }) }));
 vi.mock('@/components/McpModal', () => ({ McpModal: () => { state.claude(); return <p>Claude MCP route</p>; } }));
 
 const disabled: NativeMcpServer = { id: 'server-1', name: 'Local service', revision: 'revision-1', enabled: false, status: 'disabled',
@@ -20,8 +20,10 @@ let servers: NativeMcpServer[];
 function deferred() { let resolve!: (value: unknown) => void; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; }
 beforeEach(() => {
   servers = [disabled]; state.send.mockReset(); state.claude.mockReset(); state.handlers.clear(); state.runtime = 'native';
+  state.codeMode = false; state.updateSetting.mockReset();
+  state.updateSetting.mockImplementation(async (_key: string, value: boolean) => { state.codeMode = value; });
   state.send.mockImplementation(async (type: string, payload: Record<string, unknown>) => {
-    if (type === MessageType.GET_NATIVE_MCP_SERVERS) return { servers, configPath: '/home/.ai-bridge/native-mcp.json', supportedProtocolVersions: ['2025-11-25'] };
+    if (type === MessageType.GET_NATIVE_MCP_SERVERS) return { servers, configPath: '/home/.ai-bridge/native-mcp.json', supportedProtocolVersions: ['2025-11-25'], codeMode: state.codeMode };
     if (type === MessageType.SET_NATIVE_MCP_SERVER_ENABLED) { servers = [{ ...servers[0], enabled: payload.enabled as boolean, status: payload.enabled ? 'idle' : 'disabled' }]; return { status: 'ok', server: servers[0] }; }
     if (type === MessageType.CREATE_NATIVE_MCP_SERVER) { servers = [...servers, { ...disabled, id: 'new', name: payload.name as string, config: payload.config as NativeMcpServer['config'] }]; return { status: 'ok', server: servers[1] }; }
     if (type === MessageType.DELETE_NATIVE_MCP_SERVER) { servers = []; return { status: 'ok', serverId: payload.serverId }; }
@@ -44,6 +46,15 @@ describe('native MCP route', () => {
     await user.click(screen.getByRole('option', { name: 'Claude Code' }));
     expect(screen.getByText('Claude MCP route')).toBeVisible();
     expect(state.claude).toHaveBeenCalled();
+  });
+  it('shows the Code Mode setting off by default and writes it to the global file', async () => {
+    render(<RuntimeMcpModal runtime="native" onClose={vi.fn()} />);
+    const toggle = await screen.findByRole('switch', { name: 'Code Mode' });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
+    await userEvent.setup().click(toggle);
+    expect(state.updateSetting).toHaveBeenCalledWith('mcpCodeMode', true, 'global');
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Code Mode' })).toBeChecked());
   });
   it('uses the actual chat runtime even when the configured runtime is Claude', async () => {
     state.runtime = 'claude';

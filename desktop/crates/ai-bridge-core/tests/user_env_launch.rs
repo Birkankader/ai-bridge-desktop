@@ -68,6 +68,9 @@ impl Host for NullHost {
     async fn open_url(&self, _: &str) -> HostResult<()> {
         Ok(())
     }
+    async fn pick_save_path(&self, _: &str) -> HostResult<Option<String>> {
+        Ok(None)
+    }
     async fn pick_files(&self, _: PickMode, _: bool) -> HostResult<Vec<String>> {
         Ok(vec![])
     }

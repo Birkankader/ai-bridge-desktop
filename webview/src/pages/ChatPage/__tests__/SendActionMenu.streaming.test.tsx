@@ -2,6 +2,7 @@ import { type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import toast from 'react-hot-toast';
 import { SendActionMenu } from '../message-renderers/components/SendActionMenu';
 import { SendActionsContext, type SendActionsValue } from '../SendActionsContext';
 import { SectionFoldContext, SectionKeyContext, type SectionFoldValue } from '../SectionFoldContext';
@@ -39,7 +40,7 @@ function menus(count = 1, key = 'send', fold: SectionFoldValue = { isCollapsed: 
   </SectionFoldContext.Provider>;
 }
 
-function LiveActions({ messages, children, openNative }: { messages: LoadedMessageDto[]; children: ReactNode; openNative?: (messageId: string) => void }) {
+function LiveActions({ messages, children, openNative }: { messages: LoadedMessageDto[]; children: ReactNode; openNative?: (messageId: string, onUndone?: () => void) => void }) {
   const value = useSendActions(messages, openNative);
   return <SendActionsContext.Provider value={value}>{children}</SendActionsContext.Provider>;
 }
@@ -61,6 +62,25 @@ describe('SendActionMenu streaming subscriptions', () => {
     expect(screen.queryByRole('menuitem', { name: combinedLabel })).not.toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: label('restoreFilesToHere') }));
     expect(value.rewindCode).toHaveBeenCalledWith('send-0');
+  });
+  it('offers the one-step undo where a native chat can both restore and fork', async () => {
+    const user = userEvent.setup();
+    const value = { ...actions({ canFork: true, canRewind: true }), nativeRewind: true, undoTurn: vi.fn() };
+    render(<SendActionsContext.Provider value={value}>{menus()}</SendActionsContext.Provider>);
+    await user.click(screen.getByRole('button', { name: menuLabel }));
+    await user.click(screen.getByRole('menuitem', { name: i18n.t('undoTurn.menu', { ns: 'chat' }) }));
+    expect(value.undoTurn).toHaveBeenCalledWith('send-0');
+  });
+  it.each([
+    ['cannot restore', { canFork: true, canRewind: false }, true],
+    ['cannot fork', { canFork: false, canRewind: true }, true],
+    ['is an external agent', { canFork: true, canRewind: true }, false],
+  ])('leaves the undo out when the turn %s', async (_name, can, nativeRewind) => {
+    const user = userEvent.setup();
+    const value = { ...actions(can), nativeRewind, undoTurn: vi.fn() };
+    render(<SendActionsContext.Provider value={value}>{menus()}</SendActionsContext.Provider>);
+    await user.click(screen.getByRole('button', { name: menuLabel }));
+    expect(screen.queryByRole('menuitem', { name: i18n.t('undoTurn.menu', { ns: 'chat' }) })).not.toBeInTheDocument();
   });
   it('does no eligibility work for closed menus when the transcript context repeatedly changes', () => {
     // Keep this subtree stable: only the live context changes, as it does when
@@ -163,6 +183,43 @@ describe('SendActionMenu with real transcript actions', () => {
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.FORK_NATIVE_SESSION,
       { sessionId: 'session-a', messageId: 'native-send-0', workingDir: '/fixture' }));
     await waitFor(() => expect(session.addNewSession).toHaveBeenCalledWith('forked-session', 'Original session', { promptText: 'Original prompt' }));
+  });
+
+  describe('undoing a native turn', () => {
+    const native = () => [prompt({ runtimeId: 'native', uuid: 'native-send-0' }), { type: LoadedMessageType.System, nativeEvents: [{ schemaVersion: 1, runtimeId: 'native', sessionId: 'session-a', runId: 'native-run', seq: 1,
+      timestamp: '2026-10-28T12:00:00Z', event: { type: 'turn_started', messageId: 'native-send-0', content: 'Original prompt' } }] } as LoadedMessageDto];
+    const openUndo = async (openNative: (messageId: string, onUndone?: () => void) => void) => {
+      const user = userEvent.setup();
+      render(<LiveActions messages={native()} openNative={openNative}>{menus(1, 'native-send')}</LiveActions>);
+      await user.click(screen.getByRole('button', { name: menuLabel }));
+      await user.click(screen.getByRole('menuitem', { name: i18n.t('undoTurn.menu', { ns: 'chat' }) }));
+    };
+
+    it('asks the restore dialog first, and forks only when it reports the files are back', async () => {
+      const openNative = vi.fn();
+      await openUndo(openNative);
+
+      // The dialog owns the preview, the confirmation and the restore. Nothing has been written or forked yet.
+      expect(openNative).toHaveBeenCalledWith('native-send-0', expect.any(Function));
+      expect(bridge.send).not.toHaveBeenCalled();
+
+      (openNative.mock.calls[0][1] as () => void)();
+
+      await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.FORK_NATIVE_SESSION,
+        { sessionId: 'session-a', messageId: 'native-send-0', workingDir: '/fixture' }));
+      await waitFor(() => expect(session.addNewSession).toHaveBeenCalledWith('forked-session', 'Original session', { promptText: 'Original prompt' }));
+    });
+
+    it('says the files are back and the conversation is not when the fork fails', async () => {
+      const openNative = vi.fn();
+      bridge.send.mockRejectedValue(new Error('journal busy'));
+      await openUndo(openNative);
+
+      (openNative.mock.calls[0][1] as () => void)();
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(i18n.t('undoTurn.forkFailed', { ns: 'chat' })));
+      expect(session.addNewSession).not.toHaveBeenCalled();
+    });
   });
 
   it('updates a local send after SEND_RECORDED and honors a negative rewind override', async () => {

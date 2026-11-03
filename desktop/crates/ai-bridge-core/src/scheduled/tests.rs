@@ -409,6 +409,21 @@ async fn restore_re_registers_timers_from_the_store() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_start_of_the_app_arms_every_chats_reservations() {
+    let rig = rig();
+    let store = rig.scheduler.store();
+    store.add(&message("r1", 5_000)).await.unwrap();
+    store
+        .add(&message_for("sess-b", "r2", 5_000))
+        .await
+        .unwrap();
+
+    rig.scheduler.restore_all_schedules().await;
+
+    assert_eq!(rig.scheduler.armed_count(), 2);
+}
+
+#[tokio::test(start_paused = true)]
 async fn restore_does_not_double_register_an_already_registered_timer() {
     let rig = rig();
     rig.schedule(message("r1", 5_000)).await;

@@ -5,27 +5,43 @@ pub mod commands;
 pub mod compaction;
 pub mod config;
 pub mod delegation;
+mod folder_notice;
 mod fork;
+pub mod formatter;
 pub mod goal;
+pub mod headless;
 pub mod hooks;
+mod image_limit;
+pub(crate) use image_limit::check_image_sizes;
+pub mod agents;
 #[cfg(test)]
 mod integration_tests;
 #[cfg(test)]
 mod live_eval_tests;
 pub mod mcp;
+mod monitor;
 mod permission_rules;
+mod plan_file;
+pub mod plugins;
 mod policy;
 pub mod processes;
 pub mod prompt;
 pub mod provider;
+pub mod provider_oauth;
+mod question;
 mod revert;
 pub(crate) mod sandbox;
 pub(crate) mod search;
+pub(crate) mod secrets;
+pub mod simulate;
 pub mod skills;
 pub mod store;
 pub mod system_prompt;
+mod title;
 pub mod tools;
+pub(crate) mod transfer;
 mod turn_recovery;
+pub(crate) mod usage_report;
 mod user_files;
 pub mod web_search;
 mod workspace;
@@ -55,6 +71,141 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 /// The turn's own cancel check after a hook: a hook that was stopped must never be followed by the
 /// action it guards. The loop's other cancel checks use the same message and path.
+/// How often a turn that waits for the disk looks again.
+const JOURNAL_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long a stopped turn still gives a refusing disk to take its last records.
+const JOURNAL_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Wait until every record is on disk, or until the turn is stopped (`false`). An action changes
+/// nothing before the journal holds its intent on disk, and what reads the journal file back (a
+/// summary, a child's seed) reads all of it.
+async fn journal_saved(run: &Run, journal: &Mutex<store::Journal>) -> bool {
+    loop {
+        if lock(journal).retry() {
+            return true;
+        }
+        if run.cancel.load(Ordering::SeqCst) {
+            return false;
+        }
+        tokio::time::sleep(JOURNAL_WAIT).await;
+    }
+}
+
+/// The end of a turn waits for the disk too, so that nothing it said stays only in memory. A stopped
+/// turn does not wait long: what is still held goes to a file of its own when the journal closes.
+async fn journal_settled(run: &Run, journal: &Mutex<store::Journal>) {
+    let mut grace = JOURNAL_GRACE;
+    while !lock(journal).retry() {
+        if run.cancel.load(Ordering::SeqCst) {
+            if grace.is_zero() {
+                return;
+            }
+            grace = grace.saturating_sub(JOURNAL_WAIT);
+        }
+        tokio::time::sleep(JOURNAL_WAIT).await;
+    }
+}
+
+/// Why an approved action must not run any more, for the model to read. Its card was answered for a
+/// mode and for folders that are not the ones in force now; nothing ran.
+fn stale_approval(moved_to_plan: bool, roots: &[PathBuf]) -> Option<Value> {
+    if moved_to_plan {
+        return Some(json!({
+            "error": "This approved action did not run: the chat moved to plan mode while its card was open, and plan mode does not allow it. Nothing changed. Continue read-only, or ask the user to leave plan mode.",
+            "mode": "plan",
+        }));
+    }
+    match tools::paths::canonical_roots(roots) {
+        Ok(current) if current == roots => None,
+        Ok(current) => Some(json!({
+            "error": "This approved action did not run: a workspace folder resolves to another place than when its card was raised. Nothing changed. Check the folders below and propose the action again if it still applies.",
+            "approvedRoots": roots,
+            "currentRoots": current,
+        })),
+        Err(error) => Some(json!({
+            "error": format!("This approved action did not run: a workspace folder cannot be reached any more ({error}). Nothing changed. Check that the folder is there before trying again."),
+            "approvedRoots": roots,
+        })),
+    }
+}
+
+/// Tells a chat's windows while its journal waits for the disk, and keeps trying while nothing else
+/// writes. A turn that waits for a provider writes nothing, and the disk may come back meanwhile.
+struct JournalWatch {
+    task: tokio::task::JoinHandle<()>,
+    shown: Arc<AtomicBool>,
+    sessions: Arc<LiveSessions>,
+    session: String,
+}
+fn publish_journal_status(
+    sessions: &LiveSessions,
+    session: &str,
+    status: Option<&store::HeldStatus>,
+) {
+    let mut payload = serde_json::Map::new();
+    payload.insert("sessionId".into(), json!(session));
+    payload.insert("holding".into(), json!(status.is_some()));
+    if let Some(status) = status {
+        payload.insert("records".into(), json!(status.records));
+        payload.insert("bytes".into(), json!(status.bytes));
+        payload.insert("message".into(), json!(status.error));
+    }
+    sessions.broadcast_to_session(session, MessageType::NATIVE_JOURNAL_STATUS, payload, None);
+}
+impl JournalWatch {
+    const LOOK: std::time::Duration = std::time::Duration::from_millis(250);
+    /// A window opened meanwhile hears about it within this time.
+    const REPEAT: std::time::Duration = std::time::Duration::from_secs(5);
+    /// Holds the journal weakly: an aborted task goes away later than the turn, and the handle has to
+    /// close with the turn so the next one takes over what it had in memory.
+    fn start(
+        sessions: Arc<LiveSessions>,
+        session: String,
+        journal: std::sync::Weak<Mutex<store::Journal>>,
+    ) -> Self {
+        let shown = Arc::new(AtomicBool::new(false));
+        let task = tokio::spawn({
+            let (sessions, session, shown) = (sessions.clone(), session.clone(), shown.clone());
+            async move {
+                let mut said = None;
+                let mut since = std::time::Instant::now();
+                loop {
+                    tokio::time::sleep(Self::LOOK).await;
+                    let Some(journal) = journal.upgrade() else {
+                        break;
+                    };
+                    let status = {
+                        let mut journal = lock(&journal);
+                        journal.retry();
+                        journal.held_status()
+                    };
+                    let error = status.as_ref().map(|status| status.error.clone());
+                    if error != said || (status.is_some() && since.elapsed() >= Self::REPEAT) {
+                        publish_journal_status(&sessions, &session, status.as_ref());
+                        shown.store(status.is_some(), Ordering::SeqCst);
+                        said = error;
+                        since = std::time::Instant::now();
+                    }
+                }
+            }
+        });
+        Self {
+            task,
+            shown,
+            sessions,
+            session,
+        }
+    }
+}
+impl Drop for JournalWatch {
+    fn drop(&mut self) {
+        self.task.abort();
+        if self.shown.load(Ordering::SeqCst) {
+            publish_journal_status(&self.sessions, &self.session, None);
+        }
+    }
+}
+
 fn cancelled(run: &Run) -> Result<(), String> {
     if run.cancel.load(Ordering::SeqCst) {
         Err("Cancelled".into())
@@ -69,6 +220,8 @@ struct Pending {
     /// The exact command this request may create a prefix rule for. `None` for every other tool and
     /// for MCP, whose approvals never carry a rule.
     command: Option<CommandApproval>,
+    /// A `request_secret` card: the only request an answer may carry a value for.
+    secret: bool,
 }
 #[derive(Clone)]
 struct CommandApproval {
@@ -83,10 +236,16 @@ pub(crate) struct Decision {
     pub session: bool,
     /// Allow network for this exact command. Only meaningful on Windows and only for a command.
     pub network: bool,
+    /// What the user typed when they declined, for the model to read.
+    pub reason: Option<String>,
     /// The fully bound rule `answer_inner` built after checking the user's prefix against the
     /// pending command. The turn persists it; nothing else ever creates one.
     pub rule: Option<policy::CommandRule>,
     pub rule_all_chats: bool,
+    /// The card's answers to an `ask_user` question, checked by `answer_question`.
+    pub answers: Option<Value>,
+    /// What the user typed on a `request_secret` card.
+    pub secret: Option<secrets::SecretValue>,
 }
 /// What the prompt looked like for one request, so the UI's context row is emitted only when it
 /// changes. Named fields, because the two rule and skill pairs are easy to swap as a tuple.
@@ -98,6 +257,10 @@ struct PromptKey {
     skipped_skills: Vec<Value>,
     file_cap_reached: bool,
 }
+const MAX_DECLINE_REASON: usize = 4000;
+/// How many replies in a row the provider's own filter may stop before the turn ends.
+const MAX_FILTERED_RETRIES: u32 = 3;
+const FILTER_CONTINUE_PROMPT: &str = "The provider's content filter stopped your previous reply before it finished. Continue the task, wording your reply differently and leaving out the passage that may have triggered it.";
 /// The user's answer to one pending permission request.
 pub(crate) struct PermissionAnswer<'a> {
     pub run: &'a str,
@@ -109,6 +272,10 @@ pub(crate) struct PermissionAnswer<'a> {
     pub network: bool,
     /// `(prefix, all_chats)` for a command prefix rule the user typed.
     pub rule: Option<(String, bool)>,
+    /// What the user typed when they declined.
+    pub reason: Option<String>,
+    /// The value typed on a `request_secret` card; refused on any other request.
+    pub secret: Option<String>,
 }
 #[derive(Default)]
 struct SessionGrants {
@@ -213,6 +380,8 @@ pub struct Run {
     steered: AtomicBool,
     /// One notice per run when the global rules file is unreadable; it is never fatal.
     rule_notice: AtomicBool,
+    /// What the user typed on this run's `request_secret` cards. It ends with the run.
+    secrets: secrets::Vault,
     /// Directories the model has read, listed, searched, edited or run a command in this turn.
     /// Nested project rules are loaded only for these directories.
     touched_dirs: Arc<Mutex<HashSet<PathBuf>>>,
@@ -567,14 +736,19 @@ pub struct NativeRuntime {
     pub config: config::ProviderConfig,
     pub commands: commands::Commands,
     pub skills: skills::Skills,
+    pub agents: agents::Agents,
     pub hooks: hooks::Hooks,
+    pub plugins: plugins::Plugins,
     pub system_prompt: system_prompt::SystemPrompt,
     pub web_search: web_search::WebSearch,
+    pub formatter: formatter::Formatter,
     pub mcp: mcp::NativeMcp,
     pub store: store::Store,
     sessions: Arc<LiveSessions>,
     tasks: Arc<RuntimeTasks>,
     runs: Mutex<HashMap<String, Arc<Run>>>,
+    /// The question texts each open `ask_user` request expects answers to.
+    questions: Mutex<HashMap<String, Vec<String>>>,
     pub checkpoints: checkpoints::Checkpoints,
     pub compaction: compaction::Compactions,
     groups: Mutex<HashMap<(PathBuf, String), Arc<delegation::Group>>>,
@@ -585,6 +759,12 @@ pub struct NativeRuntime {
     pub(crate) admission: Mutex<()>,
     /// The chats whose goal is waiting out a provider outage.
     goal_outages: goal::Outages,
+    monitor: monitor::Monitor,
+    /// The app is closing: what stops now was not stopped by the user, so a goal stays as it was.
+    stopping: AtomicBool,
+    /// Nobody can answer a card in this process: what to tell the model when one is declined.
+    unattended: std::sync::OnceLock<String>,
+    awake: Arc<KeepAwake>,
     grants: Mutex<HashMap<String, SessionGrants>>,
     rules: permission_rules::RuleStore,
     pub(crate) task_applies: apply::Applies,
@@ -619,20 +799,71 @@ pub struct Turn {
     /// Who started this turn, when it was not the user: journaled so the UI can say so.
     pub origin: Option<&'static str>,
 }
+/// Counts the turns that want the machine awake. The host hears only when the count leaves or reaches
+/// zero.
+#[derive(Default)]
+struct KeepAwake {
+    host: std::sync::OnceLock<Arc<dyn crate::host::Host>>,
+    turns: Mutex<usize>,
+}
+struct AwakeHold(Arc<KeepAwake>);
+impl KeepAwake {
+    fn hold(self: &Arc<Self>) -> AwakeHold {
+        let mut turns = lock(&self.turns);
+        *turns += 1;
+        if *turns == 1 {
+            if let Some(host) = self.host.get() {
+                host.set_keep_awake(true);
+            }
+        }
+        AwakeHold(Arc::clone(self))
+    }
+}
+impl Drop for AwakeHold {
+    fn drop(&mut self) {
+        let mut turns = lock(&self.0.turns);
+        *turns -= 1;
+        if *turns == 0 {
+            if let Some(host) = self.0.host.get() {
+                host.set_keep_awake(false);
+            }
+        }
+    }
+}
 impl NativeRuntime {
+    /// The machine this app runs on, for what only the host can ask of it.
+    pub fn set_host(&self, host: Arc<dyn crate::host::Host>) {
+        let _ = self.awake.host.set(host);
+    }
+    /// This process has no window, so every card is declined the moment it is raised and the model
+    /// reads `reason`. It says which turns ran that way (`origin: headless`) and what was declined.
+    pub fn set_unattended(&self, reason: &str) {
+        let _ = self.unattended.set(reason.to_owned());
+    }
+    /// From here on a script answers every request of this runtime. Only a console run and the tests
+    /// get here. Such a run is about the chat going on, so it takes no workspace snapshots and pays for
+    /// no power cut, which is what lets it go through days of faults in seconds.
+    pub fn simulate(&self, simulation: Arc<simulate::Simulation>) {
+        self.config.set_simulation(simulation);
+        self.store.relax_sync();
+    }
     pub fn new(paths: &Paths, sessions: Arc<LiveSessions>, tasks: Arc<RuntimeTasks>) -> Arc<Self> {
         Arc::new(Self {
             config: config::ProviderConfig::new(paths),
             commands: commands::Commands::new(paths),
             skills: skills::Skills::new(paths),
+            agents: agents::Agents::new(paths),
             hooks: hooks::Hooks::new(paths),
+            plugins: plugins::Plugins::at(&paths.data_dir()),
             system_prompt: system_prompt::SystemPrompt::new(paths),
             web_search: web_search::WebSearch::new(paths),
+            formatter: formatter::Formatter::new(paths),
             mcp: mcp::NativeMcp::new(paths),
             store: store::Store::new(paths),
             sessions,
             tasks,
             runs: Mutex::new(HashMap::new()),
+            questions: Mutex::default(),
             checkpoints: checkpoints::Checkpoints::new(paths),
             compaction: compaction::Compactions::default(),
             groups: Mutex::default(),
@@ -641,6 +872,10 @@ impl NativeRuntime {
             processes: Arc::new(processes::Processes::new()),
             admission: Mutex::default(),
             goal_outages: Mutex::default(),
+            monitor: monitor::Monitor::default(),
+            stopping: AtomicBool::new(false),
+            unattended: std::sync::OnceLock::new(),
+            awake: Arc::default(),
             grants: Mutex::default(),
             rules: permission_rules::RuleStore::new(paths),
             task_applies: Default::default(),
@@ -766,6 +1001,17 @@ impl NativeRuntime {
             .list()
             .map(|rules| permission_rules::public_rules(&rules))
     }
+    /// The global deny rules as the settings list shows them. `Err` is the same notice as above.
+    pub(crate) fn permission_deny_rules(&self) -> Result<Vec<policy::DenyRule>, String> {
+        self.rules.list_deny()
+    }
+    /// Add one global deny rule on the user's explicit action in Settings.
+    pub(crate) async fn create_permission_deny_rule(
+        &self,
+        prefix: &str,
+    ) -> Result<policy::DenyRule, String> {
+        self.rules.add_deny(prefix).await
+    }
     /// Delete exactly one global rule. A file that cannot be read is refused, never rewritten.
     pub(crate) async fn delete_permission_rule(&self, id: &str) -> Result<(), String> {
         self.rules.delete(id).await
@@ -810,6 +1056,7 @@ impl NativeRuntime {
         }
     }
     pub fn stop_all(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
         self.stop_goal_outages();
         self.mcp.stop_all();
         self.compaction.stop_all(self);
@@ -835,6 +1082,7 @@ impl NativeRuntime {
         name: &str,
         args: &Value,
     ) -> Result<Value, String> {
+        let args = &tools::repair_arguments(name, args);
         let object = args.as_object().ok_or("Tool arguments must be an object")?;
         let allowed: &[&str] = match name {
             "list_processes" => &[],
@@ -862,7 +1110,9 @@ impl NativeRuntime {
                         .ok_or("cursor must be a non-negative integer")?,
                     None => 0,
                 };
-                self.processes.read(&turn.session_id, process_id()?, cursor)
+                let output = lock(journal).dir.join("output");
+                self.processes
+                    .read_or_saved(&turn.session_id, Some(&output), process_id()?, cursor)
             }
             _ => {
                 let value = self.processes.stop(&turn.session_id, process_id()?)?;
@@ -889,7 +1139,9 @@ impl NativeRuntime {
                     continue;
                 };
                 match event["type"].as_str() {
-                    Some("process_started") => started.push(id.to_owned()),
+                    Some("process_started") => {
+                        started.push((id.to_owned(), event["command"].clone()))
+                    }
                     Some("process_ended") => {
                         ended.insert(id.to_owned());
                     }
@@ -898,7 +1150,7 @@ impl NativeRuntime {
             }
             (started, ended)
         };
-        for id in started {
+        for (id, command) in started {
             if ended.contains(&id) || self.processes.contains(&id) {
                 continue;
             }
@@ -908,6 +1160,7 @@ impl NativeRuntime {
                 json!({
                     "type": "process_ended",
                     "processId": id,
+                    "command": command,
                     "exitCode": null,
                     "stopped": false,
                     "reason": "app_restart",
@@ -925,6 +1178,11 @@ impl NativeRuntime {
                 return false;
             }
             *lock(&r.mode) = mode.into();
+            if let Ok(journal) = r.journal.lock() {
+                if goal::current(&journal.records).is_some_and(|g| g.working()) {
+                    journal.mark_goal_working(mode);
+                }
+            }
             if mode == "plan" {
                 if let Some(group) = lock(&r.group).clone() {
                     for id in group.ids() {
@@ -973,6 +1231,8 @@ impl NativeRuntime {
                 session,
                 network: false,
                 rule: None,
+                reason: None,
+                secret: None,
             },
             false,
         )
@@ -1000,6 +1260,8 @@ impl NativeRuntime {
             session,
             network,
             rule,
+            reason,
+            secret,
         } = answer;
         let runs = lock(&self.runs);
         let r = runs
@@ -1018,13 +1280,32 @@ impl NativeRuntime {
         else {
             return Err("This native permission request is stale.".into());
         };
+        // A question is answered by what the user chose, through `answer_question`; here it can
+        // only be declined.
+        if approved && lock(&self.questions).contains_key(request) {
+            return Err("A question needs its answers.".into());
+        }
         let mut decision = Decision {
             approved,
             session,
             network,
+            reason: reason
+                .filter(|reason| !approved && !reason.trim().is_empty())
+                .map(|reason| reason.chars().take(MAX_DECLINE_REASON).collect()),
             rule: None,
             rule_all_chats: false,
+            answers: None,
+            secret: None,
         };
+        // A value goes only to a card that asked for one, and a card that asked for one is approved
+        // only with a value. A refusal leaves the card open for the user to correct.
+        if current.secret {
+            if approved {
+                decision.secret = Some(secrets::SecretValue::new(secret.unwrap_or_default())?);
+            }
+        } else if secret.is_some() {
+            return Err("This request does not take a secret value.".into());
+        }
         // A rule binds only to the command this exact request is about, and only as one of its
         // whole-word prefixes. The user may widen a proposal to the program alone; they may never
         // create a rule for a command they have not been shown.
@@ -1039,7 +1320,7 @@ impl NativeRuntime {
             let prefix = prefix.trim();
             let (Some(rule_words), Some(command_words)) = (
                 policy::prefix_words(prefix),
-                policy::command_words(&template.command),
+                policy::rule_command_words(&template.command, &template.shell),
             ) else {
                 return Err(
                     "A rule prefix must be plain words and the command must be one simple command."
@@ -1168,6 +1449,7 @@ impl NativeRuntime {
                     name,
                     "edit_file"
                         | "write_file"
+                        | "apply_patch"
                         | "run_command"
                         | "start_process"
                         | "stop_process"
@@ -1213,7 +1495,7 @@ impl NativeRuntime {
             );
             record
         };
-        if let Some(current) = current {
+        if let Some(current) = &current {
             if let Some((group, child)) = &current.child {
                 group.observe(child, &record)?;
             } else if uncertain {
@@ -1226,6 +1508,23 @@ impl NativeRuntime {
             ) {
                 if let Some(group) = current.group() {
                     group.observe_parent()?;
+                }
+            }
+        }
+        // Every card sets its pending request before it raises the event, so this answers all of them.
+        if record["event"]["type"] == "permission_requested" {
+            if let Some((reason, current)) = self.unattended.get().zip(current.as_ref()) {
+                self.emit(
+                    journal,
+                    run,
+                    question::unattended_decline(&record["event"]),
+                    None,
+                )?;
+                if let Some(pending) = lock(&current.pending).take() {
+                    let _ = pending.sender.send(Decision {
+                        reason: Some(reason.clone()),
+                        ..Decision::default()
+                    });
                 }
             }
         }
@@ -1257,6 +1556,7 @@ impl NativeRuntime {
         child: Option<(Arc<delegation::Group>, Arc<delegation::Child>)>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
         Box::pin(async move {
+            let _awake = child.is_none().then(|| self.awake.hold());
             turn.roots = tools::paths::canonical_roots(&turn.roots)?;
             if child.is_none() {
                 self.reconcile_native_delegation(&turn.working_dir, &turn.session_id)?;
@@ -1294,6 +1594,10 @@ impl NativeRuntime {
                         .into(),
                 );
             }
+            check_image_sizes(
+                &turn.attachments,
+                profile.public["model"].as_str().unwrap_or(""),
+            )?;
             let journal = match &child {
                 Some((_, child)) => child.journal.clone(),
                 None => Arc::new(Mutex::new(
@@ -1328,6 +1632,7 @@ impl NativeRuntime {
                 done: AtomicBool::new(false),
                 steered: AtomicBool::new(false),
                 rule_notice: AtomicBool::new(false),
+                secrets: secrets::Vault::default(),
                 touched_dirs: Arc::new(Mutex::new(HashSet::new())),
             });
             lock(&self.runs).insert(turn.session_id.clone(), Arc::clone(&run));
@@ -1373,6 +1678,11 @@ impl NativeRuntime {
                     )
                     .map_err(|e| e.0)?;
             }
+            let journal_watch = JournalWatch::start(
+                self.sessions.clone(),
+                turn.session_id.clone(),
+                Arc::downgrade(&journal),
+            );
             use futures_util::FutureExt;
             let result =
                 std::panic::AssertUnwindSafe(self.run_loop(&turn, &run, &journal, &profile))
@@ -1381,6 +1691,8 @@ impl NativeRuntime {
                     .unwrap_or_else(
                         |_| Err("Native model loop panicked; execution stopped".into()),
                     );
+            // A parent reads what its children left from their journal files.
+            journal_settled(&run, &journal).await;
             if let Some(group) = run.group() {
                 if result.is_err() || run.cancel.load(Ordering::SeqCst) {
                     group.drain().await;
@@ -1394,6 +1706,26 @@ impl NativeRuntime {
             } else {
                 None
             };
+            if child.is_none() && self.config.simulation().is_none() {
+                let (dir, seq) = {
+                    let j = lock(&journal);
+                    let seq = j.records.last().and_then(|r| r["seq"].as_u64());
+                    (j.dir.clone(), seq.unwrap_or(0))
+                };
+                let phase = checkpoints::workspace::Phase::After;
+                let pruned = checkpoints::workspace::take(
+                    &dir,
+                    &turn.session_id,
+                    &run.id,
+                    seq,
+                    phase,
+                    &turn.roots,
+                )
+                .await;
+                if let Some(event) = pruned {
+                    let _ = self.emit(&journal, &run.id, event, None);
+                }
+            }
             let cancelled = run.cancel.load(Ordering::SeqCst);
             let status = if cancelled {
                 "cancelled"
@@ -1422,6 +1754,8 @@ impl NativeRuntime {
                 json!({"type":"turn_ended","status":status}),
                 None,
             );
+            journal_settled(&run, &journal).await;
+            drop(journal_watch);
             lock(&run.pending).take();
             self.clear_run(&turn.session_id, &run);
             if child.is_none() {
@@ -1497,6 +1831,16 @@ impl NativeRuntime {
         if lock(journal).records.is_empty() {
             emit(json!({"type":"session_started"}), None)?;
         }
+        // A plugin that changed goes first, with the MCP servers it made.
+        for notice in self.plugins.reconcile(&self.mcp.config) {
+            let known = lock(journal).records.iter().any(|record| {
+                record["event"]["type"] == "hook_notice"
+                    && record["event"]["message"] == json!(notice)
+            });
+            if !known {
+                emit(json!({"type":"hook_notice","message":notice}), None)?;
+            }
+        }
         // Parsed once per turn start, from one read of the bytes the grant digest was computed on.
         let hookset = self.hooks.for_turn();
         let new_chat = lock(journal)
@@ -1505,12 +1849,27 @@ impl NativeRuntime {
             .all(|record| record["event"]["type"] != "turn_started");
         let saved_attachments = save_attachments(journal, &turn.attachments)?;
         let mut started = json!({"type":"turn_started","messageId":turn.message_id,"content":turn.content,"attachments":saved_attachments});
-        if let Some(origin) = turn.origin {
+        let headless = self.unattended.get().map(|_| "headless");
+        if let Some(origin) = turn.origin.or(headless) {
             started["origin"] = json!(origin);
         }
         emit(started, None)?;
+        if run.child.is_none() && !run.plan_mode() && self.config.simulation().is_none() {
+            let (dir, seq) = {
+                let j = lock(journal);
+                let seq = j.records.last().and_then(|r| r["seq"].as_u64());
+                (j.dir.clone(), seq.unwrap_or(0))
+            };
+            let phase = checkpoints::workspace::Phase::Before;
+            checkpoints::workspace::take(&dir, &turn.session_id, &run.id, seq, phase, &turn.roots)
+                .await;
+        }
         if let Some(objective) = &turn.goal {
             emit(goal::set_event(objective), None)?;
+        }
+        if run.child.is_none() && goal::current(&lock(journal).records).is_some_and(|g| g.working())
+        {
+            lock(journal).mark_goal_working(&lock(&run.mode));
         }
         // One notice per distinct text per chat: a broken or disabled file never fails a chat, and
         // the second chat of the same file is told too.
@@ -1524,7 +1883,16 @@ impl NativeRuntime {
             }
         }
         if run.child.is_none() {
-            self.recover_native_results(&turn.working_dir, &turn.session_id, &run.id, journal)?;
+            // Results a closed run left that cannot be vouched for stay out of the context, and the
+            // chat goes on without them; the child's own journal keeps them.
+            if let Err(error) =
+                self.recover_native_results(&turn.working_dir, &turn.session_id, &run.id, journal)
+            {
+                emit(
+                    json!({"type":"hook_notice","message":format!("Results of an earlier delegated task were not brought into this chat: {error}")}),
+                    None,
+                )?;
+            }
         }
         let command_env_names = profile.public["commandEnv"]
             .as_array()
@@ -1577,9 +1945,18 @@ impl NativeRuntime {
             journal: Arc::clone(journal),
             profile: Arc::clone(profile),
         };
+        // A child's connections end with its run: it is short, it may run in a worktree of its own,
+        // and several run at once.
         let mut clients = self
             .mcp
-            .connect_turn(
+            .connect_chat(
+                run.child.is_none().then(|| mcp::TurnChat {
+                    id: &turn.session_id,
+                    code_mode: mcp::code_mode::for_chat(
+                        &lock(journal).records,
+                        self.mcp.code_mode_on(),
+                    ),
+                }),
                 &turn.roots,
                 mcp::ToolsetScope {
                     plan: plan_mode,
@@ -1593,7 +1970,7 @@ impl NativeRuntime {
             .await?;
         // A delegated child never controls the screen, and plan mode only reads. Read once for the
         // tool set; each call checks the setting again, so turning it off stops a running turn.
-        let computer_use = run.child.is_none() && !plan_mode && self.mcp.computer_use_on();
+        let mut computer_use = run.child.is_none() && !plan_mode && self.mcp.computer_use_on();
         if computer_use {
             let model = profile.public["model"].as_str().unwrap_or("");
             let text_only = profile.public["imageInput"] != true || self.mcp.text_only_model(model);
@@ -1608,8 +1985,13 @@ impl NativeRuntime {
                 )
                 .await
             {
-                clients.close().await;
-                return Err(error);
+                if run.cancel.load(Ordering::SeqCst) {
+                    self.mcp.release(&mut clients).await;
+                    return Err(error);
+                }
+                // The helper that could not start costs this turn its screen tools, not the turn.
+                computer_use = false;
+                emit(json!({"type":"hook_notice","message":error}), None)?;
             }
         }
         let _registrations = clients
@@ -1623,10 +2005,21 @@ impl NativeRuntime {
             .collect::<Result<Vec<_>, _>>()?;
         let result=async {
         if run.child.is_none() {
-            clients.snapshot.definitions.extend(delegation::definitions());
+            // A broken agent file leaves that agent out and is said once per chat; it never fails one.
+            let (agents, agent_notice) = self.agents.for_delegation();
+            if let Some(notice) = agent_notice {
+                let already = lock(journal).records.iter().any(|record| {
+                    record["event"]["type"] == "hook_notice" && record["event"]["message"] == json!(notice)
+                });
+                if !already {
+                    emit(json!({"type":"hook_notice","message":notice}), None)?;
+                }
+            }
+            clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
             if clients.snapshot.definitions.len()>mcp::MAX_TOOLS || json!(clients.snapshot.definitions).to_string().len()>mcp::MAX_CATALOGUE {return Err("Native toolset exceeds catalogue bounds".into());}
             clients.snapshot.seal();
         }
+        if let Some(agent)=run.child.as_ref().and_then(|(_,child)|child.agent.as_ref()) { delegation::narrow_to_agent(&mut clients.snapshot,agent); }
         if let Some((group,_))=&run.child { if Ok(clients.snapshot.generation.clone())!=group.mcp_generation || self.mcp.generation()!=group.mcp_generation {return Err("Child MCP authority changed during discovery".into());} }
         emit(clients.snapshot.event(),None)?;
         let executor = ToolExecutor::new();
@@ -1638,6 +2031,15 @@ impl NativeRuntime {
             .collect();
         let mut compacted = false;
         let mut threshold_attempted = false;
+        // The gateway is asked beside the turn, never in its way: a slow or failing list costs the
+        // turn nothing, and what it says reaches the budget at the next model request.
+        if self.config.claim_discovery(profile) {
+            let runtime = Arc::clone(self);
+            let id = profile.id.clone();
+            tokio::spawn(async move {
+                let _ = runtime.config.models(Some(&id), false).await;
+            });
+        }
         let budget_key = format!(
             "{}|{}|{}",
             profile.public["endpoint"].as_str().unwrap_or(""),
@@ -1677,17 +2079,22 @@ impl NativeRuntime {
                     Some((
                         prompt.max(0),
                         usage["completion_tokens"].as_i64().unwrap_or(0).max(0),
+                        provider::cached_prompt_tokens(usage),
                     ))
                 })
         };
         budget.input_tokens = 0;
         budget.output_tokens = 0;
         budget.has_usage = false;
-        if let Some((prompt, completion)) = last_usage {
+        budget.cached_prompt_tokens = None;
+        if let Some((prompt, completion, cached)) = last_usage {
             budget.input_tokens = prompt;
             budget.output_tokens = completion;
             budget.has_usage = true;
+            budget.cached_prompt_tokens = cached.map(|cached| cached as i64);
         }
+        let limits = self.config.model_limits(profile);
+        budget.report_limits(limits.context_window, limits.max_output);
         self.sessions.broadcast_to_session(
             &turn.session_id,
             MessageType::CONTEXT_BUDGET,
@@ -1695,12 +2102,17 @@ impl NativeRuntime {
             None,
         );
         let mut last_prompt: Option<PromptKey> = None;
+        let mut rules_noticed = run.child.is_some();
         let mut delivered_rules: HashSet<String> = HashSet::new();
         let mut rules_truncated = false;
         let mut prompt_submitted = false;
         lock(&run.touched_dirs).extend(prompt::delivered_dirs(&lock(journal).records));
         let mut stop_blocks = 0u8;
+        let mut title_pending = new_chat && run.child.is_none();
         let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
+        let mut last_context_bytes: Option<usize> = None;
+        // How far the turn's view cuts long tool results, once a summary cannot make the context fit.
+        let mut trimmed_results: Option<usize> = None;
         // Read once per turn: the installed skills do not change mid-turn, and a stable block keeps
         // the provider prefix cache useful.
         let (skills, skipped_skills) = self.skills.for_prompt();
@@ -1708,9 +2120,18 @@ impl NativeRuntime {
         // profile's older `requestBudget` stays in its file and limits nothing.
         loop {
             run.requests.fetch_add(1, Ordering::SeqCst);
+            let limits = self.config.model_limits(profile);
+            if budget.report_limits(limits.context_window, limits.max_output) {
+                self.publish_budget(&turn.session_id, &budget);
+            }
             if let Some(group)=run.group(){group.safe()?;}
             if let Some((group,_))=&run.child{group.safe()?;}
             if run.cancel.load(Ordering::SeqCst) {
+                return Err("Cancelled".into());
+            }
+            // What memory can hold for a refusing disk has a limit: past it the turn waits and starts
+            // nothing new.
+            if lock(journal).over_limit() && !journal_saved(run, journal).await {
                 return Err("Cancelled".into());
             }
             // `UserPromptSubmit` runs before the turn's first model request; root-only, and a
@@ -1729,6 +2150,12 @@ impl NativeRuntime {
                         None,
                     )?;
                     return Ok(());
+                }
+            }
+            // What a closed app run left behind is gone; the journal says so before the model is told.
+            if !prompt_submitted {
+                if let Err(error) = self.reconcile_processes(journal, &run.id) {
+                    tracing::warn!(%error, "ended background processes could not be recorded");
                 }
             }
             prompt_submitted = true;
@@ -1754,6 +2181,13 @@ impl NativeRuntime {
                 skipped_skills: skipped_skills.clone(),
                 file_cap_reached: prepared_prompt.file_cap_reached,
             };
+            if !std::mem::replace(&mut rules_noticed, true) {
+                let files =
+                    folder_notice::first_time(&self.data_dir, &turn.roots, &prepared_prompt.rules);
+                if !files.is_empty() {
+                    emit(json!({"type":"project_rules_notice","files":files}), None)?;
+                }
+            }
             if last_prompt.as_ref() != Some(&prompt_key) {
                 delivered_rules = prepared_prompt
                     .rules
@@ -1771,26 +2205,55 @@ impl NativeRuntime {
             let message_id = uuid::Uuid::new_v4().to_string();
             let mut messages = {
                 let journal = lock(journal);
-                store::messages_for_turn(&journal, profile.public["imageInput"] == true)?
+                store::messages_for_turn(
+                    &journal,
+                    profile.public["imageInput"] == true,
+                    compaction::context::TurnStyle {
+                        replay_reasoning: profile.public["replayReasoning"] == true,
+                    },
+                )?
             };
             if let Some(text) = self.system_prompt.custom() {
                 messages[0]["content"] = json!(text);
             }
-            let mut extra = prepared_prompt
+            // The provider's prefix cache reads what stays the same from the start of a request, so
+            // the prompt set when the context last started over stays in front of the history, and
+            // whatever may change goes behind it.
+            let current = prepared_prompt
                 .messages
                 .iter()
                 .skip(1)
                 .cloned()
                 .collect::<Vec<_>>();
+            let frozen = prompt::frozen(&lock(journal).records);
+            let frozen = match frozen {
+                Some(frozen) => frozen,
+                None => {
+                    emit(json!({"type":"prompt_prefix","messages":current}), None)?;
+                    current.clone()
+                }
+            };
+            let changed = current
+                .iter()
+                .filter(|message| !frozen.contains(message))
+                .cloned()
+                .collect::<Vec<_>>();
+            let mut later = vec![prompt::date_message()];
+            if !changed.is_empty() {
+                later.push(prompt::changed_message(&changed));
+            }
             if web_search_on {
-                extra.push(prompt::web_search_message());
+                later.push(prompt::web_search_message());
+            }
+            if let Some(catalogue) = clients.snapshot.code_mode.as_ref().filter(|_| !run.plan_mode()) {
+                later.push(mcp::code_mode::system_message(catalogue));
             }
             if computer_use {
-                extra.push(prompt::computer_use_message(
+                later.push(prompt::computer_use_message(
                     self.mcp.computer_use_handed_over(),
                 ));
             }
-            extra.push(prompt::mode_message(if run.plan_mode() {
+            later.push(prompt::mode_message(if run.plan_mode() {
                 "plan"
             } else if run.bypass() {
                 "bypass"
@@ -1801,17 +2264,40 @@ impl NativeRuntime {
                 let active = goal::current(&lock(journal).records)
                     .filter(goal::Goal::working);
                 if let Some(goal) = active {
-                    extra.push(goal::system_message(&goal));
+                    later.push(goal::system_message(&goal));
                 }
             }
-            messages.splice(1..1, extra);
+            let queued = self.tasks.limiter().queued_messages(&turn.session_id).len();
+            if let Some(reminder) = plan_file::reminder(&lock(journal).records, queued) {
+                later.push(reminder);
+            }
+            messages.splice(1..1, frozen);
+            messages.extend(later);
+            if let Some(limit) = trimmed_results {
+                compaction::context::trim_tool_results(&mut messages, limit);
+            }
+            let longest_result = messages
+                .iter()
+                .filter(|message| message["role"] == "tool")
+                .filter_map(|message| message["content"].as_str())
+                .map(str::len)
+                .max()
+                .unwrap_or(0);
+            let view_through_seq = processes::deliver_ended(&lock(journal).records, &mut messages);
+            // `usage` counts up to the last reply; what the tools returned since then is an estimate.
+            let context_bytes = provider::context_bytes(&messages, &clients.snapshot.definitions);
+            let since_usage = last_context_bytes
+                .map_or(0, |last: usize| context_bytes.saturating_sub(last) / 4);
             if !threshold_attempted
                 && !compacted
                 && run.child.is_none()
                 && run.group().is_none_or(|group| group.quiet())
-                && budget.should_compact(0)
+                && budget.should_compact(i64::try_from(since_usage).unwrap_or(i64::MAX))
             {
                 threshold_attempted = true;
+                if !journal_saved(run, journal).await {
+                    return Err("Cancelled".into());
+                }
                 match self
                     .compaction
                     .automatic(self, journal, run.cancel.clone(), profile, "threshold")
@@ -1846,18 +2332,21 @@ impl NativeRuntime {
             let usage_seen_request = usage_seen.clone();
             let attempted = loop {
                 streamed.store(false, Ordering::SeqCst);
-                let request = provider::stream(
+                let request = provider::stream_chat(
                     profile,
+                    &turn.session_id,
                     messages.clone(),
                     clients.snapshot.definitions.clone(),
                     Arc::clone(&run.cancel),
                     |mut event, raw| {
-                        if event["type"] == "provider_request" {event["toolsetId"]=json!(clients.snapshot.id);}
+                        if event["type"] == "provider_request" {event["toolsetId"]=json!(clients.snapshot.id);event["viewThroughSeq"]=json!(view_through_seq);}
                         if event["type"] == "usage" {
                             *lock(&usage_seen_request) = event["usage"].clone();
                         }
                         if event["type"] == "text_delta" {
                             streamed_request.store(true, Ordering::SeqCst);
+                        }
+                        if matches!(event["type"].as_str(), Some("text_delta" | "reasoning_delta")) {
                             event["messageId"] = json!(message_id);
                         }
                         emit(event, raw)
@@ -1868,7 +2357,7 @@ impl NativeRuntime {
                     recovery.completed();
                     break attempted;
                 };
-                if turn_recovery::goal_waits(journal, run) {
+                if turn_recovery::goal_waits(journal, run, error) {
                     break attempted;
                 }
                 match recovery.next(error) {
@@ -1889,13 +2378,16 @@ impl NativeRuntime {
             let message = match attempted {
                 Ok(message) => message,
                 Err(error) => {
-                    budget.learn_error(&error);
+                    // Only a provider's own word that the context is full says what the window is: a
+                    // number in any other error is not a limit.
+                    if provider::context_overflow(&error) {
+                        budget.learn_error(&error);
+                    }
                     // A summary without a user request only answers the provider's own context-window
                     // refusal. Each one covers more than the last, so this ends when nothing is left to
-                    // cover.
-                    let eligible = run.child.is_none()
-                        && provider::context_overflow(&error)
-                        && !streamed.load(Ordering::SeqCst);
+                    // cover. Text a reply had streamed before the model said so was never in the provider
+                    // view, so it does not stand in the way.
+                    let eligible = run.child.is_none() && provider::context_overflow(&error);
                     if !eligible {
                         return Err(provider::with_image_hint(error, carries_image));
                     }
@@ -1908,6 +2400,9 @@ impl NativeRuntime {
                             group.safe()?;
                             group.deliver(results, "automatic")?;
                         }
+                    }
+                    if !journal_saved(run, journal).await {
+                        return Err("Cancelled".into());
                     }
                     let mut compaction = self
                         .compaction
@@ -1922,6 +2417,9 @@ impl NativeRuntime {
                         recovery
                             .wait(&retry, failure, None, "compaction", run, invalidated)
                             .await?;
+                        if !journal_saved(run, journal).await {
+                            return Err("Cancelled".into());
+                        }
                         compaction = self
                             .compaction
                             .automatic(self, journal, run.cancel.clone(), profile, "automatic")
@@ -1943,9 +2441,28 @@ impl NativeRuntime {
                             continue;
                         }
                         Err(compaction) => {
-                            return Err(format!(
-                                "{error} Automatic context compaction did not complete: {compaction}"
-                            ))
+                            // Nothing can be summarized and the window is still too small. The tool
+                            // results in the journal stay whole; only what this turn sends is cut,
+                            // so a turn that can still go on does.
+                            cancelled(run)?;
+                            let next = compaction::context::TRIM_LADDER
+                                .iter()
+                                .copied()
+                                .find(|limit| {
+                                    *limit < longest_result
+                                        && trimmed_results.is_none_or(|now| *limit < now)
+                                });
+                            let Some(limit) = next else {
+                                return Err(format!(
+                                    "{error} Automatic context compaction did not complete: {compaction}"
+                                ));
+                            };
+                            trimmed_results = Some(limit);
+                            emit(
+                                json!({"type":"context_trimmed","maxToolResultBytes":limit,"reason":compaction}),
+                                None,
+                            )?;
+                            continue;
                         }
                     }
                 }
@@ -1954,10 +2471,13 @@ impl NativeRuntime {
             // a request the summary did not make small enough ends the turn.
             compacted = false;
             let usage = lock(&usage_seen).clone();
+            last_context_bytes = Some(context_bytes);
             if let Some(prompt) = usage["prompt_tokens"].as_i64() {
                 budget.input_tokens = prompt.max(0);
                 budget.output_tokens = usage["completion_tokens"].as_i64().unwrap_or(0).max(0);
                 budget.has_usage = true;
+                budget.cached_prompt_tokens =
+                    provider::cached_prompt_tokens(&usage).map(|cached| cached as i64);
                 self.sessions.broadcast_to_session(
                     &turn.session_id,
                     MessageType::CONTEXT_BUDGET,
@@ -1970,9 +2490,11 @@ impl NativeRuntime {
                 );
             }
             let truncated = message["__nativeTruncated"] == true;
+            let filtered = message["__nativeFiltered"] == true;
             let mut message = message;
             if let Some(object) = message.as_object_mut() {
                 object.remove("__nativeTruncated");
+                object.remove("__nativeFiltered");
             }
             // Some models number their calls from the start of every reply. The journal and the next
             // request need each ID once, so a repeat gets a new one; `provider.raw` keeps what was sent.
@@ -1986,11 +2508,29 @@ impl NativeRuntime {
                     }
                 }
             }
-            emit(
-                json!({"type":"assistant_message","messageId":message_id,"text":message["content"]}),
-                None,
-            )?;
+            let mut shown = json!({"type":"assistant_message","messageId":message_id,"text":message["content"]});
+            if let Some(reasoning) = message.get("reasoning_content") {
+                shown["reasoning"] = reasoning.clone();
+            }
+            emit(shown, None)?;
             emit(json!({"type":"provider_message","message":message}), None)?;
+            if std::mem::take(&mut title_pending) {
+                self.request_title(turn, profile, &message);
+            }
+            // The provider's own filter stopped the reply. What it had said stays, and the model is asked
+            // to go on another way; a request the filter keeps stopping ends the turn, not the chat.
+            if filtered {
+                let attempt = recovery.filtered_attempt();
+                if attempt > MAX_FILTERED_RETRIES {
+                    return Err("Provider's content filter stopped this reply several times in a row. Rephrase the request to continue.".into());
+                }
+                emit(
+                    json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":FILTER_CONTINUE_PROMPT,"reason":"filter","attempt":attempt}),
+                    None,
+                )?;
+                continue;
+            }
+            recovery.filter_passed();
             if truncated {
                 if let Some(calls) = message["tool_calls"].as_array().filter(|c| !c.is_empty()) {
                     for call in calls {
@@ -2071,10 +2611,23 @@ impl NativeRuntime {
                     )?;
                     continue;
                 }
+                if name == "ask_user" {
+                    self.ask_user_call(run, journal, &hook_context, id, &args)
+                        .await?;
+                    cancelled(run)?;
+                    continue;
+                }
+                if name == "request_secret" {
+                    self.request_secret_call(run, journal, &hook_context, id, &args)
+                        .await?;
+                    cancelled(run)?;
+                    continue;
+                }
                 if name == "update_plan" {
                     if let Some((group, child)) = &run.child {
                         group.reserve_tool(child)?;
                     }
+                    let args = tools::repair_arguments(name, &args);
                     match plan_steps(&args) {
                         Ok(steps) => {
                             let verdict = self
@@ -2109,6 +2662,47 @@ impl NativeRuntime {
                             )?;
                         }
                     }
+                    continue;
+                }
+                if matches!(name, "write_plan" | "read_plan") {
+                    let verdict = self
+                        .hook_pre_tool(&hook_context, name, &args, id)
+                        .await;
+                    cancelled(run)?;
+                    if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    emit(
+                        json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                        None,
+                    )?;
+                    let dir = lock(journal).dir.clone();
+                    let content = if name == "write_plan" {
+                        plan_file::write(&dir, &args)
+                    } else {
+                        plan_file::read(&dir, &args).map(|text| json!({"content":text}))
+                    };
+                    let (content, is_error) = match content {
+                        Ok(value) => (value, false),
+                        Err(error) => (json!({"error":error}), true),
+                    };
+                    if name == "write_plan" && !is_error {
+                        emit(
+                            json!({"type":"plan_saved","bytes":content["bytes"],"sha256":content["sha256"]}),
+                            None,
+                        )?;
+                    }
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
+                        None,
+                    )?;
+                    self.hook_post_tool(&hook_context, name, &args, id, &content)
+                        .await;
+                    cancelled(run)?;
                     continue;
                 }
                 if matches!(
@@ -2149,8 +2743,7 @@ impl NativeRuntime {
                 }
                 if let Some((group,child))=&run.child{group.reserve_tool(child)?;}
                 if let Some((_,child))=&run.child {
-                    let baseline=lock(&child.baseline_sha256).clone().ok_or("Child prepared baseline is missing")?;
-                    if self.worktrees.verify_live_prepared(&child.worktree,&baseline)? != turn.roots[0] {
+                    if !child.on_prepared_worktree(&self.worktrees,&turn.roots[0])? {
                         return Err("Child worktree identity changed before tool preparation".into());
                     }
                 }
@@ -2197,15 +2790,17 @@ impl NativeRuntime {
                             as crate::native::tools::ChangeNotifier)
                     },
                     force_card: false,
+                    formatter: self.formatter.for_edit(),
                 };
-                if matches!(name,"delegate_task"|"wait_for_tasks"|"cancel_task") {
+                if matches!(name,"delegate_task"|"follow_up_task"|"wait_for_tasks"|"cancel_task") {
                     if run.child.is_some(){return Err("Children cannot delegate".into());}
                     let existing=run.group();
                     let validation=match name {
                         "delegate_task"=>delegation::validate_launch(&args),
+                        "follow_up_task"=>delegation::validate_follow_up(&args),
                         "wait_for_tasks"=>delegation::parse_wait(&args).map(|_|()),
                         _=>delegation::parse_cancel(&args).map(|_|())
-                    }.and_then(|_|if name!="delegate_task"&&existing.is_none(){Err("No accepted native task group exists in this root run".into())}else{Ok(())});
+                    }.and_then(|_|if !matches!(name,"delegate_task"|"follow_up_task")&&existing.is_none(){Err("No accepted native task group exists in this root run".into())}else{Ok(())});
                     if let Err(error)=validation {emit(json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true}),None)?;continue;}
                     let verdict = self
                         .hook_pre_tool(&hook_context, name, &args, id)
@@ -2225,9 +2820,14 @@ impl NativeRuntime {
                             lock(&self.groups).insert((lock(journal).dir.clone(),run.id.clone()),group.clone());group
                         }).clone()
                     };
+                    // A child's seed and the receipts are read from the journal file.
+                    if matches!(name,"delegate_task"|"follow_up_task") && !journal_saved(run, journal).await {
+                        return Err("Cancelled".into());
+                    }
                     let control=async {
                         match name {
                             "delegate_task"=>group.launch(&args,id),
+                            "follow_up_task"=>group.follow_up(&args,id),
                             "wait_for_tasks"=>{let ids=delegation::parse_wait(&args)?;Ok(json!(group.join(&ids,true).await?))},
                             _=>{let task=delegation::parse_cancel(&args)?;group.cancel(&task)?;Ok(json!(group.join(&[task],true).await?))}
                         }
@@ -2244,7 +2844,20 @@ impl NativeRuntime {
                     emit(json!({"type":"tool_result","toolCallId":id,"name":name,"content":value.clone(),"isError":is_error}),None)?;
                     self.hook_post_tool(&hook_context, name, &args, id, &value).await;
                     cancelled(run)?;
-                    if name!="delegate_task"&&!is_error{group.deliver(value.as_array().unwrap().clone(),"tool")?;}
+                    if !matches!(name,"delegate_task"|"follow_up_task")&&!is_error{group.deliver(value.as_array().unwrap().clone(),"tool")?;}
+                    continue;
+                }
+                if mcp::code_mode::is_surface(name) {
+                    if let Err(error) = self
+                        .code_mode_call(&mut clients, run, journal, &hook_context, &mut context, name, &args)
+                        .await
+                    {
+                        if !mcp::unknown_outcome(&error) {
+                            return Err(error);
+                        }
+                        break;
+                    }
+                    cancelled(run)?;
                     continue;
                 }
                 if name == "list_mcp_resources" {
@@ -2300,8 +2913,15 @@ impl NativeRuntime {
                         )?;
                         continue;
                     }
-                    self.mcp_resource_call(&mut clients, run, journal, &context, &args)
-                        .await?;
+                    if let Err(error) = self
+                        .mcp_resource_call(&mut clients, run, journal, &context, &args)
+                        .await
+                    {
+                        if run.child.is_some() || run.group().is_some() || !mcp::unknown_outcome(&error) {
+                            return Err(error);
+                        }
+                        break;
+                    }
                     self.hook_after_mcp(&hook_context, name, &args, id).await;
                     continue;
                 }
@@ -2318,7 +2938,15 @@ impl NativeRuntime {
                         )?;
                         continue;
                     }
-                    self.mcp_call(&mut clients,run,journal,&context,name,&args).await?;
+                    if let Err(error) = self.mcp_call(&mut clients,run,journal,&context,name,&args).await {
+                        // The outcome is on record and the model is told not to assume it, so only a
+                        // run other work depends on has to stop. This reply's other calls do not run:
+                        // they were decided before this one's outcome was unknown.
+                        if run.child.is_some() || run.group().is_some() || !mcp::unknown_outcome(&error) {
+                            return Err(error);
+                        }
+                        break;
+                    }
                     self.hook_after_mcp(&hook_context, name, &args, id).await;
                     continue;
                 }
@@ -2372,23 +3000,72 @@ impl NativeRuntime {
                         Ok(value)
                     }
                     Ok(PreparedTool::Action(mut action)) => {
+                        // Resolved before the summary: the card names the variables, and a command
+                        // with a secret has no rule proposal.
+                        let secret_references = action.secret_references();
+                        match run.secrets.resolve(&secret_references) {
+                            Ok(resolved) => action.attach_secrets(resolved, run.secrets.needles()),
+                            Err(error) => {
+                                emit(
+                                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                    None,
+                                )?;
+                                continue;
+                            }
+                        }
                         let mut preview = action.summary();
-                        if let Some((_,child))=&run.child {
-                            preview["workspace"]["worktreeId"] = json!(child.worktree.worktree_id);
-                            preview["workspace"]["sourceCwd"] = json!(child.worktree.source_cwd);
+                        if let Some(worktree)=run.child.as_ref().and_then(|(_,child)|child.worktree.as_ref()) {
+                            preview["workspace"]["worktreeId"] = json!(worktree.worktree_id);
+                            preview["workspace"]["sourceCwd"] = json!(worktree.source_cwd);
+                        }
+                        // A deny rule refuses before any card and whatever the mode. It also binds
+                        // a delegated child, which never uses an allow rule.
+                        if matches!(name, "run_command" | "start_process") {
+                            match self.rules.denying(
+                                preview["command"].as_str().unwrap_or(""),
+                                preview["shell"].as_str().unwrap_or(""),
+                            ) {
+                                Ok(Some(rule)) => {
+                                    let error = format!(
+                                        "A deny rule refuses this command (`{}`). It was not run. Do not try to reach the same result another way; tell the user.",
+                                        rule.prefix
+                                    );
+                                    emit(
+                                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                        None,
+                                    )?;
+                                    continue;
+                                }
+                                Ok(None) => {}
+                                Err(notice) => {
+                                    if !run.rule_notice.swap(true, Ordering::SeqCst) {
+                                        emit(
+                                            json!({"type":"permission_rule_notice","message":notice}),
+                                            None,
+                                        )?;
+                                    }
+                                }
+                            }
                         }
                         if !rules_truncated {
-                            if let Some(target) = preview["path"].as_str().or_else(|| preview["cwd"].as_str()) {
-                                if let Some(missing) = prompt::missing_rule(
+                            let mut targets = tools::patch::targets(&preview);
+                            targets.extend(preview["path"].as_str().or_else(|| preview["cwd"].as_str()));
+                            let missing = targets.iter().find_map(|target| {
+                                prompt::missing_rule(
                                     &turn.roots,
                                     std::path::Path::new(target),
                                     &delivered_rules,
-                                ) {
-                                    tools::paths::record_touched(
-                                        &context,
-                                        &turn.roots,
-                                        std::path::Path::new(target),
-                                    );
+                                )
+                            });
+                            {
+                                if let Some(missing) = missing {
+                                    for target in &targets {
+                                        tools::paths::record_touched(
+                                            &context,
+                                            &turn.roots,
+                                            std::path::Path::new(target),
+                                        );
+                                    }
                                     let error = format!(
                                         "Project rules for {} were not loaded before this change. No change was made. The next request includes those rules; re-evaluate the change and call the tool again if it is still correct.",
                                         missing.display()
@@ -2419,7 +3096,7 @@ impl NativeRuntime {
                         let search_key = (name == "web_search")
                             .then(|| preview["providerId"].as_str().unwrap_or("").to_owned());
                         let grant = match name {
-                            "edit_file" | "write_file" | "apply_task_result" => {
+                            "edit_file" | "write_file" | "apply_patch" | "apply_task_result" => {
                                 Some(GrantKind::Edits)
                             }
                             "run_command" | "start_process" => {
@@ -2442,8 +3119,9 @@ impl NativeRuntime {
                             matches!(name, "run_command" | "start_process");
                         // A prefix rule answers a bounded command the user was shown. A background
                         // process keeps running after the turn, which is a different consent, so a
-                        // rule never covers `start_process` and its card never creates one.
-                        let rule_tool = name == "run_command";
+                        // rule never covers `start_process` and its card never creates one. A command
+                        // that receives a secret is always the user's own decision.
+                        let rule_tool = name == "run_command" && secret_references.is_empty();
                         let session_granted = grant.as_ref().is_some_and(|kind| {
                             self.granted(&turn.session_id, kind, &turn.roots)
                         });
@@ -2508,6 +3186,7 @@ impl NativeRuntime {
                         let mut remember_session = false;
                         let mut chosen_rule = None;
                         let mut network = false;
+                        let mut decline_reason = None;
                         let approved = if automatic {
                             let mut granted = json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":"session"});
                             if let Some(rule) = &allowed_by_rule {
@@ -2548,7 +3227,15 @@ impl NativeRuntime {
                                 call: id.into(),
                                 sender: tx,
                                 command,
+                                secret: false,
                             });
+                            if bypass {
+                                preview["askReason"] = json!(policy::bypass_card_reason(
+                                    context.force_card,
+                                    git_metadata,
+                                    hardlinked,
+                                ));
+                            }
                             emit(
                                 json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
                                 None,
@@ -2564,6 +3251,7 @@ impl NativeRuntime {
                                 && is_command
                                 && decision.as_ref().is_some_and(|answer| answer.network);
                             if let Some(answer) = decision {
+                                decline_reason = answer.reason;
                                 chosen_rule =
                                     answer.rule.map(|rule| (rule, answer.rule_all_chats));
                             }
@@ -2613,10 +3301,16 @@ impl NativeRuntime {
                             if let Some((group,child))=&run.child{group.safe()?;group.status(child,"running")?;}
                             if let Some(group)=run.group(){group.safe()?;}
                             context.plan_mode = run.plan_mode();
-                            if (context.plan_mode && !action.allowed_in_plan_mode()) || run.cancel.load(Ordering::SeqCst) || tools::paths::canonical_roots(&turn.roots)?!=turn.roots {return Err("Approved action became stale".into());}
+                            cancelled(run)?;
+                            if let Some(content) = stale_approval(context.plan_mode && !action.allowed_in_plan_mode(), &turn.roots) {
+                                emit(
+                                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":content,"isError":true,"outcome":"not_started"}),
+                                    None,
+                                )?;
+                                continue;
+                            }
                             if let Some((_,child))=&run.child {
-                                let baseline=lock(&child.baseline_sha256).clone().ok_or("Child prepared baseline is missing")?;
-                                if self.worktrees.verify_live_prepared(&child.worktree,&baseline)? != turn.roots[0] {return Err("Approved child worktree changed".into());}
+                                if !child.on_prepared_worktree(&self.worktrees,&turn.roots[0])? {return Err("Approved child worktree changed".into());}
                             }
                             // Durable intent precedes every side effect. No automatic retries.
                             emit(
@@ -2627,6 +3321,13 @@ impl NativeRuntime {
                                 json!({"type":"tool_started","toolCallId":id,"name":name}),
                                 None,
                             )?;
+                            if !journal_saved(run, journal).await {
+                                emit(
+                                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":"The turn was stopped while the journal waited for the disk; this action did not run."},"isError":true,"outcome":"not_started"}),
+                                    None,
+                                )?;
+                                return Err("Cancelled".into());
+                            }
                             let (dir, intent_seq) = {
                                 let j = lock(journal);
                                 (
@@ -2652,9 +3353,14 @@ impl NativeRuntime {
                             // it after the wait, so one turned off or changed while the card was
                             // open cannot still run.
                             context.web_search = self.web_search.search();
+                            // One use: spent here, so a declined card leaves the reference alive.
+                            run.secrets.consume(&secret_references);
                             executor.execute(&context, *action).await
                         } else {
-                            Err("The user declined this tool action.".into())
+                            Err(match decline_reason {
+                                Some(reason) => format!("The user declined this tool action and said: {reason}"),
+                                None => "The user declined this tool action.".into(),
+                            })
                         }
                     }
                     Err(error) => Err(error),
@@ -2662,6 +3368,7 @@ impl NativeRuntime {
                 let result = match result {
                     Ok(mut value)
                         if run.group().is_none()
+                            && value["inspectionRequired"] != true
                             && matches!(
                                 value["termination"].as_str(),
                                 Some("timed_out" | "output_limit")
@@ -2683,6 +3390,12 @@ impl NativeRuntime {
                     emit(json!({"type":"delegation_effect_uncertain","toolCallId":id,"message":notice}),None)?;
                     emit(json!({"type":"tool_result","toolCallId":id,"name":name,"content":captured,"isError":true,"outcome":"unknown"}),None)?;
                     if let Some(group)=run.group(){group.cancel_all();run.cancel.store(true,Ordering::SeqCst);}
+                    // A broken file ledger stops everything. An unknown outcome alone is on record,
+                    // and the model is told to inspect it; a plain turn goes on from there.
+                    let fatal = result.as_ref().is_err_and(|error| error.starts_with("CHECKPOINT_FATAL:"));
+                    if !fatal && run.group().is_none() && run.child.is_none() {
+                        break;
+                    }
                     return Err(result.as_ref().err().cloned().unwrap_or_else(||"Native action outcome is uncertain".into()));
                 }
                 let inspection = result
@@ -2709,7 +3422,11 @@ impl NativeRuntime {
                 let response = value.clone();
                 let mut event = json!({"type":"tool_result","toolCallId":id,"name":name,"content":value,"isError":is_error});
                 if inspection {
-                    event["outcome"] = json!("terminated");
+                    event["outcome"] = json!(if response["mayStillBeRunning"] == true {
+                        "unknown"
+                    } else {
+                        "terminated"
+                    });
                 }
                 emit(event, None)?;
                 self.hook_post_tool(&hook_context, name, &args, id, &response)
@@ -2728,7 +3445,7 @@ impl NativeRuntime {
                 let _ = release.await;
             }
         }
-        clients.close().await;
+        self.mcp.release(&mut clients).await;
         result
     }
 }

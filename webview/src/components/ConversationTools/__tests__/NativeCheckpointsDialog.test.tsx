@@ -40,6 +40,35 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('native file checkpoints', () => {
+  it('says plainly what a workspace snapshot restores and what it does not', async () => {
+    const snapshot = 'checkpoints.snapshot';
+    const covered: NativeCheckpointPreview = { ...preview, commandChangesExcluded: false, files: [
+      { path: 'generated.txt', action: 'modify', beforeText: 'now\n', afterText: 'then\n', beforeHash: 'a', afterHash: 'b', encoding: 'utf-8', source: 'command' },
+      { path: 'image.bin', action: 'modify', beforeText: '', afterText: '', beforeHash: 'c', afterHash: 'd', encoding: 'binary', source: 'command', binary: true },
+    ], workspaceSnapshot: { roots: [
+      { root: '/workspace', status: 'captured', note: null, partial: true, skipped: [{ path: 'big.dat', reason: 'too_large' }], skippedCount: 1, left: [{ path: 'new.txt', reason: 'older' }] },
+      { root: '/elsewhere', status: 'not_git', note: null, partial: false, skipped: [], skippedCount: 0, left: [] },
+    ] } };
+    state.send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_CHECKPOINTS) return Promise.resolve({ checkpoints: [{ ...page.checkpoints[0], commandFileCount: 2 }] });
+      if (type === MessageType.PREVIEW_NATIVE_CHECKPOINT) return Promise.resolve(covered);
+      return Promise.resolve({});
+    });
+    const user = userEvent.setup();
+    render(<NativeCheckpointsDialog onClose={vi.fn()} />);
+    const rowLine = await screen.findByTitle('2026-10-28');
+    expect(rowLine.textContent).toContain(i18n.t(`${snapshot}.commandFiles`, { count: 2, ns: 'chat' }));
+    await reviewRestore(user);
+    expect(await screen.findByText(i18n.t(`${snapshot}.status.captured`, { root: '/workspace', ns: 'chat' }))).toBeVisible();
+    expect(screen.getByText(i18n.t(`${snapshot}.status.not_git`, { root: '/elsewhere', ns: 'chat' }))).toBeVisible();
+    expect(screen.getByText(i18n.t(`${snapshot}.partial`, { ns: 'chat' }))).toHaveAttribute('role', 'alert');
+    expect(screen.getByText(i18n.t(`${snapshot}.skipped`, { count: 1, ns: 'chat' }))).toBeInTheDocument();
+    expect(screen.getByText(/new\.txt/)).toBeVisible();
+    expect(screen.getByText(i18n.t(`${snapshot}.limits`, { ns: 'chat' }))).toBeVisible();
+    expect(screen.getByText(/generated\.txt/).textContent).toContain(i18n.t(`${snapshot}.commandFile`, { ns: 'chat' }));
+    expect(screen.getByText(i18n.t(`${snapshot}.binary`, { ns: 'chat' }))).toBeInTheDocument();
+  });
+
   it('lists, previews the current-to-restored diff and restores only the opaque token', async () => {
     const user = userEvent.setup();
     render(<NativeCheckpointsDialog onClose={vi.fn()} />);
@@ -173,5 +202,74 @@ describe('native file checkpoints', () => {
     await act(async () => pending.resolve({ restoreId: 'preview', status: 'completed', files: [] }));
     expect(state.send.mock.calls.filter(([type]) => type === MessageType.CANCEL_NATIVE_CHECKPOINT_RESTORE)).toHaveLength(0);
     expect(state.send.mock.calls.filter(([type]) => type === MessageType.RESTORE_NATIVE_CHECKPOINT)).toHaveLength(1);
+  });
+});
+
+describe('undo this turn', () => {
+  const undo = (key: string) => i18n.t(`undoTurn.${key}`, { ns: 'chat' });
+  /** The undo's own confirmation, the same question a restore asks, in the undo's words. */
+  async function confirmUndo(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: undo('button') }));
+    const dialog = await screen.findByRole('dialog', { name: undo('confirmTitle') });
+    await user.click(within(dialog).getByRole('button', { name: undo('button') }));
+  }
+
+  it('previews the files, asks, restores, and only then takes the conversation back', async () => {
+    const user = userEvent.setup();
+    const onUndone = vi.fn();
+    render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="user" onUndone={onUndone} />);
+
+    expect(await screen.findByText('original dirty text')).toBeVisible();
+    expect(onUndone).not.toHaveBeenCalled();
+    expect(state.send).not.toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT, expect.anything(), expect.anything());
+
+    await confirmUndo(user);
+
+    await waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    expect(state.send).toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT,
+      { sessionId: 's1', workingDir: '/workspace', previewId: 'preview' }, { timeout: 60_000 });
+  });
+
+  it.each(['partial', 'failed', 'cancelled'])('leaves the conversation alone when the restore ends %s', async (status) => {
+    const user = userEvent.setup();
+    const onUndone = vi.fn();
+    state.send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_CHECKPOINTS) return Promise.resolve(page);
+      if (type === MessageType.PREVIEW_NATIVE_CHECKPOINT) return Promise.resolve(preview);
+      return Promise.resolve({ restoreId: 'preview', status, files: [] });
+    });
+    render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="user" onUndone={onUndone} />);
+
+    await confirmUndo(user);
+
+    await waitFor(() => expect(state.send).toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT, expect.anything(), expect.anything()));
+    await act(async () => { await Promise.resolve(); });
+    expect(onUndone).not.toHaveBeenCalled();
+  });
+
+  it('asks before the undo, and a No sends nothing', async () => {
+    const user = userEvent.setup();
+    const onUndone = vi.fn();
+    render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="user" onUndone={onUndone} />);
+
+    await user.click(await screen.findByRole('button', { name: undo('button') }));
+    const dialog = await screen.findByRole('dialog', { name: undo('confirmTitle') });
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(onUndone).not.toHaveBeenCalled();
+    expect(state.send).not.toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT, expect.anything(), expect.anything());
+  });
+
+  it('goes back in the conversation alone for a turn with no checkpoint, and says so first', async () => {
+    const user = userEvent.setup();
+    const onUndone = vi.fn();
+    render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="another" onUndone={onUndone} />);
+
+    expect((await screen.findAllByText(undo('noFiles'))).length).toBeGreaterThan(0);
+    await confirmUndo(user);
+
+    await waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    expect(state.send).not.toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT, expect.anything(), expect.anything());
   });
 });

@@ -2,7 +2,7 @@ import { LoadedMessageType } from '@/dto/common';
 import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import { parseUserDeclined } from '@/shared';
 import { isContentBlockArray, type LoadedMessageDto } from '@/types';
-import { nativeEditWritten } from '@/pages/ChatPage/changes/sessionChanges';
+import { nativeEditWritten, nativePatchEditId, nativePatchFiles, nativePatchFileWritten } from '@/pages/ChatPage/changes/sessionChanges';
 import {
   buildDiffCards,
   cardsFromSnippets,
@@ -73,9 +73,36 @@ export function collectEditRecords(
   // Native journal events carry their own call, approval and result; the review sheet reads the
   // durable intent preview, or the approval preview when the call never reached an intent.
   const declined = new Set<string>();
+  const patches = new Map<string, unknown[]>();
   for (const message of messages) {
     for (const envelope of message.nativeEvents ?? []) {
       const event = envelope.event;
+      // A patch is one call and many files: each file reads as the single edit it would have been.
+      if ((event.type === 'permission_requested' || event.type === 'tool_intent') && event.name === 'apply_patch') {
+        nativePatchFiles(event.preview).forEach((file, index) => {
+          const id = nativePatchEditId(event.toolCallId, index);
+          if (!wanted.has(id)) return;
+          records.set(id, {
+            toolUseId: id,
+            tool: typeof file.tool === 'string' ? file.tool : 'edit_file',
+            input: { path: file.path },
+            status: 'pending',
+            written: nativeEditWritten(file),
+          });
+        });
+        patches.set(event.toolCallId, nativePatchFiles(event.preview).map(file => file.path));
+        continue;
+      }
+      if (event.type === 'tool_result' && patches.has(event.toolCallId)) {
+        patches.get(event.toolCallId)?.forEach((path, index) => {
+          const record = records.get(nativePatchEditId(event.toolCallId, index));
+          if (!record) return;
+          record.status = declined.has(event.toolCallId)
+            ? 'declined'
+            : nativePatchFileWritten(event, path) ? 'applied' : 'failed';
+        });
+        continue;
+      }
       if (event.type === 'tool_call' && wanted.has(event.toolCallId)) {
         if (!records.has(event.toolCallId)) {
           records.set(event.toolCallId, {

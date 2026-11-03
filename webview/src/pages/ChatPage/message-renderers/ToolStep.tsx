@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, type ReactNode } from 'react';
 import { useTranslation } from '@/i18n';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useChatWorkspace } from '@/contexts/WorkspacesContext';
@@ -11,6 +11,7 @@ import { InsideStepContext, StepGroupContext, useInStepGroup, type ToolStatus } 
 import { useAwaitingApprovalToolId } from './ToolRenderers/common/awaitingApproval';
 import { describeToolStep } from './stepSummary';
 import { StepLine, STEP_TARGET_MARKER, type StepTone } from './StepLine';
+import { useRememberedOpen } from '../rememberedOpen';
 
 interface Props {
   toolUse: ToolUseBlockDto;
@@ -42,7 +43,7 @@ export function ToolStep({ toolUse, toolResult, status, children }: Props) {
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
   const chatWorkspace = useChatWorkspace();
   const awaitingApproval = useAwaitingApprovalToolId() === toolUse.id;
-  const [toggled, setToggled] = useState<boolean | null>(null);
+  const [toggled, setToggled] = useRememberedOpen(toolUse.id);
   const expanded = toggled ?? (status === 'error' || status === 'declined');
 
   // In a workspace the step names the project it acts in (a tag), and paths are

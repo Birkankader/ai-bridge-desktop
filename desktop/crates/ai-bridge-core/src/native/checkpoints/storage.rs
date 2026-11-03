@@ -10,6 +10,10 @@ pub(crate) struct FileState {
     pub stamp: Option<crate::search::fs::FileStamp>,
     pub readonly: bool,
     pub mode: Option<u32>,
+    /// Bytes a workspace snapshot holds, not text a file tool wrote: any content up to
+    /// [`workspace::MAX_CAPTURED`], and a target that has no file identity of its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub raw: bool,
 }
 impl FileState {
     #[cfg(test)]
@@ -49,6 +53,7 @@ impl FileState {
                 stamp: None,
                 readonly: false,
                 mode: None,
+                raw: false,
             });
         };
         let hash = if let Some(dir) = dir {
@@ -71,7 +76,74 @@ impl FileState {
             stamp,
             readonly: permissions.is_some_and(|p| p.readonly()),
             mode,
+            raw: false,
         })
+    }
+    /// What a file holds now, for a restore from a snapshot. Nothing is stored: a preview stays
+    /// read-only, and [`Self::keep_raw`] saves the bytes when the restore starts.
+    pub fn observe_raw(path: &Path) -> Result<Self, String> {
+        let mut state = match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() => {
+                paths::reject_link(path)?;
+                let (bytes, stamp) = read_raw(path)?;
+                Self::from_snapshot(None, path, Some(&bytes), Some(stamp))?
+            }
+            Ok(_) => return Err("Not a regular file".into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                Self::from_snapshot(None, path, None, None)?
+            }
+            Err(e) => return Err(e.to_string()),
+        };
+        state.raw = true;
+        Ok(state)
+    }
+    /// The target of a restore from a snapshot: the bytes the snapshot holds, kept with the rest of
+    /// the checkpoint data so the restore record no longer depends on the snapshot.
+    pub fn raw_target(dir: &Path, bytes: Option<&[u8]>, mode: Option<u32>) -> Result<Self, String> {
+        let mut state = match bytes {
+            Some(bytes) => Self {
+                exists: true,
+                sha256: Some(store_blob(dir, bytes)?),
+                byte_length: Some(bytes.len() as u64),
+                stamp: None,
+                readonly: false,
+                mode,
+                raw: true,
+            },
+            None => Self::from_snapshot(None, Path::new(""), None, None)?,
+        };
+        state.raw = true;
+        Ok(state)
+    }
+    /// Save what the file holds now, which must still be what the preview observed.
+    pub fn keep_raw(&self, dir: &Path, path: &Path) -> Result<(), String> {
+        if !self.exists {
+            return Ok(());
+        }
+        let (bytes, _) = read_raw(path)?;
+        if Some(files::hash(&bytes)) != self.sha256 {
+            return Err("File changed after preview; no files were restored".into());
+        }
+        store_blob(dir, &bytes)?;
+        Ok(())
+    }
+    /// The check every list of the checkpoints makes of a record. A snapshot's blob can be large,
+    /// so it is checked by its size; its bytes are hashed when they are used.
+    pub fn check_kept(&self, dir: &Path) -> Result<(), String> {
+        if !self.raw || !self.exists {
+            return self.bytes(dir).map(|_| ());
+        }
+        let hash = self
+            .sha256
+            .as_deref()
+            .filter(|h| valid_hash(h))
+            .ok_or("Invalid checkpoint blob hash")?;
+        let path = dir.join("checkpoints/blobs").join(format!("{hash}.bin"));
+        paths::reject_link(&path)?;
+        match std::fs::metadata(&path) {
+            Ok(meta) if Some(meta.len()) == self.byte_length => Ok(()),
+            _ => Err("Checkpoint blob is corrupt or oversized".into()),
+        }
     }
     /// Read-only receipt observation. Intended bytes/identity/permissions remain the authority;
     /// an unrelated change between earlier checks and this read can never become a new endpoint.
@@ -80,8 +152,13 @@ impl FileState {
         let observed = match std::fs::symlink_metadata(path) {
             Ok(meta) if meta.is_file() => {
                 paths::reject_link(path)?;
-                let (bytes, stamp) = files::snapshot(path)?;
-                let state = Self::from_snapshot(None, path, Some(&bytes), Some(stamp))?;
+                let (bytes, stamp) = if self.raw {
+                    read_raw(path)?
+                } else {
+                    files::snapshot(path)?
+                };
+                let mut state = Self::from_snapshot(None, path, Some(&bytes), Some(stamp))?;
+                state.raw = self.raw;
                 if state.stamp.as_ref()
                     != Some(&crate::search::fs::stamp(path).map_err(|e| e.to_string())?)
                 {
@@ -91,7 +168,9 @@ impl FileState {
             }
             Ok(_) => return Err("Receipt target is not a regular file".into()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                Self::from_snapshot(None, path, None, None)?
+                let mut state = Self::from_snapshot(None, path, None, None)?;
+                state.raw = self.raw;
+                state
             }
             Err(e) => return Err(e.to_string()),
         };
@@ -119,6 +198,13 @@ impl FileState {
             .ok_or("Invalid checkpoint blob hash")?;
         let path = dir.join("checkpoints/blobs").join(format!("{hash}.bin"));
         paths::reject_link(&path)?;
+        if self.raw {
+            let data = files::read_limited(&path, workspace::MAX_CAPTURED)?;
+            if Some(data.len() as u64) != self.byte_length || files::hash(&data) != hash {
+                return Err("Checkpoint blob is corrupt or oversized".into());
+            }
+            return Ok(Some(data));
+        }
         let data = files::read_limited(&path, 2 * 1024 * 1024)?;
         if data.len() > 2 * 1024 * 1024
             || Some(data.len() as u64) != self.byte_length
@@ -153,6 +239,15 @@ impl FileState {
     }
     /// A read-only comparison does not persist new snapshots during preview/reconciliation.
     pub fn matches(&self, roots: &[PathBuf], path: &Path, exact: bool) -> Result<bool, String> {
+        // A command may have removed the folders too, and an absent file has no parent to check.
+        if self.raw && !self.exists && !path.parent().is_some_and(Path::exists) {
+            let mut folder = path.parent();
+            while let Some(missing) = folder.filter(|folder| !folder.exists()) {
+                folder = missing.parent();
+            }
+            let folder = folder.ok_or("Path is outside workspace")?;
+            return Ok(paths::revalidate(roots, folder, false)? == folder);
+        }
         if paths::revalidate(roots, path, !self.exists)? != path {
             return Ok(false);
         }
@@ -161,7 +256,11 @@ impl FileState {
                 if meta.permissions().readonly() {
                     return Err("File is read-only".into());
                 }
-                let (bytes, stamp) = files::snapshot(path)?;
+                let (bytes, stamp) = if self.raw {
+                    read_raw(path)?
+                } else {
+                    files::snapshot(path)?
+                };
                 Ok(Some(files::hash(&bytes)) == self.sha256
                     && Some(bytes.len() as u64) == self.byte_length
                     && self.stamp.as_ref().is_some_and(|s| {
@@ -177,6 +276,13 @@ impl FileState {
             Err(e) => Err(e.to_string()),
         }
     }
+}
+fn read_raw(path: &Path) -> Result<(Vec<u8>, crate::search::fs::FileStamp), String> {
+    files::snapshot_up_to(
+        path,
+        workspace::MAX_CAPTURED,
+        "File exceeds the workspace snapshot limit",
+    )
 }
 fn valid_hash(hash: &str) -> bool {
     hash.len() == 64
@@ -209,6 +315,9 @@ fn save_blob(dir: &Path, bytes: &[u8]) -> Result<String, String> {
     if bytes.len() > 2 * 1024 * 1024 {
         return Err("Checkpoint exceeds native text limit".into());
     }
+    store_blob(dir, bytes)
+}
+fn store_blob(dir: &Path, bytes: &[u8]) -> Result<String, String> {
     let hash = files::hash(bytes);
     let parent = dir.join("checkpoints/blobs");
     std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
@@ -412,6 +521,28 @@ pub(crate) fn finish_mutation(
         mutation,
     )?;
     fault(&context.dir, "applied-receipt")
+}
+
+/// The file changed after its edit, by the user's formatter: the ledger records it as it ends up, so
+/// Restore compares against what is there and still brings back the bytes from before the edit.
+pub(crate) fn amend_mutation(
+    context: &MutationContext,
+    mutation: &mut Mutation,
+    path: &Path,
+    bytes: &[u8],
+    stamp: crate::search::fs::FileStamp,
+) -> Result<(), String> {
+    fault(&context.dir, "formatter-receipt")?;
+    let mut after = FileState::from_bytes(&context.dir, path, Some(bytes), Some(stamp))?;
+    after.raw = mutation.after.raw;
+    mutation.after = after;
+    write_json(
+        &context
+            .dir
+            .join("checkpoints/mutations")
+            .join(format!("{}.json", mutation.mutation_id)),
+        mutation,
+    )
 }
 
 /// Per-session deterministic I/O fault injection; absent from production builds.

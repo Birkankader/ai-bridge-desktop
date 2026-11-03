@@ -65,6 +65,51 @@ describe('PermissionRulesPanel', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
+  describe('deny rules', () => {
+    let denied: Array<{ id: string; prefix: string }>;
+
+    beforeEach(() => {
+      denied = [{ id: 'deny-1', prefix: 'rm -rf' }];
+      bridge.send.mockImplementation(async (type: string, payload?: { id?: string; prefix?: string }) => {
+        if (type === MessageType.GET_NATIVE_PERMISSION_RULES) return { rules: [], deny: denied };
+        if (type === MessageType.DELETE_NATIVE_PERMISSION_RULE) {
+          denied = denied.filter(rule => rule.id !== payload?.id);
+          return { status: 'ok' };
+        }
+        if (type === MessageType.CREATE_NATIVE_PERMISSION_DENY_RULE) {
+          if (payload?.prefix?.includes(';')) return { status: 'error', error: 'Not plain words.' };
+          denied = [...denied, { id: 'deny-2', prefix: payload?.prefix ?? '' }];
+          return { status: 'ok' };
+        }
+        throw new Error(`unexpected ${type}`);
+      });
+    });
+
+    it('lists, adds and deletes a deny rule', async () => {
+      render(<PermissionRulesPanel />);
+      expect(await screen.findByText('rm -rf')).toBeInTheDocument();
+      const input = screen.getByRole('textbox');
+      fireEvent.change(input, { target: { value: '  git push ' } });
+      fireEvent.submit(input);
+      expect(await screen.findByText('git push')).toBeInTheDocument();
+      expect(bridge.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_PERMISSION_DENY_RULE, { prefix: 'git push' });
+      expect(input).toHaveValue('');
+      fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+      await waitFor(() => expect(screen.queryByText('rm -rf')).toBeNull());
+      expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_PERMISSION_RULE, { id: 'deny-1' });
+    });
+
+    it('shows the core refusal and keeps what was typed', async () => {
+      render(<PermissionRulesPanel />);
+      await screen.findByText('rm -rf');
+      const input = screen.getByRole('textbox');
+      fireEvent.change(input, { target: { value: 'rm; x' } });
+      fireEvent.submit(input);
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not plain words.');
+      expect(input).toHaveValue('rm; x');
+    });
+  });
+
   it('requests nothing until the bridge is connected', () => {
     bridge.isConnected = false;
     render(<PermissionRulesPanel />);

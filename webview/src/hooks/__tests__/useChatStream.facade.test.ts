@@ -23,7 +23,7 @@ describe('useChatStream facade', () => {
     expectTypeOf<keyof UseChatStreamOptions['bridge']>().toEqualTypeOf<'isConnected' | 'send' | 'subscribe'>();
     expectTypeOf<keyof UseChatStreamReturn>().toEqualTypeOf<
       | 'messages' | 'isStreaming' | 'streamingMessageId' | 'error' | 'authDiagnosis'
-      | 'addUserMessage' | 'addCommandEcho' | 'clearMessages' | 'loadMessages' | 'prependOlderMessages'
+      | 'addUserMessage' | 'addCommandEcho' | 'clearMessages' | 'loadMessages' | 'prependOlderMessages' | 'prependNativeEvents'
       | 'appendMessage' | 'updateMessage' | 'retry' | 'stop' | 'reportSendError' | 'clearError'
       | 'resetStreamState' | 'systemInit' | 'contextWindowUsage' | 'apiRecoveryStatus' | 'apiRetry'
     >();
@@ -32,7 +32,7 @@ describe('useChatStream facade', () => {
     >();
     expectTypeOf<UseChatStreamReturn['authDiagnosis']>().toEqualTypeOf<{ envApiKeys: string[]; message: string } | null>();
     expectTypeOf<UseChatStreamReturn['contextWindowUsage']>().toEqualTypeOf<
-      { totalTokens: number; contextWindow: number; maxOutputTokens: number } | null
+      { totalTokens: number; contextWindow: number; maxOutputTokens: number; cachedPromptTokens?: number } | null
     >();
     expectTypeOf<ApiRecoveryStatus>().toEqualTypeOf<{
       phase: 'waiting' | 'compacting' | 'continuing' | 'failed';

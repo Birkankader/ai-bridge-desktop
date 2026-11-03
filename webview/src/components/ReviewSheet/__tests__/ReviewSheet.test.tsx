@@ -3,7 +3,7 @@
  *
  * What is asserted is what goes over the wire (the ranges kept, the reason sent
  * with a refusal) and what a keyboard or screen-reader user relies on (the
- * dialog, Escape, focus, the inert shell), not how the cards are laid out.
+ * panel, Escape, focus), not how the cards are laid out.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -114,7 +114,7 @@ const position = () =>
     .filter((el) => !el.closest('[hidden]'))
     .map((el) => el.textContent);
 const noStepper = () => screen.queryAllByText(/^\d+ \/ \d+$/).filter((el) => !el.closest('[hidden]')).length === 0;
-const sheet = () => screen.findByRole('dialog', {}, { timeout: 4000 });
+const sheet = () => screen.findByRole('complementary', {}, { timeout: 4000 });
 
 // The sheet's body is a lazy chunk; load it once up front so a slow first import
 // (a cold cache, a busy machine) is not mistaken for a sheet that never opens.
@@ -138,17 +138,18 @@ describe('opening and closing', () => {
   it('draws nothing until a review is asked for', () => {
     mountSheet();
 
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
   });
 
-  it('opens as a modal dialog named by the file under review', async () => {
+  it('opens as a panel beside the conversation, named by the file under review', async () => {
     mountSheet();
 
     open(() => useReviewSheet().openProposal('toolu_1'));
 
-    const dialog = await sheet();
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
-    await waitFor(() => expect(dialog).toHaveAccessibleName(/cart\.ts/));
+    const panel = await sheet();
+    expect(panel).not.toHaveAttribute('aria-modal');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(panel).toHaveAccessibleName(/cart\.ts/));
     expect(await screen.findAllByTestId('review-hunk')).toHaveLength(2);
   });
 
@@ -159,46 +160,85 @@ describe('opening and closing', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
     expect(resolveDiff).not.toHaveBeenCalled();
     expect(deny).not.toHaveBeenCalled();
   });
 
-  it('closes when the dimmed conversation is clicked', async () => {
+  it('leaves Escape to the conversation after a click on its plain text', async () => {
+    mountSheet();
+    open(() => useReviewSheet().openProposal('toolu_1'));
+    const panel = await sheet();
+    await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
+
+    fireEvent.pointerDown(document.body);
+    act(() => (document.activeElement as HTMLElement).blur());
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
+  });
+
+  it('leaves Escape to the conversation while focus is there', async () => {
+    mountSheet();
+    open(() => useReviewSheet().openProposal('toolu_1'));
+    await sheet();
+    const composer = screen.getByRole('button', { name: 'composer' });
+    act(() => composer.focus());
+
+    fireEvent.keyDown(composer, { key: 'Escape' });
+
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
+  });
+
+  it('stays open when the conversation beside it is clicked', async () => {
     mountSheet();
     open(() => useReviewSheet().openProposal('toolu_1'));
     await sheet();
 
-    fireEvent.click(screen.getByTestId('review-sheet-scrim'));
+    fireEvent.click(screen.getByRole('button', { name: 'composer' }));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
   });
 
   it('closes from the close button and from useReviewSheet().close()', async () => {
     mountSheet();
     open(() => useReviewSheet().openProposal('toolu_1'));
     fireEvent.click(await screen.findByRole('button', { name: 'Close review' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
 
     open(() => useReviewSheet().openProposal('toolu_1'));
     await sheet();
     open(() => useReviewSheet().close());
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
   });
 
-  it('makes the shell inert while open, and gives it back on close', async () => {
+  it('leaves the shell usable while open', async () => {
     const { container } = mountSheet();
     const shell = container.querySelector('[data-app-shell]') as HTMLElement;
 
     open(() => useReviewSheet().openProposal('toolu_1'));
     await sheet();
-    expect(shell).toHaveAttribute('inert');
 
-    open(() => useReviewSheet().close());
-    await waitFor(() => expect(shell).not.toHaveAttribute('inert'));
+    expect(shell).not.toHaveAttribute('inert');
   });
 
-  it('takes focus into the dialog and puts it back where it was on close', async () => {
+  it('does not take the caret out of a text field when it opens by itself', async () => {
+    mountSheet();
+    const field = document.createElement('textarea');
+    document.body.appendChild(field);
+    field.focus();
+
+    open(() => useReviewSheet().openProposal('toolu_1'));
+    await sheet();
+    await screen.findAllByTestId('review-hunk');
+
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
+  it('takes focus into the panel and puts it back where it was on close', async () => {
     mountSheet();
     const opener = screen.getByRole('button', { name: 'composer' });
     opener.focus();
@@ -212,17 +252,18 @@ describe('opening and closing', () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it('keeps Tab inside the dialog', async () => {
+  it('does not trap focus: it can leave for the conversation', async () => {
     mountSheet();
     open(() => useReviewSheet().openProposal('toolu_1'));
-    const dialog = await sheet();
+    await sheet();
     await screen.findAllByTestId('review-hunk');
 
     const stray = document.createElement('button');
     document.body.appendChild(stray);
     act(() => stray.focus());
 
-    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    expect(document.activeElement).toBe(stray);
     stray.remove();
   });
 });
@@ -245,7 +286,7 @@ describe('answering a proposal', () => {
       allowAllEditsThisSession: false,
     });
     expect(resolveDiff.mock.calls[0][0].editedContent).toBeUndefined();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
   });
 
   it('sends only the blocks the reviewer kept', async () => {
@@ -301,7 +342,7 @@ describe('answering a proposal', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Accept Ctrl/ }));
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('diffPage.resolveFailed'));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Accept Ctrl/ })).toBeEnabled();
   });
 
@@ -315,7 +356,7 @@ describe('answering a proposal', () => {
     const banner = await screen.findByRole('alert');
     expect(banner).toHaveTextContent('diffPage.baseChanged.held');
     // The question is still open, so the sheet that answers it is too.
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
     expect(within(banner).getByRole('button', { name: 'diffPage.baseChanged.refresh' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /^Accept Ctrl/ })).toBeEnabled();
     expect(toastError).not.toHaveBeenCalled();
@@ -363,7 +404,7 @@ describe('answering a proposal', () => {
     open(() => useReviewSheet().openProposal('toolu_gone'));
 
     expect(await screen.findByText('Nothing left to review here')).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName('Nothing left to review here');
+    expect(screen.getByRole('complementary')).toHaveAccessibleName('Nothing left to review here');
   });
 });
 
@@ -390,7 +431,7 @@ describe('rejecting with an explanation', () => {
     await waitFor(() => expect(deny).toHaveBeenCalledTimes(1));
     expect(deny).toHaveBeenCalledWith('toolu_1', 'ctrl-1', 'Use the shorter label.', 'sess-1');
     expect(resolveDiff).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
   });
 
   it('puts the line notes under the explanation', async () => {
@@ -444,16 +485,16 @@ describe('rejecting with an explanation', () => {
 
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('review-note-composer')).toBeNull();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Reject and explain' }));
     expect(screen.getByTestId('review-explain')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('review-explain')).toBeNull();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('complementary')).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
   });
 
   it('opens the explanation from the reject shortcut', async () => {
@@ -484,12 +525,12 @@ describe('several proposals waiting', () => {
     open(() => useReviewSheet().openProposal('toolu_1'));
 
     await waitFor(() => expect(position()).toEqual(['1 / 2']));
-    expect(screen.getByRole('dialog')).toHaveAccessibleName(/cart\.ts/);
+    expect(screen.getByRole('complementary')).toHaveAccessibleName(/cart\.ts/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Next file' }));
 
     expect(position()).toEqual(['2 / 2']);
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName(/prices\.ts/));
+    await waitFor(() => expect(screen.getByRole('complementary')).toHaveAccessibleName(/prices\.ts/));
     expect(screen.getByRole('button', { name: 'Next file' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Previous file' }));
@@ -524,11 +565,11 @@ describe('several proposals waiting', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Accept Ctrl/ }));
 
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName(/prices\.ts/));
+    await waitFor(() => expect(screen.getByRole('complementary')).toHaveAccessibleName(/prices\.ts/));
     expect(noStepper()).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /^Accept Ctrl/ }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
     expect(resolveDiff.mock.calls.map((c) => c[0].toolUseId)).toEqual(['toolu_1', 'toolu_2']);
   });
 
@@ -600,7 +641,7 @@ describe('the edits already made', () => {
     open(() => useReviewSheet().openSessionChanges([file1, file2], '/repo/src/cart.ts'));
 
     expect(await screen.findByTestId('review-session-file')).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveAccessibleName(/cart\.ts/);
+    expect(screen.getByRole('complementary')).toHaveAccessibleName(/cart\.ts/);
     const card = await screen.findByTestId('review-hunk');
     // The record's own numbers: line 7, not a count from the snippet.
     expect(within(card).getAllByRole('option')[1]).toHaveTextContent('7');
@@ -614,7 +655,7 @@ describe('the edits already made', () => {
     mountSheet();
     open(() => useReviewSheet().openSessionChanges([file1, file2], '/repo/README.md'));
 
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName(/README\.md/));
+    await waitFor(() => expect(screen.getByRole('complementary')).toHaveAccessibleName(/README\.md/));
   });
 
   it('says so, and draws no diff, for a Write over a file whose previous version was not recorded', async () => {
@@ -635,7 +676,7 @@ describe('the edits already made', () => {
     expect(await screen.findByText(/was not recorded, so line numbers are left out/)).toBeInTheDocument();
   });
 
-  it('opens at 88% and lets the same review fill the window and come back', async () => {
+  it('opens beside the chat and lets the same review fill the window and come back', async () => {
     mountSheet();
     open(() => useReviewSheet().openSessionChanges([file1]));
     const dialog = await sheet();
@@ -645,9 +686,9 @@ describe('the edits already made', () => {
     expect(dialog).toHaveAttribute('data-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Restore review size' })).toHaveAttribute('aria-pressed', 'true');
 
-    // Escape still belongs to the dialog after the size change.
+    // Escape still belongs to the panel after the size change.
     fireEvent.keyDown(window, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('complementary')).toBeNull());
   });
 
   it('wraps long lines by default and leaves the choice in the local view', async () => {
@@ -741,7 +782,7 @@ describe('the edits already made', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Next file' }));
 
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveAccessibleName(/README\.md/));
+    await waitFor(() => expect(screen.getByRole('complementary')).toHaveAccessibleName(/README\.md/));
     expect(position()).toEqual(['2 / 2']);
   });
 

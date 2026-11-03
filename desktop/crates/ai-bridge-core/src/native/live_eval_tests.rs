@@ -8,6 +8,11 @@
 //! Each scenario runs through the real native runtime in a temporary project. Every approval is
 //! answered once with "allow"; the report records turns, tool calls, errors and duration. These
 //! are observations, not assertions: a small model may fail a scenario, and the report says so.
+//!
+//! `NATIVE_EVAL_REPORT=<file>` keeps the whole report. `NATIVE_EVAL_SUMMARY=<file>` keeps one small row
+//! per scenario (requests, prompt tokens, cached tokens and share, duration, outcome) to compare two
+//! runs by. `record_provider_fixture` writes one reply as a replay fixture; see
+//! `tests/data/native_replay/README.md`.
 use super::*;
 use crate::tasks::{TurnRequest, Work};
 use crate::testing::{RecordingSink, TestRig};
@@ -497,8 +502,21 @@ async fn run_scenario(rig: &TestRig, index: usize, scenario: &Scenario) -> Value
     };
     let usage =
         json!({"promptTokens": sum("prompt_tokens"), "completionTokens": sum("completion_tokens")});
+    let result = if timed_out {
+        "timedOut"
+    } else if outcome.is_err() {
+        "error"
+    } else if !turn_completed {
+        "notCompleted"
+    } else if check {
+        "passed"
+    } else {
+        "failed"
+    };
+    let summary = scenario_summary(scenario.name, &records, ms, result);
     json!({
         "scenario": scenario.name,
+        "summary": summary,
         "scenarioVersion": SCENARIO_VERSION,
         "commit": source_commit(),
         "model": std::env::var("NATIVE_EVAL_MODEL").unwrap_or_default(),
@@ -520,6 +538,188 @@ async fn run_scenario(rig: &TestRig, index: usize, scenario: &Scenario) -> Value
         "usage": usage,
         "lastText": redact(&full_answer.chars().take(300).collect::<String>()),
     })
+}
+
+/// One scenario in the numbers two runs are compared by. `requests` counts what the provider was asked,
+/// `cachedShare` is the part of the prompt tokens the provider reported as cached.
+fn scenario_summary(name: &str, records: &[Value], duration_ms: u64, outcome: &str) -> Value {
+    let usage: Vec<&Value> = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "usage")
+        .map(|record| &record["event"]["usage"])
+        .collect();
+    let prompt: u64 = usage
+        .iter()
+        .filter_map(|usage| usage["prompt_tokens"].as_u64())
+        .sum();
+    let cached: u64 = usage
+        .iter()
+        .filter_map(|usage| provider::cached_prompt_tokens(usage))
+        .sum();
+    let requests = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "provider_request")
+        .count();
+    json!({
+        "scenario": name,
+        "requests": requests,
+        "promptTokens": prompt,
+        "cachedTokens": cached,
+        "cachedShare": if prompt == 0 { Value::Null } else { json!(cached as f64 / prompt as f64) },
+        "durationMs": duration_ms,
+        "outcome": outcome,
+    })
+}
+
+/// Writes one reply as a replay fixture and its description. Only the response body and what is named
+/// here are written, never a request header, and nothing is written when the key appears in either.
+fn write_recorded_fixture(
+    folder: &Path,
+    name: &str,
+    reply: (u16, &str, &[u8]),
+    model: &str,
+    key: &str,
+) -> Result<(), String> {
+    use base64::Engine as _;
+    let (status, content_type, body) = reply;
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err("The fixture name must be letters, digits, - and _.".into());
+    }
+    if key.is_empty() {
+        return Err("The key is needed to scan what would be written.".into());
+    }
+    let meta = serde_json::to_vec_pretty(&json!({
+        "recorded": true,
+        "status": status,
+        "contentType": content_type,
+        "model": model,
+        "recordedAt": crate::time::iso_now(),
+    }))
+    .map_err(|error| error.to_string())?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(key);
+    for text in [body, &meta[..]] {
+        for secret in [key.as_bytes(), encoded.as_bytes()] {
+            if text.windows(secret.len()).any(|part| part == secret) {
+                return Err("The reply holds the API key, so nothing was written.".into());
+            }
+        }
+    }
+    std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    let extension = if content_type.contains("event-stream") {
+        "sse"
+    } else {
+        "json"
+    };
+    std::fs::write(folder.join(format!("{name}.{extension}")), body)
+        .map_err(|error| error.to_string())?;
+    std::fs::write(folder.join(format!("{name}.meta.json")), meta)
+        .map_err(|error| error.to_string())
+}
+
+/// Run by hand only. One streamed request, and its reply as a fixture.
+#[tokio::test]
+#[ignore = "records from a live gateway; set NATIVE_EVAL_ENDPOINT, NATIVE_EVAL_MODEL, NATIVE_EVAL_API_KEY, NATIVE_EVAL_RECORD_OUT and NATIVE_EVAL_RECORD_NAME"]
+async fn record_provider_fixture() {
+    let var = |name: &str| std::env::var(name).unwrap_or_default();
+    let (endpoint, model, key) = (
+        var("NATIVE_EVAL_ENDPOINT"),
+        var("NATIVE_EVAL_MODEL"),
+        var("NATIVE_EVAL_API_KEY"),
+    );
+    let (out, name) = (
+        var("NATIVE_EVAL_RECORD_OUT"),
+        var("NATIVE_EVAL_RECORD_NAME"),
+    );
+    if [&endpoint, &model, &key, &out, &name]
+        .iter()
+        .any(|value| value.is_empty())
+    {
+        println!("The NATIVE_EVAL_* variables of this recorder are required; nothing was run.");
+        return;
+    }
+    let prompt = std::env::var("NATIVE_EVAL_RECORD_PROMPT").unwrap_or_else(|_| "Say hello.".into());
+    let reply = reqwest::Client::new()
+        .post(&endpoint)
+        .bearer_auth(&key)
+        .header("content-type", "application/json")
+        .body(
+            json!({"model":model,"stream":true,"messages":[{"role":"user","content":prompt}]})
+                .to_string(),
+        )
+        .send()
+        .await
+        .expect("the request could not be sent");
+    let status = reply.status().as_u16();
+    let content_type = reply
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let body = reply.bytes().await.expect("the reply could not be read");
+    write_recorded_fixture(
+        Path::new(&out),
+        &name,
+        (status, &content_type, &body),
+        &model,
+        &key,
+    )
+    .unwrap();
+    println!("status {status}, {} bytes written to {out}", body.len());
+}
+
+#[test]
+fn a_recorded_fixture_never_holds_the_key() {
+    use base64::Engine as _;
+    let folder = tempfile::tempdir().unwrap();
+    let key = "sk-recording-secret";
+    let write = |name: &str, body: &[u8]| {
+        write_recorded_fixture(
+            folder.path(),
+            name,
+            (200, "text/event-stream", body),
+            "m",
+            key,
+        )
+    };
+    write("clean", b"data: [DONE]\n\n").unwrap();
+    let sse = folder.path().join("clean.sse");
+    assert_eq!(std::fs::read(sse).unwrap(), b"data: [DONE]\n\n");
+    let meta = std::fs::read_to_string(folder.path().join("clean.meta.json")).unwrap();
+    assert!(!meta.contains(key) && !meta.to_ascii_lowercase().contains("authorization"));
+    let encoded = base64::engine::general_purpose::STANDARD.encode(key);
+    for (name, body) in [
+        ("raw", format!("data: {key}")),
+        ("encoded", format!("data: {encoded}")),
+    ] {
+        assert!(write(name, body.as_bytes()).is_err());
+        assert!(!folder.path().join(format!("{name}.sse")).exists());
+        assert!(!folder.path().join(format!("{name}.meta.json")).exists());
+    }
+    assert!(write("../outside", b"x").is_err());
+}
+
+#[test]
+fn a_summary_counts_requests_tokens_and_the_cached_share() {
+    let records = [
+        json!({"event":{"type":"provider_request"}}),
+        json!({"event":{"type":"usage","usage":{"prompt_tokens":100,"prompt_tokens_details":{"cached_tokens":25}}}}),
+        json!({"event":{"type":"provider_request"}}),
+        json!({"event":{"type":"usage","usage":{"prompt_tokens":300,"prompt_tokens_details":{"cached_tokens":75}}}}),
+        json!({"event":{"type":"text_delta","text":"x"}}),
+    ];
+    assert_eq!(
+        scenario_summary("read", &records, 1500, "passed"),
+        json!({"scenario":"read","requests":2,"promptTokens":400,"cachedTokens":100,"cachedShare":0.25,"durationMs":1500,"outcome":"passed"})
+    );
+    // A provider that reports nothing has no share rather than a share of nothing.
+    let empty = scenario_summary("none", &[], 0, "error");
+    assert_eq!(empty["cachedShare"], Value::Null);
+    assert_eq!(empty["requests"], 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -547,6 +747,10 @@ async fn native_live_gateway_scenarios() {
     }
     if let Ok(path) = std::env::var("NATIVE_EVAL_REPORT") {
         let _ = std::fs::write(path, serde_json::to_vec_pretty(&report).unwrap_or_default());
+    }
+    if let Ok(path) = std::env::var("NATIVE_EVAL_SUMMARY") {
+        let rows: Vec<&Value> = report.iter().map(|row| &row["summary"]).collect();
+        let _ = std::fs::write(path, serde_json::to_vec_pretty(&rows).unwrap_or_default());
     }
     let ok = report.iter().filter(|row| row["ok"] == true).count();
     let answered = report.iter().filter(|row| row["answered"] == true).count();

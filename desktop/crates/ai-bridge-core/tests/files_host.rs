@@ -123,6 +123,9 @@ impl Host for RecordingHost {
             .push(Call::PickFiles(mode, multiple));
         Ok(self.picked.lock().unwrap().clone())
     }
+    async fn pick_save_path(&self, _: &str) -> HostResult<Option<String>> {
+        Ok(None)
+    }
     async fn show_notification(
         &self,
         title: &str,

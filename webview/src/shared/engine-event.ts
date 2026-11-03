@@ -1,34 +1,52 @@
 /** AI Bridge owns this protocol. Provider frames remain separate, unmodified data. */
 export type EngineEvent =
   | { type: 'session_started' }
-  | { type: 'turn_started'; messageId: string; content: string; /** Who started the turn when it was not the user: `goal`. */ origin?: string; attachments?: Array<{ type?: 'image' | 'file'; fileName: string; mimeType?: string; path: string; sha256: string; bytes: number; sourcePath?: string; encoding?: string }> }
+  | { type: 'turn_started'; messageId: string; content: string; /** Who started the turn when it was not the user at a window: `goal`, `headless`. */ origin?: string; attachments?: Array<{ type?: 'image' | 'file'; fileName: string; mimeType?: string; path: string; sha256: string; bytes: number; sourcePath?: string; encoding?: string }> }
   | { type: 'text_delta'; messageId: string; text: string }
-  | { type: 'assistant_message'; messageId: string; text: string }
+  /** The model's thinking while it streams. The same text is on the `assistant_message` it belongs to. */
+  | { type: 'reasoning_delta'; messageId: string; text: string }
+  | { type: 'assistant_message'; messageId: string; text: string; reasoning?: string }
   | { type: 'tool_call'; toolCallId: string; name: string; arguments: Record<string, unknown> }
   | { type: 'permission_requested'; requestId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; preview: unknown }
   | { type: 'permission_resolved'; requestId: string; toolCallId: string; approved: boolean; network?: boolean }
   | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' | 'rule' | 'setting' | 'mode'; rule?: string; network?: boolean }
   | { type: 'permission_rule_notice'; message: string }
   | { type: 'tool_started'; toolCallId: string; name: string }
+  /** A running command's output as it comes, a few frames a second. `skippedBytes` were left out before `text`; the saved file has them. */
+  | { type: 'tool_output_delta'; toolCallId: string; stream: 'stdout' | 'stderr'; text: string; skippedBytes?: number }
   | { type: 'tool_result'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome?: 'completed' | 'error' | 'not_started' | 'unknown' | 'terminated'; mcp?: import('./native-mcp').NativeMcpToolIdentity }
   | { type: 'mcp_response'; serverId: string; configRevision: string; catalogueRevision?: string; toolCallId?: string; method: string; raw: unknown }
+  | { type: 'mcp_script_call'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome: string; mcp: unknown }
   | { type: 'mcp_uncertain'; toolCallId: string; serverId: string; serverName: string; originalToolName: string; configRevision: string; message: string }
+  | { type: 'mcp_server_skipped'; serverId: string; serverName: string; message: string }
+  | { type: 'mcp_reconnected'; serverId: string; serverName: string }
   | { type: 'toolset_snapshot'; toolsetId: string; definitions: unknown[]; mcp: import('./native-mcp').NativeMcpToolRoute[] }
   | { type: 'usage'; usage: unknown; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
   | { type: 'provider_frame'; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
   | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; protocol?: NativeProviderProtocol; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
   | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection' }
+  /** Something a gateway did that the reply survived. On record only; `provider.raw` holds a frame that could not be read. */
+  | { type: 'provider_anomaly'; requestId: string; purpose: string; kind: string }
   /** Automatic recovery from a failure the provider's own retries gave up on, or a stream that broke off. `messageId` is the reply whose partial text was discarded. */
   | { type: 'provider_recovery'; phase: 'waiting'; purpose: 'chat' | 'compaction'; messageId: string | null; kind: string; attempt: number; maxAttempts?: number; delaySeconds: number; retryAt: number; message: string }
   | { type: 'provider_recovery'; phase: 'stopped'; kind: string; attempts: number; message: string }
-  /** The app's own request to go on after a reply was cut off by the output limit. */
-  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output'; attempt: number; maxAttempts?: number }
+  /** The sign-in of this profile is over and only the user can renew it. The turn waits, and goes on after the sign-in. */
+  | { type: 'provider_sign_in_needed'; profileId: string; purpose: string; message: string }
+  | { type: 'provider_sign_in_finished'; profileId: string }
+  /** The app's own request to go on after a reply was cut off by the output limit or stopped by the provider's content filter. */
+  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter'; attempt: number; maxAttempts?: number }
+  /** The prompt this chat set when its context last started over. It stays in front of the history until the next summary. */
+  | { type: 'prompt_prefix'; messages: unknown[] }
+  /** No summary could make the context fit, so this turn sends long tool results cut. The journal keeps them whole. */
+  | { type: 'context_trimmed'; maxToolResultBytes: number; reason: string }
   | { type: 'prompt_context'; rules: Array<{ path: string; bytes: number; truncated: boolean }>; skipped: Array<{ path: string; reason: string }>; skills?: Array<{ name: string; description: string }>; skippedSkills?: Array<{ name: string; reason: string }> }
   | { type: 'response_truncated'; messageId: string; message: string }
   | { type: 'turn_budget_exhausted'; message: string }
   | { type: 'goal_set'; goalId: string; objective: string; status: string; turnsUsed: number; maxTurns?: number }
   | { type: 'goal_updated'; goalId: string; status: string; turnsUsed?: number; maxTurns?: number; reason?: string | null }
   | { type: 'plan_updated'; steps: Array<{ step: string; status: 'pending' | 'in_progress' | 'done' }> }
+  /** `write_plan` replaced the chat's plan document (`plan.md` in the chat's folder). */
+  | { type: 'plan_saved'; bytes: number; sha256: string }
   | { type: 'model_switched'; profileId: string; profileName: string; protocol: NativeProviderProtocol; model: string }
   | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' | 'threshold' }
   | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' | 'threshold' }
@@ -53,11 +71,19 @@ export type EngineEvent =
       timedOut: boolean; context?: boolean; warning?: string | null; toolCallId?: string | null
       systemMessage?: string | null; stderrSummary?: string | null; stdoutSummary?: string | null }
   | { type: 'hook_notice'; message: string }
+  /** A card was declined at once because nobody could answer it (a goal with no window, a headless run). */
+  | { type: 'unattended_decline'; toolCallId: string; name: string; target: string }
+  /** The first built-in turn in this folder: its rule files, which are part of the prompt. */
+  | { type: 'project_rules_notice'; files: string[] }
+  /** This chat was made from an exported file; the records before this one came from there. */
+  | { type: 'chat_imported'; sourceSessionId: string; exportedAt: string | null }
   /** A `UserPromptSubmit` hook blocked this turn's prompt; the turn is left out of the model's view. */
   | { type: 'prompt_blocked'; messageId: string }
   | { type: 'error'; message: string }
   | { type: 'checkpoint_recorded'; checkpointId: string; mutationId: string; toolCallId: string }
   | { type: 'checkpoint_restore_started'; restoreId: string; checkpointId: string }
+  /** The oldest per-turn workspace snapshots of this chat were removed to keep its disk use bounded. */
+  | { type: 'workspace_snapshot_pruned'; runs: string[]; reason: 'turns' | 'size' }
   | { type: 'checkpoint_restore_finished'; restoreId: string; checkpointId: string; status: import('./native-checkpoint').NativeRestoreStatus; files: import('./native-checkpoint').NativeRestoreFile[]; message: string }
   | { type: 'native_apply'; applyId: string; kind: 'task_result' | 'file_revert'; taskId?: string; label?: string; message?: string; files: Array<{ path: string; displayPath?: string; fileLevel?: boolean; beforeText?: string | null; afterText?: string | null; status?: string }> }
   | { type: 'native_apply_finished'; applyId: string; kind: 'task_result' | 'file_revert'; status: string; applied?: string[]; files?: Array<{ path: string; status?: string }>; error?: string | null; message?: string }
@@ -92,8 +118,18 @@ export type NativeCredentialLocation =
   | 'file_private'
   | 'file_profile'
   | 'environment'
+  | 'oauth'
   | 'unknown'
   | 'none';
+
+/** The issuer details of a profile that signs in. Never a client secret: the core refuses other fields. */
+export interface NativeProviderOAuth {
+  authorizationUrl?: string;
+  tokenUrl?: string;
+  deviceAuthorizationUrl?: string;
+  clientId?: string;
+  scopes?: string;
+}
 
 /** One named provider profile as the settings, the picker and the provider events see it: never
  * the stored credential, only whether one is available. */
@@ -103,8 +139,11 @@ export interface NativeProviderProfile {
   protocol: NativeProviderProtocol;
   endpoint: string;
   model: string;
-  credentialSource: 'stored' | 'environment';
+  credentialSource: 'stored' | 'environment' | 'oauth';
   environmentVariable?: string;
+  /** Sign-in details, for `credentialSource: 'oauth'`. The tokens are never here. */
+  oauth?: NativeProviderOAuth;
+  /** A credential is available: for a profile that signs in, it is signed in. */
   hasApiKey: boolean;
   /** Where the key really is, so Settings states the truth; the webview translates the code.
    * Optional because a journal written by an earlier version has no location. */
@@ -112,10 +151,50 @@ export interface NativeProviderProfile {
   /** The key is in the provider file on a host that has Windows Credential Manager. */
   canMoveKeyToStore?: boolean;
   requestBudget: number;
+  /** The user's own number. The window in use is `effectiveContextWindow`. */
   contextWindow?: number | null;
   imageInput: boolean;
   /** Names of process environment variables passed to approved commands; values are never stored. */
   commandEnv: string[];
+  /** Sent as `reasoning_effort` by an OpenAI-compatible profile; absent means the provider's default. */
+  reasoningEffort?: NativeReasoningEffort;
+  /** Sent on each request. Never the credential: the core refuses the headers that would carry it. */
+  headers?: Record<string, string>;
+  /** Merged into an OpenAI-compatible request body; the core refuses the conversation's own keys. */
+  extraBody?: Record<string, unknown>;
+  replayReasoning?: boolean;
+  /** A cheaper model for titles and commit messages; absent means the profile's own model answers them. */
+  sideModel?: string;
+  /** Summaries go to the side model too. */
+  summariesUseSideModel?: boolean;
+  /** False turns off the per-chat `prompt_cache_key` and session headers. Absent means on. */
+  promptCacheKey?: boolean;
+  /** `cache_control` markers on the OpenAI wire, for a gateway that declares them. */
+  cacheMarkers?: boolean;
+  /** The window this profile's model uses, and where it comes from. Absent means unknown. */
+  effectiveContextWindow?: number;
+  contextWindowSource?: 'user' | 'gateway' | 'default';
+  /** What the gateway's model list said about this model, known only for this run of the app. */
+  modelCapabilities?: NativeModelCapabilities;
+}
+
+export type NativeReasoningEffort = 'low' | 'high' | 'max';
+
+export interface NativeModelCapabilities {
+  contextWindow?: number | null;
+  maxOutputTokens?: number | null;
+  imageInput?: boolean | null;
+  reasoning?: boolean | null;
+}
+
+/**
+ * `GET_NATIVE_MODELS`: the models to offer. When the gateway could not give a list, `source` is
+ * `default`, `models` holds the default model and `error` says why.
+ */
+export interface NativeModelList {
+  models: string[];
+  source?: 'gateway' | 'default';
+  error?: string;
 }
 
 /**
@@ -139,6 +218,15 @@ export interface NativeSystemPromptFile {
   custom: boolean;
   /** The file could not be used; the default is in use until the next save. */
   notice?: string | null;
+}
+
+/** The optional formatter after an edit, from the global `native-formatter.json`. */
+export interface NativeFormatterFile {
+  enabled: boolean;
+  extensions: string[];
+  command: string;
+  /** The file could not be used, so no formatter runs until the next save. */
+  notice?: string;
 }
 
 export interface NativeWebSearchFile {

@@ -14,9 +14,19 @@ import { NativeProfilesPanel } from './Model/NativeProfilesPanel';
 import { NativeContextWindowRow } from './Model/NativeContextWindowRow';
 import { NativeImageInputRow } from './Model/NativeImageInputRow';
 import { NativeCommandEnvRow } from './Model/NativeCommandEnvRow';
+import { NativeReasoningEffortRow } from './Model/NativeReasoningEffortRow';
+import { NativeHeadersRow } from './Model/NativeHeadersRow';
+import { NativeExtraBodyRow } from './Model/NativeExtraBodyRow';
+import { NativeReplayReasoningRow } from './Model/NativeReplayReasoningRow';
+import { NativeSideModelRow } from './Model/NativeSideModelRow';
+import { NativeSummaryModelRow } from './Model/NativeSummaryModelRow';
+import { NativePromptCacheKeyRow } from './Model/NativePromptCacheKeyRow';
+import { NativeCacheMarkersRow } from './Model/NativeCacheMarkersRow';
 import { NativeSystemPromptRow } from './Model/NativeSystemPromptRow';
+import { FormatterPanel } from './Model/FormatterPanel';
 import { WebSearchPanel } from './Model/WebSearchPanel';
 import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
+import { NativeSignInRow } from './Model/NativeSignInRow';
 import { NativeProviderTestRow } from './Model/NativeProviderTestRow';
 import { NativeProviderPresetRow } from './Model/NativeProviderPresetRow';
 import { DefaultModelRow } from './Model/DefaultModelRow';
@@ -32,6 +42,7 @@ import { RespectGitignoreRow } from './Chat/RespectGitignoreRow';
 import { FileSuggestionRow } from './Chat/FileSuggestionRow';
 import { ComputerUseRow } from './Chat/ComputerUseRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
+import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
@@ -39,7 +50,12 @@ import { DisableBypassRow } from './Permissions/DisableBypassRow';
 import { PermissionRulesPanel } from './Permissions/PermissionRulesPanel';
 import { CommandsPanel } from './Behaviour/CommandsPanel';
 import { SkillsPanel } from './Behaviour/SkillsPanel';
+import { AgentsPanel } from './Behaviour/AgentsPanel';
 import { HooksPanel } from './Behaviour/HooksPanel';
+import { PluginsPanel } from './Behaviour/PluginsPanel';
+import { ShortcutsPanel } from './Behaviour/ShortcutsPanel';
+import { NativeMonitorPanel } from './Model/NativeMonitorPanel';
+import { NativeUsagePanel } from './Model/NativeUsagePanel';
 import { OpenFilesWithRow } from './Editor/OpenFilesWithRow';
 import { TerminalAppRow } from './Editor/TerminalAppRow';
 import { DiffAutoOpenRow } from './Editor/DiffAutoOpenRow';
@@ -62,9 +78,11 @@ import { UserEnvironment } from './UserEnvironment';
 import { LowResourceRow } from './Advanced/LowResourceRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
 import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
+import { RemoteAccessRow } from './Advanced/RemoteAccessRow';
 import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
+import { UpdateChannelRow } from './About/UpdateChannelRow';
 import { CheckForUpdatesRow } from './About/CheckForUpdatesRow';
 import { AboutAppSection } from './About/AboutAppSection';
 import { PrivacySection } from './About/PrivacySection';
@@ -162,27 +180,64 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-api-key', category: 'model', agent: 'native', kind: 'row', component: NativeApiKeyRow,
     group: 'native.connectionTitle', label: 'native.apiKey', description: 'native.apiKeyDescription',
     keywords: 'native api key anahtar token credential secret kimlik global' },
+  { id: 'native-sign-in', category: 'model', agent: 'native', kind: 'row', component: NativeSignInRow,
+    group: 'native.connectionTitle', label: 'native.signIn.label', description: 'native.signIn.description',
+    keywords: 'native oauth sign in login oturum aç giriş abonelik subscription pkce device code cihaz kodu token issuer client id istemci' },
   { id: 'native-model', category: 'model', agent: 'native', kind: 'row', component: NativeModelRow,
     group: 'native.connectionTitle', label: 'native.model', description: 'native.modelDescription',
     keywords: 'native model gateway model kimliği global' },
   { id: 'native-test', category: 'model', agent: 'native', kind: 'row', component: NativeProviderTestRow,
     group: 'native.connectionTitle', label: 'native.test', description: 'native.testDescription',
     keywords: 'native test bağlantı connection doğrula verify global' },
+  { id: 'native-side-model', category: 'model', agent: 'native', kind: 'row', component: NativeSideModelRow,
+    group: 'native.connectionTitle', label: 'native.sideModel', description: 'native.sideModelDescription',
+    keywords: 'native side model yan model ucuz cheap title başlık commit message mesaj sideModel' },
+  { id: 'native-summary-model', category: 'model', agent: 'native', kind: 'row', component: NativeSummaryModelRow,
+    group: 'native.connectionTitle', label: 'native.summariesUseSideModel', description: 'native.summariesUseSideModelDescription',
+    keywords: 'native side model yan model summary özet compaction sıkıştırma cheap ucuz summariesUseSideModel' },
   { id: 'native-context-window', category: 'model', agent: 'native', kind: 'row', component: NativeContextWindowRow,
     group: 'native.capabilitiesTitle', label: 'native.contextWindow', description: 'native.contextWindowDescription',
     keywords: 'native context bağlam window pencere token kapasite capacity limit' },
   { id: 'native-image-input', category: 'model', agent: 'native', kind: 'row', component: NativeImageInputRow,
     group: 'native.capabilitiesTitle', label: 'native.imageInput', description: 'native.imageInputDescription',
     keywords: 'native image görsel vision multimodal input girdi yetenek capability' },
+  { id: 'native-reasoning-effort', category: 'model', agent: 'native', kind: 'row', component: NativeReasoningEffortRow,
+    group: 'native.capabilitiesTitle', label: 'native.reasoningEffort', description: 'native.reasoningEffortDescription',
+    keywords: 'native reasoning effort reasoningEffort reasoning_effort düşünme düzeyi thinking low high max maliyet cost glm' },
   { id: 'native-command-env', category: 'model', agent: 'native', kind: 'row', component: NativeCommandEnvRow,
     group: 'native.executionTitle', label: 'native.commandEnv', description: 'native.commandEnvDescription',
     keywords: 'native command komut env environment ortam CARGO_HOME JAVA_HOME build toolchain global' },
   { id: 'native-system-prompt', category: 'model', agent: 'native', kind: 'row', component: NativeSystemPromptRow,
     group: 'native.executionTitle', label: 'native.systemPrompt', description: 'native.systemPromptDescription',
     keywords: 'system prompt sistem promptu istem talimat instructions identity kimlik ~/.ai-bridge/native-system-prompt.md' },
+  { id: 'native-headers', category: 'model', agent: 'native', kind: 'row', component: NativeHeadersRow,
+    group: 'native.advancedTitle', label: 'native.headers', description: 'native.headersDescription',
+    keywords: 'native headers başlık başlıklar http request istek gateway ağ geçidi gelişmiş advanced json' },
+  { id: 'native-extra-body', category: 'model', agent: 'native', kind: 'row', component: NativeExtraBodyRow,
+    group: 'native.advancedTitle', label: 'native.extraBody', description: 'native.extraBodyDescription',
+    keywords: 'native extraBody extra body gövde istek request tool_stream clear_thinking thinking gelişmiş advanced json' },
+  { id: 'native-replay-reasoning', category: 'model', agent: 'native', kind: 'row', component: NativeReplayReasoningRow,
+    group: 'native.advancedTitle', label: 'native.replayReasoning', description: 'native.replayReasoningDescription',
+    keywords: 'native replayReasoning reasoning_content düşünme geri gönder replay gelişmiş advanced' },
+  { id: 'native-prompt-cache-key', category: 'model', agent: 'native', kind: 'row', component: NativePromptCacheKeyRow,
+    group: 'native.advancedTitle', label: 'native.promptCacheKey', description: 'native.promptCacheKeyDescription',
+    keywords: 'native prompt_cache_key promptCacheKey önbellek cache anahtar key session oturum x-session-affinity başlık gelişmiş advanced' },
+  { id: 'native-cache-markers', category: 'model', agent: 'native', kind: 'row', component: NativeCacheMarkersRow,
+    group: 'native.advancedTitle', label: 'native.cacheMarkers', description: 'native.cacheMarkersDescription',
+    keywords: 'native cache_control cacheMarkers önbellek işaret marker cache gelişmiş advanced openrouter' },
+  { id: 'native-formatter', category: 'model', agent: 'native', kind: 'panel', component: FormatterPanel,
+    label: 'formatter.title', description: 'formatter.description',
+    keywords: 'formatter biçimlendirici format biçimlendir prettier rustfmt gofmt black edit_file write_file düzenleme ~/.ai-bridge/native-formatter.json' },
   { id: 'web-search', category: 'model', agent: 'native', kind: 'panel', component: WebSearchPanel,
     label: 'webSearch.title', description: 'webSearch.description',
     keywords: 'web search arama internet exa tavily provider sağlayıcı key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
+  { id: 'native-usage', category: 'model', agent: 'native', kind: 'panel', component: NativeUsagePanel,
+    label: 'usage.title', description: 'usage.description',
+    keywords: 'kullanım jeton token tokens usage önbellek cache maliyet cost tüketim günlük daily' },
+
+  { id: 'native-monitor', category: 'model', agent: 'native', kind: 'panel', component: NativeMonitorPanel,
+    label: 'monitor.title', description: 'monitor.description',
+    keywords: 'izleme monitör monitor durum status canlı live çalışan running tekrar retry bekleme wait önbellek cache mcp işlem process günlük journal hata error' },
 
   { id: 'claude-status', category: 'model', agent: 'claude', kind: 'panel', component: ClaudeStatusPanel,
     label: 'harnesses.title', description: 'harnesses.description',
@@ -228,16 +283,25 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'bypass atla izin güvenlik security disableBypassPermissionsMode' },
   { id: 'permission-rules', category: 'behaviour', kind: 'panel', component: PermissionRulesPanel,
     label: 'permissionRules.title', description: 'permissionRules.description',
-    keywords: 'komut kuralı komut kuralları command rule rules prefix önek her zaman izin ver always allow approvals onaylar native-permission-rules' },
+    keywords: 'komut kuralı komut kuralları command rule rules prefix önek her zaman izin ver always allow approvals onaylar deny block never engelle yasak yasakla reddet native-permission-rules' },
   { id: 'commands', category: 'behaviour', kind: 'panel', component: CommandsPanel,
     label: 'commands.title', description: 'commands.description',
     keywords: 'komut komutlar slash command commands $ARGUMENTS açık komutlar your commands ~/.ai-bridge/commands' },
   { id: 'skills', category: 'behaviour', kind: 'panel', component: SkillsPanel,
     label: 'skills.title', description: 'skills.description',
     keywords: 'beceri beceriler yetenek skill skills SKILL.md ~/.ai-bridge/skills read_skill' },
+  { id: 'agents', category: 'behaviour', kind: 'panel', component: AgentsPanel,
+    label: 'agents.title', description: 'agents.description',
+    keywords: 'ajan ajanlar alt görev subagent subagents agent agents delegate_task ~/.ai-bridge/agents native-agents' },
+  { id: 'shortcuts', category: 'behaviour', kind: 'panel', component: ShortcutsPanel,
+    label: 'shortcuts.title', description: 'shortcuts.description',
+    keywords: 'klavye kısayol kısayollar tuş tuşlar keyboard shortcut shortcuts keybinding keybindings hotkey rebind shortcuts' },
   { id: 'hooks', category: 'behaviour', kind: 'panel', component: HooksPanel,
     label: 'hooks.title', description: 'hooks.description',
     keywords: 'kanca kancalar hook hooks native-hooks.json PreToolUse PostToolUse SessionStart UserPromptSubmit Stop matcher komut command zaman aşımı timeout ~/.ai-bridge/native-hooks.json' },
+  { id: 'plugins', category: 'behaviour', kind: 'panel', component: PluginsPanel,
+    label: 'plugins.title', description: 'plugins.description',
+    keywords: 'eklenti eklentiler plugin plugins plugin.json native-plugins.json kur install command komut skill agent ajan hook kanca mcp ~/.ai-bridge/plugins' },
   { id: 'response-language', category: 'behaviour', kind: 'row', component: ResponseLanguageRow, scoped: true,
     group: 'groups.chat', label: 'general.language.label', description: 'general.language.description',
     keywords: 'dil yanıt cevap response language' },
@@ -259,6 +323,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'chat-pagination', category: 'behaviour', kind: 'row', component: ChatPaginationRow, scoped: true,
     group: 'groups.chat', label: 'general.chatPagination.label', description: 'general.chatPagination.description',
     keywords: 'sayfalama pagination eski mesajlar older messages geçmiş history' },
+  { id: 'generate-chat-titles', category: 'behaviour', kind: 'row', component: GenerateChatTitlesRow,
+    group: 'groups.chat', label: 'general.generateChatTitles.label', description: 'general.generateChatTitles.description',
+    keywords: 'başlık sohbet adı title name chat otomatik automatic generateChatTitles' },
   { id: 'computer-use', category: 'behaviour', kind: 'row', component: ComputerUseRow, scoped: true,
     group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
     keywords: 'computer use bilgisayar ekran screen' },
@@ -324,7 +391,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   // MCP servers
   { id: 'mcp-servers', category: 'mcp', kind: 'panel', component: McpServersPanel,
     label: 'common:mcpModal.title',
-    keywords: 'mcp server sunucu araç tool ekle add claude mcp list' },
+    keywords: 'mcp server sunucu araç tool ekle add claude mcp list code mode kod modu mcpCodeMode' },
 
   // About & diagnostics
   { id: 'update-version', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateVersionRow,
@@ -333,6 +400,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'check-updates-on-start', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesOnStartRow,
     label: 'aibridge:updates.checkOnStartLabel', description: 'aibridge:updates.checkOnStartDescription',
     keywords: 'güncelleme update otomatik açılış başlangıç start startup denetle kontrol checkForUpdatesOnStart' },
+  { id: 'update-channel', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateChannelRow,
+    label: 'aibridge:updates.channelLabel', description: 'aibridge:updates.channelDescription',
+    keywords: 'kanal channel beta kararlı stable erken early sürüm release güncelleme update updateChannel' },
   { id: 'check-for-updates', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesRow,
     label: 'aibridge:updates.checkNow',
     keywords: 'güncelle güncelleme update yeni sürüm new version yükle install yeniden başlat restart denetle kontrol' },
@@ -342,6 +412,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'retained-tasks', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RetainedTasksRow,
     label: 'retention.title', description: 'retention.description',
     keywords: 'retention saklama worktree retained disk temizlik cleanup sil delete görev task dosya files blobs depolama storage' },
+  { id: 'remote-access', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RemoteAccessRow,
+    label: 'remote.title', description: 'remote.description',
+    keywords: 'remote access uzaktan erişim telefon phone device cihaz pairing eşleştirme tailscale network ağ port server sunucu' },
   { id: 'environment', category: 'about', group: 'groups.diagnostics', kind: 'row', component: EnvironmentRow,
     label: 'about.versionInfo.environment',
     keywords: 'webview web view sürüm version işletim sistemi os platform environment ortam' },

@@ -605,6 +605,14 @@ impl Scheduler {
         }
     }
 
+    /// Re-arm every chat's reservations, at the start of the app. A built-in chat has no process whose
+    /// start would do it.
+    pub async fn restore_all_schedules(self: &Arc<Self>) {
+        for session_id in self.store.read_all().await.keys() {
+            self.restore_schedules_for_session(session_id).await;
+        }
+    }
+
     /// Clear every armed timer (on shutdown and restart). Does not touch the persisted store.
     pub fn clear_all_timers(&self) {
         let mut engine = self.engine();

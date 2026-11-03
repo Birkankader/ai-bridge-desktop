@@ -58,6 +58,104 @@ async fn with_the_setting_on_and_a_feed_the_start_up_check_announces_an_update()
 }
 
 #[tokio::test]
+async fn the_channel_is_stable_unless_the_setting_says_beta() {
+    let rig = TestRig::new();
+    rig.host.set_updater(feed(Ok(UpdateCheck::UpToDate)));
+    rig.services.app_updates.check().await.unwrap();
+    assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
+
+    // Anything but `beta`, hand-written in the file, is the public feed.
+    std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
+    std::fs::write(
+        rig.paths.settings_file(),
+        "export default { updateChannel: \"nightly\" };\n",
+    )
+    .unwrap();
+    rig.services.app_updates.check().await.unwrap();
+    assert_eq!(
+        rig.host.calls(),
+        vec![HostCall::CheckUpdate, HostCall::CheckUpdate]
+    );
+
+    std::fs::write(
+        rig.paths.settings_file(),
+        "export default { updateChannel: \"beta\" };\n",
+    )
+    .unwrap();
+    rig.services.app_updates.check().await.unwrap();
+    assert_eq!(rig.host.calls().last(), Some(&HostCall::CheckBetaUpdate));
+}
+
+#[tokio::test]
+async fn a_saved_channel_withdraws_what_the_old_one_offered_and_asks_the_new_one() {
+    let rig = TestRig::new();
+    rig.host
+        .set_updater(feed(Ok(UpdateCheck::Available(newer()))));
+    rig.services.app_updates.check().await.unwrap();
+    assert_eq!(announcements(&rig), 1);
+
+    // The new channel has nothing newer: nothing stays on offer that could still be installed.
+    rig.host.set_updater(feed(Ok(UpdateCheck::UpToDate)));
+    rig.services.app_updates.channel_changed().await.unwrap();
+
+    let withdrawn = rig
+        .sink
+        .broadcasts()
+        .iter()
+        .filter(|e| e.kind == MessageType::UPDATE_WITHDRAWN.as_str())
+        .count();
+    assert_eq!(withdrawn, 1);
+    assert_eq!(rig.services.app_updates.announced(), None);
+    assert_eq!(
+        crate::app_update::start_install(&rig.services, false),
+        InstallStart::NothingToInstall
+    );
+}
+
+#[tokio::test]
+async fn a_failed_check_after_a_change_of_channel_costs_nothing() {
+    let rig = TestRig::new();
+    rig.host
+        .set_updater(feed(Err(HostError::Failed("the feed answered 404".into()))));
+    rig.services.app_updates.channel_changed().await.unwrap();
+
+    assert_eq!(rig.services.app_updates.announced(), None);
+    assert_eq!(announcements(&rig), 0);
+    // Nothing was on offer, so nothing is withdrawn either.
+    assert!(rig
+        .sink
+        .broadcasts()
+        .iter()
+        .all(|e| e.kind != MessageType::UPDATE_WITHDRAWN.as_str()));
+}
+
+#[test]
+fn the_beta_channel_offers_the_newer_feed_and_survives_a_broken_one() {
+    let pick = |beta: Result<Option<&'static str>, &'static str>,
+                stable: Result<Option<&'static str>, &'static str>| {
+        newest_of_channels(beta, stable, |version| version)
+    };
+    // The newer of the two, whichever feed it is on.
+    assert_eq!(
+        pick(Ok(Some("0.21.0")), Ok(Some("0.20.1"))),
+        Ok(Some("0.21.0"))
+    );
+    assert_eq!(
+        pick(Ok(Some("0.21.0")), Ok(Some("0.22.0"))),
+        Ok(Some("0.22.0"))
+    );
+    assert_eq!(pick(Ok(Some("0.21.0")), Ok(None)), Ok(Some("0.21.0")));
+    assert_eq!(pick(Ok(None), Ok(Some("0.20.1"))), Ok(Some("0.20.1")));
+    assert_eq!(pick(Ok(None), Ok(None)), Ok(None));
+    // No beta feed at all (a 404, a timeout, bad JSON): the stable answer stands.
+    assert_eq!(pick(Err("404"), Ok(Some("0.20.1"))), Ok(Some("0.20.1")));
+    assert_eq!(pick(Err("404"), Ok(None)), Ok(None));
+    assert_eq!(pick(Ok(Some("0.21.0")), Err("timeout")), Ok(Some("0.21.0")));
+    // Only both failing is a failed check, and it is the stable feed's reason.
+    assert_eq!(pick(Err("404"), Err("timeout")), Err("timeout"));
+}
+
+#[tokio::test]
 async fn an_up_to_date_start_up_check_says_nothing() {
     let rig = TestRig::new();
     rig.host.set_updater(feed(Ok(UpdateCheck::UpToDate)));

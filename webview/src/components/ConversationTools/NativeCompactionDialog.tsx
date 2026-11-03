@@ -86,7 +86,7 @@ function CompactionContent({ sessionId, workingDir }: { sessionId: string; worki
       }
     });
     const reload = subscribe(MessageType.SESSION_LOADED, message => {
-      if (message.payload?.sessionId === sessionId) { setPreview(null); void load(); }
+      if (message.payload?.sessionId === sessionId && !message.payload?.prepend) { setPreview(null); void load(); }
     });
     const mcpChanged = subscribe(MessageType.NATIVE_MCP_SERVERS_UPDATED, () => {
       setPreview(null); setPage(value => value ? { ...value, canCompact: false, accounting: { ...value.accounting, toolsetStale: true } } : value);

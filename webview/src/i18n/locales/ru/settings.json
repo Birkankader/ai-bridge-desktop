@@ -1,4 +1,24 @@
 {
+  "plugins": {
+    "title": "Плагины",
+    "description": "Папки с командами, навыками, агентами, хуками и серверами MCP; каждая выключена, пока вы не включите здесь именно её содержимое.",
+    "install": "Установить из папки",
+    "openFolder": "Открыть папку",
+    "empty": "Плагинов пока нет. Установите плагин из локальной папки.",
+    "stateOn": "Включён",
+    "stateOff": "Выключен",
+    "stateChanged": "Изменён и выключен, пока вы не включите его снова",
+    "stateBroken": "Пропущен",
+    "delete": "Удалить",
+    "commands": "Команды",
+    "skills": "Навыки",
+    "agents": "Агенты",
+    "hooks": "Хуки (запускаются от вашего имени, вне песочницы)",
+    "hooksEnabled": "Эти хуки разрешены.",
+    "enableHooks": "Разрешить эти хуки",
+    "servers": "Серверы MCP (включаются в разделе серверов MCP)",
+    "choicesBroken": "Файл выбора плагинов нельзя использовать, поэтому все плагины выключены: {{reason}}"
+  },
   "hooks": {
     "title": "Хуки",
     "description": "Ваши собственные команды, выполняемые от вашего имени, вне песочницы, в определённые моменты работы агента. Они могут остановить действие или запросить подтверждение; одобрить действие они не могут никогда.",
@@ -32,7 +52,9 @@
     "description": "Global MCP servers for the built-in AI Bridge agent.",
     "protocols": "Supported initialized/session protocols: {{versions}}.",
     "unsupported": "2026-only servers, elicitation, tasks, resource subscriptions/templates and WebSocket are not supported. Sampling is stdio-only and asks for approval per request. OAuth sign-in applies to remote HTTP/SSE servers only. Nontext tool content stays in the original journal and is not sent as model input.",
-    "readyMeaning": "Ready means the last discovery succeeded. Connections close after discovery or each chat turn.",
+    "readyMeaning": "«Готов» означает, что последнее обнаружение прошло успешно. Чат сохраняет соединения между ходами и закрывает их после 30 минут бездействия, при удалении чата и при выходе из приложения.",
+    "codeModeLabel": "Режим кода",
+    "codeModeDescription": "Новые чаты получают три небольших инструмента для поиска и запуска инструментов MCP вместо схемы каждого инструмента в каждом запросе. Полезно при больших серверах. Чат сохраняет выбор, с которым начался, и каждый вызов по-прежнему запрашивает ваше одобрение.",
     "name": "Server name",
     "transport": "Transport",
     "publicConfig": "Public configuration (JSON)",
@@ -72,6 +94,16 @@
       "needs-auth": "Authentication required"
     }
   },
+  "formatter": {
+    "title": "Форматировщик после правок",
+    "description": "Выполняет вашу команду для файла после его правки встроенным агентом. По умолчанию выключен; его сбой никогда не отменяет правку.",
+    "enabled": "Запускать форматировщик",
+    "enabledDescription": "Нужны хотя бы одно расширение и команда.",
+    "extensions": "Расширения файлов",
+    "extensionsDescription": "Через запятую, например .rs, .ts.",
+    "command": "Команда",
+    "commandDescription": "Выполняется в песочнице не дольше 60 секунд. $FILE — это файл; без него путь добавляется в конец."
+  },
   "webSearch": {
     "title": "Веб-поиск",
     "description": "Встроенный агент может искать в интернете через выбранного здесь провайдера. Каждый поиск сначала показывает вам запрос.",
@@ -101,6 +133,25 @@
     "testResults_other": "Вернулось {{count}} результата."
   },
   "native": {
+    "signIn": {
+      "label": "Вход",
+      "description": "Используйте вход через свой OAuth-клиент для этого профиля вместо ключа API.",
+      "use": "Входить вместо ключа API",
+      "noApiKey": "Этот профиль использует вход и не использует ключ API.",
+      "authorizationUrl": "URL авторизации",
+      "tokenUrl": "URL токена",
+      "deviceAuthorizationUrl": "URL авторизации устройства (необязательно)",
+      "clientId": "ID клиента",
+      "scopes": "Области доступа",
+      "signedIn": "Вход выполнен",
+      "notSignedIn": "Вход не выполнен",
+      "browser": "Войти через браузер",
+      "device": "Войти с помощью кода",
+      "cancel": "Отмена",
+      "signOut": "Выйти",
+      "waiting": "Ожидание завершения входа…",
+      "deviceCode": "Введите этот код на {{uri}}:"
+    },
     "connectionTitle": "Подключение AI Bridge",
     "connectionTitleNamed": "Подключение AI Bridge — активный профиль: {{profile}}",
     "preset": "Провайдер",
@@ -116,7 +167,37 @@
     "model": "Модель AI Bridge",
     "modelDescription": "Идентификатор модели, принимаемый шлюзом, для всех проектов.",
     "contextWindow": "Context window (tokens)",
-    "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
+    "contextWindowDescription": "Оставьте пустым, чтобы использовать значение шлюза или значение по умолчанию для GLM-5.3-Flash.",
+    "contextWindowSource": {
+      "user": "Токенов: {{tokens}}, задано вами.",
+      "gateway": "Токенов: {{tokens}}, от шлюза.",
+      "default": "Токенов: {{tokens}}, по умолчанию для GLM-5.3-Flash."
+    },
+    "reasoningEffort": "Глубина рассуждений",
+    "reasoningEffortDescription": "Отправляется как reasoning_effort; если шлюз отклоняет его, выберите «По умолчанию».",
+    "reasoningEffortOptions": {
+      "default": "По умолчанию",
+      "low": "Низкая",
+      "high": "Высокая",
+      "max": "Максимальная"
+    },
+    "requestOptionOpenAiOnly": "Используется только с протоколом, совместимым с OpenAI.",
+    "advancedTitle": "Дополнительные параметры запроса",
+    "headers": "Заголовки запроса",
+    "headersDescription": "JSON-объект, отправляемый как HTTP-заголовки в каждом запросе; только не ключ API.",
+    "extraBody": "Дополнительное тело запроса",
+    "extraBodyDescription": "JSON-объект, добавляемый в каждый запрос, например tool_stream или thinking.clear_thinking.",
+    "jsonObjectError": "Введите JSON-объект или оставьте поле пустым.",
+    "replayReasoning": "Повторно отправлять рассуждения",
+    "replayReasoningDescription": "Отправляет обратно reasoning_content прошлых ответов для шлюзов, которые этого требуют.",
+    "sideModel": "Вспомогательная модель",
+    "sideModelDescription": "Более дешёвая модель для заголовков чатов и сообщений коммитов.",
+    "summariesUseSideModel": "Сводки использует вспомогательная модель",
+    "summariesUseSideModelDescription": "Если выключено, остаётся модель чата: большую часть сводки она читает из кэша.",
+    "promptCacheKey": "Ключ кэша для каждого чата",
+    "promptCacheKeyDescription": "Отправляет постоянный prompt_cache_key чата и заголовки сессии.",
+    "cacheMarkers": "Метки кэша",
+    "cacheMarkersDescription": "Добавляет метки cache_control для шлюзов, которые их объявляют.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -137,6 +218,7 @@
     "clearKey": "Удалить ключ",
     "environmentKey": "Из окружения: {{variable}}",
     "credentialLocation": {
+      "oauth": "Вход выполнен",
       "windows_credential_manager": "Хранится в диспетчере учётных данных Windows",
       "file_private": "Хранится в файле, который можете прочитать только вы",
       "file_profile": "Хранится в файле в вашем профиле",
@@ -233,6 +315,20 @@
     "empty": "Команд пока нет. Добавьте файл Markdown в папку команд.",
     "openFolder": "Открыть папку"
   },
+  "agents": {
+    "title": "Агенты",
+    "description": "Файлы Markdown в вашей папке данных, по одному на агента. Встроенный агент может запустить задачу от имени любого включённого агента, с его инструкциями и инструментами.",
+    "empty": "Агентов пока нет. Добавьте файл .md с description во frontmatter; остальная часть файла — это инструкции.",
+    "readOnly": "Только чтение: работает в режиме плана",
+    "problem": {
+      "name": "В имени файла допустимы буквы, цифры, - и _",
+      "unreadable": "Не удаётся прочитать файл",
+      "symlink": "Ссылки не открываются",
+      "not_utf8": "Файл не в кодировке UTF-8",
+      "too_large": "Файл больше 32 КиБ",
+      "frontmatter": "Файлу нужен закрытый frontmatter с description, читаемые значения tools и read_only и инструкции ниже"
+    }
+  },
   "skills": {
     "title": "Навыки",
     "description": "Папки в вашей собственной папке данных, в каждой — SKILL.md. Каждый включённый навык — это команда / у любого агента, а встроенный агент и Claude Code также используют его сами, когда он подходит. Навык может направлять работу, но никогда не даёт согласие и не добавляет полномочий.",
@@ -303,6 +399,11 @@
     "computerUse": {
       "label": "Управление компьютером (экспериментально)",
       "description": "Позволяет агенту видеть экран и использовать мышь и клавиатуру в пределах его настроек разрешений."
+    },
+    "generateChatTitles": {
+      "label": "Создавать названия чатов",
+      "description": "Называет новый встроенный чат одним коротким запросом к провайдеру после первого ответа.",
+      "globalOnly": "Сохраняется для всех проектов; измените на вкладке «Все проекты»."
     },
     "computerUseFullControl": {
       "label": "Полное управление компьютером",
@@ -391,6 +492,11 @@
     "shell": "Оболочка",
     "project": "Проект",
     "delete": "Удалить",
+    "denyTitle": "Запрещённые команды",
+    "denyDescription": "Отклоняются без карточки, в том числе в режиме полного доступа, в любом проекте.",
+    "denyEmpty": "Запрещённых команд пока нет.",
+    "denyAdd": "Добавить",
+    "denyPlaceholder": "Команда и её первые слова, например git push",
     "inactive": "Неактивно"
   },
   "permissions": {
@@ -561,6 +667,64 @@
       "sourceHint": "Исполняемый файл, папка установки npm или исходники deepseek-harness (запуск как pnpm dsh)."
     }
   },
+  "remote": {
+    "title": "Доступ с другого устройства",
+    "description": "Пользуйтесь этим приложением с телефона или другого компьютера в своей сети.",
+    "open": "Управление",
+    "manageOnComputer": "Это можно изменить только на компьютере, где работает приложение.",
+    "warningTitle": "Что это открывает",
+    "warningAgent": "Сопряжённое устройство может делать всё то же, что и окно здесь, в том числе выполнять команды на этом компьютере через агента.",
+    "warningPlain": "Соединение не зашифровано. На сетевом адресе любой, кто видит трафик, может читать ваши чаты и код, скопировать ключ устройства и действовать от его имени.",
+    "warningNetwork": "Используйте частную сеть, например Tailscale, которая шифрует всё между вашими устройствами. Не используйте это в общедоступном или общем Wi-Fi.",
+    "enabled": "Ожидать подключения других устройств",
+    "address": "Адрес",
+    "addressOther": "Другой адрес",
+    "addressKind": {
+      "loopback": "только этот компьютер",
+      "private": "локальная сеть",
+      "network": "сеть"
+    },
+    "port": "Порт",
+    "hostName": "Имя хоста",
+    "hostNameHint": "Только если вы открываете приложение по имени, а не по адресу.",
+    "openThis": "На другом устройстве откройте",
+    "createCode": "Создать код сопряжения",
+    "codeExpires": "истекает через {{seconds}} с",
+    "devices": "Сопряжённые устройства",
+    "noDevices": "Нет сопряжённых устройств.",
+    "lastUsed": "Последнее использование: {{when}}",
+    "remove": "Удалить",
+    "removeTitle": "Удалить это устройство?",
+    "removeBody": "{{name}} будет сразу отключено, и для возврата понадобится новый код.",
+    "confirmNetworkTitle": "Слушать на {{address}}?",
+    "confirmNetworkBody": "Устройства, которым доступен {{address}}, смогут открыть экран ввода кода, а сопряжённое устройство может выполнять команды на этом компьютере. Трафик к этому адресу не шифруется, если его не шифрует сама сеть.",
+    "confirmNetwork": "Слушать на этом адресе",
+    "reconnecting": "Соединение с компьютером потеряно. Переподключение…",
+    "refused": {
+      "window": "Это управляет окном на компьютере, поэтому отсюда не работает.",
+      "dialog": "Это открывает диалог на компьютере, поэтому отсюда не работает.",
+      "desktop": "Это откроется на экране компьютера, поэтому отсюда не работает.",
+      "update": "Обновления можно устанавливать только на компьютере.",
+      "manage": "Доступом с других устройств можно управлять только на компьютере."
+    },
+    "pair": {
+      "title": "Сопряжение этого устройства",
+      "description": "На компьютере откройте Настройки, затем «Доступ с другого устройства» и создайте код сопряжения.",
+      "code": "Код сопряжения",
+      "submit": "Сопрячь",
+      "wait": "Повторите через {{seconds}} с",
+      "refused": {
+        "no-code": "Кода сопряжения нет. Создайте его на компьютере.",
+        "expired": "Срок действия кода истёк. Создайте новый на компьютере.",
+        "wrong": "Неверный код. Осталось попыток: {{attempts}}.",
+        "used-up": "Слишком много неверных попыток. Создайте новый код на компьютере.",
+        "wait": "Слишком рано после неверной попытки. Подождите немного.",
+        "unsaved": "Компьютер не смог сохранить это устройство. Проверьте приложение на нём.",
+        "network": "Не удалось связаться с компьютером.",
+        "unknown": "Компьютер отклонил этот код."
+      }
+    }
+  },
   "retention": {
     "title": "Retained task files",
     "description": "Worktree copies and saved changes kept from delegated tasks. Review and delete the ones you no longer need.",
@@ -583,5 +747,89 @@
     "confirm": "Delete permanently",
     "deleted": "Deleted {{count}} retained folders.",
     "deleteFailed": "{{count}} folders could not be deleted."
+  },
+  "shortcuts": {
+    "title": "Сочетания клавиш",
+    "description": "Нажмите на сочетание и введите новое.",
+    "resetAll": "Сбросить все",
+    "reset": "Сбросить",
+    "resetOne": "Сбросить: {{name}}",
+    "rebind": "Изменить сочетание для «{{name}}», сейчас {{key}}",
+    "pressKeys": "Нажмите клавиши… (Esc — отмена)",
+    "fixedTitle": "Постоянные клавиши",
+    "refusedInUse": "Это сочетание уже занято: «{{name}}».",
+    "refusedReserved": "Это сочетание редактирует текст, его нельзя занять.",
+    "refusedNeedsModifier": "Используйте вместе с Ctrl, Cmd или Alt либо функциональную клавишу.",
+    "actions": {
+      "command-palette": "Палитра команд",
+      "new-chat": "Новый чат",
+      "new-window": "Новое окно",
+      "search-chats": "Поиск чатов",
+      "toggle-rail": "Показать или скрыть панель сессий",
+      "open-settings": "Открыть настройки",
+      "find-in-chat": "Найти в чате",
+      "toggle-terminal": "Панель терминала",
+      "mention-file": "Упомянуть файл",
+      "command-panel": "Команды поля ввода",
+      "switch-model": "Сменить модель",
+      "rotate-model": "Следующая модель",
+      "clear-conversation": "Очистить разговор",
+      "send-terminal-selection": "Отправить выделенное в терминале в чат"
+    },
+    "fixed": {
+      "cycle-mode": "Следующий режим",
+      "find-next": "Следующее или предыдущее в чате",
+      "zoom": "Увеличить, уменьшить, сбросить",
+      "review-accept": "Принять при проверке",
+      "review-reject": "Отклонить при проверке",
+      "review-next": "Следующий файл при проверке",
+      "review-previous": "Предыдущий файл при проверке"
+    }
+  },
+  "monitor": {
+    "title": "Монитор",
+    "description": "Что сейчас делает встроенный агент; читается только на этом компьютере.",
+    "summary": "Выполняется: {{running}} · занято мест: {{active}}/{{limit}} · в очереди: {{queued}}",
+    "scanning": "Чтение журналов…",
+    "chats": "Чаты",
+    "noChats": "Чатов пока нет.",
+    "state": "Состояние",
+    "running": "Выполняется",
+    "idle": "Простаивает",
+    "waitingUntil": "Ожидание провайдера до {{time}}",
+    "goal": "Цель: {{status}}, ходов: {{turns}}",
+    "turns": "Ходы",
+    "retries": "Повторы",
+    "journal": "Журнал",
+    "unreadable": "Не читается",
+    "olderChats": "Старых чатов не показано: {{count}}",
+    "errors": "Последние ошибки",
+    "noErrors": "Ошибок нет.",
+    "mcp": "Серверы MCP",
+    "noMcp": "Серверов MCP нет.",
+    "tools": "Инструменты: {{count}}",
+    "processes": "Фоновые процессы",
+    "noProcesses": "Фоновых процессов нет.",
+    "exited": "Завершён ({{code}})"
+  },
+  "usage": {
+    "title": "Расход токенов",
+    "description": "Из журналов чатов на этом компьютере. Только токены: цены неизвестны.",
+    "readProject": "Этот проект",
+    "readAll": "Все проекты",
+    "reading": "Чтение журналов…",
+    "empty": "Расход не записан.",
+    "truncated": "Чтение прервано до конца: числа могут быть занижены.",
+    "omitted": "Ещё не показано: {{count}}.",
+    "total": "Всего",
+    "requests": "Запросов: {{count}}",
+    "day": "День",
+    "chat": "Чат",
+    "child": "Дочерний:",
+    "prompt": "Ввод",
+    "cached": "Из кэша",
+    "completion": "Вывод",
+    "cacheShare": "Доля кэша",
+    "notReported": "Нет данных"
   }
 }

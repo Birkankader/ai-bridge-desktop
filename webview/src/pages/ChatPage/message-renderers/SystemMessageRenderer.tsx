@@ -4,6 +4,7 @@ import { useTranslation } from '@/i18n';
 import { NativePlanNotice } from './NativePlanNotice';
 import { NativeHookNotice } from './NativeHookNotice';
 import { NativeGoalNotice } from './NativeGoalNotice';
+import { ProjectRulesNotice } from './ProjectRulesNotice';
 
 interface SystemMessageRendererProps {
   message: LoadedMessageDto;
@@ -19,6 +20,9 @@ export const SystemMessageRenderer: React.FC<SystemMessageRendererProps> = ({ me
   }
   if (message.runtimeId === 'native' && message.nativeHook) {
     return <NativeHookNotice hook={message.nativeHook} />;
+  }
+  if (message.runtimeId === 'native' && message.nativeRulesNotice) {
+    return <ProjectRulesNotice files={message.nativeRulesNotice} />;
   }
   if (message.runtimeId === 'native' && message.nativeCompaction) {
     const event = message.nativeCompaction;

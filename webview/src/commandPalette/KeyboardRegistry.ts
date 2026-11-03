@@ -24,6 +24,11 @@ export class KeyboardRegistry {
     this.bindings.delete(id);
   }
 
+  /** Do what binding [id] does, without its key: the app shell's command palette runs these. */
+  run(id: string): void {
+    void this.bindings.get(id)?.execute();
+  }
+
   /**
    * Handle a keyboard event by checking all registered bindings.
    * Returns true if a binding matched and was executed (event consumed).

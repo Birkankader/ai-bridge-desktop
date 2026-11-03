@@ -54,7 +54,7 @@ The `/` panel sits above the composer at the composer's width, with the app's th
 - `Ctrl+Shift+P` (`⌘Shift+P`) focuses the composer and opens the `/` command panel.
 - On a settings page both first go back to the chat.
 - Neither fires inside a dialog.
-- `Ctrl+K` still searches the session list.
+- `Ctrl+Shift+K` searches the session list.
 
 Both keys are named where shortcuts are listed (the composer's commands button and the palette's "Mention file…" row).
 

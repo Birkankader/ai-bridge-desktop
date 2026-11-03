@@ -6,9 +6,17 @@ import { useBridge } from '@/hooks/useBridge';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useEscapeLayer } from '@/components/escapeLayer';
-import { MessageType, type NativeProviderFile, type NativeProviderProfile } from '@/shared';
+import { useNativeProvider } from '@/pages/SettingsPage/Model/useNativeProvider';
+import {
+  MessageType,
+  type NativeModelList,
+  type NativeProviderFile,
+  type NativeProviderProfile,
+  type NativeReasoningEffort,
+} from '@/shared';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+const EFFORTS = ['default', 'low', 'high', 'max'] as const;
 
 interface NativeModelPickerProps {
   onClose: () => void;
@@ -17,7 +25,8 @@ interface NativeModelPickerProps {
 /**
  * The composer's model picker for the built-in agent: the chat's profile and model, the models
  * the provider itself lists, a typed ID, and every other profile. A choice applies from the next
- * request; picking another profile says once, in one line, that the conversation goes there.
+ * request; picking another profile says once, in one line, that the conversation goes there. The
+ * reasoning effort belongs to the profile, so a gateway that refuses it is cured here as well.
  */
 export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
   useEscapeLayer(true);
@@ -26,6 +35,7 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
   const { send, isConnected } = useBridge();
   const { currentSessionId, workingDirectory } = useSessionContext();
   const { nativeModel, setNativeModel, setNativeModelChoice } = useChatStreamContext();
+  const { update } = useNativeProvider();
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   // Mounted only while open: it closes on Escape and on a press outside itself, and tells the
@@ -70,9 +80,11 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
     setListing(true);
     setListError('');
     try {
-      const result = await send<{ models: string[] }>(MessageType.GET_NATIVE_MODELS,
+      const result = await send<NativeModelList>(MessageType.GET_NATIVE_MODELS,
         refresh ? { profileId, refresh: true } : { profileId });
       setListed(result.models);
+      // A list the gateway could not give still offers the default; the reason stays beside it.
+      setListError(result.error ?? '');
     } catch (failure) {
       setListed([]);
       setListError(failure instanceof Error ? failure.message : String(failure));
@@ -119,6 +131,19 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setBusy(false);
+    }
+  };
+  const [savingEffort, setSavingEffort] = useState(false);
+  const chooseEffort = async (effort: (typeof EFFORTS)[number]) => {
+    if (!profileId || savingEffort) return;
+    setSavingEffort(true);
+    setError('');
+    try {
+      await update({ profileId, reasoningEffort: effort === 'default' ? null : effort as NativeReasoningEffort });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setSavingEffort(false);
     }
   };
   const switching = !!profileId && profileId !== currentProfileId;
@@ -219,6 +244,31 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
           {t('native.modelPickerUse')}
         </button>
       </form>
+      {profile?.protocol === 'openai_chat_completions' && (
+        <>
+          <div className="mx-1 mt-1 border-t border-border-subtle" />
+          <div role="group" aria-label={t('native.reasoningEffort', { ns: 'settings' })} className="px-3 py-1">
+            <div className="text-[0.8461rem] text-text-tertiary">{t('native.reasoningEffort', { ns: 'settings' })}</div>
+            <div className="mt-1 flex flex-wrap gap-1">
+              {EFFORTS.map(effort => (
+                <button
+                  key={effort}
+                  type="button"
+                  aria-pressed={(profile.reasoningEffort ?? 'default') === effort}
+                  disabled={savingEffort}
+                  onClick={() => void chooseEffort(effort)}
+                  className={`rounded border border-border-default px-2 py-0.5 text-[0.8rem] disabled:opacity-45 ${FOCUS} ${
+                    (profile.reasoningEffort ?? 'default') === effort ? 'bg-surface-hover text-text-primary' : 'text-text-secondary hover:bg-surface-hover'
+                  }`}
+                >
+                  {t(`native.reasoningEffortOptions.${effort}`, { ns: 'settings' })}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[0.8rem] text-text-tertiary">{t('native.modelPickerEffortHint')}</p>
+          </div>
+        </>
+      )}
       {error && <p role="alert" className="mx-3 mb-1 text-[0.8rem] text-state-error-fg">{error}</p>}
       <div className="flex justify-end px-3 py-1">
         <button type="button" onClick={onClose} className={`rounded border border-border-default px-2 py-0.5 text-[0.8rem] ${FOCUS}`}>

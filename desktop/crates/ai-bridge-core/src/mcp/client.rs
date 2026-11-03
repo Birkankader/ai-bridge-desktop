@@ -16,17 +16,21 @@
 //! What it deliberately does not do: sign in. A request carries the headers of the config and
 //! nothing else, so an OAuth-protected server answers 401 and the caller says so (see
 //! `getMcpServerToolsHandler`). Server-initiated requests are answered with "method not found",
-//! except `ping`; a caller may install a [`ServerRequestHandler`] for one method (stdio only).
+//! except `ping` and `elicitation/create`, which is declined: this client has no form to show. A
+//! caller may install a [`ServerRequestHandler`] for one method (stdio only).
 
 use super::text::{SseParser, Utf8Decoder};
 use crate::cli::{CliChild, CliStdin, CliStdout, Env, LiveChildren, SpawnSpec};
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Newest legacy initialized revision this client supports; not a universal latest revision.
+/// Newest revision that opens with the `initialize` handshake, which is the one this client speaks.
+/// 2026-07-28 is not a higher number on the same path: it has no handshake and no sessions, and
+/// every request carries its version, so offering it here would be a promise this client breaks.
 pub const LATEST_PROTOCOL_VERSION: &str = "2025-11-25";
 /// `SUPPORTED_PROTOCOL_VERSIONS` of SDK 1.29.
 pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 5] = [
@@ -44,6 +48,9 @@ pub const SUPPORTED_PROTOCOL_VERSIONS: [&str; 5] = [
 pub struct McpError {
     pub message: String,
     pub code: Option<i64>,
+    /// The request never left this process: the connection could not be opened or the pipe was
+    /// already broken. Only this may be sent again, because the server cannot have seen it.
+    pub not_sent: bool,
 }
 
 impl McpError {
@@ -51,6 +58,7 @@ impl McpError {
         Self {
             message: message.into(),
             code: None,
+            not_sent: false,
         }
     }
 
@@ -58,12 +66,24 @@ impl McpError {
         Self {
             message: message.into(),
             code: Some(code),
+            not_sent: false,
         }
     }
 
     /// `MCP error -32000: Connection closed`
     fn connection_closed() -> Self {
         Self::with_code("MCP error -32000: Connection closed", -32000)
+    }
+
+    fn unsent(mut self) -> Self {
+        self.not_sent = true;
+        self
+    }
+
+    /// A failure while answering a server's request in the middle of ours. Ours is already out, so
+    /// nothing about this failure says what became of it.
+    fn after_dispatch(self) -> Self {
+        Self::new(self.message)
     }
 }
 
@@ -90,6 +110,18 @@ pub trait McpTransport: Send {
     fn set_server_request_handler(&mut self, _handler: Arc<dyn ServerRequestHandler>) {}
     fn catalogue_changed(&self) -> bool {
         false
+    }
+    /// The catalogue is being read again, so what was said about the old one no longer holds.
+    fn clear_catalogue_changed(&mut self) {}
+    /// Counts the progress notifications about the request in flight, for a transport that reads
+    /// them. A counter, because the request future holds the transport while it runs.
+    fn progress(&self) -> Option<Arc<AtomicU64>> {
+        None
+    }
+    /// Whether the next request can still reach the server, as far as this side can tell without
+    /// sending anything. A transport with no standing connection has nothing to look at.
+    async fn alive(&mut self) -> bool {
+        true
     }
     /// Release everything: end the process, drop the connection. Best effort, never fails.
     async fn close(&mut self);
@@ -171,14 +203,29 @@ impl McpClient {
     pub fn catalogue_changed(&self) -> bool {
         self.transport.catalogue_changed()
     }
+    /// See [`McpTransport::clear_catalogue_changed`].
+    pub fn clear_catalogue_changed(&mut self) {
+        self.transport.clear_catalogue_changed();
+    }
+    /// See [`McpTransport::progress`]. A transport without one gets a counter that never moves.
+    pub fn progress(&self) -> Arc<AtomicU64> {
+        self.transport.progress().unwrap_or_default()
+    }
+    /// See [`McpTransport::alive`].
+    pub async fn alive(&mut self) -> bool {
+        self.transport.alive().await
+    }
     pub async fn list_tools_page(&mut self, cursor: Option<&str>) -> Result<Value, McpError> {
         self.raw_call("tools/list", cursor.map(|c| json!({"cursor":c})))
             .await
     }
+    /// Asks for progress notifications with the request's own id as its token, which is unique on
+    /// this connection. A server is free to send none.
     pub async fn call_tool(&mut self, name: &str, arguments: &Value) -> Result<Value, McpError> {
+        let token = self.next_id;
         self.raw_call(
             "tools/call",
-            Some(json!({"name":name,"arguments":arguments})),
+            Some(json!({"name":name,"arguments":arguments,"_meta":{"progressToken":token}})),
         )
         .await
     }
@@ -186,9 +233,23 @@ impl McpClient {
         self.raw_call("resources/list", cursor.map(|c| json!({"cursor":c})))
             .await
     }
+    pub async fn list_resource_templates_page(
+        &mut self,
+        cursor: Option<&str>,
+    ) -> Result<Value, McpError> {
+        self.raw_call(
+            "resources/templates/list",
+            cursor.map(|c| json!({"cursor":c})),
+        )
+        .await
+    }
     pub async fn read_resource(&mut self, uri: &str) -> Result<Value, McpError> {
-        self.raw_call("resources/read", Some(json!({"uri":uri})))
-            .await
+        let token = self.next_id;
+        self.raw_call(
+            "resources/read",
+            Some(json!({"uri":uri,"_meta":{"progressToken":token}})),
+        )
+        .await
     }
     pub async fn list_prompts_page(&mut self, cursor: Option<&str>) -> Result<Value, McpError> {
         self.raw_call("prompts/list", cursor.map(|c| json!({"cursor":c})))
@@ -261,29 +322,45 @@ fn answers(message: &Value, id: &Value) -> bool {
     message.get("id") == Some(id) && message.get("method").is_none()
 }
 
-/// What to send back to a request the SERVER made: `ping` is answered, the rest is refused.
+/// What to send back to a request the SERVER made: `ping` is answered, `elicitation/create` is
+/// declined with the answer the protocol has for it (this client has no form to show the user, and
+/// says so with `{"action":"decline"}` rather than an error that fails the server's tool), the rest
+/// is refused.
 fn reply_to_server_request(message: &Value) -> Option<Value> {
     let id = message.get("id")?;
     message.get("method")?;
-    Some(
-        if message.get("method").and_then(Value::as_str) == Some("ping") {
-            json!({ "jsonrpc": "2.0", "id": id, "result": {} })
-        } else {
+    Some(match message.get("method").and_then(Value::as_str) {
+        Some("ping") => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
+        Some("elicitation/create") => {
+            json!({ "jsonrpc": "2.0", "id": id, "result": { "action": "decline" } })
+        }
+        _ => {
             json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "Method not found" } })
-        },
-    )
+        }
+    })
+}
+
+/// Counts a progress notification about the request `id`, whose id is also its progress token.
+fn count_progress(progress: &AtomicU64, incoming: &Value, id: &Value) {
+    if incoming["method"] == "notifications/progress" && incoming["params"]["progressToken"] == *id
+    {
+        progress.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 pub const MAX_NATIVE_RESPONSE: usize = 16 * 1024 * 1024;
 
+/// No read or total limit: a tool may rightly stay silent for minutes, and every native request is
+/// already bounded by its caller (15 seconds for a discovery step, the per-call limit for a tool).
+/// No idle connections: one the server closed while it sat in the pool fails in a way that cannot be
+/// told from a lost answer, and a fresh connection that fails has certainly sent nothing.
 fn native_http_client() -> reqwest::Client {
     let _ = rustls::crypto::ring::default_provider().install_default();
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .retry(reqwest::retry::never())
         .connect_timeout(Duration::from_secs(15))
-        .read_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(60))
+        .pool_max_idle_per_host(0)
         .build()
         .expect("native MCP HTTP client")
 }
@@ -308,6 +385,9 @@ pub struct StdioTransport {
     max_total_bytes: usize,
     catalogue_changed: bool,
     server_requests: Option<Arc<dyn ServerRequestHandler>>,
+    progress: Arc<AtomicU64>,
+    /// Its stdout ended or stopped making sense, whether or not the process is still there.
+    stream_ended: bool,
 }
 
 impl StdioTransport {
@@ -331,6 +411,8 @@ impl StdioTransport {
             max_total_bytes: 4 * MAX_NATIVE_RESPONSE,
             catalogue_changed: false,
             server_requests: None,
+            progress: Arc::default(),
+            stream_ended: false,
         }
     }
 
@@ -338,8 +420,9 @@ impl StdioTransport {
         self.native = true;
         self
     }
-    /// For the app's own server, whose responses are large by nature: each one stays bounded by
-    /// `MAX_NATIVE_RESPONSE`, what a connection delivers altogether does not.
+    /// For a connection that outlives one exchange: each response stays bounded by
+    /// `MAX_NATIVE_RESPONSE`, what the connection delivers altogether does not. Its reader waits for
+    /// whoever reads, so this holds no more in memory.
     pub fn without_total_limit(mut self) -> Self {
         self.max_total_bytes = usize::MAX;
         self
@@ -364,6 +447,8 @@ impl McpTransport for StdioTransport {
             .tracked_by(&self.live);
         if self.native {
             spec.private_diagnostics = true;
+            // A kept connection sits idle for a long time; it must not outlive a crashed app.
+            spec = spec.die_with_parent();
             spec.stdout_limits = Some(crate::cli::StdoutLimits {
                 max_line_bytes: MAX_NATIVE_RESPONSE,
                 max_total_bytes: self.max_total_bytes,
@@ -387,19 +472,23 @@ impl McpTransport for StdioTransport {
 
     async fn request(&mut self, message: Value) -> Result<Value, McpError> {
         let id = message.get("id").cloned().unwrap_or(Value::Null);
-        self.write(&message).await?;
+        // A failed write delivered no complete line: the server reads one message per line.
+        self.write(&message).await.map_err(McpError::unsent)?;
         loop {
             let stdout = self
                 .stdout
                 .as_mut()
                 .ok_or_else(McpError::connection_closed)?;
             let Some(incoming) = stdout.next().await else {
+                self.stream_ended = true;
                 return Err(McpError::connection_closed());
             };
             if incoming["method"] == "notifications/tools/list_changed" {
                 self.catalogue_changed = true;
             }
+            count_progress(&self.progress, &incoming, &id);
             if self.native && incoming.get("__nativeProtocolError").is_some() {
+                self.stream_ended = true;
                 return Err(McpError::new("Malformed MCP stdout; incomplete capture"));
             }
             if answers(&incoming, &id) {
@@ -427,8 +516,26 @@ impl McpTransport for StdioTransport {
     fn catalogue_changed(&self) -> bool {
         self.catalogue_changed
     }
+    fn clear_catalogue_changed(&mut self) {
+        self.catalogue_changed = false;
+    }
     fn set_server_request_handler(&mut self, handler: Arc<dyn ServerRequestHandler>) {
         self.server_requests = Some(handler);
+    }
+    fn progress(&self) -> Option<Arc<AtomicU64>> {
+        Some(Arc::clone(&self.progress))
+    }
+    async fn alive(&mut self) -> bool {
+        let stdin_open = match self.stdin.clone() {
+            Some(stdin) => !stdin.is_closed().await,
+            None => false,
+        };
+        stdin_open
+            && !self.stream_ended
+            && self
+                .child
+                .as_ref()
+                .is_some_and(|child| !child.has_exited() && !child.stdout_overflowed())
     }
     async fn close(&mut self) {
         let Some(child) = self.child.take() else {
@@ -481,7 +588,13 @@ fn network_error(error: &reqwest::Error) -> McpError {
         message = link.to_string();
         current = link.source();
     }
-    McpError::new(message)
+    let failure = McpError::new(message);
+    // No connection, no request: nothing reached the server.
+    if error.is_connect() {
+        failure.unsent()
+    } else {
+        failure
+    }
 }
 
 /// A server on the streamable HTTP transport: every message is a POST to one URL. The answer to a
@@ -494,6 +607,7 @@ pub struct StreamableHttpTransport {
     native: bool,
     catalogue_changed: bool,
     client: Option<reqwest::Client>,
+    progress: Arc<AtomicU64>,
 }
 
 impl StreamableHttpTransport {
@@ -506,6 +620,7 @@ impl StreamableHttpTransport {
             native: false,
             catalogue_changed: false,
             client: None,
+            progress: Arc::default(),
         }
     }
     pub fn native(mut self) -> Self {
@@ -623,11 +738,12 @@ impl McpTransport for StreamableHttpTransport {
                     if incoming["method"] == "notifications/tools/list_changed" {
                         self.catalogue_changed = true;
                     }
+                    count_progress(&self.progress, &incoming, &id);
                     if answers(&incoming, &id) {
                         return Ok(incoming);
                     }
                     if let Some(reply) = reply_to_server_request(&incoming) {
-                        self.post(&reply).await?;
+                        self.post(&reply).await.map_err(McpError::after_dispatch)?;
                     }
                 }
             }
@@ -664,7 +780,7 @@ impl McpTransport for StreamableHttpTransport {
                     }
                     matching = Some(incoming);
                 } else if let Some(reply) = reply_to_server_request(&incoming) {
-                    self.post(&reply).await?;
+                    self.post(&reply).await.map_err(McpError::after_dispatch)?;
                 }
             }
             return matching.ok_or_else(McpError::connection_closed);
@@ -688,6 +804,12 @@ impl McpTransport for StreamableHttpTransport {
 
     fn catalogue_changed(&self) -> bool {
         self.catalogue_changed
+    }
+    fn clear_catalogue_changed(&mut self) {
+        self.catalogue_changed = false;
+    }
+    fn progress(&self) -> Option<Arc<AtomicU64>> {
+        Some(Arc::clone(&self.progress))
     }
     async fn close(&mut self) {
         if self.native {
@@ -734,6 +856,7 @@ pub struct SseTransport {
     received: usize,
     client: Option<reqwest::Client>,
     stream_client: Option<reqwest::Client>,
+    progress: Arc<AtomicU64>,
 }
 
 impl SseTransport {
@@ -752,6 +875,7 @@ impl SseTransport {
             received: 0,
             client: None,
             stream_client: None,
+            progress: Arc::default(),
         }
     }
 
@@ -769,7 +893,7 @@ impl SseTransport {
         self
     }
 
-    /// The next event of the stream.
+    /// The next event of the stream. A stream that ended or failed is gone for good.
     async fn next_event(&mut self) -> Result<(String, String), McpError> {
         loop {
             if let Some(event) = self.pending.pop_front() {
@@ -779,24 +903,34 @@ impl SseTransport {
                 .stream
                 .as_mut()
                 .ok_or_else(McpError::connection_closed)?;
-            let Some(chunk) = stream
-                .chunk()
-                .await
-                .map_err(|error| network_error(&error))?
-            else {
-                return Err(McpError::connection_closed());
+            let chunk = match stream.chunk().await {
+                Ok(Some(chunk)) => chunk,
+                Ok(None) => {
+                    self.stream = None;
+                    return Err(McpError::connection_closed());
+                }
+                Err(error) => {
+                    self.stream = None;
+                    return Err(network_error(&error).after_dispatch());
+                }
             };
-            self.received = self.received.saturating_add(chunk.len());
-            if self.native && self.received > MAX_NATIVE_RESPONSE {
-                return Err(McpError::new(
-                    "MCP response limit exceeded; incomplete capture",
-                ));
-            }
-            let text = self.decoder.push(&chunk);
-            for event in self.parser.feed(&text) {
-                self.pending.push_back((event.event, event.data));
-            }
+            self.feed(&chunk)?;
         }
+    }
+
+    fn feed(&mut self, chunk: &[u8]) -> Result<(), McpError> {
+        self.received = self.received.saturating_add(chunk.len());
+        if self.native && self.received > MAX_NATIVE_RESPONSE {
+            self.stream = None;
+            return Err(McpError::new(
+                "MCP response limit exceeded; incomplete capture",
+            ));
+        }
+        let text = self.decoder.push(chunk);
+        for event in self.parser.feed(&text) {
+            self.pending.push_back((event.event, event.data));
+        }
+        Ok(())
     }
 
     async fn post(&mut self, message: &Value) -> Result<(), McpError> {
@@ -892,6 +1026,9 @@ impl McpTransport for SseTransport {
 
     async fn request(&mut self, message: Value) -> Result<Value, McpError> {
         let id = message.get("id").cloned().unwrap_or(Value::Null);
+        // The limit is per response, as on the other transports: a long turn may rightly read more
+        // than one response's worth from this one stream.
+        self.received = 0;
         self.post(&message).await?;
         loop {
             let (event, data) = self.next_event().await?;
@@ -904,11 +1041,12 @@ impl McpTransport for SseTransport {
             if incoming["method"] == "notifications/tools/list_changed" {
                 self.catalogue_changed = true;
             }
+            count_progress(&self.progress, &incoming, &id);
             if answers(&incoming, &id) {
                 return Ok(incoming);
             }
             if let Some(reply) = reply_to_server_request(&incoming) {
-                self.post(&reply).await?;
+                self.post(&reply).await.map_err(McpError::after_dispatch)?;
             }
         }
     }
@@ -923,6 +1061,34 @@ impl McpTransport for SseTransport {
 
     fn catalogue_changed(&self) -> bool {
         self.catalogue_changed
+    }
+    fn clear_catalogue_changed(&mut self) {
+        self.catalogue_changed = false;
+    }
+    fn progress(&self) -> Option<Arc<AtomicU64>> {
+        Some(Arc::clone(&self.progress))
+    }
+    /// Reads what has already arrived, without waiting: that is the only way to see that the stream
+    /// ended while no request was in flight. What it reads stays queued for the next request.
+    async fn alive(&mut self) -> bool {
+        use futures_util::FutureExt;
+        loop {
+            let Some(stream) = self.stream.as_mut() else {
+                return false;
+            };
+            match stream.chunk().now_or_never() {
+                None => return true,
+                Some(Ok(Some(chunk))) => {
+                    if self.feed(&chunk).is_err() {
+                        return false;
+                    }
+                }
+                Some(_) => {
+                    self.stream = None;
+                    return false;
+                }
+            }
+        }
     }
     async fn close(&mut self) {
         self.stream = None;
@@ -1156,6 +1322,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(sampling["error"]["code"], -32601);
+        // The protocol's own decline: the server's tool goes on knowing the user was not asked.
+        let elicitation = reply_to_server_request(
+            &json!({ "jsonrpc": "2.0", "id": 8, "method": "elicitation/create", "params": {} }),
+        )
+        .unwrap();
+        assert_eq!(
+            elicitation,
+            json!({ "jsonrpc": "2.0", "id": 8, "result": { "action": "decline" } })
+        );
         // A notification (no id) and a response (no method) need no reply.
         assert!(reply_to_server_request(
             &json!({ "jsonrpc": "2.0", "method": "notifications/message" })
@@ -1164,6 +1339,87 @@ mod tests {
         assert!(
             reply_to_server_request(&json!({ "jsonrpc": "2.0", "id": 1, "result": {} })).is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_server_is_a_request_that_was_never_sent() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let url = url::Url::parse(&format!("http://127.0.0.1:{port}/mcp")).unwrap();
+        let transport = StreamableHttpTransport::new(url, vec![]).native();
+        let mut client = McpClient::new(Box::new(transport));
+        let error = client.call_tool("t", &json!({})).await.unwrap_err();
+        assert!(error.not_sent, "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn a_refusal_or_a_failure_after_the_request_left_is_not_called_unsent() {
+        let server = serve(Arc::new(|_| Answer::text(401, "Unauthorized", "no")));
+        let transport = StreamableHttpTransport::new(url_of(&server.base, "/mcp"), vec![]).native();
+        let mut client = McpClient::new(Box::new(transport));
+        let error = client.call_tool("t", &json!({})).await.unwrap_err();
+        assert_eq!(error.code, Some(401));
+        assert!(!error.not_sent);
+        let late = McpError::new("x").unsent().after_dispatch();
+        assert!(!late.not_sent);
+    }
+
+    #[tokio::test]
+    async fn a_call_asks_for_progress_and_the_transport_counts_what_is_about_it() {
+        let server = serve(Arc::new(|request| {
+            let message: Value = serde_json::from_str(&request.body).unwrap();
+            let id = message["id"].clone();
+            let token = message["params"]["_meta"]["progressToken"].clone();
+            let notice = |token: &Value| json!({"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":token,"progress":1}});
+            let reply = json!({"jsonrpc":"2.0","id":id,"result":{"content":[]}});
+            Answer::event_stream(&format!(
+                "event: message\ndata: {}\n\nevent: message\ndata: {}\n\nevent: message\ndata: {reply}\n\n",
+                notice(&token),
+                notice(&json!("someone-else")),
+            ))
+        }));
+        let transport = StreamableHttpTransport::new(url_of(&server.base, "/mcp"), vec![]).native();
+        let mut client = McpClient::new(Box::new(transport));
+        let progress = client.progress();
+        client.call_tool("t", &json!({})).await.unwrap();
+        assert_eq!(progress.load(Ordering::SeqCst), 1);
+        let sent: Value = serde_json::from_str(&server.requests()[0].body).unwrap();
+        assert_eq!(sent["params"]["_meta"]["progressToken"], sent["id"]);
+    }
+
+    #[tokio::test]
+    async fn the_legacy_sse_transport_sees_a_stream_that_ended_between_requests() {
+        // The test server closes the connection after the body, so the stream ends right after the
+        // endpoint event.
+        let server = serve(Arc::new(|_| {
+            Answer::event_stream("event: endpoint\ndata: /messages\n\n")
+        }));
+        let mut transport = SseTransport::new(url_of(&server.base, "/sse"), vec![]).native();
+        transport.start().await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while transport.alive().await {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_silent_tool_outlasts_the_step_limit_on_http() {
+        // The client used to give up after 15 silent seconds, whatever the caller's limit was.
+        let server = serve(Arc::new(|request| {
+            let message: Value = serde_json::from_str(&request.body).unwrap();
+            let reply = json!({"jsonrpc":"2.0","id":message["id"],"result":{"content":[]}});
+            let mut answer = Answer::json(200, "OK", &reply.to_string());
+            answer.delay_ms = 16_000;
+            answer
+        }));
+        let transport = StreamableHttpTransport::new(url_of(&server.base, "/mcp"), vec![]).native();
+        let mut client = McpClient::new(Box::new(transport));
+        let raw = client.call_tool("slow", &json!({})).await.unwrap();
+        assert!(raw["result"]["content"].is_array());
     }
 
     #[test]

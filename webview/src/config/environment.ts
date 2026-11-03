@@ -6,7 +6,8 @@ export const isProd = () => import.meta.env.PROD;
 
 // ── Runtime environment ──────────────────────────────────────────
 // AI Bridge runs as one thing: a Tauri desktop app. A page opened anywhere else (a plain browser)
-// has no host to talk to; main.tsx shows a notice there instead of starting.
+// has no host to talk to; main.tsx shows a notice there instead of starting. The exception is the page
+// the app itself serves to a paired device, once the user has turned that on (isRemotePage).
 //
 // Cache: once the marker is seen it never goes away, so the first positive result is kept to
 // guarantee the answer does not change mid-session. A negative result is not cached.
@@ -24,6 +25,14 @@ export function isDesktop(): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * True when the app on the user's computer served this page to another device: its server adds this tag
+ * to the HTML. It talks to the same host, over a WebSocket (RemoteConnector).
+ */
+export function isRemotePage(): boolean {
+  return typeof document !== 'undefined' && document.querySelector('meta[name="ai-bridge-remote"]') !== null;
 }
 
 /** @internal test-only: reset cached runtime for isolation between test cases */

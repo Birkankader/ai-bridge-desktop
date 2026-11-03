@@ -385,6 +385,8 @@
       "git": "Checked git {{target}}",
       "webFetch": "Fetched {{target}}",
       "webSearch": "Searched the web for {{target}}",
+      "writePlan": "Saved the plan",
+      "readPlan": "Read the saved plan",
       "todo": "Updated the to-do list",
       "agent": "Ran an agent: {{target}}",
       "skill": "Used the skill {{target}}",

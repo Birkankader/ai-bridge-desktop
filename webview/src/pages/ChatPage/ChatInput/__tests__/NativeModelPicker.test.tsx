@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageType, type NativeProviderFile } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
@@ -118,5 +118,63 @@ describe('the built-in agent\'s model picker', () => {
     const client = createTestQueryClient();
     render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
     expect(await screen.findByText(/provider profile was deleted/)).toBeInTheDocument();
+  });
+
+  it('offers the default model beside the gateway\'s words when the list fails', async () => {
+    send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_PROVIDER) return Promise.resolve(provider);
+      if (type === MessageType.GET_NATIVE_MODELS) {
+        return Promise.resolve({ models: ['GLM-5.3-Flash'], source: 'default', error: 'The gateway answered 503: down for maintenance' });
+      }
+      return Promise.resolve({});
+    });
+    const client = createTestQueryClient();
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
+    expect(await screen.findByRole('alert')).toHaveTextContent('down for maintenance');
+    expect(screen.getByRole('button', { name: /GLM-5\.3-Flash/ })).toBeInTheDocument();
+    expect(screen.getByLabelText('Model ID')).toBeEnabled();
+  });
+
+  it('chooses the profile\'s reasoning effort, and Default clears it so a refusal can be cured', async () => {
+    let current: NativeProviderFile = { ...provider, profiles: [{ ...first, reasoningEffort: 'max' }, second] };
+    send.mockImplementation((type: string, payload?: Record<string, unknown>) => {
+      if (type === MessageType.GET_NATIVE_MODELS) return Promise.resolve({ models: ['model-a'] });
+      if (type === MessageType.UPDATE_NATIVE_PROVIDER) {
+        const effort = payload?.reasoningEffort as 'low' | 'high' | 'max' | null;
+        const { reasoningEffort: _dropped, ...rest } = current.profiles![0];
+        current = { ...current, profiles: [effort ? { ...rest, reasoningEffort: effort } : rest, second] };
+      }
+      return Promise.resolve(current);
+    });
+    const client = createTestQueryClient();
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
+    const group = await screen.findByRole('group', { name: 'Reasoning effort' });
+    expect(within(group).getByRole('button', { name: 'Max' })).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => { fireEvent.click(within(group).getByRole('button', { name: 'Default' })); });
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { profileId: 'first', reasoningEffort: null }));
+    await waitFor(() => expect(within(group).getByRole('button', { name: 'Default' })).toHaveAttribute('aria-pressed', 'true'));
+    await act(async () => { fireEvent.click(within(group).getByRole('button', { name: 'High' })); });
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { profileId: 'first', reasoningEffort: 'high' }));
+  });
+
+  it('says why a reasoning effort could not be saved', async () => {
+    send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_PROVIDER) return Promise.resolve(provider);
+      if (type === MessageType.GET_NATIVE_MODELS) return Promise.resolve({ models: ['model-a'] });
+      return Promise.reject(new Error('could not write the provider file'));
+    });
+    const client = createTestQueryClient();
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
+    const low = await screen.findByRole('button', { name: 'Low' });
+    await act(async () => { fireEvent.click(low); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not write the provider file');
+  });
+
+  it('has no reasoning effort for a protocol that does not send it', async () => {
+    const client = createTestQueryClient();
+    render(<NativeModelPicker onClose={() => {}} />, { wrapper: makeQueryWrapper(client) });
+    await screen.findByRole('group', { name: 'Reasoning effort' });
+    fireEvent.click(screen.getByRole('button', { name: /Other provider/ }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Reasoning effort' })).toBeNull());
   });
 });

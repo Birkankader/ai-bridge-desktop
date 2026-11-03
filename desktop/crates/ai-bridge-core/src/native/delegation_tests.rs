@@ -1,6 +1,8 @@
 //! Barrier-controlled gateway tests exercise actual concurrent HTTP requests and synthesis.
 use super::*;
 use crate::tasks::{TurnRequest, Work};
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::OnceLock;
 const WORKTREE_READY_TIMEOUT: Duration = Duration::from_secs(60);
@@ -220,6 +222,29 @@ pub(super) async fn start_in_roots(
             String::from_utf8_lossy(&committed.stderr)
         );
     }
+    run_in_roots(rig, session, cwd, roots, fixture_slot).await
+}
+/// The same turn in a folder that stays as it is, which is to say outside Git if it was.
+async fn start_outside_git(
+    rig: &TestRig,
+    session: &str,
+    cwd: &str,
+) -> tokio::sync::oneshot::Receiver<Result<(), String>> {
+    let fixture_slot = DELEGATION_FIXTURE_SLOTS
+        .get_or_init(|| Arc::new(tokio::sync::Semaphore::new(1)))
+        .clone()
+        .acquire_owned()
+        .await
+        .unwrap();
+    run_in_roots(rig, session, cwd, vec![cwd.into()], fixture_slot).await
+}
+async fn run_in_roots(
+    rig: &TestRig,
+    session: &str,
+    cwd: &str,
+    roots: Vec<std::path::PathBuf>,
+    fixture_slot: tokio::sync::OwnedSemaphorePermit,
+) -> tokio::sync::oneshot::Receiver<Result<(), String>> {
     let native = rig.services.native.clone();
     let mut turn = turn(
         session,
@@ -1184,10 +1209,17 @@ async fn native_delegation_restart_before_capture_keeps_incomplete_results_out_o
         .as_array()
         .unwrap()
         .clone();
-    for task in &tasks {
+    // The read-only sibling has no worktree, so it has no capture to lose.
+    let isolated = tasks
+        .iter()
+        .filter(|task| task["workspace"].is_object())
+        .collect::<Vec<_>>();
+    assert_eq!(isolated.len(), 1);
+    for task in &isolated {
         let tree = std::path::PathBuf::from(task["workspace"]["path"].as_str().unwrap());
         std::fs::remove_file(tree.parent().unwrap().join("result.json")).unwrap();
     }
+    let lost = isolated[0]["taskId"].clone();
     let root_dir = native.store.directory(&cwd, "root").unwrap();
     let records = native.store.read(&cwd, "root").unwrap();
     let kept = records
@@ -1211,13 +1243,16 @@ async fn native_delegation_restart_before_capture_keeps_incomplete_results_out_o
     let request_count = gateway.gateway.requests.lock().unwrap().len();
     let reloaded = reload(&rig);
     let snapshot = reloaded.native_tasks(&cwd, "root", None).unwrap();
-    assert!(snapshot["group"]["tasks"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|t| t["status"] == "interrupted"
-            && t["result"]["inspectionRequired"] == true
-            && t["result"]["changes"]["state"] == "incomplete"));
+    for task in snapshot["group"]["tasks"].as_array().unwrap() {
+        if task["taskId"] == lost {
+            assert_eq!(task["status"], "interrupted", "{task}");
+            assert_eq!(task["result"]["inspectionRequired"], true);
+            assert_eq!(task["result"]["changes"]["state"], "incomplete");
+        } else {
+            assert_eq!(task["status"], "completed", "{task}");
+            assert_eq!(task["result"]["inspectionRequired"], false);
+        }
+    }
     let journal = Mutex::new(reloaded.store.open(&cwd, "root").unwrap());
     reloaded
         .recover_native_results(&cwd, "root", "new-run", &journal)
@@ -1227,7 +1262,9 @@ async fn native_delegation_restart_before_capture_keeps_incomplete_results_out_o
         .read(&cwd, "root")
         .unwrap()
         .iter()
-        .any(|r| r["event"]["type"] == "delegation_recovered_results"));
+        .filter(|r| r["event"]["type"] == "delegation_recovered_results")
+        .flat_map(|r| r["event"]["results"].as_array().unwrap().iter())
+        .any(|task| task["taskId"] == lost));
     assert_eq!(
         gateway.gateway.requests.lock().unwrap().len(),
         request_count
@@ -1392,7 +1429,7 @@ async fn native_delegation_stop_between_acceptance_and_enqueue_does_not_wait_for
     );
 }
 #[tokio::test]
-async fn native_delegation_postspawn_capture_failure_is_uncertain_and_reaped() {
+async fn native_delegation_postspawn_capture_failure_keeps_the_child_and_the_root_turn() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("delegation-capture-failure");
     let gateway = ConcurrentGateway::scenario(false, true).await;
@@ -1410,11 +1447,13 @@ async fn native_delegation_postspawn_capture_failure_is_uncertain_and_reaped() {
     std::fs::create_dir_all(&output).unwrap();
     std::fs::write(output.join(".fail-command-capture"), "").unwrap();
     approve_child(&rig, &cwd, &permission);
-    assert!(tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+    // The other child waits at the gateway; the failure no longer stops it.
+    gateway.release.add_permits(1);
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
         .await
         .unwrap()
         .unwrap()
-        .is_err());
+        .unwrap();
     assert!(
         std::path::Path::new(permission["workspace"]["path"].as_str().unwrap())
             .join("marker.txt")
@@ -1432,11 +1471,21 @@ async fn native_delegation_postspawn_capture_failure_is_uncertain_and_reaped() {
         .iter()
         .find(|t| t["title"] == "Alpha")
         .unwrap();
-    assert_eq!(task["status"], "uncertain");
-    assert!(task["error"]
-        .as_str()
-        .unwrap()
-        .contains("COMMAND_UNCERTAIN:"));
+    assert_ne!(task["status"], "uncertain");
+    let child = rig
+        .services
+        .native
+        .store
+        .read(&cwd, permission["childSessionId"].as_str().unwrap())
+        .unwrap();
+    let result = child
+        .iter()
+        .find(|r| {
+            r["event"]["type"] == "tool_result" && r["event"]["toolCallId"] == "child-command"
+        })
+        .unwrap();
+    assert_eq!(result["event"]["content"]["outputIncomplete"], true);
+    assert_eq!(result["event"]["content"]["inspectionRequired"], true);
     assert!(rig.services.tasks.limiter().snapshot().tasks.is_empty());
 }
 #[tokio::test]
@@ -1923,4 +1972,430 @@ async fn a_childs_pre_deny_stops_the_childs_tool() {
     assert!(!records
         .iter()
         .any(|r| r["event"]["type"] == "hook_run" && r["event"]["hookEvent"] == "PostToolUse"));
+}
+
+fn child_seed(request: &Value) -> bool {
+    json!(request["messages"])
+        .to_string()
+        .contains("independent child coding task")
+}
+fn tool_names(request: &Value) -> Vec<String> {
+    request["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+fn results_by_call(records: &[Value]) -> HashMap<String, Value> {
+    records
+        .iter()
+        .filter(|r| r["event"]["type"] == "tool_result")
+        .map(|r| {
+            (
+                r["event"]["toolCallId"].as_str().unwrap().to_owned(),
+                r["event"].clone(),
+            )
+        })
+        .collect()
+}
+async fn finished_turn(rig: &TestRig, cwd: &str, outside_git: bool) {
+    let finished = if outside_git {
+        start_outside_git(rig, "root", cwd).await
+    } else {
+        start(rig, "root", cwd).await
+    };
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+fn use_gateway(rig: &TestRig, gateway: &Gateway) {
+    rig.services
+        .native
+        .config
+        .update(
+            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+        )
+        .unwrap();
+}
+
+/// The promise behind running without a copy of the project: nothing a read-only child can reach
+/// writes, starts a process or calls out. Each is both left out of its catalogue and refused when
+/// the model calls it anyway.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_only_child_reads_the_parents_folder_outside_git_and_cannot_change_it() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-read-only-outside-git");
+    assert!(!Path::new(&cwd).join(".git").exists());
+    let notes = Path::new(&cwd).join("notes.txt");
+    std::fs::write(&notes, "KEPT_BYTES").unwrap();
+    let marker = Path::new(&cwd).join("marker.txt");
+    let (shell, command) = if cfg!(windows) {
+        ("powershell", "Set-Content -LiteralPath marker.txt started")
+    } else {
+        ("sh", "printf started > marker.txt")
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "launch",
+            "delegate_task",
+            json!({"title":"Reader","prompt":"Read the notes","read_only":true}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::tools(vec![
+            (
+                "write",
+                "write_file",
+                json!({"path":"notes.txt","content":"CHANGED"}),
+            ),
+            (
+                "edit",
+                "edit_file",
+                json!({"path":"notes.txt","old_string":"KEPT","new_string":"LOST"}),
+            ),
+            (
+                "command",
+                "run_command",
+                json!({"shell":shell,"command":command}),
+            ),
+            (
+                "process",
+                "start_process",
+                json!({"shell":shell,"command":command}),
+            ),
+            (
+                "nested",
+                "delegate_task",
+                json!({"title":"Nested","prompt":"No"}),
+            ),
+            ("read", "read_file", json!({"path":"notes.txt"})),
+        ]),
+        Reply::final_text("READ_REPORT"),
+        Reply::final_text("Synthesis"),
+    ])
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    finished_turn(&rig, &cwd, true).await;
+
+    let group = rig
+        .services
+        .native
+        .native_tasks(&cwd, "root", None)
+        .unwrap()["group"]
+        .clone();
+    let task = &group["tasks"][0];
+    assert_eq!(task["status"], "completed", "{group}");
+    assert_eq!(task["readOnly"], true);
+    assert!(task["workspace"].is_null(), "{task}");
+    assert_eq!(task["result"]["text"], "READ_REPORT");
+    assert_eq!(task["result"]["changes"]["state"], "unavailable");
+    assert_eq!(task["result"]["inspectionRequired"], false);
+
+    let requests = gateway.requests.lock().unwrap().clone();
+    let child_request = requests.iter().find(|r| child_seed(r)).unwrap();
+    let names = tool_names(child_request);
+    assert!(names.iter().any(|name| name == "read_file"), "{names:?}");
+    for absent in [
+        "write_file",
+        "edit_file",
+        "apply_patch",
+        "run_command",
+        "start_process",
+        "stop_process",
+        "delegate_task",
+        "follow_up_task",
+    ] {
+        assert!(
+            !names.iter().any(|name| name == absent),
+            "{absent}: {names:?}"
+        );
+    }
+    assert!(
+        !names.iter().any(|name| name.starts_with("mcp_")),
+        "{names:?}"
+    );
+
+    let child = task["childSessionId"].as_str().unwrap();
+    let records = rig.services.native.store.read(&cwd, child).unwrap();
+    let results = results_by_call(&records);
+    for refused in ["write", "edit", "command", "process", "nested"] {
+        assert_eq!(
+            results[refused]["isError"], true,
+            "{refused}: {:?}",
+            results[refused]
+        );
+    }
+    assert_ne!(results["read"]["isError"], true, "{:?}", results["read"]);
+    assert!(results["read"]["content"]
+        .to_string()
+        .contains("KEPT_BYTES"));
+    assert_eq!(std::fs::read_to_string(&notes).unwrap(), "KEPT_BYTES");
+    assert!(!marker.exists());
+
+    // Nothing was prepared, and the task's records hold up without a worktree.
+    let root_records = rig.services.native.store.read(&cwd, "root").unwrap();
+    crate::native::delegation::validate(&root_records).unwrap();
+    assert!(!root_records
+        .iter()
+        .chain(records.iter())
+        .any(|r| r["event"]["type"] == "delegation_worktree_prepared"));
+    let (run, id) = (
+        task["rootRunId"].as_str().unwrap(),
+        task["taskId"].as_str().unwrap(),
+    );
+    let native = &rig.services.native;
+    assert!(native
+        .native_task_worktree_intent(&cwd, "root", run, id, child)
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        native
+            .native_task_execution_roots(&cwd, "root", run, id, child)
+            .unwrap(),
+        vec![std::path::PathBuf::from(&cwd)]
+    );
+    let refused = native
+        .prepare_task_apply(&cwd, "root", id, &[std::path::PathBuf::from(&cwd)])
+        .err()
+        .unwrap();
+    assert!(refused.contains("follow_up_task"), "{refused}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_follow_up_goes_on_with_a_finished_childs_conversation() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-follow-up-read-only");
+    let first = Gateway::new(vec![
+        Reply::tools(vec![(
+            "launch",
+            "delegate_task",
+            json!({"title":"Reader","prompt":"FIRST_MESSAGE","read_only":true}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::final_text("FIRST_REPORT"),
+        Reply::final_text("Synthesis"),
+    ])
+    .await;
+    configure(&rig, &first, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    finished_turn(&rig, &cwd, true).await;
+    let group = rig
+        .services
+        .native
+        .native_tasks(&cwd, "root", None)
+        .unwrap()["group"]
+        .clone();
+    let earlier = group["tasks"][0].clone();
+    let earlier_id = earlier["taskId"].as_str().unwrap().to_owned();
+    let child = earlier["childSessionId"].as_str().unwrap().to_owned();
+
+    let second = Gateway::new(vec![
+        Reply::tools(vec![(
+            "stranger",
+            "follow_up_task",
+            json!({"task_id":"no-such-task","prompt":"Anyone there?"}),
+        )]),
+        Reply::tools(vec![(
+            "follow",
+            "follow_up_task",
+            json!({"task_id":earlier_id,"prompt":"SECOND_MESSAGE"}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::final_text("SECOND_REPORT"),
+        Reply::final_text("Synthesis"),
+    ])
+    .await;
+    use_gateway(&rig, &second);
+    finished_turn(&rig, &cwd, true).await;
+
+    let requests = second.requests.lock().unwrap().clone();
+    let asked = requests.iter().find(|r| child_seed(r)).unwrap();
+    let conversation = json!(asked["messages"]).to_string();
+    for said in ["FIRST_MESSAGE", "FIRST_REPORT", "SECOND_MESSAGE"] {
+        assert!(conversation.contains(said), "{said}: {conversation}");
+    }
+
+    let native = &rig.services.native;
+    let root_records = native.store.read(&cwd, "root").unwrap();
+    crate::native::delegation::validate(&root_records).unwrap();
+    let results = results_by_call(&root_records);
+    assert_eq!(results["stranger"]["isError"], true);
+    let group = native.native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    let task = &group["tasks"][0];
+    assert_eq!(task["childSessionId"], child.as_str(), "{group}");
+    assert_ne!(task["taskId"], earlier_id.as_str());
+    assert_eq!(task["continuedFrom"], earlier_id.as_str());
+    assert_eq!(task["title"], "Reader");
+    assert_eq!(task["readOnly"], true);
+    assert!(task["workspace"].is_null());
+    assert_eq!(task["status"], "completed");
+    // The result is this message's answer, not the conversation's first.
+    assert_eq!(task["result"]["text"], "SECOND_REPORT");
+
+    // One journal, two turns; each task still proves its own ownership.
+    let records = native.store.read(&cwd, &child).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_started")
+            .count(),
+        2
+    );
+    let id = task["taskId"].as_str().unwrap();
+    native
+        .verify_native_task(
+            &cwd,
+            "root",
+            earlier["rootRunId"].as_str().unwrap(),
+            &earlier_id,
+            &child,
+        )
+        .unwrap();
+    native
+        .verify_native_task(
+            &cwd,
+            "root",
+            task["rootRunId"].as_str().unwrap(),
+            id,
+            &child,
+        )
+        .unwrap();
+
+    // Still one child in the rail, which started when it first started.
+    let rows = native.child_sessions(&cwd, "root").unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["taskId"], id);
+    assert_eq!(rows[0]["createdAt"], earlier["createdAt"]);
+    let parent = native.session_parent(&cwd, &child).unwrap().unwrap();
+    assert_eq!(parent["taskId"], id);
+
+    // A later message may name any task of the child; a chat's delete takes the child once.
+    let (_, latest) = native.latest_child_task(&cwd, "root", &earlier_id).unwrap();
+    assert_eq!(latest["taskId"], id);
+    native.begin_native_delete(&cwd, "root").unwrap();
+    native.finish_native_delete(&cwd, "root").unwrap();
+    assert!(!native.store.exists(&cwd, &child));
+}
+
+async fn wait_for_approval(rig: &TestRig, task_id: Option<&str>) -> Value {
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, async {
+        loop {
+            if let Some(r) = events(rig).into_iter().rev().find(|r| {
+                r["event"]["type"] == "delegation_task_updated"
+                    && r["event"]["task"]["status"] == "waiting_permission"
+                    && task_id.is_none_or(|id| r["event"]["task"]["taskId"] != id)
+            }) {
+                return r["event"]["task"].clone();
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_follow_up_to_a_child_that_edited_keeps_its_changes_in_a_new_worktree() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-follow-up-edits");
+    let first = Gateway::new(vec![
+        Reply::tools(vec![(
+            "launch",
+            "delegate_task",
+            json!({"title":"Writer","prompt":"FIRST_MESSAGE"}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::tools(vec![(
+            "alpha",
+            "write_file",
+            json!({"path":"alpha.txt","content":"alpha bytes"}),
+        )]),
+        Reply::final_text("FIRST_REPORT"),
+        Reply::final_text("Synthesis"),
+    ])
+    .await;
+    configure(&rig, &first, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start(&rig, "root", &cwd).await;
+    let earlier = wait_for_approval(&rig, None).await;
+    approve_child(&rig, &cwd, &earlier);
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let earlier_id = earlier["taskId"].as_str().unwrap().to_owned();
+    let child = earlier["childSessionId"].as_str().unwrap().to_owned();
+
+    let second = Gateway::new(vec![
+        Reply::tools(vec![(
+            "follow",
+            "follow_up_task",
+            json!({"task_id":earlier_id,"prompt":"SECOND_MESSAGE"}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::tools(vec![(
+            "beta",
+            "write_file",
+            json!({"path":"beta.txt","content":"beta bytes"}),
+        )]),
+        Reply::final_text("SECOND_REPORT"),
+        Reply::final_text("Synthesis"),
+    ])
+    .await;
+    use_gateway(&rig, &second);
+    let finished = start(&rig, "root", &cwd).await;
+    let next = wait_for_approval(&rig, Some(&earlier_id)).await;
+    assert_eq!(next["childSessionId"], child.as_str());
+    approve_child(&rig, &cwd, &next);
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    let requests = second.requests.lock().unwrap().clone();
+    let asked = requests.iter().find(|r| child_seed(r)).unwrap();
+    let conversation = json!(asked["messages"]).to_string();
+    for said in [
+        "FIRST_REPORT",
+        "SECOND_MESSAGE",
+        "Your execution folder is now",
+    ] {
+        assert!(conversation.contains(said), "{said}: {conversation}");
+    }
+
+    let native = &rig.services.native;
+    crate::native::delegation::validate(&native.store.read(&cwd, "root").unwrap()).unwrap();
+    let group = native.native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    let task = &group["tasks"][0];
+    assert_eq!(task["status"], "completed", "{group}");
+    let id = task["taskId"].as_str().unwrap();
+    assert_eq!(task["workspace"]["worktreeId"], id);
+    assert_ne!(task["workspace"]["path"], earlier["workspace"]["path"]);
+    assert_eq!(task["result"]["changes"]["state"], "ready", "{task}");
+    assert_eq!(task["result"]["text"], "SECOND_REPORT");
+    let folder = Path::new(task["workspace"]["path"].as_str().unwrap());
+    assert_eq!(
+        std::fs::read_to_string(folder.join("alpha.txt")).unwrap(),
+        "alpha bytes"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("beta.txt")).unwrap(),
+        "beta bytes"
+    );
+    assert!(!Path::new(&cwd).join("alpha.txt").exists());
+
+    // The last task's result brings in both messages' work, and only that task can show it.
+    let prepared = native
+        .prepare_task_apply(&cwd, "root", id, &[std::path::PathBuf::from(&cwd)])
+        .unwrap()
+        .unwrap();
+    let summary = prepared.summary();
+    assert_eq!(summary["files"].as_array().unwrap().len(), 2, "{summary}");
+    let rows = native.child_sessions(&cwd, "root").unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
 }

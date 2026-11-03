@@ -5,6 +5,7 @@ import type { ChildSessionRow } from '@/shared';
 import { RailChildRow } from './RailChildRow';
 import { RailSessionRow, type RailSessionStatus } from './RailSessionRow';
 import { useChildSessions } from './useChildSessions';
+import { pinnedFirst, type SessionMarks } from './useSessionMarks';
 
 /** How many chats an opened environment shows before "Show more". */
 export const CHATS_SHOWN = 8;
@@ -32,6 +33,8 @@ interface Props {
   onDelete: (session: SessionMetaDto) => void;
   /** What stands in for an empty list; null draws nothing. */
   empty: string | null;
+  /** Which chats are pinned and unread. Left out, a list shows neither. */
+  marks?: SessionMarks;
   /** The chats this list's chats started, nested under them. Left out, a list shows none. */
   children?: {
     /** The folder a chat of this list lives in. */
@@ -93,13 +96,14 @@ function RailSessionGroup({ row, children, currentSessionId, tabStopId, statusOf
 }
 
 /**
- * The chats under one environment, newest first: the first few, the one that is
- * open or doing something wherever it sits in the list, and "Show more".
+ * The chats under one environment: the pinned ones, then newest first. The first few,
+ * every pinned one, the one that is open or doing something wherever it sits in the
+ * list, and "Show more".
  */
 export function RailChatList(props: Props) {
   const {
     sessions, limit = CHATS_SHOWN, onLimitChange, hasMore, onLoadMore, currentSessionId, tabStopId, statusOf,
-    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, children,
+    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, marks, children,
   } = props;
   const { t } = useTranslation('shell');
 
@@ -107,8 +111,10 @@ export function RailChatList(props: Props) {
     return empty ? <p className="px-2 py-1 text-[0.923rem] text-text-tertiary">{empty}</p> : null;
   }
 
-  const shown = sessions.filter((session, index) => (
-    index < limit || session.id === currentSessionId || session.id === children?.parentOfOpenChat || statusOf(session.id) !== null
+  const ordered = marks ? pinnedFirst(sessions, marks.pinned) : sessions;
+  const shown = ordered.filter((session, index) => (
+    index < limit || marks?.pinned.has(session.id) || session.id === currentSessionId
+    || session.id === children?.parentOfOpenChat || statusOf(session.id) !== null
   ));
   const canShowMore = sessions.length > shown.length || hasMore;
   const showMore = () => {
@@ -131,6 +137,11 @@ export function RailChatList(props: Props) {
           onOpenInNewWindow: () => onOpenInNewWindow(session),
           onRename: (title) => onRename(session, title),
           onDelete: () => onDelete(session),
+          ...(marks ? {
+            pinned: marks.pinned.has(session.id),
+            unread: marks.isUnread(session.id, session.updatedAt),
+            onTogglePin: () => marks.setPinned(session.id, !marks.pinned.has(session.id)),
+          } : {}),
         };
         return children
           ? (

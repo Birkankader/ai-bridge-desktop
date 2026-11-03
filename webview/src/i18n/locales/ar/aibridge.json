@@ -69,6 +69,10 @@
     "providerCredit": "Claude وClaude Code منتجان لشركة Anthropic. يُطوَّر AI Bridge بشكل مستقل وليس منتجًا رسميًا من Anthropic."
   },
   "updates": {
+    "channelLabel": "قناة التحديث",
+    "channelDescription": "تحصل النسخة التجريبية على الإصدارات الجديدة أبكر، وقد تحتوي على أخطاء أكثر.",
+    "channelStable": "مستقرة",
+    "channelBeta": "تجريبية",
     "title": "الإصدار",
     "version": "الإصدار المثبّت",
     "checkOnStartLabel": "التحقق من التحديثات عند البدء",

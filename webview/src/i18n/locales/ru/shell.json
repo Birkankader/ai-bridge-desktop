@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "Закрепить чат",
+    "unpinChat": "Открепить чат",
+    "unread": "Не прочитано",
+    "pinned": "Закреплён",
     "inChats": "В чатах",
     "searching": "Поиск…",
     "label": "Чаты",
@@ -66,5 +70,20 @@
     "maximize": "Развернуть",
     "restore": "Восстановить",
     "close": "Закрыть"
+  },
+  "palette": {
+    "title": "Палитра команд",
+    "placeholder": "Введите команду или название чата",
+    "empty": "Нет совпадений",
+    "newChat": "Новый чат",
+    "newWindow": "Новое окно",
+    "searchChats": "Поиск чатов",
+    "toggleRail": "Показать или скрыть панель сессий",
+    "groupActions": "Действие",
+    "groupSettings": "Настройки",
+    "groupPanels": "Панель",
+    "groupModes": "Режим",
+    "groupCommands": "Команда",
+    "groupChats": "Чат"
   }
 }

@@ -1,27 +1,207 @@
 //! App-owned journals. Every provider record stays intact; no Claude-shaped conversion occurs.
+use super::compaction::context::Digested;
 use crate::{time, Paths};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+mod pages;
+mod writer;
+pub use pages::JournalPage;
+pub use writer::WriterHold;
 
 const INDEX_TAIL: usize = 256;
 fn tail_hash(bytes: &[u8]) -> String {
     let start = bytes.len().saturating_sub(INDEX_TAIL);
     format!("{:x}", Sha256::digest(&bytes[start..]))
 }
+const UNREADABLE: &str = "Native journal has an unreadable record the conversation depends on; it was preserved. Start a new chat or repair a copy before resuming.";
+/// Where the complete lines end: a process that dies mid-write leaves part of its last record behind.
+fn complete_lines(bytes: &[u8]) -> usize {
+    bytes
+        .iter()
+        .rposition(|b| *b == b'\n')
+        .map_or(0, |at| at + 1)
+}
+/// The records of the complete lines, and how many lines could not be read.
+fn parse_lines(bytes: &[u8]) -> (Vec<Value>, usize) {
+    let mut skipped = 0usize;
+    let records: Vec<Value> = bytes[..complete_lines(bytes)]
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.iter().all(u8::is_ascii_whitespace))
+        .filter_map(|line| match serde_json::from_slice(line) {
+            Ok(record) => Some(record),
+            Err(_) => {
+                skipped += 1;
+                None
+            }
+        })
+        .collect();
+    (records, skipped)
+}
+/// The journal's records. One crash or one bad sector must not cost a conversation that ran for days,
+/// so a line that cannot be read is left out, the same way a half-written last line is, as long as the
+/// rest still makes a valid conversation. The file itself keeps every byte.
 fn parse_records(bytes: &[u8], id: &str) -> Result<Vec<Value>, String> {
-    if !bytes.is_empty() && bytes.last() != Some(&b'\n') {
-        return Err(
-            "Native journal has an incomplete final line; it was preserved and cannot be appended."
-                .into(),
-        );
+    let (records, skipped) = parse_lines(bytes);
+    if skipped > 0 && records.is_empty() {
+        return Err(UNREADABLE.into());
     }
-    let text =
-        std::str::from_utf8(bytes).map_err(|_| "Native journal is not UTF-8; it was preserved.")?;
-    let records: Vec<Value> = text.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str(l).map_err(|_| "Native journal has an incomplete record; it was preserved. Start a new chat or repair a copy before resuming.".to_owned())).collect::<Result<_,_>>()?;
-    super::compaction::context::validate(&records, Some(id))?;
-    Ok(records)
+    match super::compaction::context::validate(&records, Some(id)) {
+        Ok(_) => {
+            if skipped > 0 {
+                tracing::warn!(
+                    session = id,
+                    skipped,
+                    "native journal lines could not be read"
+                );
+            }
+            Ok(records)
+        }
+        Err(_) if skipped > 0 => Err(UNREADABLE.into()),
+        Err(error) => Err(error),
+    }
+}
+/// Streaming records: a provider's frames and the text they carried, which the next durable event makes
+/// durable with them. A crash loses at most the reply it was reading, and that reply is asked for again.
+fn streamed(event: &Value) -> bool {
+    matches!(
+        event["type"].as_str(),
+        Some(
+            "provider_frame"
+                | "text_delta"
+                | "reasoning_delta"
+                | "tool_output_delta"
+                | "usage"
+                | "provider_retry"
+                | "provider_anomaly"
+        )
+    )
+}
+/// What a running chat keeps in memory of a streaming record. Nothing reads those back, so a run of
+/// them shrinks to the newest one, which still says how far the journal has come, and no frame is kept.
+/// A chat that runs for days would otherwise hold every frame it ever received. The file stays complete,
+/// and `Store::read` serves it.
+fn keep_in_memory(records: &mut Vec<Value>, mut record: Value) {
+    if streamed(&record["event"]) && record["event"]["type"] != "usage" {
+        if let Some(object) = record.as_object_mut() {
+            object.remove("provider");
+        }
+        if let Some(last) = records.last_mut() {
+            if streamed(&last["event"]) && last["event"]["type"] != "usage" {
+                *last = record;
+                return;
+            }
+        }
+    }
+    records.push(record);
+}
+
+/// Next to the journal of a chat whose goal is being worked on, holding the mode of its last turn. What
+/// lets the app find those chats when it starts without reading every journal; the journal decides.
+const GOAL_WORKING: &str = "goal-working.json";
+/// What a journal handle could not save before it went away, next to the journal. `Store::open` takes
+/// back the records that continue the journal and goes on from them.
+const SET_ASIDE: &str = "journal.held.jsonl";
+/// Past this many bytes waiting for the disk, a turn starts no new model request or tool until the
+/// journal has room again. One reply and its tools are far smaller, so this is the bound on memory.
+pub const HOLD_LIMIT: usize = 64 * 1024 * 1024;
+/// One write while catching up: a nearly full disk still takes records a few at a time.
+const HOLD_BATCH: usize = 1024 * 1024;
+const FIRST_RETRY: Duration = Duration::from_millis(100);
+const LAST_RETRY: Duration = Duration::from_secs(30);
+
+/// How many closed chats keep their records in memory for their next turn.
+const KEPT_CHATS: usize = 4;
+/// What a closed handle had in memory, for the next `Store::open` of the same chat in this process. A
+/// chat that ran for days has a journal far too long to read and parse again for every turn. It is
+/// taken only while the file is still the one the handle left, by its length and times, with nothing
+/// set aside next to it; otherwise the journal is read as before. Only the file's attributes are
+/// looked at: opening a file that was just written to for reading waits while a virus scanner reads
+/// all of it again, and that wait grows with the chat.
+struct Kept {
+    dir: PathBuf,
+    file: FileState,
+    tail: Vec<u8>,
+    seq: u64,
+    records: Vec<Value>,
+    digested: Digested,
+    index: Index,
+}
+type KeptChats = std::sync::Arc<std::sync::Mutex<VecDeque<Kept>>>;
+/// A file's length and times, read without opening it for reading.
+#[derive(PartialEq)]
+struct FileState {
+    length: u64,
+    modified: Option<std::time::SystemTime>,
+    created: Option<std::time::SystemTime>,
+}
+impl FileState {
+    fn of(path: &Path) -> Option<Self> {
+        let metadata = std::fs::metadata(path).ok()?;
+        Some(Self {
+            length: metadata.len(),
+            modified: metadata.modified().ok(),
+            created: metadata.created().ok(),
+        })
+    }
+}
+
+/// Records in the journal's order that the disk refused so far. They are in `Journal::records` and
+/// have their sequence numbers; only the file is behind.
+#[derive(Default)]
+struct Held {
+    lines: VecDeque<Vec<u8>>,
+    bytes: usize,
+    error: Option<String>,
+    delay: Duration,
+    next_try: Option<Instant>,
+    /// The list index waits for the journal to catch up: it must describe bytes on disk.
+    index_behind: bool,
+}
+impl Held {
+    fn push(&mut self, line: Vec<u8>) {
+        self.bytes += line.len();
+        self.lines.push_back(line);
+    }
+    fn failed(&mut self, error: String) {
+        if self.error.as_deref() != Some(error.as_str()) {
+            tracing::warn!(%error, records = self.lines.len(), "native journal is holding records");
+        }
+        self.error = Some(error);
+        self.delay = (self.delay * 2).clamp(FIRST_RETRY, LAST_RETRY);
+        self.next_try = Some(Instant::now() + self.delay);
+    }
+}
+/// What the status line of a chat shows while its journal is behind.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HeldStatus {
+    pub records: usize,
+    pub bytes: usize,
+    pub error: Option<String>,
+}
+/// The records of a set-aside file that carry on from `head`, in order, as (line, record).
+fn set_aside_lines(dir: &Path, head: u64) -> Vec<(Vec<u8>, Value)> {
+    let Ok(bytes) = std::fs::read(dir.join(SET_ASIDE)) else {
+        return Vec::new();
+    };
+    let mut next = head + 1;
+    let mut lines = Vec::new();
+    for line in bytes[..complete_lines(&bytes)].split_inclusive(|b| *b == b'\n') {
+        let Ok(record) = serde_json::from_slice::<Value>(line) else {
+            break;
+        };
+        match record["seq"].as_u64() {
+            Some(seq) if seq < next => continue,
+            Some(seq) if seq == next => next += 1,
+            _ => break,
+        }
+        lines.push((line.to_vec(), record));
+    }
+    lines
 }
 
 /// Cache of the session-list fields. The append-only journal stays authoritative; this is accepted only when
@@ -105,6 +285,9 @@ impl Index {
 #[derive(Clone)]
 pub struct Store {
     root: PathBuf,
+    /// A simulated run keeps no promise about a power cut, so it does not pay for one per record.
+    relaxed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    kept: KeptChats,
 }
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -138,7 +321,13 @@ impl Store {
     pub fn new(paths: &Paths) -> Self {
         Self {
             root: paths.data_dir().join("native-sessions"),
+            relaxed: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            kept: KeptChats::default(),
         }
+    }
+    pub(super) fn relax_sync(&self) {
+        self.relaxed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
     pub fn directory(&self, cwd: &str, id: &str) -> Result<PathBuf, String> {
         if !valid_id(id) {
@@ -219,6 +408,31 @@ impl Store {
         }
         projects
     }
+    /// Chats a goal may be working on, as (project, chat, mode of the last turn).
+    pub fn goals_working(&self) -> Vec<(String, String, Option<String>)> {
+        let mut found = Vec::new();
+        for folder in self.project_directories().unwrap_or_default() {
+            for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let dir = entry.path();
+                let Ok(marker) = std::fs::read(dir.join(GOAL_WORKING)) else {
+                    continue;
+                };
+                let id = entry.file_name().to_string_lossy().into_owned();
+                let metadata: Value = std::fs::read(dir.join("metadata.json"))
+                    .ok()
+                    .and_then(|b| serde_json::from_slice(&b).ok())
+                    .unwrap_or(Value::Null);
+                let Some(cwd) = metadata["cwd"].as_str().filter(|_| valid_id(&id)) else {
+                    continue;
+                };
+                let mode = serde_json::from_slice::<Value>(&marker)
+                    .ok()
+                    .and_then(|marker| marker["mode"].as_str().map(str::to_owned));
+                found.push((cwd.to_owned(), id, mode));
+            }
+        }
+        found
+    }
     pub fn read(&self, cwd: &str, id: &str) -> Result<Vec<Value>, String> {
         let path = self.directory(cwd, id)?.join("journal.jsonl");
         let bytes = std::fs::read(path).map_err(|_| "Native conversation could not be read.")?;
@@ -227,13 +441,74 @@ impl Store {
     pub fn open(&self, cwd: &str, id: &str) -> Result<Journal, String> {
         let dir = self.directory(cwd, id)?;
         std::fs::create_dir_all(&dir).map_err(|_| "Could not create native conversation.")?;
+        // Before the first read: repairing a torn last line is a write too.
+        let writer = WriterHold::acquire(&dir)?;
         let journal_path = dir.join("journal.jsonl");
+        if let Some(kept) = self.take_kept(&dir, &journal_path, id) {
+            let file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(&journal_path)
+                .map_err(|_| "Could not open native journal.")?;
+            return Ok(Journal {
+                relaxed: self.relaxed.load(std::sync::atomic::Ordering::SeqCst),
+                file,
+                seq: kept.seq,
+                session_id: id.into(),
+                records: kept.records,
+                digested: std::sync::Mutex::new(kept.digested),
+                dir,
+                index: kept.index,
+                tail: kept.tail,
+                forbidden: Vec::new(),
+                held: Held::default(),
+                kept: self.kept.clone(),
+                _writer: writer,
+            });
+        }
         let bytes = match std::fs::read(&journal_path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(_) => return Err("Native conversation could not be read.".into()),
         };
-        let records = parse_records(&bytes, id)?;
+        let mut records = parse_records(&bytes, id)?;
+        // A half-written last line is set aside so the next record starts on a line of its own.
+        let complete = complete_lines(&bytes);
+        if complete < bytes.len() {
+            std::fs::write(
+                dir.join(format!("journal.incomplete-{}.bin", bytes.len())),
+                &bytes[complete..],
+            )
+            .and_then(|_| {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&journal_path)?
+                    .set_len(complete as u64)
+            })
+            .map_err(|_| "Could not repair the native journal; it was preserved.")?;
+        }
+        let bytes = &bytes[..complete];
+        // What a closed handle could not save continues this journal, or it stays out.
+        let head = records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
+        let mut held = Held::default();
+        let mut set_aside = set_aside_lines(&dir, head);
+        if !set_aside.is_empty() {
+            let mut all = records.clone();
+            all.extend(set_aside.iter().map(|(_, record)| record.clone()));
+            if super::compaction::context::validate(&all, Some(id)).is_ok() {
+                records = all;
+                for (line, _) in std::mem::take(&mut set_aside) {
+                    held.push(line);
+                }
+            } else {
+                tracing::warn!(
+                    session = id,
+                    "records set aside by an earlier run do not fit"
+                );
+            }
+        }
+        if held.lines.is_empty() {
+            let _ = std::fs::remove_file(dir.join(SET_ASIDE));
+        }
         let seq = records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
         let meta = dir.join("metadata.json");
         if !meta.exists() {
@@ -243,22 +518,78 @@ impl Store {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or(Value::Null);
-        let index = Index::from_bytes(id, &records, &bytes, metadata["createdAt"].clone());
+        let index = Index::from_bytes(id, &records, bytes, metadata["createdAt"].clone());
+        let records = records.into_iter().fold(Vec::new(), |mut kept, record| {
+            keep_in_memory(&mut kept, record);
+            kept
+        });
         let tail = bytes[bytes.len().saturating_sub(INDEX_TAIL)..].to_vec();
         let file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&journal_path)
             .map_err(|_| "Could not open native journal.")?;
-        Ok(Journal {
+        let mut journal = Journal {
+            relaxed: self.relaxed.load(std::sync::atomic::Ordering::SeqCst),
             file,
             seq,
             session_id: id.into(),
             records,
+            digested: Default::default(),
             dir,
             index,
             tail,
-        })
+            forbidden: Vec::new(),
+            held,
+            kept: self.kept.clone(),
+            _writer: writer,
+        };
+        if journal.holding() {
+            journal.flush();
+        }
+        Ok(journal)
+    }
+    /// What the last handle of this chat left in memory, when the file is still the one it left.
+    fn take_kept(&self, dir: &Path, journal: &Path, id: &str) -> Option<Kept> {
+        let mut kept = {
+            let mut all = self.kept.lock().unwrap_or_else(|p| p.into_inner());
+            let at = all.iter().position(|kept| kept.dir == dir)?;
+            all.remove(at)?
+        };
+        if dir.join(SET_ASIDE).exists() || FileState::of(journal)? != kept.file {
+            return None;
+        }
+        super::compaction::context::validate_digested(&kept.records, Some(id), &mut kept.digested)
+            .ok()?;
+        Some(kept)
+    }
+    /// The delegation records of a chat whose last handle left them in memory, when the file is still
+    /// the one it left: what the start of every turn asks, without reading the file.
+    pub(super) fn kept_delegation(&self, dir: &Path) -> Option<Vec<Value>> {
+        let all = self.kept.lock().unwrap_or_else(|p| p.into_inner());
+        let kept = all.iter().find(|kept| kept.dir == dir)?;
+        if dir.join(SET_ASIDE).exists() || FileState::of(&dir.join("journal.jsonl"))? != kept.file {
+            return None;
+        }
+        Some(
+            kept.records
+                .iter()
+                .filter(|r| {
+                    r["event"]["type"]
+                        .as_str()
+                        .is_some_and(|kind| kind.starts_with("delegation_"))
+                })
+                .cloned()
+                .collect(),
+        )
+    }
+    /// Keep this chat from being run by any other process while the result lives. `open` takes the same
+    /// lock for as long as its journal lives, so this is for a caller that must hold the chat across
+    /// more than one open: a headless run from its first check to its end.
+    pub fn hold(&self, cwd: &str, id: &str) -> Result<WriterHold, String> {
+        let dir = self.directory(cwd, id)?;
+        std::fs::create_dir_all(&dir).map_err(|_| "Could not create native conversation.")?;
+        WriterHold::acquire(&dir)
     }
     pub fn list(&self, cwd: &str) -> Result<Vec<Value>, String> {
         let mut rows = Vec::new();
@@ -338,6 +669,61 @@ impl Store {
         .map_err(|_| "Native metadata is invalid")?;
         Ok(meta.get("delegation").cloned())
     }
+    fn follow_ups(&self, cwd: &str, id: &str) -> Result<Vec<Value>, String> {
+        let path = self.directory(cwd, id)?.join("metadata.json");
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let meta: Value = serde_json::from_slice(
+            &std::fs::read(path).map_err(|_| "Native metadata cannot be read")?,
+        )
+        .map_err(|_| "Native metadata is invalid")?;
+        Ok(meta["followUps"].as_array().cloned().unwrap_or_default())
+    }
+    /// The ownership record of one task of a child. `delegation` is the first task's and never
+    /// changes; each follow-up adds its own under `followUps`.
+    pub fn task_delegation(
+        &self,
+        cwd: &str,
+        id: &str,
+        task: &str,
+    ) -> Result<Option<Value>, String> {
+        let first = self.delegation(cwd, id)?;
+        if first.as_ref().is_none_or(|first| first["taskId"] == task) {
+            return Ok(first);
+        }
+        let later = self.follow_ups(cwd, id)?;
+        Ok(later.into_iter().find(|entry| entry["taskId"] == task))
+    }
+    /// The ownership record of the child's most recent task.
+    pub fn latest_delegation(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
+        match self.follow_ups(cwd, id)?.pop() {
+            Some(latest) => Ok(Some(latest)),
+            None => self.delegation(cwd, id),
+        }
+    }
+    pub fn has_follow_ups(&self, cwd: &str, id: &str) -> Result<bool, String> {
+        Ok(!self.follow_ups(cwd, id)?.is_empty())
+    }
+    pub fn add_follow_up(&self, cwd: &str, id: &str, delegation: &Value) -> Result<(), String> {
+        let dir = self.directory(cwd, id)?;
+        let path = dir.join("metadata.json");
+        let mut meta: Value = serde_json::from_slice(
+            &std::fs::read(&path).map_err(|_| "Native metadata cannot be read")?,
+        )
+        .map_err(|_| "Native metadata invalid")?;
+        if meta.get("delegation").is_none() {
+            return Err("Only an owned task can be followed up".into());
+        }
+        match meta["followUps"].as_array_mut() {
+            Some(entries) => entries.push(delegation.clone()),
+            None => meta["followUps"] = json!([delegation]),
+        }
+        let temp = dir.join(".metadata.json.tmp");
+        std::fs::write(&temp, meta.to_string())
+            .and_then(|()| std::fs::rename(&temp, &path))
+            .map_err(|_| "Native task metadata cannot be saved".to_owned())
+    }
     /// The model this chat chose (`{profileId, model}`), else `None` for the active profile.
     pub fn model_choice(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
         let path = self.directory(cwd, id)?.join("metadata.json");
@@ -415,8 +801,44 @@ impl Store {
         std::fs::write(self.directory(cwd, id)?.join("title.txt"), title)
             .map_err(|_| "Could not rename native conversation.".into())
     }
+    /// Whether this chat has a title of its own, typed by the user or generated.
+    pub(crate) fn has_title(&self, cwd: &str, id: &str) -> bool {
+        self.directory(cwd, id)
+            .is_ok_and(|dir| dir.join("title.txt").exists())
+    }
+    /// A title the app generated. The file is only ever created here, so a title the user typed
+    /// meanwhile stays; `false` says so. A generated title is replaced by `rename` like any other.
+    pub(crate) fn set_title_if_absent(
+        &self,
+        cwd: &str,
+        id: &str,
+        title: &str,
+    ) -> Result<bool, String> {
+        self.ensure_root(cwd, id)?;
+        if !self.exists(cwd, id) {
+            return Err("Session not found".into());
+        }
+        let opened = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(self.directory(cwd, id)?.join("title.txt"));
+        match opened {
+            Ok(mut file) => {
+                use std::io::Write;
+                file.write_all(title.as_bytes())
+                    .map_err(|_| "Could not save the chat title.".to_owned())?;
+                Ok(true)
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(_) => Err("Could not save the chat title.".into()),
+        }
+    }
     pub fn delete(&self, cwd: &str, id: &str) -> Result<(), String> {
         let dir = self.validated_delete_directory(cwd, id)?;
+        self.kept
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .retain(|kept| kept.dir != dir);
         std::fs::remove_dir_all(dir).map_err(|_| "Could not delete native conversation.".into())
     }
     /// A deletion path is checked as a real directory chain, never just a lexical prefix.
@@ -456,11 +878,234 @@ pub struct Journal {
     seq: u64,
     pub session_id: String,
     pub records: Vec<Value>,
+    /// What validating `records` has read so far, so the next request's check reads only what is new.
+    digested: std::sync::Mutex<Digested>,
     pub dir: PathBuf,
     index: Index,
     tail: Vec<u8>,
+    /// Literal text no record of this handle may hold: the values of this run's `request_secret`
+    /// answers. Memory only; the handle ends with the run.
+    forbidden: Vec<String>,
+    held: Held,
+    relaxed: bool,
+    kept: KeptChats,
+    /// No other process writes this journal while this handle exists.
+    _writer: WriterHold,
+}
+impl Drop for Journal {
+    /// The last chance for what the disk refused: one more try, then a file of its own, which the next
+    /// `Store::open` takes back. Only when neither can be written is it gone, and the log says so.
+    fn drop(&mut self) {
+        if self.holding() {
+            self.flush();
+        }
+        if !self.holding() {
+            self.keep();
+            return;
+        }
+        let bytes = self
+            .held
+            .lines
+            .iter()
+            .flatten()
+            .copied()
+            .collect::<Vec<u8>>();
+        let temp = self.dir.join(".journal.held.jsonl.tmp");
+        let saved = std::fs::write(&temp, bytes)
+            .and_then(|()| std::fs::rename(&temp, self.dir.join(SET_ASIDE)));
+        if let Err(error) = saved {
+            let _ = std::fs::remove_file(&temp);
+            tracing::error!(
+                session = %self.session_id,
+                records = self.held.lines.len(),
+                %error,
+                "native journal records could not be saved and are lost"
+            );
+        }
+    }
 }
 impl Journal {
+    /// Hands what this handle has in memory to the next open of the chat, see [`Kept`]. Not when
+    /// another handle has written to the file since this one was opened.
+    fn keep(&mut self) {
+        let Some(file) = FileState::of(&self.dir.join("journal.jsonl")) else {
+            return;
+        };
+        if file.length != self.index.journal_bytes {
+            return;
+        }
+        let kept = Kept {
+            dir: self.dir.clone(),
+            file,
+            tail: std::mem::take(&mut self.tail),
+            seq: self.seq,
+            records: std::mem::take(&mut self.records),
+            digested: std::mem::take(
+                self.digested
+                    .get_mut()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            ),
+            index: self.index.clone(),
+        };
+        let mut all = self.kept.lock().unwrap_or_else(|p| p.into_inner());
+        all.retain(|other| other.dir != kept.dir);
+        all.push_back(kept);
+        while all.len() > KEPT_CHATS {
+            all.pop_front();
+        }
+    }
+    /// From now on no record of this run can contain this value, whatever produced the record.
+    pub(crate) fn forbid(&mut self, value: &str) {
+        self.forbidden
+            .extend(super::secrets::journal_needles(value));
+        // Longest first, so a value inside a longer one does not leave the rest of it behind.
+        self.forbidden
+            .sort_by_key(|needle| std::cmp::Reverse(needle.len()));
+    }
+    /// Write complete lines. What a failed try left behind is cut off again, so that a later try never
+    /// joins two records on one line or writes one twice. If it cannot be cut now, the next try cuts it
+    /// first, and a crash before that leaves a torn or complete last line, which `Store::open` handles.
+    fn write(&mut self, lines: &[u8], durable: bool) -> Result<(), String> {
+        #[cfg(test)]
+        if let Ok(marker) = std::fs::read(self.dir.join(".fail-journal-write")) {
+            if marker == b"partial" {
+                let _ = self.file.write_all(&lines[..lines.len() / 2]);
+            }
+            let _ = self.cut();
+            return Err("Injected journal write failure".into());
+        }
+        let written = self.file.write_all(lines).and_then(|_| {
+            if durable && !self.relaxed {
+                self.file.sync_data()
+            } else {
+                Ok(())
+            }
+        });
+        written.map_err(|error| {
+            let _ = self.cut();
+            error.to_string()
+        })
+    }
+    /// Back to what is known to be on disk. A file shorter than that is not this journal any more:
+    /// nothing is added to it, and growing it would fill the gap with zeros.
+    fn cut(&self) -> Result<(), String> {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(self.dir.join("journal.jsonl"))
+            .map_err(|error| error.to_string())?;
+        let length = file.metadata().map_err(|error| error.to_string())?.len();
+        if length < self.index.journal_bytes {
+            return Err("The journal file is shorter than what was written to it.".into());
+        }
+        if length > self.index.journal_bytes {
+            file.set_len(self.index.journal_bytes)
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+    /// Lines are on disk now: from here on a retry leaves them alone.
+    fn written(&mut self, lines: &[u8]) {
+        self.tail.extend_from_slice(lines);
+        if self.tail.len() > INDEX_TAIL {
+            let drain = self.tail.len() - INDEX_TAIL;
+            self.tail.drain(..drain);
+        }
+        self.index.journal_bytes = self.index.journal_bytes.saturating_add(lines.len() as u64);
+        self.index.tail_sha256 = tail_hash(&self.tail);
+    }
+    /// Try to catch up with the held records, in order. The handle is opened again, since the old one
+    /// may be what went bad. Each batch is synced before it counts.
+    fn flush(&mut self) {
+        let result = (|| -> Result<(), String> {
+            self.cut()?;
+            self.file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(self.dir.join("journal.jsonl"))
+                .map_err(|error| error.to_string())?;
+            while !self.held.lines.is_empty() {
+                let mut size = 0;
+                let count = self
+                    .held
+                    .lines
+                    .iter()
+                    .take_while(|line| {
+                        let fits = size == 0 || size + line.len() <= HOLD_BATCH;
+                        size += line.len();
+                        fits
+                    })
+                    .count();
+                let batch = self
+                    .held
+                    .lines
+                    .iter()
+                    .take(count)
+                    .flatten()
+                    .copied()
+                    .collect::<Vec<u8>>();
+                self.write(&batch, true)?;
+                self.written(&batch);
+                self.held.lines.drain(..count);
+                self.held.bytes -= batch.len();
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                tracing::info!(session = %self.session_id, "native journal caught up");
+                let index_behind = self.held.index_behind;
+                self.held = Held::default();
+                if index_behind {
+                    self.index.write(&self.dir);
+                }
+                let _ = std::fs::remove_file(self.dir.join(SET_ASIDE));
+            }
+            Err(error) => self.held.failed(error),
+        }
+    }
+    /// Whether records wait for the disk.
+    pub fn holding(&self) -> bool {
+        !self.held.lines.is_empty()
+    }
+    /// Whether so much waits for the disk that a turn should start nothing new.
+    pub(crate) fn over_limit(&self) -> bool {
+        self.held.bytes > HOLD_LIMIT
+    }
+    /// One more try once the backoff allows it. `true` when nothing waits for the disk.
+    pub fn retry(&mut self) -> bool {
+        if self.holding() && self.held.next_try.is_none_or(|next| Instant::now() >= next) {
+            self.flush();
+        }
+        !self.holding()
+    }
+    pub fn held_status(&self) -> Option<HeldStatus> {
+        self.holding().then(|| HeldStatus {
+            records: self.held.lines.len(),
+            bytes: self.held.bytes,
+            error: self.held.error.clone(),
+        })
+    }
+    /// Save a line now, or hold it behind the ones that already wait.
+    fn save(&mut self, line: Vec<u8>, durable: bool) {
+        if self.holding() {
+            self.held.push(line);
+            self.retry();
+            return;
+        }
+        match self.write(&line, durable) {
+            Ok(()) => self.written(&line),
+            Err(error) => {
+                self.held.push(line);
+                self.held.failed(error);
+            }
+        }
+    }
+    /// Best effort: the worst a lost marker costs is a goal that waits for the user after a restart.
+    pub fn mark_goal_working(&self, mode: &str) {
+        let _ = std::fs::write(
+            self.dir.join(GOAL_WORKING),
+            json!({"mode":mode}).to_string(),
+        );
+    }
     pub fn append(
         &mut self,
         run: &str,
@@ -474,26 +1119,24 @@ impl Journal {
         {
             return Err("Injected native event persistence failure".into());
         }
+        let (mut event, mut provider) = (event, provider);
+        if !self.forbidden.is_empty() {
+            super::secrets::scrub_value(&mut event, &self.forbidden);
+            if let Some(provider) = &mut provider {
+                super::secrets::scrub_value(provider, &self.forbidden);
+            }
+        }
         self.seq += 1;
         let mut record = json!({"schemaVersion":1,"runtimeId":"native","sessionId":self.session_id,"runId":run,"seq":self.seq,"timestamp":time::iso_now(),"event":event});
         if let Some(p) = provider {
             record["provider"] = p;
         }
         let line = format!("{record}\n");
-        self.file
-            .write_all(line.as_bytes())
-            .and_then(|_| self.file.sync_data())
-            .map_err(|_| "Native journal write failed; execution stopped.".to_owned())?;
+        // A write the disk refuses does not fail the record: it waits in order and the chat goes on.
+        self.save(line.into_bytes(), !streamed(&record["event"]));
         let first = self.records.is_empty();
-        self.records.push(record.clone());
+        keep_in_memory(&mut self.records, record.clone());
         // The sidecar is best-effort cache data; the journal above is the durable record.
-        self.tail.extend_from_slice(line.as_bytes());
-        if self.tail.len() > INDEX_TAIL {
-            let drain = self.tail.len() - INDEX_TAIL;
-            self.tail.drain(..drain);
-        }
-        self.index.journal_bytes = self.index.journal_bytes.saturating_add(line.len() as u64);
-        self.index.tail_sha256 = tail_hash(&self.tail);
         self.index.last_timestamp = record["timestamp"].clone();
         if first {
             self.index.created_at = record["timestamp"].clone();
@@ -513,6 +1156,14 @@ impl Journal {
             Some("assistant_message") => {
                 self.index.message_count = self.index.message_count.saturating_add(1);
             }
+            Some("goal_updated")
+                if !matches!(
+                    record["event"]["status"].as_str(),
+                    Some("active" | "waiting")
+                ) =>
+            {
+                let _ = std::fs::remove_file(self.dir.join(GOAL_WORKING));
+            }
             _ => {}
         }
         // Only list-visible changes rewrite the sidecar. Streaming deltas stay in the
@@ -523,7 +1174,11 @@ impl Journal {
                 Some("turn_started" | "assistant_message" | "turn_ended")
             )
         {
-            self.index.write(&self.dir);
+            if self.holding() {
+                self.held.index_behind = true;
+            } else {
+                self.index.write(&self.dir);
+            }
         }
         Ok(record)
     }
@@ -538,8 +1193,21 @@ pub fn messages_in(journal: &Journal) -> Result<Vec<Value>, String> {
     super::compaction::context::messages_in(&journal.records, &journal.dir)
 }
 /// The same view with the profile's image capability applied; text-file content is always read.
-pub fn messages_for_turn(journal: &Journal, image_input: bool) -> Result<Vec<Value>, String> {
-    super::compaction::context::messages_for_turn(&journal.records, &journal.dir, image_input)
+pub fn messages_for_turn(
+    journal: &Journal,
+    image_input: bool,
+    style: super::compaction::context::TurnStyle,
+) -> Result<Vec<Value>, String> {
+    super::compaction::context::messages_for_turn(
+        &journal.records,
+        &mut journal
+            .digested
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        &journal.dir,
+        image_input,
+        style,
+    )
 }
 
 #[cfg(test)]
@@ -551,7 +1219,7 @@ mod tests {
         let project = tempfile::tempdir().unwrap();
         let store = Store::new(&Paths::new(home.path()));
         let cwd = project.path().to_str().unwrap();
-        let dir = store.open(cwd, "root").unwrap().dir;
+        let dir = store.open(cwd, "root").unwrap().dir.clone();
         let project_dir = dir.parent().unwrap().to_path_buf();
         let moved = home.path().join("moved-session-project");
         std::fs::rename(&project_dir, &moved).unwrap();
@@ -616,7 +1284,7 @@ mod tests {
         );
     }
     #[test]
-    fn invalid_ids_and_torn_journals_are_never_reopened_for_writing() {
+    fn invalid_ids_and_unreadable_journals_are_never_reopened_for_writing() {
         let home = tempfile::tempdir().unwrap();
         let project = tempfile::tempdir().unwrap();
         let cwd = project.path().to_str().unwrap();
@@ -627,13 +1295,118 @@ mod tests {
         let dir = store.directory(cwd, "torn").unwrap();
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("journal.jsonl");
-        std::fs::write(&file, "{incomplete").unwrap();
+        std::fs::write(&file, "{incomplete\n").unwrap();
         assert!(store.open(cwd, "torn").is_err());
-        assert_eq!(std::fs::read_to_string(file).unwrap(), "{incomplete");
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "{incomplete\n");
         let file = dir.join("journal.jsonl");
-        std::fs::write(&file, "{\"seq\":1}").unwrap();
+        std::fs::write(&file, "{\"seq\":1}\n").unwrap();
         assert!(store.open(cwd, "torn").is_err());
-        assert_eq!(std::fs::read_to_string(file).unwrap(), "{\"seq\":1}");
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "{\"seq\":1}\n");
+    }
+    #[test]
+    fn a_half_written_last_line_is_set_aside_and_the_chat_goes_on() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "crash").unwrap();
+        journal
+            .append(
+                "run",
+                json!({"type":"turn_started","content":"Hello"}),
+                None,
+            )
+            .unwrap();
+        let file = journal.dir.join("journal.jsonl");
+        let dir = journal.dir.clone();
+        drop(journal);
+        let complete = std::fs::read(&file).unwrap();
+        let mut torn = complete.clone();
+        torn.extend_from_slice(b"{\"schemaVersion\":1,\"seq\":2,\"ev");
+        std::fs::write(&file, &torn).unwrap();
+        // Reading never changes the file.
+        assert_eq!(store.read(cwd, "crash").unwrap().len(), 1);
+        assert_eq!(std::fs::read(&file).unwrap(), torn);
+        assert!(store.list(cwd).unwrap()[0]["historyError"].is_null());
+        let mut journal = store.open(cwd, "crash").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), complete);
+        assert_eq!(
+            std::fs::read(dir.join(format!("journal.incomplete-{}.bin", torn.len()))).unwrap(),
+            &torn[complete.len()..]
+        );
+        journal
+            .append(
+                "run",
+                json!({"type":"turn_ended","status":"completed"}),
+                None,
+            )
+            .unwrap();
+        drop(journal);
+        let records = store.read(cwd, "crash").unwrap();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[1]["seq"], 2);
+    }
+    #[test]
+    fn one_unreadable_line_in_the_middle_does_not_cost_the_chat() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "bad-sector").unwrap();
+        for text in ["one", "two", "three"] {
+            journal
+                .append("run", json!({"type":"text_delta","text":text}), None)
+                .unwrap();
+        }
+        let file = journal.dir.join("journal.jsonl");
+        drop(journal);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        std::fs::write(&file, format!("{}\n{{bad\n{}\n", lines[0], lines[2])).unwrap();
+        assert_eq!(store.read(cwd, "bad-sector").unwrap().len(), 2);
+        assert!(store.open(cwd, "bad-sector").is_ok());
+    }
+    #[test]
+    fn a_running_chat_keeps_no_frames_in_memory_and_the_file_keeps_them_all() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "long").unwrap();
+        journal
+            .append(
+                "run",
+                json!({"type":"turn_started","content":"Hello"}),
+                None,
+            )
+            .unwrap();
+        for index in 0..100 {
+            journal
+                .append(
+                    "run",
+                    json!({"type":"provider_frame"}),
+                    Some(json!({"raw":{"frame":index}})),
+                )
+                .unwrap();
+            journal
+                .append("run", json!({"type":"text_delta","text":"x"}), None)
+                .unwrap();
+        }
+        // The newest one stays, so the journal's head is still known.
+        assert_eq!(journal.records.len(), 2);
+        assert_eq!(journal.records[1]["seq"], 201);
+        assert!(journal.records[1].get("provider").is_none());
+        journal
+            .append("run", json!({"type":"assistant_message","text":"Hi"}), None)
+            .unwrap();
+        assert_eq!(journal.records.len(), 3);
+        // The context is still read from the shortened records.
+        assert!(messages_in(&journal).is_ok());
+        drop(journal);
+        let records = store.read(cwd, "long").unwrap();
+        assert_eq!(records.len(), 202);
+        assert_eq!(records[1]["provider"]["raw"]["frame"], 0);
+        assert_eq!(store.open(cwd, "long").unwrap().records.len(), 3);
     }
     #[test]
     fn torn_history_does_not_hide_healthy_siblings_and_stays_visible() {
@@ -652,7 +1425,7 @@ mod tests {
         let broken = store.open(cwd, "broken").unwrap();
         let file = broken.dir.join("journal.jsonl");
         drop(broken);
-        std::fs::write(&file, "{torn").unwrap();
+        std::fs::write(&file, "{torn\n").unwrap();
         let rows = store.list(cwd).unwrap();
         assert_eq!(rows.len(), 2);
         assert!(rows
@@ -661,7 +1434,7 @@ mod tests {
         assert!(rows
             .iter()
             .any(|r| r["sessionId"] == "broken" && r["historyError"].is_string()));
-        assert_eq!(std::fs::read_to_string(file).unwrap(), "{torn");
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "{torn\n");
         assert!(store.read(cwd, "broken").is_err());
     }
 
@@ -824,14 +1597,249 @@ mod tests {
         let rows = store.list(cwd).unwrap();
         assert_eq!(rows[0]["messageCount"], 3);
 
-        // A torn tail is still listed, with the existing history error, instead of disappearing.
+        // A torn tail costs only the record it was writing.
         let bytes = std::fs::read(&journal_path).unwrap();
         std::fs::write(&journal_path, &bytes[..bytes.len() - 5]).unwrap();
         let rows = store.list(cwd).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["sessionId"], "indexed");
-        assert!(rows[0]["historyError"].is_string());
+        assert!(rows[0]["historyError"].is_null());
+        assert_eq!(rows[0]["messageCount"], 2);
         assert!(!rows[0]["title"].as_str().unwrap().is_empty());
+    }
+
+    fn turn(journal: &mut Journal, text: &str) -> Value {
+        journal
+            .append(
+                text,
+                json!({"type":"turn_started","messageId":text,"content":text}),
+                None,
+            )
+            .unwrap()
+    }
+
+    /// The disk refuses for a while: nothing fails, nothing is lost or written twice, and the journal
+    /// that comes out is the one an uninterrupted run would have written.
+    #[test]
+    fn a_refused_write_is_held_in_order_and_saved_when_the_disk_works_again() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "held").unwrap();
+        turn(&mut journal, "one");
+        let marker = journal.dir.join(".fail-journal-write");
+        std::fs::write(&marker, "partial").unwrap();
+        let file = journal.dir.join("journal.jsonl");
+        let on_disk = std::fs::read(&file).unwrap();
+        assert_eq!(turn(&mut journal, "two")["seq"], 2);
+        assert!(journal.holding());
+        for index in 0..5 {
+            let record = journal
+                .append("two", json!({"type":"text_delta","text":index}), None)
+                .unwrap();
+            assert_eq!(record["seq"], 3 + index);
+        }
+        assert_eq!(turn(&mut journal, "three")["seq"], 8);
+        // A half-written line never stays behind, and the running chat already sees every record.
+        assert_eq!(std::fs::read(&file).unwrap(), on_disk);
+        assert_eq!(journal.records.last().unwrap()["seq"], 8);
+        let status = journal.held_status().unwrap();
+        assert_eq!(status.records, 7);
+        assert_eq!(
+            status.error.as_deref(),
+            Some("Injected journal write failure")
+        );
+        assert!(messages_in(&journal).is_ok());
+
+        std::fs::remove_file(&marker).unwrap();
+        journal.held.next_try = None;
+        assert!(journal.retry());
+        assert!(journal.held_status().is_none());
+        turn(&mut journal, "four");
+        drop(journal);
+        let records = store.read(cwd, "held").unwrap();
+        assert_eq!(
+            records
+                .iter()
+                .map(|r| r["seq"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            (1..=9).collect::<Vec<u64>>()
+        );
+        assert_eq!(records[7]["event"]["content"], "three");
+        // The list index describes the bytes on disk again, so it is used and not rebuilt.
+        let dir = store.directory(cwd, "held").unwrap();
+        assert!(Index::read(&dir, "held", &file).is_some());
+        assert_eq!(store.list(cwd).unwrap()[0]["messageCount"], 4);
+    }
+
+    #[test]
+    fn a_retry_waits_for_its_backoff_and_the_wait_grows() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store
+            .open(project.path().to_str().unwrap(), "backoff")
+            .unwrap();
+        std::fs::write(journal.dir.join(".fail-journal-write"), "").unwrap();
+        turn(&mut journal, "one");
+        let first = journal.held.delay;
+        assert_eq!(first, FIRST_RETRY);
+        // Before its time a retry does not touch the disk, so the wait does not grow.
+        assert!(!journal.retry());
+        assert_eq!(journal.held.delay, first);
+        journal.held.next_try = None;
+        assert!(!journal.retry());
+        assert_eq!(journal.held.delay, first * 2);
+        for _ in 0..12 {
+            journal.held.next_try = None;
+            journal.retry();
+        }
+        assert_eq!(journal.held.delay, LAST_RETRY);
+    }
+
+    /// A batch that does not fit leaves the rest waiting; a nearly full disk still makes progress.
+    #[test]
+    fn held_records_are_written_in_batches_and_counted_once() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "big").unwrap();
+        let marker = journal.dir.join(".fail-journal-write");
+        std::fs::write(&marker, "").unwrap();
+        let text = "x".repeat(HOLD_BATCH / 2);
+        for _ in 0..5 {
+            journal
+                .append("run", json!({"type":"text_delta","text":text}), None)
+                .unwrap();
+        }
+        assert!(!journal.over_limit());
+        std::fs::remove_file(&marker).unwrap();
+        journal.held.next_try = None;
+        assert!(journal.retry());
+        drop(journal);
+        assert_eq!(store.read(cwd, "big").unwrap().len(), 5);
+    }
+
+    /// The app closes while the disk still refuses. What it could not save comes back with the next
+    /// run, where it belongs, and the sequence goes on from there.
+    #[test]
+    fn records_held_when_the_handle_closes_come_back_at_the_next_open() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "quit").unwrap();
+        turn(&mut journal, "one");
+        let dir = journal.dir.clone();
+        std::fs::write(dir.join(".fail-journal-write"), "").unwrap();
+        turn(&mut journal, "two");
+        turn(&mut journal, "three");
+        drop(journal);
+        assert!(dir.join(SET_ASIDE).exists());
+        assert_eq!(store.read(cwd, "quit").unwrap().len(), 1);
+        // Still refused: the running chat has them, and they stay set aside until they are saved.
+        let mut journal = store.open(cwd, "quit").unwrap();
+        assert_eq!(journal.records.len(), 3);
+        assert!(journal.holding());
+        assert_eq!(turn(&mut journal, "four")["seq"], 4);
+        drop(journal);
+        std::fs::remove_file(dir.join(".fail-journal-write")).unwrap();
+        let mut journal = store.open(cwd, "quit").unwrap();
+        assert!(!journal.holding());
+        assert!(!dir.join(SET_ASIDE).exists());
+        assert_eq!(turn(&mut journal, "five")["seq"], 5);
+        drop(journal);
+        let contents = store
+            .read(cwd, "quit")
+            .unwrap()
+            .iter()
+            .map(|r| r["event"]["content"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(contents, ["one", "two", "three", "four", "five"]);
+    }
+
+    /// The next turn of a chat takes what the last handle had in memory instead of reading the whole
+    /// journal again, and only while the file is still the one that handle left.
+    #[test]
+    fn a_reopened_chat_takes_what_its_last_handle_left_until_the_file_changes() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "kept").unwrap();
+        turn(&mut journal, "one");
+        let task =
+            json!({"type":"delegation_effect_uncertain","toolCallId":"call","message":"kept"});
+        journal.append("one", task, None).unwrap();
+        turn(&mut journal, "two");
+        let file = journal.dir.join("journal.jsonl");
+        drop(journal);
+        // Same length and times: the file is not opened again, so a change that keeps them is not seen,
+        // not by the next turn and not by what asks only for the chat's tasks.
+        let original = std::fs::read(&file).unwrap();
+        let modified = std::fs::metadata(&file).unwrap().modified().unwrap();
+        let mut changed = original.clone();
+        changed[2] = b'X';
+        std::fs::write(&file, &changed).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let tasks = store.read_delegation(cwd, "kept").unwrap();
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0]["event"]["message"], "kept");
+        let journal = store.open(cwd, "kept").unwrap();
+        assert_eq!(journal.records.len(), 3);
+        drop(journal);
+        std::fs::write(&file, &original).unwrap();
+
+        // Another process went on with the chat: the next open reads what it wrote.
+        let line = json!({"schemaVersion":1,"runtimeId":"native","sessionId":"kept","runId":"three","seq":4,"timestamp":time::iso_now(),"event":{"type":"turn_started","messageId":"three","content":"three"}});
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&file)
+            .unwrap()
+            .write_all(format!("{line}\n").as_bytes())
+            .unwrap();
+        let mut journal = store.open(cwd, "kept").unwrap();
+        assert_eq!(journal.records.len(), 4);
+        assert_eq!(turn(&mut journal, "four")["seq"], 5);
+        drop(journal);
+
+        // A deleted chat leaves nothing behind for a new one of the same name.
+        store.delete(cwd, "kept").unwrap();
+        let journal = store.open(cwd, "kept").unwrap();
+        assert!(journal.records.is_empty());
+    }
+
+    /// A set-aside file that does not continue the journal is not taken: it never reorders or doubles
+    /// what is already there.
+    #[test]
+    fn a_set_aside_file_that_does_not_continue_the_journal_is_left_out() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "gap").unwrap();
+        turn(&mut journal, "one");
+        turn(&mut journal, "two");
+        let dir = journal.dir.clone();
+        drop(journal);
+        let doubled = std::fs::read(dir.join("journal.jsonl")).unwrap();
+        std::fs::write(dir.join(SET_ASIDE), &doubled).unwrap();
+        let journal = store.open(cwd, "gap").unwrap();
+        assert_eq!(journal.records.len(), 2);
+        assert!(!journal.holding());
+        assert!(!dir.join(SET_ASIDE).exists());
+        drop(journal);
+        let gap = json!({"schemaVersion":1,"runtimeId":"native","sessionId":"gap","runId":"run","seq":9,"timestamp":time::iso_now(),"event":{"type":"text_delta","text":"late"}});
+        std::fs::write(dir.join(SET_ASIDE), format!("{gap}\n")).unwrap();
+        assert_eq!(store.open(cwd, "gap").unwrap().records.len(), 2);
+        assert_eq!(store.read(cwd, "gap").unwrap().len(), 2);
     }
 
     #[test]

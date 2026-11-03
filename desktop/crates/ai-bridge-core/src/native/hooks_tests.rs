@@ -162,6 +162,8 @@ async fn an_ask_forces_the_card_over_a_session_grant() {
     });
     // The session grant would have skipped the card; the hook's `ask` forces it anyway.
     let card = wait_tool_card(&rig, "w2").await;
+    // Outside full access a card needs no explanation.
+    assert!(card["event"]["preview"].get("askReason").is_none());
     answer(&rig.services.native, &card, true).unwrap();
     second.await.unwrap().unwrap();
     assert!(std::path::Path::new(&cwd).join("second.txt").exists());
@@ -198,6 +200,8 @@ async fn an_ask_forces_the_card_in_bypass_mode_too() {
     request.mode = Some("bypass".into());
     let running = tokio::spawn(async move { native.execute(request, "ask-bypass").await });
     let card = wait_tool_card(&rig, "w1").await;
+    // Full access turned approvals off, so the card has to say why it is here.
+    assert_eq!(card["event"]["preview"]["askReason"], json!("hook"));
     answer(&rig.services.native, &card, false).unwrap();
     running.await.unwrap().unwrap();
     assert!(!std::path::Path::new(&cwd).join("file.txt").exists());

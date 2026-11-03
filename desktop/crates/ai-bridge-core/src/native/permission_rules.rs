@@ -2,10 +2,15 @@
 //!
 //! The file is app-owned (`native-permission-rules.json` in the data directory), written atomically.
 //! A file that cannot be read or is not exactly the documented shape yields no rules and a notice:
-//! it never crashes the turn and never widens the policy. Rules are created only by an explicit
-//! choice on a command's permission card; nothing here ever adds one on its own.
+//! it never crashes the turn and never widens the policy. Allow rules are created only by an
+//! explicit choice on a command's permission card, deny rules only by an explicit addition in
+//! Settings; nothing here ever adds one on its own.
+//!
+//! A broken file also means no deny rule is known. Refusing every command instead would make a stray
+//! character in one file stop all work, so the turn goes on as it would with no rules at all: every
+//! command that needs a card still gets one, and the notice says the rules are off.
 
-use super::policy::{self, CommandRule};
+use super::policy::{self, CommandRule, DenyRule};
 use crate::{
     settings::atomic_json::{update_json_file, JsonUpdate},
     Paths,
@@ -24,6 +29,10 @@ pub(crate) const MAX_RULES: usize = 256;
 struct Document {
     version: u32,
     rules: Vec<CommandRule>,
+    /// Commands refused before any card, in every mode. Absent in files of earlier releases, and
+    /// left out when empty so those files keep their shape.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    deny: Vec<DenyRule>,
 }
 
 fn unreadable(reason: &str) -> String {
@@ -49,23 +58,37 @@ fn validate(rule: &CommandRule) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_deny(rule: &DenyRule) -> Result<(), String> {
+    if uuid::Uuid::parse_str(&rule.id).is_err() || policy::prefix_words(&rule.prefix).is_none() {
+        return Err(unreadable("a deny rule is malformed"));
+    }
+    Ok(())
+}
+
 impl Document {
     fn empty() -> Document {
         Document {
             version: 1,
             rules: Vec::new(),
+            deny: Vec::new(),
         }
+    }
+    fn validated(self) -> Result<Document, String> {
+        if self.version != 1 || self.rules.len() + self.deny.len() > MAX_RULES {
+            return Err(unreadable("unsupported version or too many rules"));
+        }
+        for rule in &self.rules {
+            validate(rule)?;
+        }
+        for rule in &self.deny {
+            validate_deny(rule)?;
+        }
+        Ok(self)
     }
     fn parse(text: &str) -> Result<Document, String> {
         let document: Document =
             serde_json::from_str(text).map_err(|error| unreadable(&error.to_string()))?;
-        if document.version != 1 || document.rules.len() > MAX_RULES {
-            return Err(unreadable("unsupported version or too many rules"));
-        }
-        for rule in &document.rules {
-            validate(rule)?;
-        }
-        Ok(document)
+        document.validated()
     }
 }
 
@@ -120,6 +143,67 @@ impl RuleStore {
             .find(|rule| policy::rule_matches(rule, context)))
     }
 
+    pub(crate) fn list_deny(&self) -> Result<Vec<DenyRule>, String> {
+        Ok(self.read()?.deny)
+    }
+
+    /// The deny rule that refuses this command. `Err` is the notice of a broken file.
+    pub(crate) fn denying(&self, command: &str, shell: &str) -> Result<Option<DenyRule>, String> {
+        Ok(self
+            .read()?
+            .deny
+            .into_iter()
+            .find(|rule| policy::deny_matches(&rule.prefix, command, shell)))
+    }
+
+    /// Add one deny rule. A launcher is a fine thing to deny, so unlike an allow rule any plain
+    /// words are taken. Adding the same words again returns the rule that is already there.
+    pub(crate) async fn add_deny(&self, prefix: &str) -> Result<DenyRule, String> {
+        let prefix = prefix.trim().to_owned();
+        if policy::prefix_words(&prefix).is_none() {
+            return Err(
+                "A deny rule is a command and its first words, with no quotes or shell characters."
+                    .into(),
+            );
+        }
+        let rule = DenyRule {
+            id: uuid::Uuid::new_v4().to_string(),
+            prefix,
+        };
+        let added = std::sync::Arc::new(std::sync::Mutex::new(rule.clone()));
+        let slot = added.clone();
+        let result = update_json_file(&self.path, move |current| {
+            let mut document = from_map(current)?.validated()?;
+            if let Some(existing) = document
+                .deny
+                .iter()
+                .find(|existing| existing.prefix.eq_ignore_ascii_case(&rule.prefix))
+            {
+                *slot.lock().unwrap_or_else(|poison| poison.into_inner()) = existing.clone();
+                return Ok(None);
+            }
+            if document.rules.len() + document.deny.len() >= MAX_RULES {
+                return Err(unreadable("unsupported version or too many rules"));
+            }
+            document.deny.push(rule);
+            Ok(Some(
+                serde_json::to_value(document)
+                    .map_err(|error| error.to_string())?
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default(),
+            ))
+        })
+        .await;
+        match result {
+            JsonUpdate::Ok => Ok(added
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .clone()),
+            JsonUpdate::Error(error) => Err(error),
+        }
+    }
+
     pub(crate) async fn add(&self, rule: CommandRule) -> Result<(), String> {
         validate(&rule)?;
         if let Some(reason) = policy::rule_prefix_refusal(&rule.prefix) {
@@ -127,7 +211,7 @@ impl RuleStore {
         }
         let result = update_json_file(&self.path, move |current| {
             let mut document = from_map(current)?;
-            if document.version != 1 || document.rules.len() >= MAX_RULES {
+            if document.version != 1 || document.rules.len() + document.deny.len() >= MAX_RULES {
                 return Err(unreadable("unsupported version or too many rules"));
             }
             for existing in &document.rules {
@@ -157,6 +241,7 @@ impl RuleStore {
                 return Err(unreadable("unsupported version"));
             }
             document.rules.retain(|rule| rule.id != id);
+            document.deny.retain(|rule| rule.id != id);
             Ok(Some(
                 serde_json::to_value(document)
                     .map_err(|error| error.to_string())?
@@ -348,5 +433,80 @@ mod tests {
                 .unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn a_file_of_an_earlier_release_reads_and_keeps_its_shape() {
+        let saved = rule("cargo test");
+        let old = json!({"version": 1, "rules": [saved]}).to_string();
+        let document = Document::parse(&old).unwrap();
+        assert!(document.deny.is_empty());
+        let written = serde_json::to_value(&document).unwrap();
+        assert!(written.get("deny").is_none());
+        assert_eq!(written["rules"][0]["prefix"], json!("cargo test"));
+    }
+
+    #[test]
+    fn a_malformed_deny_rule_makes_the_file_unreadable() {
+        let id = uuid::Uuid::new_v4();
+        assert!(Document::parse(&format!(
+            r#"{{"version":1,"rules":[],"deny":[{{"id":"{id}","prefix":"rm -rf"}}]}}"#
+        ))
+        .is_ok());
+        assert!(
+            Document::parse(r#"{"version":1,"rules":[],"deny":[{"id":"x","prefix":"rm"}]}"#)
+                .is_err()
+        );
+        assert!(Document::parse(&format!(
+            r#"{{"version":1,"rules":[],"deny":[{{"id":"{id}","prefix":"rm; x"}}]}}"#
+        ))
+        .is_err());
+        assert!(Document::parse(&format!(
+            r#"{{"version":1,"rules":[],"deny":[{{"id":"{id}","prefix":"rm","extra":1}}]}}"#
+        ))
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn a_deny_rule_is_added_listed_matched_and_deleted() {
+        let home = tempfile::tempdir().unwrap();
+        let store = store(home.path());
+        let denied = store.add_deny("  rm -rf ").await.unwrap();
+        assert_eq!(denied.prefix, "rm -rf");
+        // A launcher is refused as an allow rule and is fine as a deny rule.
+        assert!(store.add_deny("python").await.is_ok());
+        // The same words again are the same rule, not a second row.
+        assert_eq!(store.add_deny("RM -RF").await.unwrap().id, denied.id);
+        assert_eq!(store.list_deny().unwrap().len(), 2);
+        assert!(store.add_deny("rm; x").await.is_err());
+        assert!(store.add_deny("   ").await.is_err());
+        // An allow rule sits next to it and is not touched by either.
+        let allowed = rule("cargo test");
+        store.add(allowed.clone()).await.unwrap();
+        assert_eq!(
+            store.denying("rm -rf x", "/bin/bash").unwrap(),
+            Some(denied.clone())
+        );
+        assert_eq!(store.denying("rm a.txt", "/bin/bash").unwrap(), None);
+        store.delete(&denied.id).await.unwrap();
+        assert_eq!(store.denying("rm -rf x", "/bin/bash").unwrap(), None);
+        assert_eq!(store.list().unwrap(), vec![allowed]);
+    }
+
+    #[tokio::test]
+    async fn a_broken_file_gives_a_notice_and_is_not_rewritten_by_a_deny_rule() {
+        let home = tempfile::tempdir().unwrap();
+        let store = store(home.path());
+        let file = home
+            .path()
+            .join(".ai-bridge")
+            .join("native-permission-rules.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let broken = r#"{"version":1,"rules":[],"deny":[{"id":"x","prefix":"rm"}]}"#;
+        std::fs::write(&file, broken).unwrap();
+        assert!(store.denying("rm x", "/bin/bash").is_err());
+        assert!(store.list_deny().is_err());
+        assert!(store.add_deny("git push").await.is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), broken);
     }
 }

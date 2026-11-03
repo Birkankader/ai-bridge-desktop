@@ -58,7 +58,7 @@ function TaskSummary({ task, now }: { task: NativeTask; now: number }) {
   const { t } = useTranslation('chat');
   const remaining = task.deadlineAt ? Math.max(0, Math.ceil((Date.parse(task.deadlineAt) - now) / 1000)) : 0;
   return <div className="space-y-1 text-xs text-text-secondary">
-    <p>{t(`delegation.status.${task.status}`)} · {t(task.workspace ? 'delegation.isolatedWorktree' : 'delegation.legacySharedWorkspace')}{task.readOnly ? ` · ${t('delegation.readOnly')}` : ''}</p>
+    <p>{t(`delegation.status.${task.status}`)} · {t(task.workspace ? 'delegation.isolatedWorktree' : task.readOnly ? 'delegation.readOnlyInPlace' : 'delegation.legacySharedWorkspace')}{task.readOnly ? ` · ${t('delegation.readOnly')}` : ''}</p>
     <p>{t('delegation.budget', { requests: task.consumed.requests, maxRequests: limitText(task.limits.maxRequests), tools: task.consumed.toolCalls, maxTools: limitText(task.limits.maxToolCalls) })}</p>
     <p>{t('delegation.contextBytes', { used: task.consumed.contextJsonBytes, limit: task.limits.maxContextJsonBytes })}</p>
     <p>{t('delegation.parent', { id: task.parentSessionId })}</p>

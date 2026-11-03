@@ -76,7 +76,7 @@ async fn terminal(rig: &TestRig, cwd: &str, session: &str) -> Value {
 #[tokio::test]
 async fn native_compaction_changes_actual_next_request_preserves_raw_prefix_and_reload() {
     let gateway = Gateway::new(vec![
-        Reply::final_text("Earlier goal: fix the code; first three outcomes completed."),
+        Reply::final_text("Goal: fix the code; first three outcomes completed."),
         Reply::final_text("next answer"),
     ])
     .await;
@@ -132,11 +132,11 @@ async fn native_compaction_changes_actual_next_request_preserves_raw_prefix_and_
         .unwrap();
     let requests = gateway.requests.lock().unwrap();
     assert_eq!(requests.len(), 2);
-    assert!(requests[0].get("tools").is_none());
+    // The summary repeats the chat's own request, tools included, and allows no call.
+    assert!(requests[0].get("tools").is_some());
     assert!(requests[0].get("tool_choice").is_none());
-    assert!(requests[0]["messages"][1]["content"]
-        .as_str()
-        .unwrap()
+    assert!(requests[0]["messages"]
+        .to_string()
         .contains("unknown_message_field"));
     let messages = requests[1]["messages"].as_array().unwrap();
     assert_eq!(
@@ -198,8 +198,8 @@ async fn native_compaction_changes_actual_next_request_preserves_raw_prefix_and_
 #[tokio::test]
 async fn native_compaction_successor_uses_one_prior_summary_and_only_newly_eligible_turns() {
     let gateway = Gateway::new(vec![
-        Reply::final_text("first summary"),
-        Reply::final_text("successor summary"),
+        Reply::final_text("Goal: first summary"),
+        Reply::final_text("Goal: successor summary"),
     ])
     .await;
     let rig = TestRig::new();
@@ -246,7 +246,7 @@ async fn native_compaction_successor_uses_one_prior_summary_and_only_newly_eligi
     );
     let requests = gateway.requests.lock().unwrap();
     assert_eq!(requests.len(), 2);
-    let source = requests[1]["messages"][1]["content"].as_str().unwrap();
+    let source = requests[1]["messages"].to_string();
     assert!(source.contains("first summary"));
     assert!(source.contains("user-3:"));
     assert!(!source.contains("user-0:"));
@@ -561,7 +561,7 @@ async fn native_compaction_preview_is_local_noop_stale_profile_or_journal_fails_
 
 #[tokio::test]
 async fn native_compaction_cancel_at_precommit_boundary_wins_and_retains_the_prior_projection() {
-    let gateway = Gateway::new(vec![Reply::final_text("candidate summary")]).await;
+    let gateway = Gateway::new(vec![Reply::final_text("Goal: candidate summary")]).await;
     let rig = TestRig::new();
     let cwd = rig.project_dir("compact-precommit");
     let session = "compact-precommit";
@@ -644,7 +644,7 @@ async fn native_compaction_cancel_during_response_headers_is_scoped_and_durable(
 #[tokio::test]
 async fn native_compaction_committed_metadata_corruption_fails_closed_and_interrupted_retry_never_restarts(
 ) {
-    let gateway = Gateway::new(vec![Reply::final_text("valid summary")]).await;
+    let gateway = Gateway::new(vec![Reply::final_text("Goal: valid summary")]).await;
     let rig = TestRig::new();
     let cwd = rig.project_dir("compact-validation");
     let session = "compact-validation";
@@ -688,6 +688,16 @@ async fn native_compaction_committed_metadata_corruption_fails_closed_and_interr
         );
         assert_eq!(std::fs::read_to_string(&file).unwrap(), bytes);
     }
+    // A summary checked once is checked again when anything before it changed.
+    assert!(store::messages(&records).is_ok());
+    let mut earlier = records.clone();
+    let asked = earlier[..commit]
+        .iter()
+        .position(|r| r["event"]["type"] == "turn_started")
+        .unwrap();
+    earlier[asked]["event"]["content"] = json!("something else");
+    assert!(store::messages(&earlier).is_err());
+    assert!(store::messages(&records).is_ok());
     // Simulate a process ending after the start and raw response but before the commit append.
     let interrupted = records[..commit]
         .iter()

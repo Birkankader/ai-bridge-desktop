@@ -242,7 +242,7 @@ The matcher selects tools by their native name: `list_files`, `read_file`, `sear
 `edit_file`, `write_file`, `run_command`, `start_process`, `read_process_output`, `stop_process`,
 `list_processes`, `git_status`, `git_diff`, `git_log`, `git_add`, `git_commit`, `git_create_branch`,
 `git_switch`, `web_fetch`, `web_search`, `update_plan`, `read_skill`, `delegate_task`,
-`wait_for_tasks`, `cancel_task`, `list_mcp_resources`, `read_mcp_resource`, and each MCP tool under
+`follow_up_task`, `wait_for_tasks`, `cancel_task`, `list_mcp_resources`, `read_mcp_resource`, and each MCP tool under
 the name it has in the request. There are no aliases: `Bash` and `Edit` never match.
 
 - Absent, empty or `*` matches every tool.

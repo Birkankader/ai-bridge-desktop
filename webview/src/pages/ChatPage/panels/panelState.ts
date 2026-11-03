@@ -12,14 +12,16 @@
 import { useSyncExternalStore } from 'react';
 import { resolvePanelId } from '@/api/bridge/resolvePanelId';
 
-export type BottomPanelId = 'terminal' | 'files';
+export type BottomPanelId = 'terminal' | 'files' | 'git' | 'preview';
 
 /** The narrowest and tallest a panel may be dragged. */
 export const PANEL_MIN_PX = 120;
 export const PANEL_MAX_PX = 640;
 export const PANEL_DEFAULT_PX = 260;
 
-let open: Record<BottomPanelId, boolean> = { terminal: false, files: false };
+const ALL_CLOSED: Record<BottomPanelId, boolean> = { terminal: false, files: false, git: false, preview: false };
+
+let open: Record<BottomPanelId, boolean> = ALL_CLOSED;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -38,10 +40,8 @@ export function isPanelOpen(id: BottomPanelId): boolean {
 }
 
 /** Opening one panel closes the other: the chat has one foot, not two. */export function setPanelOpen(id: BottomPanelId, value: boolean): void {
-  const next = value
-    ? { terminal: id === 'terminal', files: id === 'files' }
-    : { ...open, [id]: false };
-  if (next.terminal === open.terminal && next.files === open.files) return;
+  const next = value ? { ...ALL_CLOSED, [id]: true } : { ...open, [id]: false };
+  if (Object.keys(next).every((key) => next[key as BottomPanelId] === open[key as BottomPanelId])) return;
   open = next;
   notify();
 }
@@ -52,8 +52,8 @@ export function togglePanel(id: BottomPanelId): void {
 
 /** Close every panel (Escape, or leaving the conversation). */
 export function closePanels(): void {
-  if (!open.terminal && !open.files) return;
-  open = { terminal: false, files: false };
+  if (!Object.values(open).some(Boolean)) return;
+  open = ALL_CLOSED;
   notify();
 }
 

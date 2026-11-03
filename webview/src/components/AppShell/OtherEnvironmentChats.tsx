@@ -12,6 +12,7 @@ import type { Environment } from './environments';
 import { RailChatList } from './RailChatList';
 import type { RailSessionStatus } from './RailSessionRow';
 import { useEnvironmentSessions } from './useEnvironmentSessions';
+import type { SessionMarks } from './useSessionMarks';
 
 interface Props {
   environment: Environment;
@@ -22,13 +23,14 @@ interface Props {
   rovingId: string | null;
   onFocusRow: (sessionId: string) => void;
   onNavigate: () => void;
+  marks?: SessionMarks;
 }
 
 /**
  * The chats under an environment this window is not in. A click moves the window
  * there; whatever the current chat is doing goes on, and the rail keeps showing it.
  */
-export function OtherEnvironmentChats({ environment, query, includeNested, statusOf, agentLabelOf, rovingId, onFocusRow, onNavigate }: Props) {
+export function OtherEnvironmentChats({ environment, query, includeNested, statusOf, agentLabelOf, rovingId, onFocusRow, onNavigate, marks }: Props) {
   const { t } = useTranslation('shell');
   const { t: tc } = useTranslation('common');
   const navigate = useNavigate();
@@ -87,6 +89,7 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
         onOpenInNewWindow={openInNewWindow}
         onRename={(session, title) => { rename(session, title).catch(failed); }}
         onDelete={(session) => { void handleDelete(session); }}
+        marks={marks}
         empty={query.trim() ? null : isLoading ? tc('sessionList.loadingSessions') : t('rail.noChats')}
       />
       {confirmDialog}

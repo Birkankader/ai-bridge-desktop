@@ -90,6 +90,50 @@
     "accept": "Annehmen",
     "acceptNone": "Alle Änderungen sind abgelehnt, es gibt nichts anzunehmen."
   },
+  "comment": {
+    "add": "Zeile {{line}} kommentieren",
+    "addNoLine": "Diese Zeile kommentieren",
+    "title": "Kommentar zu Zeile {{line}}",
+    "titleRemoved": "Kommentar zur entfernten Zeile {{line}}",
+    "titleNoLine": "Kommentar zu dieser Zeile",
+    "placeholder": "Was soll der Agent über diese Zeile wissen?",
+    "hint": "Mit den Pfeiltasten nach oben und unten wechseln Sie die Zeile. Die Eingabetaste schreibt einen Kommentar zur ausgewählten Zeile.",
+    "composerHint": "Kommt ins Chatfeld, wo Sie ihn vor dem Senden ändern können.",
+    "save": "Zum Chat hinzufügen"
+  },
+  "panel": {
+    "resize": "Größe der Überprüfung ändern"
+  },
+  "views": {
+    "label": "Ansichten der Überprüfung",
+    "conversation": "Unterhaltung",
+    "turns": "Nach Runde",
+    "tree": "Arbeitsverzeichnis",
+    "noChanges": "Diese Unterhaltung hat keine aufgezeichneten Dateiänderungen."
+  },
+  "turns": {
+    "label": "Runden",
+    "empty": "Keine hier geladene Runde hat eine Datei geändert oder einen Befehl ausgeführt.",
+    "turn": "Runde {{number}}",
+    "noLabel": "(kein Text)",
+    "noFiles": "Diese Runde hat keine Dateiänderung aufgezeichnet.",
+    "commands": "In dieser Runde ausgeführte Befehle: {{count}}. Was sie geändert haben, steht nicht hier; siehe Arbeitsverzeichnis.",
+    "ledger": "Der Checkpoint dieser Runde enthält {{count}} Dateien. Änderungen, die nicht in den geladenen Nachrichten stehen, etwa die eines Unteragenten, werden hier nicht gezeigt."
+  },
+  "tree": {
+    "basis": "Was git diff jetzt sagt, einschließlich dessen, was Befehle und Sie geändert haben.",
+    "project": "Projekt",
+    "refresh": "Aktualisieren",
+    "loading": "git wird gelesen…",
+    "empty": "Das Arbeitsverzeichnis hat keine Änderungen.",
+    "files": "Geänderte Dateien",
+    "staged": "Vorgemerkt",
+    "unstaged": "Nicht vorgemerkt",
+    "untracked": "Neue Datei",
+    "truncated": "Nur der Anfang dieses Diffs wird gezeigt: Er ist zu lang, um hier gelesen zu werden.",
+    "noText": "git zeigt für diese Datei keine Zeilen.",
+    "gitMissing": "git wurde im PATH nicht gefunden. Installieren Sie Git und starten Sie AI Bridge neu."
+  },
   "session": {
     "revertTitle": "Zurücksetzen",
     "revertBasis": "Nur verfügbar, solange die Datei noch dem entspricht, was diese Bearbeitung geschrieben hat.",

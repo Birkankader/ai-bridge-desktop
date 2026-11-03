@@ -1,0 +1,225 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ChatHarnessContext } from '@/hooks/useChatHarness';
+import type { HarnessId, NativeProviderFile } from '@/shared';
+import { SettingKey } from '@/types/settings';
+
+const provider = vi.hoisted(() => ({
+  data: undefined as unknown,
+  update: vi.fn(),
+  models: vi.fn(),
+  test: vi.fn(),
+}));
+const appSettings = vi.hoisted(() => ({
+  value: null as null | { isLoading: boolean; settings: Record<string, unknown>; updateSettingWithScope: ReturnType<typeof vi.fn> },
+}));
+
+vi.mock('@/pages/SettingsPage/Model/useNativeProvider', () => ({
+  useNativeProvider: () => ({ data: provider.data, update: provider.update, models: provider.models, test: provider.test }),
+}));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettingsOrNull: () => appSettings.value }));
+vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ workingDirectory: '/work/app', inputMode: 'ask_before_edit' }) }));
+vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlResponse: undefined }) }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }) }));
+vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
+
+import { EmptyState } from '../EmptyState';
+import { offersNativeSetup } from '../NativeSetupWizard';
+
+const empty = { id: 'default', endpoint: '', model: 'GLM-5.3-Flash', hasApiKey: false, profiles: [{ id: 'default', endpoint: '', hasApiKey: false }] };
+const SECRET = 'test-key-not-real';
+
+function mount(harness: HarnessId = 'native') {
+  return render(<ChatHarnessContext.Provider value={harness}><EmptyState /></ChatHarnessContext.Provider>);
+}
+
+const wizard = () => screen.queryByRole('form', { name: 'Connect the built-in agent' });
+const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+
+function throughEndpointAndKey() {
+  fireEvent.change(screen.getByLabelText('Endpoint URL'), { target: { value: ' https://gateway.example/v1/chat/completions ' } });
+  next();
+  fireEvent.change(screen.getByLabelText('API key'), { target: { value: SECRET } });
+  next();
+}
+
+beforeEach(() => {
+  provider.data = empty;
+  provider.update.mockReset().mockResolvedValue(undefined);
+  provider.models.mockReset().mockResolvedValue({ models: ['GLM-5.3-Flash', 'other'], source: 'gateway' });
+  provider.test.mockReset().mockResolvedValue({ status: 'ok', message: 'The saved provider completed a streaming response.' });
+  appSettings.value = { isLoading: false, settings: {}, updateSettingWithScope: vi.fn().mockResolvedValue(undefined) };
+});
+afterEach(cleanup);
+
+describe('when the first-run setup is offered', () => {
+  it('is offered on a clean install of the built-in agent', () => {
+    mount();
+    expect(wizard()).toBeInTheDocument();
+  });
+
+  it('never reaches a Claude Code user, whatever the provider file holds', () => {
+    mount('claude');
+    expect(wizard()).toBeNull();
+    expect(offersNativeSetup(empty as unknown as NativeProviderFile, 'opencode', false)).toBe(false);
+  });
+
+  it('never reaches a user who has any profile with an endpoint or a key, even an unfinished one', () => {
+    for (const profile of [{ id: 'b', endpoint: 'https://x.example/v1/chat/completions', hasApiKey: false }, { id: 'b', endpoint: '', hasApiKey: true }]) {
+      provider.data = { ...empty, profiles: [empty.profiles[0], profile] };
+      const { unmount } = mount();
+      expect(wizard()).toBeNull();
+      unmount();
+    }
+  });
+
+  it('stays closed once finished or skipped', () => {
+    appSettings.value!.settings[SettingKey.NATIVE_SETUP_CLOSED] = true;
+    mount();
+    expect(wizard()).toBeNull();
+    // What is left is the way into Settings the welcome screen always had.
+    expect(screen.getByRole('button', { name: 'Set up the built-in agent' })).toBeInTheDocument();
+  });
+
+  it('does not flash before the settings have answered, nor when the provider file cannot be read', () => {
+    appSettings.value!.isLoading = true;
+    const first = mount();
+    expect(wizard()).toBeNull();
+    first.unmount();
+    appSettings.value!.isLoading = false;
+    provider.data = undefined;
+    mount();
+    expect(wizard()).toBeNull();
+  });
+});
+
+describe('the steps', () => {
+  it('saves endpoint, protocol and key together, once, and never renders the key back', async () => {
+    mount();
+    expect(provider.update).not.toHaveBeenCalled();
+    throughEndpointAndKey();
+    await waitFor(() => expect(provider.update).toHaveBeenCalledTimes(1));
+    expect(provider.update).toHaveBeenCalledWith({
+      profileId: 'default',
+      endpoint: 'https://gateway.example/v1/chat/completions',
+      protocol: 'openai_chat_completions',
+      apiKey: SECRET,
+    });
+    await screen.findByLabelText('Model');
+    expect(document.body.innerHTML).not.toContain(SECRET);
+    // Going back shows an empty field, not the key.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe('');
+  });
+
+  it('takes the Anthropic protocol from a Messages API URL', async () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Anthropic' }));
+    expect((screen.getByLabelText('Endpoint URL') as HTMLInputElement).value).toBe('https://api.anthropic.com/v1/messages');
+    next();
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: SECRET } });
+    next();
+    await waitFor(() => expect(provider.update).toHaveBeenCalledWith(expect.objectContaining({ protocol: 'anthropic_messages' })));
+  });
+
+  it('stays on the key with the core\'s own words when the save is refused, and keeps the typed key for a retry', async () => {
+    provider.update.mockRejectedValueOnce(new Error('Use HTTPS (or loopback HTTP), without URL credentials, query or fragment.'));
+    mount();
+    throughEndpointAndKey();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Use HTTPS');
+    expect((screen.getByLabelText('API key') as HTMLInputElement).value).toBe(SECRET);
+    expect(provider.models).not.toHaveBeenCalled();
+  });
+
+  it('offers the gateway\'s models and moves off a default it does not have', async () => {
+    provider.models.mockResolvedValue({ models: ['alpha', 'beta'], source: 'gateway' });
+    mount();
+    throughEndpointAndKey();
+    await waitFor(() => expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('alpha'));
+    expect(provider.models).toHaveBeenCalledWith('default', true);
+    fireEvent.click(screen.getByRole('button', { name: 'beta' }));
+    expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('beta');
+  });
+
+  it('keeps GLM-5.3-Flash editable with the gateway\'s words when the list fails', async () => {
+    provider.models.mockResolvedValue({ models: ['GLM-5.3-Flash'], source: 'default', error: 'HTTP 404: no such route' });
+    mount();
+    throughEndpointAndKey();
+    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 404: no such route');
+    const field = screen.getByLabelText('Model') as HTMLInputElement;
+    expect(field.value).toBe('GLM-5.3-Flash');
+    fireEvent.change(field, { target: { value: 'my-model' } });
+    expect(field.value).toBe('my-model');
+  });
+
+  it('does not overwrite what the user typed when the list arrives late', async () => {
+    let answer: (value: unknown) => void = () => {};
+    provider.models.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    mount();
+    throughEndpointAndKey();
+    fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'typed' } });
+    answer({ models: ['alpha'], source: 'gateway' });
+    await screen.findByRole('button', { name: 'alpha' });
+    expect((screen.getByLabelText('Model') as HTMLInputElement).value).toBe('typed');
+  });
+
+  it('reports the gateway\'s own words from the test, after saving the model it asks about', async () => {
+    provider.test.mockResolvedValue({ status: 'error', message: 'HTTP 401: invalid api key' });
+    mount();
+    throughEndpointAndKey();
+    fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'typed' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test request' }));
+    expect(await screen.findByText('HTTP 401: invalid api key')).toHaveAttribute('role', 'alert');
+    expect(provider.update).toHaveBeenLastCalledWith({ profileId: 'default', model: 'typed' });
+    expect(provider.test).toHaveBeenCalledWith('default');
+  });
+
+  it('never makes the test a condition of finishing: a test that hangs holds nothing', async () => {
+    provider.test.mockReturnValue(new Promise(() => {}));
+    mount();
+    throughEndpointAndKey();
+    await screen.findByLabelText('Model');
+    fireEvent.click(screen.getByRole('button', { name: 'Send a test request' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(wizard()).toBeNull();
+  });
+
+  it('stays open through its own save and closes for good at Done', async () => {
+    const { rerender } = mount();
+    throughEndpointAndKey();
+    await screen.findByLabelText('Model');
+    // The save just made a connection, so the offer itself has ended.
+    provider.data = { ...empty, endpoint: 'https://gateway.example/v1/chat/completions', hasApiKey: true };
+    rerender(<ChatHarnessContext.Provider value="native"><EmptyState /></ChatHarnessContext.Provider>);
+    expect(wizard()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(wizard()).toBeNull());
+    expect(appSettings.value!.updateSettingWithScope).toHaveBeenCalledWith(SettingKey.NATIVE_SETUP_CLOSED, true, 'global');
+  });
+
+  it('keeps Done on screen with the reason when the model cannot be saved', async () => {
+    mount();
+    throughEndpointAndKey();
+    fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'x' } });
+    provider.update.mockRejectedValueOnce(new Error('The model could not be saved.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(await screen.findByText('The model could not be saved.')).toBeInTheDocument();
+    expect(appSettings.value!.updateSettingWithScope).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled();
+  });
+
+  it('can be skipped from the first step, saves nothing and marks it closed', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(wizard()).toBeNull();
+    expect(provider.update).not.toHaveBeenCalled();
+    expect(appSettings.value!.updateSettingWithScope).toHaveBeenCalledWith(SettingKey.NATIVE_SETUP_CLOSED, true, 'global');
+  });
+
+  it('still lets the user out while the mark is being saved or never gets saved', () => {
+    appSettings.value!.updateSettingWithScope.mockReturnValue(new Promise(() => {}));
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(wizard()).toBeNull();
+  });
+});

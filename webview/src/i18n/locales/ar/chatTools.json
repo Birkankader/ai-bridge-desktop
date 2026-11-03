@@ -417,6 +417,8 @@
       "git": "تحقق من git {{target}}",
       "webFetch": "جلب {{target}}",
       "webSearch": "بحث في الويب عن {{target}}",
+      "writePlan": "حفظ الخطة",
+      "readPlan": "قرأ الخطة المحفوظة",
       "todo": "حدّث قائمة المهام",
       "agent": "شغّل وكيلًا: {{target}}",
       "skill": "استخدم المهارة {{target}}",

@@ -43,6 +43,54 @@ const mockPermission: PendingPermission = {
   description: 'Execute: ls',
 };
 
+describe('hidden characters on the approval card', () => {
+  const hidden = 'rm -rf x‮txt.exe​';
+  const hasRaw = (element: Element) => /[\u200B\u202E]/.test(element.textContent ?? '');
+
+  it('warns and writes them out in a shell command, leaving the answer alone', () => {
+    const approve = vi.fn();
+    const { container } = render(<PermissionBanner permission={{ ...mockPermission, input: { command: hidden } }}
+      onApprove={approve} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByRole('alert').textContent).toContain('U+200B, U+202E');
+    expect(container.querySelectorAll('[data-hidden-char]')).toHaveLength(2);
+    expect(container.textContent).toContain('rm -rf x\\u202Etxt.exe\\u200B');
+    expect(hasRaw(container)).toBe(false);
+  });
+
+  it('writes them out in a built-in command, its paths and its details, and offers no rule', () => {
+    const { container } = render(<PermissionBanner permission={{ ...mockPermission, runId: 'run', toolName: 'run_command', input: { command: hidden },
+      nativePreview: { tool: 'run_command', command: hidden, rulePrefix: 'rm​', shell: 'pwsh', cwd: '/p' } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(container.querySelector('pre [data-hidden-char]')).not.toBeNull();
+    expect(hasRaw(container)).toBe(false);
+    expect(screen.queryByRole('button', { name: /starting with/i })).toBeNull();
+  });
+
+  it('names a file with one in the title, not only in the preview', () => {
+    const { container } = render(<PermissionBanner permission={{ ...mockPermission, toolName: 'Write', input: { file_path: '/p/a‮b.txt' } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByRole('alert').textContent).toContain('U+202E');
+    expect(container.textContent).toContain('a\\u202Eb.txt');
+    expect(hasRaw(container)).toBe(false);
+  });
+
+  it('says nothing about an ordinary command', () => {
+    const { container } = render(<PermissionBanner permission={mockPermission}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(container.querySelector('[data-hidden-char]')).toBeNull();
+    expect(container.querySelector('[data-approval-fixed]')).toBeNull();
+  });
+
+  it('does not flag the content of a file edit, which is reviewed as a diff', () => {
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'run', toolName: 'edit_file', input: { path: 'a.txt' },
+      nativePreview: { tool: 'edit_file', path: 'a.txt', before: '﻿old', after: '﻿new' } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('native approval review', () => {
   it('shows exact MCP identity, schema and effects with once, session and deny choices', () => {
     const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
@@ -99,6 +147,17 @@ describe('native approval review', () => {
     // A search offers no command prefix rule.
     expect(screen.queryByText(/Always allow commands starting/)).toBeNull();
   });
+  it('asks for a whole patch once, with the edits grant', () => {
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'apply_patch',
+      nativePreview: { tool: 'apply_patch', files: [
+        { tool: 'edit_file', path: 'D:\\project\\a.ts', before: 'a', after: 'b', createsFile: false },
+        { tool: 'write_file', path: 'D:\\project\\c.ts', before: '', after: 'c', createsFile: true },
+      ] } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByText('Change 2 files?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Auto-approve all file edits in this chat/ })).toBeInTheDocument();
+  });
+
   it('shows the exact file proposal and offers a session-wide edit grant', () => {
     const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
     render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'edit_file',

@@ -7,7 +7,8 @@
 use ai_bridge_core::chat::ChatConfig;
 use ai_bridge_core::cli::process_tree::{pid_state, PidState};
 use ai_bridge_core::host::{
-    FileChanged, Host, HostResult, PickMode, UpdateCheck, UpdateInfo, UpdateProgress, WatchHandle,
+    FileChanged, Host, HostResult, PickMode, UpdateChannel, UpdateCheck, UpdateInfo,
+    UpdateProgress, WatchHandle,
 };
 use ai_bridge_core::router::{Sink, SinkError};
 use ai_bridge_core::user_env::UserEnv;
@@ -124,6 +125,9 @@ impl Host for QuietHost {
     async fn pick_files(&self, _: PickMode, _: bool) -> HostResult<Vec<String>> {
         Ok(vec![])
     }
+    async fn pick_save_path(&self, _: &str) -> HostResult<Option<String>> {
+        Ok(None)
+    }
     async fn show_notification(&self, _: &str, _: &str, _: Option<&str>) -> HostResult<()> {
         Ok(())
     }
@@ -134,7 +138,7 @@ impl Host for QuietHost {
     fn updates_configured(&self) -> bool {
         self.offered_update.lock().unwrap().is_some()
     }
-    async fn check_update(&self) -> HostResult<UpdateCheck> {
+    async fn check_update(&self, _: UpdateChannel) -> HostResult<UpdateCheck> {
         Ok(match self.offered_update.lock().unwrap().clone() {
             Some(info) => UpdateCheck::Available(info),
             None => UpdateCheck::NotConfigured,

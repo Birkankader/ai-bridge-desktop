@@ -1,8 +1,11 @@
 import { useTranslation } from '@/i18n';
 import type { TFunction } from 'i18next';
 import { buildDiffCards, diffOfTexts } from '@/components/ReviewSheet/diffRows';
+import { nativePatchFiles } from '@/pages/ChatPage/changes/sessionChanges';
 import { DiffCards } from '@/components/ReviewSheet/DiffCards';
 import { displayPath, displayWorkingDir, formatDuration } from '@/utils/displayPath';
+import { escapeHiddenChars } from '@/utils/hiddenChars';
+import { VisibleText } from './HiddenChars';
 
 /**
  * The sandbox policy a command approval states, when the payload is one.
@@ -94,7 +97,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
   // The working directory as the reader knows it: relative to the project, and
   // left out entirely when the command runs at the project's own root.
   const cwd = typeof proposal.cwd === 'string' ? proposal.cwd : '';
-  const where = cwd ? displayWorkingDir(cwd, workingDirectory, homeDirectory) : '';
+  const where = cwd ? escapeHiddenChars(displayWorkingDir(cwd, workingDirectory, homeDirectory)) : '';
   const timeout = proposal.timeoutMs ? formatDuration(Number(proposal.timeoutMs), {
     minute: minutes => t('native.timeoutMinutes', { value: String(minutes) }),
     second: seconds => t('native.timeoutSeconds', { value: String(seconds) }),
@@ -102,14 +105,25 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
   const applied = proposal.tool === 'apply_task_result' && Array.isArray(proposal.files)
     ? proposal.files as Array<{ path?: unknown; change?: unknown; beforeText?: unknown; afterText?: unknown; conflict?: unknown }>
     : null;
+  const patched = proposal.tool === 'apply_patch' ? nativePatchFiles(proposal) : null;
   return <div className="space-y-2 text-xs">
+    {patched && patched.map((file, index) => {
+      const path = String(file.path ?? '');
+      const created = file.createsFile === true;
+      const cards = buildDiffCards(diffOfTexts(path, created ? '' : String(file.before ?? ''), String(file.after ?? '')));
+      return <div key={`${path}:${index}`} className="space-y-1">
+        <p className="break-all font-mono"><VisibleText text={displayPath(path)} /></p>
+        {created && <p>{t('native.newFile')}</p>}
+        {cards.length > 0 ? <DiffCards cards={cards} numbered /> : <p>{t('native.noTextChange')}</p>}
+      </div>;
+    })}
     {applied && <>
       <p>{t('native.applyTask.intro', { count: applied.length })}</p>
       {applied.map((file, index) => {
         const path = String(file.path ?? '');
         const shown = typeof file.beforeText === 'string' || typeof file.afterText === 'string';
         return <div key={`${path}:${index}`} className="space-y-1">
-          <p className="break-all font-mono">{displayPath(path)}{typeof file.change === 'string' ? ` · ${file.change}` : ''}</p>
+          <p className="break-all font-mono"><VisibleText text={displayPath(path)} />{typeof file.change === 'string' ? ` · ${file.change}` : ''}</p>
           {shown
             ? <DiffCards cards={buildDiffCards(diffOfTexts(path, String(file.beforeText ?? ''), String(file.afterText ?? '')))} numbered />
             : <p className="text-text-secondary">{t('native.applyTask.noText')}</p>}
@@ -121,7 +135,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
       <p className="break-all font-medium">{t('native.samplingServer', { server: String(proposal.serverName), revision: String(proposal.configRevision) })}</p>
       <p className="text-state-warning-fg">{t('native.samplingWarning')}</p>
       <p className="break-all font-mono">{t('native.samplingProvider', { protocol: String(provider.protocol), endpoint: String(provider.endpoint), model: String(provider.model) })}</p>
-      <p className="break-all font-mono">{String(proposal.transport)} · {String(proposal.endpointOrCommand)}</p>
+      <p className="break-all font-mono">{String(proposal.transport)} · <VisibleText text={String(proposal.endpointOrCommand)} /></p>
       <p className="break-all">{t('native.samplingContext')} · {t('native.samplingTokens', { count: String(proposal.maxTokens) })}</p>
       {typeof proposal.systemPrompt === 'string' && proposal.systemPrompt !== '' && <details open><summary>{t('native.samplingSystem')}</summary>
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2">{proposal.systemPrompt}</pre>
@@ -136,50 +150,50 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
     {proposal.tool === 'mcp' && <>
       <p className="break-all font-medium">{String(proposal.serverName)} · {String(proposal.originalToolName)}</p>
       <p className="text-state-warning-fg">{t('native.mcpEffects')}</p>
-      <p className="break-all font-mono">{String(proposal.transport)} · {String(proposal.endpointOrCommand)}{proposal.cwd ? ` · cwd: ${String(proposal.cwd)}` : ''}</p>
+      <p className="break-all font-mono">{String(proposal.transport)} · <VisibleText text={String(proposal.endpointOrCommand)} />{proposal.cwd ? <> · cwd: <VisibleText text={String(proposal.cwd)} /></> : null}</p>
       <p className="break-all">{t('native.mcpVersion', { version: String(proposal.protocolVersion), revision: String(proposal.configRevision) })}</p>
-      <details open><summary>{t('native.mcpArguments')}</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(proposal.arguments, null, 2)}</pre></details>
-      <details><summary>{t('native.mcpSchema')}</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(proposal.inputSchema, null, 2)}</pre></details>
+      <details open><summary>{t('native.mcpArguments')}</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all"><VisibleText text={JSON.stringify(proposal.arguments, null, 2) ?? ""} /></pre></details>
+      <details><summary>{t('native.mcpSchema')}</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all"><VisibleText text={JSON.stringify(proposal.inputSchema, null, 2) ?? ""} /></pre></details>
     </>}
     {proposal.tool === 'mcp_resource' && <>
       <p className="break-all font-medium">{String(proposal.serverName)} · {String(proposal.resourceName)}</p>
-      <p className="break-all font-mono">{String(proposal.uri)}{proposal.mimeType ? ` · ${String(proposal.mimeType)}` : ''}</p>
+      <p className="break-all font-mono"><VisibleText text={String(proposal.uri)} />{proposal.mimeType ? ` · ${String(proposal.mimeType)}` : ''}</p>
       <p className="text-state-warning-fg">{t('native.mcpEffects')}</p>
-      <p className="break-all font-mono">{String(proposal.transport)} · {String(proposal.endpointOrCommand)}{proposal.cwd ? ` · cwd: ${String(proposal.cwd)}` : ''}</p>
+      <p className="break-all font-mono">{String(proposal.transport)} · <VisibleText text={String(proposal.endpointOrCommand)} />{proposal.cwd ? <> · cwd: <VisibleText text={String(proposal.cwd)} /></> : null}</p>
       <p className="break-all">{t('native.mcpVersion', { version: String(proposal.protocolVersion), revision: String(proposal.configRevision) })}</p>
     </>}
     {webFetch && <>
-      <p className="break-all font-mono" dir="ltr">{String(proposal.url)}</p>
+      <p className="break-all font-mono" dir="ltr"><VisibleText text={String(proposal.url)} /></p>
       <p className="text-state-warning-fg">{t('native.webFetchUntrusted')}</p>
     </>}
     {webSearch && <>
-      <p className="break-all font-mono" dir="ltr">{String(proposal.query)}</p>
+      <p className="break-all font-mono" dir="ltr"><VisibleText text={String(proposal.query)} /></p>
       <p>{t(proposal.hasKey === true ? 'native.webSearchUsesKey' : 'native.webSearchKeyless', { provider: String(proposal.provider) })}</p>
       <p className="text-state-warning-fg">{t('native.webSearchUntrusted')}</p>
     </>}
     {gitTool && <>
       {proposal.tool === 'git_add' && <>
         <p>{t('native.gitPaths')}</p>
-        {paths.map((path) => <p key={path} className="break-all font-mono" dir="ltr">{path}</p>)}
+        {paths.map((path) => <p key={path} className="break-all font-mono" dir="ltr"><VisibleText text={path} /></p>)}
       </>}
       {proposal.tool === 'git_commit' && <>
         <p>{t('native.gitCommitMessage')}</p>
-        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2 font-mono" dir="ltr">{message}</pre>
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2 font-mono" dir="ltr"><VisibleText text={message} /></pre>
         {author && <p className="break-all" dir="ltr">{t('native.gitAuthor', { name: String(author.name ?? ''), email: String(author.email ?? '') })}</p>}
         <p>{t('native.gitStaged')}</p>
-        {staged.map((path) => <p key={path} className="break-all font-mono" dir="ltr">{path}</p>)}
+        {staged.map((path) => <p key={path} className="break-all font-mono" dir="ltr"><VisibleText text={path} /></p>)}
         <p className="text-state-warning-fg">{t('native.gitHooksDisabled')}</p>
         <p className="text-text-secondary">{t('native.gitUnsigned')}</p>
       </>}
       {(proposal.tool === 'git_create_branch' || proposal.tool === 'git_switch') && <>
-        <p className="break-all font-mono" dir="ltr">{t('native.gitBranch', { branch })}</p>
-        {previousBranch && <p className="break-all text-text-secondary" dir="ltr">{t('native.gitPreviousBranch', { branch: previousBranch })}</p>}
+        <p className="break-all font-mono" dir="ltr">{t('native.gitBranch', { branch: escapeHiddenChars(branch) })}</p>
+        {previousBranch && <p className="break-all text-text-secondary" dir="ltr">{t('native.gitPreviousBranch', { branch: escapeHiddenChars(previousBranch) })}</p>}
         {proposal.tool === 'git_switch' && <p>{t('native.gitSwitchClean')}</p>}
       </>}
       <p className="text-text-secondary">{t('native.gitNoPush')}</p>
     </>}
     {fileEdit && <>
-      <p className="break-all font-mono">{displayPath(String(proposal.path ?? ''))}</p>
+      <p className="break-all font-mono"><VisibleText text={displayPath(String(proposal.path ?? ''))} /></p>
       {createsFile && <p>{t('native.newFile')}</p>}
       {diff.length > 0
         ? <DiffCards cards={diff} numbered />
@@ -193,8 +207,8 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
         {[shellName(String(proposal.shell ?? ''), t), where, timeout].filter(Boolean).join(' · ')}
       </p>
       {proposal.keepsRunning === true && <p className="text-state-warning-fg">{t('processes.keepsRunning')}</p>}
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2 font-mono">{command}</pre>
-      {environment.length > 0 && <p className="break-all">{t('native.commandEnvironment', { names: environment.join(', ') })}</p>}
+      <pre dir="ltr" className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2 font-mono"><VisibleText text={command} /></pre>
+      {environment.length > 0 && <p className="break-all">{t('native.commandEnvironment', { names: escapeHiddenChars(environment.join(', ')) })}</p>}
       {/* The sandbox policy in one line, because it is one decision; the exact
           policy stays one click away instead of pushing the answers off screen. */}
       {sandbox?.kind === 'required' && <details data-sandbox-details>
@@ -226,7 +240,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
     </>}
     <details data-technical-details><summary>{t('native.technicalDetails')}</summary>
       {typeof proposal.tool === 'string' && <p className="mt-1 font-mono text-xs text-text-secondary">{proposal.tool}</p>}
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2">{JSON.stringify(preview, null, 2)}</pre>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2"><VisibleText text={JSON.stringify(preview, null, 2) ?? ""} /></pre>
     </details>
   </div>;
 }

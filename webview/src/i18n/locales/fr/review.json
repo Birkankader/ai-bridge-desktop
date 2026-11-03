@@ -90,6 +90,50 @@
     "accept": "Accepter",
     "acceptNone": "Toutes les modifications sont refusées, il n'y a rien à accepter."
   },
+  "comment": {
+    "add": "Commenter la ligne {{line}}",
+    "addNoLine": "Commenter cette ligne",
+    "title": "Commentaire sur la ligne {{line}}",
+    "titleRemoved": "Commentaire sur la ligne supprimée {{line}}",
+    "titleNoLine": "Commentaire sur cette ligne",
+    "placeholder": "Que doit savoir l'agent sur cette ligne ?",
+    "hint": "Les flèches haut et bas passent d'une ligne à l'autre. Entrée écrit un commentaire sur la ligne sélectionnée.",
+    "composerHint": "Va dans la zone de discussion, où vous pouvez le modifier avant l'envoi.",
+    "save": "Ajouter à la discussion"
+  },
+  "panel": {
+    "resize": "Redimensionner la revue"
+  },
+  "views": {
+    "label": "Vues de la revue",
+    "conversation": "Conversation",
+    "turns": "Par tour",
+    "tree": "Arbre de travail",
+    "noChanges": "Cette conversation n'a aucune modification de fichier enregistrée."
+  },
+  "turns": {
+    "label": "Tours",
+    "empty": "Aucun tour chargé ici n'a modifié de fichier ni exécuté de commande.",
+    "turn": "Tour {{number}}",
+    "noLabel": "(sans texte)",
+    "noFiles": "Ce tour n'a enregistré aucune modification de fichier.",
+    "commands": "Commandes exécutées pendant ce tour : {{count}}. Ce qu'elles ont modifié n'est pas listé ici ; voir Arbre de travail.",
+    "ledger": "Le point de contrôle de ce tour contient {{count}} fichiers. Les modifications absentes des messages chargés, comme celles d'un agent enfant, ne sont pas affichées ici."
+  },
+  "tree": {
+    "basis": "Ce que dit git diff maintenant, y compris ce que les commandes et vous avez modifié.",
+    "project": "Projet",
+    "refresh": "Actualiser",
+    "loading": "Lecture de git…",
+    "empty": "L'arbre de travail n'a aucune modification.",
+    "files": "Fichiers modifiés",
+    "staged": "Indexé",
+    "unstaged": "Non indexé",
+    "untracked": "Nouveau fichier",
+    "truncated": "Seul le début de ce diff est affiché : il est trop long pour être lu ici.",
+    "noText": "git n'affiche aucune ligne pour ce fichier.",
+    "gitMissing": "git est introuvable dans le PATH. Installez Git et redémarrez AI Bridge."
+  },
   "session": {
     "revertTitle": "Annuler",
     "revertBasis": "Disponible uniquement tant que le fichier correspond encore à ce que cette modification a écrit.",

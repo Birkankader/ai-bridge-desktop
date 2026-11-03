@@ -83,6 +83,131 @@ async fn a_goal_keeps_starting_turns_until_its_check_says_met() {
     assert_eq!(goal.unwrap().status, "achieved");
 }
 
+/// The goal's chat as the crashed app left it: a run that started and never ended, and the goal active.
+fn a_goal_the_last_run_left(rig: &TestRig, session: &str, cwd: &str, age_hours: i64) {
+    let store = &rig.services.native.store;
+    let mut journal = store.open(cwd, session).unwrap();
+    journal
+        .append("old-run", json!({"type":"session_started"}), None)
+        .unwrap();
+    journal
+        .append(
+            "old-run",
+            json!({"type":"turn_started","messageId":"u1","content":"All tests pass"}),
+            None,
+        )
+        .unwrap();
+    journal
+        .append(
+            "old-run",
+            super::super::goal::set_event("All tests pass"),
+            None,
+        )
+        .unwrap();
+    journal.mark_goal_working("bypass");
+    if age_hours > 0 {
+        let path = journal.dir.join("journal.jsonl");
+        let old =
+            crate::time::iso_from_millis(crate::time::now_millis() - age_hours * 60 * 60 * 1000);
+        drop(journal);
+        let text = std::fs::read_to_string(&path).unwrap();
+        let aged = text
+            .lines()
+            .map(|line| {
+                let mut record: Value = serde_json::from_str(line).unwrap();
+                record["timestamp"] = json!(old);
+                record.to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&path, aged + "\n").unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_goal_a_crash_left_goes_on_at_the_next_start_with_its_mode() {
+    let gateway = Gateway::new(vec![Reply::final_text("Went on"), Reply::final_text(MET)]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-resume");
+    let session = "native-goal-resume";
+    configure(&rig, &gateway, session, &cwd);
+    a_goal_the_last_run_left(&rig, session, &cwd, 0);
+
+    rig.services.resume_goals().await;
+    wait_goal(&rig, "achieved").await;
+    wait_idle(&rig, session).await;
+
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records
+        .iter()
+        .any(|record| { record["runId"] == "old-run" && record["event"]["type"] == "turn_ended" }));
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert!(requests[0].to_string().contains("Current mode: bypass"));
+    assert!(rig.services.native.goals_to_resume().is_empty());
+}
+
+#[tokio::test]
+async fn a_goal_left_for_more_than_a_day_waits_for_the_user() {
+    let gateway = Gateway::new(vec![]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-old");
+    let session = "native-goal-old";
+    configure(&rig, &gateway, session, &cwd);
+    a_goal_the_last_run_left(&rig, session, &cwd, 30);
+
+    rig.services.resume_goals().await;
+
+    let goal = super::super::goal::current(&rig.services.native.store.read(&cwd, session).unwrap());
+    assert_eq!(goal.unwrap().status, "paused");
+    assert!(gateway.requests.lock().unwrap().is_empty());
+    assert!(rig.services.native.goals_to_resume().is_empty());
+}
+
+#[tokio::test]
+async fn closing_the_app_does_not_read_as_the_user_stopping_the_goal() {
+    let gateway = Gateway::new(vec![Reply::final_text("Cut off by the closing app")]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-closing");
+    let session = "native-goal-closing";
+    configure(&rig, &gateway, session, &cwd);
+    rig.services.native.stop_all();
+    let _ = rig
+        .services
+        .native
+        .clone()
+        .execute(goal_turn(session, &cwd, "All tests pass"), "goal-closing")
+        .await;
+    let goal = super::super::goal::current(&rig.services.native.store.read(&cwd, session).unwrap());
+    assert_eq!(goal.unwrap().status, "active");
+    assert_eq!(rig.services.native.goals_to_resume().len(), 1);
+}
+
+#[tokio::test]
+async fn the_machine_stays_awake_only_while_a_turn_runs() {
+    use crate::testing::HostCall;
+    let gateway = Gateway::new(vec![Reply::final_text("one")]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-awake");
+    let session = "native-awake";
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .clone()
+        .execute(turn(session, &cwd, "hello"), "awake")
+        .await
+        .unwrap();
+    let calls = rig
+        .host
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(call, HostCall::SetKeepAwake(_)))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        calls,
+        [HostCall::SetKeepAwake(true), HostCall::SetKeepAwake(false)]
+    );
+}
+
 #[tokio::test]
 async fn a_blocked_goal_pauses_with_the_reason_and_starts_nothing() {
     let gateway = Gateway::new(vec![
@@ -311,7 +436,10 @@ async fn a_provider_that_refuses_the_request_pauses_the_goal_and_is_not_asked_ag
         .await;
     assert!(failed.is_err());
     let paused = wait_goal(&rig, "paused").await;
-    assert_eq!(paused["reason"], "Provider returned HTTP 401.");
+    assert_eq!(
+        paused["reason"],
+        "Provider returned HTTP 401. Invalid API key"
+    );
     wait_idle(&rig, session).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(gateway.requests.lock().unwrap().len(), 1);

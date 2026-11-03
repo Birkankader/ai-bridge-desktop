@@ -1,4 +1,4 @@
-import { isMac } from '@/config/environment';
+import { shortcutLabel, shortcutMatches } from '@/shortcuts/registry';
 
 /** Width of the session rail at first open (readability brief, 30 Oct 2026). */
 export const RAIL_WIDTH_PX = 264;
@@ -27,18 +27,21 @@ export const TOGGLE_RAIL_EVENT = 'app-shell:toggle-rail';
  */
 export const SETTINGS_NAV_HOST_ID = 'app-shell-settings-nav';
 
-/** The settings search field in that navigation, for Ctrl+K / `/resume` focus. */
+/** The settings search field in that navigation, for the chat search's key and `/resume`. */
 export const SETTINGS_SEARCH_INPUT_ID = 'app-shell-settings-search';
 
 /** The key binding for {@link TOGGLE_RAIL_EVENT}, as written on screen. */
 export function toggleRailShortcutLabel(): string {
-  return isMac() ? '⌘B' : 'Ctrl+B';
+  return shortcutLabel('toggle-rail');
 }
 
-/** Whether a key event is the binding for {@link TOGGLE_RAIL_EVENT}: Ctrl+B, or Cmd+B on a Mac. */
+/** Whether a key event is the binding for {@link TOGGLE_RAIL_EVENT}: Ctrl+B, or Cmd+B on a Mac, unless rebound. */
 export function isToggleRailShortcut(e: KeyboardEvent): boolean {
-  return (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'B');
+  return shortcutMatches('toggle-rail', e);
 }
+
+/** Opens the app shell's command palette, or closes it when it is open. */
+export const TOGGLE_COMMAND_PALETTE_EVENT = 'app-shell:toggle-command-palette';
 
 /**
  * Asks the rail to start a new chat in this window. The key binding sends it
@@ -54,7 +57,7 @@ export interface NewChatEventDetail {
 
 /** The binding for {@link NEW_CHAT_EVENT}: Ctrl+N, or Cmd+N on a Mac, as written on the "New chat" row. */
 export function newChatShortcutLabel(): string {
-  return isMac() ? '⌘N' : 'Ctrl+N';
+  return shortcutLabel('new-chat');
 }
 
 /** The hint the "New chat" row wears. */
@@ -64,22 +67,22 @@ export function newChatShortcutHint(): string {
 
 /** Whether a key event is the binding for a new chat (no Shift: Ctrl+Shift+N opens a window). */
 export function isNewChatShortcut(e: KeyboardEvent): boolean {
-  return (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'n' || e.key === 'N');
+  return shortcutMatches('new-chat', e);
 }
 
-/** Whether a key event is the binding for a new window: Ctrl+Shift+N, or Cmd+Shift+N. */
+/** Whether a key event is the binding for a new window: Ctrl+Shift+N, or Cmd+Shift+N, unless rebound. */
 export function isNewWindowShortcut(e: KeyboardEvent): boolean {
-  return (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && (e.key === 'n' || e.key === 'N');
+  return shortcutMatches('new-window', e);
 }
 
 /** The binding that puts the keyboard in the rail's chat search, as written on its row. */
 export function searchShortcutLabel(): string {
-  return isMac() ? '⌘K' : 'Ctrl+K';
+  return shortcutLabel('search-chats');
 }
 
-/** Whether a key event is the binding for the rail's chat search: Ctrl+K, or Cmd+K on a Mac. */
+/** Whether a key event is the binding for the rail's chat search: Ctrl+Shift+K, or Cmd+Shift+K, unless rebound. */
 export function isSearchShortcut(e: KeyboardEvent): boolean {
-  return (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K');
+  return shortcutMatches('search-chats', e);
 }
 
 const STORAGE_KEY = 'aibridge:shell:rail-collapsed';

@@ -35,9 +35,9 @@ const savedScopes = () =>
     .map(([, payload]) => payload as { key: string; scope: string });
 
 describe('global-only settings', () => {
-  it('are the five that name a program to launch (the backend LAUNCH_KEYS) and the update check (APP_WIDE_KEYS)', () => {
+  it('are the five that name a program to launch (the backend LAUNCH_KEYS), the update check and the shortcuts (APP_WIDE_KEYS)', () => {
     expect([...GLOBAL_ONLY_SETTING_KEYS].sort()).toEqual([
-      'checkForUpdatesOnStart', 'cliPath', 'harnessPaths', 'openFilesWith', 'openFilesWithCustom', 'terminalApp',
+      'checkForUpdatesOnStart', 'cliPath', 'harnessPaths', 'nativeSetupClosed', 'openFilesWith', 'openFilesWithCustom', 'shortcuts', 'terminalApp', 'updateChannel',
     ]);
     expect(isGlobalOnlySetting('cliPath')).toBe(true);
     expect(isGlobalOnlySetting('nodePath')).toBe(false);

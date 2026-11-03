@@ -6,8 +6,11 @@
 //! the global settings file, and nothing in a project can turn it on. A turn that started with it
 //! stops using it the moment the setting goes off. `computerUseFullControl`, in the same file, takes
 //! the approval cards away; each call is still journaled, and a hook's `ask` still brings its card.
+//!
+//! It does not wait in a chat's pool: it starts in no time and keeps nothing worth keeping, while a
+//! process that can reach the screen, with whatever it holds down, should end with the turn it served.
 use super::config::{Config, Resolved, Server};
-use super::{install_routes, NativeMcp, TurnClients, DISCOVERY};
+use super::{install_routes, NativeMcp, Reserve, TurnClients, DISCOVERY};
 use crate::{
     chat::text_only::is_text_only_model,
     cli::Env,
@@ -48,7 +51,7 @@ pub fn resolved(server: &Server) -> Resolved {
 
 impl NativeMcp {
     /// The global settings file, or `None` while it cannot be read.
-    fn settings(&self) -> Option<Map<String, Value>> {
+    pub(super) fn settings(&self) -> Option<Map<String, Value>> {
         let bytes = std::fs::read(&self.settings_file).ok()?;
         parse_settings_source(&String::from_utf8_lossy(&bytes)).ok()
     }
@@ -150,11 +153,20 @@ impl NativeMcp {
         let operation = uuid::Uuid::new_v4().to_string();
         let _registration = self.register(&server.id, &operation, cancel.clone())?;
         let deadline = tokio::time::Instant::now() + DISCOVERY;
-        let (connection, routes, _, _) = self
+        let mut discovered = self
             .discover_connected(&server, roots, &cancel, deadline, emit)
             .await
             .map_err(|error| format!("Computer use could not start: {error}"))?;
-        turn.connections.insert(server.id.clone(), connection);
-        install_routes(turn, routes)
+        if let Err(error) = install_routes(
+            turn,
+            std::mem::take(&mut discovered.routes),
+            Reserve::later(),
+        ) {
+            discovered.connection.client.close().await;
+            return Err(error);
+        }
+        turn.connections
+            .insert(server.id.clone(), discovered.connection);
+        Ok(())
     }
 }

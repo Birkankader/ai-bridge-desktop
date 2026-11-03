@@ -89,9 +89,19 @@ fn a_plan_a_summary_covered_stays_pinned_and_later_ones_do_not_move_it() {
         "now",
         json!({"type":"turn_started","content":"go on"}),
     );
-    let before = context::turn_view(&records, &summary, dir.path());
+    let before = context::turn_view(
+        &records,
+        &summary,
+        dir.path(),
+        context::TurnStyle::default(),
+    );
     plan_call(&mut records, "now", "later step");
-    let after = context::turn_view(&records, &summary, dir.path());
+    let after = context::turn_view(
+        &records,
+        &summary,
+        dir.path(),
+        context::TurnStyle::default(),
+    );
     assert_eq!(after[..before.len()], before[..]);
     let pinned = after[2]["content"].as_str().unwrap();
     assert!(pinned.contains("covered step") && pinned.contains("before the summary"));
@@ -571,4 +581,142 @@ fn a_summary_inside_a_turn_keeps_about_a_quarter_word_for_word_and_the_request()
     let request = view.iter().position(|m| m["role"] == "user").unwrap();
     assert!(request < first_call);
     assert_eq!(view[first_call + 1]["role"], "tool");
+}
+
+/// A committed summary is checked against `project`'s exact bytes every time its chat loads, so only
+/// a chat turn's view reads tool results as text.
+#[test]
+fn a_chat_turn_reads_tool_results_as_text_and_a_summary_still_hashes_their_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut records = vec![];
+    push(
+        &mut records,
+        "run",
+        json!({"type":"turn_started","content":"read it"}),
+    );
+    calls(&mut records, "run", &["read", "shot", "fail"]);
+    let read = json!({"content":"1: a \"b\"\n2: c","path":"/w/f","offset":1,"lines":2,"nextOffset":null,"totalLines":2,"totalBytes":8,"truncated":false,"sha256":"a".repeat(64)});
+    let shot = json!({"content":"{\"text\":[]}","truncated":false,"images":[{"type":"image","fileName":"s.png","mimeType":"image/png","path":"images/x.png","sha256":"b","bytes":1}]});
+    let fail = json!({"error":"denied"});
+    for (id, content) in [("read", &read), ("shot", &shot), ("fail", &fail)] {
+        push(
+            &mut records,
+            "run",
+            json!({"type":"tool_result","toolCallId":id,"name":"tool","content":content,"outcome":"success"}),
+        );
+    }
+    push(
+        &mut records,
+        "run",
+        json!({"type":"turn_ended","status":"completed"}),
+    );
+    let tool = |view: &[Value], id: &str| {
+        view.iter().find(|m| m["tool_call_id"] == id).unwrap()["content"].clone()
+    };
+    let summary_view = context::project(&records, &context::Summary::default(), u64::MAX, None);
+    assert_eq!(tool(&summary_view, "read"), read.to_string());
+    assert_eq!(tool(&summary_view, "shot"), shot.to_string());
+    assert_eq!(tool(&summary_view, "fail"), fail.to_string());
+    let turn = context::messages_in(&records, dir.path()).unwrap();
+    assert_eq!(tool(&turn, "read"), "1: a \"b\"\n2: c");
+    assert_eq!(tool(&turn, "fail"), "Error: denied");
+    let text = tool(&turn, "shot");
+    assert!(
+        text.as_str().unwrap().starts_with("{\"text\":[]}"),
+        "{text}"
+    );
+    // The picture still follows its tool group in a message of its own.
+    let last_tool = turn.iter().rposition(|m| m["role"] == "tool").unwrap();
+    assert_eq!(turn[last_tool + 1]["role"], "user");
+    assert!(turn[last_tool + 1]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .starts_with("Screenshots returned"));
+    // Everything other than the tool results' text is the same in both views.
+    assert_eq!(turn.len(), summary_view.len());
+}
+
+/// A screenshot is sent or not by how many the whole view holds. A view that stops at the cut must not
+/// decide that again, or the summary request would not repeat what the chat's own request sent.
+#[test]
+fn the_view_up_to_a_cut_repeats_a_turns_request_screenshots_included() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("images")).unwrap();
+    let mut records = vec![];
+    closed(&mut records, "first");
+    push(
+        &mut records,
+        "shots",
+        json!({"type":"turn_started","content":"look"}),
+    );
+    let mut cut = 0;
+    for index in 0..9 {
+        let bytes = format!("picture {index}").into_bytes();
+        let sha = crate::native::mcp::digest(&bytes);
+        std::fs::write(dir.path().join(format!("images/{sha}.png")), &bytes).unwrap();
+        let id = format!("shot-{index}");
+        push(
+            &mut records,
+            "shots",
+            json!({"type":"provider_message","message":{"role":"assistant","tool_calls":[{"id":id,"type":"function","function":{"name":"computer","arguments":"{}"}}]}}),
+        );
+        push(
+            &mut records,
+            "shots",
+            json!({"type":"tool_result","toolCallId":id,"outcome":"ok","content":{"images":[{"path":format!("images/{sha}.png"),"sha256":sha,"bytes":bytes.len(),"mimeType":"image/png"}]}}),
+        );
+        if index == 4 {
+            cut = records.len() as u64;
+        }
+    }
+    let style = context::TurnStyle::default();
+    let whole = context::turn_view(&records, &context::Summary::default(), dir.path(), style);
+    let shared = context::messages_through(
+        &records,
+        dir.path(),
+        &context::Summary::default(),
+        cut,
+        true,
+        style,
+    );
+    assert!(shared.len() < whole.len());
+    assert_eq!(shared[..], whole[..shared.len()]);
+    // Five of the nine are behind what the model is sent, so the first shots in this view are not sent,
+    // though by themselves the five up to the cut would all have been.
+    assert!(shared
+        .iter()
+        .any(|m| m.to_string().contains("older screenshot not sent")));
+    let without = context::messages_through(
+        &records,
+        dir.path(),
+        &context::Summary::default(),
+        cut,
+        false,
+        style,
+    );
+    assert!(!json!(without).to_string().contains("image_url"));
+}
+
+#[test]
+fn a_reply_reads_as_a_summary_only_under_one_of_its_headings() {
+    for reply in [
+        "Goal: fix it",
+        "## Goal\nfix it",
+        "**Next steps:**\n- one",
+        "# Files changed\n- a.rs",
+        "Some words first.\n\nCurrent state: fine",
+        "### UNRESOLVED OR UNCERTAIN\nnothing",
+    ] {
+        assert!(super::reads_as_summary(reply), "{reply}");
+    }
+    for reply in [
+        "",
+        "Sure, I will go on with the next file now.",
+        "Done! The tests pass.",
+        "Done with the first part, moving on.",
+        "Goals are nice to have.",
+        "SUMMARY TEXT",
+    ] {
+        assert!(!super::reads_as_summary(reply), "{reply}");
+    }
 }

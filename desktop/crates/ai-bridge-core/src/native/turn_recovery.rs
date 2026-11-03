@@ -9,6 +9,9 @@
 //!
 //! The attempts count consecutive failures, for the delay: a completed response shows the provider is
 //! back.
+//!
+//! A reply that came back broken is not an outage: time may not fix it and each try may be paid for. It
+//! goes again a limited number of times in a row, and only then ends the turn, with the chat intact.
 use super::{goal, lock, provider, store, NativeRuntime, Run};
 use crate::protocol::MessageType;
 use crate::recovery::{
@@ -19,15 +22,16 @@ use std::collections::HashMap;
 use std::sync::{atomic::Ordering, Mutex};
 use std::time::Duration;
 
-/// What a provider error is, when it is a failure time can fix. A refusal is not: the same request
-/// would be refused however long it waited.
+/// Broken replies in a row before the turn gives up on them.
+const MAX_DEVIATIONS: u32 = 10;
+
+/// What a provider error is, when asking again can help. A refusal is not: the same request would be
+/// refused however long it waited.
 fn classify(error: &str) -> Option<ApiFailure> {
-    if !provider::outage(error) {
+    if !provider::outage(error) && !provider::deviation(error) {
         return None;
     }
-    let status = error
-        .strip_prefix("Provider returned HTTP ")
-        .and_then(|rest| rest.trim_end_matches('.').parse::<u16>().ok());
+    let status = provider::http_status(error);
     let asked = provider::retry_after(error);
     let kind = if asked.is_some() || status == Some(429) {
         ApiFailureKind::Rate
@@ -63,7 +67,9 @@ pub(super) struct TurnRecovery<'a> {
     runtime: &'a NativeRuntime,
     session: &'a str,
     attempts: HashMap<ApiFailureKind, u32>,
+    deviations: u32,
     output: u32,
+    filtered: u32,
     shown: bool,
 }
 impl<'a> TurnRecovery<'a> {
@@ -72,7 +78,9 @@ impl<'a> TurnRecovery<'a> {
             runtime,
             session,
             attempts: HashMap::new(),
+            deviations: 0,
             output: 0,
+            filtered: 0,
             shown: false,
         }
     }
@@ -80,6 +88,12 @@ impl<'a> TurnRecovery<'a> {
         let Some(failure) = classify(error) else {
             return Next::Refused;
         };
+        if provider::deviation(error) {
+            self.deviations = self.deviations.saturating_add(1);
+            if self.deviations > MAX_DEVIATIONS {
+                return Next::Refused;
+            }
+        }
         let attempt = self.attempts.entry(failure.kind).or_insert(0);
         *attempt = attempt.saturating_add(1);
         let attempt = *attempt;
@@ -97,6 +111,7 @@ impl<'a> TurnRecovery<'a> {
     /// A complete response arrived: the provider is back, so the temporary failures start over.
     pub(super) fn completed(&mut self) {
         self.attempts.clear();
+        self.deviations = 0;
         self.clear_status();
     }
     /// A reply that was not cut off: the output-limit attempts start over.
@@ -107,6 +122,15 @@ impl<'a> TurnRecovery<'a> {
     pub(super) fn output_attempt(&mut self) -> u32 {
         self.output = self.output.saturating_add(1);
         self.output
+    }
+    /// The next attempt after the provider's own filter stopped a reply.
+    pub(super) fn filtered_attempt(&mut self) -> u32 {
+        self.filtered = self.filtered.saturating_add(1);
+        self.filtered
+    }
+    /// A reply the filter let through.
+    pub(super) fn filter_passed(&mut self) {
+        self.filtered = 0;
     }
     fn clear_status(&mut self) {
         if std::mem::take(&mut self.shown) {
@@ -159,8 +183,15 @@ impl<'a> TurnRecovery<'a> {
             None,
         )?;
         self.status(RecoveryPhase::Waiting, retry, Some(retry_at));
+        let simulation = self.runtime.config.simulation();
+        let pause = async {
+            match &simulation {
+                Some(simulation) => simulation.wait(retry.delay).await,
+                None => tokio::time::sleep(retry.delay).await,
+            }
+        };
         tokio::select! {
-            _ = tokio::time::sleep(retry.delay) => {}
+            _ = pause => {}
             _ = run.given_way() => {}
             _ = provider::cancelled(&run.cancel) => return Err("Cancelled".into()),
             _ = invalidated => {
@@ -181,9 +212,11 @@ impl Drop for TurnRecovery<'_> {
 }
 
 /// A chat with a working goal already waits out an outage, without holding the chat's queue slot and
-/// with its own timer, so its turns end on the first failure as they did.
-pub(super) fn goal_waits(journal: &Mutex<store::Journal>, run: &Run) -> bool {
-    run.child.is_none()
+/// with its own timer, so its turns end on the first outage as they did. A broken reply has no such
+/// timer, so it goes again here.
+pub(super) fn goal_waits(journal: &Mutex<store::Journal>, run: &Run, error: &str) -> bool {
+    provider::outage(error)
+        && run.child.is_none()
         && goal::current(&lock(journal).records)
             .filter(goal::Goal::working)
             .is_some()
@@ -240,10 +273,28 @@ mod tests {
             "Provider returned HTTP 404.",
             "Provider returned HTTP 422.",
             "Provider rejected the request because it exceeds the model context window.",
+            "Provider refused the request: The model does not exist.",
             "Cancelled",
         ] {
             assert!(classify(refused).is_none(), "{refused}");
         }
+    }
+
+    #[test]
+    fn a_status_is_read_past_the_detail_the_error_now_carries() {
+        for (error, kind) in [
+            (
+                "Provider returned HTTP 429. Your balance is used up.",
+                ApiFailureKind::Rate,
+            ),
+            (
+                "Provider returned HTTP 503. upstream connect error",
+                ApiFailureKind::Server,
+            ),
+        ] {
+            assert_eq!(classify(error).unwrap().kind, kind, "{error}");
+        }
+        assert!(classify("Provider returned HTTP 400. The model does not exist.").is_none());
     }
 
     #[test]

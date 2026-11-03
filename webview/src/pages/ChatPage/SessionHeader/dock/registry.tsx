@@ -1,9 +1,12 @@
 import type { ComponentType } from 'react';
 import {
+  ArrowDownOnSquareStackIcon,
+  ArrowUpOnSquareStackIcon,
   ClockIcon,
   CommandLineIcon,
   CpuChipIcon,
   FolderIcon,
+  GlobeAltIcon,
   QueueListIcon,
   ServerStackIcon,
 } from '@heroicons/react/24/outline';
@@ -14,6 +17,9 @@ import { RuntimeResourcesDockButton } from '../RuntimeResourcesDockButton';
 import { McpServersButton } from '../McpServersButton';
 import { TerminalDockButton } from '../TerminalDockButton';
 import { FilesDockButton } from '../FilesDockButton';
+import { GitBranchIcon, GitDockButton } from '../GitDockButton';
+import { PreviewDockButton } from '../PreviewDockButton';
+import { ExportNativeChatButton, ImportNativeChatButton } from '../NativeChatTransferButtons';
 
 /**
  * One entry per item that can live in the header dock or the ⋮ overflow menu.
@@ -82,6 +88,30 @@ export const DOCK_ITEMS: readonly DockItemDef[] = [
     labelKey: 'files.title',
     icon: FolderIcon,
     DockView: FilesDockButton,
+  },
+  {
+    id: DockItemId.GIT,
+    labelKey: 'git.title',
+    icon: GitBranchIcon,
+    DockView: GitDockButton,
+  },
+  {
+    id: DockItemId.PREVIEW,
+    labelKey: 'preview.title',
+    icon: GlobeAltIcon,
+    DockView: PreviewDockButton,
+  },
+  {
+    id: DockItemId.EXPORT_NATIVE_CHAT,
+    labelKey: 'nativeTransfer.export',
+    icon: ArrowDownOnSquareStackIcon,
+    DockView: ExportNativeChatButton,
+  },
+  {
+    id: DockItemId.IMPORT_NATIVE_CHAT,
+    labelKey: 'nativeTransfer.import',
+    icon: ArrowUpOnSquareStackIcon,
+    DockView: ImportNativeChatButton,
   },
 ];
 

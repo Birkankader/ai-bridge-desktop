@@ -1,4 +1,24 @@
 {
+  "plugins": {
+    "title": "الإضافات",
+    "description": "مجلدات من الأوامر والمهارات والوكلاء والخطافات وخوادم MCP؛ يبقى كل منها معطّلًا حتى تفعّل محتواه بالضبط هنا.",
+    "install": "التثبيت من مجلد",
+    "openFolder": "فتح المجلد",
+    "empty": "لا توجد إضافات بعد. ثبّت واحدة من مجلد محلي.",
+    "stateOn": "مفعّلة",
+    "stateOff": "معطّلة",
+    "stateChanged": "تغيّرت، لذا تبقى معطّلة حتى تفعّلها مجددًا",
+    "stateBroken": "مستبعدة",
+    "delete": "حذف",
+    "commands": "الأوامر",
+    "skills": "المهارات",
+    "agents": "الوكلاء",
+    "hooks": "الخطافات (تعمل باسمك، خارج البيئة المعزولة)",
+    "hooksEnabled": "هذه الخطافات مسموح بها.",
+    "enableHooks": "السماح بهذه الخطافات",
+    "servers": "خوادم MCP (فعّلها من قسم خوادم MCP)",
+    "choicesBroken": "لا يمكن استخدام ملف اختيارات الإضافات، لذا كل الإضافات معطّلة: {{reason}}"
+  },
   "hooks": {
     "title": "الخطافات",
     "description": "أوامرك الخاصة، تُنفَّذ باسمك وخارج العزل وفي لحظات محددة من عمل الوكيل. يمكنها إيقاف إجراء أو مساءلته، ولا يمكنها أبدًا الموافقة عليه.",
@@ -32,7 +52,9 @@
     "description": "Global MCP servers for the built-in AI Bridge agent.",
     "protocols": "Supported initialized/session protocols: {{versions}}.",
     "unsupported": "2026-only servers, elicitation, tasks, resource subscriptions/templates and WebSocket are not supported. Sampling is stdio-only and asks for approval per request. OAuth sign-in applies to remote HTTP/SSE servers only. Nontext tool content stays in the original journal and is not sent as model input.",
-    "readyMeaning": "Ready means the last discovery succeeded. Connections close after discovery or each chat turn.",
+    "readyMeaning": "تعني «جاهز» أن آخر اكتشاف نجح. تحتفظ المحادثة باتصالاتها بين الأدوار وتغلقها بعد 30 دقيقة من الخمول، وعند حذفها، وعند إغلاق التطبيق.",
+    "codeModeLabel": "وضع الشيفرة",
+    "codeModeDescription": "تحصل المحادثات الجديدة على ثلاث أدوات صغيرة تبحث عن أدوات MCP وتشغّلها، بدلاً من إرسال مخطط كل أداة في كل طلب. مفيد مع الخوادم الكبيرة. تحتفظ المحادثة بالخيار الذي بدأت به، ويظل كل استدعاء يطلب موافقتك.",
     "name": "Server name",
     "transport": "Transport",
     "publicConfig": "Public configuration (JSON)",
@@ -72,6 +94,16 @@
       "needs-auth": "Authentication required"
     }
   },
+  "formatter": {
+    "title": "المنسّق بعد التعديلات",
+    "description": "يشغّل أمرك على الملف بعد أن يعدّله الوكيل المدمج. معطّل افتراضيًا، وفشله لا يُفشل التعديل أبدًا.",
+    "enabled": "تشغيل منسّق",
+    "enabledDescription": "يحتاج إلى امتداد واحد على الأقل وأمر.",
+    "extensions": "امتدادات الملفات",
+    "extensionsDescription": "مفصولة بفواصل، مثل ‎.rs, .ts.",
+    "command": "الأمر",
+    "commandDescription": "يعمل داخل البيئة المعزولة لمدة 60 ثانية كحد أقصى. ‎$FILE هو الملف؛ ومن دونه يوضع المسار في النهاية."
+  },
   "webSearch": {
     "title": "البحث في الويب",
     "description": "يمكن للوكيل المدمج البحث في الويب عبر المزوّد المختار هنا. كل بحث يعرض لك الاستعلام أولًا.",
@@ -103,6 +135,25 @@
     "testResults_other": "عادت {{count}} نتيجة."
   },
   "native": {
+    "signIn": {
+      "label": "تسجيل الدخول",
+      "description": "استخدم تسجيل الدخول عبر عميل OAuth الخاص بك لهذا الملف بدلًا من مفتاح API.",
+      "use": "تسجيل الدخول بدلًا من مفتاح API",
+      "noApiKey": "يسجّل هذا الملف الدخول، لذا لا يستخدم مفتاح API.",
+      "authorizationUrl": "عنوان التفويض",
+      "tokenUrl": "عنوان الرمز",
+      "deviceAuthorizationUrl": "عنوان تفويض الجهاز (اختياري)",
+      "clientId": "معرّف العميل",
+      "scopes": "النطاقات",
+      "signedIn": "تم تسجيل الدخول",
+      "notSignedIn": "لم يتم تسجيل الدخول",
+      "browser": "تسجيل الدخول عبر المتصفح",
+      "device": "تسجيل الدخول برمز",
+      "cancel": "إلغاء",
+      "signOut": "تسجيل الخروج",
+      "waiting": "في انتظار انتهاء تسجيل الدخول…",
+      "deviceCode": "أدخل هذا الرمز في {{uri}}:"
+    },
     "connectionTitle": "اتصال AI Bridge",
     "connectionTitleNamed": "اتصال AI Bridge — الملف النشط: {{profile}}",
     "preset": "المزوّد",
@@ -118,7 +169,37 @@
     "model": "نموذج AI Bridge",
     "modelDescription": "معرّف النموذج الذي تقبله البوابة لجميع المشاريع.",
     "contextWindow": "Context window (tokens)",
-    "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
+    "contextWindowDescription": "اتركه فارغًا لاستخدام قيمة البوابة أو القيمة الافتراضية لـ GLM-5.3-Flash.",
+    "contextWindowSource": {
+      "user": "عدد الرموز {{tokens}}، حددته أنت.",
+      "gateway": "عدد الرموز {{tokens}}، من البوابة.",
+      "default": "عدد الرموز {{tokens}}، القيمة الافتراضية لـ GLM-5.3-Flash."
+    },
+    "reasoningEffort": "مستوى التفكير",
+    "reasoningEffortDescription": "يُرسل باسم reasoning_effort؛ إذا رفضته البوابة فاختر الافتراضي.",
+    "reasoningEffortOptions": {
+      "default": "الافتراضي",
+      "low": "منخفض",
+      "high": "مرتفع",
+      "max": "الأقصى"
+    },
+    "requestOptionOpenAiOnly": "يُستخدم فقط مع البروتوكول المتوافق مع OpenAI.",
+    "advancedTitle": "خيارات الطلب المتقدمة",
+    "headers": "ترويسات الطلب",
+    "headersDescription": "كائن JSON يُرسل كترويسات HTTP مع كل طلب؛ وليس مفتاح API أبدًا.",
+    "extraBody": "محتوى إضافي للطلب",
+    "extraBodyDescription": "كائن JSON يُدمج في كل طلب، مثل tool_stream أو thinking.clear_thinking.",
+    "jsonObjectError": "أدخل كائن JSON أو اتركه فارغًا.",
+    "replayReasoning": "إعادة إرسال التفكير",
+    "replayReasoningDescription": "يعيد إرسال reasoning_content من الردود السابقة، للبوابات التي تتطلب ذلك.",
+    "sideModel": "النموذج الجانبي",
+    "sideModelDescription": "نموذج أرخص لعناوين المحادثات ورسائل الإيداع.",
+    "summariesUseSideModel": "تستخدم الملخصات النموذج الجانبي",
+    "summariesUseSideModelDescription": "عند الإيقاف يبقى نموذج المحادثة الذي يقرأ معظم الملخص من ذاكرته المؤقتة.",
+    "promptCacheKey": "مفتاح ذاكرة مؤقتة لكل محادثة",
+    "promptCacheKeyDescription": "يرسل prompt_cache_key ثابتًا لكل محادثة وترويسات جلسة.",
+    "cacheMarkers": "علامات الذاكرة المؤقتة",
+    "cacheMarkersDescription": "يضيف علامات cache_control للبوابات التي تعلن عنها.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -139,6 +220,7 @@
     "clearKey": "مسح المفتاح",
     "environmentKey": "من البيئة: {{variable}}",
     "credentialLocation": {
+      "oauth": "تم تسجيل الدخول",
       "windows_credential_manager": "محفوظ في إدارة بيانات اعتماد Windows",
       "file_private": "محفوظ في ملف لا تستطيع قراءته سواك",
       "file_profile": "محفوظ في ملف داخل ملفك الشخصي",
@@ -235,6 +317,20 @@
     "empty": "لا توجد أوامر بعد. أضف ملف Markdown إلى مجلد الأوامر.",
     "openFolder": "فتح المجلد"
   },
+  "agents": {
+    "title": "الوكلاء",
+    "description": "ملفات Markdown في مجلد بياناتك الخاص، ملف لكل وكيل. يمكن للوكيل المدمج بدء مهمة باسم أي وكيل مفعّل، بتعليماته وأدواته.",
+    "empty": "لا يوجد وكلاء بعد. أضف ملف ‎.md يحوي description في مقدمته؛ وبقية الملف هي التعليمات.",
+    "readOnly": "للقراءة فقط: يعمل في وضع الخطة",
+    "problem": {
+      "name": "يجب أن يستخدم اسم الملف الأحرف والأرقام و- و_",
+      "unreadable": "تتعذر قراءة الملف",
+      "symlink": "لا يتم اتباع الروابط",
+      "not_utf8": "الملف ليس بترميز UTF-8 صالح",
+      "too_large": "حجم الملف أكبر من 32 كيلوبايت",
+      "frontmatter": "يحتاج الملف إلى مقدمة مغلقة فيها description، وقيم مقروءة لـ tools و read_only، وتعليمات تحتها"
+    }
+  },
   "skills": {
     "title": "المهارات",
     "description": "مجلدات داخل مجلد بياناتك، في كل منها ملف SKILL.md. كل مهارة مفعّلة هي أمر / لدى كل وكيل، ويستخدمها الوكيل المدمج وClaude Code أيضًا من تلقاء نفسيهما عند الحاجة. يمكن للمهارة أن ترشد العمل لكنها لا تمنح موافقة ولا تضيف صلاحية.",
@@ -305,6 +401,11 @@
     "computerUse": {
       "label": "استخدام الحاسوب (تجريبي)",
       "description": "يتيح للوكيل رؤية الشاشة واستخدام الفأرة ولوحة المفاتيح ضمن إعدادات الأذونات الخاصة به."
+    },
+    "generateChatTitles": {
+      "label": "إنشاء عناوين المحادثات",
+      "description": "يسمّي محادثة مدمجة جديدة بطلب قصير إلى مزوّدها بعد الرد الأول.",
+      "globalOnly": "يُحفظ لكل المشاريع؛ غيّره من «كل المشاريع»."
     },
     "computerUseFullControl": {
       "label": "التحكم الكامل في الحاسوب",
@@ -393,6 +494,11 @@
     "shell": "الصدفة",
     "project": "المشروع",
     "delete": "حذف",
+    "denyTitle": "الأوامر المحظورة",
+    "denyDescription": "تُرفض دون بطاقة، حتى في وضع الوصول الكامل، في كل مشروع.",
+    "denyEmpty": "لا توجد أوامر محظورة بعد.",
+    "denyAdd": "إضافة",
+    "denyPlaceholder": "أمر وكلماته الأولى، مثل git push",
     "inactive": "غير نشطة"
   },
   "permissions": {
@@ -563,6 +669,64 @@
       "sourceHint": "ملف تنفيذي أو مجلد تثبيت npm أو نسخة مصدرية من deepseek-harness (تعمل مثل pnpm dsh)."
     }
   },
+  "remote": {
+    "title": "الوصول من جهاز آخر",
+    "description": "استخدم هذا التطبيق من هاتف أو حاسوب آخر على شبكتك الخاصة.",
+    "open": "إدارة",
+    "manageOnComputer": "لا يمكن تغيير هذا إلا على الحاسوب الذي يعمل عليه التطبيق.",
+    "warningTitle": "ما الذي يكشفه هذا",
+    "warningAgent": "يمكن للجهاز المقترن فعل كل ما تفعله نافذة هنا، بما في ذلك تشغيل أوامر على هذا الحاسوب عبر الوكيل.",
+    "warningPlain": "الاتصال غير مشفّر. على عنوان شبكة، يمكن لأي شخص يرى حركة البيانات قراءة محادثاتك وشيفرتك ونسخ مفتاح الجهاز والتصرف باسمه.",
+    "warningNetwork": "استخدم شبكة خاصة مثل Tailscale تشفّر كل شيء بين أجهزتك. لا تستخدم هذا على شبكة Wi-Fi عامة أو مشتركة.",
+    "enabled": "الاستماع للأجهزة الأخرى",
+    "address": "العنوان",
+    "addressOther": "عنوان آخر",
+    "addressKind": {
+      "loopback": "هذا الحاسوب فقط",
+      "private": "شبكة محلية",
+      "network": "شبكة"
+    },
+    "port": "المنفذ",
+    "hostName": "اسم المضيف",
+    "hostNameHint": "فقط إذا كنت تفتح التطبيق باسم بدلًا من العنوان.",
+    "openThis": "على الجهاز الآخر، افتح",
+    "createCode": "إنشاء رمز اقتران",
+    "codeExpires": "ينتهي خلال {{seconds}} ث",
+    "devices": "الأجهزة المقترنة",
+    "noDevices": "لا يوجد جهاز مقترن.",
+    "lastUsed": "آخر استخدام: {{when}}",
+    "remove": "إزالة",
+    "removeTitle": "إزالة هذا الجهاز؟",
+    "removeBody": "سيُفصل {{name}} الآن وسيحتاج إلى رمز جديد للعودة.",
+    "confirmNetworkTitle": "الاستماع على {{address}}؟",
+    "confirmNetworkBody": "ستتمكن الأجهزة التي تصل إلى {{address}} من فتح شاشة الرمز، ويمكن للجهاز المقترن تشغيل أوامر على هذا الحاسوب. حركة البيانات إلى هذا العنوان غير مشفّرة ما لم تشفّرها الشبكة نفسها.",
+    "confirmNetwork": "الاستماع على هذا العنوان",
+    "reconnecting": "انقطع الاتصال بالحاسوب. جارٍ إعادة الاتصال…",
+    "refused": {
+      "window": "هذا يتحكم في نافذة على الحاسوب، لذا لا يعمل من هنا.",
+      "dialog": "هذا يفتح مربع حوار على الحاسوب، لذا لا يعمل من هنا.",
+      "desktop": "سيفتح هذا على شاشة الحاسوب، لذا لا يعمل من هنا.",
+      "update": "لا يمكن تثبيت التحديثات إلا على الحاسوب.",
+      "manage": "لا يمكن إدارة الوصول من الأجهزة الأخرى إلا على الحاسوب."
+    },
+    "pair": {
+      "title": "إقران هذا الجهاز",
+      "description": "على الحاسوب، افتح الإعدادات ثم «الوصول من جهاز آخر» وأنشئ رمز اقتران.",
+      "code": "رمز الاقتران",
+      "submit": "إقران",
+      "wait": "أعد المحاولة خلال {{seconds}} ث",
+      "refused": {
+        "no-code": "لا يوجد رمز اقتران لاستخدامه. أنشئ واحدًا على الحاسوب.",
+        "expired": "انتهت صلاحية هذا الرمز. أنشئ رمزًا جديدًا على الحاسوب.",
+        "wrong": "هذا الرمز خاطئ. المحاولات المتبقية: {{attempts}}.",
+        "used-up": "محاولات خاطئة كثيرة. أنشئ رمزًا جديدًا على الحاسوب.",
+        "wait": "مبكر جدًا بعد محاولة خاطئة. انتظر قليلًا.",
+        "unsaved": "تعذّر على الحاسوب حفظ هذا الجهاز. تحقق من التطبيق هناك.",
+        "network": "تعذّر الوصول إلى الحاسوب.",
+        "unknown": "رفض الحاسوب هذا الرمز."
+      }
+    }
+  },
   "retention": {
     "title": "Retained task files",
     "description": "Worktree copies and saved changes kept from delegated tasks. Review and delete the ones you no longer need.",
@@ -585,5 +749,89 @@
     "confirm": "Delete permanently",
     "deleted": "Deleted {{count}} retained folders.",
     "deleteFailed": "{{count}} folders could not be deleted."
+  },
+  "shortcuts": {
+    "title": "اختصارات لوحة المفاتيح",
+    "description": "انقر على اختصار واضغط الجديد.",
+    "resetAll": "إعادة ضبط الكل",
+    "reset": "إعادة ضبط",
+    "resetOne": "إعادة ضبط {{name}}",
+    "rebind": "تغيير مفتاح {{name}}، حاليًا {{key}}",
+    "pressKeys": "اضغط المفاتيح… (Esc للإلغاء)",
+    "fixedTitle": "مفاتيح ثابتة",
+    "refusedInUse": "هذا المفتاح مستخدم بالفعل لـ «{{name}}».",
+    "refusedReserved": "هذا المفتاح يحرر النص ولذا لا يمكن استخدامه.",
+    "refusedNeedsModifier": "استخدمه مع Ctrl أو Cmd أو Alt، أو مفتاح وظيفة.",
+    "actions": {
+      "command-palette": "لوحة الأوامر",
+      "new-chat": "محادثة جديدة",
+      "new-window": "نافذة جديدة",
+      "search-chats": "البحث في المحادثات",
+      "toggle-rail": "إظهار شريط الجلسات أو إخفاؤه",
+      "open-settings": "فتح الإعدادات",
+      "find-in-chat": "البحث في المحادثة",
+      "toggle-terminal": "لوحة الطرفية",
+      "mention-file": "الإشارة إلى ملف",
+      "command-panel": "أوامر مربع الكتابة",
+      "switch-model": "تبديل النموذج",
+      "rotate-model": "النموذج التالي",
+      "clear-conversation": "مسح المحادثة",
+      "send-terminal-selection": "إرسال تحديد الطرفية إلى المحادثة"
+    },
+    "fixed": {
+      "cycle-mode": "الوضع التالي",
+      "find-next": "التالي أو السابق في المحادثة",
+      "zoom": "تكبير، تصغير، إعادة ضبط",
+      "review-accept": "القبول في المراجعة",
+      "review-reject": "الرفض في المراجعة",
+      "review-next": "الملف التالي في المراجعة",
+      "review-previous": "الملف السابق في المراجعة"
+    }
+  },
+  "monitor": {
+    "title": "المراقبة",
+    "description": "ما يفعله الوكيل المدمج الآن، يُقرأ على هذا الحاسوب فقط.",
+    "summary": "قيد التشغيل: {{running}} · الأماكن المستخدمة: {{active}}/{{limit}} · في الانتظار: {{queued}}",
+    "scanning": "جارٍ قراءة السجلات…",
+    "chats": "المحادثات",
+    "noChats": "لا توجد محادثات بعد.",
+    "state": "الحالة",
+    "running": "قيد التشغيل",
+    "idle": "خامل",
+    "waitingUntil": "في انتظار المزوّد حتى {{time}}",
+    "goal": "الهدف: {{status}}، الجولات: {{turns}}",
+    "turns": "الجولات",
+    "retries": "إعادة المحاولات",
+    "journal": "السجل",
+    "unreadable": "غير مقروء",
+    "olderChats": "محادثات أقدم غير مدرجة: {{count}}",
+    "errors": "آخر الأخطاء",
+    "noErrors": "لا توجد أخطاء.",
+    "mcp": "خوادم MCP",
+    "noMcp": "لا توجد خوادم MCP.",
+    "tools": "الأدوات: {{count}}",
+    "processes": "عمليات الخلفية",
+    "noProcesses": "لا توجد عمليات في الخلفية.",
+    "exited": "انتهت ({{code}})"
+  },
+  "usage": {
+    "title": "استخدام الرموز",
+    "description": "مقروء من سجلات المحادثات على هذا الحاسوب. الرموز فقط: لا أسعار معروفة.",
+    "readProject": "هذا المشروع",
+    "readAll": "كل المشاريع",
+    "reading": "جارٍ قراءة السجلات…",
+    "empty": "لا يوجد استخدام مسجل.",
+    "truncated": "توقف الفحص قبل النهاية: قد تكون الأرقام أقل من الواقع.",
+    "omitted": "{{count}} أخرى غير معروضة.",
+    "total": "الإجمالي",
+    "requests": "{{count}} طلبًا",
+    "day": "اليوم",
+    "chat": "المحادثة",
+    "child": "فرعية:",
+    "prompt": "الإدخال",
+    "cached": "مخزّن",
+    "completion": "الإخراج",
+    "cacheShare": "حصة التخزين",
+    "notReported": "غير مُبلَّغ"
   }
 }

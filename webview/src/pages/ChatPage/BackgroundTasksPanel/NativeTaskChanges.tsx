@@ -138,7 +138,7 @@ export function NativeTaskChanges({ task, detail, scope }: { task: NativeTask; d
   };
   return <section aria-label={t('delegation.changes')} className="space-y-2">
     <h3 className="text-sm font-semibold">{t('delegation.changes')}</h3>
-    {!workspace ? <p className="text-xs text-text-secondary">{t('delegation.legacySharedWorkspace')}</p> : <>
+    {!workspace ? <p className="text-xs text-text-secondary">{t(task.readOnly ? 'delegation.readOnlyInPlace' : 'delegation.legacySharedWorkspace')}</p> : <>
       <p className="text-xs font-medium">{t(`delegation.worktreeState.${workspace.state}`)}</p>
       <p className="break-all text-xs">{t('delegation.sourceProject')}: {workspace.sourceCwd}</p>
       <p className="break-all text-xs">{t('delegation.retainedWorktree')}: {workspace.path}</p>

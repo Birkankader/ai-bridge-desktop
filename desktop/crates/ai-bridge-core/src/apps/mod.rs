@@ -22,6 +22,7 @@ pub mod probes;
 pub mod registry;
 pub mod sounds;
 
+use crate::files::content_search::ContentSearches;
 use crate::files::FileIndex;
 use detect::AppDetector;
 use sounds::SystemSounds;
@@ -35,6 +36,8 @@ pub struct AppServices {
     pub sounds: Arc<SystemSounds>,
     /// `LIST_PROJECT_FILES`.
     pub files: Arc<FileIndex>,
+    /// `SEARCH_PROJECT_CONTENT`: each window's running search.
+    pub content_searches: Arc<ContentSearches>,
 }
 
 impl AppServices {
@@ -44,6 +47,7 @@ impl AppServices {
             detector: Arc::new(AppDetector::native()),
             sounds: Arc::new(SystemSounds::native()),
             files: Arc::new(FileIndex::new()),
+            content_searches: Arc::default(),
         }
     }
 }

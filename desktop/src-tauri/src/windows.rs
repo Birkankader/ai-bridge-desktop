@@ -386,9 +386,11 @@ pub fn open_session_window(
 pub fn find_session_window(app: &AppHandle, session_id: &str) -> Option<WebviewWindow> {
     let wanted = format!("/sessions/{}", encode_component(session_id));
     app.webview_windows().into_values().find(|window| {
-        window.url().is_ok_and(|url| {
-            url.path() == wanted || url.path() == format!("/sessions/{session_id}")
-        })
+        // A preview's page can have any path at all.
+        !crate::preview::is_preview_label(window.label())
+            && window.url().is_ok_and(|url| {
+                url.path() == wanted || url.path() == format!("/sessions/{session_id}")
+            })
     })
 }
 
@@ -474,7 +476,7 @@ pub fn forget_maximize(label: &str, last: &LastMaximized) {
 pub fn focus_any(app: &AppHandle) {
     let window = app
         .get_webview_window(MAIN_LABEL)
-        .or_else(|| app.webview_windows().into_values().next());
+        .or_else(|| crate::preview::app_windows(app).into_iter().next());
     if let Some(window) = window {
         focus(&window);
     }

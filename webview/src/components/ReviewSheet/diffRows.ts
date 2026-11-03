@@ -148,6 +148,39 @@ export function isStructuredPatch(value: unknown): value is StructuredPatchHunk[
 }
 
 /**
+ * The hunks of `git diff`'s own text, in the shape the CLI's structured patch has, so they draw the
+ * same way. The header's counts say where a hunk ends, so a changed line that itself begins with
+ * `@@` or `diff --git` is read as the line it is. Empty for a diff with no hunks (a binary file, a
+ * mode change): the caller shows git's text.
+ */
+export function parseUnifiedDiff(text: string): StructuredPatchHunk[] {
+  const hunks: StructuredPatchHunk[] = [];
+  const lines = text.split('\n');
+  for (let at = 0; at < lines.length; at++) {
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(lines[at]);
+    if (!header) continue;
+    const oldLines = header[2] === undefined ? 1 : Number(header[2]);
+    const newLines = header[4] === undefined ? 1 : Number(header[4]);
+    const hunk: StructuredPatchHunk = { oldStart: Number(header[1]), oldLines, newStart: Number(header[3]), newLines, lines: [] };
+    let oldLeft = oldLines;
+    let newLeft = newLines;
+    while (at + 1 < lines.length && (oldLeft > 0 || newLeft > 0 || lines[at + 1].startsWith('\\'))) {
+      at += 1;
+      const line = lines[at];
+      if (line.startsWith('+')) newLeft -= 1;
+      else if (line.startsWith('-')) oldLeft -= 1;
+      else if (!line.startsWith('\\')) {
+        oldLeft -= 1;
+        newLeft -= 1;
+      }
+      hunk.lines.push(line);
+    }
+    hunks.push(hunk);
+  }
+  return hunks;
+}
+
+/**
  * Cards from a structured patch: the lines the CLI itself recorded for the
  * write, with their real line numbers.
  *

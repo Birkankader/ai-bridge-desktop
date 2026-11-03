@@ -1,4 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
+import { insertIntoComposer } from '@/pages/ChatPage/ChatInput/composerEvents';
+import { projectRelativePath } from '@/pages/ChatPage/message-renderers/stepSummary';
 
 /**
  * A note the reviewer wrote against one line of the change (board 2B: "note to
@@ -41,6 +44,11 @@ export interface LineNotes {
   saveNote(text: string): void;
   removeNote(id: string): void;
   clear(): void;
+  /**
+   * A line comment rather than a note kept in the review: saving sends it to the chat composer as
+   * context (see {@link useLineComments}). Such a diff can be commented on any line, numbered or not.
+   */
+  toComposer?: boolean;
 }
 
 let nextId = 0;
@@ -106,6 +114,50 @@ function quote(text: string): string {
   const flat = text.trim().replace(/\s+/g, ' ');
   const cut = flat.length > EXCERPT_LIMIT ? `${flat.slice(0, EXCERPT_LIMIT)}...` : flat;
   return JSON.stringify(cut);
+}
+
+/**
+ * A comment on one line, as the chat composer receives it.
+ *
+ * In English, like {@link composeRejection}: the model reads it. It stands on its own in the draft:
+ * which file, which line, what the line said, what the user thinks. A row with no line number (a
+ * snippet whose place in the file was not recorded) has `line <= 0` and is named by its text alone.
+ */
+export function composeLineComment(filePath: string, anchor: NoteAnchor, text: string): string {
+  const where = anchor.line <= 0
+    ? filePath
+    : `${anchor.side === 'old' ? 'removed line' : 'line'} ${anchor.line} of ${filePath}`;
+  return `On ${where} (${quote(anchor.excerpt)}): ${text.trim()}`;
+}
+
+/**
+ * Comments on the lines of a change already made: written under the line, and sent to the chat
+ * composer as context. They add to the draft like a quoted selection does and are not kept here, so
+ * the draft is the one place they can be changed or dropped before sending.
+ */
+export function useLineComments(filePath: string): LineNotes {
+  const [composer, setComposer] = useState<NoteAnchor | null>(null);
+  const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
+
+  return useMemo(
+    () => ({
+      notes: [],
+      composer,
+      toComposer: true,
+      noteAt: () => undefined,
+      openComposer: setComposer,
+      closeComposer: () => setComposer(null),
+      saveNote: (text: string) => {
+        if (composer && text.trim()) {
+          insertIntoComposer(composeLineComment(projectRelativePath(filePath, workingDirectory), composer, text));
+        }
+        setComposer(null);
+      },
+      removeNote: () => undefined,
+      clear: () => setComposer(null),
+    }),
+    [composer, filePath, workingDirectory],
+  );
 }
 
 /**

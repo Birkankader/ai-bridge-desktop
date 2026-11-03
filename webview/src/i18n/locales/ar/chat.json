@@ -58,9 +58,10 @@
     "openParent": "Open parent",
     "resourceRoot": "Native parent {{id}}",
     "resourceChild": "Child of native parent {{id}}",
-    "workspacePolicy": "New native children use separate retained worktrees. Earlier children without worktree metadata used a shared workspace.",
+    "workspacePolicy": "تستخدم المهام الفرعية الأصلية الجديدة التي يمكنها التعديل أشجار عمل منفصلة محفوظة. تقرأ المهام الفرعية للقراءة فقط مجلدات المحادثة نفسها ولا تحتاج إلى شجرة عمل. كانت المهام الفرعية السابقة التي لا تحمل بيانات شجرة عمل تستخدم مساحة عمل مشتركة.",
     "isolatedWorktree": "Isolated worktree",
     "legacySharedWorkspace": "Legacy shared workspace",
+    "readOnlyInPlace": "تقرأ مجلدات المحادثة نفسها",
     "changes": "Changes",
     "sourceProject": "Source project",
     "retainedWorktree": "Retained child worktree",
@@ -142,9 +143,27 @@
       "not_started": "Not started"
     },
     "toolRaw": "Raw record",
+    "liveOutput": "المخرجات حتى الآن",
+    "liveOutputSkipped": "[... حُذف هنا {{bytes}} بايت؛ وهي موجودة في المخرجات المحفوظة ...]",
+    "commandStdout": "المخرجات (stdout)",
+    "commandStderr": "مخرجات الأخطاء (stderr)",
+    "commandExitCode": "رمز الخروج: {{code}}",
     "newFile": "New file",
     "noTextChange": "No textual change.",
     "commandEnvironment": "Passed environment: {{names}}",
+    "askReason": {
+      "hook": "طلب خطاف هذه الموافقة، لذا يسأل وضع الوصول الكامل رغم ذلك.",
+      "gitMetadata": "يمس هذا التغيير مجلد .git، لذا يسأل وضع الوصول الكامل رغم ذلك.",
+      "hardlinked": "هذا الملف رابط صلب إلى ملف آخر، لذا يسأل وضع الوصول الكامل رغم ذلك."
+    },
+    "secret": {
+      "title": "يطلب الوكيل {{name}}",
+      "label": "القيمة",
+      "note": "تبقى في الذاكرة خلال هذه الجولة وتُمرَّر إلى أمر واحد كمتغير بيئة. لا تُحفظ ولا تُرسل إلى النموذج.",
+      "submit": "تقديم",
+      "cancel": "إلغاء"
+    },
+    "secretVariables": "يتلقى الأسرار باسم: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxRequired": "مطلوب عزل Windows. لن يبدأ الأمر إذا تعذر إنشاء العزل.",
     "commandSandboxNetworkDenied": "الوصول إلى الشبكة: مرفوض.",
@@ -169,6 +188,8 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "signInNeeded": "في انتظار تسجيل دخولك مجددًا إلى هذا المزوّد من الإعدادات. يتابع الدور من هنا بعد تسجيل الدخول.",
+    "contextTrimmed": "نافذة السياق ممتلئة وتعذّر تلخيصها، لذا تُرسل هذه الجولة نتائج الأدوات الطويلة مختصرة. تحتفظ المحادثة بها كاملة.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -216,10 +237,11 @@
     "allowedByRule": "مسموح بقاعدتك: {{prefix}}",
     "mcpAllow": "السماح لـ {{server}} › {{tool}}؟",
     "resourceAllow": "قراءة {{server}} › {{resource}}؟",
-    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed; command and MCP effects are excluded from file checkpoints.",
+    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed, and what it changes is outside file checkpoints.",
     "mcpVersion": "Protocol {{version}} · configuration {{revision}}",
     "mcpArguments": "Exact arguments",
     "mcpSchema": "Original input schema",
+    "mcpServerSkipped": "خادم MCP {{server}} غير متاح في هذه الجولة وستُعاد المحاولة في الجولة التالية: {{message}}",
     "mcpUnknown": "MCP outcome unknown",
     "mcpInspect": "This call may have affected external systems. It will not be replayed automatically. Inspect the server and external state before acting; file checkpoints cannot undo these effects.",
     "mcpOriginal": "MCP responses are complete original server data. The model receives a bounded text/JSON projection; nontext content here is not sent as model input.",
@@ -243,6 +265,7 @@
     "records": "سجلات أحداث AI Bridge",
     "recordsEmpty": "لا توجد أحداث أصلية مسجّلة لهذه المحادثة بعد.",
     "recordsHint": "أحداث أصلية كاملة من المزوّد والوكيل المدمج بالترتيب. لا يُعدَّل أي شيء هنا ولا يُختصر.",
+    "recordsNotLoaded": "لم تُحمَّل بعد السجلات الأقدم لهذه المحادثة الطويلة. مرّر لأعلى في المحادثة لتحميلها.",
     "attachmentsUnavailable": "المرفقات غير متاحة بعد في AI Bridge؛ اطلب منه قراءة ملف من المشروع.",
     "reverted": "تم التراجع عن {{path}}",
     "imagesUnavailable": "إدخال الصور متوقف لهذا المزوّد. فعّل «The model accepts images» في الإعدادات.",
@@ -276,8 +299,17 @@
     "modelPickerProviderSwitch": "تنتقل هذه المحادثة إلى {{profile}} ({{protocol}}) بدءًا من الرسالة التالية.",
     "modelPickerMissing": "حُذف ملف المزوّد لهذه المحادثة. اختر نموذجًا من جديد قبل الإرسال.",
     "modelPickerClose": "إغلاق",
+    "modelPickerEffortHint": "ينطبق على كل المحادثات في هذا الملف الشخصي، ابتداءً من الرسالة التالية.",
     "switchModelAction": "تغيير النموذج…",
     "allowForTask": "السماح لهذه المهمة",
+    "applyPatch": {
+      "title_one": "تغيير الملفات: {{count}}؟",
+      "title_other": "تغيير الملفات: {{count}}؟",
+      "title_zero": "تغيير الملفات: {{count}}؟",
+      "title_two": "تغيير الملفات: {{count}}؟",
+      "title_few": "تغيير الملفات: {{count}}؟",
+      "title_many": "تغيير الملفات: {{count}}؟"
+    },
     "applyTask": {
       "title": "هل تريد نقل تغييرات \"{{task}}\" إلى المشروع؟",
       "intro": "الملفات التي ستتغير: {{count}}. أُنشئت في مجلد المحادثة الفرعية وتُنسخ إلى هنا كما هي معروضة.",
@@ -342,6 +374,7 @@
     "reason": "السبب: {{reason}}",
     "hint": "يستخدم التطبيق الإعدادات الافتراضية ولن يستبدل هذا الملف. أصلحه أو احذفه ثم أعد التحميل."
   },
+  "journalHeld": "يرفض القرص سجل هذه المحادثة ({{message}}). تنتظر {{records}} من السجلات في الذاكرة وتستمر المحادثة؛ وستُحفظ عندما يعمل القرص من جديد.",
   "inputBanner": {
     "close": "إغلاق"
   },
@@ -387,7 +420,9 @@
       "remaining": "{{percent}}% من السياق متبقٍّ حتى الضغط التلقائي.",
       "tokensUsed": "تم استخدام {{tokens}} رمز",
       "used": "{{percent}}% مستخدَم",
-      "compactHint": "اكتب /compact للضغط الآن."
+      "compactHint": "اكتب /compact للضغط الآن.",
+      "cacheShare": "جاء {{percent}}% من آخر طلب من ذاكرة التخزين المؤقت لدى المزوّد.",
+      "cacheShort": "{{percent}}% من الذاكرة المؤقتة"
     },
     "dragOverlay": {
       "dropHere": "أفلت الملفات أو المجلدات هنا"
@@ -601,7 +636,8 @@
       "workflow": "نعم، السماح بجميع مهام سير العمل لهذه الجلسة",
       "mcp": "نعم، السماح بجميع {{scope}} لهذه الجلسة",
       "default": "نعم، السماح بجميع {{tool}} لهذه الجلسة"
-    }
+    },
+    "hiddenChars": "يحتوي على محارف غير مرئية معروضة هنا كرموز هروب ({{names}}). قد لا يكون ما سيُنفَّذ كما يبدو."
   },
   "streamingIndicator": {
     "thinking": "يفكّر",
@@ -848,6 +884,26 @@
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
     "setupAgent": "Set up the built-in agent"
   },
+  "setupWizard": {
+    "title": "توصيل الوكيل المدمج",
+    "step": "الخطوة {{step}} من 3",
+    "endpointLabel": "عنوان URL لنقطة النهاية",
+    "endpointHint": "عنوان الدردشة الكامل للبوابة، وينتهي بـ /chat/completions (أو /messages لواجهة Anthropic).",
+    "presets": "مزودون معروفون",
+    "keyLabel": "مفتاح API",
+    "keyHint": "يُحفظ بالطريقة نفسها كما في الإعدادات ولن يُعرض مرة أخرى.",
+    "keyStored": "يوجد مفتاح محفوظ؛ اتركه فارغًا للاحتفاظ به",
+    "modelLabel": "النموذج",
+    "modelListing": "جارٍ طلب النماذج من البوابة…",
+    "modelHint": "اختر نموذجًا أو اكتب معرّف نموذج آخر.",
+    "modelListFailed": "لم تقدّم البوابة قائمة؛ يمكنك الإبقاء على هذا النموذج أو تغييره. قالت: {{error}}",
+    "test": "إرسال طلب اختبار",
+    "testing": "جارٍ الاختبار…",
+    "skip": "تخطٍّ الآن",
+    "back": "رجوع",
+    "next": "التالي",
+    "done": "تم"
+  },
   "mcpPrompts": {
     "button": "MCP prompts",
     "title": "MCP prompts",
@@ -864,7 +920,7 @@
   "checkpoints": {
     "title": "File checkpoints",
     "noSession": "Open a saved native conversation to inspect file checkpoints.",
-    "coverage": "تُغطى فقط الملفات التي عدّلها الوكيل. يمكن للأوامر وأدوات MCP أيضًا تغيير الملفات والأنظمة الخارجية، وهذه الآثار لا تُستعاد هنا.",
+    "coverage": "تُغطى الملفات التي عدّلها الوكيل بدقة. وفي شجرة عمل Git تُغطى أيضًا الملفات التي غيّرتها الأوامر، بلقطة لكل دور. لا تُستعاد الآثار خارج المجلد، ولا الملفات المتجاهلة أو الكبيرة جدًا، ولا العمليات الجارية، ولا قواعد البيانات، ولا أدوات MCP.",
     "historyKept": "يعيد الملفات إلى ما قبل الدور المحدد، بما في ذلك تعديلات الوكيل اللاحقة. تبقى المحادثة كاملة متاحة.",
     "noCheckpoint": "This turn has no recorded file checkpoint.",
     "restoring": "Restoring files…",
@@ -880,9 +936,9 @@
     "empty": "لا توجد نقاط حفظ للملفات بعد.",
     "stateNeedsAttention": "يحتاج إلى انتباه",
     "previewThisTurn": "مراجعة الاستعادة",
-    "restoreExplains": "تُعيد الاستعادة كل ملف عدّله الوكيل في هذا الدور أو بعده إلى حاله قبل هذا الدور. لا تُلغى الأوامر وآثار MCP، وتبقى المحادثة نفسها محفوظة.",
+    "restoreExplains": "تُعيد الاستعادة الملفات المدرجة هنا، أي التي عدّلها الوكيل والتي غيّرتها الأوامر في هذا الدور أو بعده، إلى حالها قبل هذا الدور. وتبقى المحادثة نفسها.",
     "confirmTitle": "استعادة هذه الملفات؟",
-    "confirmMessage": "تعود الملفات التي عدّلها الوكيل في هذا الدور إلى حالها قبله. هذا يكتب في مساحة العمل ولا يمكن التراجع عنه من هنا.",
+    "confirmMessage": "تعود الملفات المدرجة إلى حالها قبل هذا الدور. هذا يكتب في مساحة العمل ولا يمكن التراجع عنه من هنا.",
     "files_zero": "لا ملفات",
     "files_one": "ملف واحد",
     "files_two": "ملفان",
@@ -901,7 +957,7 @@
     "commandCount_few": "شُغّلت {{count}} أوامر معتمدة في هذا الدور.",
     "commandCount_many": "شُغّل {{count}} أمرًا معتمدًا في هذا الدور.",
     "commandCount_other": "شُغّل {{count}} أمر معتمد في هذا الدور.",
-    "commandEffectsDetail": "آثار الأوامر لا تُسجَّل ولا تُستعاد: يمكن للأمر إنشاء الملفات أو تعديلها أو نقلها أو حذفها في أي مكان يصل إليه، بما في ذلك خارج مساحة العمل هذه. تُستعاد فقط الملفات التي عدّلها الوكيل.",
+    "commandEffectsDetail": "يمكن للأمر تغيير الملفات في أي مكان يصل إليه. ما غيّره داخل شجرة عمل Git مدرج هنا ويُستعاد من اللقطة، وما عدا ذلك لا يُستعاد.",
     "commandUnknown": "At least one command's outcome is unknown; inspect the workspace before restoring.",
     "previewing": "Checking current files…",
     "preview": "File restore preview",
@@ -909,6 +965,36 @@
     "deleteFile": "Delete created file",
     "blocked": "Restore is unavailable. Resolve conflicts or wait for overlapping native work to finish, then refresh the preview.",
     "restore": "Restore these files",
+    "snapshot": {
+      "commandFile": "غيّره أمر",
+      "commandFiles": "الملفات التي غيّرتها الأوامر: {{count}}",
+      "binary": "ملف ثنائي، لا شيء يُقارن كنص. يُستعاد بايتًا بايتًا.",
+      "textOmitted": "أكبر من أن يُعرض هنا. يُستعاد بايتًا بايتًا.",
+      "limits": "لا تحتوي اللقطة على الملفات المتجاهلة، ولا الملفات غير المتتبعة فوق 2 ميبيبايت، ولا الملفات المتتبعة فوق 64 ميبيبايت، ولا الروابط، ولا المستودعات المتداخلة. ولا يمكنها التراجع عن الآثار خارج المجلد، أو العمليات الجارية، أو قواعد البيانات، أو أدوات MCP. وتبقى المجلدات التي أصبحت فارغة.",
+      "status": {
+        "captured": "{{root}}: أُخذت لقطة قبل هذا الدور.",
+        "not_git": "{{root}}: ليس شجرة عمل Git، لذا لا تُستعاد الملفات التي غيّرتها الأوامر هنا.",
+        "timed_out": "{{root}}: استغرقت اللقطة وقتًا طويلًا وتُوقف عنها، لذا لا تُستعاد الملفات التي غيّرتها الأوامر هنا.",
+        "too_slow": "{{root}}: هذا المجلد بطيء جدًا على اللقطات، فتوقفت هذه المحادثة عن المحاولة ولا تُستعاد الملفات التي غيّرتها الأوامر هنا.",
+        "failed": "{{root}}: فشلت اللقطة، لذا لا تُستعاد الملفات التي غيّرتها الأوامر هنا.",
+        "none": "{{root}}: لا توجد لقطة لهذا الدور، لذا لا تُستعاد الملفات التي غيّرتها الأوامر هنا. تُحذف اللقطات الأقدم لتوفير مساحة القرص."
+      },
+      "partial": "لا توجد لقطة كاملة لدور لاحق، لذا قد ينقص هنا ما غيّرته أوامره.",
+      "skipped": "خارج اللقطة وتُركت كما هي ({{count}}):",
+      "skipReason": {
+        "too_large": "كبير جدًا",
+        "link": "رابط",
+        "nested_repository": "مستودع متداخل",
+        "unreadable": "تعذرت قراءته",
+        "unsupported_name": "الاسم غير مدعوم"
+      },
+      "left": "لن تُحذف، لأن اللقطة لا تستطيع إثبات أن هذا الدور أنشأها:",
+      "leftReason": {
+        "ignore_rules_changed": "تغيّرت قواعد التجاهل",
+        "not_all_skips_named": "ملفات كثيرة جدًا خارج اللقطة",
+        "older_than_turn": "أقدم من هذا الدور"
+      }
+    },
     "result": {
       "completed": "Files restored. Conversation history is preserved.",
       "cancelled": "Restore cancelled and applied changes undone.",
@@ -969,11 +1055,110 @@
       "interrupted": "Compaction interrupted. Refresh and preview again to retry."
     }
   },
+  "preview": {
+    "title": "معاينة المتصفح",
+    "address": "العنوان المراد معاينته",
+    "open": "فتح",
+    "pick": "اختيار عنصر",
+    "stopPicking": "إيقاف الاختيار",
+    "close": "إغلاق المعاينة",
+    "seenPorts": "المنافذ التي ظهرت في هذه المحادثة:",
+    "hint": "تُفتح في نافذة خاصة بها. لا تملك الصفحة أي وصول إلى التطبيق.",
+    "pickingHint": "انقر على عنصر في نافذة المعاينة. يلغي مفتاح Esc الاختيار.",
+    "showing": "المعروض: {{url}}",
+    "failed": "لم تستجب المعاينة."
+  },
+  "git": {
+    "title": "Git",
+    "refresh": "تحديث",
+    "loading": "جارٍ قراءة المستودع…",
+    "noProject": "افتح مشروعًا لاستخدام Git.",
+    "repository": "المستودع",
+    "detached": "HEAD منفصل",
+    "noUpstream": "لا يوجد فرع علوي",
+    "aheadBehind": "متقدم {{ahead}}، متأخر {{behind}}",
+    "staged": "المُجهَّزة",
+    "unstaged": "التغييرات",
+    "nothingChanged": "لا توجد تغييرات.",
+    "stage": "تجهيز {{path}}",
+    "unstage": "إلغاء تجهيز {{path}}",
+    "stageAll": "تجهيز الكل",
+    "unstageAll": "إلغاء تجهيز الكل",
+    "messageLabel": "رسالة الإيداع",
+    "messagePlaceholder": "ماذا يفعل هذا الإيداع؟",
+    "writeMessage": "كتابة الرسالة",
+    "writeMessageTitle": "يرسل الفرق إلى النموذج النشط مرة واحدة ويضع إجابته هنا",
+    "writingMessage": "جارٍ الكتابة…",
+    "commit": "إيداع",
+    "commitHint": "جهّز ملفًا لإيداعه.",
+    "push": "دفع",
+    "createPr": "إنشاء PR",
+    "prTitle": "عنوان طلب السحب",
+    "prTitlePlaceholder": "العنوان (إن تُرك فارغًا يأخذه gh من الإيداعات)",
+    "prBody": "الوصف",
+    "prCreate": "إنشاء طلب سحب",
+    "running": "جارٍ التنفيذ…",
+    "selectFile": "اختر ملفًا لرؤية الفرق الخاص به.",
+    "failed": "فشل الأمر.",
+    "gitMissing": "لم يُعثر على git في PATH. ثبّت Git وأعد تشغيل AI Bridge.",
+    "ghMissing": "لم يُعثر على gh في PATH. ثبّت GitHub CLI ثم شغّل gh auth login.",
+    "beyondConversation": "تغيّرت أيضًا في شجرة العمل: {{count}}",
+    "beyondOpen": "عرض الفرق"
+  },
+  "undoTurn": {
+    "menu": "التراجع عن هذا الدور…",
+    "title": "التراجع عن هذا الدور",
+    "explains": "يعيد الملفات إلى ما كانت عليه قبل هذا الدور، ثم يفتح محادثة جديدة متفرعة من قبله مباشرة وتعود رسالتك إلى مربع الكتابة. تبقى هذه المحادثة كما هي.",
+    "confirmTitle": "هل تريد التراجع عن هذا الدور؟",
+    "confirmMessage": "ستُكتب الملفات المعروضة، ثم تعود المحادثة إلى الوراء في فرع جديد.",
+    "noFiles": "لم يترك هذا الدور أي تعديل ملف للتراجع عنه. تعود المحادثة فقط إلى الوراء، في فرع جديد.",
+    "button": "التراجع عن هذا الدور",
+    "forkFailed": "استُعيدت الملفات، لكن المحادثة لم تعد إلى الوراء. استخدم «تفريع المحادثة» على هذه الرسالة."
+  },
   "panels": {
     "close": "إغلاق اللوحة",
     "resize": "تغيير حجم اللوحة"
   },
+  "chatFind": {
+    "label": "البحث في المحادثة",
+    "placeholder": "البحث في المحادثة",
+    "count": "{{current}} من {{total}}",
+    "countTruncated": "{{current}} من {{total}}+",
+    "noResults": "لا توجد نتائج",
+    "next": "المطابقة التالية",
+    "previous": "المطابقة السابقة",
+    "close": "إغلاق"
+  },
+  "pasteAttachment": {
+    "failed": "تعذّر حفظ النص الملصق كمرفق."
+  },
+  "nativeTransfer": {
+    "export": "تصدير المحادثة المضمنة",
+    "import": "استيراد محادثة مضمنة",
+    "exported": "تم تصدير المحادثة",
+    "imported": "تم استيراد المحادثة",
+    "failed": "تعذّر ذلك: {{error}}"
+  },
+  "unattended": {
+    "title": "رُفض أثناء غياب الجميع: {{count}}",
+    "more": "و{{count}} أخرى",
+    "dismiss": "إغلاق"
+  },
+  "projectRules": {
+    "notice": "ملفات القواعد في هذا المجلد جزء من الموجّه:"
+  },
+  "exportChat": {
+    "action": "تصدير بصيغة Markdown",
+    "saved": "تم تصدير المحادثة",
+    "failed": "تعذّر تصدير المحادثة: {{error}}",
+    "user": "أنت",
+    "assistant": "المساعد",
+    "tool": "الأداة: {{name}}",
+    "result": "النتيجة"
+  },
   "terminal": {
+    "addToChat": "إضافة إلى المحادثة",
+    "linkHint": "انقر مع Ctrl أو Cmd للفتح",
     "title": "الطرفية",
     "empty": "لا توجد طرفية مفتوحة. استخدم + لبدء واحدة في هذا المشروع.",
     "loading": "جارٍ تحميل الطرفية…",
@@ -997,7 +1182,14 @@
     "closeViewer": "إغلاق العارض",
     "tooLarge": "هذا الملف أكبر من {{limit}} كيلوبايت التي يقرأها العارض ({{bytes}} بايت)، لذلك لم يُفتح. استخدم الطرفية أو محررك.",
     "binary": "يبدو أن هذا ملف ثنائي، لذلك لا يُعرض.",
-    "bytes": "{{bytes}} بايت"
+    "bytes": "{{bytes}} بايت",
+    "searchPlaceholder": "البحث في الملفات",
+    "searchRegex": "تعبير نمطي",
+    "searching": "جارٍ البحث…",
+    "searchEmpty": "لا توجد نتائج",
+    "searchTruncated": "عرض أول {{count}} نتيجة.",
+    "searchTimedOut": "توقف عند الحد الزمني: لم يُبحث في بعض الملفات.",
+    "searchSkippedLarge": "كانت {{count}} ملفات أكبر من أن يُبحث فيها."
   },
   "processes": {
     "running_zero": "لا توجد عمليات خلفية قيد التشغيل",
@@ -1009,6 +1201,11 @@
     "stop": "إيقاف",
     "stopAll": "إيقاف الكل",
     "stopFailed": "تعذّر إيقاف العملية.",
+    "showOutput": "إظهار المخرجات",
+    "hideOutput": "إخفاء المخرجات",
+    "noOutput": "لا توجد مخرجات بعد.",
+    "outputUnavailable": "مخرجات هذه العملية غير متاحة.",
+    "outputTail": "نهاية المخرجات",
     "startProcessTitle": "تشغيل عملية خلفية؟",
     "keepsRunning": "لا مهلة لهذه العملية: تستمر بعد الإجابة حتى توقفها، أو تتوقف هذه المحادثة أو تُحذف، أو يغلق التطبيق. على Windows، لا يمكن الوصول إلى خادم بدأ داخل العزل من متصفح عادي (يحتاج AppContainer إلى استثناء مسؤول لا يضيفه التطبيق)؛ المراقبات وعمليات البناء ومشغلات الاختبارات هي الاستخدام المقصود."
   },
@@ -1031,5 +1228,8 @@
     "resume": "استئناف",
     "clear": "إزالة",
     "nextTurn": "لم يتحقق الهدف بعد، لذا يواصل الوكيل العمل"
+  },
+  "quoteSelection": {
+    "action": "اقتباس"
   }
 }

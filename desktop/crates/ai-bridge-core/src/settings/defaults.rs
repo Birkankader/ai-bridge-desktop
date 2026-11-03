@@ -42,7 +42,18 @@ pub fn is_launch_key(key: &str) -> bool {
 /// * `checkForUpdatesOnStart`: the automatic update check runs once at the start, before any project
 ///   is open, and is about the app and not about a chat. A project's copy is ignored like a launch
 ///   key's, so the Settings page shows the value that is in effect.
-pub const APP_WIDE_KEYS: [&str; 1] = ["checkForUpdatesOnStart"];
+/// * `updateChannel`: which update feed the app reads. A cloned repository must not be able to move
+///   the app onto another release track.
+/// * `shortcuts`: the keys of the whole app, which are muscle memory and must not move with the
+///   project that happens to be open, or be rebound by a cloned repository.
+/// * `nativeSetupClosed`: the first-run setup was finished or skipped on this computer; a project
+///   cannot bring it back or hide it.
+pub const APP_WIDE_KEYS: [&str; 4] = [
+    "checkForUpdatesOnStart",
+    "updateChannel",
+    "shortcuts",
+    "nativeSetupClosed",
+];
 
 /// Whether `key` can only be set in the global settings: a program to launch ([`LAUNCH_KEYS`]) or
 /// an app-wide switch ([`APP_WIDE_KEYS`]). The webview lists the same keys it offers a row for in
@@ -102,11 +113,16 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("autoResumeDefaultReset", "false", "Internal: true once a stored pre-0.31 autoResumeOnLimit=false has been reset to true. Do not edit."),
     ("lowResourceMode", "false", "Pause hidden chat rendering and offscreen message updates; running tasks continue."),
     ("checkForUpdatesOnStart", "true", "Check once, shortly after AI Bridge starts, whether a newer version exists, and offer it in a banner. Nothing is downloaded or installed until you choose to. Global only; has no effect in a build without an update feed."),
+    ("updateChannel", r#""stable""#, "Which releases AI Bridge offers: stable, or beta for early versions as well. Beta releases carry the same signature. Global only; has no effect in a build without an update feed."),
     ("reasoningEffort", r#""auto""#, "Claude reasoning effort on the next message: auto, low, medium, high, xhigh or max. Auto follows provider settings."),
     ("harness", r#""native""#, r#"Agent runtime for new chats: native (AI Bridge's built-in runtime), claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on."#),
+    ("shortcuts", "{}", r#"Keyboard shortcuts you rebound in Settings, e.g. { "new-chat": "Mod+Alt+N" }. Mod is Ctrl, or Cmd on a Mac. A shortcut not named here keeps its default. Read from this file only, never from a project."#),
     ("harnessPaths", "{}", r#"Where to run each harness from, e.g. { deepseek: "C:/src/deepseek-harness" }: an executable, an npm install folder, or a deepseek-harness source checkout (run like "pnpm dsh"). Unset = the copy AI Bridge installed, then PATH."#),
+    ("nativeSetupClosed", "false", "true once the first-run setup of the built-in agent was finished or skipped, so it is not offered again. Read from this file only, never from a project."),
     ("computerUse", "false", "Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. Off by default."),
+    ("mcpCodeMode", "false", "true gives a new built-in chat three tools to search and run MCP tools instead of every tool's schema in every request. A chat keeps what it started with. Read from this file only, never from a project. Off by default."),
     ("computerUseFullControl", "false", "true lets the built-in agent use computer use without an approval for each action. It acts as you, and a checkpoint cannot undo it. Read from this file only, never from a project. Off by default."),
+    ("generateChatTitles", "true", "true lets the built-in agent name a new chat with one short request to its provider, after the first reply. false keeps the first words of the first message. Read from this file only, never from a project."),
     ("webTools", "false", "Experimental. true gives the agent web page and shader tools (open_page, page_layout, page_click, render_shader...) through a local MCP server. They run in a headless Chrome or Edge on this computer, drawing on the CPU. Off by default."),
     ("textOnlyModels", "[]", r#"Models that do not read images, e.g. ["glm-5.3-flash"]. * matches anything ("glm-*", or "*" for every model). Images sent to these models, and computer-use screenshots, go as a text description (OCR text, layout, colors) instead of the image."#),
     ("chatCompletionsImageModels", r#"["GLM-5.3-Flash","GLM-5.3-Flash-Low"]"#, r#"Models whose gateway (ANTHROPIC_BASE_URL) reads images only on its OpenAI-compatible /v1/chat/completions, e.g. ["GLM-5.3-Flash"]. * matches anything. A request to these models that carries an image goes there, translated both ways by a local proxy; every other request goes to /v1/messages unchanged."#),

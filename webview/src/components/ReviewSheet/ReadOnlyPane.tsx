@@ -7,7 +7,7 @@ import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { MessageType, type NativeEditRevertPreview } from '@/shared';
 import type { SessionFileChange } from '@/pages/ChatPage/changes/sessionChanges';
 import { MessageMarkdown } from '@/pages/ChatPage/performance/MessageMarkdown';
-import { DiffCards } from './DiffCards';
+import { CommentableDiffCards } from './DiffCards';
 import { buildDiffCards, diffOfTexts } from './diffRows';
 import { aggregateEditChain, rebuildEdit, type EditChain, type EditRecord, type EditStatus, type RebuiltEdit } from './editRecords';
 import { SheetHeader, SheetSubBar, type SheetNav } from './SheetParts';
@@ -18,6 +18,8 @@ interface Props {
   /** The file's calls in conversation order; any whose messages are not loaded are absent. */
   records: readonly EditRecord[];
   nav?: SheetNav;
+  /** False where the pane shows part of a file's history (one turn): a revert answers for all of it. */
+  revertable?: boolean;
 }
 
 const MARKDOWN_FILE = /\.(md|markdown|mdx|mdown)$/i;
@@ -37,7 +39,7 @@ export function isMarkdownFile(filePath: string): boolean {
  * view and says why. Where the conversation does not hold enough to draw a
  * diff, the section says so; it never draws a guess.
  */
-export function ReadOnlyPane({ file, records, nav }: Props) {
+export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
   const { t } = useTranslation('review');
   const { t: tw } = useTranslation('workspaces');
   // A review that reaches several projects says so in its heading (board 2E).
@@ -96,7 +98,7 @@ export function ReadOnlyPane({ file, records, nav }: Props) {
         {chain.kind === 'unavailable' && explainFallback && (
           <Notice>{t(`session.aggregate.${chain.reason}`)}</Notice>
         )}
-        <RevertSection file={file} records={records} onReverted={setRevertedTo} />
+        {revertable && <RevertSection file={file} records={records} onReverted={setRevertedTo} />}
         {records.length > 1 && chain.kind === 'net' && (
           <details data-testid="review-individual-edits" className="flex flex-col gap-[8px]">
             <summary className="inline-flex min-h-[28px] w-fit cursor-pointer items-center rounded px-2 text-[1rem] font-semibold text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">
@@ -104,7 +106,7 @@ export function ReadOnlyPane({ file, records, nav }: Props) {
             </summary>
             <div className="flex flex-col gap-[20px] pt-[8px]">
               {records.map((record, position) => (
-                <EditSection key={record.toolUseId} record={record} number={position + 1} total={records.length} />
+                <EditSection key={record.toolUseId} record={record} number={position + 1} total={records.length} filePath={file.path} />
               ))}
             </div>
           </details>
@@ -113,7 +115,7 @@ export function ReadOnlyPane({ file, records, nav }: Props) {
             section to disclose, and with no provable net change the per-edit
             sections are the only view. */}
         {chain.kind !== 'net' && records.map((record, position) => (
-          <EditSection key={record.toolUseId} record={record} number={position + 1} total={records.length} />
+          <EditSection key={record.toolUseId} record={record} number={position + 1} total={records.length} filePath={file.path} />
         ))}
       </div>
     </div>
@@ -224,7 +226,7 @@ function NetChange({ chain, filePath }: { chain: Extract<EditChain, { kind: 'net
         <span className="text-[0.9615rem] text-text-secondary">{t('session.netBasis')}</span>
       </div>
       {cards.length > 0
-        ? <DiffCards cards={cards} numbered />
+        ? <CommentableDiffCards cards={cards} filePath={filePath} numbered />
         : <Notice>{t('session.noNetChange')}</Notice>}
       {markdown && (
         <div>
@@ -257,7 +259,7 @@ function EditIdentity({ record }: { record: EditRecord }) {
   );
 }
 
-function EditSection({ record, number, total }: { record: EditRecord; number: number; total: number }) {
+function EditSection({ record, number, total, filePath }: { record: EditRecord; number: number; total: number; filePath: string }) {
   const { t } = useTranslation('review');
   const rebuilt = useMemo(() => rebuildEdit(record), [record]);
 
@@ -268,7 +270,7 @@ function EditSection({ record, number, total }: { record: EditRecord; number: nu
         <span className="font-mono text-[0.9231rem] text-text-secondary">{record.tool}</span>
         <StatusBadge status={record.status} />
       </div>
-      <EditBody rebuilt={rebuilt} />
+      <EditBody rebuilt={rebuilt} filePath={filePath} />
     </section>
   );
 }
@@ -289,7 +291,7 @@ function StatusBadge({ status }: { status: EditStatus }) {
   );
 }
 
-function EditBody({ rebuilt }: { rebuilt: RebuiltEdit }) {
+function EditBody({ rebuilt, filePath }: { rebuilt: RebuiltEdit; filePath: string }) {
   const { t } = useTranslation('review');
 
   if (rebuilt.kind === 'unavailable') {
@@ -314,7 +316,7 @@ function EditBody({ rebuilt }: { rebuilt: RebuiltEdit }) {
     <>
       {rebuilt.newFile && <Notice>{t('session.newFile')}</Notice>}
       {!rebuilt.numbered && <Notice>{t('session.noLineNumbers')}</Notice>}
-      <DiffCards cards={rebuilt.cards} numbered={rebuilt.numbered} />
+      <CommentableDiffCards cards={rebuilt.cards} filePath={filePath} numbered={rebuilt.numbered} />
     </>
   );
 }

@@ -150,6 +150,58 @@ fn paths_to_value(paths: Vec<String>) -> Value {
     Value::Array(paths.into_iter().map(Value::String).collect())
 }
 
+/// What the user decided about chats, kept here for the same reason as the pins of projects: it is
+/// a fact about the user, not about the chat, so no transcript or journal is written for it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionMarks {
+    /// Chats the user pinned, in pinning order.
+    pub pinned_sessions: Vec<String>,
+    /// When each chat was last on screen.
+    pub seen_sessions: Map<String, Value>,
+    /// Since when activity counts as unread for a chat with no entry above. Without it every chat
+    /// of the history would be unread the first time.
+    pub seen_since: Option<String>,
+}
+
+/// Drop what is not a usable id, and collapse duplicates.
+fn normalize_session_ids(value: Option<&Value>) -> Vec<String> {
+    let Some(Value::Array(list)) = value else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = Vec::new();
+    for id in list {
+        if let Some(id) = id.as_str().filter(|id| !id.is_empty()) {
+            if !ids.iter().any(|known| known == id) {
+                ids.push(id.to_owned());
+            }
+        }
+    }
+    ids
+}
+
+fn normalize_seen_sessions(value: Option<&Value>) -> Map<String, Value> {
+    let Some(Value::Object(seen)) = value else {
+        return Map::new();
+    };
+    seen.iter()
+        .filter(|(id, at)| !id.is_empty() && at.as_str().is_some_and(|at| !at.is_empty()))
+        .map(|(id, at)| (id.clone(), at.clone()))
+        .collect()
+}
+
+fn session_marks_of(file: &Map<String, Value>) -> SessionMarks {
+    SessionMarks {
+        pinned_sessions: normalize_session_ids(file.get("pinnedSessions")),
+        seen_sessions: normalize_seen_sessions(file.get("seenSessions")),
+        seen_since: file
+            .get("seenSince")
+            .and_then(Value::as_str)
+            .filter(|at| !at.is_empty())
+            .map(str::to_owned),
+    }
+}
+
 /// The stored pins and aliases of one `projects.json`.
 pub struct ProjectsStore<'a> {
     file: &'a Path,
@@ -209,6 +261,87 @@ impl<'a> ProjectsStore<'a> {
             Some(map) => normalize_favorite_paths(map.get("hiddenPaths")),
             None => Vec::new(),
         }
+    }
+
+    /// The chat marks as they stand. The first read also starts the unread clock, so what happened
+    /// before this release counts as read and what happens after it does not. When that cannot be
+    /// written the answer has no `seenSince`, which the window reads as nothing unread yet.
+    pub async fn read_session_marks(&self, now: &str) -> SessionMarks {
+        let mut marks = SessionMarks::default();
+        let outcome = update_json_file(self.file, |mut current| {
+            marks = session_marks_of(&current);
+            if marks.seen_since.is_some() {
+                return Ok(None);
+            }
+            marks.seen_since = Some(now.to_owned());
+            current.insert("seenSince".into(), now.into());
+            Ok(Some(current))
+        })
+        .await;
+        if !outcome.is_ok() {
+            return match self.read_for_display().await {
+                Some(map) => {
+                    let mut marks = session_marks_of(&map);
+                    marks.seen_since = None;
+                    marks
+                }
+                None => SessionMarks::default(),
+            };
+        }
+        marks
+    }
+
+    /// Pin or unpin one chat. False when the file could not be written.
+    pub async fn set_session_pinned(&self, session_id: &str, pinned: bool) -> bool {
+        update_json_file(self.file, |mut current| {
+            let mut ids = normalize_session_ids(current.get("pinnedSessions"));
+            if ids.iter().any(|id| id == session_id) == pinned {
+                return Ok(None);
+            }
+            if pinned {
+                ids.push(session_id.to_owned());
+            } else {
+                ids.retain(|id| id != session_id);
+            }
+            current.insert("pinnedSessions".into(), paths_to_value(ids));
+            Ok(Some(current))
+        })
+        .await
+        .is_ok()
+    }
+
+    /// Remember when a chat was last on screen. False when the file could not be written.
+    pub async fn set_session_seen(&self, session_id: &str, seen_at: &str) -> bool {
+        update_json_file(self.file, |mut current| {
+            let mut seen = normalize_seen_sessions(current.get("seenSessions"));
+            if seen.get(session_id).and_then(Value::as_str) == Some(seen_at) {
+                return Ok(None);
+            }
+            seen.insert(session_id.to_owned(), seen_at.into());
+            current.insert("seenSessions".into(), Value::Object(seen));
+            Ok(Some(current))
+        })
+        .await
+        .is_ok()
+    }
+
+    /// A deleted chat leaves no mark behind. False when the file could not be written.
+    pub async fn forget_session(&self, session_id: &str) -> bool {
+        update_json_file(self.file, |mut current| {
+            let mut ids = normalize_session_ids(current.get("pinnedSessions"));
+            let mut seen = normalize_seen_sessions(current.get("seenSessions"));
+            let was_pinned = ids.iter().any(|id| id == session_id);
+            if !was_pinned && !seen.contains_key(session_id) {
+                return Ok(None);
+            }
+            ids.retain(|id| id != session_id);
+            seen.remove(session_id);
+            current.insert("pinnedSessions".into(), paths_to_value(ids));
+            current.insert("seenSessions".into(), Value::Object(seen));
+            Ok(Some(current))
+        })
+        .await
+        .is_ok()
     }
 
     /// Put one folder on the list and take it off the hidden list. A folder that is already on it
@@ -404,6 +537,72 @@ mod tests {
 
     fn stored(file: &Path) -> Value {
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    }
+
+    // ── chat marks ────────────────────────────────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn the_first_read_starts_the_unread_clock_and_later_reads_keep_it() {
+        let (_dir, file) = fixture();
+        let store = ProjectsStore::new(&file);
+        let first = store.read_session_marks("2026-11-02T10:00:00Z").await;
+        assert_eq!(first.seen_since.as_deref(), Some("2026-11-02T10:00:00Z"));
+        assert!(first.pinned_sessions.is_empty() && first.seen_sessions.is_empty());
+        let later = store.read_session_marks("2027-01-01T00:00:00Z").await;
+        assert_eq!(later.seen_since.as_deref(), Some("2026-11-02T10:00:00Z"));
+    }
+
+    #[tokio::test]
+    async fn pins_and_seen_times_survive_and_a_deleted_chat_leaves_nothing() {
+        let (_dir, file) = fixture();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"favoritePaths":["/a"],"future":1}"#).unwrap();
+        let store = ProjectsStore::new(&file);
+        assert!(store.set_session_pinned("s1", true).await);
+        assert!(store.set_session_pinned("s2", true).await);
+        assert!(store.set_session_pinned("s1", true).await);
+        assert!(store.set_session_seen("s1", "2026-11-02T10:00:00Z").await);
+        let marks = store.read_session_marks("2026-11-02T11:00:00Z").await;
+        assert_eq!(marks.pinned_sessions, vec!["s1", "s2"]);
+        assert_eq!(marks.seen_sessions["s1"], json!("2026-11-02T10:00:00Z"));
+
+        assert!(store.set_session_pinned("s2", false).await);
+        assert!(store.forget_session("s1").await);
+        let saved = stored(&file);
+        assert_eq!(saved["pinnedSessions"], json!([]));
+        assert_eq!(saved["seenSessions"], json!({}));
+        assert_eq!(saved["favoritePaths"], json!(["/a"]));
+        assert_eq!(saved["future"], json!(1));
+    }
+
+    #[tokio::test]
+    async fn marks_of_a_damaged_file_read_as_nothing_and_are_not_written_over_it() {
+        let (_dir, file) = fixture();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "{broken").unwrap();
+        let store = ProjectsStore::new(&file);
+        assert_eq!(
+            store.read_session_marks("2026-11-02T10:00:00Z").await,
+            SessionMarks::default()
+        );
+        assert!(!store.set_session_pinned("s1", true).await);
+        assert!(!store.set_session_seen("s1", "2026-11-02T10:00:00Z").await);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{broken");
+    }
+
+    #[tokio::test]
+    async fn stored_marks_are_read_past_junk() {
+        let (_dir, file) = fixture();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            r#"{"pinnedSessions":["a","",5,"a","b"],"seenSessions":{"a":"t","b":7,"":"t"},"seenSince":"t0"}"#,
+        )
+        .unwrap();
+        let marks = ProjectsStore::new(&file).read_session_marks("t1").await;
+        assert_eq!(marks.pinned_sessions, vec!["a", "b"]);
+        assert_eq!(marks.seen_sessions.len(), 1);
+        assert_eq!(marks.seen_since.as_deref(), Some("t0"));
     }
 
     // ── favorites ─────────────────────────────────────────────────────────────────────────

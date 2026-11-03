@@ -1,107 +1,133 @@
-import { MODERN_TECHNICAL_SYNTAX } from '@/theme/modernTechnicalSyntax';
-import { createHighlighter, bundledLanguages, type Highlighter } from 'shiki';
-import type { BundledLanguage, BundledTheme } from 'shiki';
-import type { CodeHighlighterPlugin, HighlightOptions } from 'streamdown';
-
-// Streamdown exports the plugin interface but not its result type, so derive it
-// from the interface rather than restating the shape and risking drift.
-type HighlightResult = NonNullable<ReturnType<CodeHighlighterPlugin['highlight']>>;
+import { bundledLanguages, type BundledLanguage } from 'shiki';
+import type { CodeHighlighterPlugin } from 'streamdown';
+import {
+    THEMES,
+    highlighterWith,
+    isSupported,
+    loadLanguage,
+    runHighlightJob,
+    tokenize,
+    type HighlightResult,
+} from './highlightCore';
+import { highlightWorkerAvailable, runOnWorker } from './highlightPool';
 
 // Streamdown ships no highlighter of its own: `<Streamdown shikiTheme={...}>`
 // only names the themes, and the code block falls back to one span per line
 // with `color: inherit` unless `plugins.code` supplies an actual highlighter
 // (issue #282). This module is that highlighter.
 //
-// Shiki loads grammars as local chunks on demand. Keep its alias registry rather
-// than maintaining an incomplete language list in the renderer.
-const THEMES: [BundledTheme, BundledTheme] = ['github-light', 'github-dark'];
-// Tokenization is synchronous. Bound both source length and pathological long
-// lines; larger blocks retain every byte and Copy/Wrap through plain rendering.
+// Tokenizing happens on a worker, so a large block cannot freeze the window. When
+// no worker can run, it happens here, where it is synchronous: these two bound both
+// source length and pathological long lines on that path.
 export const MAX_HIGHLIGHT_CHARACTERS = 16 * 1024;
 export const MAX_HIGHLIGHT_LINE_CHARACTERS = 2 * 1024;
+// On a worker the source may be larger. What is left to bound is the spans React
+// draws for it. Larger blocks retain every byte and Copy/Wrap through plain rendering.
+export const MAX_WORKER_HIGHLIGHT_CHARACTERS = 128 * 1024;
+export const MAX_WORKER_HIGHLIGHT_LINE_CHARACTERS = 16 * 1024;
 
-function withinHighlightBudget(source: string): boolean {
-    if (source.length > MAX_HIGHLIGHT_CHARACTERS) return false;
+function withinBudget(source: string, maxCharacters: number, maxLine: number): boolean {
+    if (source.length > maxCharacters) return false;
     let lineStart = 0;
     for (let index = 0; index <= source.length; index++) {
-        if (index - lineStart > MAX_HIGHLIGHT_LINE_CHARACTERS) return false;
+        if (index - lineStart > maxLine) return false;
         if (source.charCodeAt(index) === 10) lineStart = index + 1;
     }
     return true;
 }
 
-let highlighter: Highlighter | null = null;
-let highlighterPromise: Promise<Highlighter> | null = null;
+const withinMainThreadBudget = (source: string) =>
+    withinBudget(source, MAX_HIGHLIGHT_CHARACTERS, MAX_HIGHLIGHT_LINE_CHARACTERS);
+const withinWorkerBudget = (source: string) =>
+    withinBudget(source, MAX_WORKER_HIGHLIGHT_CHARACTERS, MAX_WORKER_HIGHLIGHT_LINE_CHARACTERS);
 
-// Shiki resolves aliases (`ts` → typescript) through this map, so membership
-// here is the same question as "will Shiki accept this fence?".
-const isSupported = (language: string): language is BundledLanguage =>
-    Object.prototype.hasOwnProperty.call(bundledLanguages, language);
+// What a worker answered, so a block drawn again (scrolled back to, a chat reopened)
+// keeps its colour at once instead of flashing plain. Bounded by source length.
+const MAX_REMEMBERED_CHARACTERS = 2 * 1024 * 1024;
+const remembered = new Map<string, HighlightResult>();
+let rememberedCharacters = 0;
 
-const loadHighlighter = (): Promise<Highlighter> => {
-    highlighterPromise ??= createHighlighter({
-        themes: [...THEMES, MODERN_TECHNICAL_SYNTAX],
-        // Grammars are loaded per language on first use; preloading all of them
-        // would parse every grammar in the bundle at startup.
-        langs: [],
-    }).then((created) => {
-        highlighter = created;
-        return created;
-    });
-    return highlighterPromise;
-};
+const keyOf = (code: string, language: string) => `${language}\u0000${code}`;
 
-const languagePromises = new Map<string, Promise<void>>();
+function recall(key: string): HighlightResult | undefined {
+    const result = remembered.get(key);
+    if (result) {
+        remembered.delete(key);
+        remembered.set(key, result);
+    }
+    return result;
+}
 
-const loadLanguage = (language: BundledLanguage): Promise<void> => {
-    let pending = languagePromises.get(language);
+function remember(key: string, result: HighlightResult) {
+    if (remembered.has(key)) return;
+    remembered.set(key, result);
+    rememberedCharacters += key.length;
+    for (const oldest of remembered.keys()) {
+        if (rememberedCharacters <= MAX_REMEMBERED_CHARACTERS) break;
+        remembered.delete(oldest);
+        rememberedCharacters -= oldest.length;
+    }
+}
+
+// A grammar that fails to load must not take the chat down with it: the block simply
+// stays on Streamdown's uncoloured fallback, which is how every block looked before
+// this plugin.
+async function colourOnMainThread(code: string, language: BundledLanguage): Promise<HighlightResult | null> {
+    if (!withinMainThreadBudget(code)) return null;
+    try {
+        return await runHighlightJob({ kind: 'tokens', code, language }) as HighlightResult;
+    } catch {
+        return null;
+    }
+}
+
+const running = new Map<string, Promise<HighlightResult | null>>();
+
+/** One block's tokens, or null for plain text. Always settles. */
+export function highlightTokens(code: string, language: string): Promise<HighlightResult | null> {
+    if (!isSupported(language) || !withinWorkerBudget(code)) return Promise.resolve(null);
+    const key = keyOf(code, language);
+    const known = recall(key);
+    if (known) return Promise.resolve(known);
+    if (!highlightWorkerAvailable()) return colourOnMainThread(code, language);
+    let pending = running.get(key);
     if (!pending) {
-        pending = loadHighlighter().then((core) => core.loadLanguage(language));
-        languagePromises.set(language, pending);
+        pending = runOnWorker({ kind: 'tokens', code, language })
+            .then((result) => {
+                if (result) remember(key, result);
+                return result;
+            })
+            // A worker that failed to load or died: this block goes the way it always went.
+            .catch(() => colourOnMainThread(code, language))
+            .finally(() => running.delete(key));
+        running.set(key, pending);
     }
     return pending;
-};
-
-const tokenize = (core: Highlighter, options: HighlightOptions): HighlightResult => {
-    const result = core.codeToTokens(options.code, {
-        lang: options.language,
-        themes: { light: THEMES[0], dark: THEMES[1], modern: 'ai-bridge-modern-technical' },
-    });
-    return { tokens: result.tokens, fg: result.fg, bg: result.bg };
-};
+}
 
 export const code: CodeHighlighterPlugin = {
     name: 'shiki',
     type: 'code-highlighter',
 
-    // Synchronous once the grammar is loaded — the common case after a session
-    // has rendered one block of a language, and what keeps re-renders during
-    // streaming from flashing back to uncoloured text. Otherwise return null
-    // and resolve through the callback, the contract Streamdown documents for
-    // async highlighters.
+    // Null and then the callback, the contract Streamdown documents for async
+    // highlighters; a block a worker has already coloured answers synchronously, which
+    // is what keeps re-renders from flashing back to uncoloured text. Without a worker
+    // it is synchronous once the grammar is loaded, as it always was.
     highlight: (options, callback) => {
         const language = options.language as string;
-        if (!withinHighlightBudget(options.code) || !isSupported(language)) {
-            return null;
+        if (!isSupported(language)) return null;
+        const known = recall(keyOf(options.code, language));
+        if (known) return known;
+        if (!highlightWorkerAvailable() || !callback) {
+            if (!withinMainThreadBudget(options.code)) return null;
+            const core = highlighterWith(language);
+            if (core) return tokenize(core, options.code, language);
         }
-
-        if (highlighter?.getLoadedLanguages().includes(language)) {
-            return tokenize(highlighter, options);
-        }
-
         if (callback) {
-            void loadLanguage(language)
-                .then(() => {
-                    if (highlighter) {
-                        callback(tokenize(highlighter, options));
-                    }
-                })
-                // A grammar that fails to load must not take the chat down with
-                // it: the block simply stays on Streamdown's uncoloured
-                // fallback, which is how every block looked before this plugin.
-                .catch(() => undefined);
+            void highlightTokens(options.code, language).then((result) => {
+                if (result) callback(result);
+            });
         }
-
         return null;
     },
 
@@ -130,19 +156,17 @@ export async function highlightSource(
   dark: boolean,
 ): Promise<string | null> {
   if (source.length > MAX_VIEWER_HIGHLIGHT_CHARACTERS || !isSupported(language)) return null;
+  const job = { kind: 'html', code: source, language, dark } as const;
   try {
-    const core = await loadHighlighter();
+    if (highlightWorkerAvailable()) {
+      try {
+        return await runOnWorker(job);
+      } catch {
+        // No worker could do it: the same work here, as before there was one.
+      }
+    }
     await loadLanguage(language);
-    const html = core.codeToHtml(source, {
-      lang: language,
-      theme: dark ? THEMES[1] : THEMES[0],
-    });
-    // Shiki separates its block line elements with a newline, and the surrounding
-    // `<pre>` preserves it: each block already breaks the line, so that newline drew a
-    // blank line after every one. Drop only those separators. A trailing newline in the
-    // file is Shiki's own empty last line element and stays (editors show it too), and
-    // CRLF is normalised away by the tokenizer.
-    return html.replace(/\n(?=<span class="line">)/g, '');
+    return await runHighlightJob(job) as string;
   } catch {
     return null;
   }

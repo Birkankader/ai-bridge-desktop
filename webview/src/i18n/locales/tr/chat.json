@@ -58,9 +58,10 @@
     "openParent": "Üst konuşmayı aç",
     "resourceRoot": "Yerel üst görev {{id}}",
     "resourceChild": "Yerel üst görev {{id}} alt görevi",
-    "workspacePolicy": "New native children use separate retained worktrees. Earlier children without worktree metadata used a shared workspace.",
+    "workspacePolicy": "Düzenleme yapabilen yeni yerel alt görevler ayrı, saklanan çalışma ağaçları kullanır. Salt okunur alt görevler sohbetin kendi klasörlerini okur ve çalışma ağacı gerektirmez. Çalışma ağacı bilgisi olmayan eski alt görevler ortak bir çalışma alanı kullanıyordu.",
     "isolatedWorktree": "Isolated worktree",
     "legacySharedWorkspace": "Legacy shared workspace",
+    "readOnlyInPlace": "Sohbetin kendi klasörlerini okur",
     "changes": "Changes",
     "sourceProject": "Source project",
     "retainedWorktree": "Retained child worktree",
@@ -142,9 +143,27 @@
       "not_started": "Başlatılmadı"
     },
     "toolRaw": "Ham kayıt",
+    "liveOutput": "Şu ana kadarki çıktı",
+    "liveOutputSkipped": "[... burada {{bytes}} bayt atlandı; kayıtlı çıktıda bulunuyorlar ...]",
+    "commandStdout": "Çıktı (stdout)",
+    "commandStderr": "Hata çıktısı (stderr)",
+    "commandExitCode": "Çıkış kodu: {{code}}",
     "newFile": "Yeni dosya",
     "noTextChange": "Metin değişikliği yok.",
     "commandEnvironment": "Aktarılan ortam: {{names}}",
+    "askReason": {
+      "hook": "Bu onayı bir hook istedi, bu yüzden tam erişim kipi yine de soruyor.",
+      "gitMetadata": "Bu değişiklik .git klasörüne dokunuyor, bu yüzden tam erişim kipi yine de soruyor.",
+      "hardlinked": "Bu dosya başka bir dosyaya sabit bağlantı, bu yüzden tam erişim kipi yine de soruyor."
+    },
+    "secret": {
+      "title": "Ajan {{name}} istiyor",
+      "label": "Değer",
+      "note": "Bu tur boyunca bellekte tutulur ve bir komuta ortam değişkeni olarak verilir. Kaydedilmez, modele gönderilmez.",
+      "submit": "Ver",
+      "cancel": "İptal"
+    },
+    "secretVariables": "Gizli değerleri şu değişkenlerle alır: {{names}}",
     "commandUnsandboxed": "Bu komut dosya sistemi veya ağ sandbox'ı içinde değildir; aşağıda gösterilen tam ortamla çalışır.",
     "commandSandboxRequired": "Windows sandbox'ı gerekli. Yalıtım kurulamazsa komut başlatılmaz.",
     "commandSandboxNetworkDenied": "Ağ erişimi: reddedildi.",
@@ -169,6 +188,8 @@
     },
     "retryNotice": "Sağlayıcı {{status}} · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
     "retryConnection": "Sağlayıcı bağlantısı kurulamadı · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
+    "signInNeeded": "Bu sağlayıcıda Ayarlar'dan yeniden oturum açmanız bekleniyor. Oturum açıldıktan sonra tur kaldığı yerden sürer.",
+    "contextTrimmed": "Bağlam penceresi doldu ve özetlenemedi, bu yüzden bu tur uzun araç sonuçları kısaltılarak gönderiliyor. Sohbet onları tam olarak saklıyor.",
     "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}).",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
     "budgetExhausted": "Tur, model isteği bütçesine ulaştı. Devam etmek için bir mesaj yazın; hiçbir işlem yeniden oynatılmadı.",
@@ -216,10 +237,11 @@
     "allowedByRule": "Kuralınız izin verdi: {{prefix}}",
     "mcpAllow": "{{server}} › {{tool}} için izin verilsin mi?",
     "resourceAllow": "{{server}} › {{resource}} okunsun mu?",
-    "mcpEffects": "Bu çağrı dış sistemleri etkileyebilir. MCP yürütmesi dosya sistemiyle yalıtılmamıştır; komutların ve MCP araçlarının etkileri dosya kontrol noktaları kapsamı dışındadır.",
+    "mcpEffects": "Bu çağrı dış sistemleri etkileyebilir. MCP yürütmesi dosya sistemiyle yalıtılmamıştır ve değiştirdikleri dosya kontrol noktalarının dışında kalır.",
     "mcpVersion": "Protokol {{version}} · yapılandırma {{revision}}",
     "mcpArguments": "Tam argümanlar",
     "mcpSchema": "Özgün girdi şeması",
+    "mcpServerSkipped": "{{server}} MCP sunucusu bu turda kullanılamıyor, bir sonraki turda yeniden denenecek: {{message}}",
     "mcpUnknown": "MCP sonucu belirsiz",
     "mcpInspect": "Bu çağrı dış sistemleri etkilemiş olabilir. Otomatik olarak tekrarlanmayacak. İşlem yapmadan önce sunucuyu ve dış sistemlerin durumunu inceleyin; dosya kontrol noktaları bu etkileri geri alamaz.",
     "mcpOriginal": "MCP yanıtları sunucunun eksiksiz özgün verileridir. Modele sınırlı metin/JSON görünümü gönderilir; buradaki metin dışı içerik modele girdi olarak gönderilmez.",
@@ -243,6 +265,7 @@
     "records": "AI Bridge olay kayıtları",
     "recordsEmpty": "Bu sohbette henüz kaydedilmiş yerel olay yok.",
     "recordsHint": "Sağlayıcının ve yerleşik ajanın eksiksiz özgün olayları, sırasıyla. Burada hiçbir şey düzenlenmez veya özetlenmez.",
+    "recordsNotLoaded": "Bu uzun sohbetin eski kayıtları henüz yüklenmedi. Yüklemek için sohbette yukarı kaydırın.",
     "attachmentsUnavailable": "AI Bridge henüz ekleri desteklemiyor; bir proje dosyasını okumasını isteyin.",
     "reverted": "{{path}} geri alındı",
     "imagesUnavailable": "Bu sağlayıcıda görsel girdi kapalı. Ayarlar'dan \"Model görsel kabul ediyor\" seçeneğini açın.",
@@ -276,8 +299,13 @@
     "modelPickerProviderSwitch": "Bu sohbet bir sonraki mesajdan itibaren {{profile}} ({{protocol}}) üzerinden gider.",
     "modelPickerMissing": "Bu sohbetin sağlayıcı profili silinmiş. Göndermeden önce yeniden bir model seçin.",
     "modelPickerClose": "Kapat",
+    "modelPickerEffortHint": "Bu profildeki tüm sohbetlere sonraki mesajdan itibaren uygulanır.",
     "switchModelAction": "Model değiştir…",
     "allowForTask": "Bu görev için izin ver",
+    "applyPatch": {
+      "title_one": "{{count}} dosya değiştirilsin mi?",
+      "title_other": "{{count}} dosya değiştirilsin mi?"
+    },
     "applyTask": {
       "title": "\"{{task}}\" görevinin değişiklikleri projeye alınsın mı?",
       "intro": "Değişecek dosya: {{count}}. Alt sohbetin kendi klasöründe yapıldılar ve gösterildiği gibi buraya kopyalanır.",
@@ -330,6 +358,7 @@
     "reason": "Neden: {{reason}}",
     "hint": "Uygulama varsayılan ayarlarla çalışıyor ve bu dosyanın üzerine yazmayacak. Dosyayı düzeltin veya silin, ardından yeniden yükleyin."
   },
+  "journalHeld": "Disk bu sohbetin günlüğünü kabul etmiyor ({{message}}). {{records}} kayıt bellekte bekliyor ve sohbet sürüyor; disk yeniden çalışınca kaydedilecekler.",
   "inputBanner": {
     "close": "Kapat"
   },
@@ -375,7 +404,9 @@
       "remaining": "Otomatik özetlemeye kadar bağlamın %{{percent}} kadarı kullanılabilir.",
       "tokensUsed": "{{tokens}} token kullanıldı",
       "used": "%{{percent}} kullanıldı",
-      "compactHint": "Şimdi özetlemek için /compact yazın."
+      "compactHint": "Şimdi özetlemek için /compact yazın.",
+      "cacheShare": "Son istemin %{{percent}} kadarı sağlayıcının önbelleğinden geldi.",
+      "cacheShort": "%{{percent}} önbellek"
     },
     "dragOverlay": {
       "dropHere": "Dosya veya klasörleri buraya bırakın"
@@ -565,7 +596,8 @@
       "workflow": "Evet, bu oturumdaki tüm iş akışlarına izin ver",
       "mcp": "Evet, bu oturumda tüm {{scope}} işlemlerine izin ver",
       "default": "Evet, bu oturumda tüm {{tool}} işlemlerine izin ver"
-    }
+    },
+    "hiddenChars": "Burada kaçış olarak gösterilen görünmez karakterler içeriyor ({{names}}). Çalışacak olan göründüğü gibi olmayabilir."
   },
   "streamingIndicator": {
     "thinking": "Düşünüyor",
@@ -776,6 +808,26 @@
     "builtIn": "AI Bridge yerleşik ajandır; Claude Code, OpenCode ve DeepSeek isteğe bağlı adaptörlerdir.",
     "setupAgent": "Yerleşik ajanı yapılandır"
   },
+  "setupWizard": {
+    "title": "Yerleşik ajanı bağla",
+    "step": "Adım {{step}} / 3",
+    "endpointLabel": "Uç nokta URL’si",
+    "endpointHint": "Ağ geçidinizin tam sohbet URL’si; /chat/completions ile (Anthropic API için /messages ile) biter.",
+    "presets": "Bilinen sağlayıcılar",
+    "keyLabel": "API anahtarı",
+    "keyHint": "Ayarlar’daki gibi kaydedilir ve bir daha gösterilmez.",
+    "keyStored": "Kayıtlı bir anahtar var; korumak için boş bırakın",
+    "modelLabel": "Model",
+    "modelListing": "Ağ geçidinden modeller isteniyor…",
+    "modelHint": "Birini seçin veya başka bir model kimliği yazın.",
+    "modelListFailed": "Ağ geçidi liste vermedi; bu modeli koruyabilir veya değiştirebilirsiniz. Yanıtı: {{error}}",
+    "test": "Deneme isteği gönder",
+    "testing": "Deneniyor…",
+    "skip": "Şimdilik atla",
+    "back": "Geri",
+    "next": "İleri",
+    "done": "Bitti"
+  },
   "mcpPrompts": {
     "button": "MCP istemleri",
     "title": "MCP istemleri",
@@ -792,7 +844,7 @@
   "checkpoints": {
     "title": "Dosya kontrol noktaları",
     "noSession": "Dosya kontrol noktalarını görmek için kayıtlı bir yerel konuşma açın.",
-    "coverage": "Yalnızca ajanın düzenlediği dosyalar kapsanır. Komutlar ve MCP araçları da dosyaları ve dış sistemleri değiştirebilir; bu etkiler burada geri alınmaz.",
+    "coverage": "Ajanın düzenlediği dosyalar birebir kapsanır. Git çalışma ağacında, komutların değiştirdiği dosyalar da her turun anlık görüntüsüyle kapsanır. Klasör dışındaki etkiler, yok sayılan ve çok büyük dosyalar, çalışan süreçler, veritabanları ve MCP araçları geri yüklenmez.",
     "historyKept": "Seçili turdan önceki dosyalar, ajanın sonraki düzenlemeleri dahil geri yüklenir. Konuşmanın tamamı korunur.",
     "noCheckpoint": "Bu tur için kayıtlı dosya kontrol noktası yok.",
     "restoring": "Dosyalar geri yükleniyor…",
@@ -808,16 +860,16 @@
     "empty": "Henüz dosya kontrol noktası yok.",
     "stateNeedsAttention": "İlgi gerekiyor",
     "previewThisTurn": "Geri yüklemeyi incele",
-    "restoreExplains": "Geri yükleme, ajanın bu turda ve sonrasında düzenlediği her dosyayı bu turun başındaki hâline döndürür. Komutların ve MCP etkileri geri alınmaz, sohbetin kendisi korunur.",
+    "restoreExplains": "Geri yükleme, burada listelenen dosyaları, yani ajanın düzenlediklerini ve komutların bu turda ve sonrasında değiştirdiklerini, bu turun başındaki hâline döndürür. Sohbetin kendisi korunur.",
     "confirmTitle": "Bu dosyalar geri yüklensin mi?",
-    "confirmMessage": "Ajanın bu turda düzenlediği dosyalar turun başındaki hâline döner. Bu, çalışma alanına yazar ve buradan geri alınamaz.",
+    "confirmMessage": "Listelenen dosyalar bu turun başındaki hâline döner. Bu, çalışma alanına yazar ve buradan geri alınamaz.",
     "files_one": "{{count}} dosya",
     "files_other": "{{count}} dosya",
     "commands_one": "{{count}} komut",
     "commands_other": "{{count}} komut",
     "commandCount_one": "Bu turda {{count}} onaylı komut çalıştı.",
     "commandCount_other": "Bu turda {{count}} onaylı komut çalıştı.",
-    "commandEffectsDetail": "Komutların etkileri kaydedilmez ve geri yüklenmez: bir komut erişebildiği her yerde, bu çalışma alanının dışında bile dosya oluşturabilir, değiştirebilir, taşıyabilir veya silebilir. Yalnızca ajanın düzenlediği dosyalar geri yüklenir.",
+    "commandEffectsDetail": "Bir komut erişebildiği her yerde dosya değiştirebilir. Git çalışma ağacı içinde değiştirdikleri burada listelenir ve anlık görüntüden geri yüklenir; yaptığı başka hiçbir şey geri alınmaz.",
     "commandUnknown": "En az bir komutun sonucu bilinmiyor; geri yüklemeden önce çalışma alanını inceleyin.",
     "previewing": "Mevcut dosyalar denetleniyor…",
     "preview": "Dosya geri yükleme önizlemesi",
@@ -825,6 +877,36 @@
     "deleteFile": "Oluşturulan dosyayı sil",
     "blocked": "Geri yükleme kullanılamıyor. Çakışmaları çözün veya aynı dizindeki yerel çalışmanın bitmesini bekleyip önizlemeyi yenileyin.",
     "restore": "Bu dosyaları geri yükle",
+    "snapshot": {
+      "commandFile": "bir komut değiştirdi",
+      "commandFiles": "Komutların değiştirdiği dosyalar: {{count}}",
+      "binary": "İkili dosya, metin olarak karşılaştırılacak bir şey yok. Bayt bayt geri yüklenir.",
+      "textOmitted": "Burada gösterilemeyecek kadar büyük. Bayt bayt geri yüklenir.",
+      "limits": "Anlık görüntü; yok sayılan dosyaları, 2 MiB üstü izlenmeyen dosyaları, 64 MiB üstü izlenen dosyaları, bağlantıları ve iç içe depoları tutmaz. Klasör dışındaki etkileri, çalışan süreçleri, veritabanlarını ve MCP araçlarını geri alamaz. Boş kalan klasörler durur.",
+      "status": {
+        "captured": "{{root}}: anlık görüntü bu turdan önce alındı.",
+        "not_git": "{{root}}: Git çalışma ağacı değil, bu yüzden komutların burada değiştirdiği dosyalar geri yüklenmez.",
+        "timed_out": "{{root}}: anlık görüntü çok uzun sürdü ve vazgeçildi, bu yüzden komutların burada değiştirdiği dosyalar geri yüklenmez.",
+        "too_slow": "{{root}}: bu klasörün anlık görüntüsü çok yavaş, bu sohbet denemeyi bıraktı ve komutların burada değiştirdiği dosyalar geri yüklenmez.",
+        "failed": "{{root}}: anlık görüntü alınamadı, bu yüzden komutların burada değiştirdiği dosyalar geri yüklenmez.",
+        "none": "{{root}}: bu tur için anlık görüntü yok, bu yüzden komutların burada değiştirdiği dosyalar geri yüklenmez. Eski anlık görüntüler disk alanı için silinir."
+      },
+      "partial": "Sonraki bir turun tam anlık görüntüsü yok, bu yüzden komutlarının değiştirdikleri burada eksik olabilir.",
+      "skipped": "Anlık görüntüde olmayan ve olduğu gibi bırakılanlar ({{count}}):",
+      "skipReason": {
+        "too_large": "çok büyük",
+        "link": "bağlantı",
+        "nested_repository": "iç içe depo",
+        "unreadable": "okunamadı",
+        "unsupported_name": "ad desteklenmiyor"
+      },
+      "left": "Silinmeyecek, çünkü anlık görüntü bunları bu turun oluşturduğunu gösteremiyor:",
+      "leftReason": {
+        "ignore_rules_changed": "yok sayma kuralları değişti",
+        "not_all_skips_named": "anlık görüntü dışında çok fazla dosya var",
+        "older_than_turn": "bu turdan daha eski"
+      }
+    },
     "result": {
       "completed": "Dosyalar geri yüklendi. Konuşma geçmişi korundu.",
       "cancelled": "Geri yükleme iptal edildi ve uygulanan değişiklikler geri alındı.",
@@ -885,11 +967,110 @@
       "interrupted": "Özetleme kesildi. Tekrar denemek için yenileyip yeniden önizleyin."
     }
   },
+  "preview": {
+    "title": "Tarayıcı önizlemesi",
+    "address": "Önizlenecek adres",
+    "open": "Aç",
+    "pick": "Öğe seç",
+    "stopPicking": "Seçimi durdur",
+    "close": "Önizlemeyi kapat",
+    "seenPorts": "Bu sohbette görülen portlar:",
+    "hint": "Kendi penceresinde açılır. Sayfanın uygulamaya erişimi yoktur.",
+    "pickingHint": "Önizleme penceresinde bir öğeye tıklayın. Esc iptal eder.",
+    "showing": "Gösterilen: {{url}}",
+    "failed": "Önizleme yanıt vermedi."
+  },
+  "git": {
+    "title": "Git",
+    "refresh": "Yenile",
+    "loading": "Depo okunuyor…",
+    "noProject": "Git'i kullanmak için bir proje açın.",
+    "repository": "Depo",
+    "detached": "Bağımsız HEAD",
+    "noUpstream": "Upstream yok",
+    "aheadBehind": "{{ahead}} önde, {{behind}} geride",
+    "staged": "Hazırlananlar",
+    "unstaged": "Değişiklikler",
+    "nothingChanged": "Değişiklik yok.",
+    "stage": "{{path}} dosyasını hazırla",
+    "unstage": "{{path}} dosyasını hazırlıktan çıkar",
+    "stageAll": "Tümünü hazırla",
+    "unstageAll": "Tümünü hazırlıktan çıkar",
+    "messageLabel": "Commit mesajı",
+    "messagePlaceholder": "Bu commit ne yapıyor?",
+    "writeMessage": "Mesaj yaz",
+    "writeMessageTitle": "Diff'i etkin modele bir kez gönderir ve yanıtını buraya yazar",
+    "writingMessage": "Yazılıyor…",
+    "commit": "Commit",
+    "commitHint": "Commit için önce bir dosya hazırlayın.",
+    "push": "Push",
+    "createPr": "PR oluştur",
+    "prTitle": "Pull request başlığı",
+    "prTitlePlaceholder": "Başlık (boşsa gh commit'lerden doldurur)",
+    "prBody": "Açıklama",
+    "prCreate": "Pull request oluştur",
+    "running": "Çalışıyor…",
+    "selectFile": "Diff'ini görmek için bir dosya seçin.",
+    "failed": "Komut başarısız oldu.",
+    "gitMissing": "git, PATH üzerinde bulunamadı. Git'i kurun ve AI Bridge'i yeniden başlatın.",
+    "ghMissing": "gh, PATH üzerinde bulunamadı. GitHub CLI'ı kurun, ardından gh auth login çalıştırın.",
+    "beyondConversation": "Çalışma ağacında değişen diğer dosyalar: {{count}}",
+    "beyondOpen": "Diff'i gör"
+  },
+  "undoTurn": {
+    "menu": "Bu turu geri al…",
+    "title": "Bu turu geri al",
+    "explains": "Dosyaları bu turdan önceki hâline döndürür, ardından hemen öncesinden dallanan yeni bir sohbet açar ve mesajınızı yeniden kutuya koyar. Bu sohbet olduğu gibi kalır.",
+    "confirmTitle": "Bu tur geri alınsın mı?",
+    "confirmMessage": "Gösterilen dosyalar yazılır, ardından konuşma yeni bir dalda geri alınır.",
+    "noFiles": "Bu turda geri alınacak dosya düzenlemesi kalmadı. Yalnızca konuşma, yeni bir dalda geri alınır.",
+    "button": "Bu turu geri al",
+    "forkFailed": "Dosyalar geri yüklendi ama konuşma geri alınamadı. Bu mesajda Konuşmayı çatalla seçeneğini kullanın."
+  },
   "panels": {
     "close": "Paneli kapat",
     "resize": "Paneli yeniden boyutlandır"
   },
+  "chatFind": {
+    "label": "Sohbette bul",
+    "placeholder": "Sohbette bul",
+    "count": "{{current}} / {{total}}",
+    "countTruncated": "{{current}} / {{total}}+",
+    "noResults": "Sonuç yok",
+    "next": "Sonraki eşleşme",
+    "previous": "Önceki eşleşme",
+    "close": "Kapat"
+  },
+  "pasteAttachment": {
+    "failed": "Yapıştırılan metin ek olarak kaydedilemedi."
+  },
+  "nativeTransfer": {
+    "export": "Yerleşik sohbeti dışa aktar",
+    "import": "Yerleşik sohbeti içe aktar",
+    "exported": "Sohbet dışa aktarıldı",
+    "imported": "Sohbet içe aktarıldı",
+    "failed": "Bu yapılamadı: {{error}}"
+  },
+  "unattended": {
+    "title": "Kimse yokken reddedilenler: {{count}}",
+    "more": "ve {{count}} tane daha",
+    "dismiss": "Kapat"
+  },
+  "projectRules": {
+    "notice": "Bu klasörün kural dosyaları istemin parçası:"
+  },
+  "exportChat": {
+    "action": "Markdown olarak dışa aktar",
+    "saved": "Sohbet dışa aktarıldı",
+    "failed": "Sohbet dışa aktarılamadı: {{error}}",
+    "user": "Siz",
+    "assistant": "Asistan",
+    "tool": "Araç: {{name}}",
+    "result": "Sonuç"
+  },
   "terminal": {
+    "addToChat": "Sohbete ekle",
+    "linkHint": "Açmak için Ctrl veya Cmd ile tıklayın",
     "title": "Terminal",
     "empty": "Açık terminal yok. Bu projede bir tane başlatmak için + kullanın.",
     "loading": "Terminal yükleniyor…",
@@ -913,7 +1094,14 @@
     "closeViewer": "Görüntüleyiciyi kapat",
     "tooLarge": "Bu dosya görüntüleyicinin okuduğu {{limit}} KB'den büyük ({{bytes}} bayt), bu yüzden açılmadı. Terminali veya düzenleyicinizi kullanın.",
     "binary": "Bu ikili (binary) bir dosyaya benziyor, bu yüzden gösterilmiyor.",
-    "bytes": "{{bytes}} bayt"
+    "bytes": "{{bytes}} bayt",
+    "searchPlaceholder": "Dosyalarda ara",
+    "searchRegex": "Düzenli ifade",
+    "searching": "Aranıyor…",
+    "searchEmpty": "Eşleşme yok",
+    "searchTruncated": "İlk {{count}} eşleşme gösteriliyor.",
+    "searchTimedOut": "Süre sınırında durdu: bazı dosyalar aranmadı.",
+    "searchSkippedLarge": "{{count}} dosya aranamayacak kadar büyüktü."
   },
   "processes": {
     "running_one": "{{count}} arka plan süreci çalışıyor",
@@ -921,6 +1109,11 @@
     "stop": "Durdur",
     "stopAll": "Tümünü durdur",
     "stopFailed": "Süreç durdurulamadı.",
+    "showOutput": "Çıktıyı göster",
+    "hideOutput": "Çıktıyı gizle",
+    "noOutput": "Henüz çıktı yok.",
+    "outputUnavailable": "Bu sürecin çıktısına ulaşılamıyor.",
+    "outputTail": "Çıktının sonu",
     "startProcessTitle": "Arka plan süreci çalıştırılsın mı?",
     "keepsRunning": "Bu sürecin zaman aşımı yok: siz durdurana, bu sohbet durdurulana veya silinene ya da uygulama kapanana kadar yanıttan sonra çalışmaya devam eder. Windows'ta korumalı alanda başlatılan bir sunucuya normal bir tarayıcıdan erişilemez (AppContainer geri döngüsü, uygulamanın eklemediği bir yönetici muafiyeti gerektirir); izleyiciler, derlemeler ve test çalıştırıcıları amaçlanan kullanımdır."
   },
@@ -943,5 +1136,8 @@
     "resume": "Sürdür",
     "clear": "Kaldır",
     "nextTurn": "Hedefe henüz ulaşılmadı, ajan çalışmaya devam ediyor"
+  },
+  "quoteSelection": {
+    "action": "Alıntıla"
   }
 }

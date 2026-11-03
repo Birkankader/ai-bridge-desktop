@@ -43,6 +43,69 @@ describe('native chat over IPC', () => {
     expect(bridge.send).not.toHaveBeenCalled();
   });
 
+  it('prepends an older page like one pass over the journal, also in the middle of a live turn', () => {
+    const { bridge, emit } = createMockBridge();
+    const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session' }));
+    const snapshot = envelope(2, { type: 'toolset_snapshot', toolsetId: 't', definitions: [],
+      mcp: [{ modelName: 'mcp_a', serverId: 's', serverName: 'Server', originalName: 'a' }] as never });
+    const older = [
+      envelope(1, { type: 'turn_started', messageId: 'u1', content: 'First' }),
+      snapshot,
+      envelope(3, { type: 'goal_set', goalId: 'g', objective: 'Ship', status: 'active', turnsUsed: 0 }),
+      envelope(4, { type: 'plan_updated', steps: [{ step: 'old', status: 'done' }] }),
+      envelope(5, { type: 'prompt_context', rules: [{ path: 'old.md', bytes: 1, truncated: false }], skipped: [] }),
+      envelope(6, { type: 'tool_call', toolCallId: 'tool-1', name: 'mcp_a', arguments: {} }),
+      envelope(7, { type: 'tool_result', toolCallId: 'tool-1', name: 'mcp_a', content: 'ok', isError: false }),
+      envelope(8, { type: 'assistant_message', messageId: 'a1', text: 'One' }),
+      envelope(9, { type: 'turn_ended', status: 'completed' }),
+    ];
+    const earlier = [older[2]];
+    const newest = [
+      envelope(10, { type: 'turn_started', messageId: 'u2', content: 'Second' }),
+      envelope(11, { type: 'goal_updated', goalId: 'g', status: 'active', turnsUsed: 1 }),
+      envelope(12, { type: 'prompt_context', rules: [{ path: 'new.md', bytes: 1, truncated: false }], skipped: [] }),
+      envelope(13, { type: 'plan_updated', steps: [{ step: 'new', status: 'pending' }] }),
+    ];
+    const live = [
+      envelope(14, { type: 'tool_call', toolCallId: 'tool-2', name: 'mcp_a', arguments: {} }),
+      envelope(15, { type: 'text_delta', messageId: 'a2', text: 'Stream' }),
+    ];
+    act(() => { result.current.loadMessages(projectNativeHistory([...earlier, ...newest])); });
+    act(() => { live.forEach(frame => emit(MessageType.ENGINE_EVENT, { ...frame })); });
+    const sent = result.current.addUserMessage('Queued');
+    // The tool of this turn shows its plain name until the snapshot's page arrives.
+    expect(result.current.messages.find(message => message.uuid === 'native-tool:tool-2')?.nativeTool?.name).toBe('mcp_a');
+
+    act(() => { result.current.prependNativeEvents('native-session', older); });
+    const rows = result.current.messages;
+    const uuids = rows.map(row => row.uuid);
+    expect(new Set(uuids).size).toBe(uuids.length);
+    // Every record once, in journal order, and the rows of the whole journal in the order it makes them.
+    const journal = [...older, ...newest, ...live];
+    expect(rows.flatMap(row => row.nativeEvents ?? [])).toEqual(journal);
+    const whole = projectNativeHistory(journal);
+    expect(rows.slice(0, whole.length)).toEqual(whole);
+    expect(uuids.indexOf('u1')).toBeLessThan(uuids.indexOf('a1'));
+    expect(uuids.indexOf('a1')).toBeLessThan(uuids.indexOf('u2'));
+    expect(uuids.indexOf('u2')).toBeLessThan(uuids.indexOf('a2'));
+    // One goal, plan and rules row with the newest of each, and the running reply still streams.
+    expect(rows.find(row => row.uuid === 'native-goal')?.nativeGoal).toMatchObject({ goalId: 'g', turnsUsed: 1 });
+    expect(rows.find(row => row.uuid === 'native-plan')?.nativePlan?.steps[0].step).toBe('new');
+    expect(rows.find(row => row.uuid === 'native-rules')?.message?.content).toContain('new.md');
+    expect(rows.find(row => row.uuid === 'a2')).toMatchObject({ isStreaming: true });
+    expect(rows.find(row => row.uuid === 'native-tool:tool-2')?.nativeTool).toMatchObject({ name: 'Server · a', status: 'running' });
+    // A row no record made stays at the end, and the turn goes on from the merged rows.
+    expect(rows[rows.length - 1].uuid).toBe(sent);
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(16, { type: 'text_delta', messageId: 'a2', text: 'ing' }) }));
+    expect(result.current.messages.find(message => message.uuid === 'a2')?.message?.content).toBe('Streaming');
+    expect(result.current.messages.flatMap(row => row.nativeEvents ?? []).map(frame => frame.seq)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+
+    // A page that arrives twice changes nothing.
+    const before = result.current.messages;
+    act(() => { result.current.prependNativeEvents('native-session', older); });
+    expect(result.current.messages).toEqual(before);
+  });
+
   it('ignores another session and duplicate text frames; cancellation settles streaming', () => {
     const { bridge, emit } = createMockBridge();
     const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session' }));

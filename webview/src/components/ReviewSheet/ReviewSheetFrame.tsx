@@ -1,59 +1,177 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Portal } from '@/components/Portal';
-import { layerZIndex, useDismissableLayer } from '@/components/Dialog';
-import { useInert } from '@/components/useInert';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useInRouterContext, useLocation } from 'react-router-dom';
+import { WindowControls } from '@/components/AppShell/WindowControls';
+import { topLayerDepth } from '@/components/Dialog';
+import { useSessionContextOrNull } from '@/contexts/SessionContext';
+import { useWindowChrome } from '@/hooks/useWindowChrome';
 import { useTranslation } from '@/i18n';
-import type { SessionFileChange } from '@/pages/ChatPage/changes/sessionChanges';
-import { useChatStreamMessages } from '@/contexts/ChatStreamContext';
-import { useChatWorkspace } from '@/contexts/WorkspacesContext';
-import { groupFilesByProject } from '@/workspaces/groupByProject';
-import { useGitStates } from '@/workspaces/useGitStates';
+import { Route, pathToRoute } from '@/router/routes';
 import { ProposalPane } from './ProposalPane';
-import { ReadOnlyPane } from './ReadOnlyPane';
-import { collectEditRecords, type EditRecord } from './editRecords';
-import { REVIEW_SHEET_COMMAND_EVENT, type ReviewSheetCommand } from './reviewShortcuts';
-import { closeReviewSheet, type ReviewSheetRequest } from './reviewSheetStore';
-import { SheetContext, splitPath, type SheetContextValue, type SheetNav, type SheetPill, type SheetPillGroup } from './SheetParts';
+import { closeReviewSheet, type ReviewSessionView, type ReviewSheetRequest } from './reviewSheetStore';
+import { SessionFiles, TurnReview, useFileShortcuts, WorkingTreeReview } from './SessionReview';
+import { SheetContext, splitPath, type SheetContextValue, type SheetNav, type SheetPill } from './SheetParts';
 import { useProposalQueue } from './useProposalQueue';
 import './reviewSheet.css';
 
+const WIDTH_KEY = 'aibridge:review-panel-width';
+const MIN_WIDTH = 420;
+
+function readPanelWidth(): number | null {
+  try {
+    const stored = Number(window.localStorage.getItem(WIDTH_KEY));
+    return Number.isFinite(stored) && stored >= MIN_WIDTH ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistPanelWidth(width: number | null): void {
+  try {
+    if (width === null) window.localStorage.removeItem(WIDTH_KEY);
+    else window.localStorage.setItem(WIDTH_KEY, String(Math.round(width)));
+  } catch {
+    // The width is a convenience; a private window forgets it.
+  }
+}
+
+function isTextField(element: Element | null): boolean {
+  return element instanceof HTMLElement
+    && (element.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName));
+}
+
 /**
- * Make the app behind the sheet inert while it is open: the conversation is
- * dimmed by the scrim, and here it also stops taking clicks, focus and screen
- * reader attention (board 2B). The shell is the only thing inerted, so toasts
- * and menus drawn outside it keep working. See {@link useInert} for why it is
- * declared before the layer hook.
+ * Focus without a trap. The panel takes it on opening, unless the user is typing: a review can open by
+ * itself (a proposal arriving), and it must not pull the caret out of the composer. On closing, focus
+ * that was inside the panel goes back to where it came from.
  */
-function useInertShell(): void {
-  useInert(() => document.querySelector('[data-app-shell]'));
-}
-
-/** Step through the files with the keyboard: the shortcut arrives as an event (see reviewShortcuts). */
-function useFileShortcuts(count: number, index: number, onSelect: (index: number) => void): void {
+function usePanelFocus(root: RefObject<HTMLElement>): void {
   useEffect(() => {
-    const onCommand = (event: Event) => {
-      const command = (event as CustomEvent<ReviewSheetCommand>).detail;
-      if (command === 'next-file' && index < count - 1) onSelect(index + 1);
-      else if (command === 'previous-file' && index > 0) onSelect(index - 1);
+    const opener = document.activeElement;
+    if (!isTextField(opener)) root.current?.focus({ preventScroll: true });
+    return () => {
+      // The panel has left the document by now, so focus it held has fallen to the page.
+      const active = document.activeElement;
+      if ((active === null || active === document.body) && opener instanceof HTMLElement && opener.isConnected && opener !== document.body) {
+        opener.focus({ preventScroll: true });
+      }
     };
-    window.addEventListener(REVIEW_SHEET_COMMAND_EVENT, onCommand);
-    return () => window.removeEventListener(REVIEW_SHEET_COMMAND_EVENT, onCommand);
-  }, [count, index, onSelect]);
+  }, [root]);
 }
 
 /**
- * The sheet itself (board 2B): a scrim over the whole window and a panel over
- * 72% of it from the inline-end side, full width in a narrow window.
- *
- * A modal dialog in every respect that matters: Escape and the scrim close it
- * (Escape first closes whatever is open inside it), focus is trapped while it
- * is open and returns to where it was on close, and the shell behind it is
- * inert. Closing never answers anything; a pending request stays open.
+ * Escape, while focus is in the panel: the innermost thing open in it, then the panel. Focus in the
+ * conversation leaves the key to the conversation (the composer's stop, the waiting card's deny), and a
+ * dialog above owns it. A line comment's own box closes itself. Not a dismissable layer on purpose: a
+ * layer takes the key from everyone, wherever focus is, and this panel sits beside what the user reads.
+ */
+function usePanelEscape(root: RefObject<HTMLElement>, onEscape: () => void): void {
+  useEffect(() => {
+    // Focus falls to the page when the box that held it closes, and when the
+    // user clicks plain text. The last place they were tells the two apart.
+    let lastInside = true;
+    const note = (event: Event) => {
+      lastInside = event.target instanceof Node && !!root.current?.contains(event.target);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || topLayerDepth() > 0) return;
+      const target = event.target instanceof Element ? event.target : document.activeElement;
+      const onPage = !target || target === document.body;
+      if (onPage ? !lastInside : !root.current?.contains(target) || target.closest('[data-line-comment]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      onEscape();
+    };
+    window.addEventListener('focusin', note, true);
+    window.addEventListener('pointerdown', note, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('focusin', note, true);
+      window.removeEventListener('pointerdown', note, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [root, onEscape]);
+}
+
+/** A review belongs to its conversation: another chat in this window closes it. */
+function useCloseWithSession(): void {
+  const sessionId = useSessionContextOrNull()?.currentSessionId ?? null;
+  const opened = useRef(sessionId);
+  useEffect(() => {
+    if (opened.current && sessionId && sessionId !== opened.current) closeReviewSheet();
+    if (sessionId) opened.current = sessionId;
+  }, [sessionId]);
+}
+
+/** Settings and the project screens have no conversation for it to sit beside. */
+function CloseOffChat() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const here = pathToRoute(pathname);
+    if (here !== Route.NEW_SESSION && here !== Route.SESSION) closeReviewSheet();
+  }, [pathname]);
+  return null;
+}
+
+/** The inline-start edge of the panel: drag, or arrows, to share the window with the conversation. */
+function WidthGrip({ root, onWidth }: { root: RefObject<HTMLElement>; onWidth: (width: number | null) => void }) {
+  const { t } = useTranslation('review');
+  const drag = useRef<{ x: number; width: number; sign: number } | null>(null);
+  const widthNow = () => root.current?.getBoundingClientRect().width ?? MIN_WIDTH;
+  const towardGrowth = () => (root.current && getComputedStyle(root.current).direction === 'rtl' ? 1 : -1);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('panel.resize')}
+      tabIndex={0}
+      className="review-sheet-grip"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        drag.current = { x: event.clientX, width: widthNow(), sign: towardGrowth() };
+      }}
+      onPointerMove={(event) => {
+        const current = drag.current;
+        if (current) onWidth(Math.max(MIN_WIDTH, current.width + current.sign * (event.clientX - current.x)));
+      }}
+      onPointerUp={() => {
+        if (!drag.current) return;
+        drag.current = null;
+        persistPanelWidth(widthNow());
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const step = (event.key === 'ArrowLeft' ? -16 : 16) * towardGrowth() * -1;
+        const next = Math.max(MIN_WIDTH, widthNow() - step);
+        onWidth(next);
+        persistPanelWidth(next);
+      }}
+      onDoubleClick={() => {
+        onWidth(null);
+        persistPanelWidth(null);
+      }}
+    />
+  );
+}
+
+const VIEWS: readonly ReviewSessionView[] = ['conversation', 'turns', 'tree'];
+
+/**
+ * The review, beside the conversation (a flex sibling of the chat column in the app shell), so the
+ * user can keep reading and typing. Not a dialog: no scrim, no trap, nothing behind it goes inert. It
+ * owns Escape and the review's keys only while focus is in it; its expand control and a narrow window
+ * take it to the full window, as an overlay. Closing never answers anything; a pending request stays
+ * open. Because it occupies the window's corner, the window's own buttons move onto it (ShellHeader
+ * gives them up while a review is open).
  */
 export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequest }) {
+  const { t } = useTranslation('review');
   const root = useRef<HTMLElement>(null);
   const titleId = useId();
   const escapeHandlers = useRef(new Set<() => boolean>());
+  const chrome = useWindowChrome();
+  const inRouter = useInRouterContext();
 
   const registerEscape = useCallback((handler: () => boolean) => {
     escapeHandlers.current.add(handler);
@@ -70,11 +188,14 @@ export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequ
     closeReviewSheet();
   }, []);
 
-  useInertShell();
-  const depth = useDismissableLayer({ root, onClose: onEscape, modal: true, initialFocus: root });
-  // Expansion is view state: it changes how much room the same review has, not
-  // what it shows or answers. Escape and focus ownership stay with the dialog.
+  usePanelFocus(root);
+  usePanelEscape(root, onEscape);
+  useCloseWithSession();
+
+  // Expansion is view state: it changes how much room the same review has, not what it shows or answers.
   const [expanded, setExpanded] = useState(false);
+  const [width, setWidth] = useState(readPanelWidth);
+  const [view, setView] = useState<ReviewSessionView>(request.mode === 'session' ? request.view ?? 'conversation' : 'conversation');
 
   const context = useMemo<SheetContextValue>(
     () => ({
@@ -87,30 +208,54 @@ export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequ
     [titleId, registerEscape, expanded],
   );
 
+  const frameless = !!chrome && !chrome.decorated;
+  const style = width === null ? undefined : ({ '--review-panel-width': `${width}px` } as CSSProperties);
+
   return (
-    <Portal>
-      <div className="review-sheet-layer" style={{ zIndex: layerZIndex(depth) }} data-testid="review-sheet">
-        <div className="review-sheet-scrim" aria-hidden="true" data-testid="review-sheet-scrim" onClick={closeReviewSheet} />
-        <section
-          ref={root}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          tabIndex={-1}
-          className="review-sheet"
-          data-mode={request.mode}
-          data-expanded={expanded || undefined}
-        >
-          <SheetContext.Provider value={context}>
-            {request.mode === 'proposal' ? (
-              <ProposalMode toolUseId={request.toolUseId} />
-            ) : (
-              <SessionMode files={request.files} focusPath={request.focusPath} />
-            )}
-          </SheetContext.Provider>
-        </section>
-      </div>
-    </Portal>
+    <aside
+      ref={root}
+      aria-labelledby={titleId}
+      aria-label={t('sheet.label')}
+      tabIndex={-1}
+      className="review-sheet"
+      style={style}
+      data-review-sheet
+      data-testid="review-sheet"
+      data-mode={request.mode}
+      data-expanded={expanded || undefined}
+    >
+      {inRouter && <CloseOffChat />}
+      <WidthGrip root={root} onWidth={setWidth} />
+      {(request.mode === 'session' || frameless) && (
+        <div data-window-drag className="flex h-[44px] shrink-0 items-center gap-[4px] border-b border-border-subtle bg-surface-sunken ps-[12px]">
+          {request.mode === 'session' && (
+            <div role="tablist" aria-label={t('views.label')} data-no-window-drag className="flex items-center gap-[2px]">
+              {VIEWS.map((candidate) => (
+                <button
+                  key={candidate}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === candidate}
+                  onClick={() => setView(candidate)}
+                  className={`h-[28px] rounded-md px-[10px] text-[0.9615rem] focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${view === candidate ? 'bg-surface-pressed font-semibold text-text-primary' : 'text-text-secondary hover:bg-surface-hover'}`}
+                >
+                  {t(`views.${candidate}`)}
+                </button>
+              ))}
+            </div>
+          )}
+          <WindowControls className="ms-auto" />
+        </div>
+      )}
+      <SheetContext.Provider value={context}>
+        {request.mode === 'proposal' && <ProposalMode toolUseId={request.toolUseId} />}
+        {request.mode === 'session' && view === 'conversation' && (
+          <SessionFiles files={request.files} focusPath={request.focusPath} empty={t('views.noChanges')} />
+        )}
+        {request.mode === 'session' && view === 'turns' && <TurnReview />}
+        {request.mode === 'session' && view === 'tree' && <WorkingTreeReview focusPath={request.view === 'tree' ? request.focusPath : undefined} />}
+      </SheetContext.Provider>
+    </aside>
   );
 }
 
@@ -155,112 +300,5 @@ function ProposalMode({ toolUseId }: { toolUseId: string }) {
         />
       ))}
     </>
-  );
-}
-
-/** The edits already made: a file bar, and for the selected file its edits read-only. A pending file jumps to its proposal. */
-function SessionMode({ files: changedFiles, focusPath }: { files: SessionFileChange[]; focusPath?: string }) {
-  const { t } = useTranslation('review');
-  const messages = useChatStreamMessages();
-
-  // Files that span several projects of a workspace are grouped by project (board
-  // 2E): the main project first, each group headed by its tag, branch and changes.
-  const chatWorkspace = useChatWorkspace();
-  const projectGroups = useMemo(() => {
-    if (!chatWorkspace) return null;
-    const groups = groupFilesByProject(changedFiles, chatWorkspace.projects);
-    return groups.filter((group) => group.project !== null).length > 1 ? groups : null;
-  }, [chatWorkspace, changedFiles]);
-  const files = useMemo(() => (projectGroups ? projectGroups.flatMap((group) => group.files) : changedFiles), [projectGroups, changedFiles]);
-  const git = useGitStates(
-    useMemo(() => (projectGroups ? projectGroups.flatMap((group) => (group.project ? [group.project.path] : [])) : []), [projectGroups]),
-    projectGroups !== null,
-  );
-  const pillGroups = useMemo<SheetPillGroup[] | undefined>(() => {
-    if (!projectGroups) return undefined;
-    let from = 0;
-    return projectGroups.map((group) => {
-      const entry: SheetPillGroup = {
-        key: group.project?.path ?? '',
-        project: group.project,
-        from,
-        count: group.files.length,
-        git: group.project ? git.get(group.project.path) : undefined,
-      };
-      from += group.files.length;
-      return entry;
-    });
-  }, [projectGroups, git]);
-
-  const ids = useMemo(() => files.flatMap((file) => file.toolUseIds), [files]);
-  const records = useMemo(() => collectEditRecords(messages, ids), [messages, ids]);
-
-  const [selected, setSelected] = useState(() => Math.max(0, files.findIndex((file) => file.path === focusPath)));
-  // Answered from the sheet, whether or not the result has reached the conversation yet.
-  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
-
-  const recordsOf = useCallback(
-    (file: SessionFileChange): EditRecord[] =>
-      file.toolUseIds.map((id) => records.get(id)).filter((record): record is EditRecord => !!record),
-    [records],
-  );
-
-  const pendingIdOf = useCallback(
-    (file: SessionFileChange): string | undefined => {
-      const live = recordsOf(file).find((record) => record.status === 'pending' && !answered.has(record.toolUseId));
-      if (live) return live.toolUseId;
-      // The file was listed as pending but its call is not loaded here: the backend decides if there is a request.
-      if (recordsOf(file).length === 0 && file.status === 'pending') {
-        return file.toolUseIds.find((id) => !answered.has(id));
-      }
-      return undefined;
-    },
-    [recordsOf, answered],
-  );
-
-  const nav = useMemo<SheetNav>(
-    () => ({
-      pills: files.map((file) => {
-        const own = recordsOf(file);
-        const waiting = pendingIdOf(file) !== undefined;
-        const declined = own.length > 0 && own.every((r) => r.status === 'declined' || r.status === 'failed');
-        return {
-          key: file.path,
-          label: splitPath(file.path).name,
-          title: file.path,
-          added: file.added,
-          removed: file.removed,
-          tag: waiting ? t('files.waiting') : declined ? t('files.declined') : undefined,
-        };
-      }),
-      index: selected,
-      onSelect: setSelected,
-      groups: pillGroups,
-    }),
-    [files, recordsOf, pendingIdOf, selected, t, pillGroups],
-  );
-
-  useFileShortcuts(files.length, selected, setSelected);
-
-  const file = files[selected];
-  useEffect(() => {
-    if (!file) closeReviewSheet();
-  }, [file]);
-  if (!file) return null;
-
-  const pendingId = pendingIdOf(file);
-  const readOnly = <ReadOnlyPane file={file} records={recordsOf(file)} nav={nav} />;
-
-  return pendingId ? (
-    <ProposalPane
-      key={pendingId}
-      toolUseId={pendingId}
-      nav={nav}
-      active
-      onResolved={() => setAnswered((prev) => new Set(prev).add(pendingId))}
-      fallback={readOnly}
-    />
-  ) : (
-    readOnly
   );
 }

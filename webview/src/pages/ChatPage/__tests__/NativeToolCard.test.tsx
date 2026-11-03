@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeToolCard } from '../message-renderers/NativeToolCard';
 import { AwaitingApprovalToolContext } from '../message-renderers/ToolRenderers/common/awaitingApproval';
-import { projectNativeEvent } from '@/hooks/chatStream/nativeProjection';
+import { projectNativeEvent, projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
+import { MessageType } from '@/shared';
 import type { EngineEvent, EngineEventEnvelope } from '@/shared';
 
 const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
@@ -16,9 +17,14 @@ const run = vi.hoisted(() => ({ active: true as boolean | null }));
 vi.mock('@/contexts/ChatStreamContext', () => ({
   useChatStreamActiveOrNull: () => run.active,
 }));
+const bridge = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => bridge }));
 
 describe('native tool card', () => {
-  beforeEach(() => { run.active = true; });
+  beforeEach(() => {
+    run.active = true;
+    bridge.send.mockReset();
+  });
 
   it('speaks a human sentence, keeps the raw tool name and the whole path in the details', () => {
     render(<NativeToolCard tool={{
@@ -130,6 +136,116 @@ describe('native tool card', () => {
     expect(view.container.querySelector('[data-step-result]')?.textContent).toBe('Not started');
     expect(row.textContent).not.toContain('Running');
     expect(row.textContent).not.toContain('No result');
+  });
+
+  describe('a command\'s output', () => {
+    const delta = (seq: number, text: string, stream: 'stdout' | 'stderr' = 'stdout', skippedBytes?: number) => frame(seq, {
+      type: 'tool_output_delta', toolCallId: 'call', stream, text, ...(skippedBytes ? { skippedBytes } : {}),
+    });
+    const started = () => projectNativeEvent([], frame(1, {
+      type: 'tool_call', toolCallId: 'call', name: 'run_command', arguments: { command: 'cargo build' },
+    }));
+    const toolOf = (messages: ReturnType<typeof projectNativeEvent>) =>
+      messages.find(message => message.uuid === 'native-tool:call')!.nativeTool!;
+    const result = (seq: number) => frame(seq, {
+      type: 'tool_result', toolCallId: 'call', name: 'run_command', isError: false, outcome: 'completed',
+      content: { exitCode: 0, success: true, stdout: 'whole stdout', stderr: 'whole stderr' },
+    });
+
+    it('opens while the command runs and shows the output as it comes, cleaned', () => {
+      let messages = projectNativeEvent(started(), delta(2, '\x1b[32mCompiling\x1b[0m a\n'));
+      const view = render(<NativeToolCard tool={toolOf(messages)} />);
+      expect(screen.getByRole('button', { expanded: true })).toBeVisible();
+      expect(screen.getByText(/Compiling a/)).toBeVisible();
+      expect(view.container.textContent).not.toContain('\x1b');
+
+      messages = projectNativeEvent(messages, delta(3, 'warning\n', 'stderr'));
+      messages = projectNativeEvent(messages, delta(4, 'Compiling b\n', 'stdout', 1234));
+      view.rerender(<NativeToolCard tool={toolOf(messages)} />);
+      const shown = view.container.querySelector('[data-native-output]')!.textContent;
+      expect(shown).toContain('warning');
+      expect(shown).toContain('1234');
+      expect(shown).toContain('Compiling b');
+    });
+
+    it('closes when it ends well and shows the two streams when opened', () => {
+      let messages = projectNativeEvent(started(), delta(2, 'partial'));
+      const view = render(<NativeToolCard tool={toolOf(messages)} />);
+      messages = projectNativeEvent(messages, result(3));
+      view.rerender(<NativeToolCard tool={toolOf(messages)} />);
+      fireEvent.click(screen.getByRole('button', { expanded: false }));
+      expect(screen.getByText('whole stdout')).toBeVisible();
+      expect(screen.getByText('whole stderr')).toBeVisible();
+      expect(screen.getByText('Exit code: 0')).toBeVisible();
+      expect(view.container.textContent).not.toContain('partial');
+    });
+
+    it('stays open if the reader opened it, and stays closed if the reader closed it', () => {
+      let messages = projectNativeEvent(started(), delta(2, 'output'));
+      const view = render(<NativeToolCard tool={toolOf(messages)} />);
+      fireEvent.click(screen.getByRole('button', { expanded: true }));
+      messages = projectNativeEvent(messages, delta(3, ' more'));
+      view.rerender(<NativeToolCard tool={toolOf(messages)} />);
+      expect(screen.getByRole('button', { expanded: false })).toBeVisible();
+    });
+
+    it('comes back the same from the journal after a reload', () => {
+      const journal = [frame(1, {
+        type: 'tool_call', toolCallId: 'call', name: 'run_command', arguments: { command: 'cargo build' },
+      }), delta(2, 'partial'), result(3)];
+      const reloaded = toolOf(projectNativeHistory(journal));
+      expect(reloaded.status).toBe('done');
+      render(<NativeToolCard tool={reloaded} />);
+      fireEvent.click(screen.getByRole('button', { expanded: false }));
+      expect(screen.getByText('whole stdout')).toBeVisible();
+    });
+
+    it('still shows what came when the result has no output, and when the app quit mid-command', () => {
+      const interrupted = projectNativeHistory([
+        frame(1, { type: 'tool_call', toolCallId: 'call', name: 'run_command', arguments: { command: 'cargo build' } }),
+        delta(2, 'before the quit'),
+      ]);
+      run.active = false;
+      const view = render(<NativeToolCard tool={toolOf(interrupted)} />);
+      fireEvent.click(screen.getByRole('button', { expanded: false }));
+      expect(screen.getByText('before the quit')).toBeVisible();
+      view.unmount();
+
+      const uncertain = projectNativeHistory([
+        frame(1, { type: 'tool_call', toolCallId: 'call', name: 'run_command', arguments: { command: 'cargo build' } }),
+        delta(2, 'before the failure'),
+        frame(3, {
+          type: 'tool_result', toolCallId: 'call', name: 'run_command', isError: true, outcome: 'unknown',
+          content: { error: 'COMMAND_UNCERTAIN: lost' },
+        }),
+      ]);
+      render(<NativeToolCard tool={toolOf(uncertain)} />);
+      const row = screen.getAllByRole('button').find(button => button.getAttribute('aria-expanded') === 'false');
+      if (row) fireEvent.click(row);
+      expect(screen.getByText('before the failure')).toBeVisible();
+    });
+
+    it('reads a background process\'s output when its card is opened', async () => {
+      bridge.send.mockResolvedValue({ data: 'listening', cursor: 9, bytes: 9, running: false, hasMore: false });
+      render(<NativeToolCard sessionId="session" tool={{
+        toolCallId: 'call', name: 'start_process', status: 'done',
+        arguments: { command: 'serve' }, result: { processId: 'p1', running: true },
+      }} />);
+      expect(bridge.send).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { expanded: false }));
+      expect(await screen.findByText('listening')).toBeVisible();
+      expect(bridge.send).toHaveBeenCalledWith(MessageType.READ_NATIVE_PROCESS_OUTPUT, expect.objectContaining({
+        sessionId: 'session', processId: 'p1', cursor: 0,
+      }));
+    });
+
+    it('shows a result that is not a command\'s output as it was', () => {
+      render(<NativeToolCard tool={{
+        toolCallId: 'call', name: 'run_command', status: 'error', isError: true,
+        arguments: { command: 'x' }, result: { error: 'refused' },
+      }} />);
+      expect(screen.getAllByText(/refused/).length).toBeGreaterThan(0);
+    });
   });
 
   it('reads a not-started result that arrived without its tool_call the same way', () => {

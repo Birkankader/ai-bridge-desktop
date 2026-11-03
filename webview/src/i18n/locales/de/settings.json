@@ -1,4 +1,24 @@
 {
+  "plugins": {
+    "title": "Plugins",
+    "description": "Ordner mit Befehlen, Skills, Agenten, Hooks und MCP-Servern; jeder bleibt aus, bis du hier genau seinen Inhalt aktivierst.",
+    "install": "Aus einem Ordner installieren",
+    "openFolder": "Ordner öffnen",
+    "empty": "Noch keine Plugins. Installiere eines aus einem lokalen Ordner.",
+    "stateOn": "An",
+    "stateOff": "Aus",
+    "stateChanged": "Geändert und daher aus, bis du es wieder aktivierst",
+    "stateBroken": "Ausgelassen",
+    "delete": "Löschen",
+    "commands": "Befehle",
+    "skills": "Skills",
+    "agents": "Agenten",
+    "hooks": "Hooks (laufen als du, außerhalb der Sandbox)",
+    "hooksEnabled": "Diese Hooks sind erlaubt.",
+    "enableHooks": "Diese Hooks erlauben",
+    "servers": "MCP-Server (unter MCP-Server einschalten)",
+    "choicesBroken": "Die Datei mit den Plugin-Auswahlen ist nicht nutzbar, daher sind alle Plugins aus: {{reason}}"
+  },
   "hooks": {
     "title": "Hooks",
     "description": "Deine eigenen Befehle, ausgeführt als du, außerhalb der Sandbox, an bestimmten Momenten der Agentenarbeit. Sie können eine Aktion stoppen oder hinterfragen; genehmigen können sie nie.",
@@ -32,7 +52,9 @@
     "description": "Global MCP servers for the built-in AI Bridge agent.",
     "protocols": "Supported initialized/session protocols: {{versions}}.",
     "unsupported": "2026-only servers, elicitation, tasks, resource subscriptions/templates and WebSocket are not supported. Sampling is stdio-only and asks for approval per request. OAuth sign-in applies to remote HTTP/SSE servers only. Nontext tool content stays in the original journal and is not sent as model input.",
-    "readyMeaning": "Ready means the last discovery succeeded. Connections close after discovery or each chat turn.",
+    "readyMeaning": "„Bereit“ bedeutet, dass die letzte Erkennung erfolgreich war. Ein Chat behält seine Verbindungen zwischen den Runden und schließt sie nach 30 Minuten Leerlauf, beim Löschen des Chats und beim Beenden der App.",
+    "codeModeLabel": "Code-Modus",
+    "codeModeDescription": "Neue Chats erhalten drei kleine Werkzeuge, die MCP-Werkzeuge suchen und ausführen, statt in jeder Anfrage das Schema jedes Werkzeugs zu senden. Nützlich bei großen Servern. Ein Chat behält seine Einstellung vom Start, und jeder Aufruf fragt weiterhin nach Ihrer Freigabe.",
     "name": "Server name",
     "transport": "Transport",
     "publicConfig": "Public configuration (JSON)",
@@ -72,6 +94,16 @@
       "needs-auth": "Authentication required"
     }
   },
+  "formatter": {
+    "title": "Formatierer nach Bearbeitungen",
+    "description": "Führt Ihren Befehl für eine Datei aus, nachdem der integrierte Agent sie bearbeitet hat. Standardmäßig aus; ein Fehler lässt die Bearbeitung nie scheitern.",
+    "enabled": "Formatierer ausführen",
+    "enabledDescription": "Benötigt mindestens eine Dateiendung und einen Befehl.",
+    "extensions": "Dateiendungen",
+    "extensionsDescription": "Durch Kommas getrennt, zum Beispiel .rs, .ts.",
+    "command": "Befehl",
+    "commandDescription": "Läuft bis zu 60 Sekunden in der Sandbox. $FILE ist die Datei; ohne dieses Wort steht der Pfad am Ende."
+  },
   "webSearch": {
     "title": "Websuche",
     "description": "Der eingebaute Agent kann über den hier gewählten Anbieter im Web suchen. Jede Suche zeigt dir zuerst die Anfrage.",
@@ -99,6 +131,25 @@
     "testResults_other": "{{count}} Ergebnisse kamen zurück."
   },
   "native": {
+    "signIn": {
+      "label": "Anmeldung",
+      "description": "Nutze für dieses Profil die Anmeldung deines eigenen OAuth-Clients statt eines API-Schlüssels.",
+      "use": "Anmelden statt API-Schlüssel",
+      "noApiKey": "Dieses Profil meldet sich an und nutzt daher keinen API-Schlüssel.",
+      "authorizationUrl": "Autorisierungs-URL",
+      "tokenUrl": "Token-URL",
+      "deviceAuthorizationUrl": "Geräteautorisierungs-URL (optional)",
+      "clientId": "Client-ID",
+      "scopes": "Bereiche",
+      "signedIn": "Angemeldet",
+      "notSignedIn": "Nicht angemeldet",
+      "browser": "Im Browser anmelden",
+      "device": "Mit einem Code anmelden",
+      "cancel": "Abbrechen",
+      "signOut": "Abmelden",
+      "waiting": "Warten, bis die Anmeldung abgeschlossen ist…",
+      "deviceCode": "Gib diesen Code unter {{uri}} ein:"
+    },
     "connectionTitle": "AI-Bridge-Verbindung",
     "connectionTitleNamed": "AI-Bridge-Verbindung — aktives Profil: {{profile}}",
     "preset": "Anbieter",
@@ -114,7 +165,37 @@
     "model": "AI Bridge-Modell",
     "modelDescription": "Vom Gateway akzeptierte Modellkennung für alle Projekte.",
     "contextWindow": "Context window (tokens)",
-    "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
+    "contextWindowDescription": "Leer lassen, um den Wert des Gateways oder die Vorgabe für GLM-5.3-Flash zu verwenden.",
+    "contextWindowSource": {
+      "user": "{{tokens}} Tokens, von Ihnen festgelegt.",
+      "gateway": "{{tokens}} Tokens, vom Gateway.",
+      "default": "{{tokens}} Tokens, Vorgabe für GLM-5.3-Flash."
+    },
+    "reasoningEffort": "Denkaufwand",
+    "reasoningEffortDescription": "Wird als reasoning_effort gesendet; lehnt das Gateway es ab, Standard wählen.",
+    "reasoningEffortOptions": {
+      "default": "Standard",
+      "low": "Niedrig",
+      "high": "Hoch",
+      "max": "Maximal"
+    },
+    "requestOptionOpenAiOnly": "Wird nur mit dem OpenAI-kompatiblen Protokoll verwendet.",
+    "advancedTitle": "Erweiterte Anfrageoptionen",
+    "headers": "Anfrage-Header",
+    "headersDescription": "JSON-Objekt, das bei jeder Anfrage als HTTP-Header gesendet wird; niemals der API-Schlüssel.",
+    "extraBody": "Zusätzlicher Anfragetext",
+    "extraBodyDescription": "JSON-Objekt, das in jede Anfrage eingefügt wird, etwa tool_stream oder thinking.clear_thinking.",
+    "jsonObjectError": "Geben Sie ein JSON-Objekt ein oder lassen Sie das Feld leer.",
+    "replayReasoning": "Reasoning erneut senden",
+    "replayReasoningDescription": "Sendet reasoning_content früherer Antworten zurück, für Gateways, die das verlangen.",
+    "sideModel": "Nebenmodell",
+    "sideModelDescription": "Ein günstigeres Modell für Chat-Titel und Commit-Nachrichten.",
+    "summariesUseSideModel": "Zusammenfassungen nutzen das Nebenmodell",
+    "summariesUseSideModelDescription": "Aus bleibt das Chat-Modell, das den Großteil einer Zusammenfassung aus dem Cache liest.",
+    "promptCacheKey": "Cache-Schlüssel pro Chat",
+    "promptCacheKeyDescription": "Sendet pro Chat einen festen prompt_cache_key und Sitzungs-Header.",
+    "cacheMarkers": "Cache-Markierungen",
+    "cacheMarkersDescription": "Fügt cache_control-Markierungen für Gateways hinzu, die sie angeben.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -135,6 +216,7 @@
     "clearKey": "Schlüssel löschen",
     "environmentKey": "Aus Umgebung: {{variable}}",
     "credentialLocation": {
+      "oauth": "Angemeldet",
       "windows_credential_manager": "Im Windows-Anmeldeinformationsmanager gespeichert",
       "file_private": "In einer Datei gespeichert, die nur du lesen kannst",
       "file_profile": "In einer Datei in deinem Profil gespeichert",
@@ -231,6 +313,20 @@
     "empty": "Noch keine Befehle. Lege eine Markdown-Datei im Befehlsordner ab.",
     "openFolder": "Ordner öffnen"
   },
+  "agents": {
+    "title": "Agenten",
+    "description": "Markdown-Dateien in Ihrem eigenen Datenordner, je eine pro Agent. Der integrierte Agent kann eine Aufgabe als jeder aktivierte Agent starten, mit dessen Anweisungen und Werkzeugen.",
+    "empty": "Noch keine Agenten. Fügen Sie eine .md-Datei mit einer description im Frontmatter hinzu; der Rest der Datei sind die Anweisungen.",
+    "readOnly": "Nur Lesen: läuft im Planmodus",
+    "problem": {
+      "name": "Der Dateiname darf nur Buchstaben, Ziffern, - und _ enthalten",
+      "unreadable": "Die Datei kann nicht gelesen werden",
+      "symlink": "Links werden nicht verfolgt",
+      "not_utf8": "Die Datei ist kein gültiges UTF-8",
+      "too_large": "Die Datei ist größer als 32 KiB",
+      "frontmatter": "Die Datei braucht ein geschlossenes Frontmatter mit description, lesbare Werte für tools und read_only und darunter Anweisungen"
+    }
+  },
   "skills": {
     "title": "Fähigkeiten",
     "description": "Ordner in deinem eigenen Datenordner, je eine SKILL.md. Jede aktivierte Fähigkeit ist bei jedem Agenten ein /-Befehl, und der integrierte Agent und Claude Code nutzen sie auch von selbst, wenn sie passt. Eine Fähigkeit kann die Arbeit anleiten, aber nie eine Freigabe erteilen oder Befugnisse hinzufügen.",
@@ -301,6 +397,11 @@
     "computerUse": {
       "label": "Computernutzung (experimentell)",
       "description": "Lässt den Agenten im Rahmen seiner Berechtigungen den Bildschirm sehen sowie Maus und Tastatur bedienen."
+    },
+    "generateChatTitles": {
+      "label": "Chat-Titel erzeugen",
+      "description": "Benennt einen neuen integrierten Chat nach der ersten Antwort mit einer kurzen Anfrage an seinen Anbieter.",
+      "globalOnly": "Gilt für alle Projekte; ändere es unter „Alle Projekte“."
     },
     "computerUseFullControl": {
       "label": "Volle Kontrolle über den Computer",
@@ -389,6 +490,11 @@
     "shell": "Shell",
     "project": "Projekt",
     "delete": "Löschen",
+    "denyTitle": "Verbotene Befehle",
+    "denyDescription": "Werden ohne Karte abgelehnt, auch im Vollzugriffsmodus, in jedem Projekt.",
+    "denyEmpty": "Noch keine verbotenen Befehle.",
+    "denyAdd": "Hinzufügen",
+    "denyPlaceholder": "Ein Befehl und seine ersten Wörter, z. B. git push",
     "inactive": "Inaktiv"
   },
   "permissions": {
@@ -559,6 +665,64 @@
       "sourceHint": "Eine ausführbare Datei, ein npm-Installationsordner oder ein deepseek-harness-Quellordner (läuft wie pnpm dsh)."
     }
   },
+  "remote": {
+    "title": "Zugriff von einem anderen Gerät",
+    "description": "Nutzen Sie diese App von einem Telefon oder einem anderen Computer in Ihrem eigenen Netzwerk.",
+    "open": "Verwalten",
+    "manageOnComputer": "Das lässt sich nur auf dem Computer ändern, auf dem die App läuft.",
+    "warningTitle": "Was dadurch offenliegt",
+    "warningAgent": "Ein gekoppeltes Gerät kann alles, was ein Fenster hier kann, auch über den Agenten Befehle auf diesem Computer ausführen.",
+    "warningPlain": "Die Verbindung ist nicht verschlüsselt. Auf einer Netzwerkadresse kann jeder, der den Datenverkehr sieht, Ihre Chats und Ihren Code lesen, den Geräteschlüssel kopieren und als dieses Gerät handeln.",
+    "warningNetwork": "Verwenden Sie ein privates Netzwerk wie Tailscale, das alles zwischen Ihren Geräten verschlüsselt. Nicht in öffentlichen oder geteilten WLANs verwenden.",
+    "enabled": "Auf andere Geräte warten",
+    "address": "Adresse",
+    "addressOther": "Andere Adresse",
+    "addressKind": {
+      "loopback": "nur dieser Computer",
+      "private": "lokales Netzwerk",
+      "network": "Netzwerk"
+    },
+    "port": "Port",
+    "hostName": "Hostname",
+    "hostNameHint": "Nur wenn Sie die App unter einem Namen statt der Adresse öffnen.",
+    "openThis": "Auf dem anderen Gerät öffnen:",
+    "createCode": "Kopplungscode erstellen",
+    "codeExpires": "läuft in {{seconds}} s ab",
+    "devices": "Gekoppelte Geräte",
+    "noDevices": "Kein Gerät ist gekoppelt.",
+    "lastUsed": "Zuletzt verwendet: {{when}}",
+    "remove": "Entfernen",
+    "removeTitle": "Dieses Gerät entfernen?",
+    "removeBody": "{{name}} wird sofort getrennt und braucht für die Rückkehr einen neuen Code.",
+    "confirmNetworkTitle": "Auf {{address}} lauschen?",
+    "confirmNetworkBody": "Geräte, die {{address}} erreichen, können die Code-Eingabe öffnen, und ein gekoppeltes Gerät kann Befehle auf diesem Computer ausführen. Der Verkehr zu dieser Adresse ist unverschlüsselt, sofern das Netzwerk ihn nicht selbst verschlüsselt.",
+    "confirmNetwork": "Auf dieser Adresse lauschen",
+    "reconnecting": "Verbindung zum Computer verloren. Neue Verbindung wird aufgebaut…",
+    "refused": {
+      "window": "Das steuert ein Fenster auf dem Computer und funktioniert daher nicht von hier.",
+      "dialog": "Das öffnet einen Dialog auf dem Computer und funktioniert daher nicht von hier.",
+      "desktop": "Das würde sich auf dem Bildschirm des Computers öffnen und funktioniert daher nicht von hier.",
+      "update": "Updates lassen sich nur auf dem Computer installieren.",
+      "manage": "Der Zugriff anderer Geräte lässt sich nur auf dem Computer verwalten."
+    },
+    "pair": {
+      "title": "Dieses Gerät koppeln",
+      "description": "Öffnen Sie auf dem Computer die Einstellungen, dann „Zugriff von einem anderen Gerät“, und erstellen Sie einen Kopplungscode.",
+      "code": "Kopplungscode",
+      "submit": "Koppeln",
+      "wait": "Erneut versuchen in {{seconds}} s",
+      "refused": {
+        "no-code": "Es gibt keinen Kopplungscode. Erstellen Sie einen auf dem Computer.",
+        "expired": "Dieser Code ist abgelaufen. Erstellen Sie auf dem Computer einen neuen.",
+        "wrong": "Dieser Code ist falsch. Verbleibende Versuche: {{attempts}}.",
+        "used-up": "Zu viele falsche Versuche. Erstellen Sie auf dem Computer einen neuen Code.",
+        "wait": "Zu kurz nach einem falschen Versuch. Warten Sie einen Moment.",
+        "unsaved": "Der Computer konnte dieses Gerät nicht speichern. Prüfen Sie die App dort.",
+        "network": "Der Computer ist nicht erreichbar.",
+        "unknown": "Der Computer hat diesen Code abgelehnt."
+      }
+    }
+  },
   "retention": {
     "title": "Retained task files",
     "description": "Worktree copies and saved changes kept from delegated tasks. Review and delete the ones you no longer need.",
@@ -581,5 +745,89 @@
     "confirm": "Delete permanently",
     "deleted": "Deleted {{count}} retained folders.",
     "deleteFailed": "{{count}} folders could not be deleted."
+  },
+  "shortcuts": {
+    "title": "Tastenkürzel",
+    "description": "Klicken Sie auf eine Taste und drücken Sie die neue.",
+    "resetAll": "Alle zurücksetzen",
+    "reset": "Zurücksetzen",
+    "resetOne": "{{name}} zurücksetzen",
+    "rebind": "Taste für {{name}} ändern, derzeit {{key}}",
+    "pressKeys": "Tasten drücken… (Esc bricht ab)",
+    "fixedTitle": "Feste Tasten",
+    "refusedInUse": "Diese Taste wird bereits von „{{name}}“ verwendet.",
+    "refusedReserved": "Diese Taste bearbeitet Text und kann nicht belegt werden.",
+    "refusedNeedsModifier": "Mit Ctrl, Cmd oder Alt kombinieren oder eine Funktionstaste nutzen.",
+    "actions": {
+      "command-palette": "Befehlspalette",
+      "new-chat": "Neuer Chat",
+      "new-window": "Neues Fenster",
+      "search-chats": "Chats durchsuchen",
+      "toggle-rail": "Sitzungsleiste ein- oder ausblenden",
+      "open-settings": "Einstellungen öffnen",
+      "find-in-chat": "Im Chat suchen",
+      "toggle-terminal": "Terminalbereich",
+      "mention-file": "Datei erwähnen",
+      "command-panel": "Befehle im Eingabefeld",
+      "switch-model": "Modell wechseln",
+      "rotate-model": "Nächstes Modell",
+      "clear-conversation": "Unterhaltung leeren",
+      "send-terminal-selection": "Terminalauswahl an den Chat senden"
+    },
+    "fixed": {
+      "cycle-mode": "Nächster Modus",
+      "find-next": "Im Chat nächsten oder vorherigen Treffer",
+      "zoom": "Vergrößern, verkleinern, zurücksetzen",
+      "review-accept": "In einer Prüfung annehmen",
+      "review-reject": "In einer Prüfung ablehnen",
+      "review-next": "Nächste Datei in einer Prüfung",
+      "review-previous": "Vorherige Datei in einer Prüfung"
+    }
+  },
+  "monitor": {
+    "title": "Monitor",
+    "description": "Was der integrierte Agent gerade tut, nur auf diesem Computer gelesen.",
+    "summary": "Laufend: {{running}} · belegte Plätze: {{active}}/{{limit}} · in Warteschlange: {{queued}}",
+    "scanning": "Journale werden gelesen…",
+    "chats": "Chats",
+    "noChats": "Noch keine Chats.",
+    "state": "Status",
+    "running": "Läuft",
+    "idle": "Inaktiv",
+    "waitingUntil": "Wartet bis {{time}} auf den Anbieter",
+    "goal": "Ziel: {{status}}, Runden: {{turns}}",
+    "turns": "Runden",
+    "retries": "Wiederholungen",
+    "journal": "Journal",
+    "unreadable": "Nicht lesbar",
+    "olderChats": "Nicht aufgeführte ältere Chats: {{count}}",
+    "errors": "Letzte Fehler",
+    "noErrors": "Keine Fehler.",
+    "mcp": "MCP-Server",
+    "noMcp": "Keine MCP-Server.",
+    "tools": "Werkzeuge: {{count}}",
+    "processes": "Hintergrundprozesse",
+    "noProcesses": "Keine Hintergrundprozesse.",
+    "exited": "Beendet ({{code}})"
+  },
+  "usage": {
+    "title": "Token-Verbrauch",
+    "description": "Aus den Chat-Journalen dieses Computers. Nur Token: Preise sind nicht bekannt.",
+    "readProject": "Dieses Projekt",
+    "readAll": "Alle Projekte",
+    "reading": "Journale werden gelesen…",
+    "empty": "Kein Verbrauch aufgezeichnet.",
+    "truncated": "Der Scan endete vorzeitig: Die Zahlen können zu niedrig sein.",
+    "omitted": "{{count}} weitere nicht angezeigt.",
+    "total": "Gesamt",
+    "requests": "{{count}} Anfragen",
+    "day": "Tag",
+    "chat": "Chat",
+    "child": "Unter-Chat:",
+    "prompt": "Eingabe",
+    "cached": "Zwischengespeichert",
+    "completion": "Ausgabe",
+    "cacheShare": "Cache-Anteil",
+    "notReported": "Nicht gemeldet"
   }
 }

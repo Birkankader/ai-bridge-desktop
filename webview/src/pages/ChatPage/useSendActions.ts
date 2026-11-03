@@ -29,8 +29,19 @@ import type { SendActionsValue } from './SendActionsContext';
  *
  * It changes files on disk and says so — that is what separates it from the two
  * fork entries.
+ *
+ * ## Undoing a built-in agent's turn composes the two
+ *
+ * Restore first and through its own preview and confirmation, then fork, and only
+ * if the restore completed. Neither step edits the chat's journal: the restore is
+ * recorded by its own ledger and the fork is a copy ending before the send. So the
+ * source chat can always be read again, and a failure between the two leaves the
+ * files restored and nothing lost, which the toast says.
  */
-export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoint?: (messageId: string) => void): SendActionsValue {
+export function useSendActions(
+  messages: LoadedMessageDto[],
+  openNativeCheckpoint?: (messageId: string, onUndone?: () => void) => void,
+): SendActionsValue {
   const { t } = useTranslation('chat');
   const bridge = useBridgeContext();
   const { currentSessionId, workingDirectory, addNewSession, sessions } = useSessionContext();
@@ -56,7 +67,8 @@ export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoin
   );
 
   const openFork = useCallback(
-    async (sendUuid: string) => {
+    async (sendUuid: string, failedAfterRestore = false) => {
+      const failed = (fallback: string) => toast.error(failedAfterRestore ? t('undoTurn.forkFailed') : fallback);
       const send = sendByKey(sendUuid);
       const promptText = send ? getTextContent(send) : '';
       // The uuid the CLI knows this send by; a send still in flight has none, and
@@ -64,7 +76,7 @@ export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoin
       const recorded = recordedUuidOf(send);
 
       if (!recorded || !currentSessionId || !workingDirectory) {
-        toast.error(t('sendActions.forkFailed'));
+        failed(t('sendActions.forkFailed'));
         return;
       }
 
@@ -86,7 +98,7 @@ export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoin
               { sessionId: currentSessionId, sendUuid: recorded, workingDir: workingDirectory },
             ));
         if (response?.status === 'error' || !response?.sessionId) {
-          toast.error(response?.error || t('sendActions.forkFailed'));
+          failed(response?.error || t('sendActions.forkFailed'));
           return;
         }
         /*
@@ -128,10 +140,19 @@ export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoin
         });
         toast.success(t('sendActions.forkDone'));
       } catch (error) {
-        toast.error(error instanceof Error ? error.message : t('sendActions.forkFailed'));
+        failed(error instanceof Error ? error.message : t('sendActions.forkFailed'));
       }
     },
     [sendByKey, currentSessionId, workingDirectory, bridge, t, addNewSession, api, sessions],
+  );
+
+  const undoTurn = useCallback(
+    (sendUuid: string) => {
+      openNativeCheckpoint?.(sendUuid, () => {
+        void openFork(sendUuid, true);
+      });
+    },
+    [openNativeCheckpoint, openFork],
   );
 
   const runRewind = useCallback(
@@ -175,8 +196,7 @@ export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoin
 
   const forkAndRewind = useCallback(
     (sendUuid: string) => {
-      // The combined flow needs one receipt covering both the restore and the
-      // branch; the native menu hides it until that exists.
+      // A native chat has `undoTurn` instead, which goes through the restore's preview.
       if (sendByKey(sendUuid)?.runtimeId === 'native') return;
       // The files are restored first and the branch opens only if that worked.
       // Navigating first would leave the user in a new session looking at code
@@ -189,7 +209,15 @@ export function useSendActions(messages: LoadedMessageDto[], openNativeCheckpoin
   );
 
   return useMemo(
-    () => ({ canFork, canRewind, rewindCode, forkConversation: openFork, forkAndRewind, nativeRewind: !!openNativeCheckpoint }),
-    [canFork, canRewind, rewindCode, openFork, forkAndRewind, openNativeCheckpoint],
+    () => ({
+      canFork,
+      canRewind,
+      rewindCode,
+      forkConversation: (sendUuid: string) => { void openFork(sendUuid); },
+      forkAndRewind,
+      nativeRewind: !!openNativeCheckpoint,
+      undoTurn: openNativeCheckpoint ? undoTurn : undefined,
+    }),
+    [canFork, canRewind, rewindCode, openFork, forkAndRewind, openNativeCheckpoint, undoTurn],
   );
 }

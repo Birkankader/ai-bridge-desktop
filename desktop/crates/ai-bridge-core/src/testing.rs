@@ -2,8 +2,9 @@
 //! [`Services`] over a temporary home directory. No window, no network, no real `claude`.
 
 use crate::host::{
-    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, TaskbarState,
-    UpdateCheck, UpdateProgress, WatchHandle, WindowChrome, WindowTheme,
+    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, PreviewEvent,
+    PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateProgress, WatchHandle,
+    WindowChrome, WindowTheme,
 };
 use crate::paths::Paths;
 use crate::protocol::Envelope;
@@ -55,6 +56,8 @@ impl Sink for RecordingSink {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum HostCall {
+    StartRemoteListener(std::net::SocketAddr),
+    StopRemoteListener,
     OpenFile(String, Option<u32>, Option<u32>, Option<String>),
     OpenDiffWindow(String, Option<String>),
     CloseDiffWindow(String),
@@ -73,14 +76,20 @@ pub(crate) enum HostCall {
     WindowReady(String),
     SetWindowTheme(String, WindowTheme),
     SetTaskbarState(String, TaskbarState),
+    OpenPreview(String, String),
+    SetPreviewPicking(String, bool),
+    ClosePreview(String),
     RevealPath(String),
     OpenUrl(String),
     PickFiles(PickMode, bool),
+    PickSavePath(String),
     ShowNotification(String, String, Option<String>),
     SaveWindowState,
     CheckUpdate,
+    CheckBetaUpdate,
     DownloadUpdate,
     InstallUpdate,
+    SetKeepAwake(bool),
 }
 
 /// A [`Host`] that records every call and can be told to fail or to pick some paths.
@@ -93,6 +102,8 @@ pub(crate) struct RecordingHost {
     failure: Mutex<Option<HostError>>,
     picked: Mutex<Vec<String>>,
     updater: Mutex<Option<UpdaterScript>>,
+    /// What each open preview window reports to, so a test can be the page.
+    preview_events: Mutex<std::collections::HashMap<String, PreviewEvents>>,
     /// What `window_chrome` answers; a decorated, unmaximized window by default.
     chrome: Mutex<Option<WindowChrome>>,
     /// The native provider's secret store. A fake: the real store and a real key are never touched.
@@ -143,6 +154,12 @@ impl RecordingHost {
     /// What `window_chrome` answers from now on.
     pub(crate) fn set_chrome(&self, chrome: WindowChrome) {
         *self.chrome.lock().unwrap() = Some(chrome);
+    }
+
+    /// Be the preview window of `panel_id`: report `event` as its page or its frame would.
+    pub(crate) fn fire_preview(&self, panel_id: &str, event: PreviewEvent) {
+        let events = self.preview_events.lock().unwrap().get(panel_id).cloned();
+        events.expect("a preview is open")(event);
     }
 
     /// Give the host an updater that answers as `script` says.
@@ -291,6 +308,12 @@ impl Host for RecordingHost {
         Ok(self.picked.lock().unwrap().clone())
     }
 
+    /// Answers the first of `set_picked`, as a dialog that picks one path does.
+    async fn pick_save_path(&self, file_name: &str) -> HostResult<Option<String>> {
+        self.record(HostCall::PickSavePath(file_name.into()))?;
+        Ok(self.picked.lock().unwrap().first().cloned())
+    }
+
     async fn show_notification(
         &self,
         title: &str,
@@ -304,18 +327,58 @@ impl Host for RecordingHost {
         ))
     }
 
+    async fn start_remote_listener(
+        &self,
+        address: std::net::SocketAddr,
+    ) -> HostResult<std::net::SocketAddr> {
+        self.record(HostCall::StartRemoteListener(address))?;
+        Ok(address)
+    }
+
+    async fn stop_remote_listener(&self) -> HostResult<()> {
+        // Stopping has nothing to fail at; `fail_with` is about the listener that starts.
+        let _ = self.record(HostCall::StopRemoteListener);
+        Ok(())
+    }
+
     async fn save_window_state(&self) -> HostResult<()> {
         let recorded = self.record(HostCall::SaveWindowState);
         self.notify(&HostCall::SaveWindowState);
         recorded
     }
 
+    async fn open_preview(
+        &self,
+        panel_id: &str,
+        url: &str,
+        on_event: PreviewEvents,
+    ) -> HostResult<()> {
+        self.record(HostCall::OpenPreview(panel_id.into(), url.into()))?;
+        self.preview_events
+            .lock()
+            .unwrap()
+            .entry(panel_id.into())
+            .or_insert(on_event);
+        Ok(())
+    }
+
+    async fn set_preview_picking(&self, panel_id: &str, on: bool) -> HostResult<()> {
+        self.record(HostCall::SetPreviewPicking(panel_id.into(), on))
+    }
+
+    async fn close_preview(&self, panel_id: &str) -> HostResult<()> {
+        self.record(HostCall::ClosePreview(panel_id.into()))
+    }
+
     fn updates_configured(&self) -> bool {
         self.updater_script().is_some()
     }
 
-    async fn check_update(&self) -> HostResult<UpdateCheck> {
-        self.calls.lock().unwrap().push(HostCall::CheckUpdate);
+    async fn check_update(&self, channel: UpdateChannel) -> HostResult<UpdateCheck> {
+        self.calls.lock().unwrap().push(match channel {
+            UpdateChannel::Stable => HostCall::CheckUpdate,
+            UpdateChannel::Beta => HostCall::CheckBetaUpdate,
+        });
         match self.updater_script() {
             Some(script) => script.check,
             None => Ok(UpdateCheck::NotConfigured),
@@ -340,6 +403,10 @@ impl Host for RecordingHost {
         self.updater_script()
             .ok_or_else(|| HostError::Rejected(crate::host::UPDATES_NOT_CONFIGURED.into()))?
             .install
+    }
+
+    fn set_keep_awake(&self, on: bool) {
+        self.calls.lock().unwrap().push(HostCall::SetKeepAwake(on));
     }
 
     fn credential_store(&self) -> Arc<dyn crate::credential_store::CredentialStore> {

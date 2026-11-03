@@ -24,6 +24,10 @@ export interface PermissionAnswerOptions {
   network?: boolean;
   rulePrefix?: string;
   ruleScope?: 'chat' | 'all';
+  /** The value typed into a `request_secret` card. Sent with this one answer and kept nowhere. */
+  secret?: string;
+  /** What the user chose on an `ask_user` card, by question text. */
+  answers?: Record<string, string>;
 }
 
 const keyOf = (sessionId: string, requestId: string) => JSON.stringify([sessionId, requestId]);
@@ -68,6 +72,8 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
     });
     const offLoad = bridge.subscribe(MessageType.SESSION_LOADED, message => {
       const sessionId = message.payload?.sessionId as string | undefined;
+      // An older page says nothing about what is waiting now: the active run is in the newest turn.
+      if (message.payload?.prepend) return;
       if (sessionId && message.payload?.runtimeId === 'native' && Array.isArray(message.payload.engineEvents)) {
         const outstanding = new Map<string, PendingToolRequest>();
         if (message.payload.nativeRunActive === true) {
@@ -88,7 +94,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
         return;
       }
       const snapshot = message.payload?.pendingControlRequests as CliControlRequestEvent[] | undefined;
-      if (!sessionId || message.payload?.prepend || !Array.isArray(snapshot)) return;
+      if (!sessionId || !Array.isArray(snapshot)) return;
       const restored = snapshot.flatMap(event => {
         const request = parse(event, sessionId);
         if (!request) return [];
@@ -156,6 +162,8 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
           approved: decision !== 'deny', ...(decision === 'session' ? { scope: 'session' } : {}),
           ...(options?.network ? { network: true } : {}),
           ...(decision !== 'deny' && options?.rulePrefix ? { rulePrefix: options.rulePrefix, ruleScope: options.ruleScope ?? 'chat' } : {}),
+          ...(decision !== 'deny' && options?.secret ? { secretValue: options.secret } : {}),
+          ...(decision !== 'deny' && options?.answers ? { answers: options.answers } : {}),
           ...(reason ? { reason } : {}),
         })
         : decision === 'deny'
@@ -189,6 +197,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
     approve: useCallback((id: string, options?: PermissionAnswerOptions) => answer(id, 'approve', undefined, options), [answer]),
     approveForSession: useCallback((id: string, options?: PermissionAnswerOptions) => answer(id, 'session', undefined, options), [answer]),
     approveWithRule: useCallback((id: string, prefix: string, scope: 'chat' | 'all') => answer(id, 'approve', undefined, { rulePrefix: prefix, ruleScope: scope }), [answer]),
+    answerQuestion: useCallback((id: string, answers: Record<string, string>) => answer(id, 'approve', undefined, { answers }), [answer]),
     deny: useCallback((id: string, reason?: string) => answer(id, 'deny', reason), [answer]),
   };
 }

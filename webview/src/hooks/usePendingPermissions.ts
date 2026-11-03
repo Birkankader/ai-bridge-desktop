@@ -26,6 +26,7 @@ function assessRiskLevel(toolName: string, input: Record<string, unknown>): Perm
     }
     return 'medium';
   }
+  if (toolName === 'apply_patch') return 'medium';
   if (toolName === 'Delete') return 'high';
   return 'low';
 }
@@ -60,7 +61,8 @@ function generateDescription(toolName: string, input: Record<string, unknown>): 
   }
 }
 
-const acceptsPermission = (name: string) => name !== 'AskUserQuestion' && name !== 'ExitPlanMode';
+// `ask_user` waits on the same plumbing but is a question, drawn by usePendingNativeQuestion.
+const acceptsPermission = (name: string) => name !== 'AskUserQuestion' && name !== 'ExitPlanMode' && name !== 'ask_user';
 
 export function usePendingPermissions() {
   const state = usePendingToolRequests(acceptsPermission);

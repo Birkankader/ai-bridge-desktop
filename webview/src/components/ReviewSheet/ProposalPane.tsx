@@ -211,6 +211,7 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
             decisions={canPickHunks ? decisions : undefined}
             notes={notes}
             disabled={resolving}
+            filePath={preview.filePath}
           />
         ) : (
           <p className="m-0 py-[32px] text-center text-[1.0769rem] text-text-secondary">{t('proposal.noChange')}</p>

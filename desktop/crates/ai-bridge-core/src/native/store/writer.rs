@@ -1,0 +1,130 @@
+//! One process writes one journal. A run appends through one handle and `Store::open` may cut a torn
+//! last line, so a second process on the same chat would write conflicting sequence numbers or cut a
+//! line that is still being written. The app and a headless run (`ai-bridge-agent-tools run`) can both
+//! reach `~/.ai-bridge`, so the rule has to hold between processes.
+//!
+//! `journal.lock` next to the journal is held open with an operating system lock for as long as a
+//! writer exists. The system lets go of it when the process dies, so a crash never leaves a chat locked
+//! and the file's presence means nothing. Inside one process the handles share the one lock, which is
+//! what an operation that opens a chat's journal during a run expects; that case keeps its own rules.
+use std::collections::HashMap;
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+
+pub(super) const BUSY: &str = "Another AI Bridge process is running this chat. Wait for it to finish or stop it, then try again.";
+
+static HELD: LazyLock<Mutex<HashMap<PathBuf, (File, usize)>>> = LazyLock::new(Mutex::default);
+
+/// While this exists, this process is the only one that may write the chat's journal.
+#[derive(Debug)]
+pub struct WriterHold {
+    path: PathBuf,
+}
+
+impl WriterHold {
+    pub(super) fn acquire(dir: &Path) -> Result<Self, String> {
+        let path = dir.join("journal.lock");
+        // The file is opened and closed under this lock, so a handle going away can never be taken
+        // for another process holding it.
+        let mut held = HELD.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((_, count)) = held.get_mut(&path) {
+            *count += 1;
+        } else {
+            let file = open_exclusive(&path)?;
+            held.insert(path.clone(), (file, 1));
+        }
+        Ok(Self { path })
+    }
+}
+
+impl Drop for WriterHold {
+    fn drop(&mut self) {
+        let mut held = HELD.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((_, count)) = held.get_mut(&self.path) {
+            *count -= 1;
+            if *count == 0 {
+                held.remove(&self.path);
+            }
+        }
+    }
+}
+
+/// Deleting stays possible, as it does for the journal: a chat's folder is removed whole, and the
+/// delete path asks for the lock first.
+#[cfg(windows)]
+fn open_exclusive(path: &Path) -> Result<File, String> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_DELETE: u32 = 0x4;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const ERROR_LOCK_VIOLATION: i32 = 33;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(FILE_SHARE_DELETE)
+        .open(path)
+        .map_err(|error| match error.raw_os_error() {
+            Some(ERROR_SHARING_VIOLATION | ERROR_LOCK_VIOLATION) => BUSY.to_owned(),
+            _ => "Could not open native journal.".to_owned(),
+        })
+}
+
+#[cfg(unix)]
+fn open_exclusive(path: &Path) -> Result<File, String> {
+    use std::os::fd::AsRawFd;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|_| "Could not open native journal.".to_owned())?;
+    // SAFETY: `flock` only reads the descriptor, which `file` keeps open for the call.
+    let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+    if locked == 0 {
+        return Ok(file);
+    }
+    let error = std::io::Error::last_os_error();
+    if error.kind() == std::io::ErrorKind::WouldBlock {
+        Err(BUSY.to_owned())
+    } else {
+        Err("Could not open native journal.".to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A second file handle stands in for the other process: the lock is on the file, not the handle.
+    #[test]
+    fn a_held_chat_is_refused_to_anyone_else_and_free_when_the_last_hold_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = WriterHold::acquire(dir.path()).unwrap();
+        let second = WriterHold::acquire(dir.path()).unwrap();
+        assert_eq!(
+            open_exclusive(&dir.path().join("journal.lock")).unwrap_err(),
+            BUSY
+        );
+        drop(first);
+        assert_eq!(
+            open_exclusive(&dir.path().join("journal.lock")).unwrap_err(),
+            BUSY
+        );
+        drop(second);
+        drop(open_exclusive(&dir.path().join("journal.lock")).unwrap());
+    }
+
+    #[test]
+    fn the_folder_of_a_held_chat_can_still_be_removed() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("chat");
+        std::fs::create_dir(&dir).unwrap();
+        let hold = WriterHold::acquire(&dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!dir.exists());
+        drop(hold);
+    }
+}

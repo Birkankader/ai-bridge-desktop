@@ -350,24 +350,36 @@ async fn the_tools_are_absent_unless_the_global_setting_is_on_and_the_mode_can_a
 }
 
 #[tokio::test]
-async fn a_chat_promised_a_screen_says_so_when_the_helper_is_missing() {
+async fn a_chat_promised_a_screen_says_so_and_goes_on_when_the_helper_is_missing() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-computer-use-missing");
     let session = "native-computer-use-missing";
     // A program that cannot start, whatever helper the test machine has next to the test binary.
     *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
         Some(("definitely-absent-computer-use-helper.exe".into(), vec![]));
-    let gateway = Gateway::new(vec![]).await;
+    let gateway = Gateway::new(vec![Reply::final_text("No screen this time")]).await;
     configure(&rig, &gateway, session, &cwd);
     turn_on(&rig, true);
-    let error = rig
-        .services
+    rig.services
         .native
         .execute(turn(session, &cwd, "look"), "computer-use-missing")
         .await
-        .unwrap_err();
-    assert!(error.contains("Computer use could not start"), "{error}");
-    assert!(gateway.requests.lock().unwrap().is_empty());
+        .unwrap();
+    // The turn runs without the screen tools, and the chat is told why.
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    assert!(!offered(&requests, 0));
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records.iter().any(|record| {
+        record["event"]["type"] == "hook_notice"
+            && record["event"]["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("Computer use could not start"))
+    }));
+    assert!(records
+        .iter()
+        .any(|record| record["event"]["type"] == "turn_ended"
+            && record["event"]["status"] == "completed"));
 }
 
 fn record(seq: u64, event: Value) -> Value {

@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "Pin chat",
+    "unpinChat": "Unpin chat",
+    "unread": "Unread",
+    "pinned": "Pinned",
     "inChats": "In chats",
     "searching": "Searching...",
     "label": "Chats",
@@ -66,5 +70,20 @@
     "maximize": "Maximize",
     "restore": "Restore down",
     "close": "Close"
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Type a command or a chat title",
+    "empty": "No match",
+    "newChat": "New chat",
+    "newWindow": "New window",
+    "searchChats": "Search chats",
+    "toggleRail": "Show or hide the session rail",
+    "groupActions": "Action",
+    "groupSettings": "Settings",
+    "groupPanels": "Panel",
+    "groupModes": "Mode",
+    "groupCommands": "Command",
+    "groupChats": "Chat"
   }
 }

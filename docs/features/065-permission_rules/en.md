@@ -4,8 +4,10 @@ A solo user typing `cargo test` all day approved the same command card forty
 times. A chat now remembers a command **prefix** the user chose, so a covered
 command runs without a card, and a single command can be given network reach for
 one run on Windows. Nothing else widened: every rule is created by the user, on
-the card of the exact command it covers, and anything that could chain, redirect
-or substitute still asks.
+the card of the exact command it covers, and anything that could chain or
+substitute, or redirect anywhere but the null device, still asks. Later releases
+added commands the agent may never run, and a way to give it a secret without
+pasting it into the chat.
 
 ## What a command card offers
 
@@ -13,7 +15,10 @@ For the built-in agent, a command's approval card gains one answer beside
 **Allow once**, **Allow this exact command for this chat** and **Deny**:
 
 - **Always allow commands starting with `cargo test`** — the app proposes the
-  program plus its first argument. The prefix is editable before anything is
+  program plus its first argument, or for a well-known tool with subcommands
+  (`gh`, `git`, `npm`, `pnpm`, `yarn`, `cargo`, `docker`, `kubectl`, `go`,
+  `dotnet`, `pip`, `uv`, `bun` and a few more) the whole operation: `gh pr view 1`
+  proposes `gh pr view`, not `gh pr`. The prefix is editable before anything is
   remembered, and the scope is either **This chat only** or **All chats**. The
   answer is stored only when the user confirms it.
 
@@ -33,6 +38,21 @@ and the ordinary card is shown. `cargo test; rm -rf /`, `cargo test && curl x`,
 `cargo test$(x)`, a newline followed by `rm`, `CARGO_TEST=1 cargo test`,
 `cargo.exe test`, `./cargo test` and PowerShell's `cargo test | iex` all ask
 again. When unsure, it asks.
+
+Two endings are looked through, because long unattended runs are full of them:
+
+- **Harmless redirection:** `2>&1`, and output sent to that shell's own null
+  device: `> /dev/null` and `2>/dev/null` in a POSIX shell, `$null` in PowerShell,
+  `NUL` in cmd. In PowerShell `> /dev/null` writes a file, so it asks there, and
+  `cargo test > out.txt` always asks.
+- **One last pipe to a read-only filter:** `head`, `tail`, `grep`, `rg`, `wc`,
+  `sort`, `uniq` and `cut`, or PowerShell's `Select-Object -First 5` (`-Last`,
+  `select`) and `Select-String pattern` (`sls`). Each filter's arguments are
+  checked as well, since `sort -o`, `uniq a b` and `rg --pre` write or run things.
+
+So a `cargo test` rule covers `cargo test 2>&1 | tail -20`, while
+`cargo test 2>&1 | tail -5; rm -rf x`, `git log | sh` and `tail $(x)` ask. A quoted
+metacharacter also asks; this is a narrow list and not a shell parser.
 
 The comparison is on whole words and case-sensitive, so `cargo testx` does not
 match `cargo test`, and a program given with a path matches only a rule with that
@@ -87,6 +107,50 @@ Every automatic allow is journaled in the app-owned `permission_granted` event
 with the rule that allowed it, and the tool row's technical details say
 **Allowed by your rule: cargo test**.
 
+## Commands the agent may never run
+
+**Settings › Behaviour & permissions › Command rules** also has **Denied commands**.
+Type a command and its first words (`git push`, `rm -rf`) and the built-in agent is
+refused that command with a clear error, before any card, in **Bypass permissions**
+too and in a delegated child too. A background process counts as well.
+
+A deny rule is global and is bound to no shell, project or environment: "never run
+this" means anywhere. It lives next to the allow rules in the same file, and files
+from earlier releases keep working untouched. Comparison ignores case and a
+`.exe`-style suffix, and a command the app cannot read as one simple command is
+searched for those words anywhere, so `git status; git push` is refused.
+
+**Honestly:** this is a statement of what you want, not a security boundary. A script
+that runs `git push` inside it, or a command that spells the words through a variable,
+is not recognised. If the file is broken no deny rule is known: the settings list and
+the turn say so, and commands ask as usual.
+
+## Why a card appears in Bypass permissions
+
+Bypass permissions turns most cards off, so one that still appears now says why: a
+hook of yours asked for it, the change touches the `.git` folder, or the file is a hard
+link to another file. Those are the only things that keep a card there.
+
+## Giving the agent a secret without pasting it
+
+Text pasted into a chat goes into the journal and to the model's gateway. Now the agent
+can ask with `request_secret`: a card with a masked box, naming the environment
+variable it wants and why. The model gets a one-use reference, never the value. The
+next command it runs with that reference shows its own card naming the variable, and
+reads the value from the environment. That card offers no rule. Declining it leaves the
+reference usable; **Cancel** on the secret card tells the model you said no, and the
+turn goes on.
+
+The value is kept in memory for that turn only. It is hidden from command output before
+that output is saved or shown, and from everything written to the journal or sent to
+the model, including a file the agent reads back.
+
+**Honestly:** this protects an honest flow. It does not stop an injected or misbehaving
+agent: a command it writes can read the variable and send it anywhere, or encode it past
+the hiding, which only knows the exact text. Read the command on the card before you
+allow it. Child chats and plan mode cannot ask for a secret, and a background process
+cannot receive one.
+
 ## Network for one command (Windows)
 
 On Windows, commands otherwise run in an AppContainer with no network. The
@@ -111,7 +175,7 @@ allow. Sampling keeps its one-request approval and is not covered by this answer
 ## What is not here
 
 - No wildcard, regular expression or repository-declared rule.
-- No rule creation from anywhere except a command's own approval card.
+- No allow rule creation from anywhere except a command's own approval card.
 - No network in a rule, at any scope.
 - No change to edit approvals, MCP calls, sampling, or the Claude Code and ACP
   adapters' own permission prompts.

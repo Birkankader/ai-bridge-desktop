@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "Épingler la discussion",
+    "unpinChat": "Désépingler la discussion",
+    "unread": "Non lu",
+    "pinned": "Épinglée",
     "inChats": "Dans les conversations",
     "searching": "Recherche…",
     "label": "Conversations",
@@ -66,5 +70,20 @@
     "maximize": "Agrandir",
     "restore": "Restaurer",
     "close": "Fermer"
+  },
+  "palette": {
+    "title": "Palette de commandes",
+    "placeholder": "Saisissez une commande ou un titre de discussion",
+    "empty": "Aucun résultat",
+    "newChat": "Nouvelle discussion",
+    "newWindow": "Nouvelle fenêtre",
+    "searchChats": "Rechercher des discussions",
+    "toggleRail": "Afficher ou masquer le rail des sessions",
+    "groupActions": "Action",
+    "groupSettings": "Paramètres",
+    "groupPanels": "Panneau",
+    "groupModes": "Mode",
+    "groupCommands": "Commande",
+    "groupChats": "Discussion"
   }
 }

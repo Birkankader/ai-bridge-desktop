@@ -1,0 +1,6 @@
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":"Yarım kalan "}}]}
+
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"network_error"}]}
+
+data: [DONE]
+

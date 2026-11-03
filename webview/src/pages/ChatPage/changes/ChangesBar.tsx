@@ -1,10 +1,13 @@
-import { useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronDownIcon, DocumentPlusIcon } from '@heroicons/react/20/solid';
 import { useReviewSheet } from '@/components/ReviewSheet';
+import { openWorkingTreeChanges, syncSessionChanges } from '@/components/ReviewSheet/reviewSheetStore';
+import { useGitStatus, useGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/utils/cn';
 import { basenameOf, directoryOf } from '../message-renderers/stepSummary';
 import { summarizeSessionChanges, type SessionFileChange } from './sessionChanges';
+import { filesBeyondConversation } from './workingTreeChanges';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useChatWorkspace } from '@/contexts/WorkspacesContext';
 import { ProjectTag } from '@/components/Workspaces/ProjectTag';
@@ -12,6 +15,11 @@ import { groupFilesByProject, projectOfFile } from '@/workspaces/groupByProject'
 
 interface Props {
   changes: readonly SessionFileChange[];
+  /**
+   * True once a turn that ran a command is over: its effects are in no tool call, so the bar asks
+   * `git status` what else differs. The read cannot start a repository's programs (`handlers/git.rs`).
+   */
+  askGit?: boolean;
 }
 
 function Stat({ added, removed, label }: { added: number; removed: number; label: string }) {
@@ -31,9 +39,12 @@ function Stat({ added, removed, label }: { added: number; removed: number; label
  * one opens the sheet on that file. A file still waiting for an answer opens
  * its proposal instead, where it can be accepted or rejected.
  *
- * Draws nothing until Claude has changed (or proposed to change) a file.
+ * Under it, when a command ran, what else the working tree says differs: those files were never a
+ * tool call, so only git knows them.
+ *
+ * Draws nothing until the agent has changed (or proposed to change) a file, or git lists one.
  */
-export function ChangesBar({ changes }: Props) {
+export function ChangesBar({ changes, askGit = false }: Props) {
   const { t } = useTranslation('chat');
   const { t: tw } = useTranslation('workspaces');
   const sheet = useReviewSheet();
@@ -54,7 +65,48 @@ export function ChangesBar({ changes }: Props) {
   );
   const acrossProjects = touched.length > 1;
 
-  if (summary.files === 0) return null;
+  // A review open beside the chat keeps up with it: the list moves, the view and the file stay.
+  useEffect(() => {
+    syncSessionChanges([...changes]);
+  }, [changes]);
+
+  const { answer, reload } = useGitStatus(workingDirectory, false);
+  // Read when the turn is over, and again when an edit lands, which moves the tree too.
+  useEffect(() => {
+    if (askGit) void reload();
+  }, [askGit, changes, reload]);
+  // A commit from the Git panel takes a file off this row.
+  useGitTreeMoved(useCallback(() => {
+    if (askGit) void reload();
+  }, [askGit, reload]));
+  const root = askGit && answer?.status === 'ok' && answer.repository ? answer.root ?? null : null;
+  const beyond = useMemo(
+    () => (root ? filesBeyondConversation(answer?.files ?? [], root, changes, workingDirectory) : []),
+    [answer, changes, root, workingDirectory],
+  );
+
+  if (summary.files === 0 && beyond.length === 0) return null;
+
+  const workingTreeRow = beyond.length > 0 && (
+    <button
+      type="button"
+      data-changes-working-tree
+      title={beyond.map((file) => file.path).join('\n')}
+      onClick={() => openWorkingTreeChanges([...changes])}
+      className="flex h-[28px] w-full items-center gap-[10px] border-t border-border-subtle px-[12px] text-start text-[0.9615rem] text-text-secondary first:border-t-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+    >
+      <span className="truncate">{t('git.beyondConversation', { count: beyond.length })}</span>
+      <span className="ms-auto shrink-0 text-text-link">{t('git.beyondOpen')}</span>
+    </button>
+  );
+
+  if (summary.files === 0) {
+    return (
+      <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-[1rem]">
+        {workingTreeRow}
+      </div>
+    );
+  }
 
   const openFile = (change: SessionFileChange) => {
     if (change.status === 'pending') {
@@ -141,6 +193,7 @@ export function ChangesBar({ changes }: Props) {
           })}
         </ul>
       )}
+      {workingTreeRow}
     </div>
   );
 }

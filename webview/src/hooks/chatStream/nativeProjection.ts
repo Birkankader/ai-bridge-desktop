@@ -1,8 +1,10 @@
 import { LoadedMessageType, MessageRole } from '@/dto/common';
+import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import type { Context, LoadedMessageDto, NativeToolProjection } from '@/types';
 import { ContextType } from '@/types';
 import type { EngineEventEnvelope } from '@/shared';
 import { i18n } from '@/i18n';
+import { appendLiveOutput } from './liveOutput';
 
 type JournalProjection = {
   message: LoadedMessageDto;
@@ -40,6 +42,7 @@ function toolStatus(
 }
 
 const WAIT_NOTICE = 'native-wait-notice';
+const thinkingId = (messageId: string) => `native-thinking:${messageId}`;
 
 function rebuildPositions(projection: Projection) {
   projection.positions.clear();
@@ -107,6 +110,13 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     messages.splice(at, 1);
     rebuildPositions(projection);
   };
+  const stopThinking = (messageId: string) => {
+    const id = thinkingId(messageId);
+    const at = positions.get(id);
+    if (at === undefined || !messages[at].isStreaming) return;
+    messages[at] = { ...messages[at], isStreaming: false };
+    projection.streamingIds?.delete(id);
+  };
   const upsertTool = (toolCallId: string, update: (tool: NativeToolProjection) => NativeToolProjection) => {
     const id = `native-tool:${toolCallId}`;
     const existingIndex = positions.get(id);
@@ -166,12 +176,34 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       }
       break;
     }
+    case 'reasoning_delta': {
+      clearWaitNotice();
+      // Its own row, above the reply, drawn as a thinking block like any other agent's.
+      const id = thinkingId(event.messageId);
+      const at = positions.get(id);
+      const before = at === undefined ? undefined : messages[at];
+      const block = Array.isArray(before?.message?.content) ? before.message.content[0] : undefined;
+      const thinking = `${block && 'thinking' in block ? block.thinking : ''}${event.text}`;
+      const row: LoadedMessageDto = { ...before, type: LoadedMessageType.Assistant, uuid: id,
+        sessionId: envelope.sessionId, runtimeId: 'native', timestamp: before?.timestamp ?? envelope.timestamp,
+        isStreaming: true, message: { role: MessageRole.Assistant, content: [{ type: ContentBlockType.Thinking, thinking }] } };
+      if (at === undefined) {
+        messages.push(row);
+        positions.set(id, messages.length - 1);
+      } else {
+        messages[at] = row;
+      }
+      projection.streamingIds?.add(id);
+      break;
+    }
     case 'text_delta':
       clearWaitNotice();
+      stopThinking(event.messageId);
       upsert(event.messageId, LoadedMessageType.Assistant, event.text, true, true);
       break;
     case 'assistant_message':
       clearWaitNotice();
+      stopThinking(event.messageId);
       upsert(event.messageId, LoadedMessageType.Assistant, event.text);
       break;
     case 'tool_call':
@@ -215,8 +247,20 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       positions.set(id, messages.length - 1);
       break;
     }
+    case 'project_rules_notice': {
+      const id = `native-rules:${envelope.seq}`;
+      messages.push({
+        type: LoadedMessageType.System, uuid: id, sessionId: envelope.sessionId,
+        runtimeId: 'native', timestamp: envelope.timestamp, nativeRulesNotice: event.files,
+      });
+      positions.set(id, messages.length - 1);
+      break;
+    }
     case 'hook_notice':
       upsert(`native-hook-notice:${envelope.seq}`, LoadedMessageType.System, event.message);
+      break;
+    case 'context_trimmed':
+      upsert(`native-context-trimmed:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.contextTrimmed', { ns: 'chat' }));
       break;
     case 'tool_intent': {
       const preview = event.preview && typeof event.preview === 'object' ? event.preview as Record<string, unknown> : undefined;
@@ -228,6 +272,14 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       }));
       break;
     }
+    case 'tool_output_delta':
+      upsertTool(event.toolCallId, tool => ({
+        ...tool,
+        liveOutput: appendLiveOutput(tool.liveOutput, event.text, event.skippedBytes
+          ? i18n.t('native.liveOutputSkipped', { ns: 'chat', bytes: String(event.skippedBytes) })
+          : null),
+      }));
+      break;
     case 'tool_result': {
       const status: NativeToolProjection['status'] = toolStatus(event.name, event.content, event.isError, event.outcome);
       upsertTool(event.toolCallId, tool => ({
@@ -252,16 +304,27 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     case 'provider_recovery': {
       if (event.phase !== 'waiting') break;
       // The same request goes out again and answers from the start, so the partial text is gone.
-      if (event.messageId !== null && positions.has(event.messageId)) {
-        messages.splice(positions.get(event.messageId)!, 1);
-        projection.streamingIds?.delete(event.messageId);
+      for (const id of event.messageId === null ? [] : [event.messageId, thinkingId(event.messageId)]) {
+        if (!positions.has(id)) continue;
+        messages.splice(positions.get(id)!, 1);
+        projection.streamingIds?.delete(id);
         rebuildPositions(projection);
       }
       clearWaitNotice();
+      // The provider's own words say why it is waiting, such as a used-up balance.
+      const said = event.message?.match(/^Provider (?:returned HTTP \d+\.|reported an error:|is overloaded:) (.+)$/)?.[1];
       upsert(WAIT_NOTICE, LoadedMessageType.System,
-        i18n.t('native.recoveryNotice', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) }));
+        [i18n.t('native.recoveryNotice', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) }), said]
+          .filter(Boolean).join(' '));
       break;
     }
+    case 'provider_sign_in_needed':
+      clearWaitNotice();
+      upsert(WAIT_NOTICE, LoadedMessageType.System, i18n.t('native.signInNeeded', { ns: 'chat' }));
+      break;
+    case 'provider_sign_in_finished':
+      clearWaitNotice();
+      break;
     case 'auto_continue':
       upsert(event.messageId, LoadedMessageType.User, event.content);
       break;
@@ -270,6 +333,10 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       break;
     case 'turn_budget_exhausted':
       upsert(`native-budget:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.budgetExhausted', { ns: 'chat' }));
+      break;
+    case 'mcp_server_skipped':
+      upsert(`native-mcp-skipped:${envelope.seq}`, LoadedMessageType.System,
+        i18n.t('native.mcpServerSkipped', { ns: 'chat', server: event.serverName, message: event.message }));
       break;
     case 'model_switched':
       upsert(`native-model:${envelope.seq}`, LoadedMessageType.System,
@@ -393,4 +460,17 @@ export function projectNativeHistory(events: EngineEventEnvelope[]): LoadedMessa
   const projection: Projection = { messages: [], positions: new Map(), journals: new Map(), streamingIds: new Set() };
   for (const envelope of events) applyNativeEvent(projection, envelope, true);
   return projection.messages;
+}
+
+/**
+ * An older page of the journal in front of what the chat holds. Rows are not stitched together: every
+ * record this window has, the running turn's included, is projected again in journal order, so a tool
+ * whose name is in an older snapshot, the one goal row and the rest come out as one pass over the whole
+ * journal would make them. Rows no record made (a send still on its way, its placeholder) stay at the end.
+ */
+export function prependNativeHistory(messages: LoadedMessageDto[], sessionId: string, older: EngineEventEnvelope[]): LoadedMessageDto[] {
+  const held = messages.find(message => message.uuid === journalIdFor(sessionId))?.nativeEvents ?? [];
+  const rows = projectNativeHistory([...older, ...held].sort((a, b) => a.seq - b.seq));
+  const made = new Set(rows.map(row => row.uuid));
+  return [...rows, ...messages.filter(message => !message.uuid || !made.has(message.uuid))];
 }

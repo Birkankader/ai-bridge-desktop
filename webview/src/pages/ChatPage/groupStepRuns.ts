@@ -75,7 +75,10 @@ function targetOf(input: unknown, id: string): string {
 function addCall(summary: StepRunSummary, name: string, input: unknown, id: string, status: StepRunStatus) {
   summary.count += 1;
   if (READ_TOOLS.has(name)) summary.read.add(targetOf(input, id));
-  else if (EDIT_TOOLS.has(name)) summary.edited.add(targetOf(input, id));
+  else if (name === 'apply_patch') {
+    const edits = (input as { edits?: unknown } | null | undefined)?.edits;
+    (Array.isArray(edits) ? edits : [undefined]).forEach((edit, index) => summary.edited.add(targetOf(edit, `${id}#${index}`)));
+  } else if (EDIT_TOOLS.has(name)) summary.edited.add(targetOf(input, id));
   else if (SEARCH_TOOLS.has(name)) summary.searched += 1;
   else if (COMMAND_TOOLS.has(name)) summary.commands += 1;
   else summary.other += 1;

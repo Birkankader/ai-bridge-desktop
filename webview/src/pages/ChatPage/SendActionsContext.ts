@@ -30,6 +30,11 @@ export interface SendActionsValue {
   forkConversation: (sendUuid: string) => void;
   /** Both, in that order: the files are restored, then the branch opens. */
   forkAndRewind: (sendUuid: string) => void;
+  /**
+   * The built-in agent's one step for the same two: the restore's preview and confirmation, and
+   * the branch once the restore completed. Absent where the chat cannot restore.
+   */
+  undoTurn?: (sendUuid: string) => void;
 }
 
 export const SendActionsContext = createContext<SendActionsValue | null>(null);

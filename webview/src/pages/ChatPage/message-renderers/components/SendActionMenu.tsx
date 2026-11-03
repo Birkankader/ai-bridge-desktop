@@ -92,6 +92,17 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
               >
                 {t('sendActions.forkAndRewind')}
               </button>}
+              {canFork && actions.nativeRewind && actions.undoTurn && <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  actions.undoTurn?.(sectionKey);
+                  onClose();
+                }}
+                className={itemClass}
+              >
+                {t('undoTurn.menu')}
+              </button>}
             </>
           )}
         </>

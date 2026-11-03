@@ -167,6 +167,15 @@ describe('useChatStream', () => {
     expect(result.current.contextWindowUsage?.contextWindow).toBe(0);
   });
 
+  it('carries the cached share of a budget only when the provider reported one', () => {
+    const { bridge, emit } = createMockBridge();
+    const { result } = renderHook(() => useChatStream({ bridge }));
+    act(() => emit(MessageType.CONTEXT_BUDGET, { totalTokens: 1000, contextWindow: 100000, maxOutputTokens: 0, cachedPromptTokens: 0 }));
+    expect(result.current.contextWindowUsage?.cachedPromptTokens).toBe(0);
+    act(() => emit(MessageType.CONTEXT_BUDGET, { totalTokens: 1000, contextWindow: 100000, maxOutputTokens: 0 }));
+    expect(result.current.contextWindowUsage).not.toHaveProperty('cachedPromptTokens');
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     rafCallbacks.length = 0;

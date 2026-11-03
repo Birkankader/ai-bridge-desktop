@@ -44,7 +44,7 @@ Rust code too: **CLI equivalence and independence from undocumented protocols** 
   webview code (≈59k lines) is kept, re-skinned to Odak, and its transport is swapped from WebSocket to Tauri IPC.
 - **The message protocol stays.** Every request, response and push keeps its `MessageType` name and payload shape, so
   the UI's request/response code does not change. Rust implements the same handlers the Node backend has today.
-- **No server.** The bundled UI is served by Tauri's asset protocol; IPC is available only to that origin. The pairing
+- **No server** for a window (a paired device is the one exception: §3). The bundled UI is served by Tauri's asset protocol; IPC is available only to that origin. The pairing
   code, auth token, `/pair`, `/logs`, `/rpc` and the port all disappear.
 
 ## 2. Crates and folders
@@ -84,6 +84,8 @@ are carried as `serde_json::Value`**, never re-modelled into structs that drop f
   every window; pushes that went to one connection go to that window only (each window = one former connection, and
   the window label plays the role of `panelId`).
 - The UI picks `TauriConnector` when `window.__TAURI_INTERNALS__` exists. `ClientEnv.DESKTOP = 'desktop'`.
+
+A paired device is the one thing that is not a window, and the one thing with a server, off until the user turns it on. `desktop/src-tauri/src/remote` serves the same bundled page over HTTP and carries the same envelopes over one WebSocket per page; `RemoteSink` sends what is addressed to a `remote-` connection there and everything else to the windows, and the rules (who is paired, what a device is refused) are in `ai_bridge_core::remote`. See [the feature's note](../features/116-access_from_another_device/en.md).
 
 ## 4. The Bridge becomes the Host trait
 

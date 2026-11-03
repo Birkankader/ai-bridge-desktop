@@ -90,6 +90,50 @@
     "accept": "Accept",
     "acceptNone": "Every change is rejected, so there is nothing to accept."
   },
+  "comment": {
+    "add": "Comment on line {{line}}",
+    "addNoLine": "Comment on this line",
+    "title": "Comment on line {{line}}",
+    "titleRemoved": "Comment on removed line {{line}}",
+    "titleNoLine": "Comment on this line",
+    "placeholder": "What should the agent know about this line?",
+    "hint": "Up and down arrows move between lines. Enter writes a comment on the selected line.",
+    "composerHint": "Goes into the chat box, where you can change it before sending.",
+    "save": "Add to chat"
+  },
+  "panel": {
+    "resize": "Resize review"
+  },
+  "views": {
+    "label": "Review views",
+    "conversation": "Conversation",
+    "turns": "By turn",
+    "tree": "Working tree",
+    "noChanges": "This conversation has no recorded file changes."
+  },
+  "turns": {
+    "label": "Turns",
+    "empty": "No turn loaded here changed a file or ran a command.",
+    "turn": "Turn {{number}}",
+    "noLabel": "(no text)",
+    "noFiles": "This turn recorded no file edit.",
+    "commands": "Commands this turn ran: {{count}}. What they changed is not listed here; see Working tree.",
+    "ledger": "This turn's checkpoint holds {{count}} files. Edits not in the loaded messages, such as a child agent's, are not drawn here."
+  },
+  "tree": {
+    "basis": "What git diff says now, including what commands and you changed.",
+    "project": "Project",
+    "refresh": "Refresh",
+    "loading": "Reading git…",
+    "empty": "The working tree has no changes.",
+    "files": "Changed files",
+    "staged": "Staged",
+    "unstaged": "Not staged",
+    "untracked": "New file",
+    "truncated": "Only the start of this diff is shown: it is too long to read here.",
+    "noText": "git shows no lines for this file.",
+    "gitMissing": "git was not found on PATH. Install Git and restart AI Bridge."
+  },
   "session": {
     "revertTitle": "Revert",
     "revertBasis": "Available only while the file still matches what this edit wrote.",

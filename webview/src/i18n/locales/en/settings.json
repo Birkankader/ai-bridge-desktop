@@ -1,4 +1,24 @@
 {
+  "plugins": {
+    "title": "Plugins",
+    "description": "Folders of commands, skills, agents, hooks and MCP servers; each stays off until you enable its exact contents here.",
+    "install": "Install from a folder",
+    "openFolder": "Open folder",
+    "empty": "No plugins yet. Install one from a local folder.",
+    "stateOn": "On",
+    "stateOff": "Off",
+    "stateChanged": "Changed, so it is off until you enable it again",
+    "stateBroken": "Left out",
+    "delete": "Delete",
+    "commands": "Commands",
+    "skills": "Skills",
+    "agents": "Agents",
+    "hooks": "Hooks (they run as you, outside the sandbox)",
+    "hooksEnabled": "These hooks are allowed.",
+    "enableHooks": "Allow these hooks",
+    "servers": "MCP servers (turn them on under MCP servers)",
+    "choicesBroken": "The plugin choices file cannot be used, so every plugin is off: {{reason}}"
+  },
   "hooks": {
     "title": "Hooks",
     "description": "Your own commands, run as you, outside the sandbox, at moments in the agent's work. They can stop or question an action; they can never approve one.",
@@ -32,7 +52,9 @@
     "description": "Global MCP servers for the built-in AI Bridge agent.",
     "protocols": "Supported initialized/session protocols: {{versions}}.",
     "unsupported": "2026-only servers, elicitation, tasks, resource subscriptions/templates and WebSocket are not supported. Sampling is stdio-only and asks for approval per request. OAuth sign-in applies to remote HTTP/SSE servers only. Nontext tool content stays in the original journal and is not sent as model input.",
-    "readyMeaning": "Ready means the last discovery succeeded. Connections close after discovery or each chat turn.",
+    "readyMeaning": "Ready means the last discovery succeeded. A chat keeps its connections between turns and closes them after 30 idle minutes, when it is deleted and when the app quits.",
+    "codeModeLabel": "Code Mode",
+    "codeModeDescription": "New chats get three small tools that search for and run MCP tools, instead of every tool's schema in every request. Useful with large servers. A chat keeps what it started with, and every call still asks for your approval.",
     "name": "Server name",
     "transport": "Transport",
     "publicConfig": "Public configuration (JSON)",
@@ -72,6 +94,16 @@
       "needs-auth": "Authentication required"
     }
   },
+  "formatter": {
+    "title": "Formatter after edits",
+    "description": "Runs your command on a file after the built-in agent edits it. Off by default; a failure never fails the edit.",
+    "enabled": "Run a formatter",
+    "enabledDescription": "Needs at least one extension and a command.",
+    "extensions": "File extensions",
+    "extensionsDescription": "Separated by commas, for example .rs, .ts.",
+    "command": "Command",
+    "commandDescription": "Runs in the sandbox for up to 60 seconds. $FILE is the file; without it the path goes at the end."
+  },
   "webSearch": {
     "title": "Web search",
     "description": "The built-in agent can search the web through the provider chosen here. Every search shows you the query first.",
@@ -99,6 +131,25 @@
     "testResults_other": "{{count}} results came back."
   },
   "native": {
+    "signIn": {
+      "label": "Sign-in",
+      "description": "Use your own OAuth client's sign-in for this profile instead of an API key.",
+      "use": "Sign in instead of an API key",
+      "noApiKey": "This profile signs in, so it uses no API key.",
+      "authorizationUrl": "Authorization URL",
+      "tokenUrl": "Token URL",
+      "deviceAuthorizationUrl": "Device authorization URL (optional)",
+      "clientId": "Client ID",
+      "scopes": "Scopes",
+      "signedIn": "Signed in",
+      "notSignedIn": "Not signed in",
+      "browser": "Sign in with the browser",
+      "device": "Sign in with a code",
+      "cancel": "Cancel",
+      "signOut": "Sign out",
+      "waiting": "Waiting for the sign-in to finish…",
+      "deviceCode": "Enter this code at {{uri}}:"
+    },
     "connectionTitle": "AI Bridge connection",
     "connectionTitleNamed": "AI Bridge connection — active profile: {{profile}}",
     "preset": "Provider",
@@ -114,7 +165,37 @@
     "model": "AI Bridge model",
     "modelDescription": "Model identifier accepted by your gateway, for all projects.",
     "contextWindow": "Context window (tokens)",
-    "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
+    "contextWindowDescription": "Leave empty to use the gateway's value, or the default for GLM-5.3-Flash.",
+    "contextWindowSource": {
+      "user": "{{tokens}} tokens, set by you.",
+      "gateway": "{{tokens}} tokens, from the gateway.",
+      "default": "{{tokens}} tokens, default for GLM-5.3-Flash."
+    },
+    "reasoningEffort": "Reasoning effort",
+    "reasoningEffortDescription": "Sent as reasoning_effort; if the gateway refuses it, choose Default.",
+    "reasoningEffortOptions": {
+      "default": "Default",
+      "low": "Low",
+      "high": "High",
+      "max": "Max"
+    },
+    "requestOptionOpenAiOnly": "Used only with the OpenAI-compatible protocol.",
+    "advancedTitle": "Advanced request options",
+    "headers": "Request headers",
+    "headersDescription": "JSON object sent as HTTP headers on each request; never the API key.",
+    "extraBody": "Extra request body",
+    "extraBodyDescription": "JSON object merged into each request, for example tool_stream or thinking.clear_thinking.",
+    "jsonObjectError": "Enter a JSON object, or leave it empty.",
+    "replayReasoning": "Replay reasoning",
+    "replayReasoningDescription": "Sends reasoning_content of earlier replies back, for gateways that require it.",
+    "sideModel": "Side model",
+    "sideModelDescription": "A cheaper model for chat titles and commit messages.",
+    "summariesUseSideModel": "Summaries use the side model",
+    "summariesUseSideModelDescription": "Off keeps the chat's own model, which reads most of a summary from its cache.",
+    "promptCacheKey": "Per-chat cache key",
+    "promptCacheKeyDescription": "Sends a stable per-chat prompt_cache_key and session headers.",
+    "cacheMarkers": "Cache markers",
+    "cacheMarkersDescription": "Adds cache_control markers, for a gateway that declares them.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -135,6 +216,7 @@
     "clearKey": "Clear key",
     "environmentKey": "From environment: {{variable}}",
     "credentialLocation": {
+      "oauth": "Signed in",
       "windows_credential_manager": "Stored in Windows Credential Manager",
       "file_private": "Stored in a file only you can read",
       "file_profile": "Stored in a file in your profile",
@@ -231,6 +313,20 @@
     "empty": "No commands yet. Add a Markdown file to the commands folder.",
     "openFolder": "Open folder"
   },
+  "agents": {
+    "title": "Agents",
+    "description": "Markdown files under your own data folder, one agent each. The built-in agent can start a task as any enabled one, with its instructions and tools.",
+    "empty": "No agents yet. Add a .md file with a description in its frontmatter; the rest of the file is the instructions.",
+    "readOnly": "Read-only: it runs in plan mode",
+    "problem": {
+      "name": "The file name must use letters, digits, - and _",
+      "unreadable": "The file cannot be read",
+      "symlink": "Links are not followed",
+      "not_utf8": "The file is not valid UTF-8",
+      "too_large": "The file is larger than 32 KiB",
+      "frontmatter": "The file needs a closed frontmatter with a description, readable tools and read_only values, and instructions below it"
+    }
+  },
   "skills": {
     "title": "Skills",
     "description": "Folders under your own data folder, one SKILL.md each. Every enabled skill is a / command on every agent, and the built-in agent and Claude Code also use one by themselves when it fits. A skill can guide the work but never grant an approval or add authority.",
@@ -301,6 +397,11 @@
     "computerUse": {
       "label": "Computer use (experimental)",
       "description": "Lets the agent see your screen and use the mouse and keyboard, within its permission settings."
+    },
+    "generateChatTitles": {
+      "label": "Generate chat titles",
+      "description": "Names a new built-in chat with one short request to its provider, after the first reply.",
+      "globalOnly": "Saved for all projects; change it under All projects."
     },
     "computerUseFullControl": {
       "label": "Full control of the computer",
@@ -389,6 +490,11 @@
     "shell": "Shell",
     "project": "Project",
     "delete": "Delete",
+    "denyTitle": "Denied commands",
+    "denyDescription": "Refused before any card, in full-access mode too, in every project.",
+    "denyEmpty": "No denied commands yet.",
+    "denyAdd": "Add",
+    "denyPlaceholder": "A command and its first words, e.g. git push",
     "inactive": "Inactive"
   },
   "permissions": {
@@ -559,6 +665,64 @@
       "sourceHint": "An executable, an npm install folder, or a deepseek-harness source checkout (run like pnpm dsh)."
     }
   },
+  "remote": {
+    "title": "Access from another device",
+    "description": "Use this app from a phone or another computer on your own network.",
+    "open": "Manage",
+    "manageOnComputer": "This can only be changed on the computer running the app.",
+    "warningTitle": "What this exposes",
+    "warningAgent": "A paired device can do everything a window here can do, including running commands on this computer through the agent.",
+    "warningPlain": "The connection is not encrypted. On a network address, anyone who can see the traffic can read your chats and code, and can copy the device key and act as that device.",
+    "warningNetwork": "Use a private network such as Tailscale, which encrypts everything between your devices. Do not use this on public or shared Wi-Fi.",
+    "enabled": "Listen for other devices",
+    "address": "Address",
+    "addressOther": "Other address",
+    "addressKind": {
+      "loopback": "this computer only",
+      "private": "local network",
+      "network": "network"
+    },
+    "port": "Port",
+    "hostName": "Host name",
+    "hostNameHint": "Only if you open the app under a name instead of the address.",
+    "openThis": "On the other device, open",
+    "createCode": "Create pairing code",
+    "codeExpires": "expires in {{seconds}} s",
+    "devices": "Paired devices",
+    "noDevices": "No device is paired.",
+    "lastUsed": "Last used {{when}}",
+    "remove": "Remove",
+    "removeTitle": "Remove this device?",
+    "removeBody": "{{name}} is disconnected now and needs a new code to return.",
+    "confirmNetworkTitle": "Listen on {{address}}?",
+    "confirmNetworkBody": "Devices that can reach {{address}} will be able to open the pairing page, and a paired device can run commands on this computer. Traffic to this address is not encrypted unless the network itself encrypts it.",
+    "confirmNetwork": "Listen on this address",
+    "reconnecting": "Connection to the computer lost. Reconnecting…",
+    "refused": {
+      "window": "This controls a window on the computer, so it does not work from here.",
+      "dialog": "This opens a dialog on the computer, so it does not work from here.",
+      "desktop": "This would open on the computer's screen, so it does not work from here.",
+      "update": "Updates can only be installed on the computer.",
+      "manage": "Access from other devices can only be managed on the computer."
+    },
+    "pair": {
+      "title": "Pair this device",
+      "description": "On the computer, open Settings, then Access from another device, and create a pairing code.",
+      "code": "Pairing code",
+      "submit": "Pair",
+      "wait": "Try again in {{seconds}} s",
+      "refused": {
+        "no-code": "There is no pairing code to use. Create one on the computer.",
+        "expired": "That code has expired. Create a new one on the computer.",
+        "wrong": "That code is wrong. Attempts left: {{attempts}}.",
+        "used-up": "Too many wrong attempts. Create a new code on the computer.",
+        "wait": "Too soon after a wrong attempt. Wait a moment.",
+        "unsaved": "The computer could not save this device. Check the app there.",
+        "network": "The computer could not be reached.",
+        "unknown": "The computer refused this code."
+      }
+    }
+  },
   "retention": {
     "title": "Retained task files",
     "description": "Worktree copies and saved changes kept from delegated tasks. Review and delete the ones you no longer need.",
@@ -581,5 +745,89 @@
     "confirm": "Delete permanently",
     "deleted": "Deleted {{count}} retained folders.",
     "deleteFailed": "{{count}} folders could not be deleted."
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "description": "Click a key and press the new one.",
+    "resetAll": "Reset all",
+    "reset": "Reset",
+    "resetOne": "Reset {{name}}",
+    "rebind": "Change the key for {{name}}, now {{key}}",
+    "pressKeys": "Press the keys… (Esc cancels)",
+    "fixedTitle": "Fixed keys",
+    "refusedInUse": "That key is already used by “{{name}}”.",
+    "refusedReserved": "That key edits text, so it cannot be taken.",
+    "refusedNeedsModifier": "Use Ctrl, Cmd or Alt with it, or a function key.",
+    "actions": {
+      "command-palette": "Command palette",
+      "new-chat": "New chat",
+      "new-window": "New window",
+      "search-chats": "Search chats",
+      "toggle-rail": "Show or hide the session rail",
+      "open-settings": "Open settings",
+      "find-in-chat": "Find in the chat",
+      "toggle-terminal": "Terminal panel",
+      "mention-file": "Mention a file",
+      "command-panel": "Composer commands",
+      "switch-model": "Switch model",
+      "rotate-model": "Next model",
+      "clear-conversation": "Clear the conversation",
+      "send-terminal-selection": "Send the terminal selection to the chat"
+    },
+    "fixed": {
+      "cycle-mode": "Next mode",
+      "find-next": "Find next or previous in the chat",
+      "zoom": "Zoom in, zoom out, reset zoom",
+      "review-accept": "Accept in a review",
+      "review-reject": "Reject in a review",
+      "review-next": "Next file in a review",
+      "review-previous": "Previous file in a review"
+    }
+  },
+  "monitor": {
+    "title": "Monitor",
+    "description": "What the built-in agent is doing now, read on this computer only.",
+    "summary": "Running: {{running}} · slots in use: {{active}}/{{limit}} · queued: {{queued}}",
+    "scanning": "Reading journals…",
+    "chats": "Chats",
+    "noChats": "No chats yet.",
+    "state": "State",
+    "running": "Running",
+    "idle": "Idle",
+    "waitingUntil": "Waiting for the provider until {{time}}",
+    "goal": "Goal: {{status}}, turns: {{turns}}",
+    "turns": "Turns",
+    "retries": "Retries",
+    "journal": "Journal",
+    "unreadable": "Unreadable",
+    "olderChats": "Older chats not listed: {{count}}",
+    "errors": "Last errors",
+    "noErrors": "No errors.",
+    "mcp": "MCP servers",
+    "noMcp": "No MCP servers.",
+    "tools": "Tools: {{count}}",
+    "processes": "Background processes",
+    "noProcesses": "No background processes.",
+    "exited": "Exited ({{code}})"
+  },
+  "usage": {
+    "title": "Token usage",
+    "description": "Read from this computer’s chat journals. Tokens only: no prices are known.",
+    "readProject": "This project",
+    "readAll": "All projects",
+    "reading": "Reading the journals…",
+    "empty": "No usage recorded.",
+    "truncated": "The scan stopped before the end: the numbers may be low.",
+    "omitted": "{{count}} more not shown.",
+    "total": "Total",
+    "requests": "{{count}} requests",
+    "day": "Day",
+    "chat": "Chat",
+    "child": "Child:",
+    "prompt": "Input",
+    "cached": "Cached",
+    "completion": "Output",
+    "cacheShare": "Cache share",
+    "notReported": "Not reported"
   }
 }

@@ -1,16 +1,19 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo } from 'react';
 import { useTranslation } from '@/i18n';
 import type { NativeImageRecord, NativeToolProjection } from '@/types';
 import { buildDiffCards, diffOfTexts } from '@/components/ReviewSheet/diffRows';
-import { DiffCards } from '@/components/ReviewSheet/DiffCards';
+import { CommentableDiffCards, DiffCards } from '@/components/ReviewSheet/DiffCards';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { cn } from '@/utils/cn';
 import { useInStepGroup } from './ToolRenderers/common';
 import { useAwaitingApprovalToolId } from './ToolRenderers/common/awaitingApproval';
 import { useChatStreamActiveOrNull } from '@/contexts/ChatStreamContext';
+import { useRememberedOpen } from '../rememberedOpen';
 import { describeNativeToolStep, nativeToolPath, nativeToolStatus } from './stepSummary';
 import { StepLine, STEP_TARGET_MARKER } from './StepLine';
 import { NativeImageAttachments } from './components/NativeImageAttachments';
+import { NativeOutputPane } from './components/NativeOutputPane';
+import { NativeProcessOutput } from './components/NativeProcessOutput';
 
 const STATUS_CLASS: Record<NativeToolProjection['status'], string> = {
   running: 'bg-state-pending-bg text-state-pending-fg',
@@ -28,6 +31,19 @@ function text(value: unknown): string | undefined {
 function resultText(result: unknown): string {
   if (result === undefined) return '';
   return typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+}
+
+/** A finished command's result, when it carries its output as text. */
+function commandOutput(name: string, result: unknown) {
+  if (name !== 'run_command' || !result || typeof result !== 'object') return null;
+  const { stdout, stderr, exitCode, notice } = result as Record<string, unknown>;
+  if (typeof stdout !== 'string' && typeof stderr !== 'string') return null;
+  return {
+    stdout: text(stdout) ?? '',
+    stderr: text(stderr) ?? '',
+    exitCode: typeof exitCode === 'number' ? exitCode : null,
+    notice: text(notice),
+  };
 }
 
 /**
@@ -50,8 +66,11 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
   // frame streams, so that one is left alone.
   const runActive = useChatStreamActiveOrNull();
   const unfinished = runActive === false && tool.status === 'running' && !awaitingApproval;
-  const [toggled, setToggled] = useState<boolean | null>(null);
-  const expanded = toggled ?? (status === 'error' || status === 'declined');
+  const [toggled, setToggled] = useRememberedOpen(tool.toolCallId);
+  // A running command with output is open, so the work can be watched; it closes again when it ends
+  // well, unless the reader chose otherwise.
+  const watching = tool.status === 'running' && !unfinished && !!tool.liveOutput;
+  const expanded = toggled ?? (status === 'error' || status === 'declined' || watching);
   const preview = tool.preview ?? {};
   const path = nativeToolPath(tool);
   const command = text(preview.command) ?? text(tool.arguments.command) ?? '';
@@ -62,6 +81,10 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
     [expanded, after, before, path],
   );
   const result = resultText(tool.result);
+  const output = commandOutput(tool.name, tool.result);
+  const startedProcess = tool.name === 'start_process' && tool.result && typeof tool.result === 'object'
+    ? text((tool.result as Record<string, unknown>).processId)
+    : undefined;
   // A search's hits as title + host; each opens through the ordinary external link path, and
   // nothing opens by itself.
   const searchHits = tool.name === 'web_search' && tool.result && typeof tool.result === 'object'
@@ -111,7 +134,7 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
             {t(`native.toolStatus.${tool.status}`)}
           </span>
         </p>
-        {diff.length > 0 && <DiffCards cards={diff} numbered />}
+        {diff.length > 0 && (path ? <CommentableDiffCards cards={diff} filePath={path} numbered /> : <DiffCards cards={diff} numbered />)}
         {screenshots.length > 0 && <NativeImageAttachments images={screenshots} sessionId={sessionId} />}
         {searchHits.length > 0 && (
           <ul className="m-0 list-none space-y-1 p-0">
@@ -140,11 +163,25 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
             {command}
           </pre>
         )}
-        {result && (
+        {output ? (
+          <>
+            {output.stdout && <NativeOutputPane text={output.stdout} label={t('native.commandStdout')} />}
+            {output.stderr && <NativeOutputPane text={output.stderr} label={t('native.commandStderr')} />}
+            {output.exitCode !== null && (
+              <p className="m-0 text-[0.9615rem] text-text-secondary">
+                {t('native.commandExitCode', { code: output.exitCode })}
+              </p>
+            )}
+            {output.notice && <p className="m-0 text-[0.9615rem] text-text-secondary">{output.notice}</p>}
+          </>
+        ) : result ? (
           <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-base p-2 font-mono">
             {result}
           </pre>
-        )}
+        ) : null}
+        {/* Until the result comes, and when it never brought the output, this is all there is. */}
+        {!output && tool.liveOutput && <NativeOutputPane text={tool.liveOutput} label={t('native.liveOutput')} />}
+        {startedProcess && <NativeProcessOutput sessionId={sessionId} processId={startedProcess} />}
         {tool.allowedByRule && (
           <p className="m-0 break-all text-[0.9615rem] text-text-secondary">
             {t('native.allowedByRule', { prefix: tool.allowedByRule })}

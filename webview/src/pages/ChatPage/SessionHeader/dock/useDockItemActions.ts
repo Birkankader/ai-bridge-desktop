@@ -5,6 +5,7 @@ import { DockItemId } from '@/types/settings';
 import { openRuntimeResources } from '../RuntimeResourcesDockButton';
 import { openMcpServers } from '../McpServersButton';
 import { togglePanel } from '../../panels/panelState';
+import { requestNativeChatExport, requestNativeChatImport } from '../NativeChatTransferButtons';
 
 /**
  * One `activate` per dock item, so the dock icon and the ⋮ menu row trigger the
@@ -41,6 +42,10 @@ export function useDockItemActions(): DockItemActions {
       [DockItemId.MCP_SERVERS]: openMcpServers,
       [DockItemId.TERMINAL]: () => togglePanel('terminal'),
       [DockItemId.FILES]: () => togglePanel('files'),
+      [DockItemId.GIT]: () => togglePanel('git'),
+      [DockItemId.PREVIEW]: () => togglePanel('preview'),
+      [DockItemId.EXPORT_NATIVE_CHAT]: requestNativeChatExport,
+      [DockItemId.IMPORT_NATIVE_CHAT]: requestNativeChatImport,
     }),
     [toggleWorkflows, toggleScheduled],
   );

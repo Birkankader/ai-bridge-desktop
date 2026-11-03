@@ -550,6 +550,7 @@ mod tests {
             on_process_change: None,
             web_search: Some(config),
             force_card: false,
+            formatter: None,
         }
     }
 

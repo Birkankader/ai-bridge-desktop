@@ -485,6 +485,12 @@ async fn admit_native(
             "Enable image input in the AI Bridge provider settings before attaching images.".into(),
         );
     }
+    if let Some(attachments) = prompt.attachments.as_deref() {
+        crate::native::check_image_sizes(
+            attachments,
+            profile.public["model"].as_str().unwrap_or(""),
+        )?;
+    }
     let admission_roots = super::native::workspace_roots(ctx, cwd, id).await?;
     services
         .native
@@ -1014,6 +1020,23 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
         );
         return Ok(());
     };
+    // The answers to a built-in chat's question card: what the user chose, by question text.
+    if let Some(answers) = payload.get("answers").and_then(Value::as_object) {
+        let answered = services.engine.answer_question(
+            &session_id,
+            payload.get("runId").and_then(Value::as_str).unwrap_or(""),
+            control_request_id.as_deref().unwrap_or(""),
+            &tool_use_id,
+            answers,
+        );
+        if let Some(result) = answered {
+            match result {
+                Ok(()) => ctx.ack(&request, fields([("status", "ok".into())])),
+                Err(error) => error_ack(&ctx, &request, error),
+            }
+            return Ok(());
+        }
+    }
     let answer = crate::native::PermissionAnswer {
         run: payload.get("runId").and_then(Value::as_str).unwrap_or(""),
         request: control_request_id.as_deref().unwrap_or(""),
@@ -1030,6 +1053,14 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
                     payload.get("ruleScope") == Some(&json!("all")),
                 )
             }),
+        reason: payload
+            .get("reason")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        secret: payload
+            .get("secretValue")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
     };
     if let Some(result) = services.engine.answer_permission(&session_id, answer) {
         match result {

@@ -1,0 +1,20 @@
+# Token usage of the built-in agent
+
+Settings › Agents & models, with the built-in agent chosen, has a **Token usage** panel. Choose **This project** or **All projects** to read the numbers from the chat journals on this computer.
+
+It shows:
+
+- The total number of requests and tokens.
+- Tokens per day, in your own time zone.
+- Tokens per chat, largest first. A chat another chat started is marked as a child.
+
+Each row has input, cached and output tokens, and the cache share: how much of the input came from the provider's prompt cache.
+
+## What to keep in mind
+
+- **Nothing is read until you ask,** because journals can be large. Journals are only read, never changed.
+- **Tokens only.** A provider profile has no prices, so the panel shows no cost.
+- **"Not reported" is not 0%.** It means the provider's responses said nothing about the cache.
+- **A branched chat is counted once.** What a branch copied from its source is not counted again.
+- **The scan has limits:** 16 GiB of journals and 30 seconds, 500 chats and 366 days. The panel says when it stopped early or left rows out.
+- Claude Code and other external agents keep their own records, so they are not part of this panel.

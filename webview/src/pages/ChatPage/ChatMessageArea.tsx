@@ -28,7 +28,12 @@ import { useDeferredPageActivity } from './performance/usePageActivity';
 import { useLowResourceMode } from './performance/useLowResourceMode';
 import { useRetainedSnapshot } from './performance/useRetainedSnapshot';
 import { useMessageNavigation } from './performance/useMessageNavigation';
+import { CHAT_FIND_REVEAL_EVENT } from './find/findInTranscript';
+import { OpenStateChatContext } from './rememberedOpen';
 import './performance/performance.css';
+
+/** Below this a chat has too little off screen for skipping to pay for its observers. */
+const LONG_CHAT_MESSAGES = 50;
 
 interface Props {
   isStreaming: boolean;
@@ -48,8 +53,10 @@ export function ChatMessageArea(props: Props) {
   const retainedMessages = useRetainedSnapshot(admittedMessages, lowResource && !pageActive, currentSessionId);
   // A network outage adds one error and one resume notice per attempt; show the run as one line.
   const mergedMessages = useMemo(() => foldApiRetries(retainedMessages), [retainedMessages]);
-  const suspendDistantMessages = lowResource && mergedMessages.length >= 50;
-  const { retry: onRetry, apiRecoveryStatus, apiRetry } = useChatStreamContext();
+  const longChat = mergedMessages.length >= LONG_CHAT_MESSAGES;
+  // Low resource mode also stops updating distant rows; any long chat skips their layout and paint.
+  const suspendDistantMessages = lowResource && longChat;
+  const { retry: onRetry, apiRecoveryStatus, apiRetry, oldestLoadedUuid } = useChatStreamContext();
   // A pending automatic retry has ended its turn but not the user's task.
   const recovery = apiRecoveryStatus && apiRecoveryStatus.phase !== 'failed' ? apiRecoveryStatus : null;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -73,19 +80,29 @@ export function ChatMessageArea(props: Props) {
   const fold = useSectionFold();
   // Rewind and fork are answered from the whole transcript, so they are worked
   // out here and handed down rather than recomputed inside each send's menu.
-  const [checkpointTarget, setCheckpointTarget] = useState<string | null>(null);
+  const [checkpointTarget, setCheckpointTarget] = useState<{ messageId: string; onUndone?: () => void } | null>(null);
   const catalog = useCliConfigOrNull();
   const canNativeRewind = currentSessionHarness === 'native' && catalog?.controlResponse?.response.response.capabilities?.rewind === true;
-  const openNativeCheckpoint = useCallback((messageId: string) => setCheckpointTarget(messageId), []);
+  const openNativeCheckpoint = useCallback((messageId: string, onUndone?: () => void) => setCheckpointTarget({ messageId, onUndone }), []);
   const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined);
   useEffect(() => setCheckpointTarget(null), [currentSessionId, workingDirectory]);
   useMessageNavigation({
-    sessionId: currentSessionId, messages: mergedMessages, hasMore, isLoadingMore, onLoadMore,
+    sessionId: currentSessionId, messages: mergedMessages, hasMore, oldestLoadedUuid, isLoadingMore, onLoadMore,
     expandForMessage: uuid => {
       const section = sections.find(item => item.head?.uuid === uuid || item.body.some(message => message.uuid === uuid));
       if (section && fold.isCollapsed(section.key)) fold.toggle(section.key);
     },
   });
+
+  // Find in chat reached a match in a folded section.
+  useEffect(() => {
+    const onReveal = (event: Event) => {
+      const key = (event.target as Element).closest?.('[data-send-section]')?.getAttribute('data-send-section');
+      if (key && fold.isCollapsed(key)) fold.toggle(key);
+    };
+    window.addEventListener(CHAT_FIND_REVEAL_EVENT, onReveal);
+    return () => window.removeEventListener(CHAT_FIND_REVEAL_EVENT, onReveal);
+  }, [fold]);
 
   // "Copy message" in the context menu copies what was written, not what the page drew.
   useEffect(() => provideMessageText(uuid => {
@@ -147,6 +164,7 @@ export function ChatMessageArea(props: Props) {
         list. The provider is what lets the two find each other; see
         `SectionFoldContext`.
       */}
+      <OpenStateChatContext.Provider value={currentSessionId}>
       <SectionFoldContext.Provider value={fold}>
       <SendActionsContext.Provider value={sendActions}>
       {sections.map((section, sectionIndex) => (
@@ -188,12 +206,12 @@ export function ChatMessageArea(props: Props) {
           <div data-section-body style={{ display: fold.isCollapsed(section.key) ? 'none' : undefined }}>
             {bodies[sectionIndex].map(item => item.kind === 'message' ? (
               <ChatMessageRow key={item.message.uuid} message={item.message} sessionId={currentSessionId} onRetry={onRetry}
-                enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
+                enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} skipDistant={longChat && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
             ) : (
-              <StepGroup key={`steps-${item.messages[0].uuid}`} summary={item.summary}>
+              <StepGroup key={`steps-${item.messages[0].uuid}`} entryId={item.messages[0].uuid} summary={item.summary}>
                 {item.messages.map(message => (
                   <ChatMessageRow key={message.uuid} message={message} sessionId={currentSessionId} onRetry={onRetry} plain
-                    enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
+                    enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} skipDistant={longChat && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
                 ))}
               </StepGroup>
             ))}
@@ -208,12 +226,20 @@ export function ChatMessageArea(props: Props) {
       ))}
       </SendActionsContext.Provider>
       </SectionFoldContext.Provider>
+      </OpenStateChatContext.Provider>
       {isStreaming
         ? <ApiRetryIndicator retry={apiRetry} lowResource={lowResource}
             label={recovery?.phase === 'compacting' ? t('apiRecovery.compacting') : undefined} />
         : recovery && <RecoveryIndicator status={recovery} lowResource={lowResource} />}
       <StreamErrorBanner />
-      {checkpointTarget && <NativeCheckpointsDialog messageId={checkpointTarget} onClose={() => setCheckpointTarget(null)} />}
+      {checkpointTarget && <NativeCheckpointsDialog
+        messageId={checkpointTarget.messageId}
+        onClose={() => setCheckpointTarget(null)}
+        onUndone={checkpointTarget.onUndone && (() => {
+          setCheckpointTarget(null);
+          checkpointTarget.onUndone?.();
+        })}
+      />}
     </div>
   );
 }

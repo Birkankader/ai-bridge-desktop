@@ -1,7 +1,10 @@
 import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { APP_NAME } from '@/config/app';
+import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { useSessionContext } from '@/contexts/SessionContext';
+import { useSettingsOrNull } from '@/contexts/SettingsContext';
+import { SettingKey } from '@/types/settings';
 import { INPUT_MODES } from '@/types/chatInput';
 import { insertIntoComposer } from './ChatInput/composerEvents';
 import { useNativeProvider } from '@/pages/SettingsPage/Model/useNativeProvider';
@@ -10,6 +13,7 @@ import { Route } from '@/router';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
+import { NativeSetupWizard, offersNativeSetup } from './NativeSetupWizard';
 
 export const EmptyState = () => {
   const { t } = useTranslation('chat');
@@ -19,10 +23,35 @@ export const EmptyState = () => {
   // What this chat's agent can really do: the welcome text promises no more
   // than the composer offers (a disabled paperclip must not be advertised).
   const capabilities = useEngineCapabilities(controlResponse?.response.response.capabilities);
-  const agent = agentName(useChatHarness());
+  const harness = useChatHarness();
+  const agent = agentName(harness);
+  const appSettings = useSettingsOrNull();
+  // Not before the settings have answered: until then the harness is only the default, and a
+  // Claude Code user or someone who already skipped must not see this for a moment.
+  const offered = appSettings !== null && !appSettings.isLoading && offersNativeSetup(
+    provider, harness, appSettings.settings[SettingKey.NATIVE_SETUP_CLOSED] === true);
+  // Open until the user closes it: its own save makes a connection, and Done is still ahead then.
+  const [wizardOpen, setWizardOpen] = useState(false);
+  useEffect(() => { if (offered) setWizardOpen(true); }, [offered]);
+  const closeWizard = () => {
+    setWizardOpen(false);
+    // A save that fails says so in a toast; this window still moves on rather than trap the user.
+    void appSettings?.updateSettingWithScope(SettingKey.NATIVE_SETUP_CLOSED, true, 'global');
+  };
   const needsSetup = provider !== undefined
     && (!provider.hasApiKey || !provider.endpoint || !provider.model);
   const mode = INPUT_MODES[inputMode];
+  if (wizardOpen) {
+    return (
+      <div className="workbench-empty h-full flex flex-col items-center justify-center">
+        <div className="workbench-welcome-brand">
+          <WorkbenchMark className="h-12 w-12" />
+          <h1>{APP_NAME}</h1>
+        </div>
+        <NativeSetupWizard onClose={closeWizard} />
+      </div>
+    );
+  }
   return (
     <div className="workbench-empty h-full flex flex-col items-center justify-center">
       <div className="workbench-welcome-brand">

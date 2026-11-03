@@ -171,7 +171,7 @@ describe('SessionRail — the current project\'s chats', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Image proxy' }));
     const menu = screen.getByRole('menu', { name: 'Image proxy' });
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Open in new window', 'Copy title', 'Rename session', 'Delete session',
+      'Open in new window', 'Pin chat', 'Copy title', 'Rename session', 'Delete session',
     ]);
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open in new window' }));
@@ -460,7 +460,7 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
   it('has a search row that filters the chats by title, with its key written on it', async () => {
     renderRail();
     const search = screen.getByRole('searchbox');
-    expect(within(search.closest('label')!).getByText(/^(Ctrl\+K|⌘K)$/)).toBeInTheDocument();
+    expect(within(search.closest('label')!).getByText(/^(Ctrl\+Shift\+K|⌘⇧K)$/)).toBeInTheDocument();
 
     fireEvent.change(search, { target: { value: 'image' } });
     expect(row('Image proxy')).toBeInTheDocument();

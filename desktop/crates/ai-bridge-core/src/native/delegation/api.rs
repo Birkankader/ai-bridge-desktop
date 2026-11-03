@@ -1,6 +1,11 @@
 //! Scoped task inspection and controls. Observation never creates execution work.
 use super::*;
 use crate::native::PermissionAnswer;
+/// The rail's row of a child takes its latest task's state and keeps the day the child started.
+fn keep_created(row: &mut Value, mut next: Value) {
+    next["createdAt"] = row["createdAt"].clone();
+    *row = next;
+}
 impl NativeRuntime {
     /// The tombstone closes admission before asynchronous stop/join begins.
     pub fn begin_native_delete(&self, cwd: &str, root: &str) -> Result<(), String> {
@@ -13,6 +18,8 @@ impl NativeRuntime {
         if path.exists() {
             return Ok(());
         }
+        // A headless run writing this chat is not stopped from here, so the chat stays until it ends.
+        let _writer = self.store.hold(cwd, root)?;
         let records = self.store.read(cwd, root)?;
         let mut children = vec![];
         for r in records
@@ -30,7 +37,13 @@ impl NativeRuntime {
                 e["task"]["taskId"].as_str().ok_or("Invalid owned task")?,
                 child,
             )?;
-            children.push(json!({"childSessionId":child,"delegation":e["delegation"]}));
+            // A followed-up child has several tasks and one folder, owned by its first.
+            if !children
+                .iter()
+                .any(|entry: &Value| entry["childSessionId"] == child)
+            {
+                children.push(json!({"childSessionId":child,"delegation":e["delegation"]}));
+            }
         }
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
@@ -117,7 +130,7 @@ impl NativeRuntime {
         if self.active(root) {
             return Ok(());
         }
-        let records = self.store.read(cwd, root)?;
+        let records = self.store.read_delegation(cwd, root)?;
         let mut repairs = vec![];
         for accepted in records
             .iter()
@@ -244,9 +257,10 @@ impl NativeRuntime {
             };
             let text = child_records
                 .and_then(|r| {
-                    r.iter()
-                        .rev()
-                        .find(|r| r["event"]["type"] == "assistant_message")
+                    r.iter().rev().find(|r| {
+                        r["runId"] == task["childRunId"]
+                            && r["event"]["type"] == "assistant_message"
+                    })
                 })
                 .and_then(|r| r["event"]["text"].as_str())
                 .unwrap_or(message);
@@ -492,7 +506,7 @@ impl NativeRuntime {
         child: &str,
         record: &Value,
     ) -> Result<(), String> {
-        let Some(metadata) = self.store.delegation(cwd, child)? else {
+        let Some(metadata) = self.store.latest_delegation(cwd, child)? else {
             return Ok(());
         };
         let root = metadata["rootSessionId"]
@@ -558,22 +572,70 @@ impl NativeRuntime {
             })
         };
         let mut rows: Vec<Value> = Vec::new();
-        for record in self.store.read(cwd, root)? {
+        for record in self.store.read_delegation(cwd, root)? {
             let event = &record["event"];
             match event["type"].as_str() {
                 Some("delegation_task_accepted") => {
-                    rows.push(row(&event["task"], &record["timestamp"]));
+                    let next = row(&event["task"], &record["timestamp"]);
+                    // A follow-up is a new task of the same child: one row, its latest task.
+                    match rows.iter().position(|r| r["id"] == next["id"]) {
+                        Some(at) => keep_created(&mut rows[at], next),
+                        None => rows.push(next),
+                    }
                 }
                 Some("delegation_task_updated") => {
                     let next = row(&event["task"], &record["timestamp"]);
                     if let Some(at) = rows.iter().position(|r| r["id"] == next["id"]) {
-                        rows[at] = next;
+                        keep_created(&mut rows[at], next);
                     }
                 }
                 _ => {}
             }
         }
         Ok(rows)
+    }
+    /// `follow_up_task`: the accepted event and final state of the most recent task of the child
+    /// that `task_id` belongs to, so a follow-up to an older task of the chain still goes on from
+    /// the end of the conversation.
+    pub(crate) fn latest_child_task(
+        &self,
+        cwd: &str,
+        root: &str,
+        task_id: &str,
+    ) -> Result<(Value, Value), String> {
+        let records = self.store.read_delegation(cwd, root)?;
+        let accepted = |r: &&Value| r["event"]["type"] == "delegation_task_accepted";
+        let child = records
+            .iter()
+            .filter(accepted)
+            .find(|r| r["event"]["task"]["taskId"] == task_id)
+            .map(|r| r["event"]["task"]["childSessionId"].clone())
+            .ok_or("This task does not belong to this conversation")?;
+        let last = records
+            .iter()
+            .rev()
+            .filter(accepted)
+            .find(|r| r["event"]["task"]["childSessionId"] == child)
+            .ok_or("This task does not belong to this conversation")?;
+        let id = &last["event"]["task"]["taskId"];
+        let task = records
+            .iter()
+            .rev()
+            .find(|r| {
+                r["runId"] == last["runId"]
+                    && r["event"]["type"] == "delegation_task_updated"
+                    && r["event"]["task"]["taskId"] == *id
+            })
+            .map_or(&last["event"]["task"], |r| &r["event"]["task"]);
+        if !terminal(task["status"].as_str().unwrap_or("")) {
+            return Err("This child has not finished. Call wait_for_tasks first.".into());
+        }
+        if task["status"] == "uncertain" || task["result"]["inspectionRequired"] == true {
+            return Err(
+                "This child's outcome needs inspection by the user, so it cannot go on.".into(),
+            );
+        }
+        Ok((last["event"].clone(), task.clone()))
     }
     /// `GET_SESSION_PARENT`: the root chat and task of a native child, or nothing for a root chat.
     pub fn session_parent(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
@@ -612,7 +674,7 @@ impl NativeRuntime {
             return Err("Owned task inspection requires its parent identity".into());
         }
         self.reconcile_native_delegation(cwd, session)?;
-        let records = self.store.read(cwd, session)?;
+        let records = self.store.read_delegation(cwd, session)?;
         let run = requested.map(str::to_owned).or_else(|| {
             records
                 .iter()
@@ -687,7 +749,7 @@ impl NativeRuntime {
                 merge_usage(&mut children, &task["usage"]);
             }
             group["childUsage"] = children;
-            group["parentUsage"] = usage(&records, &run);
+            group["parentUsage"] = usage(&self.store.read_task_run(cwd, session, &run)?, &run);
             let mut total = group["parentUsage"].clone();
             merge_usage(&mut total, &group["childUsage"]);
             group["totalUsage"] = total;
@@ -714,7 +776,7 @@ impl NativeRuntime {
             .ok_or("Native child has no reciprocal accepted root record")?;
         let metadata = self
             .store
-            .delegation(cwd, child)?
+            .task_delegation(cwd, child, task)?
             .ok_or("Native child ownership metadata is missing")?;
         if metadata != launch["event"]["delegation"]
             || metadata["rootSessionId"] != root
@@ -742,7 +804,7 @@ impl NativeRuntime {
         self.verify_native_task(cwd, root, run, task, child)?;
         let metadata = self
             .store
-            .delegation(cwd, child)?
+            .task_delegation(cwd, child, task)?
             .ok_or("Native child ownership metadata is missing")?;
         let Some(worktree) = metadata.get("worktree") else {
             return Ok(None);
@@ -964,6 +1026,8 @@ impl NativeRuntime {
                 session,
                 network,
                 rule: None,
+                reason: None,
+                secret: None,
             },
             true,
         )

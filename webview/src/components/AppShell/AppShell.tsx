@@ -15,6 +15,7 @@ import { RailToggleButton } from './RailToggleButton';
 import { WindowControls } from './WindowControls';
 import { ReviewSheetHost } from '../ReviewSheet';
 import { WorkspaceDialogHost } from '../Workspaces/WorkspaceDialogHost';
+import { ShellPalette } from './palette/ShellPalette';
 import { UpdateBanner } from '../AppUpdate/UpdateBanner';
 import {
   NARROW_QUERY,
@@ -184,6 +185,7 @@ export function AppShell() {
           </div>
           <ReviewSheetHost />
           <WorkspaceDialogHost />
+          <ShellPalette />
         </div>
       </SessionActivityContext.Provider>
     </AppShellContext.Provider>

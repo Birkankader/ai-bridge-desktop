@@ -110,6 +110,23 @@ export enum MessageType {
   /** Rename a session's title. */
   RENAME_SESSION = 'RENAME_SESSION',
   /**
+   * Read which chats are pinned and when each was last seen, from projects.json.
+   * inbound webview→backend; the marks come back on the ACK.
+   */
+  GET_SESSION_MARKS = 'GET_SESSION_MARKS',
+  /**
+   * Pin or unpin one chat so it stays on top of its environment: { sessionId, pinned }.
+   * inbound webview→backend; every window hears SESSION_MARKS_CHANGED.
+   */
+  SET_SESSION_PINNED = 'SET_SESSION_PINNED',
+  /**
+   * The chat is on screen at this time, so nothing up to it is unread: { sessionId, seenAt }.
+   * inbound webview→backend; every window hears SESSION_MARKS_CHANGED.
+   */
+  SET_SESSION_SEEN = 'SET_SESSION_SEEN',
+  /** The chat marks as they now stand: { pinnedSessions, seenSessions, seenSince }. outbound backend→webview */
+  SESSION_MARKS_CHANGED = 'SESSION_MARKS_CHANGED',
+  /**
    * Tells the webview the uuid the CLI recorded for the send whose turn just
    * ended, and whether the code can be rewound to it (issue #356).
    *
@@ -221,6 +238,37 @@ export enum MessageType {
    * and by "Check now". outbound backend→webview, to every window
    */
   UPDATE_AVAILABLE = 'UPDATE_AVAILABLE',
+  /**
+   * The update on offer no longer is, because the user saved another update channel. Outbound
+   * broadcast (host → every webview), no payload. A check of the new channel follows.
+   */
+  UPDATE_WITHDRAWN = 'UPDATE_WITHDRAWN',
+  /**
+   * Show a URL in this window's browser preview. Inbound (webview → host), `{ url }`: what the user
+   * typed, `3000` included. ACK `{ status: 'ok', url }` with the checked address, or `{ status: 'error', error }`.
+   */
+  OPEN_PREVIEW = 'OPEN_PREVIEW',
+  /**
+   * What the built-in agent is doing, for the monitor page. Inbound, no payload. ACK `{ status: 'ok', at,
+   * running, chats, chatCount, scanning, errors, queue, mcp, processes }`, read from what the core holds.
+   */
+  GET_NATIVE_MONITOR = 'GET_NATIVE_MONITOR',
+  /** Close this window's browser preview. Inbound. ACK `{ status: 'ok' | 'error', error? }`. */
+  CLOSE_PREVIEW = 'CLOSE_PREVIEW',
+  /** Turn element picking on or off. Inbound, `{ on }`. ACK `{ status: 'ok' | 'error', error? }`. */
+  SET_PREVIEW_PICKING = 'SET_PREVIEW_PICKING',
+  /**
+   * What the preview panel shows. Inbound, `{ sessionId? }`. ACK `{ status: 'ok', open, picking, url?,
+   * ports, defaultHost }`, `ports` being the local ports this chat's background processes printed.
+   */
+  GET_PREVIEW_STATE = 'GET_PREVIEW_STATE',
+  /** The preview of this window changed. Outbound (host → that window), `{ open, picking, url? }`. */
+  PREVIEW_STATE = 'PREVIEW_STATE',
+  /**
+   * The element the user picked. Outbound (host → that window), `{ url, selector, text, html, truncated }`.
+   * All of it is the page's own text, cleaned and bounded: untrusted, shown in the composer for the user to read.
+   */
+  PREVIEW_ELEMENT_PICKED = 'PREVIEW_ELEMENT_PICKED',
   /**
    * Progress of INSTALL_UPDATE: `{ downloaded, total? }` (bytes) while downloading, then `{ phase: 'installing' }`.
    * It stops with `{ phase: 'busy' }` when a reply started meanwhile (the download is kept) or
@@ -334,6 +382,14 @@ export enum MessageType {
    */
   READ_PROJECT_FILE = 'READ_PROJECT_FILE',
   /**
+   * Search the text of the project's files for the file panel, honouring `.gitignore`:
+   * `{ workingDir, query, regex? }`. A newer search from the same window cancels the one
+   * running, and an empty query only cancels. ACK `{ status, matches: [{ path, line, column,
+   * snippet }], truncated, timedOut, skippedLarge, scannedFiles }`; `status` is `ok`,
+   * `cancelled` or `error`. inbound webview→backend
+   */
+  SEARCH_PROJECT_CONTENT = 'SEARCH_PROJECT_CONTENT',
+  /**
    * Open the DevTools of the window that asked.
    *
    * Reachable ONLY from the settings screen. No key is bound to it: F12 used to
@@ -381,6 +437,17 @@ export enum MessageType {
    * Waits on the user, so the webview request uses the dialog timeout.
    */
   PICK_FILES = 'PICK_FILES',
+  /**
+   * Keep a very large paste as a file the composer can attach: { text }.
+   * inbound webview→host; ACK `{ status: 'ok', path, fileName }` or `{ status: 'error', error }`.
+   */
+  SAVE_PASTED_TEXT = 'SAVE_PASTED_TEXT',
+  /**
+   * Ask where to save a chat exported as Markdown, through the OS save dialog, and write it there:
+   * { fileName, text }. inbound webview→host; waits on the user, so the request uses the dialog
+   * timeout. ACK `{ status: 'saved', path }`, `{ status: 'cancelled' }` or `{ status: 'error', error }`.
+   */
+  EXPORT_CHAT = 'EXPORT_CHAT',
   /** List recent/known projects. */
   GET_PROJECTS = 'GET_PROJECTS',
   /**
@@ -448,6 +515,49 @@ export enum MessageType {
    * inbound webview→backend.
    */
   GET_GIT_STATE = 'GET_GIT_STATE',
+  /**
+   * The Git panel's read of one working tree, through the read-only safe `git`:
+   * `{ workingDir }` → ACK `GitStatusAnswer` (branch, upstream, staged, unstaged and untracked files).
+   * inbound webview→backend.
+   */
+  GET_GIT_STATUS = 'GET_GIT_STATUS',
+  /**
+   * What `git diff` says about one file, as git printed it:
+   * `{ workingDir, path, side: 'staged' | 'unstaged' | 'untracked' }` → ACK `{ status, diff, truncated }`.
+   * inbound webview→backend.
+   */
+  GET_GIT_DIFF = 'GET_GIT_DIFF',
+  /**
+   * The user's click on Stage: `git add`. `{ workingDir, paths }`, or `{ workingDir, all: true }` for
+   * `git add -A` → ACK `GitActionAnswer`. inbound webview→backend.
+   */
+  STAGE_GIT_FILES = 'STAGE_GIT_FILES',
+  /**
+   * The user's click on Unstage: `git reset -- <paths>`, which only changes the index.
+   * `{ workingDir, paths }`, or `{ workingDir, all: true }` → ACK `GitActionAnswer`. inbound webview→backend.
+   */
+  UNSTAGE_GIT_FILES = 'UNSTAGE_GIT_FILES',
+  /**
+   * The user's click on Commit: `git commit -F <message>`, hooks and signing as the user set them.
+   * `{ workingDir, message }` → ACK `GitActionAnswer`. inbound webview→backend.
+   */
+  CREATE_GIT_COMMIT = 'CREATE_GIT_COMMIT',
+  /**
+   * The user's click on Push: `git push`, with `--set-upstream` when the branch has none and one remote
+   * is the obvious target. Never forces. `{ workingDir }` → ACK `GitActionAnswer`. inbound webview→backend.
+   */
+  PUSH_GIT_BRANCH = 'PUSH_GIT_BRANCH',
+  /**
+   * The user's click on Create PR: `gh pr create`. `{ workingDir, title?, body? }` (no title means `--fill`)
+   * → ACK `GitActionAnswer` with `url` when gh printed one. inbound webview→backend.
+   */
+  CREATE_GIT_PULL_REQUEST = 'CREATE_GIT_PULL_REQUEST',
+  /**
+   * One model request through the provider profile that writes a commit message from the staged diff:
+   * `{ workingDir, sessionId? }` → ACK `{ status, message }`, or `{ status: 'error', error }`.
+   * inbound webview→backend.
+   */
+  WRITE_GIT_COMMIT_MESSAGE = 'WRITE_GIT_COMMIT_MESSAGE',
   /** Resolve the on-disk output path of a background task. */
   FIND_BG_TASK_OUTPUT_PATH = 'FIND_BG_TASK_OUTPUT_PATH',
 
@@ -547,12 +657,18 @@ export enum MessageType {
   GET_NATIVE_PROCESSES = 'GET_NATIVE_PROCESSES',
   /** Inbound webview→core: stop one supervised background process of this chat. */
   STOP_NATIVE_PROCESS = 'STOP_NATIVE_PROCESS',
+  /** Inbound webview→core: read what one supervised background process of this chat wrote, from a byte cursor. */
+  READ_NATIVE_PROCESS_OUTPUT = 'READ_NATIVE_PROCESS_OUTPUT',
   /** Outbound core→webview: a chat's supervised background processes started, ended or were stopped. */
   NATIVE_PROCESSES = 'NATIVE_PROCESSES',
   /** Inbound webview→host: inspect one verified native child, its immutable seed and original journal. */
   GET_NATIVE_TASK = 'GET_NATIVE_TASK',
   /** Inbound webview→core: branch a native conversation before one recorded send, leaving the source untouched. */
   FORK_NATIVE_SESSION = 'FORK_NATIVE_SESSION',
+  /** Inbound webview→core: save one built-in chat as one file at a path the Host's save dialog asks for. */
+  EXPORT_NATIVE_CHAT = 'EXPORT_NATIVE_CHAT',
+  /** Inbound webview→core: ask the Host for an exported chat file and a project folder, then make a new chat there. */
+  IMPORT_NATIVE_CHAT = 'IMPORT_NATIVE_CHAT',
   /** Inbound webview→host: page verified saved child changes by entry index, without executing work. */
   GET_NATIVE_TASK_CHANGES = 'GET_NATIVE_TASK_CHANGES',
   /** Inbound webview→host: page exact saved before/after bytes by opaque file ID and byte offset. */
@@ -625,6 +741,8 @@ export enum MessageType {
   GET_NATIVE_PERMISSION_RULES = 'GET_NATIVE_PERMISSION_RULES',
   /** Inbound webview→core: delete one global command prefix rule by its exact id. */
   DELETE_NATIVE_PERMISSION_RULE = 'DELETE_NATIVE_PERMISSION_RULE',
+  /** Inbound webview→core: add one global deny rule by its `prefix`; never reads a project. Deleting one is DELETE_NATIVE_PERMISSION_RULE. */
+  CREATE_NATIVE_PERMISSION_DENY_RULE = 'CREATE_NATIVE_PERMISSION_DENY_RULE',
   /** Inbound webview→core: update one global native provider profile (`profileId`, else the active one); omitted apiKey keeps it, null clears it. */
   UPDATE_NATIVE_PROVIDER = 'UPDATE_NATIVE_PROVIDER',
   /** Inbound webview→core: test one saved global native provider profile without journaling anything. */
@@ -645,6 +763,10 @@ export enum MessageType {
   GET_NATIVE_SKILLS = 'GET_NATIVE_SKILLS',
   /** Inbound webview→core: turn one installed skill on or off; the choice is global and never read from a project. */
   SET_NATIVE_SKILL_ENABLED = 'SET_NATIVE_SKILL_ENABLED',
+  /** Inbound webview→core: list the user's agent files under `~/.ai-bridge/agents` and whether each is enabled. */
+  GET_NATIVE_AGENTS = 'GET_NATIVE_AGENTS',
+  /** Inbound webview→core: turn one agent file on or off; the choice is global and never read from a project. */
+  SET_NATIVE_AGENT_ENABLED = 'SET_NATIVE_AGENT_ENABLED',
   /** Inbound webview→core: read the global command hooks, their state and whether this exact file is enabled. */
   GET_NATIVE_HOOKS = 'GET_NATIVE_HOOKS',
   /** Inbound webview→core: add one command hook; the grant moves only if it matched the file before the edit. */
@@ -653,14 +775,46 @@ export enum MessageType {
   DELETE_NATIVE_HOOK = 'DELETE_NATIVE_HOOK',
   /** Inbound webview→core: grant the exact bytes of the hooks file the user has reviewed. */
   ENABLE_NATIVE_HOOKS = 'ENABLE_NATIVE_HOOKS',
+  /** inbound: Settings asks for the plugins in `~/.ai-bridge/plugins`, each with its state, its contents and the digest a click refers to. */
+  GET_NATIVE_PLUGINS = 'GET_NATIVE_PLUGINS',
+  /** inbound: the user picks a local folder to copy in as a plugin, which stays off until they turn it on. */
+  INSTALL_NATIVE_PLUGIN = 'INSTALL_NATIVE_PLUGIN',
+  /** inbound: the user turns a plugin on, for the `sha256` the page showed, or off. */
+  SET_NATIVE_PLUGIN_ENABLED = 'SET_NATIVE_PLUGIN_ENABLED',
+  /** inbound: the user grants the hooks of a plugin that is on, for the `sha256` the page showed. */
+  ENABLE_NATIVE_PLUGIN_HOOKS = 'ENABLE_NATIVE_PLUGIN_HOOKS',
+  /** inbound: the user deletes the app's copy of a plugin. */
+  DELETE_NATIVE_PLUGIN = 'DELETE_NATIVE_PLUGIN',
+  /** inbound: the user opens the plugins folder. */
+  OPEN_NATIVE_PLUGINS_FOLDER = 'OPEN_NATIVE_PLUGINS_FOLDER',
+  /** inbound: the user signs in to a provider profile (`profileId`, `flow`: browser or device); answers `{url}` or `{userCode, verificationUri, ...}`, never a token. */
+  SIGN_IN_NATIVE_PROVIDER = 'SIGN_IN_NATIVE_PROVIDER',
+  /** inbound: the user gives up a sign-in that is under way (`profileId`). */
+  CANCEL_NATIVE_PROVIDER_SIGN_IN = 'CANCEL_NATIVE_PROVIDER_SIGN_IN',
+  /** inbound: the user signs out of a provider profile (`profileId`); its tokens are forgotten. */
+  SIGN_OUT_NATIVE_PROVIDER = 'SIGN_OUT_NATIVE_PROVIDER',
+  /** outbound: a provider sign-in ended (`profileId`, `status`: ok or failed, `error`). */
+  NATIVE_PROVIDER_SIGN_IN_FINISHED = 'NATIVE_PROVIDER_SIGN_IN_FINISHED',
   /** Inbound webview→core: show the folder that holds the global hooks file. */
   OPEN_NATIVE_HOOKS_FOLDER = 'OPEN_NATIVE_HOOKS_FOLDER',
+  /**
+   * Inbound webview→core: token usage per chat and per day, read from the built-in agent's journals on request:
+   * `{ workingDir?, utcOffsetMinutes? }` (no `workingDir` reads every project). Bounded and read-only. ACK `{ totals,
+   * chats, days, truncated, scannedFiles, scannedBytes, chatsOmitted, daysOmitted }`.
+   */
+  GET_NATIVE_USAGE = 'GET_NATIVE_USAGE',
   /** Inbound webview→core: read the built-in agent's system prompt in use, its default and any notice; global only. */
   GET_NATIVE_SYSTEM_PROMPT = 'GET_NATIVE_SYSTEM_PROMPT',
   /** Inbound webview→core: save the built-in agent's system prompt; global only, used from the next model request. */
   UPDATE_NATIVE_SYSTEM_PROMPT = 'UPDATE_NATIVE_SYSTEM_PROMPT',
   /** Inbound webview→core: delete the edited system prompt so the built-in agent returns to its default. */
   DELETE_NATIVE_SYSTEM_PROMPT = 'DELETE_NATIVE_SYSTEM_PROMPT',
+  /** Outbound host→webview: this chat's journal waits for the disk, or has stopped waiting. Payload: `sessionId`, `holding`, and while holding `records`, `bytes` and `message`. */
+  NATIVE_JOURNAL_STATUS = 'NATIVE_JOURNAL_STATUS',
+  /** Inbound webview→core: read the optional formatter after an edit from the global settings. */
+  GET_NATIVE_FORMATTER = 'GET_NATIVE_FORMATTER',
+  /** Inbound webview→core: save the optional formatter after an edit (`enabled`, `extensions`, `command`); global only. */
+  UPDATE_NATIVE_FORMATTER = 'UPDATE_NATIVE_FORMATTER',
   /** Inbound webview→core: read the global web search provider choice; never returns a key. */
   GET_NATIVE_WEB_SEARCH = 'GET_NATIVE_WEB_SEARCH',
   /** Inbound webview→core: save the web search provider (`exa`, `tavily` or `off`); global only. */
@@ -723,6 +877,25 @@ export enum MessageType {
    * the GET_WORKSPACES ACK. outbound backend→webview, to every window.
    */
   WORKSPACES_UPDATED = 'WORKSPACES_UPDATED',
+
+  // -- Access from another device --
+  /**
+   * inbound webview→backend. The state of access from another device: `{ enabled, address, port,
+   * hostName, listening, addresses, devices, pairingExpiresAt, notice }`. Never a code or a key.
+   * Refused from a paired device, like the three below.
+   */
+  GET_REMOTE_ACCESS = 'GET_REMOTE_ACCESS',
+  /**
+   * inbound webview→backend. Change it `{ enabled?, address?, port?, hostName? }`: the listener
+   * stops and, when enabled, starts on the new address. ACK is the state; ERROR says why it did not.
+   */
+  UPDATE_REMOTE_ACCESS = 'UPDATE_REMOTE_ACCESS',
+  /** inbound webview→backend. A new one-time code in place of any other; ACK `{ code, expiresAt }`. */
+  CREATE_REMOTE_PAIRING_CODE = 'CREATE_REMOTE_PAIRING_CODE',
+  /** inbound webview→backend. Forget a paired device `{ id }` and cut it off; ACK is the state. */
+  DELETE_REMOTE_DEVICE = 'DELETE_REMOTE_DEVICE',
+  /** outbound backend→webview, to every window. It changed: ask GET_REMOTE_ACCESS again. No payload. */
+  REMOTE_ACCESS_CHANGED = 'REMOTE_ACCESS_CHANGED',
 
   // -- Settings change push --
   /** GUI settings changed on disk/externally; clients should refresh. */

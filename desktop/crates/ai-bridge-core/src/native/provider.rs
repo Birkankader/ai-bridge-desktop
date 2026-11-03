@@ -1,11 +1,16 @@
 //! Bounded streaming connector for the two documented provider protocols. Model IDs never select
 //! protocols, and every provider frame is kept complete and unedited under `provider.raw`.
 //!
-//! The protocol seam is deliberately small: one request body, one auth step and one frame's meaning.
-//! Retries, size/time limits, cancellation, durable ordering and app-owned events are shared, so the
-//! OpenAI and Anthropic paths cannot drift apart.
+//! The protocol seam is deliberately small: the [`Wire`] trait, one file per protocol. Retries, size/time
+//! limits, cancellation, durable ordering and app-owned events are shared, so the OpenAI and Anthropic
+//! paths cannot drift apart.
+mod anthropic;
+mod openai;
 use super::config::Profile;
+use anthropic::Anthropic;
+use openai::OpenAi;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{
@@ -18,7 +23,14 @@ use std::{
 const MAX_FRAME: usize = 2 * 1024 * 1024;
 const MAX_RESPONSE: usize = 32 * 1024 * 1024;
 const MAX_ERROR_BODY: usize = 8 * 1024;
+/// How much of a provider's own words an error may carry, in the journal and on screen.
+const MAX_SHOWN_DETAIL: usize = 500;
+/// How long a reply that already reached its completion boundary may hold the stream open for its usage
+/// frame. The reply is complete, so a gateway that never closes must not cost the turn.
+const AFTER_COMPLETION: Duration = Duration::from_secs(30);
 const MAX_ATTEMPTS: usize = 4;
+const KEEP_CUT_REPLY: usize = 4 * 1024;
+const MAX_TOOL_CALLS: usize = 128;
 const RETRY_CAP: Duration = Duration::from_secs(60);
 /// A refusal of this very request: it would be refused however long it waited. Every other status is
 /// waited out, a used-up credit or a blocked gateway included, because a user may leave a turn running
@@ -28,44 +40,238 @@ fn retryable(status: u16) -> bool {
     // A redirect is never followed, so it would answer the same however long the turn waited.
     !(300..400).contains(&status) && !REFUSED.contains(&status)
 }
-/// The Messages API requires a bound on the answer; a chat request without one uses this.
-const ANTHROPIC_DEFAULT_MAX_TOKENS: u64 = 8192;
 const LATER_SYSTEM: &str = "Notice from the AI Bridge harness, not written by the user:";
 /// Gateways that refused a request with cache markers and took the same request without them. Lost
 /// with the process, so a gateway that learns the field is tried again at the next start.
 static REFUSES_CACHE_MARKERS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// Gateways that refused a system message behind the conversation's start and took the same request
+/// with it as a marked user message.
+static REFUSES_LATE_SYSTEM: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// Gateways that refused a request with a chat's cache key and took the same request without it.
+static REFUSES_CACHE_KEY: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// The headers a gateway's router reads to keep one chat on the machine that holds its cache.
+const SESSION_HEADERS: [&str; 2] = ["x-session-affinity", "x-session-id"];
+/// A stable name for one chat's prompt, for a gateway that keeps caches by it. A hash, so the chat's
+/// own ID goes no further than this app; a profile can turn it off. A loopback test scripts every
+/// request of its gateway and each refusal costs one more, so one that wants the key says so.
+fn cache_key(profile: &Profile, session: &str) -> Option<String> {
+    profile.public["promptCacheKey"]
+        .as_bool()
+        .unwrap_or(!cfg!(test))
+        .then(|| {
+            let digest = Sha256::digest(format!("ai-bridge-chat:{session}").as_bytes());
+            format!("{digest:x}")[..40].to_owned()
+        })
+}
+/// The conversation with each system message after its start as a user message that says what it is.
+fn without_late_system(messages: &[Value]) -> Vec<Value> {
+    let mut leading = true;
+    messages
+        .iter()
+        .map(|message| {
+            leading = leading && message["role"] == "system";
+            match message["content"].as_str() {
+                Some(text) if !leading && message["role"] == "system" => {
+                    json!({"role":"user","content":format!("{LATER_SYSTEM}\n{text}")})
+                }
+                _ => message.clone(),
+            }
+        })
+        .collect()
+}
+fn has_late_system(messages: &[Value]) -> bool {
+    let start = messages
+        .iter()
+        .position(|message| message["role"] != "system")
+        .unwrap_or(messages.len());
+    messages[start..].iter().any(|m| m["role"] == "system")
+}
 const CONTEXT_OVERFLOW: &str =
     "Provider rejected the request because it exceeds the model context window.";
-const OVERFLOW_MARKERS: [&str; 8] = [
+const OVERFLOW_MARKERS: [&str; 24] = [
     "context_length",
     "context length",
     "maximum context",
     "context window",
+    "context size",
     "too many tokens",
     "prompt is too long",
+    "prompt too long",
+    "prompt exceeds max length",
+    "prompt 超长",
     "input is too long",
+    "input length",
+    "input token count",
+    "number of input tokens",
+    "maximum prompt length",
+    "reduce the length of the messages",
+    "maximum allowed input length",
+    "tokens in request more than",
     "token limit",
+    "context_window_exceeded",
+    "request_too_large",
+    "request too large",
+    "payload too large",
+    "request entity too large",
+];
+/// Wording that looks like a full context but is a throttle or a bad output limit: a summary fixes
+/// neither of them.
+const NOT_OVERFLOW: [&str; 5] = [
+    "rate limit",
+    "too many requests",
+    "max_tokens must be",
+    "max tokens must be",
+    "please wait",
 ];
 fn mentions_overflow(text: &str) -> bool {
     let text = text.to_lowercase();
-    OVERFLOW_MARKERS.iter().any(|marker| text.contains(marker))
+    !NOT_OVERFLOW.iter().any(|marker| text.contains(marker))
+        && OVERFLOW_MARKERS.iter().any(|marker| text.contains(marker))
 }
-/// Whether asking again can help: the provider could not be reached, asked to be retried, broke off,
-/// reported an error of its own or sent a malformed reply, which the next reply need not be. A refusal
-/// (a revoked key, a missing model, a bad request) is not an outage, because the same request would be
-/// refused however long it waited.
+/// Whether a provider's refusal says the context is full. 429 and server errors never do, whatever
+/// they say. A bare 413 is a request too large for the gateway, which a summary fixes too, unless the
+/// request carries an image and the image is what it refused.
+fn refusal_is_overflow(status: u16, text: &str, carries_image: bool) -> bool {
+    (status == 413 && !carries_image)
+        || ((400..500).contains(&status) && status != 429 && mentions_overflow(text))
+}
+/// The status of a `Provider returned HTTP <status>.` error, whatever detail follows it.
+pub fn http_status(error: &str) -> Option<u16> {
+    error
+        .strip_prefix("Provider returned HTTP ")?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .ok()
+}
+/// Failures time can fix. These are waited out without a limit, because a user may leave a turn running
+/// for days.
+const OUTAGES: [&str; 7] = [
+    "Provider connection failed",
+    "Provider did not return a response",
+    "Provider stream was interrupted",
+    "Provider stream ended before a completed message",
+    "Provider asked to retry after",
+    "Provider is overloaded",
+    "Provider reported an error",
+];
+/// Whether asking again can help with time alone: the provider could not be reached, asked to be
+/// retried, broke off or reported an error of its own. A refusal (a revoked key, a missing model, a bad
+/// request) is not an outage, because the same request would be refused however long it waited.
 pub fn outage(error: &str) -> bool {
-    match error.strip_prefix("Provider returned HTTP ") {
-        Some(rest) => rest
-            .trim_end_matches('.')
+    match http_status(error) {
+        Some(status) => retryable(status),
+        None => OUTAGES.iter().any(|known| error.starts_with(known)),
+    }
+}
+/// A reply that came back broken: the next one need not be, so the same request goes again, but only a
+/// few times in a row (`turn_recovery`), because each try may be paid for. Anything the provider layer
+/// reports that is neither an outage nor a refusal lands here, so a failure added later keeps the chat
+/// going rather than ending it.
+pub fn deviation(error: &str) -> bool {
+    (error.starts_with("Provider ")
+        || error.starts_with("Too many provider")
+        || error.starts_with("This request requires"))
+        && !outage(error)
+        && !context_overflow(error)
+        && http_status(error).is_none()
+        && !error.starts_with("Provider refused")
+}
+/// The human-readable message of a provider's error body, in the layouts gateways use.
+fn error_message(body: &Value) -> Option<String> {
+    [
+        &body["error"]["message"],
+        &body["error"],
+        &body["message"],
+        &body["Message"],
+        &body["detail"],
+        &body["errors"][0]["message"],
+        &body["msg"],
+    ]
+    .into_iter()
+    .find_map(|value| value.as_str().filter(|text| !text.trim().is_empty()))
+    .map(str::to_owned)
+}
+/// What may be shown of a provider's words: one line, bounded, and never the key itself. An HTML error
+/// page says nothing a user can act on.
+fn shown_detail(text: &str, api_key: &str) -> Option<String> {
+    let text = text.trim();
+    if text.is_empty() || text.starts_with('<') {
+        return None;
+    }
+    let mut line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if !api_key.is_empty() {
+        line = line.replace(api_key, "[redacted]");
+    }
+    Some(line.chars().take(MAX_SHOWN_DETAIL).collect())
+}
+/// The message of an HTTP error body, or its text when it is not JSON.
+fn body_detail(body: &str, api_key: &str) -> Option<String> {
+    let message = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|value| error_message(&value));
+    shown_detail(message.as_deref().unwrap_or(body), api_key)
+}
+fn with_detail(error: &str, detail: Option<String>) -> String {
+    match detail {
+        Some(detail) => format!("{error} {detail}"),
+        None => error.to_owned(),
+    }
+}
+/// The codes of a mid-stream error that say the same request would fail again.
+const REFUSING_CODES: [&str; 8] = [
+    "invalid_request",
+    "invalid_request_error",
+    "model_not_found",
+    "authentication_error",
+    "permission_error",
+    "permission_denied",
+    "api_key_invalid",
+    "invalid_api_key",
+];
+/// A mid-stream error frame in the words the rest of the runtime reads. The status is 200, so its own
+/// code or wording is all that tells a bad request from an outage.
+fn frame_error(raw: &Value, api_key: &str) -> String {
+    let error = &raw["error"];
+    let wording = raw.to_string();
+    let detail = error_message(raw).and_then(|text| shown_detail(&text, api_key));
+    if mentions_overflow(&wording) {
+        return with_detail(CONTEXT_OVERFLOW, detail);
+    }
+    let lowered = wording.to_lowercase();
+    if ["overloaded", "rate_limit", "rate limit"]
+        .iter()
+        .any(|marker| lowered.contains(marker))
+    {
+        return match detail {
+            Some(detail) => format!("Provider is overloaded: {detail}"),
+            None => "Provider is overloaded (details retained in raw event).".into(),
+        };
+    }
+    let code = [
+        &error["code"],
+        &error["type"],
+        &raw["code"],
+        &error["status"],
+    ]
+    .into_iter()
+    .find_map(|value| {
+        value
+            .as_str()
+            .map(str::to_lowercase)
+            .or_else(|| value.as_u64().map(|number| number.to_string()))
+    })
+    .unwrap_or_default();
+    let refused = REFUSING_CODES.contains(&code.as_str())
+        || code
             .parse::<u16>()
-            .is_ok_and(retryable),
-        None => {
-            error.starts_with("Provider ")
-                && !context_overflow(error)
-                && !error.contains("for this purpose")
-                && !error.contains("allows none")
-        }
+            .is_ok_and(|status| REFUSED.contains(&status));
+    match detail {
+        Some(detail) if refused => format!("Provider refused the request: {detail}"),
+        None if refused => format!("Provider refused the request: {code}."),
+        Some(detail) => format!("Provider reported an error: {detail}"),
+        None => "Provider reported an error (details retained in raw event).".into(),
     }
 }
 /// The wait a provider asked for, when it asked for more than a request's own retries cover.
@@ -91,9 +297,7 @@ pub fn carries_image(messages: &[Value]) -> bool {
 /// Images stay in a chat's history, so a gateway that refuses them refuses every later request too.
 /// The refusal names the one switch that lets the chat continue; other failures stay as they are.
 pub fn with_image_hint(error: String, carries_image: bool) -> String {
-    let refused = ["400", "413", "415", "422"]
-        .iter()
-        .any(|status| error == format!("Provider returned HTTP {status}."));
+    let refused = http_status(&error).is_some_and(|status| [400, 413, 415, 422].contains(&status));
     if carries_image && refused {
         format!("{error} This conversation has an image; if this model or gateway refuses images, turn off \"The model accepts images\" in the AI Bridge provider settings.")
     } else {
@@ -138,10 +342,95 @@ fn retry_delay(
     };
     (Duration::from_secs(seconds) + Duration::from_millis(jitter)).min(RETRY_CAP)
 }
-async fn retry_wait(delay: Duration, cancel: &AtomicBool) -> Result<(), String> {
+async fn retry_wait(profile: &Profile, delay: Duration, cancel: &AtomicBool) -> Result<(), String> {
     tokio::select! {
-        _ = tokio::time::sleep(delay) => Ok(()),
+        _ = pause(profile, delay) => Ok(()),
         _ = cancelled(cancel) => Err("Cancelled".into()),
+    }
+}
+async fn pause(profile: &Profile, delay: Duration) {
+    match &profile.simulation {
+        Some(simulation) => simulation.wait(delay).await,
+        None => tokio::time::sleep(delay).await,
+    }
+}
+
+/// What came back: the network's answer or a script's, read the same way from here on.
+enum Answer {
+    Http(reqwest::Response),
+    Simulated(super::simulate::Exchange),
+}
+impl Answer {
+    fn status(&self) -> u16 {
+        match self {
+            Self::Http(response) => response.status().as_u16(),
+            Self::Simulated(exchange) => exchange.status,
+        }
+    }
+    fn headers(&self) -> reqwest::header::HeaderMap {
+        match self {
+            Self::Http(response) => response.headers().clone(),
+            Self::Simulated(exchange) => {
+                let mut headers = reqwest::header::HeaderMap::new();
+                if let Some(seconds) = exchange.retry_after {
+                    headers.insert("retry-after", seconds.into());
+                }
+                headers
+            }
+        }
+    }
+    async fn chunk(&mut self) -> Result<Option<bytes::Bytes>, ()> {
+        match self {
+            Self::Http(response) => response.chunk().await.map_err(|_| ()),
+            Self::Simulated(exchange) => exchange.chunk().await,
+        }
+    }
+}
+
+/// How often a turn waiting for a sign-in looks again, for one that happened in another process.
+const SIGN_IN_POLL: Duration = Duration::from_secs(5);
+/// The access token of a signed-in profile. A login that needs the user pauses the request here, on the
+/// record and for as long as it takes, so the turn goes on from this very request after the sign-in. Stop
+/// ends the wait. A side request nobody is waiting for (a title, a sampling approval) just fails.
+async fn signed_in_token(
+    oauth: &super::provider_oauth::ProfileOAuth,
+    stale: Option<&str>,
+    purpose: &str,
+    cancel: &AtomicBool,
+    emit: &mut impl FnMut(Value, Option<Value>) -> Result<(), String>,
+) -> Result<String, String> {
+    use super::provider_oauth::TokenProblem;
+    let mut asked = false;
+    loop {
+        match oauth.bearer(stale).await {
+            Ok(token) => {
+                if asked {
+                    emit(
+                        json!({"type":"provider_sign_in_finished","profileId":oauth.profile_id()}),
+                        None,
+                    )?;
+                }
+                return Ok(token);
+            }
+            Err(TokenProblem::Unavailable(error)) => return Err(error),
+            Err(TokenProblem::SignInNeeded(message)) => {
+                if matches!(purpose, "sampling" | "title") {
+                    return Err(format!("Provider refused the request: {message}"));
+                }
+                if !asked {
+                    asked = true;
+                    emit(
+                        json!({"type":"provider_sign_in_needed","profileId":oauth.profile_id(),"purpose":purpose,"message":message}),
+                        None,
+                    )?;
+                }
+                tokio::select! {
+                    _ = cancelled(cancel) => return Err("Cancelled".into()),
+                    _ = oauth.signed_in() => {}
+                    _ = tokio::time::sleep(SIGN_IN_POLL) => {}
+                }
+            }
+        }
     }
 }
 
@@ -157,15 +446,43 @@ pub fn context_bytes(messages: &[Value], tools: &[Value]) -> usize {
     context(messages, tools).to_string().len()
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Wire {
-    OpenAi,
-    Anthropic,
+/// What one wire decides. Everything else (retries, size and time limits, cancellation, durable
+/// ordering, app-owned events) is shared below, so a new wire is one file and one line in [`wire`].
+trait Wire: Sync {
+    /// Adds the credential the way this wire carries it.
+    fn authorize(&self, request: reqwest::RequestBuilder, api_key: &str)
+        -> reqwest::RequestBuilder;
+    /// Turns the shared context into this wire's request.
+    fn fill_body(
+        &self,
+        body: &mut Value,
+        profile: &Profile,
+        messages: &[Value],
+        tools: &[Value],
+        max_tokens: Option<u64>,
+    );
+    /// Whether a request that keeps a prefix should carry cache markers.
+    fn marks_cache(&self, profile: &Profile) -> bool;
+    fn mark_cache(&self, body: &mut Value);
+    /// One provider frame's meaning.
+    fn frame(&self, raw: &Value) -> Frame;
+    /// What a usage event carries, given the usage reported so far.
+    fn usage(&self, _total: &mut Option<Value>, usage: Value) -> Value {
+        usage
+    }
+    /// The body field a per-chat cache key goes in, on a wire that has one.
+    fn cache_key_field(&self) -> Option<&'static str> {
+        None
+    }
+    /// A system message behind the conversation's start may be refused, and moved to a user message.
+    fn moves_late_system(&self) -> bool {
+        false
+    }
 }
-fn wire(profile: &Profile) -> Result<Wire, String> {
+fn wire(profile: &Profile) -> Result<&'static dyn Wire, String> {
     match profile.public["protocol"].as_str() {
-        Some("openai_chat_completions") => Ok(Wire::OpenAi),
-        Some("anthropic_messages") => Ok(Wire::Anthropic),
+        Some("openai_chat_completions") => Ok(&OpenAi),
+        Some("anthropic_messages") => Ok(&Anthropic),
         _ => Err("Unknown native provider protocol.".into()),
     }
 }
@@ -181,285 +498,48 @@ struct Frame {
     /// That value is neither null nor an empty array, including a value this app cannot read: a
     /// request that allows no tools refuses it instead of guessing.
     tool_calls_set: bool,
-    /// A tool-call part without an index; the request must fail rather than pick one.
-    tool_call_without_index: bool,
     /// A tool call the app does not execute (`function_call`); summary requests refuse it.
     unsupported_tool_call: bool,
+    /// The model's thinking, under whichever name its protocol reports it.
+    reasoning: Option<String>,
     usage: Option<Value>,
     finish: Option<String>,
-    /// A `finish_reason` this protocol does not accept, including a value that is not a string.
+    /// A `finish_reason` this app cannot read, including a value that is not a string.
     finish_rejected: bool,
     error: bool,
 }
 struct ToolDelta {
-    index: u64,
+    /// Absent on a gateway that leaves it out; the part is then placed by its ID or its order.
+    index: Option<u64>,
     id: Option<String>,
     name: Option<String>,
     arguments: Option<String>,
 }
 
-fn openai_frame(raw: &Value) -> Frame {
-    let mut frame = Frame::default();
-    if raw.get("error").is_some() {
-        frame.error = true;
-    }
-    if let Some(usage) = raw.get("usage").filter(|usage| !usage.is_null()) {
-        frame.usage = Some(usage.clone());
-    }
-    let Some(choice) = raw["choices"].as_array().and_then(|choices| {
-        choices
-            .iter()
-            .find(|c| c["index"].as_u64().unwrap_or(0) == 0)
-    }) else {
-        return frame;
-    };
-    let delta = &choice["delta"];
-    if let Some(tool_calls) = delta.get("tool_calls") {
-        frame.tool_calls_present = true;
-        frame.tool_calls_set =
-            !tool_calls.is_null() && !tool_calls.as_array().is_some_and(Vec::is_empty);
-        for part in tool_calls.as_array().into_iter().flatten() {
-            let Some(index) = part["index"].as_u64() else {
-                frame.tool_call_without_index = true;
-                continue;
-            };
-            frame.tool_use.push(ToolDelta {
-                index,
-                id: part["id"].as_str().map(str::to_owned),
-                name: part["function"]["name"].as_str().map(str::to_owned),
-                arguments: part["function"]["arguments"].as_str().map(str::to_owned),
-            });
-        }
-    }
-    if delta
-        .get("function_call")
-        .is_some_and(|value| !value.is_null())
-    {
-        frame.unsupported_tool_call = true;
-    }
-    if let Some(text) = delta["content"].as_str() {
-        frame.text = Some(text.to_owned());
-    }
-    if !choice["finish_reason"].is_null() {
-        match choice["finish_reason"]
-            .as_str()
-            .filter(|reason| ["stop", "tool_calls", "length"].contains(reason))
-        {
-            Some(reason) => frame.finish = Some(reason.to_owned()),
-            // `refusal` is a Messages API stop reason only: this protocol never produces one.
-            None => frame.finish_rejected = true,
-        }
-    }
-    frame
+/// A reply the provider's own filter stopped.
+const FILTERED: &str = "filtered";
+const OVERFLOWED: &str = "overflowed";
+const NETWORK_ERROR: &str = "network_error";
+/// A long reply a stream broke off in stays, and the model goes on from it as after the output limit. A
+/// gateway that cuts every stream after a fixed time would otherwise repeat the same request for ever,
+/// paying each time and never getting further. A short one is cheap to ask for again, and half a tool
+/// call cannot run, so those are sent again.
+fn keeps_cut_reply(strict: bool, text: &str, calls: usize) -> bool {
+    !strict && calls == 0 && text.len() >= KEEP_CUT_REPLY
 }
-
-/// The Messages API requires alternating roles and one `system` field, so the OpenAI-shaped
-/// projection is translated here rather than by changing the shared context builder. Only the system
-/// messages before the conversation go to that field: it comes before every message, so one added
-/// later would change the prefix of the whole history. A later one stays where it happened, as text.
-fn anthropic_messages(messages: &[Value]) -> (Option<String>, Vec<Value>) {
-    let mut system: Vec<String> = Vec::new();
-    let mut leading = true;
-    let mut out: Vec<Value> = Vec::new();
-    let mut push = |role: &str, blocks: Vec<Value>| {
-        if blocks.is_empty() {
-            return;
+/// What a `finish_reason` means. Besides the three of the protocol, these are the names gateways and
+/// models use for the same ends, and the three GLM documents of its own.
+fn finish_meaning(reason: &str) -> Option<&'static str> {
+    match reason {
+        "stop" | "end" | "end_turn" | "eos" | "stop_sequence" | "complete" | "completed" => {
+            Some("stop")
         }
-        if out.last().is_some_and(|last| last["role"] == json!(role)) {
-            if let Some(content) = out.last_mut().unwrap()["content"].as_array_mut() {
-                content.extend(blocks);
-                return;
-            }
-        }
-        out.push(json!({"role":role,"content":blocks}));
-    };
-    for message in messages {
-        let role = message["role"].as_str().unwrap_or("");
-        leading = leading && role == "system";
-        match role {
-            "system" if leading => {
-                if let Some(text) = message["content"].as_str() {
-                    system.push(text.to_owned());
-                }
-            }
-            "system" => {
-                if let Some(text) = message["content"].as_str() {
-                    push(
-                        "user",
-                        vec![json!({"type":"text","text":format!("{LATER_SYSTEM}\n{text}")})],
-                    );
-                }
-            }
-            "tool" => {
-                let text = message["content"]
-                    .as_str()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| message["content"].to_string());
-                push(
-                    "user",
-                    vec![
-                        json!({"type":"tool_result","tool_use_id":message["tool_call_id"].as_str().unwrap_or(""),"content":text}),
-                    ],
-                );
-            }
-            "assistant" => {
-                let mut blocks = Vec::new();
-                if let Some(text) = message["content"].as_str().filter(|text| !text.is_empty()) {
-                    blocks.push(json!({"type":"text","text":text}));
-                }
-                for call in message["tool_calls"].as_array().into_iter().flatten() {
-                    let input = call["function"]["arguments"]
-                        .as_str()
-                        .and_then(|args| serde_json::from_str::<Value>(args).ok())
-                        .filter(Value::is_object)
-                        .unwrap_or_else(|| json!({}));
-                    blocks.push(json!({"type":"tool_use","id":call["id"],"name":call["function"]["name"],"input":input}));
-                }
-                push("assistant", blocks);
-            }
-            _ => {
-                let mut blocks = Vec::new();
-                match &message["content"] {
-                    Value::String(text) if !text.is_empty() => {
-                        blocks.push(json!({"type":"text","text":text}));
-                    }
-                    Value::Array(parts) => {
-                        for part in parts {
-                            match part["type"].as_str() {
-                                Some("text") => {
-                                    blocks.push(json!({"type":"text","text":part["text"]}))
-                                }
-                                Some("image_url") => {
-                                    if let Some((mime, data)) = part["image_url"]["url"]
-                                        .as_str()
-                                        .and_then(|url| url.strip_prefix("data:"))
-                                        .and_then(|rest| rest.split_once(";base64,"))
-                                    {
-                                        blocks.push(json!({"type":"image","source":{"type":"base64","media_type":mime,"data":data}}));
-                                    }
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-                push("user", blocks);
-            }
-        }
-    }
-    ((!system.is_empty()).then(|| system.join("\n\n")), out)
-}
-
-fn anthropic_tools(tools: &[Value]) -> Vec<Value> {
-    tools
-        .iter()
-        .filter_map(|tool| {
-            let function = &tool["function"];
-            let name = function["name"].as_str()?;
-            Some(json!({
-                "name":name,
-                "description":function["description"].as_str().unwrap_or(""),
-                "input_schema":input_schema(function["parameters"].clone()),
-            }))
-        })
-        .collect()
-}
-fn input_schema(value: Value) -> Value {
-    if value.is_object() {
-        value
-    } else {
-        json!({"type":"object","properties":{}})
-    }
-}
-
-/// `input_tokens` is only what the cache did not cover. `prompt_tokens` is the size of the prompt, as
-/// on the other protocol, because the context budget and compaction read it as that.
-fn anthropic_usage(usage: &Value) -> Value {
-    let mut normalized = usage.clone();
-    if let Some(input) = usage.get("input_tokens").and_then(Value::as_u64) {
-        let cached = ["cache_creation_input_tokens", "cache_read_input_tokens"]
-            .iter()
-            .filter_map(|key| usage.get(*key).and_then(Value::as_u64))
-            .sum::<u64>();
-        normalized["prompt_tokens"] = json!(input + cached);
-    }
-    if let Some(output) = usage.get("output_tokens").filter(|value| value.is_number()) {
-        normalized["completion_tokens"] = output.clone();
-    }
-    normalized
-}
-
-fn anthropic_frame(raw: &Value) -> Frame {
-    let mut frame = Frame::default();
-    match raw["type"].as_str() {
-        Some("error") => frame.error = true,
-        Some("message_start") => {
-            let usage = &raw["message"]["usage"];
-            if usage.is_object() {
-                frame.usage = Some(anthropic_usage(usage));
-            }
-        }
-        Some("content_block_start") => {
-            let index = raw["index"].as_u64().unwrap_or(0);
-            match raw["content_block"]["type"].as_str() {
-                Some("text") => {
-                    if let Some(text) = raw["content_block"]["text"].as_str() {
-                        frame.text = Some(text.to_owned());
-                    }
-                }
-                Some("tool_use") => frame.tool_use.push(ToolDelta {
-                    index,
-                    id: raw["content_block"]["id"].as_str().map(str::to_owned),
-                    name: raw["content_block"]["name"].as_str().map(str::to_owned),
-                    arguments: raw["content_block"]["input"]
-                        .as_object()
-                        .filter(|input| !input.is_empty())
-                        .map(|input| Value::Object(input.clone()).to_string()),
-                }),
-                _ => {}
-            }
-        }
-        Some("content_block_delta") => {
-            let index = raw["index"].as_u64().unwrap_or(0);
-            match raw["delta"]["type"].as_str() {
-                Some("text_delta") => {
-                    if let Some(text) = raw["delta"]["text"].as_str() {
-                        frame.text = Some(text.to_owned());
-                    }
-                }
-                Some("input_json_delta") => frame.tool_use.push(ToolDelta {
-                    index,
-                    id: None,
-                    name: None,
-                    arguments: raw["delta"]["partial_json"].as_str().map(str::to_owned),
-                }),
-                _ => {}
-            }
-        }
-        Some("message_delta") => {
-            if let Some(usage) = raw["usage"].as_object().filter(|usage| !usage.is_empty()) {
-                frame.usage = Some(anthropic_usage(&Value::Object(usage.clone())));
-            }
-            frame.finish = match raw["delta"]["stop_reason"].as_str() {
-                Some("tool_use") => Some("tool_calls".into()),
-                Some("max_tokens") => Some("length".into()),
-                Some("end_turn" | "stop_sequence") => Some("stop".into()),
-                Some("refusal") => Some("refusal".into()),
-                _ => None,
-            };
-        }
-        // `message_stop` closes the stream; the completion boundary is the stop reason in
-        // `message_delta`, so this frame adds none.
-        _ => {}
-    }
-    frame
-}
-
-fn frame(wire: Wire, raw: &Value) -> Frame {
-    match wire {
-        Wire::OpenAi => openai_frame(raw),
-        Wire::Anthropic => anthropic_frame(raw),
+        "tool_calls" | "tool_call" | "tool_use" | "function_call" => Some("tool_calls"),
+        "length" | "max_tokens" | "max_output_tokens" => Some("length"),
+        "sensitive" | "content_filter" | "refusal" => Some(FILTERED),
+        "model_context_window_exceeded" => Some(OVERFLOWED),
+        "network_error" => Some(NETWORK_ERROR),
+        _ => None,
     }
 }
 
@@ -472,34 +552,8 @@ pub fn cached_prompt_tokens(usage: &Value) -> Option<u64> {
         .or_else(|| usage["prompt_cache_hit_tokens"].as_u64())
 }
 
-/// The Messages API caches only up to a marker. The tools and the system prompt each get one, so a
-/// change to the system prompt keeps the tools, and the end of the conversation gets the one that
-/// moves forward with every request. Each request reads what the one before it wrote.
-fn mark_cache(body: &mut Value) {
-    let marker = json!({"type":"ephemeral"});
-    if let Some(tool) = body["tools"].as_array_mut().and_then(|t| t.last_mut()) {
-        tool["cache_control"] = marker.clone();
-    }
-    if let Some(text) = body["system"].as_str() {
-        body["system"] = json!([{"type":"text","text":text,"cache_control":marker}]);
-    }
-    let last = body["messages"]
-        .as_array_mut()
-        .and_then(|messages| messages.last_mut())
-        .and_then(|message| message["content"].as_array_mut())
-        .and_then(|blocks| {
-            // An empty text block cannot carry a marker.
-            blocks
-                .iter_mut()
-                .rfind(|block| block["type"] != "text" || block["text"] != "")
-        });
-    if let Some(block) = last {
-        block["cache_control"] = marker;
-    }
-}
-
 fn body(
-    wire: Wire,
+    wire: &dyn Wire,
     profile: &Profile,
     messages: &[Value],
     tools: &[Value],
@@ -509,30 +563,39 @@ fn body(
     let mut body = context(messages, tools);
     body["model"] = profile.public["model"].clone();
     body["stream"] = json!(true);
-    match wire {
-        Wire::OpenAi => {
-            body["stream_options"] = json!({"include_usage":true});
-            if let Some(max_tokens) = max_tokens {
-                body["max_tokens"] = json!(max_tokens);
-            }
-        }
-        Wire::Anthropic => {
-            body.as_object_mut().unwrap().remove("tools");
-            let (system, messages) = anthropic_messages(messages);
-            body["messages"] = json!(messages);
-            if let Some(system) = system {
-                body["system"] = json!(system);
-            }
-            if !tools.is_empty() {
-                body["tools"] = json!(anthropic_tools(tools));
-            }
-            body["max_tokens"] = json!(max_tokens.unwrap_or(ANTHROPIC_DEFAULT_MAX_TOKENS));
-            if cache_markers {
-                mark_cache(&mut body);
-            }
-        }
+    wire.fill_body(&mut body, profile, messages, tools, max_tokens);
+    if cache_markers {
+        wire.mark_cache(&mut body);
     }
     body
+}
+
+/// One client for every request of the process, so a turn of a hundred requests reuses its connection
+/// instead of opening a hundred. A test has a runtime of its own, and a pooled connection dies with it.
+fn client() -> Result<reqwest::Client, String> {
+    fn build() -> Result<reqwest::Client, String> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(15))
+            // A model may think for minutes between two bytes, and nothing limits a whole reply: a
+            // request cut off at a fixed time would be sent again for ever and never finish.
+            .read_timeout(Duration::from_secs(900))
+            // Keeps a silent stream alive through whatever sits between here and the gateway.
+            .tcp_keepalive(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(60))
+            .build()
+            .map_err(|_| "Could not initialize provider transport.".to_owned())
+    }
+    if cfg!(test) {
+        return build();
+    }
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let built = build()?;
+    Ok(CLIENT.get_or_init(|| built).clone())
 }
 
 pub async fn stream(
@@ -553,7 +616,52 @@ pub async fn stream_for(
     purpose: &str,
     emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
 ) -> Result<Value, String> {
-    stream_with(profile, messages, tools, cancel, purpose, None, emit).await
+    let options = RequestOptions::default();
+    stream_with(profile, messages, tools, cancel, purpose, options, emit).await
+}
+
+/// One request of a chat's model loop, under that chat's cache key.
+pub async fn stream_chat(
+    profile: &Profile,
+    session: &str,
+    messages: Vec<Value>,
+    tools: Vec<Value>,
+    cancel: Arc<AtomicBool>,
+    emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
+) -> Result<Value, String> {
+    let options = RequestOptions {
+        cache_key: cache_key(profile, session),
+        ..RequestOptions::default()
+    };
+    stream_with(profile, messages, tools, cancel, "chat", options, emit).await
+}
+
+/// A summary that repeats the chat's own request up to its cut, so it reads what that request cached:
+/// the same key and, on a wire that has them, the same markers. It stays strict like any summary, so a
+/// tool call in its reply fails the request and runs nothing.
+pub async fn stream_summary(
+    profile: &Profile,
+    session: &str,
+    messages: Vec<Value>,
+    tools: Vec<Value>,
+    cancel: Arc<AtomicBool>,
+    emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
+) -> Result<Value, String> {
+    let options = RequestOptions {
+        cache_key: cache_key(profile, session),
+        shares_prefix: true,
+        ..RequestOptions::default()
+    };
+    stream_with(
+        profile,
+        messages,
+        tools,
+        cancel,
+        "compaction",
+        options,
+        emit,
+    )
+    .await
 }
 
 /// One sampling request: no tools, the approved `max_tokens`, no chat rendering and one attempt.
@@ -564,16 +672,19 @@ pub async fn sampling(
     cancel: Arc<AtomicBool>,
     emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
 ) -> Result<Value, String> {
-    stream_with(
-        profile,
-        messages,
-        vec![],
-        cancel,
-        "sampling",
-        Some(max_tokens),
-        emit,
-    )
-    .await
+    let options = RequestOptions {
+        max_tokens: Some(max_tokens),
+        ..RequestOptions::default()
+    };
+    stream_with(profile, messages, vec![], cancel, "sampling", options, emit).await
+}
+
+#[derive(Default)]
+struct RequestOptions {
+    max_tokens: Option<u64>,
+    cache_key: Option<String>,
+    /// The request repeats a chat request's prefix, so it reads a cache, whatever its purpose.
+    shares_prefix: bool,
 }
 
 async fn stream_with(
@@ -582,25 +693,23 @@ async fn stream_with(
     tools: Vec<Value>,
     cancel: Arc<AtomicBool>,
     purpose: &str,
-    max_tokens: Option<u64>,
+    options: RequestOptions,
     mut emit: impl FnMut(Value, Option<Value>) -> Result<(), String>,
 ) -> Result<Value, String> {
+    let max_tokens = options.max_tokens;
     let wire = wire(profile)?;
     // One sampling approval authorizes exactly one provider request; chat keeps bounded retries.
-    let max_attempts = if purpose == "sampling" {
+    // A generated title is not worth a retry: it fails silently and the chat keeps the title it has.
+    let max_attempts = if matches!(purpose, "sampling" | "title") {
         1
     } else {
         MAX_ATTEMPTS
     };
-    let _ = rustls::crypto::ring::default_provider().install_default();
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(Duration::from_secs(15))
-        // A model may think for minutes between two bytes, and nothing limits a whole reply: a request
-        // cut off at a fixed time would be sent again for ever and never finish.
-        .read_timeout(Duration::from_secs(300))
-        .build()
-        .map_err(|_| "Could not initialize provider transport.")?;
+    let client = client()?;
+    // A summary, a sampling reply and a goal check are read as a whole, so they stay strict. A chat reply
+    // takes what a gateway sends and notes what was odd about it: a small deviation must not cost a
+    // conversation that has been running for days.
+    let strict = matches!(purpose, "compaction" | "sampling" | "goal_check" | "title");
     if cancel.load(Ordering::SeqCst) {
         return Err("Cancelled before provider dispatch".into());
     }
@@ -610,40 +719,99 @@ async fn stream_with(
         None,
     )?;
     let endpoint = profile.public["endpoint"].as_str().unwrap_or("");
-    // A summary or a sampling request is sent once, so a marker on it only pays for the write.
-    let mut cache_markers = wire == Wire::Anthropic
-        && purpose == "chat"
+    // A summary or a sampling request is sent once, so a marker on it only pays for the write, unless
+    // it reads what the chat already cached.
+    let mut cache_markers = wire.marks_cache(profile)
+        && (purpose == "chat" || options.shares_prefix)
         && !super::lock(&REFUSES_CACHE_MARKERS).contains(endpoint);
     let mut markers_dropped = false;
-    let mut request_body =
-        body(wire, profile, &messages, &tools, max_tokens, cache_markers).to_string();
+    let mut chat_key = options
+        .cache_key
+        .filter(|_| wire.cache_key_field().is_some())
+        .filter(|_| !super::lock(&REFUSES_CACHE_KEY).contains(endpoint));
+    let mut key_dropped = false;
+    let mut messages = messages;
+    if wire.moves_late_system() && super::lock(&REFUSES_LATE_SYSTEM).contains(endpoint) {
+        messages = without_late_system(&messages);
+    }
+    let mut late_system_dropped = false;
+    let request_text = |messages: &[Value], cache_markers: bool, chat_key: Option<&str>| {
+        let mut request = body(wire, profile, messages, &tools, max_tokens, cache_markers);
+        // A value the user put in the profile's extra body is theirs.
+        if let (Some(field), Some(key)) = (wire.cache_key_field(), chat_key) {
+            if request.get(field).is_none() {
+                request[field] = json!(key);
+            }
+        }
+        request.to_string()
+    };
+    let mut request_body = request_text(&messages, cache_markers, chat_key.as_deref());
     let mut response = None;
+    let mut api_key = profile.api_key.clone();
+    // An access token the provider refused: the next attempt asks for a newer one.
+    let mut refused_token: Option<String> = None;
+    let mut token_renewed = false;
     for attempt in 1..=max_attempts {
         if cancel.load(Ordering::SeqCst) {
             return Err("Cancelled".into());
         }
-        let request = client
-            .post(profile.public["endpoint"].as_str().unwrap())
-            .header("Content-Type", "application/json");
-        let request = match wire {
-            Wire::OpenAi => request.bearer_auth(&profile.api_key),
-            Wire::Anthropic => request
-                .header("x-api-key", &profile.api_key)
-                .header("anthropic-version", "2023-06-01"),
+        if let Some(oauth) = &profile.oauth {
+            api_key = signed_in_token(oauth, refused_token.as_deref(), purpose, &cancel, &mut emit)
+                .await?;
+            refused_token = None;
+        }
+        let candidate = if let Some(simulation) = &profile.simulation {
+            simulation.exchange(purpose).await.map(Answer::Simulated)
+        } else {
+            let request = client
+                .post(profile.public["endpoint"].as_str().unwrap())
+                .header("Content-Type", "application/json");
+            let request = match &profile.oauth {
+                // An access token is never an API key, whatever the wire calls its key.
+                Some(_) if profile.public["protocol"] == "anthropic_messages" => request
+                    .bearer_auth(&api_key)
+                    .header("anthropic-version", "2023-06-01"),
+                Some(_) => request.bearer_auth(&api_key),
+                None => wire.authorize(request, &api_key),
+            };
+            let mut request = request;
+            for (name, value) in profile.public["headers"].as_object().into_iter().flatten() {
+                if let Some(value) = value.as_str() {
+                    request = request.header(name.as_str(), value);
+                }
+            }
+            if let Some(key) = &chat_key {
+                for name in SESSION_HEADERS {
+                    let set = profile.public["headers"]
+                        .as_object()
+                        .is_some_and(|headers| {
+                            headers.keys().any(|h| h.eq_ignore_ascii_case(name))
+                        });
+                    if !set {
+                        request = request.header(name, key);
+                    }
+                }
+            }
+            let request = request.body(request_body.clone()).send();
+            tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result.map(Answer::Http).map_err(|_| ())}
         };
-        let request = request.body(request_body.clone()).send();
-        let candidate = tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result};
         match candidate {
-            Ok(candidate) if candidate.status().is_success() => {
+            Ok(candidate) if (200..300).contains(&candidate.status()) => {
                 if markers_dropped {
                     super::lock(&REFUSES_CACHE_MARKERS).insert(endpoint.to_owned());
+                }
+                if late_system_dropped {
+                    super::lock(&REFUSES_LATE_SYSTEM).insert(endpoint.to_owned());
+                }
+                if key_dropped {
+                    super::lock(&REFUSES_CACHE_KEY).insert(endpoint.to_owned());
                 }
                 response = Some(candidate);
                 break;
             }
             Ok(candidate) => {
-                let status = candidate.status().as_u16();
-                let headers = candidate.headers().clone();
+                let status = candidate.status();
+                let headers = candidate.headers();
                 let mut error_body = Vec::new();
                 let mut candidate = candidate;
                 while error_body.len() < MAX_ERROR_BODY {
@@ -658,18 +826,54 @@ async fn stream_with(
                     error_body.extend_from_slice(&chunk[..take]);
                 }
                 let text = String::from_utf8_lossy(&error_body).into_owned();
-                if mentions_overflow(&text) {
-                    let detail = text.chars().take(1024).collect::<String>();
-                    return Err(format!("{CONTEXT_OVERFLOW} {detail}"));
+                let detail = body_detail(&text, &api_key);
+                // The provider refused an access token that looked good. Renew it once; a new one it
+                // refuses as well means this login is over, and the next attempt waits for a sign-in.
+                if status == 401 && attempt < max_attempts {
+                    if let Some(oauth) = &profile.oauth {
+                        if token_renewed {
+                            oauth.sign_out_token(&api_key);
+                            token_renewed = false;
+                        } else {
+                            refused_token = Some(api_key.clone());
+                            token_renewed = true;
+                        }
+                        continue;
+                    }
+                }
+                if refusal_is_overflow(status, &text, carries_image(&messages)) {
+                    return Err(with_detail(CONTEXT_OVERFLOW, detail));
                 }
                 // A gateway may implement the Messages API without `cache_control` and say so in
                 // words of its own. A refusal costs nothing, so the same request goes once without
                 // the markers, and the chat keeps working with no cache instead of failing.
-                if status == 400 && cache_markers {
+                if status == 400 && cache_markers && attempt < max_attempts {
                     cache_markers = false;
                     markers_dropped = true;
-                    request_body =
-                        body(wire, profile, &messages, &tools, max_tokens, false).to_string();
+                    request_body = request_text(&messages, false, chat_key.as_deref());
+                    continue;
+                }
+                // A gateway that refuses a field it does not know must not cost the chat: the same
+                // request goes once without the key, which is worth nothing to such a gateway anyway.
+                if matches!(status, 400 | 422) && chat_key.is_some() && attempt < max_attempts {
+                    chat_key = None;
+                    key_dropped = true;
+                    request_body = request_text(&messages, cache_markers, None);
+                    continue;
+                }
+                // The prompt's changing part sits behind the history so the provider's cache stays
+                // valid. A gateway that wants system messages only at the start must not cost the chat.
+                // A request that may go only once (a sampling approval, a title) is answered as it is.
+                if status == 400
+                    && attempt < max_attempts
+                    && wire.moves_late_system()
+                    && !late_system_dropped
+                    && has_late_system(&messages)
+                    && !carries_image(&messages)
+                {
+                    messages = without_late_system(&messages);
+                    late_system_dropped = true;
+                    request_body = request_text(&messages, cache_markers, chat_key.as_deref());
                     continue;
                 }
                 if retryable(status) {
@@ -682,14 +886,17 @@ async fn stream_with(
                     }
                 }
                 if !retryable(status) || attempt == max_attempts {
-                    return Err(format!("Provider returned HTTP {status}."));
+                    return Err(with_detail(
+                        &format!("Provider returned HTTP {status}."),
+                        detail,
+                    ));
                 }
                 let delay = retry_delay(Some(&headers), &text, attempt);
                 emit(
                     json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(delay.as_millis() as u64).div_ceil(1000),"status":status,"reason":"http"}),
                     None,
                 )?;
-                retry_wait(delay, &cancel).await?;
+                retry_wait(profile, delay, &cancel).await?;
             }
             Err(_) => {
                 if attempt == max_attempts {
@@ -700,7 +907,7 @@ async fn stream_with(
                     json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(delay.as_millis() as u64).div_ceil(1000),"status":Value::Null,"reason":"connection"}),
                     None,
                 )?;
-                retry_wait(delay, &cancel).await?;
+                retry_wait(profile, delay, &cancel).await?;
             }
         }
     }
@@ -714,24 +921,63 @@ async fn stream_with(
     let mut buffer = Vec::new();
     let mut total = 0;
     let mut text = String::new();
+    let mut reasoning = String::new();
     let mut calls: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
+    // Where the parts of an index now go, when a gateway numbers every parallel call the same.
+    let mut moved: BTreeMap<u64, u64> = BTreeMap::new();
+    let mut anomalies = 0usize;
+    // What a gateway did that the reply survived: on record, with the frame when it could not be read.
+    macro_rules! anomaly {
+        ($kind:expr, $provider:expr) => {{
+            anomalies += 1;
+            emit(
+                json!({"type":"provider_anomaly","requestId":request_identity,"purpose":purpose,"kind":$kind}),
+                $provider,
+            )?;
+        }};
+    }
     let mut done = false;
+    let mut ended = false;
     let mut finished = false;
     let mut truncated = false;
     let mut finish_reason = String::new();
     // Provider usage arrives in more than one frame on the Messages API; the merged view is what
     // every usage event carries, and each original frame stays complete under `provider.raw`.
     let mut usage_total: Option<Value> = None;
-    while !done {
-        let chunk = tokio::select! {_ = cancelled(&cancel)=>return Err("Cancelled".into()),r=response.chunk()=>r.map_err(|_|"Provider stream was interrupted.")?};
-        let Some(chunk) = chunk else {
-            break;
+    while !done && !ended {
+        let chunk = if finished {
+            // The reply is complete; only its usage may still come.
+            tokio::select! {
+                _ = cancelled(&cancel) => return Err("Cancelled".into()),
+                _ = tokio::time::sleep(AFTER_COMPLETION) => None,
+                read = response.chunk() => read.unwrap_or(None),
+            }
+        } else {
+            tokio::select! {
+                _ = cancelled(&cancel) => return Err("Cancelled".into()),
+                read = response.chunk() => match read {
+                    Ok(chunk) => chunk,
+                    Err(_) if keeps_cut_reply(strict, &text, calls.len()) => None,
+                    Err(_) => return Err("Provider stream was interrupted.".into()),
+                },
+            }
         };
-        total += chunk.len();
-        if total > MAX_RESPONSE {
-            return Err("Provider response exceeded the size limit.".into());
+        match chunk {
+            Some(chunk) => {
+                total += chunk.len();
+                if total > MAX_RESPONSE {
+                    return Err("Provider response exceeded the size limit.".into());
+                }
+                buffer.extend_from_slice(&chunk);
+            }
+            None => {
+                ended = true;
+                // A last frame without its blank line is still a frame.
+                if !strict && buffer.iter().any(|b| !b.is_ascii_whitespace()) {
+                    buffer.extend_from_slice(b"\n\n");
+                }
+            }
         }
-        buffer.extend_from_slice(&chunk);
         loop {
             let lf = buffer.windows(2).position(|b| b == b"\n\n").map(|p| (p, 2));
             let crlf = buffer
@@ -750,8 +996,11 @@ async fn stream_with(
                 return Err("Provider frame exceeded the size limit.".into());
             }
             let frame_bytes = buffer.drain(..end + sep).collect::<Vec<_>>();
-            let frame_text = std::str::from_utf8(&frame_bytes[..end])
-                .map_err(|_| "Provider sent invalid UTF-8.")?;
+            let frame_text = match std::str::from_utf8(&frame_bytes[..end]) {
+                Ok(text) => std::borrow::Cow::Borrowed(text),
+                Err(_) if strict => return Err("Provider sent invalid UTF-8.".into()),
+                Err(_) => String::from_utf8_lossy(&frame_bytes[..end]),
+            };
             let data = frame_text
                 .lines()
                 .filter_map(|l| {
@@ -767,8 +1016,19 @@ async fn stream_with(
                 done = true;
                 break;
             }
-            let raw: Value =
-                serde_json::from_str(&data).map_err(|_| "Provider sent malformed JSON.")?;
+            let raw: Value = match serde_json::from_str(&data) {
+                Ok(raw) => raw,
+                Err(_) if strict => return Err("Provider sent malformed JSON.".into()),
+                // The one frame is lost, and what it held shows when the reply is put together. Its
+                // text stays in the journal.
+                Err(_) => {
+                    anomaly!(
+                        "malformed_frame",
+                        Some(json!({"protocol":protocol,"requestId":request_id,"raw":data}))
+                    );
+                    continue;
+                }
+            };
             let name = frame_text
                 .lines()
                 .find_map(|l| l.strip_prefix("event:"))
@@ -780,52 +1040,18 @@ async fn stream_with(
                 json!({"type":"provider_frame","requestId":request_identity,"purpose":purpose}),
                 Some(provider),
             )?;
-            let parsed = frame(wire, &raw);
+            let parsed = wire.frame(&raw);
             if parsed.error {
-                let detail = raw["error"].to_string();
-                if mentions_overflow(&detail) {
-                    let detail = detail.chars().take(1024).collect::<String>();
-                    return Err(format!("{CONTEXT_OVERFLOW} {detail}"));
-                }
-                if ["overloaded", "rate_limit"]
-                    .iter()
-                    .any(|marker| detail.contains(marker))
-                {
-                    return Err("Provider is overloaded (details retained in raw event).".into());
-                }
-                return Err("Provider reported an error (details retained in raw event).".into());
+                return Err(frame_error(&raw, &api_key));
             }
             if let Some(usage) = parsed.usage {
-                // The Messages API reports usage in more than one frame, so its events carry the
-                // merged view. OpenAI sends one usage frame and it is forwarded unedited.
-                let usage = match wire {
-                    Wire::Anthropic => {
-                        let merged = match usage_total.take() {
-                            Some(mut total) => {
-                                if let (Some(total), Some(next)) =
-                                    (total.as_object_mut(), usage.as_object())
-                                {
-                                    for (key, value) in next {
-                                        total.insert(key.clone(), value.clone());
-                                    }
-                                }
-                                total
-                            }
-                            None => usage,
-                        };
-                        // The cache fields arrive in one frame and may be repeated in another.
-                        let merged = anthropic_usage(&merged);
-                        usage_total = Some(merged.clone());
-                        merged
-                    }
-                    Wire::OpenAi => usage,
-                };
+                let usage = wire.usage(&mut usage_total, usage);
                 emit(
                     json!({"type":"usage","usage":usage,"requestId":request_identity,"purpose":purpose}),
                     None,
                 )?;
             }
-            if matches!(purpose, "compaction" | "sampling" | "goal_check")
+            if strict
                 && (parsed.tool_calls_set
                     || parsed.unsupported_tool_call
                     || !parsed.tool_use.is_empty())
@@ -837,35 +1063,75 @@ async fn stream_with(
                     || parsed.tool_calls_present
                     || !parsed.tool_use.is_empty())
             {
-                return Err("Provider sent content after its completion boundary.".into());
+                if strict {
+                    return Err("Provider sent content after its completion boundary.".into());
+                }
+                anomaly!("content_after_completion", None);
+                continue;
+            }
+            if let Some(s) = parsed.reasoning {
+                reasoning.push_str(&s);
+                if !strict {
+                    emit(json!({"type":"reasoning_delta","text":s}), None)?;
+                }
             }
             if let Some(s) = parsed.text {
                 text.push_str(&s);
-                if matches!(purpose, "compaction" | "sampling" | "goal_check")
-                    && text.len() > 64 * 1024
-                {
+                if strict && text.len() > 64 * 1024 {
                     return Err("Provider response exceeded 64 KiB for this purpose.".into());
                 }
-                if !matches!(purpose, "compaction" | "sampling" | "goal_check") {
+                if !strict {
                     emit(json!({"type":"text_delta","text":s}), None)?;
                 }
             }
-            if parsed.tool_call_without_index {
-                return Err("Provider tool call has no index.".into());
-            }
             for part in parsed.tool_use {
-                if part.index > 127 {
+                let id = part.id.filter(|id| !id.is_empty());
+                let last = calls.keys().next_back().copied();
+                let index = match (part.index, &id) {
+                    (Some(index), _) => moved.get(&index).copied().unwrap_or(index),
+                    (None, Some(id)) => calls
+                        .iter()
+                        .find(|(_, call)| call.0 == *id)
+                        .map(|(index, _)| *index)
+                        .unwrap_or_else(|| last.map_or(0, |last| last + 1)),
+                    (None, None) => last.unwrap_or(0),
+                };
+                // The same index with a new ID and a name of its own is another call, from a gateway
+                // that numbers parallel calls the same. Without a name it can only be the same call.
+                let changed = id.as_ref().is_some_and(|id| {
+                    calls
+                        .get(&index)
+                        .is_some_and(|call| !call.0.is_empty() && call.0 != *id)
+                });
+                let index = if changed && part.name.as_deref().is_some_and(|n| !n.is_empty()) {
+                    let next = last.map_or(0, |last| last + 1);
+                    if let Some(sent) = part.index {
+                        moved.insert(sent, next);
+                    }
+                    next
+                } else {
+                    index
+                };
+                if !calls.contains_key(&index) && calls.len() >= MAX_TOOL_CALLS {
                     return Err("Too many provider tool calls.".into());
                 }
-                let call = calls.entry(part.index).or_default();
-                if let Some(id) = part.id {
-                    if !call.0.is_empty() && call.0 != id {
-                        return Err("Provider changed a tool call ID.".into());
+                let call = calls.entry(index).or_default();
+                match id {
+                    Some(id) if call.0.is_empty() => call.0 = id,
+                    Some(id) if call.0 != id => {
+                        if strict {
+                            return Err("Provider changed a tool call ID.".into());
+                        }
+                        anomaly!("tool_call_id_changed", None);
                     }
-                    call.0 = id;
+                    _ => {}
                 }
+                // Most gateways send the name once; some repeat it on every part, and some send it
+                // in pieces.
                 if let Some(name) = part.name {
-                    call.1.push_str(&name);
+                    if call.1 != name {
+                        call.1.push_str(&name);
+                    }
                 }
                 if let Some(args) = part.arguments {
                     call.2.push_str(&args);
@@ -875,14 +1141,24 @@ async fn stream_with(
                 return Err("Provider stopped before a complete assistant/tool message.".into());
             }
             if let Some(reason) = parsed.finish {
-                if !matches!(
-                    reason.as_str(),
-                    "stop" | "tool_calls" | "length" | "refusal"
-                ) {
-                    return Err("Provider stopped before a complete assistant/tool message.".into());
-                }
                 if finished {
-                    return Err("Provider sent multiple completion boundaries.".into());
+                    if strict {
+                        return Err("Provider sent multiple completion boundaries.".into());
+                    }
+                    anomaly!("repeated_completion", None);
+                    continue;
+                }
+                // Both come from the model's own stop, and each has an answer the turn already knows.
+                if reason == OVERFLOWED {
+                    return Err(format!(
+                        "{CONTEXT_OVERFLOW} The model stopped with model_context_window_exceeded."
+                    ));
+                }
+                if reason == NETWORK_ERROR {
+                    return Err(
+                        "Provider stream was interrupted (the model reported a network error)."
+                            .into(),
+                    );
                 }
                 finish_reason = reason;
                 truncated = finish_reason == "length";
@@ -893,48 +1169,96 @@ async fn stream_with(
             return Err("Provider frame exceeded the size limit.".into());
         }
     }
-    if matches!(purpose, "compaction" | "sampling" | "goal_check")
-        && buffer.iter().any(|b| !b.is_ascii_whitespace())
-    {
+    if strict && buffer.iter().any(|b| !b.is_ascii_whitespace()) {
         return Err("Provider stream ended with an incomplete trailing frame.".into());
     }
     // The completion boundary is the finish reason (OpenAI) or `message_delta.stop_reason`
-    // (Messages API); `message_stop` only closes the stream.
-    if !finished {
-        return Err("Provider stream ended before a completed message.".into());
+    // (Messages API); `message_stop` only closes the stream. A gateway that ends with `[DONE]` and no
+    // reason finished all the same.
+    if !finished && done && !strict {
+        anomaly!("no_finish_reason", None);
+        finish_reason = if calls.is_empty() {
+            "stop"
+        } else {
+            "tool_calls"
+        }
+        .into();
+        finished = true;
     }
-    if matches!(purpose, "compaction" | "sampling" | "goal_check")
-        && (finish_reason != "stop" || !calls.is_empty() || text.trim().is_empty())
-    {
+    if !finished && anomalies == 0 && keeps_cut_reply(strict, &text, calls.len()) {
+        anomaly!("stream_cut_reply_kept", None);
+        truncated = true;
+        finished = true;
+    }
+    if !finished {
+        // A frame was lost and the stream broke off without a reason: the gateway is not just gone.
+        return Err(if anomalies > 0 {
+            "Provider sent malformed JSON.".into()
+        } else {
+            "Provider stream ended before a completed message.".into()
+        });
+    }
+    if strict && (finish_reason != "stop" || !calls.is_empty() || text.trim().is_empty()) {
         return Err(
             "This request requires a nonempty, complete stop response without tool calls.".into(),
         );
     }
     let mut ids = std::collections::HashSet::new();
     let mut tool_calls = Vec::new();
-    for (_, (id, name, args)) in calls {
-        if id.is_empty() || name.is_empty() || !ids.insert(id.clone()) {
+    for (_, (mut id, name, mut args)) in calls {
+        if strict && (id.is_empty() || name.is_empty() || !ids.insert(id.clone())) {
             return Err("Provider sent missing or duplicate tool IDs.".into());
         }
-        if matches!(purpose, "compaction" | "sampling" | "goal_check") {
+        if strict {
             let _: Value = serde_json::from_str(&args)
                 .map_err(|_| "Provider sent malformed tool arguments.")?;
         }
+        // A call with no name cannot run or be answered.
+        if name.is_empty() {
+            anomaly!("tool_call_without_name", None);
+            continue;
+        }
+        // The next request has to answer each call by an ID of its own.
+        if id.is_empty() || (!strict && !ids.insert(id.clone())) {
+            anomaly!("tool_call_id_replaced", None);
+            id = format!("call_{}", uuid::Uuid::new_v4());
+            ids.insert(id.clone());
+        }
+        // A tool with no parameters may send nothing at all.
+        if args.trim().is_empty() {
+            args = "{}".into();
+        }
         tool_calls
             .push(json!({"id":id,"type":"function","function":{"name":name,"arguments":args}}));
+    }
+    let filtered = finish_reason == FILTERED;
+    // Whatever a filtered reply had started to call was not meant to run.
+    if filtered {
+        tool_calls.clear();
+    }
+    if !strict && !truncated && !filtered && tool_calls.is_empty() && text.trim().is_empty() {
+        return Err("Provider returned an empty reply.".into());
     }
     let mut message = json!({"role":"assistant","content":text});
     if !tool_calls.is_empty() {
         message["tool_calls"] = json!(tool_calls);
     }
+    if !reasoning.is_empty() {
+        message["reasoning_content"] = json!(reasoning);
+    }
     if truncated {
         message["__nativeTruncated"] = json!(true);
+    }
+    if filtered {
+        message["__nativeFiltered"] = json!(true);
     }
     Ok(message)
 }
 
 #[cfg(test)]
 mod tests {
+    use super::anthropic::{anthropic_frame, anthropic_messages, ANTHROPIC_DEFAULT_MAX_TOKENS};
+    use super::openai::openai_frame;
     use super::*;
 
     #[test]
@@ -968,10 +1292,10 @@ mod tests {
             json!({"function":{"name":"a"}}),
             json!({"function":{"name":"b"}}),
         ];
-        let plain = body(Wire::Anthropic, &anthropic, &messages, &tools, None, false);
+        let plain = body(&Anthropic, &anthropic, &messages, &tools, None, false);
         assert!(!plain.to_string().contains("cache_control"));
         assert_eq!(plain["system"], "policy");
-        let marked = body(Wire::Anthropic, &anthropic, &messages, &tools, None, true);
+        let marked = body(&Anthropic, &anthropic, &messages, &tools, None, true);
         assert!(marked["tools"][0].get("cache_control").is_none());
         assert_eq!(marked["tools"][1]["cache_control"]["type"], "ephemeral");
         assert_eq!(marked["system"][0]["text"], "policy");
@@ -980,10 +1304,11 @@ mod tests {
         let blocks = &marked["messages"][0]["content"];
         assert_eq!(blocks[0]["cache_control"]["type"], "ephemeral");
         assert!(blocks[1].get("cache_control").is_none());
-        // The other protocol caches by itself and has no such field.
-        let openai = profile("openai_chat_completions");
-        let openai = body(Wire::OpenAi, &openai, &messages, &tools, None, true);
-        assert!(!openai.to_string().contains("cache_control"));
+        // The other protocol caches by itself: only a profile that says so asks for markers.
+        let mut openai = profile("openai_chat_completions");
+        assert!(!OpenAi.marks_cache(&openai));
+        openai.public["cacheMarkers"] = json!(true);
+        assert!(OpenAi.marks_cache(&openai));
     }
 
     #[test]
@@ -1003,6 +1328,8 @@ mod tests {
             id: "p".into(),
             public: json!({"id":"p","name":"Test","protocol":protocol,"endpoint":"http://127.0.0.1:1/exact/chat/completions","model":"model-x"}),
             api_key: "mock".into(),
+            simulation: None,
+            oauth: None,
         }
     }
 
@@ -1045,20 +1372,36 @@ mod tests {
             "Provider returned HTTP 402.",
             "Provider returned HTTP 403.",
             "Provider reported an error (details retained in raw event).",
-            "Provider sent malformed JSON.",
+            "Provider reported an error: Your balance is used up.",
+            "Provider returned HTTP 429. Your balance is used up.",
         ] {
             assert!(outage(error), "{error}");
+            assert!(!deviation(error), "{error}");
+        }
+        for error in [
+            "Provider sent malformed JSON.",
+            "Provider stopped before a complete assistant/tool message.",
+            "Provider returned an empty reply.",
+            "Provider response exceeded the size limit.",
+            "Too many provider tool calls.",
+            "This request requires a nonempty, complete stop response without tool calls.",
+        ] {
+            assert!(deviation(error), "{error}");
+            assert!(!outage(error), "{error}");
         }
         for error in [
             "Provider returned HTTP 400.",
             "Provider returned HTTP 307.",
             "Provider returned HTTP 401.",
             "Provider returned HTTP 404.",
+            "Provider returned HTTP 400. The model does not exist.",
+            "Provider refused the request: The model does not exist.",
             "Provider rejected the request because it exceeds the model context window.",
             "Native model loop panicked; execution stopped",
             "",
         ] {
             assert!(!outage(error), "{error}");
+            assert!(!deviation(error), "{error}");
         }
         assert_eq!(
             retry_after(
@@ -1067,6 +1410,70 @@ mod tests {
             Some(120)
         );
         assert_eq!(retry_after("Provider returned HTTP 429."), None);
+    }
+
+    #[test]
+    fn a_provider_error_says_what_the_provider_said_and_never_the_key() {
+        for body in [
+            r#"{"error":{"message":"Your balance is used up."}}"#,
+            r#"{"error":"Your balance is used up."}"#,
+            r#"{"message":"Your balance is used up."}"#,
+            r#"{"Message":"Your balance is used up."}"#,
+            r#"{"detail":"Your balance is used up."}"#,
+            r#"{"errors":[{"message":"Your balance is used up."}]}"#,
+            "Your balance is used up.",
+        ] {
+            assert_eq!(
+                body_detail(body, "secret").as_deref(),
+                Some("Your balance is used up."),
+                "{body}"
+            );
+        }
+        assert_eq!(body_detail("<html><body>502</body></html>", "secret"), None);
+        assert_eq!(body_detail("", "secret"), None);
+        assert_eq!(
+            body_detail("Key secret\nis not valid", "secret").as_deref(),
+            Some("Key [redacted] is not valid")
+        );
+        let long = "x".repeat(MAX_SHOWN_DETAIL * 2);
+        assert_eq!(
+            body_detail(&long, "secret").unwrap().chars().count(),
+            MAX_SHOWN_DETAIL
+        );
+    }
+
+    #[test]
+    fn a_mid_stream_error_is_read_by_its_code_and_its_wording() {
+        for (raw, starts) in [
+            (
+                json!({"error":{"message":"Prompt too long"}}),
+                CONTEXT_OVERFLOW,
+            ),
+            (
+                json!({"error":{"type":"overloaded_error"}}),
+                "Provider is overloaded",
+            ),
+            (
+                json!({"error":{"message":"Too busy","code":"rate_limit_exceeded"}}),
+                "Provider is overloaded: Too busy",
+            ),
+            (
+                json!({"error":{"message":"No such model","code":"model_not_found"}}),
+                "Provider refused the request: No such model",
+            ),
+            (
+                json!({"error":{"message":"Bad key","status":401}}),
+                "Provider refused the request: Bad key",
+            ),
+            (
+                json!({"code":1113,"message":"Your balance is used up."}),
+                "Provider reported an error: Your balance is used up.",
+            ),
+            (json!({"error":{}}), "Provider reported an error"),
+        ] {
+            let error = frame_error(&raw, "secret");
+            assert!(error.starts_with(starts), "{raw} gave {error}");
+        }
     }
 
     #[test]
@@ -1080,8 +1487,24 @@ mod tests {
         ] {
             assert!(mentions_overflow(text), "{text}");
         }
+        for text in [
+            "Prompt too long",
+            "Prompt exceeds max length",
+            "Prompt 超长",
+            "model_context_window_exceeded",
+        ] {
+            assert!(mentions_overflow(text), "{text}");
+        }
         assert!(!mentions_overflow("invalid api key"));
         assert!(!mentions_overflow("rate limit exceeded"));
+        // A throttle or a bad output limit is not a full context, whatever else it says.
+        assert!(!mentions_overflow("too many tokens, please wait"));
+        assert!(!mentions_overflow("max_tokens must be less than 8192"));
+        assert!(!refusal_is_overflow(429, "too many tokens", false));
+        assert!(!refusal_is_overflow(503, "maximum context length", false));
+        assert!(refusal_is_overflow(400, "Prompt too long", false));
+        assert!(refusal_is_overflow(413, "", false));
+        assert!(!refusal_is_overflow(413, "", true));
         assert!(context_overflow(CONTEXT_OVERFLOW));
         assert!(context_overflow(&format!(
             "{CONTEXT_OVERFLOW} maximum context length is 126000 tokens"
@@ -1112,7 +1535,7 @@ mod tests {
         assert_eq!(openai.tool_use.len(), 1);
         assert_eq!(anthropic.tool_use.len(), 1);
         assert_eq!(openai.tool_use[0].id.as_deref(), Some("call-1"));
-        assert_eq!(anthropic.tool_use[0].index, 1);
+        assert_eq!(anthropic.tool_use[0].index, Some(1));
         assert_eq!(openai.finish.as_deref(), Some("tool_calls"));
         let delta = anthropic_frame(
             &json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":"}}),
@@ -1133,18 +1556,51 @@ mod tests {
         let null = openai_frame(&json!({"choices":[{"index":0,"delta":{"tool_calls":null}}]}));
         assert!(null.tool_calls_present);
         assert!(!null.tool_calls_set);
-        // A tool call with no index fails the request instead of being read as index 0.
-        assert!(openai_frame(&json!({"choices":[{"index":0,"delta":{"tool_calls":[{"id":"c","function":{"name":"n","arguments":"{}"}}]}}]})).tool_call_without_index);
-        // `refusal` is the Messages API's stop reason; this protocol never produces one, and a
-        // finish reason that is not a string is refused too.
+        // A tool call with no index is placed by its ID or its order when the reply is put together.
+        assert_eq!(openai_frame(&json!({"choices":[{"index":0,"delta":{"tool_calls":[{"id":"c","function":{"name":"n","arguments":"{}"}}]}}]})).tool_use[0].index, None);
+        // The names gateways and GLM use for the same ends, and the ones this app cannot read.
+        for (reason, meaning) in [
+            ("end_turn", "stop"),
+            ("completed", "stop"),
+            ("tool_use", "tool_calls"),
+            ("max_tokens", "length"),
+            ("sensitive", FILTERED),
+            ("content_filter", FILTERED),
+            ("refusal", FILTERED),
+            ("model_context_window_exceeded", OVERFLOWED),
+            ("network_error", NETWORK_ERROR),
+        ] {
+            assert_eq!(
+                openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":reason}]}))
+                    .finish
+                    .as_deref(),
+                Some(meaning),
+                "{reason}"
+            );
+        }
         assert!(
-            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":"refusal"}]}))
+            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":"banana"}]}))
                 .finish_rejected
         );
         assert!(
             openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":0}]}))
                 .finish_rejected
         );
+        // An empty reason is no reason, and an `error` field with nothing in it is no error.
+        assert!(
+            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":""}]}))
+                .finish
+                .is_none()
+        );
+        for empty in [json!(null), json!(""), json!({}), json!(false)] {
+            assert!(!openai_frame(&json!({"error":empty,"choices":[]})).error);
+        }
+        assert!(openai_frame(&json!({"code":1113,"message":"Your balance is used up."})).error);
+        // Thinking arrives under whichever name the gateway uses.
+        for key in ["reasoning_content", "reasoning", "reasoning_text"] {
+            let raw = json!({"choices":[{"index":0,"delta":{key:"Thinking."}}]});
+            assert_eq!(openai_frame(&raw).reasoning.as_deref(), Some("Thinking."));
+        }
         assert!(
             openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":null}]}))
                 .finish
@@ -1174,6 +1630,14 @@ mod tests {
             Some("length")
         );
         assert_eq!(
+            anthropic_frame(
+                &json!({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Hm."}})
+            )
+            .reasoning
+            .as_deref(),
+            Some("Hm.")
+        );
+        assert_eq!(
             anthropic_frame(&json!({"type":"message_delta","delta":{"stop_reason":"refusal"}}))
                 .finish
                 .as_deref(),
@@ -1197,7 +1661,7 @@ mod tests {
             json!({"type":"function","function":{"name":"read_file","description":"Read","parameters":{"type":"object","properties":{"path":{"type":"string"}}}}}),
         ];
         let request = body(
-            Wire::Anthropic,
+            &Anthropic,
             &profile("anthropic_messages"),
             &messages,
             &tools,
@@ -1229,7 +1693,7 @@ mod tests {
         assert!(request["tools"][0].get("function").is_none());
 
         let openai = body(
-            Wire::OpenAi,
+            &OpenAi,
             &profile("openai_chat_completions"),
             &messages,
             &tools,
@@ -1242,6 +1706,105 @@ mod tests {
         assert!(openai.get("system").is_none());
     }
 
+    /// The bytes each wire sends. A change of structure in this file must leave them as they are.
+    #[test]
+    fn the_bytes_of_a_request_stay_as_they_were() {
+        let messages = vec![
+            json!({"role":"system","content":"policy"}),
+            json!({"role":"user","content":"hello"}),
+            json!({"role":"assistant","content":"","tool_calls":[{"id":"c","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a\"}"}}]}),
+            json!({"role":"tool","tool_call_id":"c","content":"body"}),
+            json!({"role":"system","content":"mode"}),
+        ];
+        let tools = vec![
+            json!({"type":"function","function":{"name":"read_file","description":"Read","parameters":{"type":"object"}}}),
+        ];
+        let mut openai = profile("openai_chat_completions");
+        openai.public["reasoningEffort"] = json!("low");
+        openai.public["extraBody"] = json!({"tool_stream":true});
+        assert_eq!(
+            body(&OpenAi, &openai, &messages, &tools, Some(9), false).to_string(),
+            r#"{"messages":[{"role":"system","content":"policy"},{"role":"user","content":"hello"},{"role":"assistant","content":"","tool_calls":[{"id":"c","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a\"}"}}]},{"role":"tool","tool_call_id":"c","content":"body"},{"role":"system","content":"mode"}],"tools":[{"type":"function","function":{"name":"read_file","description":"Read","parameters":{"type":"object"}}}],"model":"model-x","stream":true,"stream_options":{"include_usage":true},"max_tokens":9,"reasoning_effort":"low","tool_stream":true}"#
+        );
+        assert_eq!(
+            body(
+                &OpenAi,
+                &profile("openai_chat_completions"),
+                &messages[..2],
+                &[],
+                None,
+                false
+            )
+            .to_string(),
+            r#"{"messages":[{"role":"system","content":"policy"},{"role":"user","content":"hello"}],"model":"model-x","stream":true,"stream_options":{"include_usage":true}}"#
+        );
+        assert_eq!(
+            body(
+                &Anthropic,
+                &profile("anthropic_messages"),
+                &messages,
+                &tools,
+                None,
+                true
+            )
+            .to_string(),
+            r#"{"messages":[{"role":"user","content":[{"type":"text","text":"hello"}]},{"role":"assistant","content":[{"type":"tool_use","id":"c","name":"read_file","input":{"path":"a"}}]},{"role":"user","content":[{"type":"tool_result","tool_use_id":"c","content":"body","cache_control":{"type":"ephemeral"}},{"type":"text","text":"Notice from the AI Bridge harness, not written by the user:\nmode"}]}],"stream":true,"model":"model-x","system":[{"type":"text","text":"policy","cache_control":{"type":"ephemeral"}}],"tools":[{"name":"read_file","description":"Read","input_schema":{"type":"object"},"cache_control":{"type":"ephemeral"}}],"max_tokens":8192}"#
+        );
+    }
+
+    #[test]
+    fn a_marked_openai_request_carries_the_markers_where_the_gateway_reads_them() {
+        let messages = vec![
+            json!({"role":"system","content":"policy"}),
+            json!({"role":"system","content":"rules"}),
+            json!({"role":"system","content":"environment"}),
+            json!({"role":"user","content":"hello"}),
+            json!({"role":"assistant","content":"","tool_calls":[{"id":"c","type":"function","function":{"name":"n","arguments":"{}"}}]}),
+            json!({"role":"tool","tool_call_id":"c","content":"result"}),
+            json!({"role":"system","content":"mode"}),
+        ];
+        let tools = [
+            json!({"function":{"name":"a"}}),
+            json!({"function":{"name":"b"}}),
+        ];
+        let openai = profile("openai_chat_completions");
+        let plain = body(&OpenAi, &openai, &messages, &tools, None, false);
+        assert!(!plain.to_string().contains("cache_control"));
+        let marked = body(&OpenAi, &openai, &messages, &tools, None, true);
+        assert_eq!(marked.to_string().matches("cache_control").count(), 4);
+        assert!(marked["tools"][0].get("cache_control").is_none());
+        assert_eq!(marked["tools"][1]["cache_control"]["type"], "ephemeral");
+        assert_eq!(marked["messages"][0]["content"][0]["text"], "policy");
+        assert_eq!(
+            marked["messages"][0]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+        assert_eq!(marked["messages"][1]["content"], "rules");
+        assert_eq!(marked["messages"][2]["content"][0]["text"], "environment");
+        assert_eq!(
+            marked["messages"][5]["content"][0]["cache_control"]["type"],
+            "ephemeral"
+        );
+        // The notice behind the conversation moves on with each request and stays plain.
+        assert_eq!(marked["messages"][6]["content"], "mode");
+    }
+
+    #[test]
+    fn a_chat_key_is_stable_for_a_chat_and_its_switch_turns_it_off() {
+        let mut openai = profile("openai_chat_completions");
+        assert_eq!(cache_key(&openai, "a"), None);
+        openai.public["promptCacheKey"] = json!(true);
+        let key = cache_key(&openai, "chat-a").unwrap();
+        assert_eq!(cache_key(&openai, "chat-a").as_ref(), Some(&key));
+        assert_ne!(cache_key(&openai, "chat-b").as_ref(), Some(&key));
+        // OpenAI's own limit, and the chat's ID stays here.
+        assert!(key.len() <= 64 && !key.contains("chat-a"));
+        openai.public["promptCacheKey"] = json!(false);
+        assert_eq!(cache_key(&openai, "chat-a"), None);
+        // The Messages API has no such field and refuses one it does not know.
+        assert!(Anthropic.cache_key_field().is_none());
+    }
+
     #[test]
     fn an_image_projection_becomes_an_anthropic_image_block() {
         let messages = vec![json!({"role":"user","content":[
@@ -1249,7 +1812,7 @@ mod tests {
             {"type":"image_url","image_url":{"url":"data:image/png;base64,AAAA"}}
         ]})];
         let request = body(
-            Wire::Anthropic,
+            &Anthropic,
             &profile("anthropic_messages"),
             &messages,
             &[],

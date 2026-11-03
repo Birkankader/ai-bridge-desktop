@@ -9,11 +9,13 @@ export function useMessageNavigation(options: {
   sessionId: string | null;
   messages: LoadedMessageDto[];
   hasMore: boolean;
+  /** Where the next older page starts. The first row cannot say: a built-in chat's journal row stays first. */
+  oldestLoadedUuid: string | null;
   isLoadingMore: boolean;
   onLoadMore: () => void;
   expandForMessage: (uuid: string) => void;
 }) {
-  const { sessionId, messages, hasMore, isLoadingMore, onLoadMore, expandForMessage } = options;
+  const { sessionId, messages, hasMore, oldestLoadedUuid, isLoadingMore, onLoadMore, expandForMessage } = options;
   const [target, setTarget] = useState<MessageNavigationTarget | null>(getPendingMessageTarget);
   const cleanup = useRef<(() => void) | undefined>();
   const requestedCursor = useRef<string | null>(null);
@@ -52,9 +54,9 @@ export function useMessageNavigation(options: {
     if (!hasMore || isLoadingMore) return;
     // Request each cursor at most once. A failed/empty page never starts a retry
     // loop, and an in-flight page is owned by ChatPage's existing load guard.
-    const cursor = messages[0]?.uuid;
-    if (!cursor || requestedCursor.current === cursor) return;
-    requestedCursor.current = cursor;
+    if (!oldestLoadedUuid || requestedCursor.current === oldestLoadedUuid) return;
+    requestedCursor.current = oldestLoadedUuid;
     onLoadMore();
-  }, [target, sessionId, messages, hasMore, isLoadingMore, onLoadMore, expandForMessage]);
+    // `messages` is what brings a target's row: each new page is looked through again.
+  }, [target, sessionId, messages, hasMore, oldestLoadedUuid, isLoadingMore, onLoadMore, expandForMessage]);
 }

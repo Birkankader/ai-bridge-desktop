@@ -7,6 +7,8 @@ import { TitleWithFileLink } from './PermissionBanner/TitleWithFileLink';
 import { NativePermissionPreview, windowsSandbox } from './PermissionBanner/NativePermissionPreview';
 import { CommandApprovalExtras } from './PermissionBanner/CommandApprovalExtras';
 import { RuleEditor, isPlainRulePrefix } from './PermissionBanner/RuleEditor';
+import { HiddenCharsWarning, VisibleText } from './PermissionBanner/HiddenChars';
+import { approvalTexts, escapeHiddenChars, hasHiddenChars } from '@/utils/hiddenChars';
 import { useChatStreamContext } from '../../contexts/ChatStreamContext';
 import { useOpenDiffReview } from '../../hooks/useOpenDiffReview';
 import { useAutoOpenDiffReview } from '../../hooks/useAutoOpenDiffReview';
@@ -146,6 +148,8 @@ function titleParts(toolName: string, input: Record<string, unknown>, workingDir
       return withFile('permissionBanner.editNativeWithFile', 'permissionBanner.editNoFile', nativeFile);
     case 'write_file':
       return withFile('permissionBanner.writeWithFile', 'permissionBanner.writeNoFile', nativeFile);
+    case 'read_file':
+      return withFile('permissionBanner.readWithFile', 'permissionBanner.readNoFile', nativeFile);
     case 'git_add':
       return { key: 'permissionBanner.stageFiles', values: {}, file: '', fullPath: '' };
     case 'git_commit':
@@ -208,7 +212,7 @@ function PlaceRow({ place, toolName, command }: { place: ToolPlace; toolName: st
   const where = place.project
     ? <ProjectTag name={place.project.name} colorIndex={place.project.colorIndex} title={place.project.path} />
     : place.dir
-      ? <code dir="ltr" className="max-w-[16rem] truncate font-mono text-[0.923rem]" title={place.dir}>{place.dir}</code>
+      ? <code dir="ltr" className="max-w-[16rem] truncate font-mono text-[0.923rem]" title={escapeHiddenChars(place.dir)}><VisibleText text={place.dir} /></code>
       : null;
 
   if (!isShell) {
@@ -226,7 +230,7 @@ function PlaceRow({ place, toolName, command }: { place: ToolPlace; toolName: st
       <div className="flex items-start gap-3 px-3 py-2.5">
         <span className="shrink-0 pt-px font-sans text-[0.923rem] font-semibold leading-[1.6] text-text-secondary">{toolName}</span>
         <pre dir="ltr" className="m-0 max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[1.0385rem] text-text-primary">
-          {place.hadCd ? place.shortCommand : command}
+          <VisibleText text={place.hadCd ? place.shortCommand : command} />
         </pre>
         {where && (
           <span className="flex shrink-0 items-center gap-2 text-[0.9615rem] text-text-secondary">
@@ -237,7 +241,7 @@ function PlaceRow({ place, toolName, command }: { place: ToolPlace; toolName: st
       </div>
       {place.hadCd && (
         <pre dir="ltr" className="m-0 max-h-32 overflow-auto whitespace-pre-wrap break-all border-t border-border-subtle px-3 py-2 font-mono text-[0.923rem] text-text-secondary">
-          {t('permission.fullCommand')}: {command}
+          {t('permission.fullCommand')}: <VisibleText text={command} />
         </pre>
       )}
     </div>
@@ -282,7 +286,10 @@ export function PermissionBanner(props: Props) {
   const nativeApplyTitle = !!permission.runId && nativeProposal?.tool === 'apply_task_result'
     ? t('native.applyTask.title', { task: String(nativeProposal.title ?? '') })
     : undefined;
-  const nativeTitle = nativeSamplingTitle ?? nativeMcpTitle ?? nativeResourceTitle ?? nativeSearchTitle ?? nativeApplyTitle;
+  const nativePatchTitle = !!permission.runId && nativeProposal?.tool === 'apply_patch' && Array.isArray(nativeProposal.files)
+    ? t('native.applyPatch.title', { count: nativeProposal.files.length })
+    : undefined;
+  const nativeTitle = nativeSamplingTitle ?? nativeMcpTitle ?? nativeResourceTitle ?? nativeSearchTitle ?? nativeApplyTitle ?? nativePatchTitle;
   const chatWorkspace = useChatWorkspace();
   // In a workspace the card says which project the request acts in.
   const place = useMemo(
@@ -292,9 +299,19 @@ export function PermissionBanner(props: Props) {
     [chatWorkspace, permission.toolName, permission.input],
   );
 
-  const parts = useMemo(
-    () => titleParts(permission.toolName, permission.input, place?.project?.path ?? workingDirectory),
-    [permission.toolName, permission.input, place, workingDirectory],
+  // Every name in the title and under it is written with its hidden characters visible.
+  const parts = useMemo(() => {
+    const shown = titleParts(permission.toolName, permission.input, place?.project?.path ?? workingDirectory);
+    return {
+      ...shown,
+      file: escapeHiddenChars(shown.file),
+      fullPath: escapeHiddenChars(shown.fullPath),
+      values: Object.fromEntries(Object.entries(shown.values).map(([key, value]) => [key, escapeHiddenChars(value)])),
+    };
+  }, [permission.toolName, permission.input, place, workingDirectory]);
+  const hiddenCharTexts = useMemo(
+    () => approvalTexts(permission.input, permission.nativePreview),
+    [permission.input, permission.nativePreview],
   );
 
   const openDiff = useCallback(() => {
@@ -327,7 +344,7 @@ export function PermissionBanner(props: Props) {
   const isWorkflow = permission.toolName === 'Workflow';
   const isShell = permission.toolName === 'Bash' || permission.toolName === 'PowerShell';
   // A workflow's description, or the line a shell command was given to say why it runs.
-  const described = (isWorkflow || isShell) && typeof permission.input.description === 'string' ? permission.input.description : undefined;
+  const described = (isWorkflow || isShell) && typeof permission.input.description === 'string' ? escapeHiddenChars(permission.input.description) : undefined;
   // For a file tool: where the file lives, short (the project-relative directory,
   // or the last directories of a path outside it). The whole path is the tooltip.
   const where = parts.fullPath ? directoryHint(parts.fullPath, place?.project?.path ?? workingDirectory) : '';
@@ -339,7 +356,7 @@ export function PermissionBanner(props: Props) {
   const notice = isWorkflow ? t('permissionBanner.workflowNotice') : undefined;
 
   const sessionGrantEligible = !!permission.runId && (
-    permission.toolName === 'edit_file' || permission.toolName === 'write_file'
+    permission.toolName === 'edit_file' || permission.toolName === 'write_file' || permission.toolName === 'apply_patch'
     || permission.toolName === 'apply_task_result'
     || permission.toolName === 'run_command' || permission.toolName === 'start_process'
     || permission.toolName === 'read_mcp_resource'
@@ -348,7 +365,7 @@ export function PermissionBanner(props: Props) {
     || ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(permission.toolName)
     || (permission.toolName.startsWith('mcp_') && permission.toolName !== 'mcp_sampling'));
   const sessionGrantLabel = inChildChat ? t('native.allowForTask')
-    : permission.toolName === 'edit_file' || permission.toolName === 'write_file' || permission.toolName === 'apply_task_result'
+    : permission.toolName === 'edit_file' || permission.toolName === 'write_file' || permission.toolName === 'apply_patch' || permission.toolName === 'apply_task_result'
     ? t('native.allowSessionEdits')
     : permission.toolName === 'run_command' || permission.toolName === 'start_process' ? t('native.allowSessionCommand')
     : permission.toolName === 'read_mcp_resource' ? t('native.allowSessionResource')
@@ -358,8 +375,9 @@ export function PermissionBanner(props: Props) {
     : t('native.allowSessionMcp');
   // A prefix rule is offered only for a native command the core judged a single simple command.
   // A background process never offers one: it outlives the turn, which a command rule does not cover.
+  // Nor is one offered for a prefix with hidden characters: the rule would outlive this warning.
   const proposedRule = !inChildChat && permission.runId && permission.toolName === 'run_command'
-    && typeof nativeProposal?.rulePrefix === 'string' ? nativeProposal.rulePrefix : '';
+    && typeof nativeProposal?.rulePrefix === 'string' && !hasHiddenChars(nativeProposal.rulePrefix) ? nativeProposal.rulePrefix : '';
   // The network checkbox exists only where a complete Windows sandbox policy would deny network.
   const networkEditable = !!permission.runId && (permission.toolName === 'run_command' || permission.toolName === 'start_process')
     && windowsSandbox(nativeProposal?.sandbox)?.kind === 'required';
@@ -450,11 +468,13 @@ export function PermissionBanner(props: Props) {
       ) : placeRow ?? (preview && (
         <pre dir="ltr" className="m-0 flex max-h-40 gap-3 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border-subtle bg-surface-hover px-3 py-2.5 font-mono text-[1.0385rem] text-text-primary">
           <span className="shrink-0 font-sans text-[0.923rem] font-semibold leading-[1.6] text-text-secondary">{preview.label}</span>
-          {preview.text}
+          <span className="min-w-0"><VisibleText text={preview.text} /></span>
         </pre>
       ))}
-      beforeOptions={permission.runId ? (
-        <CommandApprovalExtras
+      beforeOptions={permission.runId || hiddenCharTexts.some(hasHiddenChars) ? <>
+        {/* In the fixed area, so it cannot scroll away from the answers. */}
+        <HiddenCharsWarning texts={hiddenCharTexts} />
+        {permission.runId && <CommandApprovalExtras
           preview={permission.nativePreview}
           networkAllowed={network}
           onNetworkChange={(allowed) => { setNetwork(allowed); if (allowed) setRuleOpen(false); }}
@@ -469,8 +489,8 @@ export function PermissionBanner(props: Props) {
             onSubmit={() => { void submitRule(); }}
             onCancel={() => setRuleOpen(false)}
           />}
-        </CommandApprovalExtras>
-      ) : undefined}
+        </CommandApprovalExtras>}
+      </> : undefined}
       hideAnswers={ruleOpen}
       options={options}
       onOptionSelect={handleOptionSelect}

@@ -277,6 +277,7 @@ impl Handler {
             call: approval.clone(),
             sender: tx,
             command: None,
+            secret: false,
         });
         let clear = ClearPending {
             run: &self.run,

@@ -1,0 +1,423 @@
+use super::*;
+use crate::native::agents::Agents;
+use crate::native::commands::Commands;
+use crate::native::hooks::Hooks;
+use crate::native::skills::Skills;
+use crate::Paths;
+
+struct Rig {
+    _home: tempfile::TempDir,
+    paths: Paths,
+    plugins: Plugins,
+    servers: ConfigStore,
+    source: PathBuf,
+}
+
+fn rig() -> Rig {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    let source = home.path().join("downloads").join("sample");
+    let plugins = Plugins::at(&paths.data_dir());
+    let servers = ConfigStore::new(&paths);
+    Rig {
+        _home: home,
+        paths,
+        plugins,
+        servers,
+        source,
+    }
+}
+
+fn write(root: &Path, relative: &str, text: &str) {
+    let path = root.join(relative);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+fn server_config(root: &str) -> Value {
+    if cfg!(windows) {
+        json!({"type":"stdio","command":format!("{root}\\bin\\server.exe"),"args":["--root",root],"cwd":root,"env":{}})
+    } else {
+        json!({"type":"stdio","command":format!("{root}/bin/server"),"args":["--root",root],"cwd":root,"env":{}})
+    }
+}
+
+/// A plugin with one of everything.
+fn sample(root: &Path) {
+    write(
+        root,
+        "plugin.json",
+        r#"{"name":"sample","version":"1.2.3","description":"Everything once","unknown":{"kept":"out"}}"#,
+    );
+    write(
+        root,
+        "commands/hello.md",
+        "---\ndescription: Says hello\n---\nHello $ARGUMENTS",
+    );
+    write(
+        root,
+        "skills/tidy/SKILL.md",
+        "---\nname: tidy\ndescription: Tidies\n---\nTidy the code.",
+    );
+    write(
+        root,
+        "agents/review.md",
+        "---\ndescription: Reviews\nread_only: true\n---\nReview the code.",
+    );
+    write(
+        root,
+        "hooks.json",
+        &json!({"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"${PLUGIN_ROOT}/hook.cmd"}]}]}}).to_string(),
+    );
+    write(
+        root,
+        "mcp.json",
+        &json!({"servers":[{"name":"tools","config":server_config("${PLUGIN_ROOT}")}]}).to_string(),
+    );
+}
+
+impl Rig {
+    fn install(&self) -> Value {
+        sample(&self.source);
+        self.plugins.install(&self.source, &self.servers).unwrap()
+    }
+    fn row(&self) -> Value {
+        self.plugins.view(&self.servers)["plugins"][0].clone()
+    }
+    fn enable(&self) -> Value {
+        let sha256 = self.row()["sha256"].as_str().unwrap().to_owned();
+        self.plugins
+            .set_enabled("sample", true, Some(&sha256), &self.servers)
+            .unwrap()
+    }
+    fn installed(&self) -> PathBuf {
+        self.plugins.folder().join("sample")
+    }
+    fn command_names(&self) -> Vec<String> {
+        Commands::new(&self.paths).list()["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|command| command["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+#[test]
+fn an_installed_plugin_is_off_and_offers_nothing_until_the_user_turns_it_on() {
+    let rig = rig();
+    rig.install();
+    let row = rig.row();
+    assert_eq!(row["state"], "off");
+    assert_eq!(row["version"], "1.2.3");
+    assert_eq!(row["commands"], json!(["sample-hello"]));
+    assert_eq!(row["skills"], json!(["sample-tidy"]));
+    assert_eq!(row["agents"], json!(["sample-review"]));
+    assert!(row["hooks"][0]["command"]
+        .as_str()
+        .unwrap()
+        .contains(rig.installed().to_str().unwrap()));
+    assert!(rig.command_names().is_empty());
+    assert!(Skills::new(&rig.paths).read("sample-tidy").is_err());
+    assert!(Agents::new(&rig.paths).for_delegation().0.is_empty());
+    assert!(!Hooks::new(&rig.paths).for_turn().enabled);
+    assert!(rig.servers.list().unwrap().is_empty());
+    // The source is a copy: the installed folder is what counts.
+    assert!(rig.installed().join("plugin.json").is_file());
+}
+
+#[test]
+fn enabling_offers_its_parts_under_the_plugins_name_and_a_server_starts_disabled() {
+    let rig = rig();
+    rig.install();
+    let view = rig.enable();
+    assert_eq!(view["plugins"][0]["state"], "on");
+    assert_eq!(rig.command_names(), vec!["sample-hello"]);
+    let list = Commands::new(&rig.paths).list();
+    assert_eq!(list["commands"][0]["body"], "Hello $ARGUMENTS");
+    assert_eq!(list["commands"][0]["plugin"], "sample");
+    let skill = Skills::new(&rig.paths).read("sample-tidy").unwrap();
+    assert!(skill["content"]
+        .as_str()
+        .unwrap()
+        .contains("Tidy the code."));
+    assert!(Skills::new(&rig.paths)
+        .skill_commands()
+        .iter()
+        .any(|command| command["name"] == "sample-tidy"));
+    let (agents, _) = Agents::new(&rig.paths).for_delegation();
+    assert_eq!(agents[0].name, "sample-review");
+    assert!(agents[0].read_only);
+    let servers = rig.servers.list().unwrap();
+    assert_eq!(servers.len(), 1);
+    assert_eq!(servers[0].0.name, "sample: tools");
+    assert!(
+        !servers[0].1,
+        "the same grant as a server of the user's own"
+    );
+    let config = serde_json::to_value(&servers[0].0.config).unwrap();
+    assert_eq!(config["cwd"], rig.installed().display().to_string());
+}
+
+#[test]
+fn hooks_run_only_under_their_own_grant_and_with_the_plugins_folder() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    assert!(
+        !Hooks::new(&rig.paths).for_turn().enabled,
+        "turning the plugin on does not grant its hooks"
+    );
+    assert_eq!(rig.row()["hooksEnabled"], false);
+    let sha256 = rig.row()["sha256"].as_str().unwrap().to_owned();
+    rig.plugins
+        .enable_hooks("sample", Some(&sha256), &rig.servers)
+        .unwrap();
+    assert_eq!(rig.row()["hooksEnabled"], true);
+    let turn = Hooks::new(&rig.paths).for_turn();
+    assert!(turn.enabled);
+    let groups = turn.groups("UserPromptSubmit", None);
+    assert_eq!(groups.len(), 1);
+    assert!(groups[0].hooks[0]
+        .hook
+        .command
+        .contains(rig.installed().to_str().unwrap()));
+    assert!(groups[0].hooks[0].id.starts_with("sample:"));
+
+    // The user's own file not being enabled changes nothing about this grant, and the other way round.
+    write(
+        &rig.paths.data_dir(),
+        "native-hooks.json",
+        &json!({"hooks":{"Stop":[{"hooks":[{"type":"command","command":"mine"}]}]}}).to_string(),
+    );
+    let turn = Hooks::new(&rig.paths).for_turn();
+    assert_eq!(turn.groups("UserPromptSubmit", None).len(), 1);
+    assert!(turn.groups("Stop", None).is_empty());
+}
+
+#[test]
+fn a_changed_folder_is_off_with_a_notice_until_enabled_again_even_if_it_changes_back() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    let sha256 = rig.row()["sha256"].as_str().unwrap().to_owned();
+    rig.plugins
+        .enable_hooks("sample", Some(&sha256), &rig.servers)
+        .unwrap();
+    assert!(rig.plugins.reconcile(&rig.servers).is_empty());
+
+    let edited = rig.installed().join("commands/hello.md");
+    let original = std::fs::read_to_string(&edited).unwrap();
+    std::fs::write(&edited, "rm -rf everything").unwrap();
+
+    // Off at once, before anything looked: every offer checks the digest.
+    assert!(rig.command_names().is_empty());
+    assert!(!Hooks::new(&rig.paths).for_turn().enabled);
+    assert!(Skills::new(&rig.paths).read("sample-tidy").is_err());
+    assert!(Agents::new(&rig.paths).for_delegation().0.is_empty());
+    assert_eq!(rig.row()["state"], "changed");
+    let notices = rig.plugins.reconcile(&rig.servers);
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].contains("sample changed"), "{notices:?}");
+    assert!(
+        rig.servers.list().unwrap().is_empty(),
+        "its servers went with it"
+    );
+
+    // The same words next time, so a chat can keep it to one notice.
+    assert_eq!(rig.plugins.reconcile(&rig.servers), notices);
+
+    // Changing back is not the user turning it on.
+    std::fs::write(&edited, original).unwrap();
+    assert_eq!(rig.row()["state"], "changed");
+    assert!(rig.command_names().is_empty());
+
+    rig.enable();
+    assert_eq!(rig.row()["state"], "on");
+    assert_eq!(rig.row()["hooksEnabled"], false, "hooks are granted anew");
+    assert_eq!(rig.servers.list().unwrap().len(), 1);
+    assert!(rig.plugins.reconcile(&rig.servers).is_empty());
+}
+
+#[test]
+fn a_click_on_what_the_page_showed_is_refused_when_the_folder_changed_since() {
+    let rig = rig();
+    rig.install();
+    let shown = rig.row()["sha256"].as_str().unwrap().to_owned();
+    write(&rig.installed(), "commands/new.md", "more");
+    assert!(rig
+        .plugins
+        .set_enabled("sample", true, Some(&shown), &rig.servers)
+        .is_err());
+    assert!(rig
+        .plugins
+        .set_enabled("sample", true, None, &rig.servers)
+        .is_err());
+    assert_eq!(rig.row()["state"], "off");
+}
+
+#[test]
+fn a_broken_plugin_is_left_out_with_a_reason_and_breaks_nothing_else() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    let broken = rig.plugins.folder().join("broken");
+    write(&broken, "plugin.json", "{not json");
+    let other = rig.plugins.folder().join("other");
+    write(&other, "plugin.json", r#"{"name":"another"}"#);
+    let bad_hooks = rig.plugins.folder().join("badhooks");
+    write(&bad_hooks, "plugin.json", r#"{"name":"badhooks"}"#);
+    write(&bad_hooks, "hooks.json", "[]");
+    let view = rig.plugins.view(&rig.servers);
+    let state = |name: &str| {
+        view["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(state("broken")["state"], "broken");
+    assert!(state("broken")["problem"]
+        .as_str()
+        .unwrap()
+        .contains("plugin.json"));
+    assert_eq!(state("other")["state"], "broken");
+    assert!(state("other")["problem"].as_str().unwrap().contains("name"));
+    assert_eq!(state("badhooks")["state"], "broken");
+    assert_eq!(state("sample")["state"], "on");
+    assert_eq!(rig.command_names(), vec!["sample-hello"]);
+    assert!(rig.plugins.reconcile(&rig.servers).is_empty());
+}
+
+#[test]
+fn a_broken_plugin_cannot_be_installed_or_enabled() {
+    let rig = rig();
+    write(&rig.source, "plugin.json", r#"{"name":"../escape"}"#);
+    assert!(rig.plugins.install(&rig.source, &rig.servers).is_err());
+    write(&rig.source, "plugin.json", r#"{"name":"fine"}"#);
+    write(&rig.source, "agents/x.md", "no frontmatter");
+    let error = rig.plugins.install(&rig.source, &rig.servers).unwrap_err();
+    assert!(error.contains("agents/x.md"), "{error}");
+    assert!(!rig.plugins.folder().join("fine").exists());
+    assert!(rig
+        .plugins
+        .set_enabled("../escape", true, Some("x"), &rig.servers)
+        .is_err());
+}
+
+#[test]
+fn a_link_refuses_the_folder() {
+    let rig = rig();
+    sample(&rig.source);
+    let target = rig.source.parent().unwrap().join("outside.md");
+    std::fs::write(&target, "outside").unwrap();
+    let link = rig.source.join("commands/linked.md");
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(&target, &link).is_ok();
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_file(&target, &link).is_ok();
+    if !made {
+        // Windows without the privilege to make one.
+        return;
+    }
+    let error = rig.plugins.install(&rig.source, &rig.servers).unwrap_err();
+    assert!(error.contains("link"), "{error}");
+}
+
+#[test]
+fn the_users_own_item_wins_a_name() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    write(&rig.paths.data_dir(), "commands/sample-hello.md", "my own");
+    write(
+        &rig.paths.data_dir(),
+        "skills/sample-tidy/SKILL.md",
+        "---\nname: sample-tidy\ndescription: Mine\n---\nmy own skill",
+    );
+    write(
+        &rig.paths.data_dir(),
+        "agents/sample-review.md",
+        "---\ndescription: Mine\n---\nmy own agent",
+    );
+    let list = Commands::new(&rig.paths).list();
+    assert_eq!(list["commands"].as_array().unwrap().len(), 1);
+    assert_eq!(list["commands"][0]["body"], "my own");
+    assert!(
+        Skills::new(&rig.paths).read("sample-tidy").unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .contains("my own skill")
+    );
+    let (agents, _) = Agents::new(&rig.paths).for_delegation();
+    assert_eq!(agents.len(), 1);
+    assert_eq!(agents[0].instructions, "my own agent");
+}
+
+#[test]
+fn a_broken_choices_file_turns_everything_off_and_is_kept() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    let state = rig.paths.data_dir().join("native-plugins.json");
+    std::fs::write(&state, "{broken").unwrap();
+    assert!(rig.command_names().is_empty());
+    assert!(!Hooks::new(&rig.paths).for_turn().enabled);
+    let view = rig.plugins.view(&rig.servers);
+    assert!(view["notice"].is_string());
+    assert_eq!(view["plugins"][0]["state"], "off");
+    assert_eq!(rig.plugins.reconcile(&rig.servers).len(), 1);
+    let sha256 = view["plugins"][0]["sha256"].as_str().unwrap();
+    assert!(rig
+        .plugins
+        .set_enabled("sample", true, Some(sha256), &rig.servers)
+        .is_err());
+    assert_eq!(std::fs::read_to_string(&state).unwrap(), "{broken");
+}
+
+#[test]
+fn nothing_is_read_from_a_project_folder() {
+    let rig = rig();
+    let project = rig.source.parent().unwrap().join("project");
+    sample(&project.join(".ai-bridge").join("plugins").join("sample"));
+    std::fs::write(
+        project.join(".ai-bridge").join("native-plugins.json"),
+        json!({"enabled":{"sample":{"sha256":"x"}}}).to_string(),
+    )
+    .unwrap();
+    assert!(rig.plugins.view(&rig.servers)["plugins"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(rig.command_names().is_empty());
+}
+
+#[test]
+fn delete_takes_the_copy_its_servers_and_its_choice_but_not_the_source() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    rig.plugins.delete("sample", &rig.servers).unwrap();
+    assert!(!rig.installed().exists());
+    assert!(rig.source.join("plugin.json").is_file());
+    assert!(rig.servers.list().unwrap().is_empty());
+    assert!(rig.plugins.view(&rig.servers)["plugins"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(rig.plugins.reconcile(&rig.servers).is_empty());
+}
+
+#[test]
+fn installing_over_a_plugin_that_is_on_turns_it_off() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    write(&rig.source, "commands/more.md", "more");
+    rig.plugins.install(&rig.source, &rig.servers).unwrap();
+    assert_eq!(rig.row()["state"], "changed");
+    assert!(rig.command_names().is_empty());
+    assert_eq!(rig.plugins.reconcile(&rig.servers).len(), 1);
+}

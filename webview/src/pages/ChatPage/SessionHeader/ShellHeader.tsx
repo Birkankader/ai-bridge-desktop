@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Dock } from './dock/Dock';
 import { OverflowMenu } from './dock/OverflowMenu';
 import { ConversationToolsButton } from '@/components/ConversationTools/ConversationToolsButton';
+import { ExportChatButton } from './ExportChatButton';
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
 import { useAppShell } from '@/components/AppShell/AppShellContext';
 import { useSessionContext } from '@/contexts/SessionContext';
@@ -13,6 +14,7 @@ import { isSameWorkingDir, workingDirName } from '@/shared';
 import { WindowControls } from '@/components/AppShell/WindowControls';
 import { useTranslation } from '@/i18n';
 import { useSessionParent } from '@/hooks/useSessionParent';
+import { useReviewSheetRequest } from '@/components/ReviewSheet/reviewSheetStore';
 
 /**
  * The top of the conversation column inside the app shell (board 2A's title
@@ -41,6 +43,8 @@ export function ShellHeader() {
   // No list holds a child chat, so its title comes from the task it runs.
   const childChat = useSessionParent(currentSessionId, workingDirectory);
   const title = currentSession?.title || childChat?.title || t('header.newChat');
+  // An open review sits at the window's edge beside this row, so the window's buttons are on it.
+  const reviewOpen = useReviewSheetRequest() !== null;
   const projectName = useMemo(() => {
     if (!workingDirectory) return null;
     const known = projects.find((p) => isSameWorkingDir(p.path, workingDirectory));
@@ -78,11 +82,12 @@ export function ShellHeader() {
         )}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1">
+        <ExportChatButton />
         <ConversationToolsButton />
         <Dock />
         <OverflowMenu />
       </div>
-      <WindowControls />
+      {!reviewOpen && <WindowControls />}
     </div>
   );
 }

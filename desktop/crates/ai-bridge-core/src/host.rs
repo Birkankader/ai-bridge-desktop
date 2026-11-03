@@ -18,6 +18,7 @@
 //! names the capability and the milestone that fills it in.
 
 use async_trait::async_trait;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -148,6 +149,25 @@ pub struct UpdateInfo {
     pub date: Option<String>,
 }
 
+/// Which feed a check reads (the global setting `updateChannel`). Stable reads the public feed
+/// and only that; beta also reads the sibling feed, with the same signing key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Beta,
+}
+
+impl UpdateChannel {
+    /// `beta` is beta; anything else, a missing setting included, is stable.
+    pub fn parse(text: Option<&str>) -> Self {
+        match text {
+            Some("beta") => Self::Beta,
+            _ => Self::Stable,
+        }
+    }
+}
+
 /// What an update check found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateCheck {
@@ -172,6 +192,23 @@ pub type UpdateProgress = Arc<dyn Fn(DownloadProgress) + Send + Sync>;
 
 /// What a host without an updater answers to a request to download or install an update.
 pub const UPDATES_NOT_CONFIGURED: &str = "This build of AI Bridge has no update feed.";
+
+/// What a preview window reports (`Host::open_preview`). All but `Closed` come from the page, which
+/// is not trusted: the core decides what each is worth (`crate::preview`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PreviewEvent {
+    /// The page's script says the user clicked an element: its own JSON, unread.
+    Picked(String),
+    /// The page's script says the user pressed Escape while picking.
+    PickCancelled,
+    /// The page went to another address.
+    Navigated(String),
+    /// The window is gone.
+    Closed,
+}
+
+/// Called (from any thread) for what happens in one preview window.
+pub type PreviewEvents = Arc<dyn Fn(PreviewEvent) + Send + Sync>;
 
 /// The window frame a webview must draw its own controls into (`GET_WINDOW_CHROME`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -298,6 +335,29 @@ pub trait Host: Send + Sync {
         Err(HostError::Rejected("this host has no windows".into()))
     }
 
+    /// Show `url` (http or https, already checked) in the preview window of `panel_id`, opening it
+    /// when it has none and bringing it forward. The page gets no IPC whatever it does, stays off the
+    /// app's own origins and can start nothing; what it says reaches `on_event` as untrusted data. A
+    /// preview that is already open keeps the `on_event` it was opened with.
+    async fn open_preview(
+        &self,
+        _panel_id: &str,
+        _url: &str,
+        _on_event: PreviewEvents,
+    ) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Turn element picking on or off in the preview window of `panel_id`.
+    async fn set_preview_picking(&self, _panel_id: &str, _on: bool) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Close the preview window of `panel_id`; a no-op when it has none.
+    async fn close_preview(&self, _panel_id: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
     /// Show `path` in the OS file manager, selected. The core has already checked
     /// that it is inside the project or an absolute path the user is looking at.
     async fn reveal_path(&self, _path: &str) -> HostResult<()> {
@@ -309,6 +369,9 @@ pub trait Host: Send + Sync {
 
     /// A native file/folder dialog. Cancelling returns no paths.
     async fn pick_files(&self, mode: PickMode, multiple: bool) -> HostResult<Vec<String>>;
+
+    /// A native save dialog that starts on `file_name`. Cancelling returns no path.
+    async fn pick_save_path(&self, file_name: &str) -> HostResult<Option<String>>;
 
     /// An OS notification, plus taskbar attention when the app is unfocused.
     async fn show_notification(
@@ -338,9 +401,11 @@ pub trait Host: Send + Sync {
         false
     }
 
-    /// Ask the update feed whether a newer version exists. Downloads nothing; remembers what it
-    /// found, so [`Host::download_update`] needs no second question.
-    async fn check_update(&self) -> HostResult<UpdateCheck> {
+    /// Ask the update feed of `channel` whether a newer version exists. Downloads nothing; remembers
+    /// what it found, so [`Host::download_update`] needs no second question. On the beta channel the
+    /// newer of the two feeds wins, and a beta feed that fails answers as stable
+    /// ([`crate::app_update::newest_of_channels`]).
+    async fn check_update(&self, _channel: UpdateChannel) -> HostResult<UpdateCheck> {
         Ok(UpdateCheck::NotConfigured)
     }
 
@@ -359,6 +424,21 @@ pub trait Host: Send + Sync {
         Err(HostError::Rejected(UPDATES_NOT_CONFIGURED.into()))
     }
 
+    /// Start listening for other devices on exactly this address, and say where it ended up (a port
+    /// of zero asks the system for one). Off until the user turns it on (`crate::remote`).
+    ///
+    /// The default is the answer of a host that cannot listen (the hosts of tests); a host that can
+    /// must implement both, and `desktop/src-tauri`'s own test pins that `DesktopHost` does.
+    async fn start_remote_listener(&self, _address: SocketAddr) -> HostResult<SocketAddr> {
+        Err(HostError::Rejected("this host cannot listen".into()))
+    }
+
+    /// Close the listener and every socket it opened. Nothing listens when this returns; a turn that
+    /// a device started goes on. A no-op when nothing listens.
+    async fn stop_remote_listener(&self) -> HostResult<()> {
+        Ok(())
+    }
+
     /// Genuine no-op on desktop: there are no editor buffers to reload.
     async fn refresh_files(&self, _paths: &[String]) -> HostResult<()> {
         Ok(())
@@ -373,6 +453,14 @@ pub trait Host: Send + Sync {
     async fn redraw_review(&self, _redraw: ReviewRedraw) -> HostResult<()> {
         Ok(())
     }
+
+    /// Hold off sleep from being idle while the agent works, or stop holding it off. Called only when
+    /// that changes, by one owner that counts the running turns. The user's own choice to sleep still
+    /// wins, and a machine that sleeps anyway costs a wait: the turn's recovery goes on after it wakes.
+    ///
+    /// The default is the answer of a host with no machine of its own (the hosts of tests); a host
+    /// that has one must implement it, and `desktop/src-tauri`'s own test pins that `DesktopHost` does.
+    fn set_keep_awake(&self, _on: bool) {}
 
     /// Where a native provider credential can be kept. A host with no secret store answers with a
     /// file store, which is the truth for Linux, macOS and the hosts of tests; `DesktopHost` offers

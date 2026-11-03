@@ -21,7 +21,8 @@ export const TAURI_PUSH_EVENT = 'ipc-push';
  * - Host to UI: the `ipc-push` event, listened to on the current webview window, so a push meant for
  *   one window (`emit_to`) reaches only that window and a broadcast reaches all of them.
  *
- * There is nothing to drop, so there is no token, no pairing and no reconnect loop. The window label
+ * There is nothing to drop, so here there is no token, no pairing and no reconnect loop (a paired device
+ * has them, in RemoteConnector). The window label
  * plays the role of `panelId` (see resolvePanelId), and the host reads it from the window the command
  * came from, so nothing about the window is sent here.
  */

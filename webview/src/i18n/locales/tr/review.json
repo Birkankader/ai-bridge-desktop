@@ -90,6 +90,50 @@
     "accept": "Kabul et",
     "acceptNone": "Tüm parçalar reddedildi, kabul edilecek bir şey yok."
   },
+  "comment": {
+    "add": "{{line}}. satıra yorum yaz",
+    "addNoLine": "Bu satıra yorum yaz",
+    "title": "{{line}}. satır için yorum",
+    "titleRemoved": "Kaldırılan {{line}}. satır için yorum",
+    "titleNoLine": "Bu satır için yorum",
+    "placeholder": "Ajan bu satır hakkında ne bilmeli?",
+    "hint": "Yukarı ve aşağı oklar satırlar arasında gezer. Enter seçili satıra yorum yazar.",
+    "composerHint": "Sohbet kutusuna eklenir; göndermeden önce değiştirebilirsiniz.",
+    "save": "Sohbete ekle"
+  },
+  "panel": {
+    "resize": "İncelemeyi yeniden boyutlandır"
+  },
+  "views": {
+    "label": "İnceleme görünümleri",
+    "conversation": "Konuşma",
+    "turns": "Tura göre",
+    "tree": "Çalışma ağacı",
+    "noChanges": "Bu konuşmada kayıtlı dosya değişikliği yok."
+  },
+  "turns": {
+    "label": "Turlar",
+    "empty": "Burada yüklü olan hiçbir tur dosya değiştirmedi veya komut çalıştırmadı.",
+    "turn": "{{number}}. tur",
+    "noLabel": "(metin yok)",
+    "noFiles": "Bu turda kayıtlı dosya düzenlemesi yok.",
+    "commands": "Bu turda çalışan komutlar: {{count}}. Değiştirdikleri burada listelenmez; Çalışma ağacı'na bakın.",
+    "ledger": "Bu turun checkpoint'inde {{count}} dosya var. Yüklü mesajlarda olmayan düzenlemeler (ör. alt ajanınkiler) burada gösterilmez."
+  },
+  "tree": {
+    "basis": "git diff'in şu an söyledikleri; komutların ve sizin değiştirdikleriniz dahil.",
+    "project": "Proje",
+    "refresh": "Yenile",
+    "loading": "git okunuyor…",
+    "empty": "Çalışma ağacında değişiklik yok.",
+    "files": "Değişen dosyalar",
+    "staged": "Hazırlanan",
+    "unstaged": "Hazırlanmayan",
+    "untracked": "Yeni dosya",
+    "truncated": "Bu diff'in yalnızca başı gösteriliyor: burada okunamayacak kadar uzun.",
+    "noText": "git bu dosya için satır göstermiyor.",
+    "gitMissing": "git, PATH üzerinde bulunamadı. Git'i kurun ve AI Bridge'i yeniden başlatın."
+  },
   "session": {
     "revertTitle": "Geri al",
     "revertBasis": "Yalnızca dosya bu düzenlemenin yazdığı hâle hâlâ uyuyorsa kullanılabilir.",

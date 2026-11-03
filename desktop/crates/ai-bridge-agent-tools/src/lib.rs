@@ -9,6 +9,8 @@
 //!   Chrome or Edge ([`web`]).
 //! * `acp-bridge --harness <id> [claude flags...]` - runs a third-party agent over the Agent Client
 //!   Protocol while speaking the Claude CLI's stream-json on stdio ([`acp`]).
+//! * `run --cwd <dir> [--session <id>] [--json] [--mode <mode>] <prompt>` - one built-in agent turn from a
+//!   console ([`headless`]).
 //!
 //! `--text-screenshots` is for a model that does not read images: screenshots and shader output then come
 //! back as a text description ([`ai_bridge_core::images`]).
@@ -19,6 +21,7 @@
 
 pub mod acp;
 pub mod computer_use;
+pub mod headless;
 pub mod jsfmt;
 pub mod layout;
 pub mod mcp;

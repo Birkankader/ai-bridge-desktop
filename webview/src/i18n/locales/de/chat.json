@@ -58,9 +58,10 @@
     "openParent": "Open parent",
     "resourceRoot": "Native parent {{id}}",
     "resourceChild": "Child of native parent {{id}}",
-    "workspacePolicy": "New native children use separate retained worktrees. Earlier children without worktree metadata used a shared workspace.",
+    "workspacePolicy": "Neue native Unteraufgaben, die bearbeiten dürfen, nutzen getrennte, aufbewahrte Worktrees. Schreibgeschützte Unteraufgaben lesen die Ordner des Chats und brauchen keinen Worktree. Frühere Unteraufgaben ohne Worktree-Metadaten nutzten einen gemeinsamen Arbeitsbereich.",
     "isolatedWorktree": "Isolated worktree",
     "legacySharedWorkspace": "Legacy shared workspace",
+    "readOnlyInPlace": "Liest die Ordner des Chats",
     "changes": "Changes",
     "sourceProject": "Source project",
     "retainedWorktree": "Retained child worktree",
@@ -142,9 +143,27 @@
       "not_started": "Not started"
     },
     "toolRaw": "Raw record",
+    "liveOutput": "Bisherige Ausgabe",
+    "liveOutputSkipped": "[... hier wurden {{bytes}} Bytes ausgelassen; die gespeicherte Ausgabe enthält sie ...]",
+    "commandStdout": "Ausgabe (stdout)",
+    "commandStderr": "Fehlerausgabe (stderr)",
+    "commandExitCode": "Exit-Code: {{code}}",
     "newFile": "New file",
     "noTextChange": "No textual change.",
     "commandEnvironment": "Passed environment: {{names}}",
+    "askReason": {
+      "hook": "Ein Hook hat diese Freigabe verlangt, darum fragt der Vollzugriffsmodus trotzdem.",
+      "gitMetadata": "Diese Änderung betrifft den Ordner .git, darum fragt der Vollzugriffsmodus trotzdem.",
+      "hardlinked": "Diese Datei ist ein Hardlink auf eine andere Datei, darum fragt der Vollzugriffsmodus trotzdem."
+    },
+    "secret": {
+      "title": "Der Agent bittet um {{name}}",
+      "label": "Wert",
+      "note": "Bleibt für diesen Durchgang im Speicher und geht als Umgebungsvariable an einen Befehl. Wird nie gespeichert oder an das Modell gesendet.",
+      "submit": "Angeben",
+      "cancel": "Abbrechen"
+    },
+    "secretVariables": "Erhält Geheimnisse als: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxRequired": "Windows-Sandbox erforderlich. Der Befehl wird nicht gestartet, wenn die Isolation nicht hergestellt werden kann.",
     "commandSandboxNetworkDenied": "Netzwerkzugriff: verweigert.",
@@ -169,6 +188,8 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "signInNeeded": "Es wird darauf gewartet, dass du dich in den Einstellungen erneut bei diesem Anbieter anmeldest. Nach der Anmeldung geht der Durchgang hier weiter.",
+    "contextTrimmed": "Das Kontextfenster ist voll und konnte nicht zusammengefasst werden, daher sendet dieser Durchlauf lange Werkzeugergebnisse gekürzt. Der Chat behält sie vollständig.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -216,10 +237,11 @@
     "allowedByRule": "Von Ihrer Regel erlaubt: {{prefix}}",
     "mcpAllow": "{{server}} › {{tool}} zulassen?",
     "resourceAllow": "{{server}} › {{resource}} lesen?",
-    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed; command and MCP effects are excluded from file checkpoints.",
+    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed, and what it changes is outside file checkpoints.",
     "mcpVersion": "Protocol {{version}} · configuration {{revision}}",
     "mcpArguments": "Exact arguments",
     "mcpSchema": "Original input schema",
+    "mcpServerSkipped": "MCP-Server {{server}} ist in dieser Runde nicht verfügbar und wird in der nächsten erneut versucht: {{message}}",
     "mcpUnknown": "MCP outcome unknown",
     "mcpInspect": "This call may have affected external systems. It will not be replayed automatically. Inspect the server and external state before acting; file checkpoints cannot undo these effects.",
     "mcpOriginal": "MCP responses are complete original server data. The model receives a bounded text/JSON projection; nontext content here is not sent as model input.",
@@ -243,6 +265,7 @@
     "records": "AI Bridge-Ereignisse",
     "recordsEmpty": "Diese Unterhaltung hat noch keine aufgezeichneten nativen Ereignisse.",
     "recordsHint": "Vollständige Originalereignisse von Anbieter und integriertem Agenten, in Reihenfolge. Hier wird nichts bearbeitet oder zusammengefasst.",
+    "recordsNotLoaded": "Ältere Einträge dieser langen Unterhaltung sind noch nicht geladen. Scrolle in der Unterhaltung nach oben, um sie zu laden.",
     "attachmentsUnavailable": "Anhänge sind mit AI Bridge noch nicht verfügbar; bitten Sie es, eine Projektdatei zu lesen.",
     "reverted": "{{path}} zurückgesetzt",
     "imagesUnavailable": "Die Bildeingabe ist für diesen Anbieter ausgeschaltet. Aktivieren Sie „The model accepts images“ in den Einstellungen.",
@@ -276,8 +299,13 @@
     "modelPickerProviderSwitch": "Dieser Chat läuft ab der nächsten Nachricht über {{profile}} ({{protocol}}).",
     "modelPickerMissing": "Das Anbieterprofil dieses Chats wurde gelöscht. Wählen Sie vor dem Senden erneut ein Modell.",
     "modelPickerClose": "Schließen",
+    "modelPickerEffortHint": "Gilt für alle Chats dieses Profils, ab der nächsten Nachricht.",
     "switchModelAction": "Modell wechseln…",
     "allowForTask": "Für diese Aufgabe erlauben",
+    "applyPatch": {
+      "title_one": "{{count}} Datei ändern?",
+      "title_other": "{{count}} Dateien ändern?"
+    },
     "applyTask": {
       "title": "Änderungen von „{{task}}“ ins Projekt übernehmen?",
       "intro": "Zu ändernde Dateien: {{count}}. Sie entstanden im eigenen Ordner des untergeordneten Chats und werden wie gezeigt hierher kopiert.",
@@ -330,6 +358,7 @@
     "reason": "Grund: {{reason}}",
     "hint": "Die App verwendet Standardeinstellungen und überschreibt diese Datei nicht. Beheben oder entfernen Sie die Datei und laden Sie dann neu."
   },
+  "journalHeld": "Der Datenträger verweigert das Journal dieses Chats ({{message}}). {{records}} Einträge warten im Speicher und der Chat läuft weiter; sie werden gespeichert, sobald der Datenträger wieder funktioniert.",
   "inputBanner": {
     "close": "Schließen"
   },
@@ -375,7 +404,9 @@
       "remaining": "{{percent}}% des Kontexts verbleiben bis zur automatischen Komprimierung.",
       "tokensUsed": "{{tokens}} Tokens verwendet",
       "used": "{{percent}}% verwendet",
-      "compactHint": "Mit /compact jetzt komprimieren."
+      "compactHint": "Mit /compact jetzt komprimieren.",
+      "cacheShare": "{{percent}} % des letzten Prompts kamen aus dem Cache des Anbieters.",
+      "cacheShort": "{{percent}} % Cache"
     },
     "dragOverlay": {
       "dropHere": "Dateien oder Ordner hier ablegen"
@@ -569,7 +600,8 @@
       "workflow": "Ja, alle Workflows in dieser Sitzung erlauben",
       "mcp": "Ja, alle {{scope}} in dieser Sitzung erlauben",
       "default": "Ja, alle {{tool}} in dieser Sitzung erlauben"
-    }
+    },
+    "hiddenChars": "Enthält unsichtbare Zeichen, hier als Escapes dargestellt ({{names}}). Was ausgeführt wird, sieht womöglich anders aus."
   },
   "streamingIndicator": {
     "thinking": "Denkt nach",
@@ -780,6 +812,26 @@
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
     "setupAgent": "Set up the built-in agent"
   },
+  "setupWizard": {
+    "title": "Integrierten Agenten verbinden",
+    "step": "Schritt {{step}} von 3",
+    "endpointLabel": "Endpunkt-URL",
+    "endpointHint": "Die vollständige Chat-URL Ihres Gateways, endet auf /chat/completions (oder /messages für die Anthropic-API).",
+    "presets": "Bekannte Anbieter",
+    "keyLabel": "API-Schlüssel",
+    "keyHint": "Wird wie in den Einstellungen gespeichert und nie wieder angezeigt.",
+    "keyStored": "Ein Schlüssel ist gespeichert; leer lassen, um ihn zu behalten",
+    "modelLabel": "Modell",
+    "modelListing": "Das Gateway wird nach seinen Modellen gefragt…",
+    "modelHint": "Wählen Sie eines oder geben Sie eine andere Modell-ID ein.",
+    "modelListFailed": "Das Gateway lieferte keine Liste; Sie können dieses Modell behalten oder ändern. Antwort: {{error}}",
+    "test": "Testanfrage senden",
+    "testing": "Wird getestet…",
+    "skip": "Vorerst überspringen",
+    "back": "Zurück",
+    "next": "Weiter",
+    "done": "Fertig"
+  },
   "mcpPrompts": {
     "button": "MCP prompts",
     "title": "MCP prompts",
@@ -796,7 +848,7 @@
   "checkpoints": {
     "title": "File checkpoints",
     "noSession": "Open a saved native conversation to inspect file checkpoints.",
-    "coverage": "Abgedeckt sind nur Dateien, die der Agent bearbeitet hat. Befehle und MCP-Werkzeuge können ebenfalls Dateien und externe Systeme ändern; diese Wirkungen werden hier nicht zurückgenommen.",
+    "coverage": "Vom Agenten bearbeitete Dateien sind exakt abgedeckt. In einem Git-Arbeitsverzeichnis sind auch von Befehlen geänderte Dateien durch einen Schnappschuss je Zug abgedeckt. Wirkungen außerhalb des Ordners, ignorierte und sehr große Dateien, laufende Prozesse, Datenbanken und MCP-Werkzeuge werden nicht zurückgesetzt.",
     "historyKept": "Setzt Dateien auf den Stand vor dem gewählten Zug zurück, einschließlich späterer Änderungen durch den Agenten. Das vollständige Gespräch bleibt erhalten.",
     "noCheckpoint": "This turn has no recorded file checkpoint.",
     "restoring": "Restoring files…",
@@ -812,16 +864,16 @@
     "empty": "Noch keine Datei-Kontrollpunkte.",
     "stateNeedsAttention": "Aufmerksamkeit nötig",
     "previewThisTurn": "Wiederherstellung prüfen",
-    "restoreExplains": "Die Wiederherstellung setzt jede Datei, die der Agent in diesem oder einem späteren Zug bearbeitet hat, auf den Stand vor diesem Zug zurück. Befehle und MCP-Wirkungen werden nicht rückgängig gemacht, das Gespräch selbst bleibt erhalten.",
+    "restoreExplains": "Die Wiederherstellung setzt die hier aufgeführten Dateien, also die vom Agenten bearbeiteten und die von Befehlen in diesem oder einem späteren Zug geänderten, auf den Stand vor diesem Zug zurück. Das Gespräch selbst bleibt erhalten.",
     "confirmTitle": "Diese Dateien wiederherstellen?",
-    "confirmMessage": "Die in diesem Zug bearbeiteten Dateien kehren in ihren Stand davor zurück. Das schreibt in den Arbeitsbereich und lässt sich von hier nicht rückgängig machen.",
+    "confirmMessage": "Die aufgeführten Dateien kehren in ihren Stand vor diesem Zug zurück. Das schreibt in den Arbeitsbereich und lässt sich von hier nicht rückgängig machen.",
     "files_one": "{{count}} Datei",
     "files_other": "{{count}} Dateien",
     "commands_one": "{{count}} Befehl",
     "commands_other": "{{count}} Befehle",
     "commandCount_one": "{{count}} genehmigter Befehl lief in diesem Zug.",
     "commandCount_other": "{{count}} genehmigte Befehle liefen in diesem Zug.",
-    "commandEffectsDetail": "Befehlswirkungen werden nicht erfasst oder zurückgenommen: ein Befehl kann Dateien überall dort anlegen, ändern, verschieben oder löschen, wo er hinreicht, auch außerhalb dieses Arbeitsbereichs. Zurückgesetzt werden nur Dateien, die der Agent bearbeitet hat.",
+    "commandEffectsDetail": "Ein Befehl kann Dateien überall dort ändern, wo er hinreicht. Was er innerhalb eines Git-Arbeitsverzeichnisses geändert hat, steht hier und wird aus dem Schnappschuss zurückgesetzt; alles andere nicht.",
     "commandUnknown": "At least one command's outcome is unknown; inspect the workspace before restoring.",
     "previewing": "Checking current files…",
     "preview": "File restore preview",
@@ -829,6 +881,36 @@
     "deleteFile": "Delete created file",
     "blocked": "Restore is unavailable. Resolve conflicts or wait for overlapping native work to finish, then refresh the preview.",
     "restore": "Restore these files",
+    "snapshot": {
+      "commandFile": "von einem Befehl geändert",
+      "commandFiles": "Von Befehlen geänderte Dateien: {{count}}",
+      "binary": "Binärdatei, nichts als Text zu vergleichen. Sie wird Byte für Byte zurückgesetzt.",
+      "textOmitted": "Zu groß für die Anzeige. Sie wird Byte für Byte zurückgesetzt.",
+      "limits": "Ein Schnappschuss enthält keine ignorierten Dateien, keine nicht verfolgten Dateien über 2 MiB, keine verfolgten Dateien über 64 MiB, keine Verknüpfungen und keine verschachtelten Repositorys. Wirkungen außerhalb des Ordners, laufende Prozesse, Datenbanken und MCP-Werkzeuge kann er nicht rückgängig machen. Leer gewordene Ordner bleiben.",
+      "status": {
+        "captured": "{{root}}: Schnappschuss vor diesem Zug erstellt.",
+        "not_git": "{{root}}: kein Git-Arbeitsverzeichnis, daher werden von Befehlen hier geänderte Dateien nicht zurückgesetzt.",
+        "timed_out": "{{root}}: der Schnappschuss dauerte zu lange und wurde aufgegeben, daher werden von Befehlen hier geänderte Dateien nicht zurückgesetzt.",
+        "too_slow": "{{root}}: dieser Ordner ist für Schnappschüsse zu langsam, dieser Chat versucht es nicht mehr, und von Befehlen hier geänderte Dateien werden nicht zurückgesetzt.",
+        "failed": "{{root}}: der Schnappschuss ist fehlgeschlagen, daher werden von Befehlen hier geänderte Dateien nicht zurückgesetzt.",
+        "none": "{{root}}: kein Schnappschuss für diesen Zug, daher werden von Befehlen hier geänderte Dateien nicht zurückgesetzt. Ältere Schnappschüsse werden entfernt, um Speicherplatz zu sparen."
+      },
+      "partial": "Ein späterer Zug hat keinen vollständigen Schnappschuss, daher kann hier fehlen, was seine Befehle geändert haben.",
+      "skipped": "Nicht im Schnappschuss und unverändert gelassen ({{count}}):",
+      "skipReason": {
+        "too_large": "zu groß",
+        "link": "Verknüpfung",
+        "nested_repository": "verschachteltes Repository",
+        "unreadable": "nicht lesbar",
+        "unsupported_name": "Name nicht unterstützt"
+      },
+      "left": "Nicht gelöscht, weil der Schnappschuss nicht zeigen kann, dass dieser Zug sie erstellt hat:",
+      "leftReason": {
+        "ignore_rules_changed": "Ignorierregeln haben sich geändert",
+        "not_all_skips_named": "zu viele Dateien außerhalb des Schnappschusses",
+        "older_than_turn": "älter als dieser Zug"
+      }
+    },
     "result": {
       "completed": "Files restored. Conversation history is preserved.",
       "cancelled": "Restore cancelled and applied changes undone.",
@@ -889,11 +971,110 @@
       "interrupted": "Compaction interrupted. Refresh and preview again to retry."
     }
   },
+  "preview": {
+    "title": "Browser-Vorschau",
+    "address": "Adresse für die Vorschau",
+    "open": "Öffnen",
+    "pick": "Element auswählen",
+    "stopPicking": "Auswahl beenden",
+    "close": "Vorschau schließen",
+    "seenPorts": "In diesem Chat gesehene Ports:",
+    "hint": "Öffnet sich in einem eigenen Fenster. Die Seite hat keinen Zugriff auf die App.",
+    "pickingHint": "Klicke im Vorschaufenster auf ein Element. Esc bricht ab.",
+    "showing": "Angezeigt: {{url}}",
+    "failed": "Die Vorschau hat nicht geantwortet."
+  },
+  "git": {
+    "title": "Git",
+    "refresh": "Aktualisieren",
+    "loading": "Repository wird gelesen…",
+    "noProject": "Öffnen Sie ein Projekt, um Git zu verwenden.",
+    "repository": "Repository",
+    "detached": "Losgelöster HEAD",
+    "noUpstream": "Kein Upstream",
+    "aheadBehind": "{{ahead}} voraus, {{behind}} zurück",
+    "staged": "Vorgemerkt",
+    "unstaged": "Änderungen",
+    "nothingChanged": "Keine Änderungen.",
+    "stage": "{{path}} vormerken",
+    "unstage": "Vormerkung von {{path}} aufheben",
+    "stageAll": "Alle vormerken",
+    "unstageAll": "Alle Vormerkungen aufheben",
+    "messageLabel": "Commit-Nachricht",
+    "messagePlaceholder": "Was bewirkt dieser Commit?",
+    "writeMessage": "Nachricht schreiben",
+    "writeMessageTitle": "Sendet den Diff einmal an das aktive Modell und fügt dessen Antwort hier ein",
+    "writingMessage": "Wird geschrieben…",
+    "commit": "Commit",
+    "commitHint": "Merken Sie eine Datei vor, um sie zu committen.",
+    "push": "Push",
+    "createPr": "PR erstellen",
+    "prTitle": "Titel des Pull Requests",
+    "prTitlePlaceholder": "Titel (leer: gh übernimmt ihn aus den Commits)",
+    "prBody": "Beschreibung",
+    "prCreate": "Pull Request erstellen",
+    "running": "Läuft…",
+    "selectFile": "Wählen Sie eine Datei aus, um ihren Diff zu sehen.",
+    "failed": "Der Befehl ist fehlgeschlagen.",
+    "gitMissing": "git wurde im PATH nicht gefunden. Installieren Sie Git und starten Sie AI Bridge neu.",
+    "ghMissing": "gh wurde im PATH nicht gefunden. Installieren Sie die GitHub CLI und führen Sie dann gh auth login aus.",
+    "beyondConversation": "Außerdem im Arbeitsverzeichnis geändert: {{count}}",
+    "beyondOpen": "Diff ansehen"
+  },
+  "undoTurn": {
+    "menu": "Diese Runde rückgängig machen…",
+    "title": "Diese Runde rückgängig machen",
+    "explains": "Stellt die Dateien wie vor dieser Runde wieder her und öffnet dann einen neuen Chat, der direkt davor abzweigt, mit Ihrer Nachricht wieder im Eingabefeld. Dieser Chat bleibt unverändert.",
+    "confirmTitle": "Diese Runde rückgängig machen?",
+    "confirmMessage": "Die angezeigten Dateien werden geschrieben, dann geht die Unterhaltung auf einem neuen Zweig zurück.",
+    "noFiles": "Diese Runde hat keine Dateiänderung hinterlassen, die wiederherzustellen wäre. Nur die Unterhaltung geht zurück, auf einem neuen Zweig.",
+    "button": "Diese Runde rückgängig machen",
+    "forkFailed": "Die Dateien wurden wiederhergestellt, die Unterhaltung jedoch nicht zurückgesetzt. Verwenden Sie bei dieser Nachricht „Unterhaltung abzweigen“."
+  },
   "panels": {
     "close": "Panel schließen",
     "resize": "Panel-Größe ändern"
   },
+  "chatFind": {
+    "label": "Im Chat suchen",
+    "placeholder": "Im Chat suchen",
+    "count": "{{current}} von {{total}}",
+    "countTruncated": "{{current}} von {{total}}+",
+    "noResults": "Keine Ergebnisse",
+    "next": "Nächster Treffer",
+    "previous": "Vorheriger Treffer",
+    "close": "Schließen"
+  },
+  "pasteAttachment": {
+    "failed": "Der eingefügte Text konnte nicht als Anhang gespeichert werden."
+  },
+  "nativeTransfer": {
+    "export": "Integrierten Chat exportieren",
+    "import": "Integrierten Chat importieren",
+    "exported": "Chat exportiert",
+    "imported": "Chat importiert",
+    "failed": "Das ging nicht: {{error}}"
+  },
+  "unattended": {
+    "title": "Abgelehnt, während niemand da war: {{count}}",
+    "more": "und {{count}} weitere",
+    "dismiss": "Schließen"
+  },
+  "projectRules": {
+    "notice": "Die Regeldateien dieses Ordners sind Teil des Prompts:"
+  },
+  "exportChat": {
+    "action": "Als Markdown exportieren",
+    "saved": "Chat exportiert",
+    "failed": "Chat konnte nicht exportiert werden: {{error}}",
+    "user": "Du",
+    "assistant": "Assistent",
+    "tool": "Werkzeug: {{name}}",
+    "result": "Ergebnis"
+  },
   "terminal": {
+    "addToChat": "Zum Chat hinzufügen",
+    "linkHint": "Zum Öffnen Strg oder Cmd gedrückt halten und klicken",
     "title": "Terminal",
     "empty": "Kein Terminal geöffnet. Mit + eines in diesem Projekt starten.",
     "loading": "Terminal wird geladen…",
@@ -917,7 +1098,14 @@
     "closeViewer": "Betrachter schließen",
     "tooLarge": "Diese Datei ist größer als die {{limit}} KB, die der Betrachter liest ({{bytes}} Bytes), und wurde daher nicht geöffnet. Verwenden Sie das Terminal oder Ihren Editor.",
     "binary": "Das sieht nach einer Binärdatei aus und wird daher nicht angezeigt.",
-    "bytes": "{{bytes}} Bytes"
+    "bytes": "{{bytes}} Bytes",
+    "searchPlaceholder": "In Dateien suchen",
+    "searchRegex": "Regulärer Ausdruck",
+    "searching": "Suche läuft…",
+    "searchEmpty": "Keine Treffer",
+    "searchTruncated": "Die ersten {{count}} Treffer werden angezeigt.",
+    "searchTimedOut": "Beim Zeitlimit abgebrochen: Einige Dateien wurden nicht durchsucht.",
+    "searchSkippedLarge": "{{count}} Dateien waren zu groß für die Suche."
   },
   "processes": {
     "running_one": "{{count}} Hintergrundprozess läuft",
@@ -925,6 +1113,11 @@
     "stop": "Beenden",
     "stopAll": "Alle beenden",
     "stopFailed": "Der Prozess konnte nicht beendet werden.",
+    "showOutput": "Ausgabe anzeigen",
+    "hideOutput": "Ausgabe ausblenden",
+    "noOutput": "Noch keine Ausgabe.",
+    "outputUnavailable": "Die Ausgabe dieses Prozesses ist nicht verfügbar.",
+    "outputTail": "Das Ende der Ausgabe",
     "startProcessTitle": "Einen Hintergrundprozess starten?",
     "keepsRunning": "Dieser Prozess hat kein Zeitlimit: Er läuft nach der Antwort weiter, bis Sie ihn beenden, dieser Chat beendet oder gelöscht wird oder die App schließt. Unter Windows ist ein in der Sandbox gestarteter Server aus einem normalen Browser nicht erreichbar (AppContainer-Loopback braucht eine Administrator-Ausnahme, die die App nicht hinzufügt); Watcher, Builds und Testläufe sind der beabsichtigte Einsatz."
   },
@@ -947,5 +1140,8 @@
     "resume": "Fortsetzen",
     "clear": "Entfernen",
     "nextTurn": "Das Ziel ist noch nicht erreicht, der Agent arbeitet weiter"
+  },
+  "quoteSelection": {
+    "action": "Zitieren"
   }
 }

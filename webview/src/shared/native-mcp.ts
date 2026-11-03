@@ -74,6 +74,8 @@ export interface NativeMcpServersResult {
   servers: NativeMcpServer[];
   configPath: string;
   supportedProtocolVersions: string[];
+  /** The Code Mode setting in the global file, the only place it is read from. */
+  codeMode?: boolean;
 }
 
 export interface NativeMcpPermissionPreview {

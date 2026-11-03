@@ -31,10 +31,16 @@ export enum SettingKey {
   HARNESS = 'harness',
   // Where each ACP harness runs from when it is not on PATH (executable, npm folder or source checkout).
   HARNESS_PATHS = 'harnessPaths',
+  // The first-run setup of the built-in agent was finished or skipped. Global only.
+  NATIVE_SETUP_CLOSED = 'nativeSetupClosed',
+  // A new built-in chat reaches MCP tools through a small search and run surface. Global only.
+  MCP_CODE_MODE = 'mcpCodeMode',
   // Experimental local computer-use MCP server.
   COMPUTER_USE = 'computerUse',
   // The built-in agent uses computer use without an approval for each action. Global only.
   COMPUTER_USE_FULL_CONTROL = 'computerUseFullControl',
+  // The built-in agent names a new chat with one short provider request. Global only.
+  GENERATE_CHAT_TITLES = 'generateChatTitles',
   // Experimental web page and shader tools MCP server.
   WEB_TOOLS = 'webTools',
   // Models that do not read images; their images are sent as a text description.
@@ -61,6 +67,11 @@ export enum SettingKey {
   // Look for a newer AI Bridge once, shortly after it starts. Global only: it is decided before any
   // project is open. Nothing is downloaded until the user chooses to install.
   CHECK_FOR_UPDATES_ON_START = 'checkForUpdatesOnStart',
+  // Which releases are offered: 'stable', or 'beta' for early ones as well. Global only.
+  UPDATE_CHANNEL = 'updateChannel',
+  // Keys the user rebound in Settings: shortcut id to combination, only the ones that differ
+  // from the default (`@/shortcuts/registry`). Global only: keys belong to the person.
+  SHORTCUTS = 'shortcuts',
   // Column of dots at the transcript's start edge, one per user send; a click
   // scrolls to that send.
   MESSAGE_NAVIGATOR = 'messageNavigator',
@@ -147,6 +158,13 @@ export enum DockItemId {
   TERMINAL = 'terminal',
   /** The project file tree and its read-only viewer. */
   FILES = 'files',
+  GIT = 'git',
+  /** The browser preview: a page in a window of its own, and picking an element in it. */
+  PREVIEW = 'preview',
+  /** Save this built-in chat as one file. */
+  EXPORT_NATIVE_CHAT = 'exportNativeChat',
+  /** Make a new built-in chat out of an exported file. */
+  IMPORT_NATIVE_CHAT = 'importNativeChat',
   // A layout saved with a removed id ('tokenBattery', 'tunnel',
   // 'accountSwitcher', 'newTab', 'settings') simply drops it — normalizeDockLayout
   // discards ids it does not recognize. New tab left the dock because its button
@@ -223,8 +241,11 @@ export interface SettingsState {
   [SettingKey.REASONING_EFFORT]: ReasoningEffort;
   [SettingKey.HARNESS]: HarnessId;
   [SettingKey.HARNESS_PATHS]: Partial<Record<AcpHarnessId, string | null>>;
+  [SettingKey.NATIVE_SETUP_CLOSED]: boolean;
+  [SettingKey.MCP_CODE_MODE]: boolean;
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
+  [SettingKey.GENERATE_CHAT_TITLES]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: string[];
@@ -239,6 +260,8 @@ export interface SettingsState {
   [SettingKey.SOFT_WRAP]: boolean;
   [SettingKey.LOW_RESOURCE_MODE]: boolean;
   [SettingKey.CHECK_FOR_UPDATES_ON_START]: boolean;
+  [SettingKey.UPDATE_CHANNEL]: 'stable' | 'beta';
+  [SettingKey.SHORTCUTS]: Record<string, string>;
   [SettingKey.MESSAGE_NAVIGATOR]: boolean;
   [SettingKey.USER_MESSAGE_COLOR]: string | null;
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: string | null;
@@ -266,8 +289,11 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.REASONING_EFFORT]: 'auto',
   [SettingKey.HARNESS]: DEFAULT_HARNESS,
   [SettingKey.HARNESS_PATHS]: {},
+  [SettingKey.NATIVE_SETUP_CLOSED]: false,
+  [SettingKey.MCP_CODE_MODE]: false,
   [SettingKey.COMPUTER_USE]: false,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: false,
+  [SettingKey.GENERATE_CHAT_TITLES]: true,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: ['GLM-5.3-Flash', 'GLM-5.3-Flash-Low'],
@@ -282,6 +308,8 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.SOFT_WRAP]: false,
   [SettingKey.LOW_RESOURCE_MODE]: false,
   [SettingKey.CHECK_FOR_UPDATES_ON_START]: true,
+  [SettingKey.UPDATE_CHANNEL]: 'stable',
+  [SettingKey.SHORTCUTS]: {},
   [SettingKey.MESSAGE_NAVIGATOR]: true,
   [SettingKey.USER_MESSAGE_COLOR]: null,
   [SettingKey.MESSAGE_NAVIGATOR_COLOR]: null,
@@ -296,7 +324,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
   [SettingKey.AUTO_RESUME_ON_LIMIT]: true,
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,
-  [SettingKey.DOCK_LAYOUT]: { order: [], visible: [DockItemId.TERMINAL, DockItemId.FILES] },
+  [SettingKey.DOCK_LAYOUT]: { order: [], visible: [DockItemId.TERMINAL, DockItemId.FILES, DockItemId.GIT, DockItemId.PREVIEW] },
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: true,
   [SettingKey.TASK_TEMPLATES]: [],
   [SettingKey.CONTEXT_WARNING_TOKENS]: 32000,

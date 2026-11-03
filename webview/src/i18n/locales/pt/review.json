@@ -90,6 +90,50 @@
     "accept": "Aceitar",
     "acceptNone": "Todas as alterações foram recusadas, não há nada para aceitar."
   },
+  "comment": {
+    "add": "Comentar a linha {{line}}",
+    "addNoLine": "Comentar esta linha",
+    "title": "Comentário sobre a linha {{line}}",
+    "titleRemoved": "Comentário sobre a linha removida {{line}}",
+    "titleNoLine": "Comentário sobre esta linha",
+    "placeholder": "O que o agente deve saber sobre esta linha?",
+    "hint": "As setas para cima e para baixo movem entre as linhas. Enter escreve um comentário na linha selecionada.",
+    "composerHint": "Vai para a caixa do chat, onde você pode alterá-lo antes de enviar.",
+    "save": "Adicionar ao chat"
+  },
+  "panel": {
+    "resize": "Redimensionar a revisão"
+  },
+  "views": {
+    "label": "Visualizações da revisão",
+    "conversation": "Conversa",
+    "turns": "Por turno",
+    "tree": "Árvore de trabalho",
+    "noChanges": "Esta conversa não tem alterações de arquivos registradas."
+  },
+  "turns": {
+    "label": "Turnos",
+    "empty": "Nenhum turno carregado aqui alterou um arquivo ou executou um comando.",
+    "turn": "Turno {{number}}",
+    "noLabel": "(sem texto)",
+    "noFiles": "Este turno não registrou nenhuma edição de arquivo.",
+    "commands": "Comandos executados neste turno: {{count}}. O que eles alteraram não aparece aqui; veja Árvore de trabalho.",
+    "ledger": "O checkpoint deste turno contém {{count}} arquivos. Edições que não estão nas mensagens carregadas, como as de um agente filho, não são mostradas aqui."
+  },
+  "tree": {
+    "basis": "O que o git diff diz agora, incluindo o que os comandos e você alteraram.",
+    "project": "Projeto",
+    "refresh": "Atualizar",
+    "loading": "Lendo o git…",
+    "empty": "A árvore de trabalho não tem alterações.",
+    "files": "Arquivos alterados",
+    "staged": "Preparado",
+    "unstaged": "Não preparado",
+    "untracked": "Arquivo novo",
+    "truncated": "Só o início deste diff é mostrado: é longo demais para ler aqui.",
+    "noText": "O git não mostra linhas para este arquivo.",
+    "gitMissing": "O git não foi encontrado no PATH. Instale o Git e reinicie o AI Bridge."
+  },
   "session": {
     "revertTitle": "Reverter",
     "revertBasis": "Disponível apenas enquanto o ficheiro corresponder ao que esta edição escreveu.",

@@ -8,6 +8,15 @@ import { NativeModelRow } from '../Model/NativeModelRow';
 import { NativeProviderTestRow } from '../Model/NativeProviderTestRow';
 import { NativeCommandEnvRow } from '../Model/NativeCommandEnvRow';
 import { NativeConnectionTitle } from '../Model/NativeConnectionTitle';
+import { NativeContextWindowRow } from '../Model/NativeContextWindowRow';
+import { NativeReasoningEffortRow } from '../Model/NativeReasoningEffortRow';
+import { NativeHeadersRow } from '../Model/NativeHeadersRow';
+import { NativeExtraBodyRow } from '../Model/NativeExtraBodyRow';
+import { NativeReplayReasoningRow } from '../Model/NativeReplayReasoningRow';
+import { NativeSideModelRow } from '../Model/NativeSideModelRow';
+import { NativeSummaryModelRow } from '../Model/NativeSummaryModelRow';
+import { NativePromptCacheKeyRow } from '../Model/NativePromptCacheKeyRow';
+import { NativeCacheMarkersRow } from '../Model/NativeCacheMarkersRow';
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
@@ -217,5 +226,194 @@ describe('native provider settings IPC', () => {
     fireEvent.click(move);
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not move the key');
     expect(screen.getByText('Stored in a file in your profile')).toBeInTheDocument();
+  });
+
+  it('chooses a reasoning effort, and Default clears it so a refusing gateway can be cured', async () => {
+    let current: Record<string, unknown> = { ...profile, reasoningEffort: 'max' };
+    send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
+      if (type === MessageType.UPDATE_NATIVE_PROVIDER) {
+        current = { ...current, ...payload };
+        if (current.reasoningEffort === null) delete current.reasoningEffort;
+      }
+      return current;
+    });
+    const client = createTestQueryClient();
+    render(<NativeReasoningEffortRow />, { wrapper: makeQueryWrapper(client) });
+    const select = screen.getByRole('button', { name: 'Reasoning effort' });
+    await waitFor(() => expect(select).toHaveTextContent('Max'));
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole('option', { name: 'Default' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { reasoningEffort: null }));
+    await waitFor(() => expect(select).toHaveTextContent('Default'));
+    fireEvent.click(select);
+    fireEvent.click(screen.getByRole('option', { name: 'Low' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { reasoningEffort: 'low' }));
+  });
+
+  it('saves request headers as an object, refuses what is not one and clears when empty', async () => {
+    send.mockImplementation(async () => ({ ...profile, headers: { 'x-team': 'core' } }));
+    const client = createTestQueryClient();
+    render(<NativeHeadersRow />, { wrapper: makeQueryWrapper(client) });
+    const input = screen.getByLabelText('Request headers');
+    await waitFor(() => expect(JSON.parse((input as HTMLTextAreaElement).value)).toEqual({ 'x-team': 'core' }));
+    // Leaving it untouched saves nothing.
+    fireEvent.blur(input);
+    expect(send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, expect.anything());
+    for (const invalid of ['{not json', '["x-team"]', '"x-team"', 'null']) {
+      fireEvent.change(input, { target: { value: invalid } });
+      fireEvent.blur(input);
+      expect(screen.getByRole('alert')).toHaveTextContent('Enter a JSON object');
+    }
+    expect(send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, expect.anything());
+    fireEvent.change(input, { target: { value: '{"x-team":"platform"}' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(input);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { headers: { 'x-team': 'platform' } }));
+    fireEvent.change(input, { target: { value: '  ' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { headers: null }));
+  });
+
+  it('shows the core\'s own reason when it refuses a header, and names the options for extra body', async () => {
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.UPDATE_NATIVE_PROVIDER) throw new Error('headers may not set authorization');
+      return profile;
+    });
+    const client = createTestQueryClient();
+    render(<><NativeHeadersRow /><NativeExtraBodyRow /></>, { wrapper: makeQueryWrapper(client) });
+    expect(screen.getByText(/tool_stream or thinking\.clear_thinking/)).toBeInTheDocument();
+    const input = screen.getByLabelText('Request headers');
+    fireEvent.change(input, { target: { value: '{"authorization":"Bearer x"}' } });
+    fireEvent.blur(input);
+    expect(await screen.findByRole('alert')).toHaveTextContent('headers may not set authorization');
+  });
+
+  it('saves the extra body and says when the protocol does not use it', async () => {
+    send.mockImplementation(async () => ({ ...profile, protocol: 'anthropic_messages' }));
+    const client = createTestQueryClient();
+    render(<NativeExtraBodyRow />, { wrapper: makeQueryWrapper(client) });
+    expect(await screen.findByText('Used only with the OpenAI-compatible protocol.')).toBeInTheDocument();
+    const input = screen.getByLabelText('Extra request body');
+    fireEvent.change(input, { target: { value: '{"tool_stream":true,"thinking":{"clear_thinking":false}}' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER,
+      { extraBody: { tool_stream: true, thinking: { clear_thinking: false } } }));
+  });
+
+  it('turns reasoning replay on and off', async () => {
+    const client = createTestQueryClient();
+    render(<NativeReplayReasoningRow />, { wrapper: makeQueryWrapper(client) });
+    const toggle = screen.getByRole('switch', { name: 'Replay reasoning' });
+    await waitFor(() => expect(client.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
+    fireEvent.click(toggle);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { replayReasoning: true }));
+  });
+
+  it('saves a side model from the box or the gateway list and clears it with an empty box', async () => {
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_MODELS) return { models: ['cheap-model'], source: 'gateway' };
+      return { ...profile, id: 'default', sideModel: 'old-model' };
+    });
+    const client = createTestQueryClient();
+    render(<NativeSideModelRow />, { wrapper: makeQueryWrapper(client) });
+    const input = screen.getByLabelText('Side model');
+    await waitFor(() => expect(input).toHaveValue('old-model'));
+    fireEvent.change(input, { target: { value: '  ' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { sideModel: null }));
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'cheap-model' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { sideModel: 'cheap-model' }));
+  });
+
+  it('offers summaries by the side model only when a side model is set', async () => {
+    send.mockImplementation(async () => profile);
+    const client = createTestQueryClient();
+    const first = render(<NativeSummaryModelRow />, { wrapper: makeQueryWrapper(client) });
+    await waitFor(() => expect(client.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
+    expect(screen.getByRole('switch', { name: 'Summaries use the side model' })).toBeDisabled();
+    first.unmount();
+    send.mockImplementation(async () => ({ ...profile, sideModel: 'cheap-model' }));
+    const second = createTestQueryClient();
+    render(<NativeSummaryModelRow />, { wrapper: makeQueryWrapper(second) });
+    await waitFor(() => expect(second.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
+    const toggle = screen.getByRole('switch', { name: 'Summaries use the side model' });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    fireEvent.click(toggle);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { summariesUseSideModel: true }));
+  });
+
+  it('shows the cache key on by default and the markers off, and saves each switch', async () => {
+    const client = createTestQueryClient();
+    render(<><NativePromptCacheKeyRow /><NativeCacheMarkersRow /></>, { wrapper: makeQueryWrapper(client) });
+    await waitFor(() => expect(client.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
+    const key = screen.getByRole('switch', { name: 'Per-chat cache key' });
+    const markers = screen.getByRole('switch', { name: 'Cache markers' });
+    expect(key).toBeChecked();
+    expect(markers).not.toBeChecked();
+    fireEvent.click(key);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { promptCacheKey: false }));
+    await waitFor(() => expect(markers).toBeEnabled());
+    fireEvent.click(markers);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { cacheMarkers: true }));
+  });
+
+  it('says where the window comes from and asks the gateway once when nothing was typed', async () => {
+    let gateway = false;
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_MODELS) {
+        gateway = true;
+        return { models: ['GLM-5.3-Flash'], source: 'gateway' };
+      }
+      return { ...profile, id: 'default', ...(gateway
+        ? { effectiveContextWindow: 500_000, contextWindowSource: 'gateway' }
+        : { effectiveContextWindow: 1_000_000, contextWindowSource: 'default' }) };
+    });
+    const client = createTestQueryClient();
+    render(<NativeContextWindowRow />, { wrapper: makeQueryWrapper(client) });
+    // The answer changes the source, so the default may be gone by the time this looks.
+    expect(await screen.findByText(/from the gateway/)).toHaveTextContent((500_000).toLocaleString());
+    expect(screen.getByLabelText('Context window (tokens)')).toHaveAttribute('placeholder', '500000');
+    expect(send.mock.calls.filter(([type]) => type === MessageType.GET_NATIVE_MODELS))
+      .toEqual([[MessageType.GET_NATIVE_MODELS, { profileId: 'default' }]]);
+  });
+
+  it('keeps the default on show when the gateway cannot say, and the number stays editable', async () => {
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_MODELS) {
+        return { models: ['GLM-5.3-Flash'], source: 'default', error: 'HTTP 502' };
+      }
+      return { ...profile, id: 'default', effectiveContextWindow: 1_000_000, contextWindowSource: 'default' };
+    });
+    const client = createTestQueryClient();
+    render(<NativeContextWindowRow />, { wrapper: makeQueryWrapper(client) });
+    expect(await screen.findByText(/default for GLM-5\.3-Flash/)).toBeInTheDocument();
+    const input = screen.getByLabelText('Context window (tokens)');
+    fireEvent.change(input, { target: { value: '200000' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { contextWindow: 200000 }));
+  });
+
+  it('does not ask the gateway for a window the user typed, and says it is theirs', async () => {
+    send.mockImplementation(async () => ({ ...profile, id: 'default', contextWindow: 64000,
+      effectiveContextWindow: 64000, contextWindowSource: 'user' }));
+    const client = createTestQueryClient();
+    render(<NativeContextWindowRow />, { wrapper: makeQueryWrapper(client) });
+    expect(await screen.findByText(/set by you/)).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalledWith(MessageType.GET_NATIVE_MODELS, expect.anything());
+  });
+
+  it('offers the default model and says the gateway\'s words when the list fails', async () => {
+    send.mockImplementation(async (type: string) => (type === MessageType.GET_NATIVE_MODELS
+      ? { models: ['GLM-5.3-Flash'], source: 'default', error: 'The gateway answered 502: upstream down' }
+      : { ...profile, id: 'default' }));
+    const client = createTestQueryClient();
+    render(<NativeModelRow />, { wrapper: makeQueryWrapper(client) });
+    const refresh = await screen.findByRole('button', { name: /Refresh/ });
+    await waitFor(() => expect(refresh).toBeEnabled());
+    await act(async () => { fireEvent.click(refresh); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('upstream down');
+    expect(screen.getByRole('button', { name: 'GLM-5.3-Flash' })).toBeInTheDocument();
+    expect(screen.getByLabelText('AI Bridge model')).toBeEnabled();
   });
 });

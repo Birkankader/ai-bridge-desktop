@@ -149,6 +149,9 @@ pub struct ContextBudgetView {
     pub context_window: i64,
     pub max_output_tokens: i64,
     pub compact_at: i64,
+    /// How much of the last prompt the provider served from its cache. `None` when it said nothing
+    /// about a cache, so the payload has no such field and the label shows nothing.
+    pub cached_prompt_tokens: Option<i64>,
 }
 
 impl ContextBudgetView {
@@ -159,6 +162,9 @@ impl ContextBudgetView {
         payload.insert("contextWindow".into(), json!(self.context_window));
         payload.insert("maxOutputTokens".into(), json!(self.max_output_tokens));
         payload.insert("compactAt".into(), json!(self.compact_at));
+        if let Some(cached) = self.cached_prompt_tokens {
+            payload.insert("cachedPromptTokens".into(), json!(cached));
+        }
         payload
     }
 }
@@ -172,6 +178,8 @@ pub struct ContextBudget {
     pub input_tokens: i64,
     pub output_tokens: i64,
     pub has_usage: bool,
+    /// The part of `input_tokens` the provider served from its cache, when it says so.
+    pub cached_prompt_tokens: Option<i64>,
     reported_window: Option<i64>,
     reported_output: Option<i64>,
     limits: HashMap<String, i64>,
@@ -251,6 +259,7 @@ impl ContextBudget {
             input_tokens: 0,
             output_tokens: 0,
             has_usage: false,
+            cached_prompt_tokens: None,
             reported_window: None,
             reported_output: None,
             limits: HashMap::new(),
@@ -280,6 +289,7 @@ impl ContextBudget {
             input_tokens: 0,
             output_tokens: 0,
             has_usage: false,
+            cached_prompt_tokens: None,
             reported_window: None,
             reported_output: None,
             limits: HashMap::new(),
@@ -364,6 +374,16 @@ impl ContextBudget {
         }
     }
 
+    /// What a native gateway's model list says, or the default for its model. It ranks as the CLI's
+    /// reported limits do: below the user's setting and below a limit learned from a provider error.
+    /// Answers whether anything changed, so the caller knows to publish.
+    pub fn report_limits(&mut self, window: Option<i64>, output: Option<i64>) -> bool {
+        let changed = self.reported_window != window || self.reported_output != output;
+        self.reported_window = window;
+        self.reported_output = output;
+        changed
+    }
+
     pub fn set_model(&mut self, model: &str) {
         if model == self.model {
             return;
@@ -418,6 +438,8 @@ impl ContextBudget {
             let reported = positive(Some(&Value::String(captures[1].to_owned())));
             self.input_tokens = reported.unwrap_or(self.input_tokens);
             self.has_usage = true;
+            // That prompt was refused, so nothing of it came from a cache.
+            self.cached_prompt_tokens = None;
         }
     }
 
@@ -624,6 +646,7 @@ impl ContextBudget {
             context_window: self.window(),
             max_output_tokens: self.max_output(),
             compact_at: self.compact_at(),
+            cached_prompt_tokens: self.cached_prompt_tokens.filter(|_| self.has_usage),
         }
     }
 
@@ -998,6 +1021,53 @@ mod tests {
             payload,
             r#"{"model":"m","totalTokens":1500,"contextWindow":200000,"maxOutputTokens":32000,"compactAt":150000}"#
         );
+    }
+
+    #[test]
+    fn a_native_budget_ranks_a_gateways_limits_below_the_user_and_a_learned_limit() {
+        let dir = tempfile::tempdir().unwrap();
+        let native = |configured| {
+            ContextBudget::native(
+                "model-x",
+                "https://gateway.example/v1",
+                dir.path(),
+                configured,
+            )
+        };
+        let mut reported = native(None);
+        assert_eq!(reported.view().context_window, 0);
+        assert!(reported.report_limits(Some(1_000_000), Some(128_000)));
+        assert!(!reported.report_limits(Some(1_000_000), Some(128_000)));
+        assert_eq!(reported.window(), 1_000_000);
+        assert_eq!(reported.compact_at(), 750_000);
+        assert!(reported.report_limits(None, None));
+        assert_eq!(reported.window(), 0);
+
+        let mut mine = native(Some(4000));
+        mine.report_limits(Some(1_000_000), None);
+        assert_eq!(mine.window(), 4000);
+
+        let mut learned = native(None);
+        learned.report_limits(Some(1_000_000), None);
+        learned.learn_error("maximum context length is 126000 tokens");
+        assert_eq!(learned.window(), 126_000);
+    }
+
+    #[test]
+    fn the_cache_share_shows_only_beside_a_usage_that_reported_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget =
+            ContextBudget::native("model-x", "https://gateway.example/v1", dir.path(), None);
+        budget.cached_prompt_tokens = Some(80);
+        // Without a usage the number describes nothing.
+        assert_eq!(budget.view().cached_prompt_tokens, None);
+        budget.input_tokens = 100;
+        budget.has_usage = true;
+        let payload = budget.view().to_payload();
+        assert_eq!(payload["cachedPromptTokens"], 80);
+        budget.learn_error(ERROR);
+        let payload = budget.view().to_payload();
+        assert!(!payload.contains_key("cachedPromptTokens"), "{payload:?}");
     }
 
     #[test]

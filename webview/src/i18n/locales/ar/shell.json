@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "تثبيت المحادثة",
+    "unpinChat": "إلغاء تثبيت المحادثة",
+    "unread": "غير مقروءة",
+    "pinned": "مثبّتة",
     "inChats": "في المحادثات",
     "searching": "جارٍ البحث…",
     "label": "المحادثات",
@@ -66,5 +70,20 @@
     "maximize": "تكبير",
     "restore": "استعادة",
     "close": "إغلاق"
+  },
+  "palette": {
+    "title": "لوحة الأوامر",
+    "placeholder": "اكتب أمرًا أو عنوان محادثة",
+    "empty": "لا نتائج",
+    "newChat": "محادثة جديدة",
+    "newWindow": "نافذة جديدة",
+    "searchChats": "البحث في المحادثات",
+    "toggleRail": "إظهار شريط الجلسات أو إخفاؤه",
+    "groupActions": "إجراء",
+    "groupSettings": "الإعدادات",
+    "groupPanels": "لوحة",
+    "groupModes": "وضع",
+    "groupCommands": "أمر",
+    "groupChats": "محادثة"
   }
 }

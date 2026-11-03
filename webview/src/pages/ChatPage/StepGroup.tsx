@@ -1,13 +1,17 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ChevronRightIcon } from '@heroicons/react/20/solid';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/utils/cn';
 import { StepGroupContext } from './message-renderers/ToolRenderers/common';
 import { EntryFrame } from './EntryFrame';
+import { CHAT_FIND_REVEAL_EVENT } from './find/findInTranscript';
 import type { StepRunSummary } from './groupStepRuns';
+import { useRememberedOpen } from './rememberedOpen';
 
 interface Props {
   summary: StepRunSummary;
+  /** What the reader's fold is remembered under: the id of the group's first entry. */
+  entryId?: string;
   /** The group's compact operations, each a full message row. */
   children: ReactNode;
 }
@@ -21,10 +25,22 @@ interface Props {
  * fails: the line says how many failed, and an approval has its own card above
  * the composer. A group never claims the task succeeded: "completed" means only
  * that every call has a successful result.
+ *
+ * The reader's fold survives leaving the chat and coming back (`rememberedOpen`).
+ * Find in chat opens a group when it reaches a match inside.
  */
-export function StepGroup({ summary, children }: Props) {
+export function StepGroup({ summary, entryId, children }: Props) {
   const { t, i18n } = useTranslation('chat');
-  const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useRememberedOpen(entryId && `steps-${entryId}`);
+  const open = choice ?? false;
+  const details = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const element = details.current;
+    if (!element) return;
+    const reveal = () => setChoice(true);
+    element.addEventListener(CHAT_FIND_REVEAL_EVENT, reveal);
+    return () => element.removeEventListener(CHAT_FIND_REVEAL_EVENT, reveal);
+  }, [setChoice]);
   const unhappy = summary.status === 'failed' || summary.status === 'declined';
   const parts = [
     summary.read.size > 0 && t('stepGroup.parts.read', { count: summary.read.size }),
@@ -38,6 +54,7 @@ export function StepGroup({ summary, children }: Props) {
   return (
     <EntryFrame>
       <details
+        ref={details}
         data-step-group
         data-status={summary.status}
         open={open}
@@ -48,7 +65,7 @@ export function StepGroup({ summary, children }: Props) {
             // Controlled through state so the reader's fold survives result
             // updates; `details` itself would otherwise keep its last native state.
             event.preventDefault();
-            setOpen(current => !current);
+            setChoice(!open);
           }}
           className="flex min-h-[34px] cursor-pointer list-none items-center gap-2.5 px-3 text-start text-[1.0385rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus [&::-webkit-details-marker]:hidden"
         >

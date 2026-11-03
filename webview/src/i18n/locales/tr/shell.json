@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "Sohbeti sabitle",
+    "unpinChat": "Sohbetin sabitlemesini kaldır",
+    "unread": "Okunmadı",
+    "pinned": "Sabitlendi",
     "inChats": "Sohbetlerde",
     "searching": "Aranıyor...",
     "label": "Sohbetler",
@@ -66,5 +70,20 @@
     "maximize": "Ekranı kapla",
     "restore": "Aşağı geri yükle",
     "close": "Kapat"
+  },
+  "palette": {
+    "title": "Komut paleti",
+    "placeholder": "Bir komut veya sohbet başlığı yazın",
+    "empty": "Eşleşme yok",
+    "newChat": "Yeni sohbet",
+    "newWindow": "Yeni pencere",
+    "searchChats": "Sohbetlerde ara",
+    "toggleRail": "Oturum şeridini göster veya gizle",
+    "groupActions": "Eylem",
+    "groupSettings": "Ayarlar",
+    "groupPanels": "Panel",
+    "groupModes": "Mod",
+    "groupCommands": "Komut",
+    "groupChats": "Sohbet"
   }
 }

@@ -14,8 +14,10 @@ import { CLOSE_SETTINGS_EVENT, openSettingsAt } from '@/utils/openSettingsAt';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useWorkflowState } from '@/contexts/WorkflowStateContext';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
+import { shortcutMatches } from '@/shortcuts/registry';
 import {
   NEW_CHAT_EVENT,
+  TOGGLE_COMMAND_PALETTE_EVENT,
   TOGGLE_RAIL_EVENT,
   isNewChatShortcut,
   isNewWindowShortcut,
@@ -277,6 +279,16 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       },
     });
 
+    // The app shell's command palette. A dialog that is open owns the keyboard, and the
+    // palette itself is one: the shell's listener closes it from there.
+    keyboardReg.register({
+      id: 'command-palette',
+      match: (e: KeyboardEvent) => shortcutMatches('command-palette', e),
+      execute: async () => {
+        window.dispatchEvent(new CustomEvent(TOGGLE_COMMAND_PALETTE_EVENT));
+      },
+    });
+
     // The rail's chat search: the same request `/resume` makes.
     keyboardReg.register({
       id: 'search-sessions',
@@ -314,7 +326,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
 
     keyboardReg.register({
       id: 'open-settings',
-      match: (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === ',',
+      match: (e: KeyboardEvent) => shortcutMatches('open-settings', e),
       execute: async () => {
         // The same keys that open Settings leave them again: one binding to
         // switch between the chat and its settings.
@@ -328,8 +340,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
 
     keyboardReg.register({
       id: 'open-model-menu',
-      match: (e: KeyboardEvent) =>
-        (e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'M' || e.key === 'm'),
+      match: (e: KeyboardEvent) => shortcutMatches('switch-model', e),
       execute: async () => {
         window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT));
       },
@@ -337,8 +348,7 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
 
     keyboardReg.register({
       id: 'rotate-model',
-      match: (e: KeyboardEvent) =>
-        (e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === '.' || e.key === '>'),
+      match: (e: KeyboardEvent) => shortcutMatches('rotate-model', e),
       execute: async () => {
         window.dispatchEvent(new CustomEvent(ROTATE_MODEL_EVENT));
       },

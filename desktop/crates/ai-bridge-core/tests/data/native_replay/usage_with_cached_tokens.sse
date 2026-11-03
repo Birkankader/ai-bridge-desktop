@@ -1,0 +1,6 @@
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":"Önbellekten."}}]}
+
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop"}],"usage":{"prompt_tokens":128,"completion_tokens":24,"total_tokens":152,"prompt_tokens_details":{"cached_tokens":96}}}
+
+data: [DONE]
+

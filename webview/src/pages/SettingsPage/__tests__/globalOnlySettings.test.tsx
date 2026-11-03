@@ -110,10 +110,20 @@ const CASES: Case[] = [
  * Global-only settings whose row sits on a page without the scope tabs (About), so there is no
  * project tab to make it read-only on. Its test is in About/__tests__/UpdatesSection.test.tsx.
  */
-const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [SettingKey.CHECK_FOR_UPDATES_ON_START];
+const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [SettingKey.CHECK_FOR_UPDATES_ON_START, SettingKey.UPDATE_CHANNEL];
+
+/**
+ * A panel like its neighbours on the page (commands, hooks) that always writes the global value, on
+ * either tab: a person's keys are not a program a project could choose, which is what the note says.
+ * Its test is in Behaviour/__tests__/ShortcutsPanel.test.tsx.
+ */
+const ALWAYS_WRITES_GLOBAL: string[] = [SettingKey.SHORTCUTS];
+
+/** No row at all: the first-run setup writes this mark, to the global scope, when it closes. */
+const NO_ROW: string[] = [SettingKey.NATIVE_SETUP_CLOSED];
 
 it('covers every setting the app treats as global-only', () => {
-  expect([...CASES.map((c) => c.key), ...ON_A_PAGE_WITHOUT_SCOPE_TABS].sort()).toEqual([...GLOBAL_ONLY_SETTING_KEYS].sort());
+  expect([...CASES.map((c) => c.key), ...ON_A_PAGE_WITHOUT_SCOPE_TABS, ...ALWAYS_WRITES_GLOBAL, ...NO_ROW].sort()).toEqual([...GLOBAL_ONLY_SETTING_KEYS].sort());
 });
 
 describe.each(CASES)('$key', (row) => {

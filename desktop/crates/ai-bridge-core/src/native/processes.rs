@@ -26,11 +26,266 @@ pub const MAX_PER_CHAT: usize = 4;
 pub const MAX_LOG_BYTES: u64 = 8 * 1024 * 1024;
 /// The most bytes one `read_process_output` call returns.
 pub const MAX_READ_BYTES: usize = 32 * 1024;
+/// The most ended processes one note names, and how much of each command it repeats. A chat runs at
+/// most four at once, so more than this waiting at one time means a very long wait.
+const NOTED_PROCESSES: usize = 8;
+const NOTED_COMMAND_CHARS: usize = 200;
+
+const NO_SUCH_PROCESS: &str = "No such background process in this chat";
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Where a chunk of terminal output stands inside an escape sequence.
+#[derive(Default, Clone, Copy)]
+enum AnsiState {
+    #[default]
+    Text,
+    Escape,
+    Intermediate,
+    Csi,
+    /// OSC, DCS and the other string sequences, which run to a terminator.
+    String,
+    StringEscape,
+}
+
+/// Removes terminal escape sequences and the other control characters from text, keeping tabs and
+/// line breaks. The state is kept between calls, so a sequence cut in two by a read still goes away.
+/// A sequence that never ends gives up at the end of its line instead of eating the output.
+#[derive(Default)]
+pub(crate) struct AnsiStripper {
+    state: AnsiState,
+}
+
+impl AnsiStripper {
+    pub(crate) fn push(&mut self, text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        for c in text.chars() {
+            self.state = match self.state {
+                AnsiState::Text => match c {
+                    '\u{1b}' => AnsiState::Escape,
+                    '\u{9b}' => AnsiState::Csi,
+                    '\u{90}' | '\u{98}' | '\u{9d}' | '\u{9e}' | '\u{9f}' => AnsiState::String,
+                    '\n' | '\t' | '\r' => {
+                        out.push(c);
+                        AnsiState::Text
+                    }
+                    c if c.is_control() => AnsiState::Text,
+                    c => {
+                        out.push(c);
+                        AnsiState::Text
+                    }
+                },
+                AnsiState::Escape => match c {
+                    '[' => AnsiState::Csi,
+                    ']' | 'P' | 'X' | '^' | '_' => AnsiState::String,
+                    '\u{20}'..='\u{2f}' => AnsiState::Intermediate,
+                    '\u{30}'..='\u{7e}' => AnsiState::Text,
+                    '\u{1b}' => AnsiState::Escape,
+                    c => {
+                        out.push(c);
+                        AnsiState::Text
+                    }
+                },
+                AnsiState::Intermediate => match c {
+                    '\u{20}'..='\u{2f}' => AnsiState::Intermediate,
+                    '\u{30}'..='\u{7e}' => AnsiState::Text,
+                    '\u{1b}' => AnsiState::Escape,
+                    c => {
+                        out.push(c);
+                        AnsiState::Text
+                    }
+                },
+                AnsiState::Csi => match c {
+                    '\u{20}'..='\u{3f}' => AnsiState::Csi,
+                    '\u{40}'..='\u{7e}' => AnsiState::Text,
+                    '\u{1b}' => AnsiState::Escape,
+                    c => {
+                        out.push(c);
+                        AnsiState::Text
+                    }
+                },
+                AnsiState::String => match c {
+                    '\u{7}' | '\u{9c}' => AnsiState::Text,
+                    '\u{1b}' => AnsiState::StringEscape,
+                    '\n' => {
+                        out.push('\n');
+                        AnsiState::Text
+                    }
+                    _ => AnsiState::String,
+                },
+                AnsiState::StringEscape => match c {
+                    '\\' => AnsiState::Text,
+                    '\u{1b}' => AnsiState::StringEscape,
+                    '\n' => {
+                        out.push('\n');
+                        AnsiState::Text
+                    }
+                    _ => AnsiState::String,
+                },
+            };
+        }
+        out
+    }
+}
+
+/// Program output as the model reads it: no escape codes, and a line a progress bar rewrote with `\r`
+/// shows only what the terminal would have left there. Saved files keep the original bytes.
+pub(crate) fn clean_output(text: &str) -> String {
+    let text = AnsiStripper::default().push(text);
+    if !text.contains('\r') {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut lines = text.split('\n').peekable();
+    while let Some(line) = lines.next() {
+        let line = line.trim_end_matches('\r');
+        out.push_str(line.rsplit('\r').next().unwrap_or(line));
+        if lines.peek().is_some() {
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// How much of `bytes` ends on a whole UTF-8 character. A read can stop inside one; the rest of it
+/// comes with the next read. Bytes that are simply not UTF-8 count as whole.
+pub(crate) fn complete_utf8_len(bytes: &[u8]) -> usize {
+    for back in 1..=bytes.len().min(3) {
+        let byte = bytes[bytes.len() - back];
+        if byte & 0xC0 == 0x80 {
+            continue;
+        }
+        let needed = match byte {
+            0xC0..=0xDF => 2,
+            0xE0..=0xEF => 3,
+            0xF0..=0xF7 => 4,
+            _ => 1,
+        };
+        return if needed > back {
+            bytes.len() - back
+        } else {
+            bytes.len()
+        };
+    }
+    bytes.len()
+}
+
+/// One chunk of a saved output from a byte cursor, as the model and the user read it, with the cursor
+/// the next read starts from. The cursor counts the file's own bytes.
+fn read_chunk(log: &Path, cursor: u64, total: u64) -> Result<(String, u64), String> {
+    let mut cursor = cursor.min(total);
+    let mut data = Vec::new();
+    let mut file = std::fs::File::open(log).map_err(|e| e.to_string())?;
+    file.seek(SeekFrom::Start(cursor))
+        .map_err(|e| e.to_string())?;
+    file.take(MAX_READ_BYTES as u64)
+        .read_to_end(&mut data)
+        .map_err(|e| e.to_string())?;
+    let whole = complete_utf8_len(&data);
+    if whole > 0 {
+        data.truncate(whole);
+    }
+    cursor += data.len() as u64;
+    Ok((clean_output(&String::from_utf8_lossy(&data)), cursor))
+}
+
+/// The background processes that ended since what the model last answered was sent. An ended process
+/// counts as told only once a request that carried it got an answer: a request that fails or a reply
+/// that breaks off told nobody. `viewThroughSeq` says how far the journal had come when that request's
+/// messages were built, because a retry after a long wait sends the messages it already has.
+fn ended_untold(records: &[Value]) -> Vec<&Value> {
+    let mut answered = false;
+    let mut told_through = 0;
+    for record in records.iter().rev() {
+        let event = &record["event"];
+        match event["type"].as_str() {
+            Some("provider_message") => answered = true,
+            Some("provider_request") if answered && event["purpose"] == "chat" => {
+                told_through = event["viewThroughSeq"]
+                    .as_u64()
+                    .or_else(|| record["seq"].as_u64())
+                    .unwrap_or(0);
+                break;
+            }
+            _ => {}
+        }
+    }
+    let mut ended: Vec<&Value> = records
+        .iter()
+        .rev()
+        .take_while(|record| record["seq"].as_u64().unwrap_or(0) > told_through)
+        .filter(|record| record["event"]["type"] == "process_ended")
+        .collect();
+    ended.reverse();
+    ended
+}
+
+fn ended_note(ended: &[&Value]) -> String {
+    let mut note = String::from(
+        "[AI Bridge notice, not from the user: background processes of this chat ended since your last reply.",
+    );
+    let shown = ended.len().saturating_sub(NOTED_PROCESSES);
+    if shown > 0 {
+        note.push_str(&format!("\n- {shown} earlier ones are left out here."));
+    }
+    for record in &ended[shown..] {
+        let event = &record["event"];
+        let how = if event["reason"] == "app_restart" {
+            "ended when the app closed; its exit code is unknown".to_owned()
+        } else if event["stopped"] == true {
+            "was stopped".to_owned()
+        } else if let Some(code) = event["exitCode"].as_i64() {
+            format!("exited with code {code}")
+        } else {
+            "ended; its exit code is unknown".to_owned()
+        };
+        let command: String = event["command"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(NOTED_COMMAND_CHARS)
+            .collect();
+        note.push_str(&format!(
+            "\n- {} `{command}` {how}.",
+            event["processId"].as_str().unwrap_or("")
+        ));
+    }
+    note.push_str(
+        "\nread_process_output reads what each one wrote. Nothing is required of you unless it matters to the task.]",
+    );
+    note
+}
+
+/// Tell the model, in the request about to go out, which background processes ended. The note goes on
+/// the end of the last message and is not written anywhere: the history before it keeps its exact bytes
+/// for the provider's cache, the journal keeps `process_ended`, and no gateway has to accept a system
+/// message in the middle of a conversation. Returns how far these messages have seen the journal, which
+/// `provider_request` records as `viewThroughSeq`.
+pub fn deliver_ended(records: &[Value], messages: &mut [Value]) -> u64 {
+    let ended = ended_untold(records);
+    if !ended.is_empty() {
+        let note = ended_note(&ended);
+        if let Some(last) = messages.last_mut() {
+            match last.get_mut("content") {
+                Some(Value::String(text)) => {
+                    text.push_str("\n\n");
+                    text.push_str(&note);
+                }
+                Some(Value::Array(blocks)) => {
+                    blocks.push(json!({"type":"text","text":note}));
+                }
+                _ => last["content"] = json!(note),
+            }
+        }
+    }
+    records
+        .last()
+        .and_then(|record| record["seq"].as_u64())
+        .unwrap_or(0)
 }
 
 /// One supervised process and its saved output.
@@ -155,7 +410,7 @@ impl Processes {
             .get(id)
             .filter(|process| process.session_id == session_id)
             .cloned()
-            .ok_or("No such background process in this chat".into())
+            .ok_or(NO_SUCH_PROCESS.into())
     }
 
     /// This chat's processes, newest first.
@@ -167,6 +422,25 @@ impl Processes {
             .collect();
         processes.sort_by(|a, b| b.started_at.cmp(&a.started_at));
         processes.iter().map(|process| process.public()).collect()
+    }
+
+    /// Every chat's processes this app run knows of, each naming its chat, the running ones first.
+    pub fn all(&self) -> Vec<Value> {
+        let mut processes: Vec<Arc<Process>> = lock(&self.state).values().cloned().collect();
+        processes.sort_by(|a, b| {
+            let running = |process: &Process| process.running.load(Ordering::SeqCst);
+            running(b)
+                .cmp(&running(a))
+                .then_with(|| b.started_at.cmp(&a.started_at))
+        });
+        processes
+            .iter()
+            .map(|process| {
+                let mut public = process.public();
+                public["sessionId"] = json!(process.session_id);
+                public
+            })
+            .collect()
     }
 
     /// The public list with the chat it belongs to, for the UI push.
@@ -181,22 +455,49 @@ impl Processes {
     pub fn read(&self, session_id: &str, id: &str, cursor: u64) -> Result<Value, String> {
         let process = self.owned(session_id, id)?;
         let total = process.bytes.load(Ordering::SeqCst);
-        let mut cursor = cursor.min(total);
-        let mut data = Vec::new();
-        let mut file = std::fs::File::open(&process.log).map_err(|e| e.to_string())?;
-        file.seek(SeekFrom::Start(cursor))
-            .map_err(|e| e.to_string())?;
-        file.take(MAX_READ_BYTES as u64)
-            .read_to_end(&mut data)
-            .map_err(|e| e.to_string())?;
-        cursor += data.len() as u64;
+        let (data, cursor) = read_chunk(&process.log, cursor, total)?;
         Ok(json!({
             "processId": process.id,
-            "data": String::from_utf8_lossy(&data),
+            "data": data,
             "cursor": cursor,
             "bytes": total,
             "running": process.running.load(Ordering::SeqCst),
             "exitCode": *lock(&process.exit),
+            "hasMore": cursor < total,
+        }))
+    }
+
+    /// The same read for a process this app run may no longer hold: a finished one gives its place to
+    /// the next one started, and none survives a restart, but the output stays in the chat's own
+    /// folder. Only a whole process id can name a file, so an id cannot point anywhere else.
+    pub fn read_or_saved(
+        &self,
+        session_id: &str,
+        output_dir: Option<&Path>,
+        id: &str,
+        cursor: u64,
+    ) -> Result<Value, String> {
+        if self.owned(session_id, id).is_ok() {
+            return self.read(session_id, id, cursor);
+        }
+        let output_dir = output_dir.ok_or(NO_SUCH_PROCESS)?;
+        let is_process_id = uuid::Uuid::parse_str(id)
+            .is_ok_and(|parsed| parsed.hyphenated().to_string() == id.to_ascii_lowercase());
+        if !is_process_id {
+            return Err(NO_SUCH_PROCESS.into());
+        }
+        let log = output_dir.join(format!("process-{id}.log"));
+        let total = std::fs::metadata(&log)
+            .map_err(|_| NO_SUCH_PROCESS.to_owned())?
+            .len();
+        let (data, cursor) = read_chunk(&log, cursor, total)?;
+        Ok(json!({
+            "processId": id,
+            "data": data,
+            "cursor": cursor,
+            "bytes": total,
+            "running": false,
+            "exitCode": null,
             "hasMore": cursor < total,
         }))
     }

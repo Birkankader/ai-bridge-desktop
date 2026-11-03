@@ -9,12 +9,13 @@ import { LoadedMessageDto, Context, Attachment, SessionState } from '../types';
 import { InputMode, InputModeValues, CLI_FLAG_TO_INPUT_MODE } from '../types/chatInput';
 import { isAutoModeAvailable, reconcileSessionModel } from '../types/models';
 import { AUTO_CONTINUE_PROMPT, MessageType, UPDATE_INSTALLING_REASON, matchControlRequestCommand } from '@/shared';
-import type { NativeChatModel } from '@/shared';
+import type { EngineEventEnvelope, NativeChatModel } from '@/shared';
 import { i18n } from '@/i18n';
 import { useControlRequestCommand } from '../hooks/useControlRequestCommand';
 import { useRuntimeTask } from '@/components/RuntimeResources/useRuntimeTask';
 import type { QueuedMessage, RuntimeTask } from '@/shared/runtime-resources';
 import { readKeptPendingSession } from './workspaceParam';
+import { draftKeyOf, readDraft } from '@/utils/chatDraft';
 import { SCHEDULED_DELIVERY_USER_EVENT, type ScheduledDeliveryUserDetail } from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
 
 /**
@@ -120,6 +121,7 @@ interface ChatStreamContextType {
   clearMessages: () => void;
   loadMessages: (msgs: LoadedMessageDto[]) => void;
   prependOlderMessages: (msgs: LoadedMessageDto[]) => void;
+  prependNativeEvents: (sessionId: string, older: EngineEventEnvelope[]) => void;
   appendMessage: (message: LoadedMessageDto) => void;
   updateMessage: (id: string, updates: Partial<LoadedMessageDto>) => void;
 
@@ -142,7 +144,7 @@ interface ChatStreamContextType {
   resetForSessionSwitch: () => void;
 
   // Context window usage
-  contextWindowUsage: { totalTokens: number; contextWindow: number; maxOutputTokens: number } | null;
+  contextWindowUsage: { totalTokens: number; contextWindow: number; maxOutputTokens: number; cachedPromptTokens?: number } | null;
   apiRecoveryStatus: import('../hooks/useChatStream').ApiRecoveryStatus | null;
   /** The CLI's own retries of a failed API request, while they last. */
   apiRetry: import('../hooks/useChatStream').ApiRetryStatus | null;
@@ -299,6 +301,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     clearMessages: chatStreamClearMessages,
     loadMessages: chatStreamLoadMessages,
     prependOlderMessages: chatStreamPrependOlderMessages,
+    prependNativeEvents: chatStreamPrependNativeEvents,
     appendMessage: chatStreamAppendMessage,
     updateMessage: chatStreamUpdateMessage,
     resetStreamState: chatStreamResetStreamState,
@@ -369,20 +372,12 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const resetForSessionSwitch = useCallback(() => {
     chatStreamClearMessages();
     chatStreamResetStreamState();
-    // Restore draft input from cache (tab move/split restoration)
-    let draft: string | null = null;
-    try {
-      draft = session.currentSessionId
-        ? localStorage.getItem(`aibridge:draft:${session.currentSessionId}`)
-        : null;
-    } catch {
-      // localStorage may be unavailable in some environments (e.g., tests)
-    }
+    // Restore the draft: this chat's, or the new chat's of this folder.
+    const draft = readDraft(draftKeyOf(session.currentSessionId, session.workingDirectory));
     // A fork excludes the send it branched from, so that text is handed over and
     // put back in the composer — otherwise the user would have to retype from
     // memory the message they opened the fork to reword. It wins over a stored
-    // draft: they asked for this text a moment ago, and a session that does not
-    // exist yet has no draft of its own.
+    // draft: they asked for this text a moment ago.
     setInput(forkHandoff?.promptText || draft || '');
     setIsThinkingExpanded(false);
     setSessionModel(null);
@@ -391,7 +386,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     prePlanModeRef.current = null;
     setHasMoreOlder(false);
     setOldestLoadedUuid(null);
-  }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, session.currentSessionId, forkHandoff?.promptText]);
+  }, [chatStreamClearMessages, chatStreamResetStreamState, setInput, session.currentSessionId, session.workingDirectory, forkHandoff?.promptText]);
 
   // resetForSessionSwitch is called directly by SessionLoader
   // when currentSessionId changes (URL-driven reactive pattern)
@@ -706,6 +701,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     clearMessages: chatStreamClearMessages,
     loadMessages: chatStreamLoadMessages,
     prependOlderMessages: chatStreamPrependOlderMessages,
+    prependNativeEvents: chatStreamPrependNativeEvents,
     appendMessage: chatStreamAppendMessage,
     updateMessage: chatStreamUpdateMessage,
 
@@ -749,6 +745,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     chatStreamClearMessages,
     chatStreamLoadMessages,
     chatStreamPrependOlderMessages,
+    chatStreamPrependNativeEvents,
     chatStreamAppendMessage,
     chatStreamUpdateMessage,
     sendMessage,

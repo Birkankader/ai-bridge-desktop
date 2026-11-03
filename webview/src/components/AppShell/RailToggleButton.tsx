@@ -1,5 +1,6 @@
 import { useTranslation } from '@/i18n';
 import { useAppShellOrNull } from './AppShellContext';
+import { useShortcutsVersion } from '@/shortcuts/registry';
 import { toggleRailShortcutLabel } from './railState';
 
 /**
@@ -10,6 +11,7 @@ import { toggleRailShortcutLabel } from './railState';
 export function RailToggleButton({ className = '' }: { className?: string }) {
   const { t } = useTranslation('shell');
   const shell = useAppShellOrNull();
+  useShortcutsVersion();
   if (!shell) return null;
 
   const label = shell.railVisible ? t('rail.hide') : t('rail.show');

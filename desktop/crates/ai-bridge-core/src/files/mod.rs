@@ -8,6 +8,7 @@
 //! | [`watch`] | `bridge/browser-bridge.ts` `watchFile` |
 //! | [`native_drop`] | `core/handlers/nativeDropFlush.ts`, `ws/connection-manager.ts` (the drop stash) |
 
+pub mod content_search;
 pub mod index;
 pub mod native_drop;
 pub mod rank;

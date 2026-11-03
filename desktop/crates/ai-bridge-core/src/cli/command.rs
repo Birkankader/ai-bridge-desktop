@@ -23,7 +23,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// `DEFAULT_TIMEOUT_MS` of `command.ts`.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -59,6 +59,8 @@ pub struct CommandOptions {
     /// [`Self::env`] is layered on (a name in both is removed).
     pub env_remove: Vec<String>,
     pub shell: ShellKind,
+    /// Bytes the command reads on stdin, closed after them. `None` is no stdin at all.
+    pub input: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,12 +217,13 @@ impl Command {
             .resolved(&env, platform)
             .plan_exec(platform, &env, std::env::var("SHELL").ok().as_deref())
             .map_err(|e| CommandError::bare(e.into()))?;
-        run_plan_raw(
+        run_plan_input(
             &plan,
             &env,
             self.options.cwd.as_deref(),
             self.options.timeout.unwrap_or(DEFAULT_TIMEOUT),
             self.options.max_buffer.unwrap_or(DEFAULT_MAX_BUFFER),
+            self.options.input.clone(),
         )
         .await
     }
@@ -299,11 +302,27 @@ pub async fn run_plan_raw(
     timeout: Duration,
     max_buffer: usize,
 ) -> Result<RawCommandResult, CommandError> {
+    run_plan_input(plan, env, cwd, timeout, max_buffer, None).await
+}
+
+/// The same runner, feeding `input` to the command's stdin and closing it.
+async fn run_plan_input(
+    plan: &LaunchPlan,
+    env: &Env,
+    cwd: Option<&Path>,
+    timeout: Duration,
+    max_buffer: usize,
+    input: Option<Vec<u8>>,
+) -> Result<RawCommandResult, CommandError> {
     let started = start(
         plan,
         env,
         cwd,
-        Stdio::null(),
+        if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        },
         Stdio::piped(),
         Stdio::piped(),
         false,
@@ -311,6 +330,14 @@ pub async fn run_plan_raw(
     .map_err(|e| CommandError::bare(CommandErrorKind::Spawn(e)))?;
     let super::spawn::Started { mut child, kill } = started;
 
+    // Written beside the readers, so a command that fills its stdout before it has read all of its
+    // stdin cannot deadlock. A command that stops reading ends the write with a broken pipe.
+    let writer = input.zip(child.stdin.take()).map(|(input, mut stdin)| {
+        tokio::spawn(async move {
+            let _ = stdin.write_all(&input).await;
+            let _ = stdin.shutdown().await;
+        })
+    });
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let out = tokio::spawn(collect(stdout, max_buffer, kill.clone()));
@@ -341,6 +368,9 @@ pub async fn run_plan_raw(
     let (stdout, out_overflow) = drain(out).await;
     let (stderr, err_overflow) = drain(err).await;
     cancelled.disarm();
+    if let Some(writer) = writer {
+        writer.abort();
+    }
     let fail = |kind| CommandError {
         kind,
         stdout: decode_console_output(&stdout),

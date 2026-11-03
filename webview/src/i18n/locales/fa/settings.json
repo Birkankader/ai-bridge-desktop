@@ -1,4 +1,24 @@
 {
+  "plugins": {
+    "title": "افزونه‌ها",
+    "description": "پوشه‌هایی از فرمان‌ها، مهارت‌ها، عامل‌ها، هوک‌ها و سرورهای MCP؛ هر کدام تا زمانی که محتوای دقیق آن را اینجا فعال نکنید خاموش می‌ماند.",
+    "install": "نصب از پوشه",
+    "openFolder": "باز کردن پوشه",
+    "empty": "هنوز افزونه‌ای نیست. یکی را از یک پوشهٔ محلی نصب کنید.",
+    "stateOn": "روشن",
+    "stateOff": "خاموش",
+    "stateChanged": "تغییر کرده و تا فعال‌سازی دوباره خاموش است",
+    "stateBroken": "کنار گذاشته شده",
+    "delete": "حذف",
+    "commands": "فرمان‌ها",
+    "skills": "مهارت‌ها",
+    "agents": "عامل‌ها",
+    "hooks": "هوک‌ها (به نام شما و بیرون از سندباکس اجرا می‌شوند)",
+    "hooksEnabled": "این هوک‌ها مجازند.",
+    "enableHooks": "اجازه دادن به این هوک‌ها",
+    "servers": "سرورهای MCP (از بخش سرورهای MCP روشن کنید)",
+    "choicesBroken": "فایل انتخاب‌های افزونه قابل استفاده نیست، پس همهٔ افزونه‌ها خاموش‌اند: {{reason}}"
+  },
   "hooks": {
     "title": "قلاب‌ها",
     "description": "فرمان‌های خودتان، که به نام شما و بیرون از جعبه شنی و در لحظه‌های مشخصی از کار عامل اجرا می‌شوند. می‌توانند کاری را متوقف یا زیر سؤال ببرند، اما هرگز نمی‌توانند آن را تأیید کنند.",
@@ -32,7 +52,9 @@
     "description": "Global MCP servers for the built-in AI Bridge agent.",
     "protocols": "Supported initialized/session protocols: {{versions}}.",
     "unsupported": "2026-only servers, elicitation, tasks, resource subscriptions/templates and WebSocket are not supported. Sampling is stdio-only and asks for approval per request. OAuth sign-in applies to remote HTTP/SSE servers only. Nontext tool content stays in the original journal and is not sent as model input.",
-    "readyMeaning": "Ready means the last discovery succeeded. Connections close after discovery or each chat turn.",
+    "readyMeaning": "«آماده» یعنی آخرین کشف موفق بوده است. هر گفتگو اتصال‌هایش را بین نوبت‌ها نگه می‌دارد و پس از ۳۰ دقیقه بیکاری، با حذف گفتگو و هنگام بستن برنامه آن‌ها را می‌بندد.",
+    "codeModeLabel": "حالت کد",
+    "codeModeDescription": "گفتگوهای جدید سه ابزار کوچک برای جستجو و اجرای ابزارهای MCP می‌گیرند، به‌جای اینکه طرح هر ابزار در هر درخواست فرستاده شود. برای سرورهای بزرگ مفید است. هر گفتگو گزینه‌ای را که با آن شروع شده نگه می‌دارد و هر فراخوانی همچنان تأیید شما را می‌خواهد.",
     "name": "Server name",
     "transport": "Transport",
     "publicConfig": "Public configuration (JSON)",
@@ -72,6 +94,16 @@
       "needs-auth": "Authentication required"
     }
   },
+  "formatter": {
+    "title": "قالب‌بند پس از ویرایش",
+    "description": "پس از آنکه عامل داخلی فایلی را ویرایش کرد، فرمان شما را روی آن اجرا می‌کند. به‌طور پیش‌فرض خاموش است و شکست آن هرگز ویرایش را ناموفق نمی‌کند.",
+    "enabled": "اجرای قالب‌بند",
+    "enabledDescription": "دست‌کم یک پسوند و یک فرمان لازم است.",
+    "extensions": "پسوندهای فایل",
+    "extensionsDescription": "جداشده با ویرگول، مثلاً ‎.rs, .ts.",
+    "command": "فرمان",
+    "commandDescription": "حداکثر ۶۰ ثانیه در محیط ایزوله اجرا می‌شود. ‎$FILE همان فایل است؛ بدون آن مسیر در انتها می‌آید."
+  },
   "webSearch": {
     "title": "جستجوی وب",
     "description": "عامل داخلی می‌تواند از طریق ارائه‌دهنده‌ای که اینجا انتخاب می‌کنید در وب جستجو کند. هر جستجو ابتدا پرس‌وجو را به شما نشان می‌دهد.",
@@ -99,6 +131,25 @@
     "testResults_other": "{{count}} نتیجه برگشت."
   },
   "native": {
+    "signIn": {
+      "label": "ورود",
+      "description": "برای این نمایه به جای کلید API از ورود با کلاینت OAuth خودتان استفاده کنید.",
+      "use": "ورود به جای کلید API",
+      "noApiKey": "این نمایه با ورود کار می‌کند و از کلید API استفاده نمی‌کند.",
+      "authorizationUrl": "نشانی مجوز",
+      "tokenUrl": "نشانی توکن",
+      "deviceAuthorizationUrl": "نشانی مجوز دستگاه (اختیاری)",
+      "clientId": "شناسهٔ کلاینت",
+      "scopes": "دامنه‌ها",
+      "signedIn": "وارد شده",
+      "notSignedIn": "وارد نشده",
+      "browser": "ورود با مرورگر",
+      "device": "ورود با کد",
+      "cancel": "لغو",
+      "signOut": "خروج",
+      "waiting": "در انتظار پایان ورود…",
+      "deviceCode": "این کد را در {{uri}} وارد کنید:"
+    },
     "connectionTitle": "اتصال AI Bridge",
     "connectionTitleNamed": "اتصال AI Bridge — پروفایل فعال: {{profile}}",
     "preset": "ارائه‌دهنده",
@@ -114,7 +165,37 @@
     "model": "مدل AI Bridge",
     "modelDescription": "شناسه مدل پذیرفته‌شده توسط درگاه برای همه پروژه‌ها.",
     "contextWindow": "Context window (tokens)",
-    "contextWindowDescription": "Optional model context limit. When empty, only a limit learned from a provider overflow error is used.",
+    "contextWindowDescription": "برای استفاده از مقدار درگاه یا پیش‌فرض GLM-5.3-Flash خالی بگذارید.",
+    "contextWindowSource": {
+      "user": "{{tokens}} توکن، تعیین‌شده توسط شما.",
+      "gateway": "{{tokens}} توکن، از درگاه.",
+      "default": "{{tokens}} توکن، پیش‌فرض GLM-5.3-Flash."
+    },
+    "reasoningEffort": "میزان استدلال",
+    "reasoningEffortDescription": "به‌صورت reasoning_effort ارسال می‌شود؛ اگر درگاه آن را رد کرد، پیش‌فرض را انتخاب کنید.",
+    "reasoningEffortOptions": {
+      "default": "پیش‌فرض",
+      "low": "کم",
+      "high": "زیاد",
+      "max": "حداکثر"
+    },
+    "requestOptionOpenAiOnly": "فقط با پروتکل سازگار با OpenAI استفاده می‌شود.",
+    "advancedTitle": "گزینه‌های پیشرفتهٔ درخواست",
+    "headers": "سرآیندهای درخواست",
+    "headersDescription": "شیء JSON که در هر درخواست به‌صورت سرآیند HTTP ارسال می‌شود؛ هرگز کلید API.",
+    "extraBody": "بدنهٔ اضافی درخواست",
+    "extraBodyDescription": "شیء JSON که در هر درخواست ادغام می‌شود، مانند tool_stream یا thinking.clear_thinking.",
+    "jsonObjectError": "یک شیء JSON وارد کنید یا خالی بگذارید.",
+    "replayReasoning": "ارسال دوبارهٔ استدلال",
+    "replayReasoningDescription": "reasoning_content پاسخ‌های قبلی را دوباره می‌فرستد، برای درگاه‌هایی که آن را لازم دارند.",
+    "sideModel": "مدل جانبی",
+    "sideModelDescription": "مدلی ارزان‌تر برای عنوان گفتگوها و پیام‌های کامیت.",
+    "summariesUseSideModel": "خلاصه‌ها از مدل جانبی استفاده می‌کنند",
+    "summariesUseSideModelDescription": "در حالت خاموش مدل گفتگو می‌ماند که بیشتر خلاصه را از حافظهٔ نهان خود می‌خواند.",
+    "promptCacheKey": "کلید حافظهٔ نهان برای هر گفتگو",
+    "promptCacheKeyDescription": "برای هر گفتگو prompt_cache_key ثابت و سرآیندهای نشست می‌فرستد.",
+    "cacheMarkers": "نشانه‌های حافظهٔ نهان",
+    "cacheMarkersDescription": "برای درگاه‌هایی که اعلام می‌کنند نشانه‌های cache_control می‌افزاید.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -135,6 +216,7 @@
     "clearKey": "پاک کردن کلید",
     "environmentKey": "از محیط: {{variable}}",
     "credentialLocation": {
+      "oauth": "وارد شده",
       "windows_credential_manager": "در مدیریت اعتبارنامه‌های ویندوز ذخیره شده است",
       "file_private": "در فایلی ذخیره شده که فقط شما می‌توانید بخوانید",
       "file_profile": "در فایلی در نمایهٔ شما ذخیره شده است",
@@ -231,6 +313,20 @@
     "empty": "هنوز دستوری نیست. یک فایل Markdown به پوشهٔ دستورها اضافه کنید.",
     "openFolder": "باز کردن پوشه"
   },
+  "agents": {
+    "title": "عامل‌ها",
+    "description": "فایل‌های Markdown در پوشهٔ داده‌های خودتان، هر فایل یک عامل. عامل داخلی می‌تواند کاری را با هر عامل فعال، با دستورالعمل‌ها و ابزارهای آن، آغاز کند.",
+    "empty": "هنوز عاملی وجود ندارد. یک فایل ‎.md با description در سرآغاز آن اضافه کنید؛ بقیهٔ فایل دستورالعمل‌هاست.",
+    "readOnly": "فقط خواندنی: در حالت برنامه اجرا می‌شود",
+    "problem": {
+      "name": "نام فایل باید از حروف، ارقام، - و _ استفاده کند",
+      "unreadable": "فایل خوانده نمی‌شود",
+      "symlink": "پیوندها دنبال نمی‌شوند",
+      "not_utf8": "فایل UTF-8 معتبر نیست",
+      "too_large": "فایل بزرگ‌تر از ۳۲ کیلوبایت است",
+      "frontmatter": "فایل به سرآغاز بسته‌ای با description، مقادیر خوانای tools و read_only و دستورالعمل در زیر آن نیاز دارد"
+    }
+  },
   "skills": {
     "title": "مهارت‌ها",
     "description": "پوشه‌هایی در پوشهٔ دادهٔ خودتان، هر یک با یک SKILL.md. هر مهارت فعال در هر عامل یک فرمان / است و عامل داخلی و Claude Code هم در صورت مناسب بودن خودشان از آن استفاده می‌کنند. مهارت می‌تواند کار را راهنمایی کند اما هرگز تأیید نمی‌دهد و اختیاری نمی‌افزاید.",
@@ -301,6 +397,11 @@
     "computerUse": {
       "label": "استفاده از رایانه (آزمایشی)",
       "description": "به عامل اجازه می‌دهد در چارچوب تنظیمات مجوزش صفحه را ببیند و از ماوس و صفحه‌کلید استفاده کند."
+    },
+    "generateChatTitles": {
+      "label": "ساخت عنوان گفتگو",
+      "description": "پس از نخستین پاسخ، با یک درخواست کوتاه به ارائه‌دهنده برای گفتگوی داخلی تازه نام می‌گذارد.",
+      "globalOnly": "برای همه پروژه‌ها ذخیره می‌شود؛ آن را در «همه پروژه‌ها» تغییر دهید."
     },
     "computerUseFullControl": {
       "label": "کنترل کامل رایانه",
@@ -389,6 +490,11 @@
     "shell": "پوسته",
     "project": "پروژه",
     "delete": "حذف",
+    "denyTitle": "فرمان‌های ممنوع",
+    "denyDescription": "بدون کارت رد می‌شوند، حتی در حالت دسترسی کامل، در هر پروژه.",
+    "denyEmpty": "هنوز فرمان ممنوعی نیست.",
+    "denyAdd": "افزودن",
+    "denyPlaceholder": "یک فرمان و نخستین واژه‌های آن، مانند git push",
     "inactive": "غیرفعال"
   },
   "permissions": {
@@ -559,6 +665,64 @@
       "sourceHint": "یک فایل اجرایی، پوشهٔ نصب npm یا نسخهٔ منبع deepseek-harness (مانند pnpm dsh اجرا می‌شود)."
     }
   },
+  "remote": {
+    "title": "دسترسی از دستگاه دیگر",
+    "description": "از این برنامه روی تلفن یا رایانهٔ دیگری در شبکهٔ خودتان استفاده کنید.",
+    "open": "مدیریت",
+    "manageOnComputer": "این فقط روی رایانه‌ای که برنامه روی آن اجرا می‌شود قابل تغییر است.",
+    "warningTitle": "این چه چیزی را در معرض قرار می‌دهد",
+    "warningAgent": "دستگاه جفت‌شده می‌تواند هر کاری را که یک پنجره در اینجا می‌کند انجام دهد، از جمله اجرای فرمان روی این رایانه از طریق عامل.",
+    "warningPlain": "اتصال رمزنگاری نشده است. روی نشانی شبکه، هر کسی که ترافیک را ببیند می‌تواند گفتگوها و کد شما را بخواند، کلید دستگاه را کپی کند و به جای آن دستگاه عمل کند.",
+    "warningNetwork": "از یک شبکهٔ خصوصی مانند Tailscale استفاده کنید که همه چیز را بین دستگاه‌های شما رمزنگاری می‌کند. روی Wi-Fi عمومی یا مشترک از این استفاده نکنید.",
+    "enabled": "گوش دادن برای دستگاه‌های دیگر",
+    "address": "نشانی",
+    "addressOther": "نشانی دیگر",
+    "addressKind": {
+      "loopback": "فقط این رایانه",
+      "private": "شبکهٔ محلی",
+      "network": "شبکه"
+    },
+    "port": "درگاه",
+    "hostName": "نام میزبان",
+    "hostNameHint": "فقط اگر برنامه را با یک نام به جای نشانی باز می‌کنید.",
+    "openThis": "در دستگاه دیگر باز کنید:",
+    "createCode": "ساخت کد جفت‌سازی",
+    "codeExpires": "تا {{seconds}} ثانیه دیگر منقضی می‌شود",
+    "devices": "دستگاه‌های جفت‌شده",
+    "noDevices": "هیچ دستگاهی جفت نشده است.",
+    "lastUsed": "آخرین استفاده: {{when}}",
+    "remove": "حذف",
+    "removeTitle": "این دستگاه حذف شود؟",
+    "removeBody": "{{name}} همین حالا قطع می‌شود و برای بازگشت به کد جدید نیاز دارد.",
+    "confirmNetworkTitle": "روی {{address}} گوش داده شود؟",
+    "confirmNetworkBody": "دستگاه‌هایی که به {{address}} دسترسی دارند می‌توانند صفحهٔ کد را باز کنند و دستگاه جفت‌شده می‌تواند روی این رایانه فرمان اجرا کند. ترافیک این نشانی رمزنگاری نمی‌شود مگر اینکه خود شبکه آن را رمزنگاری کند.",
+    "confirmNetwork": "گوش دادن روی این نشانی",
+    "reconnecting": "اتصال به رایانه قطع شد. در حال اتصال دوباره…",
+    "refused": {
+      "window": "این یک پنجره را روی رایانه کنترل می‌کند، پس از اینجا کار نمی‌کند.",
+      "dialog": "این یک پنجرهٔ گفتگو را روی رایانه باز می‌کند، پس از اینجا کار نمی‌کند.",
+      "desktop": "این روی صفحهٔ رایانه باز می‌شود، پس از اینجا کار نمی‌کند.",
+      "update": "به‌روزرسانی‌ها فقط روی رایانه نصب می‌شوند.",
+      "manage": "دسترسی از دستگاه‌های دیگر فقط روی رایانه مدیریت می‌شود."
+    },
+    "pair": {
+      "title": "جفت‌سازی این دستگاه",
+      "description": "روی رایانه تنظیمات و سپس «دسترسی از دستگاه دیگر» را باز کنید و یک کد جفت‌سازی بسازید.",
+      "code": "کد جفت‌سازی",
+      "submit": "جفت‌سازی",
+      "wait": "{{seconds}} ثانیهٔ دیگر دوباره تلاش کنید",
+      "refused": {
+        "no-code": "کد جفت‌سازی‌ای برای استفاده وجود ندارد. یکی روی رایانه بسازید.",
+        "expired": "این کد منقضی شده است. یک کد جدید روی رایانه بسازید.",
+        "wrong": "این کد اشتباه است. تلاش‌های باقی‌مانده: {{attempts}}.",
+        "used-up": "تلاش‌های اشتباه زیادی انجام شد. یک کد جدید روی رایانه بسازید.",
+        "wait": "پس از تلاش اشتباه خیلی زود است. کمی صبر کنید.",
+        "unsaved": "رایانه نتوانست این دستگاه را ذخیره کند. برنامه را در آنجا بررسی کنید.",
+        "network": "دسترسی به رایانه ممکن نشد.",
+        "unknown": "رایانه این کد را رد کرد."
+      }
+    }
+  },
   "retention": {
     "title": "Retained task files",
     "description": "Worktree copies and saved changes kept from delegated tasks. Review and delete the ones you no longer need.",
@@ -581,5 +745,89 @@
     "confirm": "Delete permanently",
     "deleted": "Deleted {{count}} retained folders.",
     "deleteFailed": "{{count}} folders could not be deleted."
+  },
+  "shortcuts": {
+    "title": "میانبرهای صفحه‌کلید",
+    "description": "روی یک کلید کلیک کنید و کلید جدید را بزنید.",
+    "resetAll": "بازنشانی همه",
+    "reset": "بازنشانی",
+    "resetOne": "بازنشانی {{name}}",
+    "rebind": "تغییر کلید {{name}}، اکنون {{key}}",
+    "pressKeys": "کلیدها را بزنید… (Esc لغو می‌کند)",
+    "fixedTitle": "کلیدهای ثابت",
+    "refusedInUse": "این کلید را «{{name}}» استفاده می‌کند.",
+    "refusedReserved": "این کلید متن را ویرایش می‌کند و نمی‌توان آن را گرفت.",
+    "refusedNeedsModifier": "آن را با Ctrl، Cmd یا Alt یا یک کلید تابعی به کار ببرید.",
+    "actions": {
+      "command-palette": "پالت فرمان",
+      "new-chat": "گفتگوی جدید",
+      "new-window": "پنجره جدید",
+      "search-chats": "جستجوی گفتگوها",
+      "toggle-rail": "نمایش یا پنهان کردن نوار جلسه‌ها",
+      "open-settings": "باز کردن تنظیمات",
+      "find-in-chat": "یافتن در گفتگو",
+      "toggle-terminal": "پنل ترمینال",
+      "mention-file": "اشاره به فایل",
+      "command-panel": "فرمان‌های کادر نوشتن",
+      "switch-model": "تغییر مدل",
+      "rotate-model": "مدل بعدی",
+      "clear-conversation": "پاک کردن گفتگو",
+      "send-terminal-selection": "فرستادن انتخاب ترمینال به گفتگو"
+    },
+    "fixed": {
+      "cycle-mode": "حالت بعدی",
+      "find-next": "بعدی یا قبلی در گفتگو",
+      "zoom": "بزرگ‌نمایی، کوچک‌نمایی، بازنشانی",
+      "review-accept": "پذیرش در بازبینی",
+      "review-reject": "رد در بازبینی",
+      "review-next": "فایل بعدی در بازبینی",
+      "review-previous": "فایل قبلی در بازبینی"
+    }
+  },
+  "monitor": {
+    "title": "پایش",
+    "description": "کاری که عامل داخلی اکنون انجام می‌دهد؛ فقط روی همین رایانه خوانده می‌شود.",
+    "summary": "در حال اجرا: {{running}} · جایگاه‌های در حال استفاده: {{active}}/{{limit}} · در صف: {{queued}}",
+    "scanning": "در حال خواندن گزارش‌ها…",
+    "chats": "گفتگوها",
+    "noChats": "هنوز گفتگویی نیست.",
+    "state": "وضعیت",
+    "running": "در حال اجرا",
+    "idle": "بیکار",
+    "waitingUntil": "در انتظار ارائه‌دهنده تا {{time}}",
+    "goal": "هدف: {{status}}، نوبت‌ها: {{turns}}",
+    "turns": "نوبت‌ها",
+    "retries": "تلاش‌های دوباره",
+    "journal": "گزارش",
+    "unreadable": "خواندنی نیست",
+    "olderChats": "گفتگوهای قدیمی‌تر فهرست‌نشده: {{count}}",
+    "errors": "آخرین خطاها",
+    "noErrors": "خطایی نیست.",
+    "mcp": "سرورهای MCP",
+    "noMcp": "سرور MCP نیست.",
+    "tools": "ابزارها: {{count}}",
+    "processes": "فرایندهای پس‌زمینه",
+    "noProcesses": "فرایند پس‌زمینه‌ای نیست.",
+    "exited": "پایان یافت ({{code}})"
+  },
+  "usage": {
+    "title": "مصرف توکن",
+    "description": "از گزارش گفتگوهای این رایانه خوانده می‌شود. فقط توکن: قیمتی معلوم نیست.",
+    "readProject": "این پروژه",
+    "readAll": "همه پروژه‌ها",
+    "reading": "در حال خواندن گزارش‌ها…",
+    "empty": "مصرفی ثبت نشده است.",
+    "truncated": "بررسی پیش از پایان متوقف شد: اعداد ممکن است کم باشند.",
+    "omitted": "{{count}} مورد دیگر نشان داده نشده.",
+    "total": "مجموع",
+    "requests": "{{count}} درخواست",
+    "day": "روز",
+    "chat": "گفتگو",
+    "child": "فرعی:",
+    "prompt": "ورودی",
+    "cached": "از حافظه نهان",
+    "completion": "خروجی",
+    "cacheShare": "سهم حافظه نهان",
+    "notReported": "گزارش نشده"
   }
 }

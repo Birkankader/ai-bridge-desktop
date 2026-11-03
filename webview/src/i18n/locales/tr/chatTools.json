@@ -273,6 +273,8 @@
       "git": "git {{target}} denetlendi",
       "webFetch": "{{target}} getirildi",
       "webSearch": "Web'de {{target}} arandı",
+      "writePlan": "Planı kaydetti",
+      "readPlan": "Kayıtlı planı okudu",
       "todo": "Yapılacaklar güncellendi",
       "agent": "Ajan çalıştırıldı: {{target}}",
       "skill": "{{target}} becerisi kullanıldı",

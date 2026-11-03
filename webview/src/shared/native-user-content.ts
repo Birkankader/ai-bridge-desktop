@@ -52,6 +52,24 @@ export interface NativeSkillList {
   notice: string | null;
 }
 
+/** One file under `~/.ai-bridge/agents`, as Settings lists it. */
+export interface NativeAgent {
+  name: string;
+  description: string;
+  enabled: boolean;
+  problem: NativeUserFileProblem | null;
+  readOnly: boolean;
+  /** The allow-list the file names; null keeps every tool a task already has. */
+  tools: string[] | null;
+}
+
+export interface NativeAgentList {
+  folder: string;
+  agents: NativeAgent[];
+  /** Set when the stored on/off choice could not be read: nothing is enabled then. */
+  notice: string | null;
+}
+
 /** One of the user's own command hooks, exactly as the file spells it. */
 export interface NativeHook {
   /** `<event>:<group>:<handler>`, so Delete removes exactly the row that was shown. */
@@ -66,6 +84,32 @@ export interface NativeHook {
 /** `enabled` means the grant matches the file; `notEnabled` means there is no grant at all;
  * `changed` means a grant exists for different bytes. Both of the last two run nothing. */
 export type NativeHookState = 'enabled' | 'changed' | 'notEnabled' | 'broken' | 'empty';
+
+/** `changed`: enabled for other contents, so it is off until enabled again. `broken`: left out, with `problem`. */
+export type NativePluginState = 'on' | 'off' | 'changed' | 'broken';
+
+export interface NativePlugin {
+  name: string;
+  state: NativePluginState;
+  problem?: string;
+  version?: string;
+  description?: string;
+  /** The contents this row shows. Enabling sends it back, so it enables what was on screen. */
+  sha256?: string;
+  commands?: string[];
+  skills?: string[];
+  agents?: string[];
+  hooks?: Array<{ event: string; matcher?: string | null; command: string }>;
+  hooksEnabled?: boolean;
+  servers?: Array<{ name: string; config: { command?: string; url?: string }; enabled: boolean }>;
+}
+
+export interface NativePluginList {
+  folder: string;
+  plugins: NativePlugin[];
+  /** Why the choices file cannot be used, when it cannot. */
+  notice: string | null;
+}
 
 export interface NativeHookList {
   folder: string;

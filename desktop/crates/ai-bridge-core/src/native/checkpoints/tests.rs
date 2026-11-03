@@ -42,6 +42,15 @@ impl Fixture {
         self.try_write(run, name, text).await.unwrap();
     }
     async fn try_write(&self, run: &str, name: &str, text: &str) -> Result<Value, String> {
+        self.write_formatted(run, name, text, None).await
+    }
+    async fn write_formatted(
+        &self,
+        run: &str,
+        name: &str,
+        text: &str,
+        formatter: Option<crate::native::formatter::Rule>,
+    ) -> Result<Value, String> {
         let mut journal = self.native().store.open(&self.cwd, "session").unwrap();
         let turn_seq = if run == "run" {
             1
@@ -93,6 +102,7 @@ impl Fixture {
             on_process_change: None,
             web_search: None,
             force_card: false,
+            formatter,
         };
         let PreparedTool::Action(action) = ToolExecutor::new()
             .prepare(&context, "write_file", &json!({"path":name,"content":text}))
@@ -324,6 +334,7 @@ fn interrupted_restore(f: &Fixture) -> String {
             rollback_staged_identity: None,
             rollback_state: None,
             status: "installing".into(),
+            snapshot: false,
         }],
         notice_recorded: false,
         error: None,
@@ -899,4 +910,156 @@ async fn checkpoint_rows_and_previews_report_approved_commands_outside_coverage(
     assert_eq!(preview["commands"][1]["outcome"], "unknown");
     assert_eq!(preview["commandInspectionRequired"], true);
     assert_eq!(preview["commandChangesExcluded"], true);
+}
+
+fn formatter(command: &str, time_limit_ms: u64) -> crate::native::formatter::Rule {
+    crate::native::formatter::Rule {
+        extensions: vec![".txt".into()],
+        command: command.into(),
+        time_limit_ms,
+    }
+}
+
+const REWRITE: &str = if cfg!(windows) {
+    "Set-Content -NoNewline -LiteralPath $FILE -Value formatted"
+} else {
+    "printf formatted > $FILE"
+};
+
+#[tokio::test]
+async fn a_formatted_file_is_what_the_ledger_records_and_restore_still_brings_back_the_old_one() {
+    let f = Fixture::new();
+    let path = f.project.path().join("file.txt");
+    std::fs::write(&path, "original").unwrap();
+    let result = f
+        .write_formatted(
+            "run",
+            "file.txt",
+            "edited",
+            Some(formatter(REWRITE, 60_000)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "formatted");
+    assert_eq!(result["formatter"]["status"], "changed", "{result}");
+    assert_eq!(result["writtenBytes"], "formatted".len());
+    assert_eq!(result["sha256"], files::hash(b"formatted"));
+    let preview = f.preview("run");
+    assert_eq!(preview["canRestore"], true, "{preview}");
+    f.restore(&preview).await;
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "original");
+}
+
+#[tokio::test]
+async fn a_formatter_that_changes_nothing_or_does_not_apply_leaves_the_edit_alone() {
+    let f = Fixture::new();
+    let same = f
+        .write_formatted(
+            "run",
+            "same.txt",
+            "edited",
+            Some(formatter("exit 0 # $FILE", 60_000)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(same["formatter"]["status"], "unchanged", "{same}");
+    let other = f
+        .write_formatted(
+            "run",
+            "other.rs",
+            "edited",
+            Some(formatter(REWRITE, 60_000)),
+        )
+        .await
+        .unwrap();
+    assert!(other.get("formatter").is_none(), "{other}");
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join("other.rs")).unwrap(),
+        "edited"
+    );
+}
+
+#[tokio::test]
+async fn a_formatter_that_fails_or_runs_too_long_is_a_note_and_the_edit_stands() {
+    let f = Fixture::new();
+    let failed = f
+        .write_formatted(
+            "run",
+            "failed.txt",
+            "edited",
+            Some(formatter("exit 3 # $FILE", 60_000)),
+        )
+        .await
+        .unwrap();
+    assert_eq!(failed["formatter"]["status"], "failed", "{failed}");
+    assert!(failed["formatter"]["note"]
+        .as_str()
+        .unwrap()
+        .contains("exit code 3"));
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join("failed.txt")).unwrap(),
+        "edited"
+    );
+    assert!(failed["checkpointMutationId"].is_string());
+
+    let sleep = if cfg!(windows) {
+        "Start-Sleep -Seconds 20 # $FILE"
+    } else {
+        "sleep 20 # $FILE"
+    };
+    let slow = f
+        .write_formatted("run", "slow.txt", "edited", Some(formatter(sleep, 1)))
+        .await
+        .unwrap();
+    assert_eq!(slow["formatter"]["status"], "timed_out", "{slow}");
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join("slow.txt")).unwrap(),
+        "edited"
+    );
+    let preview = f.preview("run");
+    assert_eq!(preview["canRestore"], true, "{preview}");
+}
+
+/// A checkpoint that cannot record the formatted file must not pretend: the edit stands, the model
+/// hears it, and Restore refuses rather than overwrite bytes it cannot vouch for.
+#[tokio::test]
+async fn a_formatted_file_the_ledger_could_not_record_is_refused_by_restore() {
+    let f = Fixture::new();
+    let path = f.project.path().join("file.txt");
+    std::fs::write(&path, "original").unwrap();
+    inject(&f.dir(), "formatter-receipt");
+    let result = f
+        .write_formatted(
+            "run",
+            "file.txt",
+            "edited",
+            Some(formatter(REWRITE, 60_000)),
+        )
+        .await
+        .unwrap();
+    assert!(result["formatter"]["note"]
+        .as_str()
+        .unwrap()
+        .contains("Restore will refuse"));
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "formatted");
+    let preview = f.preview("run");
+    assert_eq!(preview["canRestore"], false, "{preview}");
+}
+
+/// The model picks the file name, so a name that reads as a command must stay a name.
+#[tokio::test]
+async fn a_file_name_cannot_add_to_the_formatter_command() {
+    let f = Fixture::new();
+    let name = "it's $(touch hacked); touch hacked.txt";
+    let result = f
+        .write_formatted("run", name, "edited", Some(formatter(REWRITE, 60_000)))
+        .await
+        .unwrap();
+    assert_eq!(result["formatter"]["status"], "changed", "{result}");
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join(name)).unwrap(),
+        "formatted"
+    );
+    assert!(!f.project.path().join("hacked").exists());
+    assert!(!f.project.path().join("hacked.txt").exists());
 }

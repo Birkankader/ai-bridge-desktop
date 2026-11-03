@@ -19,6 +19,8 @@ const xterm = vi.hoisted(() => {
     write: vi.fn(),
     paste: vi.fn(),
     getSelection: vi.fn(() => ''),
+    clearSelection: vi.fn(),
+    registerLinkProvider: vi.fn(() => ({ dispose: vi.fn() })),
     scrollToBottom: vi.fn(),
     attachCustomKeyEventHandler: vi.fn(),
     onData: vi.fn(() => ({ dispose: vi.fn() })),
@@ -98,7 +100,7 @@ function view(onResize = vi.fn()) {
       register={vi.fn()}
     />,
   );
-  const host = rendered.container.firstElementChild as HTMLElement;
+  const host = rendered.container.querySelector('.workbench-terminal-host') as HTMLElement;
   return { ...rendered, host, onResize };
 }
 

@@ -116,6 +116,9 @@ impl Host for ReviewHost {
     async fn pick_files(&self, _: PickMode, _: bool) -> HostResult<Vec<String>> {
         Ok(vec![])
     }
+    async fn pick_save_path(&self, _: &str) -> HostResult<Option<String>> {
+        Ok(None)
+    }
     async fn show_notification(&self, _: &str, _: &str, _: Option<&str>) -> HostResult<()> {
         Ok(())
     }

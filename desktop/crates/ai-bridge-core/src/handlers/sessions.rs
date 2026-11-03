@@ -11,7 +11,9 @@
 //! `CLAUDE_CONFIG_DIR` in its settings reads its own sessions.
 
 use super::fields;
+use crate::native::store::JournalPage;
 use crate::projects::working_dir::is_same_working_dir;
+use crate::projects::ProjectsStore;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerError, HandlerResult};
 use crate::sessions::children::{claude_children, count_claude_children, harness_children};
@@ -25,6 +27,7 @@ use crate::sessions::updated::{sessions_updated_payload, ACTION_DELETE, ACTION_R
 use crate::sessions::wsl_path::is_wsl_unc_path;
 use crate::sessions::SessionLocations;
 use crate::tasks::workflow::reconstruct_workflow_tasks;
+use crate::time::iso_now;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 use std::path::{Component, Path};
@@ -324,10 +327,16 @@ pub(super) async fn get_session_parent(ctx: Ctx, request: Envelope) -> HandlerRe
 
 // --- LOAD_SESSION / LOAD_OLDER_MESSAGES ------------------------------------------------------------
 
+/// The limit at and above which a request means "the whole history": the webview's
+/// `NO_PAGINATION_LIMIT`, sent when the user turned pagination off. A built-in chat pages by bytes and
+/// whole turns, so this is the only value of `limit` it reads.
+const NO_PAGINATION_LIMIT: usize = 1_000_000;
+
 /// What `LOAD_SESSION` and `LOAD_OLDER_MESSAGES` ask of [`load_and_send_session`].
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct LoadOptions<'a> {
-    /// Cursor for paging: return the page of messages before this uuid.
+    /// Cursor for paging: return the page of messages before this uuid. A built-in chat has no uuid
+    /// on its records, so its cursor (`oldestUuid` of the page before) is the `seq` of one, as text.
     pub before_uuid: Option<&'a str>,
     /// Page size. `None` is the backend default page. A large value (the webview's
     /// `NO_PAGINATION_LIMIT`) requests the whole active chain when pagination is off.
@@ -350,7 +359,7 @@ pub(crate) async fn load_and_send_session(
     options: LoadOptions<'_>,
 ) -> Result<(), String> {
     if ctx.services.native.store.exists(working_dir, session_id) {
-        let records = ctx.services.native.store.read(working_dir, session_id)?;
+        let page = read_native_page(ctx, working_dir, session_id, options).await?;
         // The chat's own profile and model travel with its history, so the composer chip, the
         // picker and the image capability describe this chat instead of the active profile.
         let model = ctx
@@ -358,11 +367,31 @@ pub(crate) async fn load_and_send_session(
             .native
             .chat_model(Some(working_dir), Some(session_id))
             .unwrap_or(Value::Null);
-        let payload = json!({"sessionId":session_id,"runtimeId":"native","harness":"native","nativeRunActive":ctx.services.native.active(session_id),"nativeModel":model,"engineEvents":records,"messages":[],"hasMore":false,"prepend":options.is_older_page});
-        ctx.send(
-            MessageType::SESSION_LOADED,
-            payload.as_object().unwrap().clone(),
-        );
+        let oldest = page
+            .records
+            .first()
+            .and_then(|record| record["seq"].as_u64());
+        let mut payload = fields([
+            ("sessionId", session_id.into()),
+            ("runtimeId", "native".into()),
+            ("harness", "native".into()),
+            (
+                "nativeRunActive",
+                ctx.services.native.active(session_id).into(),
+            ),
+            ("nativeModel", model),
+            ("engineEvents", Value::Array(page.records)),
+            ("messages", json!([])),
+            ("hasMore", page.has_more.into()),
+            ("prepend", options.is_older_page.into()),
+        ]);
+        if let Some(oldest) = oldest {
+            payload.insert("oldestUuid".into(), oldest.to_string().into());
+        }
+        if !page.earlier.is_empty() {
+            payload.insert("earlierEngineEvents".into(), Value::Array(page.earlier));
+        }
+        ctx.send(MessageType::SESSION_LOADED, payload);
         return Ok(());
     }
     let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
@@ -432,6 +461,42 @@ pub(crate) async fn load_and_send_session(
     }
     reconstruct_workflows(ctx, session_id, &result.active_chain).await;
     Ok(())
+}
+
+/// The part of a built-in chat's journal this load asks for, read off the async workers: the first
+/// read of a long journal goes through all of it once. Paging off is everything, as one read.
+async fn read_native_page(
+    ctx: &Ctx,
+    working_dir: &str,
+    session_id: &str,
+    options: LoadOptions<'_>,
+) -> Result<JournalPage, String> {
+    let before_seq = match options.before_uuid {
+        Some(cursor) => Some(
+            cursor
+                .parse::<u64>()
+                .map_err(|_| "Invalid native history position.".to_owned())?,
+        ),
+        None => None,
+    };
+    let whole = before_seq.is_none()
+        && options
+            .limit
+            .is_some_and(|limit| limit >= NO_PAGINATION_LIMIT);
+    let store = ctx.services.native.store.clone();
+    let (cwd, id) = (working_dir.to_owned(), session_id.to_owned());
+    tokio::task::spawn_blocking(move || {
+        if whole {
+            return store.read(&cwd, &id).map(|records| JournalPage {
+                records,
+                earlier: Vec::new(),
+                has_more: false,
+            });
+        }
+        store.read_page(&cwd, &id, before_seq)
+    })
+    .await
+    .map_err(|_| "Native conversation could not be read.".to_owned())?
 }
 
 /// Rebuild background-workflow state from the transcript so the inline cards and the Background
@@ -509,7 +574,7 @@ pub(super) async fn load_prompt_history(ctx: Ctx, request: Envelope) -> HandlerR
             .services
             .native
             .store
-            .read(working_dir, session_id)
+            .read_turn_starts(working_dir, session_id)
             .map_err(HandlerError)?;
         // A turn the goal started was not typed, so the up arrow does not offer it.
         let entries = records
@@ -606,6 +671,7 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
         {
             Ok(()) => {
                 ctx.services.native.forget_grants(session_id);
+                ctx.services.native.mcp.close_chat(session_id);
             }
             Err(error) => {
                 error_ack(&ctx, &request, error);
@@ -618,6 +684,7 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
             .await
             .map_err(|e| HandlerError(e.to_string()))?;
         ctx.services.workspaces.forget_session(session_id).await?;
+        forget_session_marks(&ctx, session_id).await;
         ctx.broadcast(
             MessageType::SESSIONS_UPDATED,
             sessions_updated_payload(ACTION_DELETE, json!({"sessionId":session_id})),
@@ -669,6 +736,8 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
         tracing::warn!(session_id, %error, "could not drop the deleted session from its workspace");
     }
 
+    forget_session_marks(&ctx, session_id).await;
+
     // A reservation file that cannot be rewritten is an `ACK { status: 'error' }` like every other
     // failure of this request (`deleteSession.ts` put it in the same `try`): the page reads the
     // status of the ack, and an `ERROR` is not one it looks at. The transcript is gone by now, and
@@ -684,6 +753,76 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
     );
     ctx.ack(&request, fields([("status", "ok".into())]));
     Ok(())
+}
+
+// --- Chat marks ----------------------------------------------------------------------------------
+
+/// `{ pinnedSessions, seenSessions, seenSince }`, as every window draws them.
+async fn session_marks_payload(ctx: &Ctx) -> Map<String, Value> {
+    let file = ctx.services.paths.projects_file();
+    let marks = ProjectsStore::new(&file)
+        .read_session_marks(&iso_now())
+        .await;
+    match serde_json::to_value(marks) {
+        Ok(Value::Object(payload)) => payload,
+        _ => Map::new(),
+    }
+}
+
+/// `GET_SESSION_MARKS`: `ACK { pinnedSessions, seenSessions, seenSince }`.
+pub(super) async fn get_session_marks(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let payload = session_marks_payload(&ctx).await;
+    ctx.ack(&request, payload);
+    Ok(())
+}
+
+/// Answers a change to a mark, and tells every window: another one may show the same chat.
+async fn answer_mark_change(ctx: &Ctx, request: &Envelope, ok: bool) {
+    let mut payload = session_marks_payload(ctx).await;
+    ctx.broadcast(MessageType::SESSION_MARKS_CHANGED, payload.clone());
+    payload.insert("status".into(), if ok { "ok" } else { "error" }.into());
+    ctx.ack(request, payload);
+}
+
+/// `SET_SESSION_PINNED { sessionId, pinned }`: a pinned chat stays on top of its environment.
+pub(super) async fn set_session_pinned(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(session_id) = request.payload_non_empty_str("sessionId") else {
+        error_ack(&ctx, &request, "Missing sessionId");
+        return Ok(());
+    };
+    let pinned = request.payload_bool("pinned") == Some(true);
+    let file = ctx.services.paths.projects_file();
+    let ok = ProjectsStore::new(&file)
+        .set_session_pinned(session_id, pinned)
+        .await;
+    answer_mark_change(&ctx, &request, ok).await;
+    Ok(())
+}
+
+/// `SET_SESSION_SEEN { sessionId, seenAt }`: the chat is on screen at this time.
+pub(super) async fn set_session_seen(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let (Some(session_id), Some(seen_at)) = (
+        request.payload_non_empty_str("sessionId"),
+        request.payload_non_empty_str("seenAt"),
+    ) else {
+        error_ack(&ctx, &request, "Missing sessionId or seenAt");
+        return Ok(());
+    };
+    let file = ctx.services.paths.projects_file();
+    let ok = ProjectsStore::new(&file)
+        .set_session_seen(session_id, seen_at)
+        .await;
+    answer_mark_change(&ctx, &request, ok).await;
+    Ok(())
+}
+
+/// The chat is gone, so its marks are. The conversation is deleted either way, so a file that cannot
+/// be written is only logged.
+async fn forget_session_marks(ctx: &Ctx, session_id: &str) {
+    let file = ctx.services.paths.projects_file();
+    if !ProjectsStore::new(&file).forget_session(session_id).await {
+        tracing::warn!(session_id, "could not drop the deleted session's marks");
+    }
 }
 
 // --- RENAME_SESSION ------------------------------------------------------------------------------
@@ -797,7 +936,7 @@ mod tests {
         let broken = rig.services.native.store.open(&cwd, "broken").unwrap();
         let broken_file = broken.dir.join("journal.jsonl");
         drop(broken);
-        std::fs::write(&broken_file, "{torn").unwrap();
+        std::fs::write(&broken_file, "{torn\n").unwrap();
         request(&rig, "GET_SESSIONS", "list", json!({"workingDir":cwd})).await;
         let list = rig
             .sink
@@ -855,7 +994,121 @@ mod tests {
         .await;
         assert!(!rig.services.native.store.exists(&cwd, "native-history"));
         assert!(legacy.join("legacy.jsonl").is_file());
-        assert_eq!(std::fs::read_to_string(broken_file).unwrap(), "{torn");
+        assert_eq!(std::fs::read_to_string(broken_file).unwrap(), "{torn\n");
+    }
+
+    #[tokio::test]
+    async fn a_long_native_chat_opens_on_its_newest_turns_and_pages_back_to_the_first() {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-paging");
+        let mut journal = rig.services.native.store.open(&cwd, "long").unwrap();
+        journal
+            .append(
+                "run-0",
+                json!({"type":"goal_set","goalId":"g","objective":"ship","status":"active","turnsUsed":0}),
+                None,
+            )
+            .unwrap();
+        let text = "x".repeat(32 * 1024);
+        for turn in 0..100 {
+            let run = format!("run-{turn}");
+            journal
+                .append(
+                    &run,
+                    json!({"type":"turn_started","messageId":format!("u{turn}"),"content":"go"}),
+                    None,
+                )
+                .unwrap();
+            journal
+                .append(
+                    &run,
+                    json!({"type":"text_delta","messageId":format!("a{turn}"),"text":text}),
+                    Some(json!({"raw":{"frame":turn}})),
+                )
+                .unwrap();
+            journal
+                .append(
+                    &run,
+                    json!({"type":"turn_ended","status":"completed"}),
+                    None,
+                )
+                .unwrap();
+        }
+        drop(journal);
+        let all = rig.services.native.store.read(&cwd, "long").unwrap();
+        let loaded = |rig: &TestRig| -> Vec<Value> {
+            rig.sink
+                .sent_to("main")
+                .into_iter()
+                .filter(|e| e.kind == "SESSION_LOADED")
+                .map(|e| e.payload.unwrap())
+                .collect()
+        };
+
+        request(
+            &rig,
+            "LOAD_SESSION",
+            "load",
+            json!({"workingDir":cwd,"sessionId":"long"}),
+        )
+        .await;
+        let first = loaded(&rig).pop().unwrap();
+        assert_eq!(first["hasMore"], true);
+        assert_eq!(first["prepend"], false);
+        let newest = first["engineEvents"].as_array().unwrap();
+        assert!(newest.len() < all.len() / 2);
+        assert_eq!(newest[0]["event"]["type"], "turn_started");
+        assert_eq!(first["oldestUuid"], newest[0]["seq"].to_string());
+        assert_eq!(first["earlierEngineEvents"], json!([all[0]]));
+
+        let mut pages = vec![newest.clone()];
+        let mut cursor = first["oldestUuid"].as_str().unwrap().to_owned();
+        let mut more = true;
+        while more {
+            request(
+                &rig,
+                "LOAD_OLDER_MESSAGES",
+                "older",
+                json!({"workingDir":cwd,"sessionId":"long","beforeUuid":cursor}),
+            )
+            .await;
+            let page = loaded(&rig).pop().unwrap();
+            assert_eq!(page["prepend"], true);
+            assert!(page.get("earlierEngineEvents").is_none());
+            pages.push(page["engineEvents"].as_array().unwrap().clone());
+            more = page["hasMore"] == true;
+            cursor = page["oldestUuid"].as_str().unwrap().to_owned();
+        }
+        let joined: Vec<Value> = pages.into_iter().rev().flatten().collect();
+        assert_eq!(joined, all);
+
+        // Paging off is everything at once, with nothing left to ask for.
+        request(
+            &rig,
+            "LOAD_SESSION",
+            "whole",
+            json!({"workingDir":cwd,"sessionId":"long","limit":1_000_000}),
+        )
+        .await;
+        let whole = loaded(&rig).pop().unwrap();
+        assert_eq!(whole["hasMore"], false);
+        assert_eq!(whole["engineEvents"], json!(all));
+        assert!(whole.get("earlierEngineEvents").is_none());
+
+        // A cursor that names no record is refused, not answered with the wrong history.
+        request(
+            &rig,
+            "LOAD_OLDER_MESSAGES",
+            "bad",
+            json!({"workingDir":cwd,"sessionId":"long","beforeUuid":"not-a-seq"}),
+        )
+        .await;
+        assert!(rig
+            .sink
+            .sent_to("main")
+            .iter()
+            .any(|e| e.kind == "ERROR"
+                && e.payload.as_ref().is_some_and(|p| p["requestId"] == "bad")));
     }
 
     /// Where the CLI keeps the transcripts of `working_dir` when nothing overrides it.
@@ -1716,6 +1969,91 @@ mod tests {
             payload_of(&rig, "ACK"),
             json!({ "requestId": "r1", "status": "ok", "entries": [], "hasMore": false })
         );
+    }
+
+    // --- Chat marks --------------------------------------------------------------------------------
+
+    fn answer(rig: &TestRig, id: &str) -> Value {
+        rig.sink
+            .sent_to("main")
+            .into_iter()
+            .find(|e| e.request_id.as_deref() == Some(id))
+            .unwrap()
+            .payload
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn marks_are_kept_every_window_hears_them_and_they_leave_with_the_chat() {
+        let rig = TestRig::new();
+        let project = rig.project_dir("chat-marks");
+        write_transcript(
+            &transcripts_dir(&rig, &project),
+            "abc123",
+            &conversation("Marked", "2025-01-02T00:00:00Z"),
+        );
+
+        request(
+            &rig,
+            "SET_SESSION_PINNED",
+            "pin",
+            json!({"sessionId":"abc123","pinned":true}),
+        )
+        .await;
+        request(
+            &rig,
+            "SET_SESSION_SEEN",
+            "seen",
+            json!({"sessionId":"abc123","seenAt":"2026-11-02T10:00:00.000Z"}),
+        )
+        .await;
+        assert_eq!(answer(&rig, "pin")["status"], "ok");
+        let heard = rig
+            .sink
+            .broadcasts()
+            .into_iter()
+            .filter(|e| e.kind == "SESSION_MARKS_CHANGED")
+            .count();
+        assert_eq!(heard, 2);
+
+        request(&rig, "GET_SESSION_MARKS", "read", json!({})).await;
+        let marks = answer(&rig, "read");
+        assert_eq!(marks["pinnedSessions"], json!(["abc123"]));
+        assert_eq!(marks["seenSessions"]["abc123"], "2026-11-02T10:00:00.000Z");
+        assert!(marks["seenSince"].is_string());
+
+        request(
+            &rig,
+            "DELETE_SESSION",
+            "delete",
+            json!({"sessionId":"abc123","workingDir":project}),
+        )
+        .await;
+        assert_eq!(answer(&rig, "delete")["status"], "ok");
+        request(&rig, "GET_SESSION_MARKS", "after", json!({})).await;
+        let marks = answer(&rig, "after");
+        assert_eq!(marks["pinnedSessions"], json!([]));
+        assert!(marks["seenSessions"]["abc123"].is_null());
+    }
+
+    #[tokio::test]
+    async fn a_mark_without_its_fields_is_an_error_ack() {
+        let rig = TestRig::new();
+        request(&rig, "SET_SESSION_PINNED", "pin", json!({"pinned":true})).await;
+        request(
+            &rig,
+            "SET_SESSION_SEEN",
+            "seen",
+            json!({"sessionId":"abc123"}),
+        )
+        .await;
+        assert_eq!(answer(&rig, "pin")["status"], "error");
+        assert_eq!(answer(&rig, "seen")["status"], "error");
+        assert!(rig
+            .sink
+            .broadcasts()
+            .iter()
+            .all(|e| e.kind != "SESSION_MARKS_CHANGED"));
     }
 
     // --- DELETE_SESSION ----------------------------------------------------------------------------

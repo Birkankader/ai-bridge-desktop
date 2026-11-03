@@ -195,6 +195,13 @@ impl Hooks {
                 }
             }
         }
+        // Each plugin's hooks hold a grant of their own, so one file not enabled leaves them alone.
+        for parsed in crate::native::plugins::Plugins::at(&self.folder).hooks() {
+            if !parsed.groups.is_empty() {
+                turn.parsed.groups.extend(parsed.groups);
+                turn.enabled = true;
+            }
+        }
         turn
     }
 

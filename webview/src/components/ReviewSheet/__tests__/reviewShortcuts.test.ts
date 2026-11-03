@@ -55,6 +55,30 @@ describe('matchReviewShortcut', () => {
   });
 });
 
+describe('matchReviewShortcut beside the conversation', () => {
+  it('leaves a key pressed in the conversation to the conversation', () => {
+    openProposal('toolu_1');
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+
+    expect(matchReviewShortcut(key({ key: 'Enter', ctrlKey: true }, button))).toBeNull();
+    button.remove();
+  });
+
+  it('takes a key pressed in the panel, and one with focus on the page', () => {
+    openProposal('toolu_1');
+    const panel = document.createElement('aside');
+    panel.setAttribute('data-review-sheet', '');
+    const button = document.createElement('button');
+    panel.appendChild(button);
+    document.body.appendChild(panel);
+
+    expect(matchReviewShortcut(key({ key: 'Enter', ctrlKey: true }, button))).toBe('accept');
+    expect(matchReviewShortcut(key({ key: 'Enter', ctrlKey: true }, document.body))).toBe('accept');
+    panel.remove();
+  });
+});
+
 describe('dispatchReviewCommand', () => {
   it('reaches the sheet as one window event carrying the command', () => {
     const seen = vi.fn();

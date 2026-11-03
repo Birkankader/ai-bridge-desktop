@@ -8,3 +8,6 @@ desktop/crates/ai-bridge-core/src/chat/win-bash-env.sh text eol=lf
 # rejects a CR at the end of a line. Keep them LF whatever core.autocrlf says.
 *.sh text eol=lf
 *.bash text eol=lf
+
+# The replayed provider traffic is compared byte for byte.
+desktop/crates/ai-bridge-core/tests/data/native_replay/** text eol=lf

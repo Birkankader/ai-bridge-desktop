@@ -48,9 +48,14 @@
 //!   held the file, say), the app has to be able to carry on; a session simply resumes with
 //!   `--resume` at its next message.
 //!
+//! The global setting `updateChannel` says which feed a check reads: `stable` (the default, the
+//! public feed and nothing else) or `beta` ([`newest_of_channels`]). A save of it withdraws what the
+//! other channel had on offer and asks again ([`AppUpdates::channel_changed`]).
+//!
 //! Pushes (payload fields are the webview's contract, `webview/src/shared/app-update.ts`):
 //!
 //! * `UPDATE_AVAILABLE` `{ version, currentVersion, notes?, date? }`;
+//! * `UPDATE_WITHDRAWN` `{}`: the channel changed, so what was on offer no longer is;
 //! * `UPDATE_PROGRESS` `{ downloaded, total? }` while downloading, then `{ phase: 'installing' }`;
 //!   a stop on the way is `{ phase: 'busy', reason, count? }` (work started meanwhile: the reason is
 //!   the one of the `INSTALL_UPDATE` answer) or `{ phase: 'failed', error }`.
@@ -62,7 +67,7 @@ pub use gate::{
     UPDATE_INSTALLING_REASON,
 };
 
-use crate::host::{DownloadProgress, Host, UpdateCheck, UpdateInfo, UpdateProgress};
+use crate::host::{DownloadProgress, Host, UpdateChannel, UpdateCheck, UpdateInfo, UpdateProgress};
 use crate::protocol::{Envelope, MessageType};
 use crate::router::Sink;
 use crate::services::Services;
@@ -77,6 +82,9 @@ mod tests;
 
 /// The global setting that switches the start-up check off. On unless the user turned it off.
 pub const CHECK_ON_START_KEY: &str = "checkForUpdatesOnStart";
+
+/// The global setting that picks the feed: `stable` unless it says `beta`.
+pub const UPDATE_CHANNEL_KEY: &str = "updateChannel";
 
 /// How long after the start the one automatic check waits, so it never competes with the window
 /// opening and the first chat.
@@ -161,6 +169,9 @@ pub struct AppUpdates {
     sink: Arc<dyn Sink>,
     settings: Arc<AppSettings>,
     state: Mutex<State>,
+    /// One question to the feeds at a time, so that the answer of the channel the user just left
+    /// cannot land after the answer of the one they chose.
+    checking: tokio::sync::Mutex<()>,
     /// Whether the installing gate was up each time the last look for work was made (tests pin that
     /// the gate goes up before the look).
     #[cfg(test)]
@@ -174,6 +185,7 @@ impl AppUpdates {
             sink,
             settings,
             state: Mutex::new(State::default()),
+            checking: tokio::sync::Mutex::new(()),
             #[cfg(test)]
             gate_at_final_check: Mutex::new(Vec::new()),
         }
@@ -212,9 +224,11 @@ impl AppUpdates {
         if self.state().installing {
             return Err(INSTALLING.to_owned());
         }
+        let _one_at_a_time = self.checking.lock().await;
+        let channel = self.channel().await;
         let found = self
             .host
-            .check_update()
+            .check_update(channel)
             .await
             .map_err(|error| error.to_string())?;
         match &found {
@@ -227,6 +241,37 @@ impl AppUpdates {
             }
         }
         Ok(found)
+    }
+
+    /// `updateChannel` from the global settings.
+    async fn channel(&self) -> UpdateChannel {
+        let settings = self.settings.read_file().await;
+        UpdateChannel::parse(settings.get(UPDATE_CHANNEL_KEY).and_then(Value::as_str))
+    }
+
+    /// The user saved another channel: what the old one had on offer is no longer on offer, in any
+    /// window, and the new one is asked now. A check that fails costs nothing: "Check now" shows the
+    /// reason. An install that has begun goes on with what it has.
+    pub fn channel_changed(self: &Arc<Self>) -> JoinHandle<()> {
+        let updates = Arc::clone(self);
+        tokio::spawn(async move {
+            {
+                let _one_at_a_time = updates.checking.lock().await;
+                let withdrawn = {
+                    let mut state = updates.state();
+                    !state.installing && state.announced.take().is_some()
+                };
+                if withdrawn {
+                    updates.broadcast(MessageType::UPDATE_WITHDRAWN, Map::new());
+                }
+            }
+            if !updates.configured() {
+                return;
+            }
+            if let Err(error) = updates.check().await {
+                tracing::warn!(%error, "the update check after a change of channel failed");
+            }
+        })
     }
 
     /// The one automatic check of a run, after `delay`. Start it from [`Services::start`]; the
@@ -520,6 +565,33 @@ fn unforceable_busy_reason(services: &Services) -> Option<BusyReason> {
         Some(BusyReason::McpConfig)
     } else {
         None
+    }
+}
+
+/// What a check of the beta channel offers, given what each feed answered: the newer of the two, so
+/// that a stable release past the last beta still reaches the person. A feed that fails is logged and
+/// the other one answers, so a beta feed that is missing or broken costs nothing; only both failing
+/// is a failed check. A stable-channel check never comes here: it reads the public feed alone.
+pub fn newest_of_channels<T, E: std::fmt::Display>(
+    beta: Result<Option<T>, E>,
+    stable: Result<Option<T>, E>,
+    version: impl Fn(&T) -> &str,
+) -> Result<Option<T>, E> {
+    match (beta, stable) {
+        (Err(error), stable) => {
+            tracing::warn!(%error, "the beta update feed could not be read; answering from stable");
+            stable
+        }
+        (Ok(beta), Err(error)) => {
+            tracing::warn!(%error, "the stable update feed could not be read; answering from beta");
+            Ok(beta)
+        }
+        (Ok(Some(beta)), Ok(Some(stable))) => {
+            let beta_is_newer =
+                crate::cli_update::plan::is_newer_version(version(&beta), version(&stable));
+            Ok(Some(if beta_is_newer { beta } else { stable }))
+        }
+        (Ok(beta), Ok(stable)) => Ok(beta.or(stable)),
     }
 }
 

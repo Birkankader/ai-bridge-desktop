@@ -8,7 +8,7 @@ import { NativeMcpNotices } from '../NativeMcpNotices';
 import { nativeTask } from '@/__tests__/nativeDelegationFixtures';
 
 const state = vi.hoisted(() => ({ messages: [] as LoadedMessageDto[] }));
-vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamMessages: () => state.messages }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamMessages: () => state.messages, useChatStreamContext: () => ({ hasMoreOlder: false }) }));
 afterEach(cleanup);
 function frame(seq: number, event: EngineEventEnvelope['event']): EngineEventEnvelope {
   return { schemaVersion: 1, runtimeId: 'native', sessionId: 's', runId: 'run', seq, timestamp: '2026-10-28T12:00:00Z', event };
@@ -73,6 +73,23 @@ describe('native MCP journal and outcomes', () => {
     // The complete original records live in the conversation tools now, still whole.
     expect(screen.getByText(/"unknownFuture"/)).toHaveTextContent('base64-original');
     expect(screen.getByText(/not sent as model input/)).toBeVisible();
+  });
+  it('shows a server that sat the turn out as one line and keeps the original record', () => {
+    const skipped = frame(2, { type: 'mcp_server_skipped', serverId: 'server-id', serverName: 'Payments', message: 'Native MCP connection/protocol failure; credentials and response body redacted' });
+    const messages = projectNativeHistory([skipped]);
+    const notice = messages.find(message => message.uuid === 'native-mcp-skipped:2')!;
+    expect(notice.type).toBe('system');
+    expect(JSON.stringify(notice)).toContain('Payments');
+    expect(JSON.stringify(notice)).toContain('tried again');
+    expect(JSON.stringify(notice)).toContain('Native MCP connection/protocol failure');
+    expect(messages.flatMap(message => message.nativeEvents ?? [])).toEqual([skipped]);
+  });
+  it('does not show a reconnect as a message of its own', () => {
+    const reconnected = frame(2, { type: 'mcp_reconnected', serverId: 'server-id', serverName: 'Payments' });
+    const messages = projectNativeHistory([reconnected]);
+    // Only the journal's own entry, which holds the record for the conversation tools.
+    expect(messages.filter(message => !message.nativeEvents)).toEqual([]);
+    expect(messages.flatMap(message => message.nativeEvents ?? [])).toEqual([reconnected]);
   });
   it('distinguishes unknown and refused execution from known tool errors', () => {
     for (const [outcome, status] of [['unknown', 'unknown'], ['not_started', 'not_started']] as const) {

@@ -9,8 +9,12 @@ import { PromptOwnedToolContext } from './message-renderers/ToolRenderers/common
 import { AwaitingApprovalToolContext } from './message-renderers/ToolRenderers/common/awaitingApproval';
 import { PromptDock } from './PromptDock';
 import { ChangesBar } from './changes/ChangesBar';
+import { useExportChat } from './exportChat';
+import { useNativeChatTransfer } from './SessionHeader/NativeChatTransferButtons';
 import { useSessionChanges } from './changes/useSessionChanges';
+import { hasCommandCalls } from './changes/sessionChanges';
 import { PermissionBanner } from './PermissionBanner';
+import { SecretRequestCard } from './PermissionBanner/SecretRequestCard';
 import { AskUserQuestionInputPanel } from './AskUserQuestionInputPanel';
 import { AcceptPlanPanel } from './AcceptPlanPanel';
 import { BannerArea } from './BannerArea';
@@ -33,8 +37,10 @@ import { useSessionContext } from '../../contexts/SessionContext';
 import { useSessionParent } from '@/hooks/useSessionParent';
 import { ChildChatBar } from './ChildChatBar';
 import { GoalStatusLine, latestGoalOf } from './GoalStatusLine';
+import { UnattendedDeclines } from './UnattendedDeclines';
 import { useAwaitingNotifications } from '../../hooks';
 import { usePendingAskUserQuestion } from '../../hooks/usePendingAskUserQuestion';
+import { usePendingNativeQuestion } from '../../hooks/usePendingNativeQuestion';
 import { usePendingPermissions } from '../../hooks/usePendingPermissions';
 import { usePendingPlanApproval } from '../../hooks/usePendingPlanApproval';
 import { useNotificationSound } from '@/notifications';
@@ -61,7 +67,11 @@ import { usePublishSessionWaiting } from '@/components/AppShell/AppShellContext'
 import { useTaskbarState } from '@/hooks/useTaskbarState';
 import { BottomPanelHost } from './panels/BottomPanelHost';
 import { togglePanel } from './panels/panelState';
+import { shortcutMatches } from '@/shortcuts/registry';
+import { JournalStatusLine } from './JournalStatusLine';
 import { NativeProcessesBar } from './NativeProcessesBar';
+import { ChatFindBar } from './find/ChatFindBar';
+import { QuoteSelectionButton } from './QuoteSelectionButton';
 
 export function ChatPage() {
   return (
@@ -92,7 +102,9 @@ function ChatPageContent() {
   // Always on: receive due scheduled-message deliveries pushed to this tab and
   // send them through the normal composer path (independent of any limit banner).
   useScheduledDelivery();
-  const { pending: pendingUserAnswer, dismiss, restore } = usePendingAskUserQuestion(messages, isStreaming);
+  const { pending: pendingCliAnswer, dismiss, restore } = usePendingAskUserQuestion(messages, isStreaming);
+  const { pending: pendingNativeQuestion, answer: answerNativeQuestion, decline: declineNativeQuestion } = usePendingNativeQuestion();
+  const pendingUserAnswer = pendingCliAnswer ?? pendingNativeQuestion;
   const { pending: pendingPermission, approve: approvePermission, approveForSession, approveWithRule, deny: denyPermission } = usePendingPermissions();
   const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
   const { selection: soundSelection } = useNotificationSound();
@@ -197,9 +209,25 @@ function ChatPageContent() {
     [visibleMessages, mergeToolResults],
   );
   useEffect(() => { markHistoryCommitted(); }, [mergedMessages]);
+  const loadOlderForExport = useCallback(
+    (sessionId: string, beforeUuid: string) => api.sessions.loadOlder(sessionId, beforeUuid),
+    [api.sessions],
+  );
+  // Every entry as it came, not `mergedMessages`: that folds a tool's result into its call.
+  useNativeChatTransfer();
+  useExportChat({
+    sessionId: currentSessionId,
+    title: currentSession?.title ?? '',
+    messages,
+    hasMoreOlder,
+    oldestLoadedUuid,
+    loadOlder: loadOlderForExport,
+  });
   // The files changed so far, for the bar above the composer. Nothing is running
   // or waiting once the stream has stopped, so an unanswered call is then a dead one.
   const sessionChanges = useSessionChanges(mergedMessages, !isStreaming);
+  // A command's effects are in no tool call, so once such a turn is over the bar asks git.
+  const askGitForChanges = useMemo(() => !isStreaming && hasCommandCalls(mergedMessages), [isStreaming, mergedMessages]);
   // While a native run is going or waiting and its plan has unfinished steps, a
   // compact line above the composer says where the work stands (readability
   // brief, "Plan"). A plan left unfinished by an ended run keeps only its entry
@@ -305,6 +333,9 @@ function ChatPageContent() {
   const scrollToBottom = useCallback(() => {
     const marker = document.getElementById('scroll-bottom-marker');
     if (!marker) return;
+    // The rows on the way down wake and take their real height, and the reply may
+    // still grow. Following again is what lands on the bottom they end up with.
+    autoFollowRef.current = true;
     marker.scrollIntoView({ behavior: 'smooth' });
   }, []);
 
@@ -402,8 +433,7 @@ function ChatPageContent() {
   // stopPropagation, so the key never reaches the shell once the panel is open.
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-      if (event.key !== '`' && event.code !== 'Backquote') return;
+      if (!shortcutMatches('toggle-terminal', event)) return;
       event.preventDefault();
       event.stopPropagation();
       togglePanel('terminal');
@@ -457,16 +487,27 @@ function ChatPageContent() {
             <PromptDock>
               {pendingUserAnswer ? (
                 <AskUserQuestionInputPanel
+                    key={pendingNativeQuestion && !pendingCliAnswer ? pendingUserAnswer.controlRequestId : undefined}
                     toolUse={pendingUserAnswer.toolUse}
                     controlRequestId={pendingUserAnswer.controlRequestId}
                     onDismiss={() => dismiss(pendingUserAnswer.toolUse.id)}
                     onRestore={() => restore(pendingUserAnswer.toolUse.id, pendingUserAnswer.controlRequestId)}
+                    native={pendingNativeQuestion && !pendingCliAnswer
+                      ? { answer: answerNativeQuestion, decline: declineNativeQuestion, error: pendingNativeQuestion.error }
+                      : undefined}
                 />
               ) : pendingPlan ? (
                 <AcceptPlanPanel
                     pending={pendingPlan}
                     onApprove={approvePlan}
                     onDeny={denyPlan}
+                />
+              ) : pendingPermission?.toolName === 'request_secret' && pendingPermission.runId ? (
+                <SecretRequestCard
+                    key={pendingPermission.controlRequestId}
+                    permission={pendingPermission}
+                    onSubmit={(secret) => approvePermission(pendingPermission.controlRequestId, { secret })}
+                    onDeny={() => denyPermission(pendingPermission.controlRequestId)}
                 />
               ) : pendingPermission ? (
                 <PermissionBanner
@@ -486,6 +527,8 @@ function ChatPageContent() {
         </div>
       </div>
       <MessageNavigator messages={mergedMessages} scrollContainerRef={scrollContainerRef} />
+      <ChatFindBar transcript={scrollContainerRef} sessionId={currentSessionId} top={headerHeight} onClosed={focusInput} />
+      <QuoteSelectionButton transcript={scrollContainerRef} />
       </div>
 
       <BottomPanelHost />
@@ -510,9 +553,11 @@ function ChatPageContent() {
           {/* Max width and gutters of the composer, so the bar and the card line up. */}
           <div className="mx-auto w-full max-w-column px-4">
             {harness === 'native' && !childChat && <GoalStatusLine goal={goal} />}
+            {harness === 'native' && !childChat && <UnattendedDeclines messages={mergedMessages} />}
             {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
+            {harness === 'native' && <JournalStatusLine />}
             {harness === 'native' && <NativeProcessesBar />}
-            <ChangesBar changes={sessionChanges} />
+            <ChangesBar changes={sessionChanges} askGit={askGitForChanges} />
           </div>
           {childChat ? <ChildChatBar parent={childChat} active={isStreaming || waitingForUser} /> : <ChatInput />}
         </div>

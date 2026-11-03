@@ -279,6 +279,8 @@ fn is_bool_or_null(value: &Value) -> bool {
 }
 
 const MAX_MODEL_LIST_ENTRIES: usize = 50;
+const MAX_SHORTCUTS: usize = 100;
+const MAX_SHORTCUT_LENGTH: usize = 64;
 const REASONING_EFFORTS: [&str; 6] = ["auto", "low", "medium", "high", "xhigh", "max"];
 use crate::harness::HARNESS_IDS;
 const ACP_HARNESS_IDS: [&str; 2] = ["opencode", "deepseek"];
@@ -423,15 +425,19 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         }
         "autoOpenDiffOnPermission" | "chatPagination" | "includeNestedSessions" | "softWrap"
         | "messageNavigator" | "lowResourceMode" | "computerUse" | "computerUseFullControl"
+        | "mcpCodeMode"
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext" | "autoResumeOnLimit"
         | "autoResumeDefaultReset" | "attachEditorContext" | "syncModelToDefault"
-        | "checkForUpdatesOnStart"
+        | "checkForUpdatesOnStart" | "generateChatTitles" | "nativeSetupClosed"
             if !value.is_boolean() =>
         {
             format!("{key} must be a boolean")
         }
         "userMessageColor" | "messageNavigatorColor" if !is_color_or_null(value) => {
             format!("{key} must be a \"#RRGGBB\" color or null")
+        }
+        "updateChannel" if !one_of(value, &["stable", "beta"]) => {
+            "updateChannel must be one of \"stable\", \"beta\"".to_owned()
         }
         "uiDirection" if !one_of(value, &["ltr", "rtl"]) => {
             "uiDirection must be one of \"ltr\", \"rtl\"".to_owned()
@@ -478,6 +484,24 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
             format!("{key} must be a boolean or null")
         }
         "dockLayout" => return validate_dock_layout(value),
+        // Shape only, like `dockLayout`: the shortcut ids and what a key combination may be live in
+        // the webview's registry, which ignores an entry it does not understand.
+        "shortcuts" => {
+            let Some(shortcuts) = value.as_object() else {
+                return Some("shortcuts must be an object of string values".to_owned());
+            };
+            if shortcuts.len() > MAX_SHORTCUTS {
+                return Some(format!("shortcuts may name at most {MAX_SHORTCUTS} keys"));
+            }
+            for (id, combo) in shortcuts {
+                if combo.as_str().is_none_or(|text| text.len() > MAX_SHORTCUT_LENGTH) {
+                    return Some(format!(
+                        "shortcuts.{id} must be a string of at most {MAX_SHORTCUT_LENGTH} characters"
+                    ));
+                }
+            }
+            return None;
+        }
         "env" => {
             let Some(env) = value.as_object() else {
                 return Some("env must be an object of string values".to_owned());
@@ -1155,6 +1179,9 @@ mod tests {
             "lowResourceMode",
             "computerUse",
             "computerUseFullControl",
+            "mcpCodeMode",
+            "generateChatTitles",
+            "nativeSetupClosed",
             "webTools",
             "useCtrlEnterToSend",
             "focusInputOnEditorContext",
@@ -1241,6 +1268,13 @@ mod tests {
             json!({ "order": ["a", "b"], "visible": ["a"] })
         ));
         assert!(accepts("dockLayout", json!({ "order": [], "visible": [] })));
+        assert!(accepts("shortcuts", json!({})));
+        assert!(accepts("shortcuts", json!({ "new-chat": "Mod+Alt+N" })));
+        assert!(!accepts("shortcuts", json!(null)));
+        assert!(!accepts("shortcuts", json!({ "new-chat": 1 })));
+        assert!(!accepts("shortcuts", json!({ "new-chat": "x".repeat(65) })));
+        assert!(crate::settings::is_global_only_key("shortcuts"));
+        assert!(crate::settings::is_global_only_key("nativeSetupClosed"));
         assert!(!accepts("dockLayout", json!(null)));
         assert!(!accepts("dockLayout", json!([])));
         assert!(!accepts("dockLayout", json!({ "order": [] })));
@@ -1747,11 +1781,16 @@ mod tests {
         assert_eq!(f.settings.read_file().await["checkForUpdatesOnStart"], true);
 
         // A project file cannot switch it, and its copy does not show up as an override.
-        write_project_file(&f, r#"{ "checkForUpdatesOnStart": false, "fontSize": 20 }"#);
+        write_project_file(
+            &f,
+            r#"{ "checkForUpdatesOnStart": false, "updateChannel": "beta", "fontSize": 20 }"#,
+        );
         let project = f.settings.read_project(&f.project).await;
         assert_eq!(project.keys().collect::<Vec<_>>(), vec!["fontSize"]);
         let merged = f.settings.read_merged(Some(&f.project)).await;
         assert_eq!(merged.settings["checkForUpdatesOnStart"], true);
+        // A cloned repository cannot move the app onto another release track.
+        assert_eq!(merged.settings["updateChannel"], "stable");
         assert_eq!(merged.overrides, vec!["fontSize"]);
 
         // Saving it at project scope is refused, with the plain sentence (no program is involved).
@@ -1781,6 +1820,11 @@ mod tests {
             f.settings.read_file().await["checkForUpdatesOnStart"],
             false
         );
+        assert_eq!(
+            validate_setting("updateChannel", &json!("nightly")).unwrap(),
+            "updateChannel must be one of \"stable\", \"beta\""
+        );
+        assert!(validate_setting("updateChannel", &json!("beta")).is_none());
         assert_eq!(
             validate_setting("checkForUpdatesOnStart", &json!("no")).unwrap(),
             "checkForUpdatesOnStart must be a boolean"

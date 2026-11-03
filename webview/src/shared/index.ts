@@ -20,6 +20,7 @@ export * from './api-failure';
 export * from './harness';
 export * from './engine-event';
 export * from './native-checkpoint';
+export * from './git';
 export * from './retention';
 export * from './native-compaction';
 export * from './native-mcp';

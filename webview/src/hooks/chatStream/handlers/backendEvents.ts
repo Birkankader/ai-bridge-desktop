@@ -29,7 +29,12 @@ export function handleContextBudget(rt: ChatStreamRuntime, message: IPCMessage):
   const budget = message.payload;
   if (!budget || typeof budget.contextWindow !== 'number' || budget.contextWindow < 0 ||
     typeof budget.totalTokens !== 'number' || typeof budget.maxOutputTokens !== 'number') return;
-  rt.set.setContextWindowUsage({ totalTokens: budget.totalTokens, contextWindow: budget.contextWindow, maxOutputTokens: budget.maxOutputTokens });
+  rt.set.setContextWindowUsage({
+    totalTokens: budget.totalTokens,
+    contextWindow: budget.contextWindow,
+    maxOutputTokens: budget.maxOutputTokens,
+    ...(typeof budget.cachedPromptTokens === 'number' ? { cachedPromptTokens: budget.cachedPromptTokens } : {}),
+  });
 }
 
 /** SERVICE_ERROR — process spawn/close errors (the backend's own event, not a CLI event) */

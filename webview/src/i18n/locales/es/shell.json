@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "Fijar chat",
+    "unpinChat": "Desfijar chat",
+    "unread": "No leído",
+    "pinned": "Fijado",
     "inChats": "En chats",
     "searching": "Buscando…",
     "label": "Chats",
@@ -66,5 +70,20 @@
     "maximize": "Maximizar",
     "restore": "Restaurar",
     "close": "Cerrar"
+  },
+  "palette": {
+    "title": "Paleta de comandos",
+    "placeholder": "Escribe un comando o el título de un chat",
+    "empty": "Sin coincidencias",
+    "newChat": "Nuevo chat",
+    "newWindow": "Nueva ventana",
+    "searchChats": "Buscar chats",
+    "toggleRail": "Mostrar u ocultar el riel de sesiones",
+    "groupActions": "Acción",
+    "groupSettings": "Ajustes",
+    "groupPanels": "Panel",
+    "groupModes": "Modo",
+    "groupCommands": "Comando",
+    "groupChats": "Chat"
   }
 }

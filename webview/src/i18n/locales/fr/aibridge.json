@@ -69,6 +69,10 @@
     "providerCredit": "Claude et Claude Code sont des produits d’Anthropic. AI Bridge est maintenu de manière indépendante et n’est pas un produit officiel d’Anthropic."
   },
   "updates": {
+    "channelLabel": "Canal de mise à jour",
+    "channelDescription": "Bêta reçoit les nouvelles versions plus tôt ; elles peuvent contenir plus de bogues.",
+    "channelStable": "Stable",
+    "channelBeta": "Bêta",
     "title": "Version",
     "version": "Version installée",
     "checkOnStartLabel": "Rechercher les mises à jour au démarrage",

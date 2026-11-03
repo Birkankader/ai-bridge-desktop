@@ -89,10 +89,12 @@ describe('settings catalog', () => {
     expect(ofAgent(undefined)).toEqual(['harness']);
     expect(ofAgent('native')).toEqual([
       'native-profiles',
-      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-model', 'native-test',
-      'native-context-window', 'native-image-input',
+      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
+      'native-side-model', 'native-summary-model',
+      'native-context-window', 'native-image-input', 'native-reasoning-effort',
       'native-command-env', 'native-system-prompt',
-      'web-search',
+      'native-headers', 'native-extra-body', 'native-replay-reasoning', 'native-prompt-cache-key', 'native-cache-markers',
+      'native-formatter', 'web-search', 'native-usage', 'native-monitor',
     ]);
     expect(ofAgent('claude')).toEqual([
       'claude-status',
@@ -109,6 +111,7 @@ describe('settings catalog', () => {
     expect(en('native.connectionTitleNamed')).toBe('AI Bridge connection — active profile: {{profile}}');
     expect(en('native.capabilitiesTitle')).toBe('Model capabilities');
     expect(en('native.executionTitle')).toBe('Execution');
+    expect(en('native.advancedTitle')).toBe('Advanced request options');
   });
 
   it('names the active profile in the connection box it heads', () => {
@@ -117,7 +120,8 @@ describe('settings catalog', () => {
     const connection = entriesOf('model')
       .filter((entry) => entry.kind === 'row' && entry.group === 'native.connectionTitle');
     expect(connection.map((entry) => entry.id)).toEqual([
-      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-model', 'native-test',
+      'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
+      'native-side-model', 'native-summary-model',
     ]);
     expect(connection.filter((entry) => entry.groupTitle)).toHaveLength(1);
     expect(connection.filter((entry) => entry.groupTitle)[0].groupTitle).toBe(NativeConnectionTitle);
@@ -125,9 +129,9 @@ describe('settings catalog', () => {
 
   it('groups behaviour and permissions without repeating a row', () => {
     expect(ids(entriesOf('behaviour'))).toEqual([
-      'default-mode', 'disable-bypass', 'permission-rules', 'commands', 'skills', 'hooks',
+      'default-mode', 'disable-bypass', 'permission-rules', 'commands', 'skills', 'agents', 'shortcuts', 'hooks', 'plugins',
       'response-language', 'send-key', 'auto-resume', 'file-checkpointing', 'respect-gitignore',
-      'file-suggestion', 'chat-pagination',
+      'file-suggestion', 'chat-pagination', 'generate-chat-titles',
       'computer-use', 'computer-use-full-control', 'web-tools',
       'notification-sound',
     ]);

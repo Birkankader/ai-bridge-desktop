@@ -58,9 +58,10 @@
     "openParent": "Open parent",
     "resourceRoot": "Native parent {{id}}",
     "resourceChild": "Child of native parent {{id}}",
-    "workspacePolicy": "New native children use separate retained worktrees. Earlier children without worktree metadata used a shared workspace.",
+    "workspacePolicy": "Las nuevas subtareas nativas que pueden editar usan worktrees conservados por separado. Las subtareas de solo lectura leen las carpetas del chat y no necesitan worktree. Las subtareas anteriores sin metadatos de worktree usaban un espacio de trabajo compartido.",
     "isolatedWorktree": "Isolated worktree",
     "legacySharedWorkspace": "Legacy shared workspace",
+    "readOnlyInPlace": "Lee las carpetas del chat",
     "changes": "Changes",
     "sourceProject": "Source project",
     "retainedWorktree": "Retained child worktree",
@@ -142,9 +143,27 @@
       "not_started": "Not started"
     },
     "toolRaw": "Raw record",
+    "liveOutput": "Salida hasta ahora",
+    "liveOutputSkipped": "[... se omitieron aquí {{bytes}} bytes; la salida guardada los contiene ...]",
+    "commandStdout": "Salida (stdout)",
+    "commandStderr": "Salida de errores (stderr)",
+    "commandExitCode": "Código de salida: {{code}}",
     "newFile": "New file",
     "noTextChange": "No textual change.",
     "commandEnvironment": "Passed environment: {{names}}",
+    "askReason": {
+      "hook": "Un hook pidió esta aprobación, así que el modo de acceso total pregunta igualmente.",
+      "gitMetadata": "Este cambio toca la carpeta .git, así que el modo de acceso total pregunta igualmente.",
+      "hardlinked": "Este archivo es un enlace físico a otro archivo, así que el modo de acceso total pregunta igualmente."
+    },
+    "secret": {
+      "title": "El agente pide {{name}}",
+      "label": "Valor",
+      "note": "Se guarda en memoria durante este turno y se pasa a un comando como variable de entorno. Nunca se guarda ni se envía al modelo.",
+      "submit": "Proporcionar",
+      "cancel": "Cancelar"
+    },
+    "secretVariables": "Recibe secretos como: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxRequired": "Se requiere la zona de pruebas de Windows. El comando no se iniciará si no se puede establecer el aislamiento.",
     "commandSandboxNetworkDenied": "Acceso a la red: denegado.",
@@ -169,6 +188,8 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "signInNeeded": "Esperando a que vuelvas a iniciar sesión en este proveedor en Ajustes. El turno sigue desde aquí tras iniciar sesión.",
+    "contextTrimmed": "La ventana de contexto está llena y no se pudo resumir, así que este turno envía acortados los resultados largos de las herramientas. El chat los conserva completos.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -216,10 +237,11 @@
     "allowedByRule": "Permitido por tu regla: {{prefix}}",
     "mcpAllow": "¿Permitir {{server}} › {{tool}}?",
     "resourceAllow": "¿Leer {{server}} › {{resource}}?",
-    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed; command and MCP effects are excluded from file checkpoints.",
+    "mcpEffects": "This call may affect external systems. MCP execution is not filesystem sandboxed, and what it changes is outside file checkpoints.",
     "mcpVersion": "Protocol {{version}} · configuration {{revision}}",
     "mcpArguments": "Exact arguments",
     "mcpSchema": "Original input schema",
+    "mcpServerSkipped": "El servidor MCP {{server}} no está disponible en este turno y se volverá a intentar en el siguiente: {{message}}",
     "mcpUnknown": "MCP outcome unknown",
     "mcpInspect": "This call may have affected external systems. It will not be replayed automatically. Inspect the server and external state before acting; file checkpoints cannot undo these effects.",
     "mcpOriginal": "MCP responses are complete original server data. The model receives a bounded text/JSON projection; nontext content here is not sent as model input.",
@@ -243,6 +265,7 @@
     "records": "Registros de eventos de AI Bridge",
     "recordsEmpty": "Esta conversación aún no tiene eventos nativos registrados.",
     "recordsHint": "Eventos originales completos del proveedor y del agente integrado, en orden. Aquí no se edita ni se resume nada.",
+    "recordsNotLoaded": "Los registros más antiguos de esta conversación larga aún no están cargados. Desplázate hacia arriba en la conversación para cargarlos.",
     "attachmentsUnavailable": "AI Bridge aún no admite adjuntos; pídele que lea un archivo del proyecto.",
     "reverted": "{{path}} revertido",
     "imagesUnavailable": "La entrada de imágenes está desactivada para este proveedor. Activa \"The model accepts images\" en Ajustes.",
@@ -276,8 +299,13 @@
     "modelPickerProviderSwitch": "Este chat pasa a {{profile}} ({{protocol}}) desde el próximo mensaje.",
     "modelPickerMissing": "El perfil de proveedor de este chat se eliminó. Elige un modelo antes de enviar.",
     "modelPickerClose": "Cerrar",
+    "modelPickerEffortHint": "Se aplica a todos los chats de este perfil, desde el próximo mensaje.",
     "switchModelAction": "Cambiar de modelo…",
     "allowForTask": "Permitir para esta tarea",
+    "applyPatch": {
+      "title_one": "¿Cambiar {{count}} archivo?",
+      "title_other": "¿Cambiar {{count}} archivos?"
+    },
     "applyTask": {
       "title": "¿Traer los cambios de \"{{task}}\" al proyecto?",
       "intro": "Archivos que cambian: {{count}}. Se hicieron en la carpeta propia del chat hijo y se copian aquí tal como se muestran.",
@@ -330,6 +358,7 @@
     "reason": "Motivo: {{reason}}",
     "hint": "La aplicación usa los ajustes predeterminados y no sobrescribirá este archivo. Corrígelo o elimínalo y vuelve a cargar."
   },
+  "journalHeld": "El disco rechaza el diario de este chat ({{message}}). {{records}} registros esperan en memoria y el chat continúa; se guardarán cuando el disco vuelva a funcionar.",
   "inputBanner": {
     "close": "Cerrar"
   },
@@ -375,7 +404,9 @@
       "remaining": "{{percent}}% de contexto restante hasta la compactación automática.",
       "tokensUsed": "{{tokens}} tokens usados",
       "used": "{{percent}}% usado",
-      "compactHint": "Escribe /compact para compactarlo ahora."
+      "compactHint": "Escribe /compact para compactarlo ahora.",
+      "cacheShare": "El {{percent}} % del último prompt vino de la caché del proveedor.",
+      "cacheShort": "{{percent}} % de caché"
     },
     "dragOverlay": {
       "dropHere": "Suelta archivos o carpetas aquí"
@@ -569,7 +600,8 @@
       "workflow": "Sí, permitir todos los flujos de trabajo en esta sesión",
       "mcp": "Sí, permitir todo {{scope}} en esta sesión",
       "default": "Sí, permitir todo {{tool}} en esta sesión"
-    }
+    },
+    "hiddenChars": "Contiene caracteres invisibles, mostrados aquí como escapes ({{names}}). Lo que se ejecuta puede no ser lo que parece."
   },
   "streamingIndicator": {
     "thinking": "Pensando",
@@ -780,6 +812,26 @@
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
     "setupAgent": "Set up the built-in agent"
   },
+  "setupWizard": {
+    "title": "Conectar el agente integrado",
+    "step": "Paso {{step}} de 3",
+    "endpointLabel": "URL del endpoint",
+    "endpointHint": "La URL de chat completa de tu gateway, termina en /chat/completions (o /messages para la API de Anthropic).",
+    "presets": "Proveedores conocidos",
+    "keyLabel": "Clave de API",
+    "keyHint": "Se guarda igual que en Ajustes y no se vuelve a mostrar.",
+    "keyStored": "Hay una clave guardada; déjalo vacío para conservarla",
+    "modelLabel": "Modelo",
+    "modelListing": "Pidiendo al gateway sus modelos…",
+    "modelHint": "Elige uno o escribe otro ID de modelo.",
+    "modelListFailed": "El gateway no dio una lista; puedes conservar o cambiar este modelo. Respondió: {{error}}",
+    "test": "Enviar una solicitud de prueba",
+    "testing": "Probando…",
+    "skip": "Omitir por ahora",
+    "back": "Atrás",
+    "next": "Siguiente",
+    "done": "Listo"
+  },
   "mcpPrompts": {
     "button": "MCP prompts",
     "title": "MCP prompts",
@@ -796,7 +848,7 @@
   "checkpoints": {
     "title": "File checkpoints",
     "noSession": "Open a saved native conversation to inspect file checkpoints.",
-    "coverage": "Solo se cubren los archivos que editó el agente. Los comandos y las herramientas MCP también pueden cambiar archivos y sistemas externos, y esos efectos no se restauran aquí.",
+    "coverage": "Los archivos que editó el agente se cubren con exactitud. En un árbol de trabajo de Git, los archivos que cambiaron los comandos también se cubren, con una instantánea de cada turno. Los efectos fuera de la carpeta, los archivos ignorados o muy grandes, los procesos en ejecución, las bases de datos y las herramientas MCP no se restauran.",
     "historyKept": "Devuelve los archivos al estado anterior al turno seleccionado, incluidas las ediciones posteriores del agente. La conversación completa se conserva.",
     "noCheckpoint": "This turn has no recorded file checkpoint.",
     "restoring": "Restoring files…",
@@ -812,16 +864,16 @@
     "empty": "Aún no hay puntos de control de archivos.",
     "stateNeedsAttention": "Requiere atención",
     "previewThisTurn": "Revisar restauración",
-    "restoreExplains": "La restauración devuelve cada archivo que el agente editó en este turno o después al estado que tenía antes del turno. Los comandos y los efectos MCP no se deshacen, y la conversación se conserva.",
+    "restoreExplains": "La restauración devuelve los archivos listados aquí, los que editó el agente y los que cambiaron los comandos en este turno o después, al estado que tenían antes de este turno. La conversación se conserva.",
     "confirmTitle": "¿Restaurar estos archivos?",
-    "confirmMessage": "Los archivos que el agente editó en este turno vuelven a su estado anterior. Esto escribe en el espacio de trabajo y no puede deshacerse desde aquí.",
+    "confirmMessage": "Los archivos listados vuelven a su estado anterior a este turno. Esto escribe en el espacio de trabajo y no puede deshacerse desde aquí.",
     "files_one": "{{count}} archivo",
     "files_other": "{{count}} archivos",
     "commands_one": "{{count}} comando",
     "commands_other": "{{count}} comandos",
     "commandCount_one": "{{count}} comando aprobado se ejecutó en este turno.",
     "commandCount_other": "{{count}} comandos aprobados se ejecutaron en este turno.",
-    "commandEffectsDetail": "Los efectos de los comandos no se registran ni se restauran: un comando puede crear, modificar, mover o borrar archivos donde alcance, incluso fuera de este espacio de trabajo. Solo se restauran los archivos que editó el agente.",
+    "commandEffectsDetail": "Un comando puede cambiar archivos donde alcance. Lo que cambió dentro de un árbol de trabajo de Git se lista aquí y se restaura desde la instantánea; lo demás no.",
     "commandUnknown": "At least one command's outcome is unknown; inspect the workspace before restoring.",
     "previewing": "Checking current files…",
     "preview": "File restore preview",
@@ -829,6 +881,36 @@
     "deleteFile": "Delete created file",
     "blocked": "Restore is unavailable. Resolve conflicts or wait for overlapping native work to finish, then refresh the preview.",
     "restore": "Restore these files",
+    "snapshot": {
+      "commandFile": "cambiado por un comando",
+      "commandFiles": "Archivos cambiados por comandos: {{count}}",
+      "binary": "Archivo binario, nada que comparar como texto. Se restaura byte a byte.",
+      "textOmitted": "Demasiado grande para mostrarlo aquí. Se restaura byte a byte.",
+      "limits": "Una instantánea no contiene archivos ignorados, archivos sin seguimiento de más de 2 MiB, archivos con seguimiento de más de 64 MiB, enlaces ni repositorios anidados. No puede deshacer efectos fuera de la carpeta, procesos en ejecución, bases de datos ni herramientas MCP. Las carpetas que quedan vacías permanecen.",
+      "status": {
+        "captured": "{{root}}: instantánea tomada antes de este turno.",
+        "not_git": "{{root}}: no es un árbol de trabajo de Git, así que los archivos que los comandos cambiaron aquí no se restauran.",
+        "timed_out": "{{root}}: la instantánea tardó demasiado y se abandonó, así que los archivos que los comandos cambiaron aquí no se restauran.",
+        "too_slow": "{{root}}: esta carpeta es demasiado lenta para la instantánea, este chat dejó de intentarlo y los archivos que los comandos cambiaron aquí no se restauran.",
+        "failed": "{{root}}: la instantánea falló, así que los archivos que los comandos cambiaron aquí no se restauran.",
+        "none": "{{root}}: no hay instantánea de este turno, así que los archivos que los comandos cambiaron aquí no se restauran. Las instantáneas antiguas se eliminan para ahorrar disco."
+      },
+      "partial": "Un turno posterior no tiene una instantánea completa, así que aquí puede faltar lo que cambiaron sus comandos.",
+      "skipped": "Fuera de la instantánea y dejados como están ({{count}}):",
+      "skipReason": {
+        "too_large": "demasiado grande",
+        "link": "enlace",
+        "nested_repository": "repositorio anidado",
+        "unreadable": "no se pudo leer",
+        "unsupported_name": "nombre no admitido"
+      },
+      "left": "No se eliminan, porque la instantánea no puede mostrar que este turno los creó:",
+      "leftReason": {
+        "ignore_rules_changed": "cambiaron las reglas de ignorados",
+        "not_all_skips_named": "demasiados archivos fuera de la instantánea",
+        "older_than_turn": "más antiguo que este turno"
+      }
+    },
     "result": {
       "completed": "Files restored. Conversation history is preserved.",
       "cancelled": "Restore cancelled and applied changes undone.",
@@ -889,11 +971,110 @@
       "interrupted": "Compaction interrupted. Refresh and preview again to retry."
     }
   },
+  "preview": {
+    "title": "Vista previa del navegador",
+    "address": "Dirección para la vista previa",
+    "open": "Abrir",
+    "pick": "Elegir elemento",
+    "stopPicking": "Dejar de elegir",
+    "close": "Cerrar vista previa",
+    "seenPorts": "Puertos vistos en este chat:",
+    "hint": "Se abre en su propia ventana. La página no tiene acceso a la app.",
+    "pickingHint": "Haz clic en un elemento en la ventana de vista previa. Esc cancela.",
+    "showing": "Mostrando {{url}}",
+    "failed": "La vista previa no respondió."
+  },
+  "git": {
+    "title": "Git",
+    "refresh": "Actualizar",
+    "loading": "Leyendo el repositorio…",
+    "noProject": "Abre un proyecto para usar Git.",
+    "repository": "Repositorio",
+    "detached": "HEAD separado",
+    "noUpstream": "Sin rama remota",
+    "aheadBehind": "{{ahead}} por delante, {{behind}} por detrás",
+    "staged": "Preparados",
+    "unstaged": "Cambios",
+    "nothingChanged": "Sin cambios.",
+    "stage": "Preparar {{path}}",
+    "unstage": "Quitar {{path}} de preparados",
+    "stageAll": "Preparar todo",
+    "unstageAll": "Quitar todo de preparados",
+    "messageLabel": "Mensaje del commit",
+    "messagePlaceholder": "¿Qué hace este commit?",
+    "writeMessage": "Escribir mensaje",
+    "writeMessageTitle": "Envía el diff una vez al modelo activo y pone aquí su respuesta",
+    "writingMessage": "Escribiendo…",
+    "commit": "Commit",
+    "commitHint": "Prepara un archivo para hacer commit.",
+    "push": "Push",
+    "createPr": "Crear PR",
+    "prTitle": "Título de la pull request",
+    "prTitlePlaceholder": "Título (vacío: gh lo toma de los commits)",
+    "prBody": "Descripción",
+    "prCreate": "Crear pull request",
+    "running": "En curso…",
+    "selectFile": "Selecciona un archivo para ver su diff.",
+    "failed": "El comando ha fallado.",
+    "gitMissing": "No se encontró git en el PATH. Instala Git y reinicia AI Bridge.",
+    "ghMissing": "No se encontró gh en el PATH. Instala GitHub CLI y ejecuta gh auth login.",
+    "beyondConversation": "También cambiados en el árbol de trabajo: {{count}}",
+    "beyondOpen": "Ver el diff"
+  },
+  "undoTurn": {
+    "menu": "Deshacer este turno…",
+    "title": "Deshacer este turno",
+    "explains": "Deja los archivos como estaban antes de este turno y abre un chat nuevo que parte justo antes, con tu mensaje de nuevo en el cuadro. Este chat queda como está.",
+    "confirmTitle": "¿Deshacer este turno?",
+    "confirmMessage": "Se escribirán los archivos mostrados y la conversación volverá atrás en una rama nueva.",
+    "noFiles": "Este turno no dejó ninguna edición de archivo que deshacer. Solo la conversación vuelve atrás, en una rama nueva.",
+    "button": "Deshacer este turno",
+    "forkFailed": "Los archivos se restauraron, pero la conversación no volvió atrás. Usa «Bifurcar conversación» en este mensaje."
+  },
   "panels": {
     "close": "Cerrar panel",
     "resize": "Cambiar el tamaño del panel"
   },
+  "chatFind": {
+    "label": "Buscar en el chat",
+    "placeholder": "Buscar en el chat",
+    "count": "{{current}} de {{total}}",
+    "countTruncated": "{{current}} de {{total}}+",
+    "noResults": "Sin resultados",
+    "next": "Coincidencia siguiente",
+    "previous": "Coincidencia anterior",
+    "close": "Cerrar"
+  },
+  "pasteAttachment": {
+    "failed": "No se pudo guardar el texto pegado como adjunto."
+  },
+  "nativeTransfer": {
+    "export": "Exportar chat integrado",
+    "import": "Importar chat integrado",
+    "exported": "Chat exportado",
+    "imported": "Chat importado",
+    "failed": "No se pudo: {{error}}"
+  },
+  "unattended": {
+    "title": "Rechazado mientras no había nadie: {{count}}",
+    "more": "y {{count}} más",
+    "dismiss": "Cerrar"
+  },
+  "projectRules": {
+    "notice": "Los archivos de reglas de esta carpeta forman parte del prompt:"
+  },
+  "exportChat": {
+    "action": "Exportar como Markdown",
+    "saved": "Chat exportado",
+    "failed": "No se pudo exportar el chat: {{error}}",
+    "user": "Tú",
+    "assistant": "Asistente",
+    "tool": "Herramienta: {{name}}",
+    "result": "Resultado"
+  },
   "terminal": {
+    "addToChat": "Añadir al chat",
+    "linkHint": "Ctrl o Cmd + clic para abrir",
     "title": "Terminal",
     "empty": "No hay ningún terminal abierto. Usa + para iniciar uno en este proyecto.",
     "loading": "Cargando el terminal…",
@@ -917,7 +1098,14 @@
     "closeViewer": "Cerrar visor",
     "tooLarge": "Este archivo supera los {{limit}} KB que lee el visor ({{bytes}} bytes), así que no se abrió. Usa el terminal o tu editor.",
     "binary": "Parece un archivo binario, así que no se muestra.",
-    "bytes": "{{bytes}} bytes"
+    "bytes": "{{bytes}} bytes",
+    "searchPlaceholder": "Buscar en archivos",
+    "searchRegex": "Expresión regular",
+    "searching": "Buscando…",
+    "searchEmpty": "Sin coincidencias",
+    "searchTruncated": "Se muestran las primeras {{count}} coincidencias.",
+    "searchTimedOut": "Se detuvo en el límite de tiempo: algunos archivos no se buscaron.",
+    "searchSkippedLarge": "{{count}} archivos eran demasiado grandes para buscar."
   },
   "processes": {
     "running_one": "{{count}} proceso en segundo plano en ejecución",
@@ -925,6 +1113,11 @@
     "stop": "Detener",
     "stopAll": "Detener todos",
     "stopFailed": "No se pudo detener el proceso.",
+    "showOutput": "Mostrar la salida",
+    "hideOutput": "Ocultar la salida",
+    "noOutput": "Aún no hay salida.",
+    "outputUnavailable": "La salida de este proceso no está disponible.",
+    "outputTail": "El final de la salida",
     "startProcessTitle": "¿Ejecutar un proceso en segundo plano?",
     "keepsRunning": "Este proceso no tiene tiempo límite: sigue en ejecución después de la respuesta hasta que lo detengas, se detenga o se elimine este chat, o se cierre la aplicación. En Windows, un servidor iniciado en el entorno aislado no es accesible desde un navegador normal (el bucle local de AppContainer necesita una exención de administrador que la aplicación no añade); los vigilantes, las compilaciones y los ejecutores de pruebas son el uso previsto."
   },
@@ -947,5 +1140,8 @@
     "resume": "Reanudar",
     "clear": "Quitar",
     "nextTurn": "El objetivo aún no se ha cumplido, el agente sigue trabajando"
+  },
+  "quoteSelection": {
+    "action": "Citar"
   }
 }

@@ -15,12 +15,16 @@ mod client;
 mod connection;
 mod conversation;
 mod files;
+mod git;
 mod harness;
 mod host_actions;
 mod logging;
 mod mcp;
 mod native;
+mod pastes;
+mod preview;
 mod projects;
+mod remote;
 mod restart;
 mod review;
 mod rewind;
@@ -43,8 +47,14 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::GET_NATIVE_TASKS, native::get_native_tasks)
         .register(MessageType::GET_NATIVE_PROCESSES, native::get_processes)
         .register(MessageType::STOP_NATIVE_PROCESS, native::stop_process)
+        .register(
+            MessageType::READ_NATIVE_PROCESS_OUTPUT,
+            native::read_process_output,
+        )
         .register(MessageType::GET_NATIVE_TASK, native::get_native_task)
         .register(MessageType::FORK_NATIVE_SESSION, native::fork_session)
+        .register(MessageType::EXPORT_NATIVE_CHAT, native::export_chat)
+        .register(MessageType::IMPORT_NATIVE_CHAT, native::import_chat)
         .register(MessageType::GET_NATIVE_IMAGE, native::get_image)
         .register(
             MessageType::GET_NATIVE_TASK_CHANGES,
@@ -76,6 +86,10 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::DELETE_NATIVE_PERMISSION_RULE,
             native::delete_permission_rule,
+        )
+        .register(
+            MessageType::CREATE_NATIVE_PERMISSION_DENY_RULE,
+            native::create_permission_deny_rule,
         )
         .register(MessageType::GET_NATIVE_MCP_PROMPTS, native::get_prompts)
         .register(MessageType::GET_NATIVE_MCP_PROMPT, native::get_prompt)
@@ -122,6 +136,11 @@ pub fn register_all(router: &mut Router) {
             MessageType::OPEN_NATIVE_COMMANDS_FOLDER,
             native::open_commands_folder,
         )
+        .register(MessageType::GET_NATIVE_AGENTS, native::get_agents)
+        .register(
+            MessageType::SET_NATIVE_AGENT_ENABLED,
+            native::set_agent_enabled,
+        )
         .register(MessageType::GET_NATIVE_SKILLS, native::get_skills)
         .register(
             MessageType::SET_NATIVE_SKILL_ENABLED,
@@ -135,6 +154,42 @@ pub fn register_all(router: &mut Router) {
             MessageType::OPEN_NATIVE_HOOKS_FOLDER,
             native::open_hooks_folder,
         )
+        .register(MessageType::GET_NATIVE_PLUGINS, native::get_plugins)
+        .register(MessageType::INSTALL_NATIVE_PLUGIN, native::install_plugin)
+        .register(
+            MessageType::SET_NATIVE_PLUGIN_ENABLED,
+            native::set_plugin_enabled,
+        )
+        .register(
+            MessageType::ENABLE_NATIVE_PLUGIN_HOOKS,
+            native::enable_plugin_hooks,
+        )
+        .register(MessageType::DELETE_NATIVE_PLUGIN, native::delete_plugin)
+        .register(
+            MessageType::OPEN_NATIVE_PLUGINS_FOLDER,
+            native::open_plugins_folder,
+        )
+        .register(
+            MessageType::SIGN_IN_NATIVE_PROVIDER,
+            native::sign_in_provider,
+        )
+        .register(
+            MessageType::CANCEL_NATIVE_PROVIDER_SIGN_IN,
+            native::cancel_provider_sign_in,
+        )
+        .register(
+            MessageType::SIGN_OUT_NATIVE_PROVIDER,
+            native::sign_out_provider,
+        )
+        .register(MessageType::GET_NATIVE_USAGE, native::get_usage)
+        .register(MessageType::GET_NATIVE_MONITOR, native::get_monitor)
+        .register(MessageType::OPEN_PREVIEW, preview::open_preview)
+        .register(MessageType::CLOSE_PREVIEW, preview::close_preview)
+        .register(
+            MessageType::SET_PREVIEW_PICKING,
+            preview::set_preview_picking,
+        )
+        .register(MessageType::GET_PREVIEW_STATE, preview::get_preview_state)
         .register(
             MessageType::GET_NATIVE_SYSTEM_PROMPT,
             native::get_system_prompt,
@@ -146,6 +201,11 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::DELETE_NATIVE_SYSTEM_PROMPT,
             native::delete_system_prompt,
+        )
+        .register(MessageType::GET_NATIVE_FORMATTER, native::get_formatter)
+        .register(
+            MessageType::UPDATE_NATIVE_FORMATTER,
+            native::update_formatter,
         )
         .register(MessageType::GET_NATIVE_WEB_SEARCH, native::get_web_search)
         .register(
@@ -287,6 +347,12 @@ pub fn register_all(router: &mut Router) {
         )
         .register(MessageType::DELETE_SESSION, sessions::delete_session)
         .register(MessageType::RENAME_SESSION, sessions::rename_session)
+        .register(MessageType::GET_SESSION_MARKS, sessions::get_session_marks)
+        .register(
+            MessageType::SET_SESSION_PINNED,
+            sessions::set_session_pinned,
+        )
+        .register(MessageType::SET_SESSION_SEEN, sessions::set_session_seen)
         // the agent runtimes behind the ACP bridge: where each is, and installing one
         .register(MessageType::GET_HARNESS_STATUS, harness::get_harness_status)
         .register(MessageType::INSTALL_HARNESS, harness::install_harness)
@@ -428,6 +494,8 @@ pub fn register_all(router: &mut Router) {
             host_actions::open_folder_dialog,
         )
         .register(MessageType::PICK_FILES, host_actions::pick_files)
+        .register(MessageType::EXPORT_CHAT, host_actions::export_chat)
+        .register(MessageType::SAVE_PASTED_TEXT, pastes::save_pasted_text)
         // the review of a proposed edit: preview, partial approval, base refresh
         .register(MessageType::OPEN_DIFF, review::open_diff)
         .register(MessageType::GET_DIFF_PREVIEW, review::get_diff_preview)
@@ -443,6 +511,10 @@ pub fn register_all(router: &mut Router) {
             files::list_project_directory,
         )
         .register(MessageType::READ_PROJECT_FILE, files::read_project_file)
+        .register(
+            MessageType::SEARCH_PROJECT_CONTENT,
+            files::search_project_content,
+        )
         .register(MessageType::OPEN_FILE, files::open_file)
         .register(
             MessageType::GET_AVAILABLE_EDITORS,
@@ -458,13 +530,42 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::TERMINAL_CLOSE, terminal::close)
         .register(MessageType::LIST_SYSTEM_SOUNDS, files::list_system_sounds)
         .register(MessageType::PLAY_SYSTEM_SOUND, files::play_system_sound)
+        // access from another device: managed from a window, refused from a paired device
+        .register(MessageType::GET_REMOTE_ACCESS, remote::get_remote_access)
+        .register(
+            MessageType::UPDATE_REMOTE_ACCESS,
+            remote::update_remote_access,
+        )
+        .register(
+            MessageType::CREATE_REMOTE_PAIRING_CODE,
+            remote::create_remote_pairing_code,
+        )
+        .register(
+            MessageType::DELETE_REMOTE_DEVICE,
+            remote::delete_remote_device,
+        )
         // workspaces: a main project and its linked projects driven as one chat
         .register(MessageType::GET_WORKSPACES, workspaces::get_workspaces)
         .register(MessageType::CREATE_WORKSPACE, workspaces::create_workspace)
         .register(MessageType::UPDATE_WORKSPACE, workspaces::update_workspace)
         .register(MessageType::DELETE_WORKSPACE, workspaces::delete_workspace)
         .register(MessageType::LINK_PROJECT, workspaces::link_project)
-        .register(MessageType::GET_GIT_STATE, workspaces::get_git_state);
+        .register(MessageType::GET_GIT_STATE, workspaces::get_git_state)
+        // the Git panel: reads through the safe git, and the user's own `git` and `gh` on a click
+        .register(MessageType::GET_GIT_STATUS, git::get_status)
+        .register(MessageType::GET_GIT_DIFF, git::get_diff)
+        .register(MessageType::STAGE_GIT_FILES, git::stage_files)
+        .register(MessageType::UNSTAGE_GIT_FILES, git::unstage_files)
+        .register(MessageType::CREATE_GIT_COMMIT, git::create_commit)
+        .register(MessageType::PUSH_GIT_BRANCH, git::push_branch)
+        .register(
+            MessageType::CREATE_GIT_PULL_REQUEST,
+            git::create_pull_request,
+        )
+        .register(
+            MessageType::WRITE_GIT_COMMIT_MESSAGE,
+            git::write_commit_message,
+        );
 }
 
 /// A JSON object from `(key, value)` pairs, in order.

@@ -1,5 +1,6 @@
 import { SlashCommand } from '../../types';
 import { i18n } from '@/i18n';
+import { shortcutMatches } from '@/shortcuts/registry';
 
 export class ClearCommand extends SlashCommand {
   readonly id = 'cmd-clear';
@@ -18,6 +19,6 @@ export class ClearCommand extends SlashCommand {
   }
 
   bindKeyboard(e: KeyboardEvent): boolean {
-    return (e.metaKey || e.ctrlKey) && e.shiftKey && e.key === 'C';
+    return shortcutMatches('clear-conversation', e);
   }
 }

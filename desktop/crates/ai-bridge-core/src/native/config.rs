@@ -23,7 +23,7 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
 /// The secret-store target of one profile's key: app-owned, never a path.
 const CREDENTIAL_PREFIX: &str = "ai-bridge/native-provider/";
 /// The fields a patch may set on one profile. Anything else is ignored, never deleted.
-const FIELDS: [&str; 11] = [
+const FIELDS: [&str; 20] = [
     "name",
     "protocol",
     "endpoint",
@@ -35,26 +35,368 @@ const FIELDS: [&str; 11] = [
     "contextWindow",
     "imageInput",
     "commandEnv",
+    "reasoningEffort",
+    "headers",
+    "extraBody",
+    "replayReasoning",
+    "sideModel",
+    "summariesUseSideModel",
+    "promptCacheKey",
+    "cacheMarkers",
+    "oauth",
 ];
+/// Fields whose null means "not set": the file simply does not hold them then.
+const CLEARABLE_FIELDS: [&str; 8] = [
+    "reasoningEffort",
+    "headers",
+    "extraBody",
+    "replayReasoning",
+    "sideModel",
+    "summariesUseSideModel",
+    "promptCacheKey",
+    "cacheMarkers",
+];
+/// A save that touches one of these may change what the gateway answers, so its list is asked again.
+const DISCOVERY_FIELDS: [&str; 7] = [
+    "protocol",
+    "endpoint",
+    "credentialSource",
+    "environmentVariable",
+    "apiKey",
+    "headers",
+    "oauth",
+];
+/// The model a new profile starts with and the list offers when the gateway cannot say. The user's
+/// own decision (see `docs/desktop/NATIVE_RUNTIME.md`): visible in the field and always editable.
+pub const DEFAULT_MODEL: &str = "GLM-5.3-Flash";
+/// The context window of [`DEFAULT_MODEL`], used only when neither the user nor the gateway names one.
+const DEFAULT_MODEL_WINDOW: i64 = 1_000_000;
+/// What `reasoning_effort` may be set to; unset means the provider's own default.
+const REASONING_EFFORTS: [&str; 3] = ["low", "high", "max"];
+/// The bound of each of `headers` and `extraBody`, as serialized JSON.
+const MAX_REQUEST_OPTION_BYTES: usize = 16 * 1024;
+/// Headers the app sends itself. The key lives in the credential store, so it never gets a way into
+/// the provider file through a custom header.
+const REFUSED_HEADERS: [&str; 5] = [
+    "authorization",
+    "x-api-key",
+    "cookie",
+    "content-type",
+    "host",
+];
+/// The parts of a request body that are the app's to send.
+const RESERVED_BODY_KEYS: [&str; 4] = ["messages", "tools", "model", "stream"];
+/// A number above this in a model list is not a token limit.
+const MAX_REPORTED_TOKENS: i64 = 100_000_000;
+/// How much of a gateway's failure reaches the user, and how much of its error body is read for it.
+const MAX_GATEWAY_WORDS: usize = 500;
+const MAX_ERROR_BODY: usize = 8 * 1024;
+/// Where a model list may state a context window, across the layouts gateways use.
+const WINDOW_POINTERS: [&str; 8] = [
+    "/context_length",
+    "/context_window",
+    "/max_context_length",
+    "/max_model_len",
+    "/max_input_tokens",
+    "/input_token_limit",
+    "/top_provider/context_length",
+    "/limits/context",
+];
+/// Where a model list may state an output limit.
+const OUTPUT_POINTERS: [&str; 4] = [
+    "/max_output_tokens",
+    "/max_tokens",
+    "/top_provider/max_completion_tokens",
+    "/output_token_limit",
+];
+/// Where a model list may list the kinds of input a model takes.
+const MODALITY_POINTERS: [&str; 3] = [
+    "/modalities",
+    "/input_modalities",
+    "/architecture/input_modalities",
+];
+/// Where a model list may say outright whether a model takes images.
+const VISION_POINTERS: [&str; 2] = ["/supports_vision", "/capabilities/vision"];
+
+/// What a gateway's model list says about one model. An unknown layout says nothing; nothing here is
+/// ever written to disk.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ModelCapabilities {
+    pub context_window: Option<i64>,
+    pub max_output: Option<i64>,
+    pub image_input: Option<bool>,
+    pub reasoning: Option<bool>,
+}
+
+/// The limits a turn's budget takes beyond the user's own setting, which it holds already.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ModelLimits {
+    pub context_window: Option<i64>,
+    pub max_output: Option<i64>,
+}
+
+/// One answer of a gateway's model list.
+struct DiscoveredModels {
+    ids: Vec<String>,
+    capabilities: HashMap<String, ModelCapabilities>,
+}
 
 pub struct ProviderConfig {
     path: PathBuf,
     gate: Mutex<()>,
     /// The host's secret store, when it has one. Absent means every key lives in the provider file.
     credential_store: Mutex<Option<Arc<dyn CredentialStore>>>,
-    /// Discovered model IDs per profile, valid only for the exact endpoint and protocol they were
+    /// Discovered models per profile, valid only for the exact endpoint and protocol they were
     /// listed from. Never written to disk and never read from a project.
-    models: Mutex<HashMap<String, (String, Vec<String>)>>,
+    models: Mutex<HashMap<String, (String, DiscoveredModels)>>,
+    /// The endpoint and protocol a turn has already asked about, per profile, so a gateway without
+    /// a list is asked once and not on every turn. Settings' Refresh is the user's own ask.
+    asked: Mutex<HashMap<String, String>>,
+    /// In memory only, set by `ai-bridge-agent-tools run --simulate` and the tests.
+    simulation: Mutex<Option<Arc<super::simulate::Simulation>>>,
+    /// The tokens of the profiles that sign in.
+    pub sign_in: Arc<super::provider_oauth::ProviderSignIn>,
+    /// The integration fixtures answer chat requests only, so a turn asks just where a test says so.
+    #[cfg(test)]
+    pub(crate) ask_on_turn: std::sync::atomic::AtomicBool,
 }
 
 pub struct Profile {
     pub id: String,
     pub public: Value,
     pub api_key: String,
+    /// Set only by `Simulation::profile`, never from a file.
+    pub simulation: Option<Arc<super::simulate::Simulation>>,
+    /// A profile that signs in: each request asks here for the current token, because a turn may outlive
+    /// many of them. `api_key` is empty then.
+    pub oauth: Option<Arc<super::provider_oauth::ProfileOAuth>>,
+}
+
+impl Profile {
+    /// The profile as a journal records it: without the custom header values, which belong to this
+    /// file and to the requests alone.
+    pub fn journaled(&self) -> Value {
+        let mut public = self.public.clone();
+        if let Some(object) = public.as_object_mut() {
+            object.remove("headers");
+        }
+        public
+    }
+    fn with_model(&self, model: &Value) -> Profile {
+        let mut public = self.public.clone();
+        public["model"] = model.clone();
+        Profile {
+            id: self.id.clone(),
+            public,
+            api_key: self.api_key.clone(),
+            simulation: self.simulation.clone(),
+            oauth: self.oauth.clone(),
+        }
+    }
+    /// The profile a small side request goes through: its side model when it has one, else itself. A
+    /// chat's own choice of model does not reach this far.
+    pub fn for_side_request(&self) -> Profile {
+        match self.public.get("sideModel").filter(|side| side.is_string()) {
+            Some(side) => self.with_model(side),
+            None => self.with_model(&self.public["model"]),
+        }
+    }
+    /// The same, for a summary: only when the user asked for that, because the chat's own model can read
+    /// most of a summary request from its cache and a side model cannot.
+    pub fn for_summaries(&self) -> Option<Profile> {
+        let side = self
+            .public
+            .get("sideModel")
+            .filter(|side| side.is_string())?;
+        (self.public["summariesUseSideModel"] == true).then(|| self.with_model(side))
+    }
+    /// Whether a side request goes to another model than the chat's.
+    pub fn has_side_model(&self) -> bool {
+        self.public.get("sideModel").is_some_and(Value::is_string)
+    }
 }
 
 fn empty_profile(id: &str, name: &str) -> Value {
-    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":"","credentialSource":"stored","requestBudget":100,"imageInput":true,"commandEnv":[]})
+    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":DEFAULT_MODEL,"credentialSource":"stored","requestBudget":100,"imageInput":true,"commandEnv":[]})
+}
+
+/// A positive token count from a number or a numeric string, in the range a limit can be.
+fn token_limit(value: &Value) -> Option<i64> {
+    let number = match value {
+        Value::Number(number) => number.as_f64()?,
+        Value::String(text) => text.trim().parse::<f64>().ok()?,
+        _ => return None,
+    };
+    (number.fract() == 0.0 && number >= 1.0 && number <= MAX_REPORTED_TOKENS as f64)
+        .then_some(number as i64)
+}
+
+/// Whether a listing of input kinds names images: a plain list, or one under `input`.
+fn lists_images(value: &Value) -> Option<bool> {
+    match value {
+        Value::Array(kinds) => Some(kinds.iter().any(|kind| {
+            kind.as_str()
+                .is_some_and(|kind| kind.eq_ignore_ascii_case("image"))
+        })),
+        Value::Object(object) => object.get("input").and_then(lists_images),
+        _ => None,
+    }
+}
+
+/// What one entry of a model list says about its model. Unknown layouts simply yield nothing.
+fn capabilities_of(entry: &Value) -> ModelCapabilities {
+    let limit = |pointers: &[&str]| {
+        pointers
+            .iter()
+            .find_map(|pointer| entry.pointer(pointer).and_then(token_limit))
+    };
+    let flag = |pointers: &[&str]| {
+        pointers
+            .iter()
+            .find_map(|pointer| entry.pointer(pointer).and_then(Value::as_bool))
+    };
+    ModelCapabilities {
+        context_window: limit(&WINDOW_POINTERS),
+        max_output: limit(&OUTPUT_POINTERS),
+        image_input: MODALITY_POINTERS
+            .iter()
+            .find_map(|pointer| entry.pointer(pointer).and_then(lists_images))
+            .or_else(|| flag(&VISION_POINTERS)),
+        reasoning: flag(&["/supports_reasoning"]),
+    }
+}
+
+/// The window [`DEFAULT_MODEL`] is known to have, whichever way the user capitalizes it.
+fn default_model_window(model: &str) -> Option<i64> {
+    model
+        .trim()
+        .eq_ignore_ascii_case(DEFAULT_MODEL)
+        .then_some(DEFAULT_MODEL_WINDOW)
+}
+
+/// The window a profile uses and where it comes from: the user, else the gateway, else the default
+/// for [`DEFAULT_MODEL`]. Nothing at all is an unknown window.
+fn effective_window(profile: &Value, known: &ModelCapabilities) -> Option<(i64, &'static str)> {
+    profile["contextWindow"]
+        .as_i64()
+        .map(|window| (window, "user"))
+        .or_else(|| known.context_window.map(|window| (window, "gateway")))
+        .or_else(|| {
+            default_model_window(profile["model"].as_str().unwrap_or(""))
+                .map(|window| (window, "default"))
+        })
+}
+
+/// The gateway's own words about a failed listing: one line, bounded, and never the key. An HTML
+/// error page says nothing a user can act on.
+fn gateway_words(body: &[u8], api_key: &str) -> Option<String> {
+    let text = String::from_utf8_lossy(body);
+    let parsed = serde_json::from_str::<Value>(&text).ok();
+    let message = parsed
+        .as_ref()
+        .and_then(|body| {
+            ["/error/message", "/error", "/message", "/detail", "/msg"]
+                .iter()
+                .find_map(|pointer| {
+                    body.pointer(pointer)
+                        .and_then(Value::as_str)
+                        .filter(|text| !text.trim().is_empty())
+                })
+        })
+        .unwrap_or(&text)
+        .trim();
+    if message.is_empty() || message.starts_with('<') {
+        return None;
+    }
+    let mut line = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    if !api_key.is_empty() {
+        line = line.replace(api_key, "[redacted]");
+    }
+    Some(line.chars().take(MAX_GATEWAY_WORDS).collect())
+}
+
+/// `reasoningEffort`, `headers`, `extraBody`, `sideModel` and the switches. A hand-edited file that fails
+/// here is repaired from the same fields, since a patch is applied before the profile is checked.
+fn validate_request_options(profile: &Value) -> Result<(), String> {
+    let set = |field: &str| profile.get(field).filter(|value| !value.is_null());
+    if let Some(effort) = set("reasoningEffort") {
+        if !effort
+            .as_str()
+            .is_some_and(|effort| REASONING_EFFORTS.contains(&effort))
+        {
+            return Err("Reasoning effort must be low, high or max, or unset.".into());
+        }
+    }
+    if let Some(headers) = set("headers") {
+        let names = headers
+            .as_object()
+            .ok_or("Request headers must be a JSON object.")?;
+        if headers.to_string().len() > MAX_REQUEST_OPTION_BYTES {
+            return Err("Request headers may hold at most 16 KiB.".into());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for (name, value) in names {
+            let parsed = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+                .map_err(|_| format!("\"{name}\" is not a valid header name."))?;
+            if REFUSED_HEADERS.contains(&parsed.as_str()) {
+                return Err(format!(
+                    "The {} header cannot be set here: the app sends it, and the API key belongs in its own field.",
+                    parsed.as_str()
+                ));
+            }
+            if !seen.insert(parsed.as_str().to_owned()) {
+                return Err(format!("The {} header is listed twice.", parsed.as_str()));
+            }
+            if value
+                .as_str()
+                .is_none_or(|value| reqwest::header::HeaderValue::from_str(value).is_err())
+            {
+                return Err(format!(
+                    "The value of {} must be plain text on one line.",
+                    parsed.as_str()
+                ));
+            }
+        }
+    }
+    if let Some(extra) = set("extraBody") {
+        let keys = extra
+            .as_object()
+            .ok_or("The extra request body must be a JSON object.")?;
+        if extra.to_string().len() > MAX_REQUEST_OPTION_BYTES {
+            return Err("The extra request body may hold at most 16 KiB.".into());
+        }
+        if let Some(key) = RESERVED_BODY_KEYS
+            .iter()
+            .find(|key| keys.contains_key(**key))
+        {
+            return Err(format!(
+                "The extra request body cannot set {key}: the app sends it."
+            ));
+        }
+    }
+    if set("replayReasoning").is_some_and(|replay| !replay.is_boolean()) {
+        return Err("Sending reasoning back must be a boolean.".into());
+    }
+    if let Some(side) = set("sideModel") {
+        if !side
+            .as_str()
+            .is_some_and(|side| !side.trim().is_empty() && side.len() <= 256)
+        {
+            return Err(
+                "Enter the provider's exact model ID for the side model, or clear it.".into(),
+            );
+        }
+    }
+    for (field, name) in [
+        ("summariesUseSideModel", "Summaries by the side model"),
+        ("promptCacheKey", "The per-chat cache key"),
+        ("cacheMarkers", "Cache markers"),
+    ] {
+        if set(field).is_some_and(|value| !value.is_boolean()) {
+            return Err(format!("{name} must be a boolean."));
+        }
+    }
+    Ok(())
 }
 
 /// Written next to `imageInput` when the user saves that switch. Earlier releases wrote
@@ -232,6 +574,7 @@ fn validate_profile(profile: &Value, require_complete: bool) -> Result<(), Strin
             return Err("Image input must be a boolean.".into());
         }
     }
+    validate_request_options(profile)?;
     if let Some(command_env) = profile.get("commandEnv") {
         let names = command_env
             .as_array()
@@ -266,9 +609,10 @@ fn validate_profile(profile: &Value, require_complete: bool) -> Result<(), Strin
                 return Err("Enter an environment variable name.".into());
             }
         }
+        Some("oauth") => {}
         _ => return Err("Unknown credential source.".into()),
     }
-    Ok(())
+    super::provider_oauth::validate(profile, require_complete)
 }
 
 /// Where a profile's credential really is, so the UI says the truth: a code the webview translates,
@@ -319,11 +663,24 @@ impl ProviderConfig {
             gate: Mutex::new(()),
             credential_store: Mutex::new(None),
             models: Mutex::new(HashMap::new()),
+            asked: Mutex::new(HashMap::new()),
+            simulation: Mutex::new(None),
+            sign_in: Arc::new(super::provider_oauth::ProviderSignIn::new(paths)),
+            #[cfg(test)]
+            ask_on_turn: std::sync::atomic::AtomicBool::new(false),
         }
     }
     /// The host decides where a key can live; the core never guesses a platform.
     pub fn set_credential_store(&self, store: Arc<dyn CredentialStore>) {
+        self.sign_in.set_credential_store(store.clone());
         *lock(&self.credential_store) = Some(store);
+    }
+    /// From here on every request of this runtime is answered by the script. Nothing is written.
+    pub fn set_simulation(&self, simulation: Arc<super::simulate::Simulation>) {
+        *lock(&self.simulation) = Some(simulation);
+    }
+    pub fn simulation(&self) -> Option<Arc<super::simulate::Simulation>> {
+        lock(&self.simulation).clone()
     }
     fn store(&self) -> Option<Arc<dyn CredentialStore>> {
         lock(&self.credential_store).clone()
@@ -403,7 +760,10 @@ impl ProviderConfig {
     /// version wrote stays on disk and is never rendered, journaled or sent to the webview.
     fn public_profile(&self, profile: &Value) -> Value {
         let id = profile["id"].as_str().unwrap_or("");
-        let uses_store = profile["credentialSource"] != "environment";
+        let uses_store = !matches!(
+            profile["credentialSource"].as_str(),
+            Some("environment" | "oauth")
+        );
         let stored = if uses_store && !id.is_empty() {
             self.stored_secret(id)
         } else {
@@ -411,7 +771,11 @@ impl ProviderConfig {
         };
         let store_error = stored.is_err();
         let stored = stored.ok().flatten();
-        let (location, has) = credential_location(profile, stored.as_deref(), store_error);
+        let (location, has) = if profile["credentialSource"] == "oauth" {
+            ("oauth", self.sign_in.signed_in(id, profile))
+        } else {
+            credential_location(profile, stored.as_deref(), store_error)
+        };
         let mut public = json!({
             "id": profile["id"],
             "name": profile["name"],
@@ -435,6 +799,28 @@ impl ProviderConfig {
         if let Some(window) = profile.get("contextWindow") {
             public["contextWindow"] = window.clone();
         }
+        // The issuer's public details. The tokens are in the sign-in store and never come here.
+        if let Some(oauth) = profile.get("oauth").filter(|oauth| oauth.is_object()) {
+            public["oauth"] = oauth.clone();
+        }
+        for field in CLEARABLE_FIELDS {
+            if let Some(value) = profile.get(field).filter(|value| !value.is_null()) {
+                public[field] = value.clone();
+            }
+        }
+        let known = self.known_capabilities(id, profile);
+        if let Some((window, source)) = effective_window(profile, &known) {
+            public["effectiveContextWindow"] = json!(window);
+            public["contextWindowSource"] = json!(source);
+        }
+        if known != ModelCapabilities::default() {
+            public["modelCapabilities"] = json!({
+                "contextWindow": known.context_window,
+                "maxOutputTokens": known.max_output,
+                "imageInput": known.image_input,
+                "reasoning": known.reasoning,
+            });
+        }
         public
     }
 
@@ -442,6 +828,10 @@ impl ProviderConfig {
     /// that was already there keeps working without any migration — even when the store cannot be
     /// read. Only when neither holds a key is the store's error the answer.
     fn credential(&self, profile: &Value) -> Result<String, String> {
+        // Asked for at each request, through `Profile::oauth`.
+        if profile["credentialSource"] == "oauth" {
+            return Ok(String::new());
+        }
         let key = if profile["credentialSource"] == "environment" {
             let name = profile["environmentVariable"]
                 .as_str()
@@ -507,6 +897,15 @@ impl ProviderConfig {
         public["hasApiKey"] = selected["hasApiKey"].clone();
         public["credentialLocation"] = selected["credentialLocation"].clone();
         public["canMoveKeyToStore"] = selected["canMoveKeyToStore"].clone();
+        for field in [
+            "effectiveContextWindow",
+            "contextWindowSource",
+            "modelCapabilities",
+        ] {
+            if let Some(field_value) = selected.get(field) {
+                public[field] = field_value.clone();
+            }
+        }
         public
     }
     pub fn get(&self) -> Result<Value, String> {
@@ -546,6 +945,11 @@ impl ProviderConfig {
             }
             if let Some(field_value) = patch.get(field) {
                 profile[field] = field_value.clone();
+            }
+        }
+        for field in CLEARABLE_FIELDS {
+            if patch.get(field).is_some_and(Value::is_null) {
+                profile.as_object_mut().unwrap().remove(field);
             }
         }
         if patch.get("imageInput").is_some() {
@@ -622,7 +1026,13 @@ impl ProviderConfig {
                 error
             });
         }
-        self.forget_models(&target);
+        // What the list answered stays true when only the model or a budget moved.
+        if DISCOVERY_FIELDS
+            .iter()
+            .any(|field| patch.get(field).is_some())
+        {
+            self.forget_models(&target);
+        }
         Ok(self.public(value))
     }
     /// Move a key that is already in the file into Windows Credential Manager, which is the one
@@ -750,11 +1160,69 @@ impl ProviderConfig {
         self.write(&value)?;
         // The profile's own key goes with it; a store that refuses leaves the profile deleted.
         let _ = self.delete_stored_secret(id);
+        self.sign_in.clear(id);
         self.forget_models(id);
         Ok(self.public(value))
     }
     fn forget_models(&self, id: &str) {
         lock(&self.models).remove(id);
+        lock(&self.asked).remove(id);
+    }
+    /// What the cached list says about this profile's model. An exact id first, then the same id
+    /// in another case; a list from another endpoint or protocol says nothing.
+    fn known_capabilities(&self, id: &str, profile: &Value) -> ModelCapabilities {
+        let key = Self::fingerprint(profile);
+        let model = profile["model"].as_str().unwrap_or("");
+        let cached = lock(&self.models);
+        let Some((_, discovered)) = cached.get(id).filter(|(known, _)| *known == key) else {
+            return ModelCapabilities::default();
+        };
+        discovered
+            .capabilities
+            .get(model)
+            .or_else(|| {
+                discovered
+                    .capabilities
+                    .iter()
+                    .find(|(known, _)| known.eq_ignore_ascii_case(model))
+                    .map(|(_, capabilities)| capabilities)
+            })
+            .cloned()
+            .unwrap_or_default()
+    }
+    /// The limits a turn's budget may use beyond the user's setting: what the gateway said for this
+    /// model, else the default for [`DEFAULT_MODEL`]. Never asks anything.
+    pub fn model_limits(&self, profile: &Profile) -> ModelLimits {
+        let known = self.known_capabilities(&profile.id, &profile.public);
+        ModelLimits {
+            context_window: known
+                .context_window
+                .or_else(|| default_model_window(profile.public["model"].as_str().unwrap_or(""))),
+            max_output: known.max_output,
+        }
+    }
+    /// Whether a turn should ask the gateway about this profile: once for an endpoint and protocol,
+    /// and not at all when a list is already known. The caller asks beside the turn, so a slow or
+    /// failing gateway costs it nothing.
+    pub fn claim_discovery(&self, profile: &Profile) -> bool {
+        if profile.simulation.is_some() {
+            return false;
+        }
+        #[cfg(test)]
+        if !self.ask_on_turn.load(std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
+        let key = Self::fingerprint(&profile.public);
+        if lock(&self.models)
+            .get(&profile.id)
+            .is_some_and(|(known, _)| *known == key)
+        {
+            return false;
+        }
+        lock(&self.asked)
+            .insert(profile.id.clone(), key.clone())
+            .as_ref()
+            != Some(&key)
     }
     fn stored(&self, id: Option<&str>) -> Result<(String, Value), String> {
         let value = self.read()?;
@@ -774,14 +1242,19 @@ impl ProviderConfig {
     }
     /// One stored profile with its credential. `None` is the active profile.
     pub fn load_profile(&self, id: Option<&str>) -> Result<Profile, String> {
+        if let Some(simulation) = self.simulation() {
+            return Ok(simulation.profile());
+        }
         let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
         let (id, profile) = self.stored(id)?;
         validate(&profile)?;
         let api_key = self.credential(&profile)?;
         Ok(Profile {
+            oauth: self.sign_in.for_profile(&id, &profile),
             id,
             public: self.public_profile(&profile),
             api_key,
+            simulation: None,
         })
     }
     /// The exact endpoint and protocol a cached model list belongs to.
@@ -802,9 +1275,9 @@ impl ProviderConfig {
             self.forget_models(&id);
         }
         let key = Self::fingerprint(&profile);
-        if let Some((cached_key, models)) = lock(&self.models).get(&id) {
+        if let Some((cached_key, discovered)) = lock(&self.models).get(&id) {
             if *cached_key == key {
-                return Ok(models.clone());
+                return Ok(discovered.ids.clone());
             }
         }
         let endpoint = profile["endpoint"]
@@ -821,7 +1294,14 @@ impl ProviderConfig {
         } else {
             url
         };
-        let api_key = self.credential(&profile)?;
+        let signed_in = self.sign_in.for_profile(&id, &profile);
+        let api_key = match &signed_in {
+            Some(oauth) => oauth
+                .bearer(None)
+                .await
+                .map_err(|problem| problem.message())?,
+            None => self.credential(&profile)?,
+        };
         let _ = rustls::crypto::ring::default_provider().install_default();
         let client = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
@@ -830,22 +1310,42 @@ impl ProviderConfig {
             .build()
             .map_err(|_| "Could not initialize the model-list request.")?;
         let mut request = client.get(&url).header("Accept", "application/json");
-        request = if profile["protocol"] == "anthropic_messages" {
+        request = if profile["protocol"] == "anthropic_messages" && signed_in.is_none() {
             request
-                .header("x-api-key", api_key)
+                .header("x-api-key", api_key.as_str())
                 .header("anthropic-version", "2023-06-01")
         } else {
-            request.bearer_auth(api_key)
+            request.bearer_auth(&api_key)
         };
-        let mut response = request
-            .send()
-            .await
-            .map_err(|_| "The model list request failed.".to_owned())?;
+        for (name, value) in profile["headers"].as_object().into_iter().flatten() {
+            if let Some(value) = value.as_str() {
+                request = request.header(name.as_str(), value);
+            }
+        }
+        let mut response = request.send().await.map_err(|error| {
+            if error.is_timeout() {
+                "The model list request timed out.".to_owned()
+            } else if error.is_connect() {
+                "The model list request could not reach the gateway.".to_owned()
+            } else {
+                "The model list request failed.".to_owned()
+            }
+        })?;
         if !response.status().is_success() {
-            return Err(format!(
-                "The model list request returned HTTP {}.",
-                response.status().as_u16()
-            ));
+            let status = response.status().as_u16();
+            let mut body = Vec::new();
+            while let Ok(Some(chunk)) = response.chunk().await {
+                body.extend_from_slice(&chunk);
+                if body.len() >= MAX_ERROR_BODY {
+                    body.truncate(MAX_ERROR_BODY);
+                    break;
+                }
+            }
+            let error = format!("The model list request returned HTTP {status}.");
+            return Err(match gateway_words(&body, &api_key) {
+                Some(words) => format!("{error} {words}"),
+                None => error,
+            });
         }
         let mut body = Vec::new();
         while let Some(chunk) = response
@@ -860,11 +1360,17 @@ impl ProviderConfig {
         }
         let parsed: Value = serde_json::from_slice(&body)
             .map_err(|_| "The model list response was not JSON.".to_owned())?;
+        let Some(entries) = parsed["data"].as_array() else {
+            // A gateway may answer a refusal with a 200 and its reason in the body.
+            let error = "The model list response has no data list.";
+            return Err(match gateway_words(&body, &api_key) {
+                Some(words) if parsed.get("error").is_some() => format!("{error} {words}"),
+                _ => error.to_owned(),
+            });
+        };
         let mut models: Vec<String> = Vec::new();
-        for entry in parsed["data"]
-            .as_array()
-            .ok_or("The model list response has no data list.")?
-        {
+        let mut capabilities = HashMap::new();
+        for entry in entries {
             let Some(id) = entry["id"]
                 .as_str()
                 .filter(|id| !id.is_empty() && id.len() <= 256 && !id.contains(['\r', '\n']))
@@ -876,17 +1382,46 @@ impl ProviderConfig {
             }
             if !models.iter().any(|known| known == id) {
                 models.push(id.to_owned());
+                capabilities.insert(id.to_owned(), capabilities_of(entry));
             }
         }
         if models.is_empty() {
             return Err("The provider listed no models.".into());
         }
-        lock(&self.models).insert(id, (key, models.clone()));
+        let discovered = DiscoveredModels {
+            ids: models.clone(),
+            capabilities,
+        };
+        lock(&self.models).insert(id, (key, discovered));
         Ok(models)
+    }
+    /// Starts a sign-in with the issuer details the profile holds. `SIGN_IN_NATIVE_PROVIDER`.
+    pub async fn begin_sign_in(
+        &self,
+        id: &str,
+        flow: &str,
+    ) -> Result<super::provider_oauth::SignInStart, String> {
+        let (id, profile) = self.stored(Some(id))?;
+        validate_profile(&profile, false)?;
+        super::provider_oauth::validate(&profile, true)?;
+        self.sign_in.begin(&id, &profile, flow).await
+    }
+    /// `GET_NATIVE_MODELS`: the list as the pickers show it. When the gateway cannot give one, the
+    /// list holds [`DEFAULT_MODEL`] and `error` says why, in the gateway's words where it gave any.
+    /// The model field stays free text either way. Only an unknown profile is an error.
+    pub async fn model_list(&self, id: Option<&str>, refresh: bool) -> Result<Value, String> {
+        self.stored(id)?;
+        Ok(match self.models(id, refresh).await {
+            Ok(models) => json!({"models":models,"source":"gateway"}),
+            Err(error) => json!({"models":[DEFAULT_MODEL],"source":"default","error":error}),
+        })
     }
     /// The chat's saved model choice, else the active profile. A choice whose profile was deleted
     /// fails closed instead of silently sending the conversation to another company.
     pub fn resolve(&self, choice: Option<&Value>) -> Result<Profile, String> {
+        if let Some(simulation) = self.simulation() {
+            return Ok(simulation.profile());
+        }
         let Some(choice) = choice else {
             return self.load();
         };
@@ -907,9 +1442,11 @@ impl ProviderConfig {
         profile["model"] = json!(model);
         validate_profile(&profile, true)?;
         Ok(Profile {
+            oauth: self.sign_in.for_profile(&id, &profile),
             id,
             public: self.public_profile(&profile),
             api_key,
+            simulation: None,
         })
     }
 }
@@ -921,6 +1458,74 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_side_model_and_the_cache_switches_are_saved_copied_and_cleared() {
+        let d = tempfile::tempdir().unwrap();
+        let c = config_with_dir(&d);
+        let saved = c
+            .update(&json!({"sideModel":"cheap","summariesUseSideModel":true,"promptCacheKey":false,"cacheMarkers":true}))
+            .unwrap();
+        assert_eq!(saved["sideModel"], "cheap");
+        assert_eq!(saved["profiles"][0]["summariesUseSideModel"], true);
+        assert_eq!(saved["promptCacheKey"], false);
+        assert_eq!(saved["cacheMarkers"], true);
+        let copied = c.create("Copy", Some(LEGACY_ID)).unwrap();
+        let copy = copied["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|profile| profile["name"] == "Copy")
+            .unwrap();
+        assert_eq!(copy["sideModel"], "cheap");
+        for refused in [
+            json!({"sideModel":"  "}),
+            json!({"sideModel":3}),
+            json!({"sideModel":"x".repeat(257)}),
+            json!({"summariesUseSideModel":"yes"}),
+            json!({"promptCacheKey":1}),
+            json!({"cacheMarkers":"on"}),
+        ] {
+            assert!(c.update(&refused).is_err(), "{refused}");
+        }
+        let cleared = c
+            .update(&json!({"sideModel":null,"summariesUseSideModel":null,"promptCacheKey":null,"cacheMarkers":null}))
+            .unwrap();
+        for field in [
+            "sideModel",
+            "summariesUseSideModel",
+            "promptCacheKey",
+            "cacheMarkers",
+        ] {
+            assert!(cleared.get(field).is_none(), "{field}");
+        }
+    }
+
+    #[test]
+    fn only_a_profile_with_a_side_model_sends_a_side_request_elsewhere() {
+        let profile = |public| Profile {
+            id: "p".into(),
+            public,
+            api_key: "k".into(),
+            simulation: None,
+            oauth: None,
+        };
+        let plain = profile(json!({"model":"main"}));
+        assert!(!plain.has_side_model());
+        assert_eq!(plain.for_side_request().public["model"], "main");
+        assert!(plain.for_summaries().is_none());
+        let side = profile(json!({"model":"main","sideModel":"cheap"}));
+        assert!(side.has_side_model());
+        assert_eq!(side.for_side_request().public["model"], "cheap");
+        assert!(side.for_summaries().is_none());
+        let summaries =
+            profile(json!({"model":"main","sideModel":"cheap","summariesUseSideModel":true}));
+        assert_eq!(summaries.for_summaries().unwrap().public["model"], "cheap");
+        assert_eq!(summaries.public["model"], "main");
+        // The switch means nothing with no model to send to.
+        let nothing = profile(json!({"model":"main","summariesUseSideModel":true}));
+        assert!(nothing.for_summaries().is_none());
+    }
+
     /// A config whose data directory exists, so a test can write the provider file by hand.
     fn config_with_dir(d: &tempfile::TempDir) -> ProviderConfig {
         let c = ProviderConfig::new(&Paths::new(d.path()));
@@ -1267,6 +1872,283 @@ mod tests {
             "https://api.anthropic.com/v1/models"
         );
         assert!(models_url("https://gateway.example/custom").is_none());
+    }
+
+    #[test]
+    fn reasoning_effort_takes_the_documented_levels_and_null_clears_it() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ProviderConfig::new(&Paths::new(d.path()));
+        // Unset means the provider's default: nothing is in the view, nothing in the request.
+        assert!(c.get().unwrap().get("reasoningEffort").is_none());
+        for effort in ["low", "high", "max"] {
+            let public = c.update(&json!({"reasoningEffort":effort})).unwrap();
+            assert_eq!(public["reasoningEffort"], effort);
+            assert_eq!(public["profiles"][0]["reasoningEffort"], effort);
+        }
+        for refused in [json!("medium"), json!(""), json!("MAX"), json!(3)] {
+            let error = c.update(&json!({"reasoningEffort":refused})).unwrap_err();
+            assert!(error.contains("low, high or max"), "{error}");
+        }
+        assert_eq!(c.get().unwrap()["reasoningEffort"], "max");
+        let cleared = c.update(&json!({"reasoningEffort":null})).unwrap();
+        assert!(cleared.get("reasoningEffort").is_none());
+        let stored: Value = serde_json::from_slice(&std::fs::read(&c.path).unwrap()).unwrap();
+        assert!(stored["profiles"][0].get("reasoningEffort").is_none());
+    }
+
+    #[test]
+    fn custom_headers_are_tokens_and_never_carry_the_credential() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ProviderConfig::new(&Paths::new(d.path()));
+        let saved = c
+            .update(&json!({"headers":{"X-Team":"core","x-trace":"on"}}))
+            .unwrap();
+        assert_eq!(saved["headers"]["X-Team"], "core");
+        for name in [
+            "Authorization",
+            "authorization",
+            "X-API-KEY",
+            "Cookie",
+            "content-type",
+            "HOST",
+        ] {
+            let error = c
+                .update(&json!({ "headers": { name: "secret-value" } }))
+                .unwrap_err();
+            assert!(error.contains("cannot be set here"), "{name}: {error}");
+        }
+        for refused in [
+            json!({"bad name":"x"}),
+            json!({"":"x"}),
+            json!({"x-a":"line\r\nbreak"}),
+            json!({"x-a":7}),
+            json!({"x-a":"1","X-A":"2"}),
+            json!(["x-a"]),
+            json!("x-a: 1"),
+            json!({"x-long":"v".repeat(16 * 1024)}),
+        ] {
+            assert!(c.update(&json!({"headers":refused})).is_err(), "{refused}");
+        }
+        // A refused save changes nothing, and the secret never reached the file.
+        let text = std::fs::read_to_string(&c.path).unwrap();
+        assert!(!text.contains("secret-value"), "{text}");
+        assert_eq!(c.get().unwrap()["headers"]["x-trace"], "on");
+        assert!(c
+            .update(&json!({"headers":null}))
+            .unwrap()
+            .get("headers")
+            .is_none());
+    }
+
+    #[test]
+    fn the_extra_body_is_an_object_that_leaves_the_conversation_alone() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ProviderConfig::new(&Paths::new(d.path()));
+        let body = json!({"tool_stream":true,"thinking":{"clear_thinking":false}});
+        assert_eq!(
+            c.update(&json!({"extraBody":body})).unwrap()["extraBody"],
+            body
+        );
+        for key in ["messages", "tools", "model", "stream"] {
+            let error = c.update(&json!({ "extraBody": { key: 1 } })).unwrap_err();
+            assert!(error.contains(key), "{error}");
+        }
+        for refused in [json!([1]), json!("x"), json!({"big":"v".repeat(16 * 1024)})] {
+            assert!(c.update(&json!({"extraBody":refused})).is_err());
+        }
+        assert_eq!(c.get().unwrap()["extraBody"], body);
+        assert!(c
+            .update(&json!({"extraBody":null}))
+            .unwrap()
+            .get("extraBody")
+            .is_none());
+    }
+
+    #[test]
+    fn sending_reasoning_back_is_a_boolean_and_a_copy_keeps_the_request_options() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ProviderConfig::new(&Paths::new(d.path()));
+        assert!(c.update(&json!({"replayReasoning":"yes"})).is_err());
+        let saved = c
+            .update(&json!({"replayReasoning":true,"reasoningEffort":"low","headers":{"x-a":"1"},"extraBody":{"tool_stream":true}}))
+            .unwrap();
+        assert_eq!(saved["replayReasoning"], true);
+        let copy = &c.create("Copy", Some(LEGACY_ID)).unwrap()["profiles"][1];
+        assert_eq!(copy["replayReasoning"], true);
+        assert_eq!(copy["reasoningEffort"], "low");
+        assert_eq!(copy["headers"]["x-a"], "1");
+        assert_eq!(copy["extraBody"]["tool_stream"], true);
+    }
+
+    /// A file edited by hand is refused at use, and the same patch that a user would send repairs it.
+    #[test]
+    fn a_hand_edited_header_is_refused_at_use_and_repaired_by_a_patch() {
+        let d = tempfile::tempdir().unwrap();
+        let c = config_with_dir(&d);
+        std::fs::write(&c.path, json!({"schemaVersion":2,"activeProfileId":"a","profiles":[{"id":"a","name":"A","protocol":"openai_chat_completions","endpoint":"https://a.test/v1/chat/completions","model":"m","credentialSource":"stored","apiKey":"k","headers":{"Authorization":"Bearer leaked"}}]}).to_string()).unwrap();
+        assert!(c
+            .load()
+            .err()
+            .is_some_and(|error| error.contains("cannot be set here")));
+        c.update(&json!({"headers":null})).unwrap();
+        assert!(c.load().is_ok());
+    }
+
+    #[test]
+    fn a_journal_gets_the_profile_without_the_custom_header_values() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ProviderConfig::new(&Paths::new(d.path()));
+        c.update(&json!({"endpoint":"https://a.test/v1/chat/completions","apiKey":"k","headers":{"x-tenant":"private-tenant"}}))
+            .unwrap();
+        let profile = c.load().unwrap();
+        // The request needs them, so the in-memory view holds them.
+        assert_eq!(profile.public["headers"]["x-tenant"], "private-tenant");
+        let journaled = profile.journaled();
+        assert!(!journaled.to_string().contains("private-tenant"));
+        assert_eq!(journaled["endpoint"], profile.public["endpoint"]);
+    }
+
+    #[test]
+    fn a_new_profile_starts_on_the_default_model_and_a_saved_one_keeps_what_it_has() {
+        let d = tempfile::tempdir().unwrap();
+        let c = config_with_dir(&d);
+        assert_eq!(c.get().unwrap()["model"], DEFAULT_MODEL);
+        let created = c.create("Second", None).unwrap();
+        assert_eq!(created["profiles"][1]["model"], DEFAULT_MODEL);
+        // The user's input always wins, an empty draft included.
+        assert_eq!(c.update(&json!({"model":"mine"})).unwrap()["model"], "mine");
+        assert_eq!(c.update(&json!({"model":""})).unwrap()["model"], "");
+        // A saved profile without the field, or with another model, stays as it is.
+        std::fs::write(&c.path, json!({"schemaVersion":2,"activeProfileId":"a","profiles":[{"id":"a","name":"A","protocol":"openai_chat_completions","endpoint":"","model":"older-model","credentialSource":"stored"}]}).to_string()).unwrap();
+        assert_eq!(c.get().unwrap()["model"], "older-model");
+    }
+
+    #[test]
+    fn capabilities_come_from_every_documented_layout_and_unknown_ones_say_nothing() {
+        for (entry, window) in [
+            (json!({"context_length":1000}), 1000),
+            (json!({"context_window":1001}), 1001),
+            (json!({"max_context_length":1002}), 1002),
+            (json!({"max_model_len":1003}), 1003),
+            (json!({"max_input_tokens":1004}), 1004),
+            (json!({"input_token_limit":1005}), 1005),
+            (json!({"top_provider":{"context_length":1006}}), 1006),
+            (json!({"limits":{"context":1007}}), 1007),
+            (json!({"context_length":"1008"}), 1008),
+        ] {
+            assert_eq!(
+                capabilities_of(&entry).context_window,
+                Some(window),
+                "{entry}"
+            );
+        }
+        for (entry, output) in [
+            (json!({"max_output_tokens":2000}), 2000),
+            (json!({"max_tokens":2001}), 2001),
+            (json!({"top_provider":{"max_completion_tokens":2002}}), 2002),
+            (json!({"output_token_limit":2003}), 2003),
+        ] {
+            assert_eq!(capabilities_of(&entry).max_output, Some(output), "{entry}");
+        }
+        for (entry, image) in [
+            (json!({"modalities":["text","image"]}), true),
+            (json!({"modalities":["text"]}), false),
+            (
+                json!({"modalities":{"input":["IMAGE"],"output":["text"]}}),
+                true,
+            ),
+            (json!({"input_modalities":["text","image"]}), true),
+            (json!({"architecture":{"input_modalities":["text"]}}), false),
+            (json!({"supports_vision":true}), true),
+            (json!({"capabilities":{"vision":false}}), false),
+        ] {
+            assert_eq!(capabilities_of(&entry).image_input, Some(image), "{entry}");
+        }
+        assert_eq!(
+            capabilities_of(&json!({"supports_reasoning":true})).reasoning,
+            Some(true)
+        );
+        for unknown in [
+            json!({"id":"m"}),
+            json!({"context_length":null,"max_tokens":0,"modalities":"text","supports_vision":"yes"}),
+            json!({"context_length":-1,"max_tokens":1.5,"limits":"none","capabilities":[]}),
+            json!({"context_window":1_000_000_000_000_i64}),
+        ] {
+            assert_eq!(
+                capabilities_of(&unknown),
+                ModelCapabilities::default(),
+                "{unknown}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_window_is_the_users_else_the_gateways_else_the_default_models() {
+        let known = ModelCapabilities {
+            context_window: Some(500),
+            ..Default::default()
+        };
+        let none = ModelCapabilities::default();
+        assert_eq!(
+            effective_window(&json!({"model":DEFAULT_MODEL,"contextWindow":7}), &known),
+            Some((7, "user"))
+        );
+        assert_eq!(
+            effective_window(&json!({"model":DEFAULT_MODEL,"contextWindow":null}), &known),
+            Some((500, "gateway"))
+        );
+        for model in ["GLM-5.3-Flash", "glm-5.3-flash", " GLM-5.3-FLASH "] {
+            assert_eq!(
+                effective_window(&json!({"model":model}), &none),
+                Some((1_000_000, "default")),
+                "{model}"
+            );
+        }
+        assert_eq!(effective_window(&json!({"model":"other"}), &none), None);
+    }
+
+    #[test]
+    fn the_view_says_where_the_window_comes_from() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ProviderConfig::new(&Paths::new(d.path()));
+        let public = c.get().unwrap();
+        assert_eq!(public["effectiveContextWindow"], 1_000_000);
+        assert_eq!(public["contextWindowSource"], "default");
+        assert!(public.get("contextWindow").is_none());
+        let other = c.update(&json!({"model":"other"})).unwrap();
+        assert!(other.get("effectiveContextWindow").is_none());
+        assert!(other.get("contextWindowSource").is_none());
+        let mine = c.update(&json!({"contextWindow":4000})).unwrap();
+        assert_eq!(mine["effectiveContextWindow"], 4000);
+        assert_eq!(mine["contextWindowSource"], "user");
+        assert_eq!(mine["profiles"][0]["contextWindowSource"], "user");
+        let cleared = c
+            .update(&json!({"contextWindow":null,"model":DEFAULT_MODEL}))
+            .unwrap();
+        assert_eq!(cleared["contextWindowSource"], "default");
+    }
+
+    #[test]
+    fn a_gateways_words_are_one_bounded_line_without_the_key() {
+        let words = gateway_words(
+            br#"{"error":{"message":"bad   key sk-secret\nfor you"}}"#,
+            "sk-secret",
+        )
+        .unwrap();
+        assert_eq!(words, "bad key [redacted] for you");
+        assert_eq!(
+            gateway_words(br#"{"error":"plain"}"#, "k").unwrap(),
+            "plain"
+        );
+        assert_eq!(gateway_words(br#"{"msg":"m"}"#, "k").unwrap(), "m");
+        assert_eq!(gateway_words(b"not json", "k").unwrap(), "not json");
+        assert!(gateway_words(b"<html>502</html>", "k").is_none());
+        assert!(gateway_words(b"  ", "k").is_none());
+        let long = "x".repeat(5000);
+        assert_eq!(
+            gateway_words(long.as_bytes(), "k").unwrap().chars().count(),
+            MAX_GATEWAY_WORDS
+        );
     }
 
     use crate::credential_store::{CredentialStoreKind, FakeCredentialStore};

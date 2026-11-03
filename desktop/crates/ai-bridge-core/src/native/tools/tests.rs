@@ -23,6 +23,7 @@ fn context(root: &Path, output: &Path) -> ToolContext {
         on_process_change: None,
         web_search: None,
         force_card: false,
+        formatter: None,
     }
 }
 
@@ -282,21 +283,39 @@ async fn rust_list_search_and_paginated_read_have_complete_local_output() {
     assert!(search["content"]
         .as_str()
         .unwrap()
-        .contains(":1:hello 世界"));
+        .contains("\n1:hello 世界\n"));
     let first = read(&ctx, "read_file", json!({"path":"src/file"})).await;
     assert_eq!(first["truncated"], true);
-    let output_path = first["outputPath"].as_str().unwrap();
-    assert_eq!(std::fs::read_to_string(output_path).unwrap(), text);
+    // These lines reach the 32 KiB page before the 2000 line default does.
+    assert!(first["content"].as_str().unwrap().len() <= MODEL_OUTPUT);
+    let next = first["lines"].as_u64().unwrap() + 1;
+    assert!(next < 2000);
+    assert_eq!(first["nextOffset"], next);
+    assert_eq!(first["totalLines"], 6000);
+    assert!(first["notice"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("call read_file with offset {next}")));
+    std::fs::write(root.path().join("short"), "x\n".repeat(2500)).unwrap();
+    let short = read(&ctx, "read_file", json!({"path":"short"})).await;
+    assert_eq!(short["lines"], 2000);
+    assert_eq!(short["nextOffset"], 2001);
+    // Every line is reachable by following nextOffset, each one numbered as the file numbers it.
     let mut reconstructed = String::new();
-    let mut offset = 0;
+    let mut offset = 1;
     loop {
         let page = read(
             &ctx,
             "read_file",
-            json!({"path":output_path,"offset":offset,"limit":701}),
+            json!({"path":"src/file","offset":offset,"limit":701}),
         )
         .await;
-        reconstructed.push_str(page["content"].as_str().unwrap());
+        for (index, line) in page["content"].as_str().unwrap().lines().enumerate() {
+            let (number, text) = line.split_once(": ").unwrap();
+            assert_eq!(number, (offset as usize + index).to_string());
+            reconstructed.push_str(text);
+            reconstructed.push('\n');
+        }
         if let Some(next) = page["nextOffset"].as_u64() {
             offset = next;
         } else {
@@ -304,6 +323,676 @@ async fn rust_list_search_and_paginated_read_have_complete_local_output() {
         }
     }
     assert_eq!(reconstructed, text);
+}
+
+/// A saved tool output is one tool's raw output, so it is paged by bytes and every byte stays
+/// reachable, including inside one long line that paging by line could not split.
+#[tokio::test]
+async fn a_saved_output_is_paged_by_bytes_to_its_last_byte() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let text = "世界".repeat(20000);
+    let saved = output.path().join("saved-output.txt");
+    std::fs::write(&saved, &text).unwrap();
+    let path = saved.to_str().unwrap();
+    let mut reconstructed = String::new();
+    let mut offset = 0;
+    loop {
+        let page = read(
+            &ctx,
+            "read_file",
+            json!({"path":path,"offset":offset,"limit":701}),
+        )
+        .await;
+        reconstructed.push_str(page["content"].as_str().unwrap());
+        match page["nextOffset"].as_u64() {
+            Some(next) => {
+                assert!(page["notice"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format!("offset {next}")));
+                offset = next;
+            }
+            None => break,
+        }
+    }
+    assert_eq!(reconstructed, text);
+    // An offset that lands inside a character starts at that character, not at an error.
+    let page = read(&ctx, "read_file", json!({"path":path,"offset":1,"limit":3})).await;
+    assert_eq!(page["content"], "世");
+}
+
+fn edit_error(result: Result<PreparedTool, String>) -> String {
+    match result {
+        Err(error) => error,
+        Ok(_) => panic!("a failed edit must not prepare anything to approve"),
+    }
+}
+
+#[tokio::test]
+async fn edit_errors_say_which_match_failed_and_ask_for_no_approval() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let file = root.path().join("file.rs");
+    std::fs::write(
+        &file,
+        "fn alpha() {\n    let value = 1;\n}\nfn beta() {\n    let value = 1;\n}\n",
+    )
+    .unwrap();
+    let edit = |old: &str, new: &str| json!({"path":"file.rs","old_string":old,"new_string":new});
+    let executor = ToolExecutor::new();
+
+    let empty = edit_error(executor.prepare(&ctx, "edit_file", &edit("", "x")).await);
+    assert!(empty.contains("old_string is empty"), "{empty}");
+
+    let several = edit_error(
+        executor
+            .prepare(&ctx, "edit_file", &edit("let value = 1;", "let value = 2;"))
+            .await,
+    );
+    assert!(several.contains("matches 2 times"), "{several}");
+    assert!(several.contains("lines 2, 5"), "{several}");
+    assert!(several.contains("replace_all"), "{several}");
+
+    let missing = edit_error(
+        executor
+            .prepare(&ctx, "edit_file", &edit("fn alpho() {", "fn gamma() {"))
+            .await,
+    );
+    assert!(missing.contains("not found"), "{missing}");
+    assert!(missing.contains("1: fn alpha() {"), "{missing}");
+
+    let nothing_near = edit_error(
+        executor
+            .prepare(&ctx, "edit_file", &edit("zzzzqqqq", "other"))
+            .await,
+    );
+    assert!(nothing_near.contains("No similar line"), "{nothing_near}");
+
+    let applied = edit_error(
+        executor
+            .prepare(&ctx, "edit_file", &edit("fn gone() {", "fn beta() {"))
+            .await,
+    );
+    assert!(
+        applied.contains("already in the file at line 4"),
+        "{applied}"
+    );
+
+    let numbered = edit_error(
+        executor
+            .prepare(&ctx, "edit_file", &edit("1: fn alpha() {", "fn gamma() {"))
+            .await,
+    );
+    assert!(numbered.contains("not part of the file"), "{numbered}");
+
+    let same = edit_error(
+        executor
+            .prepare(&ctx, "edit_file", &edit("fn beta() {", "fn beta() {"))
+            .await,
+    );
+    assert!(same.contains("same text"), "{same}");
+}
+
+#[tokio::test]
+async fn replace_all_replaces_every_match_after_the_same_approval() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let file = root.path().join("file.txt");
+    std::fs::write(&file, "old and old\nold\n").unwrap();
+    let proposal = action(
+        &ctx,
+        "edit_file",
+        json!({"path":"file.txt","old_string":"old","new_string":"new","replace_all":true}),
+    )
+    .await;
+    assert_eq!(proposal.summary()["after"], "new and new\nnew\n");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "old and old\nold\n"
+    );
+    ToolExecutor::new().execute(&ctx, proposal).await.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "new and new\nnew\n"
+    );
+    // A file with no match still fails, replace_all or not.
+    let error = edit_error(
+        ToolExecutor::new()
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":"file.txt","old_string":"zzzz","new_string":"y","replace_all":true}),
+            )
+            .await,
+    );
+    assert!(error.contains("not found"), "{error}");
+    let error = edit_error(
+        ToolExecutor::new()
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":"file.txt","old_string":"new","new_string":"y","replace_all":"sometimes"}),
+            )
+            .await,
+    );
+    assert!(error.contains("replace_all must be boolean"), "{error}");
+}
+
+#[tokio::test]
+async fn read_file_numbers_lines_and_pages_by_line() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(root.path().join("file"), "one\r\ntwo\nthree").unwrap();
+    let whole = read(&ctx, "read_file", json!({"path":"file"})).await;
+    assert_eq!(whole["content"], "1: one\n2: two\n3: three");
+    assert_eq!(whole["totalLines"], 3);
+    assert_eq!(whole["truncated"], false);
+    assert_eq!(whole["nextOffset"], Value::Null);
+    assert!(whole.get("notice").is_none());
+    let page = read(
+        &ctx,
+        "read_file",
+        json!({"path":"file","offset":2,"limit":1}),
+    )
+    .await;
+    assert_eq!(page["content"], "2: two");
+    assert_eq!(page["nextOffset"], 3);
+    // The old default offset still means the start.
+    let zero = read(&ctx, "read_file", json!({"path":"file","offset":0})).await;
+    assert_eq!(zero["content"], whole["content"]);
+    let past = ToolExecutor::new()
+        .prepare(&ctx, "read_file", &json!({"path":"file","offset":9}))
+        .await
+        .err()
+        .unwrap();
+    assert!(past.contains("has 3 lines"), "{past}");
+    std::fs::write(root.path().join("empty"), "").unwrap();
+    let empty = read(&ctx, "read_file", json!({"path":"empty"})).await;
+    assert_eq!(empty["content"], "");
+    assert_eq!(empty["totalLines"], 0);
+}
+
+#[tokio::test]
+async fn read_file_reads_a_file_over_two_mib_by_line_in_every_encoding() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let text = (1..=300_000)
+        .map(|n| format!("row {n} 世界\n"))
+        .collect::<String>();
+    assert!(text.len() > 2 * 1024 * 1024);
+    let mut utf16 = vec![0xff, 0xfe];
+    for unit in text.encode_utf16() {
+        utf16.extend_from_slice(&unit.to_le_bytes());
+    }
+    let bom = [&[0xef, 0xbb, 0xbf], text.as_bytes()].concat();
+    for (name, bytes) in [
+        ("utf8", text.as_bytes().to_vec()),
+        ("bom", bom),
+        ("utf16", utf16),
+    ] {
+        std::fs::write(root.path().join(name), &bytes).unwrap();
+        let first = read(&ctx, "read_file", json!({"path":name,"limit":2})).await;
+        assert_eq!(first["content"], "1: row 1 世界\n2: row 2 世界", "{name}");
+        assert_eq!(first["nextOffset"], 3, "{name}");
+        assert_eq!(first["totalBytes"], bytes.len(), "{name}");
+        assert!(first["notice"].as_str().unwrap().contains("offset 3"));
+        let far = read(
+            &ctx,
+            "read_file",
+            json!({"path":name,"offset":299_999,"limit":10}),
+        )
+        .await;
+        assert_eq!(
+            far["content"], "299999: row 299999 世界\n300000: row 300000 世界",
+            "{name}"
+        );
+        assert_eq!(far["nextOffset"], Value::Null, "{name}");
+    }
+    // Binary is still refused once the page reaches it, at any size.
+    let mut binary = text.clone().into_bytes();
+    binary.extend_from_slice(b"\0binary\n");
+    std::fs::write(root.path().join("binary"), &binary).unwrap();
+    let refused = ToolExecutor::new()
+        .prepare(
+            &ctx,
+            "read_file",
+            &json!({"path":"binary","offset":300_001}),
+        )
+        .await
+        .err()
+        .unwrap();
+    assert!(refused.contains("Binary"), "{refused}");
+}
+
+#[tokio::test]
+async fn read_file_cuts_a_long_line_and_says_where_the_rest_is() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let text = format!("short\n{}\nafter\n", "世".repeat(20000));
+    std::fs::write(root.path().join("small"), &text).unwrap();
+    let page = read(&ctx, "read_file", json!({"path":"small"})).await;
+    assert_eq!(page["cutLines"], json!([2]));
+    assert!(page["content"].as_str().unwrap().contains("\n3: after"));
+    let saved = page["outputPath"].as_str().unwrap();
+    assert_eq!(std::fs::read_to_string(saved).unwrap(), text);
+    assert!(page["notice"].as_str().unwrap().contains(saved));
+    // A read with no cut line writes no copy: a five-day chat pages thousands of files.
+    let before = std::fs::read_dir(output.path()).unwrap().count();
+    read(&ctx, "read_file", json!({"path":"small","limit":1})).await;
+    assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), before);
+    let large = format!("{}\nafter\n", "x".repeat(3 * 1024 * 1024));
+    std::fs::write(root.path().join("large"), &large).unwrap();
+    let page = read(&ctx, "read_file", json!({"path":"large"})).await;
+    assert_eq!(page["cutLines"], json!([1]));
+    assert!(page.get("outputPath").is_none());
+    assert!(page["notice"].as_str().unwrap().contains("with a command"));
+    assert!(page["content"].as_str().unwrap().ends_with("\n2: after"));
+}
+
+#[tokio::test]
+async fn a_missing_path_is_answered_with_what_is_near_it() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::create_dir_all(root.path().join("src/deep")).unwrap();
+    std::fs::write(root.path().join("src/config.rs"), "x").unwrap();
+    std::fs::write(root.path().join("src/deep/target.rs"), "x").unwrap();
+    let executor = ToolExecutor::new();
+    let typo = executor
+        .prepare(&ctx, "read_file", &json!({"path":"src/confg.rs"}))
+        .await
+        .err()
+        .unwrap();
+    assert!(typo.contains("Did you mean"), "{typo}");
+    assert!(typo.contains("config.rs"), "{typo}");
+    let wrong_folder = executor
+        .prepare(&ctx, "read_file", &json!({"path":"src/target.rs"}))
+        .await
+        .err()
+        .unwrap();
+    assert!(wrong_folder.contains("target.rs"), "{wrong_folder}");
+    assert!(wrong_folder.contains("deep"), "{wrong_folder}");
+    let nothing = executor
+        .prepare(&ctx, "read_file", &json!({"path":"zzzzzzzz/qqqqqqq.txt"}))
+        .await
+        .err()
+        .unwrap();
+    assert!(nothing.contains("nearest folder"), "{nothing}");
+    // A path outside the workspace is not a missing path: it learns nothing about the outside.
+    let outside = executor
+        .prepare(
+            &ctx,
+            "read_file",
+            &json!({"path":output.path().join("gone.txt")}),
+        )
+        .await
+        .err()
+        .unwrap();
+    assert!(!outside.contains("Did you mean"), "{outside}");
+    assert!(!outside.contains("nearest folder"), "{outside}");
+}
+
+#[tokio::test]
+async fn search_groups_by_file_and_says_what_it_skipped() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(root.path().join("a.txt"), "needle\nother\n\n\nneedle\n").unwrap();
+    std::fs::write(root.path().join("b.txt"), "needle\n").unwrap();
+    std::fs::write(root.path().join("big.txt"), "needle\n".repeat(400_000)).unwrap();
+    std::fs::write(root.path().join(".env"), "needle=secret-value\n").unwrap();
+    std::fs::write(root.path().join("bin"), b"needle\0").unwrap();
+    let result = read(&ctx, "search_files", json!({"query":"needle"})).await;
+    let content = result["content"].as_str().unwrap();
+    let a = root.path().canonicalize().unwrap();
+    let a = crate::native::sandbox::plain_canonical(a).join("a.txt");
+    assert!(
+        content.starts_with(&format!("{}\n1:needle\n--\n5:needle\n\n", a.display())),
+        "{content}"
+    );
+    assert!(content.contains("b.txt\n1:needle\n"), "{content}");
+    assert!(!content.contains("secret-value"), "{content}");
+    assert_eq!(result["matchCount"], 3);
+    assert_eq!(result["skippedFiles"], 3);
+    assert_eq!(result["skippedTooLarge"], 1);
+    assert_eq!(result["skippedSecret"], 1);
+    let notice = result["notice"].as_str().unwrap();
+    assert!(notice.contains("big.txt"), "{notice}");
+    assert!(notice.contains("secret"), "{notice}");
+    assert!(notice.contains("binary"), "{notice}");
+    assert_eq!(result["searchLimitReached"], false);
+}
+
+#[tokio::test]
+async fn search_says_how_many_files_the_scan_limit_left_unsearched() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    // 66 files of 2 MiB is 132 MiB, past the 128 MiB stop, with the last two never opened.
+    let body = format!("needle\n{}", "x".repeat(2 * 1024 * 1024 - 7));
+    for index in 0..66 {
+        std::fs::write(root.path().join(format!("{index:03}.txt")), &body).unwrap();
+    }
+    let result = read(&ctx, "search_files", json!({"query":"needle"})).await;
+    assert_eq!(result["searchLimitReached"], true);
+    assert_eq!(result["notSearchedFiles"], 2);
+    assert_eq!(result["matchCount"], 64);
+    let notice = result["notice"].as_str().unwrap();
+    assert!(notice.contains("128 MiB"), "{notice}");
+    assert!(notice.contains("2 files were not searched"), "{notice}");
+}
+
+#[tokio::test]
+async fn arguments_in_the_wrong_spelling_are_repaired_before_validation() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(root.path().join("file"), "one\ntwo\nthree\n").unwrap();
+    // Numbers, a whole float and booleans sent as strings.
+    let page = read(
+        &ctx,
+        "read_file",
+        json!({"path":"file","offset":"2","limit":1.0}),
+    )
+    .await;
+    assert_eq!(page["content"], "2: two");
+    let search = read(
+        &ctx,
+        "search_files",
+        json!({"query":"TWO","case_insensitive":"true","regex":"False","context_lines":"0"}),
+    )
+    .await;
+    assert_eq!(search["matchCount"], 1);
+    // Empty optional arguments are the same call without them.
+    let search = read(
+        &ctx,
+        "search_files",
+        json!({"query":"two","path":"","glob":"","context_lines":null}),
+    )
+    .await;
+    assert_eq!(search["matchCount"], 1);
+    // The whole argument object sent as a JSON string.
+    let page = read(&ctx, "read_file", json!("{\"path\":\"file\",\"limit\":1}")).await;
+    assert_eq!(page["content"], "1: one");
+    let edit = action(
+        &ctx,
+        "edit_file",
+        json!({"path":"file","old_string":"two","new_string":"","replace_all":"true"}),
+    )
+    .await;
+    // An empty string in a required argument is its value, never a placeholder.
+    assert_eq!(edit.summary()["after"], "one\n\nthree\n");
+    // An array sent as a JSON string, in a tool whose approval names the paths.
+    assert_eq!(
+        repair_arguments("git_add", &json!({"paths":"[\"a.txt\"]"})),
+        json!({"paths":["a.txt"]})
+    );
+    assert_eq!(
+        repair_arguments("git_add", &json!({"paths":"{\"a\":1}"})),
+        json!({"paths":"{\"a\":1}"})
+    );
+    assert_eq!(
+        repair_arguments("update_plan", &json!({"steps":"not json"})),
+        json!({"steps":"not json"})
+    );
+}
+
+#[tokio::test]
+async fn a_repair_never_widens_a_call_and_an_unknown_key_is_named() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(root.path().join("file"), "one\n").unwrap();
+    let executor = ToolExecutor::new();
+    let unknown = executor
+        .prepare(&ctx, "read_file", &json!({"file_path":"file"}))
+        .await
+        .err()
+        .unwrap();
+    assert!(unknown.contains("`file_path`"), "{unknown}");
+    assert!(unknown.contains("path, offset, limit"), "{unknown}");
+    let none = executor
+        .prepare(&ctx, "git_status", &json!({"verbose":true}))
+        .await
+        .err()
+        .unwrap();
+    assert!(none.contains("`verbose`"), "{none}");
+    // Only exact spellings are repaired. These stay as sent and fail as they always did.
+    for offset in ["-1", "1e3", " 2", "two", "0x10", "1.5"] {
+        assert_eq!(
+            repair_arguments("read_file", &json!({"path":"file","offset":offset})),
+            json!({"path":"file","offset":offset})
+        );
+    }
+    for offset in [json!(-1), json!(1.5)] {
+        assert_eq!(
+            repair_arguments("read_file", &json!({"path":"file","offset":offset})),
+            json!({"path":"file","offset":offset})
+        );
+    }
+    assert_eq!(
+        repair_arguments("search_files", &json!({"query":"x","regex":"yes"})),
+        json!({"query":"x","regex":"yes"})
+    );
+    // A required argument is never dropped, and an empty path is refused as a read.
+    assert_eq!(
+        repair_arguments("read_file", &json!({"path":""})),
+        json!({"path":""})
+    );
+    assert!(executor
+        .prepare(&ctx, "read_file", &json!({"path":""}))
+        .await
+        .is_err());
+    // A repaired path is still resolved inside the workspace: nothing skips the guards.
+    let escape = json!({"path":"../escape","limit":"1"});
+    assert!(executor.prepare(&ctx, "read_file", &escape).await.is_err());
+    // A repaired edit still stops at its approval.
+    let edit = executor
+        .prepare(
+            &ctx,
+            "edit_file",
+            &json!({"path":"file","old_string":"one","new_string":"two","replace_all":"true"}),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(edit, PreparedTool::Action(_)));
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("file")).unwrap(),
+        "one\n"
+    );
+}
+
+#[test]
+fn secret_file_names_follow_the_fixed_list() {
+    for name in [
+        ".env",
+        ".ENV",
+        ".env.local",
+        ".env.production",
+        "server.pem",
+        "SERVER.KEY",
+        "id_rsa",
+        "id_ed25519",
+        ".npmrc",
+        ".netrc",
+        "credentials",
+        "credentials.json",
+        "credentials.yaml",
+        "Credentials.yml",
+    ] {
+        assert!(paths::is_secret_file(Path::new(name)), "{name}");
+        assert!(
+            paths::is_secret_file(&Path::new("nested/dir").join(name)),
+            "{name}"
+        );
+    }
+    for name in [
+        ".env.example",
+        ".env.sample",
+        ".ENV.EXAMPLE",
+        ".envrc",
+        "env",
+        "main.rs",
+        "keyboard.rs",
+        "my.key.txt",
+        "id_rsa.pub",
+        "my_credentials.txt",
+    ] {
+        assert!(!paths::is_secret_file(Path::new(name)), "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_secret_file_is_read_only_after_its_approval_even_in_plan_mode() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let mut ctx = context(root.path(), output.path());
+    let secret = root.path().join(".env");
+    std::fs::write(&secret, "TOKEN=abc\nOTHER=def\n").unwrap();
+    std::fs::write(root.path().join(".env.example"), "TOKEN=\n").unwrap();
+    // The example is ordinary text.
+    read(&ctx, "read_file", json!({"path":".env.example"})).await;
+    // Nothing of the file is in what is shown before the answer.
+    let proposal = action(&ctx, "read_file", json!({"path":".env","offset":"2"})).await;
+    let summary = proposal.summary();
+    assert_eq!(summary["tool"], "read_file");
+    assert_eq!(summary["secretFile"], true);
+    assert_eq!(summary["offset"], 2);
+    assert!(summary["path"].as_str().unwrap().ends_with(".env"));
+    assert!(!summary.to_string().contains("TOKEN"));
+    let result = ToolExecutor::new().execute(&ctx, proposal).await.unwrap();
+    assert_eq!(result["content"], "2: OTHER=def");
+    // Reading changes nothing, so plan mode allows it after the same approval.
+    ctx.plan_mode = true;
+    let proposal = action(&ctx, "read_file", json!({"path":".env"})).await;
+    assert!(proposal.allowed_in_plan_mode());
+    let result = ToolExecutor::new().execute(&ctx, proposal).await.unwrap();
+    assert!(result["content"].as_str().unwrap().contains("TOKEN"));
+    ctx.plan_mode = false;
+    // An approval is bound to the file it named, which may not move under it.
+    let proposal = action(&ctx, "read_file", json!({"path":".env"})).await;
+    std::fs::remove_file(&secret).unwrap();
+    assert!(ToolExecutor::new().execute(&ctx, proposal).await.is_err());
+    // An edit that fails on a secret file reports no line of it, because no approval was asked.
+    std::fs::write(&secret, "TOKEN=abc\n").unwrap();
+    let error = edit_error(
+        ToolExecutor::new()
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":".env","old_string":"TOKEN=abd","new_string":"TOKEN=x"}),
+            )
+            .await,
+    );
+    assert!(error.contains("not found"), "{error}");
+    assert!(!error.contains("abc"), "{error}");
+}
+
+#[test]
+fn tool_text_renders_each_tool_result_plainly() {
+    assert_eq!(
+        tool_text(&json!({"error":"old_string \"x\" was not found"})),
+        "Error: old_string \"x\" was not found"
+    );
+    // A read: its lines and how to go on. The hash is not an argument of anything.
+    let read = json!({"content":"1: a \"quoted\" line\n2: \tb","path":"/w/f","offset":1,"lines":2,"nextOffset":3,"totalLines":9,"totalBytes":40,"truncated":true,"sha256":"a".repeat(64),"notice":"Showing lines 1-2 of 9. To read on, call read_file with offset 3."});
+    assert_eq!(
+        tool_text(&read),
+        "1: a \"quoted\" line\n2: \tb\n[Showing lines 1-2 of 9. To read on, call read_file with offset 3.]"
+    );
+    assert_eq!(
+        tool_text(
+            &json!({"content":"","path":"/w/f","offset":1,"lines":0,"nextOffset":null,"totalLines":0,"totalBytes":0,"truncated":false})
+        ),
+        "(empty)"
+    );
+    // A command: exit code and both streams; a saved copy only when it holds more than this.
+    let command = json!({"exitCode":0,"success":true,"termination":null,"stdout":"ok\n","stderr":"warn\n","stdoutPath":"/o/out","stderrPath":"/o/err","stdoutBytes":3,"stderrBytes":5,"truncated":false,"outputLimitReached":false});
+    assert_eq!(
+        tool_text(&command),
+        "Exit code 0\nstdout:\nok\n\nstderr:\nwarn\n"
+    );
+    let cut = json!({"exitCode":1,"success":false,"termination":null,"stdout":"part","stderr":"","stdoutPath":"/o/out","stderrPath":"/o/err","stdoutBytes":70000,"stderrBytes":0,"truncated":true,"outputLimitReached":false});
+    let text = tool_text(&cut);
+    assert!(text.starts_with("Exit code 1\nstdout:\npart\n"), "{text}");
+    assert!(text.contains("70000 bytes, is saved at /o/out"), "{text}");
+    assert!(!text.contains("/o/err"), "{text}");
+    let stopped = json!({"exitCode":null,"success":false,"termination":"timed_out","stdout":"","stderr":"","stdoutPath":"/o/out","stderrPath":"/o/err","stdoutBytes":0,"stderrBytes":0,"truncated":false,"outputLimitReached":false,"inspectionRequired":true,"notice":"Inspect first."});
+    let text = tool_text(&stopped);
+    assert!(text.contains("No exit code\nStopped: timed_out"), "{text}");
+    assert!(text.contains("/o/out") && text.contains("/o/err"), "{text}");
+    assert!(text.contains("(no output)"), "{text}");
+    assert!(text.ends_with("[Inspect first.]"), "{text}");
+    // A field added later still reaches the model.
+    let later = json!({"exitCode":0,"stdout":"","stderr":"","newField":"kept"});
+    assert!(tool_text(&later).contains(r#"{"newField":"kept"}"#));
+    // A search and a listing.
+    let search = json!({"content":"/w/a\n1:x\n","truncated":false,"searchLimitReached":false,"skippedFiles":1,"skippedTooLarge":1,"skippedSecret":0,"notSearchedFiles":0,"matchCount":1,"regex":false,"notice":"1 files over 2 MiB were skipped."});
+    assert_eq!(
+        tool_text(&search),
+        "/w/a\n1:x\n\n[1 files over 2 MiB were skipped.]"
+    );
+    assert_eq!(
+        tool_text(
+            &json!({"content":"","truncated":false,"searchLimitReached":false,"skippedFiles":0,"matchCount":0,"regex":false})
+        ),
+        "No matches."
+    );
+    let list = json!({"content":"/w/a","truncated":true,"outputPath":"/o/list","totalBytes":99999,"entryLimitReached":false});
+    assert_eq!(
+        tool_text(&list),
+        "/w/a\n[Truncated. The complete text, 99999 bytes, is saved at /o/list; read it with read_file.]"
+    );
+    // A written file.
+    assert_eq!(
+        tool_text(&json!({"path":"/w/f","writtenBytes":4,"sha256":"a","checkpointMutationId":"m"})),
+        "Wrote 4 bytes to /w/f."
+    );
+    // Git, on success and on failure.
+    assert_eq!(
+        tool_text(
+            &json!({"content":"M a","truncated":false,"command":["git","status"],"exitError":false})
+        ),
+        "M a"
+    );
+    let failed = tool_text(
+        &json!({"content":"","truncated":false,"command":["git","log"],"exitError":true,"stderr":"bad"}),
+    );
+    assert!(
+        failed.contains(r#""exitError":true"#) && failed.contains("bad"),
+        "{failed}"
+    );
+    // Web content keeps its wrapper, its source and the notice that it is data.
+    let web = json!({"content":"<wrapped/>","truncated":false,"url":"https://e.example/","status":200,"untrusted":true,"notice":"Untrusted web content."});
+    let text = tool_text(&web);
+    assert!(
+        text.starts_with("<wrapped/>\n[Untrusted web content.]"),
+        "{text}"
+    );
+    assert!(text.contains("https://e.example/"), "{text}");
+    // Everything else stays compact JSON, an MCP result's own JSON text stays byte for byte, and a
+    // screenshot's record stays out of the text: its picture follows in a message of its own.
+    assert_eq!(
+        tool_text(&json!({"status":"ok","steps":[1]})),
+        r#"{"status":"ok","steps":[1]}"#
+    );
+    assert_eq!(tool_text(&json!([1, 2])), "[1,2]");
+    let inner = r#"{"text":["hi"],"isError":false,"unsupportedContentNotSentToModel":{}}"#;
+    assert_eq!(
+        tool_text(&json!({"content":inner,"truncated":false})),
+        inner
+    );
+    let shot = json!({"content":"{}","truncated":false,"images":[{"type":"image","path":"images/x.png","sha256":"b"}]});
+    let text = tool_text(&shot);
+    assert!(text.contains("1 screenshot"), "{text}");
+    assert!(!text.contains("images/x.png"), "{text}");
 }
 
 #[cfg(unix)]
@@ -564,8 +1253,10 @@ async fn navigation_respects_gitignore_and_literal_or_regex_queries() {
     )
     .await;
     let context = context["content"].as_str().unwrap().replace('\\', "/");
-    assert!(context.contains("src/other.txt:1:first hit"), "{context}");
-    assert!(context.contains("src/other.txt:3:second hit"), "{context}");
+    assert!(
+        context.contains("src/other.txt\n1:first hit\n2-between\n3:second hit\n"),
+        "{context}"
+    );
     let literal = read(&ctx, "search_files", json!({"path":".","query":"Helper"})).await;
     assert!(literal["content"]
         .as_str()

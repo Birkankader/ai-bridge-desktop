@@ -1,0 +1,208 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { useLocation } from 'react-router-dom';
+import { useCommandPaletteRegistry } from '@/commandPalette/CommandPaletteProvider';
+import { Dialog, topLayerDepth } from '@/components/Dialog';
+import { useSessionContext } from '@/contexts/SessionContext';
+import { useTranslation } from '@/i18n';
+import { requestChatExport } from '@/pages/ChatPage/exportChat';
+import { togglePanel } from '@/pages/ChatPage/panels/panelState';
+import { Route, pathToRoute } from '@/router';
+import { shortcutLabel, type ShortcutId } from '@/shortcuts/registry';
+import { PanelSectionId } from '@/types/commandPalette';
+import { openSettingsAt } from '@/utils/openSettingsAt';
+import { TOGGLE_COMMAND_PALETTE_EVENT } from '../railState';
+import { filterPalette, type Searchable } from './fuzzy';
+
+/** A long list says nothing a query would not say better, and every row costs a render per key. */
+const MAX_ROWS = 50;
+/** Chats listed before anything is typed; the rest are found by their title. */
+const CHATS_WITHOUT_QUERY = 10;
+
+interface PaletteItem extends Searchable {
+  id: string;
+  group: string;
+  shortcut?: ShortcutId;
+  run: () => void;
+}
+
+/** The items, built from what the app can already do. Nothing here is an action of its own. */
+function usePaletteItems(): PaletteItem[] {
+  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge']);
+  const { keyboardRegistry, sections } = useCommandPaletteRegistry();
+  const { sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode } = useSessionContext();
+  const route = pathToRoute(useLocation().pathname);
+  const onChat = route === Route.NEW_SESSION || route === Route.SESSION;
+
+  return useMemo(() => {
+    const actions = t('shell:palette.groupActions');
+    const list: PaletteItem[] = [
+      { id: 'new-chat', group: actions, label: t('shell:palette.newChat'), shortcut: 'new-chat', run: () => keyboardRegistry.run('new-chat') },
+      { id: 'new-window', group: actions, label: t('shell:palette.newWindow'), shortcut: 'new-window', run: () => keyboardRegistry.run('new-tab') },
+      { id: 'search-chats', group: actions, label: t('shell:palette.searchChats'), shortcut: 'search-chats', run: () => keyboardRegistry.run('search-sessions') },
+      { id: 'toggle-rail', group: actions, label: t('shell:palette.toggleRail'), shortcut: 'toggle-rail', run: () => keyboardRegistry.run('toggle-sidebar') },
+    ];
+
+    const settings = t('shell:palette.groupSettings');
+    for (const [id, page, key] of [
+      ['model', Route.SETTINGS_MODEL, 'nav.model'],
+      ['behaviour', Route.SETTINGS_BEHAVIOUR, 'nav.behaviour'],
+      ['appearance', Route.SETTINGS_APPEARANCE, 'nav.appearance'],
+      ['editor', Route.SETTINGS_EDITOR, 'nav.editor'],
+      ['mcp', Route.SETTINGS_MCP, 'nav.mcp'],
+      ['about', Route.SETTINGS_ABOUT, 'nav.about'],
+    ] as const) {
+      list.push({ id: `settings-${id}`, group: settings, label: t(`settings:${key}`), run: () => openSettingsAt(page) });
+    }
+
+    // These answer to the chat page, which is not mounted on a settings page.
+    if (onChat) {
+      const panels = t('shell:palette.groupPanels');
+      list.push(
+        { id: 'panel-terminal', group: panels, label: t('chat:terminal.title'), shortcut: 'toggle-terminal', run: () => togglePanel('terminal') },
+        { id: 'panel-files', group: panels, label: t('chat:files.title'), run: () => togglePanel('files') },
+        { id: 'panel-git', group: panels, label: t('chat:git.title'), run: () => togglePanel('git') },
+        { id: 'panel-preview', group: panels, label: t('chat:preview.title'), run: () => togglePanel('preview') },
+      );
+      if (currentSessionId) {
+        list.push({ id: 'export-chat', group: actions, label: t('chat:exportChat.action'), run: requestChatExport });
+      }
+      const modes = t('shell:palette.groupModes');
+      for (const mode of availableModes) {
+        if (mode === inputMode) continue;
+        list.push({ id: `mode-${mode}`, group: modes, label: t(`aibridge:modes.${mode}.label`), run: () => setInputMode(mode) });
+      }
+      const commands = t('shell:palette.groupCommands');
+      for (const item of sections.find(section => section.id === PanelSectionId.CustomCommands)?.items ?? []) {
+        if (item.disabled || !('action' in item)) continue;
+        list.push({
+          id: `command-${item.id}`,
+          group: commands,
+          label: item.label,
+          keywords: 'description' in item ? item.description : undefined,
+          run: () => void item.action(),
+        });
+      }
+    }
+
+    const chats = t('shell:palette.groupChats');
+    sessions.filter(session => session.id !== currentSessionId).forEach((session, index) => {
+      list.push({
+        id: `chat-${session.id}`,
+        group: chats,
+        label: session.title,
+        searchOnly: index >= CHATS_WITHOUT_QUERY,
+        run: () => switchSession(session.id),
+      });
+    });
+    return list;
+  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat]);
+}
+
+function PaletteBody({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation('shell');
+  const { reloadCommands } = useCommandPaletteRegistry();
+  const { hasMoreSessions, loadAllSessions } = useSessionContext();
+  const items = usePaletteItems();
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const askedForAll = useRef(false);
+
+  const rows = useMemo(() => filterPalette(items, query).slice(0, MAX_ROWS), [items, query]);
+  const current = Math.min(active, Math.max(rows.length - 1, 0));
+
+  // The user may have added a command since the composer last read the list.
+  useEffect(() => {
+    void reloadCommands?.();
+  }, [reloadCommands]);
+
+  // A chat further down than the rail has paged is still a chat to find.
+  useEffect(() => {
+    if (!query.trim() || !hasMoreSessions || askedForAll.current) return;
+    askedForAll.current = true;
+    void loadAllSessions();
+  }, [query, hasMoreSessions, loadAllSessions]);
+
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [current, rows]);
+
+  // Closed before it runs, so whatever the action focuses keeps the focus the dialog would hand back.
+  const choose = (item: PaletteItem) => {
+    flushSync(onClose);
+    item.run();
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (rows.length) setActive((current + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (rows[current]) choose(rows[current]);
+    }
+  };
+
+  return (
+    <Dialog label={t('palette.title')} onClose={onClose} initialFocus={input} className="flex w-full max-w-xl flex-col self-start overflow-hidden rounded-lg border border-border-default bg-surface-raised shadow-lg">
+      <input
+        ref={input}
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="shell-palette-list"
+        aria-activedescendant={rows[current] ? `shell-palette-${rows[current].id}` : undefined}
+        aria-label={t('palette.placeholder')}
+        placeholder={t('palette.placeholder')}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setActive(0);
+        }}
+        onKeyDown={onKeyDown}
+        className="shrink-0 border-b border-border-subtle bg-transparent px-3 py-2 text-[1rem] text-text-primary outline-none placeholder:text-text-secondary"
+      />
+      <div ref={list} id="shell-palette-list" role="listbox" aria-label={t('palette.title')} className="max-h-96 overflow-auto py-1">
+        {rows.length === 0 && <p role="status" className="px-3 py-2 text-[0.923rem] text-text-secondary">{t('palette.empty')}</p>}
+        {rows.map((item, index) => (
+          <div
+            key={item.id}
+            id={`shell-palette-${item.id}`}
+            role="option"
+            aria-selected={index === current}
+            onMouseMove={() => setActive(index)}
+            // The list never takes the keyboard from the input.
+            onMouseDown={event => event.preventDefault()}
+            onClick={() => choose(item)}
+            className={`flex cursor-pointer items-center gap-2 px-3 py-1 text-[0.923rem] ${index === current ? 'bg-surface-hover' : ''}`}
+          >
+            <span className="min-w-0 flex-1 truncate text-text-primary">{item.label}</span>
+            {item.shortcut && <kbd className="shrink-0 font-mono text-[0.8462rem] text-text-tertiary">{shortcutLabel(item.shortcut)}</kbd>}
+            <span className="shrink-0 text-[0.8462rem] text-text-tertiary">{item.group}</span>
+          </div>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * The app shell's command palette: Ctrl+K, type, Enter. Distinct from the composer's `/` panel, which
+ * `commandPalette/` is named for. The body exists only while open, so a closed palette costs nothing.
+ */
+export function ShellPalette() {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    const onToggle = () => {
+      // Its own key closes it; another dialog keeps the keyboard it already has.
+      setOpen(current => !current && topLayerDepth() === 0);
+    };
+    window.addEventListener(TOGGLE_COMMAND_PALETTE_EVENT, onToggle);
+    return () => window.removeEventListener(TOGGLE_COMMAND_PALETTE_EVENT, onToggle);
+  }, []);
+
+  return open ? <PaletteBody onClose={() => setOpen(false)} /> : null;
+}

@@ -1,0 +1,375 @@
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowPathIcon, MinusIcon, PlusIcon } from '@heroicons/react/20/solid';
+import { getAdapter } from '@/adapters';
+import { useBridgeContext } from '@/contexts/BridgeContext';
+import { useSessionContextOrNull } from '@/contexts/SessionContext';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
+import { useChatWorkspace } from '@/contexts/WorkspacesContext';
+import { announceGitTreeMoved, useGitStatus } from '@/components/ReviewSheet/useGitStatus';
+import { useTranslation } from '@/i18n';
+import {
+  MessageType,
+  type GitActionAnswer,
+  type GitCommitMessageAnswer,
+  type GitFileStatus,
+} from '@/shared';
+import { PanelChrome } from './PanelChrome';
+import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
+
+/** The diff brings the review's diff model; a chat that opens the panel to commit may never need it. */
+const GitFileDiff = lazy(() => import('@/components/ReviewSheet/GitFileDiff').then((module) => ({ default: module.GitFileDiff })));
+
+/** A hook suite or a push can take minutes, and a credential window waits on the user. */
+const ACTION_TIMEOUT = 610_000;
+/** The core gives the model two minutes. */
+const MESSAGE_TIMEOUT = 125_000;
+
+type Action = 'stage' | 'unstage' | 'commit' | 'push' | 'pr' | 'message';
+
+/** The files as `git status` splits them: what the next commit holds, and everything else. */
+export function splitGitFiles(files: readonly GitFileStatus[]): { staged: GitFileStatus[]; unstaged: GitFileStatus[] } {
+  return {
+    staged: files.filter((file) => file.kind === 'changed' && file.index !== '.'),
+    unstaged: files.filter((file) => file.kind !== 'changed' || file.worktree !== '.'),
+  };
+}
+
+const buttonClass = 'inline-flex h-[26px] items-center justify-center rounded-md border border-border-default px-2 text-[0.8461rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50 disabled:hover:bg-transparent';
+const fieldClass = 'w-full rounded-md border border-border-default bg-surface-raised px-2 py-1 text-[0.923rem] text-text-primary outline-none focus:border-border-focus';
+
+/**
+ * The Git panel: the branch, the changed files staged and not, a commit message, and Commit, Push
+ * and Create PR.
+ *
+ * Reads only when it opens and after an action; it does not watch the repository. Every action is
+ * the user's click on the user's own `git` or `gh`, and what fails is shown in the tool's own words.
+ * Nothing that could lose work is here: no discard, no hard reset, no force.
+ */
+export function GitPanel() {
+  const { t } = useTranslation('chat');
+  const { send } = useBridgeContext();
+  const open = usePanelOpen('git');
+  const [height, setHeight] = useState(() => readPanelHeight('git'));
+  const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
+  const sessionId = useSessionContextOrNull()?.currentSessionId ?? null;
+  const projects = useChatWorkspace()?.projects ?? [];
+  const [picked, setPicked] = useState<string | null>(null);
+  const folder = picked ?? workingDir;
+  const { answer, loading, reload } = useGitStatus(folder, open);
+
+  const [busy, setBusy] = useState<Action | null>(null);
+  const [message, setMessage] = useState('');
+  const [output, setOutput] = useState<{ text: string; failed: boolean } | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [diffVersion, setDiffVersion] = useState(0);
+  const [prOpen, setPrOpen] = useState(false);
+  const [prTitle, setPrTitle] = useState('');
+  const [prBody, setPrBody] = useState('');
+  const [prUrl, setPrUrl] = useState<string | null>(null);
+
+  // A chat in another project starts over; a commit message written for one is not for the other.
+  useEffect(() => {
+    setPicked(null);
+  }, [workingDir]);
+  useEffect(() => {
+    setViewing(null);
+    setOutput(null);
+    setPrUrl(null);
+  }, [folder]);
+
+  const root = answer?.status === 'ok' && answer.repository ? answer.root ?? null : null;
+  const files = useMemo(() => (root ? answer?.files ?? [] : []), [answer, root]);
+  const { staged, unstaged } = useMemo(() => splitGitFiles(files), [files]);
+  const viewed = files.find((file) => file.path === viewing) ?? null;
+
+  const refresh = useCallback(async () => {
+    setDiffVersion((value) => value + 1);
+    await reload();
+    announceGitTreeMoved();
+  }, [reload]);
+
+  /** The words a failed answer has: the tool's, or ours where the program itself is missing. */
+  const failure = useCallback((result: { reason?: string; error?: string }) => {
+    if (result.reason === 'git_missing') return t('git.gitMissing');
+    if (result.reason === 'gh_missing') return t('git.ghMissing');
+    return result.error || t('git.failed');
+  }, [t]);
+
+  /** One click: one command, its answer shown as it came, the status read again after. */
+  const run = useCallback(
+    async (action: Action, type: MessageType, payload: Record<string, unknown>): Promise<GitActionAnswer | null> => {
+      if (!root || busy) return null;
+      setBusy(action);
+      setOutput(null);
+      try {
+        const result = await send<GitActionAnswer>(type, { workingDir: root, ...payload }, { timeout: ACTION_TIMEOUT });
+        setOutput(result.status === 'error'
+          ? { text: failure(result), failed: true }
+          : result.output ? { text: result.output, failed: false } : null);
+        await refresh();
+        return result;
+      } catch (reason) {
+        setOutput({ text: reason instanceof Error ? reason.message : String(reason), failed: true });
+        return null;
+      } finally {
+        setBusy(null);
+      }
+    },
+    [busy, failure, refresh, root, send],
+  );
+
+  const writeMessage = useCallback(async () => {
+    if (!root || busy) return;
+    setBusy('message');
+    setOutput(null);
+    try {
+      const result = await send<GitCommitMessageAnswer>(
+        MessageType.WRITE_GIT_COMMIT_MESSAGE,
+        { workingDir: root, ...(sessionId ? { sessionId } : {}) },
+        { timeout: MESSAGE_TIMEOUT },
+      );
+      // A failed request leaves the box as it was.
+      if (result.status === 'ok' && result.message) setMessage(result.message);
+      else setOutput({ text: result.error || t('git.failed'), failed: true });
+    } catch (reason) {
+      setOutput({ text: reason instanceof Error ? reason.message : String(reason), failed: true });
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, root, send, sessionId, t]);
+
+  const commit = useCallback(async () => {
+    const result = await run('commit', MessageType.CREATE_GIT_COMMIT, { message });
+    if (result?.status === 'ok') setMessage('');
+  }, [message, run]);
+
+  const createPullRequest = useCallback(async () => {
+    setPrUrl(null);
+    const result = await run('pr', MessageType.CREATE_GIT_PULL_REQUEST, { title: prTitle, body: prBody });
+    if (result?.status === 'ok') {
+      setPrOpen(false);
+      setPrTitle('');
+      setPrBody('');
+      setPrUrl(result.url ?? null);
+    }
+  }, [prBody, prTitle, run]);
+
+  const canCommit = staged.length > 0 && message.trim() !== '' && !busy;
+
+  const summary = root && (
+    <span className="flex min-w-0 items-center gap-2 text-[0.8461rem] text-text-secondary">
+      <span dir="ltr" className="truncate font-mono text-text-primary" title={answer?.upstream ?? undefined}>
+        {answer?.detached ? t('git.detached') : answer?.branch}
+      </span>
+      {answer?.upstream
+        ? <span className="shrink-0">{t('git.aheadBehind', { ahead: answer.ahead ?? 0, behind: answer.behind ?? 0 })}</span>
+        : !answer?.detached && <span className="shrink-0">{t('git.noUpstream')}</span>}
+    </span>
+  );
+
+  return (
+    <div className={open ? 'contents' : 'hidden'}>
+      <PanelChrome
+        id="git"
+        title={t('git.title')}
+        height={height}
+        onHeight={setHeight}
+        onClose={() => setPanelOpen('git', false)}
+        footer={summary || null}
+      >
+        <div className="flex w-[340px] shrink-0 flex-col gap-2 overflow-auto border-e border-border-subtle p-2" aria-busy={loading || busy !== null}>
+          {projects.length > 1 && (
+            <label className="flex items-center gap-2 text-[0.8461rem] text-text-secondary">
+              {t('git.repository')}
+              <select
+                value={folder ?? ''}
+                onChange={(event) => setPicked(event.target.value)}
+                className={`${fieldClass} min-w-0 flex-1`}
+              >
+                {projects.map((project) => <option key={project.path} value={project.path}>{project.name}</option>)}
+              </select>
+            </label>
+          )}
+
+          {!folder && <p className="m-0 text-[0.923rem] text-text-secondary">{t('git.noProject')}</p>}
+          {folder && !answer && <p role="status" className="m-0 text-[0.923rem] text-text-secondary">{t('git.loading')}</p>}
+          {answer?.status === 'error' && <pre role="alert" dir="auto" className="m-0 whitespace-pre-wrap text-[0.923rem] text-state-error-fg">{failure(answer)}</pre>}
+          {answer?.status === 'ok' && answer.repository === false && (
+            <pre dir="auto" className="m-0 whitespace-pre-wrap text-[0.923rem] text-text-secondary">{answer.message}</pre>
+          )}
+
+          {root && (
+            <>
+              <textarea
+                rows={3}
+                value={message}
+                dir="auto"
+                aria-label={t('git.messageLabel')}
+                placeholder={t('git.messagePlaceholder')}
+                onChange={(event) => setMessage(event.target.value)}
+                className={`${fieldClass} shrink-0 resize-y`}
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" className={buttonClass} disabled={busy !== null} title={t('git.writeMessageTitle')} onClick={() => void writeMessage()}>
+                  {busy === 'message' ? t('git.writingMessage') : t('git.writeMessage')}
+                </button>
+                <button type="button" className={`${buttonClass} border-accent-primary bg-accent-primary text-accent-primary-fg hover:bg-accent-primary-hover`} disabled={!canCommit} title={staged.length === 0 ? t('git.commitHint') : undefined} onClick={() => void commit()}>
+                  {t('git.commit')}
+                </button>
+                <button type="button" className={buttonClass} disabled={busy !== null} onClick={() => void run('push', MessageType.PUSH_GIT_BRANCH, {})}>
+                  {t('git.push')}
+                </button>
+                <button type="button" className={buttonClass} disabled={busy !== null} aria-expanded={prOpen} onClick={() => setPrOpen((value) => !value)}>
+                  {t('git.createPr')}
+                </button>
+                <button type="button" className={`${buttonClass} ms-auto w-[26px] px-0`} disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
+                  <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </div>
+
+              {prOpen && (
+                <div className="flex shrink-0 flex-col gap-1.5 rounded-md border border-border-subtle p-2">
+                  <input
+                    value={prTitle}
+                    dir="auto"
+                    aria-label={t('git.prTitle')}
+                    placeholder={t('git.prTitlePlaceholder')}
+                    onChange={(event) => setPrTitle(event.target.value)}
+                    className={fieldClass}
+                  />
+                  {prTitle.trim() !== '' && (
+                    <textarea
+                      rows={3}
+                      value={prBody}
+                      dir="auto"
+                      aria-label={t('git.prBody')}
+                      placeholder={t('git.prBody')}
+                      onChange={(event) => setPrBody(event.target.value)}
+                      className={`${fieldClass} resize-y`}
+                    />
+                  )}
+                  <button type="button" className={`${buttonClass} self-start`} disabled={busy !== null} onClick={() => void createPullRequest()}>
+                    {t('git.prCreate')}
+                  </button>
+                </div>
+              )}
+
+              {busy && busy !== 'message' && <p role="status" className="m-0 text-[0.8461rem] text-text-secondary">{t('git.running')}</p>}
+              {output && (
+                <pre
+                  role={output.failed ? 'alert' : 'status'}
+                  dir="auto"
+                  className={`m-0 max-h-[160px] shrink-0 overflow-auto whitespace-pre-wrap text-[0.8461rem] ${output.failed ? 'text-state-error-fg' : 'text-text-secondary'}`}
+                >
+                  {output.text}
+                </pre>
+              )}
+              {prUrl && (
+                <button
+                  type="button"
+                  dir="ltr"
+                  className="self-start truncate text-[0.8461rem] text-text-link underline"
+                  onClick={() => { void getAdapter().openUrl(prUrl).catch(() => undefined); }}
+                >
+                  {prUrl}
+                </button>
+              )}
+
+              <GitFileList
+                title={t('git.staged')}
+                files={staged}
+                letter={(file) => file.index}
+                viewing={viewing}
+                disabled={busy !== null}
+                onView={setViewing}
+                allLabel={t('git.unstageAll')}
+                onAll={() => void run('unstage', MessageType.UNSTAGE_GIT_FILES, { all: true })}
+                rowLabel={(path) => t('git.unstage', { path })}
+                rowIcon={<MinusIcon className="h-3.5 w-3.5" aria-hidden />}
+                onRow={(path) => void run('unstage', MessageType.UNSTAGE_GIT_FILES, { paths: [path] })}
+              />
+              <GitFileList
+                title={t('git.unstaged')}
+                files={unstaged}
+                letter={(file) => (file.kind === 'untracked' ? 'U' : file.kind === 'unmerged' ? '!' : file.worktree)}
+                viewing={viewing}
+                disabled={busy !== null}
+                onView={setViewing}
+                allLabel={t('git.stageAll')}
+                onAll={() => void run('stage', MessageType.STAGE_GIT_FILES, { all: true })}
+                rowLabel={(path) => t('git.stage', { path })}
+                rowIcon={<PlusIcon className="h-3.5 w-3.5" aria-hidden />}
+                onRow={(path) => void run('stage', MessageType.STAGE_GIT_FILES, { paths: [path] })}
+              />
+              {files.length === 0 && !loading && <p className="m-0 text-[0.923rem] text-text-secondary">{t('git.nothingChanged')}</p>}
+            </>
+          )}
+        </div>
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto p-2">
+          {root && viewed
+            ? (
+              <Suspense fallback={null}>
+                <GitFileDiff root={root} file={viewed} version={diffVersion} />
+              </Suspense>
+            )
+            : <p className="m-0 p-1 text-[0.923rem] text-text-secondary">{t('git.selectFile')}</p>}
+        </div>
+      </PanelChrome>
+    </div>
+  );
+}
+
+function GitFileList({
+  title, files, letter, viewing, disabled, onView, allLabel, onAll, rowLabel, rowIcon, onRow,
+}: {
+  title: string;
+  files: readonly GitFileStatus[];
+  letter: (file: GitFileStatus) => string;
+  viewing: string | null;
+  disabled: boolean;
+  onView: (path: string) => void;
+  allLabel: string;
+  onAll: () => void;
+  rowLabel: (path: string) => string;
+  rowIcon: React.ReactNode;
+  onRow: (path: string) => void;
+}) {
+  if (files.length === 0) return null;
+  return (
+    <section className="flex shrink-0 flex-col" aria-label={title}>
+      <div className="flex items-center gap-2 py-0.5">
+        <h4 className="m-0 text-[0.8461rem] font-semibold text-text-secondary">{title}</h4>
+        <span className="text-[0.8461rem] tabular-nums text-text-tertiary">{files.length}</span>
+        <button type="button" disabled={disabled} onClick={onAll} className="ms-auto rounded px-1 text-[0.8461rem] text-text-link hover:bg-surface-hover disabled:opacity-50">
+          {allLabel}
+        </button>
+      </div>
+      <ul className="m-0 list-none p-0">
+        {files.map((file) => (
+          <li key={file.path} className={`group flex items-center rounded-sm hover:bg-surface-hover ${viewing === file.path ? 'bg-surface-hover' : ''}`}>
+            <button
+              type="button"
+              aria-current={viewing === file.path ? 'true' : undefined}
+              onClick={() => onView(file.path)}
+              title={file.origPath ? `${file.origPath} → ${file.path}` : file.path}
+              className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5 text-start text-[0.8461rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            >
+              <span className="w-3 shrink-0 text-center font-mono text-text-tertiary" aria-hidden>{letter(file)}</span>
+              <span dir="ltr" className="truncate font-mono">{file.path}</span>
+            </button>
+            <button
+              type="button"
+              disabled={disabled}
+              aria-label={rowLabel(file.path)}
+              title={rowLabel(file.path)}
+              onClick={() => onRow(file.path)}
+              className="grid h-5 w-5 shrink-0 place-items-center rounded text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50"
+            >
+              {rowIcon}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

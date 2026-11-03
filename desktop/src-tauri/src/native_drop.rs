@@ -75,6 +75,9 @@ mod tests {
             .filter_map(Value::as_str)
             .collect();
         assert_eq!(permissions, vec!["core:default"]);
-        assert_eq!(capability["windows"], serde_json::json!(["*"]));
+        assert_eq!(
+            capability["windows"],
+            serde_json::json!(["main", "settings", "w-*", "diff-*"])
+        );
     }
 }

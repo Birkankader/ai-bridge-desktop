@@ -18,6 +18,8 @@ import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
 import { EscapeStreak } from './hooks/escapeStreak';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useAttachments } from './hooks/useAttachments';
+import { useDraftAttachments } from './hooks/useDraftAttachments';
+import { isLargePaste, useLargePaste } from './hooks/useLargePaste';
 import { useNativeImagesEnabled } from './hooks/useNativeImagesEnabled';
 import { useDesktopDropHighlight } from './hooks/useDesktopDropHighlight';
 import { clipboardCarriesImage } from './clipboardCarriesImage';
@@ -84,7 +86,7 @@ export const ChatInput = memo(function ChatInput() {
   const { textareaRef, isCollapsed, setCollapsed, focus: focusComposer } = useChatInputFocus();
   const labels = useComposerLabels();
   const composerId = useId();
-  const { currentSessionId, sessionState, workingDirectory, inputMode: mode, cycleInputMode: cycleMode, setInputMode, availableModes, autoFallbackNotice, dismissAutoFallback } = useSessionContext();
+  const { currentSessionId, isNewlyCreatedSession, sessionState, workingDirectory, inputMode: mode, cycleInputMode: cycleMode, setInputMode, availableModes, autoFallbackNotice, dismissAutoFallback } = useSessionContext();
   const chatStream = useChatStreamContext();
   const { handleSubmit: onSubmit, isStreaming, isBusy, stop: onStop } = chatStream;
   const { input: value, setInput: onChange } = useChatInputState();
@@ -124,12 +126,21 @@ export const ChatInput = memo(function ChatInput() {
     addFolderAttachment,
     removeAttachment,
     clearAttachments,
+    restoreAttachments,
     error: attachmentError,
     isDragOver,
     handlePaste,
     handleDrop,
     setIsDragOver,
   } = useAttachments({ enabled: attachmentsEnabled, imagesEnabled });
+  useDraftAttachments({
+    sessionId: currentSessionId,
+    workingDirectory,
+    isNewlyCreatedSession,
+    attachments,
+    restoreAttachments,
+    clearAttachments,
+  });
 
   // Keep the editor mounted when folded, preserving native undo, draft and
   // attachments. New external input (Alt+K, file drop, command) reveals it.
@@ -531,13 +542,13 @@ export const ChatInput = memo(function ChatInput() {
   useEffect(() => {
     const prev = prevChatInputSessionRef.current;
     prevChatInputSessionRef.current = currentSessionId;
+    // Attachments go with the draft they belong to (`useDraftAttachments`).
     if (prev !== null && prev !== currentSessionId) {
-      clearAttachments();
       setPathTokens([]);
       // The prompt history resets itself on the session change — it owns its own
       // fetch for the new session, so nothing to clear here.
     }
-  }, [currentSessionId, clearAttachments]);
+  }, [currentSessionId]);
 
   const isActive = isBusy || isStreaming;
 
@@ -779,6 +790,7 @@ export const ChatInput = memo(function ChatInput() {
   // already drops rich markup on paste, so letting the default run costs us
   // nothing on formatting and restores undo. The resulting `input` event feeds
   // handleRichChange, which keeps `value` in sync and runs both detectors.
+  const attachLargePaste = useLargePaste(bridge.send, addFileAttachment);
   const handleRichPaste = useCallback((e: ReactClipboardEvent<HTMLDivElement>) => {
     if (clipboardCarriesImage(e.clipboardData)) {
       // Delegate image handling (it calls preventDefault internally).
@@ -786,9 +798,18 @@ export const ChatInput = memo(function ChatInput() {
       return;
     }
 
+    // A very large paste becomes an attachment chip: the box would have to lay out
+    // all of it, and the user could no longer see what they are writing around it.
+    const pasted = e.clipboardData?.getData('text/plain') ?? '';
+    if (attachmentsEnabled && isLargePaste(pasted)) {
+      e.preventDefault();
+      void attachLargePaste(pasted);
+      return;
+    }
+
     // Text falls through untouched: the default paste inserts it, records the
     // undo entry, and fires `input`, which handleRichChange picks up.
-  }, [handlePaste]);
+  }, [handlePaste, attachmentsEnabled, attachLargePaste]);
 
   const hasValue = !!value.trim() || attachments.length > 0;
 

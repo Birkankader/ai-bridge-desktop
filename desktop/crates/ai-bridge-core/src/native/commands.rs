@@ -45,7 +45,7 @@ fn name_problem(name: &str) -> bool {
 }
 
 /// Splits an optional `---` frontmatter block off the top and reads `description` from it.
-fn split_frontmatter(text: &str) -> Result<(Option<String>, &str), ()> {
+pub(super) fn split_frontmatter(text: &str) -> Result<(Option<String>, &str), ()> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text.split_inclusive('\n');
     let Some(first) = lines.next() else {
@@ -77,7 +77,7 @@ fn split_frontmatter(text: &str) -> Result<(Option<String>, &str), ()> {
 }
 
 /// The first non-empty line of the body, when no frontmatter description was given.
-fn generated_description(body: &str) -> String {
+pub(super) fn generated_description(body: &str) -> String {
     body.lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
@@ -161,6 +161,18 @@ impl Commands {
                 })
             })
             .collect::<Vec<_>>();
+        let mut commands = commands;
+        // The user's own file wins a name.
+        if let Some(data_dir) = self.dir.parent() {
+            for command in super::plugins::Plugins::at(data_dir).commands() {
+                if !commands
+                    .iter()
+                    .any(|known| known["name"] == command["name"])
+                {
+                    commands.push(command);
+                }
+            }
+        }
         json!({"folder": self.dir, "commands": commands})
     }
 

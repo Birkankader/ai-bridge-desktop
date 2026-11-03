@@ -16,9 +16,9 @@ export type WindowThemeName = 'light' | 'dark';
  * Host Adapter Interface
  *
  * The operations that need the operating system, and so go through the Rust host:
- * windows, files, the terminal, DevTools, the browser. DesktopAdapter is the only
- * implementation; the interface keeps the callers and their test doubles apart
- * from it.
+ * windows, files, the terminal, DevTools, the browser. DesktopAdapter is the
+ * implementation, with RemoteAdapter over it for a page on a paired device; the
+ * interface keeps the callers and their test doubles apart from them.
  */
 export interface HostAdapter {
   /**

@@ -164,7 +164,11 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     const offProgress = subscribe(MessageType.UPDATE_PROGRESS, (message) => {
       dispatch({ type: 'progress', progress: (message.payload ?? {}) as AppUpdateProgress });
     });
+    const offWithdrawn = subscribe(MessageType.UPDATE_WITHDRAWN, () => {
+      dispatch({ type: 'cleared' });
+    });
     return () => {
+      offWithdrawn();
       offAvailable();
       offProgress();
     };

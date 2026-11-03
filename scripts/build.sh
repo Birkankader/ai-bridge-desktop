@@ -135,6 +135,10 @@ Source and release:
                    tauri.updater.conf.json, and when the built .sig does not carry the version
                    (version:<ver> in its signed comment). Keeps a byte copy of latest.json as
                    dist/release-<ver>.feed.json for the publish run. Changes no git state.
+  release-desktop <website-checkout> --notes <file> --beta
+  release-desktop <website-checkout> --publish --beta
+                 The same two runs for a beta: the feed written, checked and published is
+                   beta/latest.json next to latest.json, and the public latest.json must stay as it is.
   release-desktop <website-checkout> --publish
                  PUBLISH exactly what the prepare run staged: no build, no --notes. Refuses unless
                    the website's only uncommitted changes are that release (the <ver>/ folder with

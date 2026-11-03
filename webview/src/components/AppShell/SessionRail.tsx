@@ -32,6 +32,7 @@ import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { useEnvironmentActions } from './useEnvironmentActions';
 import { useRailContentSearch } from './useRailContentSearch';
 import { useRunningSessions } from './useRunningSessions';
+import { useSessionMarks } from './useSessionMarks';
 import {
   buildEnvironments,
   environmentHref,
@@ -49,12 +50,11 @@ import {
   SETTINGS_NAV_HOST_ID,
   SETTINGS_SEARCH_INPUT_ID,
   clampRailWidth,
-  newChatShortcutHint,
   persistRailWidth,
   readRailWidth,
-  searchShortcutLabel,
   type NewChatEventDetail,
 } from './railState';
+import { shortcutAria, useShortcutLabel } from '@/shortcuts/registry';
 
 /** How many environments are listed before "Show all": the ones used last, and the one this window is in. */
 const ENVIRONMENTS_SHOWN = 12;
@@ -97,6 +97,7 @@ export function SessionRail() {
   const workspacesReady = workspaces?.status === 'ready';
   const windowWorkspaceId = workspaces?.windowWorkspace?.workspace.id ?? null;
   const running = useRunningSessions();
+  const marks = useSessionMarks();
   const navigate = useNavigate();
 
   const listRef = useRef<HTMLDivElement>(null);
@@ -160,7 +161,7 @@ export function SessionRail() {
     void addProject(currentDir, false);
   }, [folderIsUnlisted, currentDir, addProject]);
 
-  // `/resume` and Ctrl+K used to open the dropdown in the header, whose search
+  // `/resume` and the search key used to open the dropdown in the header, whose search
   // finds past conversations. The dropdown is not drawn inside the shell, so the
   // same request brings the rail up and puts the keyboard in its search field,
   // which filters the same list. The focus waits for the rail to be on screen:
@@ -186,8 +187,8 @@ export function SessionRail() {
     setFocusRequested(false);
   }, [focusRequested, railVisible, settingsMode]);
 
-  // Read once: the runtime does not change under a mounted rail, and detecting it is not free.
-  const newChatHint = useMemo(newChatShortcutHint, []);
+  const newChatHint = useShortcutLabel('new-chat');
+  const searchHint = useShortcutLabel('search-chats');
 
   const handleSelect = (sessionId: string) => {
     switchSession(sessionId);
@@ -315,6 +316,18 @@ export function SessionRail() {
     walkedRef.current = walkStep;
     void loadMoreSessions();
   }, [openChatMissing, hasMoreSessions, isLoading, walkStep, loadMoreSessions]);
+
+  // The chat on screen is read: when it opens, when news arrives while it is open
+  // and when the window leaves it, so what it wrote just before that is not news.
+  const openChatUpdated = openChat?.updatedAt?.getTime();
+  const { markSeen } = marks;
+  useEffect(() => {
+    if (currentSessionId) markSeen(currentSessionId);
+  }, [currentSessionId, openChatUpdated, markSeen]);
+  useEffect(() => {
+    if (!currentSessionId) return;
+    return () => markSeen(currentSessionId);
+  }, [currentSessionId, markSeen]);
 
   // Directories are merged when a row sits somewhere other than the anchor, the
   // same test the session dropdown uses to decide a row needs its origin line.
@@ -500,6 +513,7 @@ export function SessionRail() {
       onOpenInNewWindow={(session) => openInNewWindow(session.id, session.sessionDir)}
       onRename={(session, title) => { void renameSession(session.id, title); }}
       onDelete={(session) => { void handleDeleteSession(session.id); }}
+      marks={marks}
       empty={currentEmptyText}
       children={{
         workingDirOf: (session) => session.sessionDir ?? workingDirectory,
@@ -573,11 +587,11 @@ export function SessionRail() {
             onKeyDown={handleSearchKeyDown}
             placeholder={tc('sessionList.searchPlaceholder')}
             aria-label={tc('sessionList.searchPlaceholder')}
-            aria-keyshortcuts="Control+K Meta+K"
+            aria-keyshortcuts={shortcutAria('search-chats')}
             className="min-w-0 flex-1 bg-transparent text-[1rem] text-text-primary outline-none placeholder:text-text-secondary"
           />
           <kbd aria-hidden="true" className="shrink-0 font-mono text-[0.8462rem] text-text-tertiary opacity-0 group-hover/search:opacity-100 group-focus-within/search:opacity-100">
-            {searchShortcutLabel()}
+            {searchHint}
           </kbd>
         </label>
       </div>
@@ -667,6 +681,7 @@ export function SessionRail() {
                 rovingId={tabStopId}
                 onFocusRow={setRovingId}
                 onNavigate={closeIfDrawer}
+                marks={marks}
               />
             )}
           </RailEnvironment>

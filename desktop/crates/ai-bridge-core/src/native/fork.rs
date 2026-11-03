@@ -304,6 +304,7 @@ pub fn create(store: &Store, cwd: &str, session: &str, message_id: &str) -> Resu
         metadata.to_string().as_bytes(),
     )
     .map_err(|_| "Could not write the native branch metadata.")?;
+    super::plan_file::copy_for_fork(&source, &temporary.0, &prefix);
     std::fs::rename(&temporary.0, &branch_dir)
         .map_err(|_| "Could not publish the native branch.")?;
     std::mem::forget(temporary);

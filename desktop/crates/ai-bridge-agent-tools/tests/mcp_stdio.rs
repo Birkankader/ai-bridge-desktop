@@ -207,7 +207,8 @@ fn an_unknown_subcommand_or_none_prints_the_usage() {
         let (_, stderr, code) = talk(subcommand, &[]);
         assert_eq!(code, Some(2));
         assert!(
-            stderr.contains("usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|web-mcp>"),
+            stderr
+                .contains("usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|web-mcp|run>"),
             "{stderr}"
         );
     }

@@ -154,6 +154,50 @@ pub(super) async fn read_project_file(ctx: Ctx, request: Envelope) -> HandlerRes
     Ok(())
 }
 
+/// `SEARCH_PROJECT_CONTENT { workingDir, query, regex? }`: the matches of one query. A newer one from
+/// the same window cancels this; an empty query only cancels and matches nothing.
+pub(super) async fn search_project_content(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let working_dir = request
+        .payload_str("workingDir")
+        .unwrap_or_default()
+        .to_owned();
+    let query = request.payload_str("query").unwrap_or_default().to_owned();
+    let regex = request
+        .payload_value("regex")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let token = ctx.services.apps.content_searches.begin(&ctx.connection);
+    if working_dir.is_empty() || query.is_empty() {
+        ctx.ack(
+            &request,
+            fields([
+                ("status", "ok".into()),
+                ("matches", Value::Array(Vec::new())),
+            ]),
+        );
+        return Ok(());
+    }
+    let answer = tokio::task::spawn_blocking(move || {
+        crate::files::content_search::search(
+            &working_dir,
+            &query,
+            regex,
+            &token,
+            &crate::files::content_search::Limits::default(),
+        )
+    })
+    .await
+    .map_err(|e| HandlerError(e.to_string()))?;
+    match answer {
+        Ok(value) => ctx.ack(&request, value.as_object().cloned().unwrap_or_default()),
+        Err(error) => ctx.ack(
+            &request,
+            fields([("status", "error".into()), ("error", error.into())]),
+        ),
+    }
+    Ok(())
+}
+
 /// A JSON number as a `u32` coordinate; anything else is no coordinate (a caller slip must not
 /// reach the editor as a bogus line).
 fn coordinate(value: Option<&Value>) -> Option<u32> {
@@ -341,6 +385,61 @@ mod tests {
 
     fn temp_dir() -> tempfile::TempDir {
         tempfile::tempdir().unwrap()
+    }
+
+    // -- SEARCH_PROJECT_CONTENT ----------------------------------------------------------------
+
+    #[tokio::test]
+    async fn searches_the_text_of_the_project_and_refuses_a_broken_regex_by_name() {
+        let rig = TestRig::new();
+        let root = temp_dir();
+        std::fs::write(root.path().join("a.txt"), "one\ntwo needle\n").unwrap();
+        let found = ask(
+            &rig,
+            "SEARCH_PROJECT_CONTENT",
+            json!({ "workingDir": root.path(), "query": "needle" }),
+        )
+        .await;
+        assert_eq!(found["status"], "ok");
+        assert_eq!(found["matches"][0]["path"], "a.txt");
+        assert_eq!(found["matches"][0]["line"], 2);
+        assert_eq!(found["matches"][0]["snippet"], "two needle");
+
+        let refused = ask(
+            &rig,
+            "SEARCH_PROJECT_CONTENT",
+            json!({ "workingDir": root.path(), "query": "(", "regex": true }),
+        )
+        .await;
+        assert_eq!(refused["status"], "error");
+        assert!(refused["error"]
+            .as_str()
+            .unwrap()
+            .contains("unclosed group"));
+
+        let empty = ask(
+            &rig,
+            "SEARCH_PROJECT_CONTENT",
+            json!({ "workingDir": root.path(), "query": "" }),
+        )
+        .await;
+        assert_eq!(empty["matches"], json!([]));
+    }
+
+    // -- GET_NATIVE_USAGE ------------------------------------------------------------------------
+
+    #[tokio::test]
+    async fn usage_is_answered_with_nothing_for_a_project_with_no_chats() {
+        let rig = TestRig::new();
+        let root = temp_dir();
+        let usage = ask(
+            &rig,
+            "GET_NATIVE_USAGE",
+            json!({ "workingDir": root.path(), "utcOffsetMinutes": 180 }),
+        )
+        .await;
+        assert_eq!(usage["status"], "ok");
+        assert_eq!(usage["totals"]["requests"], 0);
     }
 
     // -- LIST_PROJECT_FILES --------------------------------------------------------------------

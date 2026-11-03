@@ -8,6 +8,7 @@ vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
 
 import { CommandsPanel } from '../CommandsPanel';
 import { SkillsPanel } from '../SkillsPanel';
+import { AgentsPanel } from '../AgentsPanel';
 
 const list = {
   folder: 'C:\\Users\\someone\\.ai-bridge\\commands',
@@ -71,6 +72,37 @@ describe('the user content settings', () => {
     fireEvent.click(release);
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
       MessageType.SET_NATIVE_SKILL_ENABLED, { name: 'release', enabled: false }));
+    await waitFor(() => expect(screen.getAllByRole('switch')[0]).not.toBeChecked());
+  });
+
+  it('toggles one agent file off and keeps a broken one disabled with its reason', async () => {
+    const agents = {
+      folder: 'C:\\Users\\someone\\.ai-bridge\\agents',
+      agents: [
+        { name: 'reviewer', description: 'Reviews a diff', enabled: true, problem: null, readOnly: true, tools: ['read_file', 'search_files'] },
+        { name: 'broken', description: '', enabled: false, problem: 'frontmatter', readOnly: false, tools: null },
+      ],
+      notice: null,
+    };
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_AGENTS) return agents;
+      if (type === MessageType.SET_NATIVE_AGENT_ENABLED) {
+        return { ...agents, agents: agents.agents.map(agent => ({ ...agent, enabled: false })) };
+      }
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<AgentsPanel />);
+    expect(await screen.findByText('reviewer')).toBeInTheDocument();
+    expect(screen.getByText('Reviews a diff')).toBeInTheDocument();
+    expect(screen.getByText('read_file, search_files')).toBeInTheDocument();
+    expect(screen.getByText('Read-only: it runs in plan mode')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('agents.problem.frontmatter', { ns: 'settings' }))).toBeInTheDocument();
+    const [reviewer, broken] = screen.getAllByRole('switch');
+    expect(reviewer).toBeChecked();
+    expect(broken).toBeDisabled();
+    fireEvent.click(reviewer);
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
+      MessageType.SET_NATIVE_AGENT_ENABLED, { name: 'reviewer', enabled: false }));
     await waitFor(() => expect(screen.getAllByRole('switch')[0]).not.toBeChecked());
   });
 

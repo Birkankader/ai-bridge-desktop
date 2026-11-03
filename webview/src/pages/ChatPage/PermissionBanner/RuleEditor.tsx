@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from '@/i18n';
+import { hasHiddenChars } from '@/utils/hiddenChars';
 
 /**
  * A prefix the core can bind: plain words only, no quotes and nothing that could chain, redirect or
@@ -11,6 +12,8 @@ export function isPlainRulePrefix(text: string): boolean {
   return trimmed.length > 0
     && trimmed.length <= 512
     && !/[;&|><`%^(){}'"$\r\n]/.test(trimmed)
+    // A remembered rule the user cannot read in full is not one they chose.
+    && !hasHiddenChars(trimmed)
     && trimmed.split(/\s+/).every(word => word.length > 0);
 }
 

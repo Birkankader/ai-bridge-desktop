@@ -385,6 +385,8 @@
       "git": "Git {{target}} geprüft",
       "webFetch": "{{target}} abgerufen",
       "webSearch": "Im Web nach {{target}} gesucht",
+      "writePlan": "Plan gespeichert",
+      "readPlan": "Gespeicherten Plan gelesen",
       "todo": "To-do-Liste aktualisiert",
       "agent": "Agent ausgeführt: {{target}}",
       "skill": "Skill {{target}} verwendet",

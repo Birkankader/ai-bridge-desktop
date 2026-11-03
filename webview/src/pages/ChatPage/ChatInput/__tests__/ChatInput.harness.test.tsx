@@ -16,6 +16,7 @@ import { MessageType, type HarnessId } from '@/shared';
 import { SessionState } from '@/types';
 import { buildProjects } from '@/workspaces/projectTags';
 import { ChatInput } from '../index';
+import { LARGE_PASTE_CHARACTERS } from '../hooks/useLargePaste';
 
 const SENTENCE = "Linked projects are used only with Claude Code and the built-in agent; this chat's agent works in the main project alone.";
 const IMAGES_OFF = 'Image input is off for this provider. Turn on "The model accepts images" in Settings.';
@@ -106,6 +107,31 @@ beforeEach(() => {
   mocks.nativeModelChoice = null;
   mocks.send.mockImplementation(async (type: string) =>
     type === MessageType.GET_NATIVE_PROVIDER && mocks.provider ? mocks.provider : { status: 'ok' });
+});
+
+describe('pasting into the composer', () => {
+  const paste = (text: string) => {
+    const composer = screen.getByRole('textbox');
+    return fireEvent.paste(composer, { clipboardData: { getData: () => text, items: [], types: ['text/plain'] } });
+  };
+
+  it('turns a very large paste into a chip and keeps it out of the box', async () => {
+    mocks.send.mockImplementation(async (type: string) => (type === MessageType.SAVE_PASTED_TEXT
+      ? { status: 'ok', path: '/data/pastes/pasted-text-1.txt', fileName: 'pasted-text-1.txt' }
+      : { status: 'ok' }));
+    mount('native');
+    const large = 'x'.repeat(LARGE_PASTE_CHARACTERS);
+    // false: the default paste, which would fill the box, was prevented.
+    expect(paste(large)).toBe(false);
+    expect(await screen.findByText('pasted-text-1.txt')).toBeInTheDocument();
+    expect(mocks.send).toHaveBeenCalledWith(MessageType.SAVE_PASTED_TEXT, { text: large });
+  });
+
+  it('leaves an ordinary paste to the box, undo and all', () => {
+    mount('native');
+    expect(paste('a short line')).toBe(true);
+    expect(mocks.send).not.toHaveBeenCalledWith(MessageType.SAVE_PASTED_TEXT, expect.anything());
+  });
 });
 
 describe('a chat on a harness, in a workspace window', () => {

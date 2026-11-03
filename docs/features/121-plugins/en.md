@@ -1,0 +1,42 @@
+# Plugins
+
+A plugin bundles what the built-in agent already knows how to use: `/commands`, skills, agents, command hooks and MCP server definitions. It is a folder you can copy, read and share. Nothing in it runs inside the app, and no project can install or turn on a plugin.
+
+Settings › Behaviour & permissions › Plugins installs one from a local folder, which copies it to `~/.ai-bridge/plugins/<name>/`, or lists what you put in that folder yourself.
+
+## On, off, and what turning it on means
+
+A plugin is off until you enable it. The page shows what it holds, and enabling records the SHA-256 of those exact contents in `~/.ai-bridge/native-plugins.json`.
+
+- **A changed folder is off again**, wherever the change came from, until you enable it again. A chat says so once. Changing the files back does not turn it on.
+- **Its hooks need one more click.** Enabling a plugin offers its commands, skills and agents. "Allow these hooks" is a separate grant for the same digest, because hooks run as you, outside the sandbox.
+- **Its MCP servers start disabled**, listed in MCP servers as `<plugin>: <name>`, and go through the same launch grant and approvals as a server you added yourself. Turning the plugin off or a change to its folder removes them.
+- **A broken plugin is left out**, with the reason on the page. It never breaks a chat or another plugin. A choices file that cannot be read means every plugin is off, with a notice, and the file is not rewritten.
+- **Your own item wins a name.** A command, skill or agent of yours with the same name is the one offered.
+
+## The folder
+
+```
+my-plugin/
+  plugin.json
+  commands/<name>.md
+  skills/<name>/SKILL.md
+  agents/<name>.md
+  hooks.json
+  mcp.json
+```
+
+Only `plugin.json` is required.
+
+| File | Format |
+|------|------|
+| `plugin.json` | `name` (required: letters, digits, `-`, `_`), `version`, `description`. The name becomes the folder's name |
+| `commands/<name>.md` | A `/command`, as in `~/.ai-bridge/commands/`: Markdown with an optional `description` in the frontmatter, `$ARGUMENTS` replaced. Offered as `/<plugin>-<name>` |
+| `skills/<name>/SKILL.md` | A skill, as in `~/.ai-bridge/skills/`: frontmatter `description`, the body the instructions. Offered as `<plugin>-<name>` |
+| `agents/<name>.md` | An agent, as in `~/.ai-bridge/agents/`: frontmatter `description`, optional `tools` and `read_only`, the body the instructions. Offered as `<plugin>-<name>`. An allow-list only narrows what a child has |
+| `hooks.json` | The shape of `native-hooks.json`: `{"hooks":{"PreToolUse":[{"matcher":"...","hooks":[{"type":"command","command":"..."}]}]}}`, with the same events and `command` handlers only |
+| `mcp.json` | `{"servers":[{"name":"tools","config":{"type":"stdio","command":"...","args":[],"cwd":"...","env":{}}}]}`, where `config` is what a native MCP server holds |
+
+`${PLUGIN_ROOT}` in a hook's command or a server's `config` becomes the installed folder.
+
+A symbolic link refuses the whole plugin. Limits: 32 plugins, 256 files in one, 1 MiB per file, 8 MiB in all.

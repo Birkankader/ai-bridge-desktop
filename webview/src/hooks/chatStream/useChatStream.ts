@@ -12,6 +12,7 @@
  * - useStreamSubscriptions: the bridge subscriptions
  */
 import { useCallback, useEffect } from 'react';
+import type { EngineEventEnvelope } from '@/shared';
 import type { Attachment, Context, LoadedMessageDto } from '@/types';
 import * as actions from './actions';
 import * as resets from './resets';
@@ -58,6 +59,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
   const clearMessages = useCallback(() => actions.clearMessages(rt), [rt]);
   const loadMessages = useCallback((msgs: LoadedMessageDto[]) => actions.loadMessages(rt, msgs), [rt]);
   const prependOlderMessages = useCallback((msgs: LoadedMessageDto[]) => actions.prependOlderMessages(rt, msgs), [rt]);
+  const prependNativeEvents = useCallback((sessionId: string, older: EngineEventEnvelope[]) => actions.prependNativeEvents(rt, sessionId, older), [rt]);
   const appendMessage = useCallback((message: LoadedMessageDto, atEnd = false) => runtime.appendMessage(rt, message, atEnd), [rt]);
   const updateMessage = useCallback((id: string, updates: Partial<LoadedMessageDto>) => runtime.updateMessage(rt, id, updates), [rt]);
   const retry = useCallback((messageId: string) => actions.retry(rt, isStreaming, messageId), [rt, isStreaming]);
@@ -82,6 +84,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
     clearMessages,
     loadMessages,
     prependOlderMessages,
+    prependNativeEvents,
     appendMessage,
     updateMessage,
     retry,

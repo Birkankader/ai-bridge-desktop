@@ -1,4 +1,4 @@
-/** File-only checkpoints. Requests always include { sessionId, workingDir }. */
+/** File checkpoints: the ledger of the file tools plus per-turn workspace snapshots. Requests always include { sessionId, workingDir }. */
 export interface NativeCheckpoint {
   checkpointId: string;
   runId: string;
@@ -9,6 +9,8 @@ export interface NativeCheckpoint {
   fileCount: number;
   /** Approved commands dispatched in the turn; their file effects are outside this ledger. */
   commandCount: number;
+  /** Files that differ across the turn's workspace snapshots beside the ones `fileCount` counts. */
+  commandFileCount?: number;
   status: string;
 }
 
@@ -48,6 +50,25 @@ export interface NativeCheckpointFile {
   beforeHash: string | null;
   afterHash: string | null;
   conflict?: string | null;
+  /** Set when the file comes from a workspace snapshot rather than from the file tools' ledger. */
+  source?: 'command';
+  /** No text to compare: the bytes do not decode, or they are too many to show. Restored all the same. */
+  binary?: boolean;
+  textOmitted?: boolean;
+}
+export type NativeWorkspaceSnapshotStatus = 'captured' | 'not_git' | 'timed_out' | 'too_slow' | 'failed' | 'none';
+export interface NativeWorkspaceSnapshotFile { path: string; reason: string }
+/** What one workspace root's snapshots hold for a preview, stated plainly by the dialog. */
+export interface NativeWorkspaceSnapshotRoot {
+  root: string;
+  status: NativeWorkspaceSnapshotStatus;
+  note?: string | null;
+  /** A later turn ran commands with no complete pair of snapshots. */
+  partial: boolean;
+  skipped: NativeWorkspaceSnapshotFile[];
+  skippedCount: number;
+  /** Files the turn seems to have created that a restore will not delete, because it cannot be sure. */
+  left: NativeWorkspaceSnapshotFile[];
 }
 export interface NativeCheckpointCommand {
   toolCallId: string;
@@ -61,8 +82,10 @@ export interface NativeCheckpointPreview {
   files: NativeCheckpointFile[];
   conflicts: NativeCheckpointConflict[];
   canRestore: boolean;
-  /** Approved commands that ran in the turn; their file effects are not restorable here. */
+  /** Approved commands that ran in the turn. */
   commands: NativeCheckpointCommand[];
   commandInspectionRequired: boolean;
-  commandChangesExcluded: true;
+  /** No root has a snapshot of this turn, so nothing commands changed is restored. */
+  commandChangesExcluded: boolean;
+  workspaceSnapshot?: { roots: NativeWorkspaceSnapshotRoot[] } | null;
 }

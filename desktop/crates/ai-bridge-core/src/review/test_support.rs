@@ -275,6 +275,9 @@ impl Host for WatchedHost {
         Ok(vec![])
     }
 
+    async fn pick_save_path(&self, _: &str) -> HostResult<Option<String>> {
+        Ok(None)
+    }
     async fn show_notification(&self, _: &str, _: &str, _: Option<&str>) -> HostResult<()> {
         Ok(())
     }

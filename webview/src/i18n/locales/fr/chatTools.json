@@ -385,6 +385,8 @@
       "git": "A vérifié git {{target}}",
       "webFetch": "A récupéré {{target}}",
       "webSearch": "A recherché sur le web {{target}}",
+      "writePlan": "A enregistré le plan",
+      "readPlan": "A lu le plan enregistré",
       "todo": "A mis à jour la liste de tâches",
       "agent": "A lancé un agent : {{target}}",
       "skill": "A utilisé la compétence {{target}}",

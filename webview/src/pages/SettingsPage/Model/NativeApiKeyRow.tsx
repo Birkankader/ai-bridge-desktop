@@ -35,6 +35,9 @@ export function NativeApiKeyRow() {
     }
   };
   const location = data?.credentialLocation ?? 'none';
+  if (data?.credentialSource === 'oauth') {
+    return <SettingRow stacked label={t('native.apiKey')} description={t('native.signIn.noApiKey')}>{null}</SettingRow>;
+  }
   return <SettingRow stacked label={t('native.apiKey')} description={t('native.apiKeyDescription')}>
     <div className="w-full space-y-1"><div className="flex gap-2">
       <input type="password" autoComplete="new-password" aria-label={t('native.apiKey')} value={draft}

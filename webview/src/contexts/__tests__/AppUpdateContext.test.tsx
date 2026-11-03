@@ -50,6 +50,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the update a check found', () => {
+  it('goes away when the channel that offered it is left', () => {
+    mount();
+    push(MessageType.UPDATE_AVAILABLE, UPDATE);
+    expect(current.available?.version).toBe('0.14.0');
+    push(MessageType.UPDATE_WITHDRAWN, {});
+    expect(current.available).toBeNull();
+    expect(current.bannerVisible).toBe(false);
+  });
+
   it('shows nothing until the host announces one', () => {
     mount();
     expect(current.available).toBeNull();

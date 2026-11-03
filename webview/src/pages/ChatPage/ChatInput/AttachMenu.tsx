@@ -4,6 +4,7 @@ import { basename } from './basename';
 import { MessageType } from '@/shared';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useTranslation } from '@/i18n';
+import { isRemotePage } from '@/config/environment';
 
 interface Props {
   addImageAttachment: (file: File) => Promise<void>;
@@ -94,13 +95,13 @@ export function AttachMenu(props: Props) {
           {!imagesEnabled && (
             <p className="px-3 py-1 text-[0.8462rem] leading-snug text-text-tertiary">{t('native.imagesUnavailable')}</p>
           )}
-          <button onClick={handleAttachFiles} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
+          {!isRemotePage() && <button onClick={handleAttachFiles} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>
             </svg>
             {t('chatInput.attachMenu.file')}
-          </button>
-          {foldersEnabled && (
+          </button>}
+          {foldersEnabled && !isRemotePage() && (
             <button onClick={handleAttachFolders} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>

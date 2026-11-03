@@ -7,11 +7,29 @@ pub(super) async fn get_mcp(ctx: Ctx, request: Envelope) -> HandlerResult {
 /// The global user-created command prefix rules. A broken file is a notice, not an error page and
 /// never a widened policy.
 pub(super) async fn get_permission_rules(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let result = match ctx.services.native.permission_rules() {
-        Ok(rules) => json!({"rules": rules}),
-        Err(notice) => json!({"rules": [], "notice": notice}),
+    let native = &ctx.services.native;
+    let result = match (native.permission_rules(), native.permission_deny_rules()) {
+        (Ok(rules), Ok(deny)) => json!({"rules": rules, "deny": deny}),
+        (Err(notice), _) | (_, Err(notice)) => json!({"rules": [], "deny": [], "notice": notice}),
     };
     answer(&ctx, &request, Ok(result));
+    Ok(())
+}
+/// Add one global deny rule. The user's explicit action in Settings only.
+pub(super) async fn create_permission_deny_rule(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let prefix = request
+            .payload_non_empty_str("prefix")
+            .ok_or("prefix is required")?;
+        let rule = ctx
+            .services
+            .native
+            .create_permission_deny_rule(prefix)
+            .await?;
+        Ok(json!({"status":"ok","rule":rule}))
+    }
+    .await;
+    answer(&ctx, &request, result);
     Ok(())
 }
 /// Delete exactly one global command prefix rule. The user's explicit action only.
@@ -24,6 +42,189 @@ pub(super) async fn delete_permission_rule(ctx: Ctx, request: Envelope) -> Handl
         Ok(json!({"status":"ok"}))
     }
     .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The plugins in the app's data directory, with their state and what each holds. Never a project.
+pub(super) async fn get_plugins(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    answer(&ctx, &request, Ok(native.plugins.view(&native.mcp.config)));
+    Ok(())
+}
+/// What a click on a plugin did to the MCP servers reaches the MCP panel like any other change.
+fn answer_plugin_change(
+    ctx: &Ctx,
+    request: &Envelope,
+    before: Result<String, String>,
+    result: Result<Value, String>,
+) {
+    if before != ctx.services.native.mcp.config.generation() {
+        ctx.broadcast(
+            crate::MessageType::NATIVE_MCP_SERVERS_UPDATED,
+            serde_json::Map::new(),
+        );
+    }
+    answer(ctx, request, result);
+}
+/// Explicit user action: copy a local folder they pick in as a plugin, off until they turn it on.
+pub(super) async fn install_plugin(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let picked = ctx
+        .services
+        .host
+        .pick_files(crate::host::PickMode::Folders, false)
+        .await
+        .map_err(|error| format!("Could not choose a folder: {error}"));
+    let native = &ctx.services.native;
+    let before = native.mcp.config.generation();
+    let result = picked.and_then(|paths| match paths.first() {
+        Some(path) => native
+            .plugins
+            .install(std::path::Path::new(path), &native.mcp.config),
+        None => Ok(native.plugins.view(&native.mcp.config)),
+    });
+    answer_plugin_change(&ctx, &request, before, result);
+    Ok(())
+}
+/// Explicit user action: turn a plugin on for the exact contents the page showed, or off.
+pub(super) async fn set_plugin_enabled(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let before = native.mcp.config.generation();
+    let result = match (
+        request.payload_non_empty_str("name"),
+        request.payload_bool("enabled"),
+    ) {
+        (Some(name), Some(enabled)) => native.plugins.set_enabled(
+            name,
+            enabled,
+            request.payload_non_empty_str("sha256"),
+            &native.mcp.config,
+        ),
+        _ => Err("name and enabled are required".to_owned()),
+    };
+    answer_plugin_change(&ctx, &request, before, result);
+    Ok(())
+}
+/// Explicit user action: grant the hooks of a plugin that is on, as they saw them.
+pub(super) async fn enable_plugin_hooks(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let result = match request.payload_non_empty_str("name") {
+        Some(name) => native.plugins.enable_hooks(
+            name,
+            request.payload_non_empty_str("sha256"),
+            &native.mcp.config,
+        ),
+        None => Err("name is required".to_owned()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: delete the app's copy of a plugin.
+pub(super) async fn delete_plugin(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let before = native.mcp.config.generation();
+    let result = match request.payload_non_empty_str("name") {
+        Some(name) => native.plugins.delete(name, &native.mcp.config),
+        None => Err("name is required".to_owned()),
+    };
+    answer_plugin_change(&ctx, &request, before, result);
+    Ok(())
+}
+/// Explicit user action: show the plugins folder, creating it when it is not there yet.
+pub(super) async fn open_plugins_folder(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let folder = ctx.services.native.plugins.ensure_folder()?;
+        ctx.services
+            .host
+            .reveal_path(&folder)
+            .await
+            .map_err(|error| format!("Could not open the plugins folder: {error}"))?;
+        Ok(json!({"status":"ok"}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: sign in to a provider profile with its own issuer details. Answers as soon as
+/// there is something to show; how the sign-in ended comes as a push. No token ever leaves the core.
+pub(super) async fn sign_in_provider(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let started = async {
+        let profile = request
+            .payload_non_empty_str("profileId")
+            .ok_or("profileId is required")?
+            .to_owned();
+        let flow = request
+            .payload_non_empty_str("flow")
+            .ok_or("flow is required")?;
+        let start = ctx
+            .services
+            .native
+            .config
+            .begin_sign_in(&profile, flow)
+            .await?;
+        let page = start.answer["verificationUriComplete"]
+            .as_str()
+            .or_else(|| start.answer["verificationUri"].as_str())
+            .or_else(|| start.answer["url"].as_str())
+            .unwrap_or("")
+            .to_owned();
+        if let Err(error) = ctx.services.host.open_url(&page).await {
+            // The device flow's code can still be typed on another device; a browser flow has no way on.
+            if flow != "device" {
+                ctx.services.native.config.sign_in.cancel(&profile);
+                return Err(format!("Could not open the sign-in page: {error}"));
+            }
+        }
+        Ok::<_, String>((profile, start))
+    }
+    .await;
+    match started {
+        Err(error) => answer(&ctx, &request, Err(error)),
+        Ok((profile, start)) => {
+            answer(&ctx, &request, Ok(start.answer));
+            let watcher = ctx.clone();
+            tokio::spawn(async move {
+                let outcome = start
+                    .result
+                    .await
+                    .unwrap_or_else(|_| Err("The sign-in was interrupted.".to_owned()));
+                let mut payload = serde_json::Map::new();
+                payload.insert("profileId".into(), json!(profile));
+                payload.insert(
+                    "status".into(),
+                    json!(if outcome.is_ok() { "ok" } else { "failed" }),
+                );
+                if let Err(error) = outcome {
+                    payload.insert("error".into(), json!(error));
+                }
+                watcher.broadcast(
+                    crate::MessageType::NATIVE_PROVIDER_SIGN_IN_FINISHED,
+                    payload,
+                );
+            });
+        }
+    }
+    Ok(())
+}
+pub(super) async fn cancel_provider_sign_in(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request.payload_non_empty_str("profileId") {
+        Some(profile) => {
+            ctx.services.native.config.sign_in.cancel(profile);
+            Ok(json!({"status":"ok"}))
+        }
+        None => Err("profileId is required".to_owned()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: forget this profile's tokens. A chat that needs them next waits for a sign-in.
+pub(super) async fn sign_out_provider(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request.payload_non_empty_str("profileId") {
+        Some(profile) => {
+            ctx.services.native.config.sign_in.clear(profile);
+            Ok(json!({"status":"ok"}))
+        }
+        None => Err("profileId is required".to_owned()),
+    };
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -64,6 +265,26 @@ pub(super) async fn set_skill_enabled(ctx: Ctx, request: Envelope) -> HandlerRes
             .payload_bool("enabled")
             .ok_or("enabled is required")?;
         ctx.services.native.skills.set_enabled(name, enabled)
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The user's agent files and whether each one is enabled.
+pub(super) async fn get_agents(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.agents.list()));
+    Ok(())
+}
+/// Turn one agent file on or off. Nothing else changes: an agent file cannot grant authority.
+pub(super) async fn set_agent_enabled(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let name = request
+            .payload_non_empty_str("name")
+            .ok_or("name is required")?;
+        let enabled = request
+            .payload_bool("enabled")
+            .ok_or("enabled is required")?;
+        ctx.services.native.agents.set_enabled(name, enabled)
     }
     .await;
     answer(&ctx, &request, result);
@@ -116,6 +337,38 @@ pub(super) async fn open_hooks_folder(ctx: Ctx, request: Envelope) -> HandlerRes
     answer(&ctx, &request, result);
     Ok(())
 }
+/// Token usage per chat and per day. Reads the journals on this request and never writes them.
+pub(super) async fn get_usage(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let store = ctx.services.native.store.clone();
+    let working_dir = request
+        .payload_non_empty_str("workingDir")
+        .map(str::to_owned);
+    let offset = request
+        .payload_value("utcOffsetMinutes")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let result = tokio::task::spawn_blocking(move || {
+        crate::native::usage_report::report(
+            &store,
+            working_dir.as_deref(),
+            offset,
+            &crate::native::usage_report::Limits::default(),
+        )
+    })
+    .await
+    .map_err(|error| crate::HandlerError(error.to_string()))?;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// What the built-in agent is doing, for the monitor page: read-only and from what the core holds.
+pub(super) async fn get_monitor(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = ctx.services.native.clone();
+    let result = tokio::task::spawn_blocking(move || native.monitor())
+        .await
+        .map_err(|error| crate::HandlerError(error.to_string()))?;
+    answer(&ctx, &request, result);
+    Ok(())
+}
 /// The global web search choice. Never the key, only whether one resolves and where it lives.
 pub(super) async fn get_system_prompt(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, Ok(ctx.services.native.system_prompt.view()));
@@ -131,6 +384,18 @@ pub(super) async fn update_system_prompt(ctx: Ctx, request: Envelope) -> Handler
 /// Return the built-in agent to its default system prompt.
 pub(super) async fn delete_system_prompt(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = ctx.services.native.system_prompt.delete();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn get_formatter(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.formatter.view()));
+    Ok(())
+}
+/// Save the optional formatter. This is the one action that replaces a file this version could not
+/// read.
+pub(super) async fn update_formatter(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let payload = request.payload.clone().unwrap_or(Value::Null);
+    let result = ctx.services.native.formatter.update(&payload);
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -372,24 +637,7 @@ pub(super) async fn workspace_roots(
     cwd: &str,
     id: &str,
 ) -> Result<Vec<std::path::PathBuf>, String> {
-    let mut roots = vec![std::path::PathBuf::from(cwd)];
-    if let Some(workspace) = ctx
-        .services
-        .workspaces
-        .snapshot()
-        .await
-        .workspace_of_session(id)
-    {
-        roots.extend(
-            workspace
-                .linked_projects
-                .into_iter()
-                .map(std::path::PathBuf::from)
-                // A linked folder that is gone for now stays stored and sits this turn out.
-                .filter(|path| path.is_dir()),
-        );
-    }
-    crate::native::tools::paths::canonical_roots(&roots)
+    ctx.services.roots_of(cwd, id).await
 }
 async fn checkpoint_request(
     ctx: &Ctx,
@@ -477,7 +725,8 @@ pub(super) async fn preview_checkpoint(ctx: Ctx, request: Envelope) -> HandlerRe
         ctx.services
             .native
             .checkpoints
-            .preview(&ctx.services.native, &cwd, &id, checkpoint, &roots)
+            .preview_workspace(&ctx.services.native, &cwd, &id, checkpoint, &roots)
+            .await
     }
     .await;
     answer(&ctx, &request, result);
@@ -582,6 +831,92 @@ pub(super) async fn fork_session(ctx: Ctx, request: Envelope) -> HandlerResult {
     }
     Ok(())
 }
+fn transfer_answer(ctx: &Ctx, request: &Envelope, answer: Value) {
+    ctx.ack(request, answer.as_object().cloned().unwrap_or_default());
+}
+/// A file job off the async workers: a chat with many images is hundreds of megabytes of JSON.
+async fn in_file_thread<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(job)
+        .await
+        .map_err(|_| "The file could not be handled.".to_string())?
+}
+/// `EXPORT_NATIVE_CHAT`: the save dialog, then one built-in chat as one file.
+pub(super) async fn export_chat(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let id = request
+            .payload_non_empty_str("sessionId")
+            .ok_or("sessionId is required")?
+            .to_owned();
+        let cwd = request
+            .payload_non_empty_str("workingDir")
+            .ok_or("workingDir is required")?
+            .to_owned();
+        let native = ctx.services.native.clone();
+        let name = crate::native::transfer::export_file_name(&native.store, &cwd, &id);
+        let picked = ctx
+            .services
+            .host
+            .pick_save_path(&name)
+            .await
+            .map_err(|error| error.to_string())?;
+        let Some(path) = picked else {
+            return Ok::<_, String>(json!({"status":"cancelled"}));
+        };
+        let target = std::path::PathBuf::from(&path);
+        in_file_thread(move || native.export_chat(&cwd, &id, &target)).await?;
+        Ok(json!({"status":"ok","path":path}))
+    }
+    .await;
+    let answer = result.unwrap_or_else(|error| json!({"status":"error","error":error}));
+    transfer_answer(&ctx, &request, answer);
+    Ok(())
+}
+/// `IMPORT_NATIVE_CHAT`: the file, then the project it goes under, then a new chat opened in a window.
+pub(super) async fn import_chat(ctx: Ctx, request: Envelope) -> HandlerResult {
+    use crate::host::PickMode;
+    let result = async {
+        let host = &ctx.services.host;
+        let picked = host
+            .pick_files(PickMode::Files, false)
+            .await
+            .map_err(|error| error.to_string())?;
+        let Some(file) = picked.into_iter().next() else {
+            return Ok::<_, String>(None);
+        };
+        let picked = host
+            .pick_files(PickMode::Folders, false)
+            .await
+            .map_err(|error| error.to_string())?;
+        let Some(cwd) = picked.into_iter().next() else {
+            return Ok(None);
+        };
+        let native = ctx.services.native.clone();
+        let folder = cwd.clone();
+        let id = in_file_thread(move || native.import_chat(&folder, std::path::Path::new(&file)))
+            .await?;
+        Ok(Some((id, cwd)))
+    }
+    .await;
+    let answer = match result {
+        Ok(None) => json!({"status":"cancelled"}),
+        Ok(Some((id, cwd))) => {
+            ctx.broadcast(
+                crate::MessageType::SESSIONS_UPDATED,
+                crate::sessions::updated::upsert_payload(&id, &cwd),
+            );
+            if let Err(error) = ctx.services.host.open_session(&id, Some(&cwd)).await {
+                // The chat exists and the rail lists it; only the window did not open.
+                tracing::warn!(session_id = %id, %error, "could not open the imported chat");
+            }
+            json!({"status":"ok","sessionId":id,"workingDir":cwd})
+        }
+        Err(error) => json!({"status":"error","error":error}),
+    };
+    transfer_answer(&ctx, &request, answer);
+    Ok(())
+}
 /// Read-only inventory of retained child worktree packages. No filesystem mutation.
 pub(super) async fn get_retention(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, ctx.services.native.retention());
@@ -659,21 +994,18 @@ pub(super) async fn delete_profile(ctx: Ctx, request: Envelope) -> HandlerResult
     answer(&ctx, &request, result);
     Ok(())
 }
-/// Models from the provider's documented list endpoint. Nothing is cached on disk.
+/// Models from the provider's documented list endpoint, or the default model and the reason when it
+/// cannot give them. Nothing is cached on disk.
 pub(super) async fn get_models(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let result = async {
-        let models = ctx
-            .services
-            .native
-            .config
-            .models(
-                request.payload_non_empty_str("profileId"),
-                request.payload_bool("refresh") == Some(true),
-            )
-            .await?;
-        Ok(json!({"models":models}))
-    }
-    .await;
+    let result = ctx
+        .services
+        .native
+        .config
+        .model_list(
+            request.payload_non_empty_str("profileId"),
+            request.payload_bool("refresh") == Some(true),
+        )
+        .await;
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -703,6 +1035,35 @@ pub(super) async fn get_processes(ctx: Ctx, request: Envelope) -> HandlerResult 
         .payload_non_empty_str("sessionId")
         .ok_or_else(|| "sessionId is required".to_owned())
         .map(|session| Value::Object(ctx.services.native.processes.payload(session)));
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
+/// What a background process of this chat has written, from a byte cursor, for the user to read. The
+/// same read the agent's `read_process_output` does; it starts nothing and changes nothing.
+pub(super) async fn read_process_output(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let session = request
+            .payload_non_empty_str("sessionId")
+            .ok_or("sessionId is required")?;
+        let id = request
+            .payload_non_empty_str("processId")
+            .ok_or("processId is required")?;
+        let cursor = request
+            .payload
+            .as_ref()
+            .and_then(|payload| payload.get("cursor"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let output = request
+            .payload_non_empty_str("workingDir")
+            .and_then(|cwd| ctx.services.native.store.directory(cwd, session).ok())
+            .map(|dir| dir.join("output"));
+        ctx.services
+            .native
+            .processes
+            .read_or_saved(session, output.as_deref(), id, cursor)
+    })();
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -1189,6 +1550,48 @@ mod tests {
         sent(rig).split_off(before)
     }
 
+    /// The Host's two dialogs, then the file: a chat goes out, comes back as a new one, and a broken
+    /// file changes nothing.
+    #[tokio::test]
+    async fn a_chat_goes_out_through_the_save_dialog_and_comes_back_through_the_pickers() {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("transfer");
+        two_turns(&rig, &cwd, "source");
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("chat.aibridge-chat.json");
+        let path = file.display().to_string();
+
+        rig.host.set_picked(vec![]);
+        let export = json!({"sessionId":"source","workingDir":cwd});
+        let answers = request(&rig, MessageType::EXPORT_NATIVE_CHAT, export.clone()).await;
+        assert_eq!(answers[0].payload.as_ref().unwrap()["status"], "cancelled");
+        assert!(!file.exists());
+
+        rig.host.set_picked(vec![path.clone()]);
+        let answers = request(&rig, MessageType::EXPORT_NATIVE_CHAT, export).await;
+        assert_eq!(answers[0].payload.as_ref().unwrap()["status"], "ok");
+        assert!(file.is_file());
+
+        // One answer serves both pickers here, so the file itself is asked for by a second rig call.
+        let native = rig.services.native.clone();
+        let id = native.import_chat(&cwd, &file).unwrap();
+        assert_ne!(id, "source");
+        assert!(native.store.exists(&cwd, &id));
+
+        rig.host.set_picked(vec![]);
+        let answers = request(&rig, MessageType::IMPORT_NATIVE_CHAT, json!({})).await;
+        assert_eq!(answers[0].payload.as_ref().unwrap()["status"], "cancelled");
+
+        std::fs::write(&file, "not a chat").unwrap();
+        assert!(native.import_chat(&cwd, &file).is_err());
+        let chats = native.store.list(&cwd).unwrap();
+        assert_eq!(chats.len(), 2);
+        let missing = json!({"sessionId":"nobody","workingDir":cwd});
+        rig.host.set_picked(vec![path]);
+        let answers = request(&rig, MessageType::EXPORT_NATIVE_CHAT, missing).await;
+        assert_eq!(answers[0].payload.as_ref().unwrap()["status"], "error");
+    }
+
     fn two_turns(rig: &TestRig, cwd: &str, id: &str) {
         let mut journal = rig.services.native.store.open(cwd, id).unwrap();
         journal
@@ -1443,6 +1846,44 @@ mod tests {
             call,
             crate::testing::HostCall::RevealPath(path) if path == &folder.display().to_string()
         )));
+    }
+
+    #[tokio::test]
+    async fn an_agent_file_can_be_turned_off_and_on_from_settings() {
+        let rig = TestRig::new();
+        let folder = rig.paths.data_dir().join("agents");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("reviewer.md"),
+            "---\ndescription: Reviews\nread_only: true\n---\nFind bugs.",
+        )
+        .unwrap();
+        let listed = request(&rig, MessageType::GET_NATIVE_AGENTS, json!({})).await;
+        let payload = listed
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap()
+            .payload
+            .as_ref()
+            .unwrap();
+        assert_eq!(payload["agents"][0]["name"], json!("reviewer"));
+        assert_eq!(payload["agents"][0]["enabled"], json!(true));
+        assert_eq!(payload["agents"][0]["readOnly"], json!(true));
+        let off = request(
+            &rig,
+            MessageType::SET_NATIVE_AGENT_ENABLED,
+            json!({"name": "reviewer", "enabled": false}),
+        )
+        .await;
+        let payload = off
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap()
+            .payload
+            .as_ref()
+            .unwrap();
+        assert_eq!(payload["agents"][0]["enabled"], json!(false));
+        assert!(rig.paths.data_dir().join("native-agents.json").is_file());
     }
 
     #[tokio::test]

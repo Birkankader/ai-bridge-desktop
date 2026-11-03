@@ -1,5 +1,9 @@
 {
   "rail": {
+    "pinChat": "Chat anheften",
+    "unpinChat": "Chat lösen",
+    "unread": "Ungelesen",
+    "pinned": "Angeheftet",
     "inChats": "In Chats",
     "searching": "Suche läuft…",
     "label": "Chats",
@@ -66,5 +70,20 @@
     "maximize": "Maximieren",
     "restore": "Wiederherstellen",
     "close": "Schließen"
+  },
+  "palette": {
+    "title": "Befehlspalette",
+    "placeholder": "Befehl oder Chat-Titel eingeben",
+    "empty": "Kein Treffer",
+    "newChat": "Neuer Chat",
+    "newWindow": "Neues Fenster",
+    "searchChats": "Chats durchsuchen",
+    "toggleRail": "Sitzungsleiste ein- oder ausblenden",
+    "groupActions": "Aktion",
+    "groupSettings": "Einstellungen",
+    "groupPanels": "Bereich",
+    "groupModes": "Modus",
+    "groupCommands": "Befehl",
+    "groupChats": "Chat"
   }
 }

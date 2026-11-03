@@ -1,0 +1,12 @@
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"Kullanıcı "}}]}
+
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"selam veriyor: ü ✓"}}]}
+
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":"Merhaba "}}]}
+
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":"dünya ✓"}}]}
+
+data: {"id":"202611030000000000000000000000","created":1793750400,"object":"chat.completion.chunk","model":"glm-5.3-flash","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":"stop"}],"usage":{"prompt_tokens":128,"completion_tokens":24,"total_tokens":152}}
+
+data: [DONE]
+

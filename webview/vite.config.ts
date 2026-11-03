@@ -25,6 +25,8 @@ export default defineConfig(({ mode }) => {
     ),
   },
   plugins: [react()],
+  // The highlighter's worker loads grammars as chunks on demand, which a classic worker cannot.
+  worker: { format: 'es' },
   base: '/',
   // The dev server of `desktop-dev`: Tauri's `devUrl` (desktop/src-tauri/tauri.conf.json) points at this port.
   // The app talks to its host over Tauri IPC, so there is nothing to proxy.

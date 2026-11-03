@@ -1,6 +1,12 @@
 //! Real loopback HTTP/SSE, temporary home/workspace, real native tools, no external agent/API.
+#[path = "agent_file_tests.rs"]
+mod agent_file_tests;
 #[path = "anthropic_tests.rs"]
 mod anthropic_tests;
+#[path = "cache_tests.rs"]
+mod cache_tests;
+#[path = "mcp/code_mode_tests.rs"]
+mod code_mode_tests;
 #[path = "computer_use_tests.rs"]
 mod computer_use_tests;
 #[path = "delegation_tests.rs"]
@@ -9,12 +15,30 @@ mod delegation_tests;
 mod goal_tests;
 #[path = "hooks_tests.rs"]
 mod hooks_tests;
+#[path = "mcp/pool_tests.rs"]
+mod pool_tests;
+#[path = "provider_oauth_tests.rs"]
+mod provider_oauth_tests;
 #[path = "provider_profiles_tests.rs"]
 mod provider_profiles_tests;
+#[path = "question_tests.rs"]
+mod question_tests;
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
+#[path = "replay_tests.rs"]
+mod replay_tests;
+#[path = "mcp/resilience_tests.rs"]
+mod resilience_tests;
+#[path = "secrets_tests.rs"]
+mod secrets_tests;
+#[path = "simulate_tests.rs"]
+mod simulate_tests;
 #[path = "team_stage0_tests.rs"]
 mod team_stage0_tests;
+#[path = "title_patch_tests.rs"]
+mod title_patch_tests;
+#[path = "turn_failures_tests.rs"]
+mod turn_failures_tests;
 use super::{NativeRuntime, PermissionAnswer, Turn};
 use crate::host::Host as _;
 use crate::protocol::MessageType;
@@ -26,6 +50,14 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+/// A request's messages without the notices behind the conversation, which move on with each request.
+fn conversation(messages: &[Value]) -> &[Value] {
+    let end = messages
+        .iter()
+        .rposition(|message| message["role"] != "system")
+        .map_or(0, |last| last + 1);
+    &messages[..end]
+}
 struct Reply {
     body: String,
     hold: bool,
@@ -284,7 +316,7 @@ async fn native_mcp_provider_permission_exactly_once_round_trip_and_raw_reload()
         answer(&rig.services.native, &permission, true).unwrap();
         running.await.unwrap().unwrap();
         assert_eq!(mcp.calls(), 1);
-        let requests = gateway.requests.lock().unwrap();
+        let requests = gateway.requests.lock().unwrap().clone();
         assert_eq!(requests.len(), 2);
         let records = rig.services.native.store.read(&cwd, &session).unwrap();
         assert_eq!(records, events(&rig));
@@ -374,17 +406,32 @@ async fn native_mcp_provider_permission_exactly_once_round_trip_and_raw_reload()
             .position(|r| r["event"]["method"] == "tools/call")
             .unwrap();
         assert!(intent < started && started < response);
-        assert!(mcp
+        // The session waits for the chat's next turn, and ends with the chat.
+        assert!(!mcp
             .requests
             .lock()
             .unwrap()
             .iter()
             .any(|(h, _)| h.starts_with("DELETE ")));
+        rig.services.native.mcp.close_chat(&session);
+        tokio::time::timeout(Duration::from_secs(30), async {
+            while !mcp
+                .requests
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(h, _)| h.starts_with("DELETE "))
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
     }
 }
 
 #[tokio::test]
-async fn native_mcp_unknown_call_never_returns_to_model_and_notice_survives_reload() {
+async fn native_mcp_unknown_call_is_never_sent_again_and_the_model_goes_on_told_of_it() {
     use super::mcp::{
         model_name,
         tests::{create, enable, Mock},
@@ -404,11 +451,13 @@ async fn native_mcp_unknown_call_never_returns_to_model_and_notice_survives_relo
         let s = create(&rig.services.native.mcp, &mcp.url);
         enable(&rig.services.native.mcp, &s);
         let name = model_name(s["id"].as_str().unwrap(), "external/mutate");
-        let gateway = Gateway::new(vec![Reply::tools(vec![(
-            "uncertain-call",
-            &name,
-            json!({"value":1}),
-        )])])
+        let gateway = Gateway::new(vec![
+            Reply::tools(vec![
+                ("uncertain-call", &name, json!({"value":1})),
+                ("sibling-call", &name, json!({"value":2})),
+            ]),
+            Reply::final_text("I will inspect it first."),
+        ])
         .await;
         configure(&rig, &gateway, session, &cwd);
         let native = rig.services.native.clone();
@@ -426,9 +475,19 @@ async fn native_mcp_unknown_call_never_returns_to_model_and_notice_survives_relo
             .unwrap();
             rig.services.native.stop(session);
         }
-        assert!(running.await.unwrap().is_err());
-        assert_eq!(mcp.calls(), 1);
-        assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+        // The user's Stop still ends the turn. Otherwise it goes on, and this reply's other call,
+        // decided before the outcome was unknown, does not run.
+        let result = running.await.unwrap();
+        assert_eq!(result.is_err(), mode == "hold", "{mode}: {result:?}");
+        assert_eq!(mcp.calls(), 1, "{mode}");
+        let requests = gateway.requests.lock().unwrap().clone();
+        assert_eq!(requests.len(), if mode == "hold" { 1 } else { 2 }, "{mode}");
+        if mode != "hold" {
+            // An unanswered call would get the next request refused, so the reply is not in the view.
+            let sent = requests[1].to_string();
+            assert!(!sent.contains("uncertain-call\",\"type") && !sent.contains("sibling-call"));
+            assert!(sent.contains("unknown outcome"), "{mode}");
+        }
         let records = rig.services.native.store.read(&cwd, session).unwrap();
         assert!(records
             .iter()
@@ -494,13 +553,13 @@ async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
             assert!(mcp.requests.lock().unwrap().is_empty());
             // Plan mode keeps the read-only file tools and, since this version, the two web
             // readers: web_fetch and web_search change nothing on the machine and each still asks
-            // for its own approval.
+            // for its own approval. It can also ask the user a question.
             assert_eq!(
                 gateway.requests.lock().unwrap()[0]["tools"]
                     .as_array()
                     .unwrap()
                     .len(),
-                5 + super::delegation::definitions().len()
+                9 + super::delegation::definitions().len()
             );
         }
     }
@@ -606,7 +665,20 @@ async fn native_mcp_stdio_approved_call_and_unknown_cancellation_reap_process_tr
         let result = running.await.unwrap();
         assert_eq!(result.is_err(), hold);
         assert_eq!(std::fs::read_to_string(called).unwrap(), "1");
-        assert!(rig.services.cli.live().is_empty());
+        // A call with no answer ends the connection; a settled one waits for the chat's next turn.
+        if hold {
+            assert!(rig.services.cli.live().is_empty());
+        } else {
+            assert_eq!(rig.services.cli.live().len(), 1);
+            rig.services.native.mcp.close_chat(session);
+            tokio::time::timeout(Duration::from_secs(30), async {
+                while !rig.services.cli.live().is_empty() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
         assert_eq!(
             gateway.requests.lock().unwrap().len(),
             if hold { 1 } else { 2 }
@@ -1197,7 +1269,7 @@ async fn native_failed_queued_turn_never_ends_the_next_permission_wait() {
         let _ = first_seen.send(());
         let _ = fail.await;
         first
-            .write_all(b"HTTP/1.1 400 Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .write_all(b"HTTP/1.1 401 Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             .await
             .unwrap();
         drop(first);
@@ -1598,7 +1670,7 @@ const OVERFLOW_BODY: &str = r#"{"error":{"message":"This model's maximum context
 async fn native_context_overflow_compacts_automatically_once_and_retries() {
     let gateway = Gateway::new(vec![
         Reply::error(400, OVERFLOW_BODY),
-        Reply::final_text("SUMMARY TEXT"),
+        Reply::final_text("Goal: SUMMARY TEXT"),
         Reply::final_text("ANSWER AFTER COMPACTION"),
     ])
     .await;
@@ -1626,7 +1698,7 @@ async fn native_context_overflow_compacts_automatically_once_and_retries() {
         .find(|r| r["event"]["type"] == "compaction_committed")
         .expect("automatic compaction committed");
     assert_eq!(committed["event"]["trigger"], "automatic");
-    assert_eq!(committed["event"]["summary"], "SUMMARY TEXT");
+    assert_eq!(committed["event"]["summary"], "Goal: SUMMARY TEXT");
     assert_eq!(committed["event"]["compactedTurnCount"], 1);
     assert!(records.iter().any(|r| {
         r["event"]["type"] == "assistant_message" && r["event"]["text"] == "ANSWER AFTER COMPACTION"
@@ -1640,13 +1712,13 @@ async fn native_context_overflow_compacts_automatically_once_and_retries() {
     );
     let requests = gateway.requests.lock().unwrap();
     assert_eq!(requests.len(), 3, "{requests:?}");
-    assert_eq!(
-        requests[1]["messages"][1]["content"]
+    // The chat's own request up to the cut, then one instruction: the provider has it cached.
+    assert_eq!(requests[1]["tools"], requests[0]["tools"]);
+    assert!(
+        requests[1]["messages"].as_array().unwrap().last().unwrap()["content"]
             .as_str()
             .unwrap()
-            .split('\n')
-            .next(),
-        Some("Historical source transcript (serialized data):")
+            .contains("historical record")
     );
     assert!(requests[2]["messages"].to_string().contains("SUMMARY TEXT"));
 }
@@ -1655,6 +1727,9 @@ async fn native_context_overflow_compacts_automatically_once_and_retries() {
 async fn failed_automatic_compaction_keeps_the_conversation_usable() {
     let gateway = Gateway::new(vec![
         Reply::error(400, OVERFLOW_BODY),
+        // The summary in place, the same with its notice as a user message, then the serialized form.
+        Reply::error(400, r#"{"error":{"message":"summary endpoint failed"}}"#),
+        Reply::error(400, r#"{"error":{"message":"summary endpoint failed"}}"#),
         Reply::error(400, r#"{"error":{"message":"summary endpoint failed"}}"#),
         Reply::final_text("RECOVERED TURN"),
     ])
@@ -1710,7 +1785,7 @@ async fn one_long_turn_runs_past_any_number_of_full_contexts() {
         }
         replies.push(Reply::error(400, OVERFLOW_BODY));
         replies.push(Reply::final_text(
-            ["SUMMARY 0", "SUMMARY 1", "SUMMARY 2"][round],
+            ["Goal: SUMMARY 0", "Goal: SUMMARY 1", "Goal: SUMMARY 2"][round],
         ));
     }
     replies.push(Reply::final_text("DONE"));
@@ -1780,11 +1855,10 @@ async fn an_overflow_with_nothing_left_to_summarize_ends_the_turn_and_says_so() 
 
 #[tokio::test]
 async fn generic_provider_errors_never_start_an_automatic_compaction() {
-    let gateway = Gateway::new(vec![Reply::error(
-        400,
-        r#"{"error":{"message":"invalid api key"}}"#,
-    )])
-    .await;
+    // Two replies: a refused request is sent once more with its late system messages as user
+    // messages, which is the only second try a generic 400 gets.
+    let refused = || Reply::error(400, r#"{"error":{"message":"invalid api key"}}"#);
+    let gateway = Gateway::new(vec![refused(), refused()]).await;
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-auto-compaction-generic");
     let session = "generic-error";
@@ -1796,12 +1870,12 @@ async fn generic_provider_errors_never_start_an_automatic_compaction() {
         .execute(turn(session, &cwd, "fails"), "generic-task")
         .await
         .unwrap_err();
-    assert_eq!(error, "Provider returned HTTP 400.", "{error}");
+    assert!(error.starts_with("Provider returned HTTP 400."), "{error}");
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     assert!(!records.iter().any(|r| r["event"]["type"]
         .as_str()
         .is_some_and(|t| t.starts_with("compaction_"))));
-    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -2497,6 +2571,33 @@ async fn wait_new_permission(rig: &TestRig, previous: &str) -> Value {
 }
 
 #[tokio::test]
+async fn a_plan_sent_as_a_json_string_is_read_as_the_plan() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-plan-as-string");
+    let session = "native-plan-as-string";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "plan-1",
+            "update_plan",
+            json!({"steps": r#"[{"step":"Apply the fix","status":"in_progress"}]"#}),
+        )]),
+        Reply::final_text("plan recorded"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "make a plan"), "plan")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records
+        .iter()
+        .any(|record| record["event"]["type"] == "plan_updated"
+            && record["event"]["steps"][0]["status"] == "in_progress"));
+}
+
+#[tokio::test]
 async fn native_update_plan_records_steps_without_approval() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-plan-tool");
@@ -2566,6 +2667,8 @@ fn answer_rule(
             session: false,
             network: false,
             rule: Some((prefix.to_owned(), all_chats)),
+            reason: None,
+            secret: None,
         },
     )
 }
@@ -2812,6 +2915,179 @@ async fn a_background_process_in_the_workspace_does_not_block_the_next_command()
     .expect("the stopped process records its end");
 }
 
+/// A command that prints `text`, in whichever shell the tests run.
+fn echo_command(text: &str) -> String {
+    if cfg!(windows) {
+        format!("Write-Output {text}")
+    } else {
+        format!("printf {text}")
+    }
+}
+
+#[tokio::test]
+async fn a_rule_covers_a_harmless_redirection_and_a_filter_but_not_a_chain_behind_them() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-rule-grammar");
+    let session = "native-rule-grammar";
+    let plain = echo_command("grammar");
+    let filtered = if cfg!(windows) {
+        format!("{plain} 2>&1 | Select-Object -First 1")
+    } else {
+        format!("{plain} 2>&1 | tail -5")
+    };
+    let chained = format!("{filtered}; {plain}");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("first", "run_command", json!({"command":plain}))]),
+        Reply::final_text("first done"),
+        Reply::tools(vec![
+            ("filtered", "run_command", json!({"command":filtered})),
+            ("chained", "run_command", json!({"command":chained})),
+        ]),
+        Reply::final_text("second done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "first");
+    let running = tokio::spawn(async move { native.execute(request, "grammar-1").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    let program = plain.split_whitespace().next().unwrap().to_owned();
+    answer_rule(&rig.services.native, &permission, &program, false).unwrap();
+    running.await.unwrap().unwrap();
+
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "second");
+    let running = tokio::spawn(async move { native.execute(request, "grammar-2").await });
+    // The redirection and the filter ran under the rule; the chain raised a card of its own.
+    let card = tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            if let Some(card) = events(&rig).into_iter().find(|event| {
+                event["event"]["type"] == "permission_requested"
+                    && event["event"]["toolCallId"] == "chained"
+            }) {
+                return card;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(events(&rig).iter().any(|event| {
+        event["event"]["type"] == "permission_granted"
+            && event["event"]["toolCallId"] == "filtered"
+            && event["event"]["scope"] == "rule"
+    }));
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+}
+
+/// Run one turn with `command` under a deny rule in `mode`, and return its tool result.
+async fn denied_result(
+    name: &str,
+    mode: Option<&str>,
+    tool: &str,
+    command: &str,
+) -> (TestRig, Value) {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir(name);
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("denied", tool, json!({"command":command}))]),
+        Reply::final_text("understood"),
+    ])
+    .await;
+    configure(&rig, &gateway, name, &cwd);
+    rig.services
+        .native
+        .create_permission_deny_rule("git push")
+        .await
+        .unwrap();
+    let mut request = turn(name, &cwd, "go");
+    request.mode = mode.map(str::to_owned);
+    // No card can be answered here, so a card would time the test out instead of passing it.
+    tokio::time::timeout(
+        Duration::from_secs(60),
+        rig.services.native.execute(request, name),
+    )
+    .await
+    .expect("a deny rule raised a card")
+    .unwrap();
+    let result = events(&rig)
+        .into_iter()
+        .find(|event| event["event"]["type"] == "tool_result")
+        .unwrap();
+    assert!(!events(&rig)
+        .iter()
+        .any(|event| event["event"]["type"] == "permission_requested"));
+    (rig, result)
+}
+
+#[tokio::test]
+async fn a_deny_rule_refuses_before_any_card_and_in_full_access_too() {
+    for (name, mode, tool, command) in [
+        ("deny-default", None, "run_command", "git push origin main"),
+        (
+            "deny-bypass",
+            Some("bypass"),
+            "run_command",
+            "git push origin main",
+        ),
+        (
+            "deny-process",
+            None,
+            "start_process",
+            "git push origin main",
+        ),
+        // A chain it cannot read is searched for the words.
+        (
+            "deny-chain",
+            Some("bypass"),
+            "run_command",
+            "git status; git push",
+        ),
+    ] {
+        let (_rig, result) = denied_result(name, mode, tool, command).await;
+        assert_eq!(result["event"]["isError"], json!(true), "{name}");
+        assert_eq!(result["event"]["outcome"], json!("not_started"), "{name}");
+        assert!(
+            result["event"]["content"]["error"]
+                .as_str()
+                .is_some_and(|error| error.contains("deny rule") && error.contains("git push")),
+            "{name}: {result}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_broken_rules_file_is_a_notice_and_a_card_never_a_refusal_or_a_pass() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("deny-broken");
+    let session = "deny-broken";
+    let command = echo_command("still-asked");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("one", "run_command", json!({"command":command}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let dir = rig.paths.data_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("native-permission-rules.json"), "{ broken").unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "go");
+    let running = tokio::spawn(async move { native.execute(request, "deny-broken").await });
+    let card = wait_event(&rig, "permission_requested").await;
+    assert_eq!(card["event"]["toolCallId"], json!("one"));
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_rule_notice")
+            .count(),
+        1
+    );
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn a_declined_rule_answer_never_creates_a_rule() {
     let rig = TestRig::new();
@@ -2849,6 +3125,8 @@ async fn a_declined_rule_answer_never_creates_a_rule() {
                 session: false,
                 network: false,
                 rule: Some(("printf".into(), true)),
+                reason: None,
+                secret: None,
             },
         )
         .is_err());
@@ -3264,7 +3542,7 @@ async fn native_proactive_compaction_runs_before_a_request_at_the_threshold() {
     let session = "native-threshold-compaction";
     let gateway = Gateway::new(vec![
         Reply::final_text("first"),
-        Reply::final_text("summary text"),
+        Reply::final_text("Goal: summary text"),
         Reply::final_text("second"),
     ])
     .await;
@@ -3298,7 +3576,7 @@ async fn native_proactive_compaction_runs_before_a_request_at_the_threshold() {
     assert!(records.iter().any(|record| {
         record["event"]["type"] == "compaction_committed"
             && record["event"]["trigger"] == "threshold"
-            && record["event"]["summary"] == "summary text"
+            && record["event"]["summary"] == "Goal: summary text"
     }));
     assert_eq!(records.last().unwrap()["event"]["status"], "completed");
 }
@@ -3432,6 +3710,7 @@ async fn a_package_rule_stays_for_the_next_turn_so_the_prompt_does_not_change_ba
     assert!(serde_json::to_string(second)
         .unwrap()
         .contains("package a rule"));
+    let second = conversation(second);
     assert_eq!(third[..second.len()], second[..]);
 }
 
@@ -3462,6 +3741,7 @@ async fn each_request_of_a_turn_starts_with_the_request_before_it() {
             pair[0]["messages"].as_array().unwrap(),
             pair[1]["messages"].as_array().unwrap(),
         );
+        let old = conversation(old);
         assert_eq!(new[..old.len()], old[..]);
     }
 }
@@ -3555,6 +3835,8 @@ async fn native_mcp_sampling_makes_exactly_one_provider_attempt_per_failure() {
                 "model": "mock-native"
             }),
             api_key: "mock-native-secret".into(),
+            simulation: None,
+            oauth: None,
         };
         let mut events = Vec::new();
         let result = super::provider::sampling(
@@ -3606,6 +3888,8 @@ async fn native_mcp_sampling_connection_failure_is_not_retried() {
             "model": "mock-native"
         }),
         api_key: "mock-native-secret".into(),
+        simulation: None,
+        oauth: None,
     };
     let mut events = Vec::new();
     let result = super::provider::sampling(
@@ -3681,4 +3965,135 @@ async fn native_command_preview_reads_the_injected_paths_home_not_the_user_home(
     }
     answer(&rig.services.native, &permission, false).unwrap();
     let _ = running.await;
+}
+
+/// A secret file's bytes reach the model only through an approved read, shown as the file's name and
+/// never its text, and the approval goes through the ordinary card with no change to the runtime.
+#[tokio::test]
+async fn a_secret_file_read_waits_for_its_approval_and_a_declined_one_sends_nothing() {
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("declined", "read_file", json!({"path":".env"}))]),
+        Reply::tools(vec![("approved", "read_file", json!({"path":".env"}))]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-secret-read");
+    let session = "native-secret-read";
+    configure(&rig, &gateway, session, &cwd);
+    std::fs::write(std::path::Path::new(&cwd).join(".env"), "TOKEN=hunter2\n").unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "read the settings");
+    let running = tokio::spawn(async move { native.execute(request, "test-task").await });
+    let requested = |id: &'static str| {
+        let rig = &rig;
+        async move {
+            tokio::time::timeout(Duration::from_secs(60), async {
+                loop {
+                    if let Some(found) = events(rig).into_iter().find(|e| {
+                        e["event"]["type"] == "permission_requested"
+                            && e["event"]["toolCallId"] == id
+                    }) {
+                        return found;
+                    }
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap()
+        }
+    };
+    let first = requested("declined").await;
+    assert_eq!(first["event"]["name"], "read_file");
+    assert_eq!(first["event"]["preview"]["secretFile"], true);
+    assert!(!first.to_string().contains("hunter2"));
+    answer(&rig.services.native, &first, false).unwrap();
+    let second = requested("approved").await;
+    assert!(
+        !serde_json::to_string(&gateway.requests.lock().unwrap().clone())
+            .unwrap()
+            .contains("hunter2")
+    );
+    answer(&rig.services.native, &second, true).unwrap();
+    tokio::time::timeout(Duration::from_secs(30), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    let tool_text = |id: &str| {
+        requests[2]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["tool_call_id"] == id)
+            .unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert!(tool_text("declined").starts_with("Error: The user declined"));
+    assert_eq!(tool_text("approved"), "1: TOKEN=hunter2");
+}
+
+/// A process that ended between turns is news on the next request, without the model asking and
+/// without the note staying in the conversation afterwards.
+#[tokio::test]
+async fn the_model_learns_a_background_process_ended_once_without_asking() {
+    const NOTE: &str = "background processes of this chat ended";
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-process-ended-note");
+    let session = "native-process-ended-note";
+    let command = if cfg!(windows) {
+        "Start-Sleep -Seconds 2; exit 3"
+    } else {
+        "sleep 2; exit 3"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "start",
+            "start_process",
+            json!({"command": command}),
+        )]),
+        Reply::final_text("started"),
+        Reply::final_text("noted"),
+        Reply::final_text("next"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "start it");
+    let running = tokio::spawn(async move { native.execute(first, "ended-1").await });
+    let start = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &start, true).unwrap();
+    running.await.unwrap().unwrap();
+
+    wait_event(&rig, "process_ended").await;
+    // No turn was running: the chat stays idle until the user writes.
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+
+    for (run, text) in [("ended-2", "what now"), ("ended-3", "and now")] {
+        rig.services
+            .native
+            .execute(turn(session, &cwd, text), run)
+            .await
+            .unwrap();
+    }
+
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 4);
+    let carrying: Vec<_> = requests
+        .iter()
+        .map(|request| request.to_string().contains(NOTE))
+        .collect();
+    assert_eq!(
+        carrying.iter().filter(|carries| **carries).count(),
+        1,
+        "told exactly once: {carrying:?}"
+    );
+    assert!(!carrying[3], "the next request does not repeat it");
+    let told = requests[carrying.iter().position(|carries| *carries).unwrap()].to_string();
+    assert!(told.contains("exited with code 3"), "{told}");
 }

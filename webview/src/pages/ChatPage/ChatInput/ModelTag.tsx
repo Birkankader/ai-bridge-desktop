@@ -10,6 +10,7 @@ import { useCurrentModel } from '@/hooks/useCurrentModel';
 import { useModelSwitch } from '@/hooks/useModelSwitch';
 import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { LoadedMessageType } from '@/types';
+import { useShortcutLabel } from '@/shortcuts/registry';
 import type { ModelInfo } from '@/types/slashCommand';
 import { useTranslation } from '@/i18n';
 import { useChatHarness } from '@/hooks/useChatHarness';
@@ -95,6 +96,8 @@ export function ModelTag() {
     return () => window.removeEventListener(ROTATE_MODEL_EVENT, handleRotate);
   }, [models, currentModel, appendMessage, t, switchModel, capabilities.modelSwitch, native]);
 
+  const rotateHint = useShortcutLabel('rotate-model');
+
   const handleClick = () => {
     window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT));
   };
@@ -120,8 +123,6 @@ export function ModelTag() {
   const info = resolveModelInfo(models, labelSource, { allowDefaultFallback: false });
   const label = info ? resolveModelLabel(info) : fallbackModelLabel(labelSource);
 
-  const isMac = navigator.platform.toUpperCase().includes('MAC');
-  const rotateHint = isMac ? '⌘⇧.' : 'Ctrl+Shift+.';
   // The label may be ellipsized, so the whole name lives in the tooltip.
   const labelSpans = <>
     <span className="hidden xs:inline truncate max-w-[12rem]">{label}</span>

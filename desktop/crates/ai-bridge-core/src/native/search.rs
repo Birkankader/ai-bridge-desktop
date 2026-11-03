@@ -149,7 +149,7 @@ fn cancelled(signal: Option<&CancelToken>) -> bool {
 
 /// A real directory or file, never a symbolic link or a Windows reparse point. The session folder
 /// is app-owned, but a link planted there must not turn a search into a read of anything else.
-fn is_plain(path: &Path) -> bool {
+pub(super) fn is_plain(path: &Path) -> bool {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return false;
     };
@@ -166,7 +166,7 @@ fn is_plain(path: &Path) -> bool {
     true
 }
 
-fn sessions_in(project: &Path) -> Vec<(String, PathBuf)> {
+pub(super) fn sessions_in(project: &Path) -> Vec<(String, PathBuf)> {
     let Ok(entries) = std::fs::read_dir(project) else {
         return Vec::new();
     };
@@ -221,7 +221,7 @@ fn plain_bytes(path: &Path) -> Option<Vec<u8>> {
     std::fs::read(path).ok()
 }
 
-fn title_of(project: &Path, session: &str) -> String {
+pub(super) fn title_of(project: &Path, session: &str) -> String {
     let title_path = project.join(session).join("title.txt");
     if let Some(title) = plain_text(&title_path) {
         let title = title.trim();

@@ -86,6 +86,17 @@ impl KillHandle {
         }
     }
 
+    /// A handle with nothing behind it, for a test's fake child: ending it signals nobody.
+    #[cfg(test)]
+    pub(crate) fn nobody(pid: u32) -> Self {
+        #[cfg(windows)]
+        let handle = Self::new(pid, None);
+        #[cfg(unix)]
+        let handle = Self::new(pid);
+        handle.mark_exited();
+        handle
+    }
+
     pub fn pid(&self) -> u32 {
         self.inner.pid
     }

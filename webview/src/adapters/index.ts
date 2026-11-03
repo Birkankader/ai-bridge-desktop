@@ -1,5 +1,7 @@
 import type { HostAdapter } from './HostAdapter';
 import { DesktopAdapter } from './DesktopAdapter';
+import { RemoteAdapter } from './RemoteAdapter';
+import { isRemotePage } from '@/config/environment';
 
 export type { HostAdapter } from './HostAdapter';
 export { DesktopAdapter } from './DesktopAdapter';
@@ -17,7 +19,7 @@ let adapterInstance: HostAdapter | null = null;
 export function getAdapter(): HostAdapter {
   if (!adapterInstance) {
     console.log('[HostAdapter] Initializing Desktop adapter');
-    adapterInstance = new DesktopAdapter();
+    adapterInstance = isRemotePage() ? new RemoteAdapter() : new DesktopAdapter();
   }
   return adapterInstance;
 }

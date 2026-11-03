@@ -2,6 +2,9 @@ import type { ReactNode } from 'react';
 import { useTranslation } from '@/i18n';
 import { windowsSandbox } from './NativePermissionPreview';
 
+/** Why a card still asks in full-access mode (`policy::bypass_card_reason`). */
+const ASK_REASONS = ['hook', 'gitMetadata', 'hardlinked'];
+
 /**
  * The command card's fixed controls: its one-command network switch, the safety warning when the
  * sandbox policy is missing or contradictory, and (as children) the prefix rule editor.
@@ -18,13 +21,24 @@ export function CommandApprovalExtras({ preview, networkAllowed, onNetworkChange
 }) {
   const { t } = useTranslation('chat');
   const proposal = preview && typeof preview === 'object' ? preview as Record<string, unknown> : {};
+  // Set only in full-access mode, where a card is rare enough to need saying why it is here.
+  const askReason = typeof proposal.askReason === 'string' && ASK_REASONS.includes(proposal.askReason)
+    ? <p data-ask-reason className="m-0 text-xs text-state-warning-fg">{t(`native.askReason.${proposal.askReason}`)}</p>
+    : null;
   // Only a command has a sandbox policy or a network switch; file, MCP and plan cards render
-  // nothing here and keep their previous layout.
-  if (typeof proposal.command !== 'string') return null;
+  // nothing else here and keep their previous layout.
+  if (typeof proposal.command !== 'string') return askReason;
   const sandbox = windowsSandbox(proposal.sandbox);
   const required = sandbox?.kind === 'required';
+  const secretVariables = Array.isArray(proposal.secretVariables)
+    ? proposal.secretVariables.filter((name): name is string => typeof name === 'string')
+    : [];
   return (
     <div data-command-approval-fixed className="space-y-2">
+      {askReason}
+      {secretVariables.length > 0 && <p data-secret-variables className="m-0 break-all text-xs text-text-secondary">
+        {t('native.secretVariables', { names: secretVariables.join(', ') })}
+      </p>}
       {!required && <p className="m-0 text-xs text-state-warning-fg">
         {sandbox ? t('native.commandSandboxIncomplete') : t('native.commandUnsandboxed')}
       </p>}

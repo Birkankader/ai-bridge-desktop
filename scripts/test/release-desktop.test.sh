@@ -1247,6 +1247,62 @@ run_release "$ROOT5" "$SITE_OUT" --notes "$NOTES"
 check "a second prepare run on the dirty website is still refused (that is what --publish is for)" test "$STATUS" -ne 0
 check "... without building" test "$BUILD_CALLS" -eq 0
 
+echo "--- --beta: the beta feed moves, and the public feed does not"
+BETA_FEED="$RELEASE_DESKTOP_SITE_DIR/beta/latest.json"
+STABLE_FEED="$RELEASE_DESKTOP_SITE_DIR/latest.json"
+# beta_prepared <name>: a website that holds release 0.12.0, and a beta of FAKE_VERSION prepared in it.
+beta_prepared() {
+  P_ROOT="$(new_root "$1")"
+  new_site_with_origin "$1" old
+  P_SITE="$SITE_OUT"
+  P_BARE="$BARE_OUT"
+  run_release "$P_ROOT" "$P_SITE" --notes "$NOTES" --beta
+  [[ "$STATUS" -eq 0 ]] || fail "set-up: the beta prepare run for '$1' failed: $OUT"
+}
+beta_prepared beta-happy
+STABLE_BEFORE="$(git -C "$P_SITE" show "HEAD:$STABLE_FEED")"
+check "a beta prepare run writes the beta feed" grep -q '"version": "0.13.0"' "$P_SITE/$BETA_FEED"
+check "... and leaves the public feed exactly as it is" test -z "$(git -C "$P_SITE" status --porcelain -- "$STABLE_FEED")"
+check "... and tells how to publish it" contains "$OUT" "--publish --beta"
+check "... with its record in dist/" cmp -s "$P_SITE/$BETA_FEED" "$P_ROOT/dist/release-$FAKE_VERSION.feed.json"
+check "... and the feed points into the ordinary version folder" grep -q "$RELEASE_DESKTOP_BASE_URL/$FAKE_VERSION/$SETUP_NAME" "$P_SITE/$BETA_FEED"
+expect_refused "a stable publish of a staged beta" "publish it with --publish --beta"
+run_release "$P_ROOT" "$P_SITE" --publish --beta
+check "--publish --beta publishes the beta" test "$STATUS" -eq 0
+check "... holding the release folder and the beta feed, and nothing else" \
+  test "$(git -C "$P_SITE" show --name-only --format= HEAD | LC_ALL=C sort | paste -sd' ' -)" = "$RELEASE_PATH/$ZIP_NAME $RELEASE_PATH/$SETUP_NAME $RELEASE_PATH/$SETUP_NAME.sig $BETA_FEED"
+check "... and origin's public feed is what it was" \
+  test "$(git -C "$P_BARE" show "main:$STABLE_FEED")" = "$STABLE_BEFORE"
+check "... and origin's main is the commit" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
+
+beta_prepared beta-edited-feed
+printf '\n' >> "$P_SITE/$BETA_FEED"
+expect_refused "a beta feed edited after the prepare run" "edited after the prepare run" --publish --beta
+
+beta_prepared beta-stable-moved
+echo '{"version":"9.9.9"}' > "$P_SITE/$STABLE_FEED"
+expect_refused "a beta publish while the public feed changed" "not the prepared release" --publish --beta
+
+prepared stable-as-beta old
+expect_refused "a staged stable release published as a beta" "not the prepared release" --publish --beta
+
+beta_prepared beta-stray
+echo stray > "$P_SITE/stray.txt"
+expect_refused "a beta publish with a stray file" "not the prepared release" --publish --beta
+
+beta_prepared beta-sig
+printf 'tampered' >> "$P_SITE/$RELEASE_PATH/$SETUP_NAME.sig"
+expect_refused "a beta whose .sig differs from what was built" "is not the file this repository built" --publish --beta
+
+# A run after a beta run starts on the public feed again: the flag lasts for one run.
+P_ROOT="$(new_root beta-then-stable)"
+new_site_with_origin beta-then-stable old
+P_SITE="$SITE_OUT"
+P_BARE="$BARE_OUT"
+run_release "$P_ROOT" "$P_SITE" --notes "$NOTES"
+check "a prepare run without --beta writes the public feed" grep -q '"version": "0.13.0"' "$P_SITE/$STABLE_FEED"
+check "... and no beta feed" test ! -e "$P_SITE/$BETA_FEED"
+
 echo
 if [[ "$FAILURES" -ne 0 ]]; then
   echo "release-desktop.test.sh: $FAILURES failed, $PASSED passed" >&2

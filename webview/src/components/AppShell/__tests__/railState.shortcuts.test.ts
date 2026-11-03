@@ -14,11 +14,11 @@ describe('the shell key bindings', () => {
     expect(isNewWindowShortcut(key({ key: 'n', ctrlKey: true }))).toBe(false);
   });
 
-  it('Ctrl/Cmd+K is the chat search, and only that', () => {
-    expect(isSearchShortcut(key({ key: 'k', ctrlKey: true }))).toBe(true);
-    expect(isSearchShortcut(key({ key: 'K', metaKey: true }))).toBe(true);
-    expect(isSearchShortcut(key({ key: 'k', ctrlKey: true, shiftKey: true }))).toBe(false);
-    expect(isSearchShortcut(key({ key: 'k', ctrlKey: true, altKey: true }))).toBe(false);
+  it('Ctrl/Cmd+Shift+K is the chat search, and only that: Ctrl/Cmd+K is the command palette', () => {
+    expect(isSearchShortcut(key({ key: 'K', ctrlKey: true, shiftKey: true }))).toBe(true);
+    expect(isSearchShortcut(key({ key: 'k', metaKey: true, shiftKey: true }))).toBe(true);
+    expect(isSearchShortcut(key({ key: 'k', ctrlKey: true }))).toBe(false);
+    expect(isSearchShortcut(key({ key: 'k', ctrlKey: true, shiftKey: true, altKey: true }))).toBe(false);
     expect(isSearchShortcut(key({ key: 'k' }))).toBe(false);
   });
 });

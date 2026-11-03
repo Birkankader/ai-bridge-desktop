@@ -519,6 +519,9 @@ impl NativeRuntime {
                     .into(),
             );
         }
+        if task["workspace"].is_null() && task["readOnly"] == true {
+            return Err("This read-only task ran in the chat's own folders and saved no changes. To say more to it, use follow_up_task.".into());
+        }
         if task["result"]["changes"]["state"] != "ready" {
             return Err("This task has no verified saved changes.".into());
         }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
-import { isEngineEventEnvelope, MessageType, type NativeCheckpointFile, type NativeCheckpointPreview, type NativeCheckpointsResponse, type NativeRestoreResult, type NativeRestoreState } from '@/shared';
+import { isEngineEventEnvelope, MessageType, type NativeCheckpointFile, type NativeCheckpointPreview, type NativeWorkspaceSnapshotRoot, type NativeCheckpointsResponse, type NativeRestoreResult, type NativeRestoreState } from '@/shared';
 import { DiffCards } from '@/components/ReviewSheet/DiffCards';
 import { buildDiffCards, diffOfTexts } from '@/components/ReviewSheet/diffRows';
 import { ConversationDialog } from './ConversationDialog';
@@ -31,33 +31,62 @@ function FilePreview({ file, workingDir }: { file: NativeCheckpointFile; working
   const encoding = file.encoding && file.encoding.toLowerCase() !== 'utf-8' ? ` · ${file.encoding}` : '';
   return <details className="rounded-lg border border-border-subtle p-3" open>
     <summary className="break-all text-sm font-medium" title={file.path}>
-      {projectRelativePath(file.path, workingDir)}{encoding}{file.action === 'delete' ? ` · ${t('checkpoints.deleteFile')}` : ''}
+      {projectRelativePath(file.path, workingDir)}{encoding}{file.action === 'delete' ? ` · ${t('checkpoints.deleteFile')}` : ''}{file.source === 'command' ? ` · ${t('checkpoints.snapshot.commandFile')}` : ''}
     </summary>
     {file.conflict && <p role="alert" className="my-2 text-sm text-state-error-fg">{file.conflict}</p>}
-    <div className="mt-2"><DiffCards cards={cards} /></div>
+    {file.binary || file.textOmitted
+      ? <p className="mt-2 text-xs text-text-secondary">{t(file.binary ? 'checkpoints.snapshot.binary' : 'checkpoints.snapshot.textOmitted')}</p>
+      : <div className="mt-2"><DiffCards cards={cards} filePath={file.path} /></div>}
   </details>;
+}
+
+/** What the snapshots hold and what they do not: a restore must never look more complete than it is. */
+function SnapshotCoverage({ roots }: { roots: NativeWorkspaceSnapshotRoot[] }) {
+  const { t } = useTranslation('chat');
+  return <div role="note" className="space-y-1 rounded-lg border border-border-default p-3 text-sm text-text-secondary">
+    {roots.map(root => <div key={root.root} className="space-y-1">
+      <p className="break-all">{t(`checkpoints.snapshot.status.${root.status}`, { root: root.root })}{root.note ? ` (${root.note})` : ''}</p>
+      {root.partial && <p role="alert" className="text-state-warning-fg">{t('checkpoints.snapshot.partial')}</p>}
+      {root.skippedCount > 0 && <details>
+        <summary>{t('checkpoints.snapshot.skipped', { count: root.skippedCount })}</summary>
+        {root.skipped.map(file => <p key={file.path} className="break-all text-xs">{file.path} · {t(`checkpoints.snapshot.skipReason.${file.reason}`, { defaultValue: file.reason })}</p>)}
+      </details>}
+      {root.left.length > 0 && <div>
+        <p>{t('checkpoints.snapshot.left')}</p>
+        {root.left.map(file => <p key={file.path} className="break-all text-xs">{file.path} · {t(`checkpoints.snapshot.leftReason.${file.reason}`, { defaultValue: file.reason })}</p>)}
+      </div>}
+    </div>)}
+    <p className="text-xs">{t('checkpoints.snapshot.limits')}</p>
+  </div>;
 }
 
 /** A new keyed scope discards every in-flight response when the session changes. */
 export interface NativeChildCheckpointScope { sessionId: string; workingDir: string; rootSessionId: string; rootRunId: string; taskId: string }
-export function NativeCheckpointsDialog({ onClose, messageId, childScope }: { onClose: () => void; messageId?: string; childScope?: NativeChildCheckpointScope }) {
+/**
+ * With [onUndone] the dialog is "Undo this turn": the same preview and confirmation as a restore, and
+ * when the files are back, or a turn had none to put back, it hands over to take the conversation back
+ * (a fork ending before the send, which leaves this chat as it is). Only a restore that finished as
+ * `completed` hands over: a cancelled or failed one, or one that needs recovery, stops here with its
+ * files accounted for in the result, and the conversation stays where it is.
+ */
+export function NativeCheckpointsDialog({ onClose, messageId, childScope, onUndone }: { onClose: () => void; messageId?: string; childScope?: NativeChildCheckpointScope; onUndone?: () => void }) {
   const { currentSessionId, workingDirectory } = useSessionContext();
   const { t } = useTranslation('chat');
   const native = useNativeTasks();
   const workflow = useWorkflowStateOrNull();
   // Only a chat that really delegated work has child checkpoints to explain.
   const hasChildren = !!native?.group?.tasks.length;
-  return <ConversationDialog title={t('checkpoints.title')} onClose={onClose}>
+  return <ConversationDialog title={t(onUndone ? 'undoTurn.title' : 'checkpoints.title')} onClose={onClose}>
     {!childScope && hasChildren && <div className="space-y-2 px-4 pt-4 text-sm text-text-secondary"><p>{t('delegation.rootCheckpointScope')}</p>
       {workflow && <button type="button" className="text-text-link underline" onClick={() => { onClose(); workflow.openPanel(); }}>{t('delegation.checkpoints')}</button>}
     </div>}
     {(childScope?.sessionId ?? currentSessionId) && (childScope?.workingDir ?? workingDirectory)
-      ? <CheckpointContent key={`${childScope?.sessionId ?? currentSessionId}:${childScope?.workingDir ?? workingDirectory}`} sessionId={childScope?.sessionId ?? currentSessionId!} workingDir={childScope?.workingDir ?? workingDirectory!} childScope={childScope} messageId={messageId} />
+      ? <CheckpointContent key={`${childScope?.sessionId ?? currentSessionId}:${childScope?.workingDir ?? workingDirectory}`} sessionId={childScope?.sessionId ?? currentSessionId!} workingDir={childScope?.workingDir ?? workingDirectory!} childScope={childScope} messageId={messageId} onUndone={onUndone} />
       : <p className="p-4 text-sm text-text-secondary">{t('checkpoints.noSession')}</p>}
   </ConversationDialog>;
 }
 
-function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { sessionId: string; workingDir: string; messageId?: string; childScope?: NativeChildCheckpointScope }) {
+function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUndone }: { sessionId: string; workingDir: string; messageId?: string; childScope?: NativeChildCheckpointScope; onUndone?: () => void }) {
   const { t, i18n } = useTranslation('chat');
   const { send, subscribe } = useBridgeContext();
   const { confirmDialog, confirm } = useConfirmDialog();
@@ -69,6 +98,8 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
   const [result, setResult] = useState<NativeRestoreResult | null>(null);
   const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  // Undo of a turn the ledger has no row for: it wrote no file, so only the conversation goes back.
+  const [noCheckpoint, setNoCheckpoint] = useState(false);
   const alive = useRef(true);
   const listGeneration = useRef(0);
   const previewGeneration = useRef(0);
@@ -110,7 +141,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
       }
       if (event.type.startsWith('checkpoint_')) void load();
     });
-    const reload = subscribe(MessageType.SESSION_LOADED, message => { if (message.payload?.sessionId === sessionId) {
+    const reload = subscribe(MessageType.SESSION_LOADED, message => { if (message.payload?.sessionId === sessionId && !message.payload?.prepend) {
       previewGeneration.current++; setPreview(null); setBusy(current => current === 'preview' ? null : current); void load();
     } });
     return () => { unsubscribe(); reload(); };
@@ -130,8 +161,9 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
     autoSelected.current = true;
     const checkpoint = page.checkpoints.find(row => row.messageId === messageId);
     if (checkpoint && !page.recovery && !active) void showPreview(checkpoint.checkpointId);
+    else if (!checkpoint && onUndone) setNoCheckpoint(true);
     else if (!checkpoint) setError(t('checkpoints.noCheckpoint'));
-  }, [messageId, page, active, showPreview, t]);
+  }, [messageId, page, active, showPreview, t, onUndone]);
 
   const restore = async (resolution?: 'rollback' | 'keep_current') => {
     const recovery = page?.recovery;
@@ -146,6 +178,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
         { ...scope, ...(resolution ? { restoreId, resolution } : { previewId: restoreId }) }, { timeout: 60_000 }));
       if (!alive.current) return;
       setResult(response); setActive(null);
+      if (!resolution && response.status === 'completed') onUndone?.();
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : String(e)); }
     finally { if (alive.current) { setBusy(null); setCancelling(false); void load(); } }
   };
@@ -171,14 +204,27 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
   // Restoring writes files, so it is one action per turn and it asks first.
   const restoreAfterConfirm = async () => {
     const ok = await confirm({
-      title: t('checkpoints.confirmTitle'),
-      message: t('checkpoints.confirmMessage'),
-      confirmLabel: t('checkpoints.restore'),
+      title: t(onUndone ? 'undoTurn.confirmTitle' : 'checkpoints.confirmTitle'),
+      message: t(onUndone ? 'undoTurn.confirmMessage' : 'checkpoints.confirmMessage'),
+      confirmLabel: t(onUndone ? 'undoTurn.button' : 'checkpoints.restore'),
       variant: 'danger',
     });
     if (ok) await restore();
   };
+  // Nothing to write: a turn the ledger has no row for, or one whose files are already as they were.
+  const nothingToRestore = !!onUndone && !busy && !active && !recovery
+    && (noCheckpoint || (!!preview && preview.files.length === 0 && preview.conflicts.length === 0));
+  const undoConversationOnly = async () => {
+    const ok = await confirm({
+      title: t('undoTurn.confirmTitle'),
+      message: t('undoTurn.noFiles'),
+      confirmLabel: t('undoTurn.button'),
+      variant: 'danger',
+    });
+    if (ok) onUndone?.();
+  };
   return <div className="space-y-4 overflow-auto p-4" aria-busy={!!busy}>
+    {onUndone && <p className="text-sm">{t('undoTurn.explains')}</p>}
     {/* Three paragraphs, one size: they are one explanation of what this list
         covers, not three levels of it. */}
     <p className="text-sm text-text-secondary">{t('checkpoints.coverage')}</p>
@@ -217,6 +263,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
           <p className="m-0 text-xs text-text-secondary" title={checkpoint.createdAt}>
             {day(checkpoint.createdAt)} · {t('checkpoints.files', { count: checkpoint.fileCount })}
             {checkpoint.commandCount > 0 ? ` · ${t('checkpoints.commands', { count: checkpoint.commandCount })}` : ''}
+            {checkpoint.commandFileCount ? ` · ${t('checkpoints.snapshot.commandFiles', { count: checkpoint.commandFileCount })}` : ''}
             {/* A recorded turn needs no word of its own; anything else does. */}
             {checkpoint.status && checkpoint.status !== 'recorded' ? ` · ${t('checkpoints.stateNeedsAttention')}` : ''}
           </p>
@@ -228,7 +275,11 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
       </div>
     </div>)}
     {busy === 'preview' && <p role="status" className="text-sm">{t('checkpoints.previewing')}</p>}
-    {preview && <section className="space-y-3" aria-label={t('checkpoints.preview')}>
+    {nothingToRestore && <section className="space-y-3">
+      <p className="text-sm text-text-secondary">{t('undoTurn.noFiles')}</p>
+      <button type="button" onClick={() => void undoConversationOnly()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t('undoTurn.button')}</button>
+    </section>}
+    {preview && !nothingToRestore && <section className="space-y-3" aria-label={t('checkpoints.preview')}>
       <h3 className="text-sm font-medium">{t('checkpoints.preview')}</h3>
       {/* What the action will do, before it does it. */}
       <p className="text-sm text-text-secondary">{t('checkpoints.restoreExplains')}</p>
@@ -238,10 +289,11 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope }: { s
         <p className="text-sm text-text-secondary">{t('checkpoints.commandEffectsDetail')}</p>
         {preview.commandInspectionRequired && <p role="alert" className="text-sm text-state-warning-fg">{t('checkpoints.commandUnknown')}</p>}
       </div>}
+      {!!preview.workspaceSnapshot?.roots.length && <SnapshotCoverage roots={preview.workspaceSnapshot.roots} />}
       {preview.conflicts.map((conflict, index) => <p role="alert" key={`${conflict.path}:${index}`} className="break-all text-sm text-state-error-fg">{conflict.path}: {conflict.reason}</p>)}
       {preview.files.map(file => <FilePreview key={file.path} file={file} workingDir={workingDir} />)}
       {!preview.canRestore && <p role="alert" className="text-sm text-state-warning-fg">{t('checkpoints.blocked')}</p>}
-      <button type="button" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restoreAfterConfirm()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t('checkpoints.restore')}</button>
+      <button type="button" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restoreAfterConfirm()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t(onUndone ? 'undoTurn.button' : 'checkpoints.restore')}</button>
     </section>}
     {confirmDialog}
   </div>;

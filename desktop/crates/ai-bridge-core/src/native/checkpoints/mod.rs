@@ -1,7 +1,12 @@
-//! Exact-byte, app-owned file checkpoints. Commands and MCP effects are deliberately outside this ledger.
+//! Exact-byte, app-owned file checkpoints. This ledger records what the file tools wrote; what
+//! commands changed in a Git work tree is restored from the per-turn snapshots of [`workspace`]. MCP
+//! effects, and whatever a snapshot does not hold, are deliberately outside both.
 mod storage;
 #[cfg(test)]
 mod tests;
+pub(crate) mod workspace;
+#[cfg(test)]
+mod workspace_tests;
 use super::{
     store,
     tools::{files, paths},
@@ -20,7 +25,9 @@ use std::{
 };
 pub use storage::MutationContext;
 use storage::*;
-pub(crate) use storage::{finish_mutation, prepare_absent_mutation, prepare_mutation};
+pub(crate) use storage::{
+    amend_mutation, finish_mutation, prepare_absent_mutation, prepare_mutation, Mutation,
+};
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -88,6 +95,8 @@ struct PlannedFile {
     path: PathBuf,
     original: FileState,
     target: FileState,
+    /// Where a file a command changed gets its target from; `None` for a file of the ledger.
+    snapshot: Option<workspace::Source>,
 }
 struct Preview {
     session: String,
@@ -113,6 +122,10 @@ struct RestoreFile {
     rollback_staged_identity: Option<crate::search::fs::FileStamp>,
     rollback_state: Option<FileState>,
     status: String,
+    /// Restored from a workspace snapshot: it never joins the ledger's chain of a later preview,
+    /// where the snapshots account for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    snapshot: bool,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -178,10 +191,15 @@ impl Checkpoints {
         &self,
         journal_dir: &Path,
         session: &str,
+        run: &str,
         execution_root: &Path,
     ) -> Result<Vec<PathBuf>, String> {
         let mut paths = Vec::new();
         for mutation in read_manifests::<Mutation>(journal_dir, "mutations")? {
+            // An earlier task of a followed-up child had a worktree of its own.
+            if mutation.session_id == session && mutation.run_id != run {
+                continue;
+            }
             if mutation.session_id != session || mutation.canonical_root != execution_root {
                 return Err(
                     "Child checkpoint ownership does not match its execution worktree".into(),
@@ -324,12 +342,29 @@ impl Checkpoints {
         session: &str,
         roots: &[PathBuf],
     ) -> Result<Inspection, String> {
+        let (dir, mutations, restores) = self.ledger(runtime, cwd, session, roots)?;
+        let records = runtime.store.read(cwd, session)?;
+        Ok((dir, records, mutations, restores))
+    }
+    /// What `inspect` finds without reading the journal, which the start of every turn does not need:
+    /// the journal of a chat that ran for days is long.
+    fn ledger(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        roots: &[PathBuf],
+    ) -> Result<(PathBuf, Vec<Mutation>, Vec<Restore>), String> {
         if !runtime.store.exists(cwd, session) {
             return Err("Native conversation not found".into());
         }
-        let records = runtime.store.read(cwd, session)?;
         let dir = runtime.store.directory(cwd, session)?;
         let mut mutations = read_manifests::<Mutation>(&dir, "mutations")?;
+        // Each task of a followed-up child has its own worktree: these roots answer for one of them.
+        let followed_up = runtime.store.has_follow_ups(cwd, session)?;
+        if followed_up {
+            mutations.retain(|m| roots.contains(&m.canonical_root));
+        }
         for m in &mut mutations {
             if m.schema_version != 1
                 || m.session_id != session
@@ -366,6 +401,9 @@ impl Checkpoints {
             }
         }
         let mut restores = read_manifests::<Restore>(&dir, "restores")?;
+        if followed_up {
+            restores.retain(|r| r.roots == roots);
+        }
         for r in &mut restores {
             if r.schema_version != 1 || r.session_id != session || r.roots != roots {
                 return Err("Restore workspace changed or manifest is invalid".into());
@@ -384,8 +422,8 @@ impl Checkpoints {
                         .map_err(|e| e.to_string())?
                         .to_string_lossy(),
                 )?;
-                f.original.bytes(&dir)?;
-                f.target.bytes(&dir)?;
+                f.original.check_kept(&dir)?;
+                f.target.check_kept(&dir)?;
                 if !terminal {
                     classify_file(f, roots);
                 }
@@ -411,9 +449,10 @@ impl Checkpoints {
             }
         }
         mutations.sort_by_key(|m| m.intent_seq);
-        Ok((dir, records, mutations, restores))
+        Ok((dir, mutations, restores))
     }
-    /// Approved commands dispatched in a turn. Their file effects are outside this ledger.
+    /// Approved commands dispatched in a turn. Their file effects are outside this ledger; the
+    /// workspace snapshots account for them.
     fn commands(records: &[Value], run: &str) -> (Vec<Value>, bool) {
         let mut out: Vec<Value> = Vec::new();
         for record in records.iter().filter(|r| r["runId"] == run) {
@@ -456,7 +495,7 @@ impl Checkpoints {
         roots: &[PathBuf],
         path: &Path,
     ) -> Result<RecordedChain, String> {
-        let (dir, _, mutations, _) = self.inspect(runtime, cwd, session, roots)?;
+        let (dir, mutations, _) = self.ledger(runtime, cwd, session, roots)?;
         let selected = mutations
             .iter()
             .filter(|m| m.state == "applied")
@@ -488,7 +527,8 @@ impl Checkpoints {
         session: &str,
         roots: &[PathBuf],
     ) -> Result<Value, String> {
-        let (_, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
+        let (dir, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
+        let snapshots = workspace::read_snapshots(&dir);
         let mut checkpoints = vec![];
         for record in records.iter().filter(|r| {
             matches!(
@@ -502,7 +542,13 @@ impl Checkpoints {
                 .filter(|m| m.run_id == run && m.state == "applied")
                 .map(|m| m.relative_path.clone())
                 .collect();
-            if paths.is_empty() {
+            let edited = mutations
+                .iter()
+                .filter(|m| m.run_id == run && m.state == "applied")
+                .filter_map(|m| m.path().ok())
+                .collect();
+            let command_files = workspace::command_files(&snapshots, &records, run, &edited);
+            if paths.is_empty() && command_files == 0 {
                 continue;
             }
             let applied = record["event"]["type"] == "native_apply";
@@ -526,13 +572,29 @@ impl Checkpoints {
             } else {
                 record["event"]["messageId"].clone()
             };
-            checkpoints.push(json!({"checkpointId":run,"runId":run,"messageId":message_id,"turnSeq":record["seq"],"createdAt":record["timestamp"],"label":label,"fileCount":paths.len(),"commandCount":Self::commands(&records, run).0.len(),"status":"recorded"}));
+            checkpoints.push(json!({"checkpointId":run,"runId":run,"messageId":message_id,"turnSeq":record["seq"],"createdAt":record["timestamp"],"label":label,"fileCount":paths.len(),"commandFileCount":command_files,"commandCount":Self::commands(&records, run).0.len(),"status":"recorded"}));
         }
         let recovery=restores.iter().find(|r|r.state=="recovery_required").map(Restore::response).or_else(||mutations.iter().find(|m|m.state=="uncertain").map(|m|json!({"restoreId":m.mutation_id,"checkpointId":m.run_id,"status":"recovery_required","files":[{"path":m.path().ok(),"status":"conflicted"}],"error":"A file mutation was interrupted and its outcome is uncertain. Keep current files to acknowledge it."})));
         Ok(
             json!({"checkpoints":checkpoints,"restore":restores.last().map(Restore::response),"recovery":recovery}),
         )
     }
+    /// The ledger's preview and the files of the workspace snapshots, as one preview. Checking the
+    /// snapshots is bounded and never fails the preview: what it could not check is reported.
+    pub async fn preview_workspace(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        checkpoint: &str,
+        roots: &[PathBuf],
+    ) -> Result<Value, String> {
+        let dir = runtime.store.directory(cwd, session)?;
+        let records = runtime.store.read(cwd, session)?;
+        let plan = workspace::plan(&dir, &records, checkpoint, roots).await;
+        self.preview_with(runtime, cwd, session, checkpoint, roots, plan)
+    }
+    #[cfg(test)]
     pub fn preview(
         &self,
         runtime: &NativeRuntime,
@@ -540,6 +602,18 @@ impl Checkpoints {
         session: &str,
         checkpoint: &str,
         roots: &[PathBuf],
+    ) -> Result<Value, String> {
+        let plan = workspace::Plan::default();
+        self.preview_with(runtime, cwd, session, checkpoint, roots, plan)
+    }
+    fn preview_with(
+        &self,
+        runtime: &NativeRuntime,
+        cwd: &str,
+        session: &str,
+        checkpoint: &str,
+        roots: &[PathBuf],
+        mut snapshots: workspace::Plan,
     ) -> Result<Value, String> {
         let (dir, records, mutations, restores) = self.inspect(runtime, cwd, session, roots)?;
         let selected = records
@@ -573,7 +647,7 @@ impl Checkpoints {
             .collect::<Result<Vec<_>, String>>()?;
         for restore in &restores {
             if restore.journal_seq >= turn {
-                for f in &restore.files {
+                for f in restore.files.iter().filter(|f| !f.snapshot) {
                     let endpoint = if restore.state == "completed" {
                         f.applied_state.clone()
                     } else if matches!(restore.state.as_str(), "cancelled" | "failed") {
@@ -594,10 +668,11 @@ impl Checkpoints {
         }
         operations.sort_by_key(|o| o.0);
         let mut folded: BTreeMap<PathBuf, (FileState, FileState)> = BTreeMap::new();
+        let mut broken = std::collections::BTreeSet::new();
         for (_, path, before, after) in operations {
             if let Some((_, head)) = folded.get_mut(&path) {
                 if !head.chain_eq(&before) {
-                    conflicts.push(json!({"path":path,"reason":"An intervening file change breaks checkpoint continuity."}));
+                    broken.insert(path.clone());
                 }
                 *head = after;
             } else {
@@ -614,6 +689,20 @@ impl Checkpoints {
                 }
                 Err(e) => Some(e),
             };
+            // A command that changed a file the agent also edited breaks the ledger's chain. The
+            // snapshots saw it happen in the turn, so their answer stands; a change they did not
+            // see stays the conflict it is. Without such a change the ledger's exact bytes win.
+            let chain_break = broken
+                .contains(&path)
+                .then(|| "An intervening file change breaks checkpoint continuity.".to_owned());
+            let ledger_conflict = chain_break.is_some() || conflict.is_some();
+            if ledger_conflict && snapshots.takes_over(&path) {
+                continue;
+            }
+            snapshots.remove(&path);
+            if let Some(reason) = &chain_break {
+                conflicts.push(json!({"path":path,"reason":reason}));
+            }
             if let Some(reason) = &conflict {
                 conflicts.push(json!({"path":path,"reason":reason}));
             }
@@ -629,7 +718,25 @@ impl Checkpoints {
                 path,
                 original,
                 target,
+                snapshot: None,
             });
+        }
+        let snapshot_covered = snapshots.covered;
+        let coverage = std::mem::take(&mut snapshots.coverage);
+        conflicts.append(&mut snapshots.conflicts);
+        for row in std::mem::take(&mut snapshots.rows) {
+            if let Some(reason) = &row.conflict {
+                conflicts.push(json!({"path":row.path,"reason":reason}));
+            }
+            display.push(row.display);
+            if let (None, Some(original), Some(source)) = (row.conflict, row.original, row.source) {
+                plan.push(PlannedFile {
+                    path: row.path,
+                    original,
+                    target: FileState::raw_target(&dir, None, None)?,
+                    snapshot: Some(source),
+                });
+            }
         }
         let id = uuid::Uuid::new_v4().to_string();
         let expires = Instant::now() + Duration::from_secs(300);
@@ -658,7 +765,7 @@ impl Checkpoints {
         }
         let (commands, command_inspection_required) = Self::commands(&records, checkpoint);
         Ok(
-            json!({"previewId":id,"checkpointId":checkpoint,"expiresAt":crate::time::iso_from_millis(crate::time::now_millis()+300_000),"journalSeq":seq,"files":display,"conflicts":conflicts,"canRestore":can_restore,"commands":commands,"commandInspectionRequired":command_inspection_required,"commandChangesExcluded":true,"mcpEffectsExcluded":true}),
+            json!({"previewId":id,"checkpointId":checkpoint,"expiresAt":crate::time::iso_from_millis(crate::time::now_millis()+300_000),"journalSeq":seq,"files":display,"conflicts":conflicts,"canRestore":can_restore,"commands":commands,"commandInspectionRequired":command_inspection_required,"commandChangesExcluded":!snapshot_covered,"mcpEffectsExcluded":true,"workspaceSnapshot":coverage}),
         )
     }
     pub fn cancel(&self, session: &str, id: &str) -> Result<Value, String> {
@@ -695,7 +802,7 @@ impl Checkpoints {
             return Ok(restore.response());
         }
         self.check_recovery(roots, None)?;
-        let preview = lock(&self.previews)
+        let mut preview = lock(&self.previews)
             .remove(id)
             .ok_or("Checkpoint preview is expired, stale or already consumed")?;
         if preview.session != session
@@ -712,6 +819,9 @@ impl Checkpoints {
         for lock in &locks {
             guards.push(lock.lock().await);
         }
+        // Every byte a snapshot holds is kept before the first write, so a snapshot that cannot be
+        // read fails here with nothing touched and the record stands alone after pruning.
+        workspace::materialize(&dir, &mut preview.files).await?;
         let mut restore = Restore {
             schema_version: 1,
             restore_id: id.into(),
@@ -726,6 +836,7 @@ impl Checkpoints {
                 .map(|f| RestoreFile {
                     path: f.path,
                     attempted: false,
+                    snapshot: f.snapshot.is_some(),
                     original: f.original,
                     target: f.target,
                     staged_identity: None,
@@ -743,6 +854,7 @@ impl Checkpoints {
         lock(&self.cancels).insert(key.clone(), cancel.clone());
         let result = self.apply(runtime, cwd, &dir, &mut restore, &cancel).await;
         lock(&self.cancels).remove(&key);
+        workspace::after_restore(runtime, cwd, session, &dir, id, roots).await;
         result
     }
     async fn apply(
@@ -758,6 +870,11 @@ impl Checkpoints {
         for f in &mut restore.files {
             if !f.original.matches(&restore.roots, &f.path, true)? {
                 return Err("File changed after preview; no files were restored".into());
+            }
+            if f.snapshot && f.target.exists {
+                if let Some(parent) = f.path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
             }
             let stage = f
                 .target
@@ -921,7 +1038,12 @@ impl Checkpoints {
                         &r.state
                     }
         }) {
-            let message=format!("Workspace file restore {}: {}. Files: {}. Conversation history was retained. Command changes and MCP effects are outside checkpoint coverage. Inspect the current workspace before acting; never replay earlier tools automatically.",r.restore_id,r.state,r.files.iter().map(|f|f.path.to_string_lossy()).collect::<Vec<_>>().join(", "));
+            let coverage = if r.files.iter().any(|f| f.snapshot) {
+                "Files commands changed in a Git work tree were restored from a workspace snapshot; ignored and oversized files, effects outside the folders, running processes, databases and MCP effects were not."
+            } else {
+                "Command changes and MCP effects are outside checkpoint coverage."
+            };
+            let message=format!("Workspace file restore {}: {}. Files: {}. Conversation history was retained. {coverage} Inspect the current workspace before acting; never replay earlier tools automatically.",r.restore_id,r.state,r.files.iter().map(|f|f.path.to_string_lossy()).collect::<Vec<_>>().join(", "));
             let message = if r.state == "resolved" {
                 format!("{message} The user kept current files; they may differ from earlier conversation and tool results.")
             } else {
@@ -956,7 +1078,7 @@ impl Checkpoints {
         if !runtime.store.exists(cwd, session) {
             return Ok(());
         }
-        let (dir, _, mutations, mut restores) = self.inspect(runtime, cwd, session, roots)?;
+        let (dir, mutations, mut restores) = self.ledger(runtime, cwd, session, roots)?;
         for mutation in mutations {
             if mutation.state == "uncertain" {
                 return Err("An uncertain native file mutation requires recovery".into());
@@ -1011,6 +1133,7 @@ impl Checkpoints {
                 files: vec![RestoreFile {
                     path: m.path()?,
                     attempted: false,
+                    snapshot: false,
                     original: m.before.clone(),
                     target: m.after.clone(),
                     staged_identity: None,
@@ -1066,6 +1189,7 @@ impl Checkpoints {
         r.notice_recorded = false;
         r.save(&dir)?;
         self.notice(runtime, cwd, &dir, r)?;
+        workspace::after_restore(runtime, cwd, session, &dir, id, roots).await;
         let mut result = r.response();
         if r.state == "resolved" {
             result["status"] = json!("completed");

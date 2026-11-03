@@ -34,10 +34,19 @@ interface Props {
   onDismiss: () => void;
   /** Show the question again after its answer could not be sent. */
   onRestore?: () => void;
+  /**
+   * A question from the built-in agent: answered through its pending tool request. The card leaves
+   * when the core has it, so a failed answer needs no restore; the core's reason is shown instead.
+   */
+  native?: {
+    answer: (answers: Record<string, string>) => Promise<void>;
+    decline: () => Promise<void>;
+    error?: string;
+  };
 }
 
 export const AskUserQuestionInputPanel = (props: Props) => {
-  const { toolUse, controlRequestId, onDismiss, onRestore } = props;
+  const { toolUse, controlRequestId, onDismiss, onRestore, native } = props;
   const api = useApi();
   const { stop } = useChatStreamContext();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -54,13 +63,20 @@ export const AskUserQuestionInputPanel = (props: Props) => {
     ? form.currentQuestion.question
     : undefined;
 
+  const nativeError = native?.error;
+  useEffect(() => {
+    if (nativeError) toast.error(nativeError);
+  }, [nativeError]);
+
   const handleCancel = useCallback(() => {
-    if (controlRequestId) {
+    if (native) {
+      void native.decline();
+    } else if (controlRequestId) {
       api.tools.deny(toolUse.id, controlRequestId).catch((error) => reportResponseFailure(error, onRestore));
     }
     stop();
     onDismiss();
-  }, [toolUse.id, controlRequestId, api, onDismiss, onRestore, stop]);
+  }, [toolUse.id, controlRequestId, api, onDismiss, onRestore, stop, native]);
 
   // Esc: deny and stop, but only when nothing else that takes Escape is open
   // (a picker, the drawer, a dialog, a mention list) and the key is aimed at the
@@ -79,6 +95,10 @@ export const AskUserQuestionInputPanel = (props: Props) => {
   const handleSubmit = () => {
     const result = form.submitCurrent();
     if (result !== null) {
+      if (native) {
+        void native.answer(form.buildAnswersRecord());
+        return;
+      }
       if (controlRequestId) {
         // A control_request was received: reply with a control_response
         api.tools.respond(toolUse.id, result, {

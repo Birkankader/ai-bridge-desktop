@@ -217,7 +217,16 @@ async fn a_chat_request_marks_its_cache_points_and_extends_the_request_before_it
         assert!(cache_marked(&request["system"][0]));
         let messages = request["messages"].as_array().unwrap();
         let blocks = messages.last().unwrap()["content"].as_array().unwrap();
-        assert!(cache_marked(blocks.last().unwrap()));
+        // The notices that change between requests come after the marker.
+        let conversation_end = blocks
+            .iter()
+            .rfind(|block| {
+                !block["text"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with("Notice from"))
+            })
+            .unwrap();
+        assert!(cache_marked(conversation_end));
         let marked = messages
             .iter()
             .flat_map(|message| message["content"].as_array().unwrap())
@@ -233,6 +242,18 @@ async fn a_chat_request_marks_its_cache_points_and_extends_the_request_before_it
         first["messages"].as_array().unwrap(),
         second["messages"].as_array().unwrap(),
     );
+    let conversation = |messages: &[Value]| {
+        messages
+            .iter()
+            .flat_map(|message| message["content"].as_array().unwrap().clone())
+            .filter(|block| {
+                !block["text"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with("Notice from"))
+            })
+            .collect::<Vec<_>>()
+    };
+    let (old, new) = (conversation(old), conversation(new));
     assert_eq!(new[..old.len()], old[..]);
 
     // The prompt's size counts what the cache covered, as the context budget needs it to.
@@ -585,6 +606,8 @@ async fn a_refusal_never_becomes_a_compaction_summary_or_a_sampling_result() {
         id: "refusal".into(),
         public: json!({"id":"refusal","name":"Refusal","protocol":"anthropic_messages","endpoint":gateway.endpoint,"model":"claude-test-exact"}),
         api_key: "mock-native-secret".into(),
+        simulation: None,
+        oauth: None,
     };
     let messages = vec![json!({"role":"user","content":"Summarize the conversation."})];
     let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));

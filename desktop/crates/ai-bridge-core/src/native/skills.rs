@@ -72,7 +72,7 @@ fn not_listed() -> String {
 }
 
 /// `name` and `description` are both required frontmatter keys of a skill.
-fn frontmatter(text: &str) -> Option<(String, String)> {
+pub(super) fn frontmatter(text: &str) -> Option<(String, String)> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text.lines();
     if lines.next()?.trim_end() != "---" {
@@ -223,8 +223,25 @@ impl Skills {
                 });
             }
         }
+        for (name, description, _) in self.plugin_skills() {
+            if !skills.iter().any(|skill| skill.name == name) {
+                skills.push(Installed {
+                    name,
+                    description,
+                    problem: None,
+                    bundled: false,
+                });
+            }
+        }
         skills.sort_by(|a, b| a.name.cmp(&b.name));
         skills
+    }
+
+    fn plugin_skills(&self) -> Vec<(String, String, String)> {
+        self.dir
+            .parent()
+            .map(|data_dir| super::plugins::Plugins::at(data_dir).skills())
+            .unwrap_or_default()
     }
 
     /// The settings list: every installed skill with whether it is enabled, and the notice when the
@@ -341,10 +358,13 @@ impl Skills {
         }
         let path = self.dir.join(name);
         let Ok(metadata) = std::fs::symlink_metadata(&path) else {
-            let (_, text) = self
-                .bundled
-                .iter()
-                .find(|(bundled, _)| *bundled == name)
+            if let Some((_, text)) = self.bundled.iter().find(|(bundled, _)| *bundled == name) {
+                return Ok(json!({"name": name, "content": text, "truncated": false}));
+            }
+            let (_, _, text) = self
+                .plugin_skills()
+                .into_iter()
+                .find(|(skill, ..)| skill == name)
                 .ok_or_else(not_listed)?;
             return Ok(json!({"name": name, "content": text, "truncated": false}));
         };

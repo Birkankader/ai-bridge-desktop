@@ -366,15 +366,18 @@ mod tests {
     #[tokio::test]
     async fn a_clean_install_with_no_harness_named_answers_the_built_in_runtime() {
         // No settings file at all: the clean install, which gets the built-in
-        // agent. Its catalogue comes from the provider profile (empty here), and
-        // no external CLI is started.
+        // agent. Its catalogue comes from the provider profile, which names the
+        // default model before any is configured, and no external CLI is started.
         let rig = TestRig::new();
         let project = rig.project_dir("p");
         assert!(!rig.paths.settings_file().exists());
         let ack = ack_of(&rig, "GET_CLI_CONFIG", json!({ "workingDir": project })).await;
         assert_eq!(ack["status"], "ok");
         let response = &ack["controlResponse"]["response"]["response"];
-        assert_eq!(response["models"], json!([]));
+        assert_eq!(
+            response["models"][0]["value"],
+            crate::native::config::DEFAULT_MODEL
+        );
         assert_eq!(response["commands"], json!([]));
         assert_eq!(
             ack.as_object().unwrap().keys().collect::<Vec<_>>(),

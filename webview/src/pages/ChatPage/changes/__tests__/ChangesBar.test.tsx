@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { announceGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
 import { ChangesBar } from '../ChangesBar';
 import type { SessionFileChange } from '../sessionChanges';
 
 const sheet = vi.hoisted(() => ({ openProposal: vi.fn(), openSessionChanges: vi.fn(), close: vi.fn() }));
+const bridge = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@/components/ReviewSheet', () => ({ useReviewSheet: () => sheet }));
+vi.mock('@/api/bridge/BridgeClient', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/api/bridge/BridgeClient')>()),
+  getBridgeClient: () => ({ request: bridge.request }),
+}));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => ({ workingDirectory: '/repo' }) }));
 
 afterEach(() => {
@@ -67,5 +73,67 @@ describe('ChangesBar', () => {
     fireEvent.click(screen.getByRole('button', { name: /catalog\.test\.ts/ }));
     expect(sheet.openProposal).toHaveBeenCalledExactlyOnceWith('t3');
     expect(sheet.openSessionChanges).not.toHaveBeenCalled();
+  });
+});
+
+describe('ChangesBar, what git says beyond the conversation', () => {
+  const inTree = (path: string) => ({ path, origPath: null, index: '.', worktree: 'M', kind: 'changed' as const });
+  const row = (container: HTMLElement) => container.querySelector('[data-changes-working-tree]');
+
+  beforeEach(() => {
+    bridge.request.mockReset().mockResolvedValue({
+      status: 'ok', repository: true, root: '/repo', branch: 'main', detached: false, upstream: null, ahead: 0, behind: 0,
+      files: [inTree('webview/src/catalog.tsx'), inTree('dist/out.js')],
+    });
+  });
+
+  it('does not run git until a turn with a command is over', async () => {
+    const { container } = render(<ChangesBar changes={[applied]} />);
+
+    await act(async () => { await Promise.resolve(); });
+    expect(bridge.request).not.toHaveBeenCalled();
+    expect(row(container)).toBeNull();
+  });
+
+  it('adds a row for what no tool call edited, and leaves out what one did', async () => {
+    const { container } = render(<ChangesBar changes={[applied]} askGit />);
+
+    await waitFor(() => expect(row(container)).not.toBeNull());
+    expect(row(container)?.getAttribute('title')).toBe('dist/out.js');
+  });
+
+  it('draws the row alone when no tool call edited anything', async () => {
+    const { container } = render(<ChangesBar changes={[]} askGit />);
+
+    await waitFor(() => expect(row(container)).not.toBeNull());
+    expect(screen.queryByText('1 file changed')).toBeNull();
+  });
+
+  it('drops the row when the Git panel has committed the file', async () => {
+    const { container } = render(<ChangesBar changes={[]} askGit />);
+    await waitFor(() => expect(row(container)).not.toBeNull());
+
+    bridge.request.mockResolvedValue({ status: 'ok', repository: true, root: '/repo', files: [] });
+    act(() => announceGitTreeMoved());
+
+    await waitFor(() => expect(row(container)).toBeNull());
+  });
+
+  it('runs no git on the Git panel\'s word until a turn with a command is over', async () => {
+    render(<ChangesBar changes={[applied]} />);
+
+    act(() => announceGitTreeMoved());
+    await act(async () => { await Promise.resolve(); });
+
+    expect(bridge.request).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for a folder that is no repository', async () => {
+    bridge.request.mockResolvedValue({ status: 'ok', repository: false, message: 'fatal: not a git repository' });
+    const { container } = render(<ChangesBar changes={[]} askGit />);
+
+    await waitFor(() => expect(bridge.request).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(container).toBeEmptyDOMElement();
   });
 });

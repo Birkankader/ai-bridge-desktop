@@ -12,6 +12,7 @@ import { useTranslation } from '@/i18n';
 import { insertIntoComposer } from '../ChatInput/composerEvents';
 import { PanelChrome } from './PanelChrome';
 import { FileViewer } from './FileViewer';
+import { ProjectSearch } from './ProjectSearch';
 import { FileContextMenu, type FileMenuAction, type FileMenuState } from './FileContextMenu';
 import { absolutePath, type DirEntry } from './panelFiles';
 import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
@@ -43,6 +44,7 @@ export function FilesPanel() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [focusPath, setFocusPath] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<{ line: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState<FileMenuState | null>(null);
   const tree = useRef<HTMLDivElement>(null);
@@ -102,6 +104,7 @@ export function FilesPanel() {
     (entry: DirEntry) => {
       if (!entry.isDirectory) {
         setViewing(entry.path);
+        setReveal(null);
         return;
       }
       setExpanded((current) => {
@@ -181,6 +184,7 @@ export function FilesPanel() {
       switch (action) {
         case 'view':
           setViewing(entry.path);
+          setReveal(null);
           break;
         case 'open':
           void send(MessageType.OPEN_FILE, {
@@ -217,6 +221,13 @@ export function FilesPanel() {
         onClose={closePanel}
       >
         <div className="flex w-64 shrink-0 flex-col border-e border-border-subtle">
+          <ProjectSearch
+            workingDir={workingDir}
+            onOpen={(path, line) => {
+              setViewing(path);
+              setReveal({ line });
+            }}
+          >
           <div
             ref={tree}
             role="tree"
@@ -249,6 +260,7 @@ export function FilesPanel() {
                     if (entry.isDirectory) toggle(entry);
                     else {
                       setViewing(entry.path);
+                      setReveal(null);
                     }
                   }}
                   onDoubleClick={() => entry.isDirectory && toggle(entry)}
@@ -279,10 +291,11 @@ export function FilesPanel() {
               );
             })}
           </div>
+          </ProjectSearch>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {viewing && workingDir ? (
-            <FileViewer workingDir={workingDir} path={viewing} onClose={() => setViewing(null)} />
+            <FileViewer workingDir={workingDir} path={viewing} reveal={reveal} onClose={() => setViewing(null)} />
           ) : (
             <p className="p-3 text-[0.923rem] text-text-secondary">{t('files.noFile')}</p>
           )}

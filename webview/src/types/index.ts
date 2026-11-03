@@ -61,6 +61,8 @@ export interface NativeToolProjection {
   status: 'running' | 'done' | 'error' | 'unknown' | 'declined' | 'not_started';
   /** The prefix rule that allowed this command without a card, if one did. */
   allowedByRule?: string;
+  /** The end of a running command's output, as it came. */
+  liveOutput?: string;
 }
 
 /** The goal of a native chat: the condition, how far it went and why it stopped. */
@@ -92,6 +94,8 @@ export class LoadedMessageDto {
   nativeImages?: NativeImageRecord[];
   /** One command hook of the user's own that had something to say. */
   nativeHook?: Extract<EngineEvent, { type: 'hook_run' }>;
+  /** The rule files of a folder's first built-in turn. */
+  nativeRulesNotice?: string[];
   type!: LoadedMessageType;
   uuid?: string;
   timestamp?: string;

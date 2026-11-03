@@ -102,6 +102,9 @@ pub(super) async fn save_settings(ctx: Ctx, request: Envelope) -> HandlerResult 
     if result.is_ok() && key == "cliPath" {
         ctx.services.user_env.refresh().await;
     }
+    if result.is_ok() && key == crate::app_update::UPDATE_CHANNEL_KEY {
+        ctx.services.app_updates.channel_changed();
+    }
     if result.is_ok() {
         let merged = ctx.services.settings.read_merged(working_dir).await;
         let mut payload = fields([

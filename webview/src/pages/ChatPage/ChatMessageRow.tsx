@@ -13,6 +13,8 @@ interface Props {
   sessionId: string | null;
   onRetry: (messageId: string) => void;
   enabled: boolean;
+  /** A long chat skips the layout and paint of this row while it is far away. */
+  skipDistant?: boolean;
   sectionKey?: string;
   /** A row inside a step card: no bookmark button and no room kept for one. */
   plain?: boolean;
@@ -25,7 +27,7 @@ interface Props {
  * focus, selection, visibility and context subscriptions still update normally.
  */
 export const ChatMessageRow = memo(function ChatMessageRow({
-  message, sessionId, onRetry, enabled, sectionKey, plain = false, onDebugMessage,
+  message, sessionId, onRetry, enabled, skipDistant = false, sectionKey, plain = false, onDebugMessage,
 }: Props) {
   // A reply that is only the question the open card asks has nothing left to
   // draw once the card is its one rendering: no row, rather than an empty one
@@ -50,7 +52,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     typeof body === 'string' || (Array.isArray(body) && body.every(block => block.type === 'text'))
   );
   const content = (
-    <MessageViewport messageUuid={message.uuid} enabled={enabled} reclaim={reclaim}
+    <MessageViewport messageUuid={message.uuid} enabled={enabled} skipDistant={skipDistant} reclaim={reclaim}
       onClick={head ? undefined : () => onDebugMessage(message)}>
       <div className={annotated ? 'group relative pe-7' : undefined}>
         <MessageBubble message={message} onRetry={onRetry} />

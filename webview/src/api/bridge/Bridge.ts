@@ -2,7 +2,8 @@
 
 import type { Connector, ConnectionChangeHandler } from './Connector';
 import { TauriConnector } from './TauriConnector';
-import { isDesktop } from '../../config/environment';
+import { RemoteConnector } from './RemoteConnector';
+import { isDesktop, isRemotePage } from '../../config/environment';
 import { MessageType } from '@/shared';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
@@ -286,22 +287,24 @@ let bridgeInstance: Bridge | null = null;
 /**
  * Create/access the Bridge singleton.
  *
- * The transport is TauriConnector, Tauri IPC to the Rust host: there is no server and no socket.
- * The page must be hosted by Tauri (main.tsx shows a notice and never gets here otherwise).
+ * In a window the transport is TauriConnector, Tauri IPC to the Rust host: no server and no socket.
+ * On a page the app served to a paired device it is RemoteConnector, a WebSocket to the same host.
+ * Anywhere else main.tsx shows a notice and never gets here.
  *
  * This function can be called at module level (outside React). Nothing is lost when it is: IPC
- * does not drop, so there is nothing to retry.
+ * does not drop, and the remote page loads again when its socket returns.
  */
 export function getBridge(): Bridge {
   if (!bridgeInstance) {
-    const connector: Connector = new TauriConnector();
+    const remote = isRemotePage();
+    const connector: Connector = remote ? new RemoteConnector() : new TauriConnector();
 
     bridgeInstance = new Bridge(connector);
 
     // Start connecting (async, fire-and-forget): registers the ipc-push listener and announces the client.
     // A page Tauri does not host has no host to connect to: its bridge stays unconnected, and a request
     // sent through it fails with 'No bridge available'.
-    if (isDesktop()) {
+    if (isDesktop() || remote) {
       bridgeInstance.connect().catch((error) => {
         console.error('[Bridge] Initial connection failed:', error);
       });

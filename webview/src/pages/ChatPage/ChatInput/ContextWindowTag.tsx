@@ -15,13 +15,18 @@ export function ContextWindowTag() {
 
   if (!contextWindowUsage) return null;
 
-  const { totalTokens, contextWindow, maxOutputTokens } = contextWindowUsage;
+  const { totalTokens, contextWindow, maxOutputTokens, cachedPromptTokens } = contextWindowUsage;
   // Until the real contextWindow has arrived (right after session load, before the first result),
   // draw no gauge rather than show an inaccurate usage against an arbitrary baseline (same behavior as Cursor).
   if (contextWindow <= 0) return null;
 
   const percent = calculateContextWindowPercent(totalTokens, contextWindow, maxOutputTokens);
   const remaining = 100 - percent;
+  // A provider that says nothing about a cache shows nothing; one that reports zero shows 0%.
+  const cachePercent = cachedPromptTokens !== undefined && totalTokens > 0
+    ? Math.min(100, Math.round((cachedPromptTokens / totalTokens) * 100))
+    : null;
+  const usedLabel = t('chatInput.contextWindow.used', { percent });
 
   return (
     <Tippy
@@ -35,17 +40,29 @@ export function ContextWindowTag() {
           <p className="text-text-secondary mt-1 text-[0.7692rem]">
             {t('chatInput.contextWindow.tokensUsed', { tokens: totalTokens.toLocaleString() })}
           </p>
+          {cachePercent !== null && (
+            <p className="text-text-secondary mt-1 text-[0.7692rem]">
+              {t('chatInput.contextWindow.cacheShare', { percent: cachePercent })}
+            </p>
+          )}
           <p className="text-text-secondary mt-1 text-[0.7692rem]">{t('chatInput.contextWindow.compactHint')}</p>
         </div>
       )}
     >
       <div
         role="img"
-        aria-label={t('chatInput.contextWindow.used', { percent })}
+        aria-label={cachePercent === null
+          ? usedLabel
+          : `${usedLabel}, ${t('chatInput.contextWindow.cacheShort', { percent: cachePercent })}`}
         className="flex h-7 items-center gap-1.5 whitespace-nowrap px-2 text-[0.9615rem] tabular-nums text-text-secondary max-xs:hidden"
       >
         <ContextRing percent={percent} />
         <span aria-hidden="true">{`${percent}%`}</span>
+        {cachePercent !== null && (
+          <span aria-hidden="true" className="text-[0.8461rem] text-text-tertiary">
+            {t('chatInput.contextWindow.cacheShort', { percent: cachePercent })}
+          </span>
+        )}
       </div>
     </Tippy>
   );

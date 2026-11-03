@@ -177,7 +177,7 @@ async fn a_refusal_is_never_retried() {
         .execute(turn(session, &cwd, "hello"), "refusal")
         .await
         .unwrap_err();
-    assert_eq!(error, "Provider returned HTTP 401.");
+    assert_eq!(error, "Provider returned HTTP 401. bad key");
     assert_eq!(gateway.requests.lock().unwrap().len(), 1);
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     assert!(records
@@ -194,7 +194,7 @@ async fn a_summary_that_breaks_off_is_tried_again_and_the_turn_goes_on() {
     let gateway = Gateway::new(vec![
         Reply::error(400, OVERFLOW_BODY),
         broken_stream("half a summary"),
-        Reply::final_text("SUMMARY TEXT"),
+        Reply::final_text("Goal: SUMMARY TEXT"),
         Reply::final_text("ANSWER AFTER COMPACTION"),
     ])
     .await;
@@ -233,7 +233,7 @@ async fn a_reply_cut_off_by_the_output_limit_goes_on_by_itself() {
     {
         let requests = gateway.requests.lock().unwrap();
         assert_eq!(requests.len(), 2);
-        let messages = requests[1]["messages"].as_array().unwrap();
+        let messages = conversation(requests[1]["messages"].as_array().unwrap());
         let last = messages.last().unwrap();
         assert_eq!(last["role"], "user");
         assert_eq!(last["content"], OUTPUT_CONTINUE_PROMPT);
@@ -283,4 +283,487 @@ async fn a_reply_keeps_going_past_any_number_of_cut_offs_and_an_old_request_budg
         12
     );
     assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+fn event_types(records: &[Value]) -> Vec<&str> {
+    records
+        .iter()
+        .filter_map(|record| record["event"]["type"].as_str())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_reply_the_filter_stops_keeps_its_text_and_the_model_is_asked_to_go_on() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-glm-sensitive");
+    let session = "native-glm-sensitive";
+    let gateway = Gateway::new(vec![
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"content":"Half of it"},"finish_reason":"sensitive"}]}),
+        ]),
+        Reply::final_text("said another way"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "sensitive")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    let messages = conversation(requests[1]["messages"].as_array().unwrap());
+    assert_eq!(messages[messages.len() - 2]["content"], "Half of it");
+    assert_eq!(messages[messages.len() - 1]["role"], "user");
+    drop(requests);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let again = records
+        .iter()
+        .find(|record| record["event"]["type"] == "auto_continue")
+        .unwrap();
+    assert_eq!(again["event"]["reason"], "filter");
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn a_filter_that_keeps_stopping_ends_the_turn_and_not_the_chat() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-glm-sensitive-loop");
+    let session = "native-glm-sensitive-loop";
+    let stopped = || {
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"content":"No"},"finish_reason":"content_filter"}]}),
+        ])
+    };
+    let gateway = Gateway::new((0..8).map(|_| stopped()).collect()).await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "filter-loop")
+        .await
+        .unwrap_err();
+    assert!(error.contains("content filter"), "{error}");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 4);
+    assert!(rig.services.native.store.open(&cwd, session).is_ok());
+}
+
+#[tokio::test]
+async fn glm_network_error_and_a_full_window_are_answered_by_what_they_mean() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-glm-finishes");
+    let session = "native-glm-finishes";
+    let gateway = Gateway::new(vec![
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":"network_error"}]}),
+        ]),
+        Reply::final_text("after the outage"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "network-error")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(event_types(&records).contains(&"provider_recovery"));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn a_chat_reply_survives_what_a_gateway_gets_wrong() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-gateway-tolerance");
+    let session = "native-gateway-tolerance";
+    let mut sloppy = Reply::frames(vec![]);
+    sloppy.body = [
+        // An empty `error` on every frame, and a frame that is not JSON.
+        r#"data: {"error":null,"choices":[{"index":0,"delta":{"content":"Hello"}}]}"#.to_owned(),
+        "data: {not json".to_owned(),
+        // Text after the boundary, a second boundary, and no `[DONE]`.
+        r#"data: {"choices":[{"index":0,"delta":{"content":" world"},"finish_reason":"end_turn"}]}"#.to_owned(),
+        r#"data: {"choices":[{"index":0,"delta":{"content":"!!!"}}]}"#.to_owned(),
+        r#"data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#.to_owned(),
+    ]
+    .join("\n\n");
+    let gateway = Gateway::new(vec![sloppy]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "tolerance")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let answer = records
+        .iter()
+        .find(|record| record["event"]["type"] == "assistant_message")
+        .unwrap();
+    assert_eq!(answer["event"]["text"], "Hello world");
+    let kinds: Vec<&str> = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "provider_anomaly")
+        .filter_map(|record| record["event"]["kind"].as_str())
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "malformed_frame",
+            "content_after_completion",
+            "repeated_completion"
+        ]
+    );
+    // What could not be read is on record as it arrived.
+    let malformed = records
+        .iter()
+        .find(|record| record["event"]["kind"] == "malformed_frame")
+        .unwrap();
+    assert_eq!(malformed["provider"]["raw"], "{not json");
+}
+
+#[tokio::test]
+async fn tool_calls_without_an_index_id_or_arguments_still_run() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-gateway-tools");
+    let session = "native-gateway-tools";
+    let gateway = Gateway::new(vec![
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"function":{"name":"list_files","arguments":""}}]},"finish_reason":"tool_calls"}]}),
+        ]),
+        Reply::final_text("listed"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "tool-tolerance")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    let call = &requests[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["tool_calls"].is_array())
+        .unwrap()["tool_calls"][0];
+    assert!(call["id"].as_str().unwrap().starts_with("call_"));
+    assert_eq!(call["function"]["arguments"], "{}");
+}
+
+#[tokio::test]
+async fn parallel_calls_a_gateway_numbers_the_same_stay_two_calls() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-gateway-same-index");
+    let session = "native-gateway-same-index";
+    let gateway = Gateway::new(vec![
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"a","function":{"name":"list_files","arguments":"{}"}}]}}]}),
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"b","function":{"name":"list_files","arguments":"{"}}]}}]}),
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"}"}}]},"finish_reason":"tool_calls"}]}),
+        ]),
+        Reply::final_text("listed"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "same-index")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    let calls = requests[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["tool_calls"].is_array())
+        .unwrap()["tool_calls"]
+        .clone();
+    assert_eq!(calls[0]["id"], "a");
+    assert_eq!(calls[1]["id"], "b");
+    assert_eq!(calls[1]["function"]["arguments"], "{}");
+}
+
+#[tokio::test]
+async fn a_broken_reply_goes_again_a_limited_number_of_times() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-empty-replies");
+    let session = "native-empty-replies";
+    let empty = || {
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"content":""},"finish_reason":"stop"}]}),
+        ])
+    };
+    let gateway = Gateway::new((0..30).map(|_| empty()).collect()).await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "empty")
+        .await
+        .unwrap_err();
+    assert_eq!(error, "Provider returned an empty reply.");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 11);
+    assert!(rig.services.native.store.open(&cwd, session).is_ok());
+}
+
+#[tokio::test]
+async fn one_empty_reply_is_forgotten_when_the_next_one_answers() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-empty-reply");
+    let session = "native-empty-reply";
+    let gateway = Gateway::new(vec![
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}),
+        ]),
+        Reply::final_text("here it is"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "empty-once")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn the_gateways_own_words_reach_the_user() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-error-words");
+    let session = "native-error-words";
+    let gateway = Gateway::new(vec![Reply::error(
+        404,
+        r#"{"error":{"message":"The model GLM-9 does not exist."}}"#,
+    )])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "words")
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error,
+        "Provider returned HTTP 404. The model GLM-9 does not exist."
+    );
+}
+
+#[tokio::test]
+async fn a_number_in_an_ordinary_error_is_not_learned_as_the_window() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-no-window-learned");
+    let session = "native-no-window-learned";
+    let refused = || {
+        Reply::error(
+            400,
+            r#"{"error":{"message":"max_tokens must be less than 8192 tokens"}}"#,
+        )
+    };
+    let gateway = Gateway::new(vec![refused(), refused()]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "no-window")
+        .await
+        .unwrap_err();
+    assert!(error.starts_with("Provider returned HTTP 400."), "{error}");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(!event_types(&records).contains(&"compaction_started"));
+}
+
+#[tokio::test]
+async fn the_models_thinking_is_kept_and_shown_and_not_sent_back() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-reasoning");
+    let session = "native-reasoning";
+    let gateway = Gateway::new(vec![
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"reasoning_content":"Let me think."}}]}),
+            json!({"choices":[{"index":0,"delta":{"content":"The answer"},"finish_reason":"stop"}]}),
+        ]),
+        Reply::final_text("again"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "think")
+        .await
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "more"), "think-2")
+        .await
+        .unwrap();
+    assert!(!gateway.requests.lock().unwrap()[1]
+        .to_string()
+        .contains("Let me think."));
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let delta = records
+        .iter()
+        .find(|record| record["event"]["type"] == "reasoning_delta")
+        .unwrap();
+    let answer = records
+        .iter()
+        .find(|record| record["event"]["type"] == "assistant_message")
+        .unwrap();
+    assert_eq!(delta["event"]["text"], "Let me think.");
+    assert_eq!(delta["event"]["messageId"], answer["event"]["messageId"]);
+    assert_eq!(answer["event"]["reasoning"], "Let me think.");
+}
+
+#[tokio::test]
+async fn the_prompts_changing_part_stays_behind_the_history_and_the_front_stays_the_same() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-stable-prefix");
+    let session = "native-stable-prefix";
+    let gateway = Gateway::new(vec![Reply::final_text("one"), Reply::final_text("two")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "first"), "prefix-1")
+        .await
+        .unwrap();
+    // A rule file the first request did not have must not move anything in front of the history.
+    std::fs::write(std::path::Path::new(&cwd).join("AGENTS.md"), "A new rule.").unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "second"), "prefix-2")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    let first = requests[0]["messages"].as_array().unwrap();
+    let second = requests[1]["messages"].as_array().unwrap();
+    let start = first
+        .iter()
+        .position(|message| message["content"] == "first")
+        .unwrap();
+    assert_eq!(first[..=start], second[..=start]);
+    assert!(second[start..].iter().any(|message| message["content"]
+        .as_str()
+        .unwrap_or("")
+        .contains("A new rule.")));
+    assert!(first.last().unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .starts_with("Current mode:"));
+}
+
+#[tokio::test]
+async fn a_gateway_that_refuses_a_late_system_message_gets_it_as_a_marked_user_message() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-late-system");
+    let session = "native-late-system";
+    let gateway = Gateway::new(vec![
+        Reply::error(
+            400,
+            r#"{"error":{"message":"system role only allowed first"}}"#,
+        ),
+        Reply::final_text("fine"),
+        Reply::final_text("still fine"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "late-system")
+        .await
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "again"), "late-system-2")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    for request in &requests[1..] {
+        let last = request["messages"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
+        assert_eq!(last["role"], "user");
+        assert!(last["content"].as_str().unwrap().contains("Current mode:"));
+    }
+    assert_eq!(requests.len(), 3);
+}
+
+#[tokio::test]
+async fn a_full_window_nothing_can_summarize_cuts_the_tool_results_and_the_turn_goes_on() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-trim");
+    let session = "native-trim";
+    std::fs::write(
+        std::path::Path::new(&cwd).join("big.txt"),
+        "x".repeat(200_000),
+    )
+    .unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"read","function":{"name":"read_file","arguments":"{\"path\":\"big.txt\"}"}}]},"finish_reason":"tool_calls"}]}),
+        ]),
+        // The chat request, the summary in place, then the serialized summary at each of its four sizes.
+        Reply::error(400, r#"{"error":{"message":"Prompt too long"}}"#),
+        Reply::error(400, r#"{"error":{"message":"Prompt too long"}}"#),
+        Reply::error(400, r#"{"error":{"message":"Prompt too long"}}"#),
+        Reply::error(400, r#"{"error":{"message":"Prompt too long"}}"#),
+        Reply::error(400, r#"{"error":{"message":"Prompt too long"}}"#),
+        Reply::error(400, r#"{"error":{"message":"Prompt too long"}}"#),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "read it"), "trim")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    let last = requests.last().unwrap();
+    assert!(
+        last.to_string().len() < 120_000,
+        "{}",
+        last.to_string().len()
+    );
+    drop(requests);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(event_types(&records).contains(&"context_trimmed"));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn a_long_reply_a_stream_broke_off_in_stays_and_the_model_goes_on_from_it() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-cut-reply");
+    let session = "native-cut-reply";
+    let long = "word ".repeat(1500);
+    let frame = json!({"choices":[{"index":0,"delta":{"content":long}}]});
+    let cut = Reply {
+        body: format!("data: {frame}\n\n"),
+        hold: false,
+        status: 200,
+        content_type: "text/event-stream",
+    };
+    let gateway = Gateway::new(vec![cut, Reply::final_text("The rest.")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "write a lot"), "cut-reply")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].to_string().contains(long.trim()));
+    drop(requests);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(records.iter().any(|record| {
+        record["event"]["type"] == "provider_anomaly"
+            && record["event"]["kind"] == "stream_cut_reply_kept"
+    }));
 }

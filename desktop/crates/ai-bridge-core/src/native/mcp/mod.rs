@@ -1,10 +1,15 @@
-//! Native MCP clients are owned by one turn/discovery, never by a cached catalogue.
+//! A turn owns its native MCP clients while it runs and binds its authority when it starts. Between
+//! turns a chat's connections wait in [`pool`], and the next turn checks them again before it takes
+//! them. A catalogue is never cached: each turn lists it again.
+pub mod code_mode;
 pub mod computer_use;
 pub mod config;
 mod execution;
-mod oauth;
+pub(crate) mod oauth;
+mod pool;
 mod results;
 pub(super) mod sampling;
+mod script;
 #[cfg(test)]
 pub(super) mod tests;
 use super::{provider, tools::ToolExecutor};
@@ -12,12 +17,13 @@ use crate::{
     app_update::GatedRuns,
     cli::LiveChildren,
     mcp::client::{
-        McpClient, McpTransport, SseTransport, StdioTransport, StreamableHttpTransport,
-        SUPPORTED_PROTOCOL_VERSIONS,
+        McpClient, McpTransport, ServerRequestHandler, SseTransport, StdioTransport,
+        StreamableHttpTransport, SUPPORTED_PROTOCOL_VERSIONS,
     },
     Paths,
 };
 use config::{ConfigStore, Resolved, Server};
+pub(super) use execution::unknown_outcome;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -42,6 +48,11 @@ pub const MAX_RETAINED_CACHE: usize = 32 * 1024 * 1024;
 pub const MAX_DISCOVERY_ORIGINALS: usize = 32 * 1024 * 1024;
 pub const ROUND_TRIP: Duration = Duration::from_secs(15);
 pub const DISCOVERY: Duration = Duration::from_secs(60);
+/// How many times one server may be started again during one turn. A turn can run for days, so this
+/// is not one; it only stops a server that dies at every call from costing a discovery each time.
+const MAX_RECONNECTS: u32 = 8;
+/// A server's failure as the chat shows it: one line, not a report.
+const MAX_SKIP_MESSAGE: usize = 400;
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
 }
@@ -126,6 +137,13 @@ pub struct ToolsetScope {
     pub delegated: bool,
 }
 
+/// The chat a turn belongs to, and whether that chat is in Code Mode.
+#[derive(Clone, Copy)]
+pub struct TurnChat<'a> {
+    pub id: &'a str,
+    pub code_mode: bool,
+}
+
 #[derive(Clone)]
 pub struct ToolsetSnapshot {
     pub id: String,
@@ -133,6 +151,8 @@ pub struct ToolsetSnapshot {
     pub routes: BTreeMap<String, Route>,
     pub resources: Vec<ResourceRoute>,
     pub generation: String,
+    /// Code Mode: the servers' tools by the name the model calls them, outside `definitions`.
+    pub code_mode: Option<BTreeMap<String, code_mode::CodeTool>>,
 }
 impl ToolsetSnapshot {
     pub fn builtins(scope: ToolsetScope) -> Self {
@@ -146,12 +166,20 @@ impl ToolsetSnapshot {
             definitions.retain(|d| d["function"]["name"] != "web_search");
         }
         // A delegated child never reads the web: its card is about the worktree it was given, and
-        // the network reach belongs to the root conversation that approved it.
+        // the network reach belongs to the root conversation that approved it. Nor does it ask for a
+        // secret: its cards are answered from the parent's task control, which carries no value.
         if delegated {
             definitions.retain(|d| {
                 !matches!(
                     d["function"]["name"].as_str(),
-                    Some("web_fetch" | "web_search")
+                    Some(
+                        "web_fetch"
+                            | "web_search"
+                            | "request_secret"
+                            | "ask_user"
+                            | "write_plan"
+                            | "read_plan"
+                    )
                 )
             });
         }
@@ -159,7 +187,17 @@ impl ToolsetSnapshot {
             definitions.retain(|d| {
                 matches!(
                     d["function"]["name"].as_str(),
-                    Some("read_file" | "search_files" | "list_files" | "web_fetch" | "web_search")
+                    Some(
+                        "read_file"
+                            | "search_files"
+                            | "list_files"
+                            | "web_fetch"
+                            | "web_search"
+                            | "ask_user"
+                            | "update_plan"
+                            | "write_plan"
+                            | "read_plan"
+                    )
                 )
             });
         }
@@ -169,10 +207,15 @@ impl ToolsetSnapshot {
             routes: BTreeMap::new(),
             resources: Vec::new(),
             generation: String::new(),
+            code_mode: None,
         }
     }
     pub fn event(&self) -> Value {
-        json!({"type":"toolset_snapshot","toolsetId":self.id,"definitions":self.definitions,"mcp":self.routes.iter().map(|(n,r)|r.public(n)).collect::<Vec<_>>(),"resources":self.resources.iter().map(ResourceRoute::public).collect::<Vec<_>>(),"configGeneration":self.generation})
+        let mut event = json!({"type":"toolset_snapshot","toolsetId":self.id,"definitions":self.definitions,"mcp":self.routes.iter().map(|(n,r)|r.public(n)).collect::<Vec<_>>(),"resources":self.resources.iter().map(ResourceRoute::public).collect::<Vec<_>>(),"configGeneration":self.generation});
+        if self.code_mode.is_some() {
+            event["codeMode"] = json!(true);
+        }
+        event
     }
     pub(crate) fn seal(&mut self) {
         let e = self.event();
@@ -221,10 +264,53 @@ pub struct Connection {
     resolved: Resolved,
     pub client: McpClient,
     pub generation: String,
+    /// What this connection discovered. A connection that replaces it must have discovered the same.
+    catalogue: String,
+    resource_catalogue: String,
+    /// Handed to a connection that replaces this one.
+    server_requests: Option<Arc<dyn ServerRequestHandler>>,
+    reconnects: u32,
+    /// The server said this connection is no use any more; the next call starts another.
+    dead: bool,
+    /// A digest of the sign-in this connection sends. Another one means another connection.
+    sign_in: Option<String>,
+    /// A request on it never got its answer. The turn may go on with it; the next turn does not.
+    unsettled: bool,
+}
+/// One server's connection and catalogue, not yet part of a turn.
+struct Discovered {
+    connection: Connection,
+    /// By tool name, whatever order the server listed them in.
+    routes: Vec<(String, Route, Value)>,
+    /// By uri, likewise.
+    resources: Vec<Value>,
+    resource_catalogue: String,
+}
+/// Room `install_routes` leaves for what the app adds after the servers, so that a full catalogue
+/// costs one server its tools and never the whole turn.
+#[derive(Clone, Copy)]
+struct Reserve {
+    tools: usize,
+    bytes: usize,
+}
+impl Reserve {
+    fn later() -> Self {
+        let later = super::delegation::definitions()
+            .into_iter()
+            .chain(resource_definitions())
+            .collect::<Vec<_>>();
+        Self {
+            tools: later.len(),
+            bytes: later.iter().map(|d| d.to_string().len() + 1).sum(),
+        }
+    }
 }
 pub struct TurnClients {
     pub snapshot: ToolsetSnapshot,
     connections: BTreeMap<String, Connection>,
+    /// The chat whose pool gets these connections back. `None`: they end with the turn.
+    chat: Option<String>,
+    roots: Vec<PathBuf>,
 }
 impl TurnClients {
     pub async fn close(&mut self) {
@@ -248,6 +334,7 @@ pub struct NativeMcp {
     effective: Mutex<Option<(String, String)>>,
     cache_budget: usize,
     pub operations: GatedRuns,
+    pool: Arc<pool::Pool>,
 }
 pub struct Registration<'a> {
     service: &'a NativeMcp,
@@ -273,6 +360,7 @@ impl NativeMcp {
             effective: Mutex::new(None),
             cache_budget: MAX_RETAINED_CACHE,
             operations: GatedRuns::new(),
+            pool: Arc::default(),
         }
     }
     /// Opaque public generation; resolved secret values and their hashes stay in process memory.
@@ -365,6 +453,9 @@ impl NativeMcp {
         for c in lock(&self.active).values() {
             c.store(true, Ordering::SeqCst);
         }
+        for connection in self.pool.drain() {
+            pool::retire(connection);
+        }
         lock(&self.live).kill_all();
     }
     pub fn mutate(&self, action: &str, p: &Value) -> Result<Value, String> {
@@ -379,6 +470,9 @@ impl NativeMcp {
                     }
                 }
                 lock(&self.cache).remove(id);
+                for connection in self.pool.take_server(id) {
+                    pool::retire(connection);
+                }
             }
         }
         result
@@ -391,7 +485,7 @@ impl NativeMcp {
             .map(|(s, on)| self.public(&s, on))
             .collect::<Vec<_>>();
         Ok(
-            json!({"servers":servers,"configPath":self.config.path,"supportedProtocolVersions":SUPPORTED_PROTOCOL_VERSIONS}),
+            json!({"servers":servers,"configPath":self.config.path,"supportedProtocolVersions":SUPPORTED_PROTOCOL_VERSIONS,"codeMode":self.code_mode_on()}),
         )
     }
     fn public(&self, s: &Server, on: bool) -> Value {
@@ -434,12 +528,7 @@ impl NativeMcp {
         }
         self.config.check(s, r, roots)
     }
-    fn transport(
-        &self,
-        s: &Server,
-        r: &Resolved,
-        authorization: Option<&str>,
-    ) -> Box<dyn McpTransport> {
+    fn transport(&self, r: &Resolved, authorization: Option<&str>) -> Box<dyn McpTransport> {
         match r {
             Resolved::Stdio {
                 command,
@@ -454,14 +543,11 @@ impl NativeMcp {
                     Some(cwd.clone()),
                     &lock(&self.live),
                 )
-                .native();
-                // Each screenshot is megabytes and a long turn takes many; one response stays
-                // bounded, the connection's total does not.
-                Box::new(if computer_use::owned(s) {
-                    transport.without_total_limit()
-                } else {
-                    transport
-                })
+                .native()
+                // A chat keeps this for days, and each screenshot of the computer use server is
+                // megabytes.
+                .without_total_limit();
+                Box::new(transport)
             }
             Resolved::Http {
                 url,
@@ -495,7 +581,18 @@ impl NativeMcp {
         cancel: &AtomicBool,
         deadline: tokio::time::Instant,
         emit: &mut impl FnMut(Value) -> Result<(), String>,
-    ) -> Result<(Connection, Vec<(String, Route, Value)>, Vec<Value>, String), String> {
+    ) -> Result<Discovered, String> {
+        let (resolved, authorization) = self.authorize(s, roots).await?;
+        let connection = self.open(s, resolved, authorization.as_deref());
+        self.discover_on(connection, true, s, roots, cancel, deadline, emit)
+            .await
+    }
+    /// What this server may be connected with now: its launch and its sign-in, both looked at again.
+    async fn authorize(
+        &self,
+        s: &Server,
+        roots: &[PathBuf],
+    ) -> Result<(Resolved, Option<String>), String> {
         // The app's own program is not refused for living under a workspace, as a development
         // build does; everything a stored server's launch is checked for is about stored text.
         let resolved = if computer_use::owned(s) {
@@ -505,18 +602,43 @@ impl NativeMcp {
         };
         self.check(s, &resolved, roots)?;
         let authorization = self.oauth.bearer(s, &resolved).await?;
-        let transport = self.transport(s, &resolved, authorization.as_deref());
-        let mut c = Connection {
+        Ok((resolved, authorization))
+    }
+    fn open(&self, s: &Server, resolved: Resolved, authorization: Option<&str>) -> Connection {
+        let transport = self.transport(&resolved, authorization);
+        Connection {
             server: s.clone(),
             resolved,
             client: McpClient::new(transport),
             generation: uuid::Uuid::new_v4().to_string(),
-        };
+            catalogue: String::new(),
+            resource_catalogue: String::new(),
+            server_requests: None,
+            reconnects: 0,
+            dead: false,
+            sign_in: authorization.map(|value| digest(value.as_bytes())),
+            unsettled: false,
+        }
+    }
+    /// Lists one server's catalogues on a connection, after starting it when it is `fresh`. Whatever
+    /// fails here closes the connection.
+    #[allow(clippy::too_many_arguments)]
+    async fn discover_on(
+        &self,
+        mut c: Connection,
+        fresh: bool,
+        s: &Server,
+        roots: &[PathBuf],
+        cancel: &AtomicBool,
+        deadline: tokio::time::Instant,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<Discovered, String> {
+        c.client.clear_catalogue_changed();
         let result=tokio::time::timeout_at(deadline,async {
-            let connected=self.await_step(cancel,c.client.connect()).await;
-            let mut original=json!({"initialize":c.client.initialize_response,"list":[],"resourcesList":[],"promptsList":[]});
+            let connected=if fresh {self.await_step(cancel,c.client.connect()).await} else {Ok(())};
+            let mut original=json!({"initialize":c.client.initialize_response,"list":[],"resourcesList":[],"resourceTemplatesList":[],"promptsList":[]});
             let mut original_bytes=original.to_string().len();
-            if let Some(raw)=&c.client.initialize_response {emit(response(s,None,None,"initialize",raw))?;}
+            if fresh {if let Some(raw)=&c.client.initialize_response {emit(response(s,None,None,"initialize",raw))?;}}
             self.cache_put(&s.id,json!({"revision":s.revision,"originalDiscovery":original}))?;
             connected?;
             self.check(s,&c.resolved,roots)?;
@@ -535,7 +657,8 @@ impl NativeMcp {
                 if raw.get("error").is_some(){return Err("MCP tools/list returned a protocol error; inspect original discovery".into());}
                 let page=raw["result"]["tools"].as_array().ok_or("MCP tools/list omitted its tools array")?;
                 tools.extend(page.iter().cloned());
-                if tools.len()+ToolExecutor::definitions().len()>MAX_TOOLS||json!(tools).to_string().len()>MAX_CATALOGUE{return Err("Native MCP catalogue limit exceeded".into());}
+                let (max_tools,max_bytes)=if self.code_mode_on(){(code_mode::MAX_TOOLS,code_mode::MAX_CATALOGUE)}else{(MAX_TOOLS,MAX_CATALOGUE)};
+                if tools.len()+ToolExecutor::definitions().len()>max_tools||json!(tools).to_string().len()>max_bytes{return Err("Native MCP catalogue limit exceeded".into());}
                 match raw["result"].get("nextCursor") {
                     None=>{complete=true;break;}
                     Some(Value::String(v)) if !v.is_empty()&&v.len()<=4096&&cursors.insert(v.clone())=>cursor=Some(v.clone()),
@@ -637,7 +760,85 @@ impl NativeMcp {
                     resources.clear();
                 }
             }
-            let resource_catalogue = hash(&json!(resources));
+            // Listed for what the server offers. A template is not a resource: reading one takes
+            // an exact uri from the list above, so templates are not offered to the model.
+            let mut templates: Vec<Value> = vec![];
+            let mut templates_error: Option<String> = None;
+            if resource_capable {
+                let mut cursors = HashSet::new();
+                let mut cursor: Option<String> = None;
+                let mut complete = false;
+                for _ in 0..MAX_PAGES {
+                    let raw = match self
+                        .await_step(cancel, c.client.list_resource_templates_page(cursor.as_deref()))
+                        .await
+                    {
+                        Ok(raw) => raw,
+                        Err(error) => {
+                            if cancel.load(Ordering::SeqCst) {
+                                return Err(error);
+                            }
+                            templates_error = Some(error);
+                            break;
+                        }
+                    };
+                    emit(response(s, None, None, "resources/templates/list", &raw))?;
+                    original_bytes = original_bytes.saturating_add(raw.to_string().len());
+                    if original_bytes > MAX_DISCOVERY_ORIGINALS {
+                        let mut cache = lock(&self.cache);
+                        let v = cache
+                            .entry(s.id.clone())
+                            .or_insert(json!({"revision":s.revision}));
+                        v["originalCaptureIncomplete"] = json!(true);
+                        return Err("Native MCP discovery originals exceeded 32 MiB; capture is incomplete".into());
+                    }
+                    original["resourceTemplatesList"].as_array_mut().unwrap().push(raw.clone());
+                    self.cache_put(&s.id,json!({"revision":s.revision,"originalDiscovery":original}))?;
+                    if let Some(error) = raw.get("error") {
+                        // The method is optional: a server without it simply has no templates.
+                        if error["code"] != json!(-32601) {
+                            templates_error = Some("MCP resources/templates/list returned a protocol error; inspect original discovery".into());
+                        }
+                        complete = true;
+                        break;
+                    }
+                    let Some(page) = raw["result"]["resourceTemplates"].as_array() else {
+                        templates_error = Some("MCP resources/templates/list omitted its resourceTemplates array".into());
+                        break;
+                    };
+                    templates.extend(page.iter().cloned());
+                    if templates.len() > MAX_RESOURCES
+                        || json!(templates).to_string().len() > MAX_RESOURCES_BYTES
+                    {
+                        templates_error = Some("MCP resource template limit exceeded".into());
+                        break;
+                    }
+                    match raw["result"].get("nextCursor") {
+                        None => {
+                            complete = true;
+                            break;
+                        }
+                        Some(Value::String(v)) if !v.is_empty() && v.len() <= 4096 && cursors.insert(v.clone()) => {
+                            cursor = Some(v.clone())
+                        }
+                        _ => {
+                            templates_error = Some("MCP resource template pagination cursor is invalid or repeated".into());
+                            break;
+                        }
+                    }
+                }
+                if templates_error.is_none() && !complete {
+                    templates_error = Some("MCP resource template page limit exceeded; list incomplete".into());
+                }
+                if templates_error.is_some() {
+                    templates.clear();
+                }
+            }
+            // The order a server lists things in means nothing, so it changes no revision and no
+            // byte of the toolset. The cache and the journal keep what the server sent.
+            let mut sorted_resources = resources.clone();
+            sorted_resources.sort_by(|a, b| a["uri"].as_str().cmp(&b["uri"].as_str()));
+            let resource_catalogue = hash(&json!(sorted_resources));
             // Prompts are optional too: a broken prompt catalogue leaves tools and resources usable.
             let mut prompts: Vec<Value> = vec![];
             let mut prompts_error: Option<String> = None;
@@ -744,7 +945,9 @@ impl NativeMcp {
                     prompts.clear();
                 }
             }
-            let catalogue=hash(&json!(tools));let mut names=HashSet::new();let mut routes=vec![];let mut exposed=vec![];
+            let mut sorted_tools=tools.clone();
+            sorted_tools.sort_by(|a,b|a["name"].as_str().cmp(&b["name"].as_str()));
+            let catalogue=hash(&json!(sorted_tools));let mut names=HashSet::new();let mut routes=vec![];let mut exposed=vec![];
             for t in &tools {
                 let name=t["name"].as_str().filter(|n|!n.is_empty()&&n.len()<=1024).ok_or("Invalid MCP tool name")?;
                 if !t.is_object()||!names.insert(name){return Err("Duplicate or invalid MCP tool entry".into());}
@@ -762,19 +965,47 @@ impl NativeMcp {
                     Err(reason)=>exposed.push(json!({"modelName":model,"originalName":name,"inputSchemaSha256":schema_hash,"unavailableReason":reason})),
                 }
             }
+            routes.sort_by(|a:&(String,Route,Value),b|a.1.original.cmp(&b.1.original));
             self.check(s,&c.resolved,roots)?;
-            self.cache_put(&s.id,json!({"revision":s.revision,"status":"ready","catalogueStale":c.client.catalogue_changed(),"negotiatedProtocolVersion":c.client.protocol_version,"serverInfo":original["initialize"]["result"]["serverInfo"],"tools":tools,"exposedTools":exposed,"catalogueRevision":catalogue,"resources":resources,"resourcesError":resources_error,"resourceCatalogueRevision":resource_catalogue,"prompts":prompts,"promptsError":prompts_error,"originalDiscovery":original}))?;
-            Ok((routes, resources, resource_catalogue))
+            self.cache_put(&s.id,json!({"revision":s.revision,"status":"ready","catalogueStale":c.client.catalogue_changed(),"negotiatedProtocolVersion":c.client.protocol_version,"serverInfo":original["initialize"]["result"]["serverInfo"],"tools":tools,"exposedTools":exposed,"catalogueRevision":catalogue,"resources":resources,"resourcesError":resources_error,"resourceCatalogueRevision":resource_catalogue,"resourceTemplates":templates,"resourceTemplatesError":templates_error,"prompts":prompts,"promptsError":prompts_error,"originalDiscovery":original}))?;
+            Ok((routes, sorted_resources, resource_catalogue, catalogue))
         }).await.unwrap_or_else(|_|Err("Native MCP discovery total deadline exceeded".into()));
         match result {
-            Ok((routes, resources, resource_catalogue)) => {
-                Ok((c, routes, resources, resource_catalogue))
+            Ok((routes, resources, resource_catalogue, catalogue)) => {
+                c.catalogue = catalogue;
+                c.resource_catalogue = resource_catalogue.clone();
+                Ok(Discovered {
+                    connection: c,
+                    routes,
+                    resources,
+                    resource_catalogue,
+                })
             }
             Err(e) => {
                 c.client.close().await;
                 Err(e)
             }
         }
+    }
+    /// What Settings shows for a server whose discovery failed.
+    fn mark_failed(&self, id: &str, revision: &str, error: &str) {
+        let mut cache = lock(&self.cache);
+        let v = cache
+            .entry(id.into())
+            .or_insert(json!({"revision":revision}));
+        if v["revision"] != json!(revision) {
+            *v = json!({"revision":revision});
+        }
+        v["status"] = json!(if error.contains("401") {
+            "needs-auth"
+        } else {
+            "failed"
+        });
+        if error.contains("incomplete") {
+            v["originalCaptureIncomplete"] = json!(true);
+        }
+        v["error"] = json!(error);
+        v.as_object_mut().unwrap().remove("discoveryId");
     }
     pub async fn discover(
         &self,
@@ -809,34 +1040,20 @@ impl NativeMcp {
             )
             .await;
         match result {
-            Ok((mut c, _, _, _)) => {
-                c.client.close().await;
+            Ok(mut discovered) => {
+                discovered.connection.client.close().await;
                 Ok(json!({"server":self.current(id)?,"discoveryId":operation}))
             }
-            failure => {
-                let error = match failure {
-                    Err(e) => e,
-                    Ok(_) => unreachable!(),
-                };
-                let mut cache = lock(&self.cache);
-                let v = cache
-                    .entry(id.into())
-                    .or_insert(json!({"revision":revision}));
-                v["status"] = json!(if error.contains("401") {
-                    "needs-auth"
-                } else {
-                    "failed"
-                });
-                if error.contains("incomplete") {
-                    v["originalCaptureIncomplete"] = json!(true);
-                }
-                v["error"] = json!(error);
-                v.as_object_mut().unwrap().remove("discoveryId");
-                drop(cache);
+            Err(error) => {
+                self.mark_failed(id, revision, &error);
                 Ok(json!({"server":self.current(id)?,"discoveryId":operation}))
             }
         }
     }
+    /// Connects the enabled servers for one turn. A server that cannot be used is left out of this
+    /// turn with a notice and tried again on the next: a turn only ever narrows to what passed its
+    /// checks. Only a cancellation, or a record the journal could not keep, ends the turn here.
+    #[cfg(test)]
     pub async fn connect_turn(
         &self,
         roots: &[PathBuf],
@@ -845,48 +1062,133 @@ impl NativeMcp {
         sampling: Option<&sampling::Context>,
         emit: &mut impl FnMut(Value) -> Result<(), String>,
     ) -> Result<TurnClients, String> {
+        self.connect_chat(None, roots, scope, cancel, sampling, emit)
+            .await
+    }
+    /// The same for a turn of `chat`, which takes the connections its earlier turns left in the pool
+    /// and gives them back at [`NativeMcp::release`]. With no chat they end with the turn.
+    pub async fn connect_chat(
+        &self,
+        chat: Option<TurnChat<'_>>,
+        roots: &[PathBuf],
+        scope: ToolsetScope,
+        cancel: Arc<AtomicBool>,
+        sampling: Option<&sampling::Context>,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<TurnClients, String> {
+        let deadline = tokio::time::Instant::now() + DISCOVERY;
+        self.connect_turn_until(chat, roots, scope, cancel, sampling, deadline, emit)
+            .await
+    }
+    #[allow(clippy::too_many_arguments)]
+    async fn connect_turn_until(
+        &self,
+        chat: Option<TurnChat<'_>>,
+        roots: &[PathBuf],
+        scope: ToolsetScope,
+        cancel: Arc<AtomicBool>,
+        sampling: Option<&sampling::Context>,
+        deadline: tokio::time::Instant,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<TurnClients, String> {
         let mut turn = TurnClients {
             snapshot: ToolsetSnapshot::builtins(scope),
             connections: BTreeMap::new(),
+            chat: chat.map(|chat| chat.id.to_owned()),
+            roots: roots.to_vec(),
         };
         turn.snapshot.generation = self.generation()?;
+        let code_mode = chat.is_some_and(|chat| chat.code_mode);
+        if code_mode {
+            turn.snapshot.code_mode = Some(BTreeMap::new());
+        }
+        let chat = chat.map(|chat| chat.id);
+        if let Some(chat) = chat {
+            let enabled = self.config.list()?;
+            for server in self.pool.servers(chat) {
+                if !enabled.iter().any(|(s, on)| *on && s.id == server) {
+                    if let Some(connection) = self.pool.take(chat, &server) {
+                        pool::retire(connection);
+                    }
+                }
+            }
+        }
         if scope.plan {
             return Ok(turn);
         }
-        let deadline = tokio::time::Instant::now() + DISCOVERY;
+        if code_mode {
+            // Always all of them, so the list does not depend on what the servers offer.
+            turn.snapshot.definitions.extend(code_mode::definitions());
+            turn.snapshot.definitions.extend(resource_definitions());
+        }
+        // A failed record is not a failed server: it is told apart from one here, and ends the turn.
+        let not_recorded = AtomicBool::new(false);
+        let mut recording =
+            |event: Value| emit(event).inspect_err(|_| not_recorded.store(true, Ordering::SeqCst));
+        let reserve = Reserve::later();
         for (s, on) in self.config.list()? {
             if !on {
                 continue;
             }
-            let op = uuid::Uuid::new_v4().to_string();
-            let _registration = self.register(&s.id, &op, cancel.clone())?;
-            if tokio::time::Instant::now() >= deadline {
-                turn.close().await;
-                return Err("Native MCP discovery total deadline exceeded".into());
+            if cancel.load(Ordering::SeqCst) {
+                self.release(&mut turn).await;
+                return Err("Native MCP operation cancelled".into());
             }
-            let connected = self
-                .discover_connected(&s, roots, &cancel, deadline, emit)
-                .await;
-            let (mut connection, routes, resources, resource_catalogue) = match connected {
-                Ok(v) => v,
-                Err(e) => {
-                    turn.close().await;
-                    return Err(e);
+            let connected = if tokio::time::Instant::now() >= deadline {
+                Err("Native MCP discovery total deadline exceeded".to_owned())
+            } else {
+                let op = uuid::Uuid::new_v4().to_string();
+                match self.register(&s.id, &op, cancel.clone()) {
+                    Ok(_registration) => {
+                        self.connect_server(chat, &s, roots, &cancel, deadline, &mut recording)
+                            .await
+                    }
+                    Err(error) => Err(error),
+                }
+            };
+            let installed = match connected {
+                Ok(mut discovered) => {
+                    match install_routes(&mut turn, std::mem::take(&mut discovered.routes), reserve)
+                    {
+                        Ok(()) => Ok(discovered),
+                        Err(error) => {
+                            discovered.connection.client.close().await;
+                            Err(error)
+                        }
+                    }
+                }
+                Err(error) => Err(error),
+            };
+            let Discovered {
+                mut connection,
+                resources,
+                resource_catalogue,
+                ..
+            } = match installed {
+                Ok(discovered) => discovered,
+                Err(error) => {
+                    if cancel.load(Ordering::SeqCst) || not_recorded.load(Ordering::SeqCst) {
+                        self.release(&mut turn).await;
+                        return Err(error);
+                    }
+                    if let Err(error) = self.skip_server(&s, &error, &mut recording) {
+                        self.release(&mut turn).await;
+                        return Err(error);
+                    }
+                    continue;
                 }
             };
             // Sampling is attached only after discovery, so a request during the handshake is
             // refused instead of blocking the 15-second per-step deadline on an approval wait.
             if let Some(sampling) = sampling {
+                let handler = sampling.handler(&s);
                 connection
                     .client
-                    .set_server_request_handler(sampling.handler(&s));
+                    .set_server_request_handler(handler.clone());
+                connection.server_requests = Some(handler);
             }
             let client_id = connection.generation.clone();
             turn.connections.insert(s.id.clone(), connection);
-            if let Err(error) = install_routes(&mut turn, routes) {
-                turn.close().await;
-                return Err(error);
-            }
             for resource in resources {
                 let Some(uri) = resource["uri"].as_str() else {
                     continue;
@@ -905,25 +1207,221 @@ impl NativeMcp {
                 });
             }
         }
-        if !turn.snapshot.resources.is_empty() {
-            for definition in resource_definitions() {
-                let name = definition["function"]["name"].as_str().unwrap_or("");
-                if turn
-                    .snapshot
-                    .definitions
-                    .iter()
-                    .any(|d| d["function"]["name"] == name)
-                    || turn.snapshot.definitions.len() >= MAX_TOOLS
-                    || !catalogue_fits(&turn.snapshot.definitions, &definition, MAX_CATALOGUE)
+        if !code_mode && !turn.snapshot.resources.is_empty() {
+            // `Reserve` keeps this room, so going without them is only a guard.
+            let definitions = resource_definitions();
+            let mut fits = turn.snapshot.definitions.clone();
+            let mut room = true;
+            for definition in &definitions {
+                let name = &definition["function"]["name"];
+                if fits.iter().any(|d| &d["function"]["name"] == name)
+                    || fits.len() >= MAX_TOOLS
+                    || !catalogue_fits(&fits, definition, MAX_CATALOGUE)
                 {
-                    turn.close().await;
-                    return Err("MCP resource tool collision or combined limit exceeded".into());
+                    room = false;
+                    break;
                 }
-                turn.snapshot.definitions.push(definition);
+                fits.push(definition.clone());
+            }
+            if room {
+                turn.snapshot.definitions = fits;
+            } else {
+                tracing::warn!("MCP resource tools do not fit this turn's toolset; left out");
+                turn.snapshot.resources.clear();
             }
         }
         turn.snapshot.seal();
         Ok(turn)
+    }
+    /// One server's connection for this turn: the one the chat kept, when it is still exactly what
+    /// was approved and still answers; otherwise a new one. A kept connection that fails here costs
+    /// one restart, so a server that died between turns is back and the turn hardly notices.
+    async fn connect_server(
+        &self,
+        chat: Option<&str>,
+        s: &Server,
+        roots: &[PathBuf],
+        cancel: &AtomicBool,
+        deadline: tokio::time::Instant,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<Discovered, String> {
+        let kept = chat.and_then(|chat| self.pool.take(chat, &s.id));
+        let (resolved, authorization) = match self.authorize(s, roots).await {
+            Ok(authorized) => authorized,
+            Err(error) => {
+                if let Some(connection) = kept {
+                    pool::retire(connection);
+                }
+                return Err(error);
+            }
+        };
+        let sign_in = authorization.as_deref().map(|v| digest(v.as_bytes()));
+        let mut restarted = false;
+        if let Some(mut connection) = kept {
+            let bound = connection.server.revision == s.revision
+                && connection.resolved == resolved
+                && connection.sign_in == sign_in;
+            if !bound {
+                pool::retire(connection);
+            } else if !connection.client.alive().await {
+                restarted = true;
+                pool::retire(connection);
+            } else {
+                match self
+                    .discover_on(connection, false, s, roots, cancel, deadline, emit)
+                    .await
+                {
+                    Ok(discovered) => return Ok(discovered),
+                    Err(error) if cancel.load(Ordering::SeqCst) => return Err(error),
+                    Err(_) => restarted = true,
+                }
+            }
+        }
+        let connection = self.open(s, resolved, authorization.as_deref());
+        let discovered = self
+            .discover_on(connection, true, s, roots, cancel, deadline, emit)
+            .await?;
+        if restarted {
+            emit(json!({"type":"mcp_reconnected","serverId":s.id,"serverName":s.name}))?;
+        }
+        Ok(discovered)
+    }
+    /// A turn is over. What can serve the chat's next turn waits in the pool, and the rest ends. A
+    /// connection whose grant no longer matches, or with an answer still owed, is not kept. Nothing
+    /// that answers the old turn stays attached: its approval channel ended with it.
+    pub async fn release(&self, turn: &mut TurnClients) {
+        let mut kept = vec![];
+        for (_, mut connection) in std::mem::take(&mut turn.connections) {
+            let keep = turn.chat.is_some()
+                && !computer_use::owned(&connection.server)
+                && !connection.dead
+                && !connection.unsettled
+                && self
+                    .check(&connection.server, &connection.resolved, &turn.roots)
+                    .is_ok()
+                && connection.client.alive().await;
+            if keep {
+                connection
+                    .client
+                    .set_server_request_handler(Arc::new(pool::NoServerRequests));
+                connection.server_requests = None;
+                connection.reconnects = 0;
+                kept.push(connection);
+            } else {
+                connection.client.close().await;
+            }
+        }
+        if let Some(chat) = &turn.chat {
+            self.pool.park(chat, kept);
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn set_pool_idle_limit(&self, limit: Duration) {
+        self.pool.set_idle_limit(limit);
+    }
+    /// A chat is gone: what it kept ends with it.
+    pub fn close_chat(&self, chat: &str) {
+        for connection in self.pool.take_chat(chat) {
+            pool::retire(connection);
+        }
+    }
+    /// Records that one server sits this turn out. The error strings here are the app's own, with
+    /// the transport's details already removed.
+    fn skip_server(
+        &self,
+        s: &Server,
+        error: &str,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.mark_failed(&s.id, &s.revision, error);
+        let message = error.chars().take(MAX_SKIP_MESSAGE).collect::<String>();
+        emit(
+            json!({"type":"mcp_server_skipped","serverId":s.id,"serverName":s.name,"message":message}),
+        )
+    }
+    /// Before a call goes out: starts the server again when its connection is known to be gone.
+    pub(super) async fn ensure_connected(
+        &self,
+        turn: &mut TurnClients,
+        id: &str,
+        roots: &[PathBuf],
+        cancel: &AtomicBool,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let connection = turn
+            .connections
+            .get_mut(id)
+            .ok_or("MCP client is no longer connected")?;
+        if !connection.dead && connection.client.alive().await {
+            return Ok(());
+        }
+        self.reconnect(turn, id, roots, cancel, emit).await
+    }
+    /// Replaces a lost connection for the rest of the turn, only with one that is what the turn was
+    /// approved against: discovery checks the stored revision, its grant and the launch again, and
+    /// the new connection must have the same launch, tool catalogue, resources and protocol. The
+    /// snapshot does not change, so the toolset's bytes and id stay; only the routes follow the new
+    /// generation. Whatever fails here leaves the old connection marked dead and sends nothing.
+    pub(super) async fn reconnect(
+        &self,
+        turn: &mut TurnClients,
+        id: &str,
+        roots: &[PathBuf],
+        cancel: &AtomicBool,
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let connection = turn
+            .connections
+            .get_mut(id)
+            .ok_or("MCP client is no longer connected")?;
+        connection.dead = true;
+        if connection.reconnects >= MAX_RECONNECTS {
+            return Err("This MCP server lost its connection too many times in this turn.".into());
+        }
+        connection.reconnects += 1;
+        connection.client.close().await;
+        let server = connection.server.clone();
+        let deadline = tokio::time::Instant::now() + DISCOVERY;
+        let mut discovered = match self
+            .discover_connected(&server, roots, cancel, deadline, emit)
+            .await
+        {
+            Ok(discovered) => discovered,
+            Err(error) => {
+                self.mark_failed(&server.id, &server.revision, &error);
+                return Err(error);
+            }
+        };
+        let fresh = &mut discovered.connection;
+        if fresh.resolved != connection.resolved
+            || fresh.catalogue != connection.catalogue
+            || fresh.resource_catalogue != connection.resource_catalogue
+            || fresh.client.protocol_version != connection.client.protocol_version
+        {
+            fresh.client.close().await;
+            return Err(
+                "This MCP server came back with a different launch or catalogue than this turn was approved against."
+                    .into(),
+            );
+        }
+        if let Some(handler) = &connection.server_requests {
+            fresh.client.set_server_request_handler(handler.clone());
+            fresh.server_requests = Some(handler.clone());
+        }
+        fresh.reconnects = connection.reconnects;
+        let generation = fresh.generation.clone();
+        *connection = discovered.connection;
+        for route in turn.snapshot.routes.values_mut() {
+            if route.server.id == id {
+                route.client_id = generation.clone();
+            }
+        }
+        for resource in &mut turn.snapshot.resources {
+            if resource.server.id == id {
+                resource.client_id = generation.clone();
+            }
+        }
+        emit(json!({"type":"mcp_reconnected","serverId":server.id,"serverName":server.name}))
     }
     pub fn mark_stale(&self, id: &str) {
         if let Some(v) = lock(&self.cache).get_mut(id) {
@@ -1039,7 +1537,7 @@ impl NativeMcp {
         let resolved = s.config.resolve(&[])?;
         self.config.check(&s, &resolved, &[])?;
         let authorization = self.oauth.bearer(&s, &resolved).await?;
-        let transport = self.transport(&s, &resolved, authorization.as_deref());
+        let transport = self.transport(&resolved, authorization.as_deref());
         let mut client = McpClient::new(transport);
         let cancel = Arc::new(AtomicBool::new(false));
         let result = async {
@@ -1122,28 +1620,68 @@ impl NativeMcp {
         }
     }
 }
-/// Adds one server's tools to the turn's snapshot under the combined limits.
+/// Adds one server's tools to the turn's snapshot under the combined limits: all of them or, with
+/// the snapshot untouched, none.
 fn install_routes(
     turn: &mut TurnClients,
     routes: Vec<(String, Route, Value)>,
+    reserve: Reserve,
 ) -> Result<(), String> {
-    for (name, route, definition) in routes {
-        if turn.snapshot.routes.contains_key(&name)
-            || turn
-                .snapshot
-                .definitions
+    // Computer use stays in the tool list: its screenshots reach the model through its results.
+    let hidden = routes
+        .first()
+        .is_some_and(|(_, route, _)| !computer_use::owned(&route.server));
+    if let (true, Some(catalogue)) = (hidden, turn.snapshot.code_mode.as_mut()) {
+        let mut next = catalogue.clone();
+        for (name, route, definition) in &routes {
+            next.insert(
+                code_mode::code_name(route),
+                code_mode::CodeTool {
+                    model: name.clone(),
+                    description: definition["function"]["description"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_owned(),
+                    schema: route.schema.clone(),
+                },
+            );
+        }
+        let bytes = next
+            .values()
+            .map(|tool| tool.description.len() + tool.schema.to_string().len())
+            .sum::<usize>();
+        if next.len() > code_mode::MAX_TOOLS || bytes > code_mode::MAX_CATALOGUE {
+            return Err("Combined native MCP catalogue limit exceeded".into());
+        }
+        *catalogue = next;
+        for (name, route, _) in routes {
+            turn.snapshot.routes.insert(name, route);
+        }
+        return Ok(());
+    }
+    let mut definitions = turn.snapshot.definitions.clone();
+    for (name, _, definition) in &routes {
+        if turn.snapshot.routes.contains_key(name)
+            || definitions
                 .iter()
-                .any(|d| d["function"]["name"] == name)
-            || turn.snapshot.definitions.len() >= MAX_TOOLS
+                .any(|d| d["function"]["name"] == name.as_str())
+            || definitions.len().saturating_add(reserve.tools) >= MAX_TOOLS
         {
             return Err("MCP tool name collision or combined tool limit exceeded".into());
         }
-        if !catalogue_fits(&turn.snapshot.definitions, &definition, MAX_CATALOGUE) {
+        if !catalogue_fits(
+            &definitions,
+            definition,
+            MAX_CATALOGUE.saturating_sub(reserve.bytes),
+        ) {
             return Err("Combined native MCP catalogue byte limit exceeded".into());
         }
-        turn.snapshot.routes.insert(name, route);
-        turn.snapshot.definitions.push(definition);
+        definitions.push(definition.clone());
     }
+    for (name, route, _) in routes {
+        turn.snapshot.routes.insert(name, route);
+    }
+    turn.snapshot.definitions = definitions;
     Ok(())
 }
 fn sanitize(e: &crate::mcp::client::McpError) -> String {

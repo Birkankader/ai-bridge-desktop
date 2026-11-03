@@ -13,9 +13,14 @@
 //! ai-bridge-agent-tools acp-bridge --harness <id> [claude flags...]
 //!     Runs a third-party agent over the Agent Client Protocol while speaking the Claude CLI's
 //!     stream-json protocol on stdio (the app starts it in place of `claude`).
+//!
+//! ai-bridge-agent-tools run --cwd <dir> [--session <id>] [--json] [--mode ask_before_edit|plan|bypass] <prompt>
+//!     One built-in agent turn from a console, in the data folder and journal of the app. The final
+//!     text, or every engine event as a JSON line, goes to stdout; the chat's id and what was declined
+//!     go to stderr. Exit codes: 0 completed, 1 did not, 2 a wrong command line.
 //! ```
 //!
-//! Each runs as its own child process, under the same supervision (job object, process group) as the CLI
+//! The first three run as their own child processes, under the same supervision (job object, process group) as the CLI
 //! it stands beside. The protocol is on stdin and stdout, so nothing else may print there: diagnostics
 //! go to stderr.
 
@@ -37,7 +42,7 @@ const DRAIN: Duration = Duration::from_secs(2);
 /// leave a browser nobody owns. A call that is not a start takes the time it takes, up to this.
 const WEB_DRAIN: Duration = Duration::from_secs(60);
 
-const USAGE: &str = "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|web-mcp> [...]";
+const USAGE: &str = "usage: ai-bridge-agent-tools <acp-bridge|computer-use-mcp|web-mcp|run> [...]";
 
 async fn run_computer_use(text_screenshots: bool) -> i32 {
     let driver = match create_driver() {
@@ -99,6 +104,7 @@ async fn main() {
         "acp-bridge" => ai_bridge_agent_tools::acp::run(rest).await,
         "computer-use-mcp" => run_computer_use(text_screenshots).await,
         "web-mcp" => run_web(text_screenshots).await,
+        "run" => ai_bridge_agent_tools::headless::run(rest).await,
         _ => {
             eprintln!("{USAGE}");
             2

@@ -13,7 +13,7 @@ export interface NativeTaskUsage {
   unknownCompletionRequests: number;
 }
 
-/** Optional only for new isolated children. Absence means a legacy shared-workspace child. */
+/** Absent for a read-only child, which reads the chat's own folders, and for a legacy shared-workspace child. */
 export interface NativeTaskWorkspace {
   kind: 'worktree';
   schemaVersion: 1;

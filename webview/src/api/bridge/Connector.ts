@@ -3,7 +3,7 @@
 export type RawMessageHandler = (message: IPCMessage) => void;
 export type ConnectionChangeHandler = (connected: boolean) => void;
 
-/** The transport between the webview and the Rust host. TauriConnector is the only implementation. */
+/** The transport between the webview and the Rust host: TauriConnector in a window, RemoteConnector on a paired device. */
 export interface Connector {
   /**
    * Establish the connection: register the host's push listener.

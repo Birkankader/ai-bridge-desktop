@@ -12,6 +12,7 @@
 #                                               anything here. (`tauri build` reads no other variable for it.)
 #
 #   <website>/public/apps/ai-bridge/latest.json                      the feed (Tauri's static format)
+#   <website>/public/apps/ai-bridge/beta/latest.json                 the beta feed (--beta), same format, same key
 #   <website>/public/apps/ai-bridge/<ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe
 #   <website>/public/apps/ai-bridge/<ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe.sig
 #   <website>/public/apps/ai-bridge/<ver>/ai-bridge-desktop-<ver>-source.zip   (AGPL corresponding source)
@@ -28,6 +29,10 @@
 #                                              latest.json it wrote (the record).
 #   release-desktop <website> --publish        PUBLISH exactly what the prepare run left: no build, no
 #                                              --notes. It commits that folder and pushes main.
+#
+# With --beta on both runs the feed that is written and checked is beta/latest.json, and the public
+# latest.json is not touched: a staged change to it refuses the run. Every other check is the same one.
+# A beta's folder is an ordinary <ver>/ folder, never replaced, so it reaches stable as a new version.
 #
 # The publish run is a different command because the prepare run leaves the website dirty, which the
 # prepare run itself refuses. It trusts nothing it did not just check (release_desktop_check_staged):
@@ -49,6 +54,9 @@
 UPDATER_CONF_REL="desktop/src-tauri/tauri.updater.conf.json"
 RELEASE_DESKTOP_SITE_DIR="public/apps/ai-bridge"
 RELEASE_DESKTOP_BASE_URL="https://birkankader.com/apps/ai-bridge"
+# The feed of this run, under the site folder: latest.json, or beta/latest.json with --beta.
+RELEASE_DESKTOP_FEED="latest.json"
+RELEASE_DESKTOP_BETA_FEED="beta/latest.json"
 RELEASE_DESKTOP_ORIGINS=(
   "https://github.com/Birkankader/personel-website.git"
   "git@github.com:Birkankader/personel-website.git"
@@ -221,8 +229,8 @@ updater_conf_check() {
 # ─── release-desktop ────────────────────────────────────────────────────────
 
 release_desktop_usage() {
-  echo "Usage: bash ./scripts/build.sh release-desktop <website-checkout> --notes <file>   (prepare: build and stage)" >&2
-  echo "       bash ./scripts/build.sh release-desktop <website-checkout> --publish        (publish what was prepared)" >&2
+  echo "Usage: bash ./scripts/build.sh release-desktop <website-checkout> --notes <file> [--beta]   (prepare: build and stage)" >&2
+  echo "       bash ./scripts/build.sh release-desktop <website-checkout> --publish [--beta]        (publish what was prepared)" >&2
 }
 
 # release_desktop_build <root>: the signed installer and its .sig, in <root>/dist.
@@ -289,9 +297,11 @@ release_desktop() {
   local root="$1" version="$2"
   shift 2
   local site="" notes="" notes_given=0 publish=0
+  RELEASE_DESKTOP_FEED="latest.json"
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --publish) publish=1 ;;
+      --beta) RELEASE_DESKTOP_FEED="$RELEASE_DESKTOP_BETA_FEED" ;;
       --notes)
         shift
         notes="${1:-}"
@@ -406,7 +416,7 @@ release_desktop() {
   cp "$zip" "$target/${zip##*/}"
 
   # 7. The feed.
-  local feed="$site/$RELEASE_DESKTOP_SITE_DIR/latest.json"
+  local feed="$site/$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_FEED"
   release_desktop_write_feed "$feed" "$version" "$notes" "$platform" \
     "$RELEASE_DESKTOP_BASE_URL/$version/$setup_name" "$target/$setup_name.sig" || return 1
   # The record: the feed exactly as it was written, kept in dist/ for the publish run to compare the
@@ -418,10 +428,12 @@ release_desktop() {
   echo "  $version/$setup_name"
   echo "  $version/$setup_name.sig"
   echo "  $version/${zip##*/}"
-  echo "  latest.json  ($platform -> $RELEASE_DESKTOP_BASE_URL/$version/$setup_name)"
+  echo "  $RELEASE_DESKTOP_FEED  ($platform -> $RELEASE_DESKTOP_BASE_URL/$version/$setup_name)"
 
   echo "Production has not changed. The files are in the website checkout, uncommitted. Review them, then publish exactly these files (no build, no --notes) with:"
-  echo "  bash ./scripts/build.sh release-desktop $site --publish"
+  local publish_flags="--publish"
+  if [[ "$RELEASE_DESKTOP_FEED" == "$RELEASE_DESKTOP_BETA_FEED" ]]; then publish_flags="--publish --beta"; fi
+  echo "  bash ./scripts/build.sh release-desktop $site $publish_flags"
   echo "Keep this repository's dist/ as it is until then: the publish run compares the staged files with it, and latest.json with dist/release-$version.feed.json."
 }
 
@@ -469,7 +481,7 @@ release_desktop_publish_run() {
   release_desktop_check_staged "$root" "$version" "$site" || return 1
   release_desktop_publish_preflight "$site" || return 1
   echo "Publishing release $version, exactly as it was prepared:"
-  printf '  %s\n' "${STAGED_FILES[@]}" "latest.json"
+  printf '  %s\n' "${STAGED_FILES[@]}" "$RELEASE_DESKTOP_FEED"
   release_desktop_publish "$site" "$version" "$root"
 }
 
@@ -516,7 +528,7 @@ STAGED_FILES=()
 #     run would write for it, and is byte for byte the record <root>/dist/release-<version>.feed.json.
 release_desktop_check_staged() {
   local root="$1" version="$2" site="$3"
-  local folder="$RELEASE_DESKTOP_SITE_DIR/$version" feed="$RELEASE_DESKTOP_SITE_DIR/latest.json"
+  local folder="$RELEASE_DESKTOP_SITE_DIR/$version" feed="$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_FEED"
   local entry code path name feed_seen=0 files=() unexpected=() other_versions=() committed_changes=()
   # The two-letter codes of `git status --porcelain`: a new file is untracked or added (and maybe
   # edited since); the feed may also be a tracked file that changed.
@@ -530,6 +542,10 @@ release_desktop_check_staged() {
       feed_seen=1
     elif [[ "$path" == "$folder/"* && "${path#"$folder"/}" != */* && "$code" =~ $new_codes ]]; then
       files+=("${path#"$folder"/}")
+    elif [[ "$path" == "$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_BETA_FEED" ]]; then
+      # Only a stable run gets here: a beta run took it as its feed above.
+      echo "The website has a staged beta feed ($path). A stable publish never carries it: publish it with --publish --beta, or remove it yourself." >&2
+      return 1
     elif [[ "$path" == "$RELEASE_DESKTOP_SITE_DIR/"*/* && "$path" != "$folder/"* ]]; then
       name="${path#"$RELEASE_DESKTOP_SITE_DIR"/}"
       # A folder that HEAD already holds is a release that was published (a file of it was deleted,
@@ -848,7 +864,7 @@ release_desktop_committed_file_matches() {
 # kept exactly as for a read that git failed, since what is known about it is the same.
 release_desktop_verify_commit() {
   local root="$1" site="$2" version="$3" parent="$4"
-  local feed="$RELEASE_DESKTOP_SITE_DIR/latest.json" record="dist/release-$version.feed.json"
+  local feed="$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_FEED" record="dist/release-$version.feed.json"
   local commit listing line rel have="" want="" feed_listed=0 problems=() unreadable=() status listing_error="" listing_status=0
   local no_scratch=() read_status listing_no_scratch=0
   VERIFIED_COMMIT=""

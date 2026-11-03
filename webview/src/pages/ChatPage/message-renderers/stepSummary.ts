@@ -10,7 +10,7 @@
  */
 import type { ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
 import type { LoadedMessageDto, NativeToolProjection } from '@/types';
-import { countToolEditLines } from '@/pages/ChatPage/changes/sessionChanges';
+import { countToolEditLines, nativePatchFiles } from '@/pages/ChatPage/changes/sessionChanges';
 import { toolResultText, type ToolStatus } from './ToolRenderers/common/toolStatus';
 import { isSameWorkingDir, relativeWorkingDir } from '@/shared';
 
@@ -600,6 +600,34 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
     }
     case 'update_plan':
       return base({ icon: 'checklist', sentence: 'todo', target: '' });
+    case 'write_plan':
+      return base({ icon: 'checklist', sentence: 'writePlan', target: '' });
+    case 'read_plan':
+      return base({ icon: 'checklist', sentence: 'readPlan', target: '' });
+    case 'apply_patch': {
+      const files = nativePatchFiles(preview);
+      const edits = Array.isArray(args.edits) ? args.edits as Array<{ path?: unknown }> : [];
+      const named = files.length > 0 ? files : edits;
+      const names = [...new Set(named.map(file => basenameOf(str(file.path))).filter(Boolean))];
+      const counts = files.reduce((total, file) => {
+        const one = typeof file.after === 'string'
+          ? countToolEditLines('Edit', { old_string: str(file.before), new_string: file.after }, undefined)
+          : null;
+        return one ? { added: total.added + one.added, removed: total.removed + one.removed } : total;
+      }, { added: 0, removed: 0 });
+      return base({
+        icon: 'pencil',
+        sentence: sentence('edit'),
+        // The names say it in every language; a long list ends in how many more.
+        target: names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : ''),
+        stat: files.length > 0 && status === 'success' ? counts : null,
+        result: status === 'success' ? { kind: 'applied', time: clock } : outcome(),
+      });
+    }
+    case 'ask_user': {
+      const first = Array.isArray(preview.questions) ? (preview.questions as Array<{ question?: unknown }>)[0] : undefined;
+      return base({ target: truncate(str(first?.question), 120) || name });
+    }
     default: {
       if (name.includes(' · ') || name.startsWith('mcp_') || name.startsWith('mcp__')) {
         return base({ icon: 'plug', sentence: sentence('mcp'), target: nativeToolName(name) });

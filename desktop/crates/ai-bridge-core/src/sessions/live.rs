@@ -536,6 +536,13 @@ impl LiveSessions {
         }
     }
 
+    /// Send a message to every window, whichever session it shows.
+    pub fn broadcast_to_all(&self, kind: MessageType, payload: Map<String, Value>) {
+        if let Err(error) = self.sink.broadcast(Envelope::broadcast(kind, payload)) {
+            tracing::warn!(%error, "could not broadcast a message");
+        }
+    }
+
     // --- records ------------------------------------------------------------------------------
 
     /// A copy of the session's record, if there is one.

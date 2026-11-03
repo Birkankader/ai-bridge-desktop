@@ -4,9 +4,10 @@
  * Production builds only do not need a menu bar removed: WebView2 has no UI, but
  * its keyboard accelerators still work (reload, view source, find, save, print
  * preview, DevTools, zoom). A desktop app has its own meaning for some of them —
- * Ctrl+P and Ctrl+Shift+P open the composer's panels, and Ctrl+plus/minus/0
- * drive the app's zoom — so those are left to the app and only the browser's own
- * reaction is cancelled here. A key the page needs (Ctrl+A/C/V/X/Z, every plain
+ * Ctrl+P and Ctrl+Shift+P open the composer's panels, Ctrl+F and F3 are find in
+ * chat (`pages/ChatPage/find`), and Ctrl+plus/minus/0 drive the app's zoom — so
+ * those are left to the app and only the browser's own reaction is cancelled
+ * here. A key the page needs (Ctrl+A/C/V/X/Z, every plain
  * key) is never swallowed: this module names the browser keys, not a blanket
  * "no keys while Ctrl is held".
  *

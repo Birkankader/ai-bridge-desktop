@@ -88,6 +88,156 @@ pub(super) fn roots(context: &ToolContext) -> Result<Vec<PathBuf>, String> {
     canonical_roots(&context.roots)
 }
 
+/// Whether this file's name says it holds secrets: `read_file` asks before returning its bytes and
+/// `search_files` does not open it. A fixed list on the final name, compared without case because
+/// Windows compares that way, and read from the resolved path so a short name cannot slip past.
+pub(crate) fn is_secret_file(path: &Path) -> bool {
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let name = name.to_string_lossy().to_ascii_lowercase();
+    if name == ".env" || name.starts_with(".env.") {
+        return !name.ends_with(".example") && !name.ends_with(".sample");
+    }
+    name.ends_with(".pem")
+        || name.ends_with(".key")
+        || matches!(name.as_str(), "id_rsa" | "id_ed25519" | ".npmrc" | ".netrc")
+        || (name.starts_with("credentials") && !is_source_file(&name))
+}
+/// `credentials.rs` is code that handles credentials, not one: asking for it on every read would stop
+/// an unattended chat over a file it may freely change.
+fn is_source_file(name: &str) -> bool {
+    const SOURCE: [&str; 21] = [
+        "rs", "ts", "tsx", "js", "jsx", "mjs", "py", "go", "java", "kt", "cs", "c", "h", "cpp",
+        "hpp", "rb", "php", "swift", "md", "sh", "html",
+    ];
+    name.rsplit_once('.')
+        .is_some_and(|(_, extension)| SOURCE.contains(&extension))
+}
+
+const MAX_SUGGESTIONS: usize = 3;
+const MAX_SUGGESTION_ENTRIES: usize = 10000;
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, left) in a.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, right) in b.iter().enumerate() {
+            let cost = diagonal + usize::from(left != *right);
+            diagonal = row[j + 1];
+            row[j + 1] = cost.min(row[j] + 1).min(row[j + 1] + 1);
+        }
+    }
+    row[b.len()]
+}
+
+/// How near an existing name is to the one asked for. Lower is nearer, `None` is not near at all.
+fn name_distance(name: &str, wanted: &str) -> Option<usize> {
+    let (name, wanted) = (name.to_lowercase(), wanted.to_lowercase());
+    if name.contains(&wanted) || wanted.contains(&name) {
+        return Some(name.len().abs_diff(wanted.len()).min(2));
+    }
+    let distance = edit_distance(&name, &wanted);
+    (distance <= (wanted.chars().count() / 3).max(1)).then_some(distance)
+}
+
+/// The text for a path that does not exist, or `None` when the path is wrong some other way: the
+/// nearest names beside it, and files of the same name elsewhere under its root. It only looks
+/// inside a workspace root, never through a link and never at `.git`, and it lists names the
+/// `list_files` tool would list anyway.
+pub(crate) fn missing_hint(roots: &[PathBuf], input: &str) -> Option<String> {
+    validate_input(input).ok()?;
+    let relative_input = PathBuf::from(input);
+    if relative_input
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
+        return None;
+    }
+    let candidate = if relative_input.is_absolute() {
+        relative_input
+    } else {
+        roots.first()?.join(relative_input)
+    };
+    let root = roots.iter().find(|root| candidate.starts_with(root))?;
+    if std::fs::symlink_metadata(&candidate).err()?.kind() != std::io::ErrorKind::NotFound {
+        return None;
+    }
+    let relative = candidate.strip_prefix(root).ok()?;
+    let mut folder = root.clone();
+    let mut wanted = None;
+    for part in relative.components() {
+        let next = folder.join(part.as_os_str());
+        if next.is_dir() && reject_link(&next).is_ok() {
+            folder = next;
+        } else {
+            wanted = Some(part.as_os_str().to_string_lossy().into_owned());
+            break;
+        }
+    }
+    let wanted = wanted?;
+    let mut near = std::fs::read_dir(&folder)
+        .ok()?
+        .flatten()
+        .take(MAX_SUGGESTION_ENTRIES)
+        .filter(|entry| reject_link(&entry.path()).is_ok())
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.eq_ignore_ascii_case(".git") {
+                return None;
+            }
+            Some((name_distance(&name, &wanted)?, entry.path()))
+        })
+        .collect::<Vec<_>>();
+    near.sort();
+    let mut found: Vec<PathBuf> = near
+        .into_iter()
+        .take(MAX_SUGGESTIONS)
+        .map(|(_, path)| path)
+        .collect();
+    if found.len() < MAX_SUGGESTIONS {
+        // The right file in the wrong folder is the other common mistake.
+        let base = candidate.file_name()?.to_string_lossy().to_lowercase();
+        let walker = ignore::WalkBuilder::new(root)
+            .hidden(false)
+            .follow_links(false)
+            .require_git(false)
+            .threads(1)
+            .filter_entry(|entry| {
+                !entry
+                    .file_name()
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(".git")
+                    && reject_link(entry.path()).is_ok()
+            })
+            .build();
+        for entry in walker.take(MAX_SUGGESTION_ENTRIES).flatten() {
+            if found.len() == MAX_SUGGESTIONS {
+                break;
+            }
+            let same = entry.file_name().to_string_lossy().to_lowercase() == base;
+            if same && !found.iter().any(|path| path == entry.path()) {
+                found.push(entry.into_path());
+            }
+        }
+    }
+    let shown = found
+        .iter()
+        .map(|path| format!("- {}", path.display()))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(if found.is_empty() {
+        format!(
+            "Path not found: {input}. The nearest folder that exists is {}; use list_files to see what is there.",
+            folder.display()
+        )
+    } else {
+        format!("Path not found: {input}. Did you mean one of these?\n{shown}")
+    })
+}
+
 /// Records every ancestor directory between a touched path and its workspace root. Best-effort:
 /// recording never makes a tool call fail, and paths outside the roots are ignored.
 pub(crate) fn record_touched(context: &ToolContext, roots: &[PathBuf], path: &Path) {

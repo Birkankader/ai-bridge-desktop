@@ -1,5 +1,8 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { revealMessageElement } from '../messageNavigation';
+import type { LoadedMessageDto } from '@/types';
+import { getPendingMessageTarget, requestMessageNavigation, revealMessageElement } from '../messageNavigation';
+import { useMessageNavigation } from '../useMessageNavigation';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -77,5 +80,34 @@ describe('message navigation', () => {
     vi.runAllTimers();
     expect(element.scrollIntoView).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps asking for older pages while the first row stays the same, each page once', () => {
+    // A built-in chat: its journal row stays first however many pages come in front of the turns.
+    const messages = [{ uuid: 'native-journal:s', type: 'system' }] as unknown as LoadedMessageDto[];
+    const onLoadMore = vi.fn();
+    const props = { sessionId: 's', hasMore: true, oldestLoadedUuid: '40', messages };
+    const { rerender, unmount } = renderHook(p => useMessageNavigation({
+      ...p, isLoadingMore: false, onLoadMore, expandForMessage: vi.fn(),
+    }), { initialProps: props });
+
+    act(() => requestMessageNavigation({ sessionId: 's', messageUuid: 'in-the-first-turn' }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    // Another render with the same position: that page is already on its way, or failed.
+    rerender({ ...props, messages: [...messages] });
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    rerender({ ...props, messages: [...messages], oldestLoadedUuid: '20' });
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+
+    const element = document.createElement('div');
+    element.dataset.messageUuid = 'in-the-first-turn';
+    element.scrollIntoView = vi.fn();
+    document.body.append(element);
+    rerender({ ...props, messages: [...messages], hasMore: false, oldestLoadedUuid: '1' });
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+    expect(getPendingMessageTarget()).toBeNull();
+    unmount();
   });
 });

@@ -60,6 +60,11 @@ pub fn ipc_message(
     state: State<'_, AppState>,
     message: Value,
 ) -> Result<(), String> {
+    // Tauri already refuses a remote origin. This holds whatever origin a preview's page is on: the
+    // dev server of `tauri dev` counts as local, and that page has nothing to say to the core.
+    if crate::preview::is_preview_label(window.label()) {
+        return Err("A preview has no access to the app.".into());
+    }
     let envelope = Envelope::from_value(message).map_err(|e| e.to_string())?;
     state.router.receive(window.label(), envelope);
     Ok(())
