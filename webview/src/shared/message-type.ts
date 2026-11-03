@@ -494,8 +494,10 @@ export enum MessageType {
   CREATE_WORKSPACE = 'CREATE_WORKSPACE',
   /**
    * Rename a workspace or change its linked projects / CLAUDE.md switch:
-   * `{ id, name?, linkedProjects?, readLinkedClaudeMd? }`. The main project
-   * cannot change. inbound webview→backend; ACK as CREATE_WORKSPACE.
+   * `{ id, name?, linkedProjects?, readLinkedClaudeMd?, includesProjectChats? }`.
+   * `includesProjectChats: false` lets the main project be an environment of
+   * its own again. The main project cannot change. inbound webview→backend;
+   * ACK as CREATE_WORKSPACE.
    */
   UPDATE_WORKSPACE = 'UPDATE_WORKSPACE',
   /**

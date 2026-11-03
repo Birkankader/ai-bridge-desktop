@@ -93,8 +93,8 @@ pub(super) async fn create_workspace(ctx: Ctx, request: Envelope) -> HandlerResu
     Ok(())
 }
 
-/// `UPDATE_WORKSPACE`: `{ id, name?, linkedProjects?, readLinkedClaudeMd? }`. A `mainProject` that
-/// is not the stored one is refused.
+/// `UPDATE_WORKSPACE`: `{ id, name?, linkedProjects?, readLinkedClaudeMd?, includesProjectChats? }`.
+/// A `mainProject` that is not the stored one is refused.
 pub(super) async fn update_workspace(ctx: Ctx, request: Envelope) -> HandlerResult {
     let Some(id) = request.payload_non_empty_str("id") else {
         error_ack(&ctx, &request, "id is required.");
@@ -113,6 +113,7 @@ pub(super) async fn update_workspace(ctx: Ctx, request: Envelope) -> HandlerResu
         main_project: request.payload_str("mainProject").map(str::to_owned),
         linked_projects,
         read_linked_claude_md: request.payload_bool("readLinkedClaudeMd"),
+        includes_project_chats: request.payload_bool("includesProjectChats"),
     };
     answer_workspace(&ctx, &request, service(&ctx).update(changes).await);
     Ok(())

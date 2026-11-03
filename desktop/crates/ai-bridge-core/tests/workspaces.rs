@@ -2213,3 +2213,64 @@ async fn an_environment_lists_its_folders_chats_except_those_of_another_workspac
         .expect("the chat is in the environment now");
     assert_eq!(launch.linked_projects, [beta]);
 }
+
+#[tokio::test]
+async fn a_folder_opened_on_its_own_gets_back_the_chats_the_environment_never_sent() {
+    let rig = Rig::new();
+    let project = rig.project("alpha", &[]);
+    let beta = folder(&rig, "beta");
+    for (id, title, last) in [
+        (
+            "s-plain",
+            "From before the folder was added",
+            "2025-01-02T00:00:00Z",
+        ),
+        ("s-own", "Sent in the environment", "2025-01-01T00:00:00Z"),
+    ] {
+        write_session(&rig, &project, id, title, last);
+    }
+    let made = ask(
+        &rig,
+        MessageType::CREATE_WORKSPACE,
+        json!({
+            "name": "Alpha",
+            "mainProject": project.path(),
+            "linkedProjects": [beta],
+            "includesProjectChats": true,
+        }),
+    )
+    .await;
+    let id = made["workspace"]["id"].as_str().unwrap();
+    assert!(rig
+        .services
+        .workspaces
+        .map_session("s-own", id, &project.path())
+        .await
+        .unwrap());
+
+    let let_go = ask(
+        &rig,
+        MessageType::UPDATE_WORKSPACE,
+        json!({ "id": id, "includesProjectChats": false }),
+    )
+    .await;
+    assert_eq!(let_go["status"], "ok", "{let_go}");
+    assert!(let_go["workspace"].get("includesProjectChats").is_none());
+    assert_eq!(let_go["workspace"]["linkedProjects"], json!([beta]));
+
+    let environment = ask(
+        &rig,
+        MessageType::GET_SESSIONS,
+        json!({ "workingDir": project.path(), "workspaceId": id }),
+    )
+    .await;
+    assert_eq!(listed(&environment), ["s-own"]);
+    let alone = ask(
+        &rig,
+        MessageType::GET_SESSIONS,
+        json!({ "workingDir": project.path() }),
+    )
+    .await;
+    assert_eq!(listed(&alone), ["s-plain"]);
+    assert_eq!(stored_sessions(&rig).await, json!({ "s-own": id }));
+}

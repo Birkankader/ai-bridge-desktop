@@ -496,6 +496,46 @@ describe('the plus at the head of the list', () => {
     expect(screen.getByTestId('place')).not.toHaveTextContent('/gone');
   });
 
+  it('opens a folder that became a workspace on its own: the workspace lets it go first', async () => {
+    const held = ws({ id: 'w9', name: 'site', mainProject: SITE, linkedProjects: [POSTKIT], includesProjectChats: true });
+    provide([held]);
+    updateWorkspace.mockResolvedValue({ ok: true, workspace: { ...held, includesProjectChats: undefined } });
+    answerSend({
+      [MessageType.OPEN_FOLDER_DIALOG]: { path: SITE },
+      [MessageType.ADD_PROJECT]: { status: 'ok', projects: baseProjects.projects },
+    });
+    renderRail();
+    fireEvent.click(within(openAddMenu()).getByRole('menuitem', { name: 'Open a folder…' }));
+    await waitFor(() => expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/new?workingDir=${SITE}`));
+    expect(screen.getByTestId('place')).not.toHaveTextContent('workspace=');
+    expect(updateWorkspace).toHaveBeenCalledWith({ id: 'w9', includesProjectChats: false });
+    const added = hoisted.send.mock.calls.findIndex(([type]) => type === MessageType.ADD_PROJECT);
+    expect(updateWorkspace.mock.invocationCallOrder[0]).toBeLessThan(hoisted.send.mock.invocationCallOrder[added]!);
+  });
+
+  it('leaves a workspace that only starts in the folder alone', async () => {
+    provide([ws()]);
+    answerSend({
+      [MessageType.OPEN_FOLDER_DIALOG]: { path: AI },
+      [MessageType.ADD_PROJECT]: { status: 'ok', projects: baseProjects.projects },
+    });
+    renderRail();
+    fireEvent.click(within(openAddMenu()).getByRole('menuitem', { name: 'Open a folder…' }));
+    await waitFor(() => expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/new?workingDir=${AI}`));
+    expect(updateWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('stays where it is when the workspace cannot let the folder go', async () => {
+    provide([ws({ id: 'w9', name: 'site', mainProject: SITE, linkedProjects: [POSTKIT], includesProjectChats: true })]);
+    updateWorkspace.mockResolvedValue({ ok: false, error: 'This workspace no longer exists.' });
+    answerSend({ [MessageType.OPEN_FOLDER_DIALOG]: { path: SITE } });
+    renderRail();
+    fireEvent.click(within(openAddMenu()).getByRole('menuitem', { name: 'Open a folder…' }));
+    await waitFor(() => expect(hoisted.toastError).toHaveBeenCalledWith('Could not add the folder: This workspace no longer exists.'));
+    expect(hoisted.send).not.toHaveBeenCalledWith(MessageType.ADD_PROJECT, expect.anything());
+    expect(screen.getByTestId('place')).not.toHaveTextContent(SITE);
+  });
+
   it('makes an environment of several folders in the dialog', () => {
     provide([]);
     renderRail();

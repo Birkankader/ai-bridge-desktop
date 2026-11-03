@@ -70,7 +70,8 @@ pub struct Workspace {
     pub hidden: bool,
     /// This workspace IS its main project from now on, as the sidebar's environment: every chat of
     /// the main project that is not in another listed workspace is listed here too, and joins it at
-    /// its next send. Absent in every workspace made another way.
+    /// its next send. Absent in every workspace made another way, and once the user opens the
+    /// folder on its own again ([`WorkspaceChanges::includes_project_chats`]).
     pub includes_project_chats: bool,
 }
 
@@ -158,6 +159,10 @@ pub struct WorkspaceChanges {
     pub main_project: Option<String>,
     pub linked_projects: Option<Vec<String>>,
     pub read_linked_claude_md: Option<bool>,
+    /// See [`Workspace::includes_project_chats`]. Off, the folder is an environment of its own
+    /// again: the workspace keeps the chats mapped to it, and the folder's other chats go back to
+    /// the folder. On is refused while another workspace includes the same folder's chats.
+    pub includes_project_chats: Option<bool>,
 }
 
 /// `LINK_PROJECT`
@@ -340,8 +345,9 @@ impl WorkspaceService {
         .await
     }
 
-    /// `UPDATE_WORKSPACE`: the name, the linked projects (the whole new list) and the CLAUDE.md
-    /// switch. The main project cannot change, because the sessions live there.
+    /// `UPDATE_WORKSPACE`: the name, the linked projects (the whole new list), the CLAUDE.md
+    /// switch and whether it includes its project's chats. The main project cannot change, because
+    /// the sessions live there.
     ///
     /// The window sends the whole list whatever it changes, so only a folder that is NEW to the
     /// list has to exist: one that was already linked and is gone for now (an unmounted drive)
@@ -368,8 +374,7 @@ impl WorkspaceService {
                 let Some(at) = position_of(list, &input.id) else {
                     return refuse("This workspace no longer exists.");
                 };
-                let entry = &mut list[at];
-                let Some(current) = Workspace::from_value(entry) else {
+                let Some(current) = Workspace::from_value(&list[at]) else {
                     return refuse("This workspace cannot be read.");
                 };
                 if let Some(main) = &input.main_project {
@@ -379,10 +384,33 @@ impl WorkspaceService {
                         );
                     }
                 }
+                if input.includes_project_chats == Some(true) {
+                    let taken = list.iter().enumerate().any(|(index, entry)| {
+                        index != at
+                            && Workspace::from_value(entry).is_some_and(|known| {
+                                known.includes_project_chats
+                                    && is_same_working_dir(&known.main_project, &current.main_project)
+                            })
+                    });
+                    if taken {
+                        return refuse("This folder already belongs to an environment.");
+                    }
+                }
                 let linked = input
                     .linked_projects
                     .map(|list| linked_without_duplicates(&current.main_project, list))
                     .transpose()?;
+                let entry = &mut list[at];
+                match input.includes_project_chats {
+                    Some(true) => set(entry, "includesProjectChats", true.into()),
+                    // Absent, as on every workspace that was not made from its folder.
+                    Some(false) => {
+                        if let Some(object) = entry.as_object_mut() {
+                            object.shift_remove("includesProjectChats");
+                        }
+                    }
+                    None => {}
+                }
                 if let Some(name) = name {
                     set(entry, "name", name.into());
                 }

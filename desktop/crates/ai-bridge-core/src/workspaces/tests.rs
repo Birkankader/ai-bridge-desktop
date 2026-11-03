@@ -1142,3 +1142,63 @@ async fn a_folder_has_one_environment_and_other_workspaces_do_not_carry_the_key(
     assert_eq!(second.0, "This folder already belongs to an environment.");
     assert_eq!(f.stored()["workspaces"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn a_folder_opened_on_its_own_is_let_go_and_only_one_workspace_can_take_it_back() {
+    let f = Fixture::new();
+    let (main, lib) = (f.folder("main"), f.folder("lib"));
+    let made = f
+        .service
+        .create(NewWorkspace {
+            name: "Main".into(),
+            main_project: main.clone(),
+            linked_projects: vec![lib.clone()],
+            read_linked_claude_md: None,
+            includes_project_chats: true,
+        })
+        .await
+        .unwrap();
+    let id = made["id"].as_str().unwrap().to_owned();
+    let change = |includes: bool| WorkspaceChanges {
+        id: id.clone(),
+        includes_project_chats: Some(includes),
+        ..WorkspaceChanges::default()
+    };
+
+    let let_go = f.service.update(change(false)).await.unwrap();
+    assert!(let_go.get("includesProjectChats").is_none());
+    assert_eq!(let_go["name"], "Main");
+    assert_eq!(let_go["linkedProjects"], json!([lib]));
+    assert_eq!(f.stored()["workspaces"], json!([let_go]));
+    let pushes = f.pushes().len();
+    f.service.update(change(false)).await.unwrap();
+    assert_eq!(f.pushes().len(), pushes, "letting go twice writes nothing");
+
+    // Another workspace of the folder can now hold its chats, and then this one cannot.
+    let other = f
+        .service
+        .create(NewWorkspace {
+            name: "Other".into(),
+            main_project: main.clone(),
+            linked_projects: vec![lib.clone()],
+            read_linked_claude_md: None,
+            includes_project_chats: true,
+        })
+        .await
+        .unwrap();
+    assert_eq!(other["includesProjectChats"], true);
+    let refused = message_of(f.service.update(change(true)).await);
+    assert_eq!(refused, "This folder already belongs to an environment.");
+
+    let other_id = other["id"].as_str().unwrap().to_owned();
+    f.service
+        .update(WorkspaceChanges {
+            id: other_id,
+            includes_project_chats: Some(false),
+            ..WorkspaceChanges::default()
+        })
+        .await
+        .unwrap();
+    let taken_back = f.service.update(change(true)).await.unwrap();
+    assert_eq!(taken_back["includesProjectChats"], true);
+}

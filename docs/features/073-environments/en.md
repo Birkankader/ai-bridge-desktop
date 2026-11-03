@@ -42,6 +42,8 @@ Subagents of the built-in agent work here too. Each one works in a copy of one f
 
 **+ › Open a folder…** puts a folder on the list and starts a chat in it. Folders are on the list if you opened them, if they have Claude Code chats, or if they only have built-in agent chats.
 
+A folder you gave a second folder takes the place of that folder on the list. Opening it again with **+ › Open a folder…** opens it on its own instead of taking you back into the environment with both: the folder gets its own row again, with the chats from before the second folder that you have not sent in the environment since, and the environment keeps its name, both folders and the chats you sent in it.
+
 **⋯ › Remove from list** takes an environment off the list after asking. No folder and no chat is deleted. A folder comes back when you open it again; a chat of a removed multi-folder environment goes back under its first folder.
 
 ## Good to know

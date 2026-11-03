@@ -67,15 +67,30 @@ export function useEnvironmentActions({ projectsList, isCurrent, setExpanded, on
     }
   }, [send, setProjects, t]);
 
-  /** "Open a folder": the folder joins the list, and a new chat starts there. */
+  /**
+   * "Open a folder": the folder joins the list, and a new chat starts there. A folder
+   * that became a workspace by getting a second folder is let go first, or the window
+   * would follow it into that workspace: the workspace keeps its folders and the chats
+   * sent in it, and the folder opens on its own.
+   */
   const openFolder = useCallback(async () => {
     const path = await pickFolder();
     if (!path) return;
+    const holding = workspaces?.visible.find((workspace) => (
+      workspace.includesProjectChats === true && isSameWorkingDir(workspace.mainProject, path)
+    ));
+    if (holding && workspaces) {
+      const result = await workspaces.updateWorkspace({ id: holding.id, includesProjectChats: false });
+      if (!result.ok) {
+        toast.error(t('rail.addFolderFailed', { error: result.error }));
+        return;
+      }
+    }
     if (!await addProject(path)) return;
     setExpanded((previous) => new Set(previous).add(`p:${path}`));
     navigate(environmentHref({ key: `p:${path}`, name: workingDirName(path), mainProject: path, linkedProjects: [], workspace: null, lastActive: 0 }));
     onNavigate();
-  }, [addProject, navigate, onNavigate, pickFolder, setExpanded]);
+  }, [addProject, navigate, onNavigate, pickFolder, setExpanded, t, workspaces]);
 
   /**
    * "Add a folder": a workspace gets one more; a project on its own becomes a

@@ -45,6 +45,8 @@ export interface UpdateWorkspaceInput {
   name?: string;
   linkedProjects?: string[];
   readLinkedClaudeMd?: boolean;
+  /** False: the main project is an environment of its own again, and keeps the chats this workspace never sent. */
+  includesProjectChats?: boolean;
 }
 
 export interface LinkProjectInput {

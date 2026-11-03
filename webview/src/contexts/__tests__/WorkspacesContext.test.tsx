@@ -55,6 +55,7 @@ function Probe() {
       <span data-testid="state">{JSON.stringify(location.state)}</span>
       <span data-testid="dialog">{value.dialog ? value.dialog.mode : ''}</span>
       <button onClick={() => void value.createWorkspace({ name: 'n', mainProject: '/work/a', linkedProjects: ['/work/b'] })}>create</button>
+      <button onClick={() => void value.updateWorkspace({ id: 'w1', includesProjectChats: false })}>let-go</button>
       <button onClick={() => void value.deleteWorkspace('w1')}>delete</button>
       <button
         onClick={() => void value.linkProject(
@@ -419,5 +420,19 @@ describe('a folder that became a workspace', () => {
     renderStore('/sessions/new?workingDir=%2Fwork%2Fai-bridge');
     await waitFor(() => expect(screen.getByTestId('status')).toHaveTextContent('ready'));
     expect(screen.getByTestId('search')).not.toHaveTextContent('workspace=');
+  });
+
+  it('lets a window open the folder on its own once the workspace let it go', async () => {
+    answer([held()]);
+    workspacesApi.update.mockResolvedValue({ ok: true, workspace: ws() });
+    renderStore('/sessions/new?workingDir=%2Fwork%2Fai-bridge');
+    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('workspace=w1'));
+
+    await act(async () => { screen.getByText('let-go').click(); });
+    expect(workspacesApi.update).toHaveBeenCalledWith({ id: 'w1', includesProjectChats: false });
+    act(() => navigateTo('/sessions/new?workingDir=%2Fwork%2Fai-bridge'));
+    expect(screen.getByTestId('search')).toHaveTextContent('?workingDir=%2Fwork%2Fai-bridge');
+    expect(screen.getByTestId('search')).not.toHaveTextContent('workspace=');
+    expect(screen.getByTestId('visible')).toHaveTextContent('w1');
   });
 });
