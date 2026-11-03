@@ -111,6 +111,9 @@ Desktop (Tauri app, desktop/; Rust backend, UI from webview/):
   desktop-test   cargo test --workspace + cargo clippy --all-targets -D warnings (extra args go to cargo test)
   desktop-lint   cargo fmt --check + cargo clippy --all-targets -D warnings
   desktop-format Format Rust workspace sources with cargo fmt
+  desktop-clean  cargo clean -p for the workspace's own crates: their outputs in desktop/target, of
+                   every version and incremental included; the dependencies stay. Extra args go to
+                   cargo clean (--dry-run). CI runs it after restoring its cache
   desktop-version
                  Write the app version, `[workspace.package] version` in desktop/Cargo.toml, into
                    desktop/package.json and webview/package.json; --check only compares (the other
@@ -323,6 +326,11 @@ case "${1:-}" in
   desktop-format)
     desktop_sync_version --check
     desktop_cargo fmt --all
+    ;;
+  desktop-clean)
+    # `cargo clean -p` removes a package's outputs by name, whatever hash they carry, so the
+    # outputs of an earlier version go too.
+    desktop_cargo clean -p ai-bridge-core -p ai-bridge-agent-tools -p ai-bridge-desktop "${@:2}"
     ;;
   desktop-dev)
     desktop_sync_version --check

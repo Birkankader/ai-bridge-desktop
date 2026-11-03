@@ -20,6 +20,8 @@ env:
   # The toolchain the desktop app builds with (rust-version in desktop/Cargo.toml is 1.88).
   # Tauri 2.12 needs a newer one, so the toolchain stays here until the app moves.
   RUST_VERSION: 1.88.0
+  # Every run builds this workspace's crates afresh, so incremental state only fills the disk and the cache.
+  CARGO_INCREMENTAL: 0
 
 jobs:
   test:
@@ -36,6 +38,14 @@ jobs:
         # Git Bash on Windows, as scripts/build.sh expects.
         shell: bash
     steps:
+      # The Linux runner's disk is small: a test build of the workspace nearly fills it. These
+      # preinstalled toolchains are never used here.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       # Windows runners convert LF to CRLF on checkout by default. Keep the bytes
       # as committed, as on a developer machine, so tests read the same files.
       - name: Keep committed line endings
@@ -92,6 +102,12 @@ jobs:
           key: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('desktop/Cargo.lock') }}
           restore-keys: |
             cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-
+
+      # The cache keeps the last build, this workspace's crates included. Those are rebuilt anyway, and after
+      # a version bump under other names, so the old outputs would stay beside the new ones and fill the disk.
+      # Keep only the dependencies.
+      - name: Drop this workspace's cached build outputs
+        run: bash ./scripts/build.sh desktop-clean
 
       # pnpm installs with --frozen-lockfile when CI is set, so a stale lockfile fails here.
       - name: Install webview dependencies

@@ -270,6 +270,10 @@ fn invalidates_same_size_cached_transcripts_after_rewrite_and_replace_even_when_
             "{operation}: the first search is cached"
         );
 
+        // Windows takes the change time from a clock that moves in ticks of about 16 ms, so a
+        // rewrite within the tick of the first write would carry the same change time and look
+        // unchanged. Wait past the tick: this test is about the restored modification time.
+        std::thread::sleep(Duration::from_millis(50));
         let replacement = format!("{}\n", message("m2", "new needle"));
         let target = if operation == "rewrite" {
             path.clone()

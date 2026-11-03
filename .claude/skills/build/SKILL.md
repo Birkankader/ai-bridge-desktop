@@ -39,6 +39,7 @@ Picks the right `scripts/build.sh` command for the job, makes sure its prerequis
 | Check a source zip: it holds exactly the files `source-zip` packs (none missing, no file entry that is not in that list; the scripts its `build.sh` needs are among them), `build.sh -h` runs from it, and an archive that fails is deleted | `bash ./scripts/build.sh source-zip-check <zip>` — on a failure it names what is missing or extra, deletes the zip and exits 1 |
 | Script tests: every `scripts/test/*.test.sh` (`release-desktop`, the updater configuration, `source-zip`, the secret key scan of [/precheck](../precheck/SKILL.md)) | `bash ./scripts/build.sh script-test` — run it after any change to `scripts/` |
 | Prepare or publish a release on GitHub Releases (`Birkankader/ai-bridge-releases`) | `bash ./scripts/build.sh release-desktop …` — this is [/deploy](../deploy/SKILL.md), not a build |
+| Delete only the workspace crates' own build outputs (every version, incremental included), keeping the dependencies | `bash ./scripts/build.sh desktop-clean` (`--dry-run` to see them); CI runs it after restoring its cache |
 | Reset caches and build outputs | `bash ./scripts/build.sh clear-cache` |
 
 For a change limited to one layer, run that layer's lint and tests, not everything. The layers are separate: WebView
