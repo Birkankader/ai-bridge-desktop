@@ -14,7 +14,7 @@ import { getLogForwarder } from '../api/logging';
 import { toTitle } from '../mappers/sessionTransformer';
 import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir, withWorkspace } from '../router/routes';
 import { useWorkspacesOrNull } from './WorkspacesContext';
-import { InputMode, InputModeValues, getAvailableModes, resolveConfiguredInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
+import { InputMode, InputModeValues, getAvailableModes, resolveConfiguredInputMode, defaultInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
 import { MessageType, isHarnessId, isInsideWorkingDir, isSameWorkingDir, type HarnessId } from '@/shared';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
@@ -178,7 +178,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
   // Absent provider means nobody will ever send a value, so there is nothing to
   // wait for and the default stands.
   const settingsPending = settingsContext?.isLoading ?? false;
-  const { settings: claudeSettings } = useClaudeSettings();
+  const { settings: claudeSettings, isLoading: claudeSettingsLoading } = useClaudeSettings();
   const api = useApi();
   // The workspace's chats are asked for by naming it; a project window asks as it always has.
   const workspaceArg = useMemo(() => (workspaceId ? [workspaceId] as const : [] as const), [workspaceId]);
@@ -238,17 +238,24 @@ export function SessionProvider({ children }: SessionProviderProps) {
 
   // The settings default (permissions.defaultMode) is a derived value, not state. Whenever the settings
   // context updates — first load or a user settings change, whenever it arrives — this follows it.
-  // Null if settings don't set a default mode or haven't arrived yet.
-  const configuredInputMode = resolveConfiguredInputMode(claudeSettings.permissions?.defaultMode);
+  // Settings that name no default mean the app's default (bypass), but only once they are known to
+  // name none. Null while they haven't arrived yet, or when they name a mode this app does not know.
+  const defaultModeFlag = claudeSettings.permissions?.defaultMode;
+  const configuredInputMode = defaultModeFlag
+    ? resolveConfiguredInputMode(defaultModeFlag)
+    : claudeSettingsLoading ? null : defaultInputMode(bypassDisabled);
 
   // The mode shown on screen: the session-produced value if any, otherwise the settings default,
   // otherwise the app's last-resort default.
-  // A built-in chat never reads the settings default: a repository's `permissions.defaultMode` must not
-  // turn its approvals off, so it stays at ask until the user picks another mode in this chat.
-  const nativeInputMode = sessionInputMode === InputModeValues.PLAN
-    || (sessionInputMode === InputModeValues.BYPASS && !bypassDisabled)
-    ? sessionInputMode
-    : InputModeValues.ASK_BEFORE_EDIT;
+  // A built-in chat never reads the settings default, so a repository's `permissions.defaultMode` cannot
+  // change its approvals: it starts in bypass, the app's default, until the user picks another mode in
+  // this chat. Claude Code's `disableBypassPermissionsMode` is that agent's own policy and is not read here.
+  const nativeInputMode = sessionInputMode === null
+    ? InputModeValues.BYPASS
+    : sessionInputMode === InputModeValues.PLAN
+      || sessionInputMode === InputModeValues.BYPASS
+      ? sessionInputMode
+      : InputModeValues.ASK_BEFORE_EDIT;
   const inputMode = native ? nativeInputMode : sessionInputMode ?? configuredInputMode ?? FALLBACK_INPUT_MODE;
 
   // The mode to request via `--permission-mode` when launching the CLI. Unlike the displayed mode it
@@ -291,7 +298,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
   // Currently available modes (shared by cycling and the select panel).
   const availableModes = useMemo(
     () => native
-      ? [InputModeValues.ASK_BEFORE_EDIT, InputModeValues.PLAN, ...(bypassDisabled ? [] : [InputModeValues.BYPASS])]
+      ? [InputModeValues.ASK_BEFORE_EDIT, InputModeValues.PLAN, InputModeValues.BYPASS]
       : getAvailableModes(bypassDisabled, autoModeAvailable),
     [bypassDisabled, autoModeAvailable, native],
   );

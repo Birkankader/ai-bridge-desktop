@@ -46,13 +46,12 @@ does not allow, and the model then carries on here:
 While a goal is working and no window has the chat open, an offer is declined on your behalf
 and the agent carries on here, as with any question nobody can answer.
 
-## Turning it off
+## Always on
 
-Settings › Behaviour & permissions › **Offer a new chat for unrelated messages**, on by
-default. Off, the tool is not in the request at all and the agent never asks. It is read only
-from your global settings file, `~/.ai-bridge/settings.js` (`offerNewChat: false`), never from
-a project. Only an explicit `false` turns it off. A missing value, or a file the app cannot
-read, keeps it on.
+There is no setting. It was **Offer a new chat for unrelated messages** in Settings › Behaviour
+& permissions until [New defaults](../127-new_defaults/en.md) made it always on: asking costs one click on **Continue here**
+and changes nothing on its own. An `offerNewChat` value an older release saved in
+`~/.ai-bridge/settings.js` is ignored.
 
 ## What is not here
 

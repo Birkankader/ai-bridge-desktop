@@ -8,13 +8,13 @@ The context window follows the same order: the number you typed, then what the g
 
 ## Thinking depth
 
-Settings › Agents & models has a **Reasoning effort** row, and the model picker has a quick choice: Default, Low, High or Max. It belongs to the profile, so it applies to every chat on that profile. If your gateway refuses a level, choose Default. It applies to the OpenAI-compatible protocol only.
+Settings › Agents & models has a **Reasoning effort** row, and the model picker has a quick choice: Default, Low, High or Max. It belongs to the profile, so it applies to every chat on that profile, and a new profile starts at High ([New defaults](../127-new_defaults/en.md)). If your gateway refuses a level, choose Default. It applies to the OpenAI-compatible protocol only.
 
 ## Advanced request options
 
 - **Request headers** are sent with every request. Headers that carry your key or describe the request, such as `authorization`, `content-type` and `host`, are refused.
 - **Extra request body** fields are merged into every request, for example `tool_stream` or `thinking.clear_thinking` on Z.ai. Fields the app owns (`messages`, `tools`, `model`, `stream`) are refused.
-- **Replay reasoning** sends the model's earlier thinking with the next request, for gateways that ask for it.
+- The model's earlier thinking always goes back with the next request; **Replay reasoning** was a switch until [New defaults](../127-new_defaults/en.md). A gateway that refuses it gets the same request without it.
 
 Each object is limited to 16 KiB, and a refusal says why in the row. Header values are not written to chat journals.
 

@@ -203,7 +203,7 @@ async fn a_chats_first_message_and_an_offer_beside_other_calls_are_refused() {
 }
 
 #[tokio::test]
-async fn the_setting_takes_the_tool_out_and_a_child_never_has_it() {
+async fn the_tool_is_always_offered_and_a_child_never_has_it() {
     let gateway = Gateway::new(vec![
         Reply::final_text("Fixed."),
         Reply::final_text("Again."),
@@ -214,6 +214,7 @@ async fn the_setting_takes_the_tool_out_and_a_child_never_has_it() {
     let session = "native-offer-setting";
     configure(&rig, &gateway, session, &cwd);
     first_turn(&rig, session, &cwd).await;
+    // The switch it once had is no longer read.
     std::fs::write(
         rig.paths.data_dir().join("settings.js"),
         "export default { offerNewChat: false };",
@@ -224,7 +225,7 @@ async fn the_setting_takes_the_tool_out_and_a_child_never_has_it() {
         .execute(turn(session, &cwd, "Plan me a trip"), "offer-second")
         .await
         .unwrap();
-    assert_eq!(offered(&rig, &cwd, session), vec![true, false]);
+    assert_eq!(offered(&rig, &cwd, session), vec![true, true]);
 
     use crate::native::mcp::{ToolsetScope, ToolsetSnapshot};
     let has = |delegated| {

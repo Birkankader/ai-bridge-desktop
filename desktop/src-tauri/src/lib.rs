@@ -162,9 +162,6 @@ pub fn run() {
             });
             app.manage(services.clone());
 
-            // Before the first GET_SETTINGS: turn back on an auto-resume that only a pre-0.31
-            // build's default switched off (once).
-            tauri::async_runtime::block_on(services.settings.reset_legacy_auto_resume_default());
             // Re-read the Windows user environment (the ANTHROPIC_* connection values) beside the
             // rest of startup; every CLI launch waits for it. Nothing on other platforms.
             services.user_env.refresh_at_startup();

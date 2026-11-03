@@ -8,11 +8,17 @@ use ai_bridge_core::MessageType;
 use chat_support::*;
 use serde_json::json;
 
+/// Turns one switch on and computer use, on by default, off unless it is the one under test.
 fn switch_on(rig: &Rig, setting: &str) {
+    let others = if setting == "computerUse" {
+        ""
+    } else {
+        "computerUse: false, "
+    };
     std::fs::write(
         rig.paths.settings_file(),
         format!(
-            "export default {{ cliPath: {}, {setting}: true, harness: \"claude\" }};\n",
+            "export default {{ cliPath: {}, {others}{setting}: true, harness: \"claude\" }};\n",
             serde_json::to_string(FAKE_CLAUDE).unwrap()
         ),
     )

@@ -52,7 +52,7 @@ export interface NativeSkillList {
   notice: string | null;
 }
 
-/** One file under `~/.ai-bridge/agents`, as Settings lists it. */
+/** One file under `~/.ai-bridge/agents`, a plugin's agent or one the app ships, as Settings lists it. */
 export interface NativeAgent {
   name: string;
   description: string;
@@ -61,6 +61,8 @@ export interface NativeAgent {
   readOnly: boolean;
   /** The allow-list the file names; null keeps every tool a task already has. */
   tools: string[] | null;
+  /** The app ships it, and no file or plugin of the user's has that name. */
+  bundled?: boolean;
 }
 
 export interface NativeAgentList {

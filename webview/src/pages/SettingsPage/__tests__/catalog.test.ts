@@ -93,7 +93,7 @@ describe('settings catalog', () => {
       'native-side-model', 'native-summary-model',
       'native-context-window', 'native-image-input', 'native-reasoning-effort',
       'native-command-env', 'native-system-prompt',
-      'native-headers', 'native-extra-body', 'native-replay-reasoning', 'native-prompt-cache-key', 'native-cache-markers',
+      'native-headers', 'native-extra-body', 'native-prompt-cache-key',
       'native-formatter', 'web-search', 'native-usage', 'native-monitor',
     ]);
     expect(ofAgent('claude')).toEqual([
@@ -129,9 +129,9 @@ describe('settings catalog', () => {
 
   it('groups behaviour and permissions without repeating a row', () => {
     expect(ids(entriesOf('behaviour'))).toEqual([
-      'default-mode', 'disable-bypass', 'command-sandbox', 'permission-rules', 'commands', 'skills', 'agents', 'shortcuts', 'hooks', 'plugins',
-      'response-language', 'send-key', 'auto-resume', 'file-checkpointing', 'respect-gitignore',
-      'file-suggestion', 'chat-pagination', 'generate-chat-titles', 'offer-new-chat',
+      'default-mode', 'command-sandbox', 'permission-rules', 'commands', 'skills', 'agents', 'shortcuts', 'hooks', 'plugins',
+      'response-language', 'send-key', 'file-checkpointing', 'respect-gitignore',
+      'file-suggestion', 'chat-pagination', 'generate-chat-titles',
       'computer-use', 'computer-use-full-control', 'web-tools',
       'notification-sound',
     ]);
@@ -166,7 +166,7 @@ describe('findSettings', () => {
     expect(find('devtools')).toEqual(['dev-tools']);
     expect(find('terminal')).toContain('terminal-app');
     expect(find('sound')).toContain('notification-sound');
-    expect(find('bypass')).toContain('disable-bypass');
+    expect(find('bypass')).toContain('default-mode');
     expect(find('gitignore')).toContain('respect-gitignore');
     expect(find('CLAUDE_CONFIG_DIR')).toEqual(['claude-config-dir']);
     expect(find('fileSuggestion')).toEqual(['file-suggestion']);

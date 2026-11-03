@@ -2,10 +2,16 @@ import { createContext, useContext, useState, useCallback, useEffect, type React
 import { useSessionContext } from './SessionContext';
 
 /**
+ * Whether a session resumes by itself when its usage limit resets, before the user says otherwise:
+ * always yes. There is no setting for it.
+ */
+export const AUTO_RESUME_DEFAULT = true;
+
+/**
  * Session-local override for the "auto-resume on limit" preference, modeled on
- * how Cursor's Claude Code extension handles thinking/fast mode: a global
- * default (the app setting `autoResumeOnLimit`) seeds each session, but a session
- * can override it on the fly without touching the global setting. Unlike model
+ * how Cursor's Claude Code extension handles thinking/fast mode: the default
+ * ({@link AUTO_RESUME_DEFAULT}) seeds each session, but a session
+ * can override it on the fly. Unlike model
  * selection there is no CLI source-of-truth for this (it's a pure GUI feature),
  * so it is stored separately from provider settings. A draft choice belongs to
  * this tab and follows its first message into the new session. Session choices

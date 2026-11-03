@@ -29,18 +29,12 @@ What the banner shows depends on **when your quota resets**:
 
 ## The setting
 
-The default lives in **Settings → Chat → "Auto-resume on usage limit"**. It's **off by default**.
+Auto-resume is **on** for every session. There is no setting for it any more: **Auto-resume on usage limit** left Settings with [New defaults](../127-new_defaults/en.md), and a value an older release saved is ignored.
 
-![Settings showing the "Auto-resume on usage limit" toggle with its Sponsor (S) badge](./assets/settings-toggle.png)
-
-*The upstream screenshot. AI Bridge removes the Sponsor badge; the toggle is available to everyone, in Settings → Chat.*
-
-This toggle sets the **default that every new session inherits**.
-
-Each session can still override the default on its own:
+Each session can still turn it off on its own:
 
 - Open the **slash-command panel** (type `/` in the composer) → **Model** section → **Toggle auto-resume**, sitting right **below "Toggle fast mode"**.
-- Flipping it changes **only the current session** — it never touches the global default. This mirrors how per-model controls like fast mode work: a global default seeds each session, and any session can flip it on the fly.
+- Flipping it changes **only the current session**. This mirrors how per-model controls like fast mode work: any session can flip it on the fly.
 
 ## How resume works
 

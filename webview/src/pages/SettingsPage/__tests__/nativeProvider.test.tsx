@@ -12,11 +12,9 @@ import { NativeContextWindowRow } from '../Model/NativeContextWindowRow';
 import { NativeReasoningEffortRow } from '../Model/NativeReasoningEffortRow';
 import { NativeHeadersRow } from '../Model/NativeHeadersRow';
 import { NativeExtraBodyRow } from '../Model/NativeExtraBodyRow';
-import { NativeReplayReasoningRow } from '../Model/NativeReplayReasoningRow';
 import { NativeSideModelRow } from '../Model/NativeSideModelRow';
 import { NativeSummaryModelRow } from '../Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from '../Model/NativePromptCacheKeyRow';
-import { NativeCacheMarkersRow } from '../Model/NativeCacheMarkersRow';
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
@@ -300,15 +298,6 @@ describe('native provider settings IPC', () => {
       { extraBody: { tool_stream: true, thinking: { clear_thinking: false } } }));
   });
 
-  it('turns reasoning replay on and off', async () => {
-    const client = createTestQueryClient();
-    render(<NativeReplayReasoningRow />, { wrapper: makeQueryWrapper(client) });
-    const toggle = screen.getByRole('switch', { name: 'Replay reasoning' });
-    await waitFor(() => expect(client.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
-    fireEvent.click(toggle);
-    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { replayReasoning: true }));
-  });
-
   it('saves a side model from the box or the gateway list and clears it with an empty box', async () => {
     send.mockImplementation(async (type: string) => {
       if (type === MessageType.GET_NATIVE_MODELS) return { models: ['cheap-model'], source: 'gateway' };
@@ -343,19 +332,14 @@ describe('native provider settings IPC', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { summariesUseSideModel: true }));
   });
 
-  it('shows the cache key on by default and the markers off, and saves each switch', async () => {
+  it('shows the cache key on by default and saves its switch', async () => {
     const client = createTestQueryClient();
-    render(<><NativePromptCacheKeyRow /><NativeCacheMarkersRow /></>, { wrapper: makeQueryWrapper(client) });
+    render(<NativePromptCacheKeyRow />, { wrapper: makeQueryWrapper(client) });
     await waitFor(() => expect(client.getQueryData([MessageType.GET_NATIVE_PROVIDER])).toBeTruthy());
     const key = screen.getByRole('switch', { name: 'Per-chat cache key' });
-    const markers = screen.getByRole('switch', { name: 'Cache markers' });
     expect(key).toBeChecked();
-    expect(markers).not.toBeChecked();
     fireEvent.click(key);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { promptCacheKey: false }));
-    await waitFor(() => expect(markers).toBeEnabled());
-    fireEvent.click(markers);
-    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { cacheMarkers: true }));
   });
 
   it('says where the window comes from and asks the gateway once when nothing was typed', async () => {

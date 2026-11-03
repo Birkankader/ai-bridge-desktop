@@ -2052,10 +2052,6 @@ impl NativeRuntime {
                     emit(json!({"type":"hook_notice","message":notice}), None)?;
                 }
             }
-            // Read once per turn: `offerNewChat: false` in the global file takes the tool out.
-            if !new_chat::enabled(&self.data_dir) {
-                clients.snapshot.definitions.retain(|d| d["function"]["name"] != "offer_new_chat");
-            }
             clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
             if clients.snapshot.definitions.len()>mcp::MAX_TOOLS || json!(clients.snapshot.definitions).to_string().len()>mcp::MAX_CATALOGUE {return Err("Native toolset exceeds catalogue bounds".into());}
             clients.snapshot.seal();
@@ -2251,7 +2247,7 @@ impl NativeRuntime {
                     &journal,
                     profile.public["imageInput"] == true,
                     compaction::context::TurnStyle {
-                        replay_reasoning: profile.public["replayReasoning"] == true,
+                        replay_reasoning: true,
                     },
                 )?
             };

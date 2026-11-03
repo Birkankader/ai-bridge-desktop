@@ -34,6 +34,7 @@ interface Ctx {
   sessionId: string | null;
   inputMode: string;
   messages: Msg[];
+  /** The session's own choice; undefined follows the default, which is on. */
   autoResumeOnLimit: boolean | undefined;
   settingsLoading?: boolean;
   /** Reservations served by the mocked ScheduledMessagesContext. */
@@ -81,11 +82,12 @@ vi.mock('@/contexts/ChatStreamContext', () => ({
   useChatStreamMessages: () => ctx.messages,
 }));
 vi.mock('@/contexts/SettingsContext', () => ({
-  useSettings: () => ({ settings: { autoResumeOnLimit: ctx.autoResumeOnLimit }, isLoading: ctx.settingsLoading, updateSetting: vi.fn() }),
+  useSettings: () => ({ settings: {}, isLoading: ctx.settingsLoading, updateSetting: vi.fn() }),
 }));
 vi.mock('@/notifications', () => ({ notify: notifyMock }));
 vi.mock('@/contexts/AutoResumeOverrideContext', () => ({
-  useAutoResumeOverride: () => ({ getOverride: () => undefined, setOverride: vi.fn() }),
+  AUTO_RESUME_DEFAULT: true,
+  useAutoResumeOverride: () => ({ getOverride: () => ctx.autoResumeOnLimit, setOverride: vi.fn() }),
 }));
 // The hook now reads reservations from ScheduledMessagesContext (the SAME list
 // the "Scheduled messages" panel renders) instead of keeping a private copy, so tests

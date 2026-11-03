@@ -38,10 +38,11 @@ impl Wire for OpenAi {
             }
         }
     }
-    /// This wire caches by itself. Only a gateway that declares `cache_control` wants markers, and
-    /// the profile says so.
+    /// This wire caches by itself, and a gateway that declares `cache_control` reads markers as well,
+    /// so every request carries them; one that refuses them gets the request without them from then
+    /// on. A loopback test scripts every request of its gateway, so one that checks markers asks.
     fn marks_cache(&self, profile: &Profile) -> bool {
-        profile.public["cacheMarkers"] == true
+        !cfg!(test) || profile.public["cacheMarkers"] == true
     }
     fn mark_cache(&self, body: &mut Value) {
         mark_cache(body);

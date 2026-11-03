@@ -10,8 +10,7 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext, useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useSettings } from '@/contexts/SettingsContext';
-import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
-import { useAutoResumeOverride } from '@/contexts/AutoResumeOverrideContext';
+import { AUTO_RESUME_DEFAULT, useAutoResumeOverride } from '@/contexts/AutoResumeOverrideContext';
 import { useScheduledMessages } from '@/contexts/ScheduledMessagesContext';
 import {
   SCHEDULED_DELIVERY_USER_EVENT,
@@ -45,7 +44,7 @@ export type AutoResumeAction = 'schedule' | 'cancel' | 'resumeNow';
 
 export interface UseAutoResumeResult {
   /**
-   * The effective `autoResumeOnLimit` preference. When on, the hook presses
+   * The effective auto-resume preference (the session's own choice, else on). When on, the hook presses
    * `action` for the user; it never unlocks behavior the manual buttons lack.
    */
   autoResumeEnabled: boolean;
@@ -102,7 +101,7 @@ function deriveLimit(messages: LoadedMessageDto[]): LimitState | null {
  * ONE feature, one state machine. `action` is the single source of truth for
  * what may happen next on a limit notice — schedule (reset still ahead) → cancel
  * (reservation pending) → resumeNow (reset already passed). The banner renders
- * that action as a button; the `autoResumeOnLimit` preference presses the very
+ * that action as a button; the auto-resume preference presses the very
  * same action on the user's behalf. Auto-resume is therefore the FIRST STEP of
  * the manual flow being automated, never a parallel code path with its own
  * conditions — which is what makes the post-schedule UI and behavior identical
@@ -113,14 +112,12 @@ export function useAutoResume(): UseAutoResumeResult {
   const { currentSessionId, inputMode } = useSessionContext();
   const { sendMessage } = useChatStreamContext();
   const messages = useChatStreamMessages();
-  const { settings, isLoading: settingsLoading } = useSettings();
+  const { isLoading: settingsLoading } = useSettings();
   const { getOverride } = useAutoResumeOverride();
 
-  // Effective preference = session override ?? global default (app setting).
-  // Modeled on Cursor's thinking/fast-mode: the global setting seeds each
-  // session, but a session can flip it on the fly without touching the global.
-  const globalDefault = settings[SettingKey.AUTO_RESUME_ON_LIMIT] ?? DEFAULT_SETTINGS[SettingKey.AUTO_RESUME_ON_LIMIT];
-  const autoResumeEnabled = getOverride(currentSessionId) ?? globalDefault;
+  // Effective preference = session override ?? the default, which is always on.
+  // Modeled on Cursor's thinking/fast-mode: a session can flip it on the fly.
+  const autoResumeEnabled = getOverride(currentSessionId) ?? AUTO_RESUME_DEFAULT;
 
   // Reservations come from ScheduledMessagesContext — the SAME list the
   // "Scheduled messages" panel renders. Keeping a second private copy here (its own

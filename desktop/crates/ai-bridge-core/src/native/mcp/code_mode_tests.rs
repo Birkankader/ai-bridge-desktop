@@ -10,7 +10,15 @@ const TOOL: &str = "Coded/external/mutate";
 fn setting(rig: &TestRig, on: bool) {
     let file = rig.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(file, format!("export default {{\"mcpCodeMode\":{on}}};\n")).unwrap();
+    // Computer use is on and the sandbox off by default; both stay as the rig's own file has them,
+    // so the tools differ only by the setting under test.
+    std::fs::write(
+        file,
+        format!(
+            "export default {{\"mcpCodeMode\":{on},\"computerUse\":false,\"commandSandbox\":true}};\n"
+        ),
+    )
+    .unwrap();
 }
 
 fn server(rig: &TestRig, name: &str, directory: &std::path::Path, hold: bool) -> Value {

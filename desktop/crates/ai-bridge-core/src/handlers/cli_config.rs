@@ -418,8 +418,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_legacy_settings_file_without_a_harness_asks_claude_and_does_not_start_a_missing_cli()
-    {
+    async fn a_settings_file_without_a_harness_answers_for_the_built_in_agent_and_starts_no_cli() {
         let rig = TestRig::new();
         let project = rig.project_dir("p");
         rig.set_cli_path(
@@ -429,8 +428,9 @@ mod tests {
         );
         let ack = ack_of(&rig, "GET_CLI_CONFIG", json!({ "workingDir": project })).await;
         assert_eq!(ack["status"], "ok");
-        // No harness key in the file means the old default, not the new one: the
-        // Claude probe runs, and a CLI that is not there answers null.
-        assert!(ack["controlResponse"].is_null());
+        // No harness key in the file means the default, the built-in agent: its catalogue
+        // answers, and the missing Claude CLI is never started.
+        assert_eq!(ack["controlResponse"]["type"], "control_response");
+        assert_eq!(ack["controlResponse"]["response"]["subtype"], "success");
     }
 }

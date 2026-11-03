@@ -186,16 +186,12 @@
     "extraBody": "Corpo adicional da requisição",
     "extraBodyDescription": "Objeto JSON mesclado a cada requisição, por exemplo tool_stream ou thinking.clear_thinking.",
     "jsonObjectError": "Digite um objeto JSON ou deixe vazio.",
-    "replayReasoning": "Reenviar raciocínio",
-    "replayReasoningDescription": "Reenvia o reasoning_content de respostas anteriores, para gateways que o exigem.",
     "sideModel": "Modelo secundário",
     "sideModelDescription": "Um modelo mais barato para títulos de chat e mensagens de commit.",
     "summariesUseSideModel": "Os resumos usam o modelo secundário",
     "summariesUseSideModelDescription": "Desativado, fica o modelo do chat, que lê quase todo o resumo do seu cache.",
     "promptCacheKey": "Chave de cache por chat",
     "promptCacheKeyDescription": "Envia um prompt_cache_key estável por chat e cabeçalhos de sessão.",
-    "cacheMarkers": "Marcadores de cache",
-    "cacheMarkersDescription": "Adiciona marcadores cache_control para gateways que os declaram.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -315,8 +311,9 @@
   },
   "agents": {
     "title": "Agentes",
-    "description": "Arquivos Markdown na sua própria pasta de dados, um por agente. O agente integrado pode iniciar uma tarefa como qualquer um dos ativados, com as instruções e ferramentas dele.",
+    "description": "Arquivos Markdown na sua própria pasta de dados, um por agente, e os agentes que vêm com o app. O agente integrado pode iniciar uma tarefa como qualquer um dos ativados, com as instruções e ferramentas dele.",
     "empty": "Ainda não há agentes. Adicione um arquivo .md com uma description no frontmatter; o restante do arquivo são as instruções.",
+    "bundled": "Vem com o app",
     "readOnly": "Somente leitura: é executado no modo de plano",
     "problem": {
       "name": "O nome do arquivo deve usar letras, dígitos, - e _",
@@ -390,10 +387,6 @@
       "description": "Um comando que lista os arquivos que o Claude Code oferece após @; vazio usa a lista integrada dele.",
       "placeholder": "ex.: git ls-files --recurse-submodules"
     },
-    "autoResumeOnLimit": {
-      "label": "Retomada automática no limite de uso",
-      "description": "Quando você atingir o limite da sessão, a retomada ocorrerá automaticamente após a redefinição da cota. Este é o padrão para novas sessões; cada sessão ainda pode alterná-lo."
-    },
     "computerUse": {
       "label": "Uso do computador (experimental)",
       "description": "Permite que o agente veja a tela e use o mouse e o teclado, dentro das configurações de permissão."
@@ -412,12 +405,6 @@
       "label": "Sandbox de comandos (Windows)",
       "description": "Os comandos rodam em um AppContainer: sem rede e gravando apenas no projeto.",
       "off": "Desligado: os comandos rodam com seu próprio acesso a arquivos e rede; cada um ainda pede aprovação.",
-      "builtInOnly": "Somente o agente integrado pode usar isto."
-    },
-    "offerNewChat": {
-      "label": "Oferecer um novo chat para mensagens sem relação",
-      "description": "Quando uma mensagem não tem relação com o chat, o agente integrado pergunta se deve começá-la em um novo chat.",
-      "globalOnly": "Guardado para todos os projetos; altere em Todos os projetos.",
       "builtInOnly": "Somente o agente integrado pode usar isto."
     },
     "webTools": {
@@ -511,10 +498,6 @@
   },
   "permissions": {
     "notSet": "Não definido (usar global)",
-    "bypassMode": {
-      "label": "Desativar Modo de Contorno",
-      "description": "Impede que o modo de contorno de permissões seja ativado"
-    },
     "defaultMode": {
       "label": "Modo de Entrada Padrão",
       "description": "Modo de permissão inicial ao abrir uma nova sessão"

@@ -107,11 +107,9 @@ tooltip that says why.
 
 The built-in agent is now the default runtime for a **clean install** (no
 `settings.js`); Claude Code, OpenCode and DeepSeek stay available as adapters.
-An existing `settings.js` written before the `harness` key existed keeps the
-chats it had: it behaves as Claude Code and is not rewritten by reading it, so
-an upgrade never moves a user onto a runtime that may have no connection. A
-settings file that names a harness keeps it, and a later save writes the
-effective value. A chat that already recorded its runtime keeps it, and a
+Until [New defaults](../127-new_defaults/en.md) an existing `settings.js` written before the `harness` key existed
+behaved as Claude Code; it now means the built-in agent too. A settings file
+that names a harness keeps it. A chat that already recorded its runtime keeps it, and a
 transcript with no harness stays Claude Code. When the built-in agent has no
 connection, the welcome and first-run screens offer **Set up the built-in
 agent**. Low resource mode is off by default, and the root font size is 14

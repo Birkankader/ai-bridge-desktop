@@ -11,20 +11,16 @@
 //! it was sent (its text, its attachments and this chat's own model choice). The window sends it as
 //! the first message of a new chat in the same place, through the same send as anything typed.
 //!
-//! `offerNewChat: false` in the global settings file takes the tool out of the request.
+//! A root chat always has the tool: a model that never asks costs nothing.
 use super::{
     cancelled, goal, hooks, lock, provider, question, store, Decision, NativeRuntime, Pending, Run,
     Turn,
 };
-use crate::settings::app::parse_settings_source;
 use serde_json::{json, Value};
-use std::path::Path;
 use std::sync::{atomic::Ordering, Arc, Mutex};
 use tokio::sync::oneshot;
 
 const NAME: &str = "offer_new_chat";
-/// The global setting that takes the tool out of the request. Only the global file counts.
-pub(super) const SETTING: &str = "offerNewChat";
 const MAX_TITLE: usize = 80;
 /// How much of the user's message the card shows. All of it moves; this is only what is drawn.
 const MAX_PREVIEW: usize = 2000;
@@ -32,26 +28,6 @@ const UNATTENDED: &str =
     "Nobody is present to answer: no window has this chat open. Carry on with the message here.";
 const MOVED: &str = "The user moved this message to a new chat, where it is sent as they wrote it. It is not yours to do here: this turn ends now.";
 const STAYED: &str = "The user chose to keep this message in this chat. Carry on with it here.";
-
-/// Whether the tool is offered, from the text of the user's global settings file. Only an explicit
-/// `false` turns it off: a missing key, a missing file or one that cannot be parsed keeps it on.
-pub(super) fn enabled_in(settings_source: Option<&str>) -> bool {
-    let Some(source) = settings_source else {
-        return true;
-    };
-    match parse_settings_source(source) {
-        Ok(settings) => settings.get(SETTING) != Some(&Value::Bool(false)),
-        Err(_) => true,
-    }
-}
-
-/// The same, read from the app's own data directory. Never from a project.
-pub(super) fn enabled(data_dir: &Path) -> bool {
-    let source = std::fs::read(data_dir.join("settings.js"))
-        .ok()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-    enabled_in(source.as_deref())
-}
 
 /// One `offer_new_chat` call as the turn loop sees it.
 #[derive(Clone, Copy)]
@@ -294,15 +270,6 @@ impl NativeRuntime {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_an_explicit_false_takes_the_tool_out() {
-        assert!(enabled_in(None));
-        assert!(enabled_in(Some("export default {};")));
-        assert!(enabled_in(Some("export default { offerNewChat: true };")));
-        assert!(enabled_in(Some("not a settings file {")));
-        assert!(!enabled_in(Some("export default { offerNewChat: false };")));
-    }
 
     fn turn(origin: Option<&'static str>) -> Turn {
         Turn {

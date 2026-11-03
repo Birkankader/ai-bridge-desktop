@@ -285,7 +285,8 @@ pub(super) fn trimmed_source(value: &Value, limit: usize) -> Value {
 /// How a chat turn's view differs from the view a summary is hashed from, which cannot change.
 #[derive(Clone, Copy, Default)]
 pub struct TurnStyle {
-    /// Send the model's earlier thinking back with its messages, for a provider that wants it.
+    /// Send the model's earlier thinking back with its messages. A chat turn always does: the
+    /// gateways that send it read it, and one that refuses it gets the request without it.
     pub replay_reasoning: bool,
 }
 

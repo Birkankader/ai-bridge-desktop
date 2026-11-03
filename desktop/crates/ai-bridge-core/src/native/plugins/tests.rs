@@ -1,5 +1,5 @@
 use super::*;
-use crate::native::agents::Agents;
+use crate::native::agents::{AgentFile, Agents};
 use crate::native::commands::Commands;
 use crate::native::hooks::Hooks;
 use crate::native::skills::Skills;
@@ -26,6 +26,11 @@ fn rig() -> Rig {
         servers,
         source,
     }
+}
+
+/// The agents a turn offers, without the ones the app ships: no plugin adds those.
+fn offered_agents(paths: &Paths) -> Vec<AgentFile> {
+    Agents::new(paths).without_bundled().for_delegation().0
 }
 
 fn write(root: &Path, relative: &str, text: &str) {
@@ -119,7 +124,7 @@ fn an_installed_plugin_is_off_and_offers_nothing_until_the_user_turns_it_on() {
         .contains(rig.installed().to_str().unwrap()));
     assert!(rig.command_names().is_empty());
     assert!(Skills::new(&rig.paths).read("sample-tidy").is_err());
-    assert!(Agents::new(&rig.paths).for_delegation().0.is_empty());
+    assert!(offered_agents(&rig.paths).is_empty());
     assert!(!Hooks::new(&rig.paths).for_turn().enabled);
     assert!(rig.servers.list().unwrap().is_empty());
     // The source is a copy: the installed folder is what counts.
@@ -145,7 +150,7 @@ fn enabling_offers_its_parts_under_the_plugins_name_and_a_server_starts_disabled
         .skill_commands()
         .iter()
         .any(|command| command["name"] == "sample-tidy"));
-    let (agents, _) = Agents::new(&rig.paths).for_delegation();
+    let agents = offered_agents(&rig.paths);
     assert_eq!(agents[0].name, "sample-review");
     assert!(agents[0].read_only);
     let servers = rig.servers.list().unwrap();
@@ -214,7 +219,7 @@ fn a_changed_folder_is_off_with_a_notice_until_enabled_again_even_if_it_changes_
     assert!(rig.command_names().is_empty());
     assert!(!Hooks::new(&rig.paths).for_turn().enabled);
     assert!(Skills::new(&rig.paths).read("sample-tidy").is_err());
-    assert!(Agents::new(&rig.paths).for_delegation().0.is_empty());
+    assert!(offered_agents(&rig.paths).is_empty());
     assert_eq!(rig.row()["state"], "changed");
     let notices = rig.plugins.reconcile(&rig.servers);
     assert_eq!(notices.len(), 1);
@@ -351,7 +356,7 @@ fn the_users_own_item_wins_a_name() {
             .unwrap()
             .contains("my own skill")
     );
-    let (agents, _) = Agents::new(&rig.paths).for_delegation();
+    let agents = offered_agents(&rig.paths);
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].instructions, "my own agent");
 }

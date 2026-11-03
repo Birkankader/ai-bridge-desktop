@@ -345,13 +345,15 @@ impl Rig {
     /// `cliPath` is ignored: a project cannot name a program for the app to run.)
     ///
     /// The file also names `harness: "claude"`: these are tests of the Claude adapter, and a
-    /// fresh settings file without a harness whose owner is unknown would be ambiguous.
+    /// fresh settings file without a harness whose owner is unknown would be ambiguous. Computer
+    /// use is on by default and needs the helper program, which these tests do not build, so the
+    /// file turns it off.
     pub fn set_cli_path(&self, cli: &str) {
         std::fs::create_dir_all(self.paths.data_dir()).unwrap();
         std::fs::write(
             self.paths.settings_file(),
             format!(
-                "export default {{ cliPath: {}, harness: \"claude\" }};\n",
+                "export default {{ cliPath: {}, harness: \"claude\", computerUse: false }};\n",
                 serde_json::to_string(cli).unwrap()
             ),
         )

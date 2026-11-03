@@ -190,16 +190,12 @@
     "extraBody": "محتوى إضافي للطلب",
     "extraBodyDescription": "كائن JSON يُدمج في كل طلب، مثل tool_stream أو thinking.clear_thinking.",
     "jsonObjectError": "أدخل كائن JSON أو اتركه فارغًا.",
-    "replayReasoning": "إعادة إرسال التفكير",
-    "replayReasoningDescription": "يعيد إرسال reasoning_content من الردود السابقة، للبوابات التي تتطلب ذلك.",
     "sideModel": "النموذج الجانبي",
     "sideModelDescription": "نموذج أرخص لعناوين المحادثات ورسائل الإيداع.",
     "summariesUseSideModel": "تستخدم الملخصات النموذج الجانبي",
     "summariesUseSideModelDescription": "عند الإيقاف يبقى نموذج المحادثة الذي يقرأ معظم الملخص من ذاكرته المؤقتة.",
     "promptCacheKey": "مفتاح ذاكرة مؤقتة لكل محادثة",
     "promptCacheKeyDescription": "يرسل prompt_cache_key ثابتًا لكل محادثة وترويسات جلسة.",
-    "cacheMarkers": "علامات الذاكرة المؤقتة",
-    "cacheMarkersDescription": "يضيف علامات cache_control للبوابات التي تعلن عنها.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -319,8 +315,9 @@
   },
   "agents": {
     "title": "الوكلاء",
-    "description": "ملفات Markdown في مجلد بياناتك الخاص، ملف لكل وكيل. يمكن للوكيل المدمج بدء مهمة باسم أي وكيل مفعّل، بتعليماته وأدواته.",
+    "description": "ملفات Markdown في مجلد بياناتك الخاص، ملف لكل وكيل، والوكلاء الذين يأتون مع التطبيق. يمكن للوكيل المدمج بدء مهمة باسم أي وكيل مفعّل، بتعليماته وأدواته.",
     "empty": "لا يوجد وكلاء بعد. أضف ملف ‎.md يحوي description في مقدمته؛ وبقية الملف هي التعليمات.",
+    "bundled": "يأتي مع التطبيق",
     "readOnly": "للقراءة فقط: يعمل في وضع الخطة",
     "problem": {
       "name": "يجب أن يستخدم اسم الملف الأحرف والأرقام و- و_",
@@ -394,10 +391,6 @@
       "description": "أمر يسرد الملفات التي يعرضها Claude Code بعد @؛ اتركه فارغًا لاستخدام قائمته المدمجة.",
       "placeholder": "مثال: git ls-files --recurse-submodules"
     },
-    "autoResumeOnLimit": {
-      "label": "الاستئناف التلقائي عند حد الاستخدام",
-      "description": "عند بلوغ حد الجلسة، يُستأنف تلقائيًا بعد إعادة تعيين الحد. هذا هو الإعداد الافتراضي للجلسات الجديدة؛ ويمكن لكل جلسة تبديله."
-    },
     "computerUse": {
       "label": "استخدام الحاسوب (تجريبي)",
       "description": "يتيح للوكيل رؤية الشاشة واستخدام الفأرة ولوحة المفاتيح ضمن إعدادات الأذونات الخاصة به."
@@ -416,12 +409,6 @@
       "label": "عزل الأوامر (Windows)",
       "description": "تعمل الأوامر داخل AppContainer: بلا شبكة، والكتابة داخل المشروع فقط.",
       "off": "متوقف: تعمل الأوامر بصلاحياتك الخاصة على الملفات والشبكة؛ ولا يزال كل أمر يحتاج إلى موافقة.",
-      "builtInOnly": "يمكن للوكيل المدمج فقط استخدام هذا."
-    },
-    "offerNewChat": {
-      "label": "اقتراح محادثة جديدة للرسائل غير المرتبطة",
-      "description": "إذا لم تكن للرسالة علاقة بالمحادثة، يسأل الوكيل المدمج هل يبدؤها في محادثة جديدة.",
-      "globalOnly": "يُحفظ لكل المشاريع؛ غيّره من «كل المشاريع».",
       "builtInOnly": "يمكن للوكيل المدمج فقط استخدام هذا."
     },
     "webTools": {
@@ -515,10 +502,6 @@
   },
   "permissions": {
     "notSet": "غير معيّن (استخدام الإعداد العام)",
-    "bypassMode": {
-      "label": "تعطيل وضع التجاوز",
-      "description": "منع تفعيل وضع تجاوز الأذونات"
-    },
     "defaultMode": {
       "label": "وضع الإدخال الافتراضي",
       "description": "وضع الأذونات الأولي عند فتح جلسة جديدة"

@@ -7,14 +7,15 @@ work as well. Git can stop with `fatal: Unable to read current working directory
 denied` before it does anything, a build cannot read its configuration outside the project,
 and a package manager cannot download anything.
 
-Settings › Behaviour & permissions now has **Command sandbox (Windows)**. It is on by default.
-Turn it off and the built-in agent's commands run the way they always have on Linux and macOS:
-with your own file and network access.
+Settings › Behaviour & permissions now has **Command sandbox (Windows)**. Since [New defaults](../127-new_defaults/en.md) it
+is off by default, so the built-in agent's commands run the way they always have on Linux and
+macOS: with your own file and network access. Turn it on to put them back in the AppContainer.
 
 ## What stays the same
 
-- **Every command still asks.** The approval card, **Allow this exact command for this chat**,
-  your command rules, your denied commands and the bypass mode all work as before.
+- **Every command still asks, unless the chat skips approvals.** The approval card, **Allow this
+  exact command for this chat**, your command rules, your denied commands and the bypass mode all
+  work as before. A chat in bypass mode, the default now, runs a command without a card.
 - The command still runs under a job that ends it, and everything it started, when it finishes,
   times out or is stopped.
 - Restore still undoes what a command changed inside a Git work tree, and only there.
@@ -37,17 +38,19 @@ you chose those yourself.
 
 ## Where it is read
 
-Only from your global settings file, `~/.ai-bridge/settings.js` (`commandSandbox: false`). A
-project's settings never turn it off, so a repository cannot widen what its own commands can
-reach. On the **This project** tab the switch is disabled and says so. Only an explicit `false`
-turns the sandbox off: a missing value, or a settings file the app cannot read, keeps it on.
+Only from your global settings file, `~/.ai-bridge/settings.js` (`commandSandbox: true` or
+`false`). A project's settings never change it, so a repository cannot widen what its own
+commands can reach. On the **This project** tab the switch is disabled and says so. A missing
+value means off, the default. A value that is neither `true` nor `false`, a settings file the app
+cannot read, or no settings file at all keeps it on, so a broken file never widens a command's
+reach. The app writes the file with every default the first time a window reads its settings.
 
 ## Honestly
 
 Off, a command can read, change and delete anything your Windows account can, and reach any
 network your computer can. The approval card is the only check left, so read it before you
-allow a command. Together with the bypass mode nothing stands between the model and your
-account.
+allow a command. Together with the bypass mode, and both are the defaults now, nothing stands
+between the model and your account.
 
 ## What is not here
 

@@ -6,9 +6,9 @@ import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingSection } from '../common';
 
 /**
- * The user's agent files. The built-in agent offers each enabled one as a named choice when it starts
- * a task; a file sets the task's instructions and narrows its tools, and can never grant an approval.
- * The on/off choice is global only.
+ * The user's agent files, plugin agents and the agents the app ships. The built-in agent offers each
+ * enabled one as a named choice when it starts a task; an agent sets the task's instructions and
+ * narrows its tools, and can never grant an approval. The on/off choice is global only.
  */
 export function AgentsPanel() {
   const { t } = useTranslation('settings');
@@ -54,6 +54,7 @@ export function AgentsPanel() {
             <li key={agent.name} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div className="min-w-0 flex-1 basis-48">
                 <p dir="ltr" className="m-0 break-all font-mono text-sm text-text-primary">{agent.name}</p>
+                {agent.bundled && <p className="m-0 text-xs text-text-tertiary">{t('agents.bundled')}</p>}
                 {agent.readOnly && <p className="m-0 text-xs text-text-tertiary">{t('agents.readOnly')}</p>}
                 <p className="m-0 break-words text-xs text-text-secondary">
                   {agent.problem

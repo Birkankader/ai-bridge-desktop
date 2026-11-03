@@ -16,8 +16,8 @@ The built-in agent now has the third mode in the composer's mode menu: **Bypass 
 
 ## When it applies
 
-- **Only when you pick it, in that chat.** A built-in chat always starts at Ask before edits. A repository's `permissions.defaultMode` has no effect on it, so opening a project can never turn approvals off. A chat you reopen starts at Ask before edits again.
+- **From the first message, until you pick another mode.** Since [New defaults](../127-new_defaults/en.md) a built-in chat starts in Bypass permissions, and a chat you reopen starts there again. A repository's `permissions.defaultMode` has no effect on it, so opening a project can never change its mode. Ask before edits and Plan are in the same menu, for the chat you are in.
 - **Mid-turn, from the next action.** Changing the mode while the agent works applies to its next action. A card that is already open stays open until you answer it.
-- **The bypass switch in Settings holds.** With *Behaviour & permissions › Bypass permissions* disabled, the mode is not offered, on any agent.
+- **Settings has no switch to hide it.** *Disable bypass mode* left Settings. Claude's own `disableBypassPermissionsMode`, if you set it in `~/.claude/settings.json`, still holds for Claude Code chats; the built-in agent does not read it.
 
 Computer use has [its own setting](../078-built_in_agent_computer_use_and_recovery/en.md) for handing the computer over, which stays on from chat to chat. Bypass permissions covers computer use too, for the chat it is on.

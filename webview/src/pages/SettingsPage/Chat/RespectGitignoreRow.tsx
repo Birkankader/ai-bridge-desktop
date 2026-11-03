@@ -5,7 +5,10 @@ import { SettingBadge, SettingBadgeVariant } from '@/components';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
 
-/** Claude's native `respectGitignore`: whether the @ file picker skips ignored files. */
+/**
+ * Claude's native `respectGitignore`: whether the @ file picker skips ignored files. Unset means
+ * Claude Code's own default, true.
+ */
 export function RespectGitignoreRow() {
   const isOverridden = useIsOverriddenByProject();
   const { t } = useTranslation('settings');
@@ -24,7 +27,7 @@ export function RespectGitignoreRow() {
       }
     >
       <SavedToggle
-        value={(scopeSettings.respectGitignore as boolean | undefined) ?? false}
+        value={(scopeSettings.respectGitignore as boolean | undefined) ?? true}
         onSave={(checked) => updateSetting('respectGitignore', checked)}
         label={t('general.respectGitignore.label')}
       />

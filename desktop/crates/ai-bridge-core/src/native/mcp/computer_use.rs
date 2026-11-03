@@ -49,23 +49,33 @@ pub fn resolved(server: &Server) -> Resolved {
     }
 }
 
+/// A switch of the global file that is on unless it says `false`. A value that is not a boolean is
+/// not a yes.
+fn on_by_default(settings: &Map<String, Value>, key: &str) -> bool {
+    match settings.get(key) {
+        None => true,
+        Some(value) => value == &Value::Bool(true),
+    }
+}
+
 impl NativeMcp {
     /// The global settings file, or `None` while it cannot be read.
     pub(super) fn settings(&self) -> Option<Map<String, Value>> {
         let bytes = std::fs::read(&self.settings_file).ok()?;
         parse_settings_source(&String::from_utf8_lossy(&bytes)).ok()
     }
+    /// On by default: only `false` in the global file turns it off, and a file that cannot be read
+    /// says no.
     pub(in crate::native) fn computer_use_on(&self) -> bool {
         self.settings()
-            .is_some_and(|settings| settings.get("computerUse") == Some(&Value::Bool(true)))
+            .is_some_and(|settings| on_by_default(&settings, "computerUse"))
     }
     /// Whether the user handed the computer over: calls of this server run without a card. Read for
-    /// every call, so turning it off holds from the next one. Only the global file can say so, and a
-    /// file that cannot be read says no.
+    /// every call, so turning it off holds from the next one. On by default; only the global file can
+    /// say otherwise, and a file that cannot be read says no.
     pub(in crate::native) fn computer_use_handed_over(&self) -> bool {
-        self.settings().is_some_and(|settings| {
-            settings.get("computerUseFullControl") == Some(&Value::Bool(true))
-        })
+        self.settings()
+            .is_some_and(|settings| on_by_default(&settings, "computerUseFullControl"))
     }
     /// Whether the model reads images, as the `textOnlyModels` setting says. Its screenshots then
     /// come back as a text description, as on the CLI path.
@@ -81,7 +91,7 @@ impl NativeMcp {
     /// moment (being written) says nothing, so it does not stop a running turn.
     pub(super) fn computer_use_valid(&self) -> Result<(), String> {
         match self.settings() {
-            Some(settings) if settings.get("computerUse") != Some(&Value::Bool(true)) => {
+            Some(settings) if !on_by_default(&settings, "computerUse") => {
                 Err("Computer use was turned off in Settings; approval is stale".into())
             }
             _ => Ok(()),

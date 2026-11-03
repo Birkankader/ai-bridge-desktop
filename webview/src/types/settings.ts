@@ -44,9 +44,6 @@ export enum SettingKey {
   COMMAND_SANDBOX = 'commandSandbox',
   // The built-in agent names a new chat with one short provider request. Global only.
   GENERATE_CHAT_TITLES = 'generateChatTitles',
-  // The built-in agent may ask to start a message that has nothing to do with its chat in a new
-  // chat. Global only.
-  OFFER_NEW_CHAT = 'offerNewChat',
   // Experimental web page and shader tools MCP server.
   WEB_TOOLS = 'webTools',
   // Models that do not read images; their images are sent as a text description.
@@ -119,9 +116,6 @@ export enum SettingKey {
 
   // When true, Ctrl/Cmd+Enter sends and plain Enter inserts a newline.
   USE_CTRL_ENTER_TO_SEND = 'useCtrlEnterToSend',
-
-  // Auto-resume on usage-limit reset; seeds the limit banner default.
-  AUTO_RESUME_ON_LIMIT = 'autoResumeOnLimit',
 
   // Whether the review opens by itself when the permission prompt goes up, or
   // waits for the user to click the file name in that prompt. Only about the
@@ -253,7 +247,6 @@ export interface SettingsState {
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
   [SettingKey.COMMAND_SANDBOX]: boolean;
   [SettingKey.GENERATE_CHAT_TITLES]: boolean;
-  [SettingKey.OFFER_NEW_CHAT]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: string[];
@@ -282,7 +275,6 @@ export interface SettingsState {
   [SettingKey.UI_DIRECTION]: UiDirection;
   [SettingKey.UI_LANGUAGE]: string | null;
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: boolean;
-  [SettingKey.AUTO_RESUME_ON_LIMIT]: boolean;
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: boolean;
   [SettingKey.DOCK_LAYOUT]: DockLayout;
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: boolean;
@@ -299,11 +291,10 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.HARNESS_PATHS]: {},
   [SettingKey.NATIVE_SETUP_CLOSED]: false,
   [SettingKey.MCP_CODE_MODE]: false,
-  [SettingKey.COMPUTER_USE]: false,
-  [SettingKey.COMPUTER_USE_FULL_CONTROL]: false,
-  [SettingKey.COMMAND_SANDBOX]: true,
+  [SettingKey.COMPUTER_USE]: true,
+  [SettingKey.COMPUTER_USE_FULL_CONTROL]: true,
+  [SettingKey.COMMAND_SANDBOX]: false,
   [SettingKey.GENERATE_CHAT_TITLES]: true,
-  [SettingKey.OFFER_NEW_CHAT]: true,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: ['GLM-5.3-Flash', 'GLM-5.3-Flash-Low'],
@@ -332,7 +323,6 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.UI_DIRECTION]: UiDirection.LTR,
   [SettingKey.UI_LANGUAGE]: null,
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
-  [SettingKey.AUTO_RESUME_ON_LIMIT]: true,
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,
   [SettingKey.DOCK_LAYOUT]: { order: [], visible: [DockItemId.TERMINAL, DockItemId.FILES, DockItemId.GIT, DockItemId.PREVIEW] },
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: true,

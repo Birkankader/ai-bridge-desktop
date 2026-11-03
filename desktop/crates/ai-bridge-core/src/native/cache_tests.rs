@@ -466,3 +466,53 @@ async fn the_openai_wire_marks_only_on_a_profiles_word_and_a_refusal_drops_the_m
     assert_eq!(seen[2].body["messages"], seen[0].body["messages"]);
     assert_eq!(seen[3].body["messages"], seen[0].body["messages"]);
 }
+
+#[tokio::test]
+async fn a_gateway_that_answers_422_to_the_markers_gets_the_request_without_them() {
+    let (endpoint, seen) = recording_gateway(vec![422, 200]).await;
+    ask(
+        &keyed_profile(&endpoint, json!({"cacheMarkers":true})),
+        "chat",
+    )
+    .await
+    .unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 2);
+    assert!(seen[0].body.to_string().contains("cache_control"));
+    assert!(!seen[1].body.to_string().contains("cache_control"));
+}
+
+#[tokio::test]
+async fn a_gateway_that_refuses_earlier_thinking_gets_the_request_without_it_from_then_on() {
+    let (endpoint, seen) = recording_gateway(vec![422, 200, 200]).await;
+    let profile = keyed_profile(&endpoint, json!({}));
+    let thinking = || {
+        provider::stream_chat(
+            &profile,
+            "chat",
+            vec![
+                json!({"role":"system","content":"policy"}),
+                json!({"role":"user","content":"hi"}),
+                json!({"role":"assistant","content":"hello","reasoning_content":"Let me think."}),
+                json!({"role":"user","content":"more"}),
+            ],
+            vec![],
+            Arc::new(AtomicBool::new(false)),
+            |_, _| Ok(()),
+        )
+    };
+    thinking().await.unwrap();
+    thinking().await.unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3);
+    assert_eq!(
+        seen[0].body["messages"][2]["reasoning_content"],
+        "Let me think."
+    );
+    for request in &seen[1..] {
+        assert!(request.body["messages"][2]
+            .get("reasoning_content")
+            .is_none());
+        assert_eq!(request.body["messages"][2]["content"], "hello");
+    }
+}

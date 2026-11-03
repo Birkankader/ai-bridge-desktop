@@ -39,12 +39,14 @@ export function DefaultModeRow() {
   // something other than what is stored.
   const autoAlreadySaved = rawDefaultMode === INPUT_MODE_TO_CLI_FLAG[InputModeValues.AUTO];
   const showAuto = autoModeAvailable || (models.length === 0 && autoAlreadySaved);
+  // Claude Code's own policy; the app no longer offers a switch for it.
+  const bypassDisabled = mergedPermissions.disableBypassPermissionsMode === 'disable';
 
   const options: SelectOption[] = [
     ...(scope === 'project'
       ? [{ value: NOT_SET_VALUE, label: t('permissions.notSet'), italic: true }]
       : []),
-    ...getAvailableModes(mergedPermissions.disableBypassPermissionsMode === 'disable', showAuto).map((modeId) => ({
+    ...getAvailableModes(bypassDisabled, showAuto).map((modeId) => ({
       value: modeId,
       label: INPUT_MODES[modeId].label,
     })),
@@ -62,7 +64,7 @@ export function DefaultModeRow() {
       }
     >
       <Select
-        value={isNotSet ? NOT_SET_VALUE : resolveInitialInputMode(rawDefaultMode)}
+        value={isNotSet ? NOT_SET_VALUE : resolveInitialInputMode(rawDefaultMode, bypassDisabled)}
         options={options}
         ariaLabel={t('permissions.defaultMode.label')}
         onChange={(value) => {

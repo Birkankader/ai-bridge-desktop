@@ -49,6 +49,9 @@ static REFUSES_CACHE_MARKERS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new
 static REFUSES_LATE_SYSTEM: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 /// Gateways that refused a request with a chat's cache key and took the same request without it.
 static REFUSES_CACHE_KEY: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// Gateways that refused the model's earlier thinking (`reasoning_content`) sent back with its
+/// messages and took the same request without it.
+static REFUSES_REASONING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 /// The headers a gateway's router reads to keep one chat on the machine that holds its cache.
 const SESSION_HEADERS: [&str; 2] = ["x-session-affinity", "x-session-id"];
 /// A stable name for one chat's prompt, for a gateway that keeps caches by it. A hash, so the chat's
@@ -85,6 +88,23 @@ fn has_late_system(messages: &[Value]) -> bool {
         .position(|message| message["role"] != "system")
         .unwrap_or(messages.len());
     messages[start..].iter().any(|m| m["role"] == "system")
+}
+fn carries_reasoning(messages: &[Value]) -> bool {
+    messages
+        .iter()
+        .any(|message| message.get("reasoning_content").is_some())
+}
+fn without_reasoning(messages: &[Value]) -> Vec<Value> {
+    messages
+        .iter()
+        .map(|message| {
+            let mut message = message.clone();
+            if let Some(object) = message.as_object_mut() {
+                object.remove("reasoning_content");
+            }
+            message
+        })
+        .collect()
 }
 const CONTEXT_OVERFLOW: &str =
     "Provider rejected the request because it exceeds the model context window.";
@@ -735,6 +755,10 @@ async fn stream_with(
         messages = without_late_system(&messages);
     }
     let mut late_system_dropped = false;
+    if super::lock(&REFUSES_REASONING).contains(endpoint) {
+        messages = without_reasoning(&messages);
+    }
+    let mut reasoning_dropped = false;
     let request_text = |messages: &[Value], cache_markers: bool, chat_key: Option<&str>| {
         let mut request = body(wire, profile, messages, &tools, max_tokens, cache_markers);
         // A value the user put in the profile's extra body is theirs.
@@ -806,6 +830,9 @@ async fn stream_with(
                 if key_dropped {
                     super::lock(&REFUSES_CACHE_KEY).insert(endpoint.to_owned());
                 }
+                if reasoning_dropped {
+                    super::lock(&REFUSES_REASONING).insert(endpoint.to_owned());
+                }
                 response = Some(candidate);
                 break;
             }
@@ -847,7 +874,7 @@ async fn stream_with(
                 // A gateway may implement the Messages API without `cache_control` and say so in
                 // words of its own. A refusal costs nothing, so the same request goes once without
                 // the markers, and the chat keeps working with no cache instead of failing.
-                if status == 400 && cache_markers && attempt < max_attempts {
+                if matches!(status, 400 | 422) && cache_markers && attempt < max_attempts {
                     cache_markers = false;
                     markers_dropped = true;
                     request_body = request_text(&messages, false, chat_key.as_deref());
@@ -873,6 +900,18 @@ async fn stream_with(
                 {
                     messages = without_late_system(&messages);
                     late_system_dropped = true;
+                    request_body = request_text(&messages, cache_markers, chat_key.as_deref());
+                    continue;
+                }
+                // The model's earlier thinking goes back with its messages, which the gateways that
+                // send it read. One that keeps to the plain message schema must not cost the chat.
+                if matches!(status, 400 | 422)
+                    && attempt < max_attempts
+                    && !reasoning_dropped
+                    && carries_reasoning(&messages)
+                {
+                    messages = without_reasoning(&messages);
+                    reasoning_dropped = true;
                     request_body = request_text(&messages, cache_markers, chat_key.as_deref());
                     continue;
                 }

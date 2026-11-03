@@ -578,7 +578,7 @@ async fn a_number_in_an_ordinary_error_is_not_learned_as_the_window() {
 }
 
 #[tokio::test]
-async fn the_models_thinking_is_kept_and_shown_and_not_sent_back() {
+async fn the_models_thinking_is_kept_shown_and_sent_back() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-reasoning");
     let session = "native-reasoning";
@@ -601,7 +601,7 @@ async fn the_models_thinking_is_kept_and_shown_and_not_sent_back() {
         .execute(turn(session, &cwd, "more"), "think-2")
         .await
         .unwrap();
-    assert!(!gateway.requests.lock().unwrap()[1]
+    assert!(gateway.requests.lock().unwrap()[1]
         .to_string()
         .contains("Let me think."));
     let records = rig.services.native.store.read(&cwd, session).unwrap();

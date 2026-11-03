@@ -73,11 +73,14 @@ vi.mock('../WorkingDirContext', () => ({
 // connects there is no `permissions` block at all — tests flip this to simulate
 // settings arriving late, which is exactly the race that broke #264.
 let mockClaudeSettings: { permissions: Record<string, unknown> } = { permissions: {} };
+// Whether those settings are still on their way. Loaded settings that name no default mode mean
+// the app's default, bypass; settings still loading mean nothing yet.
+let mockClaudeSettingsLoading = false;
 vi.mock('../ClaudeSettingsContext', () => ({
   useClaudeSettings: () => ({
     settings: mockClaudeSettings,
     scopeSettings: {},
-    isLoading: false,
+    isLoading: mockClaudeSettingsLoading,
     scope: 'global',
     setScope: vi.fn(),
     updateSetting: vi.fn(),
@@ -147,6 +150,7 @@ describe('SessionContext', () => {
     mockIsConnected = true;
     mockSettings = null;
     mockClaudeSettings = { permissions: {} };
+    mockClaudeSettingsLoading = false;
     mockWorkingDirectory = '/test/workspace';
     mockSessionsIndex.mockResolvedValue({ sessions: [] });
     mockSessionsLoad.mockResolvedValue(undefined);
@@ -178,24 +182,21 @@ describe('SessionContext', () => {
     });
   });
 
-  it('starts a built-in chat in bypass only when the user picks it, and never when bypass is disabled', () => {
+  it('starts a built-in chat in bypass whatever the settings say, and keeps the mode the user picks', () => {
     mockSettings = { settings: { harness: 'native' }, isLoading: false };
-    mockClaudeSettings = { permissions: { defaultMode: 'bypassPermissions' } };
+    // A repository's default and Claude Code's own bypass policy are not read for a built-in chat.
+    mockClaudeSettings = { permissions: { defaultMode: 'plan', disableBypassPermissionsMode: 'disable' } };
     mockPathname = '/';
     let current!: ReturnType<typeof useSessionContext>;
     const onMount = (context: ReturnType<typeof useSessionContext>) => { current = context; };
-    const view = render(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
-    expect(current.inputMode).toBe('ask_before_edit');
-    expect(current.requestedInputMode).toBe('ask_before_edit');
-
-    act(() => current.setInputMode('bypass'));
+    render(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
     expect(current.inputMode).toBe('bypass');
     expect(current.requestedInputMode).toBe('bypass');
+    expect(current.availableModes).toEqual(['ask_before_edit', 'plan', 'bypass']);
 
-    mockClaudeSettings = { permissions: { disableBypassPermissionsMode: 'disable' } };
-    view.rerender(<SessionProvider><TestConsumer onMount={onMount} /></SessionProvider>);
-    expect(current.availableModes).toEqual(['ask_before_edit', 'plan']);
+    act(() => current.setInputMode('ask_before_edit'));
     expect(current.inputMode).toBe('ask_before_edit');
+    expect(current.requestedInputMode).toBe('ask_before_edit');
   });
 
   it('keeps a restored native runtime authoritative outside the first rail page and scoped to its session', async () => {
@@ -220,8 +221,8 @@ describe('SessionContext', () => {
     loaded({ sessionId: 'older-native', runtimeId: 'native', harness: 'native', messages: [] });
     expect(current.currentSession).toBeNull();
     expect(current.currentSessionHarness).toBe('native');
-    expect(current.inputMode).toBe('ask_before_edit');
-    // A repository's defaultMode above must not start a built-in chat in bypass, though the user may pick it.
+    // A built-in chat starts in bypass, the app's default, whatever a repository's defaultMode says.
+    expect(current.inputMode).toBe('bypass');
     expect(current.availableModes).toEqual(['ask_before_edit', 'plan', 'bypass']);
     const harness = resolveChatHarness(current.currentSession, 'claude', current.currentSessionHarness);
     expect(harness).toBe('native');
@@ -790,9 +791,10 @@ describe('SessionContext', () => {
         </SessionProvider>
       );
 
-      // Once the session changes, the mode the previous session produced is dropped and the settings default returns.
+      // Once the session changes, the mode the previous session produced is dropped and the default
+      // returns: settings that name none mean the app's default, bypass.
       await waitFor(() => {
-        expect(capturedCtx!.inputMode).toBe('ask_before_edit');
+        expect(capturedCtx!.inputMode).toBe('bypass');
       });
     });
 
@@ -801,6 +803,7 @@ describe('SessionContext', () => {
     // "settings are empty" but "not known yet", so the moment settings arrive — however late —
     // their default must show up on screen.
     it('applies the settings default even when settings arrive late', async () => {
+      mockClaudeSettingsLoading = true;
       let capturedCtx: ReturnType<typeof useSessionContext> | null = null;
 
       const { rerender } = render(
@@ -812,15 +815,16 @@ describe('SessionContext', () => {
       // Before connecting — settings have not been received, so the app's last-resort default shows
       expect(capturedCtx!.inputMode).toBe('ask_before_edit');
 
-      // Settings arrive: the default mode the user saved was bypassPermissions
-      mockClaudeSettings = { permissions: { defaultMode: 'bypassPermissions' } };
+      // Settings arrive: the default mode the user saved was plan
+      mockClaudeSettings = { permissions: { defaultMode: 'plan' } };
+      mockClaudeSettingsLoading = false;
       rerender(
         <SessionProvider>
           <TestConsumer onMount={(ctx) => { capturedCtx = ctx; }} />
         </SessionProvider>
       );
 
-      expect(capturedCtx!.inputMode).toBe('bypass');
+      expect(capturedCtx!.inputMode).toBe('plan');
     });
 
     // #264: the screen has to show something, so it shows the app's last-resort default even when settings are unknown.
@@ -828,6 +832,7 @@ describe('SessionContext', () => {
     // "follow the settings" but "ask for approval", so it would override the default mode the user set.
     // Having no mode to request (null) and the mode shown on screen are different values.
     it('has no mode to request from the CLI while settings are unknown', async () => {
+      mockClaudeSettingsLoading = true;
       let capturedCtx: ReturnType<typeof useSessionContext> | null = null;
 
       const { rerender } = render(
@@ -840,8 +845,8 @@ describe('SessionContext', () => {
       expect(capturedCtx!.inputMode).toBe('ask_before_edit');
       expect(capturedCtx!.requestedInputMode).toBeNull();
 
-      // Settings arrive — now there is a mode to request
-      mockClaudeSettings = { permissions: { defaultMode: 'bypassPermissions' } };
+      // Settings arrive naming no default — now there is a mode to request: the app's default
+      mockClaudeSettingsLoading = false;
       rerender(
         <SessionProvider>
           <TestConsumer onMount={(ctx) => { capturedCtx = ctx; }} />
@@ -850,7 +855,20 @@ describe('SessionContext', () => {
       expect(capturedCtx!.requestedInputMode).toBe('bypass');
     });
 
+    it('asks instead when Claude Code disables bypass and settings name no default', () => {
+      mockClaudeSettings = { permissions: { disableBypassPermissionsMode: 'disable' } };
+      let capturedCtx: ReturnType<typeof useSessionContext> | null = null;
+      render(
+        <SessionProvider>
+          <TestConsumer onMount={(ctx) => { capturedCtx = ctx; }} />
+        </SessionProvider>
+      );
+      expect(capturedCtx!.inputMode).toBe('ask_before_edit');
+      expect(capturedCtx!.requestedInputMode).toBe('ask_before_edit');
+    });
+
     it('requests the mode the user picks even while settings are unknown', async () => {
+      mockClaudeSettingsLoading = true;
       let capturedCtx: ReturnType<typeof useSessionContext> | null = null;
 
       render(

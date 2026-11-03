@@ -162,15 +162,12 @@ export interface NativeProviderProfile {
   headers?: Record<string, string>;
   /** Merged into an OpenAI-compatible request body; the core refuses the conversation's own keys. */
   extraBody?: Record<string, unknown>;
-  replayReasoning?: boolean;
   /** A cheaper model for titles and commit messages; absent means the profile's own model answers them. */
   sideModel?: string;
   /** Summaries go to the side model too. */
   summariesUseSideModel?: boolean;
   /** False turns off the per-chat `prompt_cache_key` and session headers. Absent means on. */
   promptCacheKey?: boolean;
-  /** `cache_control` markers on the OpenAI wire, for a gateway that declares them. */
-  cacheMarkers?: boolean;
   /** The window this profile's model uses, and where it comes from. Absent means unknown. */
   effectiveContextWindow?: number;
   contextWindowSource?: 'user' | 'gateway' | 'default';

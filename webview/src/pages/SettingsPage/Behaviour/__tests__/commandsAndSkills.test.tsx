@@ -106,6 +106,27 @@ describe('the user content settings', () => {
     await waitFor(() => expect(screen.getAllByRole('switch')[0]).not.toBeChecked());
   });
 
+  it('says which agents come with the app', async () => {
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_AGENTS) {
+        return {
+          folder: 'C:\\Users\\someone\\.ai-bridge\\agents',
+          agents: [
+            { name: 'reviewer', description: 'Reviews a diff', enabled: true, problem: null, readOnly: false, tools: null, bundled: false },
+            { name: 'gis-crs-reviewer', description: 'Reviews CRS handling', enabled: true, problem: null, readOnly: true, tools: null, bundled: true },
+          ],
+          notice: null,
+        };
+      }
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<AgentsPanel />);
+    expect(await screen.findByText('gis-crs-reviewer')).toBeInTheDocument();
+    // Only the app's own agent carries the line.
+    expect(screen.getAllByText(i18n.t('agents.bundled', { ns: 'settings' }))).toHaveLength(1);
+    expect(screen.getAllByRole('switch')[1]).toBeChecked();
+  });
+
   it('requests nothing until the bridge is connected', () => {
     bridge.isConnected = false;
     render(<><CommandsPanel /><SkillsPanel /></>);

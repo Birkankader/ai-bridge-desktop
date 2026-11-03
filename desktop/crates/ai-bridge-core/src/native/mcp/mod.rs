@@ -308,7 +308,8 @@ impl Reserve {
             .collect::<Vec<_>>();
         Self {
             tools: later.len(),
-            bytes: later.iter().map(|d| d.to_string().len() + 1).sum(),
+            bytes: later.iter().map(|d| d.to_string().len() + 1).sum::<usize>()
+                + super::agents::CHOICES_RESERVE,
         }
     }
 }

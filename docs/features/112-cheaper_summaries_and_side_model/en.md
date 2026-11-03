@@ -26,11 +26,11 @@ A gateway that answers such a request with HTTP 400 or 422 gets the same request
 
 ## Cache markers on the OpenAI protocol
 
-GLM and OpenAI cache by themselves and need no marker, and with this switch off, as it is by default, the request stays as it was. **Cache markers** is for a gateway that declares `cache_control` on this protocol: requests then carry markers on the last tool, the first and last message of the prompt, and the end of the conversation. A gateway that refuses them gets the same request without them.
+Requests carry `cache_control` markers on the last tool, the first and last message of the prompt, and the end of the conversation, for a gateway that reads them; GLM and OpenAI cache by themselves and ignore them. This was the **Cache markers** switch, off by default, until [New defaults](../127-new_defaults/en.md) made it always on. A gateway that answers HTTP 400 or 422 to them gets the same request without them, and that endpoint gets none until the app restarts.
 
 ## Side model
 
-**Side model** in the connection box is an optional cheaper model on the same gateway, typed or picked from the gateway's list. When set it writes chat titles and commit messages. Empty means the profile's own model does, as before.
+**Side model** in the connection box is an optional cheaper model on the same gateway, typed or picked from the gateway's list. When set it writes chat titles and commit messages. Empty means the profile's own model does, as before. A new profile starts with `GLM-5.3-Flash-Low`, the cheaper model of the gateway this app is set up for.
 
 If a commit message fails on the side model, the profile's own model is asked once. A title that fails stays the title made from the first message.
 

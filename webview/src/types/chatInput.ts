@@ -155,6 +155,16 @@ export const CLI_FLAG_TO_INPUT_MODE: Record<string, InputMode> = {
 export const FALLBACK_INPUT_MODE: InputMode = InputModeValues.ASK_BEFORE_EDIT;
 
 /**
+ * The mode a new chat starts in once settings are known to name no default: bypass, the app's
+ * default. When Claude Code's own `disableBypassPermissionsMode` policy forbids it, ask instead.
+ */
+export const DEFAULT_INPUT_MODE: InputMode = InputModeValues.BYPASS;
+
+export function defaultInputMode(bypassDisabled: boolean): InputMode {
+  return bypassDisabled ? InputModeValues.ASK_BEFORE_EDIT : DEFAULT_INPUT_MODE;
+}
+
+/**
  * The InputMode the user's `permissions.defaultMode` names, or null when settings
  * name none — either because they have not arrived yet or because the user never
  * configured one. Both cases mean the same thing to a spawning CLI: do not pass
@@ -170,9 +180,11 @@ export function resolveConfiguredInputMode(defaultModeFlag: string | undefined):
 
 /**
  * The InputMode to display for a session that has not established one of its own:
- * the configured default when settings name one, else the app's fallback.
+ * the configured default when settings name one, the app's default when they name none,
+ * and the app's fallback for a flag it does not know.
  */
-export function resolveInitialInputMode(defaultModeFlag: string | undefined): InputMode {
+export function resolveInitialInputMode(defaultModeFlag: string | undefined, bypassDisabled = false): InputMode {
+  if (!defaultModeFlag) return defaultInputMode(bypassDisabled);
   return resolveConfiguredInputMode(defaultModeFlag) ?? FALLBACK_INPUT_MODE;
 }
 

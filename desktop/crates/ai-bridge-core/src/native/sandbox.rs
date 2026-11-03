@@ -34,15 +34,20 @@ pub const MODE_OFF: &str = "off";
 /// The global setting that turns the Windows command sandbox off.
 pub const SETTING: &str = "commandSandbox";
 
-/// Whether commands run in the sandbox, from the text of the user's global settings file. Only an
-/// explicit `false` turns it off: a missing key, a missing file or one that cannot be parsed keeps
-/// it on.
+/// Whether commands run in the sandbox, from the text of the user's global settings file. Off by
+/// default, so a missing key turns it off and `true` turns it on; a missing file, one that cannot be
+/// parsed or a value that is not a boolean keeps it on, so a broken file never widens a command's
+/// reach. The app writes the file with every default at its first start.
 pub fn enabled_in(settings_source: Option<&str>) -> bool {
     let Some(source) = settings_source else {
         return true;
     };
     match crate::settings::app::parse_settings_source(source) {
-        Ok(settings) => settings.get(SETTING) != Some(&Value::Bool(false)),
+        Ok(settings) => match settings.get(SETTING) {
+            None => false,
+            Some(Value::Bool(on)) => *on,
+            Some(_) => true,
+        },
         Err(_) => true,
     }
 }
@@ -588,12 +593,12 @@ mod tests {
         );
     }
 
-    /// Only an explicit `false` in the user's global file turns the sandbox off. Anything the app
-    /// cannot read keeps it on, so a broken file never widens a command's reach.
+    /// The sandbox is off by default and `true` in the user's global file turns it on. Anything the
+    /// app cannot read keeps it on, so a broken file never widens a command's reach.
     #[test]
-    fn only_an_explicit_false_turns_the_sandbox_off() {
+    fn the_sandbox_is_off_by_default_and_on_when_unreadable() {
         assert!(enabled_in(None));
-        assert!(enabled_in(Some("export default {};")));
+        assert!(!enabled_in(Some("export default {};")));
         assert!(enabled_in(Some("export default { commandSandbox: true };")));
         assert!(enabled_in(Some(
             "export default { commandSandbox: \"false\" };"

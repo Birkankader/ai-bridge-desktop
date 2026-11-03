@@ -16,8 +16,7 @@
 
 use super::atomic_json::{atomic_write_file, read_text_lossy, update_json_file, JsonUpdate};
 use super::defaults::{
-    apply_legacy_harness, comment_for, default_settings, is_global_only_key, is_known_key,
-    is_launch_key,
+    comment_for, default_settings, is_global_only_key, is_known_key, is_launch_key,
 };
 use super::legacy_data::adopt_legacy_project_settings;
 use crate::paths::{Paths, DATA_DIR_NAME};
@@ -426,9 +425,9 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         "autoOpenDiffOnPermission" | "chatPagination" | "includeNestedSessions" | "softWrap"
         | "messageNavigator" | "lowResourceMode" | "computerUse" | "computerUseFullControl"
         | "mcpCodeMode" | "commandSandbox"
-        | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext" | "autoResumeOnLimit"
-        | "autoResumeDefaultReset" | "attachEditorContext" | "syncModelToDefault"
-        | "checkForUpdatesOnStart" | "generateChatTitles" | "nativeSetupClosed" | "offerNewChat"
+        | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext"
+        | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart"
+        | "generateChatTitles" | "nativeSetupClosed"
             if !value.is_boolean() =>
         {
             format!("{key} must be a boolean")
@@ -719,9 +718,7 @@ impl AppSettings {
     /// `readSettingsFile`: defaults, then the file on top. Creates the file with defaults when it
     /// is missing; for a file it cannot read it falls back to defaults and writes nothing.
     ///
-    /// A file that exists without an `harness` key predates the key: it means Claude Code
-    /// ([`apply_legacy_harness`]), and the file is left as it is. Only a clean install (no file)
-    /// gets the built-in agent.
+    /// A file without a `harness` key means the default, the built-in agent, like a clean install.
     pub async fn read_file(&self) -> Map<String, Value> {
         match self.read_strict().await {
             FileRead::Missing => {
@@ -742,20 +739,14 @@ impl AppSettings {
                     file_path: self.file().display().to_string(),
                     reason,
                 }));
-                // The file exists, so this is not a clean install: keep its user on Claude, as
-                // a version that wrote it did.
-                let mut defaults = default_settings();
-                apply_legacy_harness(&mut defaults, false);
-                defaults
+                default_settings()
             }
             FileRead::Ok(settings) => {
                 self.set_problem(None);
-                let had_harness = settings.contains_key("harness");
                 let mut merged = default_settings();
                 for (key, value) in settings {
                     merged.insert(key, value);
                 }
-                apply_legacy_harness(&mut merged, had_harness);
                 merged
             }
         }
@@ -945,36 +936,6 @@ impl AppSettings {
         .into()
     }
 
-    /// App -> app, once: undo the pre-0.31 default of `autoResumeOnLimit: false`.
-    ///
-    /// Ports `resetLegacyAutoResumeDefault` (`settings-migration.ts`). Builds up to 0.3 shipped the
-    /// setting off, and `settings.js` writes every default into the file on its first save, so
-    /// machines set up on those builds carry an explicit `false` the user never chose. A stored
-    /// `false` is reset to `true` exactly once; the marker keeps a later deliberate "off". Run it
-    /// before the first `GET_SETTINGS`. It touches only our `settings.js`, never Claude's files.
-    pub async fn reset_legacy_auto_resume_default(&self) {
-        const MARKER: &str = "autoResumeDefaultReset";
-        let current = self.read_file().await;
-        if current.get(MARKER) == Some(&Value::Bool(true)) {
-            return;
-        }
-        if current.get("autoResumeOnLimit") == Some(&Value::Bool(false)) {
-            if let SaveResult::Error(error) = self
-                .save_setting_to_file("autoResumeOnLimit", &Value::Bool(true))
-                .await
-            {
-                // No marker: the next startup tries again.
-                tracing::error!(%error, "settings migration: failed to reset autoResumeOnLimit");
-                return;
-            }
-        }
-        if let SaveResult::Error(error) =
-            self.save_setting_to_file(MARKER, &Value::Bool(true)).await
-        {
-            tracing::error!(%error, "settings migration: failed to set {MARKER}");
-        }
-    }
-
     /// Save one key to the global `settings.js`, serialized with every other global save.
     pub async fn save_setting_to_file(&self, key: &str, value: &Value) -> SaveResult {
         let _turn = self.write_chain.lock().await;
@@ -985,8 +946,6 @@ impl AppSettings {
         // exists but cannot be read or parsed is left untouched: falling back to defaults here
         // would replace the user's content with them.
         let mut current = default_settings();
-        let mut had_harness = false;
-        let mut existing_file = false;
         match self.read_strict().await {
             FileRead::Unreadable(reason) => {
                 tracing::error!(%reason, "refusing to overwrite an unreadable settings file");
@@ -996,18 +955,11 @@ impl AppSettings {
                 ));
             }
             FileRead::Ok(settings) => {
-                existing_file = true;
-                had_harness = settings.contains_key("harness");
                 for (k, v) in settings {
                     current.insert(k, v);
                 }
             }
             FileRead::Missing => {}
-        }
-        // A rewrite of an existing file that predates `harness` keeps the agent its user has
-        // (`read_file` says the same); a clean install's first save keeps the new default.
-        if existing_file {
-            apply_legacy_harness(&mut current, had_harness);
         }
         current.insert(key.to_owned(), value.clone());
         match atomic_write_file(&self.file(), &generate_settings_content(&current)).await {
@@ -1182,13 +1134,10 @@ mod tests {
             "mcpCodeMode",
             "commandSandbox",
             "generateChatTitles",
-            "offerNewChat",
             "nativeSetupClosed",
             "webTools",
             "useCtrlEnterToSend",
             "focusInputOnEditorContext",
-            "autoResumeOnLimit",
-            "autoResumeDefaultReset",
             "attachEditorContext",
             "syncModelToDefault",
         ] {
@@ -1302,7 +1251,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_clean_install_gets_the_built_in_agent() {
-        // No settings file at all: the only case that takes the new default.
         let f = fixture();
         let settings = f.settings.read_file().await;
         assert_eq!(settings["harness"], "native");
@@ -1310,12 +1258,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_existing_file_without_a_harness_keeps_the_user_on_claude_and_is_not_rewritten() {
+    async fn an_existing_file_without_a_harness_means_the_built_in_agent_and_is_not_rewritten() {
         let f = fixture();
         let original = "export default { theme: \"dark\" };\n";
         write_settings(&f, original);
         let settings = f.settings.read_file().await;
-        assert_eq!(settings["harness"], "claude");
+        assert_eq!(settings["harness"], "native");
         // Reading is not a migration: the file still has no key of its own.
         assert_eq!(read_text(&f), original);
     }
@@ -1339,9 +1287,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_save_to_an_existing_file_without_a_harness_writes_the_legacy_agent() {
-        // A rewrite (a save) also writes every known key. It must not turn the file's
-        // implied Claude Code into the built-in agent.
+    async fn a_save_to_an_existing_file_without_a_harness_writes_the_built_in_agent() {
+        // A rewrite (a save) also writes every known key, the default agent among them.
         let f = fixture();
         write_settings(&f, "export default { theme: \"dark\" };\n");
         assert!(f
@@ -1350,8 +1297,8 @@ mod tests {
             .await
             .is_ok());
         let text = read_text(&f);
-        assert!(text.contains("harness: \"claude\""), "{text}");
-        assert!(!text.contains("harness: \"native\""), "{text}");
+        assert!(text.contains("harness: \"native\""), "{text}");
+        assert!(!text.contains("harness: \"claude\""), "{text}");
     }
 
     #[tokio::test]
@@ -1397,10 +1344,8 @@ mod tests {
             "/* a\n block */\nexport default { theme: 'light'.length, };",
         );
         // not valid: single quotes and member access are not JSON, so the file is unreadable
-        // (an existing file, so it keeps the Claude Code default it was written under)
-        let mut expected = default_settings();
-        expected.insert("harness".into(), json!("claude"));
-        assert_eq!(f.settings.read_file().await, expected);
+        // and reads as the defaults
+        assert_eq!(f.settings.read_file().await, default_settings());
         write_settings(
             &f,
             "/* Multi-line\n   block comment */\nexport default {\n  /* inline */ fontSize: 20,\n  env: { A: \"1\", },\n  dockLayout: { order: [\"x\",], visible: [], },\n};",
@@ -1450,24 +1395,6 @@ mod tests {
         assert_eq!(settings["fontSize"], 20);
         assert_eq!(settings["theme"], "system");
         assert_eq!(settings.len(), default_settings().len());
-    }
-
-    #[tokio::test]
-    async fn auto_resume_default_is_not_forced_over_a_saved_preference() {
-        let f = fixture();
-        for (content, expected) in [
-            ("export default {};", true),
-            ("export default { autoResumeOnLimit: false };", false),
-            ("export default { autoResumeOnLimit: true };", true),
-        ] {
-            write_settings(&f, content);
-            assert_eq!(
-                f.settings.read_file().await["autoResumeOnLimit"],
-                expected,
-                "{content}"
-            );
-            assert_eq!(read_text(&f), content, "reading must not rewrite the file");
-        }
     }
 
     // ── keys this build does not know ─────────────────────────────────────────────────────
@@ -1561,8 +1488,8 @@ mod tests {
         let settings = f.settings.read_file().await;
         assert_eq!(settings["theme"], "system");
         assert_eq!(settings["fontSize"], 13);
-        // The file exists, so this is not a clean install: keep the user on Claude.
-        assert_eq!(settings["harness"], "claude");
+        // A file that names no harness, readable or not, means the default: the built-in agent.
+        assert_eq!(settings["harness"], "native");
         assert_eq!(read_text(&f), CORRUPT);
         let problem = f.settings.problem().expect("a recorded problem");
         assert!(problem.file_path.contains("settings.js"));
@@ -1881,11 +1808,8 @@ mod tests {
         let f = fixture();
         write_settings(&f, "export default null;\n");
         let settings = f.settings.read_file().await;
-        // The file exists but names no harness: the old Claude Code default it was
-        // written under, not the new built-in one.
-        let mut expected = default_settings();
-        expected.insert("harness".into(), json!("claude"));
-        assert_eq!(settings, expected);
+        // The file exists but names no harness: the default, the built-in agent.
+        assert_eq!(settings, default_settings());
         assert_eq!(f.settings.problem(), None);
 
         assert!(f
@@ -2077,15 +2001,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_project_opt_out_wins_over_the_enabled_auto_resume_default() {
+    async fn a_project_value_wins_over_the_default() {
         let f = fixture();
         write_settings(&f, "export default {};");
         f.settings
-            .save_setting_to_scope("autoResumeOnLimit", &json!(false), true, Some(&f.project))
+            .save_setting_to_scope("chatPagination", &json!(false), true, Some(&f.project))
             .await;
         let merged = f.settings.read_merged(Some(&f.project)).await;
-        assert_eq!(merged.settings["autoResumeOnLimit"], false);
-        assert!(merged.overrides.contains(&"autoResumeOnLimit".to_owned()));
+        assert_eq!(merged.settings["chatPagination"], false);
+        assert!(merged.overrides.contains(&"chatPagination".to_owned()));
     }
 
     #[tokio::test]
@@ -2191,67 +2115,6 @@ mod tests {
             .await
             .is_ok());
         assert_eq!(f.settings.read_file().await["env"], json!({ "KEEP": "1" }));
-    }
-
-    // ── autoResumeOnLimit: pre-0.31 default reset ─────────────────────────────────────────
-
-    #[tokio::test]
-    async fn turns_a_stored_false_back_on_once_and_marks_it_done() {
-        let f = fixture();
-        write_settings(
-            &f,
-            "export default { autoResumeOnLimit: false, autoResumeDefaultReset: false };",
-        );
-        f.settings.reset_legacy_auto_resume_default().await;
-        let read = f.settings.read_file().await;
-        assert_eq!(read["autoResumeOnLimit"], true);
-        assert_eq!(read["autoResumeDefaultReset"], true);
-    }
-
-    #[tokio::test]
-    async fn keeps_a_deliberate_false_once_the_reset_has_run() {
-        let f = fixture();
-        write_settings(
-            &f,
-            "export default { autoResumeOnLimit: false, autoResumeDefaultReset: true };",
-        );
-        f.settings.reset_legacy_auto_resume_default().await;
-        let read = f.settings.read_file().await;
-        assert_eq!(read["autoResumeOnLimit"], false);
-        assert_eq!(
-            read_text(&f),
-            "export default { autoResumeOnLimit: false, autoResumeDefaultReset: true };"
-        );
-    }
-
-    #[tokio::test]
-    async fn only_sets_the_marker_when_the_setting_is_already_on() {
-        let f = fixture();
-        write_settings(
-            &f,
-            "export default { autoResumeOnLimit: true, autoResumeDefaultReset: false };",
-        );
-        f.settings.reset_legacy_auto_resume_default().await;
-        let read = f.settings.read_file().await;
-        assert_eq!(read["autoResumeOnLimit"], true);
-        assert_eq!(read["autoResumeDefaultReset"], true);
-    }
-
-    #[tokio::test]
-    async fn a_fresh_install_gets_the_defaults_and_the_marker() {
-        let f = fixture();
-        f.settings.reset_legacy_auto_resume_default().await;
-        let read = f.settings.read_file().await;
-        assert_eq!(read["autoResumeOnLimit"], true);
-        assert_eq!(read["autoResumeDefaultReset"], true);
-    }
-
-    #[tokio::test]
-    async fn the_reset_never_touches_an_unreadable_file() {
-        let f = fixture();
-        write_settings(&f, CORRUPT);
-        f.settings.reset_legacy_auto_resume_default().await;
-        assert_eq!(read_text(&f), CORRUPT);
     }
 
     #[tokio::test]

@@ -17,11 +17,9 @@ import { NativeCommandEnvRow } from './Model/NativeCommandEnvRow';
 import { NativeReasoningEffortRow } from './Model/NativeReasoningEffortRow';
 import { NativeHeadersRow } from './Model/NativeHeadersRow';
 import { NativeExtraBodyRow } from './Model/NativeExtraBodyRow';
-import { NativeReplayReasoningRow } from './Model/NativeReplayReasoningRow';
 import { NativeSideModelRow } from './Model/NativeSideModelRow';
 import { NativeSummaryModelRow } from './Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from './Model/NativePromptCacheKeyRow';
-import { NativeCacheMarkersRow } from './Model/NativeCacheMarkersRow';
 import { NativeSystemPromptRow } from './Model/NativeSystemPromptRow';
 import { FormatterPanel } from './Model/FormatterPanel';
 import { WebSearchPanel } from './Model/WebSearchPanel';
@@ -36,7 +34,6 @@ import { ChatCompletionsImageModelsRow } from './Model/ChatCompletionsImageModel
 import { ClaudeStatusPanel, DeepSeekStatusPanel, OpenCodeStatusPanel } from './Harnesses';
 import { ResponseLanguageRow } from './Chat/ResponseLanguageRow';
 import { SendKeyRow } from './Chat/SendKeyRow';
-import { AutoResumeRow } from './Chat/AutoResumeRow';
 import { FileCheckpointingRow } from './Chat/FileCheckpointingRow';
 import { RespectGitignoreRow } from './Chat/RespectGitignoreRow';
 import { FileSuggestionRow } from './Chat/FileSuggestionRow';
@@ -44,11 +41,9 @@ import { ComputerUseRow } from './Chat/ComputerUseRow';
 import { CommandSandboxRow } from './Chat/CommandSandboxRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
-import { OfferNewChatRow } from './Chat/OfferNewChatRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
-import { DisableBypassRow } from './Permissions/DisableBypassRow';
 import { PermissionRulesPanel } from './Permissions/PermissionRulesPanel';
 import { CommandsPanel } from './Behaviour/CommandsPanel';
 import { SkillsPanel } from './Behaviour/SkillsPanel';
@@ -218,15 +213,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-extra-body', category: 'model', agent: 'native', kind: 'row', component: NativeExtraBodyRow,
     group: 'native.advancedTitle', label: 'native.extraBody', description: 'native.extraBodyDescription',
     keywords: 'native extraBody extra body gövde istek request tool_stream clear_thinking thinking gelişmiş advanced json' },
-  { id: 'native-replay-reasoning', category: 'model', agent: 'native', kind: 'row', component: NativeReplayReasoningRow,
-    group: 'native.advancedTitle', label: 'native.replayReasoning', description: 'native.replayReasoningDescription',
-    keywords: 'native replayReasoning reasoning_content düşünme geri gönder replay gelişmiş advanced' },
   { id: 'native-prompt-cache-key', category: 'model', agent: 'native', kind: 'row', component: NativePromptCacheKeyRow,
     group: 'native.advancedTitle', label: 'native.promptCacheKey', description: 'native.promptCacheKeyDescription',
     keywords: 'native prompt_cache_key promptCacheKey önbellek cache anahtar key session oturum x-session-affinity başlık gelişmiş advanced' },
-  { id: 'native-cache-markers', category: 'model', agent: 'native', kind: 'row', component: NativeCacheMarkersRow,
-    group: 'native.advancedTitle', label: 'native.cacheMarkers', description: 'native.cacheMarkersDescription',
-    keywords: 'native cache_control cacheMarkers önbellek işaret marker cache gelişmiş advanced openrouter' },
   { id: 'native-formatter', category: 'model', agent: 'native', kind: 'panel', component: FormatterPanel,
     label: 'formatter.title', description: 'formatter.description',
     keywords: 'formatter biçimlendirici format biçimlendir prettier rustfmt gofmt black edit_file write_file düzenleme ~/.ai-bridge/native-formatter.json' },
@@ -279,10 +268,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   // it may use, and how it tells you it is done.
   { id: 'default-mode', category: 'behaviour', kind: 'row', component: DefaultModeRow, scoped: true,
     group: 'groups.permissions', label: 'permissions.defaultMode.label', description: 'permissions.defaultMode.description',
-    keywords: 'izin onay mod mode plan auto accept edits defaultMode' },
-  { id: 'disable-bypass', category: 'behaviour', kind: 'row', component: DisableBypassRow, scoped: true,
-    group: 'groups.permissions', label: 'permissions.bypassMode.label', description: 'permissions.bypassMode.description',
-    keywords: 'bypass atla izin güvenlik security disableBypassPermissionsMode' },
+    keywords: 'izin onay mod mode plan auto accept edits bypass atla defaultMode' },
   { id: 'command-sandbox', category: 'behaviour', kind: 'row', component: CommandSandboxRow,
     group: 'groups.permissions', label: 'general.commandSandbox.label', description: 'general.commandSandbox.description',
     keywords: 'sandbox kum havuzu appcontainer izole isolation ağ network erişim access denied windows komut command commandSandbox' },
@@ -313,9 +299,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'send-key', category: 'behaviour', kind: 'row', component: SendKeyRow, scoped: true,
     group: 'groups.chat', label: 'general.useCtrlEnterToSend.label', description: 'general.useCtrlEnterToSend.description',
     keywords: 'enter gönder send ctrl cmd klavye keyboard kısayol shortcut useCtrlEnterToSend' },
-  { id: 'auto-resume', category: 'behaviour', kind: 'row', component: AutoResumeRow, scoped: true,
-    group: 'groups.chat', label: 'general.autoResumeOnLimit.label', description: 'general.autoResumeOnLimit.description',
-    keywords: 'limit otomatik devam auto resume kota retry autoResumeOnLimit' },
   { id: 'file-checkpointing', category: 'behaviour', kind: 'row', component: FileCheckpointingRow, scoped: true,
     group: 'groups.chat', label: 'general.fileCheckpointing.label', description: 'general.fileCheckpointing.description',
     keywords: 'checkpoint rewind geri al kontrol noktası fileCheckpointingEnabled' },
@@ -331,9 +314,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'generate-chat-titles', category: 'behaviour', kind: 'row', component: GenerateChatTitlesRow,
     group: 'groups.chat', label: 'general.generateChatTitles.label', description: 'general.generateChatTitles.description',
     keywords: 'başlık sohbet adı title name chat otomatik automatic generateChatTitles' },
-  { id: 'offer-new-chat', category: 'behaviour', kind: 'row', component: OfferNewChatRow,
-    group: 'groups.chat', label: 'general.offerNewChat.label', description: 'general.offerNewChat.description',
-    keywords: 'yeni sohbet new chat ilgisiz unrelated konu topic oturum session ayır split offerNewChat' },
   { id: 'computer-use', category: 'behaviour', kind: 'row', component: ComputerUseRow, scoped: true,
     group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
     keywords: 'computer use bilgisayar ekran screen' },

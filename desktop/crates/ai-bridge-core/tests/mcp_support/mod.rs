@@ -107,10 +107,11 @@ impl Rig {
         let config = self.config.lock().unwrap().clone();
         std::fs::create_dir_all(self.paths.data_dir()).unwrap();
         std::fs::create_dir_all(&config).unwrap();
+        // Computer use is on by default and needs the helper program these tests do not build.
         std::fs::write(
             self.paths.settings_file(),
             format!(
-                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }}, harness: \"claude\" }};\n",
+                "export default {{ cliPath: {}, env: {{ CLAUDE_CONFIG_DIR: {} }}, harness: \"claude\", computerUse: false }};\n",
                 serde_json::to_string(&cli).unwrap(),
                 serde_json::to_string(&config.to_string_lossy()).unwrap()
             ),

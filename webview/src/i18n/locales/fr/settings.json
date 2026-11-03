@@ -186,16 +186,12 @@
     "extraBody": "Corps de requête supplémentaire",
     "extraBodyDescription": "Objet JSON fusionné dans chaque requête, par exemple tool_stream ou thinking.clear_thinking.",
     "jsonObjectError": "Saisissez un objet JSON ou laissez vide.",
-    "replayReasoning": "Renvoyer le raisonnement",
-    "replayReasoningDescription": "Renvoie le reasoning_content des réponses précédentes, pour les passerelles qui l'exigent.",
     "sideModel": "Modèle secondaire",
     "sideModelDescription": "Un modèle moins cher pour les titres de discussion et les messages de commit.",
     "summariesUseSideModel": "Les résumés utilisent le modèle secondaire",
     "summariesUseSideModelDescription": "Désactivé, le modèle de la discussion reste : il lit l'essentiel d'un résumé depuis son cache.",
     "promptCacheKey": "Clé de cache par discussion",
     "promptCacheKeyDescription": "Envoie un prompt_cache_key stable par discussion et des en-têtes de session.",
-    "cacheMarkers": "Marqueurs de cache",
-    "cacheMarkersDescription": "Ajoute des marqueurs cache_control pour les passerelles qui les déclarent.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -315,8 +311,9 @@
   },
   "agents": {
     "title": "Agents",
-    "description": "Fichiers Markdown de votre propre dossier de données, un par agent. L'agent intégré peut lancer une tâche avec n'importe quel agent activé, ses instructions et ses outils.",
+    "description": "Fichiers Markdown de votre propre dossier de données, un par agent, et les agents fournis avec l'application. L'agent intégré peut lancer une tâche avec n'importe quel agent activé, ses instructions et ses outils.",
     "empty": "Aucun agent pour l'instant. Ajoutez un fichier .md avec une description dans son frontmatter ; le reste du fichier constitue les instructions.",
+    "bundled": "Fourni avec l'application",
     "readOnly": "Lecture seule : il s'exécute en mode plan",
     "problem": {
       "name": "Le nom du fichier doit utiliser des lettres, des chiffres, - et _",
@@ -390,10 +387,6 @@
       "description": "Une commande qui liste les fichiers proposés après @ par Claude Code ; vide, elle utilise sa liste intégrée.",
       "placeholder": "ex. : git ls-files --recurse-submodules"
     },
-    "autoResumeOnLimit": {
-      "label": "Reprise automatique à la limite d'utilisation",
-      "description": "Lorsque vous atteignez la limite de session, la reprise s'effectue automatiquement une fois le quota réinitialisé. C'est la valeur par défaut pour les nouvelles sessions ; chaque session peut toujours la modifier."
-    },
     "computerUse": {
       "label": "Utilisation de l'ordinateur (expérimental)",
       "description": "Permet à l'agent de voir l'écran et d'utiliser la souris et le clavier, dans la limite de ses autorisations."
@@ -412,12 +405,6 @@
       "label": "Bac à sable des commandes (Windows)",
       "description": "Les commandes s'exécutent dans un AppContainer : pas de réseau, écriture uniquement dans le projet.",
       "off": "Désactivé : les commandes s'exécutent avec votre propre accès aux fichiers et au réseau ; chacune demande toujours une approbation.",
-      "builtInOnly": "Seul l'agent intégré peut utiliser ceci."
-    },
-    "offerNewChat": {
-      "label": "Proposer une nouvelle discussion pour les messages sans rapport",
-      "description": "Quand un message n'a rien à voir avec la discussion, l'agent intégré demande s'il faut le commencer dans une nouvelle discussion.",
-      "globalOnly": "Enregistré pour tous les projets ; modifiez-le sous Tous les projets.",
       "builtInOnly": "Seul l'agent intégré peut utiliser ceci."
     },
     "webTools": {
@@ -511,10 +498,6 @@
   },
   "permissions": {
     "notSet": "Non défini (utiliser le paramètre global)",
-    "bypassMode": {
-      "label": "Désactiver le mode contournement",
-      "description": "Empêche l'activation du mode de contournement des autorisations"
-    },
     "defaultMode": {
       "label": "Mode de saisie par défaut",
       "description": "Mode d'autorisation initial lors de l'ouverture d'une nouvelle session"

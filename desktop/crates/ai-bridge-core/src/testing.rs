@@ -467,10 +467,12 @@ impl TestRig {
     /// name a program for the app to run), so this is the only way a test chooses the CLI.
     pub(crate) fn set_cli_path(&self, cli: &str) {
         std::fs::create_dir_all(self.paths.data_dir()).unwrap();
+        // Computer use is on by default and the sandbox off; a test that is not about them keeps
+        // the screen out of its requests and its commands in the sandbox, as they were.
         std::fs::write(
             self.paths.settings_file(),
             format!(
-                "export default {{ cliPath: {} }};\n",
+                "export default {{ cliPath: {}, computerUse: false, commandSandbox: true }};\n",
                 serde_json::to_string(cli).unwrap()
             ),
         )

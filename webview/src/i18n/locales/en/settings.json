@@ -186,16 +186,12 @@
     "extraBody": "Extra request body",
     "extraBodyDescription": "JSON object merged into each request, for example tool_stream or thinking.clear_thinking.",
     "jsonObjectError": "Enter a JSON object, or leave it empty.",
-    "replayReasoning": "Replay reasoning",
-    "replayReasoningDescription": "Sends reasoning_content of earlier replies back, for gateways that require it.",
     "sideModel": "Side model",
     "sideModelDescription": "A cheaper model for chat titles and commit messages.",
     "summariesUseSideModel": "Summaries use the side model",
     "summariesUseSideModelDescription": "Off keeps the chat's own model, which reads most of a summary from its cache.",
     "promptCacheKey": "Per-chat cache key",
     "promptCacheKeyDescription": "Sends a stable per-chat prompt_cache_key and session headers.",
-    "cacheMarkers": "Cache markers",
-    "cacheMarkersDescription": "Adds cache_control markers, for a gateway that declares them.",
     "contextWindowUnknown": "Unknown",
     "contextWindowError": "Enter a whole number between 1 and 2000000, or leave it empty.",
     "imageInput": "The model accepts images",
@@ -315,8 +311,9 @@
   },
   "agents": {
     "title": "Agents",
-    "description": "Markdown files under your own data folder, one agent each. The built-in agent can start a task as any enabled one, with its instructions and tools.",
+    "description": "Markdown files under your own data folder, one agent each, and the agents that come with the app. The built-in agent can start a task as any enabled one, with its instructions and tools.",
     "empty": "No agents yet. Add a .md file with a description in its frontmatter; the rest of the file is the instructions.",
+    "bundled": "Comes with the app",
     "readOnly": "Read-only: it runs in plan mode",
     "problem": {
       "name": "The file name must use letters, digits, - and _",
@@ -390,10 +387,6 @@
       "description": "A command that lists the files Claude Code offers after @; empty uses its built-in list.",
       "placeholder": "e.g. git ls-files --recurse-submodules"
     },
-    "autoResumeOnLimit": {
-      "label": "Auto-resume on usage limit",
-      "description": "When you hit your session limit, automatically resume once the quota resets. This is the default for new sessions; each session can still toggle it."
-    },
     "computerUse": {
       "label": "Computer use (experimental)",
       "description": "Lets the agent see your screen and use the mouse and keyboard, within its permission settings."
@@ -412,12 +405,6 @@
       "label": "Command sandbox (Windows)",
       "description": "Commands run in an AppContainer: no network, and writes only in the project.",
       "off": "Off: commands run with your own file and network access; each still needs approval.",
-      "builtInOnly": "Only the built-in agent can use this."
-    },
-    "offerNewChat": {
-      "label": "Offer a new chat for unrelated messages",
-      "description": "When a message has nothing to do with the chat, the built-in agent asks whether to start it in a new chat instead.",
-      "globalOnly": "Saved for all projects; change it under All projects.",
       "builtInOnly": "Only the built-in agent can use this."
     },
     "webTools": {
@@ -511,10 +498,6 @@
   },
   "permissions": {
     "notSet": "Not set (use global)",
-    "bypassMode": {
-      "label": "Disable bypass mode",
-      "description": "Prevent bypass permissions mode from being activated."
-    },
     "defaultMode": {
       "label": "Default input mode",
       "description": "Initial permission mode when opening a new session."

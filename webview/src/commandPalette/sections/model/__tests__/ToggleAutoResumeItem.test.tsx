@@ -8,11 +8,14 @@ import { PanelItemType } from '@/types/commandPalette';
 
 let sessionId: string | null = 'session-a';
 let workingDirectory: string | null = '/project-a';
+// The default a session starts from. The app's is always on; these tests also run the
+// override against an off default, so each direction of a toggle is covered.
 let globalDefault: boolean | undefined = false;
 const createdSessions = new Set<string>();
 
-vi.mock('@/contexts/SettingsContext', () => ({
-  useSettings: () => ({ settings: { autoResumeOnLimit: globalDefault } }),
+vi.mock('@/contexts/AutoResumeOverrideContext', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/contexts/AutoResumeOverrideContext')>(),
+  get AUTO_RESUME_DEFAULT() { return globalDefault ?? true; },
 }));
 vi.mock('@/contexts/SessionContext', () => ({
   useSessionContext: () => ({
@@ -46,7 +49,7 @@ function Harness({ showMenu = true }: { showMenu?: boolean }) {
 
 function EffectivePreference() {
   const { getOverride } = useAutoResumeOverride();
-  return <output data-testid="effective">{String(getOverride(sessionId) ?? globalDefault)}</output>;
+  return <output data-testid="effective">{String(getOverride(sessionId) ?? globalDefault ?? true)}</output>;
 }
 
 const savedKey = (project = '/project-a', id = 'session-a') =>

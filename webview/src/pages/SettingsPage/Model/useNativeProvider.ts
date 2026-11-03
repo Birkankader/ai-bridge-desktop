@@ -11,7 +11,7 @@ import {
 export type NativeProviderPatch =
   Partial<Pick<NativeProviderProfile,
     'name' | 'protocol' | 'endpoint' | 'model' | 'requestBudget' | 'contextWindow'
-    | 'imageInput' | 'commandEnv' | 'credentialSource' | 'environmentVariable' | 'replayReasoning' | 'oauth'>>
+    | 'imageInput' | 'commandEnv' | 'credentialSource' | 'environmentVariable' | 'oauth'>>
   & {
     apiKey?: string | null;
     profileId?: string;
@@ -23,7 +23,6 @@ export type NativeProviderPatch =
     sideModel?: string | null;
     summariesUseSideModel?: boolean | null;
     promptCacheKey?: boolean | null;
-    cacheMarkers?: boolean | null;
   };
 
 export function useNativeProvider() {

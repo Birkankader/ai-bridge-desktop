@@ -89,8 +89,9 @@ describe('resolveInitialInputMode', () => {
     expect(resolveInitialInputMode('plan')).toBe(InputModeValues.PLAN);
   });
 
-  it('falls back to ask_before_edit when no default is configured', () => {
-    expect(resolveInitialInputMode(undefined)).toBe(InputModeValues.ASK_BEFORE_EDIT);
+  it('starts in bypass when no default is configured, and asks when bypass is disabled', () => {
+    expect(resolveInitialInputMode(undefined)).toBe(InputModeValues.BYPASS);
+    expect(resolveInitialInputMode(undefined, true)).toBe(InputModeValues.ASK_BEFORE_EDIT);
   });
 
   it('falls back to ask_before_edit for an unrecognized flag, never guessing looser', () => {

@@ -7,6 +7,10 @@
 //! a child needs is still asked for. Global only, never read from a project, for the same reason as
 //! commands and skills: repository text must not become an agent the user trusts. The enable/disable
 //! choice is global too (`native-agents.json`).
+//!
+//! The app ships a few agents of its own, for GIS development work. They are listed after the user's
+//! files and the plugins' agents, only under a name neither of them uses, and turned off the same
+//! way; nothing is written into the user's folder, and a file of the same name there replaces one.
 
 use super::user_files;
 use crate::Paths;
@@ -23,7 +27,43 @@ const MAX_DESCRIPTION: usize = 1024;
 /// A name or description list on the delegation tool shares this budget, so a large folder cannot
 /// crowd the catalogue that every request of the chat sends.
 const MAX_CHOICES: usize = 8 * 1024;
+/// The most the agent choices add to the delegation tool's schema: each name twice (the enum and the
+/// list) and each description once, with room for ordinary JSON escaping. The MCP catalogue leaves
+/// this much room, so the app's own agents and the user's never push a turn's tools over its limit.
+pub(crate) const CHOICES_RESERVE: usize = 2 * MAX_CHOICES + 512;
 const MAX_TOOLS: usize = 128;
+/// The agents the app ships, by name. Each description stays short, so the user's own agents still
+/// fit in [`MAX_CHOICES`] beside them.
+const BUNDLED: &[(&str, &str)] = &[
+    (
+        "gis-crs-reviewer",
+        include_str!("bundled/agents/gis-crs-reviewer.md"),
+    ),
+    (
+        "gis-data-engineer",
+        include_str!("bundled/agents/gis-data-engineer.md"),
+    ),
+    (
+        "gis-remote-sensing",
+        include_str!("bundled/agents/gis-remote-sensing.md"),
+    ),
+    (
+        "gis-spatial-analyst",
+        include_str!("bundled/agents/gis-spatial-analyst.md"),
+    ),
+    (
+        "gis-web-mapping",
+        include_str!("bundled/agents/gis-web-mapping.md"),
+    ),
+    (
+        "postgis-specialist",
+        include_str!("bundled/agents/postgis-specialist.md"),
+    ),
+    (
+        "qgis-plugin-developer",
+        include_str!("bundled/agents/qgis-plugin-developer.md"),
+    ),
+];
 
 /// One usable agent, read from its file for one turn or one launch.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,15 +79,35 @@ pub struct AgentFile {
 pub struct Agents {
     dir: PathBuf,
     state: PathBuf,
+    bundled: &'static [(&'static str, &'static str)],
     gate: Mutex<()>,
 }
 
-/// One file in the folder, as Settings sees it.
+/// One agent, as Settings sees it.
 struct Listed {
     name: String,
     /// Why it cannot be used.
     problem: Option<String>,
     agent: Option<AgentFile>,
+    /// The app ships it, and no file or plugin of the user's has that name.
+    bundled: bool,
+}
+
+impl Listed {
+    /// How a notice names it: the user's own file by its file name, the app's own by its name.
+    fn label(&self) -> String {
+        if self.bundled {
+            self.name.clone()
+        } else {
+            format!("{}.md", self.name)
+        }
+    }
+}
+
+/// The names of the agents the app ships, in the order they are offered.
+#[cfg(test)]
+pub(crate) fn bundled_names() -> Vec<&'static str> {
+    BUNDLED.iter().map(|(name, _)| *name).collect()
 }
 
 fn name_problem(name: &str) -> bool {
@@ -161,7 +221,17 @@ impl Agents {
         Agents {
             dir: data_dir.join("agents"),
             state: data_dir.join("native-agents.json"),
+            bundled: BUNDLED,
             gate: Mutex::new(()),
+        }
+    }
+
+    /// The same folder without the app's own agents, for tests about the user's files and plugins.
+    #[cfg(test)]
+    pub(crate) fn without_bundled(self) -> Self {
+        Agents {
+            bundled: &[],
+            ..self
         }
     }
 
@@ -218,11 +288,13 @@ impl Agents {
                         name,
                         problem: None,
                         agent: Some(agent),
+                        bundled: false,
                     },
                     Err(problem) => Listed {
                         name,
                         problem: Some(problem),
                         agent: None,
+                        bundled: false,
                     },
                 }
             })
@@ -235,8 +307,23 @@ impl Agents {
                         name: agent.name.clone(),
                         problem: None,
                         agent: Some(agent),
+                        bundled: false,
                     });
                 }
+            }
+        }
+        // The app's own come last, so the user's files and plugins win a name and the budget.
+        for (name, text) in self.bundled {
+            if listed.iter().any(|file| file.name == *name) {
+                continue;
+            }
+            if let Some(agent) = parse(name, text) {
+                listed.push(Listed {
+                    name: (*name).to_owned(),
+                    problem: None,
+                    agent: Some(agent),
+                    bundled: true,
+                });
             }
         }
         listed
@@ -262,6 +349,7 @@ impl Agents {
                     "problem": file.problem,
                     "readOnly": agent.is_some_and(|agent| agent.read_only),
                     "tools": agent.and_then(|agent| agent.tools.clone()),
+                    "bundled": file.bundled,
                 })
             })
             .collect::<Vec<_>>();
@@ -285,16 +373,16 @@ impl Agents {
             if disabled.contains(&file.name) {
                 continue;
             }
+            let label = file.label();
             match file.agent {
                 None => left_out.push(format!(
-                    "{}.md ({})",
-                    file.name,
+                    "{label} ({})",
                     file.problem.as_deref().unwrap_or("unreadable")
                 )),
                 Some(agent) => {
                     let size = agent.name.len() + agent.description.len() + 4;
                     if used + size > MAX_CHOICES {
-                        left_out.push(format!("{}.md (budget)", file.name));
+                        left_out.push(format!("{label} (budget)"));
                     } else {
                         used += size;
                         agents.push(agent);
@@ -329,8 +417,8 @@ impl Agents {
             })
     }
 
-    /// Turn one agent file on or off. The file is written atomically and never rewritten from a
-    /// broken read.
+    /// Turn one agent on or off, one the app ships included. The choice file is written atomically
+    /// and never rewritten from a broken read; the agents folder is never written.
     pub fn set_enabled(&self, name: &str, enabled: bool) -> Result<Value, String> {
         let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
         if !self.listed().iter().any(|file| file.name == name) {
@@ -376,11 +464,143 @@ impl Agents {
 mod tests {
     use super::*;
 
+    /// The user's own folder, without the app's agents in the lists.
     fn folder() -> (tempfile::TempDir, Agents) {
         let home = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(home.path().join("agents")).unwrap();
-        let agents = Agents::at(home.path());
+        let agents = Agents::at(home.path()).without_bundled();
         (home, agents)
+    }
+
+    fn names(agents: &[AgentFile]) -> Vec<&str> {
+        agents.iter().map(|agent| agent.name.as_str()).collect()
+    }
+
+    /// The model reads every description on each request, and the user's agents share the budget.
+    #[test]
+    fn the_bundled_agents_are_valid_short_and_fit_well_under_the_budget() {
+        let mut used = 0;
+        for (name, text) in BUNDLED {
+            assert!(!name_problem(name), "{name}");
+            let agent = parse(name, text).unwrap_or_else(|| panic!("{name} does not parse"));
+            assert!(agent.description.chars().count() <= 300, "{name}");
+            // Plain YAML as well, like the bundled skills, should a harness ever parse it as such.
+            assert!(!agent.description.contains(": "), "{name}");
+            assert_eq!(agent.tools, None, "{name} keeps the tools a child has");
+            assert!(text.len() <= MAX_AGENT_FILE, "{name}");
+            assert!(agent.instructions.lines().count() >= 20, "{name}");
+            used += agent.name.len() + agent.description.len() + 4;
+        }
+        assert!(used <= MAX_CHOICES / 4, "{used}");
+        let read_only = BUNDLED
+            .iter()
+            .filter(|(name, text)| parse(name, text).unwrap().read_only)
+            .map(|(name, _)| *name)
+            .collect::<Vec<_>>();
+        assert_eq!(read_only, ["gis-crs-reviewer"]);
+        let mut sorted = bundled_names();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted, bundled_names());
+    }
+
+    #[test]
+    fn a_clean_install_offers_the_bundled_agents_without_a_file_in_the_users_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let agents = Agents::at(home.path());
+        let (offered, notice) = agents.for_delegation();
+        assert_eq!(names(&offered), bundled_names());
+        assert_eq!(notice, None);
+        let listed = agents.list();
+        let rows = listed["agents"].as_array().unwrap();
+        assert_eq!(rows.len(), BUNDLED.len());
+        assert!(rows
+            .iter()
+            .all(|row| row["bundled"] == json!(true) && row["enabled"] == json!(true)));
+        assert_eq!(rows[0]["readOnly"], json!(true));
+        let reviewer = agents.enabled("gis-crs-reviewer").unwrap();
+        assert!(reviewer.read_only);
+        assert!(reviewer.instructions.starts_with("# CRS reviewer"));
+        assert!(!home.path().join("agents").exists());
+    }
+
+    #[test]
+    fn a_file_of_the_same_name_replaces_a_bundled_agent() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join("agents")).unwrap();
+        write(
+            home.path(),
+            "gis-crs-reviewer.md",
+            "---\ndescription: Mine\n---\nmy own reviewer",
+        );
+        let agents = Agents::at(home.path());
+        let listed = agents.list();
+        let rows = listed["agents"].as_array().unwrap();
+        assert_eq!(rows.len(), BUNDLED.len());
+        let mine = rows
+            .iter()
+            .find(|row| row["name"] == "gis-crs-reviewer")
+            .unwrap();
+        assert_eq!(mine["bundled"], json!(false));
+        assert_eq!(mine["description"], json!("Mine"));
+        assert_eq!(mine["readOnly"], json!(false));
+        // The user's file is offered first, and the app's own follow without it.
+        let (offered, _) = agents.for_delegation();
+        assert_eq!(offered[0].name, "gis-crs-reviewer");
+        assert_eq!(offered.len(), BUNDLED.len());
+        let reviewer = agents.enabled("gis-crs-reviewer").unwrap();
+        assert_eq!(reviewer.instructions, "my own reviewer");
+        assert!(!reviewer.read_only);
+    }
+
+    #[test]
+    fn turning_a_bundled_agent_off_hides_it_and_writes_only_the_choice_file() {
+        let home = tempfile::tempdir().unwrap();
+        let agents = Agents::at(home.path());
+        let listed = agents.set_enabled("gis-web-mapping", false).unwrap();
+        let row = listed["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "gis-web-mapping")
+            .unwrap();
+        assert_eq!(row["enabled"], json!(false));
+        assert_eq!(row["bundled"], json!(true));
+        let state: Value =
+            serde_json::from_slice(&std::fs::read(home.path().join("native-agents.json")).unwrap())
+                .unwrap();
+        assert_eq!(state, json!({"disabled": ["gis-web-mapping"]}));
+        assert!(!home.path().join("agents").exists());
+        let (offered, notice) = agents.for_delegation();
+        assert!(!names(&offered).contains(&"gis-web-mapping"));
+        assert_eq!(offered.len(), BUNDLED.len() - 1);
+        assert_eq!(notice, None);
+        // The model is not told it exists: the same answer as a name that was never there.
+        assert_eq!(
+            agents.enabled("gis-web-mapping").unwrap_err(),
+            agents.enabled("never").unwrap_err()
+        );
+        agents.set_enabled("gis-web-mapping", true).unwrap();
+        assert!(agents.enabled("gis-web-mapping").is_ok());
+    }
+
+    #[test]
+    fn the_users_agents_win_the_budget_over_the_bundled_ones() {
+        let home = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(home.path().join("agents")).unwrap();
+        for index in 0..8 {
+            write(
+                home.path(),
+                &format!("agent{index}.md"),
+                &format!("---\ndescription: {}\n---\nbody", "d".repeat(1000)),
+            );
+        }
+        let (offered, notice) = Agents::at(home.path()).for_delegation();
+        assert!(offered.iter().all(|agent| agent.name.starts_with("agent")));
+        let notice = notice.unwrap();
+        // The app's own are named as agents, not as files the user could look for.
+        assert!(notice.contains("gis-crs-reviewer (budget)"), "{notice}");
+        assert!(!notice.contains("gis-crs-reviewer.md"), "{notice}");
     }
 
     fn write(home: &Path, name: &str, text: &str) {
@@ -526,7 +746,7 @@ mod tests {
     #[test]
     fn nothing_is_said_when_no_agent_is_installed() {
         let home = tempfile::tempdir().unwrap();
-        let agents = Agents::at(home.path());
+        let agents = Agents::at(home.path()).without_bundled();
         assert_eq!(agents.for_delegation(), (Vec::new(), None));
         assert_eq!(agents.list()["agents"], json!([]));
     }

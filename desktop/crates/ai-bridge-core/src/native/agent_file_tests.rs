@@ -122,11 +122,18 @@ async fn a_child_runs_with_the_instructions_and_tools_of_the_agent_its_parent_na
         .find(|tool| tool["function"]["name"] == "delegate_task")
         .unwrap();
     let choice = &delegate["function"]["parameters"]["properties"]["agent"];
-    assert_eq!(choice["enum"], json!(["reviewer"]));
+    // The user's file first, then the agents the app ships.
+    let mut offered = vec!["reviewer"];
+    offered.extend(crate::native::agents::bundled_names());
+    assert_eq!(choice["enum"], json!(offered));
     assert!(choice["description"]
         .as_str()
         .unwrap()
         .contains("- reviewer: Reviews a diff"));
+    assert!(choice["description"]
+        .as_str()
+        .unwrap()
+        .contains("- gis-crs-reviewer: Reviews GIS code"));
 
     let children = requests
         .iter()
@@ -213,10 +220,18 @@ async fn a_launch_that_names_no_listed_agent_is_refused_and_the_chat_goes_on() {
     gateway.task.abort();
 }
 
+/// The app ships agents, so a user without agent files has choices too; with every one turned off the
+/// tool is the plain one again, and the catalogue and its cache with it.
 #[tokio::test]
-async fn with_no_agent_files_the_delegation_tool_has_no_choice_and_no_notice_is_written() {
+async fn with_every_agent_off_the_delegation_tool_has_no_choice_and_no_notice_is_written() {
     let gateway = agent_gateway(json!({"title":"Review","prompt":"Look at it"})).await;
     let rig = TestRig::new();
+    std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
+    std::fs::write(
+        rig.paths.data_dir().join("native-agents.json"),
+        json!({"disabled": crate::native::agents::bundled_names()}).to_string(),
+    )
+    .unwrap();
     let cwd = rig.project_dir("native-agent-none");
     let session = "root";
     configure(&rig, &gateway, session, &cwd);

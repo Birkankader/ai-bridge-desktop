@@ -206,24 +206,11 @@ describe('Chat page — settings are written to the correct store', () => {
     expect(updateClaudeSettingMock).toHaveBeenCalledExactlyOnceWith('language', 'Turkish');
   });
 
-  it('shows auto-resume enabled when unset and lets the user save an opt-out', async () => {
+  it('has no switches for what is always on', () => {
     render(<ChatPage />);
-    const toggle = screen.getByRole('switch', { name: /Auto-resume on usage limit/i });
-    expect(toggle).toBeChecked();
-    await act(async () => fireEvent.click(toggle));
-    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.AUTO_RESUME_ON_LIMIT, false, 'global', { throwOnError: true });
-    expect(updateClaudeSettingMock).not.toHaveBeenCalled();
-  });
-
-  it('updates auto-resume immediately without a sponsor account or bridge', async () => {
-    mockScopeSettings = { autoResumeOnLimit: false };
-    render(<ChatPage />);
-
-    expect(screen.getByRole('switch', { name: /Auto-resume on usage limit/i })).not.toBeChecked();
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: /Auto-resume on usage limit/i })));
-
-    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.AUTO_RESUME_ON_LIMIT, true, 'global', { throwOnError: true });
-    expect(updateClaudeSettingMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('switch', { name: /Auto-resume on usage limit/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Offer a new chat/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Disable bypass mode/i })).not.toBeInTheDocument();
   });
 
   it('writes Claude\'s response language to the NATIVE store (official `language` key)', async () => {

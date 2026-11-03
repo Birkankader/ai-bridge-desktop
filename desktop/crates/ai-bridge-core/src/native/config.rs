@@ -23,7 +23,7 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
 /// The secret-store target of one profile's key: app-owned, never a path.
 const CREDENTIAL_PREFIX: &str = "ai-bridge/native-provider/";
 /// The fields a patch may set on one profile. Anything else is ignored, never deleted.
-const FIELDS: [&str; 20] = [
+const FIELDS: [&str; 18] = [
     "name",
     "protocol",
     "endpoint",
@@ -38,23 +38,19 @@ const FIELDS: [&str; 20] = [
     "reasoningEffort",
     "headers",
     "extraBody",
-    "replayReasoning",
     "sideModel",
     "summariesUseSideModel",
     "promptCacheKey",
-    "cacheMarkers",
     "oauth",
 ];
 /// Fields whose null means "not set": the file simply does not hold them then.
-const CLEARABLE_FIELDS: [&str; 8] = [
+const CLEARABLE_FIELDS: [&str; 6] = [
     "reasoningEffort",
     "headers",
     "extraBody",
-    "replayReasoning",
     "sideModel",
     "summariesUseSideModel",
     "promptCacheKey",
-    "cacheMarkers",
 ];
 /// A save that touches one of these may change what the gateway answers, so its list is asked again.
 const DISCOVERY_FIELDS: [&str; 7] = [
@@ -69,6 +65,11 @@ const DISCOVERY_FIELDS: [&str; 7] = [
 /// The model a new profile starts with and the list offers when the gateway cannot say. The user's
 /// own decision (see `docs/desktop/NATIVE_RUNTIME.md`): visible in the field and always editable.
 pub const DEFAULT_MODEL: &str = "GLM-5.3-Flash";
+/// The side model a new profile starts with: the cheaper sibling of [`DEFAULT_MODEL`] on the same
+/// gateway, for titles, commit messages and other small requests. Editable and clearable like the rest.
+pub const DEFAULT_SIDE_MODEL: &str = "GLM-5.3-Flash-Low";
+/// The `reasoning_effort` a new profile starts with.
+const DEFAULT_REASONING_EFFORT: &str = "high";
 /// The context window of [`DEFAULT_MODEL`], used only when neither the user nor the gateway names one.
 const DEFAULT_MODEL_WINDOW: i64 = 1_000_000;
 /// What `reasoning_effort` may be set to; unset means the provider's own default.
@@ -217,7 +218,7 @@ impl Profile {
 }
 
 fn empty_profile(id: &str, name: &str) -> Value {
-    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":DEFAULT_MODEL,"credentialSource":"stored","requestBudget":100,"imageInput":true,"commandEnv":[]})
+    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":DEFAULT_MODEL,"sideModel":DEFAULT_SIDE_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"credentialSource":"stored","requestBudget":100,"imageInput":true,"commandEnv":[]})
 }
 
 /// A positive token count from a number or a numeric string, in the range a limit can be.
@@ -374,9 +375,6 @@ fn validate_request_options(profile: &Value) -> Result<(), String> {
             ));
         }
     }
-    if set("replayReasoning").is_some_and(|replay| !replay.is_boolean()) {
-        return Err("Sending reasoning back must be a boolean.".into());
-    }
     if let Some(side) = set("sideModel") {
         if !side
             .as_str()
@@ -390,7 +388,6 @@ fn validate_request_options(profile: &Value) -> Result<(), String> {
     for (field, name) in [
         ("summariesUseSideModel", "Summaries by the side model"),
         ("promptCacheKey", "The per-chat cache key"),
-        ("cacheMarkers", "Cache markers"),
     ] {
         if set(field).is_some_and(|value| !value.is_boolean()) {
             return Err(format!("{name} must be a boolean."));
@@ -1117,6 +1114,10 @@ impl ProviderConfig {
         // wrote stays with the profile that owns it.
         let mut profile = empty_profile("", name);
         if let Some(source) = source {
+            // A copy has what its source has: a side model or effort cleared there stays cleared.
+            for field in CLEARABLE_FIELDS {
+                profile.as_object_mut().unwrap().remove(field);
+            }
             for field in FIELDS {
                 if field == "apiKey" {
                     continue;
@@ -1462,13 +1463,16 @@ mod tests {
     fn a_side_model_and_the_cache_switches_are_saved_copied_and_cleared() {
         let d = tempfile::tempdir().unwrap();
         let c = config_with_dir(&d);
+        // A new profile names the default model's cheaper sibling.
+        assert_eq!(c.get().unwrap()["sideModel"], DEFAULT_SIDE_MODEL);
         let saved = c
-            .update(&json!({"sideModel":"cheap","summariesUseSideModel":true,"promptCacheKey":false,"cacheMarkers":true}))
+            .update(
+                &json!({"sideModel":"cheap","summariesUseSideModel":true,"promptCacheKey":false}),
+            )
             .unwrap();
         assert_eq!(saved["sideModel"], "cheap");
         assert_eq!(saved["profiles"][0]["summariesUseSideModel"], true);
         assert_eq!(saved["promptCacheKey"], false);
-        assert_eq!(saved["cacheMarkers"], true);
         let copied = c.create("Copy", Some(LEGACY_ID)).unwrap();
         let copy = copied["profiles"]
             .as_array()
@@ -1483,21 +1487,31 @@ mod tests {
             json!({"sideModel":"x".repeat(257)}),
             json!({"summariesUseSideModel":"yes"}),
             json!({"promptCacheKey":1}),
-            json!({"cacheMarkers":"on"}),
         ] {
             assert!(c.update(&refused).is_err(), "{refused}");
         }
         let cleared = c
-            .update(&json!({"sideModel":null,"summariesUseSideModel":null,"promptCacheKey":null,"cacheMarkers":null}))
+            .update(&json!({"sideModel":null,"summariesUseSideModel":null,"promptCacheKey":null}))
             .unwrap();
-        for field in [
-            "sideModel",
-            "summariesUseSideModel",
-            "promptCacheKey",
-            "cacheMarkers",
-        ] {
+        for field in ["sideModel", "summariesUseSideModel", "promptCacheKey"] {
             assert!(cleared.get(field).is_none(), "{field}");
         }
+        // A copy of a profile whose side model was cleared has none either.
+        let copied = c.create("Plain copy", Some(LEGACY_ID)).unwrap();
+        let copy = copied["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|profile| profile["name"] == "Plain copy")
+            .unwrap();
+        assert!(copy.get("sideModel").is_none(), "{copy}");
+        // The switches that are always on now are no longer the profile's to set: a stored or sent
+        // value is kept in the file and never shown or used.
+        let ignored = c
+            .update(&json!({"cacheMarkers":"on","replayReasoning":"yes"}))
+            .unwrap();
+        assert!(ignored.get("cacheMarkers").is_none());
+        assert!(ignored.get("replayReasoning").is_none());
     }
 
     #[test]
@@ -1878,8 +1892,8 @@ mod tests {
     fn reasoning_effort_takes_the_documented_levels_and_null_clears_it() {
         let d = tempfile::tempdir().unwrap();
         let c = ProviderConfig::new(&Paths::new(d.path()));
-        // Unset means the provider's default: nothing is in the view, nothing in the request.
-        assert!(c.get().unwrap().get("reasoningEffort").is_none());
+        // A new profile asks for high effort.
+        assert_eq!(c.get().unwrap()["reasoningEffort"], "high");
         for effort in ["low", "high", "max"] {
             let public = c.update(&json!({"reasoningEffort":effort})).unwrap();
             assert_eq!(public["reasoningEffort"], effort);
@@ -1965,16 +1979,12 @@ mod tests {
     }
 
     #[test]
-    fn sending_reasoning_back_is_a_boolean_and_a_copy_keeps_the_request_options() {
+    fn a_copy_keeps_the_request_options() {
         let d = tempfile::tempdir().unwrap();
         let c = ProviderConfig::new(&Paths::new(d.path()));
-        assert!(c.update(&json!({"replayReasoning":"yes"})).is_err());
-        let saved = c
-            .update(&json!({"replayReasoning":true,"reasoningEffort":"low","headers":{"x-a":"1"},"extraBody":{"tool_stream":true}}))
+        c.update(&json!({"reasoningEffort":"low","headers":{"x-a":"1"},"extraBody":{"tool_stream":true}}))
             .unwrap();
-        assert_eq!(saved["replayReasoning"], true);
         let copy = &c.create("Copy", Some(LEGACY_ID)).unwrap()["profiles"][1];
-        assert_eq!(copy["replayReasoning"], true);
         assert_eq!(copy["reasoningEffort"], "low");
         assert_eq!(copy["headers"]["x-a"], "1");
         assert_eq!(copy["extraBody"]["tool_stream"], true);

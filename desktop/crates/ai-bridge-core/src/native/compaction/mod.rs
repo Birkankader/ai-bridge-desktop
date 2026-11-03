@@ -531,7 +531,7 @@ impl Compactions {
                 plan.cut,
                 profile.public["imageInput"] == true,
                 context::TurnStyle {
-                    replay_reasoning: profile.public["replayReasoning"] == true,
+                    replay_reasoning: true,
                 },
             );
             if let Some(text) = runtime.system_prompt.custom() {

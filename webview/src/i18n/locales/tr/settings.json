@@ -186,16 +186,12 @@
     "extraBody": "Ek istek gövdesi",
     "extraBodyDescription": "Her isteğe eklenen JSON nesnesi, örneğin tool_stream veya thinking.clear_thinking.",
     "jsonObjectError": "Bir JSON nesnesi girin veya boş bırakın.",
-    "replayReasoning": "Düşünmeyi geri gönder",
-    "replayReasoningDescription": "Bunu isteyen ağ geçitleri için önceki yanıtların reasoning_content alanını geri gönderir.",
     "sideModel": "Yan model",
     "sideModelDescription": "Sohbet başlıkları ve commit mesajları için daha ucuz bir model.",
     "summariesUseSideModel": "Özetler yan modeli kullanır",
     "summariesUseSideModelDescription": "Kapalıyken özetin çoğunu önbelleğinden okuyan sohbet modeli kullanılır.",
     "promptCacheKey": "Sohbet başına önbellek anahtarı",
     "promptCacheKeyDescription": "Sohbet başına sabit bir prompt_cache_key ve oturum başlıkları gönderir.",
-    "cacheMarkers": "Önbellek işaretleri",
-    "cacheMarkersDescription": "Bunları belirten ağ geçitleri için cache_control işaretleri ekler.",
     "contextWindowUnknown": "Bilinmiyor",
     "contextWindowError": "1 ile 2000000 arasında bir tam sayı girin veya boş bırakın.",
     "imageInput": "Model görsel kabul ediyor",
@@ -315,8 +311,9 @@
   },
   "agents": {
     "title": "Ajanlar",
-    "description": "Kendi veri klasörünüzdeki Markdown dosyaları, her biri bir ajan. Yerleşik ajan, açık olan herhangi biriyle, onun talimatları ve araçlarıyla bir görev başlatabilir.",
+    "description": "Kendi veri klasörünüzdeki Markdown dosyaları, her biri bir ajan, ve uygulamayla gelen ajanlar. Yerleşik ajan, açık olan herhangi biriyle, onun talimatları ve araçlarıyla bir görev başlatabilir.",
     "empty": "Henüz ajan yok. Ön bilgisinde description bulunan bir .md dosyası ekleyin; dosyanın geri kalanı talimatlardır.",
+    "bundled": "Uygulamayla gelir",
     "readOnly": "Salt okunur: plan modunda çalışır",
     "problem": {
       "name": "Dosya adında yalnızca harf, rakam, - ve _ kullanılabilir",
@@ -390,10 +387,6 @@
       "description": "@ sonrasında Claude Code'un sunduğu dosyaları listeleyen komut; boş bırakılırsa kendi listesini kullanır.",
       "placeholder": "örn. git ls-files --recurse-submodules"
     },
-    "autoResumeOnLimit": {
-      "label": "Kullanım sınırından sonra otomatik devam et",
-      "description": "Oturum sınırına ulaştığınızda, kota yenilenince otomatik devam eder. Yeni oturumlar için varsayılandır; her oturumda ayrıca açıp kapatabilirsiniz."
-    },
     "computerUse": {
       "label": "Bilgisayar kullanımı (deneysel)",
       "description": "Ajanın, izin ayarları dahilinde ekranı görmesini ve fare ile klavyeyi kullanmasını sağlar."
@@ -412,12 +405,6 @@
       "label": "Komut sandbox'ı (Windows)",
       "description": "Komutlar bir AppContainer içinde çalışır: ağ yok, yalnızca projeye yazabilir.",
       "off": "Kapalı: komutlar kendi dosya ve ağ erişiminle çalışır; her biri yine onay ister.",
-      "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
-    },
-    "offerNewChat": {
-      "label": "İlgisiz mesajlar için yeni sohbet öner",
-      "description": "Bir mesajın sohbetle ilgisi yoksa yerleşik ajan onu yeni bir sohbette başlatmayı önerir.",
-      "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin.",
       "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
     },
     "webTools": {
@@ -511,10 +498,6 @@
   },
   "permissions": {
     "notSet": "Belirtilmedi (genel ayarı kullan)",
-    "bypassMode": {
-      "label": "İzinleri atlama modunu devre dışı bırak",
-      "description": "İzinleri atlama modunun etkinleştirilmesini engeller"
-    },
     "defaultMode": {
       "label": "Varsayılan giriş modu",
       "description": "Yeni oturum açılırken kullanılacak başlangıç izin modu"

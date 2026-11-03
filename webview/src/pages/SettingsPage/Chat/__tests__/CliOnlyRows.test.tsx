@@ -43,8 +43,9 @@ describe('CLI-only settings under the built-in agent', () => {
     render(<ComputerUseRow />);
     const toggle = screen.getByRole('switch');
     expect(toggle).toBeEnabled();
+    expect(toggle).toBeChecked();
     fireEvent.click(toggle);
-    expect(state.updateSetting).toHaveBeenCalledWith('computerUse', true);
+    expect(state.updateSetting).toHaveBeenCalledWith('computerUse', false);
     expect(screen.getByText(i18n.t('general.computerUse.description', { ns: 'settings' }))).toBeInTheDocument();
   });
 
@@ -93,8 +94,9 @@ describe('CLI-only settings under the built-in agent', () => {
     state.scopeSettings = { harness: 'native', computerUse: true };
     state.settings = { harness: 'native', computerUse: true };
     render(<ComputerUseFullControlRow />);
+    expect(screen.getByRole('switch')).toBeChecked();
     fireEvent.click(screen.getByRole('switch'));
-    expect(state.updateSetting).toHaveBeenCalledWith('computerUseFullControl', true);
+    expect(state.updateSetting).toHaveBeenCalledWith('computerUseFullControl', false);
     expect(screen.getByText(i18n.t('general.computerUseFullControl.description', { ns: 'settings' }))).toBeInTheDocument();
     cleanup();
 
@@ -117,22 +119,22 @@ describe('CLI-only settings under the built-in agent', () => {
     expect(screen.getByText(i18n.t('general.computerUseFullControl.builtInOnly', { ns: 'settings' }))).toBeInTheDocument();
   });
 
-  it('turns the command sandbox off only on the global tab, under the built-in agent', () => {
+  it('turns the command sandbox on only on the global tab, under the built-in agent', () => {
     state.scope = 'global';
     state.scopeSettings = { harness: 'native' };
     state.settings = { harness: 'native' };
     render(<CommandSandboxRow />);
     const toggle = screen.getByRole('switch');
-    expect(toggle).toBeChecked();
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(i18n.t('general.commandSandbox.off', { ns: 'settings' }))).toBeInTheDocument();
     fireEvent.click(toggle);
-    expect(state.updateSetting).toHaveBeenCalledWith('commandSandbox', false);
-    expect(screen.getByText(i18n.t('general.commandSandbox.description', { ns: 'settings' }))).toBeInTheDocument();
+    expect(state.updateSetting).toHaveBeenCalledWith('commandSandbox', true);
     cleanup();
 
-    state.scopeSettings = { harness: 'native', commandSandbox: false };
+    state.scopeSettings = { harness: 'native', commandSandbox: true };
     render(<CommandSandboxRow />);
-    expect(screen.getByRole('switch')).not.toBeChecked();
-    expect(screen.getByText(i18n.t('general.commandSandbox.off', { ns: 'settings' }))).toBeInTheDocument();
+    expect(screen.getByRole('switch')).toBeChecked();
+    expect(screen.getByText(i18n.t('general.commandSandbox.description', { ns: 'settings' }))).toBeInTheDocument();
     cleanup();
 
     state.scope = 'project';

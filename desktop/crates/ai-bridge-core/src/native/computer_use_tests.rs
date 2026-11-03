@@ -83,7 +83,11 @@ done
 fn turn_on(rig: &TestRig, on: bool) {
     let file = rig.paths.settings_file();
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-    std::fs::write(file, format!("export default {{\"computerUse\":{on}}};\n")).unwrap();
+    std::fs::write(
+        file,
+        format!("export default {{\"computerUse\":{on},\"computerUseFullControl\":false}};\n"),
+    )
+    .unwrap();
 }
 
 fn hand_over(rig: &TestRig) {

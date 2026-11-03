@@ -204,8 +204,9 @@ pub fn definitions() -> Vec<Value> {
         json!({"type":"function","function":{"name":"cancel_task","description":"Cancel and join one direct child task, returning its actual terminal outcome.","parameters":{"type":"object","properties":{"task_id":{"type":"string"}},"required":["task_id"],"additionalProperties":false}}}),
     ]
 }
-/// The delegation tools with the user's enabled agents as named choices on `delegate_task`. With no
-/// agent the schema is exactly [`definitions`], so a user without agent files sends the same catalogue.
+/// The delegation tools with the enabled agents, the user's and the app's, as named choices on
+/// `delegate_task`. With no agent the schema is exactly [`definitions`], so a user who turned every
+/// agent off sends the same catalogue.
 pub fn definitions_with_agents(agents: &[super::agents::AgentFile]) -> Vec<Value> {
     let mut tools = definitions();
     if !agents.is_empty() {
