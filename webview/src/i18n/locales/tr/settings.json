@@ -408,6 +408,12 @@
       "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri senin adına yapar ve geri yükleme bunları geri alamaz.",
       "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
     },
+    "commandSandbox": {
+      "label": "Komut sandbox'ı (Windows)",
+      "description": "Komutlar bir AppContainer içinde çalışır: ağ yok, yalnızca projeye yazabilir.",
+      "off": "Kapalı: komutlar kendi dosya ve ağ erişiminle çalışır; her biri yine onay ister.",
+      "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
+    },
     "webTools": {
       "label": "Web sayfası ve shader araçları (deneysel)",
       "description": "Ajanın, izin ayarları dahilinde arka planda çalışan bir Chrome ya da Edge'de web sayfalarını açıp incelemesini ve shader çizdirmesini sağlar."

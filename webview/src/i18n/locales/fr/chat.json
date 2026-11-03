@@ -165,6 +165,7 @@
     },
     "secretVariables": "Reçoit des secrets sous : {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "Le bac à sable des commandes est désactivé dans les paramètres : cette commande s'exécute avec votre propre accès aux fichiers et au réseau.",
     "commandSandboxRequired": "Bac à sable Windows requis. La commande ne démarrera pas si l'isolation ne peut pas être établie.",
     "commandSandboxNetworkDenied": "Accès réseau : refusé.",
     "commandSandboxIncomplete": "La politique de bac à sable Windows de cette commande est incomplète ou illisible. L'isolation des fichiers, du réseau et du répertoire temporaire ne peut pas être vérifiée à partir de cette approbation.",

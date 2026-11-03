@@ -41,6 +41,7 @@ import { FileCheckpointingRow } from './Chat/FileCheckpointingRow';
 import { RespectGitignoreRow } from './Chat/RespectGitignoreRow';
 import { FileSuggestionRow } from './Chat/FileSuggestionRow';
 import { ComputerUseRow } from './Chat/ComputerUseRow';
+import { CommandSandboxRow } from './Chat/CommandSandboxRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
@@ -281,6 +282,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'disable-bypass', category: 'behaviour', kind: 'row', component: DisableBypassRow, scoped: true,
     group: 'groups.permissions', label: 'permissions.bypassMode.label', description: 'permissions.bypassMode.description',
     keywords: 'bypass atla izin güvenlik security disableBypassPermissionsMode' },
+  { id: 'command-sandbox', category: 'behaviour', kind: 'row', component: CommandSandboxRow,
+    group: 'groups.permissions', label: 'general.commandSandbox.label', description: 'general.commandSandbox.description',
+    keywords: 'sandbox kum havuzu appcontainer izole isolation ağ network erişim access denied windows komut command commandSandbox' },
   { id: 'permission-rules', category: 'behaviour', kind: 'panel', component: PermissionRulesPanel,
     label: 'permissionRules.title', description: 'permissionRules.description',
     keywords: 'komut kuralı komut kuralları command rule rules prefix önek her zaman izin ver always allow approvals onaylar deny block never engelle yasak yasakla reddet native-permission-rules' },

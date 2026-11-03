@@ -1,10 +1,10 @@
 //! The Windows command sandbox: a fresh AppContainer per command.
 //!
 //! Boundary ([AppContainer isolation](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation)):
-//! the child token carries an AppContainer SID that no user object names, without network
-//! capabilities. It carries only the documented minimal volume-root metadata capability, so
-//! normal shells can initialise; that capability grants no file content or write access. A user may
-//! allow network for one exact command, which adds only `internetClient` to that one container.
+//! the child token carries an AppContainer SID that no user object names and no capability. The
+//! profile lists the documented minimal volume-root metadata capability, but Windows refuses it in
+//! a process token, so the process does not hold it; shells initialise without it. A user may
+//! allow network for one exact command, which adds only `internetClient` to that one process token.
 //! Reach is decided by the DACL of each object, so every object the command may use is granted
 //! here, one at a time, and nothing else is.
 //!
@@ -155,10 +155,12 @@ const MAXDWORD: u32 = u32::MAX;
 /// this crate does not enable.
 const SECURITY_DESCRIPTOR_REVISION: u32 = 1;
 
-/// The one capability this sandbox adds: the documented minimal volume-root metadata capability.
+/// The capability every profile lists: the documented minimal volume-root metadata capability.
 ///
 /// Its documented SID names the non-inheritable `S,RD,X` ACE on a volume root. It grants no file
-/// content, write or delete access. `isolatedWin32-profilesRootMinimal` and
+/// content, write or delete access, and no process holds it: `CreateProcessW` refuses it in
+/// `SECURITY_CAPABILITIES` with ERROR_INVALID_PARAMETER (measured on Windows 11, with and without
+/// `internetClient`), so a launch never names it. `isolatedWin32-profilesRootMinimal` and
 /// `isolatedWin32-userProfileMinimal` were measured too but did not make plain-path PowerShell
 /// delete/rename work under the user profile, so they are deliberately not added.
 const VOLUME_ROOT_CAPABILITY: &str = "isolatedWin32-volumeRootMinimal";
@@ -289,13 +291,18 @@ impl Drop for Capability {
 pub struct Profile {
     name: String,
     sid: PSID,
+    /// `internetClient` when the approval allowed the network. A process token holds only what
+    /// `SECURITY_CAPABILITIES` names at `CreateProcessW`, never what the profile lists, so the
+    /// launch passes it; the profile owns the SID for every launch.
+    internet: Option<Capability>,
 }
 
-// SAFETY: `sid` is a SID buffer owned by this value and only read by the access-check APIs.
+// SAFETY: `sid` and the capability SIDs are buffers owned by this value and only read by the
+// access-check and process-creation APIs.
 unsafe impl Send for Profile {}
 
 impl Profile {
-    /// A profile with the volume-root metadata capability only: network denied.
+    /// A profile without network.
     pub fn create() -> io::Result<Profile> {
         Profile::create_with_network(false)
     }
@@ -305,8 +312,9 @@ impl Profile {
     /// `network` adds only the documented `internetClient` capability, and only for this container.
     /// No `privateNetworkClientServer`, no loopback exemption and no other capability is ever added.
     pub fn create_with_network(network: bool) -> io::Result<Profile> {
-        // The profile carries the documented minimal volume-root capability. Its derived SID must
-        // live for the whole CreateAppContainerProfile loop; the profile owns the grant.
+        // The profile lists the documented minimal volume-root capability. Windows refuses it in a
+        // process token (`CreateProcessW` fails with ERROR_INVALID_PARAMETER, measured), so a
+        // launch never names it and the process does not hold it.
         let volume = Capability::derive(VOLUME_ROOT_CAPABILITY)?;
         let internet = if network {
             Some(Capability::derive(INTERNET_CAPABILITY)?)
@@ -338,7 +346,11 @@ impl Profile {
                 )
             };
             if hr >= 0 && !sid.is_null() {
-                return Ok(Profile { name, sid });
+                return Ok(Profile {
+                    name,
+                    sid,
+                    internet,
+                });
             }
             let code = hr as u32;
             if code == (0x8007_0000 | ERROR_ALREADY_EXISTS) {
@@ -1041,7 +1053,9 @@ fn shell_cwd(path: &Path, is_cmd: bool) -> io::Result<std::ffi::OsString> {
 
 /// A command sandbox: one profile and the recorded grants.
 pub struct Sandbox {
-    profile: Profile,
+    /// `None` when the user turned the sandbox off in Settings: no profile and no grants, the same
+    /// pipes, job and suspended start, and the user's own token.
+    profile: Option<Profile>,
     /// One volume hint handle per volume, used to resolve recorded identities.
     hints: Vec<(u32, OwnedHandle)>,
     /// Every object whose DACL was changed, recorded as soon as its ACE is written.
@@ -1061,7 +1075,7 @@ impl Sandbox {
     /// adds only `internetClient`, for this command's container.
     pub fn new_with_network(network: bool) -> io::Result<Sandbox> {
         Ok(Sandbox {
-            profile: Profile::create_with_network(network)?,
+            profile: Some(Profile::create_with_network(network)?),
             hints: Vec::new(),
             granted: Vec::new(),
             roots: Vec::new(),
@@ -1074,6 +1088,30 @@ impl Sandbox {
     /// A sandbox with no network capability.
     pub fn new() -> io::Result<Sandbox> {
         Sandbox::new_with_network(false)
+    }
+
+    /// No container: the command runs with the user's own file and network access, still
+    /// suspended until its kill-on-close job holds it. Nothing is granted and nothing is cleaned.
+    pub fn unconfined() -> Sandbox {
+        Sandbox {
+            profile: None,
+            hints: Vec::new(),
+            granted: Vec::new(),
+            roots: Vec::new(),
+            budget: MAX_ENTRIES,
+            stats: WalkStats::default(),
+            closed: false,
+        }
+    }
+
+    /// Whether the child runs in an AppContainer.
+    pub fn contained(&self) -> bool {
+        self.profile.is_some()
+    }
+
+    #[cfg(test)]
+    fn sid(&self) -> PSID {
+        self.profile.as_ref().expect("a contained sandbox").sid()
     }
 
     fn hint(&self, volume: u32) -> Option<HANDLE> {
@@ -1144,6 +1182,11 @@ impl Sandbox {
         if cancelled.load(Ordering::SeqCst) {
             return Err("the sandbox preparation was cancelled".into());
         }
+        let Some(sid) = self.profile.as_ref().map(Profile::sid) else {
+            return Err(
+                "this command runs without the sandbox; there is no container to grant".into(),
+            );
+        };
         let canonical = std::fs::canonicalize(approved)
             .map_err(|error| format!("{}: {error}", shown(approved).display()))?;
         if canonical != approved {
@@ -1190,7 +1233,6 @@ impl Sandbox {
         // Record the root before its own ACE, so every entry is known even if the walk fails on
         // the very first object.
         self.roots.push(record_of(&root));
-        let sid = self.profile.sid();
         let mut apply = |opened: &Opened| {
             set_ace(
                 opened.handle.as_raw_handle() as HANDLE,
@@ -1226,7 +1268,9 @@ impl Sandbox {
     /// Neither handle asks for a right the share-mode check tests, so cleanup succeeds even while
     /// another process uses the object.
     fn revoke_recorded(&mut self) -> Vec<String> {
-        let sid = self.profile.sid();
+        let Some(sid) = self.profile.as_ref().map(Profile::sid) else {
+            return Vec::new();
+        };
         let mut errors = Vec::new();
         for record in std::mem::take(&mut self.granted) {
             let Some(hint) = self.hint(record.volume) else {
@@ -1342,18 +1386,34 @@ impl Sandbox {
             }
             let stdin = OwnedHandle::from_raw_handle(stdin as _);
 
-            let mut attributes = AttributeList::new(2)?;
-            let capabilities = SECURITY_CAPABILITIES {
-                AppContainerSid: self.profile.sid(),
-                Capabilities: std::ptr::null_mut(),
-                CapabilityCount: 0,
+            let mut attributes = AttributeList::new(if self.profile.is_some() { 2 } else { 1 })?;
+            // The token holds only the capabilities named here, never the ones the profile lists:
+            // with none, an approved network command was still denied the network. An empty list
+            // is a null pointer; a non-null pointer with a zero count is refused.
+            let mut capability_entries = self
+                .profile
+                .iter()
+                .flat_map(|profile| profile.internet.iter())
+                .map(Capability::attributes)
+                .collect::<Vec<_>>();
+            let capabilities = self.profile.as_ref().map(|profile| SECURITY_CAPABILITIES {
+                AppContainerSid: profile.sid(),
+                Capabilities: if capability_entries.is_empty() {
+                    std::ptr::null_mut()
+                } else {
+                    capability_entries.as_mut_ptr()
+                },
+                CapabilityCount: capability_entries.len() as u32,
                 Reserved: 0,
-            };
-            attributes.set(
-                PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
-                &capabilities as *const _ as *const c_void,
-                std::mem::size_of::<SECURITY_CAPABILITIES>(),
-            )?;
+            });
+            // Without a profile the child keeps the user's token: no container attribute at all.
+            if let Some(capabilities) = &capabilities {
+                attributes.set(
+                    PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+                    capabilities as *const _ as *const c_void,
+                    std::mem::size_of::<SECURITY_CAPABILITIES>(),
+                )?;
+            }
             let inherited = [
                 stdin.as_raw_handle() as HANDLE,
                 write_out.as_raw_handle() as HANDLE,
@@ -1453,7 +1513,9 @@ impl Sandbox {
             return Vec::new();
         }
         self.closed = true;
-        let sid = self.profile.sid();
+        let Some(sid) = self.profile.as_ref().map(Profile::sid) else {
+            return Vec::new();
+        };
         // 1. Every object whose DACL this sandbox changed is reopened by its recorded identity, so
         //    a renamed or moved object is still cleaned, a path reused by another object is never
         //    touched, and a deleted identity simply has nothing left to clean.
@@ -1505,7 +1567,7 @@ impl Sandbox {
                 errors.push(format!("cleanup of {}: {error}", shown(&path).display()));
             }
         }
-        if let Err(error) = self.profile.delete() {
+        if let Some(Err(error)) = self.profile.as_mut().map(Profile::delete) {
             errors.push(format!("delete the AppContainer profile: {error}"));
         }
         errors
@@ -2440,7 +2502,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
 
         // Pre-existing files are granted one by one, so this proves the walk, not inheritance.
         assert!(file_names(&workspace.join("inside.txt"), sid.ptr()));
@@ -2521,7 +2583,7 @@ mod tests {
         let directory = fixture_dir(&fixture.path().join("dir"));
         std::fs::write(directory.join("child.txt"), "child").unwrap();
         let sandbox = Sandbox::new().unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
 
         // Only the directory is granted, exactly as the grant walk would write it.
         let opened = open_object(&directory).unwrap();
@@ -2629,7 +2691,7 @@ mod tests {
                 .grant_read_write(root, &AtomicBool::new(false))
                 .unwrap();
         }
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         let all = [
             plain_dir.clone(),
             plain_file.clone(),
@@ -2668,7 +2730,7 @@ mod tests {
         for parent_names_sid in [true, false] {
             let fixture = tempfile::tempdir().unwrap();
             let mut sandbox = Sandbox::new().unwrap();
-            let sandbox_sid = OwnedSid::of(sandbox.profile.sid());
+            let sandbox_sid = OwnedSid::of(sandbox.sid());
             let parent = fixture_dir(&fixture.path().join("parent"));
             // Two inherited entries: the sandbox's and another principal's.
             inheritable_ace(&parent, sandbox_sid.ptr());
@@ -2754,7 +2816,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .expect("the grant opens a held working directory");
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         let (_, stdout, stderr) = run(
             &sandbox,
             &cmd(),
@@ -2795,7 +2857,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .expect("a child's working directory does not block the grant");
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         let (_, stdout, stderr) = run(
             &sandbox,
             &cmd(),
@@ -2828,7 +2890,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .expect("an exclusively held file does not block the grant");
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         assert!(
             file_names(&held_path, sid.ptr()),
             "the held file itself was granted"
@@ -2848,7 +2910,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
 
         let (_, stdout, stderr) = run(
             &sandbox,
@@ -2916,7 +2978,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         let (_, stdout, stderr) = run(
             &sandbox,
             &cmd(),
@@ -2943,7 +3005,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         assert!(
             file_names(&nested.join("live.txt"), sid.ptr()),
             "a live nested directory with those names is granted normally"
@@ -3007,7 +3069,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         assert!(
             !file_names(&outside.join("secret.txt"), sid.ptr()),
             "the shared inode must not receive the ACE"
@@ -3077,7 +3139,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         assert!(!file_names(&outside.join("secret.txt"), sid.ptr()));
         let (_, stdout, stderr) = run(
             &sandbox,
@@ -3119,7 +3181,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         assert!(file_names(&granted, sid.ptr()));
         let granted_record = record_of(&open_object(&granted).unwrap());
 
@@ -3170,7 +3232,7 @@ mod tests {
             .unwrap();
 
         let mut sandbox = Sandbox::new().unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         let error = sandbox
             .grant_read_write(&approved, &AtomicBool::new(false))
             .unwrap_err();
@@ -3192,7 +3254,7 @@ mod tests {
         let moved = workspace.join("mid-moved");
 
         let mut sandbox = Sandbox::new().unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         // The walk is already enumerating `mid`'s children when the hook fires: the ancestor is
         // replaced between opening it and opening its child.
         let target = middle.join("child.txt");
@@ -3248,7 +3310,7 @@ mod tests {
         sandbox
             .grant_read_write(&workspace, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         assert!(file_names(&workspace.join("data.txt"), sid.ptr()));
 
         // The command (or anything else) moves the tree and puts another directory in its place.
@@ -3279,7 +3341,7 @@ mod tests {
         sandbox
             .grant_read_write(&first, &AtomicBool::new(false))
             .unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         assert!(file_names(&first.join("a.txt"), sid.ptr()));
         let error = sandbox
             .grant_read_write(&fixture.path().join("missing"), &AtomicBool::new(false))
@@ -3297,7 +3359,7 @@ mod tests {
         let fixture = tempfile::tempdir().unwrap();
         let workspace = fixture_dir(&fixture.path().join("ws"));
         let mut sandbox = Sandbox::new().unwrap();
-        let sid = OwnedSid::of(sandbox.profile.sid());
+        let sid = OwnedSid::of(sandbox.sid());
         let error = sandbox
             .grant_read_write(&workspace, &AtomicBool::new(true))
             .unwrap_err();
@@ -3317,8 +3379,8 @@ mod tests {
 
         let first = Sandbox::new().unwrap();
         let second = Sandbox::new().unwrap();
-        let first_sid = OwnedSid::of(first.profile.sid());
-        let second_sid = OwnedSid::of(second.profile.sid());
+        let first_sid = OwnedSid::of(first.sid());
+        let second_sid = OwnedSid::of(second.sid());
         let granted = |mut sandbox: Sandbox| {
             let path = workspace.clone();
             std::thread::spawn(move || {
@@ -3361,6 +3423,131 @@ mod tests {
         revoke_sid(opened.handle.as_raw_handle() as HANDLE, unrelated_sid.ptr()).unwrap();
         drop(opened);
         drop(unrelated);
+    }
+
+    /// The capability SIDs the token of a running process holds.
+    fn token_capabilities(process: HANDLE) -> Vec<String> {
+        use windows_sys::Win32::Security::{
+            GetTokenInformation, TokenCapabilities, TOKEN_GROUPS, TOKEN_QUERY,
+        };
+        use windows_sys::Win32::System::Threading::OpenProcessToken;
+        let mut token: HANDLE = std::ptr::null_mut();
+        // SAFETY: the process handle is open for the duration of the call.
+        let opened = unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) };
+        assert_ne!(opened, 0, "{}", io::Error::last_os_error());
+        let mut length = 0u32;
+        // SAFETY: a size query without a buffer.
+        unsafe {
+            GetTokenInformation(
+                token,
+                TokenCapabilities,
+                std::ptr::null_mut(),
+                0,
+                &mut length,
+            )
+        };
+        let mut buffer = vec![0u64; (length as usize).div_ceil(8)];
+        // SAFETY: an aligned buffer of the size the query reported.
+        let ok = unsafe {
+            GetTokenInformation(
+                token,
+                TokenCapabilities,
+                buffer.as_mut_ptr() as *mut c_void,
+                length,
+                &mut length,
+            )
+        };
+        let error = io::Error::last_os_error();
+        // SAFETY: opened above.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(token) };
+        assert_ne!(ok, 0, "{error}");
+        let groups = buffer.as_ptr() as *const TOKEN_GROUPS;
+        // SAFETY: the call filled a TOKEN_GROUPS with `GroupCount` entries.
+        unsafe {
+            let first = (*groups).Groups.as_ptr();
+            (0..(*groups).GroupCount as usize)
+                .map(|index| sid_string((*first.add(index)).Sid))
+                .collect()
+        }
+    }
+
+    /// `CreateProcessW` gives the token only the capabilities the launch names, not the ones the
+    /// profile lists. Before the launch named `internetClient`, a command whose card allowed the
+    /// network was still denied it. No command holds a capability its approval did not add.
+    #[test]
+    fn the_child_token_holds_internet_client_only_when_the_network_is_allowed() {
+        let fixture = tempfile::tempdir().unwrap();
+        let workspace = fixture_dir(&fixture.path().join("ws"));
+        let internet = sid_string(
+            Capability::derive(INTERNET_CAPABILITY)
+                .unwrap()
+                .attributes()
+                .Sid,
+        );
+        for (network, expected) in [(false, Vec::new()), (true, vec![internet])] {
+            let mut sandbox = Sandbox::new_with_network(network).unwrap();
+            sandbox
+                .grant_read_write(&workspace, &AtomicBool::new(false))
+                .unwrap();
+            let child = sandbox
+                .launch(
+                    OsStr::new(&powershell()),
+                    &powershell_args("Start-Sleep -Seconds 30"),
+                    false,
+                    &environment(),
+                    Some(&workspace),
+                )
+                .expect("the sandboxed process starts");
+            let held = token_capabilities(child.process.as_raw_handle() as HANDLE);
+            child.kill.kill_tree_force();
+            child.kill.mark_exited();
+            let _ = child.wait_exit_code(5_000);
+            assert!(sandbox.close().is_empty());
+            assert_eq!(held, expected, "network {network}");
+        }
+    }
+
+    /// The Settings switch that turns the sandbox off: the child keeps the user's own token, so it
+    /// reads a folder no grant names, still under its kill-on-close job, and nothing is granted or
+    /// cleaned.
+    #[test]
+    fn an_unconfined_child_has_the_users_token_and_no_grants() {
+        let fixture = tempfile::tempdir().unwrap();
+        let workspace = fixture_dir(&fixture.path().join("ws"));
+        let outside = fixture_dir(&fixture.path().join("outside"));
+        std::fs::write(outside.join("note.txt"), "outside-ok").unwrap();
+        let mut sandbox = Sandbox::unconfined();
+        assert!(!sandbox.contained());
+        assert!(sandbox
+            .grant_read_write(&workspace, &AtomicBool::new(false))
+            .is_err());
+        let child = sandbox
+            .launch(
+                OsStr::new(&powershell()),
+                &powershell_args("Start-Sleep -Seconds 30"),
+                false,
+                &environment(),
+                Some(&workspace),
+            )
+            .expect("the process starts");
+        let contained = process_token_is_app_container(child.process.as_raw_handle() as HANDLE);
+        child.kill.kill_tree_force();
+        child.kill.mark_exited();
+        let _ = child.wait_exit_code(5_000);
+        assert!(!contained.unwrap(), "no AppContainer token");
+        let script = format!(
+            "Get-Content -LiteralPath '{}'",
+            outside.join("note.txt").display()
+        );
+        let (code, stdout, stderr) = run(
+            &sandbox,
+            &powershell(),
+            &powershell_args(&script),
+            &workspace,
+        );
+        assert_eq!(code, 0, "{stderr}");
+        assert!(stdout.contains("outside-ok"), "{stdout}{stderr}");
+        assert!(sandbox.close().is_empty());
     }
 
     #[test]

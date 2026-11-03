@@ -1543,6 +1543,7 @@ mod tests {
             web_search: None,
             force_card: false,
             formatter: None,
+            command_sandbox: true,
         };
         let page = |content_type: &str, body: &str| Fetched {
             url: Url::parse("https://example.com/").unwrap(),

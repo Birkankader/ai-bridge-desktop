@@ -103,6 +103,7 @@ impl Fixture {
             web_search: None,
             force_card: false,
             formatter,
+            command_sandbox: true,
         };
         let PreparedTool::Action(action) = ToolExecutor::new()
             .prepare(&context, "write_file", &json!({"path":name,"content":text}))

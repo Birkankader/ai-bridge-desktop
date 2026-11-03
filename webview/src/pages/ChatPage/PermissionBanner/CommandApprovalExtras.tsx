@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/i18n';
-import { windowsSandbox } from './NativePermissionPreview';
+import { unsandboxedWarning, windowsSandbox } from './NativePermissionPreview';
 
 /** Why a card still asks in full-access mode (`policy::bypass_card_reason`). */
 const ASK_REASONS = ['hook', 'gitMetadata', 'hardlinked'];
@@ -40,7 +40,7 @@ export function CommandApprovalExtras({ preview, networkAllowed, onNetworkChange
         {t('native.secretVariables', { names: secretVariables.join(', ') })}
       </p>}
       {!required && <p className="m-0 text-xs text-state-warning-fg">
-        {sandbox ? t('native.commandSandboxIncomplete') : t('native.commandUnsandboxed')}
+        {t(unsandboxedWarning(proposal.sandbox))}
       </p>}
       {required && onNetworkChange && <label className="flex items-start gap-2 rounded border border-border-subtle bg-surface-hover px-2 py-1.5 text-xs text-text-primary">
         <input

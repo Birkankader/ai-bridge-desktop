@@ -74,6 +74,10 @@ pub(super) struct PreparedCommand {
     /// after an explicit approval and is part of the grant identity through `sandbox.network`.
     #[cfg_attr(not(windows), allow(dead_code))]
     network: bool,
+    /// The global `commandSandbox` setting when this command was prepared, so the run is what the
+    /// approval showed even if the setting changes while the card is open.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    sandboxed: bool,
     /// The canonical roots and read/execute roots from that scope. Captured once, before approval;
     /// execution may only revalidate them and never adds a directory the user did not see.
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -129,8 +133,11 @@ impl PreparedCommand {
     /// platforms without a sandbox, where network was never isolated in the first place.
     #[cfg(windows)]
     pub(super) fn allow_network(&mut self) {
-        self.network = true;
-        crate::native::sandbox::allow_network(&mut self.sandbox);
+        // Outside the container the command already has the network: there is nothing to add.
+        if self.sandboxed {
+            self.network = true;
+            crate::native::sandbox::allow_network(&mut self.sandbox);
+        }
     }
 
     #[cfg(not(windows))]
@@ -344,7 +351,11 @@ pub(super) fn prepare(
     // Only the host-selected home can name a toolchain. `None` means no toolchain grants at all:
     // there is deliberately no `dirs::home_dir` fallback, so a missing host value can never reach
     // the real user's `.cargo`/`.rustup`.
-    let sandbox = crate::native::sandbox::preview(roots, context.toolchain_home.as_deref());
+    let sandbox = crate::native::sandbox::preview(
+        roots,
+        context.toolchain_home.as_deref(),
+        context.command_sandbox,
+    );
     let sandbox_read_write = sandbox_paths(&sandbox["readWrite"]);
     let sandbox_read_execute = sandbox_paths(&sandbox["readExecute"]);
     let secret_references = match args.get("secrets") {
@@ -375,6 +386,7 @@ pub(super) fn prepare(
         sandbox_read_write,
         sandbox_read_execute,
         network: false,
+        sandboxed: context.command_sandbox,
         secret_references,
         scrub: Vec::new(),
     })
@@ -1284,6 +1296,11 @@ async fn prepare_sandbox(
             "Injected Windows sandbox preparation failure; the command was not started".into(),
         );
     }
+    // The user turned the sandbox off in Settings and the approval said so: no container and no
+    // grants, the same supervised launch.
+    if !command.sandboxed {
+        return Ok(Sandbox::unconfined());
+    }
     let cancelled = Arc::clone(&context.cancelled);
     // If the awaiting future is dropped, this sets the same flag the blocking walk polls, so the
     // already-running blocking task stops at its next entry instead of granting a wider tree.
@@ -1573,9 +1590,14 @@ pub(super) async fn execute(
             Err(error) => {
                 // `launch` returns only before the child has executed: it is suspended until the
                 // job and the container are in place, so this is not a dispatched command.
+                let what = if sandbox.contained() {
+                    "sandboxed command"
+                } else {
+                    "command"
+                };
                 let cleanup = close_sandbox(sandbox).await;
                 return Err(with_cleanup(
-                    format!("The sandboxed command could not start: {error}"),
+                    format!("The {what} could not start: {error}"),
                     cleanup,
                 ));
             }
@@ -1834,9 +1856,14 @@ pub(super) async fn execute_background(
         let child = match launched {
             Ok(child) => child,
             Err(error) => {
+                let what = if sandbox.contained() {
+                    "sandboxed process"
+                } else {
+                    "process"
+                };
                 let cleanup = close_sandbox(sandbox).await;
                 return Err(with_cleanup(
-                    format!("The sandboxed process could not start: {error}"),
+                    format!("The {what} could not start: {error}"),
                     cleanup,
                 ));
             }
@@ -2399,6 +2426,7 @@ mod tests {
             web_search: None,
             force_card: false,
             formatter: None,
+            command_sandbox: true,
         };
         (frames, context)
     }
@@ -2607,6 +2635,7 @@ mod tests {
             web_search: None,
             force_card: false,
             formatter: None,
+            command_sandbox: true,
         }
     }
 
@@ -2681,6 +2710,46 @@ mod tests {
         assert!(
             !root.join("Microsoft").exists(),
             "the module analysis cache landed in the project"
+        );
+    }
+
+    /// The sandbox turned off in Settings: the card says so, the network checkbox adds nothing, and
+    /// the command reads a folder no grant names and resolves its own working directory, which
+    /// git could not do from inside the container on some machines.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_command_with_the_sandbox_off_has_the_users_own_access() {
+        let fixture = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("note.txt"), "outside-ok").unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let root =
+            crate::native::sandbox::plain_canonical(std::fs::canonicalize(fixture.path()).unwrap());
+        let mut context = sandbox_context(&root, output.path());
+        context.command_sandbox = false;
+        let roots = std::slice::from_ref(&root);
+        let script = format!(
+            "Get-Content -LiteralPath '{}'; (Get-Location).ProviderPath",
+            outside.path().join("note.txt").display()
+        );
+        let mut command = prepare(&context, roots, &json!({ "command": script })).unwrap();
+        assert_eq!(
+            command.summary()["sandbox"]["mode"],
+            crate::native::sandbox::MODE_OFF
+        );
+        command.allow_network();
+        assert!(
+            !command.network,
+            "there is no container to add a capability to"
+        );
+        assert_eq!(command.summary()["sandbox"]["network"], "not isolated");
+        let result = execute(&context, roots, command).await.unwrap();
+        assert_eq!(result["exitCode"], 0, "{result}");
+        let stdout = result["stdout"].as_str().unwrap_or_default();
+        assert!(stdout.contains("outside-ok"), "{result}");
+        assert!(
+            stdout.contains(&*root.to_string_lossy()),
+            "the real working directory: {result}"
         );
     }
 }

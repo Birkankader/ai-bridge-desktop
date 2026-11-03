@@ -551,6 +551,7 @@ mod tests {
             web_search: Some(config),
             force_card: false,
             formatter: None,
+            command_sandbox: true,
         }
     }
 

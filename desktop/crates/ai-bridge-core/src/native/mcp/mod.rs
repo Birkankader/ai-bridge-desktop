@@ -135,6 +135,8 @@ pub struct ToolsetScope {
     pub plan: bool,
     pub web_search: bool,
     pub delegated: bool,
+    /// The global `commandSandbox` setting: the command tools' texts say what they reach.
+    pub command_sandbox: bool,
 }
 
 /// The chat a turn belongs to, and whether that chat is in Code Mode.
@@ -160,8 +162,9 @@ impl ToolsetSnapshot {
             plan,
             web_search,
             delegated,
+            command_sandbox,
         } = scope;
-        let mut definitions = ToolExecutor::definitions();
+        let mut definitions = ToolExecutor::definitions_for(command_sandbox);
         if !web_search {
             definitions.retain(|d| d["function"]["name"] != "web_search");
         }
@@ -256,6 +259,7 @@ pub fn recorded(records: &[Value]) -> Result<RecordedToolset, String> {
         plan: false,
         web_search: false,
         delegated: false,
+        command_sandbox: true,
     });
     Ok((s.definitions, s.id, "builtins", None))
 }

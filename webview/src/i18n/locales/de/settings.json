@@ -408,6 +408,12 @@
       "description": "Die Computernutzung läuft ohne Rückfrage vor jeder Aktion; sie handelt in Ihrem Namen und eine Wiederherstellung macht nichts rückgängig.",
       "builtInOnly": "Das kann nur der integrierte Agent nutzen."
     },
+    "commandSandbox": {
+      "label": "Befehls-Sandbox (Windows)",
+      "description": "Befehle laufen in einem AppContainer: kein Netzwerk, Schreiben nur im Projekt.",
+      "off": "Aus: Befehle laufen mit Ihrem eigenen Datei- und Netzwerkzugriff; jeder braucht weiterhin eine Freigabe.",
+      "builtInOnly": "Das kann nur der integrierte Agent nutzen."
+    },
     "webTools": {
       "label": "Webseiten- und Shader-Werkzeuge (experimentell)",
       "description": "Lässt den Agenten im Rahmen seiner Berechtigungen Webseiten in einem fensterlosen Chrome oder Edge öffnen und prüfen sowie Shader zeichnen."

@@ -165,6 +165,7 @@
     },
     "secretVariables": "Gizli değerleri şu değişkenlerle alır: {{names}}",
     "commandUnsandboxed": "Bu komut dosya sistemi veya ağ sandbox'ı içinde değildir; aşağıda gösterilen tam ortamla çalışır.",
+    "commandSandboxOff": "Komut sandbox'ı Ayarlar'da kapalı: bu komut senin dosya ve ağ erişiminle çalışır.",
     "commandSandboxRequired": "Windows sandbox'ı gerekli. Yalıtım kurulamazsa komut başlatılmaz.",
     "commandSandboxNetworkDenied": "Ağ erişimi: reddedildi.",
     "commandSandboxIncomplete": "Bu komutun Windows sandbox ilkesi eksik veya okunamıyor. Dosya, ağ ve geçici dizin yalıtımı bu onaydan doğrulanamaz.",

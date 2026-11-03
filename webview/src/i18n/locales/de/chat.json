@@ -165,6 +165,7 @@
     },
     "secretVariables": "Erhält Geheimnisse als: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "Die Befehls-Sandbox ist in den Einstellungen aus: Dieser Befehl läuft mit Ihrem eigenen Datei- und Netzwerkzugriff.",
     "commandSandboxRequired": "Windows-Sandbox erforderlich. Der Befehl wird nicht gestartet, wenn die Isolation nicht hergestellt werden kann.",
     "commandSandboxNetworkDenied": "Netzwerkzugriff: verweigert.",
     "commandSandboxIncomplete": "Die Windows-Sandbox-Richtlinie für diesen Befehl ist unvollständig oder unlesbar. Datei-, Netzwerk- und temporäre Verzeichnisisolation lassen sich aus dieser Freigabe nicht prüfen.",

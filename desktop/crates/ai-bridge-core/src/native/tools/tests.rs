@@ -24,6 +24,7 @@ fn context(root: &Path, output: &Path) -> ToolContext {
         web_search: None,
         force_card: false,
         formatter: None,
+        command_sandbox: true,
     }
 }
 

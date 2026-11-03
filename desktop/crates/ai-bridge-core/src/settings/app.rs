@@ -425,7 +425,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         }
         "autoOpenDiffOnPermission" | "chatPagination" | "includeNestedSessions" | "softWrap"
         | "messageNavigator" | "lowResourceMode" | "computerUse" | "computerUseFullControl"
-        | "mcpCodeMode"
+        | "mcpCodeMode" | "commandSandbox"
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext" | "autoResumeOnLimit"
         | "autoResumeDefaultReset" | "attachEditorContext" | "syncModelToDefault"
         | "checkForUpdatesOnStart" | "generateChatTitles" | "nativeSetupClosed"
@@ -1180,6 +1180,7 @@ mod tests {
             "computerUse",
             "computerUseFullControl",
             "mcpCodeMode",
+            "commandSandbox",
             "generateChatTitles",
             "nativeSetupClosed",
             "webTools",

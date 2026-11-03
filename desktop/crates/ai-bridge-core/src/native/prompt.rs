@@ -175,16 +175,18 @@ pub fn missing_rule(
 
 /// Build the stable part of the prompt. Only the last message (the mode line) changes per request.
 pub fn build(roots: &[PathBuf], model: &str, touched: &[PathBuf]) -> Built {
-    build_with_skills(roots, model, touched, &[])
+    build_with_skills(roots, model, touched, &[], true)
 }
 
 /// The same, with the user's installed skills listed between the rules and the environment. The
 /// budget is already applied by the skill catalogue; this only renders what it handed over.
+/// `command_sandbox` is the global setting the command boundary line states.
 pub fn build_with_skills(
     roots: &[PathBuf],
     model: &str,
     touched: &[PathBuf],
     skills: &[Value],
+    command_sandbox: bool,
 ) -> Built {
     let mut rules = Vec::new();
     let mut skipped = Vec::new();
@@ -344,7 +346,7 @@ pub fn build_with_skills(
         .map(|root| format!("  - {}", root.display()))
         .collect::<Vec<_>>()
         .join("\n");
-    let sandbox = crate::native::sandbox::prompt_line();
+    let sandbox = crate::native::sandbox::prompt_line(command_sandbox);
     messages.push(json!({"role":"system","content":format!(
         "Workspace environment:\n- OS: {}\n- Default command shell: {shell}\n- Workspace roots:\n{roots_text}\n- Model: {model}\n\nCommand boundary:\n{sandbox}",
         std::env::consts::OS,
@@ -458,7 +460,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         write(&root.path().join("AGENTS.md"), "root rule");
         let skills = vec![json!({"name":"release","description":"Tag a release"})];
-        let built = build_with_skills(&[root.path().to_path_buf()], "model", &[], &skills);
+        let built = build_with_skills(&[root.path().to_path_buf()], "model", &[], &skills, true);
         assert_eq!(built.skills, skills);
         let contents = built
             .messages

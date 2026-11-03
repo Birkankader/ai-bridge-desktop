@@ -28,6 +28,12 @@ working directory, timeout and environment digest it will run with.
 On Windows only, the card also has a **Allow network for this command**
 checkbox, off by default. It is one command's reach, not a setting.
 
+> **Fixed (2026-11-03):** up to 0.20.0 the checkbox never reached the command.
+> Windows gives a sandboxed process only the capabilities named when it starts,
+> and the sandbox named none, so a command allowed the network was still denied
+> it. That one command now holds `internetClient`; a command without the
+> checkbox still has no network.
+
 ## What a rule covers
 
 A rule matches only when the whole command is **one simple command** that the
@@ -164,6 +170,11 @@ the command without network does not cover the command with network.
 downloads and runs. It is not a promise about what those programs do. Other
 platforms have no command sandbox, so the checkbox is not shown there and the
 card still says the command is not isolated.
+
+With the command sandbox turned off in Settings
+([Commands without the Windows sandbox](../124-commands_without_sandbox/en.md))
+there is no container either: the command already has the network, the checkbox is
+not shown, and the card says the sandbox is off.
 
 ## MCP tools
 

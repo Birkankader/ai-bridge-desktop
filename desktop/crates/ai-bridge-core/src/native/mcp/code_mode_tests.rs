@@ -691,6 +691,7 @@ async fn a_child_keeps_the_tool_list_its_allow_list_narrows() {
                 plan: false,
                 web_search: false,
                 delegated: true,
+                command_sandbox: true,
             },
             Default::default(),
             None,

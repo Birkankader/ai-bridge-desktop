@@ -129,7 +129,7 @@ describe('settings catalog', () => {
 
   it('groups behaviour and permissions without repeating a row', () => {
     expect(ids(entriesOf('behaviour'))).toEqual([
-      'default-mode', 'disable-bypass', 'permission-rules', 'commands', 'skills', 'agents', 'shortcuts', 'hooks', 'plugins',
+      'default-mode', 'disable-bypass', 'command-sandbox', 'permission-rules', 'commands', 'skills', 'agents', 'shortcuts', 'hooks', 'plugins',
       'response-language', 'send-key', 'auto-resume', 'file-checkpointing', 'respect-gitignore',
       'file-suggestion', 'chat-pagination', 'generate-chat-titles',
       'computer-use', 'computer-use-full-control', 'web-tools',

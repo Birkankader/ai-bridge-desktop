@@ -16,6 +16,17 @@ import { VisibleText } from './HiddenChars';
  * required fields are missing or malformed is reported as incomplete rather than
  * filled in with guesses.
  */
+/**
+ * The warning of a command card with no complete Windows policy: an incomplete
+ * one, the sandbox the user turned off in Settings (mode `off`), or no sandbox
+ * on this platform.
+ */
+export function unsandboxedWarning(value: unknown) {
+  if (windowsSandbox(value)?.kind === 'incomplete') return 'native.commandSandboxIncomplete' as const;
+  const mode = value && typeof value === 'object' ? (value as Record<string, unknown>).mode : undefined;
+  return mode === 'off' ? 'native.commandSandboxOff' as const : 'native.commandUnsandboxed' as const;
+}
+
 export function windowsSandbox(value: unknown) {
   if (!value || typeof value !== 'object') return null;
   const policy = value as Record<string, unknown>;
@@ -235,7 +246,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
         </div>
       </details>}
       {showSafetyWarning && sandbox?.kind !== 'required' && <p className="text-state-warning-fg">
-        {sandbox ? t('native.commandSandboxIncomplete') : t('native.commandUnsandboxed')}
+        {t(unsandboxedWarning(proposal.sandbox))}
       </p>}
     </>}
     <details data-technical-details><summary>{t('native.technicalDetails')}</summary>

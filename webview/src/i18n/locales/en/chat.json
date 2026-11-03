@@ -165,6 +165,7 @@
     },
     "secretVariables": "Receives secrets as: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "The command sandbox is off in Settings: this command runs with your own file and network access.",
     "commandSandboxRequired": "Windows sandbox required. The command will not start if isolation cannot be established.",
     "commandSandboxNetworkDenied": "Network access: denied.",
     "commandSandboxIncomplete": "The Windows sandbox policy for this command is incomplete or unreadable. File, network and temporary-directory isolation cannot be verified from this approval.",

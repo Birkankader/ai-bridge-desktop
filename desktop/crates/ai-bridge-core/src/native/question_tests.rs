@@ -230,16 +230,19 @@ async fn a_delegated_child_and_plan_mode_see_the_right_tools() {
     assert!(has(ToolsetScope {
         plan: false,
         web_search: false,
-        delegated: false
+        delegated: false,
+        command_sandbox: true
     }));
     assert!(has(ToolsetScope {
         plan: true,
         web_search: false,
-        delegated: false
+        delegated: false,
+        command_sandbox: true
     }));
     assert!(!has(ToolsetScope {
         plan: false,
         web_search: false,
-        delegated: true
+        delegated: true,
+        command_sandbox: true
     }));
 }

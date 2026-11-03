@@ -39,6 +39,9 @@ export enum SettingKey {
   COMPUTER_USE = 'computerUse',
   // The built-in agent uses computer use without an approval for each action. Global only.
   COMPUTER_USE_FULL_CONTROL = 'computerUseFullControl',
+  // Windows: false runs the built-in agent's commands outside the AppContainer, with the user's
+  // own access. Global only.
+  COMMAND_SANDBOX = 'commandSandbox',
   // The built-in agent names a new chat with one short provider request. Global only.
   GENERATE_CHAT_TITLES = 'generateChatTitles',
   // Experimental web page and shader tools MCP server.
@@ -245,6 +248,7 @@ export interface SettingsState {
   [SettingKey.MCP_CODE_MODE]: boolean;
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
+  [SettingKey.COMMAND_SANDBOX]: boolean;
   [SettingKey.GENERATE_CHAT_TITLES]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
@@ -293,6 +297,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.MCP_CODE_MODE]: false,
   [SettingKey.COMPUTER_USE]: false,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: false,
+  [SettingKey.COMMAND_SANDBOX]: true,
   [SettingKey.GENERATE_CHAT_TITLES]: true,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],

@@ -165,6 +165,7 @@
     },
     "secretVariables": "Recebe segredos como: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "O sandbox de comandos está desligado nas Configurações: este comando roda com seu próprio acesso a arquivos e rede.",
     "commandSandboxRequired": "Sandbox do Windows obrigatório. O comando não será iniciado se o isolamento não puder ser estabelecido.",
     "commandSandboxNetworkDenied": "Acesso à rede: negado.",
     "commandSandboxIncomplete": "A política de sandbox do Windows deste comando está incompleta ou ilegível. O isolamento de arquivos, rede e diretório temporário não pode ser verificado nesta aprovação.",

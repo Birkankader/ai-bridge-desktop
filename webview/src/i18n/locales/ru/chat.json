@@ -165,6 +165,7 @@
     },
     "secretVariables": "Получает секреты как: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "Песочница команд выключена в настройках: эта команда выполняется с вашим собственным доступом к файлам и сети.",
     "commandSandboxRequired": "Требуется песочница Windows. Команда не запустится, если изоляцию не удастся установить.",
     "commandSandboxNetworkDenied": "Доступ к сети: запрещён.",
     "commandSandboxIncomplete": "Политика песочницы Windows для этой команды неполна или нечитаема. Изоляцию файлов, сети и временного каталога невозможно проверить по этому одобрению.",

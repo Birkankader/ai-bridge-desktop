@@ -355,6 +355,7 @@ async fn native_mcp_task_required_tool_is_unavailable_and_plan_has_no_client() {
                 plan: false,
                 web_search: true,
                 delegated: false,
+                command_sandbox: true,
             },
             Arc::new(AtomicBool::new(false)),
             None,
@@ -483,6 +484,7 @@ fn native_mcp_projection_preserves_structured_errors_and_truncates_saved_utf8() 
         web_search: None,
         force_card: false,
         formatter: None,
+        command_sandbox: true,
     };
     let raw = json!({"jsonrpc":"2.0","id":2,"result":{"content":[],"structuredContent":{"body":"ç".repeat(40_000)},"isError":true,"original":"kept"}});
     let original = raw.clone();
@@ -869,6 +871,7 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
             plan: false,
             web_search,
             delegated: false,
+            command_sandbox: true,
         })
         .definitions
         .iter()
@@ -883,6 +886,7 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
         plan: true,
         web_search: true,
         delegated: false,
+        command_sandbox: true,
     })
     .definitions
     .iter()
@@ -910,6 +914,7 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
             plan,
             web_search: true,
             delegated: true,
+            command_sandbox: true,
         })
         .definitions
         .iter()
@@ -936,6 +941,7 @@ const TURN: ToolsetScope = ToolsetScope {
     plan: false,
     web_search: true,
     delegated: false,
+    command_sandbox: true,
 };
 fn not_cancelled() -> Arc<AtomicBool> {
     Arc::new(AtomicBool::new(false))

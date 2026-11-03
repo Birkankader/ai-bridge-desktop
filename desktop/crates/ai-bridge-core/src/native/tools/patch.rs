@@ -285,6 +285,7 @@ mod tests {
             web_search: None,
             force_card: false,
             formatter: None,
+            command_sandbox: true,
         }
     }
 

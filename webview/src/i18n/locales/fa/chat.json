@@ -165,6 +165,7 @@
     },
     "secretVariables": "رازها را با این نام‌ها می‌گیرد: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "سندباکس فرمان‌ها در تنظیمات خاموش است: این فرمان با دسترسی خود شما به فایل‌ها و شبکه اجرا می‌شود.",
     "commandSandboxRequired": "جعبه شنی Windows لازم است. اگر جداسازی برقرار نشود، فرمان اجرا نمی‌شود.",
     "commandSandboxNetworkDenied": "دسترسی شبکه: مسدود.",
     "commandSandboxIncomplete": "سیاست جعبه شنی Windows برای این فرمان ناقص یا ناخواناست. جداسازی فایل، شبکه و پوشه موقت را نمی‌توان از این تأیید بررسی کرد.",

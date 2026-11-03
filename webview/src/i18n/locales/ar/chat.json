@@ -165,6 +165,7 @@
     },
     "secretVariables": "يتلقى الأسرار باسم: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "عزل الأوامر متوقف في الإعدادات: يعمل هذا الأمر بصلاحياتك الخاصة على الملفات والشبكة.",
     "commandSandboxRequired": "مطلوب عزل Windows. لن يبدأ الأمر إذا تعذر إنشاء العزل.",
     "commandSandboxNetworkDenied": "الوصول إلى الشبكة: مرفوض.",
     "commandSandboxIncomplete": "سياسة عزل Windows لهذا الأمر غير مكتملة أو غير قابلة للقراءة. لا يمكن التحقق من عزل الملفات والشبكة والمجلد المؤقت من هذه الموافقة.",

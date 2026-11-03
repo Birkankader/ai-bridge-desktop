@@ -578,6 +578,7 @@ async fn run_formatter(
         on_process_change: None,
         checkpoint: None,
         formatter: None,
+        command_sandbox: true,
         ..context.clone()
     };
     let ran = match super::command::prepare(&quiet, roots, &args) {

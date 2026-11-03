@@ -408,6 +408,12 @@
       "description": "Computer use runs without asking before each action; it acts as you and a restore cannot undo it.",
       "builtInOnly": "Only the built-in agent can use this."
     },
+    "commandSandbox": {
+      "label": "Command sandbox (Windows)",
+      "description": "Commands run in an AppContainer: no network, and writes only in the project.",
+      "off": "Off: commands run with your own file and network access; each still needs approval.",
+      "builtInOnly": "Only the built-in agent can use this."
+    },
     "webTools": {
       "label": "Web page and shader tools (experimental)",
       "description": "Lets the agent open and check web pages and draw shaders in a headless Chrome or Edge, within its permission settings."

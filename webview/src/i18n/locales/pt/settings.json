@@ -408,6 +408,12 @@
       "description": "O uso do computador funciona sem perguntar antes de cada ação; age em seu nome e uma restauração não pode desfazê-lo.",
       "builtInOnly": "Somente o agente integrado pode usar isto."
     },
+    "commandSandbox": {
+      "label": "Sandbox de comandos (Windows)",
+      "description": "Os comandos rodam em um AppContainer: sem rede e gravando apenas no projeto.",
+      "off": "Desligado: os comandos rodam com seu próprio acesso a arquivos e rede; cada um ainda pede aprovação.",
+      "builtInOnly": "Somente o agente integrado pode usar isto."
+    },
     "webTools": {
       "label": "Ferramentas de páginas web e shaders (experimental)",
       "description": "Permite que o agente abra e verifique páginas web e desenhe shaders em um Chrome ou Edge sem janela, dentro das configurações de permissão."

@@ -165,6 +165,7 @@
     },
     "secretVariables": "Recibe secretos como: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
+    "commandSandboxOff": "El sandbox de comandos está desactivado en Ajustes: este comando se ejecuta con tu propio acceso a archivos y red.",
     "commandSandboxRequired": "Se requiere la zona de pruebas de Windows. El comando no se iniciará si no se puede establecer el aislamiento.",
     "commandSandboxNetworkDenied": "Acceso a la red: denegado.",
     "commandSandboxIncomplete": "La política de la zona de pruebas de Windows para este comando está incompleta o no se puede leer. El aislamiento de archivos, red y directorio temporal no se puede verificar con esta aprobación.",

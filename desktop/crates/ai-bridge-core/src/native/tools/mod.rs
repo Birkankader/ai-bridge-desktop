@@ -61,6 +61,9 @@ pub struct ToolContext {
     pub force_card: bool,
     /// The user's formatter from the app's own settings; `None` when off. Never from a project.
     pub formatter: Option<crate::native::formatter::Rule>,
+    /// The global `commandSandbox` setting, read when this call was prepared. Off runs Windows
+    /// commands with the user's own access; the approval preview says which. Never from a project.
+    pub command_sandbox: bool,
 }
 
 /// One app-owned journal append bound to the running turn.
@@ -180,9 +183,16 @@ impl ToolExecutor {
         Self
     }
 
+    /// The tool texts with the Windows command sandbox on, the default.
     pub fn definitions() -> Vec<Value> {
-        let command_description = crate::native::sandbox::model_description();
-        let background_description = crate::native::sandbox::background_description();
+        Self::definitions_for(true)
+    }
+
+    /// `sandboxed` is the global `commandSandbox` setting: the command tools say what reaches the
+    /// computer when it is off.
+    pub fn definitions_for(sandboxed: bool) -> Vec<Value> {
+        let command_description = crate::native::sandbox::model_description(sandboxed);
+        let background_description = crate::native::sandbox::background_description(sandboxed);
         let clock = crate::time::iso_now();
         let year = clock.get(..4).unwrap_or("2026");
         let web_search_description = format!(
@@ -412,7 +422,7 @@ impl ToolExecutor {
         summary["runId"] = json!(context.run_id);
         summary["toolCallId"] = json!(context.tool_call_id);
         if context.isolated_worktree {
-            summary["workspace"] = json!({"kind":"worktree","cwd":roots[0],"note":crate::native::sandbox::worktree_note()});
+            summary["workspace"] = json!({"kind":"worktree","cwd":roots[0],"note":crate::native::sandbox::worktree_note(context.command_sandbox)});
         }
         Ok(PreparedTool::Action(Box::new(PreparedAction {
             session_id: context.session_id.clone(),

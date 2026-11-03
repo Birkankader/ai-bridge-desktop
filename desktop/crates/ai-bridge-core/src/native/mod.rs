@@ -1939,6 +1939,9 @@ impl NativeRuntime {
         // never sees the tool; each call re-reads the setting so a turn cannot run it after the
         // user turns it off.
         let web_search_on = self.web_search.search().is_some();
+        // Read once for the tool texts and the prompt; each command reads it again when it is
+        // prepared, and its card says which one it is.
+        let command_sandbox = crate::native::sandbox::enabled(&self.data_dir);
         let sampling = mcp::sampling::Context {
             runtime: Arc::clone(self),
             run: Arc::clone(run),
@@ -1962,6 +1965,7 @@ impl NativeRuntime {
                     plan: plan_mode,
                     web_search: run.child.is_none() && web_search_on,
                     delegated: run.child.is_some(),
+                    command_sandbox,
                 },
                 run.cancel.clone(),
                 Some(&sampling),
@@ -2173,6 +2177,7 @@ impl NativeRuntime {
                 profile.public["model"].as_str().unwrap_or(""),
                 &touched,
                 &skills,
+                command_sandbox,
             );
             let prompt_key = PromptKey {
                 rules: prepared_prompt.rules.clone(),
@@ -2791,6 +2796,7 @@ impl NativeRuntime {
                     },
                     force_card: false,
                     formatter: self.formatter.for_edit(),
+                    command_sandbox: crate::native::sandbox::enabled(&self.data_dir),
                 };
                 if matches!(name,"delegate_task"|"follow_up_task"|"wait_for_tasks"|"cancel_task") {
                     if run.child.is_some(){return Err("Children cannot delegate".into());}

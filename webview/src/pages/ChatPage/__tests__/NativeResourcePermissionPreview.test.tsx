@@ -201,4 +201,13 @@ describe('native command sandbox preview', () => {
     expect(screen.queryByText(i18n.t('native.commandSandboxRequired', { ns: 'chat' }))).not.toBeInTheDocument();
     expect(screen.queryByText(i18n.t('native.commandSandboxNetworkDenied', { ns: 'chat' }))).not.toBeInTheDocument();
   });
+
+  it('says the sandbox was turned off in Settings when the preview mode is off', () => {
+    const off = { mode: 'off', network: 'not isolated', readWrite: 'the whole file system', readExecute: [] };
+    render(<NativePermissionPreview preview={{ ...command, sandbox: off }} />);
+    expect(screen.getByText(i18n.t('native.commandSandboxOff', { ns: 'chat' }))).toBeVisible();
+    expect(screen.queryByText(i18n.t('native.commandUnsandboxed', { ns: 'chat' }))).not.toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('native.commandSandboxIncomplete', { ns: 'chat' }))).not.toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('native.commandSandboxWriteRoots', { ns: 'chat' }))).not.toBeInTheDocument();
+  });
 });

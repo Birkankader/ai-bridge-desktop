@@ -6,6 +6,11 @@
 //! profile storage (Windows rewrites TEMP/TMP/LOCALAPPDATA). Elsewhere no sandbox is shipped and
 //! the preview says so; a missing sandbox never widens authority.
 //!
+//! The user can turn the Windows sandbox off with the global `commandSandbox` setting. Commands
+//! then run as they do on Linux and macOS, with the user's own file and network access, and the
+//! preview, the tool texts and the prompt say so (mode `off`); every command still needs its
+//! approval. A project never decides it.
+//!
 //! The preview describes the policy the launch path enforces, not a sandbox that is already
 //! running: the command has not started when the approval is shown. A launch failure is reported
 //! as a failure and never as an isolated run.
@@ -23,6 +28,46 @@ use std::path::{Path, PathBuf};
 /// The sandbox modes a command preview can name.
 pub const MODE_APP_CONTAINER: &str = "windows-appcontainer";
 pub const MODE_UNAVAILABLE: &str = "unavailable";
+/// Windows, with the sandbox turned off in Settings.
+pub const MODE_OFF: &str = "off";
+
+/// The global setting that turns the Windows command sandbox off.
+pub const SETTING: &str = "commandSandbox";
+
+/// Whether commands run in the sandbox, from the text of the user's global settings file. Only an
+/// explicit `false` turns it off: a missing key, a missing file or one that cannot be parsed keeps
+/// it on.
+pub fn enabled_in(settings_source: Option<&str>) -> bool {
+    let Some(source) = settings_source else {
+        return true;
+    };
+    match crate::settings::app::parse_settings_source(source) {
+        Ok(settings) => settings.get(SETTING) != Some(&Value::Bool(false)),
+        Err(_) => true,
+    }
+}
+
+/// The same, read from the app's own data directory. Never from a project.
+pub fn enabled(data_dir: &Path) -> bool {
+    let source = std::fs::read(data_dir.join("settings.js"))
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    enabled_in(source.as_deref())
+}
+
+/// Whether a command runs in an AppContainer: on Windows, unless the setting turned it off.
+fn contained(sandboxed: bool) -> bool {
+    cfg!(windows) && sandboxed
+}
+
+/// Why a command has the user's own access, in the words of the model texts.
+fn unsandboxed_reason() -> &'static str {
+    if cfg!(windows) {
+        "The user turned the Windows command sandbox off in Settings"
+    } else {
+        "This platform has no operating-system sandbox"
+    }
+}
 
 /// The stable temporary-storage policy. The per-command profile path and SID are generated at
 /// execution and are not part of the approval identity.
@@ -157,13 +202,29 @@ pub fn scope(preview: &Value) -> Value {
 
 /// The one authority a command approval can add: `internetClient` on this exact run. It is part of
 /// the grant identity through [`scope`]; rules never carry it, and an exact grant for the command
-/// without network is a different approval.
+/// without network is a different approval. A command outside the container already has the
+/// network, so its preview is left as it is.
 pub(crate) fn allow_network(preview: &mut Value) {
-    preview["network"] = json!("allowed");
+    if preview["mode"] == MODE_APP_CONTAINER {
+        preview["network"] = json!("allowed");
+    }
 }
 
-/// The sandbox part of a `run_command` preview.
-pub fn preview(roots: &[PathBuf], home: Option<&Path>) -> Value {
+/// The sandbox part of a `run_command` preview. `sandboxed` is the global setting; it matters only
+/// on Windows.
+pub fn preview(roots: &[PathBuf], home: Option<&Path>, sandboxed: bool) -> Value {
+    if cfg!(windows) && !sandboxed {
+        return json!({
+            "mode": MODE_OFF,
+            "network": "not isolated",
+            "readWrite": "the whole file system",
+            "readExecute": [],
+            "temporary": "the user's temporary directory",
+            "systemRead": "not isolated",
+            "limits": "The Windows command sandbox is turned off in Settings › Behaviour & permissions. The command runs with the user's own file and network access; the approval is the only check.",
+            "gitWorktree": Value::Null
+        });
+    }
     let toolchain = toolchain_roots(home)
         .iter()
         .map(|path| path.to_string_lossy().into_owned())
@@ -174,7 +235,7 @@ pub fn preview(roots: &[PathBuf], home: Option<&Path>) -> Value {
             "network": "denied",
             "readWrite": read_write_roots(roots),
             "readExecute": toolchain,
-            "systemRead": "Windows' default AppContainer-readable resources (system and installed program files readable to all application packages) plus only the documented isolatedWin32-volumeRootMinimal capability (read-only volume-root metadata) so ordinary shells can initialise; AI Bridge adds no path access with it",
+            "systemRead": "Windows' default AppContainer-readable resources (system and installed program files readable to all application packages). The command holds no capability beyond internetClient when its network is allowed, and AI Bridge adds no path access beyond the folders listed",
             "temporary": TEMPORARY_POLICY,
             "limits": "Reparse points are skipped, files with more than one hardlink are not granted, and objects whose access control list cannot be extended stay unreadable. Access control entries are removed when the command ends and cleanup failures are reported with the result; a crash of this app can leave the entries and the AppContainer profile of that one command behind. PowerShell starts in a private drive rooted at the approved folder ($PWD.ProviderPath is the real path), so ordinary relative work and external tools run there. Some plain-path PowerShell cmdlets (for example Rename-Item and Remove-Item) can be denied in AppContainer locations; verbatim \\\\?\\ paths or .NET file APIs work, and some cmd.exe built-ins remain unsupported. Use commands for tools, tests and builds, not file editing.",
             "gitWorktree": git_worktree_note(roots)
@@ -209,27 +270,27 @@ fn git_worktree_note(roots: &[PathBuf]) -> Value {
 }
 
 /// The model-facing description of what a command can reach on this platform.
-pub fn model_description() -> String {
-    if cfg!(windows) {
-        "Runs in a Windows AppContainer with no network capabilities: outbound network access is denied (no installs, downloads or servers), and read/write is limited to the approved workspace folders. The user can allow network for one exact command from its approval card; nothing else does. TEMP, TMP and LOCALAPPDATA are rewritten by Windows to the container's own profile storage. Only the executable and library roots (`bin`, `lib`) of installed toolchains named in the approval are readable and executable; documentation, caches, configuration and credential locations beside them are not granted, though a user-selected workspace can still contain such files. Windows' own AppContainer-readable resources (system and program files readable to all application packages) stay readable, and the container holds only the documented isolatedWin32-volumeRootMinimal capability (read-only volume-root metadata) so ordinary shells can initialise; neither adds path access. This is not absolute isolation. Reparse points and hardlinked files are not granted. Commands outside those paths fail with access denied. PowerShell starts in a private drive rooted at the approved folder ($PWD.ProviderPath is the real path). Some plain-path PowerShell cmdlets (for example Rename-Item and Remove-Item) can be denied; verbatim \\\\?\\ paths or .NET file APIs work, and some cmd.exe built-ins remain unsupported; do not assume arbitrary commands are fully compatible. Checkpoints can undo its file effects only inside a Git work tree, and not in a delegated task. Requires explicit approval; use it for tools, tests and builds, never for editing files. timeout_ms is 1-1800000 (up to 30 minutes); this is one supervised foreground process, not a background service. shell is powershell or cmd on Windows; cwd must be in the workspace.".to_owned()
+pub fn model_description(sandboxed: bool) -> String {
+    if contained(sandboxed) {
+        "Runs in a Windows AppContainer with no network capabilities: outbound network access is denied (no installs, downloads or servers), and read/write is limited to the approved workspace folders. The user can allow network for one exact command from its approval card; nothing else does. TEMP, TMP and LOCALAPPDATA are rewritten by Windows to the container's own profile storage. Only the executable and library roots (`bin`, `lib`) of installed toolchains named in the approval are readable and executable; documentation, caches, configuration and credential locations beside them are not granted, though a user-selected workspace can still contain such files. Windows' own AppContainer-readable resources (system and program files readable to all application packages) stay readable; the container holds no other capability. This is not absolute isolation. Reparse points and hardlinked files are not granted. Commands outside those paths fail with access denied. PowerShell starts in a private drive rooted at the approved folder ($PWD.ProviderPath is the real path). Some plain-path PowerShell cmdlets (for example Rename-Item and Remove-Item) can be denied; verbatim \\\\?\\ paths or .NET file APIs work, and some cmd.exe built-ins remain unsupported; do not assume arbitrary commands are fully compatible. On some machines git cannot resolve the workspace path from inside the container and stops with \"Unable to read current working directory\"; to inspect the repository use git_status, git_diff and git_log (path limits git_log to one file), which run outside the container. Checkpoints can undo its file effects only inside a Git work tree, and not in a delegated task. Requires explicit approval; use it for tools, tests and builds, never for editing files. timeout_ms is 1-1800000 (up to 30 minutes); this is one supervised foreground process, not a background service. shell is powershell or cmd on Windows; cwd must be in the workspace.".to_owned()
     } else {
-        "Propose a shell command for explicit approval. Use it for tools, tests and builds, never for editing files. This platform has no operating-system sandbox: the command runs with the user's own file and network access, and checkpoints can undo its file effects only inside a Git work tree, and not in a delegated task. timeout_ms is 1-1800000 (up to 30 minutes); this is one supervised foreground process, not a background service. shell is powershell or cmd on Windows, sh or bash on Unix; cwd must be in the workspace.".to_owned()
+        format!("Propose a shell command for explicit approval. Use it for tools, tests and builds, never for editing files. {}: the command runs with the user's own file and network access, and checkpoints can undo its file effects only inside a Git work tree, and not in a delegated task. timeout_ms is 1-1800000 (up to 30 minutes); this is one supervised foreground process, not a background service. shell is powershell or cmd on Windows, sh or bash on Unix; cwd must be in the workspace.", unsandboxed_reason())
     }
 }
 
 /// The `start_process` tool text: the same boundary as `run_command`, plus the
 /// Windows AppContainer loopback caveat, stated honestly.
-pub fn background_description() -> String {
-    if cfg!(windows) {
+pub fn background_description(sandboxed: bool) -> String {
+    if contained(sandboxed) {
         "Starts one supervised background process with the same explicit approval and the same Windows AppContainer as run_command: network denied (the card may allow it for this one process), read/write only in the approved workspace folders, temporary files in the container's own profile storage. It has no timeout and keeps running after the turn ends, until you stop it, the chat is stopped or deleted, or the app quits; survival over a restart is not promised and the journal records that it ended. At most four may run in one chat. Its output is saved in the chat's own folder (up to 8 MiB) and read by cursor with read_process_output. Limitation: a server started here cannot be reached from a normal browser, because AppContainer loopback needs an administrator exemption that this app does not add; watchers, builds and test runners are the intended use. Checkpoints can undo its file effects only inside a Git work tree, and not in a delegated task.".to_owned()
     } else {
-        "Starts one supervised background process after explicit approval. This platform has no operating-system sandbox: it has the user's own file and network access. It has no timeout and keeps running after the turn ends, until you stop it, the chat is stopped or deleted, or the app quits; survival over a restart is not promised and the journal records that it ended. At most four may run in one chat. Its output is saved in the chat's own folder (up to 8 MiB) and read by cursor with read_process_output. shell is powershell or cmd on Windows, sh or bash on Unix; cwd must be in the workspace.".to_owned()
+        format!("Starts one supervised background process after explicit approval. {}: it has the user's own file and network access. It has no timeout and keeps running after the turn ends, until you stop it, the chat is stopped or deleted, or the app quits; survival over a restart is not promised and the journal records that it ended. At most four may run in one chat. Its output is saved in the chat's own folder (up to 8 MiB) and read by cursor with read_process_output. shell is powershell or cmd on Windows, sh or bash on Unix; cwd must be in the workspace.", unsandboxed_reason())
     }
 }
 
 /// The worktree caveat shown with a delegated child's command approval.
-pub fn worktree_note() -> &'static str {
-    if cfg!(windows) {
+pub fn worktree_note(sandboxed: bool) -> &'static str {
+    if contained(sandboxed) {
         "Commands are sandboxed to this worktree, with the network denied and temporary files kept in the container's own profile storage. Git metadata of the source repository is outside the granted folder."
     } else {
         "Commands can address paths outside this worktree and are not sandboxed."
@@ -237,9 +298,11 @@ pub fn worktree_note() -> &'static str {
 }
 
 /// The base prompt line about commands, kept next to the preview so the two cannot drift.
-pub fn prompt_line() -> &'static str {
-    if cfg!(windows) {
+pub fn prompt_line(sandboxed: bool) -> &'static str {
+    if contained(sandboxed) {
         "- Commands run in a Windows AppContainer: network denied unless the user allows it for that one command, read/write only in the workspace, TEMP/TMP/LOCALAPPDATA in the container's private profile storage, installed toolchain read-only. PowerShell starts in a private drive rooted at the approved folder ($PWD.ProviderPath is the real path). Requires explicit approval; never use a command to edit files. State external effects clearly."
+    } else if cfg!(windows) {
+        "- Commands are not sandboxed: the user turned the Windows command sandbox off in Settings, so they run with the user's own file and network access. Stay inside the workspace and state clearly when a command has external effects. Requires explicit approval; never use a command to edit files."
     } else {
         "- Commands are not filesystem-sandboxed. Stay inside the workspace and state clearly when a command has external effects. Requires explicit approval; never use a command to edit files."
     }
@@ -284,7 +347,7 @@ mod tests {
 
     #[test]
     fn the_preview_names_the_enforced_scope_and_never_claims_an_active_sandbox() {
-        let preview = preview(&roots(), None);
+        let preview = preview(&roots(), None, true);
         if cfg!(windows) {
             assert_eq!(preview["mode"], MODE_APP_CONTAINER);
             assert_eq!(preview["network"], "denied");
@@ -441,7 +504,7 @@ mod tests {
 
     #[test]
     fn allowing_network_for_one_command_changes_only_the_network_authority() {
-        let base = preview(&roots(), None);
+        let base = preview(&roots(), None, true);
         let mut allowed = base.clone();
         allow_network(&mut allowed);
         assert_eq!(allowed["network"], "allowed");
@@ -465,7 +528,7 @@ mod tests {
 
     #[test]
     fn the_scope_identity_covers_the_authority_fields_and_not_per_command_paths() {
-        let base = preview(&roots(), None);
+        let base = preview(&roots(), None, true);
         let mut changed = base.clone();
         changed["readWrite"] = json!(["C:/other"]);
         assert_ne!(scope(&base), scope(&changed));
@@ -491,7 +554,7 @@ mod tests {
 
     #[test]
     fn the_model_text_matches_the_platform_contract() {
-        let description = model_description();
+        let description = model_description(true);
         assert!(description.contains("explicit approval"));
         assert!(description.contains("never for editing files"));
         if cfg!(windows) {
@@ -506,14 +569,82 @@ mod tests {
             assert!(!description.contains("AppContainer"));
         }
         assert_eq!(
-            prompt_line().contains("AppContainer"),
+            prompt_line(true).contains("AppContainer"),
             cfg!(windows),
             "the prompt line and the description must agree"
         );
-        assert!(prompt_line().contains("explicit approval"));
-        assert!(prompt_line()
+        assert!(prompt_line(true).contains("explicit approval"));
+        assert!(prompt_line(true)
             .to_lowercase()
             .contains("never use a command to edit files"));
-        assert_eq!(worktree_note().contains("network denied"), cfg!(windows));
+        assert_eq!(
+            worktree_note(true).contains("network denied"),
+            cfg!(windows)
+        );
+    }
+
+    /// Only an explicit `false` in the user's global file turns the sandbox off. Anything the app
+    /// cannot read keeps it on, so a broken file never widens a command's reach.
+    #[test]
+    fn only_an_explicit_false_turns_the_sandbox_off() {
+        assert!(enabled_in(None));
+        assert!(enabled_in(Some("export default {};")));
+        assert!(enabled_in(Some("export default { commandSandbox: true };")));
+        assert!(enabled_in(Some(
+            "export default { commandSandbox: \"false\" };"
+        )));
+        assert!(enabled_in(Some("this is not a settings file")));
+        assert!(!enabled_in(Some(
+            "export default { commandSandbox: false };"
+        )));
+        let home = tempfile::tempdir().unwrap();
+        assert!(enabled(home.path()), "no file means on");
+        std::fs::write(
+            home.path().join("settings.js"),
+            "export default { commandSandbox: false };",
+        )
+        .unwrap();
+        assert!(!enabled(home.path()));
+    }
+
+    /// With the sandbox off, the card, the tool texts and the prompt all say the command has the
+    /// user's own access, and the network checkbox has nothing left to add. Elsewhere the switch
+    /// changes nothing: there was no sandbox to turn off.
+    #[test]
+    fn the_sandbox_turned_off_is_stated_everywhere() {
+        let off = preview(&roots(), None, false);
+        let mut allowed = off.clone();
+        allow_network(&mut allowed);
+        assert_eq!(allowed, off, "nothing to allow outside the container");
+        for text in [
+            model_description(false),
+            background_description(false),
+            prompt_line(false).to_owned(),
+            worktree_note(false).to_owned(),
+        ] {
+            assert!(!text.contains("AppContainer"), "{text}");
+            assert!(!text.contains("network denied"), "{text}");
+        }
+        assert!(model_description(false).contains("explicit approval"));
+        assert!(prompt_line(false).contains("explicit approval"));
+        if cfg!(windows) {
+            assert_eq!(off["mode"], MODE_OFF);
+            assert_eq!(off["network"], "not isolated");
+            assert!(off["limits"]
+                .as_str()
+                .unwrap()
+                .contains("turned off in Settings"));
+            assert_ne!(
+                scope(&off),
+                scope(&preview(&roots(), None, true)),
+                "a grant given in the sandbox does not cover a run outside it"
+            );
+            assert!(model_description(false).contains("turned the Windows command sandbox off"));
+            assert!(prompt_line(false).contains("turned the Windows command sandbox off"));
+        } else {
+            assert_eq!(off, preview(&roots(), None, true));
+            assert_eq!(model_description(false), model_description(true));
+            assert_eq!(prompt_line(false), prompt_line(true));
+        }
     }
 }

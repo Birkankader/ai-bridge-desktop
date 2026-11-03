@@ -4,6 +4,7 @@ import { i18n } from '@/i18n';
 import { WebToolsRow } from '../WebToolsRow';
 import { ComputerUseRow } from '../ComputerUseRow';
 import { ComputerUseFullControlRow } from '../ComputerUseFullControlRow';
+import { CommandSandboxRow } from '../CommandSandboxRow';
 
 const state = vi.hoisted(() => ({
   scope: 'global' as 'global' | 'project',
@@ -114,6 +115,38 @@ describe('CLI-only settings under the built-in agent', () => {
     render(<ComputerUseFullControlRow />);
     expect(screen.getByRole('switch')).toBeDisabled();
     expect(screen.getByText(i18n.t('general.computerUseFullControl.builtInOnly', { ns: 'settings' }))).toBeInTheDocument();
+  });
+
+  it('turns the command sandbox off only on the global tab, under the built-in agent', () => {
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'native' };
+    state.settings = { harness: 'native' };
+    render(<CommandSandboxRow />);
+    const toggle = screen.getByRole('switch');
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    expect(state.updateSetting).toHaveBeenCalledWith('commandSandbox', false);
+    expect(screen.getByText(i18n.t('general.commandSandbox.description', { ns: 'settings' }))).toBeInTheDocument();
+    cleanup();
+
+    state.scopeSettings = { harness: 'native', commandSandbox: false };
+    render(<CommandSandboxRow />);
+    expect(screen.getByRole('switch')).not.toBeChecked();
+    expect(screen.getByText(i18n.t('general.commandSandbox.off', { ns: 'settings' }))).toBeInTheDocument();
+    cleanup();
+
+    state.scope = 'project';
+    state.scopeSettings = {};
+    render(<CommandSandboxRow />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText(i18n.t('native.computerUseGlobalOnly', { ns: 'settings' }))).toBeInTheDocument();
+    cleanup();
+
+    state.scope = 'global';
+    state.scopeSettings = { harness: 'claude' };
+    render(<CommandSandboxRow />);
+    expect(screen.getByRole('switch')).toBeDisabled();
+    expect(screen.getByText(i18n.t('general.commandSandbox.builtInOnly', { ns: 'settings' }))).toBeInTheDocument();
   });
 
   it('saves the toggle in the selected scope', () => {
