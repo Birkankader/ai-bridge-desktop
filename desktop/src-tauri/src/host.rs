@@ -115,7 +115,7 @@ impl DesktopHost {
         let beta = match beta_endpoint(self.app.config()) {
             Some(endpoint) => self.ask_feed(Some(endpoint)).await,
             None => Err(HostError::Failed(
-                "the update feed of this build has no beta sibling".into(),
+                "the update feed of this build has no beta feed".into(),
             )),
         };
         let stable = self.ask_feed(None).await;
@@ -154,20 +154,27 @@ fn update_failed(error: tauri_plugin_updater::Error) -> HostError {
     HostError::Failed(error.to_string())
 }
 
-/// The beta feed of a build: `beta/latest.json` next to the `latest.json` its update configuration
-/// names. The public feed itself is never moved or rewritten, and the signature is checked against
-/// the same public key. `None` for a configuration that names no such feed.
+/// The beta feed of a build. Its update configuration names the `latest.json` of the release GitHub
+/// marks Latest (`<repository>/releases/latest/download/latest.json`); the beta feed is the
+/// `latest.json` of the prerelease tagged `beta` in the same repository, which every beta replaces.
+/// The public feed itself is never moved or rewritten, and the signature is checked against the same
+/// public key. `None` for a configuration that names no such feed.
 fn beta_endpoint(config: &tauri::Config) -> Option<tauri::Url> {
     let section = config.plugins.0.get("updater")?.clone();
     let updater: tauri_plugin_updater::Config = serde_json::from_value(section).ok()?;
-    beta_sibling(updater.endpoints.first()?)
+    beta_feed(updater.endpoints.first()?)
 }
 
-fn beta_sibling(stable: &tauri::Url) -> Option<tauri::Url> {
-    if !stable.path().ends_with("/latest.json") {
+fn beta_feed(stable: &tauri::Url) -> Option<tauri::Url> {
+    let repository = stable
+        .path()
+        .strip_suffix("/releases/latest/download/latest.json")?;
+    if repository.is_empty() || stable.query().is_some() {
         return None;
     }
-    stable.join("beta/latest.json").ok()
+    let mut beta = stable.clone();
+    beta.set_path(&format!("{repository}/releases/download/beta/latest.json"));
+    Some(beta)
 }
 
 /// What a check found, as the core reports it. The date is the feed's own `pub_date` text.
@@ -519,7 +526,7 @@ impl Host for DesktopHost {
         self.updates_configured
     }
 
-    /// Asks the feed named in `tauri.updater.conf.json`, and on the beta channel its sibling too.
+    /// Asks the feed named in `tauri.updater.conf.json`, and on the beta channel the beta feed too.
     /// Whatever it finds is kept for `download_update`; a version that was already downloaded keeps
     /// its installer.
     async fn check_update(&self, channel: UpdateChannel) -> HostResult<UpdateCheck> {
@@ -679,9 +686,10 @@ fn restart_after_install(_app: &AppHandle) -> Result<(), (HostError, Vec<u8>)> {
 mod tests {
     use super::*;
 
-    /// The public feed is a contract: stable asks it as the build names it, and beta is its sibling.
+    /// The public feed is a contract: stable asks it as the build names it, and beta is the feed of
+    /// the `beta` release of the same repository.
     #[test]
-    fn the_beta_feed_is_the_sibling_of_the_public_one_and_the_public_one_stays() {
+    fn the_beta_feed_is_the_beta_release_of_the_public_repository_and_the_public_feed_stays() {
         let example: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.updater.conf.json.example")).unwrap();
         let mut config = tauri::Config::default();
@@ -690,17 +698,27 @@ mod tests {
         config.plugins.0.insert("updater".into(), section);
         assert_eq!(
             beta_endpoint(&config).unwrap().as_str(),
-            "https://birkankader.com/apps/ai-bridge/beta/latest.json"
+            "https://github.com/Birkankader/ai-bridge-releases/releases/download/beta/latest.json"
         );
         assert_eq!(
             example["plugins"]["updater"]["endpoints"],
-            serde_json::json!(["https://birkankader.com/apps/ai-bridge/latest.json"])
+            serde_json::json!([
+                "https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json"
+            ])
         );
 
         // No updater section, or a feed of another shape: no beta, and stable goes on as it is.
         assert!(beta_endpoint(&tauri::Config::default()).is_none());
-        let other = tauri::Url::parse("https://example.com/update/{{target}}").unwrap();
-        assert!(beta_sibling(&other).is_none());
+        for other in [
+            "https://example.com/update/{{target}}",
+            "https://birkankader.com/apps/ai-bridge/latest.json",
+            "https://github.com/releases/latest/download/latest.json",
+            "https://github.com/o/r/releases/latest/download/latest.json?x=1",
+            "https://github.com/o/r/releases/download/v1.0.0/latest.json",
+        ] {
+            let other = tauri::Url::parse(other).unwrap();
+            assert!(beta_feed(&other).is_none(), "{other}");
+        }
     }
 
     /// The stable channel must not take the path that sets endpoints: it reads what the build names.

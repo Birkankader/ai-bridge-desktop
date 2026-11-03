@@ -33,8 +33,9 @@ reads the retired plugin feed `https://birkankader.com/plugins/ai-bridge/release
 and fill the gap yourself with two read-only commands:
 
 ```bash
-grep -m1 '^version' desktop/Cargo.toml                                    # the desktop version (in [workspace.package])
-curl -fsS --max-time 10 https://birkankader.com/apps/ai-bridge/latest.json  # the published version, notes and URLs
+grep -m1 '^version' desktop/Cargo.toml   # the desktop version (in [workspace.package])
+# the published version, notes and URLs (-L follows GitHub's redirect to its download host)
+curl -fsSL --max-time 10 https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json
 ```
 
 Tell the user the script needs updating (it is in `ignore/`, so that is theirs to do). The *Git* and *GitHub* sections are
@@ -46,12 +47,13 @@ Summarise each section in a few lines, then call out what needs attention:
 
 - **Desktop version** — local (`desktop/Cargo.toml`) vs published (`latest.json`): equal, local newer (unreleased work), or
   published newer (the local tree is behind); `desktop/package.json` and `webview/package.json` differing from the Cargo
-  version (`bash ./scripts/build.sh desktop-version --check`). A setup URL in the feed that does not answer 200
-  (`curl -fsSI`; see [/release-monitor](../release-monitor/SKILL.md)).
+  version (`bash ./scripts/build.sh desktop-version --check`). A setup URL in the feed that does not end in 200
+  (`curl -fsSIL`; see [/release-monitor](../release-monitor/SKILL.md)).
 - **Git** — uncommitted changes, the branch, commits ahead of / behind `origin/main` (local refs only: say that numbers may
   be stale until the user runs `git fetch`), unreleased commits.
 - **GitHub** — unanswered issues (no comments, or the last comment is not the owner's), open `bug`-labelled issues, open PRs
-  and drafts, the latest releases.
+  and drafts, the latest releases. Desktop releases are published in `Birkankader/ai-bridge-releases`, not in the
+  repository the script reads: list them read-only with `gh release list --repo Birkankader/ai-bridge-releases --limit 5`.
 
 ## Triage
 

@@ -63,7 +63,7 @@
     "networkTitle": "Connections",
     "network": "تُرسل الرسائل والملفات المحددة وطلبات الأدوات إلى Claude أو إلى المزوّد الآخر الذي تضبطه. تستخدم مصادقة المزوّد وطلبات النموذج وخوادم MCP خدماتها الخاصة. وتسري سياسات البيانات الخاصة بها.",
     "noTelemetry": "لا يرسل AI Bridge أي بيانات قياس عن المنتج أو تقارير أخطاء أو إعلانات أو بيانات الرعاة أو طلبات دفع إلى المشروع الأصلي. لا يوجد حساب مستضاف لـ AI Bridge.",
-    "updateCheck": "يسأل AI Bridge الموقع birkankader.com مرة واحدة، بعد بدء التشغيل بقليل، عن رقم أحدث إصدار: طلب ويب عادي بلا حساب ولا معرّف. يمكنك إيقافه من الإعدادات ‹ حول والتشخيص. لا يُنزَّل التحديث إلا إذا اخترت تثبيته.",
+    "updateCheck": "يسأل AI Bridge الموقع GitHub (github.com) مرة واحدة، بعد بدء التشغيل بقليل، عن رقم أحدث إصدار: طلب ويب عادي بلا حساب ولا معرّف. يمكنك إيقافه من الإعدادات ‹ حول والتشخيص. لا يُنزَّل التحديث إلا إذا اخترت تثبيته.",
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
     "providerCredit": "Claude وClaude Code منتجان لشركة Anthropic. يُطوَّر AI Bridge بشكل مستقل وليس منتجًا رسميًا من Anthropic."

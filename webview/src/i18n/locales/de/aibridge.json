@@ -63,7 +63,7 @@
     "networkTitle": "Connections",
     "network": "Nachrichten, ausgewählte Dateien und Tool-Anfragen werden an Claude oder den von dir konfigurierten anderen Anbieter gesendet. Anbieter-Authentifizierung, Modellanfragen und MCP-Server nutzen jeweils ihre eigenen Dienste. Deren Datenschutzrichtlinien gelten.",
     "noTelemetry": "AI Bridge sendet keine Produkttelemetrie, Fehlerberichte, Ankündigungen, Sponsorinformationen oder Zahlungsaufforderungen an das ursprüngliche Projekt. Es gibt kein gehostetes AI-Bridge-Konto.",
-    "updateCheck": "AI Bridge fragt kurz nach dem Start einmal bei birkankader.com nach der neuesten Versionsnummer: eine gewöhnliche Webanfrage ohne Konto oder Kennung. Du kannst das unter Einstellungen › Info & Diagnose ausschalten. Ein Update wird erst heruntergeladen, wenn du die Installation wählst.",
+    "updateCheck": "AI Bridge fragt kurz nach dem Start einmal bei GitHub (github.com) nach der neuesten Versionsnummer: eine gewöhnliche Webanfrage ohne Konto oder Kennung. Du kannst das unter Einstellungen › Info & Diagnose ausschalten. Ein Update wird erst heruntergeladen, wenn du die Installation wählst.",
     "creditsTitle": "License",
     "credits": "AI Bridge is distributed under GNU AGPL v3, without warranty. License and source notices are supplied with the distribution.",
     "providerCredit": "Claude und Claude Code sind Produkte von Anthropic. AI Bridge wird unabhängig weiterentwickelt und ist kein offizielles Produkt von Anthropic."

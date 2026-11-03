@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # release-desktop.sh - the update feed of the desktop app: the checks `desktop-build` makes of the
-# updater configuration, and `release-desktop`, which stages a release in the website checkout.
+# updater configuration, and `release-desktop`, which publishes a release on GitHub.
 # Sourced by scripts/build.sh and by scripts/test/release-desktop.test.sh; never run on its own.
 #
 # What goes where
@@ -11,56 +11,58 @@
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD          environment only. It is never written anywhere or printed by
 #                                               anything here. (`tauri build` reads no other variable for it.)
 #
-#   <website>/public/apps/ai-bridge/latest.json                      the feed (Tauri's static format)
-#   <website>/public/apps/ai-bridge/beta/latest.json                 the beta feed (--beta), same format, same key
-#   <website>/public/apps/ai-bridge/<ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe
-#   <website>/public/apps/ai-bridge/<ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe.sig
-#   <website>/public/apps/ai-bridge/<ver>/ai-bridge-desktop-<ver>-source.zip   (AGPL corresponding source)
+#   The releases of github.com/Birkankader/ai-bridge-releases, a public repository (an installed app
+#   downloads without a token) that holds nothing but releases:
+#     v<ver>   one release per version: ai-bridge-desktop-<ver>-windows-<arch>-setup.exe, its .sig,
+#              ai-bridge-desktop-<ver>-source.zip (the AGPL corresponding source) and, for a stable
+#              release, latest.json. A beta is a prerelease, is never marked Latest and has no feed of
+#              its own.
+#     beta     a prerelease that holds only latest.json, the beta feed, which every beta replaces.
 #
-# `public/` is the website's publish folder, as it was for the plugin (public/plugins/ai-bridge, served
-# as /plugins/ai-bridge/). Everything here is plain functions so a test can source the file and
-# replace the two that run real builds (release_desktop_build, release_desktop_source_zip).
+#   .../releases/latest/download/latest.json   the feed (Tauri's static format): the latest.json of the
+#                                              release GitHub marks Latest. Installed apps poll it.
+#   .../releases/download/beta/latest.json     the beta feed, same format, same key.
+#
+# Everything here is plain functions so a test can source the file and replace the two that run real
+# builds (release_desktop_build, release_desktop_source_zip), the one that runs gh (release_desktop_gh)
+# and the one that downloads as an installed app does (release_desktop_fetch).
 #
 # Two runs, with the user's review between them
 #
-#   release-desktop <website> --notes <file>   PREPARE: build, then leave the new release folder and
-#                                              latest.json in the website checkout, uncommitted. It also
-#                                              keeps dist/release-<ver>.feed.json, a byte copy of the
-#                                              latest.json it wrote (the record).
-#   release-desktop <website> --publish        PUBLISH exactly what the prepare run left: no build, no
-#                                              --notes. It commits that folder and pushes main.
+#   release-desktop --notes <file>   PREPARE: build, and write the feed into dist/ as
+#                                    release-<ver>.feed.json (the record). Nothing is uploaded.
+#   release-desktop --publish        PUBLISH exactly what the prepare run left in dist/: no build, no
+#                                    --notes.
 #
-# With --beta on both runs the feed that is written and checked is beta/latest.json, and the public
-# latest.json is not touched: a staged change to it refuses the run. Every other check is the same one.
-# A beta's folder is an ordinary <ver>/ folder, never replaced, so it reaches stable as a new version.
+# With --beta on both runs the record is dist/release-<ver>.beta.feed.json, the release is a prerelease
+# and the feed that moves is the beta feed; the public feed is not touched. A version is published once,
+# so a beta reaches stable as a new version.
 #
-# The publish run is a different command because the prepare run leaves the website dirty, which the
-# prepare run itself refuses. It trusts nothing it did not just check (release_desktop_check_staged):
-# the website holds that release and nothing else, for the version of desktop/Cargo.toml, with files
-# that are byte for byte what this repository's dist/ holds, a latest.json that is byte for byte the
-# record, and a .sig that carries the version. Git can hide a file from `status` (assume-unchanged,
-# skip-worktree) and a hook of the website can change what a commit holds, so the publish run also
-# refuses hidden files, and after its commit, before the push, it reads the commit back
-# (release_desktop_verify_commit) and undoes its own commit if it is not the prepared release (a
-# compare-and-swap, so a commit that landed meanwhile is never lost), and what it pushes is that
-# verified commit, as an object (<id>^{commit}), never whatever HEAD has become and never a bare id, which
-# git would first take for a branch of that name. Afterwards it reads origin's main back and fails if
-# origin holds another commit. The push goes where the fetch comes from: the preflight refuses a pushurl /
-# pushInsteadOf that sends it elsewhere.
+# The publish run trusts nothing it did not just check: dist/ holds the installer, the .sig and the
+# source zip of the version of desktop/Cargo.toml, the .sig carries that version, and the record is the
+# feed a prepare run writes for them (release_desktop_check_prepared). It makes the release a draft,
+# which only the owner sees, downloads every file back and compares it with dist/
+# (release_desktop_verify_release), and only then publishes it. Last it downloads the feed and the
+# installer from the public addresses, as an installed app does, and fails if they are not what was
+# built. A run that stopped on the way can be run again: a release v<ver> that holds exactly these files
+# is taken up where it was left, one that holds anything else is refused and never replaced.
 #
 # The JSON of the updater configuration and of the feeds is read with node -e (node is required for
 # the webview build anyway); the feed is written with Python, as before.
 
 UPDATER_CONF_REL="desktop/src-tauri/tauri.updater.conf.json"
-RELEASE_DESKTOP_SITE_DIR="public/apps/ai-bridge"
-RELEASE_DESKTOP_BASE_URL="https://birkankader.com/apps/ai-bridge"
-# The feed of this run, under the site folder: latest.json, or beta/latest.json with --beta.
-RELEASE_DESKTOP_FEED="latest.json"
-RELEASE_DESKTOP_BETA_FEED="beta/latest.json"
-RELEASE_DESKTOP_ORIGINS=(
-  "https://github.com/Birkankader/personel-website.git"
-  "git@github.com:Birkankader/personel-website.git"
-)
+RELEASE_DESKTOP_REPO="Birkankader/ai-bridge-releases"
+RELEASE_DESKTOP_BASE_URL="https://github.com/$RELEASE_DESKTOP_REPO/releases"
+# The feed installed apps poll (the address in tauri.updater.conf.json.example), and the beta feed the
+# app derives from it.
+RELEASE_DESKTOP_FEED_URL="$RELEASE_DESKTOP_BASE_URL/latest/download/latest.json"
+RELEASE_DESKTOP_BETA_TAG="beta"
+RELEASE_DESKTOP_BETA_FEED_URL="$RELEASE_DESKTOP_BASE_URL/download/$RELEASE_DESKTOP_BETA_TAG/latest.json"
+# 1 for a --beta run, set by release_desktop for each run.
+RELEASE_DESKTOP_BETA=0
+# How often, and how many seconds apart, the publish run reads the public addresses back.
+RELEASE_DESKTOP_READBACK_TRIES=6
+RELEASE_DESKTOP_READBACK_WAIT=10
 
 # ─── JSON through node ──────────────────────────────────────────────────────
 
@@ -229,8 +231,8 @@ updater_conf_check() {
 # ─── release-desktop ────────────────────────────────────────────────────────
 
 release_desktop_usage() {
-  echo "Usage: bash ./scripts/build.sh release-desktop <website-checkout> --notes <file> [--beta]   (prepare: build and stage)" >&2
-  echo "       bash ./scripts/build.sh release-desktop <website-checkout> --publish [--beta]        (publish what was prepared)" >&2
+  echo "Usage: bash ./scripts/build.sh release-desktop --notes <file> [--beta]   (prepare: build, and write the feed into dist/)" >&2
+  echo "       bash ./scripts/build.sh release-desktop --publish [--beta]        (publish what was prepared, on GitHub)" >&2
 }
 
 # release_desktop_build <root>: the signed installer and its .sig, in <root>/dist.
@@ -277,31 +279,73 @@ release_desktop_sig_check() {
   return 1
 }
 
-# release_desktop <root> <version> <website-checkout> --notes <file>
-# release_desktop <root> <version> <website-checkout> --publish
+# release_desktop_gh <argument...>: gh, as the account it is logged in to. 127, with a message, when gh is
+# not on PATH.
+release_desktop_gh() {
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "gh (the GitHub CLI) is not on PATH. A release is published with it, as the account it is logged in to." >&2
+    return 127
+  fi
+  gh "$@"
+}
+
+# release_desktop_fetch <url> <file>: download <url> into <file> as an installed app does: no token,
+# redirects followed, and an HTTP error is a failure.
+release_desktop_fetch() {
+  if ! command -v curl >/dev/null 2>&1; then
+    echo "curl is not on PATH. The publish run reads the public feed and installer back with it." >&2
+    return 127
+  fi
+  curl -fsSL --max-time 300 -o "$2" "$1"
+}
+
+# release_desktop_asset_url <version> <file name>: where a file of release v<version> is downloaded from.
+release_desktop_asset_url() {
+  echo "$RELEASE_DESKTOP_BASE_URL/download/v$1/$2"
+}
+
+# release_desktop_record <root> <version>: the feed the prepare run of this channel writes.
+release_desktop_record() {
+  if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
+    echo "$1/dist/release-$2.beta.feed.json"
+  else
+    echo "$1/dist/release-$2.feed.json"
+  fi
+}
+
+# <feed> <out>: the "notes" of a feed, as they are, into <out> (the text of the GitHub release).
+RELEASE_DESKTOP_JS_NOTES='
+const fs = require("fs");
+const unBom = (text) => (text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text);
+const [feed, out] = process.argv.slice(1);
+fs.writeFileSync(out, JSON.parse(unBom(fs.readFileSync(feed, "utf8"))).notes);
+'
+
+# release_desktop <root> <version> --notes <file> [--beta]
+# release_desktop <root> <version> --publish [--beta]
 #
-# The prepare run (--notes) puts a release in the website checkout, in this order. Every check that can
-# refuse comes before the long build, and nothing is committed or pushed.
-#   1. the website is a git checkout with no uncommitted change;
-#   2. this repository has no untracked file the source zip would pick up;
-#   3. a signing key and tauri.updater.conf.json exist;
+# The prepare run (--notes), in this order. Every check that can refuse comes before the long build, and
+# nothing is uploaded.
+#   1. this repository has no untracked file the source zip would pick up;
+#   2. a signing key and tauri.updater.conf.json exist;
+#   3. the releases repository can be published to, has no release v<ver> yet and no newer release of
+#      this channel;
 #   4. desktop-build (setup + .sig);  5. source-zip; the .sig must sign version <ver>;
-#   6. setup, .sig and zip are copied to <website>/public/apps/ai-bridge/<ver>/;
-#   7. latest.json is written, and kept as dist/release-<ver>.feed.json (the record);
-#   8. what was written is printed.
-# The files stay uncommitted in the website for the user to review, and the setup, .sig, zip and record
-# stay in this repository's dist/.
+#   6. the feed is written into dist/ (the record): release-<ver>.feed.json, or with --beta
+#      release-<ver>.beta.feed.json;
+#   7. what was written is printed.
+# The setup, .sig, zip and record stay in dist/ for the user to review and for the publish run.
 #
 # The publish run (--publish) builds nothing and takes no --notes; see release_desktop_publish_run.
 release_desktop() {
   local root="$1" version="$2"
   shift 2
-  local site="" notes="" notes_given=0 publish=0
-  RELEASE_DESKTOP_FEED="latest.json"
+  local notes="" notes_given=0 publish=0
+  RELEASE_DESKTOP_BETA=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --publish) publish=1 ;;
-      --beta) RELEASE_DESKTOP_FEED="$RELEASE_DESKTOP_BETA_FEED" ;;
+      --beta) RELEASE_DESKTOP_BETA=1 ;;
       --notes)
         shift
         notes="${1:-}"
@@ -309,54 +353,33 @@ release_desktop() {
         ;;
       -*) echo "Unknown option: $1" >&2; release_desktop_usage; return 1 ;;
       *)
-        if [[ -n "$site" ]]; then release_desktop_usage; return 1; fi
-        site="$1"
+        echo "release-desktop takes no folder: a release goes to GitHub ($RELEASE_DESKTOP_REPO), not into a website checkout." >&2
+        release_desktop_usage
+        return 1
         ;;
     esac
     shift || true
   done
-  if [[ -z "$site" ]]; then
-    release_desktop_usage
-    return 1
-  fi
   if [[ "$publish" == 1 && "$notes_given" == 1 ]]; then
-    echo "--notes is for the prepare run; --publish publishes what that run left, with the notes it wrote into latest.json." >&2
+    echo "--notes is for the prepare run; --publish publishes what that run left, with the notes it wrote into the feed." >&2
     release_desktop_usage
-    return 1
-  fi
-  if [[ "$publish" == 0 && -z "$notes" ]]; then
-    release_desktop_usage
-    return 1
-  fi
-  if [[ "$publish" == 0 ]]; then
-    if [[ ! -f "$notes" || -z "$(tr -d '[:space:]' < "$notes")" ]]; then
-      echo "The release notes file '$notes' is missing or empty." >&2
-      return 1
-    fi
-    notes="$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")"
-  fi
-
-  # 1. The website.
-  if [[ ! -d "$site" ]] || ! site="$(cd "$site" && pwd)" || [[ ! -e "$site/.git" ]] \
-    || ! git -C "$site" rev-parse --git-dir >/dev/null 2>&1; then
-    echo "'$site' is not the top folder of a git checkout of the website." >&2
     return 1
   fi
   if [[ "$publish" == 1 ]]; then
-    release_desktop_publish_run "$root" "$version" "$site"
+    release_desktop_publish_run "$root" "$version"
     return
   fi
-  if [[ -n "$(git -C "$site" status --porcelain)" ]]; then
-    echo "The website checkout has uncommitted changes. Commit or stash them first:" >&2
-    git -C "$site" status --short >&2
+  if [[ -z "$notes" ]]; then
+    release_desktop_usage
     return 1
   fi
-  if [[ -e "$site/$RELEASE_DESKTOP_SITE_DIR/$version" ]]; then
-    echo "Version $version is already in the website ($RELEASE_DESKTOP_SITE_DIR/$version). Raise the version in desktop/Cargo.toml (desktop-version) instead of replacing a release." >&2
+  if [[ ! -f "$notes" || -z "$(tr -d '[:space:]' < "$notes")" ]]; then
+    echo "The release notes file '$notes' is missing or empty." >&2
     return 1
   fi
+  notes="$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")"
 
-  # 2. Untracked files would end up in the corresponding source.
+  # 1. Untracked files would end up in the corresponding source.
   local untracked
   untracked="$(git -C "$root" ls-files --others --exclude-standard)"
   if [[ -n "$untracked" ]]; then
@@ -365,7 +388,7 @@ release_desktop() {
     return 1
   fi
 
-  # 3. The keys.
+  # 2. The keys.
   if ! updater_signing_key_present; then
     echo "TAURI_SIGNING_PRIVATE_KEY is not set: the update cannot be signed." >&2
     echo "The private key is made once with: pnpm -C desktop tauri signer generate -w <a path outside the repository>" >&2
@@ -378,12 +401,26 @@ release_desktop() {
   fi
   updater_conf_check "$root/$UPDATER_CONF_REL" || return 1
 
+  # 3. GitHub, before the build: a version is published once, and a feed never moves back.
+  release_desktop_check_repository || return 1
+  release_desktop_list_releases || return 1
+  release_desktop_find "v$version"
+  if [[ "$FOUND_COUNT" -gt 0 ]]; then
+    echo "$RELEASE_DESKTOP_REPO already has a release v$version ($FOUND_STATE). A version is published once: raise the version in desktop/Cargo.toml (desktop-version) instead." >&2
+    if [[ "$FOUND_DRAFT" == true ]]; then
+      echo "If it is the draft of a publish run that stopped, publish again (bash ./scripts/build.sh release-desktop --publish), or delete the draft yourself: gh release delete v$version --repo $RELEASE_DESKTOP_REPO --yes" >&2
+    fi
+    return 1
+  fi
+  release_desktop_check_not_older "$version" || return 1
+
   # 4 and 5. The build outputs of an earlier run must not be mistaken for this one's.
   mkdir -p "$root/dist"
   rm -f "$root/dist/ai-bridge-desktop-$version"-windows-*-setup.exe \
     "$root/dist/ai-bridge-desktop-$version"-windows-*-setup.exe.sig \
     "$root/dist/ai-bridge-desktop-$version-source.zip" \
-    "$root/dist/release-$version.feed.json"
+    "$root/dist/release-$version.feed.json" \
+    "$root/dist/release-$version.beta.feed.json"
   release_desktop_build "$root" || return 1
   release_desktop_source_zip "$root" || return 1
 
@@ -405,36 +442,28 @@ release_desktop() {
     return 1
   fi
 
-  # 6. Copy.
-  local platform setup_name target
+  # 6. The feed.
+  local platform setup_name record url
   setup_name="${setup##*/}"
   platform="$(release_desktop_setup_platform "$setup_name")" || return 1
-  target="$site/$RELEASE_DESKTOP_SITE_DIR/$version"
-  mkdir -p "$target"
-  cp "$setup" "$target/$setup_name"
-  cp "$sig" "$target/$setup_name.sig"
-  cp "$zip" "$target/${zip##*/}"
+  record="$(release_desktop_record "$root" "$version")"
+  url="$(release_desktop_asset_url "$version" "$setup_name")"
+  release_desktop_write_feed "$record" "$version" "$notes" "$platform" "$url" "$sig" || return 1
 
-  # 7. The feed.
-  local feed="$site/$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_FEED"
-  release_desktop_write_feed "$feed" "$version" "$notes" "$platform" \
-    "$RELEASE_DESKTOP_BASE_URL/$version/$setup_name" "$target/$setup_name.sig" || return 1
-  # The record: the feed exactly as it was written, kept in dist/ for the publish run to compare the
-  # staged latest.json with.
-  cp "$feed" "$root/dist/release-$version.feed.json" || return 1
-
-  # 8. What was written.
-  echo "Prepared release $version in $site/$RELEASE_DESKTOP_SITE_DIR:"
-  echo "  $version/$setup_name"
-  echo "  $version/$setup_name.sig"
-  echo "  $version/${zip##*/}"
-  echo "  $RELEASE_DESKTOP_FEED  ($platform -> $RELEASE_DESKTOP_BASE_URL/$version/$setup_name)"
-
-  echo "Production has not changed. The files are in the website checkout, uncommitted. Review them, then publish exactly these files (no build, no --notes) with:"
-  local publish_flags="--publish"
-  if [[ "$RELEASE_DESKTOP_FEED" == "$RELEASE_DESKTOP_BETA_FEED" ]]; then publish_flags="--publish --beta"; fi
-  echo "  bash ./scripts/build.sh release-desktop $site $publish_flags"
-  echo "Keep this repository's dist/ as it is until then: the publish run compares the staged files with it, and latest.json with dist/release-$version.feed.json."
+  # 7. What was written.
+  local publish_flags="--publish" kind="release"
+  if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
+    publish_flags="--publish --beta"
+    kind="beta"
+  fi
+  echo "Prepared $kind $version in dist/:"
+  echo "  $setup_name"
+  echo "  $setup_name.sig"
+  echo "  ${zip##*/}"
+  echo "  ${record##*/}  (the feed: $platform -> $url)"
+  echo "Nothing was uploaded. Review the files and the notes in the feed, then publish exactly these files (no build, no --notes) with:"
+  echo "  bash ./scripts/build.sh release-desktop $publish_flags"
+  echo "Keep dist/ as it is until then: the publish run checks these files and uploads them."
 }
 
 # release_desktop_write_feed <latest.json> <version> <notes-file> <platform> <url> <sig-file>
@@ -464,193 +493,6 @@ with open(feed, 'w', encoding='utf-8', newline='\n') as out:
 PY
 }
 
-# release_desktop_publish_run <root> <version> <website>: the --publish run. In this order, and the
-# first thing wrong refuses it, with the reason:
-#   1. git hides no file of the release folder from status (release_desktop_check_hidden);
-#   2. the website's uncommitted changes are exactly the release the prepare run left
-#      (release_desktop_check_staged), for the version of desktop/Cargo.toml;
-#   3. its files are byte for byte this repository's dist/ files of that version, its .sig carries the
-#      version, and its latest.json is the feed the prepare run wrote (the record in dist/);
-#   4. the publish preflight: origin, the one URL a push to it uses (the fetch URL), branch main, HEAD
-#      level with origin/main after a fetch;
-#   5. commit only the release folder, read the commit back, and push that commit to main
-#      (release_desktop_publish).
-release_desktop_publish_run() {
-  local root="$1" version="$2" site="$3"
-  release_desktop_check_hidden "$site" || return 1
-  release_desktop_check_staged "$root" "$version" "$site" || return 1
-  release_desktop_publish_preflight "$site" || return 1
-  echo "Publishing release $version, exactly as it was prepared:"
-  printf '  %s\n' "${STAGED_FILES[@]}" "$RELEASE_DESKTOP_FEED"
-  release_desktop_publish "$site" "$version" "$root"
-}
-
-# release_desktop_check_hidden <website>: git can leave a file out of `status`: with the assume-unchanged
-# bit (a lower-case tag in `ls-files -v`) or the skip-worktree bit (tag S, which a sparse checkout sets
-# too). A changed file of an older release that is flagged so is committed by `commit --only <folder>`
-# without ever showing up as a change, so nothing below could see it. Refuse while any file under
-# public/apps/ai-bridge is flagged.
-release_desktop_check_hidden() {
-  local site="$1" listing line hidden=()
-  listing="$(git -C "$site" ls-files -v -- "$RELEASE_DESKTOP_SITE_DIR")" || {
-    echo "git could not list the files of $RELEASE_DESKTOP_SITE_DIR in the website." >&2
-    return 1
-  }
-  while IFS= read -r line; do
-    if [[ "${line:0:1}" =~ ^[[:lower:]S]$ ]]; then hidden+=("$line"); fi
-  done <<< "$listing"
-  if [[ ${#hidden[@]} -gt 0 ]]; then
-    echo "Git hides files of $RELEASE_DESKTOP_SITE_DIR from status in the website (lower case: assume-unchanged, S: skip-worktree, which a sparse checkout sets too)." >&2
-    echo "A changed file would be committed without showing up as a change. Refusing to publish with them:" >&2
-    printf '  %s\n' "${hidden[@]}" | head -20 >&2
-    echo "Clear the flags yourself (git update-index --no-assume-unchanged --no-skip-worktree <file>) or make them part of the checkout, then publish again." >&2
-    return 1
-  fi
-}
-
-# The files release_desktop_check_staged found in the release folder, for the caller to print.
-STAGED_FILES=()
-
-# release_desktop_check_staged <root> <version> <website>
-#
-# Succeeds only when the website's uncommitted changes are exactly what a prepare run for <version> left:
-#   * public/apps/ai-bridge/<version>/ with its setup, its .sig and the source zip, all new;
-#   * public/apps/ai-bridge/latest.json, new or changed;
-#   * nothing else anywhere (another version's folder, a stray file, a deleted file, a file of the
-#     folder that was edited after it was committed);
-# and when
-#   * <version> is the version of desktop/Cargo.toml (the caller passes that one), and the "version" of
-#     latest.json is the same;
-#   * the three files are byte for byte (cmp) the files of <root>/dist, which is what this repository
-#     built, so what goes live is what was built here and reviewed there;
-#   * the .sig carries version:<version> in its signed comment;
-#   * latest.json lists this installer's platform and no other, with the url and signature the prepare
-#     run would write for it, and is byte for byte the record <root>/dist/release-<version>.feed.json.
-release_desktop_check_staged() {
-  local root="$1" version="$2" site="$3"
-  local folder="$RELEASE_DESKTOP_SITE_DIR/$version" feed="$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_FEED"
-  local entry code path name feed_seen=0 files=() unexpected=() other_versions=() committed_changes=()
-  # The two-letter codes of `git status --porcelain`: a new file is untracked or added (and maybe
-  # edited since); the feed may also be a tracked file that changed.
-  local new_codes='^(\?\?|A[ M])$' feed_codes='^(\?\?|A[ M]|[ M]M|M )$'
-  STAGED_FILES=()
-  # -z: paths are not quoted or escaped. --untracked-files=all: every new file, not just its folder.
-  while IFS= read -r -d '' entry; do
-    code="${entry:0:2}"
-    path="${entry:3}"
-    if [[ "$path" == "$feed" && "$code" =~ $feed_codes ]]; then
-      feed_seen=1
-    elif [[ "$path" == "$folder/"* && "${path#"$folder"/}" != */* && "$code" =~ $new_codes ]]; then
-      files+=("${path#"$folder"/}")
-    elif [[ "$path" == "$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_BETA_FEED" ]]; then
-      # Only a stable run gets here: a beta run took it as its feed above.
-      echo "The website has a staged beta feed ($path). A stable publish never carries it: publish it with --publish --beta, or remove it yourself." >&2
-      return 1
-    elif [[ "$path" == "$RELEASE_DESKTOP_SITE_DIR/"*/* && "$path" != "$folder/"* ]]; then
-      name="${path#"$RELEASE_DESKTOP_SITE_DIR"/}"
-      # A folder that HEAD already holds is a release that was published (a file of it was deleted,
-      # changed or added to); one it does not hold is a release that was prepared and not published.
-      if [[ -n "$(git -C "$site" ls-tree --name-only HEAD -- "$RELEASE_DESKTOP_SITE_DIR/${name%%/*}/")" ]]; then
-        committed_changes+=("$code $path")
-      else
-        other_versions+=("${name%%/*}")
-      fi
-      unexpected+=("$code $path")
-    else
-      unexpected+=("$code $path")
-    fi
-  done < <(git -C "$site" status --porcelain=v1 -z --untracked-files=all)
-
-  if [[ ${#other_versions[@]} -gt 0 ]]; then
-    echo "The website holds an unpublished release of $(printf '%s\n' "${other_versions[@]}" | sort -u | paste -sd' ' -), but desktop/Cargo.toml says $version." >&2
-    echo "Prepare the release again for $version (after removing the staged files from the website yourself), or put the version back." >&2
-    return 1
-  fi
-  if [[ ${#committed_changes[@]} -gt 0 ]]; then
-    echo "The website changes files of a release that is already committed (a release that was published is never edited, added to or removed):" >&2
-    printf '  %s\n' "${committed_changes[@]}" | head -20 >&2
-    echo "Put them back as they are committed (git restore), then publish again." >&2
-    return 1
-  fi
-  if [[ ${#unexpected[@]} -gt 0 ]]; then
-    echo "The website has uncommitted changes that are not the prepared release. Refusing to publish anything with them:" >&2
-    printf '  %s\n' "${unexpected[@]}" | head -20 >&2
-    return 1
-  fi
-  if [[ ${#files[@]} -eq 0 && "$feed_seen" == 0 ]]; then
-    echo "Nothing is prepared in the website: no $folder/ and no changed latest.json." >&2
-    echo "Run the prepare step first: bash ./scripts/build.sh release-desktop <website-checkout> --notes <file>" >&2
-    return 1
-  fi
-
-  # Exactly the three files of this version, in a folder that is all new.
-  local setup="" expected=() found
-  for name in "${files[@]}"; do
-    if [[ "$name" == "ai-bridge-desktop-$version-windows-"*"-setup.exe" ]]; then setup="$name"; fi
-  done
-  if [[ -z "$setup" ]]; then
-    echo "$folder/ has no ai-bridge-desktop-$version-windows-<arch>-setup.exe among the new files." >&2
-    return 1
-  fi
-  expected=("$setup" "$setup.sig" "ai-bridge-desktop-$version-source.zip")
-  found="$(printf '%s\n' "${files[@]}" | sort)"
-  if [[ "$found" != "$(printf '%s\n' "${expected[@]}" | sort)" ]]; then
-    echo "$folder/ must hold exactly these new files, and holds:" >&2
-    printf '  %s\n' "${files[@]}" >&2
-    printf 'expected:\n  %s\n' "${expected[@]}" >&2
-    return 1
-  fi
-  if [[ "$feed_seen" == 0 ]]; then
-    echo "$feed is not new or changed: the prepare run writes it, and it is what tells installed apps about $version." >&2
-    return 1
-  fi
-
-  # What goes live is what this repository built.
-  for name in "${expected[@]}"; do
-    if [[ ! -f "$root/dist/$name" ]]; then
-      echo "dist/$name does not exist in this repository, so the staged file cannot be checked against what was built here." >&2
-      echo "The prepare run leaves it there; do not clear dist/ between the two runs." >&2
-      return 1
-    fi
-    if ! cmp -s "$site/$folder/$name" "$root/dist/$name"; then
-      echo "$folder/$name is not the file this repository built (dist/$name differs)." >&2
-      echo "Refusing to publish a file that was not built here. Prepare the release again." >&2
-      return 1
-    fi
-  done
-
-  # The signature is for this version: every installed app checks the version inside it.
-  release_desktop_sig_check "$root/dist/$setup.sig" "$version" || return 1
-
-  # latest.json is the feed the prepare run wrote: this version, this installer's platform and no
-  # other, the url and the signature the prepare run derives from the installer's name and the .sig.
-  # Only the notes and the date are not derived, so the record (a byte copy of what the prepare run
-  # wrote) must also be there and equal.
-  local record="$root/dist/release-$version.feed.json" record_name="dist/release-$version.feed.json"
-  local platform url
-  platform="$(release_desktop_setup_platform "$setup")" || return 1
-  url="$RELEASE_DESKTOP_BASE_URL/$version/$setup"
-  release_desktop_feed_has_problem "$site/$feed" "$version" "$platform" "$url" "$root/dist/$setup.sig" \
-    && { echo "$feed $FEED_PROBLEM." >&2
-         echo "Refusing to publish a feed that was edited after the prepare run, or is not this release's. Prepare the release again." >&2
-         return 1; }
-  if [[ ! -f "$record" ]]; then
-    echo "$record_name does not exist: the prepare run keeps there the latest.json it wrote, and the staged $feed is checked against it." >&2
-    echo "Do not clear dist/ between the two runs. Prepare the release again." >&2
-    return 1
-  fi
-  release_desktop_feed_has_problem "$record" "$version" "$platform" "$url" "$root/dist/$setup.sig" \
-    && { echo "$record_name, the record of the feed the prepare run wrote, $FEED_PROBLEM." >&2
-         echo "Refusing to publish. Prepare the release again." >&2
-         return 1; }
-  if ! cmp -s "$site/$feed" "$record"; then
-    echo "$feed is not the file the prepare run wrote: it differs from $record_name." >&2
-    echo "Refusing to publish a feed that was edited after the prepare run (its notes, its date or anything else). Prepare the release again." >&2
-    return 1
-  fi
-  STAGED_FILES=("$version/${expected[0]}" "$version/${expected[1]}" "$version/${expected[2]}")
-}
-
 # release_desktop_feed_has_problem <feed file> <version> <platform> <url> <sig file>: succeeds when the
 # feed has something wrong, with the text of it in FEED_PROBLEM, and fails when the feed is what a prepare
 # run writes for these facts, apart from its notes and date (see RELEASE_DESKTOP_JS_FEED).
@@ -662,318 +504,435 @@ release_desktop_feed_has_problem() {
   case "$status" in
     0) return 1 ;;
     2) FEED_PROBLEM="cannot be read as the update feed (it $out)" ;;
-    3) FEED_PROBLEM="says version $out, but the release folder and desktop/Cargo.toml say $2" ;;
+    3) FEED_PROBLEM="says version $out, but the installer and desktop/Cargo.toml say $2" ;;
     1) FEED_PROBLEM="is not the feed a prepare run writes for this release: $out" ;;
     *) FEED_PROBLEM="cannot be checked: $out" ;;
   esac
   return 0
 }
 
-# The publish run's last check, made after the staged files are known to be the right ones: the old
-# release-site's rules. The website's main branch is what Netlify builds, so it is published from
-# main, level with origin, and the origin must be the website repository. The origin is checked where
-# the push goes, not only where the fetch comes from: `git remote get-url --push --all origin` is the
-# list of URLs `git push origin` will use, with remote.origin.pushurl and url.<base>.pushInsteadOf
-# applied, and it must be exactly one URL, the fetch URL.
-release_desktop_publish_preflight() {
-  local site="$1" remote ok=0 candidate push_urls push_count
-  remote="$(git -C "$site" remote get-url origin 2>/dev/null || true)"
-  for candidate in "${RELEASE_DESKTOP_ORIGINS[@]}"; do
-    [[ "$remote" == "$candidate" ]] && ok=1
-  done
-  if [[ "$ok" != 1 ]]; then
-    echo "The website's origin must be Birkankader/personel-website (it is '${remote:-none}')." >&2
-    return 1
-  fi
-  if ! push_urls="$(git -C "$site" remote get-url --push --all origin 2>/dev/null)"; then
-    echo "git could not tell where a push to the website's origin goes (git remote get-url --push --all origin)." >&2
-    return 1
-  fi
-  push_urls="${push_urls//$'\r'/}"
-  push_count="$(printf '%s\n' "$push_urls" | grep -c . || true)"
-  if [[ "$push_count" -ne 1 ]]; then
-    echo "A push to the website's origin goes to $push_count URLs (git remote get-url --push --all origin), and a release goes to exactly one:" >&2
-    printf '  %s\n' "$push_urls" >&2
-    echo "Remove the extra remote.origin.url / remote.origin.pushurl entries, then publish again." >&2
-    return 1
-  fi
-  if [[ "$push_urls" != "$remote" ]]; then
-    echo "A push to the website's origin goes to '$push_urls', not to the origin that was checked, '$remote'." >&2
-    echo "Something redirects the push: remote.origin.pushurl, or a url.<base>.pushInsteadOf rule. Remove it, then publish again." >&2
-    return 1
-  fi
-  if [[ "$(git -C "$site" branch --show-current)" != main ]]; then
-    echo "Publish from the website's main branch." >&2
-    return 1
-  fi
-  git -C "$site" fetch origin main || return 1
-  if [[ "$(git -C "$site" rev-parse HEAD)" != "$(git -C "$site" rev-parse origin/main)" ]]; then
-    echo "The website checkout must match origin/main before publishing. Sync it first." >&2
-    return 1
-  fi
-}
+# ─── The releases repository ────────────────────────────────────────────────
 
-# release_desktop_publish <website> <version> <root>: commit the release folder, and only it, read the
-# commit back, and push exactly the commit that was read back.
-# --sparse: a checkout that leaves the folder out of its sparse checkout would otherwise refuse
-# to stage the new files.
-# The website's hooks run as they always do (nothing here skips them); what they, or a change made
-# since the checks, did to the commit is what release_desktop_verify_commit looks at.
-# The push names the commit as an object, <id>^{commit}:refs/heads/main, never HEAD and never the bare id.
-# For the source side of a refspec `git push` matches ref NAMES before it tries an object id, so
-# <id>:refs/heads/main would push a branch named like the id (a hook of the website, or another process,
-# can make one, pointing at any commit) while rev-parse, cat-file and update-ref took the id for the
-# commit; <id>^{commit} is an object expression and cannot be a ref name. So a process that amends or moves
-# HEAD, or makes a ref named like the commit, after the read-back cannot make origin receive anything but
-# the commit that was checked. And the claim is checked after the push, not assumed: origin's main is read
-# back (git ls-remote) and must be that commit. A push to a remote cannot be undone, so when origin holds
-# another commit (a hook of the origin, or a second push in between) the run says so, names both commits
-# and fails, and does nothing else.
-release_desktop_publish() {
-  local site="$1" version="$2" root="$3" parent commit current remote_main="" id ref read_status
-  git -C "$site" add --sparse -- "$RELEASE_DESKTOP_SITE_DIR" || return 1
-  if git -C "$site" diff --cached --quiet -- "$RELEASE_DESKTOP_SITE_DIR"; then
-    echo "Release files already match; nothing to publish."
-    return 0
-  fi
-  parent="$(git -C "$site" rev-parse HEAD)" || return 1
-  git -C "$site" commit --only -m "AI Bridge desktop $version" -- "$RELEASE_DESKTOP_SITE_DIR" || return 1
-  release_desktop_verify_commit "$root" "$site" "$version" "$parent" || return 1
-  commit="$VERIFIED_COMMIT"
-  if [[ ! "$commit" =~ ^[0-9a-f]{40,64}$ ]]; then
-    echo "No verified commit to push; nothing was pushed." >&2
+# release_desktop_check_repository: the releases repository exists, is public (an installed app downloads
+# the feed and the installer without a token) and has a commit (a release needs a tag, a tag a commit).
+release_desktop_check_repository() {
+  local facts
+  if ! facts="$(release_desktop_gh repo view "$RELEASE_DESKTOP_REPO" --json visibility,isEmpty --jq '.visibility + " " + (.isEmpty | tostring)')"; then
+    echo "gh could not read the repository $RELEASE_DESKTOP_REPO. If it does not exist yet, make it once with:" >&2
+    echo "  gh repo create $RELEASE_DESKTOP_REPO --public --add-readme" >&2
     return 1
   fi
-  git -C "$site" push origin "$commit^{commit}:refs/heads/main" || return 1
-  read_status=0
-  release_desktop_git_read "$site" ls-remote origin refs/heads/main || read_status=$?
-  if [[ "$read_status" -ne 0 ]]; then
-    if [[ "$read_status" == "$RELEASE_DESKTOP_NO_SCRATCH" ]]; then
-      echo "The push of commit $commit went through, but this run could not make a temp file: check TMPDIR. So origin's main was not read back, and it is not known what origin holds." >&2
-    else
-      echo "The push of commit $commit went through, but git could not read origin's main back (git ls-remote origin refs/heads/main), so it is not known what origin holds. git said:" >&2
-      printf '%s\n' "$GIT_READ_ERROR" | sed 's/^/  /' >&2
-    fi
-    echo "A push to a remote cannot be undone. Look at it yourself: git -C $site ls-remote origin refs/heads/main" >&2
-    return 1
-  fi
-  while read -r id ref; do
-    [[ "$ref" == refs/heads/main ]] && remote_main="$id"
-  done <<< "$GIT_READ_OUT"
-  if [[ "$remote_main" != "$commit" ]]; then
-    echo "origin holds another commit. This run pushed the verified commit $commit, but origin's main is ${remote_main:-not listed by git ls-remote at all}." >&2
-    echo "A push to a remote cannot be undone, and this run does nothing more. Do not announce the release before you know what the website builds: git -C $site ls-remote origin refs/heads/main" >&2
-    return 1
-  fi
-  echo "Pushed the release files (commit $commit), and origin's main is that commit. The website's own build publishes them; check its deploy before announcing the release."
-  current="$(git -C "$site" rev-parse HEAD 2>/dev/null || true)"
-  if [[ "$current" != "$commit" ]]; then
-    echo "Note: the website's HEAD is ${current:-unknown}, not the commit that was pushed. Something moved it after the read-back; origin received only the commit that was checked. Look at it yourself: git -C $site log --oneline -5" >&2
-  fi
-}
-
-# release_desktop_git_read <website> <git args...>: run `git -C <website> <args>` and keep its two streams
-# apart, so that a failure can be reported with git's own words. GIT_READ_OUT is what it printed (no trailing
-# newlines, no carriage returns) and GIT_READ_ERROR what it said on stderr (on a failure that said nothing,
-# "(git printed nothing)"); the status is git's. When not even a scratch folder can be made, git is not run at
-# all: the status is RELEASE_DESKTOP_NO_SCRATCH, which no run of git ends with, and GIT_READ_ERROR says so. The
-# callers tell that from a git that failed, and say "could not make a temp file: check TMPDIR" rather than
-# blame git. On success git's stderr, if any, is passed on to ours: a warning is not hidden.
-# 75 is sysexits' EX_TEMPFAIL ("temporary failure"); git exits with 0, 1, 128, 129 and the like, never 75.
-RELEASE_DESKTOP_NO_SCRATCH=75
-GIT_READ_OUT=""
-GIT_READ_ERROR=""
-release_desktop_git_read() {
-  local site="$1" scratch status=0
-  shift
-  GIT_READ_OUT=""
-  GIT_READ_ERROR=""
-  if ! scratch="$(mktemp -d)"; then
-    GIT_READ_ERROR="mktemp could not make a folder to read git's answer into"
-    return "$RELEASE_DESKTOP_NO_SCRATCH"
-  fi
-  git -C "$site" "$@" > "$scratch/out" 2> "$scratch/error" || status=$?
-  GIT_READ_OUT="$(tr -d '\r' < "$scratch/out")"
-  GIT_READ_ERROR="$(tr -d '\r' < "$scratch/error")"
-  rm -rf "$scratch"
-  if [[ "$status" -ne 0 ]]; then
-    [[ -n "$GIT_READ_ERROR" ]] || GIT_READ_ERROR="(git printed nothing)"
-  elif [[ -n "$GIT_READ_ERROR" ]]; then
-    printf '%s\n' "$GIT_READ_ERROR" >&2
-  fi
-  return "$status"
-}
-
-# The commit release_desktop_verify_commit read back and found to be the prepared release, '' until then.
-VERIFIED_COMMIT=""
-
-# release_desktop_committed_file_matches <website> <commit> <path> <file>: is <path>, as <commit> holds it,
-# byte for byte <file>? 0: yes. 1: no, it differs. 2: git could not read it, and COMMITTED_READ_ERROR is what
-# git said (a missing path in the commit included: git does not tell that from a repository it cannot read).
-# RELEASE_DESKTOP_NO_SCRATCH: not even a scratch folder could be made, so git was not asked (COMMITTED_READ_ERROR
-# says so): it is the temp folder that failed, not git.
-# The blob is read with `git cat-file blob <commit>:<path>`, never `git show <commit>:<path>`: show first
-# checks whether its argument could be a file name, and on Windows that stat of "<40 hex digits>:<path>" under
-# the checkout is refused as "Filename too long" when the checkout's own path is more than about 140
-# characters (the 40-digit id and the path in the website come on top of it, against the 260 of MAX_PATH).
-# git's output goes to a file, not through a pipe into cmp: cmp stops at the first byte that differs, and
-# a git that gets a broken pipe would then look like a git that failed.
-COMMITTED_READ_ERROR=""
-release_desktop_committed_file_matches() {
-  local site="$1" commit="$2" path="$3" file="$4" scratch status=0
-  COMMITTED_READ_ERROR=""
-  if ! scratch="$(mktemp -d)"; then
-    COMMITTED_READ_ERROR="mktemp could not make a folder to read the file into"
-    return "$RELEASE_DESKTOP_NO_SCRATCH"
-  fi
-  if ! git -C "$site" cat-file blob "$commit:$path" > "$scratch/blob" 2> "$scratch/error"; then
-    COMMITTED_READ_ERROR="$(tr -d '\r' < "$scratch/error")"
-    [[ -n "$COMMITTED_READ_ERROR" ]] || COMMITTED_READ_ERROR="(git printed nothing)"
-    status=2
-  elif ! cmp -s "$scratch/blob" "$file"; then
-    status=1
-  fi
-  rm -rf "$scratch"
-  return "$status"
-}
-
-# release_desktop_verify_commit <root> <website> <version> <parent>: the commit just made (HEAD, on top of
-# <parent>) is the prepared release and nothing else, before anything is pushed. The id of HEAD is read
-# once; every later read names that id (never HEAD, which another process may move), and on success the
-# id is in VERIFIED_COMMIT, for the push to use:
-#   * `git diff --name-status <parent> <commit>` lists exactly the three new files of the release folder
-#     (A) and latest.json (A or M);
-#   * each of those files, as the commit holds it (`git cat-file blob <commit>:<path>`, see
-#     release_desktop_committed_file_matches), is byte for byte the file of <root>/dist, and latest.json is
-#     byte for byte the record dist/release-<version>.feed.json.
-# This is what the checks made before the commit cannot see: a pre-commit hook of the website that
-# swaps a file or adds one, a flag git keeps out of status, a link in place of a file. On any mismatch
-# it undoes only the commit this run made, says what differed, and fails. When git itself cannot read a
-# file back, or cannot list what the commit changes (`git diff`), it does the same, but says that, with git's
-# own words (a read that fails is not a file that differs), and a rev:path argument is only ever given to
-# `cat-file`. The undo is a compare-and-swap,
-# `git update-ref HEAD <parent> <commit>`: HEAD moves back to <parent> only if it is still <commit>, and
-# like a soft reset it leaves the index and the work tree alone (the files stay staged). If HEAD is not
-# <commit> any more (a commit landed since the check), the swap fails, the user's commit stays where it
-# is, and the message says the undo did not happen. If HEAD is not exactly one commit on top of <parent>
-# to begin with it undoes nothing: the commits are not all this run's. That is also what happens when
-# `git rev-list`, the command that shows it, fails: nothing has been proved about HEAD, so nothing is undone,
-# and the message is git's own words, not a hook blamed for a git failure. Nor is git blamed when it was never
-# asked: a read that could not even make a scratch folder (TMPDIR names a folder that is not there, or a full
-# disk) says "could not make a temp file: check TMPDIR" (RELEASE_DESKTOP_NO_SCRATCH); the commit is undone or
-# kept exactly as for a read that git failed, since what is known about it is the same.
-release_desktop_verify_commit() {
-  local root="$1" site="$2" version="$3" parent="$4"
-  local feed="$RELEASE_DESKTOP_SITE_DIR/$RELEASE_DESKTOP_FEED" record="dist/release-$version.feed.json"
-  local commit listing line rel have="" want="" feed_listed=0 problems=() unreadable=() status listing_error="" listing_status=0
-  local no_scratch=() read_status listing_no_scratch=0
-  VERIFIED_COMMIT=""
-  commit="$(git -C "$site" rev-parse HEAD)" || return 1
-  read_status=0
-  release_desktop_git_read "$site" rev-list --parents -n 1 "$commit" -- || read_status=$?
-  if [[ "$read_status" -ne 0 ]]; then
-    if [[ "$read_status" == "$RELEASE_DESKTOP_NO_SCRATCH" ]]; then
-      echo "This run could not make a temp file: check TMPDIR. So git was not asked to read the website's history (git rev-list --parents -n 1 $commit), and the commit this run made cannot be checked. Nothing was pushed, and nothing was undone." >&2
-      echo "Fix the temp folder, then look at the website yourself: git -C $site log --oneline -5" >&2
-    else
-      echo "git could not read the website's history (git rev-list --parents -n 1 $commit), so the commit this run made cannot be checked. Nothing was pushed, and nothing was undone. git said:" >&2
-      printf '%s\n' "$GIT_READ_ERROR" | sed 's/^/  /' >&2
-      echo "That is git failing, not a git hook. Look at it yourself: git -C $site log --oneline -5" >&2
-    fi
-    return 1
-  fi
-  if [[ "$GIT_READ_OUT" != "$commit $parent" ]]; then
-    echo "The website's HEAD is not the one commit this run made on top of $parent (a git hook made more commits, or none was made). Nothing was pushed, and nothing was undone." >&2
-    echo "Look at it yourself: git -C $site log --oneline -5" >&2
-    return 1
-  fi
-
-  # HEAD is proved to be exactly one commit on <parent> from here on, so a failure below can be undone.
-  if release_desktop_git_read "$site" diff --name-status --no-renames "$parent" "$commit" --; then
-    listing="$GIT_READ_OUT"
-    while IFS= read -r line; do
-      [[ -n "$line" ]] || continue
-      if [[ "$line" == "A"$'\t'"$feed" || "$line" == "M"$'\t'"$feed" ]]; then
-        feed_listed=1
-      else
-        have+="$line"$'\n'
-      fi
-    done <<< "$listing"
-    for rel in "${STAGED_FILES[@]}"; do
-      want+="A"$'\t'"$RELEASE_DESKTOP_SITE_DIR/$rel"$'\n'
-    done
-    if [[ "$feed_listed" != 1 || "$(printf '%s' "$have" | LC_ALL=C sort)" != "$(printf '%s' "$want" | LC_ALL=C sort)" ]]; then
-      problems+=("the commit must add the three files of $RELEASE_DESKTOP_SITE_DIR/$version/ and add or change $feed, and nothing else; it changes:")
-      while IFS= read -r line; do
-        [[ -n "$line" ]] && problems+=("    $line")
-      done <<< "$listing"
-    fi
-  else
-    listing_status=$?
-    listing_error="$GIT_READ_ERROR"
-  fi
-  for rel in "${STAGED_FILES[@]}"; do
-    status=0
-    release_desktop_committed_file_matches "$site" "$commit" "$RELEASE_DESKTOP_SITE_DIR/$rel" "$root/dist/${rel#*/}" || status=$?
-    case "$status" in
-      0) ;;
-      1) problems+=("$RELEASE_DESKTOP_SITE_DIR/$rel, as committed, is not dist/${rel#*/}") ;;
-      "$RELEASE_DESKTOP_NO_SCRATCH") no_scratch+=("$RELEASE_DESKTOP_SITE_DIR/$rel") ;;
-      *) unreadable+=("$RELEASE_DESKTOP_SITE_DIR/$rel: $COMMITTED_READ_ERROR") ;;
-    esac
-  done
-  status=0
-  release_desktop_committed_file_matches "$site" "$commit" "$feed" "$root/$record" || status=$?
-  case "$status" in
-    0) ;;
-    1) problems+=("$feed, as committed, is not $record") ;;
-    "$RELEASE_DESKTOP_NO_SCRATCH") no_scratch+=("$feed") ;;
-    *) unreadable+=("$feed: $COMMITTED_READ_ERROR") ;;
+  facts="${facts//$'\r'/}"
+  case "$facts" in
+    "PUBLIC false") return 0 ;;
+    "PUBLIC true")
+      echo "$RELEASE_DESKTOP_REPO has no commit yet, and a release needs one for its tag. Give it a README (gh repo create --add-readme does)." >&2
+      ;;
+    *)
+      echo "$RELEASE_DESKTOP_REPO must be public, and gh says '$facts': installed apps download the feed and the installer without a token." >&2
+      ;;
   esac
-  # A listing that git failed to give, and one that could not be asked for (no scratch folder), are told apart.
-  if [[ -n "$listing_error" && "$listing_status" == "$RELEASE_DESKTOP_NO_SCRATCH" ]]; then
-    listing_no_scratch=1
-  fi
+  return 1
+}
 
-  if [[ ${#problems[@]} -gt 0 || ${#unreadable[@]} -gt 0 || ${#no_scratch[@]} -gt 0 || -n "$listing_error" ]]; then
-    if [[ ${#problems[@]} -gt 0 ]]; then
-      echo "The commit this run made is not the release that was prepared. Nothing was pushed:" >&2
-      printf '  %s\n' "${problems[@]}" >&2
+# Every release of the releases repository, one line each: its tag, draft and prerelease (true or false),
+# tab separated.
+RELEASES_LISTING=""
+# release_desktop_list_releases: read RELEASES_LISTING. Drafts are listed too (the owner sees them), so
+# a tag that is not in it has no release: an empty list is an answer, not a failure to ask.
+release_desktop_list_releases() {
+  RELEASES_LISTING=""
+  if ! RELEASES_LISTING="$(release_desktop_gh api --paginate "repos/$RELEASE_DESKTOP_REPO/releases?per_page=100" \
+    --jq '.[] | [.tag_name, (.draft | tostring), (.prerelease | tostring)] | @tsv')"; then
+    RELEASES_LISTING=""
+    echo "gh could not list the releases of $RELEASE_DESKTOP_REPO." >&2
+    return 1
+  fi
+  RELEASES_LISTING="${RELEASES_LISTING//$'\r'/}"
+}
+
+# release_desktop_find <tag>: the releases of RELEASES_LISTING named <tag>. FOUND_COUNT is how many (drafts
+# can share a tag), FOUND_DRAFT and FOUND_PRERELEASE are the flags of the last one (true or false), and
+# FOUND_STATE says what it is in words.
+FOUND_COUNT=0
+FOUND_DRAFT=""
+FOUND_PRERELEASE=""
+FOUND_STATE=""
+release_desktop_find() {
+  local tag="$1" name draft prerelease
+  FOUND_COUNT=0
+  FOUND_DRAFT=""
+  FOUND_PRERELEASE=""
+  FOUND_STATE="none"
+  while IFS=$'\t' read -r name draft prerelease; do
+    if [[ -n "$name" && "$name" == "$tag" ]]; then
+      FOUND_COUNT=$((FOUND_COUNT + 1))
+      FOUND_DRAFT="$draft"
+      FOUND_PRERELEASE="$prerelease"
     fi
-    if [[ "$listing_no_scratch" == 1 ]]; then
-      echo "This run could not make a temp file: check TMPDIR. So git was not asked what the commit this run made changes (git diff --name-status $parent $commit), and the commit cannot be checked. Nothing was pushed." >&2
-    elif [[ -n "$listing_error" ]]; then
-      echo "git could not list what the commit this run made changes (git diff --name-status $parent $commit), so the commit cannot be checked. Nothing was pushed. git said:" >&2
-      printf '%s\n' "$listing_error" | sed 's/^/  /' >&2
+  done <<< "$RELEASES_LISTING"
+  if [[ "$FOUND_COUNT" -gt 0 ]]; then
+    case "$FOUND_DRAFT-$FOUND_PRERELEASE" in
+      true-true) FOUND_STATE="a draft of a beta" ;;
+      true-*) FOUND_STATE="a draft" ;;
+      *-true) FOUND_STATE="a published beta" ;;
+      *) FOUND_STATE="a published release" ;;
+    esac
+  fi
+}
+
+# release_desktop_newest <true|false>: the highest version among the published releases v<version> that
+# are betas (true) or not (false), by `sort -V`; nothing when there is none.
+release_desktop_newest() {
+  local kind="$1" name draft prerelease
+  while IFS=$'\t' read -r name draft prerelease; do
+    if [[ "$name" == v* && "$draft" == false && "$prerelease" == "$kind" ]]; then
+      printf '%s\n' "${name#v}"
     fi
-    if [[ ${#no_scratch[@]} -gt 0 ]]; then
-      echo "This run could not make a temp file: check TMPDIR. So git was not asked to read ${#no_scratch[@]} file(s) back from the commit this run made, and the commit cannot be checked. Nothing was pushed:" >&2
-      printf '  %s\n' "${no_scratch[@]}" >&2
-    fi
-    if [[ ${#unreadable[@]} -gt 0 ]]; then
-      echo "git could not read ${#unreadable[@]} file(s) back from the commit this run made, so the commit cannot be checked. Nothing was pushed. git said:" >&2
-      printf '  %s\n' "${unreadable[@]}" >&2
-    fi
-    if git -C "$site" update-ref -m "release-desktop: undo $version" HEAD "$parent" "$commit"; then
-      echo "That commit was undone (git update-ref HEAD $parent $commit); its files are staged in the website again." >&2
-      if [[ ${#problems[@]} -gt 0 ]]; then
-        echo "A git hook of the website, or a change made while this ran, is the likely cause." >&2
-      else
-        if [[ ${#unreadable[@]} -gt 0 || ( -n "$listing_error" && "$listing_no_scratch" != 1 ) ]]; then
-          echo "That is git failing, not a file that differs. Fix what git reported, then publish again." >&2
-        fi
-        if [[ ${#no_scratch[@]} -gt 0 || "$listing_no_scratch" == 1 ]]; then
-          echo "That is the temp folder failing, not a file that differs. Fix TMPDIR, then publish again." >&2
-        fi
-      fi
+  done <<< "$RELEASES_LISTING" | sort -V | tail -1
+}
+
+# release_desktop_check_not_older <version>: no published release of this channel is newer than <version>.
+# Publishing an older version would move the feed back: installed apps would not take it, and new
+# installs would be offered nothing newer than it.
+release_desktop_check_not_older() {
+  local version="$1" kind=false newest name="release"
+  if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
+    kind=true
+    name="beta"
+  fi
+  newest="$(release_desktop_newest "$kind")"
+  if [[ -n "$newest" && "$newest" != "$version" && "$(printf '%s\n' "$newest" "$version" | sort -V | tail -1)" == "$newest" ]]; then
+    echo "$RELEASE_DESKTOP_REPO has a newer $name, v$newest, than $version; a feed is never moved back. Raise the version in desktop/Cargo.toml (desktop-version)." >&2
+    return 1
+  fi
+}
+
+# ─── release-desktop --publish ──────────────────────────────────────────────
+
+# What release_desktop_check_prepared found in dist/, for the publish run.
+PREPARED_SETUP=""
+PREPARED_SIG=""
+PREPARED_ZIP=""
+PREPARED_RECORD=""
+
+# release_desktop_check_prepared <root> <version>: dist/ holds what the prepare run of this channel left for
+# <version> (the caller passes the version of desktop/Cargo.toml):
+#   * the record of this channel, and not the other channel's as well: a version is published as what it
+#     was prepared as;
+#   * exactly one installer of <version>, its .sig, which carries version:<version> in its signed comment,
+#     and the source zip;
+#   * a record that is the feed a prepare run writes for these facts: this installer's platform and no
+#     other, the address of the installer in release v<version>, the content of the .sig, exactly the keys
+#     a prepare run writes (see RELEASE_DESKTOP_JS_FEED).
+release_desktop_check_prepared() {
+  local root="$1" version="$2" record other prepared_as flags prepare_flags="" setup="" count=0 candidate platform url
+  PREPARED_SETUP=""
+  PREPARED_SIG=""
+  PREPARED_ZIP=""
+  PREPARED_RECORD=""
+  record="$(release_desktop_record "$root" "$version")"
+  if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
+    other="$root/dist/release-$version.feed.json"
+    prepared_as="a stable release"
+    flags="--publish"
+    prepare_flags=" --beta"
+  else
+    other="$root/dist/release-$version.beta.feed.json"
+    prepared_as="a beta"
+    flags="--publish --beta"
+  fi
+  if [[ ! -f "$record" ]]; then
+    if [[ -f "$other" ]]; then
+      echo "Version $version was prepared as $prepared_as (dist/${other##*/}), and is published as what it was prepared as:" >&2
+      echo "  bash ./scripts/build.sh release-desktop $flags" >&2
     else
-      echo "The undo did not happen: HEAD is not $commit any more (something moved it after this run's commit; a commit of yours, a hook or another git process), or git could not lock it. Nothing else was changed." >&2
-      echo "The commit this run made is $commit, and it is still in the website's history. Look at it yourself: git -C $site log --oneline -5" >&2
-      if [[ ${#problems[@]} -gt 0 ]]; then
-        echo "A git hook of the website, or a change made while this ran, is the likely cause." >&2
-      fi
+      echo "Nothing is prepared for $version: dist/${record##*/} does not exist." >&2
+      echo "Run the prepare step first: bash ./scripts/build.sh release-desktop --notes <file>$prepare_flags" >&2
     fi
     return 1
   fi
-  VERIFIED_COMMIT="$commit"
+  if [[ -f "$other" ]]; then
+    echo "dist/ holds a feed of $version for both channels (${record##*/} and ${other##*/}), and a prepare run leaves one. Prepare the release again." >&2
+    return 1
+  fi
+  for candidate in "$root/dist/ai-bridge-desktop-$version-windows-"*"-setup.exe"; do
+    if [[ -f "$candidate" ]]; then
+      setup="$candidate"
+      count=$((count + 1))
+    fi
+  done
+  if [[ "$count" -ne 1 ]]; then
+    echo "dist/ must hold exactly one ai-bridge-desktop-$version-windows-<arch>-setup.exe, and holds $count. Prepare the release again." >&2
+    return 1
+  fi
+  if [[ ! -f "$setup.sig" || -z "$(tr -d '[:space:]' < "$setup.sig")" ]]; then
+    echo "dist/${setup##*/}.sig does not exist or is empty. Prepare the release again." >&2
+    return 1
+  fi
+  if [[ ! -f "$root/dist/ai-bridge-desktop-$version-source.zip" ]]; then
+    echo "dist/ai-bridge-desktop-$version-source.zip does not exist. Do not clear dist/ between the two runs; prepare the release again." >&2
+    return 1
+  fi
+  # The signature is for this version: every installed app checks the version inside it.
+  release_desktop_sig_check "$setup.sig" "$version" || return 1
+  platform="$(release_desktop_setup_platform "${setup##*/}")" || return 1
+  url="$(release_desktop_asset_url "$version" "${setup##*/}")"
+  if release_desktop_feed_has_problem "$record" "$version" "$platform" "$url" "$setup.sig"; then
+    echo "dist/${record##*/}, the feed the prepare run wrote, $FEED_PROBLEM." >&2
+    echo "Refusing to publish a feed that was edited after the prepare run, or is not this release's. Prepare the release again." >&2
+    return 1
+  fi
+  PREPARED_SETUP="$setup"
+  PREPARED_SIG="$setup.sig"
+  PREPARED_ZIP="$root/dist/ai-bridge-desktop-$version-source.zip"
+  PREPARED_RECORD="$record"
+}
+
+# release_desktop_publish_run <root> <version>: the --publish run. In this order, and the first thing wrong
+# refuses it, with the reason:
+#   1. dist/ holds what the prepare run of this channel left (release_desktop_check_prepared);
+#   2. the releases repository can be published to, no release of this channel there is newer, and a
+#      release v<ver> that exists already is of this channel and is the only one of its tag;
+#   3. release v<ver> is made, as a draft that only the owner sees, with the files: the installer, its
+#      .sig, the source zip and, for a stable release, the feed as latest.json. A release that exists is
+#      taken up as it is;
+#   4. the release holds exactly these files, byte for byte (release_desktop_verify_release); a draft this
+#      run made and could not verify is deleted, and a release that exists is never replaced;
+#   5. a draft is published: a stable release is marked Latest, which moves the public feed in one step; a
+#      beta is a prerelease and never Latest. A release that was published already is left as it is;
+#   6. on a beta, the latest.json of the release tagged beta is replaced (release_desktop_update_beta_feed);
+#   7. the feed and the installer are downloaded from the public addresses, as an installed app does, and
+#      must be the record and the installer of dist/ (release_desktop_read_back).
+release_desktop_publish_run() {
+  local root="$1" version="$2"
+  local tag="v$2" kind=false scratch created=0 feed_url status=0 assets=() create=() edit=()
+  release_desktop_check_prepared "$root" "$version" || return 1
+  release_desktop_check_repository || return 1
+  release_desktop_list_releases || return 1
+  release_desktop_check_not_older "$version" || return 1
+  if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then kind=true; fi
+  release_desktop_find "$tag"
+  if [[ "$FOUND_COUNT" -gt 1 ]]; then
+    echo "$RELEASE_DESKTOP_REPO has $FOUND_COUNT releases tagged $tag (drafts can share a tag). Delete the drafts that are not this release yourself (gh release list --repo $RELEASE_DESKTOP_REPO), then publish again." >&2
+    return 1
+  fi
+  if [[ "$FOUND_COUNT" == 1 && "$FOUND_PRERELEASE" != "$kind" ]]; then
+    echo "$RELEASE_DESKTOP_REPO already has a release $tag, $FOUND_STATE. A version is published once, and a beta reaches stable as a new version." >&2
+    return 1
+  fi
+
+  if ! scratch="$(mktemp -d)"; then
+    echo "This run could not make a temp folder: check TMPDIR. Nothing was uploaded." >&2
+    return 1
+  fi
+  # The feed is uploaded under the name installed apps ask for.
+  if ! cp "$PREPARED_RECORD" "$scratch/latest.json"; then
+    rm -rf "$scratch"
+    return 1
+  fi
+  assets=("$PREPARED_SETUP" "$PREPARED_SIG" "$PREPARED_ZIP")
+  if [[ "$RELEASE_DESKTOP_BETA" == 0 ]]; then assets+=("$scratch/latest.json"); fi
+  echo "Publishing $tag to $RELEASE_DESKTOP_REPO, exactly as it was prepared:"
+  printf '  %s\n' "${assets[@]##*/}"
+
+  # 3. The draft.
+  if [[ "$FOUND_COUNT" == 0 ]]; then
+    created=1
+    if ! release_desktop_node "$RELEASE_DESKTOP_JS_NOTES" "$PREPARED_RECORD" "$scratch/notes.md"; then
+      echo "The notes of dist/${PREPARED_RECORD##*/} could not be read. Nothing was uploaded." >&2
+      rm -rf "$scratch"
+      return 1
+    fi
+    create=(release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --draft --notes-file "$scratch/notes.md")
+    if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
+      create+=(--title "AI Bridge $version (beta)" --prerelease)
+    else
+      create+=(--title "AI Bridge $version")
+    fi
+    if ! release_desktop_gh "${create[@]}" "${assets[@]}"; then
+      echo "gh could not make release $tag a draft with its files." >&2
+      release_desktop_drop_own_draft "$tag"
+      rm -rf "$scratch"
+      return 1
+    fi
+    FOUND_DRAFT=true
+  else
+    echo "Release $tag exists already ($FOUND_STATE): it is taken up if it holds exactly these files."
+  fi
+
+  # 4. What the release holds.
+  if ! release_desktop_verify_release "$tag" "$scratch" "${assets[@]}"; then
+    if [[ "$created" == 1 ]]; then
+      release_desktop_drop_own_draft "$tag"
+    else
+      echo "Nothing was changed: a release that exists is never replaced. If it is a draft a publish run left, delete it yourself (gh release delete $tag --repo $RELEASE_DESKTOP_REPO --yes), then publish again." >&2
+    fi
+    rm -rf "$scratch"
+    return 1
+  fi
+
+  # 5. Publish.
+  if [[ "$FOUND_DRAFT" == true ]]; then
+    edit=(release edit "$tag" --repo "$RELEASE_DESKTOP_REPO" --draft=false)
+    if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then edit+=(--latest=false); else edit+=(--latest); fi
+    if ! release_desktop_gh "${edit[@]}"; then
+      echo "gh could not publish the draft $tag. It holds exactly these files, checked; publish again to finish, and it is taken up as it is. Look at it: gh release view $tag --repo $RELEASE_DESKTOP_REPO" >&2
+      rm -rf "$scratch"
+      return 1
+    fi
+    echo "Published $tag."
+  else
+    echo "$tag was published already, with exactly these files, and is left as it is."
+  fi
+
+  # 6. The beta feed.
+  feed_url="$RELEASE_DESKTOP_FEED_URL"
+  if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
+    feed_url="$RELEASE_DESKTOP_BETA_FEED_URL"
+    if ! release_desktop_update_beta_feed "$scratch/latest.json" "$version"; then
+      rm -rf "$scratch"
+      return 1
+    fi
+  fi
+  rm -rf "$scratch"
+
+  # 7. What installed apps get.
+  release_desktop_read_back "$feed_url" "$PREPARED_RECORD" \
+    "$(release_desktop_asset_url "$version" "${PREPARED_SETUP##*/}")" "$PREPARED_SETUP" || status=1
+  if [[ "$status" != 0 ]]; then return 1; fi
+  echo "Release $version is live: $feed_url serves it, and its installer downloads byte for byte as it was built."
+  echo "  $RELEASE_DESKTOP_BASE_URL/tag/$tag"
+}
+
+# release_desktop_verify_release <tag> <scratch folder> <file...>: release <tag> holds exactly these files,
+# by name, and each, downloaded back with gh, is byte for byte the local file. A draft is read as its owner
+# sees it, before anyone else can.
+release_desktop_verify_release() {
+  local tag="$1" scratch="$2" have want file line problems=()
+  shift 2
+  if ! have="$(release_desktop_gh release view "$tag" --repo "$RELEASE_DESKTOP_REPO" --json assets --jq '.assets[].name')"; then
+    echo "gh could not list the files of release $tag." >&2
+    return 1
+  fi
+  have="$(printf '%s\n' "${have//$'\r'/}" | sed '/^$/d' | LC_ALL=C sort)"
+  want="$(for file in "$@"; do printf '%s\n' "${file##*/}"; done | LC_ALL=C sort)"
+  if [[ "$have" != "$want" ]]; then
+    echo "Release $tag must hold exactly these files:" >&2
+    while IFS= read -r line; do echo "  $line" >&2; done <<< "$want"
+    echo "and holds:" >&2
+    while IFS= read -r line; do echo "  ${line:-(nothing)}" >&2; done <<< "$have"
+    return 1
+  fi
+  rm -rf "$scratch/back"
+  mkdir -p "$scratch/back"
+  if ! release_desktop_gh release download "$tag" --repo "$RELEASE_DESKTOP_REPO" --dir "$scratch/back"; then
+    echo "gh could not download the files of release $tag back." >&2
+    return 1
+  fi
+  for file in "$@"; do
+    if ! cmp -s "$scratch/back/${file##*/}" "$file"; then problems+=("${file##*/}"); fi
+  done
+  if [[ ${#problems[@]} -gt 0 ]]; then
+    echo "Release $tag does not hold the files that were built here; these differ from dist/:" >&2
+    printf '  %s\n' "${problems[@]}" >&2
+    return 1
+  fi
+}
+
+# release_desktop_drop_own_draft <tag>: delete the draft this run made, which nobody but the owner has seen.
+# Only ever that draft: the releases are listed again, and anything but one draft of <tag> is left alone.
+release_desktop_drop_own_draft() {
+  local tag="$1"
+  if release_desktop_list_releases; then
+    release_desktop_find "$tag"
+    if [[ "$FOUND_COUNT" == 0 ]]; then
+      echo "No release $tag was left in $RELEASE_DESKTOP_REPO. Nothing was published." >&2
+      return 0
+    fi
+    if [[ "$FOUND_COUNT" == 1 && "$FOUND_DRAFT" == true ]] \
+      && release_desktop_gh release delete "$tag" --repo "$RELEASE_DESKTOP_REPO" --yes; then
+      echo "The draft $tag this run made was deleted; nobody but you had seen it. Nothing was published." >&2
+      return 0
+    fi
+  fi
+  echo "The draft $tag this run made could not be deleted, and nothing was published. Look at it yourself: gh release view $tag --repo $RELEASE_DESKTOP_REPO" >&2
+}
+
+# release_desktop_update_beta_feed <latest.json> <version>: put the beta feed into the release tagged beta, a
+# published prerelease that holds only it; the first beta makes it. --clobber deletes the old file before
+# it uploads the new one, so for a moment the app finds no beta feed and takes the stable answer.
+release_desktop_update_beta_feed() {
+  local feed="$1" version="$2" tag="$RELEASE_DESKTOP_BETA_TAG"
+  release_desktop_list_releases || return 1
+  release_desktop_find "$tag"
+  if [[ "$FOUND_COUNT" == 0 ]]; then
+    if release_desktop_gh release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --prerelease --latest=false \
+      --title "Beta feed" \
+      --notes "The update feed of the beta channel. Every beta replaces latest.json here; its installer is in the release of its version." \
+      "$feed"; then
+      return 0
+    fi
+    echo "gh could not make the release $tag with the beta feed. v$version is published; publish again to finish." >&2
+    return 1
+  fi
+  if [[ "$FOUND_COUNT" != 1 || "$FOUND_DRAFT" != false || "$FOUND_PRERELEASE" != true ]]; then
+    echo "The release tagged $tag in $RELEASE_DESKTOP_REPO must be one published prerelease, and it is $FOUND_STATE (of $FOUND_COUNT). Put it right on GitHub, then publish again: v$version is published, and the beta feed is not moved yet." >&2
+    return 1
+  fi
+  if ! release_desktop_gh release upload "$tag" "$feed" --repo "$RELEASE_DESKTOP_REPO" --clobber; then
+    echo "gh could not replace the beta feed. v$version is published; publish again to finish." >&2
+    return 1
+  fi
+}
+
+# release_desktop_read_back <feed url> <record> <installer url> <installer>: the public addresses serve what
+# was built, downloaded as an installed app downloads them. GitHub can take a moment to serve a release
+# that was just published, so it asks up to RELEASE_DESKTOP_READBACK_TRIES times,
+# RELEASE_DESKTOP_READBACK_WAIT seconds apart. A release that is public is not taken back by this run: on a
+# failure it says what it found, and stops.
+release_desktop_read_back() {
+  local feed_url="$1" record="$2" setup_url="$3" setup="$4" scratch try=1 feed_ok=0 setup_ok=0
+  if ! scratch="$(mktemp -d)"; then
+    echo "The release is published, but this run could not make a temp folder (check TMPDIR), so the public addresses were not read back. Look at them yourself: curl -fsSL $feed_url" >&2
+    return 1
+  fi
+  while true; do
+    if [[ "$feed_ok" == 0 ]] && release_desktop_fetch "$feed_url" "$scratch/feed" 2>"$scratch/feed.error" \
+      && cmp -s "$scratch/feed" "$record"; then
+      feed_ok=1
+    fi
+    if [[ "$setup_ok" == 0 ]] && release_desktop_fetch "$setup_url" "$scratch/setup" 2>"$scratch/setup.error" \
+      && cmp -s "$scratch/setup" "$setup"; then
+      setup_ok=1
+    fi
+    if [[ "$feed_ok" == 1 && "$setup_ok" == 1 ]] || [[ "$try" -ge "$RELEASE_DESKTOP_READBACK_TRIES" ]]; then
+      break
+    fi
+    try=$((try + 1))
+    sleep "$RELEASE_DESKTOP_READBACK_WAIT"
+  done
+  if [[ "$feed_ok" == 0 ]]; then
+    echo "The release is published, but $feed_url does not serve dist/${record##*/} (asked $try times). Installed apps read that address." >&2
+    release_desktop_read_back_found "$scratch/feed"
+  fi
+  if [[ "$setup_ok" == 0 ]]; then
+    echo "The release is published, but $setup_url does not serve dist/${setup##*/} (asked $try times). Installed apps download the update from there." >&2
+    release_desktop_read_back_found "$scratch/setup"
+  fi
+  rm -rf "$scratch"
+  if [[ "$feed_ok" == 0 || "$setup_ok" == 0 ]]; then
+    echo "This run takes nothing back. Look at it yourself: curl -fsSL $feed_url, and gh release list --repo $RELEASE_DESKTOP_REPO" >&2
+    return 1
+  fi
+}
+
+# release_desktop_read_back_found <download>: what a download that was not the expected file got: the
+# error, or that the bytes differ.
+release_desktop_read_back_found() {
+  if [[ -s "$1.error" ]]; then
+    sed 's/^/  /' "$1.error" >&2
+  elif [[ -f "$1" ]]; then
+    echo "  It serves other bytes ($(wc -c < "$1" | tr -d ' ') of them)." >&2
+  fi
 }

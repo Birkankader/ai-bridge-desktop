@@ -117,7 +117,7 @@ and check any new external command against this all-environment checklist. Revie
 
 ### 7. Public Contracts and Secrets (required)
 
-- The update feed URL `https://birkankader.com/apps/ai-bridge/latest.json`, the identifier `com.birkankader.ai-bridge.desktop`, the `latest.json` and `<ver>/` layout, the artifact names (`ai-bridge-desktop-<ver>-windows-<arch>-setup.exe`, `.sig`, `-source.zip`) and the `~/.ai-bridge` names are unchanged. Any change to them is a separate, deliberate decision of the user.
+- The update feed URL `https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json`, the releases repository `Birkankader/ai-bridge-releases` and its `beta` release (the beta feed `https://github.com/Birkankader/ai-bridge-releases/releases/download/beta/latest.json`), the identifier `com.birkankader.ai-bridge.desktop`, the release layout (tag `v<ver>`, the `latest.json` asset), the asset names (`ai-bridge-desktop-<ver>-windows-<arch>-setup.exe`, `.sig`, `ai-bridge-desktop-<ver>-source.zip`) and the `~/.ai-bridge` names are unchanged. Any change to them is a separate, deliberate decision of the user.
 - `tauri.conf.json` has no `version` (the single source is `[workspace.package]` in `desktop/Cargo.toml`).
 - No private key, token, `.env` file or personal path is in the diff. `desktop/src-tauri/tauri.updater.conf.json` may hold the public key only.
 

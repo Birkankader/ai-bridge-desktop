@@ -150,7 +150,7 @@ pub struct UpdateInfo {
 }
 
 /// Which feed a check reads (the global setting `updateChannel`). Stable reads the public feed
-/// and only that; beta also reads the sibling feed, with the same signing key.
+/// and only that; beta also reads the beta feed, with the same signing key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum UpdateChannel {
     #[default]

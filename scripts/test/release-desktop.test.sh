@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Tests of scripts/release-desktop.sh: the updater configuration checks and `release-desktop`,
-# against temporary git repositories (one for this repository, one for the website). The two
-# functions that run real builds are replaced, so nothing here builds, signs, needs a key or the
-# network, and nothing is pushed anywhere. Run: bash ./scripts/build.sh script-test
+# Tests of scripts/release-desktop.sh: the updater configuration checks and `release-desktop`, against
+# temporary git repositories standing in for this one and a stand-in for GitHub (release_desktop_gh and
+# release_desktop_fetch are replaced by functions that keep releases in a temporary folder). The two
+# functions that run real builds are replaced too, so nothing here builds, signs, needs a key or the
+# network, and nothing reaches GitHub. Run: bash ./scripts/build.sh script-test
 #
 # The notes shellcheck makes at info level are how this file is written: `... && pass || fail` after a
 # subshell whose last command is a test, `bash -c '...'` with the program in single quotes, and the key
@@ -40,32 +41,13 @@ new_root() {
   mkdir -p "$root/desktop/src-tauri" "$root/dist"
   git -C "$root" init -q -b main
   git -C "$root" config core.autocrlf false
-  printf '{ "plugins": { "updater": { "pubkey": "%s", "endpoints": ["https://birkankader.com/apps/ai-bridge/latest.json"], "requireSignedVersion": true } } }\n' \
-    "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IFRFU1QKUldUZXN0S2V5" \
+  printf '{ "plugins": { "updater": { "pubkey": "%s", "endpoints": ["%s"], "requireSignedVersion": true } } }\n' \
+    "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IFRFU1QKUldUZXN0S2V5" "$RELEASE_DESKTOP_FEED_URL" \
     > "$root/$UPDATER_CONF_REL"
   printf 'dist/\n' > "$root/.gitignore"
   git -C "$root" add -A
   git_quiet -C "$root" commit -m init
   echo "$root"
-}
-
-# native_path_length <path>: the number of characters of the path as git is given it: on Windows its C:\... form.
-native_path_length() {
-  local native
-  native="$(cygpath -w "$1" 2>/dev/null)" || native="$1"
-  echo "${#native}"
-}
-
-# A repository standing in for the website.
-new_site() {
-  local site="$TMP/site-$1"
-  mkdir -p "$site"
-  git -C "$site" init -q -b main
-  git -C "$site" config core.autocrlf false
-  echo "site" > "$site/README.md"
-  git -C "$site" add -A
-  git_quiet -C "$site" commit -m init
-  echo "$site"
 }
 
 # The .sig of a Tauri-signed installer: the base64 (wrapped over several lines, as `base64` writes it) of
@@ -78,36 +60,280 @@ good_comment() { # good_comment <version>: what the Tauri CLI writes
   printf 'timestamp:1700000000\tfile:ai-bridge-desktop-%s-windows-x64-setup.exe\tversion:%s' "$1" "$1"
 }
 
-BUILD_CALLS=0
-ZIP_CALLS=0
-# The stand-ins for the two real builds. They leave what the real ones leave in dist/. FAKE_SIGN=0
+# The stand-ins for the two real builds. They leave what the real ones leave in dist/, and write a line
+# into $TMP/calls (a run happens in a subshell, so a count in a variable would be lost). FAKE_SIGN=0
 # leaves no .sig; FAKE_SIG_COMMENT is the trusted comment of the .sig (by default it signs the version).
 release_desktop_build() {
-  BUILD_CALLS=$((BUILD_CALLS + 1))
-  echo "installer bytes" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-windows-${FAKE_ARCH:-x64}-setup.exe"
+  echo build >> "$TMP/calls"
+  echo "installer bytes $FAKE_VERSION" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-windows-${FAKE_ARCH:-x64}-setup.exe"
   if [[ "${FAKE_SIGN:-1}" == 1 ]]; then
     fake_sig "${FAKE_SIG_COMMENT-$(good_comment "$FAKE_VERSION")}" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-windows-${FAKE_ARCH:-x64}-setup.exe.sig"
   fi
 }
 release_desktop_source_zip() {
-  ZIP_CALLS=$((ZIP_CALLS + 1))
-  echo "zip bytes" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-source.zip"
+  echo zip >> "$TMP/calls"
+  echo "zip bytes $FAKE_VERSION" > "$1/dist/ai-bridge-desktop-$FAKE_VERSION-source.zip"
 }
 FAKE_VERSION="0.13.0"
+
+# ─── A stand-in for GitHub ──────────────────────────────────────────────────
+# The releases of the releases repository are folders under $GH_STORE, r1, r2, ... (drafts can share a
+# tag, so a folder is not named by its tag), each with the files tag, draft, prerelease (true or false),
+# title, notes and assets/<name>; $GH_STORE/latest names the folder of the release marked Latest.
+# The fake gh takes exactly the command lines the script uses and fails on any other, so a changed
+# command line shows up here. Every call is written to $GH_STORE/log.
+#   GH_FAIL_ON          a gh subcommand (create, view, download, edit, upload, delete) that fails
+#   GH_PARTIAL_CREATE=1 `release create` makes the draft with its first file only, then fails
+#   GH_TAMPER           a file name whose bytes GitHub stores changed
+#   GH_NO_LATEST=1      `release edit --latest` publishes, but GitHub does not move Latest
+#   GH_SERVE_TAMPER=1   the public addresses serve other bytes than what was stored
+#   GH_VISIBILITY, GH_EMPTY, GH_NO_REPO   what `repo view` says
+GH_STORE=""
+GH_FAIL_ON=""
+GH_PARTIAL_CREATE=""
+GH_TAMPER=""
+GH_NO_LATEST=""
+GH_SERVE_TAMPER=""
+GH_VISIBILITY="PUBLIC"
+GH_EMPTY="false"
+GH_NO_REPO=""
+RELEASE_DESKTOP_READBACK_TRIES=2
+RELEASE_DESKTOP_READBACK_WAIT=0
+
+new_github() { # new_github <name>: an empty releases repository
+  GH_STORE="$TMP/github-$1"
+  mkdir -p "$GH_STORE"
+  : > "$GH_STORE/log"
+}
+
+# gh_folder <tag>: the folder of the last release with that tag; nothing, and status 1, when there is none.
+gh_folder() {
+  local dir found=""
+  for dir in "$GH_STORE"/r*; do
+    if [[ -f "$dir/tag" && "$(cat "$dir/tag")" == "$1" ]]; then found="$dir"; fi
+  done
+  [[ -n "$found" ]] && echo "$found"
+}
+
+# gh_add <tag> <draft> <prerelease> <file...>: a release, as GitHub keeps it. Prints its folder.
+gh_add() {
+  local tag="$1" draft="$2" prerelease="$3" next dir file
+  shift 3
+  next=$(( $(cat "$GH_STORE/next" 2>/dev/null || echo 0) + 1 ))
+  echo "$next" > "$GH_STORE/next"
+  dir="$GH_STORE/r$next"
+  mkdir -p "$dir/assets"
+  echo "$tag" > "$dir/tag"
+  echo "$draft" > "$dir/draft"
+  echo "$prerelease" > "$dir/prerelease"
+  for file in "$@"; do
+    cp "$file" "$dir/assets/${file##*/}"
+    if [[ -n "$GH_TAMPER" && "${file##*/}" == "$GH_TAMPER" ]]; then echo "tampered" >> "$dir/assets/${file##*/}"; fi
+  done
+  echo "$dir"
+}
+
+# gh_seed <tag> <draft> <prerelease> [latest]: a release made by hand, with files of its own.
+gh_seed() {
+  local dir
+  mkdir -p "$TMP/seed/$1"
+  echo "installer of $1" > "$TMP/seed/$1/ai-bridge-desktop-${1#v}-windows-x64-setup.exe"
+  echo '{"version":"'"${1#v}"'"}' > "$TMP/seed/$1/latest.json"
+  dir="$(gh_add "$1" "$2" "$3" "$TMP/seed/$1/ai-bridge-desktop-${1#v}-windows-x64-setup.exe" "$TMP/seed/$1/latest.json")"
+  if [[ "${4:-}" == latest ]]; then echo "${dir##*/}" > "$GH_STORE/latest"; fi
+}
+
+# gh_state: everything GitHub holds, as text: what a refused run must not change.
+gh_state() {
+  local dir file
+  for dir in "$GH_STORE"/r*; do
+    [[ -d "$dir" ]] || continue
+    echo "${dir##*/} $(cat "$dir/tag") draft=$(cat "$dir/draft") prerelease=$(cat "$dir/prerelease")"
+    for file in "$dir"/assets/*; do
+      if [[ -f "$file" ]]; then echo "  ${file##*/} $(cksum < "$file")"; fi
+    done
+  done
+  echo "latest=$(cat "$GH_STORE/latest" 2>/dev/null)"
+}
+
+gh_fail_if() { # gh_fail_if <subcommand>: fail as gh does when the network or the API fails
+  if [[ "$GH_FAIL_ON" == "$1" ]]; then
+    echo "HTTP 502: Bad Gateway (fake)" >&2
+    return 0
+  fi
+  return 1
+}
+
+release_desktop_gh() {
+  echo "gh $*" >> "$GH_STORE/log"
+  case "${1:-} ${2:-}" in
+    "repo view")
+      if [[ "$*" != "repo view $RELEASE_DESKTOP_REPO --json visibility,isEmpty --jq .visibility + \" \" + (.isEmpty | tostring)" ]]; then
+        echo "fake gh: unexpected command line: gh $*" >&2
+        return 64
+      fi
+      if [[ "$GH_NO_REPO" == 1 ]]; then
+        echo "GraphQL: Could not resolve to a Repository with the name '$RELEASE_DESKTOP_REPO'. (repository)" >&2
+        return 1
+      fi
+      echo "$GH_VISIBILITY $GH_EMPTY"
+      ;;
+    "api --paginate")
+      if [[ "$*" != "api --paginate repos/$RELEASE_DESKTOP_REPO/releases?per_page=100 --jq .[] | [.tag_name, (.draft | tostring), (.prerelease | tostring)] | @tsv" ]]; then
+        echo "fake gh: unexpected command line: gh $*" >&2
+        return 64
+      fi
+      if gh_fail_if list; then return 1; fi
+      local dir
+      for dir in "$GH_STORE"/r*; do
+        if [[ -d "$dir" ]]; then printf '%s\t%s\t%s\n' "$(cat "$dir/tag")" "$(cat "$dir/draft")" "$(cat "$dir/prerelease")"; fi
+      done
+      ;;
+    "release create") gh_fake_create "${@:3}" ;;
+    "release view") gh_fake_view "${@:3}" ;;
+    "release download") gh_fake_download "${@:3}" ;;
+    "release edit") gh_fake_edit "${@:3}" ;;
+    "release upload") gh_fake_upload "${@:3}" ;;
+    "release delete") gh_fake_delete "${@:3}" ;;
+    *)
+      echo "fake gh: unexpected command line: gh $*" >&2
+      return 64
+      ;;
+  esac
+}
+
+gh_fake_repo() { # gh_fake_repo --repo <name>: the one repository
+  [[ "$1" == --repo && "$2" == "$RELEASE_DESKTOP_REPO" ]] || { echo "fake gh: not --repo $RELEASE_DESKTOP_REPO: $*" >&2; return 64; }
+}
+
+gh_fake_create() {
+  local tag="$1" draft=false prerelease=false latest="" title="" notes="" dir files=()
+  shift
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --repo) gh_fake_repo "$1" "$2" || return 64; shift ;;
+      --draft) draft=true ;;
+      --prerelease) prerelease=true ;;
+      --latest=false) latest=false ;;
+      --title) title="$2"; shift ;;
+      --notes-file) notes="$(cat "$2")"; shift ;;
+      --notes) notes="$2"; shift ;;
+      -*) echo "fake gh: unexpected option $1" >&2; return 64 ;;
+      *) files+=("$1") ;;
+    esac
+    shift
+  done
+  if gh_fail_if create; then return 1; fi
+  if [[ -n "$(gh_folder "$tag")" && "$draft" == false ]]; then
+    echo "HTTP 422: Validation Failed (tag_name already_exists)" >&2
+    return 1
+  fi
+  if [[ "$GH_PARTIAL_CREATE" == 1 ]]; then
+    gh_add "$tag" true "$prerelease" "${files[0]}" > /dev/null
+    echo "HTTP 502: upload failed (fake)" >&2
+    return 1
+  fi
+  dir="$(gh_add "$tag" "$draft" "$prerelease" "${files[@]}")"
+  printf '%s' "$title" > "$dir/title"
+  printf '%s' "$notes" > "$dir/notes"
+  # GitHub's own choice when nothing is said: a published release that is not a prerelease is Latest.
+  if [[ "$draft" == false && "$prerelease" == false && "$latest" != false ]]; then echo "${dir##*/}" > "$GH_STORE/latest"; fi
+}
+
+gh_fake_view() { # <tag> --repo R --json assets --jq .assets[].name
+  local tag="$1" dir file
+  gh_fake_repo "$2" "$3" || return 64
+  if [[ "${*:4}" != "--json assets --jq .assets[].name" ]]; then echo "fake gh: unexpected view: $*" >&2; return 64; fi
+  if gh_fail_if view; then return 1; fi
+  dir="$(gh_folder "$tag")" || { echo "release not found" >&2; return 1; }
+  for file in "$dir"/assets/*; do
+    if [[ -f "$file" ]]; then echo "${file##*/}"; fi
+  done
+}
+
+gh_fake_download() { # <tag> --repo R --dir D
+  local tag="$1" dir
+  gh_fake_repo "$2" "$3" || return 64
+  [[ "$4" == --dir && $# -eq 5 ]] || { echo "fake gh: unexpected download: $*" >&2; return 64; }
+  if gh_fail_if download; then return 1; fi
+  dir="$(gh_folder "$tag")" || { echo "release not found" >&2; return 1; }
+  mkdir -p "$5"
+  cp "$dir"/assets/* "$5/"
+}
+
+gh_fake_edit() { # <tag> --repo R --draft=false (--latest | --latest=false)
+  local tag="$1" dir
+  gh_fake_repo "$2" "$3" || return 64
+  [[ "$4" == --draft=false && $# -eq 5 && ( "$5" == --latest || "$5" == --latest=false ) ]] || { echo "fake gh: unexpected edit: $*" >&2; return 64; }
+  if gh_fail_if edit; then return 1; fi
+  dir="$(gh_folder "$tag")" || { echo "release not found" >&2; return 1; }
+  echo false > "$dir/draft"
+  if [[ "$5" == --latest && "$GH_NO_LATEST" != 1 ]]; then echo "${dir##*/}" > "$GH_STORE/latest"; fi
+}
+
+gh_fake_upload() { # <tag> <file> --repo R --clobber
+  local tag="$1" file="$2" dir
+  gh_fake_repo "$3" "$4" || return 64
+  [[ "$5" == --clobber && $# -eq 5 ]] || { echo "fake gh: unexpected upload: $*" >&2; return 64; }
+  if gh_fail_if upload; then return 1; fi
+  dir="$(gh_folder "$tag")" || { echo "release not found" >&2; return 1; }
+  cp "$file" "$dir/assets/${file##*/}"
+}
+
+gh_fake_delete() { # <tag> --repo R --yes
+  local tag="$1" dir
+  gh_fake_repo "$2" "$3" || return 64
+  [[ "$4" == --yes && $# -eq 4 ]] || { echo "fake gh: unexpected delete: $*" >&2; return 64; }
+  if gh_fail_if delete; then return 1; fi
+  dir="$(gh_folder "$tag")" || { echo "release not found" >&2; return 1; }
+  if [[ "$(cat "$GH_STORE/latest" 2>/dev/null)" == "${dir##*/}" ]]; then rm -f "$GH_STORE/latest"; fi
+  rm -rf "$dir"
+}
+
+# The public addresses, as an installed app downloads them: no drafts, Latest for latest/download.
+release_desktop_fetch() {
+  local path="${1#"$RELEASE_DESKTOP_BASE_URL"/}" dir="" name="" rest
+  echo "fetch $1" >> "$GH_STORE/log"
+  case "$path" in
+    latest/download/*)
+      name="${path#latest/download/}"
+      if [[ -f "$GH_STORE/latest" ]]; then dir="$GH_STORE/$(cat "$GH_STORE/latest")"; fi
+      ;;
+    download/*/*)
+      rest="${path#download/}"
+      name="${rest#*/}"
+      dir="$(gh_folder "${rest%%/*}")" || dir=""
+      ;;
+  esac
+  if [[ -z "$dir" || ! -f "$dir/assets/$name" || "$(cat "$dir/draft")" == true ]]; then
+    echo "curl: (22) The requested URL returned error: 404" >&2
+    return 22
+  fi
+  cp "$dir/assets/$name" "$2"
+  if [[ "$GH_SERVE_TAMPER" == 1 ]]; then echo "served other bytes" >> "$2"; fi
+}
+
+# serves <url> <text>: the public address serves a file that holds the text. not_served <url>: it serves nothing.
+serves() { release_desktop_fetch "$1" "$TMP/served" 2>/dev/null && grep -qF "$2" "$TMP/served"; }
+not_served() { ! release_desktop_fetch "$1" "$TMP/served" 2>/dev/null; }
 
 NOTES="$TMP/notes.md"
 printf 'Faster start.\n\nFixes "quotes" and \\ backslashes.\n' > "$NOTES"
 
-# run_release <root> <site> [args...]: output (both streams) in $OUT, status in $STATUS.
+# run_release <root> [args...]: a run as build.sh makes it, under `set -e`, in a subshell. Output (both
+# streams) in $OUT, status in $STATUS, and the builds it ran in $BUILD_CALLS and $ZIP_CALLS.
 run_release() {
-  local root="$1" site="$2"
-  shift 2
-  BUILD_CALLS=0
-  ZIP_CALLS=0
-  # Not in a $(...): the stand-in builds count their calls in this shell.
-  release_desktop "$root" "$FAKE_VERSION" "$site" "$@" > "$TMP/release.out" 2>&1
+  local root="$1"
+  shift
+  : > "$TMP/calls"
+  (
+    set -e
+    release_desktop "$root" "$FAKE_VERSION" "$@"
+  ) > "$TMP/release.out" 2>&1
   STATUS=$?
   OUT="$(cat "$TMP/release.out")"
+  BUILD_CALLS="$(grep -c '^build$' "$TMP/calls")"
+  ZIP_CALLS="$(grep -c '^zip$' "$TMP/calls")"
 }
 
 echo "--- updater configuration checks"
@@ -130,7 +356,7 @@ OUT="$(updater_conf_check "$CONF" 2>&1)"
 STATUS=$?
 check "the example file, copied as it is, is refused" test "$STATUS" -ne 0
 check "... and the message says how to make the key" contains "$OUT" "tauri signer generate"
-check "the example names the feed the release script writes" grep -q "\"$RELEASE_DESKTOP_BASE_URL/latest.json\"" "$CONF"
+check "the example names the feed the release script writes" grep -q "\"$RELEASE_DESKTOP_FEED_URL\"" "$CONF"
 check "the example switches requireSignedVersion on, so a copy with only the key pasted in passes the check" grep -Eq '"requireSignedVersion"[[:space:]]*:[[:space:]]*true' "$CONF"
 check "the example holds no createUpdaterArtifacts (desktop-build adds it for a signing build only)" bash -c '! grep -q createUpdaterArtifacts "$0"' "$CONF"
 
@@ -248,52 +474,40 @@ check "... saying so" contains "$SIG_OUT" "not base64"
 sig_check
 check "an empty .sig is refused" test "$SIG_STATUS" -ne 0
 
-echo "--- refusals (nothing is built)"
+
+echo "--- refusals (nothing is built, nothing reaches GitHub)"
 export TAURI_SIGNING_PRIVATE_KEY="SECRET-KEY-MATERIAL-DO-NOT-PRINT"
 export TAURI_SIGNING_PRIVATE_KEY_PASSWORD="SECRET-PASSWORD-DO-NOT-PRINT"
 unset TAURI_SIGNING_PRIVATE_KEY_PATH
 
+new_github refusals
 ROOT1="$(new_root 1)"
-SITE1="$(new_site 1)"
 
-run_release "$ROOT1" "$SITE1"
+run_release "$ROOT1"
 check "no --notes is refused" test "$STATUS" -ne 0
-run_release "$ROOT1" "$SITE1" --notes "$TMP/no-such-notes.md"
+run_release "$ROOT1" --notes "$TMP/no-such-notes.md"
 check "a missing notes file is refused" test "$STATUS" -ne 0
 : > "$TMP/empty.md"
-run_release "$ROOT1" "$SITE1" --notes "$TMP/empty.md"
+run_release "$ROOT1" --notes "$TMP/empty.md"
 check "an empty notes file is refused" test "$STATUS" -ne 0
-
-run_release "$ROOT1" "$TMP/not-there" --notes "$NOTES"
-check "a website path that does not exist is refused" test "$STATUS" -ne 0
-mkdir -p "$TMP/plain-folder"
-run_release "$ROOT1" "$TMP/plain-folder" --notes "$NOTES"
-check "a folder that is not a git checkout is refused" test "$STATUS" -ne 0
-check "... without building" test "$BUILD_CALLS" -eq 0
-
-SITE_DIRTY="$(new_site dirty)"
-echo "edit" >> "$SITE_DIRTY/README.md"
-run_release "$ROOT1" "$SITE_DIRTY" --notes "$NOTES"
-check "a website with a modified file is refused" test "$STATUS" -ne 0
-check "... naming the problem" contains "$OUT" "uncommitted changes"
-check "... without building" test "$BUILD_CALLS" -eq 0
-SITE_UNTRACKED="$(new_site untracked)"
-echo "new" > "$SITE_UNTRACKED/new-file.txt"
-run_release "$ROOT1" "$SITE_UNTRACKED" --notes "$NOTES"
-check "a website with an untracked file is refused" test "$STATUS" -ne 0
+run_release "$ROOT1" --notes "$NOTES" --no-such-option
+check "an unknown option is refused" test "$STATUS" -ne 0
+mkdir -p "$TMP/old-website"
+run_release "$ROOT1" "$TMP/old-website" --notes "$NOTES"
+check "a website checkout, as the old command took one, is refused" test "$STATUS" -ne 0
+check "... saying a release goes to GitHub" contains "$OUT" "a release goes to GitHub ($RELEASE_DESKTOP_REPO)"
 check "... without building" test "$BUILD_CALLS" -eq 0
 
 ROOT_UNTRACKED="$(new_root untracked)"
 echo "x" > "$ROOT_UNTRACKED/stray-file.txt"
-run_release "$ROOT_UNTRACKED" "$SITE1" --notes "$NOTES"
+run_release "$ROOT_UNTRACKED" --notes "$NOTES"
 check "untracked files in this repository are refused" test "$STATUS" -ne 0
 check "... listing them" contains "$OUT" "stray-file.txt"
 check "... without building" test "$BUILD_CALLS" -eq 0
-check "... and the website is untouched" test -z "$(git -C "$SITE1" status --porcelain)"
 
 (
   unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH
-  run_release "$ROOT1" "$SITE1" --notes "$NOTES"
+  run_release "$ROOT1" --notes "$NOTES"
   [[ "$STATUS" -ne 0 ]] && contains "$OUT" "TAURI_SIGNING_PRIVATE_KEY" && [[ "$BUILD_CALLS" -eq 0 ]]
 ) && pass || fail "no signing key is refused, without building"
 
@@ -301,7 +515,7 @@ ROOT_NOCONF="$(new_root noconf)"
 git -C "$ROOT_NOCONF" rm -q --cached "$UPDATER_CONF_REL"
 rm -f "$ROOT_NOCONF/$UPDATER_CONF_REL"
 git_quiet -C "$ROOT_NOCONF" commit -m "no config"
-run_release "$ROOT_NOCONF" "$SITE1" --notes "$NOTES"
+run_release "$ROOT_NOCONF" --notes "$NOTES"
 check "no tauri.updater.conf.json is refused" test "$STATUS" -ne 0
 check "... pointing at the example" contains "$OUT" "tauri.updater.conf.json.example"
 check "... without building" test "$BUILD_CALLS" -eq 0
@@ -310,32 +524,68 @@ ROOT_PLACEHOLDER="$(new_root placeholder)"
 cp "$REPO/desktop/src-tauri/tauri.updater.conf.json.example" "$ROOT_PLACEHOLDER/$UPDATER_CONF_REL"
 git -C "$ROOT_PLACEHOLDER" add -A
 git_quiet -C "$ROOT_PLACEHOLDER" commit -m "placeholder key"
-run_release "$ROOT_PLACEHOLDER" "$SITE1" --notes "$NOTES"
+run_release "$ROOT_PLACEHOLDER" --notes "$NOTES"
 check "a config whose key is still the placeholder is refused" test "$STATUS" -ne 0
 check "... without building" test "$BUILD_CALLS" -eq 0
+check "nothing so far asked GitHub anything" test ! -s "$GH_STORE/log"
 
-run_release "$ROOT1" "$SITE1" --notes "$NOTES" --no-such-option
-check "an unknown option is refused" test "$STATUS" -ne 0
+# expect_prepare_refused <description> <fragment>: a prepare run on ROOT1 is refused for what GitHub says,
+# before the build, and GitHub holds what it held.
+expect_prepare_refused() {
+  local before
+  before="$(gh_state)"
+  run_release "$ROOT1" --notes "$NOTES" "${@:3}"
+  check "$1: refused" test "$STATUS" -ne 0
+  check "$1: says why ($2)" contains "$OUT" "$2"
+  check "$1: before the build" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
+  check "$1: GitHub holds what it held" test "$(gh_state)" = "$before"
+}
+GH_NO_REPO=1
+expect_prepare_refused "a releases repository that does not exist" "gh repo create $RELEASE_DESKTOP_REPO --public --add-readme"
+GH_NO_REPO=""
+GH_VISIBILITY=PRIVATE
+expect_prepare_refused "a private releases repository" "must be public"
+GH_VISIBILITY=PUBLIC
+GH_EMPTY=true
+expect_prepare_refused "a releases repository with no commit" "has no commit yet"
+GH_EMPTY=false
+GH_FAIL_ON=list
+expect_prepare_refused "a listing of the releases that fails" "could not list the releases"
+GH_FAIL_ON=""
+new_github exists
+gh_seed v0.13.0 false false latest
+expect_prepare_refused "a version that is already released" "already has a release v0.13.0 (a published release)"
+check "... and says to raise the version" contains "$OUT" "raise the version"
+new_github exists-draft
+gh_seed v0.13.0 true false
+expect_prepare_refused "a version that has a draft" "already has a release v0.13.0 (a draft)"
+check "... and says how to finish or delete it" contains "$OUT" "gh release delete v0.13.0 --repo $RELEASE_DESKTOP_REPO --yes"
+new_github newer
+gh_seed v0.14.0 false false latest
+expect_prepare_refused "a version older than the latest release" "has a newer release, v0.14.0, than 0.13.0"
+new_github newer-version-sort
+gh_seed v0.9.0 false false
+gh_seed v0.10.0 false false latest
+FAKE_VERSION="0.9.5"
+expect_prepare_refused "versions compare as versions (0.10.0 is newer than 0.9.5)" "has a newer release, v0.10.0, than 0.9.5"
+FAKE_VERSION="0.13.0"
+new_github newer-beta
+gh_seed v0.14.0 false true
+expect_prepare_refused "a beta older than the newest beta" "has a newer beta, v0.14.0, than 0.13.0" --beta
 
-echo "--- publishing is refused on a website that is not the right one (the preflight only)"
-release_desktop_publish_preflight "$SITE1" >/dev/null 2>&1
-check "a website without the right origin cannot be published to" test "$?" -ne 0
-
-echo "--- a release (nothing is committed)"
+echo "--- a prepared release (nothing is uploaded)"
+new_github prepare
+gh_seed v0.12.0 false false latest
 ROOT2="$(new_root 2)"
-SITE2="$(new_site 2)"
-HEAD_BEFORE="$(git -C "$SITE2" rev-parse HEAD)"
-run_release "$ROOT2" "$SITE2" --notes "$NOTES"
-check "a release succeeds" test "$STATUS" -eq 0
+GH_BEFORE="$(gh_state)"
+run_release "$ROOT2" --notes "$NOTES"
+check "a prepare run succeeds" test "$STATUS" -eq 0
 check "... built once and zipped once" test "$BUILD_CALLS-$ZIP_CALLS" = "1-1"
-
-RELEASE_DIR="$SITE2/$RELEASE_DESKTOP_SITE_DIR"
 SETUP="ai-bridge-desktop-$FAKE_VERSION-windows-x64-setup.exe"
-check "the setup is in <website>/public/apps/ai-bridge/<ver>/" test -f "$RELEASE_DIR/$FAKE_VERSION/$SETUP"
-check "the .sig is next to it" test -f "$RELEASE_DIR/$FAKE_VERSION/$SETUP.sig"
-check "the source zip is next to it" test -f "$RELEASE_DIR/$FAKE_VERSION/ai-bridge-desktop-$FAKE_VERSION-source.zip"
-check "latest.json is in <website>/public/apps/ai-bridge/" test -f "$RELEASE_DIR/latest.json"
-check "nothing else was written there" test "$(find "$RELEASE_DIR" -type f | wc -l | tr -d ' ')" -eq 4
+RECORD="$ROOT2/dist/release-$FAKE_VERSION.feed.json"
+check "the feed is written into dist/ as the record" test -f "$RECORD"
+check "... and no beta record" test ! -e "$ROOT2/dist/release-$FAKE_VERSION.beta.feed.json"
+check "the setup, .sig and source zip are in dist/" test -f "$ROOT2/dist/$SETUP" -a -f "$ROOT2/dist/$SETUP.sig" -a -f "$ROOT2/dist/ai-bridge-desktop-$FAKE_VERSION-source.zip"
 
 FEED_CHECK='
 import json, re, sys
@@ -350,381 +600,184 @@ assert sorted(platform) == ["signature", "url"], sorted(platform)
 # the content of the .sig, without its line breaks
 assert platform["signature"] == sys.argv[2], platform["signature"]
 assert platform["signature"].startswith("dW50cnVzdGVkIGNvbW1lbnQ6"), platform["signature"]
-assert platform["url"] == "https://birkankader.com/apps/ai-bridge/0.13.0/ai-bridge-desktop-0.13.0-windows-x64-setup.exe", platform["url"]
+assert platform["url"] == "https://github.com/Birkankader/ai-bridge-releases/releases/download/v0.13.0/ai-bridge-desktop-0.13.0-windows-x64-setup.exe", platform["url"]
 '
 resolve_python
-"${PYTHON[@]}" -c "$FEED_CHECK" "$RELEASE_DIR/latest.json" "$(tr -d '[:space:]' < "$ROOT2/dist/$SETUP.sig")" 2>"$TMP/feed-check.err" && pass \
-  || fail "latest.json has the shape Tauri's static feed needs: $(cat "$TMP/feed-check.err")"
-
-check "the setup and its signature are the build's, byte for byte" cmp -s "$RELEASE_DIR/$FAKE_VERSION/$SETUP" "$ROOT2/dist/$SETUP"
-check "the prepare run keeps a record of latest.json in dist/, a byte copy" cmp -s "$RELEASE_DIR/latest.json" "$ROOT2/dist/release-$FAKE_VERSION.feed.json"
-check "no git state changed: no new commit" test "$(git -C "$SITE2" rev-parse HEAD)" = "$HEAD_BEFORE"
-check "... nothing staged" test -z "$(git -C "$SITE2" diff --cached --name-only)"
-check "... only the release folder is new" test "$(git -C "$SITE2" status --porcelain)" = "?? public/"
-check "it printed what it wrote" contains "$OUT" "latest.json"
-check "... and that nothing was published" contains "$OUT" "Production has not changed"
+"${PYTHON[@]}" -c "$FEED_CHECK" "$RECORD" "$(tr -d '[:space:]' < "$ROOT2/dist/$SETUP.sig")" 2>"$TMP/feed-check.err" && pass \
+  || fail "the record has the shape Tauri's static feed needs: $(cat "$TMP/feed-check.err")"
+check "GitHub holds what it held" test "$(gh_state)" = "$GH_BEFORE"
+check "... and was only read" bash -c '! grep -Eq "release (create|edit|upload|delete)" "$0"' "$GH_STORE/log"
+check "it printed what it wrote" contains "$OUT" "release-$FAKE_VERSION.feed.json"
+check "... that nothing was uploaded" contains "$OUT" "Nothing was uploaded"
+check "... and how to publish it" contains "$OUT" "bash ./scripts/build.sh release-desktop --publish"
 check "the key and its password are never printed" not_contains "$OUT" "SECRET-"
 
-echo "--- the same version again"
-git -C "$SITE2" add -A
-git_quiet -C "$SITE2" commit -m "release"
-run_release "$ROOT2" "$SITE2" --notes "$NOTES"
-check "a version that is already in the website is not replaced" test "$STATUS" -ne 0
-check "... without building" test "$BUILD_CALLS" -eq 0
-
 echo "--- a build that was not signed, and an architecture the feed has no name for"
+new_github builds
 ROOT3="$(new_root 3)"
-SITE3="$(new_site 3)"
 echo "an earlier run's record" > "$ROOT3/dist/release-$FAKE_VERSION.feed.json"
-FAKE_SIGN=0 run_release "$ROOT3" "$SITE3" --notes "$NOTES"
+echo "an earlier run's beta record" > "$ROOT3/dist/release-$FAKE_VERSION.beta.feed.json"
+FAKE_SIGN=0 run_release "$ROOT3" --notes "$NOTES"
 check "an installer without a .sig is refused" test "$STATUS" -ne 0
-check "... and nothing reaches the website" test -z "$(git -C "$SITE3" status --porcelain)"
-check "... and an earlier run's record is not left to be mistaken for this one's" test ! -e "$ROOT3/dist/release-$FAKE_VERSION.feed.json"
-FAKE_SIG_COMMENT="$(printf 'timestamp:1700000000\tfile:setup.exe')" run_release "$ROOT3" "$SITE3" --notes "$NOTES"
+check "... and an earlier run's records are not left to be mistaken for this one's" \
+  test ! -e "$ROOT3/dist/release-$FAKE_VERSION.feed.json" -a ! -e "$ROOT3/dist/release-$FAKE_VERSION.beta.feed.json"
+FAKE_SIG_COMMENT="$(printf 'timestamp:1700000000\tfile:setup.exe')" run_release "$ROOT3" --notes "$NOTES"
 check "an installer whose .sig does not carry the version is refused" test "$STATUS" -ne 0
 check "... saying the signature does not sign the version" contains "$OUT" "does not sign version $FAKE_VERSION"
-check "... and nothing reaches the website" test -z "$(git -C "$SITE3" status --porcelain)"
 check "... and no record is written" test ! -e "$ROOT3/dist/release-$FAKE_VERSION.feed.json"
-FAKE_SIG_COMMENT="$(printf 'timestamp:1700000000\tversion:0.12.0\tversion:0.13.0')" run_release "$ROOT3" "$SITE3" --notes "$NOTES"
+FAKE_SIG_COMMENT="$(printf 'timestamp:1700000000\tversion:0.12.0\tversion:0.13.0')" run_release "$ROOT3" --notes "$NOTES"
 check "an installer whose .sig carries two version fields is refused (I3)" test "$STATUS" -ne 0
 check "... saying it must carry exactly one" contains "$OUT" "must carry exactly one, version:$FAKE_VERSION"
-check "... and nothing reaches the website" test -z "$(git -C "$SITE3" status --porcelain)"
-FAKE_SIG_COMMENT="$(good_comment 0.12.0)" run_release "$ROOT3" "$SITE3" --notes "$NOTES"
+FAKE_SIG_COMMENT="$(good_comment 0.12.0)" run_release "$ROOT3" --notes "$NOTES"
 check "an installer signed for another version is refused" test "$STATUS" -ne 0
 check "... saying which version the signature carries" contains "$OUT" "carries version:0.12.0"
-check "... and nothing reaches the website" test -z "$(git -C "$SITE3" status --porcelain)"
-FAKE_ARCH=arm64 run_release "$ROOT3" "$SITE3" --notes "$NOTES"
-check "arm64 is the windows-aarch64 platform" bash -c 'grep -q "\"windows-aarch64\"" "$0"' "$SITE3/$RELEASE_DESKTOP_SITE_DIR/latest.json"
+FAKE_ARCH=arm64 run_release "$ROOT3" --notes "$NOTES"
+check "arm64 is the windows-aarch64 platform" grep -q '"windows-aarch64"' "$ROOT3/dist/release-$FAKE_VERSION.feed.json"
+rm -f "$ROOT3/dist/"*arm64*
 ROOT4="$(new_root 4)"
-SITE4="$(new_site 4)"
-FAKE_ARCH=ia32 run_release "$ROOT4" "$SITE4" --notes "$NOTES"
+FAKE_ARCH=ia32 run_release "$ROOT4" --notes "$NOTES"
 check "an unknown architecture is refused" test "$STATUS" -ne 0
-check "... and nothing reaches the website" test -z "$(git -C "$SITE4" status --porcelain)"
+check "... and no record is written" test ! -e "$ROOT4/dist/release-$FAKE_VERSION.feed.json"
+check "GitHub was only read by all of them" bash -c '! grep -Eq "release (create|edit|upload|delete)" "$0"' "$GH_STORE/log"
 
 echo "--- prepare, review, then publish exactly what was prepared"
-# A website with a bare "origin" next to it, which the publish preflight accepts (the real origin is the
-# website's GitHub repository; nothing here ever pushes anywhere but into a temporary bare repository).
-# Sets SITE_OUT and BARE_OUT. With "old" as the second argument the website already holds a published
-# release, 0.12.0 (its setup in public/apps/ai-bridge/0.12.0/, and latest.json), committed and pushed.
-# With SITE_PATH_LENGTH set, the website sits in a folder with a long name, so that its whole path is that many
-# characters long (as git spells it: on Windows C:\..., the spelling MAX_PATH counts); with SITE_LONGPATHS=1 the
-# website also has core.longpaths on, which Windows needs for a checkout whose files go over 260 characters.
-new_site_with_origin() {
-  local name="$1" fill
-  BARE_OUT="$TMP/origin-$name.git"
-  SITE_OUT="$TMP/site-$name"
-  if [[ -n "${SITE_PATH_LENGTH:-}" ]]; then
-    fill=$((SITE_PATH_LENGTH - $(native_path_length "$TMP/x/site-$name") + 1))
-    [[ "$fill" -ge 1 ]] || fill=1
-    SITE_OUT="$TMP/$(printf '%*s' "$fill" '' | tr ' ' d)/site-$name"
-  fi
-  git init -q --bare -b main "$BARE_OUT"
-  mkdir -p "$SITE_OUT"
-  git -C "$SITE_OUT" init -q -b main
-  git -C "$SITE_OUT" config core.autocrlf false
-  if [[ "${SITE_LONGPATHS:-}" == 1 ]]; then git -C "$SITE_OUT" config core.longpaths true; fi
-  git -C "$SITE_OUT" config user.name test
-  git -C "$SITE_OUT" config user.email test@example.invalid
-  git -C "$SITE_OUT" config commit.gpgsign false
-  echo "site" > "$SITE_OUT/README.md"
-  if [[ "${2:-}" == old ]]; then
-    mkdir -p "$SITE_OUT/$OLD_DIR"
-    echo "old installer 0.12.0" > "$SITE_OUT/$OLD_DIR/$OLD_SETUP"
-    echo '{"version":"0.12.0"}' > "$SITE_OUT/$RELEASE_DESKTOP_SITE_DIR/latest.json"
-  fi
-  git -C "$SITE_OUT" add -A
-  git -C "$SITE_OUT" commit -q -m init
-  git -C "$SITE_OUT" remote add origin "$BARE_OUT"
-  git -C "$SITE_OUT" push -q origin main >/dev/null 2>&1
-  # As git reports it: on Windows it spells the path another way than mktemp does.
-  RELEASE_DESKTOP_ORIGINS+=("$(git -C "$SITE_OUT" remote get-url origin)")
-}
+SETUP_NAME="ai-bridge-desktop-$FAKE_VERSION-windows-x64-setup.exe"
+ZIP_NAME="ai-bridge-desktop-$FAKE_VERSION-source.zip"
+RECORD_NAME="release-$FAKE_VERSION.feed.json"
+TAG="v$FAKE_VERSION"
 
-OLD_DIR="$RELEASE_DESKTOP_SITE_DIR/0.12.0"
-OLD_SETUP="ai-bridge-desktop-0.12.0-windows-x64-setup.exe"
-OLD_FILE="$OLD_DIR/$OLD_SETUP"
-
-# prepared <name> [old]: a root and a website with a bare origin (that holds release 0.12.0 when the second
-# argument is "old"), and a release prepared in the website. Sets P_ROOT, P_SITE and P_BARE.
-# If a function named PREPARED_BEFORE is set it is called with P_SITE first, to do something to the
-# website that the prepare run must not notice (the website has to be clean for it).
+# prepared <name> [--beta]: a root, a releases repository that holds release 0.12.0 (Latest), and a
+# release (or with --beta a beta) of FAKE_VERSION prepared in the root. Sets P_ROOT.
 prepared() {
   P_ROOT="$(new_root "$1")"
-  new_site_with_origin "$1" "${2:-}"
-  P_SITE="$SITE_OUT"
-  P_BARE="$BARE_OUT"
-  if [[ -n "${PREPARED_BEFORE:-}" ]]; then "$PREPARED_BEFORE" "$P_SITE"; fi
-  run_release "$P_ROOT" "$P_SITE" --notes "$NOTES"
+  new_github "$1"
+  gh_seed v0.12.0 false false latest
+  run_release "$P_ROOT" --notes "$NOTES" "${@:2}"
   [[ "$STATUS" -eq 0 ]] || fail "set-up: the prepare run for '$1' failed: $OUT"
 }
 
-# install_hook <website> <hook name> <shell commands>: a git hook in the website. They run in the work tree.
-install_hook() {
-  mkdir -p "$1/.git/hooks"
-  printf '#!/bin/sh\n%s\n' "$3" > "$1/.git/hooks/$2"
-  chmod +x "$1/.git/hooks/$2"
-}
-
-RELEASE_PATH="$RELEASE_DESKTOP_SITE_DIR/$FAKE_VERSION"
-SETUP_NAME="ai-bridge-desktop-$FAKE_VERSION-windows-x64-setup.exe"
-ZIP_NAME="ai-bridge-desktop-$FAKE_VERSION-source.zip"
-
-# A git that does something first, once, when it is about to run a given subcommand: how a test makes a
-# race happen at an exact point of the publish run (which calls this function, as it calls any git).
-# RACE_ON is the subcommand ("push", "update-ref"), RACE_DO the name of the function to run before it
-# (it runs in this shell). Both are cleared when it fires, so it fires once.
-RACE_ON=""
-RACE_DO=""
-git() {
-  if [[ -n "$GIT_FAIL_ON" ]]; then
-    local failing on_seen=0 also_seen=0
-    for failing in "$@"; do
-      [[ "$failing" == "$GIT_FAIL_ON" ]] && on_seen=1
-      [[ -n "$GIT_FAIL_ALSO" && "$failing" == "$GIT_FAIL_ALSO" ]] && also_seen=1
-    done
-    if [[ "$on_seen" == 1 && ( -z "$GIT_FAIL_ALSO" || "$also_seen" == 1 ) ]]; then
-      echo "$GIT_FAIL_MESSAGE" >&2
-      return 128
-    fi
-  fi
-  if [[ -n "$RACE_ON" ]]; then
-    local arg action
-    for arg in "$@"; do
-      if [[ "$arg" == "$RACE_ON" ]]; then
-        action="$RACE_DO"
-        RACE_ON=""
-        RACE_DO=""
-        "$action"
-        break
-      fi
-    done
-  fi
-  command git "$@"
-}
-# A git that fails: while GIT_FAIL_ON names a subcommand, `git ... <that subcommand> ...` prints GIT_FAIL_MESSAGE
-# and exits 128, as git does when it cannot read what it was asked for. With GIT_FAIL_ALSO set, only a command
-# line that also holds that argument fails (`diff` + `--name-status` is the read-back's, not the `diff --cached`).
-GIT_FAIL_ON=""
-GIT_FAIL_ALSO=""
-GIT_FAIL_MESSAGE=""
-# The id HEAD of the P_ website had when a race fired: the commit the publish run had verified.
-RACE_VERIFIED_HEAD=""
-# Another process amends the website's HEAD: the installer in it becomes other bytes.
-race_amend_head() {
-  RACE_VERIFIED_HEAD="$(command git -C "$P_SITE" rev-parse HEAD)"
-  echo "raced-evil" > "$P_SITE/$RELEASE_PATH/$SETUP_NAME"
-  command git -C "$P_SITE" add "$RELEASE_PATH/$SETUP_NAME"
-  command git -C "$P_SITE" commit -q --amend --no-edit
-}
-# Someone commits in the website (an empty commit of their own) after the publish run's commit.
-race_user_commit() {
-  RACE_VERIFIED_HEAD="$(command git -C "$P_SITE" rev-parse HEAD)"
-  rm -f "$P_SITE/.git/hooks/pre-commit"
-  command git -C "$P_SITE" commit -q --allow-empty -m "USER COMMIT"
-}
-
-# expect_refused <description> <fragment of the reason> [publish args...]: a --publish run on the P_ site
-# (the defect is already applied) is refused with that reason, builds nothing, and changes neither the
-# website's history nor its origin.
+# expect_refused <description> <fragment of the reason> [publish args...]: a --publish run on P_ROOT (the
+# defect is already applied) is refused with that reason, builds nothing and changes nothing on GitHub.
 expect_refused() {
-  local description="$1" fragment="$2" origin_before head_before
+  local description="$1" fragment="$2" before
   shift 2
-  origin_before="$(git -C "$P_BARE" rev-parse main)"
-  head_before="$(git -C "$P_SITE" rev-parse HEAD)"
   local args=("$@")
   [[ ${#args[@]} -gt 0 ]] || args=(--publish)
-  run_release "$P_ROOT" "$P_SITE" "${args[@]}"
+  before="$(gh_state)"
+  run_release "$P_ROOT" "${args[@]}"
   check "$description: refused" test "$STATUS" -ne 0
   check "$description: says why ($fragment)" contains "$OUT" "$fragment"
   check "$description: nothing built" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
-  check "$description: nothing pushed" test "$(git -C "$P_BARE" rev-parse main)" = "$origin_before"
-  check "$description: nothing committed" test "$(git -C "$P_SITE" rev-parse HEAD)" = "$head_before"
+  check "$description: GitHub holds what it held" test "$(gh_state)" = "$before"
 }
 
-# The happy path. The publish run has no signing key and no updater configuration to its name: it builds nothing.
+# gh_line <pattern>: the number of the first line of the gh log that matches, 0 when none.
+gh_line() { grep -n -m1 -E "$1" "$GH_STORE/log" | cut -d: -f1 || true; }
+
 prepared happy
-HAPPY_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-check "the prepare run left the release uncommitted in the website" test "$(git -C "$P_SITE" status --porcelain)" = "?? public/"
 SAVED_KEY="$TAURI_SIGNING_PRIVATE_KEY"
 unset TAURI_SIGNING_PRIVATE_KEY
-run_release "$P_ROOT" "$P_SITE" --publish
+: > "$GH_STORE/log"
+run_release "$P_ROOT" --publish
 export TAURI_SIGNING_PRIVATE_KEY="$SAVED_KEY"
 check "--publish publishes what the prepare run left" test "$STATUS" -eq 0
-check "... without building or zipping" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
-check "... and says what it publishes" contains "$OUT" "$FAKE_VERSION/$SETUP_NAME"
-check "origin's main moved to the website's commit" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
-check "... which is a new commit" test "$(git -C "$P_BARE" rev-parse main)" != "$HAPPY_ORIGIN_BEFORE"
-check "... named for the version" test "$(git -C "$P_SITE" log -1 --format=%s)" = "AI Bridge desktop $FAKE_VERSION"
-check "... holding the release folder and the feed, and nothing else" \
-  test "$(git -C "$P_SITE" show --name-only --format= HEAD | LC_ALL=C sort | paste -sd' ' -)" = "$RELEASE_PATH/$ZIP_NAME $RELEASE_PATH/$SETUP_NAME $RELEASE_PATH/$SETUP_NAME.sig $RELEASE_DESKTOP_SITE_DIR/latest.json"
-check "the website is clean again" test -z "$(git -C "$P_SITE" status --porcelain)"
-check "what origin holds is the installer this repository built, byte for byte" \
-  bash -c 'git -C "$0" show "main:$1" | cmp -s - "$2"' "$P_BARE" "$RELEASE_PATH/$SETUP_NAME" "$P_ROOT/dist/$SETUP_NAME"
-check "... and the feed origin holds is the one that was prepared" \
-  bash -c 'git -C "$0" show "main:$1" | grep -q "\"version\": \"0.13.0\""' "$P_BARE" "$RELEASE_DESKTOP_SITE_DIR/latest.json"
-check "... and it says that it read origin's main back and found that commit" contains "$OUT" "and origin's main is that commit"
+check "... without building or zipping, and with no signing key" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
+check "... and says what it publishes" contains "$OUT" "$SETUP_NAME"
+HAPPY="$(gh_folder "$TAG")"
+check "the release $TAG exists" test -n "$HAPPY"
+check "... published" test "$(cat "$HAPPY/draft")" = false
+check "... not a prerelease" test "$(cat "$HAPPY/prerelease")" = false
+check "... and marked Latest, which moves the public feed" test "$(cat "$GH_STORE/latest")" = "${HAPPY##*/}"
+check "... titled for the version" test "$(cat "$HAPPY/title")" = "AI Bridge $FAKE_VERSION"
+check "... with the notes as its text" test "$(cat "$HAPPY/notes")" = "$(printf 'Faster start.\n\nFixes "quotes" and \\ backslashes.')"
+check "... holding the installer, .sig, source zip and latest.json, and nothing else" \
+  test "$(ls "$HAPPY/assets" | LC_ALL=C sort | paste -sd' ' -)" = "$ZIP_NAME $SETUP_NAME $SETUP_NAME.sig latest.json"
+check "... the installer byte for byte the one built here" cmp -s "$HAPPY/assets/$SETUP_NAME" "$P_ROOT/dist/$SETUP_NAME"
+check "... and latest.json byte for byte the record" cmp -s "$HAPPY/assets/latest.json" "$P_ROOT/dist/$RECORD_NAME"
+check "it was made a draft first" test "$(gh_line 'release create .* --draft')" -gt 0
+check "... downloaded back before it was published" \
+  test "$(gh_line 'release download')" -gt 0 -a "$(gh_line 'release download')" -lt "$(gh_line 'release edit .* --draft=false --latest$')"
+check "... and read back from the public addresses after" \
+  test "$(gh_line "^fetch $RELEASE_DESKTOP_FEED_URL")" -gt "$(gh_line 'release edit')"
+check "it says the release is live" contains "$OUT" "Release $FAKE_VERSION is live"
+check "the older release is still there" test -n "$(gh_folder v0.12.0)"
 check "the key and its password are never printed" not_contains "$OUT" "SECRET-"
 
-# A second release: latest.json is then a changed file, not a new one.
+: > "$GH_STORE/log"
+run_release "$P_ROOT" --publish
+check "publishing the same release again finishes without changing it" test "$STATUS" -eq 0
+check "... saying it was published already" contains "$OUT" "was published already"
+check "... with no new draft and no edit" bash -c '! grep -Eq "release (create|edit|delete)" "$0"' "$GH_STORE/log"
+
+# A second release: Latest moves to it, and the first stays.
 FAKE_VERSION="0.14.0"
-run_release "$P_ROOT" "$P_SITE" --notes "$NOTES"
-check "a second release prepares on the published website" test "$STATUS" -eq 0
-check "... leaving latest.json changed and the new folder untracked" \
-  test "$(git -C "$P_SITE" status --porcelain | LC_ALL=C sort | paste -sd'|' -)" = " M $RELEASE_DESKTOP_SITE_DIR/latest.json|?? $RELEASE_DESKTOP_SITE_DIR/0.14.0/"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "... and publishes (the feed may be a changed file)" test "$STATUS" -eq 0
-check "... with the new version in the pushed feed" \
-  bash -c 'git -C "$0" show "main:$1" | grep -q "\"version\": \"0.14.0\""' "$P_BARE" "$RELEASE_DESKTOP_SITE_DIR/latest.json"
-check "... keeping the first release's folder in origin" \
-  bash -c 'git -C "$0" cat-file -e "main:$1"' "$P_BARE" "$RELEASE_PATH/$SETUP_NAME"
+run_release "$P_ROOT" --notes "$NOTES"
+check "a second release prepares" test "$STATUS" -eq 0
+run_release "$P_ROOT" --publish
+check "... and publishes" test "$STATUS" -eq 0
+check "... as Latest" test "$(cat "$GH_STORE/latest")" = "$(basename "$(gh_folder v0.14.0)")"
+check "... keeping the first release" test -n "$(gh_folder v0.13.0)"
 FAKE_VERSION="0.13.0"
 
 echo "--- --publish refuses, and changes nothing"
 P_ROOT="$(new_root nothing)"
-new_site_with_origin nothing
-P_SITE="$SITE_OUT"
-P_BARE="$BARE_OUT"
-expect_refused "a website with no prepared release" "Nothing is prepared"
+new_github nothing
+expect_refused "a dist/ with nothing prepared" "Nothing is prepared for $FAKE_VERSION"
 
 prepared notes
 expect_refused "--notes together with --publish" "--notes is for the prepare run" --publish --notes "$NOTES"
 
-prepared stray-tracked
-echo "edit" >> "$P_SITE/README.md"
-expect_refused "a changed file elsewhere in the website" "not the prepared release"
-check "... naming it" contains "$OUT" "README.md"
-
-prepared stray-untracked
-echo "x" > "$P_SITE/public/other-page.html"
-expect_refused "a new file elsewhere in the website" "not the prepared release"
-check "... naming it" contains "$OUT" "public/other-page.html"
-
-prepared stray-in-folder
-echo "x" > "$P_SITE/$RELEASE_PATH/extra.txt"
-expect_refused "a stray file in the release folder" "must hold exactly"
-
-prepared no-sig
-rm "$P_SITE/$RELEASE_PATH/$SETUP_NAME.sig"
-expect_refused "a release folder without its .sig" "must hold exactly"
-
-prepared no-zip
-rm "$P_SITE/$RELEASE_PATH/$ZIP_NAME"
-expect_refused "a release folder without the source zip" "must hold exactly"
-
-prepared no-setup
-rm "$P_SITE/$RELEASE_PATH/$SETUP_NAME" "$P_SITE/$RELEASE_PATH/$SETUP_NAME.sig"
-expect_refused "a release folder without the installer" "no ai-bridge-desktop-$FAKE_VERSION-windows"
-
-prepared other-version
-mkdir -p "$P_SITE/$RELEASE_DESKTOP_SITE_DIR/0.12.0"
-echo "old" > "$P_SITE/$RELEASE_DESKTOP_SITE_DIR/0.12.0/ai-bridge-desktop-0.12.0-source.zip"
-expect_refused "a second release folder next to the prepared one" "unpublished release of 0.12.0"
-
 prepared wrong-version
 FAKE_VERSION="0.14.0"
-expect_refused "a release for another version than desktop/Cargo.toml's" "desktop/Cargo.toml says 0.14.0"
+expect_refused "a release prepared for another version than desktop/Cargo.toml's" "Nothing is prepared for 0.14.0"
 FAKE_VERSION="0.13.0"
 
-prepared feed-version
-sed 's/"version": "0.13.0"/"version": "0.12.9"/' "$P_SITE/$RELEASE_DESKTOP_SITE_DIR/latest.json" > "$TMP/feed-edited.json"
-cp "$TMP/feed-edited.json" "$P_SITE/$RELEASE_DESKTOP_SITE_DIR/latest.json"
-expect_refused "a latest.json for another version" "says version 0.12.9"
+prepared no-sig
+rm "$P_ROOT/dist/$SETUP_NAME.sig"
+expect_refused "a dist/ without the .sig" "$SETUP_NAME.sig does not exist"
 
-prepared no-feed
-rm "$P_SITE/$RELEASE_DESKTOP_SITE_DIR/latest.json"
-expect_refused "a release without its latest.json" "latest.json is not new or changed"
-
-prepared bad-feed
-echo "not json" > "$P_SITE/$RELEASE_DESKTOP_SITE_DIR/latest.json"
-expect_refused "a latest.json that is not the feed" "cannot be read as the update feed"
-
-prepared tampered-dist
-echo "tampered" >> "$P_ROOT/dist/$SETUP_NAME"
-expect_refused "an installer that differs from this repository's dist/" "is not the file this repository built"
-
-prepared tampered-site
-echo "tampered" >> "$P_SITE/$RELEASE_PATH/$ZIP_NAME"
-expect_refused "a source zip that was edited in the website" "is not the file this repository built"
-
-prepared no-dist
+prepared no-zip
 rm "$P_ROOT/dist/$ZIP_NAME"
-expect_refused "a dist/ that no longer holds the build" "does not exist in this repository"
+expect_refused "a dist/ without the source zip" "$ZIP_NAME does not exist"
 
-prepared wrong-origin
-git -C "$P_SITE" remote set-url origin "$TMP/some-other-repository.git"
-expect_refused "a website whose origin is not the website repository" "origin must be"
+prepared no-setup
+rm "$P_ROOT/dist/$SETUP_NAME"
+expect_refused "a dist/ without the installer" "holds 0"
 
-prepared wrong-branch
-git -C "$P_SITE" checkout -q -b topic
-expect_refused "a website that is not on main" "main branch"
+prepared two-setups
+echo "another" > "$P_ROOT/dist/ai-bridge-desktop-$FAKE_VERSION-windows-arm64-setup.exe"
+expect_refused "a dist/ with two installers of the version" "exactly one ai-bridge-desktop-$FAKE_VERSION-windows-<arch>-setup.exe, and holds 2"
 
-prepared behind
-BEHIND_CLONE="$TMP/behind-clone"
-git clone -q "$P_BARE" "$BEHIND_CLONE" >/dev/null 2>&1
-git -C "$BEHIND_CLONE" config core.autocrlf false
-echo "newer" > "$BEHIND_CLONE/NEWER.md"
-git -C "$BEHIND_CLONE" add -A
-git_quiet -C "$BEHIND_CLONE" commit -m "newer site change"
-git -C "$BEHIND_CLONE" push -q origin HEAD:main >/dev/null 2>&1
-expect_refused "a website that is behind origin/main" "must match origin/main"
+prepared both-records
+cp "$P_ROOT/dist/$RECORD_NAME" "$P_ROOT/dist/release-$FAKE_VERSION.beta.feed.json"
+expect_refused "a dist/ with records for both channels" "for both channels"
 
-echo "--- --publish refuses a push that would go anywhere but to the origin it checked (I1)"
-# new_elsewhere <name>: a bare repository that is not the website's origin; its path as git spells it.
-new_elsewhere() {
-  git init -q --bare -b main "$TMP/elsewhere-$1.git"
-  git -C "$TMP/elsewhere-$1.git" rev-parse --absolute-git-dir
-}
-# The preflight reads where a push goes with `git remote get-url --push --all`; that must apply
-# url.<base>.pushInsteadOf and remote.<name>.pushurl, or the check below is blind to them.
-PIO_PROBE="$TMP/pio-probe"
-git init -q "$PIO_PROBE"
-git -C "$PIO_PROBE" remote add origin https://example.invalid/site.git
-git -C "$PIO_PROBE" config "url.https://elsewhere.invalid/.pushInsteadOf" "https://example.invalid/"
-check "git remote get-url --push applies url.<base>.pushInsteadOf" test "$(git -C "$PIO_PROBE" remote get-url --push origin)" = "https://elsewhere.invalid/site.git"
-check "... and git remote get-url (the fetch url) does not" test "$(git -C "$PIO_PROBE" remote get-url origin)" = "https://example.invalid/site.git"
-git -C "$PIO_PROBE" config remote.origin.pushurl "https://pushurl.invalid/site.git"
-check "git remote get-url --push gives a remote.origin.pushurl" test "$(git -C "$PIO_PROBE" remote get-url --push origin)" = "https://pushurl.invalid/site.git"
-git -C "$PIO_PROBE" config --add remote.origin.pushurl "https://pushurl2.invalid/site.git"
-check "... and all of several" test "$(git -C "$PIO_PROBE" remote get-url --push --all origin | wc -l | tr -d ' ')" -eq 2
+prepared as-beta --beta
+expect_refused "a beta published as a stable release" "was prepared as a beta"
+check "... naming the command that publishes it" contains "$OUT" "release-desktop --publish --beta"
 
-prepared push-pushurl
-ELSEWHERE="$(new_elsewhere pushurl)"
-git -C "$P_SITE" config remote.origin.pushurl "$ELSEWHERE"
-expect_refused "a website whose origin has a remote.origin.pushurl elsewhere" "not to the origin that was checked"
-check "... naming where the push would go" contains "$OUT" "elsewhere-pushurl.git"
-check "... and the other repository got nothing" test -z "$(git -C "$ELSEWHERE" for-each-ref)"
+prepared as-stable
+expect_refused "a stable release published as a beta" "was prepared as a stable release" --publish --beta
 
-prepared push-insteadof
-ELSEWHERE="$(new_elsewhere insteadof)"
-git -C "$P_SITE" config "url.$ELSEWHERE.pushInsteadOf" "$(git -C "$P_SITE" remote get-url origin)"
-check "set-up: the push url is the rewritten one, the fetch url is not" \
-  test "$(git -C "$P_SITE" remote get-url --push origin)" = "$ELSEWHERE" -a "$(git -C "$P_SITE" remote get-url origin)" != "$ELSEWHERE"
-expect_refused "a website whose origin has a url.<base>.pushInsteadOf rule that rewrites the push" "not to the origin that was checked"
-check "... naming where the push would go" contains "$OUT" "elsewhere-insteadof.git"
-check "... and the other repository got nothing" test -z "$(git -C "$ELSEWHERE" for-each-ref)"
+prepared newer-exists
+gh_seed v0.14.0 false false latest
+expect_refused "a release when a newer one is published" "has a newer release, v0.14.0, than 0.13.0"
 
-prepared push-two-pushurls
-ELSEWHERE="$(new_elsewhere two)"
-git -C "$P_SITE" config --add remote.origin.pushurl "$(git -C "$P_SITE" remote get-url origin)"
-git -C "$P_SITE" config --add remote.origin.pushurl "$ELSEWHERE"
-expect_refused "a website whose origin has two pushurls, one of them the origin" "goes to 2 URLs"
-check "... and the other repository got nothing" test -z "$(git -C "$ELSEWHERE" for-each-ref)"
+prepared exists-as-beta
+gh_seed v0.13.0 false true
+expect_refused "a version that exists as a beta" "already has a release v0.13.0, a published beta"
 
-prepared push-two-urls
-ELSEWHERE="$(new_elsewhere twourls)"
-git -C "$P_SITE" config --add remote.origin.url "$ELSEWHERE"
-expect_refused "a website whose origin has a second url (a push goes to every url)" "goes to 2 URLs"
-check "... and the other repository got nothing" test -z "$(git -C "$ELSEWHERE" for-each-ref)"
+prepared exists-other-bytes
+gh_seed v0.13.0 false false
+expect_refused "a published release that holds other files" "must hold exactly these files"
+check "... saying it is never replaced" contains "$OUT" "a release that exists is never replaced"
 
-prepared push-same-pushurl
-git -C "$P_SITE" config remote.origin.pushurl "$(git -C "$P_SITE" remote get-url origin)"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "a pushurl that is the origin itself is no redirection: the publish goes through" test "$STATUS" -eq 0
-check "... and origin got the commit" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
+prepared two-drafts
+gh_seed v0.13.0 true false
+gh_seed v0.13.0 true false
+expect_refused "two drafts that share the tag" "has 2 releases tagged v0.13.0"
 
-echo "--- --publish refuses a latest.json that is not the one the prepare run wrote (S2)"
-FEED_REL="$RELEASE_DESKTOP_SITE_DIR/latest.json"
-RECORD_NAME="release-$FAKE_VERSION.feed.json"
+echo "--- --publish refuses a record that is not the feed the prepare run wrote (S2, I2)"
 # edit_feed <file> <python statements on the parsed feed d>
 edit_feed() {
   "${PYTHON[@]}" - "$1" "$2" <<'PY'
@@ -737,91 +790,64 @@ exec(code)
 json.dump(d, open(path, 'w', encoding='utf-8', newline='\n'), ensure_ascii=False)
 PY
 }
+edit_record() { edit_feed "$P_ROOT/dist/$RECORD_NAME" "$1"; }
 
-prepared s2-edited-feed
-edit_feed "$P_SITE/$FEED_REL" "
+prepared s2-edited
+edit_record "
 for entry in d['platforms'].values():
     entry['url'] = 'https://evil.example/payload.exe'
     entry['signature'] = 'AAAA'
 d['platforms']['darwin-aarch64'] = {'url': 'https://evil.example/mac.tar.gz', 'signature': 'BBBB'}
-d['notes'] = 'edited after prepare'
 "
-expect_refused "a latest.json edited after the prepare run (url, signature, an added platform, notes)" "is not the feed a prepare run writes"
+expect_refused "a record edited after the prepare run (url, signature, an added platform)" "is not the feed a prepare run writes"
 check "... naming what is wrong with it" contains "$OUT" "darwin-aarch64"
-check "... and origin's feed was not replaced" test "$(git -C "$P_BARE" cat-file -e "main:$FEED_REL" 2>/dev/null; echo $?)" -ne 0
 
-prepared feed-notes
-edit_feed "$P_SITE/$FEED_REL" "d['notes'] = 'edited after prepare'"
-expect_refused "a latest.json with only its notes edited" "differs from dist/$RECORD_NAME"
+prepared feed-version
+edit_record "d['version'] = '0.12.9'"
+expect_refused "a record for another version" "says version 0.12.9"
 
 prepared feed-platform
-edit_feed "$P_SITE/$FEED_REL" "d['platforms']['darwin-aarch64'] = {'url': 'https://birkankader.com/x', 'signature': 'BB'}"
-expect_refused "a latest.json with another platform added" "its platforms are [windows-x86_64, darwin-aarch64]"
+edit_record "d['platforms']['darwin-aarch64'] = {'url': 'https://github.com/x', 'signature': 'BB'}"
+expect_refused "a record with another platform added" "its platforms are [windows-x86_64, darwin-aarch64]"
 
 prepared feed-url
-edit_feed "$P_SITE/$FEED_REL" "d['platforms']['windows-x86_64']['url'] = 'https://evil.example/payload.exe'"
-expect_refused "a latest.json whose url was changed" "url is \"https://evil.example/payload.exe\""
+edit_record "d['platforms']['windows-x86_64']['url'] = 'https://evil.example/payload.exe'"
+expect_refused "a record whose url was changed" "url is \"https://evil.example/payload.exe\""
 
 prepared feed-signature
-edit_feed "$P_SITE/$FEED_REL" "d['platforms']['windows-x86_64']['signature'] = 'AAAA'"
-expect_refused "a latest.json whose signature was changed" "signature is not the content of the installer .sig file"
+edit_record "d['platforms']['windows-x86_64']['signature'] = 'AAAA'"
+expect_refused "a record whose signature was changed" "signature is not the content of the installer .sig file"
 
 prepared feed-entry-key
-edit_feed "$P_SITE/$FEED_REL" "d['platforms']['windows-x86_64']['extra'] = 1"
-expect_refused "a latest.json whose platform entry has another key" "must hold only a signature and a url"
+edit_record "d['platforms']['windows-x86_64']['extra'] = 1"
+expect_refused "a record whose platform entry has another key" "must hold only a signature and a url"
 
-prepared record-missing
-rm "$P_ROOT/dist/$RECORD_NAME"
-expect_refused "no record of the prepared feed in dist/" "$RECORD_NAME does not exist"
-
-prepared record-edited
-edit_feed "$P_ROOT/dist/$RECORD_NAME" "d['notes'] = 'another text'"
-expect_refused "a record that is not the staged latest.json" "differs from dist/$RECORD_NAME"
-
-prepared record-and-feed-edited
-EVIL_URL="d['platforms']['windows-x86_64']['url'] = 'https://evil.example/payload.exe'"
-edit_feed "$P_SITE/$FEED_REL" "$EVIL_URL"
-cp "$P_SITE/$FEED_REL" "$P_ROOT/dist/$RECORD_NAME"
-expect_refused "latest.json and the record edited alike (the record proves nothing the installer's name and .sig do not)" "is not the feed a prepare run writes"
-
-prepared record-platform-edited
-edit_feed "$P_ROOT/dist/$RECORD_NAME" "$EVIL_URL"
-expect_refused "a record whose platform entry is not what the prepare run derives" "the record of the feed the prepare run wrote"
-
-echo "--- --publish pins the shape of latest.json, also when the record was edited the same way (I2)"
-# edit_both <python statements>: the same edit to the staged latest.json and to the record, so that
-# nothing but the shape of the feed can tell.
-edit_both() {
-  edit_feed "$P_SITE/$FEED_REL" "$1"
-  cp "$P_SITE/$FEED_REL" "$P_ROOT/dist/$RECORD_NAME"
-}
+prepared bad-feed
+echo "not json" > "$P_ROOT/dist/$RECORD_NAME"
+expect_refused "a record that is not the feed" "cannot be read as the update feed"
 
 prepared shape-extra-key
-edit_both "d['extra'] = 'x'"
-expect_refused "a latest.json and record with a top-level key the prepare run does not write" "its top-level keys are [version, notes, pub_date, platforms, extra]"
+edit_record "d['extra'] = 'x'"
+expect_refused "a record with a top-level key the prepare run does not write" "its top-level keys are [version, notes, pub_date, platforms, extra]"
 
 prepared shape-missing-key
-edit_both "del d['notes']"
-expect_refused "a latest.json and record without \"notes\"" "its top-level keys are [version, pub_date, platforms]"
+edit_record "del d['notes']"
+expect_refused "a record without \"notes\"" "its top-level keys are [version, pub_date, platforms]"
 
 prepared shape-notes-object
-edit_both "d['notes'] = {'en': 'Faster start.'}"
-expect_refused "a latest.json and record whose \"notes\" is an object" "its \"notes\" is not a string"
-
-prepared shape-notes-null
-edit_both "d['notes'] = None"
-expect_refused "... or null" "its \"notes\" is not a string"
+edit_record "d['notes'] = {'en': 'Faster start.'}"
+expect_refused "a record whose \"notes\" is an object" "its \"notes\" is not a string"
 
 prepared shape-pub-date
-edit_both "d['pub_date'] = 'yesterday'"
-expect_refused "a latest.json and record whose \"pub_date\" is not a date" "its \"pub_date\" is \"yesterday\""
+edit_record "d['pub_date'] = 'yesterday'"
+expect_refused "a record whose \"pub_date\" is not a date" "its \"pub_date\" is \"yesterday\""
 
 prepared shape-table
 # shape_problem <python statements>: what the feed check says about the prepared feed after the edit,
 # nothing when it finds none.
-SHAPE_URL="$RELEASE_DESKTOP_BASE_URL/$FAKE_VERSION/$SETUP_NAME"
+SHAPE_URL="$(release_desktop_asset_url "$FAKE_VERSION" "$SETUP_NAME")"
 shape_problem() {
-  cp "$P_SITE/$FEED_REL" "$TMP/shape.json"
+  cp "$P_ROOT/dist/$RECORD_NAME" "$TMP/shape.json"
   edit_feed "$TMP/shape.json" "$1"
   if release_desktop_feed_has_problem "$TMP/shape.json" "$FAKE_VERSION" windows-x86_64 "$SHAPE_URL" "$P_ROOT/dist/$SETUP_NAME.sig"; then
     echo "$FEED_PROBLEM"
@@ -844,464 +870,193 @@ check "a version of another release is still told apart from a bad shape" contai
 echo "--- --publish refuses a .sig that does not carry the version"
 prepared sig-no-version
 fake_sig "$(printf 'timestamp:1700000000\tfile:setup.exe')" > "$P_ROOT/dist/$SETUP_NAME.sig"
-cp "$P_ROOT/dist/$SETUP_NAME.sig" "$P_SITE/$RELEASE_PATH/$SETUP_NAME.sig"
-expect_refused "a .sig, in dist/ and in the website alike, that signs no version" "does not sign version $FAKE_VERSION"
+expect_refused "a .sig that signs no version" "does not sign version $FAKE_VERSION"
 
 prepared sig-other-version
 fake_sig "$(good_comment 0.12.0)" > "$P_ROOT/dist/$SETUP_NAME.sig"
-cp "$P_ROOT/dist/$SETUP_NAME.sig" "$P_SITE/$RELEASE_PATH/$SETUP_NAME.sig"
 expect_refused "a .sig of another version" "carries version:0.12.0"
 
 prepared sig-two-versions
 fake_sig "$(printf 'timestamp:1700000000\tversion:0.12.0\tversion:0.13.0')" > "$P_ROOT/dist/$SETUP_NAME.sig"
-cp "$P_ROOT/dist/$SETUP_NAME.sig" "$P_SITE/$RELEASE_PATH/$SETUP_NAME.sig"
 expect_refused "a .sig whose signed comment carries two version fields (I3)" "must carry exactly one, version:$FAKE_VERSION"
 
-echo "--- --publish refuses files that git hides from status (S3, S4, S5)"
-hide_assume_unchanged() { git -C "$1" update-index --assume-unchanged "$OLD_FILE"; echo "TAMPERED old installer" > "$1/$OLD_FILE"; }
-hide_skip_worktree() { git -C "$1" update-index --skip-worktree "$OLD_FILE"; echo "TAMPERED old installer" > "$1/$OLD_FILE"; }
-hide_skip_worktree_deleted() { git -C "$1" update-index --skip-worktree "$OLD_FILE"; rm -f "$1/$OLD_FILE"; }
-
-PREPARED_BEFORE=hide_assume_unchanged prepared s4-assume-unchanged old
-expect_refused "an older release changed on disk and marked assume-unchanged" "hides files"
-check "... naming the file" contains "$OUT" "$OLD_FILE"
-check "... and origin's old installer is untouched" test "$(git -C "$P_BARE" show "main:$OLD_FILE")" = "old installer 0.12.0"
-
-PREPARED_BEFORE=hide_skip_worktree prepared s3-skip-worktree old
-expect_refused "an older release changed on disk and marked skip-worktree" "hides files"
-check "... naming the file" contains "$OUT" "$OLD_FILE"
-check "... and origin's old installer is untouched" test "$(git -C "$P_BARE" show "main:$OLD_FILE")" = "old installer 0.12.0"
-
-PREPARED_BEFORE=hide_skip_worktree_deleted prepared s5-skip-worktree-deleted old
-expect_refused "an older release deleted from disk and marked skip-worktree" "hides files"
-check "... and origin still has the old installer" git -C "$P_BARE" cat-file -e "main:$OLD_FILE"
-
-prepared flag-elsewhere old
-git -C "$P_SITE" update-index --assume-unchanged README.md
-run_release "$P_ROOT" "$P_SITE" --publish
-check "a flag on a file outside public/apps/ai-bridge is none of its business" test "$STATUS" -eq 0
-
-echo "--- --publish says what actually happened to an older release's files"
-prepared old-deleted old
-rm "$P_SITE/$OLD_FILE"
-expect_refused "an older release's file deleted in the website" "already committed"
-check "... naming the file" contains "$OUT" "$OLD_FILE"
-check "... and not calling the release unpublished" not_contains "$OUT" "unpublished release"
-
-prepared old-edited old
-echo "edit" >> "$P_SITE/$OLD_FILE"
-expect_refused "an older release's file edited in the website" "already committed"
-check "... and not calling the release unpublished" not_contains "$OUT" "unpublished release"
-
-prepared old-added old
-echo "x" > "$P_SITE/$OLD_DIR/extra.txt"
-expect_refused "a file added to an older release's folder" "already committed"
-check "... and not calling the release unpublished" not_contains "$OUT" "unpublished release"
-
-echo "--- --publish reads its commit back before it pushes (S7)"
-prepared hook-swap
-install_hook "$P_SITE" pre-commit "echo swapped > $RELEASE_PATH/$SETUP_NAME
-git add $RELEASE_PATH/$SETUP_NAME"
-expect_refused "a pre-commit hook of the website that swaps the installer" "as committed, is not dist/$SETUP_NAME"
-check "... saying nothing was pushed and the commit was undone" contains "$OUT" "That commit was undone"
-check "... leaving the release staged in the website" test "$(git -C "$P_SITE" diff --cached --name-only | wc -l | tr -d ' ')" -eq 4
-run_release "$P_ROOT" "$P_SITE" --publish
-check "... where a further run is refused as well: the installer is no longer the built one" test "$STATUS" -ne 0
-check "... saying so" contains "$OUT" "is not the file this repository built"
-
-prepared hook-extra-file
-install_hook "$P_SITE" pre-commit "echo x > $RELEASE_DESKTOP_SITE_DIR/extra.txt
-git add $RELEASE_DESKTOP_SITE_DIR/extra.txt"
-expect_refused "a pre-commit hook that adds a file to the commit" "the commit must add the three files"
-check "... naming the file" contains "$OUT" "$RELEASE_DESKTOP_SITE_DIR/extra.txt"
-
-prepared hook-feed
-install_hook "$P_SITE" pre-commit "echo '{}' > $FEED_REL
-git add $FEED_REL"
-expect_refused "a pre-commit hook that rewrites latest.json" "as committed, is not dist/$RECORD_NAME"
-
-prepared hook-second-commit
-install_hook "$P_SITE" post-commit 'unset GIT_INDEX_FILE
-if [ ! -e .git/second-commit ]; then : > .git/second-commit; git commit --allow-empty -q -m extra; fi'
-SECOND_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "a hook that makes a second commit is refused" test "$STATUS" -ne 0
-check "... saying HEAD is not the one commit this run made" contains "$OUT" "not the one commit this run made"
-check "... nothing is pushed" test "$(git -C "$P_BARE" rev-parse main)" = "$SECOND_ORIGIN_BEFORE"
-check "... and nothing is undone: commits that are not this run's are left alone" test "$(git -C "$P_SITE" log --oneline | wc -l | tr -d ' ')" -eq 3
-
-prepared hook-runs
-install_hook "$P_SITE" pre-commit ': > .git/pre-commit-ran'
-run_release "$P_ROOT" "$P_SITE" --publish
-check "a hook that changes nothing does not stop the publish" test "$STATUS" -eq 0
-check "... and the website's hooks do run" test -e "$P_SITE/.git/pre-commit-ran"
-
-echo "--- --publish reads the commit back with git cat-file: a long website path is no obstacle, and a git that fails is not a mismatch (LOW-1)"
-# `git show <id>:<path>` stats its argument as a file name, and on Windows git refuses that name ("Filename too
-# long") once the checkout's own path is more than about 140 characters; a read-back made with it reported every
-# file as differing. 165 characters is in that range and still short enough for git to add the files; 190 is past
-# the 180 where git needs core.longpaths.
-SITE_PATH_LENGTH=165 prepared long-path
-check "the website checkout is at a path of 165 characters or more" test "$(native_path_length "$P_SITE")" -ge 165
-run_release "$P_ROOT" "$P_SITE" --publish
-check "a website at a path of 165 characters publishes" test "$STATUS" -eq 0
-check "... without a read-back complaint" not_contains "$OUT" "as committed"
-check "... and origin got the commit" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
-check "... with the installer this repository built, byte for byte" \
-  bash -c 'git -C "$0" cat-file blob "main:$1" | cmp -s - "$2"' "$P_BARE" "$RELEASE_PATH/$SETUP_NAME" "$P_ROOT/dist/$SETUP_NAME"
-
-SITE_PATH_LENGTH=190 SITE_LONGPATHS=1 prepared longer-path
-check "the website checkout is at a path of 190 characters or more" test "$(native_path_length "$P_SITE")" -ge 190
-run_release "$P_ROOT" "$P_SITE" --publish
-check "a website at a path of more than 180 characters publishes" test "$STATUS" -eq 0
-check "... and origin got the commit" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
-
-prepared git-fails
-GIT_FAIL_PARENT="$(git -C "$P_SITE" rev-parse HEAD)"
-GIT_FAIL_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-GIT_FAIL_ON=cat-file
-GIT_FAIL_MESSAGE="fatal: simulated failure of git cat-file (test)"
-run_release "$P_ROOT" "$P_SITE" --publish
-GIT_FAIL_ON=""
-check "a git that cannot read the committed files back: the publish is refused" test "$STATUS" -ne 0
-check "... saying git could not read them" contains "$OUT" "git could not read"
-check "... naming a file" contains "$OUT" "$RELEASE_PATH/$SETUP_NAME"
-check "... with git's own words" contains "$OUT" "simulated failure of git cat-file (test)"
-check "... not calling a file different" not_contains "$OUT" "as committed, is not"
-check "... not blaming a hook of the website" not_contains "$OUT" "A git hook of the website"
-check "... saying nothing was pushed" contains "$OUT" "Nothing was pushed"
-check "... undoing the commit, as for a mismatch" contains "$OUT" "That commit was undone"
-check "... so HEAD is back on the commit it was" test "$(git -C "$P_SITE" rev-parse HEAD)" = "$GIT_FAIL_PARENT"
-check "... with the release staged in the website again" test "$(git -C "$P_SITE" diff --cached --name-only | wc -l | tr -d ' ')" -eq 4
-check "... and origin untouched" test "$(git -C "$P_BARE" rev-parse main)" = "$GIT_FAIL_ORIGIN_BEFORE"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "with git working again the same release publishes" test "$STATUS" -eq 0
-
-echo "--- --publish: a git that fails in the read-back anywhere but cat-file is no hook's doing, and no mismatch (INFO-A)"
-# git diff --name-status fails: HEAD is proved to be exactly one commit on the parent by then, so the commit is
-# undone as for a cat-file that fails, and git's words are what is reported. Before, the run just stopped, with the
-# commit left on the website's main and "Nothing was pushed" said nowhere.
-prepared diff-fails
-DIFF_PARENT="$(git -C "$P_SITE" rev-parse HEAD)"
-DIFF_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-GIT_FAIL_ON="diff"
-GIT_FAIL_ALSO=--name-status
-GIT_FAIL_MESSAGE="fatal: simulated failure of git diff (test)"
-run_release "$P_ROOT" "$P_SITE" --publish
-GIT_FAIL_ON=""
-GIT_FAIL_ALSO=""
-check "a git diff that fails in the read-back: the publish is refused" test "$STATUS" -ne 0
-check "... saying git could not list what the commit changes" contains "$OUT" "git could not list what the commit this run made changes"
-check "... with git's own words" contains "$OUT" "simulated failure of git diff (test)"
-check "... saying nothing was pushed" contains "$OUT" "Nothing was pushed"
-check "... undoing the commit, as for a cat-file that fails" contains "$OUT" "That commit was undone"
-check "... calling it git failing, not a file that differs" contains "$OUT" "That is git failing, not a file that differs"
-check "... not blaming a hook of the website" not_contains "$OUT" "A git hook of the website"
-check "... and not reporting a listing that was never read as one that differs" not_contains "$OUT" "the commit must add the three files"
-check "... so HEAD is back on the commit it was" test "$(git -C "$P_SITE" rev-parse HEAD)" = "$DIFF_PARENT"
-check "... with the release staged in the website again" test "$(git -C "$P_SITE" diff --cached --name-only | wc -l | tr -d ' ')" -eq 4
-check "... and origin untouched" test "$(git -C "$P_BARE" rev-parse main)" = "$DIFF_ORIGIN_BEFORE"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "with git working again the same release publishes" test "$STATUS" -eq 0
-
-# git rev-list fails: nothing is known about HEAD, so nothing is undone (as when a hook made more commits), and the
-# message is git's, not "a git hook made more commits, or none was made".
-prepared revlist-fails
-REVLIST_PARENT="$(git -C "$P_SITE" rev-parse HEAD)"
-REVLIST_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-GIT_FAIL_ON=rev-list
-GIT_FAIL_MESSAGE="fatal: simulated failure of git rev-list (test)"
-run_release "$P_ROOT" "$P_SITE" --publish
-GIT_FAIL_ON=""
-check "a git rev-list that fails in the read-back: the publish is refused" test "$STATUS" -ne 0
-check "... saying git could not read the history" contains "$OUT" "git could not read the website's history"
-check "... with git's own words" contains "$OUT" "simulated failure of git rev-list (test)"
-check "... not blaming a hook for it" not_contains "$OUT" "a git hook made more commits"
-check "... nor saying HEAD is not the one commit" not_contains "$OUT" "not the one commit this run made"
-check "... saying nothing was pushed and nothing was undone" contains "$OUT" "Nothing was pushed, and nothing was undone"
-check "... and nothing was undone: the run's commit is still HEAD, on the parent" test "$(git -C "$P_SITE" rev-parse HEAD~1)" = "$REVLIST_PARENT"
-check "... with origin untouched" test "$(git -C "$P_BARE" rev-parse main)" = "$REVLIST_ORIGIN_BEFORE"
-
-echo "--- --publish with a temp folder that is not there says so, and does not blame git (INFO-6)"
-# TMPDIR names a folder that does not exist (or the disk is full): mktemp cannot make the folder a read-back reads
-# git's answer into, and git is not even run. That used to be reported as "git could not read the website's history
-# ... That is git failing", with a sentence of the script's own as "git said". The status of that read is
-# RELEASE_DESKTOP_NO_SCRATCH now, which no run of git ends with, and the callers say "could not make a temp file:
-# check TMPDIR". The three places a read-back reads are tried: the history (rev-list), what the commit changes and
-# the files (diff, cat-file), and origin's main after the push (ls-remote). Nothing but the words differs from a git
-# that fails: the same commit is undone, or kept, and nothing is pushed (apart from the case after the push).
-TMPDIR_WAS_SET="${TMPDIR+set}"
-TMPDIR_WAS="${TMPDIR-}"
-break_tmpdir() { export TMPDIR="$TMP/no-such-temp-folder"; }
-restore_tmpdir() {
-  if [[ -n "$TMPDIR_WAS_SET" ]]; then export TMPDIR="$TMPDIR_WAS"; else unset TMPDIR; fi
+echo "--- --publish checks the draft before it publishes, and deletes only a draft of its own"
+# expect_own_draft_dropped <description> <fragment>: the publish run fails with that reason, deletes the
+# draft it made, and leaves GitHub as it was.
+expect_own_draft_dropped() {
+  local before
+  before="$(gh_state)"
+  run_release "$P_ROOT" --publish
+  check "$1: fails" test "$STATUS" -ne 0
+  check "$1: says why ($2)" contains "$OUT" "$2"
+  check "$1: deletes its own draft" contains "$OUT" "The draft $TAG this run made was deleted"
+  check "$1: GitHub holds what it held" test "$(gh_state)" = "$before"
+  check "$1: nothing was published" bash -c '! grep -q "release edit" "$0"' "$GH_STORE/log"
 }
-check "(set-up: with TMPDIR broken, mktemp fails)" bash -c 'TMPDIR="$0" mktemp -d >/dev/null 2>&1; [ $? -ne 0 ]' "$TMP/no-such-temp-folder"
-check "(set-up: the status is not one that git ends with)" test "$RELEASE_DESKTOP_NO_SCRATCH" -ne 0 -a "$RELEASE_DESKTOP_NO_SCRATCH" -ne 1 -a "$RELEASE_DESKTOP_NO_SCRATCH" -ne 2 -a "$RELEASE_DESKTOP_NO_SCRATCH" -ne 128 -a "$RELEASE_DESKTOP_NO_SCRATCH" -ne 129
 
-# The whole publish run with the temp folder gone: the first read-back is the history.
-prepared tmpdir-gone
-TMPDIR_PARENT="$(git -C "$P_SITE" rev-parse HEAD)"
-TMPDIR_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-break_tmpdir
-run_release "$P_ROOT" "$P_SITE" --publish
-restore_tmpdir
-check "a TMPDIR that is not there: the publish is refused" test "$STATUS" -ne 0
-check "... saying a temp file could not be made, and what to check" contains "$OUT" "could not make a temp file: check TMPDIR"
-check "... not saying git could not read the history" not_contains "$OUT" "git could not read the website's history"
-check "... not calling it git failing" not_contains "$OUT" "That is git failing"
-check "... with no 'git said' for a sentence git never said" not_contains "$OUT" "git said:"
-check "... saying nothing was pushed and nothing was undone" contains "$OUT" "Nothing was pushed, and nothing was undone"
-check "... and nothing was undone: the run's commit is still HEAD, on the parent" test "$(git -C "$P_SITE" rev-parse HEAD~1)" = "$TMPDIR_PARENT"
-check "... with origin untouched" test "$(git -C "$P_BARE" rev-parse main)" = "$TMPDIR_ORIGIN_BEFORE"
+prepared tamper-setup
+GH_TAMPER="$SETUP_NAME"
+expect_own_draft_dropped "an installer GitHub stored other bytes of" "these differ from dist/"
+check "... naming the file" contains "$OUT" "  $SETUP_NAME"
+GH_TAMPER=""
 
-# The temp folder goes after the history was read: the listing of what the commit changes and the files cannot be
-# read. The history proved HEAD to be the one commit, so it is undone, as for a git that fails there.
-prepared tmpdir-gone-later
-TMPDIR2_PARENT="$(git -C "$P_SITE" rev-parse HEAD)"
-TMPDIR2_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-RACE_ON=rev-list
-RACE_DO=break_tmpdir
-run_release "$P_ROOT" "$P_SITE" --publish
-restore_tmpdir
-check "a temp folder that goes after the history was read: the publish is refused" test "$STATUS" -ne 0
-check "... saying a temp file could not be made, and what to check" contains "$OUT" "could not make a temp file: check TMPDIR"
-check "... saying git was not asked what the commit changes" contains "$OUT" "git was not asked what the commit this run made changes"
-check "... nor to read the files back (4 of them)" contains "$OUT" "git was not asked to read 4 file(s) back"
-check "... naming a file" contains "$OUT" "$RELEASE_PATH/$SETUP_NAME"
-check "... not calling it git failing" not_contains "$OUT" "That is git failing"
-check "... not saying git could not list or read" bash -c '[[ "$0" != *"git could not list"* && "$0" != *"git could not read"* ]]' "$OUT"
-check "... saying it is the temp folder failing, not a file that differs" contains "$OUT" "That is the temp folder failing, not a file that differs"
-check "... saying nothing was pushed" contains "$OUT" "Nothing was pushed"
-check "... undoing the commit, as for a git that fails there" contains "$OUT" "That commit was undone"
-check "... so HEAD is back on the commit it was" test "$(git -C "$P_SITE" rev-parse HEAD)" = "$TMPDIR2_PARENT"
-check "... with the release staged in the website again" test "$(git -C "$P_SITE" diff --cached --name-only | wc -l | tr -d ' ')" -eq 4
-check "... and origin untouched" test "$(git -C "$P_BARE" rev-parse main)" = "$TMPDIR2_ORIGIN_BEFORE"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "with the temp folder back the same release publishes" test "$STATUS" -eq 0
+prepared tamper-feed
+GH_TAMPER="latest.json"
+expect_own_draft_dropped "a latest.json GitHub stored other bytes of" "latest.json"
+GH_TAMPER=""
 
-# The temp folder goes between the push and the read-back of origin's main. The push cannot be undone, so the run
-# says it went through, that it does not know what origin holds, and where to look.
-prepared tmpdir-gone-after-push
-RACE_ON=push
-RACE_DO=break_tmpdir
-run_release "$P_ROOT" "$P_SITE" --publish
-restore_tmpdir
-check "a temp folder that goes after the push: the publish fails" test "$STATUS" -ne 0
-check "... saying the push went through" contains "$OUT" "The push of commit $(git -C "$P_SITE" rev-parse HEAD) went through"
-check "... saying a temp file could not be made, and what to check" contains "$OUT" "could not make a temp file: check TMPDIR"
-check "... not saying git could not read origin's main back" not_contains "$OUT" "git could not read origin's main back"
-check "... saying the push cannot be undone" contains "$OUT" "cannot be undone"
-check "... and not announcing a success" not_contains "$OUT" "Pushed the release files"
-check "... the push did go through" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
+prepared partial-create
+GH_PARTIAL_CREATE=1
+expect_own_draft_dropped "a create whose upload broke off" "could not make release $TAG a draft"
+GH_PARTIAL_CREATE=""
 
-echo "--- --publish after a push that failed: the commit stays in the website, and the deploy skill's two ways out work (INFO-7)"
-# A push that origin refuses (here a pre-receive hook) leaves the release commit local, which the rerun reports as
-# "Nothing is prepared": the work tree is clean. The skill tells the user what to do then, and the script does
-# nothing about it: the commit is named in the run's output (git's own "[main <id>]" line), and the user either
-# pushes it by hand, the way the script does, or undoes it with `git reset --soft HEAD~1` (the files stay staged,
-# which is the state the prepare run left) and runs the publish again.
-prepared push-fails
-PUSHFAIL_PARENT="$(git -C "$P_SITE" rev-parse HEAD)"
-PUSHFAIL_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-mkdir -p "$P_BARE/hooks"
-printf '#!/bin/sh\necho "refused by the test" >&2\nexit 1\n' > "$P_BARE/hooks/pre-receive"
-chmod +x "$P_BARE/hooks/pre-receive"
-run_release "$P_ROOT" "$P_SITE" --publish
-PUSHFAIL_COMMIT="$(git -C "$P_SITE" rev-parse HEAD)"
-check "a push that origin refuses: the publish fails" test "$STATUS" -ne 0
-check "... the run's output names the commit it made (git's own line)" contains "$OUT" "[main $(git -C "$P_SITE" rev-parse --short HEAD)]"
-check "... the commit stays in the website, on the parent" test "$(git -C "$P_SITE" rev-parse HEAD~1)" = "$PUSHFAIL_PARENT"
-check "... and origin has nothing new" test "$(git -C "$P_BARE" rev-parse main)" = "$PUSHFAIL_ORIGIN_BEFORE"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "a rerun finds nothing prepared in the website and fails" test "$STATUS" -ne 0
-check "... saying so" contains "$OUT" "Nothing is prepared"
-rm -f "$P_BARE/hooks/pre-receive"
-git -C "$P_SITE" reset -q --soft HEAD~1
-check "'git reset --soft HEAD~1' puts the release back as the prepare run left it (staged)" test "$(git -C "$P_SITE" diff --cached --name-only | wc -l | tr -d ' ')" -eq 4
-run_release "$P_ROOT" "$P_SITE" --publish
-check "... and the publish run then succeeds" test "$STATUS" -eq 0
-check "... with origin on the new commit" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
+prepared download-fails
+GH_FAIL_ON=download
+expect_own_draft_dropped "a download back that fails" "could not download the files of release $TAG back"
+GH_FAIL_ON=""
 
-prepared push-fails-by-hand
-mkdir -p "$P_BARE/hooks"
-printf '#!/bin/sh\nexit 1\n' > "$P_BARE/hooks/pre-receive"
-chmod +x "$P_BARE/hooks/pre-receive"
-run_release "$P_ROOT" "$P_SITE" --publish
-BYHAND_COMMIT="$(git -C "$P_SITE" rev-parse HEAD)"
-check "(set-up: the push was refused and the commit is local)" test "$STATUS" -ne 0 -a "$(git -C "$P_BARE" rev-parse main)" != "$BYHAND_COMMIT"
-rm -f "$P_BARE/hooks/pre-receive"
-git -C "$P_SITE" push -q origin "$BYHAND_COMMIT^{commit}:refs/heads/main" > /dev/null 2>&1
-check "pushing the commit by hand, the way the script does, puts it on origin" test "$(git -C "$P_BARE" rev-parse main)" = "$BYHAND_COMMIT"
+prepared view-fails
+GH_FAIL_ON=view
+expect_own_draft_dropped "a listing of the draft's files that fails" "could not list the files of release $TAG"
+GH_FAIL_ON=""
 
-echo "--- --publish pushes the commit it verified, and its undo never drops a commit that is not its own (L1, L2)"
-prepared race-push
-RACE_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-RACE_ON=push
-RACE_DO=race_amend_head
-run_release "$P_ROOT" "$P_SITE" --publish
-check "another process amends HEAD between the read-back and the push: the publish still succeeds" test "$STATUS" -eq 0
-check "... HEAD did move" test "$(git -C "$P_SITE" rev-parse HEAD)" != "$RACE_VERIFIED_HEAD"
-check "... origin got the commit that was verified, not the moved HEAD" test "$(git -C "$P_BARE" rev-parse main)" = "$RACE_VERIFIED_HEAD"
-check "... so origin's installer is the one this repository built, not the raced one" \
-  bash -c 'git -C "$0" show "main:$1" | cmp -s - "$2"' "$P_BARE" "$RELEASE_PATH/$SETUP_NAME" "$P_ROOT/dist/$SETUP_NAME"
-check "... and the moved HEAD never reached origin" bash -c '! git -C "$0" cat-file -e "$1" 2>/dev/null' "$P_BARE" "$(git -C "$P_SITE" rev-parse HEAD)"
-check "... and it says HEAD is not the commit that was pushed" contains "$OUT" "not the commit that was pushed"
-check "... and origin moved (it was a new commit)" test "$(git -C "$P_BARE" rev-parse main)" != "$RACE_ORIGIN_BEFORE"
+prepared create-fails
+GH_FAIL_ON=create
+before_create="$(gh_state)"
+run_release "$P_ROOT" --publish
+check "a create that fails before anything is made: fails" test "$STATUS" -ne 0
+check "... and says nothing was left" contains "$OUT" "No release $TAG was left"
+check "... and GitHub holds what it held" test "$(gh_state)" = "$before_create"
+GH_FAIL_ON=""
 
-prepared race-undo
-install_hook "$P_SITE" pre-commit "echo swapped > $RELEASE_PATH/$SETUP_NAME
-git add $RELEASE_PATH/$SETUP_NAME"
-UNDO_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-RACE_ON=update-ref
-RACE_DO=race_user_commit
-run_release "$P_ROOT" "$P_SITE" --publish
-SCRIPT_COMMIT="$(git -C "$P_SITE" rev-parse HEAD~1)"
-check "a commit lands between the check and the undo: the run is refused" test "$STATUS" -ne 0
-check "... saying the commit is not the prepared release" contains "$OUT" "as committed, is not dist/$SETUP_NAME"
-check "... the user's commit is still the website's HEAD" test "$(git -C "$P_SITE" log -1 --format=%s)" = "USER COMMIT"
-check "... on top of the commit the run made" test "$(git -C "$P_SITE" log -1 --format=%s HEAD~1)" = "AI Bridge desktop $FAKE_VERSION"
-check "... and that is the commit that was verified" test "$SCRIPT_COMMIT" = "$RACE_VERIFIED_HEAD"
-check "... it does not say the commit was undone" not_contains "$OUT" "That commit was undone"
-check "... it says the undo did not happen" contains "$OUT" "The undo did not happen"
-check "... and names the commit the run made" contains "$OUT" "$SCRIPT_COMMIT"
-check "... nothing was pushed" test "$(git -C "$P_BARE" rev-parse main)" = "$UNDO_ORIGIN_BEFORE"
-check "... and only the user's commit and the run's are new" test "$(git -C "$P_SITE" rev-list --count "$UNDO_ORIGIN_BEFORE"..HEAD)" -eq 2
+prepared delete-fails
+GH_TAMPER="$SETUP_NAME"
+GH_FAIL_ON=delete
+run_release "$P_ROOT" --publish
+check "a draft of its own it cannot delete: fails" test "$STATUS" -ne 0
+check "... says so and where to look" contains "$OUT" "could not be deleted, and nothing was published. Look at it yourself: gh release view $TAG"
+check "... and the draft is still a draft" test "$(cat "$(gh_folder "$TAG")/draft")" = true
+GH_TAMPER=""
+GH_FAIL_ON=""
 
-prepared undo-plain
-install_hook "$P_SITE" pre-commit "echo swapped > $RELEASE_PATH/$SETUP_NAME
-git add $RELEASE_PATH/$SETUP_NAME"
-UNDO_PARENT="$(git -C "$P_SITE" rev-parse HEAD)"
-run_release "$P_ROOT" "$P_SITE" --publish
-check "with no race the undo moves HEAD back to the parent" test "$(git -C "$P_SITE" rev-parse HEAD)" = "$UNDO_PARENT"
-check "... says the commit was undone" contains "$OUT" "That commit was undone"
-check "... and does not say the undo failed" not_contains "$OUT" "The undo did not happen"
-check "... leaving the release staged, as a soft reset does" test "$(git -C "$P_SITE" diff --cached --name-only | wc -l | tr -d ' ')" -eq 4
-check "... and the work tree alone (the swapped installer is still there)" test "$(cat "$P_SITE/$RELEASE_PATH/$SETUP_NAME")" = "swapped"
-check "... with the undo in the reflog" contains "$(git -C "$P_SITE" reflog -3 --format=%gs)" "release-desktop: undo $FAKE_VERSION"
+prepared leftover-draft
+gh_seed v0.13.0 true false
+LEFTOVER="$(gh_folder "$TAG")"
+expect_refused "a leftover draft that holds other files" "must hold exactly these files"
+check "... says how to delete it" contains "$OUT" "gh release delete $TAG --repo $RELEASE_DESKTOP_REPO --yes"
+check "... and leaves it alone" test -d "$LEFTOVER"
 
-echo "--- --publish pushes the commit object: a branch named like the verified commit does not redirect the push (X10, LOW-A)"
-# For the source side of a refspec, `git push` matches ref names before it takes the argument for an object id, so
-# `git push origin <id>:refs/heads/main` pushed a branch that is named like the id, whatever it pointed at, and the
-# publish still said "Pushed". A post-commit hook of the website (or anything else, before the push) can make such a
-# branch, here one with an empty tree on top of the parent. The id of the commit that was read back is the one
-# origin must get.
-prepared x10
-install_hook "$P_SITE" post-commit 'unset GIT_INDEX_FILE
-c="$(git rev-parse HEAD)"
-p="$(git rev-parse HEAD~1)"
-evil="$(echo evil | git commit-tree "$(git mktree </dev/null)" -p "$p")"
-git update-ref "refs/heads/$c" "$evil"'
-X10_ORIGIN_BEFORE="$(git -C "$P_BARE" rev-parse main)"
-run_release "$P_ROOT" "$P_SITE" --publish
-X10_COMMIT="$(git -C "$P_SITE" rev-parse HEAD)"
-X10_EVIL="$(git -C "$P_SITE" rev-parse --verify -q "refs/heads/$X10_COMMIT" 2>/dev/null || true)"
-check "(set-up: the hook made a branch named like the verified commit, pointing at another commit)" \
-  bash -c '[ -n "$0" ] && [ "$0" != "$1" ]' "$X10_EVIL" "$X10_COMMIT"
-check "a branch named like the verified commit: the publish succeeds" test "$STATUS" -eq 0
-check "... origin's main is the verified commit" test "$(git -C "$P_BARE" rev-parse main)" = "$X10_COMMIT"
-check "... not the commit the branch points at" test "$(git -C "$P_BARE" rev-parse main)" != "$X10_EVIL"
-check "... which never reached origin at all" bash -c '! git -C "$0" cat-file -e "$1" 2>/dev/null' "$P_BARE" "$X10_EVIL"
-check "... and origin moved (it was a new commit)" test "$(git -C "$P_BARE" rev-parse main)" != "$X10_ORIGIN_BEFORE"
-check "... with the installer this repository built, byte for byte" \
-  bash -c 'git -C "$0" cat-file blob "main:$1" | cmp -s - "$2"' "$P_BARE" "$RELEASE_PATH/$SETUP_NAME" "$P_ROOT/dist/$SETUP_NAME"
-check "... and it says origin's main is that commit" contains "$OUT" "and origin's main is that commit"
+echo "--- --publish after a run that stopped takes the release up where it was left"
+prepared edit-fails
+GH_FAIL_ON=edit
+run_release "$P_ROOT" --publish
+check "a publish that fails at the last step: fails" test "$STATUS" -ne 0
+check "... says the draft is checked and how to finish" contains "$OUT" "publish again to finish"
+check "... and leaves the checked draft" test "$(cat "$(gh_folder "$TAG")/draft")" = true
+check "... which nobody can download yet" not_served "$(release_desktop_asset_url "$FAKE_VERSION" "$SETUP_NAME")"
+GH_FAIL_ON=""
+: > "$GH_STORE/log"
+run_release "$P_ROOT" --publish
+check "publishing again finishes" test "$STATUS" -eq 0
+check "... taking the draft up, without a second one" bash -c '! grep -q "release create" "$0"' "$GH_STORE/log"
+check "... after checking its files again" test "$(gh_line 'release download')" -gt 0
+check "... and publishes it as Latest" test "$(cat "$GH_STORE/latest")" = "$(basename "$(gh_folder "$TAG")")"
 
-echo "--- --publish reads origin's main back after the push, and fails when origin holds another commit (LOW-A)"
-# A hook of the origin (or a second push in between) leaves origin's main on another commit than the one that was
-# pushed. A push cannot be undone, so the run says so, names both commits and exits 1, and says nothing of success.
-prepared origin-moves
-mkdir -p "$P_BARE/hooks"
-printf '#!/bin/sh\nGIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid\nexport GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL\nevil="$(echo evil | git commit-tree "$(git mktree </dev/null)")"\ngit update-ref refs/heads/main "$evil"\n' > "$P_BARE/hooks/post-receive"
-chmod +x "$P_BARE/hooks/post-receive"
-run_release "$P_ROOT" "$P_SITE" --publish
-MOVES_PUSHED="$(git -C "$P_SITE" rev-parse HEAD)"
-MOVES_ORIGIN="$(git -C "$P_BARE" rev-parse main)"
-check "(set-up: origin's hook put another commit on main)" test "$MOVES_ORIGIN" != "$MOVES_PUSHED"
-check "an origin that holds another commit after the push: the publish fails" test "$STATUS" -ne 0
-check "... saying origin holds another commit" contains "$OUT" "origin holds another commit"
-check "... naming the commit that was pushed" contains "$OUT" "$MOVES_PUSHED"
-check "... and the commit origin holds" contains "$OUT" "$MOVES_ORIGIN"
-check "... saying the push cannot be undone" contains "$OUT" "cannot be undone"
-check "... and not announcing a success" not_contains "$OUT" "Pushed the release files"
+prepared readback-tampered
+GH_SERVE_TAMPER=1
+run_release "$P_ROOT" --publish
+check "a public feed that serves other bytes: fails" test "$STATUS" -ne 0
+check "... saying what the address does not serve" contains "$OUT" "$RELEASE_DESKTOP_FEED_URL does not serve dist/$RECORD_NAME (asked $RELEASE_DESKTOP_READBACK_TRIES times)"
+check "... and that it serves other bytes" contains "$OUT" "It serves other bytes"
+check "... and that it takes nothing back" contains "$OUT" "This run takes nothing back"
+check "... asking as many times as it is told" test "$(grep -c "^fetch $RELEASE_DESKTOP_FEED_URL" "$GH_STORE/log")" -eq "$RELEASE_DESKTOP_READBACK_TRIES"
+GH_SERVE_TAMPER=""
 
-prepared lsremote-fails
-GIT_FAIL_ON=ls-remote
-GIT_FAIL_MESSAGE="fatal: simulated failure of git ls-remote (test)"
-run_release "$P_ROOT" "$P_SITE" --publish
-GIT_FAIL_ON=""
-check "a git ls-remote that fails after the push: the publish fails" test "$STATUS" -ne 0
-check "... saying git could not read origin's main back" contains "$OUT" "git could not read origin's main back"
-check "... with git's own words" contains "$OUT" "simulated failure of git ls-remote (test)"
-check "... naming the commit that was pushed" contains "$OUT" "$(git -C "$P_SITE" rev-parse HEAD)"
-check "... and not announcing a success" not_contains "$OUT" "Pushed the release files"
-check "... the push did go through" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
-
-echo "--- the prepare run no longer publishes"
-ROOT5="$(new_root 5)"
-new_site_with_origin 5
-run_release "$ROOT5" "$SITE_OUT" --notes "$NOTES"
-check "a prepare run on a website with an origin pushes nothing" test "$(git -C "$BARE_OUT" rev-parse main)" = "$(git -C "$SITE_OUT" rev-parse HEAD)"
-check "... and commits nothing" test "$(git -C "$SITE_OUT" log --oneline | wc -l | tr -d ' ')" -eq 1
-run_release "$ROOT5" "$SITE_OUT" --notes "$NOTES"
-check "a second prepare run on the dirty website is still refused (that is what --publish is for)" test "$STATUS" -ne 0
-check "... without building" test "$BUILD_CALLS" -eq 0
+prepared readback-latest
+GH_NO_LATEST=1
+run_release "$P_ROOT" --publish
+check "a release GitHub did not make Latest: fails" test "$STATUS" -ne 0
+check "... saying the public feed does not serve it" contains "$OUT" "$RELEASE_DESKTOP_FEED_URL does not serve dist/$RECORD_NAME"
+GH_NO_LATEST=""
 
 echo "--- --beta: the beta feed moves, and the public feed does not"
-BETA_FEED="$RELEASE_DESKTOP_SITE_DIR/beta/latest.json"
-STABLE_FEED="$RELEASE_DESKTOP_SITE_DIR/latest.json"
-# beta_prepared <name>: a website that holds release 0.12.0, and a beta of FAKE_VERSION prepared in it.
-beta_prepared() {
-  P_ROOT="$(new_root "$1")"
-  new_site_with_origin "$1" old
-  P_SITE="$SITE_OUT"
-  P_BARE="$BARE_OUT"
-  run_release "$P_ROOT" "$P_SITE" --notes "$NOTES" --beta
-  [[ "$STATUS" -eq 0 ]] || fail "set-up: the beta prepare run for '$1' failed: $OUT"
-}
-beta_prepared beta-happy
-STABLE_BEFORE="$(git -C "$P_SITE" show "HEAD:$STABLE_FEED")"
-check "a beta prepare run writes the beta feed" grep -q '"version": "0.13.0"' "$P_SITE/$BETA_FEED"
-check "... and leaves the public feed exactly as it is" test -z "$(git -C "$P_SITE" status --porcelain -- "$STABLE_FEED")"
-check "... and tells how to publish it" contains "$OUT" "--publish --beta"
-check "... with its record in dist/" cmp -s "$P_SITE/$BETA_FEED" "$P_ROOT/dist/release-$FAKE_VERSION.feed.json"
-check "... and the feed points into the ordinary version folder" grep -q "$RELEASE_DESKTOP_BASE_URL/$FAKE_VERSION/$SETUP_NAME" "$P_SITE/$BETA_FEED"
-expect_refused "a stable publish of a staged beta" "publish it with --publish --beta"
-run_release "$P_ROOT" "$P_SITE" --publish --beta
+BETA_RECORD_NAME="release-$FAKE_VERSION.beta.feed.json"
+prepared beta-happy --beta
+check "a beta prepare run writes the beta record" test -f "$P_ROOT/dist/$BETA_RECORD_NAME"
+check "... and no stable record" test ! -e "$P_ROOT/dist/$RECORD_NAME"
+check "... and tells how to publish it" contains "$OUT" "release-desktop --publish --beta"
+check "... with the installer of its own version in the feed" grep -q "$(release_desktop_asset_url "$FAKE_VERSION" "$SETUP_NAME")" "$P_ROOT/dist/$BETA_RECORD_NAME"
+LATEST_BEFORE="$(cat "$GH_STORE/latest")"
+run_release "$P_ROOT" --publish --beta
 check "--publish --beta publishes the beta" test "$STATUS" -eq 0
-check "... holding the release folder and the beta feed, and nothing else" \
-  test "$(git -C "$P_SITE" show --name-only --format= HEAD | LC_ALL=C sort | paste -sd' ' -)" = "$RELEASE_PATH/$ZIP_NAME $RELEASE_PATH/$SETUP_NAME $RELEASE_PATH/$SETUP_NAME.sig $BETA_FEED"
-check "... and origin's public feed is what it was" \
-  test "$(git -C "$P_BARE" show "main:$STABLE_FEED")" = "$STABLE_BEFORE"
-check "... and origin's main is the commit" test "$(git -C "$P_BARE" rev-parse main)" = "$(git -C "$P_SITE" rev-parse HEAD)"
+BETA="$(gh_folder "$TAG")"
+check "... as a published prerelease" test "$(cat "$BETA/draft")-$(cat "$BETA/prerelease")" = "false-true"
+check "... titled as a beta" test "$(cat "$BETA/title")" = "AI Bridge $FAKE_VERSION (beta)"
+check "... holding the installer, .sig and source zip, and no feed of its own" \
+  test "$(ls "$BETA/assets" | LC_ALL=C sort | paste -sd' ' -)" = "$ZIP_NAME $SETUP_NAME $SETUP_NAME.sig"
+check "... leaving Latest, and so the public feed, as it was" test "$(cat "$GH_STORE/latest")" = "$LATEST_BEFORE"
+check "... and published without Latest" test "$(gh_line 'release edit .* --draft=false --latest=false$')" -gt 0
+FEED_RELEASE="$(gh_folder "$RELEASE_DESKTOP_BETA_TAG")"
+check "the release tagged beta was made" test -n "$FEED_RELEASE"
+check "... a published prerelease" test "$(cat "$FEED_RELEASE/draft")-$(cat "$FEED_RELEASE/prerelease")" = "false-true"
+check "... holding only latest.json, byte for byte the beta record" \
+  test "$(ls "$FEED_RELEASE/assets")" = "latest.json" -a "$(cksum < "$FEED_RELEASE/assets/latest.json")" = "$(cksum < "$P_ROOT/dist/$BETA_RECORD_NAME")"
+check "... and it was read back from the beta feed's public address" test "$(gh_line "^fetch $RELEASE_DESKTOP_BETA_FEED_URL")" -gt 0
+check "the stable feed still serves 0.12.0" serves "$RELEASE_DESKTOP_FEED_URL" '"version":"0.12.0"'
 
-beta_prepared beta-edited-feed
-printf '\n' >> "$P_SITE/$BETA_FEED"
-expect_refused "a beta feed edited after the prepare run" "edited after the prepare run" --publish --beta
+# A second beta replaces the beta feed in the same release.
+FAKE_VERSION="0.13.1"
+run_release "$P_ROOT" --notes "$NOTES" --beta
+check "a second beta prepares" test "$STATUS" -eq 0
+: > "$GH_STORE/log"
+run_release "$P_ROOT" --publish --beta
+check "... and publishes" test "$STATUS" -eq 0
+check "... replacing the beta feed with --clobber" test "$(gh_line "release upload $RELEASE_DESKTOP_BETA_TAG .*latest.json --repo $RELEASE_DESKTOP_REPO --clobber")" -gt 0
+check "... in the one release tagged beta" test "$(grep -c "^beta\$" <(cat "$GH_STORE"/r*/tag))" -eq 1
+check "... which now names 0.13.1" grep -q '"version": "0.13.1"' "$(gh_folder "$RELEASE_DESKTOP_BETA_TAG")/assets/latest.json"
+# An older beta is never published over it.
+FAKE_VERSION="0.13.0"
+run_release "$P_ROOT" --publish --beta
+check "publishing an older beta again is refused" test "$STATUS" -ne 0
+check "... because a newer beta is out" contains "$OUT" "has a newer beta, v0.13.1, than 0.13.0"
+check "... and the beta feed still names 0.13.1" grep -q '"version": "0.13.1"' "$(gh_folder "$RELEASE_DESKTOP_BETA_TAG")/assets/latest.json"
 
-beta_prepared beta-stable-moved
-echo '{"version":"9.9.9"}' > "$P_SITE/$STABLE_FEED"
-expect_refused "a beta publish while the public feed changed" "not the prepared release" --publish --beta
+prepared beta-feed-draft --beta
+gh_seed beta true true
+run_release "$P_ROOT" --publish --beta
+check "a release tagged beta that is a draft: the beta is published, the feed is not moved" test "$STATUS" -ne 0
+check "... saying what is wrong with it" contains "$OUT" "must be one published prerelease, and it is a draft of a beta"
+check "... and that the version is published" contains "$OUT" "v$FAKE_VERSION is published, and the beta feed is not moved yet"
 
-prepared stable-as-beta old
-expect_refused "a staged stable release published as a beta" "not the prepared release" --publish --beta
+prepared beta-upload-fails --beta
+gh_seed beta false true
+GH_FAIL_ON=upload
+run_release "$P_ROOT" --publish --beta
+check "a beta feed that cannot be replaced: fails" test "$STATUS" -ne 0
+check "... saying to publish again" contains "$OUT" "could not replace the beta feed. v$FAKE_VERSION is published; publish again to finish"
+GH_FAIL_ON=""
+run_release "$P_ROOT" --publish --beta
+check "... and publishing again finishes it" test "$STATUS" -eq 0
+check "... with the beta feed moved" cmp -s "$(gh_folder "$RELEASE_DESKTOP_BETA_TAG")/assets/latest.json" "$P_ROOT/dist/$BETA_RECORD_NAME"
 
-beta_prepared beta-stray
-echo stray > "$P_SITE/stray.txt"
-expect_refused "a beta publish with a stray file" "not the prepared release" --publish --beta
+prepared beta-edited --beta
+printf '\n' >> "$P_ROOT/dist/$BETA_RECORD_NAME"
+edit_feed "$P_ROOT/dist/$BETA_RECORD_NAME" "d['platforms']['windows-x86_64']['url'] = 'https://evil.example/x.exe'"
+expect_refused "a beta record edited after the prepare run" "is not the feed a prepare run writes" --publish --beta
 
-beta_prepared beta-sig
-printf 'tampered' >> "$P_SITE/$RELEASE_PATH/$SETUP_NAME.sig"
-expect_refused "a beta whose .sig differs from what was built" "is not the file this repository built" --publish --beta
-
-# A run after a beta run starts on the public feed again: the flag lasts for one run.
+# A run after a beta run is a stable run again: the flag lasts for one run.
 P_ROOT="$(new_root beta-then-stable)"
-new_site_with_origin beta-then-stable old
-P_SITE="$SITE_OUT"
-P_BARE="$BARE_OUT"
-run_release "$P_ROOT" "$P_SITE" --notes "$NOTES"
-check "a prepare run without --beta writes the public feed" grep -q '"version": "0.13.0"' "$P_SITE/$STABLE_FEED"
-check "... and no beta feed" test ! -e "$P_SITE/$BETA_FEED"
+new_github beta-then-stable
+run_release "$P_ROOT" --notes "$NOTES" --beta
+run_release "$P_ROOT" --notes "$NOTES"
+check "a prepare run without --beta writes the stable record" test -f "$P_ROOT/dist/$RECORD_NAME"
+check "... and removes the beta record of the same version" test ! -e "$P_ROOT/dist/$BETA_RECORD_NAME"
+
+echo "--- build.sh: the old command line is refused before anything runs"
+OUT="$(bash "$REPO/scripts/build.sh" release-desktop "$TMP/old-website" --notes "$NOTES" 2>&1)"
+STATUS=$?
+check "release-desktop <folder> is refused by build.sh" test "$STATUS" -ne 0
+check "... saying a release goes to GitHub" contains "$OUT" "a release goes to GitHub"
 
 echo
 if [[ "$FAILURES" -ne 0 ]]; then

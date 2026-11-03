@@ -505,7 +505,8 @@ copy). The final plugin release note, which the user publishes, points to the de
   them, and CI tests them.
 - Updates:
   - Use `tauri-plugin-updater` at a release compatible with Tauri 2.11 and Rust 1.88, with signed update archives.
-  - Feed: `https://birkankader.com/apps/ai-bridge/latest.json` (Tauri's static JSON format).
+  - Feed: `https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json` (Tauri's static JSON
+    format), the `latest.json` of the GitHub release marked Latest (since 2026-11-03; see CLAUDE.md).
   - The public key lives in `desktop/src-tauri/tauri.updater.conf.json`, merged like the bundle config.
   - The private key is the user's: they create it with `tauri signer generate` and keep it outside the repository.
     `release-desktop` reads it from `TAURI_SIGNING_PRIVATE_KEY`.
@@ -515,9 +516,10 @@ copy). The final plugin release note, which the user publishes, points to the de
   - A global-only setting (check on start, default on), plus "Check now" in Settings.
   - When an update is found, a top banner offers "Install and restart".
   - Nothing downloads or installs without that click.
-- `release-desktop <website-checkout> [--publish]`, the counterpart of the old `release-site`:
-  - It copies the setup, its `.sig`, `latest.json` and the source zip into the website checkout.
-  - It never commits or pushes without `--publish`, and the user gives that go-ahead.
+- `release-desktop --notes <file>` and `release-desktop --publish`, the counterpart of the old `release-site`:
+  - The first builds the setup, its `.sig` and the source zip and writes the feed (`latest.json`) into `dist/` only.
+  - Only `--publish` uploads them, as GitHub release `v<ver>` of `Birkankader/ai-bridge-releases`, and the user gives that
+    go-ahead.
 - Not in R6:
   - Windows code signing (Authenticode; SmartScreen will warn until the user has a certificate).
   - A store listing.
@@ -634,9 +636,11 @@ copy). The final plugin release note, which the user publishes, points to the de
   `bundle.createUpdaterArtifacts` through a generated `desktop/target/tauri.updater-artifacts.conf.json` only when
   `TAURI_SIGNING_PRIVATE_KEY` (the key text, or the path of its file; `tauri build` ignores `..._PATH`) is set, so a clone
   of the repository builds without the private key. `tauri build` takes `--config` more than once, merged in order.
-- `release-desktop` stages into `<website>/public/apps/ai-bridge/` (`public/` is the website's publish folder, as it was for
-  `public/plugins/ai-bridge`), refuses before building, and never runs `--publish` on its own. Its logic is
-  `scripts/release-desktop.sh`, tested by `scripts/test/release-desktop.test.sh` (`build.sh script-test`).
+- `release-desktop` writes the feed into `dist/` only (`dist/release-<ver>.feed.json`, or `.beta.feed.json` for a beta),
+  refuses before building, and never runs `--publish` on its own; `--publish` makes GitHub release `v<ver>` of
+  `Birkankader/ai-bridge-releases` (until 2026-11-03 the runs staged into, and pushed, the website checkout instead). Its logic
+  is `scripts/release-desktop.sh`, tested by `scripts/test/release-desktop.test.sh` (`build.sh script-test`) against a
+  stand-in for GitHub (a fake `gh` and a fake download) and temporary git repositories, so nothing reaches the network.
 - The installer: `bundle.licenseFile` shows the AGPL text on the interactive install page (the passive update skips it),
   `installerIcon` is the app icon, and a test pins `installMode: currentUser`, no custom NSIS script and the identifier,
   which is all the uninstaller can delete (`%APPDATA%` and `%LOCALAPPDATA%` of the identifier, never `~/.ai-bridge`).
@@ -729,11 +733,14 @@ project selector after the app. A test pins that every builder has the hook.
 **The tray is dropped.** The status bar widget showed whether the separate Node backend was alive; the core runs inside the app
 now, "Restart backend" is in the command palette, and a tray that keeps the app alive with no window is not Cursor-like.
 
-**The release has two runs.** `release-desktop <website> --notes <file>` prepares and leaves the release uncommitted in the
-website; `release-desktop <website> --publish` publishes exactly that (no build, no `--notes`), after checking that the
-website's only changes are that release, that the version is the one in `desktop/Cargo.toml`, that the files are byte for byte
-this repository's `dist/` files, and that the website is on `main`, level with `origin/main`. See CLAUDE.md and the `/deploy`
-skill.
+**The release has two runs** (GitHub Releases of `Birkankader/ai-bridge-releases` since 2026-11-03; before that the runs
+staged into and pushed the website checkout). `release-desktop --notes <file>` refuses before building when the releases
+repository is missing, not public or empty or already has a release `v<ver>`, then builds and writes the feed into `dist/`
+only; `release-desktop --publish` publishes exactly that (no build, no `--notes`), after checking that `dist/` holds one
+installer of the version in `desktop/Cargo.toml`, its `.sig` carrying that version, the source zip and the feed a prepare run
+writes for them. It creates release `v<ver>` as a draft, downloads every asset back and compares it byte for byte with
+`dist/`, and only then publishes it: a stable release marked Latest, a beta a prerelease whose feed is the `latest.json` of
+the `beta` release. Last it reads the public feed and the installer back. See CLAUDE.md and the `/deploy` skill.
 
 **Installing an update waits for more work** (`app_update::busy_reason`): a CLI update (`npm install -g`), a harness install, an
 MCP sign-in, (R7d) a file rewind and (R7e) a write to the CLI's MCP configuration count besides a streaming reply and a queued

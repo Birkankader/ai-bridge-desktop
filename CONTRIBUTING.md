@@ -113,7 +113,7 @@ Run `bash ./scripts/build.sh -h` for the full list. Key commands:
 | `desktop-version` | Copy the app version from `desktop/Cargo.toml` into the two `package.json` files |
 | `source-zip` | Build the corresponding-source archive, then check it (`source-zip-check`); a zip that fails the check is deleted |
 | `source-zip-check <zip>` | Check an archive: it holds exactly the files `source-zip` packs, and `build.sh -h` runs from it; an archive that fails is deleted |
-| `release-desktop` | Prepare a release in the website checkout (`--notes`), then publish exactly that (`--publish`); see the `/deploy` skill |
+| `release-desktop` | Prepare a release into `dist/` (`--notes`), then publish exactly that as a GitHub release of `Birkankader/ai-bridge-releases` (`--publish`); see the `/deploy` skill |
 | `script-test` | Run every `scripts/test/*.test.sh` (`release-desktop`, the updater configuration checks, `source-zip` and the `precheck` key scan) |
 | `clear-cache` | Delete build outputs |
 
@@ -125,7 +125,7 @@ Run `bash ./scripts/build.sh -h` for the full list. Key commands:
 | `dist/ai-bridge-desktop-<version>-windows-<arch>-setup.exe.sig` | `desktop-build` | Update signature (only when a signing key is set) |
 | `dist/ai-bridge-desktop-<version>-source.zip` | `source-zip` | Matching source code |
 
-Two names are public contracts: the update feed `https://birkankader.com/apps/ai-bridge/latest.json` and the application identifier `com.birkankader.ai-bridge.desktop`. Installed apps poll the one and the updater matches the other — never move or rename them. The private signing key belongs to the maintainer and never enters the repository. Details: [CLAUDE.md](CLAUDE.md) "Distribution Artifacts and Public Contracts".
+Two names are public contracts: the update feed `https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json` (with its repository `Birkankader/ai-bridge-releases` and the beta feed of its `beta` release) and the application identifier `com.birkankader.ai-bridge.desktop`. Installed apps poll the one and the updater matches the other — never move or rename them. The private signing key belongs to the maintainer and never enters the repository. Details: [CLAUDE.md](CLAUDE.md) "Distribution Artifacts and Public Contracts".
 
 At runtime AI Bridge keeps its data in `~/.ai-bridge` (per project: `<project>/.ai-bridge/settings.json`). On first start it copies, once, what an installation of 0.39 or older left in `~/.claude-code-for-acme`; the old directory is never changed. Never rename or move these directories — see “User Data Directory” in [CLAUDE.md](CLAUDE.md).
 

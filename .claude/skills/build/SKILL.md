@@ -38,7 +38,7 @@ Picks the right `scripts/build.sh` command for the job, makes sure its prerequis
 | Corresponding-source archive | `bash ./scripts/build.sh source-zip` (needs Python 3). It runs `source-zip-check` on the zip itself and deletes a zip that fails |
 | Check a source zip: it holds exactly the files `source-zip` packs (none missing, no file entry that is not in that list; the scripts its `build.sh` needs are among them), `build.sh -h` runs from it, and an archive that fails is deleted | `bash ./scripts/build.sh source-zip-check <zip>` — on a failure it names what is missing or extra, deletes the zip and exits 1 |
 | Script tests: every `scripts/test/*.test.sh` (`release-desktop`, the updater configuration, `source-zip`, the secret key scan of [/precheck](../precheck/SKILL.md)) | `bash ./scripts/build.sh script-test` — run it after any change to `scripts/` |
-| Stage a release in the website checkout | `bash ./scripts/build.sh release-desktop …` — this is [/deploy](../deploy/SKILL.md), not a build |
+| Prepare or publish a release on GitHub Releases (`Birkankader/ai-bridge-releases`) | `bash ./scripts/build.sh release-desktop …` — this is [/deploy](../deploy/SKILL.md), not a build |
 | Reset caches and build outputs | `bash ./scripts/build.sh clear-cache` |
 
 For a change limited to one layer, run that layer's lint and tests, not everything. The layers are separate: WebView
@@ -67,7 +67,7 @@ Windows.
 |---|---|
 | `desktop-build` | `dist/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe`, and its `.sig` when `desktop/src-tauri/tauri.updater.conf.json` exists and `TAURI_SIGNING_PRIVATE_KEY` is set |
 | `source-zip` | `dist/ai-bridge-desktop-<ver>-source.zip` (only if its `source-zip-check` passed) |
-| `release-desktop` (prepare) | `dist/release-<ver>.feed.json`, a byte copy of the staged `latest.json` for the publish run; see [/deploy](../deploy/SKILL.md) |
+| `release-desktop` (prepare) | `dist/release-<ver>.feed.json` (a beta: `dist/release-<ver>.beta.feed.json`), the feed written only locally: the exact bytes the publish run uploads as `latest.json`; see [/deploy](../deploy/SKILL.md) |
 
 `<ver>` is `[workspace.package] version` in `desktop/Cargo.toml` (`x.y.z`); the two `package.json` files carry a copy. The
 setup name and the update feed URL are public contracts: see CLAUDE.md "Distribution Artifacts and Public Contracts".

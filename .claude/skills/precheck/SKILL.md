@@ -8,9 +8,10 @@ description: Pre-release review for AI Bridge Desktop before a release is prepar
 # precheck — Review Before a Release
 
 Runs the checks a release must pass, in order, and ends with a PASS/FAIL table. **Any FAIL means: do not run `/deploy`.**
-It applies to AI Bridge's own update feed (`https://birkankader.com/apps/ai-bridge/latest.json`) and to what
-`release-desktop` will stage (the prepare run) and then publish (the `--publish` run, which publishes exactly what the
-prepare run staged and builds nothing). [pr-checklist](../pr-checklist/SKILL.md) covers the PR-level checks (rebase, feature docs,
+It applies to AI Bridge's own update feed on GitHub Releases
+(`https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json`) and to what `release-desktop` will
+write into `dist/` (the prepare run) and then publish as release `v<ver>` of `Birkankader/ai-bridge-releases` (the
+`--publish` run, which publishes exactly what the prepare run left and builds nothing). [pr-checklist](../pr-checklist/SKILL.md) covers the PR-level checks (rebase, feature docs,
 principles); this skill covers release-level checks.
 
 Run every build command through `bash ./scripts/build.sh` (see [build](../build/SKILL.md): Rust 1.88, one `desktop-*`
@@ -26,35 +27,46 @@ bash ./scripts/build.sh desktop-version --check
 grep -m1 '^version' desktop/Cargo.toml          # in [workspace.package]
 grep -m1 '"version"' desktop/package.json webview/package.json
 grep -c '"version"' desktop/src-tauri/tauri.conf.json
-curl -fsS --max-time 10 https://birkankader.com/apps/ai-bridge/latest.json
+curl -fsSL --max-time 10 https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json
+gh release list --repo Birkankader/ai-bridge-releases --limit 10      # read-only
+gh release view v<ver> --repo Birkankader/ai-bridge-releases          # read-only; should find no release
 ```
 
 - `desktop-version --check` passes: the three local versions are equal, every crate uses `version.workspace = true`, and
   `tauri.conf.json` has no `version` (the `grep -c` prints 0).
-- The version is `x.y.z`, and **greater** than `version` in the published `latest.json`. `release-desktop` also refuses a
-  version whose folder is already in the website, and installed apps only update to a higher version.
-- If `curl` fails (offline), or the feed does not exist yet (the first release), mark the comparison `SKIPPED` with the
-  reason, not PASS, and say what is unverified.
+- The version is `x.y.z`, and **greater** than `version` in the published `latest.json` (and, for a beta, greater than the
+  version of the beta feed, `https://github.com/Birkankader/ai-bridge-releases/releases/download/beta/latest.json`).
+  Installed apps only update to a higher version.
+- `Birkankader/ai-bridge-releases` has no release `v<ver>`, draft or published (`gh release view` answers "release not
+  found"): the prepare run refuses one, and a tag is never reused. A leftover draft is the user's to delete (see
+  [/deploy](../deploy/SKILL.md)); a published one means the version is spent and needs a bump.
+- If `curl` fails (offline), or the feed does not exist yet (the first release: a 404), mark the comparison `SKIPPED` with the
+  reason, not PASS, and say what is unverified. If `gh` is missing or not logged in, mark the release check `SKIPPED` too.
 
 ### 2. Updater configuration and public contracts
 
 - `desktop/src-tauri/tauri.updater.conf.json` exists and is **tracked** (`git ls-files desktop/src-tauri/tauri.updater.conf.json`
   prints it). Its `pubkey` is a real public key (one line of base64, not the example's sentence), its `endpoints` is
-  exactly `["https://birkankader.com/apps/ai-bridge/latest.json"]`, and it sets `"requireSignedVersion": true` **under `plugins.updater`** (the feed is
+  exactly `["https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json"]` (the app derives the
+  beta feed from it), and it sets `"requireSignedVersion": true` **under `plugins.updater`** (the feed is
   unsigned; this makes the updater compare the announced version with the one inside the signature). `release-desktop` and
   `desktop-build` parse the JSON for exactly that key, so the same text in another section or in a string does not count.
   `release-desktop` runs the key check, but it runs it after other work: do it here.
-- `identifier` in `desktop/src-tauri/tauri.conf.json` is still `com.birkankader.ai-bridge.desktop`. **The feed URL and the
-  identifier are public contracts**: installed apps poll that URL and the updater matches that identifier. Any change to
-  either is a FAIL, whatever the reason.
+- `identifier` in `desktop/src-tauri/tauri.conf.json` is still `com.birkankader.ai-bridge.desktop`. **The feed URLs, the
+  repository `Birkankader/ai-bridge-releases`, its `beta` release and the identifier are public contracts**: installed apps
+  poll those URLs and the updater matches that identifier. Any change to them is a FAIL, whatever the reason.
+- The releases repository is ready (read-only): `gh auth status` shows the owner logged in with the `repo` scope, and
+  `gh repo view Birkankader/ai-bridge-releases --json visibility,isEmpty` shows `PUBLIC` and `false`. The prepare run refuses
+  a repository that is missing, not public or empty; creating it is the user's one-time step (see
+  [/deploy](../deploy/SKILL.md)). Without `gh`, mark `SKIPPED` with the reason.
 - `TAURI_SIGNING_PRIVATE_KEY` is set in the shell that will run the release (check with `[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]`;
   never print it). If it is not set, mark `SKIPPED` and tell the user to set it (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`) before
   `/deploy`. The variable holds the key text (or the path of its file); there is no `..._PATH` variant.
 
 ### 3. Release notes
 
-The prepare run of `release-desktop` needs `--notes <file>`, and its text becomes `notes` in `latest.json` (the `--publish` run takes
-no notes: they are already in the staged file). Ask the user for the file, or help
+The prepare run of `release-desktop` needs `--notes <file>`, and its text becomes `notes` in `latest.json` and the body of the
+GitHub release (the `--publish` run takes no notes: they are already in the record in `dist/`). Ask the user for the file, or help
 write one. It must be non-empty, have no placeholder text ("TODO", "Add notes here"), and describe what a user sees, not the
 implementation. Keep the file **outside this repository**: an untracked file here makes `release-desktop` refuse.
 
@@ -112,20 +124,22 @@ touching `~/.ai-bridge`) is the user's final validation. Never run an installer 
 
 ### 7. Update feed shape
 
-`latest.json` is Tauri's static feed. For the live file now, and again for the staged one after `/deploy` prepared the
-release (`<website>/public/apps/ai-bridge/latest.json`), check:
+`latest.json` is Tauri's static feed. For the live file now, and again for the record after `/deploy` prepared the
+release (`dist/release-<ver>.feed.json`, or `dist/release-<ver>.beta.feed.json` for a beta: the exact bytes the publish run
+uploads as `latest.json`), check:
 
 - exactly the keys `version`, `notes`, `pub_date`, `platforms`;
 - `version` is `x.y.z`; `notes` is non-empty; `pub_date` is `YYYY-MM-DDThh:mm:ssZ`;
-- `platforms` has `windows-x86_64` (x64) and/or `windows-aarch64` (arm64), each with only `signature` and `url`;
+- `platforms` has `windows-x86_64` (x64) and/or `windows-aarch64` (arm64), each with only `signature` and `url`; the record
+  has exactly one platform, the one of the installer in `dist/`;
 - `signature` is the non-empty content of the `.sig` file as one line (no spaces or newlines);
-- `url` is `https://birkankader.com/apps/ai-bridge/<ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe`.
+- `url` is `https://github.com/Birkankader/ai-bridge-releases/releases/download/v<ver>/ai-bridge-desktop-<ver>-windows-<arch>-setup.exe`.
 
-The prepare run also keeps `dist/release-<ver>.feed.json`, a byte copy of the staged `latest.json`; the `--publish` run refuses a
-staged `latest.json` that differs from it (an edit after the review) or that lists another platform. If you check the
-staged one, `cmp` it with that record.
+The `--publish` run refuses a record that is not the feed a prepare run writes for the files in `dist/` (an edit after the
+review, another platform, a url or signature that does not follow from the installer and its `.sig`), and a stable publish
+refuses a version that has only a beta record, and the other way round.
 
-If there is no live feed yet, say so; the staged one is then the only one checked.
+If there is no live feed yet, say so; the record is then the only one checked.
 
 ### 8. Source archive and legal
 
@@ -138,8 +152,9 @@ If there is no live feed yet, say so; the staged one is then the only one checke
   `COMMUNITY_NOTICE.md` and `desktop/Cargo.toml`, and holds **no** `ignore/`, `.env` files (only `.env.example`),
   `node_modules/`, `desktop/target/`, `desktop/src-tauri/binaries/` or `dist/` entries.
 - `LICENSE` and `COMMUNITY_NOTICE.md` are present, and the README links to both.
-- The app sends no telemetry. Its only own network request is the update check against `birkankader.com` (CLAUDE.md, the
-  Privacy panel in Settings → About says so); a new outbound request needs a matching line in that panel.
+- The app sends no telemetry. Its only own network request is the update check against GitHub (`github.com`, the feed of
+  `Birkankader/ai-bridge-releases`; CLAUDE.md, the Privacy panel in Settings → About says so); a new outbound request needs a
+  matching line in that panel.
 
 ### 9. Secrets
 

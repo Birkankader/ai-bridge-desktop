@@ -22,7 +22,7 @@ The built-in agent talks directly to an OpenAI Chat Completions-compatible gatew
 
 ## Install (Windows)
 
-1. Download the setup, `ai-bridge-desktop-<version>-windows-<arch>-setup.exe` (`x64` or `arm64`), from `https://birkankader.com/apps/ai-bridge/<version>/`. The current version and the exact address of its setup are in the update feed, [latest.json](https://birkankader.com/apps/ai-bridge/latest.json).
+1. Download the setup, `ai-bridge-desktop-<version>-windows-<arch>-setup.exe` (`x64` or `arm64`), from the releases at `https://github.com/Birkankader/ai-bridge-releases/releases`. The current version and the exact address of its setup are in the update feed, [latest.json](https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json).
 2. Run it. It installs for your user only (no administrator prompt), adds a Start menu entry and an uninstaller, and sets up the WebView2 runtime if your system does not have it.
 
 The installer is not signed with a code-signing certificate yet, so Windows SmartScreen may show a warning. Updates are different: every update archive is signed, and the app verifies the signature against the public key it was built with before it installs anything.

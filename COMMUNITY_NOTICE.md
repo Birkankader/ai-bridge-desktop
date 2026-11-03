@@ -32,7 +32,8 @@ the plugin used the plugin ID `com.birkankader.ai-bridge`. Both use the
 settings directory (`~/.ai-bridge`). AI Bridge installs independently of upstream
 versions and does not automatically migrate or remove their data. No upstream
 sponsor, telemetry, announcement or update service is used; the application asks
-only birkankader.com for newer versions of itself.
+only the GitHub releases of Birkankader/ai-bridge-releases for newer versions of
+itself.
 
 Build from this directory with Rust 1.88, Node.js and the pinned pnpm version
 (Python 3 is needed for the source archive):

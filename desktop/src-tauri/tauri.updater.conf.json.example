@@ -2,7 +2,7 @@
   "plugins": {
     "updater": {
       "pubkey": "REPLACE THIS TEXT. Make the key pair with: pnpm -C desktop tauri signer generate -w <a path OUTSIDE the repository>  -  keep the private key and its password safe, and paste the contents of the .pub file it writes here (one line of base64). Then save this file as tauri.updater.conf.json and commit it: a public key is meant to be public, and committing it is how every build gets it.",
-      "endpoints": ["https://birkankader.com/apps/ai-bridge/latest.json"],
+      "endpoints": ["https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     }

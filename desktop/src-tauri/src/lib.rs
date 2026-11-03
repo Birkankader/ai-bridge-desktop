@@ -340,7 +340,7 @@ mod tests {
                 .iter()
                 .map(|url| url.as_str())
                 .collect::<Vec<_>>(),
-            vec!["https://birkankader.com/apps/ai-bridge/latest.json"]
+            vec!["https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json"]
         );
         assert_eq!(config.windows.unwrap().install_mode.to_string(), "passive");
         // The feed is not signed, so the updater compares the version it announces with the one the

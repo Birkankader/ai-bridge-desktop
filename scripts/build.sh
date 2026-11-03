@@ -127,32 +127,30 @@ Source and release:
                    and the ones script-test runs are among them, and that `bash ./scripts/build.sh -h`
                    runs from it, unpacked into a temporary folder. An archive that fails is deleted:
                    the check names what is missing or extra and exits 1. No installs, a few seconds.
-  release-desktop <website-checkout> --notes <file>
-                 PREPARE: build the signed installer and the source zip and stage them, with
-                   latest.json (the update feed), in <website>/public/apps/ai-bridge/<ver>/,
-                   uncommitted, for you to review. Refuses on a website checkout with uncommitted
-                   changes, on untracked files here, without TAURI_SIGNING_PRIVATE_KEY and
-                   tauri.updater.conf.json, and when the built .sig does not carry the version
-                   (version:<ver> in its signed comment). Keeps a byte copy of latest.json as
-                   dist/release-<ver>.feed.json for the publish run. Changes no git state.
-  release-desktop <website-checkout> --notes <file> --beta
-  release-desktop <website-checkout> --publish --beta
-                 The same two runs for a beta: the feed written, checked and published is
-                   beta/latest.json next to latest.json, and the public latest.json must stay as it is.
-  release-desktop <website-checkout> --publish
-                 PUBLISH exactly what the prepare run staged: no build, no --notes. Refuses unless
-                   the website's only uncommitted changes are that release (the <ver>/ folder with
-                   its setup, .sig and source zip, and latest.json), <ver> is the version of
-                   desktop/Cargo.toml, the three files are byte for byte this repository's dist/
-                   files, the .sig carries exactly one version field, the version, latest.json is
-                   byte for byte the prepare run's dist/release-<ver>.feed.json, has exactly the keys
-                   the prepare run writes (notes a string, pub_date an RFC 3339 date-time) and lists
-                   no other platform, git hides no file of public/apps/ai-bridge (assume-unchanged,
-                   skip-worktree), and the website is on main, level with origin/main, with one push
-                   URL that is its fetch URL (no pushurl or pushInsteadOf elsewhere). Then commits
-                   only those files (the website's hooks run), checks the commit holds exactly those
-                   files byte for byte (else undoes its commit, never one that is not its own, and
-                   stops), and pushes exactly that checked commit to main.
+  release-desktop --notes <file>
+                 PREPARE: build the signed installer and the source zip, and write the update feed
+                   into dist/release-<ver>.feed.json, for you to review. Uploads nothing. Refuses on
+                   untracked files here, without TAURI_SIGNING_PRIVATE_KEY and
+                   tauri.updater.conf.json, when github.com/Birkankader/ai-bridge-releases is missing,
+                   not public or empty, already has a release v<ver> or a newer one (all before the
+                   build), and when the built .sig does not carry the version (version:<ver> in its
+                   signed comment). Needs gh, logged in as the owner.
+  release-desktop --notes <file> --beta
+  release-desktop --publish --beta
+                 The same two runs for a beta: the record is dist/release-<ver>.beta.feed.json, the
+                   release is a prerelease, and the feed that moves is the latest.json of the release
+                   tagged beta; the public feed stays as it is.
+  release-desktop --publish
+                 PUBLISH exactly what the prepare run left in dist/: no build, no --notes. Refuses
+                   unless dist/ holds one installer of the version of desktop/Cargo.toml, its .sig
+                   with exactly one version field, the version, the source zip, and the record of this
+                   channel, with exactly the keys a prepare run writes (notes a string, pub_date an
+                   RFC 3339 date-time), this installer's platform and no other. Then makes release
+                   v<ver> a draft with the files (and latest.json for a stable release), downloads
+                   them back and compares them byte for byte (else deletes its own draft and stops),
+                   publishes it (a stable release as Latest), and downloads the public feed and
+                   installer as an installed app does. Run again after a failure: a release that
+                   holds exactly these files is taken up, one that holds anything else is refused.
 
 Scripts:
   script-test    Run every scripts/test/*.test.sh: release-desktop, the updater configuration,
