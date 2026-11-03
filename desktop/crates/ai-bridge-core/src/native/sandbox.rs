@@ -507,6 +507,11 @@ mod tests {
         let base = preview(&roots(), None, true);
         let mut allowed = base.clone();
         allow_network(&mut allowed);
+        if base["mode"] != MODE_APP_CONTAINER {
+            // No sandbox here, so there is no network to allow: the preview stays as it was.
+            assert_eq!(allowed, base);
+            return;
+        }
         assert_eq!(allowed["network"], "allowed");
         for field in [
             "mode",
