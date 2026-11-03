@@ -170,7 +170,8 @@ impl ToolsetSnapshot {
         }
         // A delegated child never reads the web: its card is about the worktree it was given, and
         // the network reach belongs to the root conversation that approved it. Nor does it ask for a
-        // secret: its cards are answered from the parent's task control, which carries no value.
+        // secret: its cards are answered from the parent's task control, which carries no value. Its
+        // prompt comes from the parent, not from the user, so there is nothing to move to a new chat.
         if delegated {
             definitions.retain(|d| {
                 !matches!(
@@ -180,6 +181,7 @@ impl ToolsetSnapshot {
                             | "web_search"
                             | "request_secret"
                             | "ask_user"
+                            | "offer_new_chat"
                             | "write_plan"
                             | "read_plan"
                     )
@@ -197,6 +199,7 @@ impl ToolsetSnapshot {
                             | "web_fetch"
                             | "web_search"
                             | "ask_user"
+                            | "offer_new_chat"
                             | "update_plan"
                             | "write_plan"
                             | "read_plan"

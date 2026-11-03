@@ -20,6 +20,7 @@ mod integration_tests;
 mod live_eval_tests;
 pub mod mcp;
 mod monitor;
+mod new_chat;
 mod permission_rules;
 mod plan_file;
 pub mod plugins;
@@ -749,6 +750,8 @@ pub struct NativeRuntime {
     runs: Mutex<HashMap<String, Arc<Run>>>,
     /// The question texts each open `ask_user` request expects answers to.
     questions: Mutex<HashMap<String, Vec<String>>>,
+    /// What each open `offer_new_chat` request hands the window when the user moves the message.
+    offers: Mutex<HashMap<String, Value>>,
     pub checkpoints: checkpoints::Checkpoints,
     pub compaction: compaction::Compactions,
     groups: Mutex<HashMap<(PathBuf, String), Arc<delegation::Group>>>,
@@ -864,6 +867,7 @@ impl NativeRuntime {
             tasks,
             runs: Mutex::new(HashMap::new()),
             questions: Mutex::default(),
+            offers: Mutex::default(),
             checkpoints: checkpoints::Checkpoints::new(paths),
             compaction: compaction::Compactions::default(),
             groups: Mutex::default(),
@@ -1284,6 +1288,11 @@ impl NativeRuntime {
         // only be declined.
         if approved && lock(&self.questions).contains_key(request) {
             return Err("A question needs its answers.".into());
+        }
+        // Moving a message hands the window what to send in the new chat, which only
+        // `answer_offer` does; here an offer can only be declined, which keeps the message here.
+        if approved && lock(&self.offers).contains_key(request) {
+            return Err("A new chat is opened from its card.".into());
         }
         let mut decision = Decision {
             approved,
@@ -2019,6 +2028,10 @@ impl NativeRuntime {
                     emit(json!({"type":"hook_notice","message":notice}), None)?;
                 }
             }
+            // Read once per turn: `offerNewChat: false` in the global file takes the tool out.
+            if !new_chat::enabled(&self.data_dir) {
+                clients.snapshot.definitions.retain(|d| d["function"]["name"] != "offer_new_chat");
+            }
             clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
             if clients.snapshot.definitions.len()>mcp::MAX_TOOLS || json!(clients.snapshot.definitions).to_string().len()>mcp::MAX_CATALOGUE {return Err("Native toolset exceeds catalogue bounds".into());}
             clients.snapshot.seal();
@@ -2620,6 +2633,23 @@ impl NativeRuntime {
                     self.ask_user_call(run, journal, &hook_context, id, &args)
                         .await?;
                     cancelled(run)?;
+                    continue;
+                }
+                if name == "offer_new_chat" {
+                    let offer = new_chat::Offer {
+                        turn,
+                        id,
+                        args: &args,
+                        alone: calls.len() == 1,
+                    };
+                    let moved = self
+                        .offer_new_chat_call(run, journal, &hook_context, offer)
+                        .await?;
+                    cancelled(run)?;
+                    // The message is the new chat's now: this turn asks nothing more of the model.
+                    if moved {
+                        return Ok(());
+                    }
                     continue;
                 }
                 if name == "request_secret" {

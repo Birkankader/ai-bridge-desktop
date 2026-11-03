@@ -47,6 +47,7 @@ pub(super) fn unattended_decline(requested: &Value) -> Value {
         "query",
         "originalToolName",
         "name",
+        "title",
     ]
     .iter()
     .find_map(|key| preview[*key].as_str())
@@ -264,8 +265,8 @@ impl NativeRuntime {
     }
 
     /// Ends when a goal's question has had no window for the whole grace. Any other question waits
-    /// like a permission card does.
-    async fn window_gone(&self, session: &str, goal_run: bool) {
+    /// like a permission card does. `offer_new_chat` waits the same way.
+    pub(super) async fn window_gone(&self, session: &str, goal_run: bool) {
         if !goal_run {
             return std::future::pending().await;
         }

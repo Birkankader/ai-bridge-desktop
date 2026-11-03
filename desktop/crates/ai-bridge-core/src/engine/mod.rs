@@ -86,6 +86,22 @@ impl Engine {
             .active(id)
             .then(|| self.native.answer_question(id, run, request, call, answers))
     }
+    /// The choice on a built-in chat's `offer_new_chat` card: with `move_it`, what the window sends
+    /// as the new chat's first message. `None` for a chat with no native turn or a request that is
+    /// not an offer.
+    pub(crate) fn answer_offer(
+        &self,
+        id: &str,
+        run: &str,
+        request: &str,
+        call: &str,
+        move_it: bool,
+    ) -> Option<Result<Option<serde_json::Value>, String>> {
+        if !self.native.active(id) {
+            return None;
+        }
+        self.native.answer_offer(id, run, request, call, move_it)
+    }
     pub async fn set_permission_mode(&self, id: &str, mode: &str) -> bool {
         if self.native.active(id) {
             self.native.set_mode(id, mode)

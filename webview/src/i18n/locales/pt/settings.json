@@ -414,6 +414,12 @@
       "off": "Desligado: os comandos rodam com seu próprio acesso a arquivos e rede; cada um ainda pede aprovação.",
       "builtInOnly": "Somente o agente integrado pode usar isto."
     },
+    "offerNewChat": {
+      "label": "Oferecer um novo chat para mensagens sem relação",
+      "description": "Quando uma mensagem não tem relação com o chat, o agente integrado pergunta se deve começá-la em um novo chat.",
+      "globalOnly": "Guardado para todos os projetos; altere em Todos os projetos.",
+      "builtInOnly": "Somente o agente integrado pode usar isto."
+    },
     "webTools": {
       "label": "Ferramentas de páginas web e shaders (experimental)",
       "description": "Permite que o agente abra e verifique páginas web e desenhe shaders em um Chrome ou Edge sem janela, dentro das configurações de permissão."

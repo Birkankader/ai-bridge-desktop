@@ -379,6 +379,22 @@ describe('native permission IPC', () => {
       toolUseId: 'native-tool', approved: true, scope: 'session',
     });
   });
+  it('hands the acknowledgement of a taken answer to its caller, and nothing for a refused one', async () => {
+    const offer = () => frame({ type: 'permission_requested', requestId: 'offer-request', toolCallId: 'offer-tool',
+      name: 'offer_new_chat', arguments: { title: 'Fix the login page' }, preview: { tool: 'offer_new_chat', title: 'Fix the login page' } });
+    const newChat = { content: 'Fix the login page', attachments: [] };
+    const onAccepted = vi.fn();
+    mockBridge.request.mockResolvedValueOnce({ status: 'error', error: 'Stale run' });
+    const { result } = renderHook(() => usePendingPermissions());
+    act(() => mockEmit(MessageType.ENGINE_EVENT, offer()));
+    expect(result.current.pending?.toolName).toBe('offer_new_chat');
+    await act(async () => { expect(await result.current.approve('offer-request', { onAccepted })).toBe(false); });
+    expect(onAccepted).not.toHaveBeenCalled();
+    mockBridge.request.mockResolvedValueOnce({ status: 'ok', newChat });
+    await act(async () => { expect(await result.current.approve('offer-request', { onAccepted })).toBe(true); });
+    expect(onAccepted).toHaveBeenCalledExactlyOnceWith({ status: 'ok', newChat });
+    expect(result.current.pending).toBeNull();
+  });
   it('keeps a rejected stale answer visible and removes it when its run ends', async () => {
     mockBridge.request.mockResolvedValue({ status: 'error', error: 'Stale run' });
     const { result } = renderHook(() => usePendingPermissions());

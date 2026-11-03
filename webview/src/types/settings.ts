@@ -44,6 +44,9 @@ export enum SettingKey {
   COMMAND_SANDBOX = 'commandSandbox',
   // The built-in agent names a new chat with one short provider request. Global only.
   GENERATE_CHAT_TITLES = 'generateChatTitles',
+  // The built-in agent may ask to start a message that has nothing to do with its chat in a new
+  // chat. Global only.
+  OFFER_NEW_CHAT = 'offerNewChat',
   // Experimental web page and shader tools MCP server.
   WEB_TOOLS = 'webTools',
   // Models that do not read images; their images are sent as a text description.
@@ -250,6 +253,7 @@ export interface SettingsState {
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
   [SettingKey.COMMAND_SANDBOX]: boolean;
   [SettingKey.GENERATE_CHAT_TITLES]: boolean;
+  [SettingKey.OFFER_NEW_CHAT]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: string[];
@@ -299,6 +303,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: false,
   [SettingKey.COMMAND_SANDBOX]: true,
   [SettingKey.GENERATE_CHAT_TITLES]: true,
+  [SettingKey.OFFER_NEW_CHAT]: true,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: ['GLM-5.3-Flash', 'GLM-5.3-Flash-Low'],

@@ -902,6 +902,8 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
             "web_search".to_string(),
             // Asking is not a write, and a plan is where a question most often comes up.
             "ask_user".to_string(),
+            // Offering a new chat moves a message, not anything in the project.
+            "offer_new_chat".to_string(),
             // The plan itself is the chat's own, not a change to the project.
             "update_plan".to_string(),
             "write_plan".to_string(),

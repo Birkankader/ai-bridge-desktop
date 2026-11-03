@@ -163,6 +163,13 @@
       "submit": "Fournir",
       "cancel": "Annuler"
     },
+    "newChatOffer": {
+      "title": "Commencer ceci dans une nouvelle conversation ?",
+      "note": "L'agent pense que ce message n'a rien à voir avec cette conversation. Une nouvelle conversation le commence à partir de votre seul message, sans cet échange.",
+      "move": "Nouvelle conversation",
+      "stay": "Continuer ici",
+      "attachments": "Pièces jointes : {{count}}"
+    },
     "secretVariables": "Reçoit des secrets sous : {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxOff": "Le bac à sable des commandes est désactivé dans les paramètres : cette commande s'exécute avec votre propre accès aux fichiers et au réseau.",

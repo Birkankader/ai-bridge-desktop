@@ -1255,3 +1255,26 @@ The soak test `thousands_of_turns_and_faults_leave_every_journal_valid_and_every
 ### Verification
 
 `native::plugins`, `provider_oauth_tests` over a loopback issuer and gateway (rotation, one renewal, outage, refused refresh then browser sign-in in the same turn, Stop, 401, changed endpoint, device flow, a fake Credential Manager), `simulate_tests` and `headless` tests. No real issuer or gateway was called.
+
+
+## Offer a new chat — 2026-11-03
+
+Claude Code asks, when a message is a new task that builds on nothing in the session, whether to do it in a new session (`start_session` with `initiation: "offer"`). The built-in agent now has the same in `offer_new_chat {title}` (`native/new_chat.rs`). The model decides when to ask, so the rule is in the tool's description: the user can replace the system prompt (`native-system-prompt.md`) but not the tool texts. The definition is always in the toolset, so the catalogue and its cache do not move with the conversation, and the runtime refuses, as a `not_started` tool error the model acts on, what the rule forbids:
+
+- a delegated child (it is also left out of the child toolset in `mcp/mod.rs`);
+- a turn with an `origin` (a goal's next turn) or a process with nobody to answer cards (`set_unattended`, headless);
+- the chat's first request: no `turn_ended` with status `completed` from another run;
+- a call after a `tool_call` of this run;
+- a call that is not the only one of its reply; the other calls still run.
+
+A call that passes goes through `PreToolUse`, records its `tool_call`, and waits like `ask_user`: a `Pending` on the run, a `permission_requested` whose preview carries the title, the first 2000 characters of the message and the number of attachments, and an entry in `offers` keyed by the request id. That entry holds the message as it was sent (`content`, `attachments` exactly as received, and the chat's stored `nativeModel` choice when it has one), so nothing of it is journaled twice. The wait selects on cancel, the answer and `window_gone`. A working goal with no window gets `unattended_decline` and a tool error at once.
+
+`TOOL_RESPONSE` routes to `Engine::answer_offer` when the request is an offer. `approved: false` is a decline: the result tells the model the user kept the message here, and the turn goes on. `approved: true` acknowledges `{status: "ok", newChat: {content, attachments, nativeModel?}}`, records the result with `choice: new_chat`, runs `PostToolUse`, and `run_loop` returns right after it: no further provider request and no `Stop` hook, so the turn ends `completed`. The generic `answer_inner` refuses an approved answer to an offer, because only the window that receives the payload can start the new chat.
+
+The core does not admit the new chat itself. A send from the core would broadcast its `USER_MESSAGE_BROADCAST` into the window that still shows the old chat, whose handler does not filter by session. The window instead navigates to an empty chat in the same folder and environment (`navigateToNewSession`) and, once that chat is on screen, sends the moved message through the ordinary `sendMessage` with its attachments rebuilt from their payloads (`attachmentFromPayload`) and the old chat's model. So the optimistic row, the queue, the errors and the model chip are those of a typed first message. A window that went to another folder meanwhile sends nothing, and the message is still in the old chat's journal.
+
+`offerNewChat: false` in the global `settings.js` takes the definition out of the root request before `seal()`, so the toolset id is recomputed. Only an explicit `false` counts. A missing key or a file that cannot be parsed keeps it on, since asking costs one click and changes nothing on its own. A project never sets it.
+
+### Verification
+
+`native/new_chat_tests.rs` on the loopback gateway: a move hands back the message and its file attachment unchanged, refuses the generic `answer`, ends the turn `completed` after two requests and closes the offer; Continue here leads to a third request that carries the decline; a chat's first message and an offer beside another call are refused while the other call runs; `offerNewChat: false` takes the tool out of the snapshot and a child never has it. Webview: `NewChatOfferCard`, `attachmentFromPayload`, `onAccepted` on an answer, the `offer_new_chat` step line and `moveToNewChat` (sent once the new chat is on screen, never into the old chat or a folder the window left). Not verified: a real model deciding when to ask, and the flow in the running app.

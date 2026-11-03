@@ -428,7 +428,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         | "mcpCodeMode" | "commandSandbox"
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext" | "autoResumeOnLimit"
         | "autoResumeDefaultReset" | "attachEditorContext" | "syncModelToDefault"
-        | "checkForUpdatesOnStart" | "generateChatTitles" | "nativeSetupClosed"
+        | "checkForUpdatesOnStart" | "generateChatTitles" | "nativeSetupClosed" | "offerNewChat"
             if !value.is_boolean() =>
         {
             format!("{key} must be a boolean")
@@ -1182,6 +1182,7 @@ mod tests {
             "mcpCodeMode",
             "commandSandbox",
             "generateChatTitles",
+            "offerNewChat",
             "nativeSetupClosed",
             "webTools",
             "useCtrlEnterToSend",

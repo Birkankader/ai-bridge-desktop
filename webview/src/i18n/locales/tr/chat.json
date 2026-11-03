@@ -163,6 +163,13 @@
       "submit": "Ver",
       "cancel": "İptal"
     },
+    "newChatOffer": {
+      "title": "Bunu yeni bir sohbette mi başlatalım?",
+      "note": "Ajan bu mesajın bu sohbetle ilgisi olmadığını düşünüyor. Yeni sohbet onu bu konuşma olmadan, yalnızca mesajınla başlatır.",
+      "move": "Yeni sohbet",
+      "stay": "Burada devam et",
+      "attachments": "Ekler: {{count}}"
+    },
     "secretVariables": "Gizli değerleri şu değişkenlerle alır: {{names}}",
     "commandUnsandboxed": "Bu komut dosya sistemi veya ağ sandbox'ı içinde değildir; aşağıda gösterilen tam ortamla çalışır.",
     "commandSandboxOff": "Komut sandbox'ı Ayarlar'da kapalı: bu komut senin dosya ve ağ erişiminle çalışır.",

@@ -414,6 +414,12 @@
       "off": "Aus: Befehle laufen mit Ihrem eigenen Datei- und Netzwerkzugriff; jeder braucht weiterhin eine Freigabe.",
       "builtInOnly": "Das kann nur der integrierte Agent nutzen."
     },
+    "offerNewChat": {
+      "label": "Für fremde Nachrichten einen neuen Chat anbieten",
+      "description": "Hat eine Nachricht nichts mit dem Chat zu tun, fragt der integrierte Agent, ob er sie in einem neuen Chat beginnen soll.",
+      "globalOnly": "Gilt für alle Projekte; ändere es unter „Alle Projekte“.",
+      "builtInOnly": "Das kann nur der integrierte Agent nutzen."
+    },
     "webTools": {
       "label": "Webseiten- und Shader-Werkzeuge (experimentell)",
       "description": "Lässt den Agenten im Rahmen seiner Berechtigungen Webseiten in einem fensterlosen Chrome oder Edge öffnen und prüfen sowie Shader zeichnen."

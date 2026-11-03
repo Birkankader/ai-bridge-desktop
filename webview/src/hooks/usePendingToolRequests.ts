@@ -28,6 +28,8 @@ export interface PermissionAnswerOptions {
   secret?: string;
   /** What the user chose on an `ask_user` card, by question text. */
   answers?: Record<string, string>;
+  /** Called with the core's acknowledgement once the answer is taken, such as the message an `offer_new_chat` card moves. */
+  onAccepted?: (response: Record<string, unknown>) => void;
 }
 
 const keyOf = (sessionId: string, requestId: string) => JSON.stringify([sessionId, requestId]);
@@ -157,7 +159,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
           ...(decision === 'session' ? { session: true } : {}),
         })
         : req.runId
-        ? await getBridgeClient().request<{ status?: string; error?: string }>(MessageType.TOOL_RESPONSE, {
+        ? await getBridgeClient().request<{ status?: string; error?: string } & Record<string, unknown>>(MessageType.TOOL_RESPONSE, {
           sessionId: req.sessionId, runId: req.runId, controlRequestId: id, toolUseId: req.toolUseId,
           approved: decision !== 'deny', ...(decision === 'session' ? { scope: 'session' } : {}),
           ...(options?.network ? { network: true } : {}),
@@ -181,6 +183,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
       }
       processed.current.add(key);
       setRequests(prev => prev.filter(r => r.sessionId !== req.sessionId || r.controlRequestId !== id));
+      if (response && typeof response === 'object') options?.onAccepted?.(response as Record<string, unknown>);
       return sessionRef.current === req.sessionId;
     } catch (caught) {
       update({ status: undefined, error: caught instanceof Error && caught.message

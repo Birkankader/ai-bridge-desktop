@@ -163,6 +163,13 @@
       "submit": "Provide",
       "cancel": "Cancel"
     },
+    "newChatOffer": {
+      "title": "Start this in a new chat?",
+      "note": "The agent thinks this message has nothing to do with this chat. A new chat starts it from your message alone, without this conversation.",
+      "move": "New chat",
+      "stay": "Continue here",
+      "attachments": "Attachments: {{count}}"
+    },
     "secretVariables": "Receives secrets as: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxOff": "The command sandbox is off in Settings: this command runs with your own file and network access.",

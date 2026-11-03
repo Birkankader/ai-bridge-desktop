@@ -414,6 +414,12 @@
       "off": "Kapalı: komutlar kendi dosya ve ağ erişiminle çalışır; her biri yine onay ister.",
       "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
     },
+    "offerNewChat": {
+      "label": "İlgisiz mesajlar için yeni sohbet öner",
+      "description": "Bir mesajın sohbetle ilgisi yoksa yerleşik ajan onu yeni bir sohbette başlatmayı önerir.",
+      "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin.",
+      "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
+    },
     "webTools": {
       "label": "Web sayfası ve shader araçları (deneysel)",
       "description": "Ajanın, izin ayarları dahilinde arka planda çalışan bir Chrome ya da Edge'de web sayfalarını açıp incelemesini ve shader çizdirmesini sağlar."

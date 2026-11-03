@@ -44,6 +44,7 @@ import { ComputerUseRow } from './Chat/ComputerUseRow';
 import { CommandSandboxRow } from './Chat/CommandSandboxRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
+import { OfferNewChatRow } from './Chat/OfferNewChatRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
@@ -330,6 +331,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'generate-chat-titles', category: 'behaviour', kind: 'row', component: GenerateChatTitlesRow,
     group: 'groups.chat', label: 'general.generateChatTitles.label', description: 'general.generateChatTitles.description',
     keywords: 'başlık sohbet adı title name chat otomatik automatic generateChatTitles' },
+  { id: 'offer-new-chat', category: 'behaviour', kind: 'row', component: OfferNewChatRow,
+    group: 'groups.chat', label: 'general.offerNewChat.label', description: 'general.offerNewChat.description',
+    keywords: 'yeni sohbet new chat ilgisiz unrelated konu topic oturum session ayır split offerNewChat' },
   { id: 'computer-use', category: 'behaviour', kind: 'row', component: ComputerUseRow, scoped: true,
     group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
     keywords: 'computer use bilgisayar ekran screen' },

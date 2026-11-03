@@ -15,6 +15,7 @@ import { useSessionChanges } from './changes/useSessionChanges';
 import { hasCommandCalls } from './changes/sessionChanges';
 import { PermissionBanner } from './PermissionBanner';
 import { SecretRequestCard } from './PermissionBanner/SecretRequestCard';
+import { NewChatOfferCard } from './PermissionBanner/NewChatOfferCard';
 import { AskUserQuestionInputPanel } from './AskUserQuestionInputPanel';
 import { AcceptPlanPanel } from './AcceptPlanPanel';
 import { BannerArea } from './BannerArea';
@@ -31,7 +32,7 @@ import { OPEN_MCP_MODAL_EVENT } from '@/commandPalette/sections/customize/items'
 import { MCP_SERVERS_QUERY_KEY } from '@/hooks/useMcpServers';
 import { useQueryClient } from '@tanstack/react-query';
 import { useChatInputFocus } from '../../contexts/ChatInputFocusContext';
-import { useChatStreamContext, useChatStreamMessages } from '../../contexts/ChatStreamContext';
+import { useChatStreamContext, useChatStreamMessages, type MovedMessage } from '../../contexts/ChatStreamContext';
 import { useScheduledDelivery } from '../../hooks/useScheduledDelivery/useScheduledDelivery';
 import { useSessionContext } from '../../contexts/SessionContext';
 import { useSessionParent } from '@/hooks/useSessionParent';
@@ -97,7 +98,7 @@ function ChatPageContent() {
   const { currentSessionId, currentSession, currentSessionHarness, workingDirectory } = useSessionContext();
   // A child chat is the parent's work: it shows what the child does and takes no message.
   const childChat = useSessionParent(currentSessionId, workingDirectory);
-  const { isStreaming, hasMoreOlder, oldestLoadedUuid } = useChatStreamContext();
+  const { isStreaming, hasMoreOlder, oldestLoadedUuid, moveToNewChat } = useChatStreamContext();
   const messages = useChatStreamMessages();
   // Always on: receive due scheduled-message deliveries pushed to this tab and
   // send them through the normal composer path (independent of any limit banner).
@@ -508,6 +509,18 @@ function ChatPageContent() {
                     permission={pendingPermission}
                     onSubmit={(secret) => approvePermission(pendingPermission.controlRequestId, { secret })}
                     onDeny={() => denyPermission(pendingPermission.controlRequestId)}
+                />
+              ) : pendingPermission?.toolName === 'offer_new_chat' && pendingPermission.runId ? (
+                <NewChatOfferCard
+                    key={pendingPermission.controlRequestId}
+                    permission={pendingPermission}
+                    onMove={() => approvePermission(pendingPermission.controlRequestId, {
+                      onAccepted: (response) => {
+                        const moved = response.newChat as MovedMessage | undefined;
+                        if (moved && typeof moved.content === 'string') moveToNewChat(moved);
+                      },
+                    })}
+                    onStay={() => denyPermission(pendingPermission.controlRequestId)}
                 />
               ) : pendingPermission ? (
                 <PermissionBanner

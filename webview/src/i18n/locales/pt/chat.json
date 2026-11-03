@@ -163,6 +163,13 @@
       "submit": "Fornecer",
       "cancel": "Cancelar"
     },
+    "newChatOffer": {
+      "title": "Começar isto em um novo chat?",
+      "note": "O agente acha que esta mensagem não tem relação com este chat. Um novo chat a começa só com a sua mensagem, sem esta conversa.",
+      "move": "Novo chat",
+      "stay": "Continuar aqui",
+      "attachments": "Anexos: {{count}}"
+    },
     "secretVariables": "Recebe segredos como: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxOff": "O sandbox de comandos está desligado nas Configurações: este comando roda com seu próprio acesso a arquivos e rede.",

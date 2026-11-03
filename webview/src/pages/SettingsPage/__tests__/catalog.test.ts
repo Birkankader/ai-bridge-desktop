@@ -131,7 +131,7 @@ describe('settings catalog', () => {
     expect(ids(entriesOf('behaviour'))).toEqual([
       'default-mode', 'disable-bypass', 'command-sandbox', 'permission-rules', 'commands', 'skills', 'agents', 'shortcuts', 'hooks', 'plugins',
       'response-language', 'send-key', 'auto-resume', 'file-checkpointing', 'respect-gitignore',
-      'file-suggestion', 'chat-pagination', 'generate-chat-titles',
+      'file-suggestion', 'chat-pagination', 'generate-chat-titles', 'offer-new-chat',
       'computer-use', 'computer-use-full-control', 'web-tools',
       'notification-sound',
     ]);

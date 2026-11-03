@@ -163,6 +163,13 @@
       "submit": "Передать",
       "cancel": "Отмена"
     },
+    "newChatOffer": {
+      "title": "Начать это в новом чате?",
+      "note": "Агент считает, что это сообщение не связано с этим чатом. Новый чат начнёт его только с вашего сообщения, без этой переписки.",
+      "move": "Новый чат",
+      "stay": "Продолжить здесь",
+      "attachments": "Вложения: {{count}}"
+    },
     "secretVariables": "Получает секреты как: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxOff": "Песочница команд выключена в настройках: эта команда выполняется с вашим собственным доступом к файлам и сети.",

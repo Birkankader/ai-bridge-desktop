@@ -163,6 +163,13 @@
       "submit": "Angeben",
       "cancel": "Abbrechen"
     },
+    "newChatOffer": {
+      "title": "In einem neuen Chat beginnen?",
+      "note": "Der Agent hält diese Nachricht für unabhängig von diesem Chat. Ein neuer Chat beginnt sie nur mit deiner Nachricht, ohne dieses Gespräch.",
+      "move": "Neuer Chat",
+      "stay": "Hier fortfahren",
+      "attachments": "Anhänge: {{count}}"
+    },
     "secretVariables": "Erhält Geheimnisse als: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxOff": "Die Befehls-Sandbox ist in den Einstellungen aus: Dieser Befehl läuft mit Ihrem eigenen Datei- und Netzwerkzugriff.",

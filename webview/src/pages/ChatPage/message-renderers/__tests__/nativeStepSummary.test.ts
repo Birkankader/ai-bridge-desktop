@@ -132,6 +132,12 @@ describe('native steps speak human', () => {
     }) });
     expect(empty.result).toEqual({ kind: 'text', key: 'results', values: { count: 0 } });
   });
+
+  it('names an offer of a new chat by the title the model gave it', () => {
+    const step = describeNativeToolStep({ tool: native('offer_new_chat', { title: 'Fix the login page' }) });
+    expect(step.target).toBe('Fix the login page');
+    expect(describeNativeToolStep({ tool: native('offer_new_chat') }).target).toBe('offer_new_chat');
+  });
 });
 
 describe('projectRelativePath', () => {

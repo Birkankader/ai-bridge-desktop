@@ -163,6 +163,13 @@
       "submit": "ارائه",
       "cancel": "لغو"
     },
+    "newChatOffer": {
+      "title": "این را در یک گفتگوی جدید شروع کنیم؟",
+      "note": "عامل فکر می‌کند این پیام ربطی به این گفتگو ندارد. گفتگوی جدید آن را فقط با پیام شما و بدون این گفتگو شروع می‌کند.",
+      "move": "گفتگوی جدید",
+      "stay": "ادامه در همین‌جا",
+      "attachments": "پیوست‌ها: {{count}}"
+    },
     "secretVariables": "رازها را با این نام‌ها می‌گیرد: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxOff": "سندباکس فرمان‌ها در تنظیمات خاموش است: این فرمان با دسترسی خود شما به فایل‌ها و شبکه اجرا می‌شود.",

@@ -414,6 +414,12 @@
       "off": "Off: commands run with your own file and network access; each still needs approval.",
       "builtInOnly": "Only the built-in agent can use this."
     },
+    "offerNewChat": {
+      "label": "Offer a new chat for unrelated messages",
+      "description": "When a message has nothing to do with the chat, the built-in agent asks whether to start it in a new chat instead.",
+      "globalOnly": "Saved for all projects; change it under All projects.",
+      "builtInOnly": "Only the built-in agent can use this."
+    },
     "webTools": {
       "label": "Web page and shader tools (experimental)",
       "description": "Lets the agent open and check web pages and draw shaders in a headless Chrome or Edge, within its permission settings."

@@ -184,3 +184,35 @@ export function isFileAttachment(att: Attachment): att is FileAttachment {
 export function isFolderAttachment(att: Attachment): att is FolderAttachment {
   return att.type === AttachmentType.Folder;
 }
+
+/**
+ * An attachment rebuilt from what a send carried, such as a message the core hands back to be sent
+ * again in a new chat. Its payload is the same as the one it was built from. Anything that is not
+ * a known attachment with its data is left out.
+ */
+export function attachmentFromPayload(payload: unknown): Attachment | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const value = payload as Record<string, unknown>;
+  const text = (key: string) => (typeof value[key] === 'string' ? value[key] as string : '');
+  switch (value.type) {
+    case AttachmentType.Image:
+      return text('base64')
+        ? new ImageAttachment({
+          fileName: text('fileName'),
+          mimeType: text('mimeType'),
+          base64: text('base64'),
+          size: Math.floor(text('base64').length * 3 / 4),
+        })
+        : null;
+    case AttachmentType.File:
+      return text('absolutePath')
+        ? new FileAttachment({ fileName: text('fileName'), absolutePath: text('absolutePath') })
+        : null;
+    case AttachmentType.Folder:
+      return text('absolutePath')
+        ? new FolderAttachment({ folderName: text('folderName'), absolutePath: text('absolutePath') })
+        : null;
+    default:
+      return null;
+  }
+}

@@ -6,6 +6,7 @@ import { useSessionContext, type SessionHandoff } from './SessionContext';
 import { useCliConfig } from './CliConfigContext';
 import { useClaudeSettings } from './ClaudeSettingsContext';
 import { LoadedMessageDto, Context, Attachment, SessionState } from '../types';
+import { attachmentFromPayload } from '../types/attachment';
 import { InputMode, InputModeValues, CLI_FLAG_TO_INPUT_MODE } from '../types/chatInput';
 import { isAutoModeAvailable, reconcileSessionModel } from '../types/models';
 import { AUTO_CONTINUE_PROMPT, MessageType, UPDATE_INSTALLING_REASON, matchControlRequestCommand } from '@/shared';
@@ -37,6 +38,19 @@ interface SendMessageOptions {
   scheduledMessageId?: string;
   /** The condition this send sets as the chat's goal (`/goal <condition>`). */
   goal?: string;
+  /** The built-in model this new chat starts with, in place of the composer's choice. */
+  nativeModel?: { profileId: string; model: string };
+}
+
+/**
+ * A message the user moved out of the chat it was sent in, from a built-in agent's
+ * `offer_new_chat` card: exactly what that send carried, as the core hands it back.
+ */
+export interface MovedMessage {
+  content: string;
+  attachments?: unknown[];
+  /** The model choice of the chat it came from, when that chat had one of its own. */
+  nativeModel?: { profileId: string; model: string };
 }
 
 /** SEND_MESSAGE bridge payload */
@@ -94,6 +108,11 @@ interface ChatStreamContextType {
   // Actions
   /** Resolves true only after the backend admits the prompt to its task queue. */
   sendMessage: (content: string, inputMode: InputMode, context?: Context[], attachments?: Attachment[], options?: SendMessageOptions) => Promise<boolean>;
+  /**
+   * Open a new chat in this window's folder and send the moved message there as its first
+   * message, through the same send as anything typed.
+   */
+  moveToNewChat: (message: MovedMessage) => void;
   handleSubmit: (e: React.FormEvent | undefined, inputMode: InputMode, attachments?: Attachment[]) => Promise<boolean>;
   /**
    * Run a slash command the CLI only accepts as a control_request (#270). Resolves true when the
@@ -494,7 +513,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         inputMode: currentSession.requestedInputMode ?? undefined,
         model: sessionModel ?? undefined,
         // A model picked before this chat's first message; the backend stores it with the send.
-        nativeModel: nativeModelChoice ?? undefined,
+        nativeModel: options?.nativeModel ?? nativeModelChoice ?? undefined,
         workspaceId: currentSession.workspaceId ?? undefined,
         goal: options?.goal,
       };
@@ -653,6 +672,29 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     sendMessage(AUTO_CONTINUE_PROMPT, sessionRef.current.inputMode);
   }, [sendMessage, chatStreamClearError]);
 
+  /*
+   * A message moved to a new chat waits here while the window opens one in the same folder and
+   * environment. It is sent once the empty chat is on screen, so the send starts that chat exactly
+   * as a typed first message does: its own row, the queue, the errors and the model chip.
+   */
+  const movedRef = useRef<{ message: MovedMessage; workingDir: string | null } | null>(null);
+  const moveToNewChat = useCallback((message: MovedMessage) => {
+    movedRef.current = { message, workingDir: sessionRef.current.workingDirectory };
+    sessionRef.current.navigateToNewSession();
+  }, []);
+  useEffect(() => {
+    const moved = movedRef.current;
+    if (!moved || session.currentSessionId !== null) return;
+    movedRef.current = null;
+    // The window went somewhere else meanwhile; the message is still in the chat it came from.
+    if (moved.workingDir !== session.workingDirectory) return;
+    const attachments = (moved.message.attachments ?? [])
+      .map(attachmentFromPayload)
+      .filter((attachment): attachment is Attachment => attachment !== null);
+    void sendMessage(moved.message.content, sessionRef.current.inputMode, undefined, attachments,
+      moved.message.nativeModel ? { nativeModel: moved.message.nativeModel } : undefined);
+  }, [session.currentSessionId, session.workingDirectory, sendMessage]);
+
   // retry: delegate to chatStream
   const retry = useCallback(
     (messageId: string) => {
@@ -686,6 +728,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
     // Actions
     sendMessage,
+    moveToNewChat,
     handleSubmit,
     runControlRequestCommand,
     stop,
@@ -749,6 +792,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     chatStreamAppendMessage,
     chatStreamUpdateMessage,
     sendMessage,
+    moveToNewChat,
     handleSubmit,
     runControlRequestCommand,
     stop,

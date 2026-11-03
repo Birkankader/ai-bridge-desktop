@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { FolderAttachment } from '../attachment';
+import { FileAttachment, FolderAttachment, ImageAttachment, attachmentFromPayload } from '../attachment';
 
 describe('FolderAttachment', () => {
   describe('absolutePath normalization', () => {
@@ -62,5 +62,29 @@ describe('FolderAttachment', () => {
       });
       expect(att.folderName).toBe('my-folder');
     });
+  });
+});
+
+describe('attachmentFromPayload', () => {
+  it('rebuilds each kind with the payload it was sent with', () => {
+    const payloads = [
+      { type: 'image', fileName: 'shot.png', mimeType: 'image/png', base64: 'aGVsbG8=' },
+      { type: 'file', fileName: 'main.rs', absolutePath: 'D:\\project\\main.rs' },
+      { type: 'folder', folderName: 'src', absolutePath: '/home/user/src/' },
+    ];
+    const rebuilt = payloads.map(attachmentFromPayload);
+    expect(rebuilt.map(attachment => ({ ...attachment!.toPayload() }))).toEqual(payloads);
+    expect(rebuilt[0]).toBeInstanceOf(ImageAttachment);
+    expect((rebuilt[0] as ImageAttachment).size).toBe(6);
+    expect(rebuilt[1]).toBeInstanceOf(FileAttachment);
+    expect(rebuilt[2]).toBeInstanceOf(FolderAttachment);
+  });
+
+  it('leaves out what is not a known attachment with its data', () => {
+    expect(attachmentFromPayload(null)).toBeNull();
+    expect(attachmentFromPayload('file')).toBeNull();
+    expect(attachmentFromPayload({ type: 'video', absolutePath: '/a.mp4' })).toBeNull();
+    expect(attachmentFromPayload({ type: 'image', fileName: 'a.png', mimeType: 'image/png' })).toBeNull();
+    expect(attachmentFromPayload({ type: 'file', fileName: 'a.txt' })).toBeNull();
   });
 });

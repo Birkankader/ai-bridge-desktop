@@ -163,6 +163,13 @@
       "submit": "تقديم",
       "cancel": "إلغاء"
     },
+    "newChatOffer": {
+      "title": "هل تبدأ هذا في محادثة جديدة؟",
+      "note": "يرى الوكيل أن هذه الرسالة لا علاقة لها بهذه المحادثة. تبدأ المحادثة الجديدة برسالتك وحدها، دون هذه المحادثة.",
+      "move": "محادثة جديدة",
+      "stay": "المتابعة هنا",
+      "attachments": "المرفقات: {{count}}"
+    },
     "secretVariables": "يتلقى الأسرار باسم: {{names}}",
     "commandUnsandboxed": "This command is not filesystem or network sandboxed; it runs with the exact environment shown below.",
     "commandSandboxOff": "عزل الأوامر متوقف في الإعدادات: يعمل هذا الأمر بصلاحياتك الخاصة على الملفات والشبكة.",

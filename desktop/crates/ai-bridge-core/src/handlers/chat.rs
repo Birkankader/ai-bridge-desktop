@@ -1037,6 +1037,29 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
             return Ok(());
         }
     }
+    // A built-in chat's offer to start the message in a new chat. Approved moves it, and the answer
+    // carries the message as it was sent, for the window to send in the new chat; declined keeps
+    // it here.
+    let offered = services.engine.answer_offer(
+        &session_id,
+        payload.get("runId").and_then(Value::as_str).unwrap_or(""),
+        control_request_id.as_deref().unwrap_or(""),
+        &tool_use_id,
+        approved,
+    );
+    if let Some(result) = offered {
+        match result {
+            Ok(moved) => {
+                let mut answer = fields([("status", "ok".into())]);
+                if let Some(moved) = moved {
+                    answer.insert("newChat".into(), moved);
+                }
+                ctx.ack(&request, answer);
+            }
+            Err(error) => error_ack(&ctx, &request, error),
+        }
+        return Ok(());
+    }
     let answer = crate::native::PermissionAnswer {
         run: payload.get("runId").and_then(Value::as_str).unwrap_or(""),
         request: control_request_id.as_deref().unwrap_or(""),

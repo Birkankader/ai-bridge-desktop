@@ -628,6 +628,8 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
       const first = Array.isArray(preview.questions) ? (preview.questions as Array<{ question?: unknown }>)[0] : undefined;
       return base({ target: truncate(str(first?.question), 120) || name });
     }
+    case 'offer_new_chat':
+      return base({ target: truncate(str(args.title), 120) || name });
     default: {
       if (name.includes(' · ') || name.startsWith('mcp_') || name.startsWith('mcp__')) {
         return base({ icon: 'plug', sentence: sentence('mcp'), target: nativeToolName(name) });
