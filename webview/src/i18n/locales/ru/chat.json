@@ -506,17 +506,9 @@
     "autoModeFallback": "Автоматический режим здесь недоступен — используется режим разрешений по умолчанию."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "Ещё",
-      "dragHint": "Перетащите, чтобы изменить порядок",
-      "hideFromDock": "Убрать с панели",
-      "showInDock": "Добавить на панель"
-    },
+    "more": "Ещё",
     "newTab": {
       "title": "Открыть новую вкладку"
-    },
-    "backgroundTasks": {
-      "title": "Фоновые задачи"
     },
     "sessionDropdown": {
       "pastConversations": "Прошлые разговоры",

@@ -24,9 +24,8 @@ vi.mock('@/hooks', () => ({ useDocumentTitle: () => undefined }));
 vi.mock('@/hooks/useChatHarness', () => ({ agentName: () => 'Claude', useChatHarness: () => 'claude' }));
 // The controls on the right have their own suites and providers.
 vi.mock('../ChatInput/ModelTag', () => ({ ModelTag: () => <span data-testid="model-tag" /> }));
-vi.mock('../SessionHeader/dock/Dock', () => ({ Dock: () => <span data-testid="dock" /> }));
-vi.mock('../SessionHeader/dock/OverflowMenu', () => ({ OverflowMenu: () => <span data-testid="overflow" /> }));
-vi.mock('@/components/ConversationTools/ConversationToolsButton', () => ({ ConversationToolsButton: () => <span data-testid="tools" /> }));
+vi.mock('../SessionHeader/MoreMenu', () => ({ MoreMenu: () => <span data-testid="more" /> }));
+vi.mock('../SessionHeader/TaskBoardButton', () => ({ TaskBoardButton: () => <span data-testid="board" /> }));
 // What the toolbar draws and the shell header must not.
 vi.mock('../SessionHeader/SessionDropdown', () => ({ SessionDropdown: () => <div data-testid="session-dropdown" /> }));
 vi.mock('../SessionHeader/WorkingDirDropdown', () => ({ WorkingDirDropdown: () => <div data-testid="working-dir-dropdown" /> }));
@@ -90,11 +89,13 @@ describe('SessionHeader inside the app shell', () => {
     expect(screen.queryByText('Claude')).not.toBeInTheDocument();
   });
 
-  it('keeps the controls the top bar had, except the model, which is a chip in the composer now', () => {
+  it('keeps two controls at its end, the task board and ⋮, and leaves the model to the composer', () => {
     inShell(<SessionHeader />);
-    for (const id of ['tools', 'dock', 'overflow']) {
+    for (const id of ['board', 'more']) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
     }
+    // The chat's tools and the export moved into ⋮.
+    expect(screen.queryByRole('button', { name: 'Export as Markdown' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('model-tag')).not.toBeInTheDocument();
   });
 

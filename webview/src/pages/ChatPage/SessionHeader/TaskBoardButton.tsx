@@ -5,10 +5,11 @@ import { useSessionContextOrNull } from '@/contexts/SessionContext';
 import { toggleBoard, useBoardOpen } from '@/pages/ChatPage/taskBoard/boardState';
 
 /**
- * Shows and hides the task board on the inline end of the chat. Only a chat on the built-in agent
- * has one; a running count says how many of its tasks are still at work.
+ * Shows and hides the task board on the inline end of the chat, the one control of the top bar
+ * besides ⋮. Only a chat on the built-in agent has one; a running count says how many of its tasks
+ * are still at work, and the icon is coloured while the board is open.
  */
-export function TaskBoardDockButton() {
+export function TaskBoardButton() {
   const { t } = useTranslation('chat');
   const native = useNativeTasks();
   const currentSessionId = useSessionContextOrNull()?.currentSessionId ?? null;

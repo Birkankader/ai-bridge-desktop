@@ -1,7 +1,7 @@
 /**
  * Which bottom panel is open, and how tall each one is.
  *
- * A tiny external store rather than a React context: the dock icons in the top
+ * A tiny external store rather than a React context: the ⋮ menu in the top
  * bar and the panels at the foot of the chat are far apart in the tree, and a
  * context provider around both would have to be mounted above the whole chat
  * page. This mirrors the rail's own `railState` for the same reason.

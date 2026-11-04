@@ -38,9 +38,8 @@ vi.mock('@/contexts/WorkingDirContext', () => ({
   useWorkingDir: () => ({ workingDirectory: '/home/me/proj' }),
 }));
 // The controls on the right of the header have their own suites.
-vi.mock('@/pages/ChatPage/SessionHeader/dock/Dock', () => ({ Dock: () => null }));
-vi.mock('@/pages/ChatPage/SessionHeader/dock/OverflowMenu', () => ({ OverflowMenu: () => null }));
-vi.mock('@/components/ConversationTools/ConversationToolsButton', () => ({ ConversationToolsButton: () => null }));
+vi.mock('@/pages/ChatPage/SessionHeader/MoreMenu', () => ({ MoreMenu: () => null }));
+vi.mock('@/pages/ChatPage/SessionHeader/TaskBoardButton', () => ({ TaskBoardButton: () => null }));
 
 import { AppShell } from '../AppShell';
 import { ShellHeader } from '@/pages/ChatPage/SessionHeader/ShellHeader';

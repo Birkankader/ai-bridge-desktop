@@ -25,12 +25,11 @@ for (const [language, namespaces] of Object.entries(resources)) {
 //     swallowed seed write left components rendering on their defaults.
 //   - jsdom never implements `matchMedia`, so any code path that reaches it
 //     (e.g. SYSTEM theme resolution) throws unless a test stubs it first.
-//   - jsdom never implements `ResizeObserver` either, and dnd-kit constructs one
-//     while its module is being evaluated (not lazily on first drag). Without a
-//     stub, merely importing a component that renders the dock editor throws
-//     before a single test runs.
+//   - jsdom never implements `ResizeObserver` either, and the chat's scroll
+//     follower, its footer and the resizable panels construct one when they
+//     mount. Without a stub, rendering any of them throws.
 //   - jsdom has no `PointerEvent` class at all. Code that narrows an event with
-//     `instanceof PointerEvent` (dnd-kit's drag handling does) then throws
+//     `instanceof PointerEvent` (drag-and-drop libraries do) then throws
 //     "Right-hand side of 'instanceof' is not an object" rather than simply
 //     returning false, so a test dispatching pointer events crashes the run.
 //
@@ -90,9 +89,9 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   });
 }
 
-// jsdom implements no part of the Web Animations API. dnd-kit calls
-// `getAnimations()` — on the document to settle in-flight transitions, and on an
-// element before measuring it — and an empty list is the honest answer here:
+// jsdom implements no part of the Web Animations API. A library that calls
+// `getAnimations()` — on the document to settle in-flight transitions, or on an
+// element before measuring it — gets an empty list, the honest answer here:
 // jsdom never runs animations in the first place.
 if (typeof document !== 'undefined' && typeof document.getAnimations !== 'function') {
   Object.defineProperty(document, 'getAnimations', {
@@ -111,8 +110,8 @@ if (typeof Element !== 'undefined' && typeof Element.prototype.getAnimations !==
 }
 
 if (typeof globalThis.IntersectionObserver === 'undefined') {
-  // Same reasoning as the ResizeObserver stub: dnd-kit builds one to watch a
-  // dragged element's position, and nothing under test depends on it firing.
+  // Same reasoning as the ResizeObserver stub: the message list builds one to
+  // watch what is in view, and nothing under test depends on it firing.
   class IntersectionObserverStub implements IntersectionObserver {
     readonly root = null;
     readonly rootMargin = '';

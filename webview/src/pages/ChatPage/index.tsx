@@ -10,7 +10,7 @@ import { AwaitingApprovalToolContext } from './message-renderers/ToolRenderers/c
 import { PromptDock } from './PromptDock';
 import { ChangesBar } from './changes/ChangesBar';
 import { useExportChat } from './exportChat';
-import { useNativeChatTransfer } from './SessionHeader/NativeChatTransferButtons';
+import { useNativeChatTransfer } from './SessionHeader/nativeChatTransfer';
 import { useSessionChanges } from './changes/useSessionChanges';
 import { hasCommandCalls } from './changes/sessionChanges';
 import { PermissionBanner } from './PermissionBanner';

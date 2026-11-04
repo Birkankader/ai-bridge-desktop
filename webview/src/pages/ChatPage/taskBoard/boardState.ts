@@ -1,7 +1,7 @@
 /**
  * Whether the task board is open, how wide it is, and the chats where the user closed it.
  *
- * A tiny external store, like the bottom panels' `panelState`: the dock icon in the top bar, the
+ * A tiny external store, like the bottom panels' `panelState`: the button in the top bar, the
  * shortcut, the palette and the board itself are far apart in the tree. Open and width are per
  * window (the window label is the identity, a paired device's connection name on a device), so two
  * windows side by side keep their own. The chats the user closed it in are shared by every window:

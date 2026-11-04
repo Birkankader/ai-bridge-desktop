@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 import { SessionHeader } from '../SessionHeader/index';
+import { closePanels, isPanelOpen } from '../panels/panelState';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 import { SessionMetaDto } from '../../../dto';
 import type { SessionState } from '../../../types';
@@ -76,35 +77,6 @@ vi.mock('../../../contexts/WorkingDirContext', () => {
   return { useWorkingDir: () => value, useWorkingDirOrNull: () => value };
 });
 
-// Mock WorkflowStateContext (BackgroundTasksButton uses useWorkflowState)
-vi.mock('../../../contexts/WorkflowStateContext', () => ({
-  useWorkflowState: () => ({
-    tasks: [],
-    getByToolUseId: () => undefined,
-    runningTasks: [],
-    finishedTasks: [],
-    clearFinished: vi.fn(),
-    panelOpen: false,
-    openPanel: vi.fn(),
-    closePanel: vi.fn(),
-    focusedToolUseId: null,
-  }),
-}));
-
-// Mock ScheduledMessagesContext (ScheduledMessagesButton uses useScheduledMessages)
-vi.mock('../../../contexts/ScheduledMessagesContext', () => ({
-  useScheduledMessages: () => ({
-    reservations: [],
-    cancel: vi.fn(),
-    panelOpen: false,
-    openPanel: vi.fn(),
-    closePanel: vi.fn(),
-    editing: null,
-    startEdit: vi.fn(),
-    stopEdit: vi.fn(),
-  }),
-}));
-
 // Mock ChatStreamContext (TokenBatteryButton → useUsageData → useChatStreamContext)
 vi.mock('../../../contexts/ChatStreamContext', () => ({
   useChatStreamContext: () => ({
@@ -128,6 +100,7 @@ function QueryWrapper({ children }: { children: ReactNode }) {
 }
 
 beforeEach(() => {
+  closePanels();
   mockSwitchSession.mockReset();
   mockLoadSessions.mockReset();
   mockSend.mockReset();
@@ -367,59 +340,81 @@ describe('SessionHeader', () => {
     render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByRole('button', { name: 'Open New Tab' }));
     expect(mockSessionCtxValue.openNewTab).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByTitle('More'));
-    expect(within(screen.getByRole('dialog', { name: 'More' })).queryByText('Open New Tab')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(within(screen.getByRole('menu', { name: 'More' })).queryByText('Open New Tab')).not.toBeInTheDocument();
   });
-  it('keeps one plus with a previously pinned dock layout', () => {
-    mockSettingsValue.settings.dockLayout = { order: ['newTab'], visible: ['newTab'] };
+  it('draws nothing beside ⋮ for a dock layout an older version saved', () => {
+    mockSettingsValue.settings.dockLayout = { order: [], visible: ['newTab', 'terminal', 'files', 'git', 'preview', 'mcpServers'] };
     render(<SessionHeader />, { wrapper: QueryWrapper });
     expect(screen.getAllByRole('button', { name: 'Open New Tab' })).toHaveLength(1);
+    for (const name of ['Terminal', 'Files', 'Git', 'Browser preview', 'MCP Servers', 'Export as Markdown', 'Search conversations and bookmarks']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
-  it('lists the eleven header items with a handle and an eye each, and no settings, account or tunnel', async () => {
+  it('holds the panels, the chat tools and the resources in one plain menu, and nothing the user menu has', async () => {
+    const user = userEvent.setup();
+    render(<ChatHarnessContext.Provider value="claude"><SessionHeader /></ChatHarnessContext.Provider>, { wrapper: QueryWrapper });
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const menu = screen.getByRole('menu', { name: 'More' });
+    const names = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')).map((item) => item.textContent);
+    expect(names).toEqual([
+      expect.stringMatching(/^Terminal/),
+      'Files',
+      'Git',
+      'Browser preview',
+      'Search conversations and bookmarks',
+      'Export as Markdown',
+      'Import built-in chat',
+      'Resources & tasks',
+    ]);
+    // A switch for each panel; no drag handle, no eye, no second copy of the user menu.
+    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(4);
+    expect(within(menu).getAllByRole('separator')).toHaveLength(2);
+    for (const gone of ['Drag to rearrange', 'Add to dock', 'Remove from dock']) {
+      expect(within(menu).queryByTitle(gone)).not.toBeInTheDocument();
+    }
+    for (const gone of ['Settings', 'MCP Servers', 'Scheduled messages', 'Background tasks', 'Task board']) {
+      expect(within(menu).queryByText(gone)).not.toBeInTheDocument();
+    }
+  });
+  it("adds the built-in agent's own tools for a built-in chat", async () => {
+    const user = userEvent.setup();
+    render(<ChatHarnessContext.Provider value="native"><SessionHeader /></ChatHarnessContext.Provider>, { wrapper: QueryWrapper });
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const menu = screen.getByRole('menu', { name: 'More' });
+    for (const name of ['File checkpoints', 'Compact context', 'AI Bridge event records', 'Export built-in chat']) {
+      expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument();
+    }
+    // The engine has advertised neither here, so the two wait for it.
+    expect(within(menu).getByRole('menuitem', { name: 'File checkpoints' })).toBeDisabled();
+    expect(within(menu).getByRole('menuitem', { name: 'Compact context' })).toBeDisabled();
+  });
+  it("shows on a panel's row whether that panel is open, and its row opens and closes it", async () => {
     const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: QueryWrapper });
-    await user.click(screen.getByTitle('More'));
-    const menu = screen.getByRole('dialog', { name: 'More' });
-    expect(menu.querySelectorAll('[data-dock-item]')).toHaveLength(11);
-    expect(within(menu).getAllByTitle('Drag to rearrange')).toHaveLength(11);
-    expect(within(menu).getAllByRole('button', { name: 'Add to dock' })).toHaveLength(11);
-    expect(within(menu).getByText('Task board')).toBeInTheDocument();
-    // The two items this phase added are in the list, by name.
-    expect(within(menu).getByText('Terminal')).toBeInTheDocument();
-    expect(within(menu).getByText('Files')).toBeInTheDocument();
-    expect(within(menu).queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Switch account')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Git' })).toHaveAttribute('aria-checked', 'false');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Git' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(isPanelOpen('git')).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Git' })).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Git' }));
+    expect(isPanelOpen('git')).toBe(false);
   });
-  it('shows a docked item beside ⋮, and nothing for a settings button docked by an older build', async () => {
-    mockSettingsValue.settings.dockLayout = { order: [], visible: ['settings', 'mcpServers'] };
+  it('supports keyboard traversal and restores focus on Escape', async () => {
     const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: QueryWrapper });
-    expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'MCP Servers' })).toBeInTheDocument();
-    // The older layout keeps the new items out of the dock...
-    expect(screen.queryByRole('button', { name: 'Terminal' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
-    // ...and still reaches them from the More menu.
-    await user.click(screen.getByTitle('More'));
-    const menu = screen.getByRole('dialog', { name: 'More' });
-    expect(within(menu).getByText('Terminal')).toBeInTheDocument();
-    expect(within(menu).getByText('Files')).toBeInTheDocument();
-  });
-  it('supports keyboard traversal and restores focus on Escape without saving layout', async () => {
-    const user = userEvent.setup();
-    render(<SessionHeader />, { wrapper: QueryWrapper });
-    await user.click(screen.getByTitle('More'));
-    const items = Array.from(screen.getByRole('dialog', { name: 'More' }).querySelectorAll('[data-dock-run]'));
+    render(<ChatHarnessContext.Provider value="claude"><SessionHeader /></ChatHarnessContext.Provider>, { wrapper: QueryWrapper });
+    await user.click(screen.getByRole('button', { name: 'More' }));
+    const items = Array.from(screen.getByRole('menu', { name: 'More' }).querySelectorAll<HTMLElement>('[role^="menuitem"]'));
     expect(items[0]).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(items[1]).toHaveFocus();
-    // Eleven rows now: the task board is the last one, and End reaches it.
-    expect(items).toHaveLength(11);
     await user.keyboard('{End}');
-    expect(items[10]).toHaveFocus();
+    expect(items[items.length - 1]).toHaveFocus();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByTitle('More')).toHaveFocus();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
     expect(mockSettingsValue.updateSettingWithScope).not.toHaveBeenCalled();
   });
 

@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { projectNativeEvent } from '@/hooks/chatStream/nativeProjection';
 import { MessageType, type EngineEvent, type EngineEventEnvelope } from '@/shared';
 import { declinesSinceTheUser, UnattendedDeclines } from '../UnattendedDeclines';
 import { SystemMessageRenderer } from '../message-renderers/SystemMessageRenderer';
-import { ExportNativeChatButton, ImportNativeChatButton, useNativeChatTransfer } from '../SessionHeader/NativeChatTransferButtons';
-import { ChatHarnessContext } from '@/hooks/useChatHarness';
+import { requestNativeChatExport, requestNativeChatImport, useNativeChatTransfer } from '../SessionHeader/nativeChatTransfer';
 
 const send = vi.hoisted(() => vi.fn());
 const request = vi.hoisted(() => vi.fn());
@@ -93,13 +92,11 @@ function ChatPageAnswers() {
 }
 
 describe('a built-in chat as one file', () => {
-  it('is offered only in a chat of the built-in agent', () => {
-    const { container, unmount } = render(<ChatHarnessContext.Provider value="claude"><ExportNativeChatButton /></ChatHarnessContext.Provider>);
-    expect(container.querySelector('button')).toBeNull();
-    unmount();
+  // The ⋮ menu offers the export only in a chat of the built-in agent (SessionHeader.test.tsx).
+  it('is saved with the chat on screen and its folder when the menu asks', () => {
     request.mockResolvedValue({ status: 'ok' });
-    render(<ChatHarnessContext.Provider value="native"><ChatPageAnswers /><ExportNativeChatButton /></ChatHarnessContext.Provider>);
-    fireEvent.click(screen.getByRole('button'));
+    render(<ChatPageAnswers />);
+    act(() => requestNativeChatExport());
     expect(request).toHaveBeenCalledWith(
       MessageType.EXPORT_NATIVE_CHAT,
       { sessionId: 'chat', workingDir: '/project' },
@@ -109,13 +106,13 @@ describe('a built-in chat as one file', () => {
 
   it('says nothing on a cancelled dialog and shows a refusal', async () => {
     request.mockResolvedValueOnce({ status: 'cancelled' });
-    render(<><ChatPageAnswers /><ImportNativeChatButton /></>);
-    fireEvent.click(screen.getByRole('button'));
+    render(<ChatPageAnswers />);
+    act(() => requestNativeChatImport());
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
     expect(toasts.error).not.toHaveBeenCalled();
     expect(toasts.success).not.toHaveBeenCalled();
     request.mockResolvedValueOnce({ status: 'error', error: 'not a chat' });
-    fireEvent.click(screen.getByRole('button'));
+    act(() => requestNativeChatImport());
     await waitFor(() => expect(toasts.error).toHaveBeenCalledTimes(1));
     expect(String(toasts.error.mock.calls[0][0])).toContain('not a chat');
   });

@@ -1,10 +1,8 @@
 import { useEffect } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowDownOnSquareStackIcon, ArrowUpOnSquareStackIcon } from '@heroicons/react/24/outline';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
-import { useChatHarness } from '@/hooks/useChatHarness';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 
@@ -16,7 +14,7 @@ interface TransferAnswer {
 const EXPORT_EVENT = 'export-native-chat';
 const IMPORT_EVENT = 'import-native-chat';
 
-/** The dock icon and the ⋮ row ask, wherever they are drawn; the chat page answers. */
+/** The ⋮ menu asks; the chat page answers (useNativeChatTransfer). */
 export function requestNativeChatExport(): void {
   window.dispatchEvent(new Event(EXPORT_EVENT));
 }
@@ -59,30 +57,4 @@ export function useNativeChatTransfer(): void {
       window.removeEventListener(IMPORT_EVENT, onImport);
     };
   }, [currentSessionId, send, t, workingDirectory]);
-}
-
-const BUTTON = 'p-1 rounded text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary';
-
-/** Only a chat of the built-in agent has a journal to save, and it needs an id. */
-export function ExportNativeChatButton() {
-  const { t } = useTranslation('chat');
-  const { currentSessionId } = useSessionContext();
-  const harness = useChatHarness();
-  if (harness !== 'native' || !currentSessionId) return null;
-  const label = t('nativeTransfer.export');
-  return (
-    <button type="button" onClick={requestNativeChatExport} className={BUTTON} title={label} aria-label={label}>
-      <ArrowDownOnSquareStackIcon className="w-5 h-5" />
-    </button>
-  );
-}
-
-export function ImportNativeChatButton() {
-  const { t } = useTranslation('chat');
-  const label = t('nativeTransfer.import');
-  return (
-    <button type="button" onClick={requestNativeChatImport} className={BUTTON} title={label} aria-label={label}>
-      <ArrowUpOnSquareStackIcon className="w-5 h-5" />
-    </button>
-  );
 }

@@ -1,6 +1,16 @@
-# Pick which header icons stay out, and in what order
+# Pick which header icons stay out, and in what order (retired)
 
 > Related: [#251](https://github.com/Swttch/swttch/pull/251)
+
+## What's new
+
+**The dock is gone.** The top bar now ends in the task board button of a built-in chat and a plain ⋮ menu,
+with no eye icons, no drag handles and nothing to arrange: see [a simpler top bar](../134-simpler_top_bar/en.md).
+A dock layout saved by an earlier version is ignored.
+
+This document is kept so the history is readable.
+
+## What used to be here
 
 The right side of the chat header holds a single **more (⋮) menu**. Everything the header can open lives inside it, and you can pull the ones you reach for out into a **dock** beside ⋮.
 

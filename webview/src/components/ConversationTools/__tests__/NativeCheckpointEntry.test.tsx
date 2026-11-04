@@ -2,7 +2,8 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
-import { ConversationToolsButton } from '../ConversationToolsButton';
+import type { HarnessId } from '@/shared';
+import { MoreMenu } from '@/pages/ChatPage/SessionHeader/MoreMenu';
 import { i18n } from '@/i18n';
 
 const state = vi.hoisted(() => ({ rewind: true, compaction: true as boolean | undefined }));
@@ -13,42 +14,53 @@ vi.mock('../ConversationToolsPanel', () => ({ ConversationToolsPanel: () => <div
 beforeEach(() => { state.rewind = true; state.compaction = true; });
 afterEach(cleanup);
 
+/** The chat's tools are rows of the ⋮ menu; the dialog they open outlives the menu. */
+async function openMenu(harness: HarnessId) {
+  const user = userEvent.setup();
+  render(<ChatHarnessContext.Provider value={harness}><MoreMenu /></ChatHarnessContext.Provider>);
+  await user.click(screen.getByRole('button', { name: 'More' }));
+  return user;
+}
+
+const checkpoints = () => i18n.t('checkpoints.title', { ns: 'chat' });
+const compaction = () => i18n.t('compaction.title', { ns: 'chat' });
+
 describe('native conversation tools entry', () => {
   it('opens checkpoints with native rewind enabled and fork disabled', async () => {
-    const user = userEvent.setup();
-    render(<ChatHarnessContext.Provider value="native"><ConversationToolsButton /></ChatHarnessContext.Provider>);
-    await user.click(screen.getByRole('button', { name: i18n.t('checkpoints.title', { ns: 'chat' }) }));
+    const user = await openMenu('native');
+    await user.click(screen.getByRole('menuitem', { name: checkpoints() }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(await screen.findByRole('dialog')).toHaveTextContent('Native checkpoints');
   });
-  it('honors a backend that disables native rewind', () => {
+  it('honors a backend that disables native rewind', async () => {
     state.rewind = false;
-    render(<ChatHarnessContext.Provider value="native"><ConversationToolsButton /></ChatHarnessContext.Provider>);
-    expect(screen.getByRole('button', { name: i18n.t('checkpoints.title', { ns: 'chat' }) })).toBeDisabled();
+    await openMenu('native');
+    expect(screen.getByRole('menuitem', { name: checkpoints() })).toBeDisabled();
   });
   it('opens the visible compaction action independently of checkpoints', async () => {
     state.rewind = false;
-    render(<ChatHarnessContext.Provider value="native"><ConversationToolsButton /></ChatHarnessContext.Provider>);
-    const button = screen.getByRole('button', { name: i18n.t('compaction.title', { ns: 'chat' }) });
-    expect(button).toBeEnabled();
-    await userEvent.setup().click(button);
+    const user = await openMenu('native');
+    const row = screen.getByRole('menuitem', { name: compaction() });
+    expect(row).toBeEnabled();
+    await user.click(row);
     expect(await screen.findByRole('dialog')).toHaveTextContent('Native compaction');
   });
-  it.each([false, undefined])('requires advertised native compaction capability (%s)', value => {
+  it.each([false, undefined])('requires advertised native compaction capability (%s)', async value => {
     state.compaction = value;
-    render(<ChatHarnessContext.Provider value="native"><ConversationToolsButton /></ChatHarnessContext.Provider>);
-    expect(screen.getByRole('button', { name: i18n.t('compaction.title', { ns: 'chat' }) })).toBeDisabled();
+    await openMenu('native');
+    expect(screen.getByRole('menuitem', { name: compaction() })).toBeDisabled();
   });
   it('keeps Claude conversation tools and compact routing untouched', async () => {
-    render(<ChatHarnessContext.Provider value="claude"><ConversationToolsButton /></ChatHarnessContext.Provider>);
-    expect(screen.queryByRole('button', { name: i18n.t('compaction.title', { ns: 'chat' }) })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: i18n.t('checkpoints.title', { ns: 'chat' }) })).not.toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: /Search conversations and bookmarks/ }));
+    const user = await openMenu('claude');
+    expect(screen.queryByRole('menuitem', { name: compaction() })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: checkpoints() })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /Search conversations and bookmarks/ }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('Conversation search');
   });
   it('offers native chats the same conversation search and bookmarks panel', async () => {
-    render(<ChatHarnessContext.Provider value="native"><ConversationToolsButton /></ChatHarnessContext.Provider>);
-    expect(screen.getByRole('button', { name: i18n.t('checkpoints.title', { ns: 'chat' }) })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole('button', { name: /Search conversations and bookmarks/ }));
+    const user = await openMenu('native');
+    expect(screen.getByRole('menuitem', { name: checkpoints() })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /Search conversations and bookmarks/ }));
     expect(await screen.findByRole('dialog')).toHaveTextContent('Conversation search');
   });
 });

@@ -514,17 +514,9 @@
     "autoModeFallback": "الوضع التلقائي غير متاح هنا — سيُستخدم وضع الأذونات الافتراضي بدلًا منه."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "المزيد",
-      "dragHint": "اسحب لإعادة الترتيب",
-      "hideFromDock": "إزالة من الشريط",
-      "showInDock": "إضافة إلى الشريط"
-    },
+    "more": "المزيد",
     "newTab": {
       "title": "فتح تبويب جديد"
-    },
-    "backgroundTasks": {
-      "title": "المهام الخلفية"
     },
     "sessionDropdown": {
       "pastConversations": "المحادثات السابقة",

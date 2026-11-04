@@ -1,12 +1,11 @@
 import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { SessionDropdown } from './SessionDropdown';
 import { WorkingDirDropdown } from './WorkingDirDropdown';
-import { Dock } from './dock/Dock';
-import { OverflowMenu } from './dock/OverflowMenu';
+import { MoreMenu } from './MoreMenu';
+import { TaskBoardButton } from './TaskBoardButton';
 import { NewTabButton } from './NewTabButton';
 import { ShellHeader } from './ShellHeader';
 import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
-import { ConversationToolsButton } from '@/components/ConversationTools/ConversationToolsButton';
 import { useDocumentTitle } from '@/hooks';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
@@ -34,9 +33,8 @@ export function SessionHeader() {
           <span className="workbench-session-name">{agentName(harness)}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <ConversationToolsButton />
-          <Dock />
-          <OverflowMenu />
+          <TaskBoardButton />
+          <MoreMenu />
         </div>
       </div>
       <div className="workbench-session-context">

@@ -498,17 +498,9 @@
     "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "Diğer",
-      "dragHint": "Sıralamak için sürükleyin",
-      "hideFromDock": "Araç çubuğundan kaldır",
-      "showInDock": "Araç çubuğuna ekle"
-    },
+    "more": "Diğer",
     "newTab": {
       "title": "Yeni sekme aç"
-    },
-    "backgroundTasks": {
-      "title": "Arka plan görevleri"
     },
     "sessionDropdown": {
       "pastConversations": "Önceki konuşmalar",

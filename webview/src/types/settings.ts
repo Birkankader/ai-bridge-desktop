@@ -126,11 +126,6 @@ export enum SettingKey {
   // read the prompt rather than the diff asked for (#349).
   AUTO_OPEN_DIFF_ON_PERMISSION = 'autoOpenDiffOnPermission',
 
-  // Header dock arrangement: which overflow-menu items show as icons next to the
-  // ⋮ button, and in what order. Global-only by product decision (the dock is
-  // navigated by muscle memory, so it must not shift between projects).
-  DOCK_LAYOUT = 'dockLayout',
-
   // Whether switching the model (dropdown or the rotate shortcut) also writes
   // the native `model` default (~/.claude/settings.json), matching how the CLI's
   // `/model` has always worked (one global default, no per-session override).
@@ -139,66 +134,6 @@ export enum SettingKey {
   SYNC_MODEL_TO_DEFAULT = 'syncModelToDefault',
   TASK_TEMPLATES = 'taskTemplates',
   CONTEXT_WARNING_TOKENS = 'contextWarningTokens',
-}
-
-/**
- * Items that can live in the header dock. The value is what gets persisted in
- * {@link SettingKey.DOCK_LAYOUT}, so renaming one strands the user's arrangement
- * for that item (normalizeDockLayout drops ids it does not recognize and appends
- * the new one to `hidden`).
- *
- * Declaration order is the fallback order: an item missing from a saved layout —
- * a newly shipped one, most often — is appended to `hidden` in this order, so it
- * is reachable from the ⋮ menu rather than invisible forever.
- */
-export enum DockItemId {
-  BACKGROUND_TASKS = 'backgroundTasks',
-  SCHEDULED_MESSAGES = 'scheduledMessages',
-  RUNTIME_RESOURCES = 'runtimeResources',
-  MCP_SERVERS = 'mcpServers',
-  /** The user's own terminal panel at the foot of the chat (Ctrl+`). */
-  TERMINAL = 'terminal',
-  /** The project file tree and its read-only viewer. */
-  FILES = 'files',
-  GIT = 'git',
-  /** The browser preview: a page in a window of its own, and picking an element in it. */
-  PREVIEW = 'preview',
-  /** Save this built-in chat as one file. */
-  EXPORT_NATIVE_CHAT = 'exportNativeChat',
-  /** Make a new built-in chat out of an exported file. */
-  IMPORT_NATIVE_CHAT = 'importNativeChat',
-  /** The task board on the inline end of a built-in chat: one card per delegated task. */
-  TASK_BOARD = 'taskBoard',
-  // A layout saved with a removed id ('tokenBattery', 'tunnel',
-  // 'accountSwitcher', 'newTab', 'settings') simply drops it — normalizeDockLayout
-  // discards ids it does not recognize. New tab left the dock because its button
-  // always sits beside the session picker; Settings because the rail's user menu
-  // and Ctrl+, already open it.
-}
-
-/**
- * Header dock arrangement, as a single ordered list plus which of those items
- * are currently pulled out into the dock.
- *
- * `order` is the ONE sequence of every dock item — both the row order in the ⋮
- * menu and, filtered down to `visible`, the icon order in the dock itself. There
- * is no separate "dock order": an item's position among other docked items is
- * simply its position in `order` with the hidden ones skipped. Two lists to
- * reorder would mean deciding which one a drag updates; one list removes the
- * question.
- *
- * `visible` is a boolean set of "docked or not" over the SAME ids, independent of
- * where they sit in `order`. Toggling it therefore never touches order.
- *
- * Both arrays empty means "not configured yet" — an old install, which normalizes
- * to every known item in declaration order, none of them visible (only ⋮ shows).
- * A clean install's default names the terminal and file panels, so they are in
- * the dock from the start; a layout saved before they existed keeps them hidden
- * in the ⋮ menu instead.
- */
-export interface DockLayout {
-  order: DockItemId[];
-  visible: DockItemId[];
 }
 
 /**
@@ -281,7 +216,6 @@ export interface SettingsState {
   [SettingKey.UI_LANGUAGE]: string | null;
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: boolean;
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: boolean;
-  [SettingKey.DOCK_LAYOUT]: DockLayout;
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: boolean;
   [SettingKey.TASK_TEMPLATES]: TaskTemplate[];
   [SettingKey.CONTEXT_WARNING_TOKENS]: number;
@@ -330,7 +264,6 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.UI_LANGUAGE]: null,
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,
-  [SettingKey.DOCK_LAYOUT]: { order: [], visible: [DockItemId.TASK_BOARD, DockItemId.TERMINAL, DockItemId.FILES, DockItemId.GIT, DockItemId.PREVIEW] },
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: true,
   [SettingKey.TASK_TEMPLATES]: [],
   [SettingKey.CONTEXT_WARNING_TOKENS]: 32000,

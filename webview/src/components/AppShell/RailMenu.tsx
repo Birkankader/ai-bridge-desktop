@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { CheckIcon } from '@heroicons/react/24/outline';
 import { Portal } from '../Portal';
 import { layerZIndex, topLayerDepth, useDismissableLayer } from '../Dialog';
 
@@ -16,6 +17,11 @@ export interface RailMenuItem {
   disabled?: boolean;
   /** Tooltip: what a disabled item would need before it can work. */
   title?: string;
+  /**
+   * The item switches something on and off (a panel): a `menuitemcheckbox`, with a check mark
+   * while it is on. Left out, the item is a plain action.
+   */
+  checked?: boolean;
 }
 
 /** A line between two groups of items. */
@@ -41,6 +47,11 @@ interface Props {
    * no room. `above` ends it at [y], for a button at the foot of the rail.
    */
   placement?: 'below' | 'above';
+  /**
+   * `start` (the default): [x] is where the menu's left edge goes. `end`: [x] is where its right
+   * edge goes, for a button at the end of a row, so the menu hangs back over the row.
+   */
+  align?: 'start' | 'end';
   /** The menu is at least this wide, in viewport px (the width of the button that opened it). */
   minWidth?: number;
   /**
@@ -60,14 +71,16 @@ function pageZoom(): number {
 
 /**
  * The small menu behind a rail row or button: open in a new window, rename,
- * delete; or the user menu at the foot of the rail.
+ * delete; the user menu at the foot of the rail; and the ⋮ menu of the top bar.
  *
  * Drawn in a portal so the rail's own scroll area cannot clip it, and as a
  * dismissable layer so Escape closes it before it closes anything under it.
  * The first enabled item takes focus; arrows move (skipping disabled items),
  * Home and End jump, Enter runs.
  */
-export function RailMenu({ x, y, label, items, onClose, placement = 'below', minWidth, trigger }: Props) {
+const ITEM = '[role="menuitem"]:not(:disabled), [role="menuitemcheckbox"]:not(:disabled)';
+
+export function RailMenu({ x, y, label, items, onClose, placement = 'below', align = 'start', minWidth, trigger }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const zIndex = useRef(layerZIndex(topLayerDepth() + 1)).current;
@@ -83,16 +96,17 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', min
     const zoom = pageZoom();
     const width = element.offsetWidth * zoom;
     const height = element.offsetHeight * zoom;
-    const left = Math.max(EDGE, Math.min(x, window.innerWidth - width - EDGE));
+    const start = align === 'end' ? x - width : x;
+    const left = Math.max(EDGE, Math.min(start, window.innerWidth - width - EDGE));
     const flipUp = placement === 'above' || y + height > window.innerHeight - EDGE;
     const top = flipUp ? Math.max(EDGE, y - height) : y;
     setPosition({ left: left / zoom, top: top / zoom });
-  }, [x, y, placement]);
+  }, [x, y, placement, align]);
 
   // Focus goes to the first enabled item once the menu is placed and so visible:
   // an element that is still `visibility: hidden` refuses focus.
   useLayoutEffect(() => {
-    if (position) ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    if (position) ref.current?.querySelector<HTMLElement>(ITEM)?.focus();
   }, [position]);
 
   useLayoutEffect(() => {
@@ -112,7 +126,7 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', min
   }, [onClose, trigger]);
 
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
-    const buttons = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+    const buttons = Array.from(ref.current?.querySelectorAll<HTMLElement>(ITEM) ?? []);
     if (!buttons.length) return;
     const at = buttons.indexOf(document.activeElement as HTMLElement);
     let next: number | null = null;
@@ -153,15 +167,20 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', min
           <button
             key={item.id}
             type="button"
-            role="menuitem"
+            role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={item.checked}
             disabled={item.disabled}
             title={item.title}
             onClick={() => { onClose(); item.onSelect(); }}
             className={`flex w-full items-center gap-2.5 text-start px-2.5 py-1.5 rounded-md hover:bg-surface-hover focus-visible:bg-surface-hover focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${item.danger ? 'text-state-error-fg' : 'text-text-primary'}`}
           >
-            {item.icon && <span aria-hidden="true" className="grid shrink-0 text-text-secondary">{item.icon}</span>}
+            {item.icon && <span aria-hidden="true" className={`grid shrink-0 ${item.checked ? 'text-text-link' : 'text-text-secondary'}`}>{item.icon}</span>}
             <span className="min-w-0 flex-1">{item.label}</span>
             {item.meta && <span className="shrink-0 ps-3 text-[0.923rem] text-text-secondary">{item.meta}</span>}
+            {/* The space is kept on every switch, so the labels do not move when one turns on. */}
+            {item.checked !== undefined && (
+              <CheckIcon aria-hidden="true" className={`h-4 w-4 shrink-0 text-text-link ${item.checked ? '' : 'invisible'}`} />
+            )}
           </button>
         ))}
       </div>

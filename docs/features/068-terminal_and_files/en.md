@@ -28,7 +28,7 @@ On Windows there is one limit worth knowing before you ask for a server: **a pro
 
 ## The project file panel and a read-only viewer
 
-The dock's folder item opens a panel with the project tree on the left and a viewer on the right:
+**Files** in the top bar's ⋮ menu opens a panel with the project tree on the left and a viewer on the right:
 
 - The tree lists one folder at a time and **honours `.gitignore`**, `.ignore` and Git's own excludes through the same walker the agent's file tools use. Folders open when you ask for them; symbolic links and reparse points are never followed.
 - Keyboard: the arrow keys walk and expand, `Enter` opens, `Home`/`End` jump. Right-click opens a menu: **Open in viewer**, **Open file**, **Reveal in the file manager**, **Copy path**, **Mention in the composer**.
@@ -38,7 +38,7 @@ The dock's folder item opens a panel with the project tree on the left and a vie
 
 ## Where they live
 
-Both panels are dock items in the top bar; a clean install has them there already, and a layout saved before they existed keeps them in the ⋮ menu, where the eye puts them in the dock.
+Both panels are rows of the top bar's ⋮ menu, each with a check mark while it is open. They used to be icons of a dock beside ⋮, which is gone since [a simpler top bar](../134-simpler_top_bar/en.md).
 
 ## Limits
 

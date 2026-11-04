@@ -50,6 +50,18 @@ afterEach(() => {
 });
 
 describe('the preview panel', () => {
+  it('goes away as a whole when it is closed, its frame and title included, and comes back with what was typed', async () => {
+    const { container } = render(<PreviewPanel />);
+    await screen.findByRole('button', { name: '5173' });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'http://localhost:8080' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    // Still mounted (the address stays), but nothing of it is drawn: not even the title row.
+    expect(container.querySelector('[data-bottom-panel="preview"]')!.closest('.hidden')).not.toBeNull();
+    act(() => setPanelOpen('preview', true));
+    expect(container.querySelector('[data-bottom-panel="preview"]')!.closest('.hidden')).toBeNull();
+    expect(screen.getByRole('textbox')).toHaveValue('http://localhost:8080');
+  });
+
   it('asks for the ports of this chat and opens one of them', async () => {
     render(<PreviewPanel />);
     const port = await screen.findByRole('button', { name: '5173' });

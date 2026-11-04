@@ -498,17 +498,9 @@
     "autoModeFallback": "Le mode automatique n'est pas disponible ici — utilisation du mode d'autorisation par défaut à la place."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "Plus",
-      "dragHint": "Faites glisser pour réorganiser",
-      "hideFromDock": "Retirer de la barre",
-      "showInDock": "Ajouter à la barre"
-    },
+    "more": "Plus",
     "newTab": {
       "title": "Ouvrir un nouvel onglet"
-    },
-    "backgroundTasks": {
-      "title": "Tâches en arrière-plan"
     },
     "sessionDropdown": {
       "pastConversations": "Conversations précédentes",

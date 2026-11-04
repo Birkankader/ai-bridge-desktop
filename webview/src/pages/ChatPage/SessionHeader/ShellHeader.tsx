@@ -1,8 +1,6 @@
 import { useMemo } from 'react';
-import { Dock } from './dock/Dock';
-import { OverflowMenu } from './dock/OverflowMenu';
-import { ConversationToolsButton } from '@/components/ConversationTools/ConversationToolsButton';
-import { ExportChatButton } from './ExportChatButton';
+import { MoreMenu } from './MoreMenu';
+import { TaskBoardButton } from './TaskBoardButton';
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
 import { useAppShell } from '@/components/AppShell/AppShellContext';
 import { useSessionContext } from '@/contexts/SessionContext';
@@ -19,9 +17,10 @@ import { useReviewSheetRequest } from '@/components/ReviewSheet/reviewSheetStore
 /**
  * The top of the conversation column inside the app shell (board 2A's title
  * row, minus the window buttons the operating system draws): the session's
- * title, a quiet chip naming the project, and the controls that were already in
- * the top bar (conversation tools, dock, the more menu). The model is a chip in
- * the composer's bottom row now, where board 2A puts it.
+ * title, a quiet chip naming the project, and at the end only two controls: the
+ * task board of a built-in chat and the ⋮ menu, which holds the panels and the
+ * chat's tools. The model is a chip in the composer's bottom row now, where
+ * board 2A puts it.
  *
  * What the rail now owns is not drawn here: the session dropdown, the project
  * switcher, the new-chat button and the brand. The toggle shows up at the start
@@ -82,10 +81,8 @@ export function ShellHeader() {
         )}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1">
-        <ExportChatButton />
-        <ConversationToolsButton />
-        <Dock />
-        <OverflowMenu />
+        <TaskBoardButton />
+        <MoreMenu />
       </div>
       {!reviewOpen && <WindowControls />}
     </div>

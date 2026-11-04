@@ -498,17 +498,9 @@
     "autoModeFallback": "O modo automático não está disponível aqui — usando o modo de permissão padrão."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "Mais",
-      "dragHint": "Arraste para reordenar",
-      "hideFromDock": "Remover da barra",
-      "showInDock": "Adicionar à barra"
-    },
+    "more": "Mais",
     "newTab": {
       "title": "Abrir Nova Aba"
-    },
-    "backgroundTasks": {
-      "title": "Tarefas em segundo plano"
     },
     "sessionDropdown": {
       "pastConversations": "Conversas Anteriores",

@@ -1,6 +1,6 @@
 # Browser preview and picking an element
 
-Front-end work means looking at the page. The dock's globe item (also in the command palette) opens the **Browser preview** panel at the foot of the chat: type an address and press **Open**. `3000` and `localhost:3000` mean your own machine; a port a background process of this chat has printed is offered as a button. The page opens in a window of its own, one per chat window, and closes with that window. It is never brought back at the next start.
+Front-end work means looking at the page. **Browser preview** in the top bar's ⋮ menu (also in the command palette) opens the **Browser preview** panel at the foot of the chat: type an address and press **Open**. `3000` and `localhost:3000` mean your own machine; a port a background process of this chat has printed is offered as a button. The page opens in a window of its own, one per chat window, and closes with that window. It is never brought back at the next start.
 
 ## Picking an element
 

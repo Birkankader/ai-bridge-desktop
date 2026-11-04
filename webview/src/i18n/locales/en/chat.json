@@ -495,17 +495,9 @@
     "autoModeFallback": "Auto mode isn't available here — using the default permission mode instead."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "More",
-      "dragHint": "Drag to rearrange",
-      "hideFromDock": "Remove from dock",
-      "showInDock": "Add to dock"
-    },
+    "more": "More",
     "newTab": {
       "title": "Open New Tab"
-    },
-    "backgroundTasks": {
-      "title": "Background tasks"
     },
     "sessionDropdown": {
       "pastConversations": "Past Conversations",

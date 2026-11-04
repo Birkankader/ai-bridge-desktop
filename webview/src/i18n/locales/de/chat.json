@@ -498,17 +498,9 @@
     "autoModeFallback": "Der Auto-Modus ist hier nicht verfügbar — der Standard-Berechtigungsmodus wird stattdessen verwendet."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "Mehr",
-      "dragHint": "Zum Umsortieren ziehen",
-      "hideFromDock": "Aus der Leiste entfernen",
-      "showInDock": "Zur Leiste hinzufügen"
-    },
+    "more": "Mehr",
     "newTab": {
       "title": "Neuen Tab öffnen"
-    },
-    "backgroundTasks": {
-      "title": "Hintergrundaufgaben"
     },
     "sessionDropdown": {
       "pastConversations": "Frühere Unterhaltungen",

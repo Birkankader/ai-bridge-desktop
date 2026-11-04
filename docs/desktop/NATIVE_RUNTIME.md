@@ -797,7 +797,7 @@ ledger, so the section is not drawn there); native search does not read attachme
 ## User terminal, background processes and the file panel — 2026-10-31
 
 **The user's terminal.** A bottom panel of real PTY shells (portable-pty: ConPTY on Windows) in the
-project folder, opened with Ctrl+backtick or the dock's terminal item. Each shell is owned by the
+project folder, opened with Ctrl+backtick or from the top bar's ⋮ menu. Each shell is owned by the
 window that opened it: another window cannot write into or close it, and the window closing (its IPC
 connection going away) or the app quitting ends it. The working directory handed to the shell is the
 repository's plain canonical path — `\\?\C:\…` becomes `C:\…` and `\\?\UNC\server\share` becomes
@@ -868,8 +868,8 @@ newline keeps Shiki's own empty last line element (as an editor shows one), and 
 the tokenizer, so no stray carriage return appears.
 Nothing in the panel edits, checkpoints or writes a file; "Open file" and "Reveal" still go to the
 operating system's own editor and file manager, exactly like every other file link. The panels'
-heights are kept per window, and the dock shows the terminal and file items; a clean install has them
-in the dock, and a layout saved before they existed keeps them in the ⋮ menu.
+heights are kept per window, and both panels are rows of the top bar's ⋮ menu, checked while they are
+open.
 
 Not verified here: the tests and lints were not run for this delivery, and the app was not started.
 ConPTY resizing, terminal copying on a real clipboard, the Windows AppContainer background path and

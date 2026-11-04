@@ -17,9 +17,8 @@ vi.mock('@/contexts/WorkingDirContext', () => {
   return { useWorkingDirOrNull: () => ctx, useWorkingDir: () => ctx };
 });
 vi.mock('@/contexts/WorkspacesContext', () => ({ useChatWorkspace: () => hoisted.chat }));
-vi.mock('../SessionHeader/dock/Dock', () => ({ Dock: () => <span /> }));
-vi.mock('../SessionHeader/dock/OverflowMenu', () => ({ OverflowMenu: () => <span /> }));
-vi.mock('@/components/ConversationTools/ConversationToolsButton', () => ({ ConversationToolsButton: () => <span /> }));
+vi.mock('../SessionHeader/MoreMenu', () => ({ MoreMenu: () => <span /> }));
+vi.mock('../SessionHeader/TaskBoardButton', () => ({ TaskBoardButton: () => <span /> }));
 
 import { ShellHeader } from '../SessionHeader/ShellHeader';
 

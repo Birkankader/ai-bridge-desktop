@@ -2,7 +2,7 @@
 
 ## Git panel
 
-The dock has a new **Git** item that opens a bottom panel with your working tree's changes. Staged and unstaged files are listed apart, and selecting one shows its diff. From there you can:
+**Git** in the top bar's ⋮ menu opens a bottom panel with your working tree's changes. Staged and unstaged files are listed apart, and selecting one shows its diff. From there you can:
 
 - stage and unstage files
 - write a commit message, or have the model draft one

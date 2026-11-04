@@ -498,17 +498,9 @@
     "autoModeFallback": "El modo automático no está disponible aquí — se usará el modo de permisos predeterminado."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "Más",
-      "dragHint": "Arrastra para reordenar",
-      "hideFromDock": "Quitar de la barra",
-      "showInDock": "Añadir a la barra"
-    },
+    "more": "Más",
     "newTab": {
       "title": "Abrir nueva pestaña"
-    },
-    "backgroundTasks": {
-      "title": "Tareas en segundo plano"
     },
     "sessionDropdown": {
       "pastConversations": "Conversaciones anteriores",

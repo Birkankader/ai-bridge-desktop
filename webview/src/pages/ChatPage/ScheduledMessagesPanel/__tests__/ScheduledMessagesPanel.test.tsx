@@ -27,13 +27,12 @@ vi.mock('@/contexts/ScheduledMessagesContext', () => ({
 }));
 vi.mock('@/i18n', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 // The edit overlay pulls in the popover (many contexts); stub it out — this
-// suite covers the panel/button, not the popover internals.
+// suite covers the panel, not the popover internals.
 vi.mock('../../ChatInput/ScheduleSendPopover', () => ({
   ScheduleSendPopover: () => <div data-testid="edit-popover" />,
 }));
 
 import { ScheduledMessagesPanel } from '../index';
-import { ScheduledMessagesButton } from '../../SessionHeader/ScheduledMessagesButton';
 
 function res(id: string, kind = ScheduledMessageKind.USER_SCHEDULED): ScheduledMessage {
   return {
@@ -54,23 +53,6 @@ beforeEach(() => {
   cancel.mockClear();
   startEdit.mockClear();
   stopEdit.mockClear();
-});
-
-describe('ScheduledMessagesButton', () => {
-  it('renders nothing when there are no reservations', () => {
-    state.reservations = [];
-    const { container } = render(<ScheduledMessagesButton />);
-    expect(container.firstChild).toBeNull();
-  });
-
-  it('shows a count badge and opens the panel on click', () => {
-    state.reservations = [res('r1'), res('r2')];
-    state.panelOpen = false;
-    render(<ScheduledMessagesButton />);
-    expect(screen.getByText('2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button'));
-    expect(openPanel).toHaveBeenCalled();
-  });
 });
 
 describe('ScheduledMessagesPanel', () => {

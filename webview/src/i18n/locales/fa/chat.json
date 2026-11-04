@@ -498,17 +498,9 @@
     "autoModeFallback": "حالت خودکار اینجا در دسترس نیست — به‌جای آن از حالت مجوز پیش‌فرض استفاده می‌شود."
   },
   "sessionHeader": {
-    "dock": {
-      "overflowTitle": "بیشتر",
-      "dragHint": "برای جابه‌جایی بکشید",
-      "hideFromDock": "حذف از نوار",
-      "showInDock": "افزودن به نوار"
-    },
+    "more": "بیشتر",
     "newTab": {
       "title": "باز کردن تب جدید"
-    },
-    "backgroundTasks": {
-      "title": "کارهای پس‌زمینه"
     },
     "sessionDropdown": {
       "pastConversations": "گفتگوهای گذشته",
