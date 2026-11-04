@@ -74,7 +74,7 @@ const RUST_REFERENCES: &str = r#"
     (scoped_identifier name: (identifier) @name)
   ])
 ]) @reference.call
-(macro_invocation macro: [(identifier) @name (scoped_identifier name: (identifier) @name)]) @reference.call
+(macro_invocation macro: [(identifier) @name (scoped_identifier name: (identifier) @name)]) @reference.macro
 (struct_expression name: [(type_identifier) @name (scoped_type_identifier name: (type_identifier) @name)]) @reference.new
 (type_identifier) @name @reference.type
 "#;

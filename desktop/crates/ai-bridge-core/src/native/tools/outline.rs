@@ -44,12 +44,12 @@ pub(super) struct Definition {
 }
 
 #[derive(Debug, Clone)]
-// Read by the tests until the project tools that find references use it.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(super) struct Reference {
     pub(super) name: String,
     pub(super) kind: &'static str,
     pub(super) line: usize,
+    /// Used through a value or a module (`x.name()`, `pkg.Func`), not by its own name.
+    pub(super) member: bool,
     /// The innermost definition the reference is inside.
     pub(super) enclosing: Option<usize>,
 }
@@ -263,6 +263,7 @@ pub(super) fn read(
                     name: short(name.utf8_text(bytes).unwrap_or_default()),
                     kind,
                     line: name.start_position().row + 1,
+                    member: through_value(name),
                     enclosing: None,
                 },
             ),
@@ -275,6 +276,27 @@ pub(super) fn read(
         symbols.references.push(reference);
     }
     Ok(symbols)
+}
+
+/// Whether a name is used through a value or a module: `x.name`, `obj.method()`, `pkg.Func`.
+fn through_value(name: Node) -> bool {
+    let Some(mut parent) = name.parent() else {
+        return false;
+    };
+    if parent.kind() == "generic_name" {
+        if let Some(up) = parent.parent() {
+            parent = up;
+        }
+    }
+    match parent.kind() {
+        "field_expression"
+        | "member_expression"
+        | "attribute"
+        | "selector_expression"
+        | "member_access_expression" => true,
+        "method_invocation" => parent.child_by_field_name("object").is_some(),
+        _ => false,
+    }
 }
 
 /// The innermost definition holding a byte: the last one, in start order, that holds it.
@@ -400,7 +422,7 @@ mod tests {
             "type Draw 3",
             "call helper 4",
             "call render 4",
-            "call println 4",
+            "macro println 4",
             "new Foo 6",
         ] {
             assert!(

@@ -1217,6 +1217,15 @@ pub(super) fn read_tool(
     if name == "list_symbols" {
         return super::symbols::list(context, roots, &path, args);
     }
+    if name == "find_definitions" {
+        return super::project_symbols::find_definitions(context, roots, &path, args);
+    }
+    if name == "find_references" {
+        return super::project_symbols::find_references(context, roots, &path, args);
+    }
+    if name == "map_project" {
+        return super::project_symbols::map_project(context, roots, &path, args);
+    }
     let depth = match args.get("depth") {
         None => 64,
         Some(value) => value

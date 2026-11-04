@@ -559,15 +559,15 @@ async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
         assert_eq!(mcp.calls(), 0);
         if behavior == "plan" {
             assert!(mcp.requests.lock().unwrap().is_empty());
-            // Plan mode keeps the read-only file tools and, since this version, the two web
-            // readers: web_fetch and web_search change nothing on the machine and each still asks
-            // for its own approval. It can also ask the user a question, or offer a new chat.
+            // Plan mode keeps the read-only file tools (the symbol tools among them) and the two
+            // web readers: web_fetch and web_search change nothing on the machine and each still
+            // asks for its own approval. It can also ask the user a question, or offer a new chat.
             assert_eq!(
                 gateway.requests.lock().unwrap()[0]["tools"]
                     .as_array()
                     .unwrap()
                     .len(),
-                10 + super::delegation::definitions().len()
+                14 + super::delegation::definitions().len()
             );
         }
     }

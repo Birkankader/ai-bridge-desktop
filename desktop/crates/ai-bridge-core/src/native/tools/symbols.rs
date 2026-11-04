@@ -10,12 +10,12 @@ use std::path::{Path, PathBuf};
 
 /// The largest file read for its symbols. A generated header of 6.7 MiB parses in under two
 /// seconds, and the parser stops itself after five.
-const MAX_PARSE_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const MAX_PARSE_BYTES: usize = 8 * 1024 * 1024;
 /// The definitions one outline lists; `name` narrows a longer one.
 const MAX_LISTED: usize = 2000;
 
 /// The languages the symbol tools read, for a message.
-fn languages() -> String {
+pub(super) fn languages() -> String {
     grammars::GRAMMARS
         .iter()
         .map(|grammar| grammar.name)

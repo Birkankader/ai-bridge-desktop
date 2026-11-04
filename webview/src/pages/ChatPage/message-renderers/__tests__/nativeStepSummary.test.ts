@@ -39,6 +39,29 @@ describe('native steps speak human', () => {
       result: { kind: 'text', key: 'results', values: { count: 3 } },
     });
 
+    // A name looked up across the project names the name, where, and what it found.
+    const definitions = describeNativeToolStep({
+      tool: native('find_definitions', { name: 'render', path: `${PROJECT}/src` }, { result: { content: '', symbolCount: 2, referenceCount: 9 } }),
+      workingDirectory: PROJECT,
+    });
+    expect(definitions).toMatchObject({
+      icon: 'search',
+      sentence: 'grep',
+      target: 'render',
+      detail: 'src',
+      result: { kind: 'text', key: 'results', values: { count: 2 } },
+    });
+    const uses = describeNativeToolStep({
+      tool: native('find_references', { name: 'render', glob: '*.java' }, { result: { content: '', referenceCount: 9 } }),
+      workingDirectory: PROJECT,
+    });
+    expect(uses).toMatchObject({ target: 'render', detail: '*.java', result: { values: { count: 9 } } });
+    const map = describeNativeToolStep({
+      tool: native('map_project', {}, { result: { content: '', fileCount: 30 } }),
+      workingDirectory: PROJECT,
+    });
+    expect(map).toMatchObject({ sentence: 'list', target: '.', result: { kind: 'text', key: 'files', values: { count: 30 } } });
+
     const command = describeNativeToolStep({ tool: native('run_command', { command: 'node test.js' }), workingDirectory: PROJECT });
     expect(command).toMatchObject({ sentence: 'bash', target: 'node test.js' });
 

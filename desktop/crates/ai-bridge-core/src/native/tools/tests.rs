@@ -887,6 +887,192 @@ async fn list_symbols_outlines_one_file_and_narrows_it_by_name() {
 }
 
 #[tokio::test]
+async fn project_symbol_tools_find_definitions_uses_and_the_core_files() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let src = root.path().join("src");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::create_dir(root.path().join("lib")).unwrap();
+    std::fs::write(
+        src.join("View.java"),
+        "public class View {\n    public void render(int x) {\n        draw();\n    }\n    void draw() { }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("Panel.java"),
+        "public class Panel extends View {\n    public void render(int x) {\n        super.render(x);\n    }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("App.java"),
+        "public class App {\n    void start() {\n        View view = new View();\n        view.render(1);\n        new Panel().render(2);\n    }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("lib").join("util.py"),
+        "def render():\n    pass\n",
+    )
+    .unwrap();
+    std::fs::write(root.path().join("notes.txt"), "render View").unwrap();
+
+    // Every definition of a name, with what it is in and how often the name is used.
+    let found = read(&ctx, "find_definitions", json!({"name":"render"})).await;
+    let content = found["content"].as_str().unwrap();
+    assert!(
+        content.starts_with(
+            "3 definitions of `render` in 3 files (used by name at 3 places in 2 files; find_references lists them):\n"
+        ),
+        "{content}"
+    );
+    assert!(
+        content.contains("util.py\n  1-2 function render: def render():\n"),
+        "{content}"
+    );
+    assert!(
+        content.contains(
+            "Panel.java\n  2-4 method render in class Panel: public void render(int x)\n"
+        ),
+        "{content}"
+    );
+    assert!(
+        content
+            .contains("View.java\n  2-4 method render in class View: public void render(int x)\n"),
+        "{content}"
+    );
+    assert_eq!(found["symbolCount"], 3);
+    assert_eq!(found["referenceCount"], 3);
+    let text = tool_text(&found);
+    assert!(
+        !text.contains("symbolCount") && !text.contains("sourceFiles"),
+        "{text}"
+    );
+
+    // A qualifier keeps the definitions inside it, and says so when there are none.
+    let qualified = read(&ctx, "find_definitions", json!({"name":"View.render"})).await;
+    assert_eq!(qualified["symbolCount"], 1, "{qualified}");
+    assert!(qualified["content"]
+        .as_str()
+        .unwrap()
+        .contains("in class View"));
+    let outside = read(&ctx, "find_definitions", json!({"name":"Panel::draw"})).await;
+    assert_eq!(outside["symbolCount"], 1, "{outside}");
+    assert!(outside["notice"]
+        .as_str()
+        .unwrap()
+        .contains("No `draw` is defined inside `Panel`"));
+    // Case first, then a part of a name.
+    let case = read(&ctx, "find_definitions", json!({"name":"RENDER"})).await;
+    assert_eq!(case["symbolCount"], 3);
+    assert!(case["notice"].as_str().unwrap().contains("only in case"));
+    let part = read(&ctx, "find_definitions", json!({"name":"rend"})).await;
+    assert_eq!(part["symbolCount"], 3);
+    assert!(part["notice"]
+        .as_str()
+        .unwrap()
+        .contains("names contain it"));
+    let none = read(&ctx, "find_definitions", json!({"name":"Missing"})).await;
+    assert!(none["content"]
+        .as_str()
+        .unwrap()
+        .starts_with("No definition of `Missing` in the 4 source files read."));
+
+    // Every use, with the definition it is in and its line.
+    let uses = read(&ctx, "find_references", json!({"name":"render"})).await;
+    let content = uses["content"].as_str().unwrap();
+    assert!(
+        content.contains("App.java\n  4 call in method start (2-6): view.render(1);\n  5 call in method start (2-6): new Panel().render(2);\n"),
+        "{content}"
+    );
+    assert!(
+        content.contains("Panel.java\n  3 call in method render (2-4): super.render(x);\n"),
+        "{content}"
+    );
+    assert!(content.contains("Defined at: "), "{content}");
+    assert_eq!(uses["referenceCount"], 3);
+    assert_eq!(uses["fileCount"], 2);
+    assert!(uses.get("nextOffset").is_none(), "{uses}");
+    // A page at a time.
+    let first = read(&ctx, "find_references", json!({"name":"render","limit":1})).await;
+    assert!(first["notice"]
+        .as_str()
+        .unwrap()
+        .contains("uses 1-1 of 3; call find_references again with offset 1"));
+    let second = read(
+        &ctx,
+        "find_references",
+        json!({"name":"render","limit":1,"offset":1}),
+    )
+    .await;
+    assert!(second["content"]
+        .as_str()
+        .unwrap()
+        .contains("5 call in method start (2-6): new Panel().render(2);"));
+    let past = read(&ctx, "find_references", json!({"name":"render","offset":5})).await;
+    assert!(past["notice"]
+        .as_str()
+        .unwrap()
+        .contains("no uses after the first 5"));
+    // path narrows the files read.
+    let narrowed = read(
+        &ctx,
+        "find_references",
+        json!({"name":"render","path":"src/Panel.java"}),
+    )
+    .await;
+    assert_eq!(narrowed["referenceCount"], 1);
+
+    // The file the others use comes first.
+    let map = read(&ctx, "map_project", json!({})).await;
+    let content = map["content"].as_str().unwrap();
+    let view = content
+        .find("View.java (Java, used by 2 files)")
+        .unwrap_or_else(|| panic!("{content}"));
+    let panel = content.find("Panel.java (Java").unwrap();
+    let app = content.find("App.java (Java").unwrap();
+    assert!(view < panel && view < app, "{content}");
+    assert!(
+        content.contains("  1-6 class View (used by 2)\n"),
+        "{content}"
+    );
+    assert!(
+        content.starts_with("4 source files read under "),
+        "{content}"
+    );
+    assert_eq!(map["fileCount"], 4);
+
+    // An edited file is read again.
+    std::fs::write(
+        src.join("View.java"),
+        "public class View {\n    void paint() { }\n}\n",
+    )
+    .unwrap();
+    let paint = read(&ctx, "find_definitions", json!({"name":"paint"})).await;
+    assert_eq!(paint["symbolCount"], 1, "{paint}");
+
+    let refused = |name: &'static str, args: Value| {
+        let ctx = ctx.clone();
+        async move {
+            match ToolExecutor::new().prepare(&ctx, name, &args).await {
+                Err(error) => error,
+                Ok(_) => panic!("{args} was not refused"),
+            }
+        }
+    };
+    assert!(refused("find_definitions", json!({"name":"two words"}))
+        .await
+        .contains("no spaces"));
+    assert!(
+        refused("find_references", json!({"name":"render","limit":0}))
+            .await
+            .contains("limit")
+    );
+    assert!(refused("map_project", json!({"limit":500}))
+        .await
+        .contains("limit"));
+}
+
+#[tokio::test]
 async fn search_pages_by_offset_and_lists_files_or_counts_in_path_order() {
     let root = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();

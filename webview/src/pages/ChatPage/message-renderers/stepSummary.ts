@@ -495,6 +495,39 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
         result,
       });
     }
+    case 'find_definitions':
+    case 'find_references': {
+      // A name looked up across the project: "Searched render", where, and how many it found.
+      let result = outcome();
+      if (status === 'success') {
+        const count = numberOf(field(tool.result, name === 'find_definitions' ? 'symbolCount' : 'referenceCount')) ?? 0;
+        result = { kind: 'text', key: 'results', values: { count } };
+      }
+      const where = typeof args.path === 'string' && args.path ? projectRelativePath(args.path, workingDirectory) : '';
+      return base({
+        icon: 'search',
+        sentence: sentence('grep'),
+        target: str(args.name),
+        detail: typeof args.glob === 'string' ? args.glob : where,
+        result,
+      });
+    }
+    case 'map_project': {
+      // The project's most used files: "Listed .", the glob and how many files it listed.
+      let result = outcome();
+      if (status === 'success') {
+        const count = numberOf(field(tool.result, 'fileCount')) ?? 0;
+        result = { kind: 'text', key: 'files', values: { count } };
+      }
+      const where = typeof args.path === 'string' && args.path ? args.path : '.';
+      return base({
+        icon: 'search',
+        sentence: sentence('list'),
+        target: projectRelativePath(where, workingDirectory),
+        detail: str(args.glob),
+        result,
+      });
+    }
     case 'edit_file':
     case 'write_file': {
       const before = typeof preview.before === 'string' ? preview.before : '';

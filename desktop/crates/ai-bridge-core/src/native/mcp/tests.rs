@@ -901,6 +901,9 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
             "search_files".to_string(),
             // An outline reads a file the way read_file does.
             "list_symbols".to_string(),
+            "find_definitions".to_string(),
+            "find_references".to_string(),
+            "map_project".to_string(),
             "web_fetch".to_string(),
             "web_search".to_string(),
             // Asking is not a write, and a plan is where a question most often comes up.
