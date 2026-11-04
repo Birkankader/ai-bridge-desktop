@@ -430,8 +430,23 @@ export enum MessageType {
    * inbound webview→backend.
    */
   OPEN_FOLDER_DIALOG = 'OPEN_FOLDER_DIALOG',
-  /** List files under the project for autocomplete/mentions. */
+  /**
+   * List files under the project for autocomplete/mentions. When the project's own
+   * `.claude/settings*.json` name a `fileSuggestion` command the user has not trusted, the ACK also
+   * carries `untrustedFileSuggestion { command, sha256 }` and the command does not run.
+   */
   LIST_PROJECT_FILES = 'LIST_PROJECT_FILES',
+  /**
+   * Inbound webview→core: `{ workingDir }`; the ACK carries `fileSuggestion { command, sha256, trusted }`
+   * of the command the project's own settings name, or `null`.
+   */
+  GET_FILE_SUGGESTION_TRUST = 'GET_FILE_SUGGESTION_TRUST',
+  /**
+   * Inbound webview→core: `{ workingDir, sha256, trusted }`. `trusted: true` trusts the project's own
+   * `fileSuggestion` command whose digest the user was shown (a command that changed since is refused);
+   * `false` stops trusting it. Kept globally in `~/.ai-bridge/file-suggestion-trust.json`.
+   */
+  UPDATE_FILE_SUGGESTION_TRUST = 'UPDATE_FILE_SUGGESTION_TRUST',
   /**
    * Native file/folder picker; the ACK carries `{ paths }`.
    * Waits on the user, so the webview request uses the dialog timeout.
@@ -655,6 +670,26 @@ export enum MessageType {
   GET_NATIVE_PROVIDER = 'GET_NATIVE_PROVIDER',
   /** Inbound webview→core: read the active or most recent native delegation group, without execution. */
   GET_NATIVE_TASKS = 'GET_NATIVE_TASKS',
+  /**
+   * Inbound webview→core: check the plan on an open `propose_task_plan` card as the user edits it
+   * (`requestId`, `plan`). Answers the plan in its one shape and its `warnings`, or the error
+   * approving it would give. Changes nothing.
+   */
+  CHECK_NATIVE_TASK_PLAN = 'CHECK_NATIVE_TASK_PLAN',
+  /**
+   * Inbound webview→core: the global team templates of the built-in agent
+   * (`~/.ai-bridge/native-team-templates.json`), `{templates, notice?}`. Never reads a project.
+   */
+  GET_NATIVE_TEAM_TEMPLATES = 'GET_NATIVE_TEAM_TEMPLATES',
+  /**
+   * Inbound webview→core: save a new team template `{name, description?, agents, maxParallel?, plan?}`;
+   * answers `{template, templates}`. A template names only enabled agents and grants nothing.
+   */
+  CREATE_NATIVE_TEAM_TEMPLATE = 'CREATE_NATIVE_TEAM_TEMPLATE',
+  /** Inbound webview→core: replace the team template with this `id`, in the same shape; answers `{template, templates}`. */
+  UPDATE_NATIVE_TEAM_TEMPLATE = 'UPDATE_NATIVE_TEAM_TEMPLATE',
+  /** Inbound webview→core: delete the team template with this `id`; answers `{templates}`. */
+  DELETE_NATIVE_TEAM_TEMPLATE = 'DELETE_NATIVE_TEAM_TEMPLATE',
   /** Inbound webview→core: list this chat's supervised background processes without starting anything. */
   GET_NATIVE_PROCESSES = 'GET_NATIVE_PROCESSES',
   /** Inbound webview→core: stop one supervised background process of this chat. */
@@ -775,7 +810,10 @@ export enum MessageType {
   ADD_NATIVE_HOOK = 'ADD_NATIVE_HOOK',
   /** Inbound webview→core: delete one hook by the id Settings showed. */
   DELETE_NATIVE_HOOK = 'DELETE_NATIVE_HOOK',
-  /** Inbound webview→core: grant the exact bytes of the hooks file the user has reviewed. */
+  /**
+   * Inbound webview→core: grant the exact bytes of the hooks file the user has reviewed,
+   * `{ sha256 }` of the list Settings showed; a file that changed since is refused.
+   */
   ENABLE_NATIVE_HOOKS = 'ENABLE_NATIVE_HOOKS',
   /** inbound: Settings asks for the plugins in `~/.ai-bridge/plugins`, each with its state, its contents and the digest a click refers to. */
   GET_NATIVE_PLUGINS = 'GET_NATIVE_PLUGINS',

@@ -12,7 +12,7 @@ use openai::OpenAi;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -26,8 +26,13 @@ const MAX_ERROR_BODY: usize = 8 * 1024;
 /// How much of a provider's own words an error may carry, in the journal and on screen.
 const MAX_SHOWN_DETAIL: usize = 500;
 /// How long a reply that already reached its completion boundary may hold the stream open for its usage
-/// frame. The reply is complete, so a gateway that never closes must not cost the turn.
+/// frame. The reply is complete, so a gateway that never closes must not cost the turn. It runs
+/// from the completion, once: keep-alive chunks after it do not move it.
+#[cfg(not(test))]
 const AFTER_COMPLETION: Duration = Duration::from_secs(30);
+/// Short in tests, which hold a finished stream open on purpose.
+#[cfg(test)]
+const AFTER_COMPLETION: Duration = Duration::from_secs(2);
 const MAX_ATTEMPTS: usize = 4;
 const KEEP_CUT_REPLY: usize = 4 * 1024;
 const MAX_TOOL_CALLS: usize = 128;
@@ -41,17 +46,25 @@ fn retryable(status: u16) -> bool {
     !(300..400).contains(&status) && !REFUSED.contains(&status)
 }
 const LATER_SYSTEM: &str = "Notice from the AI Bridge harness, not written by the user:";
-/// Gateways that refused a request with cache markers and took the same request without them. Lost
-/// with the process, so a gateway that learns the field is tried again at the next start.
-static REFUSES_CACHE_MARKERS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-/// Gateways that refused a system message behind the conversation's start and took the same request
-/// with it as a marked user message.
-static REFUSES_LATE_SYSTEM: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-/// Gateways that refused a request with a chat's cache key and took the same request without it.
-static REFUSES_CACHE_KEY: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
-/// Gateways that refused the model's earlier thinking (`reasoning_content`) sent back with its
-/// messages and took the same request without it.
-static REFUSES_REASONING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+/// Gateways that refused a request with one feature and took the same request without it, and when.
+type Refusals = Mutex<BTreeMap<String, std::time::Instant>>;
+/// How long such a refusal is believed. A 400 for another reason (a gateway's bad minute) that the
+/// request without the feature then got past would otherwise turn it off until the app restarts; after
+/// this the feature is tried again, which costs one refused request where it is still refused.
+const REFUSAL_MEMORY: Duration = Duration::from_secs(60 * 60);
+/// Cache markers. Lost with the process too, so a gateway that learns the field is tried again.
+static REFUSES_CACHE_MARKERS: Refusals = Mutex::new(BTreeMap::new());
+/// A system message behind the conversation's start, taken as a marked user message instead.
+static REFUSES_LATE_SYSTEM: Refusals = Mutex::new(BTreeMap::new());
+/// A chat's cache key.
+static REFUSES_CACHE_KEY: Refusals = Mutex::new(BTreeMap::new());
+/// The model's earlier thinking (`reasoning_content`) sent back with its messages.
+static REFUSES_REASONING: Refusals = Mutex::new(BTreeMap::new());
+fn refuses(refusals: &Refusals, endpoint: &str) -> bool {
+    super::lock(refusals)
+        .get(endpoint)
+        .is_some_and(|since| since.elapsed() < REFUSAL_MEMORY)
+}
 /// The headers a gateway's router reads to keep one chat on the machine that holds its cache.
 const SESSION_HEADERS: [&str; 2] = ["x-session-affinity", "x-session-id"];
 /// A stable name for one chat's prompt, for a gateway that keeps caches by it. A hash, so the chat's
@@ -239,6 +252,35 @@ fn with_detail(error: &str, detail: Option<String>) -> String {
         None => error.to_owned(),
     }
 }
+/// The HTTP status Z.ai documents for one of its business codes (docs.z.ai, API reference, Error
+/// codes). Its 200 stream can carry such a code in an error frame, and the status says what the same
+/// request would get again: 400 and 401 are refused; 429 and 500 are waited out like the HTTP answers
+/// they stand for, a used-up balance or plan quota included, because a turn may run for days.
+fn zai_status(code: u16) -> Option<u16> {
+    Some(match code {
+        1000 | 1001 | 1003 | 1005 => 401,
+        1113 | 1302 | 1305 | 1308..=1311 | 1313..=1321 => 429,
+        1200 | 1230 | 1234 => 500,
+        1210..=1215 | 1221 | 1222 | 1261 | 1301 => 400,
+        1220 => 403,
+        _ => return None,
+    })
+}
+/// Z.ai's content filter: the input or the reply was judged unsafe or sensitive.
+const CONTENT_FILTER_CODE: u16 = 1301;
+/// What a content filter refusal means for the chat: the text it refused is in the history every later
+/// request sends, so only the user can take it out.
+const CONTENT_FILTERED: &str = "The provider's content filter (Z.ai 1301) judged text in this message or earlier in the conversation unsafe or sensitive, and refuses every request that carries it. Edit or rewind that message, or start a new chat.";
+/// The business code of an error body (`{"error":{"code":"1301"}}`, or a number), when it has one.
+fn business_code(body: &Value) -> Option<u16> {
+    [&body["error"]["code"], &body["code"]]
+        .into_iter()
+        .find_map(|code| {
+            code.as_str()
+                .and_then(|text| text.trim().parse().ok())
+                .or_else(|| code.as_u64().and_then(|number| u16::try_from(number).ok()))
+        })
+}
 /// The codes of a mid-stream error that say the same request would fail again.
 const REFUSING_CODES: [&str; 8] = [
     "invalid_request",
@@ -283,10 +325,18 @@ fn frame_error(raw: &Value, api_key: &str) -> String {
             .or_else(|| value.as_u64().map(|number| number.to_string()))
     })
     .unwrap_or_default();
+    let number = code.parse::<u16>().ok();
+    if number == Some(CONTENT_FILTER_CODE) {
+        return with_detail(
+            &format!("Provider refused the request: {CONTENT_FILTERED}"),
+            detail,
+        );
+    }
     let refused = REFUSING_CODES.contains(&code.as_str())
-        || code
-            .parse::<u16>()
-            .is_ok_and(|status| REFUSED.contains(&status));
+        || number.is_some_and(|number| {
+            REFUSED.contains(&number)
+                || zai_status(number).is_some_and(|status| REFUSED.contains(&status))
+        });
     match detail {
         Some(detail) if refused => format!("Provider refused the request: {detail}"),
         None if refused => format!("Provider refused the request: {code}."),
@@ -524,8 +574,10 @@ struct Frame {
     reasoning: Option<String>,
     usage: Option<Value>,
     finish: Option<String>,
-    /// A `finish_reason` this app cannot read, including a value that is not a string.
+    /// A `finish_reason` that is not a string.
     finish_rejected: bool,
+    /// A `finish_reason` string this app does not know. The reply still ended there.
+    finish_unknown: bool,
     error: bool,
 }
 struct ToolDelta {
@@ -548,9 +600,9 @@ fn keeps_cut_reply(strict: bool, text: &str, calls: usize) -> bool {
     !strict && calls == 0 && text.len() >= KEEP_CUT_REPLY
 }
 /// What a `finish_reason` means. Besides the three of the protocol, these are the names gateways and
-/// models use for the same ends, and the three GLM documents of its own.
+/// models use for the same ends, and the three GLM documents of its own, in any case (`STOP`).
 fn finish_meaning(reason: &str) -> Option<&'static str> {
-    match reason {
+    match reason.to_ascii_lowercase().as_str() {
         "stop" | "end" | "end_turn" | "eos" | "stop_sequence" | "complete" | "completed" => {
             Some("stop")
         }
@@ -743,22 +795,23 @@ async fn stream_with(
     // it reads what the chat already cached.
     let mut cache_markers = wire.marks_cache(profile)
         && (purpose == "chat" || options.shares_prefix)
-        && !super::lock(&REFUSES_CACHE_MARKERS).contains(endpoint);
-    let mut markers_dropped = false;
+        && !refuses(&REFUSES_CACHE_MARKERS, endpoint);
     let mut chat_key = options
         .cache_key
         .filter(|_| wire.cache_key_field().is_some())
-        .filter(|_| !super::lock(&REFUSES_CACHE_KEY).contains(endpoint));
-    let mut key_dropped = false;
+        .filter(|_| !refuses(&REFUSES_CACHE_KEY, endpoint));
     let mut messages = messages;
-    if wire.moves_late_system() && super::lock(&REFUSES_LATE_SYSTEM).contains(endpoint) {
+    if wire.moves_late_system() && refuses(&REFUSES_LATE_SYSTEM, endpoint) {
         messages = without_late_system(&messages);
     }
     let mut late_system_dropped = false;
-    if super::lock(&REFUSES_REASONING).contains(endpoint) {
+    if refuses(&REFUSES_REASONING, endpoint) {
         messages = without_reasoning(&messages);
     }
     let mut reasoning_dropped = false;
+    // The feature whose removal is being tried. Only the one that turned a refusal into an answer is
+    // remembered: one dropped before it was followed by another refusal, so it did not settle it.
+    let mut last_dropped: Option<&Refusals> = None;
     let request_text = |messages: &[Value], cache_markers: bool, chat_key: Option<&str>| {
         let mut request = body(wire, profile, messages, &tools, max_tokens, cache_markers);
         // A value the user put in the profile's extra body is theirs.
@@ -821,17 +874,8 @@ async fn stream_with(
         };
         match candidate {
             Ok(candidate) if (200..300).contains(&candidate.status()) => {
-                if markers_dropped {
-                    super::lock(&REFUSES_CACHE_MARKERS).insert(endpoint.to_owned());
-                }
-                if late_system_dropped {
-                    super::lock(&REFUSES_LATE_SYSTEM).insert(endpoint.to_owned());
-                }
-                if key_dropped {
-                    super::lock(&REFUSES_CACHE_KEY).insert(endpoint.to_owned());
-                }
-                if reasoning_dropped {
-                    super::lock(&REFUSES_REASONING).insert(endpoint.to_owned());
+                if let Some(refusals) = last_dropped {
+                    super::lock(refusals).insert(endpoint.to_owned(), std::time::Instant::now());
                 }
                 response = Some(candidate);
                 break;
@@ -871,12 +915,24 @@ async fn stream_with(
                 if refusal_is_overflow(status, &text, carries_image(&messages)) {
                     return Err(with_detail(CONTEXT_OVERFLOW, detail));
                 }
+                // Sent again without a feature it would be refused the same: the text is the reason.
+                if !retryable(status)
+                    && serde_json::from_str::<Value>(&text)
+                        .ok()
+                        .and_then(|body| business_code(&body))
+                        == Some(CONTENT_FILTER_CODE)
+                {
+                    return Err(with_detail(
+                        &format!("Provider returned HTTP {status}. {CONTENT_FILTERED}"),
+                        detail,
+                    ));
+                }
                 // A gateway may implement the Messages API without `cache_control` and say so in
                 // words of its own. A refusal costs nothing, so the same request goes once without
                 // the markers, and the chat keeps working with no cache instead of failing.
                 if matches!(status, 400 | 422) && cache_markers && attempt < max_attempts {
                     cache_markers = false;
-                    markers_dropped = true;
+                    last_dropped = Some(&REFUSES_CACHE_MARKERS);
                     request_body = request_text(&messages, false, chat_key.as_deref());
                     continue;
                 }
@@ -884,7 +940,7 @@ async fn stream_with(
                 // request goes once without the key, which is worth nothing to such a gateway anyway.
                 if matches!(status, 400 | 422) && chat_key.is_some() && attempt < max_attempts {
                     chat_key = None;
-                    key_dropped = true;
+                    last_dropped = Some(&REFUSES_CACHE_KEY);
                     request_body = request_text(&messages, cache_markers, None);
                     continue;
                 }
@@ -900,6 +956,7 @@ async fn stream_with(
                 {
                     messages = without_late_system(&messages);
                     late_system_dropped = true;
+                    last_dropped = Some(&REFUSES_LATE_SYSTEM);
                     request_body = request_text(&messages, cache_markers, chat_key.as_deref());
                     continue;
                 }
@@ -912,6 +969,7 @@ async fn stream_with(
                 {
                     messages = without_reasoning(&messages);
                     reasoning_dropped = true;
+                    last_dropped = Some(&REFUSES_REASONING);
                     request_body = request_text(&messages, cache_markers, chat_key.as_deref());
                     continue;
                 }
@@ -983,12 +1041,16 @@ async fn stream_with(
     // Provider usage arrives in more than one frame on the Messages API; the merged view is what
     // every usage event carries, and each original frame stays complete under `provider.raw`.
     let mut usage_total: Option<Value> = None;
+    let mut usage_deadline: Option<tokio::time::Instant> = None;
     while !done && !ended {
         let chunk = if finished {
-            // The reply is complete; only its usage may still come.
+            // The reply is complete; only its usage may still come, until one deadline set at
+            // the completion. A sleep started per chunk would never end under keep-alives.
+            let deadline = *usage_deadline
+                .get_or_insert_with(|| tokio::time::Instant::now() + AFTER_COMPLETION);
             tokio::select! {
                 _ = cancelled(&cancel) => return Err("Cancelled".into()),
-                _ = tokio::time::sleep(AFTER_COMPLETION) => None,
+                _ = tokio::time::sleep_until(deadline) => None,
                 read = response.chunk() => read.unwrap_or(None),
             }
         } else {
@@ -1058,6 +1120,15 @@ async fn stream_with(
             let raw: Value = match serde_json::from_str(&data) {
                 Ok(raw) => raw,
                 Err(_) if strict => return Err("Provider sent malformed JSON.".into()),
+                // The last piece of a stream that broke off is cut where the stream was. What came
+                // before it is whole, so it does not count against keeping a long reply.
+                Err(_) if ended => {
+                    emit(
+                        json!({"type":"provider_anomaly","requestId":request_identity,"purpose":purpose,"kind":"cut_last_frame"}),
+                        Some(json!({"protocol":protocol,"requestId":request_id,"raw":data})),
+                    )?;
+                    continue;
+                }
                 // The one frame is lost, and what it held shows when the reply is put together. Its
                 // text stays in the journal.
                 Err(_) => {
@@ -1079,7 +1150,7 @@ async fn stream_with(
                 json!({"type":"provider_frame","requestId":request_identity,"purpose":purpose}),
                 Some(provider),
             )?;
-            let parsed = wire.frame(&raw);
+            let mut parsed = wire.frame(&raw);
             if parsed.error {
                 return Err(frame_error(&raw, &api_key));
             }
@@ -1176,8 +1247,21 @@ async fn stream_with(
                     call.2.push_str(&args);
                 }
             }
-            if parsed.finish_rejected {
+            if parsed.finish_rejected || (strict && parsed.finish_unknown) {
                 return Err("Provider stopped before a complete assistant/tool message.".into());
+            }
+            // A reason this app does not know still ends the reply, which is kept: what it holds
+            // decides how it ended, as when a gateway sends no reason at all.
+            if parsed.finish_unknown {
+                anomaly!("unknown_finish_reason", None);
+                parsed.finish = Some(
+                    if calls.is_empty() {
+                        "stop"
+                    } else {
+                        "tool_calls"
+                    }
+                    .into(),
+                );
             }
             if let Some(reason) = parsed.finish {
                 if finished {
@@ -1508,6 +1592,35 @@ mod tests {
                 json!({"code":1113,"message":"Your balance is used up."}),
                 "Provider reported an error: Your balance is used up.",
             ),
+            // C5: Z.ai's codes in a 200 stream, by the HTTP status its documentation gives each.
+            (
+                json!({"error":{"code":"1214","message":"Parameter tools is invalid."}}),
+                "Provider refused the request: Parameter tools is invalid.",
+            ),
+            (
+                json!({"error":{"code":"1211","message":"Unknown Model"}}),
+                "Provider refused the request: Unknown Model",
+            ),
+            (
+                json!({"error":{"code":"1113","message":"Insufficient balance or no resource package."}}),
+                "Provider reported an error: Insufficient balance",
+            ),
+            (
+                json!({"error":{"code":"1310","message":"Weekly limit exhausted, resets at 2026-11-10."}}),
+                "Provider reported an error: Weekly limit",
+            ),
+            (
+                json!({"error":{"code":"1302","message":"Rate limit reached for requests"}}),
+                "Provider is overloaded",
+            ),
+            (
+                json!({"error":{"code":"1261","message":"Prompt too long"}}),
+                CONTEXT_OVERFLOW,
+            ),
+            (
+                json!({"error":{"code":"1301","message":"Unsafe content detected."}}),
+                "Provider refused the request: The provider's content filter (Z.ai 1301)",
+            ),
             (json!({"error":{}}), "Provider reported an error"),
         ] {
             let error = frame_error(&raw, "secret");
@@ -1617,10 +1730,32 @@ mod tests {
                 "{reason}"
             );
         }
-        assert!(
-            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":"banana"}]}))
-                .finish_rejected
-        );
+        // C2: a refusal is believed for a while, then the feature is tried again.
+        let endpoint = "https://refusal-memory.test/v1";
+        let now = std::time::Instant::now();
+        crate::native::lock(&REFUSES_CACHE_KEY).insert(endpoint.into(), now);
+        assert!(refuses(&REFUSES_CACHE_KEY, endpoint));
+        if let Some(long_ago) = now.checked_sub(REFUSAL_MEMORY) {
+            crate::native::lock(&REFUSES_CACHE_KEY).insert(endpoint.into(), long_ago);
+            assert!(!refuses(&REFUSES_CACHE_KEY, endpoint));
+        }
+        // C4: in any case, and a reason it does not know is no reason to throw the reply away.
+        for (reason, meaning) in [
+            ("STOP", "stop"),
+            ("Tool_Calls", "tool_calls"),
+            ("LENGTH", "length"),
+        ] {
+            assert_eq!(
+                openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":reason}]}))
+                    .finish
+                    .as_deref(),
+                Some(meaning),
+                "{reason}"
+            );
+        }
+        let unknown =
+            openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":"banana"}]}));
+        assert!(unknown.finish_unknown && !unknown.finish_rejected);
         assert!(
             openai_frame(&json!({"choices":[{"index":0,"delta":{},"finish_reason":0}]}))
                 .finish_rejected

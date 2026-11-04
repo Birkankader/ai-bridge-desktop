@@ -28,6 +28,8 @@ const STATE: &str = "native-plugins.json";
 const MANIFEST: &str = "plugin.json";
 const HOOKS: &str = "hooks.json";
 const SERVERS: &str = "mcp.json";
+/// What a plugin choice's signature covers, so it can never pass for another kind of grant.
+const PURPOSE: &str = "native-plugin";
 /// Stands for the plugin's own folder in hook commands and MCP definitions.
 const ROOT: &str = "${PLUGIN_ROOT}";
 const MAX_PLUGINS: usize = 32;
@@ -281,6 +283,19 @@ struct Enabled {
     hooks: Option<String>,
     /// The ordinary MCP servers this made, so they go with it.
     servers: Vec<ServerRecord>,
+    /// This install's signature of the name, `sha256` and `hooks` (`native/grant_key.rs`). A choice
+    /// without one, an older release's included, turns nothing on.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    hmac: String,
+}
+
+/// What the signature of one plugin's choice covers.
+fn grant_message(name: &str, enabled: &Enabled) -> String {
+    format!(
+        "{name}\n{}\n{}",
+        enabled.sha256,
+        enabled.hooks.as_deref().unwrap_or("")
+    )
 }
 #[derive(Clone, Serialize, Deserialize)]
 struct ServerRecord {
@@ -307,6 +322,24 @@ impl Plugins {
     }
     pub fn folder(&self) -> PathBuf {
         self.dir.clone()
+    }
+    fn data_dir(&self) -> &Path {
+        self.state.parent().unwrap_or(Path::new("."))
+    }
+    /// Whether this install signed the choice as it reads now.
+    fn signed(&self, name: &str, enabled: &Enabled) -> bool {
+        super::grant_key::verify(
+            self.data_dir(),
+            PURPOSE,
+            &grant_message(name, enabled),
+            Some(&enabled.hmac),
+        )
+    }
+    /// Sign the choice after the user's click changed it.
+    fn seal(&self, name: &str, enabled: &mut Enabled) -> Result<(), String> {
+        enabled.hmac =
+            super::grant_key::sign(self.data_dir(), PURPOSE, &grant_message(name, enabled))?;
+        Ok(())
     }
     fn read_state(&self) -> Result<State, String> {
         match std::fs::read(&self.state) {
@@ -352,7 +385,8 @@ impl Plugins {
             .filter(|(name, _)| valid_name(name, MAX_NAME))
             .filter_map(|(name, enabled)| {
                 let plugin = self.load(&name).ok()?;
-                (plugin.sha256 == enabled.sha256).then_some((plugin, enabled))
+                (plugin.sha256 == enabled.sha256 && self.signed(&name, &enabled))
+                    .then_some((plugin, enabled))
             })
             .collect()
     }
@@ -414,7 +448,12 @@ impl Plugins {
         let mut changed = false;
         for (name, enabled) in &mut state.enabled {
             let reason = match self.load(name) {
-                Ok(plugin) if plugin.sha256 == enabled.sha256 => continue,
+                Ok(plugin) if plugin.sha256 == enabled.sha256 && self.signed(name, enabled) => {
+                    continue
+                }
+                Ok(plugin) if plugin.sha256 == enabled.sha256 => format!(
+                    "The plugin {name} was turned on by an older version of AI Bridge or outside Settings, and this version cannot confirm that, so it is off until you enable it again in Settings › Behaviour & permissions."
+                ),
                 Ok(_) => format!(
                     "The plugin {name} changed, so it is off until you enable it again in Settings › Behaviour & permissions."
                 ),
@@ -475,7 +514,9 @@ impl Plugins {
                         row["problem"] = json!(reason);
                     }
                     Ok(plugin) => {
-                        let on = enabled.is_some_and(|enabled| enabled.sha256 == plugin.sha256);
+                        let on = enabled.is_some_and(|enabled| {
+                            enabled.sha256 == plugin.sha256 && self.signed(&name, enabled)
+                        });
                         row["state"] = json!(match (on, enabled.is_some()) {
                             (true, _) => "on",
                             (false, true) => "changed",
@@ -610,14 +651,17 @@ impl Plugins {
                     }
                 }
             }
-            state.enabled.insert(
-                name.to_owned(),
-                Enabled {
-                    sha256: plugin.sha256,
-                    hooks: None,
-                    servers: made.clone(),
-                },
-            );
+            let mut choice = Enabled {
+                sha256: plugin.sha256,
+                hooks: None,
+                servers: made.clone(),
+                hmac: String::new(),
+            };
+            if let Err(error) = self.seal(name, &mut choice) {
+                delete_servers(servers, &made);
+                return Err(error);
+            }
+            state.enabled.insert(name.to_owned(), choice);
             if let Err(error) = self.write_state(&state) {
                 delete_servers(servers, &made);
                 return Err(error);
@@ -641,16 +685,21 @@ impl Plugins {
         }
         let mut state = self.read_state()?;
         let plugin = self.load(name)?;
+        let signed = state
+            .enabled
+            .get(name)
+            .is_some_and(|enabled| self.signed(name, enabled));
         let enabled = state
             .enabled
             .get_mut(name)
-            .filter(|enabled| enabled.sha256 == plugin.sha256)
+            .filter(|enabled| signed && enabled.sha256 == plugin.sha256)
             .ok_or("Turn this plugin on first.")?;
         if sha256 != Some(plugin.sha256.as_str()) {
             return Err(CHANGED_AFTER_LOOK.into());
         }
         let (_, hooks) = plugin.hooks.as_ref().ok_or("This plugin has no hooks.")?;
         enabled.hooks = Some(hooks.clone());
+        self.seal(name, enabled)?;
         self.write_state(&state)?;
         Ok(self.view_locked(servers))
     }

@@ -173,7 +173,6 @@ impl<'a> TurnRecovery<'a> {
         message_id: Option<&str>,
         purpose: &str,
         run: &Run,
-        invalidated: impl std::future::Future<Output = ()>,
     ) -> Result<(), String> {
         let retry_at = crate::time::now_millis() + retry.delay.as_millis() as i64;
         self.runtime.emit(
@@ -193,10 +192,8 @@ impl<'a> TurnRecovery<'a> {
         tokio::select! {
             _ = pause => {}
             _ = run.given_way() => {}
+            // An MCP server that changes during the wait is closed at the next step, not the turn.
             _ = provider::cancelled(&run.cancel) => return Err("Cancelled".into()),
-            _ = invalidated => {
-                return Err("Native MCP config/authorization changed during provider request".into());
-            }
         }
         if run.cancel.load(Ordering::SeqCst) {
             return Err("Cancelled".into());

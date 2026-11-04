@@ -158,6 +158,11 @@ async fn exact_dirty_snapshot_and_retained_baseline_relative_result() {
         .iter()
         .any(|r| r["path"] == "staged.txt" && r["change"] == "modified"));
     assert!(!rows.iter().any(|r| r["path"] == "added.txt"));
+    // The task board shows lines added and removed; a binary file has none to show.
+    let lines = |path: &str| rows.iter().find(|r| r["path"] == path).unwrap()["lines"].clone();
+    assert_eq!(lines("staged.txt"), json!({"added": 1, "removed": 1}));
+    assert_eq!(lines("new.bin"), Value::Null);
+    assert_eq!(lines("untracked.txt")["added"], 0);
     let staged = rows.iter().find(|r| r["path"] == "staged.txt").unwrap();
     let bytes = service
         .file_page(&intent, staged["fileId"].as_str().unwrap(), "before", 0)
@@ -201,6 +206,27 @@ async fn non_git_and_nested_repository_fail_without_source_mutation() {
     assert!(error.contains("Nested Git"), "{error}");
     assert_eq!(index, fs::read(source.join(".git/index")).unwrap());
     assert!(!intent.tree().exists());
+}
+
+#[tokio::test]
+async fn a_folder_outside_git_and_a_repository_without_a_commit_say_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = dir.path().join("plain");
+    fs::create_dir(&plain).unwrap();
+    let error = Repo::inspect(&SafeGit::new(), &plain, GIT_LIMIT)
+        .await
+        .unwrap_err();
+    assert_eq!(error, snapshot::NOT_A_REPOSITORY);
+    let empty = dir.path().join("empty");
+    fs::create_dir(&empty).unwrap();
+    git(&empty, &["init"]);
+    let error = Repo::inspect(&SafeGit::new(), &empty, GIT_LIMIT)
+        .await
+        .unwrap_err();
+    assert!(
+        error.starts_with("The Git repository has no commit"),
+        "{error}"
+    );
 }
 
 #[tokio::test]
@@ -487,7 +513,7 @@ async fn linked_source_worktree_with_reciprocal_git_metadata_is_supported() {
     let ordinary_roots = super::super::tools::paths::canonical_roots(&[source.clone()]).unwrap();
     let effects = Arc::new(super::super::workspace::Effects::default());
     let held = effects
-        .acquire(&ordinary_roots, &AtomicBool::new(false))
+        .acquire(&ordinary_roots, &[], &AtomicBool::new(false))
         .await
         .unwrap();
     let waiting_effects = effects.clone();
@@ -495,7 +521,7 @@ async fn linked_source_worktree_with_reciprocal_git_metadata_is_supported() {
     let waiter = tokio::spawn(async move {
         let waiting_cancel = AtomicBool::new(false);
         waiting_effects
-            .acquire(&waiting_roots, &waiting_cancel)
+            .acquire(&waiting_roots, &[], &waiting_cancel)
             .await
     });
     tokio::time::sleep(Duration::from_millis(50)).await;

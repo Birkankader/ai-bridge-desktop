@@ -543,6 +543,7 @@ mod tests {
             command_env: Vec::new(),
             toolchain_home: None,
             skills_dir: dir.join("skills"),
+            data_dir: None,
             touched_dirs: Default::default(),
             checkpoint: None,
             processes: None,

@@ -41,8 +41,8 @@ export function NewChatOfferCard({ permission, onMove, onStay }: {
         </div>
       ) : undefined}
       options={[
-        { key: 'move', label: t('native.newChatOffer.move') },
-        { key: 'stay', label: t('native.newChatOffer.stay') },
+        { key: '1', label: t('native.newChatOffer.move') },
+        { key: '2', label: t('native.newChatOffer.stay') },
       ]}
       onOptionSelect={(index) => { void (index === 0 ? onMove() : onStay()); }}
       onCancel={() => { void onStay(); }}

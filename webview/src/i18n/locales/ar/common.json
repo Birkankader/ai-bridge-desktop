@@ -16,7 +16,8 @@
   },
   "errorBoundary": {
     "somethingWentWrong": "حدث خطأ ما.",
-    "retry": "إعادة المحاولة"
+    "retry": "إعادة المحاولة",
+    "messageFailed": "تعذّر عرض هذه الرسالة. بقية المحادثة لم تتأثر."
   },
   "effortSlider": {
     "tooltip": "انقر أو اسحب لتحديد مستوى الجهد",

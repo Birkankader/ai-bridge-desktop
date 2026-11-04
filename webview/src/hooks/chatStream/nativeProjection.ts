@@ -1,8 +1,8 @@
 import { LoadedMessageType, MessageRole } from '@/dto/common';
 import { ContentBlockType } from '@/dto/message/ContentBlockDto';
-import type { Context, LoadedMessageDto, NativeToolProjection } from '@/types';
+import type { Context, LoadedMessageDto, NativeImageRecord, NativeToolProjection } from '@/types';
 import { ContextType } from '@/types';
-import type { EngineEventEnvelope } from '@/shared';
+import { toolArguments, type EngineEventEnvelope, type NativeTeamRecord } from '@/shared';
 import { i18n } from '@/i18n';
 import { appendLiveOutput } from './liveOutput';
 
@@ -11,6 +11,8 @@ type JournalProjection = {
   events: EngineEventEnvelope[];
   /** Only history replay dedupes by seq; streaming checks the envelope before copying. */
   seen?: Set<number>;
+  /** A live record was joined to the one before it or lost its provider original. */
+  shortened?: boolean;
 };
 /** Visible rows and one append-only originals list per session, updated in a single pass. */
 type Projection = {
@@ -19,9 +21,72 @@ type Projection = {
   journals: Map<string, JournalProjection>;
   /** History replay tracks live rows itself, so turn ends need no full scan. */
   streamingIds?: Set<string>;
+  /** Records arriving as the chat runs, which keep their streaming records short (`appendLive`). */
+  live?: boolean;
 };
 
 const journalIdFor = (sessionId: string) => `native-journal:${sessionId}`;
+
+/** A provider's frames: nothing in the window reads them back but the technical details. */
+const isFrame = (event: EngineEventEnvelope['event']) => event.type === 'provider_frame' || event.type === 'provider_anomaly';
+
+/** The pieces of one reply, one thought or one command's output, which read the same joined. */
+function joins(before: EngineEventEnvelope['event'], next: EngineEventEnvelope['event']): boolean {
+  if (before.type === 'text_delta' && next.type === 'text_delta') return before.messageId === next.messageId;
+  if (before.type === 'reasoning_delta' && next.type === 'reasoning_delta') return before.messageId === next.messageId;
+  return before.type === 'tool_output_delta' && next.type === 'tool_output_delta' && !next.skippedBytes
+    && before.toolCallId === next.toolCallId && before.stream === next.stream;
+}
+
+function joined(before: EngineEventEnvelope, next: EngineEventEnvelope): EngineEventEnvelope {
+  const { provider: _provider, ...kept } = next;
+  const event = next.event;
+  if (before.event.type === 'tool_output_delta' && event.type === 'tool_output_delta') {
+    // A card shows the end of a command's output, so the joined record keeps no more than that.
+    const text = appendLiveOutput(before.event.text, event.text, null);
+    return { ...kept, event: { ...event, text, ...(before.event.skippedBytes ? { skippedBytes: before.event.skippedBytes } : {}) } };
+  }
+  const text = 'text' in before.event && 'text' in event ? `${before.event.text}${event.text}` : '';
+  return { ...kept, event: { ...event, text } as EngineEventEnvelope['event'] };
+}
+
+/**
+ * How a running chat keeps what it is sent. Every piece of a reply arrives twice, as the provider's
+ * frame and as the text it carried, and a chat may stream for days, so keeping each one made the
+ * window's memory grow with every token. As in the core's own copy, the newest frame stands for a run of
+ * them, without the provider's original, and the pieces of one reply, thought or command output are
+ * joined into one record with the newest seq; the rows read the same from it. The journal on disk keeps
+ * every record as it was: reopening the chat shows each one. Returns whether anything was shortened.
+ */
+function appendLive(events: EngineEventEnvelope[], envelope: EngineEventEnvelope): boolean {
+  const last = events[events.length - 1];
+  const before = events[events.length - 2];
+  if (isFrame(envelope.event)) {
+    const { provider: _provider, ...kept } = envelope;
+    if (last && isFrame(last.event)) {
+      events[events.length - 1] = kept;
+      return true;
+    }
+    if (last && before && isFrame(before.event) && last.event.type.endsWith('_delta')) {
+      events.splice(events.length - 2, 1);
+      events.push(kept);
+      return true;
+    }
+    events.push(kept);
+    return envelope.provider !== undefined;
+  }
+  if (last && joins(last.event, envelope.event)) {
+    events[events.length - 1] = joined(last, envelope);
+    return true;
+  }
+  if (last && before && isFrame(last.event) && joins(before.event, envelope.event)) {
+    events[events.length - 2] = last;
+    events[events.length - 1] = joined(before, envelope);
+    return true;
+  }
+  events.push(envelope);
+  return false;
+}
 
 function toolStatus(
   name: string,
@@ -69,9 +134,11 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
   }
   const active = journal;
   active.seen?.add(envelope.seq);
-  active.events.push(envelope);
+  if (!projection.live) active.events.push(envelope);
+  else if (appendLive(active.events, envelope)) active.shortened = true;
   const journalIndex = positions.get(journalId)!;
-  active.message = { ...messages[journalIndex], nativeEvents: active.events };
+  active.message = { ...messages[journalIndex], nativeEvents: active.events,
+    ...(active.shortened ? { nativeEventsShortened: true } : {}) };
   messages[journalIndex] = active.message;
   const toolLabel = (name: string) => {
     if (!name.startsWith('mcp_')) return name;
@@ -152,12 +219,16 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
         }
         if (removed) rebuildPositions(projection);
       }
-      const files = event.attachments?.filter(attachment => attachment.type === 'file') ?? [];
-      // Anything that is not a text file is an image, as the provider projection reads it too.
-      const images = event.attachments?.filter(attachment => attachment.type !== 'file') ?? [];
+      const team = event.attachments?.find((attachment): attachment is NativeTeamRecord => attachment.type === 'team');
+      const stored = event.attachments?.filter((attachment): attachment is NativeImageRecord => attachment.type !== 'team') ?? [];
+      const files = stored.filter(attachment => attachment.type === 'file');
+      // Anything that is not a text file or a team is an image, as the provider projection reads it too.
+      const images = stored.filter(attachment => attachment.type !== 'file');
       const attachments = files.map(attachment => attachment.fileName).join(', ');
+      let content = attachments ? `${event.content}\n\n[${i18n.t('native.attachments', { ns: 'chat' })}: ${attachments}]` : event.content;
+      if (team) content += `\n\n[${i18n.t('native.team.chip', { ns: 'chat', name: team.name })}]`;
       upsert(event.messageId, LoadedMessageType.User,
-        attachments ? `${event.content}\n\n[${i18n.t('native.attachments', { ns: 'chat' })}: ${attachments}]` : event.content,
+        content,
         false, false,
         files.length > 0
           ? files.map(attachment => ({
@@ -208,7 +279,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       break;
     case 'tool_call':
       upsertTool(event.toolCallId, tool => ({
-        ...tool, name: toolLabel(event.name), arguments: event.arguments,
+        ...tool, name: toolLabel(event.name), arguments: toolArguments(event.arguments),
       }));
       break;
     case 'permission_requested': {
@@ -216,7 +287,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       upsertTool(event.toolCallId, tool => ({
         ...tool,
         name: tool.name || toolLabel(event.name),
-        arguments: Object.keys(tool.arguments).length ? tool.arguments : event.arguments,
+        arguments: Object.keys(tool.arguments).length ? tool.arguments : toolArguments(event.arguments),
         ...(preview ? { preview } : {}),
       }));
       break;
@@ -262,12 +333,16 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     case 'context_trimmed':
       upsert(`native-context-trimmed:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.contextTrimmed', { ns: 'chat' }));
       break;
+    case 'journal_repaired':
+      upsert(`native-journal-repaired:${envelope.seq}`, LoadedMessageType.System,
+        i18n.t('native.journalRepaired', { ns: 'chat', count: event.leftOut, file: event.keptAs }));
+      break;
     case 'tool_intent': {
       const preview = event.preview && typeof event.preview === 'object' ? event.preview as Record<string, unknown> : undefined;
       upsertTool(event.toolCallId, tool => ({
         ...tool,
         name: tool.name || toolLabel(event.name),
-        arguments: event.arguments,
+        arguments: toolArguments(event.arguments),
         ...(preview ? { preview } : {}),
       }));
       break;
@@ -439,20 +514,51 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
   }
 }
 
+/**
+ * The row positions of a list a live projection made, for the next one to take instead of indexing the
+ * whole chat again. Taken, never shared: React may run an updater twice with the same list.
+ */
+const livePositions = new WeakMap<LoadedMessageDto[], Map<string, number>>();
+
 /** A UI projection, never a Claude transcript entry. Original envelopes remain attached. */
 export function projectNativeEvent(messages: LoadedMessageDto[], envelope: EngineEventEnvelope): LoadedMessageDto[] {
-  const projection: Projection = { messages: messages.slice(), positions: new Map(), journals: new Map() };
-  messages.forEach((message, index) => {
-    if (message.uuid) projection.positions.set(message.uuid, index);
-  });
-  const journalIndex = projection.positions.get(journalIdFor(envelope.sessionId));
-  if (journalIndex !== undefined) {
-    const existing = messages[journalIndex];
-    const events = existing.nativeEvents ?? [];
-    if (events.some(frame => frame.seq === envelope.seq)) return messages;
-    projection.journals.set(envelope.sessionId, { message: existing, events: [...events] });
+  return projectNativeEvents(messages, [envelope]);
+}
+
+/** Several live records in one pass: one copy of the list and of each journal, however many arrived. */
+export function projectNativeEvents(messages: LoadedMessageDto[], envelopes: EngineEventEnvelope[]): LoadedMessageDto[] {
+  let positions = livePositions.get(messages);
+  livePositions.delete(messages);
+  if (!positions) {
+    positions = new Map();
+    for (let index = 0; index < messages.length; index++) {
+      const uuid = messages[index].uuid;
+      if (uuid) positions.set(uuid, index);
+    }
   }
-  applyNativeEvent(projection, envelope, false);
+  const projection: Projection = { messages, positions, journals: new Map(), live: true };
+  let copied = false;
+  for (const envelope of envelopes) {
+    let journal = projection.journals.get(envelope.sessionId);
+    if (!journal) {
+      const at = positions.get(journalIdFor(envelope.sessionId));
+      const existing = at === undefined ? undefined : projection.messages[at];
+      if (existing) {
+        journal = { message: existing, events: [...(existing.nativeEvents ?? [])], shortened: existing.nativeEventsShortened };
+        projection.journals.set(envelope.sessionId, journal);
+      }
+    }
+    const events = journal?.events;
+    const last = events?.[events.length - 1];
+    // Records arrive in seq order, so only one at or below the newest can be a repeat.
+    if (last && envelope.seq <= last.seq && events!.some(frame => frame.seq === envelope.seq)) continue;
+    if (!copied) {
+      projection.messages = messages.slice();
+      copied = true;
+    }
+    applyNativeEvent(projection, envelope, false);
+  }
+  livePositions.set(projection.messages, projection.positions);
   return projection.messages;
 }
 
@@ -469,8 +575,12 @@ export function projectNativeHistory(events: EngineEventEnvelope[]): LoadedMessa
  * journal would make them. Rows no record made (a send still on its way, its placeholder) stay at the end.
  */
 export function prependNativeHistory(messages: LoadedMessageDto[], sessionId: string, older: EngineEventEnvelope[]): LoadedMessageDto[] {
-  const held = messages.find(message => message.uuid === journalIdFor(sessionId))?.nativeEvents ?? [];
-  const rows = projectNativeHistory([...older, ...held].sort((a, b) => a.seq - b.seq));
+  const journal = messages.find(message => message.uuid === journalIdFor(sessionId));
+  const rows = projectNativeHistory([...older, ...(journal?.nativeEvents ?? [])].sort((a, b) => a.seq - b.seq));
+  if (journal?.nativeEventsShortened) {
+    const at = rows.findIndex(row => row.uuid === journal.uuid);
+    if (at >= 0) rows[at] = { ...rows[at], nativeEventsShortened: true };
+  }
   const made = new Set(rows.map(row => row.uuid));
   return [...rows, ...messages.filter(message => !message.uuid || !made.has(message.uuid))];
 }

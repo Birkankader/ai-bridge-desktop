@@ -124,7 +124,10 @@ A deny rule is global and is bound to no shell, project or environment: "never r
 this" means anywhere. It lives next to the allow rules in the same file, and files
 from earlier releases keep working untouched. Comparison ignores case and a
 `.exe`-style suffix, and a command the app cannot read as one simple command is
-searched for those words anywhere, so `git status; git push` is refused.
+searched for those words anywhere, so `git status; git push` is refused. A word put in
+front does not hide them either: `timeout 600 git push`, `time`, `nice`, `command`,
+`exec`, `call`, `Start-Process`, `. git push`, `source` and `&` are looked through, in
+`sh`, `cmd` and PowerShell alike.
 
 **Honestly:** this is a statement of what you want, not a security boundary. A script
 that runs `git push` inside it, or a command that spells the words through a variable,

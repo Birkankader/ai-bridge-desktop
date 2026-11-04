@@ -198,6 +198,7 @@
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
     "signInNeeded": "Waiting for you to sign in to this provider again in Settings. The turn goes on from here after the sign-in.",
     "contextTrimmed": "The context window is full and could not be summarized, so this turn sends long tool results shortened. The chat keeps them whole.",
+    "journalRepaired": "This chat's history was repaired: an older version of AI Bridge had saved records under numbers already in use, which kept the chat from opening. Records left out: {{count}}. The history as it was is kept in the chat's folder as {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -274,6 +275,7 @@
     "recordsEmpty": "This conversation has no recorded native events yet.",
     "recordsHint": "Complete original events from the provider and the built-in agent, in order. Nothing here is edited or summarised.",
     "recordsNotLoaded": "Older records of this long chat are not loaded yet. Scroll up in the chat to load them.",
+    "recordsShortened": "While this chat runs, the pieces of a reply are shown joined and the provider's frames without their original data. Reopen the chat to see every record as it was saved.",
     "attachmentsUnavailable": "Attachments are not available with AI Bridge yet; ask it to read a project file.",
     "reverted": "Reverted {{path}}",
     "imagesUnavailable": "Image input is off for this provider. Turn on \"The model accepts images\" in Settings.",
@@ -318,7 +320,51 @@
       "title": "Bring the changes of \"{{task}}\" into the project?",
       "intro": "Files to change: {{count}}. They were made in the child chat's own folder and are copied here as shown.",
       "noText": "Not shown as text.",
-      "textOmitted": "Some of the text is too long to show here. It is still part of what you are approving."
+      "textOmitted": "Some of the text is too long to show here. It is still part of what you are approving.",
+      "mergeTitle": "Bring the merged result into the project?",
+      "mergeTasks": "Merged from: {{tasks}}",
+      "mergeIntro": "Files to change: {{count}}. They are the merge worktree as it is now, with any conflicts the lead agent resolved there, and are copied here as shown."
+    },
+    "taskPlan": {
+      "title": "Run this plan of tasks?",
+      "note": "Each step starts as a task once the steps it waits for are done, and nothing reaches the project until you approve a result. Change anything before you approve.",
+      "goal": "Goal",
+      "parallel": "Tasks at once",
+      "parallelHint": "up to {{limit}}",
+      "steps": "Steps",
+      "stepTitle": "Title of step {{id}}",
+      "agent": "Agent",
+      "generalAgent": "General agent",
+      "readOnly": "Only reads",
+      "instructions": "Instructions",
+      "scope": "Files it keeps to, one glob per line",
+      "scopeAll": "The whole project",
+      "waitsFor": "Waits for",
+      "startsFrom": "Starts from",
+      "source": "The project",
+      "stepResult": "The result of {{id}}",
+      "moveUp": "Move step {{id}} up",
+      "moveDown": "Move step {{id}} down",
+      "lock": "Lock step {{id}} so a later plan keeps it",
+      "unlock": "Unlock step {{id}}",
+      "remove": "Delete step {{id}}",
+      "add": "Add a step",
+      "saveTemplate": "Save as team template",
+      "templateName": "Template name",
+      "templateSave": "Save",
+      "templateCancel": "Cancel",
+      "templateSaved": "Saved as the team template {{name}}.",
+      "overlap": "Steps {{first}} and {{second}} may change the same files at the same time; their results are merged afterwards.",
+      "invalid": "This plan cannot run as it is: {{error}}",
+      "approve": "Approve and run",
+      "reject": "Reject",
+      "rejectPlaceholder": "Tell the agent what to change"
+    },
+    "team": {
+      "heading": "Team",
+      "empty": "No team templates yet. Save one from a plan card or in Settings.",
+      "chip": "Team: {{name}}",
+      "remove": "Remove the team {{name}}"
     }
   },
   "starters": {
@@ -429,6 +475,11 @@
     "agentNotice": {
       "message": "This chat runs on {{agent}} and stays on it. New chats use {{next}}.",
       "newChat": "New chat with {{next}}"
+    },
+    "fileSuggestionTrust": {
+      "message": "The project {{project}} names its own command for the @ file list. It would run as you, outside the sandbox, each time you type after @, so until you trust it the list comes from your own setting or the built-in index.",
+      "trust": "Trust this command",
+      "failed": "The command could not be trusted."
     },
     "modelTag": {
       "chooseModel": "Choose a model",
@@ -1144,5 +1195,58 @@
   },
   "quoteSelection": {
     "action": "Quote"
+  },
+  "taskBoard": {
+    "title": "Task board",
+    "close": "Close the task board",
+    "resize": "Resize the task board",
+    "summary": "Progress of the delegated tasks",
+    "empty": "No delegated tasks in this chat yet. When the agent hands work to other agents, each task gets a card here.",
+    "childNote": "This chat is one task of the lead agent. The task board is in the lead agent's chat.",
+    "backToLead": "Back to the lead agent",
+    "goal": "Goal",
+    "progress": "{{done}} of {{total}} done",
+    "notCompleted": "Did not complete: {{value}}",
+    "concurrency": "Running: {{running}} · queued: {{queued}}",
+    "requests": "Requests: {{value}}",
+    "tokens": "Tokens: {{value}}",
+    "elapsed": "Time: {{time}}",
+    "worktree": "Worktree: {{size}}",
+    "stopAll": "Stop all",
+    "budgets": "Budgets and usage",
+    "about": "How delegated tasks run",
+    "generalAgent": "General agent",
+    "status": {
+      "queued": "Queued",
+      "running": "Running",
+      "waiting": "Waiting for you",
+      "done": "Done",
+      "failed": "Failed",
+      "stopped": "Stopped"
+    },
+    "doing": "Now: {{text}}",
+    "why": "Why: {{text}}",
+    "open": "Open",
+    "openTask": "Open the chat of {{title}}",
+    "stop": "Stop",
+    "stopTask": "Stop {{title}}",
+    "report": "Report",
+    "details": "Details",
+    "changes": "Changed files: {{value}}",
+    "lines": "{{added}} lines added, {{removed}} lines removed",
+    "noLines": "no line count",
+    "moreFiles": "and {{value}} more in the task's details",
+    "merge": {
+      "title": "Merged results",
+      "open": "Ready to bring in",
+      "conflicted": "Conflicts to resolve",
+      "applied": "Brought in",
+      "openNote": "The merge worktree is one of the lead agent's folders. The project changes only on the approval card.",
+      "appliedNote": "The merged result is in the project.",
+      "conflicts": "Left for the lead agent to resolve in the merge worktree:",
+      "markers": "both changed the same lines; the file has conflict markers",
+      "skipped": "Not merged:",
+      "worktree": "Merge worktree"
+    }
   }
 }

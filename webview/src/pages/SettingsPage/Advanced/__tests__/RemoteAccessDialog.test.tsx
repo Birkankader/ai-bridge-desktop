@@ -57,6 +57,19 @@ beforeEach(() => {
 });
 
 describe('RemoteAccessDialog', () => {
+  // E6: an emptied port field was saved as 0, so the system picked another port at every start.
+  it('keeps the port when its field is emptied', async () => {
+    answerWith(OFF);
+    await renderDialog();
+    const field = screen.getByDisplayValue('47830');
+    await act(async () => {
+      fireEvent.change(field, { target: { value: '' } });
+      fireEvent.blur(field);
+    });
+    expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_REMOTE_ACCESS, expect.anything());
+    expect((field as HTMLInputElement).value).toBe('47830');
+  });
+
   it('says what it exposes before anything is on', async () => {
     answerWith(OFF);
     await renderDialog();

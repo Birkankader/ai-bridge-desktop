@@ -14,6 +14,7 @@ function list(state: 'enabled' | 'changed' | 'notEnabled' | 'broken' | 'empty', 
     folder,
     path: `${folder}\\native-hooks.json`,
     state,
+    sha256: state === 'broken' || state === 'empty' ? null : 'shown-digest',
     notice: state === 'broken' ? 'The hooks file is not valid JSON.' : null,
     hooks: [
       {
@@ -71,7 +72,7 @@ describe('the hooks settings', () => {
     // The translated sentence, never the raw key.
     expect(screen.queryByText(/stateChanged/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Enable these hooks' }));
-    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ENABLE_NATIVE_HOOKS, {}));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ENABLE_NATIVE_HOOKS, { sha256: 'shown-digest' }));
     await waitFor(() => expect(screen.getByText('Enabled')).toBeInTheDocument());
   });
 
@@ -85,8 +86,32 @@ describe('the hooks settings', () => {
     expect(await screen.findByText(/Not enabled yet/)).toBeInTheDocument();
     expect(screen.queryByText(/stateNotEnabled/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Enable these hooks' }));
-    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ENABLE_NATIVE_HOOKS, {}));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ENABLE_NATIVE_HOOKS, { sha256: 'shown-digest' }));
     await waitFor(() => expect(screen.getByText('Enabled')).toBeInTheDocument());
+  });
+
+  it('shows the file as it is now when Enable is refused because it changed since', async () => {
+    let reads = 0;
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_HOOKS) {
+        reads += 1;
+        return reads === 1
+          ? list('changed')
+          : list('changed', { sha256: 'newer-digest', hooks: [{ ...list('changed').hooks[0], command: 'node ~/other.mjs' }] });
+      }
+      if (type === MessageType.ENABLE_NATIVE_HOOKS) throw new Error('The hooks file changed since this page showed it.');
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<HooksPanel />);
+    await screen.findByText('node ~/check.mjs');
+    fireEvent.click(screen.getByRole('button', { name: 'Enable these hooks' }));
+    // The reason stays, and the command on screen is the one in the file now.
+    expect(await screen.findByText('node ~/other.mjs')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The hooks file changed since this page showed it.');
+    expect(screen.queryByText('node ~/check.mjs')).not.toBeInTheDocument();
+    // A second click sends the digest of what is shown now.
+    fireEvent.click(screen.getByRole('button', { name: 'Enable these hooks' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.ENABLE_NATIVE_HOOKS, { sha256: 'newer-digest' }));
   });
 
   it('says why a broken file runs nothing and offers no Enable button', async () => {

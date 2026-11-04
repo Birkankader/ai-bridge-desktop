@@ -9,6 +9,7 @@ mod folder_notice;
 mod fork;
 pub mod formatter;
 pub mod goal;
+pub mod grant_key;
 pub mod headless;
 pub mod hooks;
 mod image_limit;
@@ -19,6 +20,7 @@ mod integration_tests;
 #[cfg(test)]
 mod live_eval_tests;
 pub mod mcp;
+mod merge;
 mod monitor;
 mod new_chat;
 mod permission_rules;
@@ -38,6 +40,8 @@ pub mod simulate;
 pub mod skills;
 pub mod store;
 pub mod system_prompt;
+mod task_plan;
+pub mod teams;
 mod title;
 pub mod tools;
 pub(crate) mod transfer;
@@ -386,6 +390,9 @@ pub struct Run {
     /// Directories the model has read, listed, searched, edited or run a command in this turn.
     /// Nested project rules are loaded only for these directories.
     touched_dirs: Arc<Mutex<HashSet<PathBuf>>>,
+    /// The merge worktree `merge_task_results` opened in this turn, one of the lead's folders from
+    /// then on. A later turn finds it in the chat's merge record.
+    merge_root: Mutex<Option<PathBuf>>,
 }
 impl Run {
     fn cancel_execution(&self) {
@@ -450,6 +457,9 @@ impl LiveProcess for Run {
         }
         true
     }
+    fn runs_unwatched(&self) -> bool {
+        !self.done.load(Ordering::SeqCst)
+    }
 }
 #[cfg(test)]
 type CleanupBarrier = (oneshot::Sender<()>, oneshot::Receiver<()>);
@@ -497,6 +507,43 @@ fn read_text_file(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
     Ok((bytes, encoding))
 }
 
+/// How old a temporary folder or file must be before it is taken for one a crash left. Each lasts one
+/// operation of seconds, so one this old belongs to nothing that still runs.
+pub(crate) const LEFTOVER_AGE: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Remove what a crash left in `parent`: the entries whose name `matches`, unchanged for `age`. Each
+/// is removed when its operation ends, so only a process that died leaves one; without this they
+/// would pile up for as long as the app is used. A link is removed, never followed.
+pub(crate) fn remove_leftovers(
+    parent: &std::path::Path,
+    age: std::time::Duration,
+    matches: impl Fn(&str) -> bool,
+) {
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_str().is_some_and(&matches) {
+            continue;
+        }
+        let old = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|elapsed| elapsed >= age);
+        if !old {
+            continue;
+        }
+        let path = entry.path();
+        let _ = if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+    }
+}
+
 /// Everything an attachment must satisfy, in one place: `admit_native` runs this before it
 /// acknowledges a send, and [`save_attachments`] runs it again before writing, so a refusal is an
 /// error on that send instead of a turn that starts and fails afterwards. Image *bytes* are the
@@ -514,6 +561,9 @@ pub(crate) fn validate_attachments(attachments: &[Value]) -> Result<(), String> 
         return Err(format!(
             "At most {MAX_TEXT_FILES} text-file attachments are allowed."
         ));
+    }
+    if attachments.iter().filter(|a| a["type"] == "team").count() > 1 {
+        return Err("A message carries at most one team template.".into());
     }
     let mut text_bytes = 0usize;
     for attachment in attachments {
@@ -542,6 +592,13 @@ pub(crate) fn validate_attachments(attachments: &[Value]) -> Result<(), String> 
             Some("folder") => {
                 return Err("Folders are not attached. Attach individual text files.".into())
             }
+            // Only its id counts on a send; the template itself is read from the user's file.
+            Some("team") => {
+                attachment["id"]
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .ok_or("The team attachment names no template.")?;
+            }
             _ => return Err("Unsupported attachment type.".into()),
         }
     }
@@ -550,15 +607,11 @@ pub(crate) fn validate_attachments(attachments: &[Value]) -> Result<(), String> 
 
 /// Store image and text-file attachments. The journal keeps only the relative stored path, MIME
 /// type or text encoding, SHA-256 and byte count; the exact bytes live in the session folder.
-fn save_attachments(
-    journal: &Mutex<store::Journal>,
-    attachments: &[Value],
-) -> Result<Vec<Value>, String> {
+fn save_attachments(dir: &std::path::Path, attachments: &[Value]) -> Result<Vec<Value>, String> {
     validate_attachments(attachments)?;
     if attachments.is_empty() {
         return Ok(vec![]);
     }
-    let dir = lock(journal).dir.clone();
     let image_dir = dir.join("images");
     let file_dir = dir.join("files");
     let mut saved = Vec::with_capacity(attachments.len());
@@ -636,6 +689,8 @@ fn save_attachments(
                     "bytes":bytes.len(),
                 }));
             }
+            // The snapshot `resolve_team_attachments` made: the journal keeps the team as it was.
+            Some("team") => saved.push(attachment.clone()),
             // `validate_attachments` refused every other type for this same call.
             _ => return Err("Unsupported attachment type.".into()),
         }
@@ -685,6 +740,19 @@ fn store_attachment(dir: &std::path::Path, file_name: &str, bytes: &[u8]) -> Res
         return Err("An attachment could not be stored.".into());
     }
     Ok(())
+}
+
+/// Whether an approval names Git metadata: the one path of a file tool, or any file of a patch
+/// (`apply_patch` has no `path` of its own, and its card used to skip on a chat's edit grant).
+fn touches_git_metadata(preview: &Value) -> bool {
+    preview["path"]
+        .as_str()
+        .into_iter()
+        .chain(tools::patch::targets(preview))
+        .any(|path| {
+            path.split(['/', '\\'])
+                .any(|part| part.eq_ignore_ascii_case(".git"))
+        })
 }
 
 fn has_multiple_links(path: &str) -> bool {
@@ -743,6 +811,7 @@ pub struct NativeRuntime {
     pub system_prompt: system_prompt::SystemPrompt,
     pub web_search: web_search::WebSearch,
     pub formatter: formatter::Formatter,
+    pub teams: teams::Teams,
     pub mcp: mcp::NativeMcp,
     pub store: store::Store,
     sessions: Arc<LiveSessions>,
@@ -752,6 +821,8 @@ pub struct NativeRuntime {
     questions: Mutex<HashMap<String, Vec<String>>>,
     /// What each open `offer_new_chat` request hands the window when the user moves the message.
     offers: Mutex<HashMap<String, Value>>,
+    /// What the plan the user approves on each open `propose_task_plan` card is checked against.
+    task_plans: Mutex<HashMap<String, task_plan::Rules>>,
     pub checkpoints: checkpoints::Checkpoints,
     pub compaction: compaction::Compactions,
     groups: Mutex<HashMap<(PathBuf, String), Arc<delegation::Group>>>,
@@ -787,6 +858,10 @@ pub struct NativeRuntime {
     before_native_cleanup: Mutex<HashMap<String, CleanupBarrier>>,
     #[cfg(test)]
     before_child_capture: Mutex<Option<ChildCaptureHook>>,
+    /// Whether a child's report that lacks sections is sent back. Off in tests, whose gateways
+    /// script every reply; the tests of the reminder turn it on.
+    #[cfg(test)]
+    report_reminders: AtomicBool,
     /// Holds a turn after its queue slot started it and before its run is registered.
     #[cfg(test)]
     before_run_registered: Mutex<HashMap<String, CleanupBarrier>>,
@@ -864,6 +939,7 @@ impl NativeRuntime {
             system_prompt: system_prompt::SystemPrompt::new(paths),
             web_search: web_search::WebSearch::new(paths),
             formatter: formatter::Formatter::new(paths),
+            teams: teams::Teams::new(paths),
             mcp: mcp::NativeMcp::new(paths),
             store: store::Store::new(paths),
             sessions,
@@ -871,6 +947,7 @@ impl NativeRuntime {
             runs: Mutex::new(HashMap::new()),
             questions: Mutex::default(),
             offers: Mutex::default(),
+            task_plans: Mutex::default(),
             checkpoints: checkpoints::Checkpoints::new(paths),
             compaction: compaction::Compactions::default(),
             groups: Mutex::default(),
@@ -902,8 +979,18 @@ impl NativeRuntime {
             #[cfg(test)]
             before_child_capture: Mutex::new(None),
             #[cfg(test)]
+            report_reminders: AtomicBool::new(false),
+            #[cfg(test)]
             before_run_registered: Mutex::new(HashMap::new()),
         })
+    }
+    #[cfg(not(test))]
+    fn reminds_reports(&self) -> bool {
+        true
+    }
+    #[cfg(test)]
+    fn reminds_reports(&self) -> bool {
+        self.report_reminders.load(Ordering::SeqCst)
     }
     pub fn active(&self, id: &str) -> bool {
         lock(&self.runs).contains_key(id)
@@ -1299,6 +1386,11 @@ impl NativeRuntime {
         if approved && lock(&self.offers).contains_key(request) {
             return Err("A new chat is opened from its card.".into());
         }
+        // The plan the user approves is checked and handed over by `answer_task_plan`; here a plan
+        // can only be rejected.
+        if approved && lock(&self.task_plans).contains_key(request) {
+            return Err("A plan is approved with the plan from its card.".into());
+        }
         let mut decision = Decision {
             approved,
             session,
@@ -1525,6 +1617,23 @@ impl NativeRuntime {
                 }
             }
         }
+        // A root turn's own card counts on its queue entry as a child's does, so the rail shows a
+        // chat that waits for the user after its window moved to another one.
+        if let Some(current) = current
+            .as_ref()
+            .filter(|current| current.child.is_none() && current.id == run)
+        {
+            let pending = match record["event"]["type"].as_str() {
+                Some("permission_requested") => Some(1),
+                Some("permission_resolved") => Some(0),
+                _ => None,
+            };
+            if let Some(pending) = pending {
+                self.tasks
+                    .limiter()
+                    .set_native_pending(&session_id, &current.task_id, pending);
+            }
+        }
         // Every card sets its pending request before it raises the event, so this answers all of them.
         if record["event"]["type"] == "permission_requested" {
             if let Some((reason, current)) = self.unattended.get().zip(current.as_ref()) {
@@ -1574,6 +1683,8 @@ impl NativeRuntime {
             turn.roots = tools::paths::canonical_roots(&turn.roots)?;
             if child.is_none() {
                 self.reconcile_native_delegation(&turn.working_dir, &turn.session_id)?;
+                // An open merge's worktree stays one of the lead's folders until it is brought in.
+                merge::lead_roots(self, &turn.working_dir, &turn.session_id, &mut turn.roots);
             }
             let operation = match turn.operation.take() {
                 Some(guard) => guard,
@@ -1620,11 +1731,18 @@ impl NativeRuntime {
                 &turn.attachments,
                 profile.public["model"].as_str().unwrap_or(""),
             )?;
+            // All that can fail about an attachment happens before the journal hears of this turn,
+            // while a failure is still a refused send: a turn that never started leaves no record.
+            // The journal gets what was stored; the turn keeps what was sent, which is what an
+            // offer of a new chat hands back.
+            let attachments = self.resolve_team_attachments(&turn.attachments)?;
+            let stored = save_attachments(
+                &self.store.directory(&turn.working_dir, &turn.session_id)?,
+                &attachments,
+            )?;
             let journal = match &child {
                 Some((_, child)) => child.journal.clone(),
-                None => Arc::new(Mutex::new(
-                    self.store.open(&turn.working_dir, &turn.session_id)?,
-                )),
+                None => self.store.shared(&turn.working_dir, &turn.session_id)?,
             };
             let run = Arc::new(Run {
                 id: child
@@ -1656,6 +1774,7 @@ impl NativeRuntime {
                 rule_notice: AtomicBool::new(false),
                 secrets: secrets::Vault::default(),
                 touched_dirs: Arc::new(Mutex::new(HashSet::new())),
+                merge_root: Mutex::new(None),
             });
             lock(&self.runs).insert(turn.session_id.clone(), Arc::clone(&run));
             drop(activation);
@@ -1700,9 +1819,7 @@ impl NativeRuntime {
                             native_task_id: child.as_ref().map(|(_, c)| c.task_id.clone()),
                             pending_permission_count: Some(0),
                         },
-                        child.as_ref().map(|(g, _)| {
-                            format!("{}\0{}", lock(&g.journal).dir.display(), g.root_run)
-                        }),
+                        child.as_ref().map(|(g, _)| g.limiter_group()),
                     )
                     .map_err(|e| e.0)?;
             }
@@ -1712,13 +1829,12 @@ impl NativeRuntime {
                 Arc::downgrade(&journal),
             );
             use futures_util::FutureExt;
-            let result =
-                std::panic::AssertUnwindSafe(self.run_loop(&turn, &run, &journal, &profile))
-                    .catch_unwind()
-                    .await
-                    .unwrap_or_else(
-                        |_| Err("Native model loop panicked; execution stopped".into()),
-                    );
+            let result = std::panic::AssertUnwindSafe(
+                self.run_loop(&turn, &stored, &run, &journal, &profile),
+            )
+            .catch_unwind()
+            .await
+            .unwrap_or_else(|_| Err("Native model loop panicked; execution stopped".into()));
             // A parent reads what its children left from their journal files.
             journal_settled(&run, &journal).await;
             if let Some(group) = run.group() {
@@ -1762,12 +1878,24 @@ impl NativeRuntime {
             } else {
                 "failed"
             };
-            if let Err(error) = &result {
-                if !cancelled {
+            // A run that failed before its `turn_started` has no turn to end: a `turn_ended` there
+            // would belong to nothing, and the journal would never open again.
+            let started = lock(&journal).records.iter().rev().any(|record| {
+                record["runId"] == run.id.as_str() && record["event"]["type"] == "turn_started"
+            });
+            if let (Err(error), false) = (&result, cancelled) {
+                if started {
                     let _ = self.emit(
                         &journal,
                         &run.id,
                         json!({"type":"error","message":error}),
+                        None,
+                    );
+                } else {
+                    self.sessions.broadcast_to_session(
+                        &turn.session_id,
+                        MessageType::SERVICE_ERROR,
+                        json!({"error":error}).as_object().unwrap().clone(),
                         None,
                     );
                 }
@@ -1776,12 +1904,16 @@ impl NativeRuntime {
                 .group()
                 .map(|group| group.finish(status))
                 .unwrap_or(Ok(()));
-            let ended = self.emit(
-                &journal,
-                &run.id,
-                json!({"type":"turn_ended","status":status}),
-                None,
-            );
+            let ended = if started {
+                self.emit(
+                    &journal,
+                    &run.id,
+                    json!({"type":"turn_ended","status":status}),
+                    None,
+                )
+            } else {
+                Ok(())
+            };
             journal_settled(&run, &journal).await;
             drop(journal_watch);
             lock(&run.pending).take();
@@ -1828,6 +1960,7 @@ impl NativeRuntime {
     async fn run_loop(
         self: &Arc<Self>,
         turn: &Turn,
+        stored: &[Value],
         run: &Arc<Run>,
         journal: &Arc<Mutex<store::Journal>>,
         profile: &Arc<config::Profile>,
@@ -1859,8 +1992,11 @@ impl NativeRuntime {
         if lock(journal).records.is_empty() {
             emit(json!({"type":"session_started"}), None)?;
         }
-        // A plugin that changed goes first, with the MCP servers it made.
-        for notice in self.plugins.reconcile(&self.mcp.config) {
+        // A plugin that changed goes first, with the MCP servers it made. A server it took away
+        // takes its kept processes with it.
+        let notices = self.plugins.reconcile(&self.mcp.config);
+        self.mcp.retire_removed();
+        for notice in notices {
             let known = lock(journal).records.iter().any(|record| {
                 record["event"]["type"] == "hook_notice"
                     && record["event"]["message"] == json!(notice)
@@ -1875,8 +2011,7 @@ impl NativeRuntime {
             .records
             .iter()
             .all(|record| record["event"]["type"] != "turn_started");
-        let saved_attachments = save_attachments(journal, &turn.attachments)?;
-        let mut started = json!({"type":"turn_started","messageId":turn.message_id,"content":turn.content,"attachments":saved_attachments});
+        let mut started = json!({"type":"turn_started","messageId":turn.message_id,"content":turn.content,"attachments":stored});
         let headless = self.unattended.get().map(|_| "headless");
         if let Some(origin) = turn.origin.or(headless) {
             started["origin"] = json!(origin);
@@ -1917,14 +2052,28 @@ impl NativeRuntime {
         }
         if run.child.is_none() {
             // Results a closed run left that cannot be vouched for stay out of the context, and the
-            // chat goes on without them; the child's own journal keeps them.
-            if let Err(error) =
-                self.recover_native_results(&turn.working_dir, &turn.session_id, &run.id, journal)
-            {
-                emit(
-                    json!({"type":"hook_notice","message":format!("Results of an earlier delegated task were not brought into this chat: {error}")}),
-                    None,
-                )?;
+            // chat goes on without them; the child's own journal keeps them. Each reason is said
+            // once, not at every turn.
+            let refused = match self.recover_native_results(
+                &turn.working_dir,
+                &turn.session_id,
+                &run.id,
+                journal,
+            ) {
+                Ok(refused) => refused,
+                Err(error) => vec![error],
+            };
+            for error in refused {
+                let message = format!(
+                    "Results of an earlier delegated task were not brought into this chat: {error}"
+                );
+                let said = lock(journal).records.iter().any(|record| {
+                    record["event"]["type"] == "hook_notice"
+                        && record["event"]["message"] == json!(message)
+                });
+                if !said {
+                    emit(json!({"type":"hook_notice","message":message}), None)?;
+                }
             }
         }
         let command_env_names = profile.public["commandEnv"]
@@ -2006,7 +2155,8 @@ impl NativeRuntime {
             )
             .await?;
         // A delegated child never controls the screen, and plan mode only reads. Read once for the
-        // tool set; each call checks the setting again, so turning it off stops a running turn.
+        // tool set; each call checks the setting again, so turning it off refuses the next call and
+        // closes the connection at the next step.
         let mut computer_use = run.child.is_none() && !plan_mode && self.mcp.computer_use_on();
         if computer_use {
             let model = profile.public["model"].as_str().unwrap_or("");
@@ -2031,15 +2181,9 @@ impl NativeRuntime {
                 emit(json!({"type":"hook_notice","message":error}), None)?;
             }
         }
-        let _registrations = clients
-            .snapshot
-            .routes
-            .values()
-            .map(|r| r.server.id.clone())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .map(|id| self.mcp.register(&id, &run.id, run.cancel.clone()))
-            .collect::<Result<Vec<_>, _>>()?;
+        // The turn's own stop is not handed to its servers: a change to one of them (edited, turned
+        // off, removed) cost the whole turn, every other server's work with it. Each request watches
+        // only its own server instead (before it is sent, while its card waits and while it runs).
         let result=async {
         if run.child.is_none() {
             // A broken agent file leaves that agent out and is said once per chat; it never fails one.
@@ -2057,6 +2201,11 @@ impl NativeRuntime {
             clients.snapshot.seal();
         }
         if let Some(agent)=run.child.as_ref().and_then(|(_,child)|child.agent.as_ref()) { delegation::narrow_to_agent(&mut clients.snapshot,agent); }
+        // Every child can say what it does; an agent file's allow-list does not take that away.
+        if run.child.is_some() {
+            clients.snapshot.definitions.push(delegation::report::definition());
+            clients.snapshot.seal();
+        }
         if let Some((group,_))=&run.child { if Ok(clients.snapshot.generation.clone())!=group.mcp_generation || self.mcp.generation()!=group.mcp_generation {return Err("Child MCP authority changed during discovery".into());} }
         emit(clients.snapshot.event(),None)?;
         let executor = ToolExecutor::new();
@@ -2145,6 +2294,7 @@ impl NativeRuntime {
         let mut prompt_submitted = false;
         lock(&run.touched_dirs).extend(prompt::delivered_dirs(&lock(journal).records));
         let mut stop_blocks = 0u8;
+        let mut report_reminders = 0u32;
         let mut title_pending = new_chat && run.child.is_none();
         let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
         let mut last_context_bytes: Option<usize> = None;
@@ -2199,7 +2349,10 @@ impl NativeRuntime {
             if run.gives_way() {
                 return Ok(());
             }
-            self.mcp.valid_turn(&clients,&turn.roots)?;
+            // A server that changed since the last step is closed and the turn goes on without it.
+            self.mcp
+                .close_stale(&mut clients, &turn.roots, &mut |event| emit(event, None))
+                .await?;
             let touched = {
                 let mut dirs = lock(&run.touched_dirs).iter().cloned().collect::<Vec<_>>();
                 dirs.sort();
@@ -2390,7 +2543,9 @@ impl NativeRuntime {
                         emit(event, raw)
                     },
                 );
-                let attempted=tokio::select!{r=request=>r,_=self.mcp.invalidated(&clients,&turn.roots)=>return Err("Native MCP config/authorization changed during provider request".into()),_=run.given_way()=>return Ok(())};
+                // An MCP server that changes meanwhile is closed at the next step; the request is not
+                // the server's, so it is not cut off for it.
+                let attempted=tokio::select!{r=request=>r,_=run.given_way()=>return Ok(())};
                 let Err(error) = &attempted else {
                     recovery.completed();
                     break attempted;
@@ -2401,9 +2556,8 @@ impl NativeRuntime {
                 match recovery.next(error) {
                     turn_recovery::Next::Refused => break attempted,
                     turn_recovery::Next::Retry(retry) => {
-                        let invalidated = self.mcp.invalidated(&clients, &turn.roots);
                         recovery
-                            .wait(&retry, error, Some(&message_id), "chat", run, invalidated)
+                            .wait(&retry, error, Some(&message_id), "chat", run)
                             .await?;
                         if let Some(group)=run.group(){group.safe()?;}
                         if let Some((group,child))=&run.child {
@@ -2451,9 +2605,8 @@ impl NativeRuntime {
                         let turn_recovery::Next::Retry(retry) = recovery.next(failure) else {
                             break;
                         };
-                        let invalidated = self.mcp.invalidated(&clients, &turn.roots);
                         recovery
-                            .wait(&retry, failure, None, "compaction", run, invalidated)
+                            .wait(&retry, failure, None, "compaction", run)
                             .await?;
                         if !journal_saved(run, journal).await {
                             return Err("Cancelled".into());
@@ -2602,6 +2755,23 @@ impl NativeRuntime {
                         continue;
                     }
                 }
+                // A child's report names its four sections. One that lacks some is sent back, at
+                // most twice and only while the child has requests left, and is then taken as it is.
+                if let Some((group, child)) = &run.child {
+                    let missing = delegation::report::missing(&delegation::report::text_of(&message));
+                    if !missing.is_empty()
+                        && report_reminders < delegation::report::MAX_REMINDERS
+                        && group.requests_left(child)
+                        && self.reminds_reports()
+                    {
+                        report_reminders += 1;
+                        emit(
+                            json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":delegation::report::reminder(&missing),"reason":"report","attempt":report_reminders,"maxAttempts":delegation::report::MAX_REMINDERS}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                }
                 // `Stop` runs when the turn is about to end, root-only. A block is one more step
                 // until eight have been spent in this turn.
                 if run.child.is_none() {
@@ -2642,6 +2812,30 @@ impl NativeRuntime {
                         continue;
                     }
                 };
+                // Arguments are one JSON object. `null`, a list, a number or plain text is the model's
+                // mistake and goes back to it as one; every tool and card below reads fields of an
+                // object. An object sent as a JSON string is only spelled wrong and is read as one.
+                let args = match args {
+                    Value::String(text) => serde_json::from_str::<Value>(&text)
+                        .ok()
+                        .filter(Value::is_object)
+                        .unwrap_or(Value::String(text)),
+                    other => other,
+                };
+                if !args.is_object() {
+                    let kind = match &args {
+                        Value::Null => "null",
+                        Value::Array(_) => "a list",
+                        Value::String(_) => "text",
+                        Value::Number(_) => "a number",
+                        _ => "a boolean",
+                    };
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":format!("Tool arguments must be a JSON object, not {kind}. Resend this call with its arguments as an object, {{}} when it takes none.")},"isError":true,"outcome":"not_started"}),
+                        None,
+                    )?;
+                    continue;
+                }
                 if !clients.snapshot.definitions.iter().any(|d|d["function"]["name"]==name) {
                     emit(
                         json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":format!("Tool '{name}' is not available in this request snapshot. Use one of the provided tools.")},"isError":true,"outcome":"not_started"}),
@@ -2676,6 +2870,51 @@ impl NativeRuntime {
                     self.request_secret_call(run, journal, &hook_context, id, &args)
                         .await?;
                     cancelled(run)?;
+                    continue;
+                }
+                if name == "report_progress" {
+                    let Some((group, child)) = &run.child else {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":"report_progress is for delegated tasks"},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    };
+                    group.reserve_tool(child)?;
+                    match delegation::report::progress(&args) {
+                        Ok((doing, why)) => {
+                            let verdict = self
+                                .hook_pre_tool(&hook_context, name, &args, id)
+                                .await;
+                            cancelled(run)?;
+                            if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                                emit(
+                                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                                    None,
+                                )?;
+                                continue;
+                            }
+                            emit(
+                                json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                                None,
+                            )?;
+                            group.report_progress(child, &doing, why.as_deref())?;
+                            let response = json!({"status":"ok"});
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":response,"isError":false}),
+                                None,
+                            )?;
+                            self.hook_post_tool(&hook_context, name, &args, id, &response)
+                                .await;
+                            cancelled(run)?;
+                        }
+                        Err(error) => {
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                None,
+                            )?;
+                        }
+                    }
                     continue;
                 }
                 if name == "update_plan" {
@@ -2807,7 +3046,13 @@ impl NativeRuntime {
                     None,
                 )?;
                 let mut context = ToolContext {
-                    roots: turn.roots.clone(),
+                    roots: {
+                        let mut roots = turn.roots.clone();
+                        if let Some(tree) = lock(&run.merge_root).clone().filter(|tree| !roots.contains(tree)) {
+                            roots.push(tree);
+                        }
+                        roots
+                    },
                     isolated_worktree: run.child.is_some(),
                     session_id: turn.session_id.clone(),
                     run_id: run.id.clone(),
@@ -2825,6 +3070,7 @@ impl NativeRuntime {
                         .unwrap_or_default(),
                     toolchain_home: self.toolchain_home.clone(),
                     skills_dir: self.skills.folder(),
+                    data_dir: Some(self.data_dir.clone()),
                     touched_dirs: Arc::clone(&run.touched_dirs),
                     checkpoint: None,
                     processes: Some(Arc::clone(&self.processes)),
@@ -2848,6 +3094,67 @@ impl NativeRuntime {
                     formatter: self.formatter.for_edit(),
                     command_sandbox: crate::native::sandbox::enabled(&self.data_dir),
                 };
+                if name == task_plan::TOOL {
+                    // The tasks of an approved plan join the run's group, as delegate_task's do.
+                    let plan_group = || {
+                        lock(&run.group)
+                            .get_or_insert_with(|| {
+                                let group = delegation::Group::new(self, turn, run, journal.clone(), profile.clone(), clients.snapshot.generation.clone());
+                                lock(&self.groups).insert((lock(journal).dir.clone(), run.id.clone()), group.clone());
+                                group
+                            })
+                            .clone()
+                    };
+                    self.task_plan_call(run, journal, &hook_context, context.plan_mode, plan_group, id, &args)
+                        .await?;
+                    cancelled(run)?;
+                    continue;
+                }
+                if name == merge::TOOL {
+                    // The lead's own: a child has no tasks to merge. It writes only the new merge
+                    // worktree, so it shows no card, but plan mode keeps it out like any write.
+                    let validation = if run.child.is_some() {
+                        Err("Children cannot merge task results".to_string())
+                    } else if context.plan_mode {
+                        Err("Plan mode permits read-only tools only".to_string())
+                    } else {
+                        merge::parse(&args).map(|_| ())
+                    };
+                    if let Err(error) = validation {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    let verdict = self
+                        .hook_pre_tool(&hook_context, name, &args, id)
+                        .await;
+                    cancelled(run)?;
+                    if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    let content = match self
+                        .merge_task_results(turn, run, id, &context.roots, &args)
+                        .await
+                    {
+                        Ok(value) => value,
+                        Err(error) => json!({"error":error}),
+                    };
+                    let is_error = content.get("error").is_some();
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
+                        None,
+                    )?;
+                    self.hook_post_tool(&hook_context, name, &args, id, &content)
+                        .await;
+                    cancelled(run)?;
+                    continue;
+                }
                 if matches!(name,"delegate_task"|"follow_up_task"|"wait_for_tasks"|"cancel_task") {
                     if run.child.is_some(){return Err("Children cannot delegate".into());}
                     let existing=run.group();
@@ -2982,8 +3289,9 @@ impl NativeRuntime {
                     continue;
                 }
                 if clients.snapshot.routes.contains_key(name) {
+                    let hook_name = clients.snapshot.hook_name(name);
                     let verdict = self
-                        .hook_pre_tool(&hook_context, name, &args, id)
+                        .hook_pre_tool(&hook_context, &hook_name, &args, id)
                         .await;
                     cancelled(run)?;
                     context.force_card = matches!(verdict, hooks::apply::PreVerdict::Ask);
@@ -3003,7 +3311,7 @@ impl NativeRuntime {
                         }
                         break;
                     }
-                    self.hook_after_mcp(&hook_context, name, &args, id).await;
+                    self.hook_after_mcp(&hook_context, &hook_name, &args, id).await;
                     continue;
                 }
                 let mut effect_lease=None;
@@ -3027,19 +3335,33 @@ impl NativeRuntime {
                 // have stopped it was killed with the hook.
                 cancelled(run)?;
                 let prepared = if name == "apply_task_result" {
-                    delegation::parse_apply(&args).and_then(|task| {
-                        match self.prepare_task_apply(
-                            &turn.working_dir,
-                            &turn.session_id,
-                            &task,
-                            &turn.roots,
-                        )? {
-                            Some(apply) => executor.prepared_task_apply(&context, apply),
-                            None => Ok(PreparedTool::ReadOnly(
-                                json!({"status":"no_changes","taskId":task}),
-                            )),
+                    match delegation::parse_apply(&args) {
+                        Err(error) => Err(error),
+                        Ok(target) => {
+                            let apply = match &target {
+                                delegation::ApplyTarget::Task(task) => self.prepare_task_apply(
+                                    &turn.working_dir,
+                                    &turn.session_id,
+                                    task,
+                                    &context.roots,
+                                ),
+                                delegation::ApplyTarget::Merge(merge) => {
+                                    self.prepare_merge_apply(
+                                        &turn.working_dir,
+                                        &turn.session_id,
+                                        merge,
+                                        &context.roots,
+                                        &run.cancel,
+                                    )
+                                    .await
+                                }
+                            };
+                            apply.and_then(|apply| match apply {
+                                Some(apply) => executor.prepared_task_apply(&context, apply),
+                                None => Ok(PreparedTool::ReadOnly(target.no_changes())),
+                            })
                         }
-                    })
+                    }
                 } else {
                     executor.prepare(&context, name, &args).await
                 };
@@ -3165,10 +3487,7 @@ impl NativeRuntime {
                             "web_search" => search_key.as_deref().map(GrantKind::WebSearch),
                             _ => None,
                         };
-                        let git_metadata = preview["path"].as_str().is_some_and(|path| {
-                            path.split(['/', '\\'])
-                                .any(|part| part.eq_ignore_ascii_case(".git"))
-                        });
+                        let git_metadata = touches_git_metadata(&preview);
                         let hardlinked = preview["hardlinked"] == true
                             || preview["path"].as_str().is_some_and(has_multiple_links);
                         let is_command =
@@ -3352,8 +3671,8 @@ impl NativeRuntime {
                         }
                         if approved {
                             if let Some((group,child))=&run.child{group.status(child,"waiting_workspace")?;}
-                            let effect_roots=run.child.as_ref().map(|(_,child)|lock(&child.effect_roots).clone()).unwrap_or_else(||turn.roots.clone());
-                            effect_lease=Some(self.effects.acquire(&effect_roots,&run.cancel).await?);
+                            let (exclusive,shared)=run.child.as_ref().map(|(_,child)|child.effect_scope(action.child_effect())).unwrap_or_else(||(context.roots.clone(),Vec::new()));
+                            effect_lease=Some(self.effects.acquire(&exclusive,&shared,&run.cancel).await?);
                             if let Some((group,child))=&run.child{group.safe()?;group.status(child,"running")?;}
                             if let Some(group)=run.group(){group.safe()?;}
                             context.plan_mode = run.plan_mode();
@@ -3509,6 +3828,32 @@ impl NativeRuntime {
 #[cfg(test)]
 mod grant_tests {
     use super::*;
+
+    /// D10: the temporary folders of a branch or an import, and a snapshot's index, that a crash left
+    /// were never removed.
+    #[test]
+    fn what_a_crash_left_is_removed_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [".a.fork", ".b.import", "c", ".d.fork.keep"] {
+            std::fs::create_dir(dir.path().join(name)).unwrap();
+            std::fs::write(dir.path().join(name).join("journal.jsonl"), "{}").unwrap();
+        }
+        std::fs::write(dir.path().join("index-1"), "x").unwrap();
+        let ours = |name: &str| {
+            name.starts_with("index-")
+                || name.starts_with('.') && (name.ends_with(".fork") || name.ends_with(".import"))
+        };
+        // A young one may belong to an operation that is still running.
+        remove_leftovers(dir.path(), LEFTOVER_AGE, ours);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 5);
+        remove_leftovers(dir.path(), std::time::Duration::ZERO, ours);
+        let mut left = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect::<Vec<_>>();
+        left.sort();
+        assert_eq!(left, [".d.fork.keep", "c"].map(String::from).to_vec());
+    }
 
     /// A search grant belongs to exactly one provider, so switching provider asks again.
     #[test]

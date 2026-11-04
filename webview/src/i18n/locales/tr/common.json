@@ -16,7 +16,8 @@
   },
   "errorBoundary": {
     "somethingWentWrong": "Bir sorun oluştu.",
-    "retry": "Yeniden dene"
+    "retry": "Yeniden dene",
+    "messageFailed": "Bu mesaj gösterilemedi. Sohbetin geri kalanı etkilenmedi."
   },
   "effortSlider": {
     "tooltip": "Akıl yürütme düzeyini ayarlamak için tıklayın veya sürükleyin",

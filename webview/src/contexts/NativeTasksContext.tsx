@@ -4,7 +4,7 @@ import { useSessionContext } from './SessionContext';
 import { useSettings } from './SettingsContext';
 import { resolveChatHarness } from '@/hooks/useChatHarness';
 import { SettingKey } from '@/types/settings';
-import { isEngineEventEnvelope, isNativeTaskTerminal, MessageType, type EngineEventEnvelope, type NativeTask, type NativeTaskGroup } from '@/shared';
+import { isEngineEventEnvelope, isNativeTaskTerminal, MessageType, type EngineEventEnvelope, type NativeTask, type NativeTaskGroup, type NativeTaskMerge } from '@/shared';
 
 export function mergeNativeTaskEvent(group: NativeTaskGroup | null, envelope: EngineEventEnvelope): NativeTaskGroup | null {
   const event = envelope.event;
@@ -21,8 +21,13 @@ export function mergeNativeTaskEvent(group: NativeTaskGroup | null, envelope: En
   return { ...group, revision: envelope.seq, tasks: [...group.tasks.filter(row => row.taskId !== task.taskId), task] };
 }
 
+/** The tools whose result changes the chat's merge record. */
+const MERGE_TOOLS = new Set(['merge_task_results', 'apply_task_result']);
+
 interface NativeTasksValue {
   group: NativeTaskGroup | null;
+  /** The chat's last merge of task results, open or brought in. */
+  merge: NativeTaskMerge | null;
   isNative: boolean;
   connected: boolean;
   runningCount: number;
@@ -44,6 +49,7 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
   const { settings } = useSettings();
   const isNative = resolveChatHarness(currentSession, settings[SettingKey.HARNESS], currentSessionHarness) === 'native';
   const [state, setState] = useState<{ session: string | null; group: NativeTaskGroup | null }>({ session: null, group: null });
+  const [merged, setMerged] = useState<{ session: string | null; merge: NativeTaskMerge | null }>({ session: null, merge: null });
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [inspection, setInspection] = useState<{ scope: string; runId: string | null } | null>(null);
@@ -63,12 +69,14 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
     tasks: incoming.tasks.map(task => task.pendingPermission && resolvedPermissions.current.has(`${task.rootSessionId}:${task.rootRunId}:${task.pendingPermission.requestId}`)
       ? { ...task, pendingPermission: undefined } : task) } : null, []);
   const group = state.session === currentSessionId && isNative ? state.group : null;
+  const merge = merged.session === currentSessionId && isNative ? merged.merge : null;
   currentGroup.current = group;
   const reload = useCallback(() => setRefresh(value => value + 1), []);
   useEffect(() => {
     activeRun.current = null;
     setObservedRun(null);
     setState({ session: currentSessionId, group: null }); setError('');
+    setMerged({ session: currentSessionId, merge: null });
   }, [currentSessionId, workingDirectory, isNative]);
   useEffect(() => {
     const token = ++generation.current;
@@ -88,6 +96,11 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (activeRun.current && envelope.runId !== activeRun.current) return;
+      // The merge record is the core's; a merge or an apply is read back from it.
+      if (envelope.event.type === 'tool_result' && MERGE_TOOLS.has(String((envelope.event as { name?: unknown }).name))) {
+        reload();
+        return;
+      }
       if (envelope.event.type.startsWith('delegation_')) {
         changes++;
         setState(previous => ({ session: currentSessionId, group: withoutResolved(mergeNativeTaskEvent(previous.group, envelope)) }));
@@ -96,8 +109,9 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
         reload();
       }
     });
-    void send<{ group: NativeTaskGroup | null }>(MessageType.GET_NATIVE_TASKS, { workingDir: workingDirectory, rootSessionId: currentSessionId }).then(response => {
+    void send<{ group: NativeTaskGroup | null; merge?: NativeTaskMerge | null }>(MessageType.GET_NATIVE_TASKS, { workingDir: workingDirectory, rootSessionId: currentSessionId }).then(response => {
       if (!alive || token !== generation.current) return;
+      setMerged({ session: currentSessionId, merge: response.merge ?? null });
       const incoming = response.group;
       if (incoming && (incoming.rootSessionId !== currentSessionId || (activeRun.current && incoming.rootRunId !== activeRun.current && currentGroup.current?.rootRunId === activeRun.current))) return;
       setState(previous => {
@@ -127,10 +141,10 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
       tasks: previous.group.tasks.map(row => row.taskId === task.taskId && row.pendingPermission?.requestId === permission.requestId ? { ...row, pendingPermission: undefined } : row) } });
     reload();
   }, [send, scope, reload]);
-  const value = useMemo<NativeTasksValue>(() => ({ group, isNative, connected: isConnected && authority === connectionEpoch, error, reload, cancel, answer, inspectionRunId, inspectRun,
+  const value = useMemo<NativeTasksValue>(() => ({ group, merge, isNative, connected: isConnected && authority === connectionEpoch, error, reload, cancel, answer, inspectionRunId, inspectRun,
     runningCount: group?.tasks.filter(task => !isNativeTaskTerminal(task.status)).length ?? 0,
     pending: isConnected && authority === connectionEpoch && group && ['running', 'waiting'].includes(group.status) && (!observedRun || group.rootRunId === observedRun) ? group.tasks.filter(task => task.pendingPermission && task.status === 'waiting_permission') : [],
-  }), [group, isNative, isConnected, error, reload, cancel, answer, authority, connectionEpoch, observedRun, inspectionRunId, inspectRun]);
+  }), [group, merge, isNative, isConnected, error, reload, cancel, answer, authority, connectionEpoch, observedRun, inspectionRunId, inspectRun]);
   return <NativeTasksContext.Provider value={value}>{children}</NativeTasksContext.Provider>;
 }
 

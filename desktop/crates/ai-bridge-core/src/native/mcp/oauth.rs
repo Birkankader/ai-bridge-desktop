@@ -594,6 +594,18 @@ impl OAuth {
             let next = match refresh(&token, true).await? {
                 Refreshed::Token(next) => *next,
                 Refreshed::Refused => {
+                    // Another chat may have renewed this login with the same refresh token a moment
+                    // ago, and the provider refused the second use: the login it saved is the one in
+                    // force, not one to end.
+                    if let Some(current) = self
+                        .matching(server, url)
+                        .filter(|current| current.access_token != token.access_token)
+                    {
+                        return Ok(Some(format!(
+                            "{} {}",
+                            current.token_type, current.access_token
+                        )));
+                    }
                     self.clear(&server.id);
                     return Ok(None);
                 }
@@ -859,20 +871,24 @@ pub(crate) async fn serve_callback(
             continue;
         }
         let params: BTreeMap<String, String> = callback.query_pairs().into_owned().collect();
+        // A request without this sign-in's state is not its answer: any program on this computer
+        // can reach the port, so it is turned away and the sign-in goes on waiting for the real one.
+        if params.get("state").map(String::as_str) != Some(state) {
+            let _ = respond(&mut socket, 400, "Sign-in state did not match.").await;
+            continue;
+        }
         if let Some(error) = params.get("error") {
             let description = params
                 .get("error_description")
                 .map(String::as_str)
                 .unwrap_or("");
             let _ = respond(&mut socket, 400, "Sign-in was refused.").await;
+            // Cut by characters: a byte count can fall inside one and panic.
             return Err(format!(
-                "OAuth sign-in was refused: {} {description}",
-                &error[..error.len().min(200)]
+                "OAuth sign-in was refused: {} {}",
+                error.chars().take(200).collect::<String>(),
+                description.chars().take(500).collect::<String>()
             ));
-        }
-        if params.get("state").map(String::as_str) != Some(state) {
-            let _ = respond(&mut socket, 400, "Sign-in state did not match.").await;
-            return Err("OAuth callback state did not match".into());
         }
         let Some(code) = params.get("code").filter(|code| !code.is_empty()) else {
             let _ = respond(&mut socket, 400, "Sign-in code is missing.").await;
@@ -922,6 +938,50 @@ async fn respond(
 mod tests {
     use super::*;
     use crate::credential_store::FakeCredentialStore;
+
+    /// B13: one request with another state ended the whole sign-in, and a refusal whose text has a
+    /// character across byte 200 panicked.
+    #[tokio::test]
+    async fn a_stray_callback_is_turned_away_and_a_long_refusal_is_cut_by_characters() {
+        let (listener, redirect) = bind_callback().await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let waiting = tokio::spawn(async move {
+            serve_callback(
+                listener,
+                "the-state",
+                Arc::new(AtomicBool::new(false)),
+                &client().unwrap(),
+                "http://127.0.0.1:9/token",
+                "client",
+                None,
+                &redirect,
+                "verifier",
+                None,
+            )
+            .await
+        });
+        let ask = |path: String| async move {
+            let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+            socket
+                .write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes())
+                .await
+                .unwrap();
+            let mut answer = Vec::new();
+            socket.read_to_end(&mut answer).await.unwrap();
+            String::from_utf8_lossy(&answer).into_owned()
+        };
+        let stray = ask("/callback?state=other&error=access_denied".into()).await;
+        assert!(stray.starts_with("HTTP/1.1 400"), "{stray}");
+        assert!(!waiting.is_finished());
+        let error = format!("a{}", "%C4%B1".repeat(300));
+        ask(format!("/callback?state=the-state&error={error}")).await;
+        let refused = waiting.await.unwrap().unwrap_err();
+        assert!(
+            refused.starts_with("OAuth sign-in was refused: a\u{131}"),
+            "{refused}"
+        );
+        assert_eq!(refused.matches('\u{131}').count(), 199);
+    }
 
     const RESOURCE: &str = "http://127.0.0.1:9/mcp";
 
@@ -1169,6 +1229,33 @@ mod tests {
         plain_file(&oauth, expired(&endpoint(400).await));
         assert_eq!(bearer(&oauth).await.unwrap(), None);
         assert!(!oauth.read().servers.contains_key("s"));
+    }
+
+    /// D4: two chats renewed the same login at once; the provider refused the second use of the
+    /// refresh token, and that chat's clear removed the login the first had just saved.
+    #[tokio::test]
+    async fn a_refused_refresh_keeps_the_login_another_chat_just_renewed() {
+        let home = tempfile::tempdir().unwrap();
+        let oauth = OAuth::new(&Paths::new(home.path()));
+        let other = OAuth::new(&Paths::new(home.path()));
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buffer = [0u8; 4096];
+            let _ = socket.read(&mut buffer).await;
+            // The other chat's renewal lands while this one's request is out.
+            plain_file(&other, token("renewed", Some("rotated")));
+            let _ = socket
+                .write_all(b"HTTP/1.1 400 X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await;
+        });
+        plain_file(&oauth, expired(&format!("http://127.0.0.1:{port}/token")));
+        assert_eq!(
+            bearer(&oauth).await.unwrap().as_deref(),
+            Some("Bearer renewed")
+        );
+        assert!(oauth.read().servers.contains_key("s"));
     }
 
     #[test]

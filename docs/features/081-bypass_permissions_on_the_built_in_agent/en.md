@@ -10,9 +10,11 @@ The built-in agent now has the third mode in the composer's mode menu: **Bypass 
 
 ## What still asks
 
-- A change under a `.git` folder, or to a file with more than one hard link. A slip there reaches beyond the file you can see.
+- A change under a `.git` folder, or to a file with more than one hard link. A slip there reaches beyond the file you can see. This holds for a change over several files (`apply_patch`) too, and for a path that names the folder by its Windows short name, such as `GIT~1`.
 - Anything one of your own [command hooks](../072-hooks/en.md) answers with `ask`. Hooks can only tighten, in this mode too.
 - A request from an MCP server to use your model (sampling).
+
+File tools never write into AI Bridge's own data folder (`~/.ai-bridge`), in this mode too, even when a home folder is open as a project: it holds your grants for hooks, MCP servers and plugins, and a grant the agent could write would be no grant. You change those in Settings.
 
 ## When it applies
 

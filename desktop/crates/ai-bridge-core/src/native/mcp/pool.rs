@@ -80,6 +80,16 @@ impl Pool {
         parked.stop_timer();
         parked.connections.into_values().collect()
     }
+    /// Every server some chat keeps a connection to.
+    pub(super) fn kept_servers(&self) -> Vec<String> {
+        let mut servers = lock(&self.chats)
+            .values()
+            .flat_map(|parked| parked.connections.keys().cloned())
+            .collect::<Vec<_>>();
+        servers.sort();
+        servers.dedup();
+        servers
+    }
     pub(super) fn take_server(&self, server: &str) -> Vec<Connection> {
         let mut chats = lock(&self.chats);
         let mut taken = vec![];

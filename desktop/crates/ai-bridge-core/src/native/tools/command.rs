@@ -250,11 +250,12 @@ fn launch_program(shell: &Path) -> Result<String, String> {
 /// even `New-PSDrive`, while importing a module by name still works. A module that cannot be
 /// imported is left to fail on use.
 pub(crate) fn powershell_command(cwd: &Path, user_script: &str) -> String {
-    let root = cwd.to_string_lossy().replace('\'', "''");
-    let script = format!(
+    // Every quote PowerShell ends a string at, typographic ones included: a `’` in a command or a
+    // folder name used to end the string and turn the rest into code.
+    let root = crate::powershell::single_quoted(&cwd.to_string_lossy());
+    let script = crate::powershell::single_quoted(&format!(
         "{user_script}\nif (-not $?) {{ if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }} else {{ exit 1 }} }}"
-    )
-    .replace('\'', "''");
+    ));
     format!(
         "try {{ Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility, Microsoft.PowerShell.Security -ErrorAction SilentlyContinue; New-PSDrive -Name AIBridgeApprovedWorkspace -PSProvider FileSystem -Root '{root}' -ErrorAction Stop | Out-Null; Set-Location AIBridgeApprovedWorkspace:\\ -ErrorAction Stop }} catch {{ [Console]::Error.WriteLine('AI Bridge: the approved workspace could not be opened: ' + $_.Exception.Message); exit 125 }}; & ([ScriptBlock]::Create('{script}'))"
     )
@@ -520,15 +521,15 @@ impl KeptOutput {
         if !self.truncated() {
             let mut whole = self.head.clone();
             whole.extend_from_slice(&tail);
-            let text = processes::clean_output(&String::from_utf8_lossy(&whole));
+            let text = processes::clean_output(&processes::decode_output(&whole));
             return bounded(&text, MODEL_OUTPUT / 2).to_owned();
         }
         let head = &self.head[..processes::complete_utf8_len(&self.head)];
         let cut = tail_start(&tail);
         let tail = &tail[cut..];
         let left_out = self.bytes - head.len() as u64 - tail.len() as u64;
-        let head_text = processes::clean_output(&String::from_utf8_lossy(head));
-        let tail_text = processes::clean_output(&String::from_utf8_lossy(tail));
+        let head_text = processes::clean_output(&processes::decode_output(head));
+        let tail_text = processes::clean_output(&processes::decode_output(tail));
         let saved = match &self.save_error {
             None => format!(
                 "the complete original output is saved at {}; read_file reads it with offset and limit",
@@ -2263,6 +2264,16 @@ mod tests {
         assert!(!model.contains("31m"), "{model}");
         assert!(model.contains("\n\nwhole line\n"), "{model}");
 
+        // D2: a Windows program's own messages in the machine's OEM page (CP857 on Turkish Windows)
+        // are read in it, not as UTF-8 with every letter outside ASCII lost.
+        let oem = kept(b"Eri\xfeim engellendi.\r\n").model_text("stdout", Path::new("s"));
+        if cfg!(windows) {
+            assert!(!oem.contains('\u{fffd}'), "{oem}");
+        }
+        assert!(
+            oem.starts_with("Eri") && oem.contains("im engellendi."),
+            "{oem}"
+        );
         assert_eq!(bounded_end("aé", 2), "é");
         assert_eq!(bounded_end("aé", 1), "");
         assert_eq!(bounded_end("ab", 9), "ab");
@@ -2415,6 +2426,7 @@ mod tests {
             command_env: Vec::new(),
             toolchain_home: None,
             skills_dir: output.join("skills"),
+            data_dir: None,
             touched_dirs: Arc::new(Mutex::new(std::collections::HashSet::new())),
             checkpoint: None,
             processes: None,
@@ -2561,6 +2573,42 @@ mod tests {
         );
     }
 
+    // B2: PowerShell ends a single-quoted string at `’` too. Only `'` was doubled, so a command
+    // with `’` failed to parse, and a folder named with `’` turned the rest of its name into code.
+    #[cfg(windows)]
+    #[test]
+    fn a_typographic_quote_in_the_command_or_the_folder_stays_text() {
+        let fixture = tempfile::tempdir().unwrap();
+        let output = run_powershell(&powershell_command(
+            fixture.path(),
+            "Write-Output \"user\u{2019}s fix\"; Write-Output 'it\u{2019}\u{2019}s'",
+        ));
+        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(output.status.code(), Some(0), "{stdout}{stderr}");
+        // The console's code page may print `’` as `'`: what matters is that the script parsed
+        // and its strings came out whole.
+        let shown = stdout.replace('\u{2019}', "'");
+        assert!(shown.contains("user's fix"), "{stdout}{stderr}");
+        assert!(shown.contains("it's"), "{stdout}{stderr}");
+
+        // Before, the `’` ended the drive root's string and the bootstrap did not even parse.
+        let workspace = fixture
+            .path()
+            .join("a\u{2019}; Write-Output INJECTED; \u{2019}b");
+        std::fs::create_dir_all(&workspace).unwrap();
+        std::fs::write(workspace.join("inside.txt"), "x").unwrap();
+        let output = run_powershell(&powershell_command(
+            &workspace,
+            "Get-Content -LiteralPath 'inside.txt'",
+        ));
+        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert_eq!(output.status.code(), Some(0), "{stdout}{stderr}");
+        assert_eq!(stdout.trim(), "x", "{stdout}{stderr}");
+        assert!(!stdout.contains("INJECTED"), "{stdout}{stderr}");
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_bootstrap_failure_exits_before_the_users_script() {
@@ -2627,6 +2675,7 @@ mod tests {
             command_env: Vec::new(),
             toolchain_home: None,
             skills_dir: output.join("skills"),
+            data_dir: None,
             touched_dirs: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
             checkpoint: None,
             processes: None,
@@ -2711,6 +2760,52 @@ mod tests {
             !root.join("Microsoft").exists(),
             "the module analysis cache landed in the project"
         );
+    }
+
+    // B5: `cmd.exe` looks in its working folder first, so `git` in a repository that carries a
+    // `git.cmd` ran that file. A program in the project still runs when named as `.\name`.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn cmd_never_finds_a_bare_name_in_the_project() {
+        for sandboxed in [false, true] {
+            let fixture = tempfile::tempdir().unwrap();
+            let output = tempfile::tempdir().unwrap();
+            let root = crate::native::sandbox::plain_canonical(
+                std::fs::canonicalize(fixture.path()).unwrap(),
+            );
+            std::fs::write(root.join("aibprobe.cmd"), "@echo HIJACKED\r\n").unwrap();
+            let mut context = sandbox_context(&root, output.path());
+            context.command_sandbox = sandboxed;
+            let roots = std::slice::from_ref(&root);
+            let bare = prepare(
+                &context,
+                roots,
+                &json!({"command": "aibprobe", "shell": "cmd"}),
+            )
+            .unwrap();
+            let result = execute(&context, roots, bare).await.unwrap();
+            assert!(
+                !result["stdout"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("HIJACKED"),
+                "sandboxed {sandboxed}: {result}"
+            );
+            let named = prepare(
+                &context,
+                roots,
+                &json!({"command": ".\\aibprobe", "shell": "cmd"}),
+            )
+            .unwrap();
+            let result = execute(&context, roots, named).await.unwrap();
+            assert!(
+                result["stdout"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("HIJACKED"),
+                "sandboxed {sandboxed}: {result}"
+            );
+        }
     }
 
     /// The sandbox turned off in Settings: the card says so, the network checkbox adds nothing, and

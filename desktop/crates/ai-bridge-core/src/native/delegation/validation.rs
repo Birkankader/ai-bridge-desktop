@@ -91,7 +91,8 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                     })
                     // A history written before the ceilings rose carries lower limits.
                     || group.limits.max_children > MAX_CHILDREN as u64
-                    || group.limits.max_concurrent_children != 2
+                    // Two before the setting, then what the run read from it.
+                    || !super::concurrency::valid(group.limits.max_concurrent_children)
                     || group.limits.max_child_requests > MAX_GROUP_REQUESTS
                     || group.limits.max_child_tool_calls > MAX_GROUP_TOOL_CALLS
                     || group.consumed.child_requests > MAX_GROUP_REQUESTS

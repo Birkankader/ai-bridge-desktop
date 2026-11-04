@@ -490,6 +490,17 @@ const OPEN_LAUNCHERS: &[&str] = &[
     "uvx",
     "iex",
     "invoke-expression",
+    // Run the command after them as it is: `timeout 600 git push` is `git push`.
+    "timeout",
+    "time",
+    "nice",
+    "command",
+    "exec",
+    "call",
+    "start-process",
+    ".",
+    "source",
+    "&",
 ];
 
 /// The program name a launcher comparison uses: the last path segment, lowercased, with one
@@ -1294,6 +1305,28 @@ mod tests {
         ] {
             assert!(!denied("rm -rf", command), "{command:?}");
         }
+        // B10: words that run the command after them, which the full-access mode let through.
+        for command in [
+            "timeout 600 git push",
+            "time git push",
+            "nice -n 10 git push",
+            "command git push",
+            "exec git push",
+            ". git push",
+            "source git push",
+        ] {
+            assert!(denied("git push", command), "{command:?}");
+        }
+        for command in ["call git push", "cmd /c call git push"] {
+            assert!(deny_matches("git push", command, "cmd"), "{command:?}");
+        }
+        for command in ["Start-Process git push", "& git push", "& 'git' push"] {
+            assert!(
+                deny_matches("git push", command, "powershell"),
+                "{command:?}"
+            );
+        }
+        assert!(!denied("git push", "timeout 600 git status"));
         // Launchers may be denied whole, which an allow rule may not be.
         assert!(denied("python", "python script.py"));
         assert!(denied("python", "python -c x"));

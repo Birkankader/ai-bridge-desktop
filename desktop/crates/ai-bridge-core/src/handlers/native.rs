@@ -59,6 +59,7 @@ fn answer_plugin_change(
     result: Result<Value, String>,
 ) {
     if before != ctx.services.native.mcp.config.generation() {
+        ctx.services.native.mcp.retire_removed();
         ctx.broadcast(
             crate::MessageType::NATIVE_MCP_SERVERS_UPDATED,
             serde_json::Map::new(),
@@ -317,7 +318,14 @@ pub(super) async fn delete_hook(ctx: Ctx, request: Envelope) -> HandlerResult {
 }
 /// Explicit user action: grant the exact bytes of the hooks file they have just reviewed.
 pub(super) async fn enable_hooks(ctx: Ctx, request: Envelope) -> HandlerResult {
-    answer(&ctx, &request, ctx.services.native.hooks.enable());
+    answer(
+        &ctx,
+        &request,
+        ctx.services
+            .native
+            .hooks
+            .enable(request.payload_non_empty_str("sha256")),
+    );
     Ok(())
 }
 /// Explicit user action: show the folder that holds the hooks file, without writing it.
@@ -396,6 +404,38 @@ pub(super) async fn get_formatter(ctx: Ctx, request: Envelope) -> HandlerResult 
 pub(super) async fn update_formatter(ctx: Ctx, request: Envelope) -> HandlerResult {
     let payload = request.payload.clone().unwrap_or(Value::Null);
     let result = ctx.services.native.formatter.update(&payload);
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn get_team_templates(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.teams.view()));
+    Ok(())
+}
+/// Save a new team template. Like an update, this is the one action that replaces a file this
+/// version could not read, keeping its bytes aside.
+pub(super) async fn create_team_template(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let mut payload = request.payload.clone().unwrap_or(Value::Null);
+    if let Some(object) = payload.as_object_mut() {
+        object.remove("id");
+    }
+    let result = ctx.services.native.save_team_template(&payload);
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn update_team_template(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let payload = request.payload.clone().unwrap_or(Value::Null);
+    let result = match request.payload_non_empty_str("id") {
+        Some(_) => ctx.services.native.save_team_template(&payload),
+        None => Err("id is required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn delete_team_template(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request.payload_non_empty_str("id") {
+        Some(id) => ctx.services.native.teams.delete(id),
+        None => Err("id is required".into()),
+    };
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -1230,6 +1270,18 @@ pub(super) async fn get_native_tasks(ctx: Ctx, request: Envelope) -> HandlerResu
     answer(&ctx, &request, result);
     Ok(())
 }
+/// The plan on an open `propose_task_plan` card as the user edits it, checked by the core.
+pub(super) async fn check_task_plan(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let id = request
+            .payload_non_empty_str("requestId")
+            .ok_or("requestId required")?;
+        let plan = request.payload_value("plan").ok_or("plan required")?;
+        ctx.services.native.check_task_plan(id, plan)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
 pub(super) async fn get_native_task(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
         let (cwd, root, run, task) = task_scope(&request)?;
@@ -1520,8 +1572,10 @@ pub(super) async fn answer_native_task_permission(ctx: Ctx, request: Envelope) -
             .as_ref()
             .and_then(|p| p["session"].as_bool())
             .unwrap_or(false);
+        let reason = request.payload_non_empty_str("reason").map(str::to_owned);
         ctx.services.native.answer_native_task(
             cwd, root, run, task, child, child_run, permission, call, approved, network, session,
+            reason,
         )?;
         Ok(json!({"status":"ok"}))
     })();

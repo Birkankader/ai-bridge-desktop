@@ -221,6 +221,8 @@ describe.skipIf(runtimeProcess?.env.AI_BRIDGE_STREAM_BENCHMARK !== '1')('native 
   }, 120_000);
 
   it('streams 200 native deltas into a 20000-event session', () => {
+    // A frame runs after every ten pieces, as a window drawing at its rate would.
+    const raf = installRafStub();
     const events = nativeProjectionFixture(20000);
     const { bridge, emit } = createMockBridge();
     const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-bench' }));
@@ -236,6 +238,7 @@ describe.skipIf(runtimeProcess?.env.AI_BRIDGE_STREAM_BENCHMARK !== '1')('native 
     for (let batch = 0; batch < 20; batch++) {
       act(() => {
         for (let delta = 0; delta < 10; delta++) frame({ type: 'text_delta', messageId: 'stream-assistant', text: 'token ' });
+        raf.flushRAF();
       });
     }
     act(() => {
@@ -250,5 +253,6 @@ describe.skipIf(runtimeProcess?.env.AI_BRIDGE_STREAM_BENCHMARK !== '1')('native 
       scope: 'native ENGINE_EVENT -> projectNativeEvent -> React state commit; no DOM rows',
     }));
     expect(reply?.message?.content).toBe('token '.repeat(200));
+    vi.unstubAllGlobals();
   }, 120_000);
 });

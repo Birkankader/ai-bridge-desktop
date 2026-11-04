@@ -45,6 +45,7 @@ use serde_json::{Map, Value};
 pub fn register_all(router: &mut Router) {
     router
         .register(MessageType::GET_NATIVE_TASKS, native::get_native_tasks)
+        .register(MessageType::CHECK_NATIVE_TASK_PLAN, native::check_task_plan)
         .register(MessageType::GET_NATIVE_PROCESSES, native::get_processes)
         .register(MessageType::STOP_NATIVE_PROCESS, native::stop_process)
         .register(
@@ -206,6 +207,22 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::UPDATE_NATIVE_FORMATTER,
             native::update_formatter,
+        )
+        .register(
+            MessageType::GET_NATIVE_TEAM_TEMPLATES,
+            native::get_team_templates,
+        )
+        .register(
+            MessageType::CREATE_NATIVE_TEAM_TEMPLATE,
+            native::create_team_template,
+        )
+        .register(
+            MessageType::UPDATE_NATIVE_TEAM_TEMPLATE,
+            native::update_team_template,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_TEAM_TEMPLATE,
+            native::delete_team_template,
         )
         .register(MessageType::GET_NATIVE_WEB_SEARCH, native::get_web_search)
         .register(
@@ -506,6 +523,14 @@ pub fn register_all(router: &mut Router) {
         )
         // files, editors, terminals and sounds
         .register(MessageType::LIST_PROJECT_FILES, files::list_project_files)
+        .register(
+            MessageType::GET_FILE_SUGGESTION_TRUST,
+            files::get_file_suggestion_trust,
+        )
+        .register(
+            MessageType::UPDATE_FILE_SUGGESTION_TRUST,
+            files::update_file_suggestion_trust,
+        )
         .register(
             MessageType::LIST_PROJECT_DIRECTORY,
             files::list_project_directory,

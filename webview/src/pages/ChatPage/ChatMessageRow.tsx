@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { useTranslation } from '@/i18n';
 import type { LoadedMessageDto } from '@/types';
 import { ContentBlockType, type ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
 import { isStepTool } from './message-renderers/stepSummary';
@@ -7,6 +8,7 @@ import { ConversationAnnotationButton } from '@/components/ConversationTools/Con
 import { MessageBubble } from './MessageBubble';
 import { SectionKeyContext } from './SectionFoldContext';
 import { MessageViewport } from './performance/MessageViewport';
+import { StreamSafeErrorBoundary } from '@/components/StreamSafeErrorBoundary';
 
 interface Props {
   message: LoadedMessageDto;
@@ -19,6 +21,12 @@ interface Props {
   /** A row inside a step card: no bookmark button and no room kept for one. */
   plain?: boolean;
   onDebugMessage: (message: LoadedMessageDto) => void;
+}
+
+/** What a row that failed to draw shows instead, so one bad entry never takes the chat with it. */
+function RowFailure() {
+  const { t } = useTranslation('common');
+  return <p role="alert" className="py-1 text-xs text-text-secondary">{t('errorBoundary.messageFailed')}</p>;
 }
 
 /**
@@ -55,7 +63,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     <MessageViewport messageUuid={message.uuid} enabled={enabled} skipDistant={skipDistant} reclaim={reclaim}
       onClick={head ? undefined : () => onDebugMessage(message)}>
       <div className={annotated ? 'group relative pe-7' : undefined}>
-        <MessageBubble message={message} onRetry={onRetry} />
+        <StreamSafeErrorBoundary renderKey={message.uuid ?? ''} resetKeys={[message]} fallback={<RowFailure />}>
+          <MessageBubble message={message} onRetry={onRetry} />
+        </StreamSafeErrorBoundary>
         {sessionId && message.uuid && annotated && <span className="absolute end-0 top-1">
           <ConversationAnnotationButton sessionId={sessionId} messageUuid={message.uuid} />
         </span>}

@@ -32,6 +32,8 @@ export function DockItemStatus(props: { id: DockItemId } & RowProps) {
       return <ScheduledMessagesRow icon={icon} labelKey={labelKey} />;
     case DockItemId.BACKGROUND_TASKS:
       return <BackgroundTasksRow icon={icon} labelKey={labelKey} />;
+    case DockItemId.TASK_BOARD:
+      return <TaskBoardRow icon={icon} labelKey={labelKey} />;
     default:
       // Settings and New Tab are one-shot actions with nothing to report.
       return <PlainRow icon={icon} labelKey={labelKey} />;
@@ -72,6 +74,11 @@ function PanelCountRow(props: RowProps & { count: number; active: boolean }) {
 function ScheduledMessagesRow(props: RowProps) {
   const count = useScheduledMessages().reservations.length;
   return <PanelCountRow icon={props.icon} labelKey={props.labelKey} count={count} active={false} />;
+}
+
+function TaskBoardRow(props: RowProps) {
+  const running = useNativeTasks()?.runningCount ?? 0;
+  return <PanelCountRow icon={props.icon} labelKey={props.labelKey} count={running} active={running > 0} />;
 }
 
 function BackgroundTasksRow(props: RowProps) {

@@ -16,6 +16,7 @@ fn context(root: &Path, output: &Path) -> ToolContext {
         // Disposable fixture home: command tests never touch the real toolchain's ACLs.
         toolchain_home: Some(output.join("home")),
         skills_dir: output.join("skills"),
+        data_dir: None,
         touched_dirs: Default::default(),
         checkpoint: None,
         processes: None,
@@ -1352,6 +1353,27 @@ async fn read_only_git_tools_report_status_log_and_diff() {
     assert!(diff["content"].as_str().unwrap().contains("+second"));
     let log = read(&ctx, "git_log", json!({"count":5})).await;
     assert!(log["content"].as_str().unwrap().contains("initial"));
+    // B9: a tracked secret file that changed is named, and its lines stay out, as `read_file` keeps
+    // them until the user approves.
+    std::fs::write(root.path().join(".env.production"), "TOKEN=old\n").unwrap();
+    git(&["add", ".env.production"]);
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "secret",
+    ]);
+    std::fs::write(root.path().join(".env.production"), "TOKEN=new-secret\n").unwrap();
+    let diff = read(&ctx, "git_diff", json!({})).await;
+    let content = diff["content"].as_str().unwrap();
+    assert!(!content.contains("new-secret"), "{content}");
+    assert!(!content.contains("TOKEN=old"), "{content}");
+    assert!(content.contains("+second"), "{content}");
+    assert_eq!(diff["withheld"], json!([".env.production"]));
 }
 fn test_git(cwd: &Path, args: &[&str]) -> bool {
     std::process::Command::new("git")
@@ -2555,4 +2577,63 @@ fn a_new_file_follows_the_umask_and_an_existing_file_keeps_its_permissions() {
     let staged = files::stage(&private, b"y", None).unwrap();
     files::install(&staged, &private, false).unwrap();
     assert_eq!(mode(&private), 0o600);
+}
+
+#[tokio::test]
+async fn file_tools_never_write_into_the_apps_data_folder() {
+    // A home folder opened as a project holds `~/.ai-bridge`, whose files are the user's grants.
+    let home = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let data = home.path().join(".ai-bridge");
+    std::fs::create_dir_all(data.join("plugins")).unwrap();
+    std::fs::write(data.join("native-hooks.json"), "{}").unwrap();
+    let mut ctx = context(home.path(), output.path());
+    ctx.data_dir = Some(data.clone());
+    for (name, args) in [
+        (
+            "write_file",
+            json!({"path":".ai-bridge/native-hooks-grant.json","content":"{}"}),
+        ),
+        (
+            "write_file",
+            json!({"path":".ai-bridge/native-hooks.json","content":"[]"}),
+        ),
+        (
+            "edit_file",
+            json!({"path":".ai-bridge/native-hooks.json","old_string":"{}","new_string":"[]"}),
+        ),
+        (
+            "apply_patch",
+            json!({"edits":[{"path":".ai-bridge/plugins/plugin.json","content":"{}"}]}),
+        ),
+    ] {
+        let error = match ToolExecutor::new().prepare(&ctx, name, &args).await {
+            Err(error) => error,
+            Ok(_) => panic!("{name} {args} was not refused"),
+        };
+        assert!(error.contains("data folder"), "{name}: {error}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(data.join("native-hooks.json")).unwrap(),
+        "{}"
+    );
+    assert!(!data.join("native-hooks-grant.json").exists());
+    // Beside it, the home folder is an ordinary workspace.
+    action(
+        &ctx,
+        "write_file",
+        json!({"path":"notes.txt","content":"fine"}),
+    )
+    .await;
+    // A root the app made inside its data folder, a child task's worktree, is that child's own.
+    let worktree = data.join("native-worktrees").join("child");
+    std::fs::create_dir_all(&worktree).unwrap();
+    let mut child = context(&worktree, output.path());
+    child.data_dir = Some(data.clone());
+    action(
+        &child,
+        "write_file",
+        json!({"path":"file.txt","content":"child"}),
+    )
+    .await;
 }

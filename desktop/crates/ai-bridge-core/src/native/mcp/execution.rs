@@ -24,6 +24,8 @@ const CALL_QUIET_LIMIT: Duration = Duration::from_secs(600);
 /// A server that keeps reporting progress may go on past the quiet limit, up to this. The protocol
 /// asks clients for a maximum, because a server could otherwise hold a call for ever.
 const CALL_TOTAL_LIMIT: Duration = Duration::from_secs(4 * 60 * 60);
+/// The answer to a call whose own server changed during the turn: the turn goes on without it.
+const STALE_SERVER: &str = "This MCP server changed during the turn (edited, turned off, removed or its program updated); nothing was sent. It is available again from the next turn.";
 
 /// `None` when `call` ran out of time. Each counted progress notification buys one more quiet window.
 async fn within_call_limit<F: Future>(
@@ -235,7 +237,15 @@ impl NativeRuntime {
             rejected("Arguments do not satisfy the discovered inputSchema")?;
             return Ok(());
         }
-        self.mcp.valid_turn(clients, &context.roots)?;
+        // Only this call's server is checked: another one changing costs neither the call nor the turn.
+        if self
+            .mcp
+            .valid_server(clients, &route.server.id, &context.roots)
+            .is_err()
+        {
+            rejected(STALE_SERVER)?;
+            return Ok(());
+        }
         // Nothing was sent: the model hears it and can go on, or call again with the current list.
         let Some(connection) = clients.connections.get(&route.server.id) else {
             rejected("This MCP server is no longer connected; nothing was sent.")?;
@@ -311,7 +321,7 @@ impl NativeRuntime {
             )?;
             let decision = tokio::select! {
                 _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
-                _=self.mcp.invalidated(clients,&context.roots)=>Err("Native MCP configuration changed; permission cancelled"),
+                _=self.mcp.invalidated_server(clients,&route.server.id,&context.roots)=>Err(STALE_SERVER),
                 approved=rx=>Ok(approved.unwrap_or_default())
             };
             lock(&run.pending).take();
@@ -323,10 +333,10 @@ impl NativeRuntime {
                 json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
             )?;
             if !approved {
-                let invalidated = decision.is_err();
+                // A server that changed while its card waited costs this call only.
                 let error = decision.err().unwrap_or("The user declined this MCP call");
                 rejected(error)?;
-                return if invalidated || run.cancel.load(Ordering::SeqCst) {
+                return if run.cancel.load(Ordering::SeqCst) {
                     Err("MCP permission cancelled or stale".into())
                 } else {
                     Ok(())
@@ -344,12 +354,16 @@ impl NativeRuntime {
         if let Some((group, child)) = &run.child {
             group.status(child, "waiting_workspace")?;
         }
-        let effect_roots = run
+        // An MCP call of a child is held like its command: its own tree alone, the rest shared.
+        let (exclusive, shared) = run
             .child
             .as_ref()
-            .map(|(_, child)| super::super::lock(&child.effect_roots).clone())
-            .unwrap_or_else(|| context.roots.clone());
-        let _lease = self.effects.acquire(&effect_roots, &run.cancel).await?;
+            .map(|(_, child)| child.effect_scope(super::super::workspace::ChildEffect::Command))
+            .unwrap_or_else(|| (context.roots.clone(), Vec::new()));
+        let _lease = self
+            .effects
+            .acquire(&exclusive, &shared, &run.cancel)
+            .await?;
         if let Some((_, child)) = &run.child {
             if !child.on_prepared_worktree(&self.worktrees, &context.roots[0])? {
                 return Err("Approved child worktree changed".into());
@@ -374,9 +388,13 @@ impl NativeRuntime {
             )?;
             return Ok(());
         }
-        if let Err(e) = self.mcp.valid_turn(clients, &context.roots) {
-            rejected(&e)?;
-            return Err(e);
+        if self
+            .mcp
+            .valid_server(clients, &route.server.id, &context.roots)
+            .is_err()
+        {
+            rejected(STALE_SERVER)?;
+            return Ok(());
         }
         // Nothing has been sent yet, so a server that died since the last call can be started again.
         if let Err(error) = self
@@ -550,7 +568,15 @@ impl NativeRuntime {
                 Ok(())
             };
         }
-        self.mcp.valid_turn(clients, &context.roots)?;
+        // Only this call's server is checked: another one changing costs neither the call nor the turn.
+        if self
+            .mcp
+            .valid_server(clients, &route.server.id, &context.roots)
+            .is_err()
+        {
+            rejected(STALE_SERVER)?;
+            return Ok(());
+        }
         // Nothing was sent: the model hears it and can go on, or call again with the current list.
         let Some(connection) = clients.connections.get(&route.server.id) else {
             rejected("This MCP server is no longer connected; nothing was sent.")?;
@@ -617,7 +643,7 @@ impl NativeRuntime {
             )?;
             let decision = tokio::select! {
                 _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
-                _=self.mcp.invalidated(clients,&context.roots)=>Err("Native MCP configuration changed; permission cancelled"),
+                _=self.mcp.invalidated_server(clients,&route.server.id,&context.roots)=>Err(STALE_SERVER),
                 approved=rx=>Ok(approved.unwrap_or_default())
             };
             lock(&run.pending).take();
@@ -629,12 +655,11 @@ impl NativeRuntime {
                 json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
             )?;
             if !approved {
-                let invalidated = decision.is_err();
                 let error = decision
                     .err()
                     .unwrap_or("The user declined this MCP resource read");
                 rejected(error)?;
-                return if invalidated || run.cancel.load(Ordering::SeqCst) {
+                return if run.cancel.load(Ordering::SeqCst) {
                     Err("MCP resource permission cancelled or stale".into())
                 } else {
                     Ok(())
@@ -651,12 +676,16 @@ impl NativeRuntime {
         if let Some((group, child)) = &run.child {
             group.status(child, "waiting_workspace")?;
         }
-        let effect_roots = run
+        // An MCP call of a child is held like its command: its own tree alone, the rest shared.
+        let (exclusive, shared) = run
             .child
             .as_ref()
-            .map(|(_, child)| super::super::lock(&child.effect_roots).clone())
-            .unwrap_or_else(|| context.roots.clone());
-        let _lease = self.effects.acquire(&effect_roots, &run.cancel).await?;
+            .map(|(_, child)| child.effect_scope(super::super::workspace::ChildEffect::Command))
+            .unwrap_or_else(|| (context.roots.clone(), Vec::new()));
+        let _lease = self
+            .effects
+            .acquire(&exclusive, &shared, &run.cancel)
+            .await?;
         if let Some((_, child)) = &run.child {
             if !child.on_prepared_worktree(&self.worktrees, &context.roots[0])? {
                 return Err("Approved child worktree changed".into());
@@ -681,9 +710,13 @@ impl NativeRuntime {
             )?;
             return Ok(());
         }
-        if let Err(e) = self.mcp.valid_turn(clients, &context.roots) {
-            rejected(&e)?;
-            return Err(e);
+        if self
+            .mcp
+            .valid_server(clients, &route.server.id, &context.roots)
+            .is_err()
+        {
+            rejected(STALE_SERVER)?;
+            return Ok(());
         }
         if let Err(error) = self
             .mcp

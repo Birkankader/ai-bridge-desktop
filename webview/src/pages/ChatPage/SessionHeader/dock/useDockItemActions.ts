@@ -6,6 +6,9 @@ import { openRuntimeResources } from '../RuntimeResourcesDockButton';
 import { openMcpServers } from '../McpServersButton';
 import { togglePanel } from '../../panels/panelState';
 import { requestNativeChatExport, requestNativeChatImport } from '../NativeChatTransferButtons';
+import { toggleBoard } from '../../taskBoard/boardState';
+import { useSessionContextOrNull } from '@/contexts/SessionContext';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 
 /**
  * One `activate` per dock item, so the dock icon and the ⋮ menu row trigger the
@@ -23,11 +26,16 @@ export type DockItemActions = Record<DockItemId, () => void>;
 export function useDockItemActions(): DockItemActions {
   const workflows = useWorkflowState();
   const scheduled = useScheduledMessages();
+  const currentSessionId = useSessionContextOrNull()?.currentSessionId ?? null;
 
+  const native = useNativeTasks();
+  const isNative = native?.isNative ?? false;
+  // A built-in chat's background tasks are its task board.
   const toggleWorkflows = useCallback(() => {
-    if (workflows.panelOpen) workflows.closePanel();
+    if (isNative) toggleBoard(currentSessionId);
+    else if (workflows.panelOpen) workflows.closePanel();
     else workflows.openPanel();
-  }, [workflows]);
+  }, [workflows, isNative, currentSessionId]);
 
   const toggleScheduled = useCallback(() => {
     if (scheduled.panelOpen) scheduled.closePanel();
@@ -46,7 +54,8 @@ export function useDockItemActions(): DockItemActions {
       [DockItemId.PREVIEW]: () => togglePanel('preview'),
       [DockItemId.EXPORT_NATIVE_CHAT]: requestNativeChatExport,
       [DockItemId.IMPORT_NATIVE_CHAT]: requestNativeChatImport,
+      [DockItemId.TASK_BOARD]: () => toggleBoard(currentSessionId),
     }),
-    [toggleWorkflows, toggleScheduled],
+    [toggleWorkflows, toggleScheduled, currentSessionId],
   );
 }

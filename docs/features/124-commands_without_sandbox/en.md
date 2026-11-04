@@ -36,6 +36,13 @@ grant you gave a command while the sandbox was on does not cover the same comman
 turn it off; the card asks once more. A command rule and the bypass mode do cover it, because
 you chose those yourself.
 
+## A bare name runs a program from your PATH
+
+With the sandbox on or off, a command in `cmd` no longer finds a program by its bare name in the
+project folder: `gradlew` runs the one on your PATH, and the project's own is `.\gradlew`, as
+PowerShell has always required. A file a repository puts at its root, named like a common tool,
+cannot run in that tool's place. The same holds for your command hooks.
+
 ## Where it is read
 
 Only from your global settings file, `~/.ai-bridge/settings.js` (`commandSandbox: true` or

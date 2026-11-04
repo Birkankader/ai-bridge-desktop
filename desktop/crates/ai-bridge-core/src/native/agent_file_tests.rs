@@ -140,7 +140,8 @@ async fn a_child_runs_with_the_instructions_and_tools_of_the_agent_its_parent_na
         .filter(|body| is_child(body))
         .collect::<Vec<_>>();
     assert_eq!(children.len(), 2);
-    assert_eq!(tool_names(children[0]), ["read_file"]);
+    // The allow-list narrows what the child has; the progress note is every child's own.
+    assert_eq!(tool_names(children[0]), ["read_file", "report_progress"]);
     let seed = children[0]["messages"]
         .as_array()
         .unwrap()
@@ -171,6 +172,8 @@ async fn a_child_runs_with_the_instructions_and_tools_of_the_agent_its_parent_na
         .find(|record| record["event"]["type"] == "delegation_task_accepted")
         .unwrap();
     assert_eq!(accepted["event"]["agent"], "reviewer");
+    // The task names its agent too, so the task board can show it on the card.
+    assert_eq!(accepted["event"]["task"]["agent"], "reviewer");
     // The file's flag makes the task read-only though the launch did not ask for it.
     assert_eq!(accepted["event"]["task"]["readOnly"], true);
     let notices = records

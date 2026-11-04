@@ -512,6 +512,7 @@ async fn the_snapshot_answers_for_a_file_a_command_changed_after_the_agent_edite
         before,
         after,
         state: "applied".into(),
+        changed: false,
     };
     write_json(
         &dir.join("checkpoints/mutations")

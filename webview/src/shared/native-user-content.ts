@@ -117,6 +117,8 @@ export interface NativeHookList {
   folder: string;
   path: string;
   state: NativeHookState;
+  /** SHA-256 of the file's bytes this list shows; Enable sends it back and grants only those. */
+  sha256: string | null;
   /** Why the file cannot be used, when it cannot. */
   notice: string | null;
   hooks: NativeHook[];

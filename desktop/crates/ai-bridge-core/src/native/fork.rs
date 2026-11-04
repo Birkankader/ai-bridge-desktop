@@ -195,10 +195,14 @@ pub fn create(store: &Store, cwd: &str, session: &str, message_id: &str) -> Resu
     }
     let raw = std::fs::read(source.join("journal.jsonl"))
         .map_err(|_| "Native conversation could not be read.".to_string())?;
-    let text = std::str::from_utf8(&raw).map_err(|_| invalid())?;
-    let lines: Vec<&str> = text
-        .split('\n')
-        .filter(|line| !line.trim().is_empty())
+    // The lines of the records, by the store's own rule: a line it could not read (one bad sector, a
+    // crash) is left out as it is from the conversation, so it no longer refuses the branch.
+    let complete = raw.iter().rposition(|b| *b == b'\n').map_or(0, |at| at + 1);
+    let lines: Vec<&str> = raw[..complete]
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.iter().all(u8::is_ascii_whitespace))
+        .filter(|line| serde_json::from_slice::<Value>(line).is_ok())
+        .filter_map(|line| std::str::from_utf8(line).ok())
         .collect();
     if lines.len() != records.len() {
         return Err("Native conversation changed while it was being branched; try again.".into());
@@ -219,6 +223,9 @@ pub fn create(store: &Store, cwd: &str, session: &str, message_id: &str) -> Resu
         });
     let parent = source.parent().ok_or("Invalid native session parent")?;
     let branch_dir = parent.join(&new_id);
+    super::remove_leftovers(parent, super::LEFTOVER_AGE, |name| {
+        name.starts_with('.') && name.ends_with(".fork")
+    });
     let temporary = Temporary(parent.join(format!(".{new_id}.fork")));
     std::fs::create_dir(&temporary.0).map_err(|_| "Could not create the native branch.")?;
     let destination_output = temporary.0.join("output");

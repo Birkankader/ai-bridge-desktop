@@ -198,6 +198,7 @@
     "retryConnection": "Sağlayıcı bağlantısı kurulamadı · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
     "signInNeeded": "Bu sağlayıcıda Ayarlar'dan yeniden oturum açmanız bekleniyor. Oturum açıldıktan sonra tur kaldığı yerden sürer.",
     "contextTrimmed": "Bağlam penceresi doldu ve özetlenemedi, bu yüzden bu tur uzun araç sonuçları kısaltılarak gönderiliyor. Sohbet onları tam olarak saklıyor.",
+    "journalRepaired": "Bu sohbetin geçmişi onarıldı: AI Bridge'in eski bir sürümü bazı kayıtları zaten kullanılan numaralarla kaydetmişti ve sohbet bu yüzden açılmıyordu. Dışarıda bırakılan kayıt: {{count}}. Geçmişin önceki hâli sohbetin klasöründe {{file}} adıyla saklanıyor.",
     "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}).",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
     "budgetExhausted": "Tur, model isteği bütçesine ulaştı. Devam etmek için bir mesaj yazın; hiçbir işlem yeniden oynatılmadı.",
@@ -274,6 +275,7 @@
     "recordsEmpty": "Bu sohbette henüz kaydedilmiş yerel olay yok.",
     "recordsHint": "Sağlayıcının ve yerleşik ajanın eksiksiz özgün olayları, sırasıyla. Burada hiçbir şey düzenlenmez veya özetlenmez.",
     "recordsNotLoaded": "Bu uzun sohbetin eski kayıtları henüz yüklenmedi. Yüklemek için sohbette yukarı kaydırın.",
+    "recordsShortened": "Bu sohbet sürerken bir yanıtın parçaları birleşik, sağlayıcının çerçeveleri de özgün verileri olmadan gösterilir. Her kaydı kaydedildiği gibi görmek için sohbeti yeniden açın.",
     "attachmentsUnavailable": "AI Bridge henüz ekleri desteklemiyor; bir proje dosyasını okumasını isteyin.",
     "reverted": "{{path}} geri alındı",
     "imagesUnavailable": "Bu sağlayıcıda görsel girdi kapalı. Ayarlar'dan \"Model görsel kabul ediyor\" seçeneğini açın.",
@@ -318,7 +320,51 @@
       "title": "\"{{task}}\" görevinin değişiklikleri projeye alınsın mı?",
       "intro": "Değişecek dosya: {{count}}. Alt sohbetin kendi klasöründe yapıldılar ve gösterildiği gibi buraya kopyalanır.",
       "noText": "Metin olarak gösterilmiyor.",
-      "textOmitted": "Metnin bir kısmı burada gösterilemeyecek kadar uzun. Yine de onayladığınız değişikliğe dahildir."
+      "textOmitted": "Metnin bir kısmı burada gösterilemeyecek kadar uzun. Yine de onayladığınız değişikliğe dahildir.",
+      "mergeTitle": "Birleştirilmiş sonuç projeye alınsın mı?",
+      "mergeTasks": "Birleştirilen görevler: {{tasks}}",
+      "mergeIntro": "Değişecek dosya: {{count}}. Bunlar birleştirme worktree'sinin şimdiki hâli, ana ajanın orada çözdüğü çakışmalarla birlikte; burada gösterildiği gibi kopyalanır."
+    },
+    "taskPlan": {
+      "title": "Bu görev planı çalıştırılsın mı?",
+      "note": "Her adım, beklediği adımlar bitince bir görev olarak başlar; bir sonucu onaylamadan projeye hiçbir şey geçmez. Onaylamadan önce istediğinizi değiştirin.",
+      "goal": "Hedef",
+      "parallel": "Aynı anda görev",
+      "parallelHint": "en çok {{limit}}",
+      "steps": "Adımlar",
+      "stepTitle": "{{id}} adımının başlığı",
+      "agent": "Ajan",
+      "generalAgent": "Genel ajan",
+      "readOnly": "Yalnızca okur",
+      "instructions": "Talimatlar",
+      "scope": "Sınırlı kaldığı dosyalar, satır başına bir glob",
+      "scopeAll": "Projenin tamamı",
+      "waitsFor": "Bekledikleri",
+      "startsFrom": "Başlangıç noktası",
+      "source": "Proje",
+      "stepResult": "{{id}} adımının sonucu",
+      "moveUp": "{{id}} adımını yukarı taşı",
+      "moveDown": "{{id}} adımını aşağı taşı",
+      "lock": "{{id}} adımını kilitle; sonraki plan onu korur",
+      "unlock": "{{id}} adımının kilidini aç",
+      "remove": "{{id}} adımını sil",
+      "add": "Adım ekle",
+      "saveTemplate": "Ekip şablonu olarak kaydet",
+      "templateName": "Şablon adı",
+      "templateSave": "Kaydet",
+      "templateCancel": "Vazgeç",
+      "templateSaved": "{{name}} ekip şablonu olarak kaydedildi.",
+      "overlap": "{{first}} ve {{second}} adımları aynı dosyaları aynı anda değiştirebilir; sonuçları sonra birleştirilir.",
+      "invalid": "Bu plan bu haliyle çalışamaz: {{error}}",
+      "approve": "Onayla ve çalıştır",
+      "reject": "Reddet",
+      "rejectPlaceholder": "Ajana neyi değiştirmesi gerektiğini söyleyin"
+    },
+    "team": {
+      "heading": "Ekip",
+      "empty": "Henüz ekip şablonu yok. Bir plan kartından ya da Ayarlar'dan kaydedin.",
+      "chip": "Ekip: {{name}}",
+      "remove": "{{name}} ekibini kaldır"
     }
   },
   "starters": {
@@ -432,6 +478,11 @@
     "agentNotice": {
       "message": "Bu sohbet {{agent}} ile çalışıyor ve onda kalır. Yeni sohbetler {{next}} kullanır.",
       "newChat": "{{next}} ile yeni sohbet"
+    },
+    "fileSuggestionTrust": {
+      "message": "{{project}} projesi @ dosya listesi için kendi komutunu belirtiyor. Bu komut @'ten sonra her yazışınızda sizin adınıza ve sandbox dışında çalışır; siz güvenene kadar liste kendi ayarınızdan ya da yerleşik dizinden gelir.",
+      "trust": "Bu komuta güven",
+      "failed": "Komuta güvenilemedi."
     },
     "modelTag": {
       "chooseModel": "Model seç",
@@ -1147,5 +1198,58 @@
   },
   "quoteSelection": {
     "action": "Alıntıla"
+  },
+  "taskBoard": {
+    "title": "Görev panosu",
+    "close": "Görev panosunu kapat",
+    "resize": "Görev panosunu yeniden boyutlandır",
+    "summary": "Devredilen görevlerin ilerlemesi",
+    "empty": "Bu sohbette henüz devredilmiş görev yok. Ajan işi başka ajanlara verdiğinde her görev burada bir kart alır.",
+    "childNote": "Bu sohbet ana ajanın görevlerinden biri. Görev panosu ana ajanın sohbetinde.",
+    "backToLead": "Ana ajana dön",
+    "goal": "Hedef",
+    "progress": "{{total}} görevden {{done}} tanesi bitti",
+    "notCompleted": "Tamamlanmayan: {{value}}",
+    "concurrency": "Çalışıyor: {{running}} · kuyrukta: {{queued}}",
+    "requests": "İstek: {{value}}",
+    "tokens": "Token: {{value}}",
+    "elapsed": "Süre: {{time}}",
+    "worktree": "Worktree: {{size}}",
+    "stopAll": "Hepsini durdur",
+    "budgets": "Bütçeler ve kullanım",
+    "about": "Devredilen görevler nasıl çalışır",
+    "generalAgent": "Genel ajan",
+    "status": {
+      "queued": "Kuyrukta",
+      "running": "Çalışıyor",
+      "waiting": "Sizi bekliyor",
+      "done": "Bitti",
+      "failed": "Başarısız",
+      "stopped": "Durduruldu"
+    },
+    "doing": "Şu an: {{text}}",
+    "why": "Neden: {{text}}",
+    "open": "Aç",
+    "openTask": "{{title}} sohbetini aç",
+    "stop": "Durdur",
+    "stopTask": "{{title}} görevini durdur",
+    "report": "Rapor",
+    "details": "Ayrıntılar",
+    "changes": "Değişen dosyalar: {{value}}",
+    "lines": "{{added}} satır eklendi, {{removed}} satır silindi",
+    "noLines": "satır sayısı yok",
+    "moreFiles": "ve görevin ayrıntılarında {{value}} dosya daha",
+    "merge": {
+      "title": "Birleştirilen sonuçlar",
+      "open": "Projeye alınmaya hazır",
+      "conflicted": "Çözülecek çakışmalar",
+      "applied": "Projeye alındı",
+      "openNote": "Birleştirme worktree'si ana ajanın klasörlerinden biri. Proje yalnızca onay kartıyla değişir.",
+      "appliedNote": "Birleştirilmiş sonuç projede.",
+      "conflicts": "Ana ajanın birleştirme worktree'sinde çözmesi için bırakılanlar:",
+      "markers": "ikisi de aynı satırları değiştirdi; dosyada çakışma işaretleri var",
+      "skipped": "Birleştirilmeyenler:",
+      "worktree": "Birleştirme worktree'si"
+    }
   }
 }

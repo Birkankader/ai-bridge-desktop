@@ -33,7 +33,9 @@ const NOT_CARRIED: &[&str] = &[
 
 /// Copies every legacy entry the new data dir does not have yet. Must run before anything writes
 /// into `~/.ai-bridge` (the logger creates it). Never fails: a failed import only means starting
-/// with defaults, and the marker stays unwritten so the next start tries again.
+/// with defaults. An entry that cannot be copied is left out with a log line and the rest still
+/// come; the marker is written once the old folder was read, so the next start does not copy again
+/// what the user has deleted since. Only a folder that could not be read at all is tried again.
 pub fn import_legacy_data_dir(home: &Path) {
     let legacy = home.join(LEGACY_DATA_DIR_NAME);
     let target = home.join(crate::paths::DATA_DIR_NAME);
@@ -50,7 +52,7 @@ pub fn import_legacy_data_dir(home: &Path) {
             if NOT_CARRIED.contains(&name_text.as_ref()) || target.join(&name).exists() {
                 continue;
             }
-            copy_recursive(&entry.path(), &target.join(&name))?;
+            copy_recursive(&entry.path(), &target.join(&name));
         }
         fs::write(&marker, format!("{}\n", crate::time::iso_now()))
     })();
@@ -59,8 +61,21 @@ pub fn import_legacy_data_dir(home: &Path) {
     }
 }
 
-fn copy_recursive(from: &Path, to: &Path) -> io::Result<()> {
-    if from.is_dir() {
+/// Copies what it can. A link is copied as the file it names; a link to a folder is left out, so a
+/// link back into its own folder cannot make the copy go on until the stack runs out.
+fn copy_recursive(from: &Path, to: &Path) {
+    let result = (|| -> io::Result<()> {
+        let kind = fs::symlink_metadata(from)?.file_type();
+        if kind.is_symlink() {
+            if fs::metadata(from)?.is_dir() {
+                tracing::warn!(path = %from.display(), "left a link to a folder out of the import");
+                return Ok(());
+            }
+            return fs::copy(from, to).map(|_| ());
+        }
+        if !kind.is_dir() {
+            return fs::copy(from, to).map(|_| ());
+        }
         fs::create_dir_all(to)?;
         for entry in fs::read_dir(from)? {
             let entry = entry?;
@@ -69,11 +84,16 @@ fn copy_recursive(from: &Path, to: &Path) -> io::Result<()> {
             if destination.exists() {
                 continue;
             }
-            copy_recursive(&entry.path(), &destination)?;
+            copy_recursive(&entry.path(), &destination);
         }
         Ok(())
-    } else {
-        fs::copy(from, to).map(|_| ())
+    })();
+    if let Err(error) = result {
+        tracing::warn!(
+            path = %from.display(),
+            %error,
+            "could not import a file of the previous installation"
+        );
     }
 }
 
@@ -205,6 +225,70 @@ mod tests {
         import_legacy_data_dir(&f.home);
 
         assert!(!f.target.join("accounts.json").exists());
+    }
+
+    /// D12: one file that could not be copied kept the marker unwritten, so every start copied again
+    /// what the user had deleted since.
+    #[test]
+    fn a_file_that_cannot_be_copied_does_not_bring_deleted_ones_back() {
+        let f = fixture();
+        let locked = f.legacy.join("accounts").join("locked.json");
+        fs::write(&locked, "{}").unwrap();
+        let _held = hold_unreadable(&locked);
+
+        import_legacy_data_dir(&f.home);
+        assert!(f.target.join(LEGACY_IMPORT_MARKER).exists());
+        assert!(f.target.join("accounts/acc-1.json").exists());
+        assert!(f.target.join("settings.js").exists());
+        fs::remove_file(f.target.join("settings.js")).unwrap();
+
+        import_legacy_data_dir(&f.home);
+        assert!(!f.target.join("settings.js").exists());
+    }
+
+    /// A file no one else can open while the returned value lives.
+    #[cfg(windows)]
+    fn hold_unreadable(path: &Path) -> fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(path)
+            .unwrap()
+    }
+
+    #[cfg(unix)]
+    fn hold_unreadable(path: &Path) -> impl Drop {
+        use std::os::unix::fs::PermissionsExt;
+        struct Held(PathBuf);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o600));
+            }
+        }
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+        Held(path.to_path_buf())
+    }
+
+    /// D12: a link back into its own folder made the copy recurse until the stack ran out.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_folder_is_left_out_and_a_link_to_a_file_is_copied() {
+        let f = fixture();
+        std::os::unix::fs::symlink(&f.legacy, f.legacy.join("accounts").join("loop")).unwrap();
+        std::os::unix::fs::symlink(
+            f.legacy.join("accounts.json"),
+            f.legacy.join("accounts").join("current.json"),
+        )
+        .unwrap();
+
+        import_legacy_data_dir(&f.home);
+        assert!(!f.target.join("accounts/loop").exists());
+        assert_eq!(
+            fs::read_to_string(f.target.join("accounts/current.json")).unwrap(),
+            r#"{"current":null}"#
+        );
+        assert!(f.target.join(LEGACY_IMPORT_MARKER).exists());
     }
 
     #[test]

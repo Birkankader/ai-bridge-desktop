@@ -284,7 +284,9 @@ export function PermissionBanner(props: Props) {
     ? t('permissionBanner.searchWeb', { provider: String(nativeProposal.provider ?? '') })
     : undefined;
   const nativeApplyTitle = !!permission.runId && nativeProposal?.tool === 'apply_task_result'
-    ? t('native.applyTask.title', { task: String(nativeProposal.title ?? '') })
+    ? typeof nativeProposal.mergeId === 'string'
+      ? t('native.applyTask.mergeTitle')
+      : t('native.applyTask.title', { task: String(nativeProposal.title ?? '') })
     : undefined;
   const nativePatchTitle = !!permission.runId && nativeProposal?.tool === 'apply_patch' && Array.isArray(nativeProposal.files)
     ? t('native.applyPatch.title', { count: nativeProposal.files.length })

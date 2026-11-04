@@ -272,8 +272,35 @@ fn a_file_without_a_grant_never_runs_and_settings_says_it_was_never_enabled() {
         .groups("PreToolUse", Some("run_command"))
         .is_empty());
     // Enabling grants exactly these bytes.
-    assert_eq!(hooks.enable().unwrap()["state"], "enabled");
+    assert_eq!(hooks.enable_as_shown().unwrap()["state"], "enabled");
     assert!(hooks.for_turn().enabled);
+}
+
+// B6: the file changed between the page drawing it and the click, and Enable granted commands
+// the user never saw.
+#[test]
+fn enable_grants_only_the_bytes_the_page_showed() {
+    let home = tempfile::tempdir().unwrap();
+    write_file(home.path(), sample());
+    let hooks = hooks_at(home.path());
+    let shown = hooks.view()["sha256"].as_str().unwrap().to_owned();
+    write_file(
+        home.path(),
+        json!({"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"unseen"}]}]}}),
+    );
+    let error = hooks.enable(Some(&shown)).unwrap_err();
+    assert!(
+        error.contains("changed since this page showed it"),
+        "{error}"
+    );
+    assert!(
+        hooks.enable(None).is_err(),
+        "a click with no digest grants nothing"
+    );
+    assert!(!hooks.for_turn().enabled);
+    assert_eq!(hooks.view()["state"], "notEnabled");
+    let now = hooks.view()["sha256"].as_str().unwrap().to_owned();
+    assert_eq!(hooks.enable(Some(&now)).unwrap()["state"], "enabled");
 }
 
 #[test]
@@ -281,7 +308,7 @@ fn a_digest_that_no_longer_matches_runs_nothing_and_settings_reports_it() {
     let home = tempfile::tempdir().unwrap();
     write_file(home.path(), sample());
     let hooks = hooks_at(home.path());
-    hooks.enable().unwrap();
+    hooks.enable_as_shown().unwrap();
     // The agent (or another program) rewrites the file: the old grant no longer describes it.
     write_file(
         home.path(),
@@ -302,7 +329,7 @@ fn adding_a_hook_moves_the_grant_only_when_it_matched_before_the_edit() {
     let home = tempfile::tempdir().unwrap();
     write_file(home.path(), sample());
     let hooks = hooks_at(home.path());
-    hooks.enable().unwrap();
+    hooks.enable_as_shown().unwrap();
     // An approved file: Settings' own edit keeps it enabled.
     let view = hooks
         .add(&json!({"event":"PostToolUse","matcher":"edit_file","command":"after"}))
@@ -345,7 +372,7 @@ fn deleting_one_hook_keeps_the_rest_and_a_broken_file_is_a_notice() {
     let home = tempfile::tempdir().unwrap();
     write_file(home.path(), sample());
     let hooks = hooks_at(home.path());
-    hooks.enable().unwrap();
+    hooks.enable_as_shown().unwrap();
     let view = hooks
         .add(&json!({"event":"Stop","command":"second"}))
         .unwrap();
@@ -368,7 +395,7 @@ fn the_last_delete_leaves_an_empty_file_not_an_enabled_one() {
     let home = tempfile::tempdir().unwrap();
     write_file(home.path(), sample());
     let hooks = hooks_at(home.path());
-    hooks.enable().unwrap();
+    hooks.enable_as_shown().unwrap();
     let view = hooks.view();
     let id = view["hooks"][0]["id"].as_str().unwrap().to_owned();
     let view = hooks.delete(&json!({"id":id})).unwrap();
@@ -426,4 +453,45 @@ fn a_broken_file_reports_its_notice_every_turn_for_the_chat_to_dedupe() {
     // of the same file is told as well.
     let first = hooks.for_turn().notice.expect("the first turn is told");
     assert_eq!(hooks.for_turn().notice.as_deref(), Some(first.as_str()));
+}
+
+// B4: a grant is this install's signature, so a grant file an older release or anything but Settings
+// wrote enables nothing until the user enables the file again.
+#[test]
+fn a_grant_this_install_did_not_sign_runs_nothing_until_enabled_again() {
+    let home = tempfile::tempdir().unwrap();
+    write_file(home.path(), sample());
+    let hooks = hooks_at(home.path());
+    let shown = hooks.view()["sha256"].as_str().unwrap().to_owned();
+    let grant = home
+        .path()
+        .join(".ai-bridge")
+        .join("native-hooks-grant.json");
+    for written in [
+        json!({"sha256": shown}),
+        json!({"sha256": shown, "hmac": "0".repeat(64)}),
+    ] {
+        std::fs::write(&grant, written.to_string()).unwrap();
+        assert_eq!(hooks.view()["state"], "notEnabled");
+        let turn = hooks.for_turn();
+        assert!(!turn.enabled);
+        assert!(
+            turn.notice.as_deref().unwrap().contains("older version"),
+            "{:?}",
+            turn.notice
+        );
+    }
+    assert_eq!(hooks.enable(Some(&shown)).unwrap()["state"], "enabled");
+    assert!(hooks.for_turn().enabled);
+    let signed: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&grant).unwrap()).unwrap();
+    assert_eq!(signed["hmac"].as_str().unwrap().len(), 64);
+    // The signature is this install's: both files copied into another data folder enable nothing.
+    let other = tempfile::tempdir().unwrap();
+    let folder = other.path().join(".ai-bridge");
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["native-hooks.json", "native-hooks-grant.json"] {
+        std::fs::copy(home.path().join(".ai-bridge").join(name), folder.join(name)).unwrap();
+    }
+    assert!(!hooks_at(other.path()).for_turn().enabled);
 }

@@ -95,6 +95,12 @@ pub struct NativeTask {
     pub result: Option<NativeTaskResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<Value>,
+    /// The agent file the task runs as; absent on a plain task and in older records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// The child's last note of what it does and why (`report_progress`); absent until it wrote one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<Value>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

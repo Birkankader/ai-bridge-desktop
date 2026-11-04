@@ -269,26 +269,19 @@ impl NativeRuntime {
                 .directory(cwd, root)?
                 .join("output")
                 .join(format!("delegation-{id}.txt"));
-            std::fs::create_dir_all(output.parent().unwrap())
-                .map_err(|_| "Could not save reconciled native result")?;
-            use std::io::Write;
-            if output.exists() {
-                if std::fs::read(&output).map_err(|_| "Native saved result unavailable")?
-                    != text.as_bytes()
-                {
-                    return Err(
-                        "Native saved result differs from its terminal child evidence".into(),
-                    );
+            // The child's journal is the evidence and the file only its copy: a copy a crash left half
+            // written, or that differs, is written again from the journal and the task asks to be
+            // inspected. Refusing here failed every later turn of the parent.
+            let saved = std::fs::read(&output).ok();
+            let replaced = saved
+                .as_deref()
+                .is_some_and(|saved| saved != text.as_bytes());
+            if saved.is_none() || replaced {
+                if replaced {
+                    tracing::warn!(task = %id, "a saved task result differs from its journal; written again");
                 }
-            } else {
-                let mut file = std::fs::OpenOptions::new()
-                    .create_new(true)
-                    .write(true)
-                    .open(&output)
+                crate::settings::atomic_json::atomic_write_bytes(&output, text.as_bytes(), false)
                     .map_err(|_| "Could not save reconciled native result")?;
-                file.write_all(text.as_bytes())
-                    .and_then(|_| file.sync_all())
-                    .map_err(|_| "Could not flush reconciled native result")?;
             }
             let head = child_records
                 .and_then(|r| r.last())
@@ -305,7 +298,7 @@ impl NativeRuntime {
                 .err()
                 .map(String::as_str)
                 .unwrap_or(message));
-            task["result"] = json!({"receiptId":format!("{id}-{}",head.as_u64().unwrap_or(0)),"text":&text[..end],"truncated":end<text.len(),"totalBytes":text.len(),"nextOffset":if end<text.len(){Some(end)}else{None},"outputPath":output,"sha256":super::super::mcp::digest(text.as_bytes()),"sourceHeadSeq":head,"sourceJournalSha256":std::fs::read(self.store.directory(cwd,&child)?.join("journal.jsonl")).map(|b|super::super::mcp::digest(&b)).unwrap_or_else(|_|super::super::mcp::digest(&[])),"inspectionRequired":uncertain || (isolated && !changes_ready)});
+            task["result"] = json!({"receiptId":format!("{id}-{}",head.as_u64().unwrap_or(0)),"text":&text[..end],"truncated":end<text.len(),"totalBytes":text.len(),"nextOffset":if end<text.len(){Some(end)}else{None},"outputPath":output,"sha256":super::super::mcp::digest(text.as_bytes()),"sourceHeadSeq":head,"sourceJournalSha256":std::fs::read(self.store.directory(cwd,&child)?.join("journal.jsonl")).map(|b|super::super::mcp::digest(&b)).unwrap_or_else(|_|super::super::mcp::digest(&[])),"inspectionRequired":uncertain || replaced || (isolated && !changes_ready)});
             if isolated {
                 task["result"]["changes"] = saved_changes.unwrap_or_else(|| json!({"schemaVersion":1,"state":"incomplete","appliedToSource":false,"error":"Saved worktree result is incomplete after interruption"}));
                 if task["workspace"]["state"] == "preparing" {
@@ -335,20 +328,22 @@ impl NativeRuntime {
             ));
         }
         if !repairs.is_empty() {
-            let journal = Mutex::new(self.store.open(cwd, root)?);
+            let journal = self.store.shared(cwd, root)?;
             for (run, event) in repairs {
                 self.emit(&journal, &run, event, None)?;
             }
         }
         Ok(())
     }
+    /// Brings the results a closed run left into this one. One that cannot be vouched for stays out,
+    /// and why is returned, while the others still come in; it used to stop all of them.
     pub fn recover_native_results(
         &self,
         cwd: &str,
         root: &str,
         new_run: &str,
         journal: &Mutex<store::Journal>,
-    ) -> Result<(), String> {
+    ) -> Result<Vec<String>, String> {
         let records = lock(journal).records.clone();
         let mut delivered = HashSet::<String>::new();
         for record in &records {
@@ -367,6 +362,7 @@ impl NativeRuntime {
         }
         let mut selected_run = None;
         let mut results = vec![];
+        let mut refused = vec![];
         for record in records
             .iter()
             .rev()
@@ -382,9 +378,10 @@ impl NativeRuntime {
             {
                 continue;
             }
-            let run = record["runId"]
-                .as_str()
-                .ok_or("Invalid historical root run")?;
+            let Some(run) = record["runId"].as_str() else {
+                refused.push(format!("{receipt}: Invalid historical root run"));
+                continue;
+            };
             if run == new_run {
                 continue;
             }
@@ -394,12 +391,19 @@ impl NativeRuntime {
             {
                 continue;
             }
-            let child = task["childSessionId"]
-                .as_str()
-                .ok_or("Invalid historical child")?;
-            let task_id = task["taskId"].as_str().ok_or("Invalid historical task")?;
-            self.verify_native_task(cwd, root, run, task_id, child)?;
-            self.verify_native_receipt(cwd, root, task)?;
+            let (Some(child), Some(task_id)) =
+                (task["childSessionId"].as_str(), task["taskId"].as_str())
+            else {
+                refused.push(format!("{receipt}: Invalid historical task"));
+                continue;
+            };
+            if let Err(error) = self
+                .verify_native_task(cwd, root, run, task_id, child)
+                .and_then(|_| self.verify_native_receipt(cwd, root, task))
+            {
+                refused.push(format!("{task_id}: {error}"));
+                continue;
+            }
             selected_run = Some(run.to_owned());
             results.push(task.clone());
             delivered.insert(receipt.into());
@@ -410,7 +414,7 @@ impl NativeRuntime {
         if let Some(source) = selected_run {
             self.emit(journal,new_run,json!({"type":"delegation_recovered_results","sourceRootRunId":source,"receiptIds":results.iter().map(|t|t["result"]["receiptId"].clone()).collect::<Vec<_>>(),"results":results}),None)?;
         }
-        Ok(())
+        Ok(refused)
     }
     pub fn verify_native_receipt(&self, cwd: &str, root: &str, task: &Value) -> Result<(), String> {
         let child = task["childSessionId"]
@@ -520,7 +524,7 @@ impl NativeRuntime {
             .ok_or("Native notice task invalid")?;
         let _admission = lock(&self.admission);
         self.verify_native_task(cwd, root, run, task, child)?;
-        let journal = Mutex::new(self.store.open(cwd, root)?);
+        let journal = self.store.shared(cwd, root)?;
         let child_run = lock(&journal)
             .records
             .iter()
@@ -664,7 +668,18 @@ impl NativeRuntime {
             "readOnly": row["readOnly"],
         })))
     }
+    /// `GET_NATIVE_TASKS`: the run's task group, and the chat's last merge of task results.
     pub fn native_tasks(
+        &self,
+        cwd: &str,
+        session: &str,
+        requested: Option<&str>,
+    ) -> Result<Value, String> {
+        let mut value = self.native_task_group(cwd, session, requested)?;
+        value["merge"] = crate::native::merge::board(self, cwd, session);
+        Ok(value)
+    }
+    fn native_task_group(
         &self,
         cwd: &str,
         session: &str,
@@ -1003,6 +1018,7 @@ impl NativeRuntime {
         approved: bool,
         network: bool,
         session: bool,
+        reason: Option<String>,
     ) -> Result<(), String> {
         self.native_task_execution_roots(cwd, root, run, task, child)?;
         let group = self
@@ -1026,7 +1042,8 @@ impl NativeRuntime {
                 session,
                 network,
                 rule: None,
-                reason: None,
+                // What the user typed on the child's card reaches the child's model, as on any card.
+                reason: reason.filter(|_| !approved),
                 secret: None,
             },
             true,

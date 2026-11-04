@@ -30,6 +30,7 @@ import { AttachMenu } from './AttachMenu';
 import { ModelSwitchOverlay, SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 import { NativeModelPicker } from './NativeModelPicker';
 import { ChatAgentNotice } from './ChatAgentNotice';
+import { FileSuggestionTrustNotice } from './FileSuggestionTrustNotice';
 import { ModelTag } from './ModelTag';
 import { PromptMenu } from './PromptMenu';
 import { EffortChip } from './EffortChip';
@@ -124,6 +125,7 @@ export const ChatInput = memo(function ChatInput() {
     addImageAttachment,
     addFileAttachment,
     addFolderAttachment,
+    addTeamAttachment,
     removeAttachment,
     clearAttachments,
     restoreAttachments,
@@ -837,6 +839,7 @@ export const ChatInput = memo(function ChatInput() {
         />
       )}
       <ChatAgentNotice />
+      <FileSuggestionTrustNotice />
       {/* A workspace window on a harness: the linked projects are not shared with the agent. */}
       {harnessIgnoresLinks && chatWorkspace && (
         <InputBanner message={tw('harness.linkedProjectsClaudeOnly')} />
@@ -990,6 +993,7 @@ export const ChatInput = memo(function ChatInput() {
                 addFolderAttachment={addFolderAttachment}
                 imagesEnabled={imagesEnabled}
                 foldersEnabled={harness !== 'native'}
+                addTeamAttachment={harness === 'native' ? addTeamAttachment : undefined}
                 isOpen={showAttachMenu}
                 onClose={() => setShowAttachMenu(false)}
               />

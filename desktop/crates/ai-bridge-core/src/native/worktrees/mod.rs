@@ -152,6 +152,34 @@ struct ResultManifest {
 fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
+/// The text of a saved side in its recorded encoding (a UTF-8 BOM dropped); none for binary.
+fn saved_text(bytes: &[u8], encoding: &str) -> Option<String> {
+    let units = |little: bool| {
+        bytes.chunks_exact(2).map(move |pair| {
+            if little {
+                u16::from_le_bytes([pair[0], pair[1]])
+            } else {
+                u16::from_be_bytes([pair[0], pair[1]])
+            }
+        })
+    };
+    match encoding {
+        "utf8" => String::from_utf8(bytes.to_vec()).ok(),
+        "utf8_bom" => String::from_utf8(
+            bytes
+                .strip_prefix(b"\xEF\xBB\xBF")
+                .unwrap_or(bytes)
+                .to_vec(),
+        )
+        .ok(),
+        "utf16_le" | "utf16_be" if bytes.len() % 2 == 0 => {
+            char::decode_utf16(units(encoding == "utf16_le"))
+                .collect::<Result<String, _>>()
+                .ok()
+        }
+        _ => None,
+    }
+}
 fn validate_hash(hash: &str) -> Result<(), String> {
     if hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
         Ok(())
@@ -1056,6 +1084,34 @@ impl Worktrees {
         }
         result
     }
+    /// Capture a merge worktree again, after the lead worked in it: the earlier result goes and a
+    /// new one is saved the same way. The blobs stay, since they are named by their content.
+    pub async fn recapture(
+        &self,
+        intent: &WorktreeIntent,
+        cancel: Arc<AtomicBool>,
+        deadline: Instant,
+        checkpoint_paths: &[PathBuf],
+    ) -> Result<CapturedChanges, String> {
+        let package = self.package(intent)?;
+        for name in ["result.json", "capture-error.json"] {
+            match fs::remove_file(package.join(name)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(format!("The earlier capture could not be removed: {error}"))
+                }
+                _ => {}
+            }
+        }
+        self.capture(intent, cancel, deadline, checkpoint_paths)
+            .await
+    }
+    /// A private folder in the package, outside the tree, for a merge's three-way inputs.
+    pub fn scratch_dir(&self, intent: &WorktreeIntent) -> Result<PathBuf, String> {
+        let scratch = self.package(intent)?.join("merge-scratch");
+        let _ = fs::remove_dir_all(&scratch);
+        create_private_dir(&scratch, false)?;
+        Ok(scratch)
+    }
     async fn capture_inner(
         &self,
         intent: &WorktreeIntent,
@@ -1355,6 +1411,32 @@ impl Worktrees {
         }
         Ok(page)
     }
+    /// Added and removed lines of one saved change, reading at most [budget] bytes across a page,
+    /// so a long list stays cheap. None for a binary, oversized or unverifiable side.
+    fn line_counts(
+        &self,
+        intent: &WorktreeIntent,
+        file: &ChangeFile,
+        budget: &mut usize,
+    ) -> Option<(usize, usize)> {
+        let mut text = |version: Option<&FileRecord>| -> Option<String> {
+            let Some(version) = version else {
+                return Some(String::new());
+            };
+            if version.bytes > MAX_APPLY_FILE_BYTES {
+                return None;
+            }
+            *budget = budget.checked_sub(version.bytes as usize)?;
+            let hash = version.sha256.as_deref()?;
+            let bytes = self
+                .read_verified_blob(intent, hash, version.bytes, 0, version.bytes)
+                .ok()?;
+            saved_text(&bytes, &version.encoding)
+        };
+        let before = text(file.before.as_ref())?;
+        let after = text(file.after.as_ref())?;
+        Some(crate::native::revert::line_counts(&before, &after))
+    }
     pub fn changes_page(&self, intent: &WorktreeIntent, offset: u64) -> Result<Value, String> {
         self.owner(intent)?;
         let workspace = self.workspace_saved(intent)?;
@@ -1364,7 +1446,12 @@ impl Worktrees {
             return Err("Offset out of range".into());
         }
         let end = (start + 100).min(result.files.len());
-        let files:Vec<Value>=result.files[start..end].iter().map(|f|json!({"fileId":f.file_id,"path":f.path,"change":f.change,"before":f.before.as_ref().map(FileRecord::version),"after":f.after.as_ref().map(FileRecord::version)})).collect();
+        let mut budget = MAX_APPLY_TOTAL_BYTES;
+        let files:Vec<Value>=result.files[start..end].iter().map(|f|{
+            let mut row=json!({"fileId":f.file_id,"path":f.path,"change":f.change,"before":f.before.as_ref().map(FileRecord::version),"after":f.after.as_ref().map(FileRecord::version)});
+            if let Some((added,removed))=self.line_counts(intent,f,&mut budget) { row["lines"]=json!({"added":added,"removed":removed}); }
+            row
+        }).collect();
         let changes = json!({"schemaVersion":1,"state":"ready","manifestSha256":hash,"baselineSha256":result.baseline_sha256,"capturedAt":result.captured_at,"changedFiles":result.files.len(),"appliedToSource":false});
         Ok(
             json!({"workspace":workspace,"changes":changes,"files":files,"nextOffset":if end<result.files.len(){Some(end)}else{None}}),

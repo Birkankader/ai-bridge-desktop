@@ -4,16 +4,17 @@ import { useTranslation } from '@/i18n';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
 
 /**
- * Toggles the Background tasks panel. Hidden until at least one workflow exists
- * this session; shows a running-count badge while workflows are in flight.
+ * Toggles the Background tasks panel of a Claude Code chat. Hidden until at least one workflow
+ * exists this session; shows a running-count badge while workflows are in flight.
  */
 export function BackgroundTasksButton() {
     const { t } = useTranslation('chat');
     const { tasks, runningTasks, panelOpen, openPanel, closePanel } = useWorkflowState();
     const native = useNativeTasks();
-    if (native?.isNative ? !native.group?.tasks.length : tasks.length === 0) return null;
+    // A built-in chat follows its tasks on the task board, which has its own button.
+    if (native?.isNative || tasks.length === 0) return null;
 
-    const runningCount = native?.isNative ? native.runningCount : runningTasks.length;
+    const runningCount = runningTasks.length;
 
     return (
         <button

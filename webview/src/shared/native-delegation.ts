@@ -54,6 +54,8 @@ export interface NativeTaskChangedFile {
   change: 'added' | 'modified' | 'deleted' | 'mode_changed';
   before: NativeTaskFileVersion | null;
   after: NativeTaskFileVersion | null;
+  /** Lines added and removed; absent for a binary or very large file. */
+  lines?: { added: number; removed: number };
 }
 export interface NativeTaskChangesPage {
   workspace: NativeTaskWorkspace | null;
@@ -146,6 +148,8 @@ export interface NativeTask {
   launchToolCallId: string;
   depth: 1;
   title: string;
+  /** The agent file the task runs as; absent on a plain task and in older records. */
+  agent?: string;
   status: NativeTaskStatus;
   createdAt: string;
   startedAt?: string;
@@ -159,6 +163,8 @@ export interface NativeTask {
   usage: NativeTaskUsage;
   readOnly: boolean;
   workspace?: NativeTaskWorkspace;
+  /** The child's latest note of what it is doing and why (`report_progress`), shown as written. */
+  progress?: { doing: string; why?: string; at: string };
   error?: string;
   pendingPermission?: {
     requestId: string;
@@ -198,6 +204,63 @@ export interface NativeTaskGroup {
   childUsage: NativeTaskUsage;
   /** Checked backend aggregate; older saved snapshots may not contain it. */
   totalUsage?: NativeTaskUsage;
+}
+
+/** A chat's last merge of task results (`merge_task_results`), as `GET_NATIVE_TASKS` sends it. */
+export interface NativeTaskMerge {
+  schemaVersion: 1;
+  mergeId: string;
+  /** Open: the merge worktree is one of the lead's folders. Applied: it is in the project. */
+  state: 'open' | 'applied';
+  runId: string;
+  sourceCwd: string;
+  tree: string;
+  tasks: Array<{ taskId: string; title?: string; changedFiles: number; merged: string[]; already: string[]; conflicts: NativeTaskMergeConflict[] }>;
+  /** What the lead has to resolve in the merge worktree; the reason is the core's own text. */
+  conflicts: NativeTaskMergeConflict[];
+  /** Tasks that could not be merged, with why. The others went in. */
+  skipped: Array<{ taskId: string; reason: string }>;
+  createdAt: string;
+  appliedAt?: string;
+}
+
+export interface NativeTaskMergeConflict {
+  path: string;
+  taskId: string;
+  title?: string;
+  reason: string;
+  /** The file carries conflict markers; otherwise it still has the earlier version. */
+  markers: boolean;
+}
+
+/** One step of a `propose_task_plan` plan, with the core's own field names. */
+export interface NativeTaskPlanStep {
+  id: string;
+  title: string;
+  /** An agent file's name; none is the general agent. */
+  agent?: string;
+  prompt: string;
+  context: string;
+  /** Globs relative to the project the step should keep to; none is the whole project. */
+  scope: string[];
+  read_only: boolean;
+  depends_on: string[];
+  /** `source`, or the id of a step it depends on whose saved changes it starts from. */
+  base: string;
+  /** Set by the user: a later plan of this chat keeps the step as it is. */
+  locked: boolean;
+}
+
+export interface NativeTaskPlan {
+  goal: string;
+  steps: NativeTaskPlanStep[];
+  max_parallel?: number;
+}
+
+/** Two writing steps that may change the same files at the same time. */
+export interface NativeTaskPlanWarning {
+  kind: 'scope';
+  steps: [string, string];
 }
 
 export interface NativeTaskScope {

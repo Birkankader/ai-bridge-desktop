@@ -158,6 +158,7 @@ async fn approve(rig: &TestRig, cwd: &str, title: &str) {
             true,
             false,
             false,
+            None,
         )
         .unwrap();
 }
@@ -187,9 +188,10 @@ async fn setup(
     (rig, cwd, gateway, flag, finished)
 }
 
-/// The time a sibling's approved edit takes, with Alpha's command running or not.
+/// The time a sibling's approved edit takes while Alpha's command runs. Stage 0 measured 19.9 s;
+/// since the lock split (3a) an edit in its own worktree does not wait for a sibling's command.
 #[tokio::test(flavor = "multi_thread")]
-async fn stage0_a_long_command_holds_a_siblings_approved_edit() {
+async fn stage0_a_long_command_no_longer_holds_a_siblings_approved_edit() {
     let probe = Probe {
         sleep: 20,
         beta_writes: true,
@@ -212,8 +214,8 @@ async fn stage0_a_long_command_holds_a_siblings_approved_edit() {
         .unwrap()
         .unwrap();
     assert!(
-        waited > Duration::from_secs(8),
-        "the edit did not wait: {waited:?}"
+        waited < Duration::from_secs(5),
+        "the edit waited for a sibling's command: {waited:?}"
     );
 }
 
@@ -301,10 +303,14 @@ async fn stage0_a_command_past_the_capture_budget_and_a_finished_sibling() {
             found["status"], found["error"], found["result"]["changes"]["state"]
         );
     }
-    // Beta only answered, and Alpha's command was fine: the whole group still goes down.
-    assert!(result.unwrap().unwrap().is_err());
-    assert_eq!(task(&rig, "Alpha").unwrap()["status"], "uncertain");
-    assert_eq!(task(&rig, "Beta").unwrap()["status"], "cancelled");
+    // H1: Beta's capture waited for Alpha's command without spending its budget on the wait, so a
+    // sound command and a sibling that only answered both finish, and the group stays up.
+    assert!(result.unwrap().unwrap().is_ok());
+    for title in ["Alpha", "Beta"] {
+        let found = task(&rig, title).unwrap();
+        assert_eq!(found["status"], "completed", "{found}");
+        assert_eq!(found["result"]["changes"]["state"], "ready", "{found}");
+    }
 }
 
 async fn left_alone(rig: &TestRig, leaving_to: &str, cwd: &str) -> bool {
@@ -340,9 +346,12 @@ async fn stage0_the_window_moves_to_another_chat_during_a_child() {
     .await;
     let alive = left_alone(&rig, "other", &cwd).await;
     println!("stage0 window moved to another chat, 31 s later the tree is alive: {alive}");
+    // H2: the window was only watching; Alpha's card still waits for an answer.
+    let waiting = task(&rig, "Alpha").is_some_and(|t| t["pendingPermission"].is_object());
     rig.services.native.stop("root");
     let _ = tokio::time::timeout(SLOW, finished).await;
-    assert!(!alive);
+    assert!(alive);
+    assert!(waiting);
 }
 
 /// The control: nothing is wrong with the clock or the run while another window stays on it.
@@ -388,7 +397,7 @@ async fn stage0_the_window_opens_a_child_chat() {
     println!("stage0 window opened the child chat, 31 s later the tree is alive: {alive}");
     rig.services.native.stop("root");
     let _ = tokio::time::timeout(SLOW, finished).await;
-    assert!(!alive);
+    assert!(alive);
 }
 
 /// The same with no children at all: a plain turn the window left.
@@ -410,7 +419,20 @@ async fn stage0_the_window_moves_to_another_chat_during_a_plain_turn() {
     wait_event(&rig, "permission_requested").await;
     let alive = left_alone(&rig, "other", &cwd).await;
     println!("stage0 window left a plain turn, 31 s later the turn is alive: {alive}");
+    // What the rail reads to show "Waiting for you" on a chat no window is on.
+    let pending = |rig: &TestRig| {
+        rig.services
+            .tasks
+            .limiter()
+            .snapshot()
+            .tasks
+            .iter()
+            .find(|t| t.session_id == "root")
+            .and_then(|t| t.native.as_ref()?.pending_permission_count)
+    };
+    let waiting = pending(&rig);
     rig.services.native.stop("root");
     let _ = tokio::time::timeout(SLOW, finished).await;
-    assert!(!alive);
+    assert!(alive);
+    assert_eq!(waiting, Some(1));
 }

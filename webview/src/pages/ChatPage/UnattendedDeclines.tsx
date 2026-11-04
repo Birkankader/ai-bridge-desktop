@@ -5,6 +5,7 @@ import type { EngineEvent, EngineEventEnvelope } from '@/shared';
 type Decline = Extract<EngineEvent, { type: 'unattended_decline' }>;
 export interface DeclineRow extends Decline {
   seq: number;
+  sessionId: string;
 }
 
 const SHOWN = 5;
@@ -16,9 +17,9 @@ const SHOWN = 5;
 export function declinesSinceTheUser(messages: readonly { nativeEvents?: EngineEventEnvelope[] }[]): DeclineRow[] {
   let rows: DeclineRow[] = [];
   for (const message of messages) {
-    for (const { event, seq } of message.nativeEvents ?? []) {
+    for (const { event, seq, sessionId } of message.nativeEvents ?? []) {
       if (event.type === 'turn_started' && !event.origin) rows = [];
-      else if (event.type === 'unattended_decline') rows.push({ ...event, seq });
+      else if (event.type === 'unattended_decline') rows.push({ ...event, seq, sessionId });
     }
   }
   return rows;
@@ -27,10 +28,11 @@ export function declinesSinceTheUser(messages: readonly { nativeEvents?: EngineE
 /** A compact list above the composer, for the user's return. The journal keeps the full record. */
 export function UnattendedDeclines({ messages }: { messages: readonly { nativeEvents?: EngineEventEnvelope[] }[] }) {
   const { t } = useTranslation('chat');
-  const [dismissed, setDismissed] = useState(0);
+  // A seq means something only in its own chat: the window keeps this list when it shows another one.
+  const [dismissed, setDismissed] = useState<{ sessionId: string; seq: number } | null>(null);
   const rows = useMemo(() => declinesSinceTheUser(messages), [messages]);
-  const last = rows[rows.length - 1]?.seq ?? 0;
-  if (rows.length === 0 || last <= dismissed) return null;
+  const newest = rows[rows.length - 1];
+  if (!newest || (dismissed?.sessionId === newest.sessionId && newest.seq <= dismissed.seq)) return null;
   return (
     <div data-unattended-declines role="status" className="py-1 text-[1.0385rem]">
       <div className="flex min-h-[28px] items-center gap-2 px-2 text-text-secondary">
@@ -38,7 +40,7 @@ export function UnattendedDeclines({ messages }: { messages: readonly { nativeEv
         <button
           type="button"
           className="shrink-0 rounded px-1.5 text-[0.923rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-          onClick={() => setDismissed(last)}
+          onClick={() => setDismissed({ sessionId: newest.sessionId, seq: newest.seq })}
         >
           {t('unattended.dismiss')}
         </button>

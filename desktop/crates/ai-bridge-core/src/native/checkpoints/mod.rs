@@ -36,6 +36,119 @@ fn overlaps(a: &[PathBuf], b: &[PathBuf]) -> bool {
     a.iter()
         .any(|a| b.iter().any(|b| a.starts_with(b) || b.starts_with(a)))
 }
+/// How an error names a chat the user has to open: its title, else what it was first asked, else
+/// its id. Quoted, so the name is never read as part of the sentence.
+fn chat_name(dir: &Path) -> String {
+    let title = std::fs::read_to_string(dir.join("title.txt"))
+        .ok()
+        .or_else(|| {
+            let index: Value =
+                serde_json::from_slice(&std::fs::read(dir.join("index.json")).ok()?).ok()?;
+            index["title"].as_str().map(str::to_owned)
+        })
+        .map(|title| title.trim().chars().take(80).collect::<String>())
+        .filter(|title| !title.is_empty());
+    let id = dir
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("\u{201c}{}\u{201d}", title.unwrap_or(id))
+}
+/// The same folders, in whatever order the chat lists them.
+fn same_roots(a: &[PathBuf], b: &[PathBuf]) -> bool {
+    a.len() == b.len() && a.iter().all(|root| b.contains(root))
+}
+/// How many recorded file changes one chat keeps for Restore. Past this the oldest settled ones are
+/// pruned at the start of a turn, with the blobs nothing kept names, so a chat that runs for days
+/// stays bounded on disk.
+const KEPT_MUTATIONS: usize = 2048;
+/// What pruning took: a restore to a turn at or before `through_seq`, and the whole-edit revert of a
+/// file it named, would be incomplete, so both are refused.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Pruned {
+    through_seq: u64,
+    paths: std::collections::BTreeSet<PathBuf>,
+}
+fn pruned_path(dir: &Path) -> PathBuf {
+    dir.join("checkpoints/pruned.json")
+}
+/// A record that cannot be read counts as everything pruned: a restore is refused, never partial.
+fn read_pruned(dir: &Path) -> Pruned {
+    match std::fs::read(pruned_path(dir)) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or(Pruned {
+            through_seq: u64::MAX,
+            paths: Default::default(),
+        }),
+        Err(_) => Pruned::default(),
+    }
+}
+fn prune(dir: &Path, keep: usize) -> Result<(), String> {
+    let mut all = read_manifests::<Mutation>(dir, "mutations")?;
+    if all.len() <= keep {
+        return Ok(());
+    }
+    all.sort_by_key(|m| m.intent_seq);
+    let excess = all.len() - keep;
+    let mut pruned = read_pruned(dir);
+    let mut removed = vec![];
+    // Only a settled change goes; one that still needs recovery stays, however old.
+    for m in all
+        .iter()
+        .take(excess)
+        .filter(|m| matches!(m.state.as_str(), "applied" | "not_applied" | "acknowledged"))
+    {
+        pruned.through_seq = pruned.through_seq.max(m.intent_seq);
+        pruned.paths.insert(m.canonical_root.join(&m.relative_path));
+        removed.push(m.mutation_id.clone());
+    }
+    if removed.is_empty() {
+        return Ok(());
+    }
+    // What goes is on record before it goes, so a restore never sees fewer changes without it.
+    write_json(&pruned_path(dir), &pruned)?;
+    for id in &removed {
+        match std::fs::remove_file(dir.join("checkpoints/mutations").join(format!("{id}.json"))) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error.to_string())
+            }
+            _ => {}
+        }
+    }
+    // A blob stays while any kept record names it, whatever field it is under.
+    let mut named = std::collections::HashSet::new();
+    for kind in ["mutations", "restores"] {
+        for manifest in read_manifests::<Value>(dir, kind)? {
+            hashes(&manifest, &mut named);
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(dir.join("checkpoints/blobs")) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name
+                .strip_suffix(".bin")
+                .is_some_and(|hash| !named.contains(hash))
+            {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    }
+    Ok(())
+}
+fn hashes(value: &Value, into: &mut std::collections::HashSet<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                if let (true, Some(hash)) = (key == "sha256", value.as_str()) {
+                    into.insert(hash.to_owned());
+                }
+                hashes(value, into);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|value| hashes(value, into)),
+        _ => {}
+    }
+}
 struct Operation {
     session: String,
     roots: Vec<PathBuf>,
@@ -295,18 +408,24 @@ impl Checkpoints {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => return Err(e.to_string()),
         };
-        for project in projects {
-            for session in std::fs::read_dir(project.map_err(|e| e.to_string())?.path())
-                .map_err(|e| e.to_string())?
-            {
-                let dir = session.map_err(|e| e.to_string())?.path();
+        // Only folders are chats here. A file such as the `desktop.ini` Windows writes is no chat
+        // and must not stop every turn of every chat.
+        let folders = |entries: std::fs::ReadDir| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .map(|entry| entry.path())
+        };
+        for project in folders(projects) {
+            let sessions = std::fs::read_dir(&project).map_err(|e| e.to_string())?;
+            for dir in folders(sessions) {
                 if except == Some(dir.as_path()) {
                     continue;
                 }
                 let restores = read_manifests::<Restore>(&dir, "restores")?;
                 for restore in &restores {
                     if !restore.terminal() && overlaps(roots, &restore.roots) {
-                        return Err("An unfinished file restore needs recovery before native work can continue.".into());
+                        return Err(format!("An unfinished file restore in the chat {} needs recovery before native work can continue. Open that chat to resolve it.", chat_name(&dir)));
                     }
                 }
                 for mutation in read_manifests::<Mutation>(&dir, "mutations")? {
@@ -327,7 +446,7 @@ impl Checkpoints {
                                 .matches(&scope, &path, false)
                                 .unwrap_or(false)
                         {
-                            return Err("An uncertain native file mutation needs recovery before native work can continue.".into());
+                            return Err(format!("An uncertain file change in the chat {} needs recovery before native work can continue. Open that chat to resolve it.", chat_name(&dir)));
                         }
                     }
                 }
@@ -360,11 +479,12 @@ impl Checkpoints {
         }
         let dir = runtime.store.directory(cwd, session)?;
         let mut mutations = read_manifests::<Mutation>(&dir, "mutations")?;
-        // Each task of a followed-up child has its own worktree: these roots answer for one of them.
-        let followed_up = runtime.store.has_follow_ups(cwd, session)?;
-        if followed_up {
-            mutations.retain(|m| roots.contains(&m.canonical_root));
-        }
+        // What was recorded for folders this chat does not have now is left alone, not refused: a
+        // folder taken off the chat, or away for a moment, must not stop every turn. When it is back,
+        // its records count again. Each task of a followed-up child has its own worktree, so these
+        // roots answer for one of them the same way. An unfinished restore still holds off work in
+        // the folders it names, through `check_recovery`, whichever roots this turn has.
+        mutations.retain(|m| roots.contains(&m.canonical_root));
         for m in &mut mutations {
             if m.schema_version != 1
                 || m.session_id != session
@@ -374,9 +494,11 @@ impl Checkpoints {
                 return Err("Checkpoint workspace changed or manifest is invalid".into());
             }
             let path = m.path()?;
-            m.before.bytes(&dir)?;
-            m.after.bytes(&dir)?;
+            // A record's blobs are checked where they are used, by a restore or a revert: one
+            // unreadable blob must not stop every turn, and reading every blob made the start of
+            // each turn grow with the chat.
             if m.state == "prepared" {
+                m.changed = true;
                 m.state = if m.before.matches(roots, &path, true).unwrap_or(false) {
                     "not_applied"
                 } else if m.after.matches(roots, &path, false).unwrap_or(false) {
@@ -401,11 +523,9 @@ impl Checkpoints {
             }
         }
         let mut restores = read_manifests::<Restore>(&dir, "restores")?;
-        if followed_up {
-            restores.retain(|r| r.roots == roots);
-        }
+        restores.retain(|r| same_roots(&r.roots, roots));
         for r in &mut restores {
-            if r.schema_version != 1 || r.session_id != session || r.roots != roots {
+            if r.schema_version != 1 || r.session_id != session {
                 return Err("Restore workspace changed or manifest is invalid".into());
             }
             r.path(&dir)?;
@@ -446,6 +566,7 @@ impl Checkpoints {
                     .any(|r| r.restore_id == mutation.mutation_id && r.state == "resolved")
             {
                 mutation.state = "acknowledged".into();
+                mutation.changed = true;
             }
         }
         mutations.sort_by_key(|m| m.intent_seq);
@@ -502,6 +623,9 @@ impl Checkpoints {
             .filter(|m| m.path().is_ok_and(|candidate| candidate == path))
             .collect::<Vec<_>>();
         let first = selected.first().ok_or("The agent did not edit this file")?;
+        if read_pruned(&dir).paths.contains(path) {
+            return Err("The oldest edits of this file were pruned to bound the chat's size, so the bytes before the agent's edits are not kept.".into());
+        }
         let last = selected.last().unwrap();
         let before = first.before.bytes(&dir)?;
         let after = last.after.bytes(&dir)?;
@@ -629,6 +753,9 @@ impl Checkpoints {
         let turn = selected["seq"].as_u64().ok_or("Invalid checkpoint turn")?;
         let seq = journal_seq(&records);
         let mut conflicts = vec![];
+        if turn <= read_pruned(&dir).through_seq {
+            conflicts.push(json!({"path":"","reason":"This checkpoint is older than the file changes this chat keeps: the oldest were pruned to bound its size, so restoring it would be incomplete."}));
+        }
         if self.gate.conflict(session, roots) {
             conflicts.push(json!({"path":"","reason":"A native turn or restore is running in an overlapping workspace."}));
         }
@@ -1014,7 +1141,7 @@ impl Checkpoints {
         r: &Restore,
         event: Value,
     ) -> Result<(), String> {
-        let journal = Mutex::new(runtime.store.open(cwd, &r.session_id)?);
+        let journal = runtime.store.shared(cwd, &r.session_id)?;
         runtime.emit(&journal, &r.restore_id, event, None)
     }
     fn notice(
@@ -1083,17 +1210,25 @@ impl Checkpoints {
             if mutation.state == "uncertain" {
                 return Err("An uncertain native file mutation requires recovery".into());
             }
-            write_json(
-                &dir.join("checkpoints/mutations")
-                    .join(format!("{}.json", mutation.mutation_id)),
-                &mutation,
-            )?;
+            // Only a record this reading settled: rewriting every one, each with a sync, made the
+            // start of every turn grow with the chat.
+            if mutation.changed {
+                write_json(
+                    &dir.join("checkpoints/mutations")
+                        .join(format!("{}.json", mutation.mutation_id)),
+                    &mutation,
+                )?;
+            }
         }
         for restore in &mut restores {
             if !restore.terminal() {
                 return Err("An unfinished file restore requires recovery".into());
             }
             self.notice(runtime, cwd, &dir, restore)?;
+        }
+        // Bounding the ledger is housekeeping: it never costs the turn.
+        if let Err(error) = prune(&dir, KEPT_MUTATIONS) {
+            tracing::warn!(%error, "the checkpoint ledger could not be pruned");
         }
         Ok(())
     }

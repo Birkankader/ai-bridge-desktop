@@ -452,6 +452,8 @@ async fn admit_native(
     // written and journaled.
     if let Some(attachments) = prompt.attachments.as_deref().filter(|all| !all.is_empty()) {
         crate::native::validate_attachments(attachments)?;
+        // A team template that is gone refuses the send now, not the turn after it.
+        services.native.resolve_team_attachments(attachments)?;
     }
     // Validate the storage/workspace identity before acknowledging a queued send.
     services.native.store.directory(cwd, id)?;
@@ -1028,6 +1030,24 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
             control_request_id.as_deref().unwrap_or(""),
             &tool_use_id,
             answers,
+        );
+        if let Some(result) = answered {
+            match result {
+                Ok(()) => ctx.ack(&request, fields([("status", "ok".into())])),
+                Err(error) => error_ack(&ctx, &request, error),
+            }
+            return Ok(());
+        }
+    }
+    // A built-in chat's plan of tasks, approved with the plan as the user left it on the card. A
+    // rejected plan is a plain decline below.
+    if let Some(plan) = payload.get("plan").filter(|_| approved) {
+        let answered = services.engine.answer_task_plan(
+            &session_id,
+            payload.get("runId").and_then(Value::as_str).unwrap_or(""),
+            control_request_id.as_deref().unwrap_or(""),
+            &tool_use_id,
+            plan,
         );
         if let Some(result) = answered {
             match result {

@@ -16,6 +16,7 @@ import { hasCommandCalls } from './changes/sessionChanges';
 import { PermissionBanner } from './PermissionBanner';
 import { SecretRequestCard } from './PermissionBanner/SecretRequestCard';
 import { NewChatOfferCard } from './PermissionBanner/NewChatOfferCard';
+import { TaskPlanCard } from './PermissionBanner/TaskPlanCard';
 import { AskUserQuestionInputPanel } from './AskUserQuestionInputPanel';
 import { AcceptPlanPanel } from './AcceptPlanPanel';
 import { BannerArea } from './BannerArea';
@@ -73,6 +74,10 @@ import { JournalStatusLine } from './JournalStatusLine';
 import { NativeProcessesBar } from './NativeProcessesBar';
 import { ChatFindBar } from './find/ChatFindBar';
 import { QuoteSelectionButton } from './QuoteSelectionButton';
+import { TaskBoard } from './taskBoard/TaskBoard';
+import { setBoardOpen, toggleBoard, useBoardOpen } from './taskBoard/boardState';
+import { useTaskBoardLayout } from './taskBoard/useTaskBoardLayout';
+import { useAutoOpenBoard } from './taskBoard/useAutoOpenBoard';
 
 export function ChatPage() {
   return (
@@ -115,6 +120,12 @@ function ChatPageContent() {
   const waitingForUser = !!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length);
   useTaskbarState(isStreaming || waitingForUser, waitingForUser);
   const harness = resolveChatHarness(currentSession, settings[SettingKey.HARNESS], currentSessionHarness);
+  // The task board: on the inline end of a built-in chat, beside it or, in a narrow window, over it.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const boardShown = useBoardOpen() && harness === 'native';
+  const board = useTaskBoardLayout(pageRef, boardShown);
+  // Work starting opens it by itself, once a run, unless the user closed it in this chat.
+  useAutoOpenBoard(currentSessionId, harness === 'native' ? nativeTasks?.group : null);
   useEffect(() => {
     const handler = () => {
       if (harness !== 'native') void queryClient.invalidateQueries({ queryKey: MCP_SERVERS_QUERY_KEY });
@@ -443,9 +454,23 @@ function ChatPageContent() {
     return () => window.removeEventListener('keydown', handler, true);
   }, []);
 
+  // The task board's key, wherever focus is. A chat on another agent has no board to show.
+  useEffect(() => {
+    if (harness !== 'native') return;
+    const handler = (event: KeyboardEvent) => {
+      if (!shortcutMatches('toggle-task-board', event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggleBoard(currentSessionId);
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, [harness, currentSessionId]);
+
   return (
     <ChatHarnessContext.Provider value={harness}>
-    <div className="flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}>
+    <div ref={pageRef} className="flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}
+      style={boardShown && board.docked ? { paddingInlineEnd: board.width } : undefined}>
       {/* This root fills the box it is given: the app shell's main area, or the window when there
           is no shell. (It used to be fixed to the viewport, which put it under the session rail.) */}
       {/* The transcript starts below the toolbar. */}
@@ -509,6 +534,13 @@ function ChatPageContent() {
                     permission={pendingPermission}
                     onSubmit={(secret) => approvePermission(pendingPermission.controlRequestId, { secret })}
                     onDeny={() => denyPermission(pendingPermission.controlRequestId)}
+                />
+              ) : pendingPermission?.toolName === 'propose_task_plan' && pendingPermission.runId ? (
+                <TaskPlanCard
+                    key={pendingPermission.controlRequestId}
+                    permission={pendingPermission}
+                    onApprove={(plan) => approvePermission(pendingPermission.controlRequestId, { plan })}
+                    onReject={(reason) => denyPermission(pendingPermission.controlRequestId, reason)}
                 />
               ) : pendingPermission?.toolName === 'offer_new_chat' && pendingPermission.runId ? (
                 <NewChatOfferCard
@@ -576,6 +608,8 @@ function ChatPageContent() {
           {childChat ? <ChildChatBar parent={childChat} active={isStreaming || waitingForUser} /> : <ChatInput />}
         </div>
 
+      {boardShown && <TaskBoard onClose={() => setBoardOpen(false, currentSessionId)} goal={goal} width={board.width} onWidth={board.setWidth}
+        docked={board.docked} top={headerHeight} leadChat={childChat ? { rootSessionId: childChat.rootSessionId } : null} />}
       <BackgroundTasksPanel />
       <ScheduledMessagesPanel />
       <ScheduledMessageEditOverlay />

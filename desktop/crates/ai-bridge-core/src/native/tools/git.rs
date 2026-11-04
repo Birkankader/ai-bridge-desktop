@@ -218,7 +218,7 @@ pub(super) async fn read(
     }
     let argv = owned.iter().map(String::as_str).collect::<Vec<_>>();
     let command = owned.join(" ");
-    let (text, truncated, exit_error, stderr) =
+    let (mut text, truncated, exit_error, stderr) =
         match git.exec(&working_dir, &blanks, &argv, GIT_LIMIT).await {
             Ok(result) => (result.stdout, false, false, result.stderr),
             Err(GitError::Failed(error)) => {
@@ -243,7 +243,14 @@ pub(super) async fn read(
             }
             Err(error) => return Err(format!("Git command failed: {error}")),
         };
+    let mut withheld = Vec::new();
+    if name == "git_diff" {
+        (text, withheld) = withhold_secret_diffs(&text);
+    }
     let mut value = result_text(context, &text)?;
+    if !withheld.is_empty() {
+        value["withheld"] = json!(withheld);
+    }
     value["command"] = json!(command);
     value["truncated"] = json!(value["truncated"] == true || truncated);
     value["exitError"] = json!(exit_error);
@@ -251,6 +258,45 @@ pub(super) async fn read(
         value["stderr"] = json!(stderr);
     }
     Ok(value)
+}
+
+/// The lines `read_file` asks for before it returns them must not reach the model through a diff: a
+/// tracked `.env.production` or `.npmrc` that changed is shown by name only, and its changes are left
+/// out. The same names as `read_file` (`paths::is_secret_file`), on either side of a rename.
+fn withhold_secret_diffs(diff: &str) -> (String, Vec<String>) {
+    let mut out = String::with_capacity(diff.len());
+    let mut withheld = Vec::new();
+    let mut skipping = false;
+    for line in diff.split_inclusive('\n') {
+        if let Some(header) = line.strip_prefix("diff --git ") {
+            let header = header.trim_end();
+            // `a/<old> b/<new>`, each quoted when it holds unusual characters.
+            let split = header.rfind(" b/").or_else(|| header.rfind(" \"b/"));
+            let sides = match split {
+                Some(at) => [&header[..at], &header[at + 1..]],
+                None => [header, header],
+            };
+            skipping = sides.iter().any(|side| {
+                let side = side.trim_matches('"');
+                let name = side.rsplit('/').next().unwrap_or(side);
+                paths::is_secret_file(Path::new(name))
+            });
+            out.push_str(line);
+            if skipping {
+                let shown = sides[1].trim_matches('"');
+                let shown = shown.strip_prefix("b/").unwrap_or(shown);
+                withheld.push(shown.to_owned());
+                out.push_str(
+                    "# AI Bridge: the changes of this file are not shown, because its name says it holds secrets. read_file shows it after the user approves.\n",
+                );
+            }
+            continue;
+        }
+        if !skipping {
+            out.push_str(line);
+        }
+    }
+    (out, withheld)
 }
 
 /// The author a commit will carry. It is part of the exact approval tuple.
@@ -407,14 +453,24 @@ async fn changed_paths(
         &["status", "--porcelain=v1", "-z", "--ignore-submodules=all"],
     )
     .await?;
+    Ok(status_paths(&text))
+}
+
+/// The paths of `git status --porcelain=v1 -z`. Each record is `XY <path>`; a rename or a copy is
+/// followed by its original path, a record of its own with no status in front.
+fn status_paths(text: &str) -> Vec<String> {
     let mut paths = Vec::new();
-    for entry in text.split('\0').filter(|entry| !entry.is_empty()) {
-        // `-z` records are `XY <path>`; a rename adds the original path as the next record.
-        if entry.len() > 3 {
-            paths.push(entry[3..].to_owned());
+    let mut records = text.split('\0').filter(|entry| !entry.is_empty());
+    while let Some(entry) = records.next() {
+        let (Some(status), Some(path)) = (entry.get(..2), entry.get(3..)) else {
+            continue;
+        };
+        paths.push(path.to_owned());
+        if status.contains(['R', 'C']) {
+            paths.extend(records.next().map(str::to_owned));
         }
     }
-    Ok(paths)
+    paths
 }
 
 async fn staged_paths(
@@ -1010,6 +1066,53 @@ mod tests {
         let missing = resolve_identity(&git, &cwd, &[], (None, None), &[]).await;
         assert!(missing.is_err());
         assert!(missing.unwrap_err().contains("user.name"));
+    }
+
+    /// D1: the original path of a rename has no status in front of it. Read as one, a name such as
+    /// `öğrenci.txt` was cut inside a letter and the turn ended in a panic.
+    #[test]
+    fn a_renamed_files_original_path_is_read_whole() {
+        assert_eq!(
+            status_paths(
+                "R  yeni.txt\0öğrenci.txt\0 M ab.txt\0C  kopya.txt\0asıl.txt\0?? çiçek.md\0"
+            ),
+            [
+                "yeni.txt",
+                "öğrenci.txt",
+                "ab.txt",
+                "kopya.txt",
+                "asıl.txt",
+                "çiçek.md"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_staged_rename_of_a_non_ascii_name_is_listed_by_status() {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let status = std::process::Command::new("git")
+                .args(["-c", "user.name=T", "-c", "user.email=t@example.invalid"])
+                .args(args)
+                .current_dir(repo.path())
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .env(
+                    "GIT_CONFIG_GLOBAL",
+                    if cfg!(windows) { "NUL" } else { "/dev/null" },
+                )
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        std::fs::write(repo.path().join("öğrenci.txt"), "ad\n").unwrap();
+        git(&["add", "."]);
+        git(&["commit", "-q", "-m", "first"]);
+        git(&["mv", "öğrenci.txt", "yeni.txt"]);
+        let cwd = repo.path().to_string_lossy().into_owned();
+        let mut paths = changed_paths(&SafeGit::new(), &cwd, &[]).await.unwrap();
+        paths.sort();
+        assert_eq!(paths, ["yeni.txt", "öğrenci.txt"]);
     }
 
     #[test]

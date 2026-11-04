@@ -182,6 +182,10 @@ impl Services {
             sessions.on_cleanup(move |session_id| {
                 limiter.cancel_session(session_id);
             });
+            // A built-in chat's next message still waiting in the queue is kept with it: the
+            // window that left was only watching.
+            let limiter = tasks.limiter().clone();
+            sessions.keep_while(move |session_id| limiter.has_task(session_id));
         }
         let scheduled = Scheduler::new(
             &paths.data_dir(),
@@ -284,6 +288,8 @@ impl Services {
         // Where a provider key can live is the host's answer, never a guess in the core.
         native.set_host(Arc::clone(&host));
         native.config.set_credential_store(host.credential_store());
+        // The key that signs the user's grants lives where the host keeps secrets.
+        crate::native::grant_key::set_credential_store(&paths.data_dir(), host.credential_store());
         native
             .web_search
             .set_credential_store(host.credential_store());

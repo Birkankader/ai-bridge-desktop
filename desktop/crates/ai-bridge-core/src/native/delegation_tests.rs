@@ -285,6 +285,7 @@ async fn native_delegation_real_children_permission_results_and_synthesis_limit_
         let gateway = ConcurrentGateway::new(limit == 3).await;
         configure(&rig, &gateway.gateway, "root", &cwd);
         rig.services.tasks.limiter().set_limit(limit).unwrap();
+        child_concurrency(&rig, limit);
         let finished = start(&rig, "root", &cwd).await;
         if limit == 3 {
             tokio::time::timeout(WORKTREE_READY_TIMEOUT, async {
@@ -327,6 +328,7 @@ async fn native_delegation_real_children_permission_results_and_synthesis_limit_
                 true,
                 false,
                 false,
+                None,
             )
         };
         assert!(answer("foreign-child").is_err());
@@ -450,6 +452,10 @@ async fn native_delegation_real_children_permission_results_and_synthesis_limit_
                 )
                 .unwrap();
             assert_eq!(preview["canRestore"], true);
+            // A2: the root is busy with a turn of its own while the child is restored. The notice the
+            // restore mirrors into the root goes through the root's one handle, the turn's next record
+            // takes the next seq, and the root journal still opens.
+            let running_root = native.store.shared(&cwd, "root").unwrap();
             native
                 .checkpoints
                 .restore(
@@ -461,6 +467,15 @@ async fn native_delegation_real_children_permission_results_and_synthesis_limit_
                 )
                 .await
                 .unwrap();
+            native
+                .emit(
+                    &running_root,
+                    "root-live-run",
+                    json!({"type":"text_delta","text":"still working"}),
+                    None,
+                )
+                .unwrap();
+            drop(running_root);
             let after = native.store.read(&cwd, "root").unwrap();
             assert_eq!(
                 super::super::compaction::context::source(&after, &Default::default(), cut),
@@ -577,6 +592,7 @@ async fn native_delegation_root_stop_joins_permission_and_queued_children_before
     let gateway = ConcurrentGateway::new(false).await;
     configure(&rig, &gateway.gateway, "root", &cwd);
     rig.services.tasks.limiter().set_limit(1).unwrap();
+    child_concurrency(&rig, 1);
     let finished = start(&rig, "root", &cwd).await;
     tokio::time::timeout(WORKTREE_READY_TIMEOUT, async {
         loop {
@@ -668,7 +684,7 @@ async fn native_delegation_root_stop_joins_permission_and_queued_children_before
     );
 }
 #[tokio::test]
-async fn native_delegation_last_view_grace_cancels_tree_two_views_retain_it() {
+async fn native_delegation_the_tree_outlives_every_view_and_stops_only_on_stop() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("delegation-views");
     let gateway = ConcurrentGateway::new(false).await;
@@ -696,10 +712,18 @@ async fn native_delegation_last_view_grace_cancels_tree_two_views_retain_it() {
     rig.services.sessions.unsubscribe("native-window");
     tokio::time::advance(Duration::from_secs(31)).await;
     assert!(rig.services.native.active("root"));
+    // H2: the last view leaving used to cancel the tree after the grace period. A view only
+    // watches, so the tree goes on for as long as nobody stops it.
     rig.services.sessions.unsubscribe("second-view");
-    tokio::task::yield_now().await;
-    tokio::time::advance(Duration::from_secs(31)).await;
+    for _ in 0..4 {
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(31)).await;
+    }
     tokio::time::resume();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(rig.services.native.active("root"));
+    assert!(rig.services.sessions.get_session("root").is_some());
+    rig.services.native.stop("root");
     assert!(tokio::time::timeout(Duration::from_secs(60), finished)
         .await
         .unwrap()
@@ -764,6 +788,7 @@ async fn native_delegation_mcp_child_uses_exact_root_visible_approval_and_preser
             true,
             false,
             false,
+            None,
         )
         .unwrap();
     tokio::time::timeout(Duration::from_secs(60), finished)
@@ -959,6 +984,7 @@ fn approve_child(rig: &TestRig, cwd: &str, task: &Value) {
             true,
             false,
             false,
+            None,
         )
         .unwrap();
 }
@@ -1191,6 +1217,193 @@ async fn native_delegation_restart_copies_terminal_evidence_once_without_replayi
             .count(),
         1
     );
+}
+
+/// D9: one result whose source could not be vouched for stopped every other result from coming back,
+/// and the same notice was added at every turn.
+#[tokio::test]
+async fn one_result_that_cannot_be_vouched_for_leaves_the_others_and_is_said_once() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-recover-one-bad");
+    let gateway = ConcurrentGateway::new(false).await;
+    configure(&rig, &gateway.gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start(&rig, "root", &cwd).await;
+    let permission = pending_child(&rig).await;
+    approve_child(&rig, &cwd, &permission);
+    finished.await.unwrap().unwrap();
+    let root_dir = rig.services.native.store.directory(&cwd, "root").unwrap();
+    let kept = rig
+        .services
+        .native
+        .store
+        .read(&cwd, "root")
+        .unwrap()
+        .into_iter()
+        .filter(|record| {
+            let event = &record["event"];
+            !(matches!(
+                event["type"].as_str(),
+                Some("delegation_finished" | "delegation_results")
+            ) || event["type"] == "delegation_task_updated"
+                && super::super::delegation::terminal(
+                    event["task"]["status"].as_str().unwrap_or(""),
+                ))
+        })
+        .collect::<Vec<_>>();
+    std::fs::write(
+        root_dir.join("journal.jsonl"),
+        kept.iter().map(|r| format!("{r}\n")).collect::<String>(),
+    )
+    .unwrap();
+    let reloaded = reload(&rig);
+    let snapshot = reloaded.native_tasks(&cwd, "root", None).unwrap();
+    let tasks = snapshot["group"]["tasks"].as_array().unwrap().clone();
+    let beta = tasks
+        .iter()
+        .find(|task| task.to_string().contains("BETA_RESULT"))
+        .unwrap();
+    // The beta child's saved history is no longer what its receipt names.
+    let beta_journal = reloaded
+        .store
+        .directory(&cwd, beta["childSessionId"].as_str().unwrap())
+        .unwrap()
+        .join("journal.jsonl");
+    let text = std::fs::read_to_string(&beta_journal).unwrap();
+    let (first, rest) = text.split_once('\n').unwrap();
+    let mut first: Value = serde_json::from_str(first).unwrap();
+    first["edited"] = json!(true);
+    std::fs::write(&beta_journal, format!("{first}\n{rest}")).unwrap();
+    for (index, message) in ["Use the saved reports", "Again"].into_iter().enumerate() {
+        reloaded
+            .execute(
+                turn("root", &cwd, message),
+                &format!("recover-one-bad-{index}"),
+            )
+            .await
+            .unwrap();
+    }
+    let records = reloaded.store.read(&cwd, "root").unwrap();
+    let recovered = records
+        .iter()
+        .filter(|r| r["event"]["type"] == "delegation_recovered_results")
+        .flat_map(|r| r["event"]["results"].as_array().unwrap().iter())
+        .collect::<Vec<_>>();
+    assert_eq!(recovered.len(), 1, "{recovered:?}");
+    assert!(recovered[0].to_string().contains("ALPHA_RESULT"));
+    let notices = records
+        .iter()
+        .filter(|r| {
+            r["event"]["type"] == "hook_notice"
+                && r["event"]["message"]
+                    .as_str()
+                    .is_some_and(|m| m.starts_with("Results of an earlier delegated task"))
+        })
+        .count();
+    assert_eq!(notices, 1);
+}
+
+// E4: what the user typed when declining a child's card never reached the child's model.
+#[tokio::test]
+async fn a_childs_declined_card_carries_what_the_user_said() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-decline-reason");
+    let gateway = ConcurrentGateway::new(false).await;
+    configure(&rig, &gateway.gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start(&rig, "root", &cwd).await;
+    let task = pending_child(&rig).await;
+    let p = &task["pendingPermission"];
+    rig.services
+        .native
+        .answer_native_task(
+            &cwd,
+            "root",
+            task["rootRunId"].as_str().unwrap(),
+            task["taskId"].as_str().unwrap(),
+            task["childSessionId"].as_str().unwrap(),
+            task["childRunId"].as_str().unwrap(),
+            p["requestId"].as_str().unwrap(),
+            p["toolCallId"].as_str().unwrap(),
+            false,
+            false,
+            false,
+            Some("Use the staging folder".into()),
+        )
+        .unwrap();
+    finished.await.unwrap().unwrap();
+    let child = rig
+        .services
+        .native
+        .store
+        .read(&cwd, task["childSessionId"].as_str().unwrap())
+        .unwrap();
+    assert!(child.iter().any(|r| r["event"]["type"] == "tool_result"
+        && r["event"]["content"]
+            .to_string()
+            .contains("declined this tool action and said: Use the staging folder")));
+}
+
+// A5: a crash while a result file was written left part of it, and at the next start the difference
+// from the child's journal was an error that failed every later turn of the parent.
+#[tokio::test]
+async fn a_half_written_task_result_is_written_again_from_the_childs_journal() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-half-result");
+    let gateway = ConcurrentGateway::new(false).await;
+    configure(&rig, &gateway.gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start(&rig, "root", &cwd).await;
+    let permission = pending_child(&rig).await;
+    approve_child(&rig, &cwd, &permission);
+    finished.await.unwrap().unwrap();
+    let root_dir = rig.services.native.store.directory(&cwd, "root").unwrap();
+    let kept = rig
+        .services
+        .native
+        .store
+        .read(&cwd, "root")
+        .unwrap()
+        .into_iter()
+        .filter(|record| {
+            let event = &record["event"];
+            !(matches!(
+                event["type"].as_str(),
+                Some("delegation_finished" | "delegation_results")
+            ) || event["type"] == "delegation_task_updated"
+                && super::super::delegation::terminal(
+                    event["task"]["status"].as_str().unwrap_or(""),
+                ))
+        })
+        .map(|r| format!("{r}\n"))
+        .collect::<String>();
+    std::fs::write(root_dir.join("journal.jsonl"), kept).unwrap();
+    let outputs = std::fs::read_dir(root_dir.join("output"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect::<Vec<_>>();
+    assert!(!outputs.is_empty());
+    for output in &outputs {
+        std::fs::write(output, b"ALP").unwrap();
+    }
+    let reloaded = reload(&rig);
+    let snapshot = reloaded.native_tasks(&cwd, "root", None).unwrap();
+    let tasks = snapshot["group"]["tasks"].as_array().unwrap();
+    assert!(tasks
+        .iter()
+        .all(|t| t["status"] == "completed" && t["result"]["inspectionRequired"] == true));
+    let saved = outputs
+        .iter()
+        .map(|output| std::fs::read_to_string(output).unwrap())
+        .collect::<String>();
+    assert!(saved.contains("ALPHA_RESULT") && saved.contains("BETA_RESULT"));
+    reloaded
+        .execute(
+            turn("root", &cwd, "Go on with the saved reports"),
+            "after-half-result",
+        )
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -1588,6 +1801,7 @@ async fn native_delegation_resuming_parent_terminates_before_unrelated_capacity_
     let gateway = ConcurrentGateway::new(true).await;
     configure(&rig, &gateway.gateway, "root", &cwd);
     rig.services.tasks.limiter().set_limit(1).unwrap();
+    child_concurrency(&rig, 1);
     let finished = start(&rig, "root", &cwd).await;
     tokio::time::timeout(WORKTREE_READY_TIMEOUT, async {
         while gateway.arrived.load(Ordering::SeqCst) < 1 {
@@ -1857,12 +2071,30 @@ async fn native_delegation_invalid_controls_do_not_start_a_lifecycle_or_consume_
     }
 }
 
+/// How many children of a run work at once, merged into the settings file `configure` wrote.
+pub(super) fn child_concurrency(rig: &TestRig, value: u32) {
+    let file = rig.paths.data_dir().join("settings.js");
+    let mut settings = std::fs::read_to_string(&file)
+        .ok()
+        .and_then(|source| crate::settings::app::parse_settings_source(&source).ok())
+        .unwrap_or_default();
+    settings.insert(
+        crate::native::delegation::concurrency::SETTING.into(),
+        json!(value),
+    );
+    std::fs::write(
+        &file,
+        format!("export default {};", Value::Object(settings)),
+    )
+    .unwrap();
+}
+
 /// Write the global hooks file and grant it, as the user's Enable click does.
 fn install_hooks(rig: &TestRig, document: Value) {
     let dir = rig.paths.data_dir();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("native-hooks.json"), document.to_string()).unwrap();
-    rig.services.native.hooks.enable().unwrap();
+    rig.services.native.hooks.enable_as_shown().unwrap();
 }
 
 /// A command that exits 2 with `reason` on stderr, in the platform's default shell.
@@ -2398,4 +2630,186 @@ async fn a_follow_up_to_a_child_that_edited_keeps_its_changes_in_a_new_worktree(
     assert_eq!(summary["files"].as_array().unwrap().len(), 2, "{summary}");
     let rows = native.child_sessions(&cwd, "root").unwrap();
     assert_eq!(rows.len(), 1, "{rows:?}");
+}
+
+/// D6: an agent file's allow-list could not name an MCP tool, whose model name is a hash, so every MCP
+/// tool fell out of the child. It names them as Claude Code does.
+#[test]
+fn an_agent_file_names_mcp_tools_as_claude_code_does() {
+    use super::super::mcp::{config::Server, Route, ToolsetSnapshot};
+    let route = |server: &str, tool: &str| {
+        let server: Server = serde_json::from_value(json!({
+            "id": format!("id-{server}"),
+            "name": server,
+            "revision": "r",
+            "config": {"type":"http","url":"http://127.0.0.1:9/mcp","headers":{}}
+        }))
+        .unwrap();
+        Route {
+            server,
+            original: tool.into(),
+            schema: json!({}),
+            schema_hash: String::new(),
+            catalogue: String::new(),
+            client_id: String::new(),
+            validator: Arc::new(jsonschema::validator_for(&json!({})).unwrap()),
+        }
+    };
+    let snapshot = || {
+        let mut routes = std::collections::BTreeMap::new();
+        let mut definitions = vec![json!({"type":"function","function":{"name":"read_file"}})];
+        for (model, server, tool) in [
+            ("mcp_aaa", "github", "create_issue"),
+            ("mcp_bbb", "github", "delete_repo"),
+            ("mcp_ccc", "memory", "store"),
+        ] {
+            routes.insert(model.to_owned(), route(server, tool));
+            definitions.push(json!({"type":"function","function":{"name":model}}));
+        }
+        ToolsetSnapshot {
+            id: String::new(),
+            definitions,
+            routes,
+            resources: vec![],
+            generation: String::new(),
+            code_mode: None,
+        }
+    };
+    let agent = |tools: &[&str]| super::super::agents::AgentFile {
+        name: "a".into(),
+        description: "d".into(),
+        tools: Some(tools.iter().map(|tool| tool.to_string()).collect()),
+        read_only: false,
+        instructions: String::new(),
+    };
+    let names = |snapshot: &ToolsetSnapshot| {
+        snapshot
+            .definitions
+            .iter()
+            .map(|d| d["function"]["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let mut one = snapshot();
+    super::super::delegation::narrow_to_agent(
+        &mut one,
+        &agent(&["read_file", "mcp__github__create_issue"]),
+    );
+    assert_eq!(names(&one), ["read_file", "mcp_aaa"]);
+    assert_eq!(one.routes.keys().collect::<Vec<_>>(), ["mcp_aaa"]);
+    let mut server = snapshot();
+    super::super::delegation::narrow_to_agent(&mut server, &agent(&["mcp__memory"]));
+    assert_eq!(names(&server), ["mcp_ccc"]);
+    let mut none = snapshot();
+    super::super::delegation::narrow_to_agent(&mut none, &agent(&["read_file"]));
+    assert!(none.routes.is_empty());
+}
+
+// 3c: a child that ends without its report's sections is asked for the missing ones, and the
+// complete report is its result. Its progress note lands on its card; the root has no such tool.
+#[tokio::test]
+async fn a_childs_report_without_its_sections_is_sent_back_and_its_note_is_on_its_card() {
+    let rig = TestRig::new();
+    rig.services
+        .native
+        .report_reminders
+        .store(true, Ordering::SeqCst);
+    let cwd = rig.project_dir("delegation-report-reminder");
+    let full = "## What changed\nNothing\n## Why this approach\nReading only\n## How it was verified\nRead the schema\n## Risks and open questions\nNone";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "launch",
+            "delegate_task",
+            json!({"title":"Reader","prompt":"Look","read_only":true}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::tools(vec![(
+            "note",
+            "report_progress",
+            json!({"doing":"Reading the schema","why":"The names come from it"}),
+        )]),
+        Reply::final_text("## What changed\nNothing"),
+        Reply::final_text(full),
+        Reply::final_text("Synthesis"),
+    ])
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    finished_turn(&rig, &cwd, true).await;
+
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert!(!tool_names(&requests[0]).contains(&"report_progress".to_owned()));
+    let child: Vec<&Value> = requests.iter().filter(|r| child_seed(r)).collect();
+    assert_eq!(child.len(), 3, "{requests:?}");
+    assert!(tool_names(child[0]).contains(&"report_progress".to_owned()));
+    assert!(json!(child[0]["messages"])
+        .to_string()
+        .contains("## Risks and open questions"));
+    assert!(json!(child[2]["messages"]).to_string().contains(
+        "Your report is missing these sections: Why this approach, How it was verified, Risks and open questions."
+    ));
+
+    let native = &rig.services.native;
+    crate::native::delegation::validate(&native.store.read(&cwd, "root").unwrap()).unwrap();
+    let group = native.native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    let task = &group["tasks"][0];
+    assert_eq!(task["status"], "completed", "{group}");
+    assert_eq!(task["result"]["text"], full);
+    assert_eq!(task["progress"]["doing"], "Reading the schema");
+    assert_eq!(task["progress"]["why"], "The names come from it");
+    assert!(task["progress"]["at"].is_string());
+    let records = native
+        .store
+        .read(&cwd, task["childSessionId"].as_str().unwrap())
+        .unwrap();
+    let asked: Vec<&Value> = records
+        .iter()
+        .filter(|r| r["event"]["type"] == "auto_continue")
+        .collect();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["event"]["reason"], "report");
+}
+// 3c: a child that cannot follow the shape is asked twice and then still ends with what it said.
+#[tokio::test]
+async fn a_report_is_sent_back_at_most_twice_and_then_taken_as_it_is() {
+    let rig = TestRig::new();
+    rig.services
+        .native
+        .report_reminders
+        .store(true, Ordering::SeqCst);
+    let cwd = rig.project_dir("delegation-report-twice");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "launch",
+            "delegate_task",
+            json!({"title":"Reader","prompt":"Look","read_only":true}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::final_text("Done."),
+        Reply::final_text("Still done."),
+        Reply::final_text("Really done."),
+        Reply::final_text("Synthesis"),
+    ])
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    finished_turn(&rig, &cwd, true).await;
+
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert_eq!(requests.iter().filter(|r| child_seed(r)).count(), 3);
+    let native = &rig.services.native;
+    let group = native.native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    let task = &group["tasks"][0];
+    assert_eq!(task["status"], "completed", "{group}");
+    assert_eq!(task["result"]["text"], "Really done.");
+    assert!(task["progress"].is_null());
+    let records = native
+        .store
+        .read(&cwd, task["childSessionId"].as_str().unwrap())
+        .unwrap();
+    let attempts: Vec<&Value> = records
+        .iter()
+        .filter(|r| r["event"]["type"] == "auto_continue")
+        .map(|r| &r["event"]["attempt"])
+        .collect();
+    assert_eq!(attempts, [&json!(1), &json!(2)]);
 }

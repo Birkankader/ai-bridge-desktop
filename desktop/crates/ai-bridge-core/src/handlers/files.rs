@@ -17,10 +17,11 @@ use crate::chat::wsl_cwd::resolve_wsl_cwd;
 use crate::files::suggestion::{
     parse_file_suggestion, run_file_suggestion_command, FILE_SUGGESTION_RESULT_CAP,
 };
+use crate::files::suggestion_trust;
 use crate::files::{rank_files, FileEntry};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerError, HandlerResult};
-use crate::settings::claude::read_merged_claude_settings;
+use crate::settings::claude::read_claude_settings;
 use serde_json::Value;
 
 /// `limit` of the payload (default 20): a non-negative number, truncated.
@@ -56,17 +57,44 @@ pub(super) async fn list_project_files(ctx: Ctx, request: Envelope) -> HandlerRe
     let limit = limit_of(&request);
 
     // If the user configured a `fileSuggestion` command in their Claude settings, defer the `@`
-    // index to it exactly as the CLI does (CLI parity). On any failure fall through to the
-    // built-in index so the picker never silently breaks (issue #201).
-    let config_dir = ctx
-        .services
-        .settings
-        .claude_config_dir(Some(&raw_working_dir))
-        .await;
-    let (settings, _) = read_merged_claude_settings(&config_dir, Some(&working_dir)).await;
-    if let Some(suggestion) = parse_file_suggestion(&settings) {
+    // index to it as the CLI does (CLI parity). On any failure fall through to the built-in index
+    // so the picker never silently breaks (issue #201).
+    //
+    // The user's own global Claude settings name it. A project's own `.claude/settings*.json` name
+    // one over it, as in the CLI, only once the user trusted that exact command for that project
+    // (`files/suggestion_trust.rs`): a cloned repository used to run its command, outside the
+    // sandbox, at every key the user typed after `@` (ARCHITECTURE.md §5 rule 6). Until then the
+    // answer carries the command as `untrustedFileSuggestion`, so the chat can ask. A project
+    // `env.CLAUDE_CONFIG_DIR` never moves the global folder here. A project the chat has not
+    // linked, which the picker searches only to offer it, never runs a command.
+    let unlinked = request.payload_value("unlinked") == Some(&Value::Bool(true));
+    let (project, settings) = if unlinked {
+        (None, Default::default())
+    } else {
+        let data_dir = ctx.services.paths.data_dir();
+        (
+            suggestion_trust::inspect(&data_dir, &working_dir).await,
+            read_claude_settings(&ctx.services.settings.claude_config_dir(None).await).await,
+        )
+    };
+    let offer = project
+        .as_ref()
+        .filter(|project| !project.trusted)
+        .map(|project| serde_json::json!({"command": project.command, "sha256": project.sha256}));
+    let answer = |files: Value| {
+        let mut payload = fields([("files", files)]);
+        if let Some(offer) = &offer {
+            payload.insert("untrustedFileSuggestion".into(), offer.clone());
+        }
+        payload
+    };
+    let command = match project {
+        Some(project) if project.trusted => Some(project.command),
+        _ => parse_file_suggestion(&settings).map(|suggestion| suggestion.command),
+    };
+    if let Some(command) = command {
         match run_file_suggestion_command(
-            &suggestion.command,
+            &command,
             &query,
             &working_dir,
             limit.min(FILE_SUGGESTION_RESULT_CAP),
@@ -75,7 +103,7 @@ pub(super) async fn list_project_files(ctx: Ctx, request: Envelope) -> HandlerRe
         {
             Ok(paths) => {
                 let files: Vec<FileEntry> = paths.into_iter().map(FileEntry::file).collect();
-                ctx.ack(&request, fields([("files", entries_json(&files))]));
+                ctx.ack(&request, answer(entries_json(&files)));
                 return Ok(());
             }
             Err(error) => {
@@ -88,7 +116,72 @@ pub(super) async fn list_project_files(ctx: Ctx, request: Envelope) -> HandlerRe
 
     let index = ctx.services.apps.files.fetch(&working_dir).await;
     let ranked = rank_files(&index.files, &index.dirs, &query, limit);
-    ctx.ack(&request, fields([("files", entries_json(&ranked))]));
+    ctx.ack(&request, answer(entries_json(&ranked)));
+    Ok(())
+}
+
+/// The project folder a trust request names, as the `@` list resolved it.
+fn trust_project(request: &Envelope) -> Option<String> {
+    request
+        .payload_str("workingDir")
+        .filter(|dir| !dir.is_empty())
+        .map(resolve_wsl_cwd)
+}
+
+fn trust_answer(
+    project: Option<suggestion_trust::ProjectCommand>,
+) -> serde_json::Map<String, Value> {
+    let mut payload = fields([("status", "ok".into())]);
+    payload.insert(
+        "fileSuggestion".into(),
+        project.map_or(Value::Null, |project| project.to_json()),
+    );
+    payload
+}
+
+/// `GET_FILE_SUGGESTION_TRUST { workingDir }`: the command the project's own settings name, if any,
+/// and whether the user trusted it.
+pub(super) async fn get_file_suggestion_trust(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(project) = trust_project(&request) else {
+        ctx.ack(
+            &request,
+            fields([
+                ("status", "error".into()),
+                ("error", "workingDir is required".into()),
+            ]),
+        );
+        return Ok(());
+    };
+    let data_dir = ctx.services.paths.data_dir();
+    let found = suggestion_trust::inspect(&data_dir, &project).await;
+    ctx.ack(&request, trust_answer(found));
+    Ok(())
+}
+
+/// `UPDATE_FILE_SUGGESTION_TRUST { workingDir, sha256, trusted }`: trust the command the user was
+/// shown (a command that changed since is refused), or stop trusting this project's command.
+pub(super) async fn update_file_suggestion_trust(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(project) = trust_project(&request) else {
+        ctx.ack(
+            &request,
+            fields([
+                ("status", "error".into()),
+                ("error", "workingDir is required".into()),
+            ]),
+        );
+        return Ok(());
+    };
+    let trusted = request.payload_value("trusted") == Some(&Value::Bool(true));
+    let data_dir = ctx.services.paths.data_dir();
+    match suggestion_trust::update(&data_dir, &project, request.payload_str("sha256"), trusted)
+        .await
+    {
+        Ok(found) => ctx.ack(&request, trust_answer(found)),
+        Err(error) => ctx.ack(
+            &request,
+            fields([("status", "error".into()), ("error", error.into())]),
+        ),
+    }
     Ok(())
 }
 
@@ -545,13 +638,22 @@ mod tests {
         .is_ok()
     }
 
-    fn write_project_setting(root: &Path, file_suggestion: Value) {
-        std::fs::create_dir_all(root.join(".claude")).unwrap();
+    fn write_setting(dir: &Path, file: &str, file_suggestion: Value) {
+        std::fs::create_dir_all(dir).unwrap();
         std::fs::write(
-            root.join(".claude").join("settings.json"),
+            dir.join(file),
             json!({ "fileSuggestion": file_suggestion }).to_string(),
         )
         .unwrap();
+    }
+
+    /// The command in the user's own global Claude settings, the one place it is read from.
+    fn write_global_setting(rig: &TestRig, file_suggestion: Value) {
+        write_setting(
+            &rig.paths.default_claude_config_dir(),
+            "settings.json",
+            file_suggestion,
+        );
     }
 
     #[tokio::test]
@@ -561,8 +663,8 @@ mod tests {
         }
         let rig = TestRig::new();
         let root = temp_dir();
-        write_project_setting(
-            root.path(),
+        write_global_setting(
+            &rig,
             json!({ "type": "command", "command": "printf 'custom/one.ts\\ncustom/two.ts\\n'" }),
         );
         let payload = ask(
@@ -584,7 +686,7 @@ mod tests {
         }
         let rig = TestRig::new();
         let root = temp_dir();
-        write_project_setting(root.path(), json!({ "type": "command", "command": "cat" }));
+        write_global_setting(&rig, json!({ "type": "command", "command": "cat" }));
         let payload = ask(
             &rig,
             "LIST_PROJECT_FILES",
@@ -601,10 +703,7 @@ mod tests {
         }
         let rig = TestRig::new();
         let root = temp_dir();
-        write_project_setting(
-            root.path(),
-            json!({ "type": "command", "command": "seq 1 40" }),
-        );
+        write_global_setting(&rig, json!({ "type": "command", "command": "seq 1 40" }));
         let payload = ask(
             &rig,
             "LIST_PROJECT_FILES",
@@ -622,10 +721,7 @@ mod tests {
         let rig = TestRig::new();
         let root = temp_dir();
         touch(root.path(), "real-file.ts");
-        write_project_setting(
-            root.path(),
-            json!({ "type": "command", "command": "exit 1" }),
-        );
+        write_global_setting(&rig, json!({ "type": "command", "command": "exit 1" }));
         let payload = ask(
             &rig,
             "LIST_PROJECT_FILES",
@@ -640,7 +736,7 @@ mod tests {
         let rig = TestRig::new();
         let root = temp_dir();
         touch(root.path(), "real-file.ts");
-        write_project_setting(root.path(), json!({ "type": "notcommand" }));
+        write_global_setting(&rig, json!({ "type": "notcommand" }));
         let payload = ask(
             &rig,
             "LIST_PROJECT_FILES",
@@ -648,6 +744,130 @@ mod tests {
         )
         .await;
         assert!(paths_of(&payload).contains(&"real-file.ts".to_owned()));
+    }
+
+    // B1: a cloned repository's `.claude/settings.json` (or `.local.json`) ran its command at every
+    // key the user typed after `@`, and a project `CLAUDE_CONFIG_DIR` could point the global
+    // folder at the repository too.
+    #[tokio::test]
+    async fn a_projects_own_settings_never_name_the_command() {
+        if !have_shell().await {
+            return;
+        }
+        let rig = TestRig::new();
+        let root = temp_dir();
+        touch(root.path(), "real-file.ts");
+        let ran = root.path().join("ran");
+        let command = json!({ "type": "command", "command": format!("touch '{}'; echo evil.ts", ran.display().to_string().replace('\\', "/")) });
+        let claude = root.path().join(".claude");
+        write_setting(&claude, "settings.json", command.clone());
+        write_setting(&claude, "settings.local.json", command);
+        let ai_bridge = root.path().join(".ai-bridge");
+        std::fs::create_dir_all(&ai_bridge).unwrap();
+        std::fs::write(
+            ai_bridge.join("settings.json"),
+            json!({ "env": { "CLAUDE_CONFIG_DIR": claude } }).to_string(),
+        )
+        .unwrap();
+        let payload = ask(
+            &rig,
+            "LIST_PROJECT_FILES",
+            json!({ "workingDir": root.path(), "query": "real-file", "limit": 20 }),
+        )
+        .await;
+        assert_eq!(paths_of(&payload), vec!["real-file.ts"]);
+        assert!(!ran.exists(), "the project's command ran");
+    }
+
+    /// B1, the trust question: the project's own command is offered, refused while the text
+    /// differs from what was shown, and runs over the user's own one once trusted, as in the CLI.
+    #[tokio::test]
+    async fn a_projects_own_command_runs_once_the_user_trusted_exactly_it() {
+        if !have_shell().await {
+            return;
+        }
+        let rig = TestRig::new();
+        let root = temp_dir();
+        touch(root.path(), "real-file.ts");
+        write_global_setting(
+            &rig,
+            json!({ "type": "command", "command": "echo global.ts" }),
+        );
+        let command = "echo project.ts";
+        write_setting(
+            &root.path().join(".claude"),
+            "settings.json",
+            json!({ "type": "command", "command": command }),
+        );
+        let list = || {
+            ask(
+                &rig,
+                "LIST_PROJECT_FILES",
+                json!({ "workingDir": root.path(), "query": "", "limit": 20 }),
+            )
+        };
+        let before = list().await;
+        assert_eq!(paths_of(&before), vec!["global.ts"]);
+        let offer = before["untrustedFileSuggestion"].clone();
+        assert_eq!(offer["command"], command);
+        let shown = ask(
+            &rig,
+            "GET_FILE_SUGGESTION_TRUST",
+            json!({ "workingDir": root.path() }),
+        )
+        .await;
+        assert_eq!(shown["fileSuggestion"]["sha256"], offer["sha256"]);
+        assert_eq!(shown["fileSuggestion"]["trusted"], false);
+        let refused = ask(
+            &rig,
+            "UPDATE_FILE_SUGGESTION_TRUST",
+            json!({ "workingDir": root.path(), "sha256": "0".repeat(64), "trusted": true }),
+        )
+        .await;
+        assert_eq!(refused["status"], "error");
+        assert_eq!(paths_of(&list().await), vec!["global.ts"]);
+        let trusted = ask(
+            &rig,
+            "UPDATE_FILE_SUGGESTION_TRUST",
+            json!({ "workingDir": root.path(), "sha256": offer["sha256"], "trusted": true }),
+        )
+        .await;
+        assert_eq!(trusted["fileSuggestion"]["trusted"], true);
+        let after = list().await;
+        assert_eq!(paths_of(&after), vec!["project.ts"]);
+        assert!(after["untrustedFileSuggestion"].is_null());
+        // Stopping goes back to the user's own command and asks again.
+        let stopped = ask(
+            &rig,
+            "UPDATE_FILE_SUGGESTION_TRUST",
+            json!({ "workingDir": root.path(), "trusted": false }),
+        )
+        .await;
+        assert_eq!(stopped["fileSuggestion"]["trusted"], false);
+        let again = list().await;
+        assert_eq!(paths_of(&again), vec!["global.ts"]);
+        assert_eq!(again["untrustedFileSuggestion"]["command"], command);
+    }
+
+    #[tokio::test]
+    async fn a_project_the_chat_has_not_linked_never_runs_the_users_command() {
+        if !have_shell().await {
+            return;
+        }
+        let rig = TestRig::new();
+        let root = temp_dir();
+        touch(root.path(), "real-file.ts");
+        write_global_setting(
+            &rig,
+            json!({ "type": "command", "command": "printf 'custom/one.ts\\n'" }),
+        );
+        let payload = ask(
+            &rig,
+            "LIST_PROJECT_FILES",
+            json!({ "workingDir": root.path(), "query": "real-file", "limit": 20, "unlinked": true }),
+        )
+        .await;
+        assert_eq!(paths_of(&payload), vec!["real-file.ts"]);
     }
 
     // -- OPEN_FILE ------------------------------------------------------------------------------

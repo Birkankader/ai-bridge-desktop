@@ -198,6 +198,7 @@
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
     "signInNeeded": "À espera de que volte a iniciar sessão neste fornecedor nas Definições. O turno continua daqui depois do início de sessão.",
     "contextTrimmed": "A janela de contexto está cheia e não pôde ser resumida, por isso este turno envia os resultados longos das ferramentas encurtados. O chat guarda-os completos.",
+    "journalRepaired": "O histórico desta conversa foi reparado: uma versão anterior do AI Bridge tinha gravado registros com números já usados, o que impedia a conversa de abrir. Registros deixados de fora: {{count}}. O histórico como estava fica guardado na pasta da conversa como {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -274,6 +275,7 @@
     "recordsEmpty": "Esta conversa ainda não tem eventos nativos registrados.",
     "recordsHint": "Eventos originais completos do provedor e do agente integrado, em ordem. Nada aqui é editado ou resumido.",
     "recordsNotLoaded": "Os registros mais antigos desta conversa longa ainda não foram carregados. Role a conversa para cima para carregá-los.",
+    "recordsShortened": "Enquanto esta conversa está em andamento, as partes de uma resposta aparecem unidas e os quadros do provedor sem seus dados originais. Reabra a conversa para ver cada registro como foi salvo.",
     "attachmentsUnavailable": "O AI Bridge ainda não aceita anexos; peça para ler um arquivo do projeto.",
     "reverted": "{{path}} revertido",
     "imagesUnavailable": "A entrada de imagens está desativada para este provedor. Ative \"The model accepts images\" nas Configurações.",
@@ -318,7 +320,51 @@
       "title": "Trazer as alterações de \"{{task}}\" para o projeto?",
       "intro": "Arquivos a alterar: {{count}}. Foram feitos na pasta própria do chat filho e são copiados aqui como mostrado.",
       "noText": "Não exibido como texto.",
-      "textOmitted": "Parte do texto é longa demais para aparecer aqui. Ela ainda faz parte do que você está aprovando."
+      "textOmitted": "Parte do texto é longa demais para aparecer aqui. Ela ainda faz parte do que você está aprovando.",
+      "mergeTitle": "Trazer o resultado combinado para o projeto?",
+      "mergeTasks": "Combinado de: {{tasks}}",
+      "mergeIntro": "Arquivos a alterar: {{count}}. São o worktree de combinação como está agora, com os conflitos que o agente principal resolveu nele, e são copiados para cá como mostrados."
+    },
+    "taskPlan": {
+      "title": "Executar este plano de tarefas?",
+      "note": "Cada etapa começa como uma tarefa quando as etapas que ela espera terminam, e nada chega ao projeto até você aprovar um resultado. Mude o que quiser antes de aprovar.",
+      "goal": "Objetivo",
+      "parallel": "Tarefas ao mesmo tempo",
+      "parallelHint": "até {{limit}}",
+      "steps": "Etapas",
+      "stepTitle": "Título da etapa {{id}}",
+      "agent": "Agente",
+      "generalAgent": "Agente geral",
+      "readOnly": "Só lê",
+      "instructions": "Instruções",
+      "scope": "Arquivos a que se limita, um glob por linha",
+      "scopeAll": "O projeto inteiro",
+      "waitsFor": "Espera por",
+      "startsFrom": "Começa de",
+      "source": "O projeto",
+      "stepResult": "O resultado de {{id}}",
+      "moveUp": "Subir a etapa {{id}}",
+      "moveDown": "Descer a etapa {{id}}",
+      "lock": "Bloquear a etapa {{id}} para que um plano posterior a mantenha",
+      "unlock": "Desbloquear a etapa {{id}}",
+      "remove": "Excluir a etapa {{id}}",
+      "add": "Adicionar uma etapa",
+      "saveTemplate": "Salvar como modelo de equipe",
+      "templateName": "Nome do modelo",
+      "templateSave": "Salvar",
+      "templateCancel": "Cancelar",
+      "templateSaved": "Salvo como o modelo de equipe {{name}}.",
+      "overlap": "As etapas {{first}} e {{second}} podem mudar os mesmos arquivos ao mesmo tempo; os resultados são combinados depois.",
+      "invalid": "Este plano não pode ser executado assim: {{error}}",
+      "approve": "Aprovar e executar",
+      "reject": "Rejeitar",
+      "rejectPlaceholder": "Diga ao agente o que mudar"
+    },
+    "team": {
+      "heading": "Equipe",
+      "empty": "Ainda não há modelos de equipe. Salve um a partir de um cartão de plano ou nas Configurações.",
+      "chip": "Equipe: {{name}}",
+      "remove": "Remover a equipe {{name}}"
     }
   },
   "starters": {
@@ -432,6 +478,11 @@
     "agentNotice": {
       "message": "Este chat roda no {{agent}} e continua nele. Chats novos usam o {{next}}.",
       "newChat": "Novo chat com {{next}}"
+    },
+    "fileSuggestionTrust": {
+      "message": "O projeto {{project}} indica o seu próprio comando para a lista de arquivos do @. Ele seria executado como você, fora do sandbox, a cada tecla depois de @; até você confiar nele, a lista vem da sua própria configuração ou do índice embutido.",
+      "trust": "Confiar neste comando",
+      "failed": "Não foi possível confiar no comando."
     },
     "modelTag": {
       "chooseModel": "Escolher um modelo",
@@ -1151,5 +1202,58 @@
   },
   "quoteSelection": {
     "action": "Citar"
+  },
+  "taskBoard": {
+    "title": "Quadro de tarefas",
+    "close": "Fechar o quadro de tarefas",
+    "resize": "Redimensionar o quadro de tarefas",
+    "summary": "Progresso das tarefas delegadas",
+    "empty": "Ainda não há tarefas delegadas neste chat. Quando o agente passar trabalho a outros agentes, cada tarefa recebe aqui um cartão.",
+    "childNote": "Este chat é uma tarefa do agente principal. O quadro de tarefas está no chat do agente principal.",
+    "backToLead": "Voltar ao agente principal",
+    "goal": "Objetivo",
+    "progress": "{{done}} de {{total}} concluídas",
+    "notCompleted": "Não concluídas: {{value}}",
+    "concurrency": "Em execução: {{running}} · na fila: {{queued}}",
+    "requests": "Pedidos: {{value}}",
+    "tokens": "Tokens: {{value}}",
+    "elapsed": "Tempo: {{time}}",
+    "worktree": "Worktree: {{size}}",
+    "stopAll": "Parar todas",
+    "budgets": "Orçamentos e uso",
+    "about": "Como as tarefas delegadas são executadas",
+    "generalAgent": "Agente geral",
+    "status": {
+      "queued": "Na fila",
+      "running": "Em execução",
+      "waiting": "Aguardando você",
+      "done": "Concluída",
+      "failed": "Falhou",
+      "stopped": "Parada"
+    },
+    "doing": "Agora: {{text}}",
+    "why": "Por quê: {{text}}",
+    "open": "Abrir",
+    "openTask": "Abrir o chat de {{title}}",
+    "stop": "Parar",
+    "stopTask": "Parar {{title}}",
+    "report": "Relatório",
+    "details": "Detalhes",
+    "changes": "Arquivos alterados: {{value}}",
+    "lines": "{{added}} linhas adicionadas, {{removed}} linhas removidas",
+    "noLines": "sem contagem de linhas",
+    "moreFiles": "e mais {{value}} nos detalhes da tarefa",
+    "merge": {
+      "title": "Resultados combinados",
+      "open": "Pronto para trazer",
+      "conflicted": "Conflitos a resolver",
+      "applied": "Trazido",
+      "openNote": "O worktree de combinação é uma das pastas do agente principal. O projeto só muda pelo cartão de aprovação.",
+      "appliedNote": "O resultado combinado está no projeto.",
+      "conflicts": "Deixado para o agente principal resolver no worktree de combinação:",
+      "markers": "ambos alteraram as mesmas linhas; o arquivo tem marcadores de conflito",
+      "skipped": "Não combinado:",
+      "worktree": "Worktree de combinação"
+    }
   }
 }

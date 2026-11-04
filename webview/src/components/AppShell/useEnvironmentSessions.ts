@@ -29,11 +29,15 @@ export function useEnvironmentSessions(environment: Environment, includeNested: 
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   // A later request wins: an answer for a list that has since been asked for again is dropped.
   const request = useRef(0);
+  // A reload asks for as many chats as are shown, so a push does not cut a list the user opened further.
+  const shown = useRef(PAGE_SIZE);
+  useEffect(() => { shown.current = PAGE_SIZE; }, [mainProject, nested, workspaceId]);
+  useEffect(() => { shown.current = Math.max(PAGE_SIZE, sessions.length); }, [sessions]);
 
   const load = useCallback(async () => {
     const ticket = ++request.current;
     try {
-      const result = await api.sessions.index(mainProject, nested, { limit: PAGE_SIZE }, workspaceId);
+      const result = await api.sessions.index(mainProject, nested, { limit: shown.current }, workspaceId);
       if (ticket !== request.current) return;
       setSessions(result.sessions);
       setNextOffset(result.hasMore ? result.nextOffset : null);

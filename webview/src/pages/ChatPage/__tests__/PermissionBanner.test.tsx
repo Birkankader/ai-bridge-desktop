@@ -147,6 +147,18 @@ describe('native approval review', () => {
     // A search offers no command prefix rule.
     expect(screen.queryByText(/Always allow commands starting/)).toBeNull();
   });
+  it('names a merge of several tasks on the one card that brings it in, and the tasks it came from', () => {
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'apply_task_result',
+      input: { merge_id: 'm1' },
+      nativePreview: { tool: 'apply_task_result', mergeId: 'm1', sourceCwd: 'D:\\project',
+        tasks: [{ taskId: 't1', title: 'Write the migration' }, { taskId: 't2', title: 'Rename the layer' }],
+        files: [{ path: 'map/style.json', change: 'modified', beforeText: 'old\n', afterText: 'new\n', conflict: null }], textOmitted: false } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByText('Bring the merged result into the project?')).toBeInTheDocument();
+    expect(screen.getByText('Merged from: Write the migration, Rename the layer')).toBeInTheDocument();
+    expect(screen.getByText(/the merge worktree as it is now/)).toBeInTheDocument();
+    expect(screen.getAllByText(/map\/style\.json/).length).toBeGreaterThan(0);
+  });
   it('asks for a whole patch once, with the edits grant', () => {
     render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'apply_patch',
       nativePreview: { tool: 'apply_patch', files: [

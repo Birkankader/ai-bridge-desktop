@@ -426,3 +426,32 @@ fn installing_over_a_plugin_that_is_on_turns_it_off() {
     assert!(rig.command_names().is_empty());
     assert_eq!(rig.plugins.reconcile(&rig.servers).len(), 1);
 }
+
+// B4: a plugin choice this install did not sign turns nothing on, and its servers go with it.
+#[test]
+fn a_choice_this_install_did_not_sign_turns_nothing_on() {
+    let rig = rig();
+    rig.install();
+    rig.enable();
+    assert_eq!(rig.row()["state"], "on");
+    let file = rig.paths.data_dir().join("native-plugins.json");
+    let mut state: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(
+        state["enabled"]["sample"]["hmac"].as_str().unwrap().len(),
+        64
+    );
+    // What an older release wrote: the same choice with no signature.
+    state["enabled"]["sample"]
+        .as_object_mut()
+        .unwrap()
+        .remove("hmac");
+    std::fs::write(&file, state.to_string()).unwrap();
+    assert!(rig.command_names().is_empty());
+    assert_eq!(rig.row()["state"], "changed");
+    let notices = rig.plugins.reconcile(&rig.servers);
+    assert!(notices[0].contains("older version"), "{notices:?}");
+    assert!(rig.servers.list().unwrap().is_empty());
+    rig.enable();
+    assert_eq!(rig.row()["state"], "on");
+    assert_eq!(rig.command_names(), vec!["sample-hello"]);
+}

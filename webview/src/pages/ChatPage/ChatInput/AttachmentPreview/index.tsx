@@ -1,8 +1,9 @@
 import type { Attachment } from '../../../../types';
-import { isImageAttachment, isFileAttachment, isFolderAttachment } from '../../../../types';
+import { isImageAttachment, isFileAttachment, isFolderAttachment, isTeamAttachment } from '../../../../types';
 import { ImagePreview } from './ImagePreview';
 import { FileChip } from './FileChip';
 import { FolderChip } from './FolderChip';
+import { TeamChip } from './TeamChip';
 
 interface Props {
   attachments: Attachment[];
@@ -25,6 +26,9 @@ export function AttachmentPreview(props: Props) {
         }
         if (isFolderAttachment(att)) {
           return <FolderChip key={att.id} attachment={att} onRemove={onRemove} />;
+        }
+        if (isTeamAttachment(att)) {
+          return <TeamChip key={att.id} attachment={att} onRemove={onRemove} />;
         }
         return null;
       })}

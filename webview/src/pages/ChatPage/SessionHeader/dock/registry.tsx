@@ -8,6 +8,7 @@ import {
   FolderIcon,
   GlobeAltIcon,
   QueueListIcon,
+  RectangleGroupIcon,
   ServerStackIcon,
 } from '@heroicons/react/24/outline';
 import { DockItemId } from '@/types/settings';
@@ -20,6 +21,7 @@ import { FilesDockButton } from '../FilesDockButton';
 import { GitBranchIcon, GitDockButton } from '../GitDockButton';
 import { PreviewDockButton } from '../PreviewDockButton';
 import { ExportNativeChatButton, ImportNativeChatButton } from '../NativeChatTransferButtons';
+import { TaskBoardDockButton } from '../TaskBoardDockButton';
 
 /**
  * One entry per item that can live in the header dock or the ⋮ overflow menu.
@@ -112,6 +114,12 @@ export const DOCK_ITEMS: readonly DockItemDef[] = [
     labelKey: 'nativeTransfer.import',
     icon: ArrowUpOnSquareStackIcon,
     DockView: ImportNativeChatButton,
+  },
+  {
+    id: DockItemId.TASK_BOARD,
+    labelKey: 'taskBoard.title',
+    icon: RectangleGroupIcon,
+    DockView: TaskBoardDockButton,
   },
 ];
 

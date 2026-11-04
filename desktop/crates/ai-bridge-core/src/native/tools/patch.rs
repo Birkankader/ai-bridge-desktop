@@ -112,6 +112,14 @@ pub(super) fn prepare(
             }
         };
         let key = match paths::resolve(roots, path, true) {
+            // The spelling the model sent is checked above; the resolved path also catches a
+            // short name such as `GIT~1`, which reaches `.git` on a volume that has short names.
+            Ok(resolved) if paths::is_git_metadata(&resolved) => {
+                problems.push(format!(
+                    "edit {number}: apply_patch does not write Git metadata."
+                ));
+                continue;
+            }
             Ok(resolved) => path_key(&resolved),
             Err(error) => {
                 let problem = paths::missing_hint(roots, path).unwrap_or(error);
@@ -277,6 +285,7 @@ mod tests {
             command_env: vec![],
             toolchain_home: None,
             skills_dir: root.join("skills"),
+            data_dir: None,
             touched_dirs: Arc::new(Mutex::new(HashSet::new())),
             checkpoint: None,
             processes: None,
@@ -464,6 +473,21 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.contains("Git metadata"), "{error}");
+        // B3: on a volume with short names, `GIT~1` reaches `.git` and passed the spelling check.
+        std::fs::create_dir_all(dir.path().join(".git").join("hooks")).unwrap();
+        if dir.path().join("GIT~1").exists() {
+            let error = prepare(
+                &context,
+                json!([{"path":"GIT~1/hooks/pre-commit","content":"x"}]),
+            )
+            .await
+            .err()
+            .unwrap();
+            assert!(error.contains("Git metadata"), "{error}");
+            assert!(!dir.path().join(".git/hooks/pre-commit").exists());
+        } else {
+            println!("no short names on this volume: the GIT~1 case was not run");
+        }
         let error = prepare(
             &context,
             json!([

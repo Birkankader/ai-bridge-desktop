@@ -177,7 +177,7 @@ pub(super) fn openai_frame(raw: &Value) -> Frame {
         Value::String(reason) if reason.is_empty() => {}
         Value::String(reason) => match finish_meaning(reason) {
             Some(meaning) => frame.finish = Some(meaning.to_owned()),
-            None => frame.finish_rejected = true,
+            None => frame.finish_unknown = true,
         },
         _ => frame.finish_rejected = true,
     }

@@ -239,3 +239,44 @@ pub async fn run(
         error,
     }
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    // B5: a hook on `cmd` runs in the project, where `cmd.exe` looks first: a bare name there must
+    // not be the repository's own `.cmd` file. Named as `.\aibprobe` it still runs.
+    #[tokio::test]
+    async fn a_cmd_hook_never_finds_a_bare_name_in_the_project() {
+        let project = tempfile::tempdir().unwrap();
+        let marker = project.path().join("ran.txt");
+        std::fs::write(
+            project.path().join("aibprobe.cmd"),
+            "@echo x> \"%~dp0ran.txt\"\r\n",
+        )
+        .unwrap();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let env = RunEnv {
+            cwd: project.path(),
+            project_dir: project.path(),
+            credential_env: None,
+            command_env: &[],
+            cancel: &cancel,
+        };
+        let hook = |command: &str| CommandHook {
+            command: command.into(),
+            timeout_secs: Some(30),
+            shell: Some("cmd".into()),
+        };
+        run("Stop", &hook("aibprobe"), &serde_json::json!({}), &env).await;
+        assert!(
+            !marker.exists(),
+            "the project's aibprobe.cmd ran for a bare name"
+        );
+        run("Stop", &hook(".\\aibprobe"), &serde_json::json!({}), &env).await;
+        assert!(
+            marker.exists(),
+            "a program named with its folder still runs"
+        );
+    }
+}

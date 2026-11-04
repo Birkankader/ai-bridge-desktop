@@ -10,7 +10,6 @@ import { AgentTranscriptModal } from '@/components/AgentTranscriptModal';
 import { WorkflowTaskSummary, WorkflowAgentsTable } from './WorkflowTaskSummary';
 import { useEscapeLayer } from '@/components/escapeLayer';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
-import { NativeTasksPanel } from './NativeTasks';
 
 function WorkflowTaskRow({
     task,
@@ -74,8 +73,8 @@ function WorkflowTaskRow({
 
 export function BackgroundTasksPanel() {
     const native = useNativeTasks();
-    const { panelOpen, closePanel } = useWorkflowState();
-    if (native?.isNative) return panelOpen ? <NativeTasksPanel onClose={closePanel} /> : null;
+    // A built-in chat's tasks are on the task board (ChatPage/taskBoard).
+    if (native?.isNative) return null;
     return <LegacyBackgroundTasksPanel />;
 }
 

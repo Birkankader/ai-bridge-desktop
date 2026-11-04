@@ -16,7 +16,8 @@
   },
   "errorBoundary": {
     "somethingWentWrong": "Something went wrong.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "messageFailed": "This message could not be shown. The rest of the chat is unaffected."
   },
   "effortSlider": {
     "tooltip": "Click or drag to set effort level",

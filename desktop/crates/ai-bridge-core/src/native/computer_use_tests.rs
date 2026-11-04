@@ -296,7 +296,11 @@ async fn turning_the_setting_off_stops_a_running_turn_from_using_it() {
     *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
         Some(fixture(helper.path()));
     let name = model_name(SERVER_ID, "screenshot");
-    let gateway = Gateway::new(vec![Reply::tools(vec![("shot", &name, json!({}))])]).await;
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("shot", &name, json!({}))]),
+        Reply::final_text("no screen then"),
+    ])
+    .await;
     configure(&rig, &gateway, session, &cwd);
     turn_on(&rig, true);
     let native = rig.services.native.clone();
@@ -304,11 +308,17 @@ async fn turning_the_setting_off_stops_a_running_turn_from_using_it() {
     let running = tokio::spawn(async move { native.execute(request, "computer-use-off").await });
     wait_event(&rig, "permission_requested").await;
     turn_on(&rig, false);
-    assert!(running.await.unwrap().is_err());
+    // The waiting card is withdrawn and nothing is sent; the model hears it and the turn goes on.
+    running.await.unwrap().unwrap();
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     assert!(records
         .iter()
         .all(|record| record["event"]["method"] != "tools/call"));
+    assert!(records.iter().any(|record| {
+        record["event"]["type"] == "tool_result"
+            && record["event"]["toolCallId"] == "shot"
+            && record["event"]["isError"] == true
+    }));
 }
 
 #[tokio::test]

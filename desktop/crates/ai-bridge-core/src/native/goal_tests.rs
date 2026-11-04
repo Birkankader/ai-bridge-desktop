@@ -752,6 +752,7 @@ async fn a_child_allowed_for_its_task_is_applied_to_the_project_after_the_parent
             true,
             false,
             true,
+            None,
         )
         .unwrap();
 
@@ -845,6 +846,7 @@ async fn develop_in_two_folders(
             true,
             false,
             true,
+            None,
         )
         .unwrap();
     let card = wait_event(rig, "permission_requested").await;
@@ -1094,6 +1096,7 @@ async fn answer_next_child(rig: &TestRig, session: &str, cwd: &str, done: &[Stri
             true,
             false,
             false,
+            None,
         )
         .unwrap();
     task["taskId"].as_str().unwrap().to_owned()
@@ -1192,4 +1195,46 @@ async fn a_task_that_ran_out_of_budget_is_continued_with_its_saved_changes() {
     assert!(group["deadlineAt"].is_null());
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     super::super::delegation::validate(&records).unwrap();
+}
+
+#[tokio::test]
+async fn a_check_that_keeps_coming_back_broken_waits_and_never_pauses_the_goal() {
+    let empty = || {
+        Reply::frames(vec![
+            json!({"choices":[{"index":0,"delta":{"content":""},"finish_reason":"stop"}]}),
+        ])
+    };
+    let gateway = Gateway::new(vec![
+        Reply::final_text("Did the work"),
+        empty(),
+        empty(),
+        Reply::final_text("Still done"),
+        Reply::final_text(MET),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-check-broken");
+    let session = "native-goal-check-broken";
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .clone()
+        .execute(goal_turn(session, &cwd, "Ship it"), "goal-check-broken")
+        .await
+        .unwrap();
+    let waiting = wait_goal(&rig, "waiting").await;
+    assert_eq!(
+        waiting["reason"],
+        "This request requires a nonempty, complete stop response without tool calls."
+    );
+    wait_goal(&rig, "achieved").await;
+    wait_idle(&rig, session).await;
+    assert_eq!(gateway.requests.lock().unwrap().len(), 5);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(
+        !records
+            .iter()
+            .any(|r| r["event"]["type"] == "goal_updated" && r["event"]["status"] == "paused"),
+        "a broken check paused the goal"
+    );
 }

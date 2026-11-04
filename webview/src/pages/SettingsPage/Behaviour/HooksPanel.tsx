@@ -73,6 +73,17 @@ export function HooksPanel() {
     }
   };
 
+  // A refused Enable means the file is no longer what this page shows: show what is there now,
+  // keeping the reason on screen.
+  const enable = async () => {
+    if (await apply(MessageType.ENABLE_NATIVE_HOOKS, { sha256: list?.sha256 ?? null })) return;
+    try {
+      setList(await send<NativeHookList>(MessageType.GET_NATIVE_HOOKS, {}));
+    } catch {
+      // The refusal already says why; a list that cannot be read again stays as it was.
+    }
+  };
+
   const add = async () => {
     const timeout = form.timeout.trim() === '' ? null : Number(form.timeout);
     const added = await apply(MessageType.ADD_NATIVE_HOOK, {
@@ -111,7 +122,7 @@ export function HooksPanel() {
           )}
           {(shown === 'changed' || shown === 'notEnabled') && (
             <button type="button" disabled={busy}
-              onClick={() => { void apply(MessageType.ENABLE_NATIVE_HOOKS, {}); }}
+              onClick={() => { void enable(); }}
               className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
               {t('hooks.enable')}
             </button>

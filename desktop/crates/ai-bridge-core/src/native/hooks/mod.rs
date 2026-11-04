@@ -31,6 +31,15 @@ const NOT_ENABLED: &str =
 /// Shown in the chat when the file no longer matches the bytes the user enabled.
 const CHANGED: &str =
     "Your hooks file changed, so no hook runs until you enable it again in Settings › Behaviour & permissions.";
+/// Shown in the chat when the grant carries no signature of this install: an older release wrote it,
+/// or something other than Settings did.
+const UNSIGNED: &str =
+    "Your hooks were enabled by an older version of AI Bridge or outside Settings, and this version cannot confirm that, so no hook runs until you enable them again in Settings › Behaviour & permissions.";
+/// What a hooks grant's signature covers, so it can never pass for another kind of grant.
+const PURPOSE: &str = "native-hooks";
+/// Enable refused: the file is not the one the page showed.
+const CHANGED_AFTER_LOOK: &str =
+    "The hooks file changed since this page showed it. Look at it again before you enable it.";
 
 /// One parsed file, shared by every hook of one turn.
 pub struct TurnHooks {
@@ -88,17 +97,21 @@ fn read_file(path: &Path) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-/// The digest the user enabled, when the grant file holds a well-formed one.
-fn read_grant(path: &Path) -> Option<String> {
+/// The digest the user enabled, when the grant file holds a well-formed one, and whether this install
+/// signed it (`native/grant_key.rs`). The data folder is the grant file's own.
+fn read_grant(path: &Path) -> Option<(String, bool)> {
     let bytes = std::fs::read(path).ok()?;
     if bytes.len() > 4096 {
         return None;
     }
     let value: Value = serde_json::from_slice(&bytes).ok()?;
-    value["sha256"]
+    let granted = value["sha256"]
         .as_str()
-        .filter(|text| text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit()))
-        .map(str::to_owned)
+        .filter(|text| text.len() == 64 && text.bytes().all(|b| b.is_ascii_hexdigit()))?;
+    let signed = path.parent().is_some_and(|folder| {
+        crate::native::grant_key::verify(folder, PURPOSE, granted, value["hmac"].as_str())
+    });
+    Some((granted.to_owned(), signed))
 }
 
 /// What the grant says about the file on disk now.
@@ -109,6 +122,8 @@ enum Grant {
     Matches,
     /// A grant exists for different bytes.
     Changed,
+    /// A grant for these bytes that this install did not sign.
+    Unsigned,
 }
 
 fn atomic(path: &Path, bytes: &[u8], secret: bool) -> Result<(), String> {
@@ -146,7 +161,8 @@ fn inspect(path: &Path, grant: &Path) -> Result<(Vec<u8>, Parsed, Grant), String
     let parsed = config::parse(&bytes)?;
     let state = match read_grant(grant) {
         None => Grant::Missing,
-        Some(granted) if granted == digest(&bytes) => Grant::Matches,
+        Some((granted, true)) if granted == digest(&bytes) => Grant::Matches,
+        Some((granted, false)) if granted == digest(&bytes) => Grant::Unsigned,
         Some(_) => Grant::Changed,
     };
     Ok((bytes, parsed, state))
@@ -191,6 +207,7 @@ impl Hooks {
                         }
                         Grant::Missing => turn.notice = Some(NOT_ENABLED.into()),
                         Grant::Changed => turn.notice = Some(CHANGED.into()),
+                        Grant::Unsigned => turn.notice = Some(UNSIGNED.into()),
                     }
                 }
             }
@@ -226,6 +243,8 @@ impl Hooks {
             .filter_map(|definition| definition["function"]["name"].as_str().map(str::to_owned))
             .collect::<Vec<_>>();
         let outcome = inspect(&self.path, &self.grant);
+        // The bytes this view shows: Enable sends it back and grants only these.
+        let sha256 = outcome.as_ref().ok().map(|(bytes, _, _)| digest(bytes));
         // `notEnabled` is "pasted in but never enabled"; `changed` is "a grant exists for other
         // bytes". The two ask the user for different things.
         let (state, notice, parsed) = match outcome {
@@ -234,6 +253,8 @@ impl Hooks {
             Ok((_, parsed, _)) if parsed.groups.is_empty() => ("empty", Value::Null, Some(parsed)),
             Ok((_, parsed, Grant::Matches)) => ("enabled", Value::Null, Some(parsed)),
             Ok((_, parsed, Grant::Missing)) => ("notEnabled", Value::Null, Some(parsed)),
+            // Nothing this install approved: the user reviews it and enables it, as for a new file.
+            Ok((_, parsed, Grant::Unsigned)) => ("notEnabled", Value::Null, Some(parsed)),
             Ok((_, parsed, Grant::Changed)) => ("changed", Value::Null, Some(parsed)),
         };
         let hooks = parsed
@@ -270,6 +291,7 @@ impl Hooks {
             "folder": self.folder,
             "path": self.path,
             "state": state,
+            "sha256": sha256,
             "notice": notice,
             "hooks": hooks,
             "unsupported": unsupported,
@@ -281,19 +303,34 @@ impl Hooks {
 
     /// Grant the exact bytes on disk. The one action that enables hooks, and the same one that
     /// accepts an outside edit after the user has read it.
-    pub fn enable(&self) -> Result<Value, String> {
+    ///
+    /// `sha256` is the digest of the view the user looked at. Bytes that changed after it was
+    /// drawn are refused, so Enable never grants commands nobody saw.
+    pub fn enable(&self, sha256: Option<&str>) -> Result<Value, String> {
         let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
         let Some(bytes) = read_file(&self.path)? else {
             return Err("There is no hooks file to enable.".into());
         };
+        if sha256 != Some(digest(&bytes).as_str()) {
+            return Err(CHANGED_AFTER_LOOK.into());
+        }
         // Nothing is granted that this runtime cannot read: a broken file never becomes authority.
         config::parse(&bytes)?;
         self.write_grant(&bytes)?;
         Ok(self.view_locked())
     }
 
+    /// [`Self::enable`] for the bytes the view shows now: the click of a test.
+    #[cfg(test)]
+    pub fn enable_as_shown(&self) -> Result<Value, String> {
+        let shown = self.view()["sha256"].as_str().map(str::to_owned);
+        self.enable(shown.as_deref())
+    }
+
     fn write_grant(&self, bytes: &[u8]) -> Result<(), String> {
-        let grant = json!({"sha256": digest(bytes)}).to_string();
+        let sha256 = digest(bytes);
+        let hmac = crate::native::grant_key::sign(&self.folder, PURPOSE, &sha256)?;
+        let grant = json!({"sha256": sha256, "hmac": hmac}).to_string();
         atomic(&self.grant, grant.as_bytes(), true)
     }
 
@@ -434,7 +471,7 @@ impl Hooks {
         let matched = before
             .as_ref()
             .zip(read_grant(&self.grant))
-            .is_some_and(|(bytes, granted)| digest(bytes) == granted);
+            .is_some_and(|(bytes, (granted, signed))| signed && digest(bytes) == granted);
         let mut bytes = serde_json::to_string_pretty(document)
             .map_err(|_| "The hooks file could not be written.".to_owned())?;
         bytes.push('\n');

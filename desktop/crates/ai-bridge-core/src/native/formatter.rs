@@ -52,19 +52,7 @@ impl Rule {
 /// PowerShell reads the typographic single quotes as quotes too, so they are doubled as well.
 #[cfg(windows)]
 fn quote_path(path: &str) -> String {
-    let mut quoted = String::with_capacity(path.len() + 2);
-    quoted.push('\'');
-    for character in path.chars() {
-        if matches!(
-            character,
-            '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}'
-        ) {
-            quoted.push(character);
-        }
-        quoted.push(character);
-    }
-    quoted.push('\'');
-    quoted
+    format!("'{}'", crate::powershell::single_quoted(path))
 }
 
 #[cfg(not(windows))]
@@ -320,6 +308,14 @@ mod tests {
         assert!(
             command.contains("'/w/a b;rm -rf $HOME''x`y.rs'"),
             "{command}"
+        );
+        // B2: a `’` in a file name stays inside the PowerShell string on Windows too.
+        #[cfg(windows)]
+        assert!(
+            rule.command_for(Path::new("/w/a\u{2019}; calc; \u{2019}.rs"))
+                .contains("'/w/a\u{2019}\u{2019}; calc; \u{2019}\u{2019}.rs'"),
+            "{}",
+            rule.command_for(Path::new("/w/a\u{2019}; calc; \u{2019}.rs"))
         );
         let appended = Rule {
             extensions: vec![".rs".into()],

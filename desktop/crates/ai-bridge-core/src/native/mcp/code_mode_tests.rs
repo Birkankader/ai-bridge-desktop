@@ -575,7 +575,7 @@ async fn a_hook_that_refuses_a_call_of_a_script_stops_that_call_only() {
             .to_string(),
     )
     .unwrap();
-    rig.services.native.hooks.enable().unwrap();
+    rig.services.native.hooks.enable_as_shown().unwrap();
     let code = format!(
         r#"let said = ""; try {{ run_tool("{TOOL}", #{{ value: 1 }}); }} catch (e) {{ said = e; }} said"#
     );

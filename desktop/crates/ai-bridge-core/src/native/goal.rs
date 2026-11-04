@@ -277,6 +277,7 @@ impl NativeRuntime {
             store::messages_for_turn(&journal, false, Default::default())
         };
         let mut check = None;
+        let mut broken = None;
         for _ in 0..CHECK_ATTEMPTS {
             let answer = match &conversation {
                 Ok(conversation) => {
@@ -305,6 +306,11 @@ impl NativeRuntime {
                     save(&mut goal, WAITING, Some(error.clone()));
                     return Some(GoalNext::Wait(error));
                 }
+                // A broken, empty or cut-off reply: the next one need not be, so it is asked again.
+                Err(error) if provider::deviation(&error) => {
+                    broken = Some(error);
+                    continue;
+                }
                 Err(error) => {
                     save(
                         &mut goal,
@@ -314,10 +320,17 @@ impl NativeRuntime {
                     return None;
                 }
             };
+            broken = None;
             check = answer["content"].as_str().and_then(parse_check);
             if check.is_some() {
                 break;
             }
+        }
+        // Every try came back broken: the goal waits as in an outage and is checked again, rather
+        // than stopping for someone who may be away for days.
+        if let Some(error) = broken.filter(|_| check.is_none()) {
+            save(&mut goal, WAITING, Some(error.clone()));
+            return Some(GoalNext::Wait(error));
         }
         // Still unreadable: nothing says the goal is met, so the work goes on.
         match check.unwrap_or(Check::NotMet(String::new())) {
@@ -583,16 +596,17 @@ impl NativeRuntime {
         if lock(&self.runs).contains_key(session) {
             return;
         }
-        let Ok(journal) = self.store.open(cwd, session) else {
+        let Ok(journal) = self.store.shared(cwd, session) else {
             return;
         };
-        let Some(mut goal) = current(&journal.records).filter(|goal| goal.status == ACTIVE) else {
+        let Some(mut goal) = current(&lock(&journal).records).filter(|goal| goal.status == ACTIVE)
+        else {
             return;
         };
         goal.status = PAUSED.into();
         goal.reason = Some(reason.to_owned());
         let id = goal.id.clone();
-        if let Err(error) = self.emit(&Mutex::new(journal), &id, goal.event(), None) {
+        if let Err(error) = self.emit(&journal, &id, goal.event(), None) {
             tracing::warn!(%error, "the goal's pause could not be saved");
         }
     }
@@ -630,7 +644,7 @@ impl NativeRuntime {
             let running = lock(&self.runs).get(session).cloned();
             let mut goal = match &running {
                 Some(run) => current(&lock(&run.journal).records),
-                None => current(&self.store.open(cwd, session)?.records),
+                None => current(&lock(&*self.store.shared(cwd, session)?).records),
             }
             .ok_or("This conversation has no goal.")?;
             if goal.status == ACHIEVED && status != CLEARED {
@@ -644,7 +658,7 @@ impl NativeRuntime {
                     // Holds off a compaction or a restore that has this chat's journal open. The
                     // admission lock above holds off a turn starting while this one is written.
                     let _operation = self.checkpoints.reserve_compaction(session, roots)?;
-                    let journal = Mutex::new(self.store.open(cwd, session)?);
+                    let journal = self.store.shared(cwd, session)?;
                     self.emit(&journal, &goal.id, goal.event(), None)?;
                     if status == ACTIVE {
                         start = Some(continuation(&goal, None));

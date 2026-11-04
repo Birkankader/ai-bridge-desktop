@@ -198,6 +198,7 @@
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
     "signInNeeded": "En attente d'une nouvelle connexion à ce fournisseur dans les Paramètres. Le tour reprend ici après la connexion.",
     "contextTrimmed": "La fenêtre de contexte est pleine et n'a pas pu être résumée : ce tour envoie donc les longs résultats d'outils raccourcis. La conversation les conserve en entier.",
+    "journalRepaired": "L'historique de cette conversation a été réparé : une ancienne version d'AI Bridge avait enregistré des entrées sous des numéros déjà utilisés, ce qui empêchait d'ouvrir la conversation. Entrées écartées : {{count}}. L'historique tel qu'il était est conservé dans le dossier de la conversation sous le nom {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -274,6 +275,7 @@
     "recordsEmpty": "Cette conversation n'a pas encore d'événements natifs enregistrés.",
     "recordsHint": "Événements originaux complets du fournisseur et de l'agent intégré, dans l'ordre. Rien ici n'est modifié ni résumé.",
     "recordsNotLoaded": "Les enregistrements plus anciens de cette longue conversation ne sont pas encore chargés. Faites défiler la conversation vers le haut pour les charger.",
+    "recordsShortened": "Pendant que cette conversation est en cours, les morceaux d'une réponse sont affichés réunis et les trames du fournisseur sans leurs données d'origine. Rouvrez la conversation pour voir chaque enregistrement tel qu'il a été sauvegardé.",
     "attachmentsUnavailable": "Les pièces jointes ne sont pas encore disponibles avec AI Bridge ; demandez-lui de lire un fichier du projet.",
     "reverted": "{{path}} annulé",
     "imagesUnavailable": "L'entrée d'images est désactivée pour ce fournisseur. Activez « The model accepts images » dans les paramètres.",
@@ -318,7 +320,51 @@
       "title": "Intégrer les modifications de « {{task}} » au projet ?",
       "intro": "Fichiers à modifier : {{count}}. Ils ont été produits dans le dossier propre de la discussion enfant et sont copiés ici tels quels.",
       "noText": "Non affiché en texte.",
-      "textOmitted": "Une partie du texte est trop longue pour être affichée ici. Elle fait quand même partie de ce que vous approuvez."
+      "textOmitted": "Une partie du texte est trop longue pour être affichée ici. Elle fait quand même partie de ce que vous approuvez.",
+      "mergeTitle": "Intégrer le résultat fusionné au projet ?",
+      "mergeTasks": "Fusionné à partir de : {{tasks}}",
+      "mergeIntro": "Fichiers à modifier : {{count}}. Ils sont le worktree de fusion tel qu'il est maintenant, avec les conflits que l'agent principal y a résolus, et sont copiés ici tels qu'affichés."
+    },
+    "taskPlan": {
+      "title": "Exécuter ce plan de tâches ?",
+      "note": "Chaque étape démarre comme une tâche quand les étapes qu'elle attend sont terminées, et rien n'atteint le projet tant que vous n'approuvez pas un résultat. Modifiez ce que vous voulez avant d'approuver.",
+      "goal": "Objectif",
+      "parallel": "Tâches à la fois",
+      "parallelHint": "jusqu'à {{limit}}",
+      "steps": "Étapes",
+      "stepTitle": "Titre de l'étape {{id}}",
+      "agent": "Agent",
+      "generalAgent": "Agent général",
+      "readOnly": "Lecture seule",
+      "instructions": "Instructions",
+      "scope": "Fichiers auxquels elle se limite, un glob par ligne",
+      "scopeAll": "Tout le projet",
+      "waitsFor": "Attend",
+      "startsFrom": "Part de",
+      "source": "Le projet",
+      "stepResult": "Le résultat de {{id}}",
+      "moveUp": "Monter l'étape {{id}}",
+      "moveDown": "Descendre l'étape {{id}}",
+      "lock": "Verrouiller l'étape {{id}} pour qu'un plan ultérieur la garde",
+      "unlock": "Déverrouiller l'étape {{id}}",
+      "remove": "Supprimer l'étape {{id}}",
+      "add": "Ajouter une étape",
+      "saveTemplate": "Enregistrer comme modèle d'équipe",
+      "templateName": "Nom du modèle",
+      "templateSave": "Enregistrer",
+      "templateCancel": "Annuler",
+      "templateSaved": "Enregistré comme modèle d'équipe {{name}}.",
+      "overlap": "Les étapes {{first}} et {{second}} peuvent modifier les mêmes fichiers en même temps ; leurs résultats sont fusionnés ensuite.",
+      "invalid": "Ce plan ne peut pas s'exécuter tel quel : {{error}}",
+      "approve": "Approuver et exécuter",
+      "reject": "Refuser",
+      "rejectPlaceholder": "Dites à l'agent ce qu'il faut changer"
+    },
+    "team": {
+      "heading": "Équipe",
+      "empty": "Aucun modèle d'équipe pour l'instant. Enregistrez-en un depuis une carte de plan ou dans les Paramètres.",
+      "chip": "Équipe : {{name}}",
+      "remove": "Retirer l'équipe {{name}}"
     }
   },
   "starters": {
@@ -432,6 +478,11 @@
     "agentNotice": {
       "message": "Cette conversation tourne sur {{agent}} et y reste. Les nouvelles conversations utilisent {{next}}.",
       "newChat": "Nouvelle conversation avec {{next}}"
+    },
+    "fileSuggestionTrust": {
+      "message": "Le projet {{project}} indique sa propre commande pour la liste de fichiers de @. Elle s'exécuterait en votre nom, hors du sandbox, à chaque saisie après @ ; tant que vous ne lui faites pas confiance, la liste vient de votre propre réglage ou de l'index intégré.",
+      "trust": "Faire confiance à cette commande",
+      "failed": "Impossible de faire confiance à la commande."
     },
     "modelTag": {
       "chooseModel": "Choisir un modèle",
@@ -1151,5 +1202,58 @@
   },
   "quoteSelection": {
     "action": "Citer"
+  },
+  "taskBoard": {
+    "title": "Tableau des tâches",
+    "close": "Fermer le tableau des tâches",
+    "resize": "Redimensionner le tableau des tâches",
+    "summary": "Avancement des tâches déléguées",
+    "empty": "Aucune tâche déléguée dans cette discussion pour l'instant. Quand l'agent confie du travail à d'autres agents, chaque tâche reçoit ici une carte.",
+    "childNote": "Cette discussion est une tâche de l'agent principal. Le tableau des tâches se trouve dans la discussion de l'agent principal.",
+    "backToLead": "Revenir à l'agent principal",
+    "goal": "Objectif",
+    "progress": "{{done}} sur {{total}} terminées",
+    "notCompleted": "Non terminées : {{value}}",
+    "concurrency": "En cours : {{running}} · en attente : {{queued}}",
+    "requests": "Requêtes : {{value}}",
+    "tokens": "Jetons : {{value}}",
+    "elapsed": "Durée : {{time}}",
+    "worktree": "Worktree : {{size}}",
+    "stopAll": "Tout arrêter",
+    "budgets": "Budgets et consommation",
+    "about": "Comment s'exécutent les tâches déléguées",
+    "generalAgent": "Agent général",
+    "status": {
+      "queued": "En attente",
+      "running": "En cours",
+      "waiting": "Vous attend",
+      "done": "Terminée",
+      "failed": "Échouée",
+      "stopped": "Arrêtée"
+    },
+    "doing": "Maintenant : {{text}}",
+    "why": "Pourquoi : {{text}}",
+    "open": "Ouvrir",
+    "openTask": "Ouvrir la discussion de {{title}}",
+    "stop": "Arrêter",
+    "stopTask": "Arrêter {{title}}",
+    "report": "Rapport",
+    "details": "Détails",
+    "changes": "Fichiers modifiés : {{value}}",
+    "lines": "{{added}} lignes ajoutées, {{removed}} lignes supprimées",
+    "noLines": "pas de nombre de lignes",
+    "moreFiles": "et {{value}} de plus dans les détails de la tâche",
+    "merge": {
+      "title": "Résultats fusionnés",
+      "open": "Prêt à intégrer",
+      "conflicted": "Conflits à résoudre",
+      "applied": "Intégré",
+      "openNote": "Le worktree de fusion est l'un des dossiers de l'agent principal. Le projet ne change que par la carte d'approbation.",
+      "appliedNote": "Le résultat fusionné est dans le projet.",
+      "conflicts": "Laissé à l'agent principal à résoudre dans le worktree de fusion :",
+      "markers": "les deux ont modifié les mêmes lignes ; le fichier contient des marqueurs de conflit",
+      "skipped": "Non fusionné :",
+      "worktree": "Worktree de fusion"
+    }
   }
 }

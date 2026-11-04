@@ -14,7 +14,7 @@ import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import type { ToolResultBlockDto, ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
 import { LoadedMessageType } from '@/dto/common';
 import { isContentBlockArray, type LoadedMessageDto } from '@/types';
-import { USER_DECLINED_PREFIX, type EngineEventEnvelope } from '@/shared';
+import { USER_DECLINED_PREFIX, toolArguments, type EngineEventEnvelope } from '@/shared';
 
 export interface SessionFileChange {
   /** The file as the tool named it (absolute when Claude passed an absolute path); a native edit uses the resolved path its intent preview recorded. */
@@ -419,7 +419,8 @@ export function computeSessionChanges(
     // identity for a file; the call's own argument is the fallback for an older journal row.
     const preview = intent?.preview ?? permissions.get(event.toolCallId)?.preview;
     const previewValue = preview && typeof preview === 'object' ? preview as Record<string, unknown> : undefined;
-    const path = nativeText(previewValue?.path) ?? nativeText(event.arguments.path);
+    const args = toolArguments(event.arguments);
+    const path = nativeText(previewValue?.path) ?? nativeText(args.path);
     if (!path) continue;
     const before = nativeText(previewValue?.before);
     const after = nativeText(previewValue?.after);
@@ -439,14 +440,14 @@ export function computeSessionChanges(
     entry.outcomes.push(outcome);
     if (outcome === 'rejected') continue;
     if (entry.baseline === undefined) entry.baseline = before ?? '';
-    const latest = after ?? (event.name === 'write_file' ? nativeText(event.arguments.content) : undefined);
+    const latest = after ?? (event.name === 'write_file' ? nativeText(args.content) : undefined);
     if (latest !== undefined) entry.latestAfter = latest;
     const counts = cachedNativeCounts(intent ?? event, () => (
       after !== undefined
         ? diffCounts(before, after)
         : event.name === 'write_file'
-          ? { added: countLines(event.arguments.content), removed: 0 }
-          : diffCounts(event.arguments.old_string, event.arguments.new_string)
+          ? { added: countLines(args.content), removed: 0 }
+          : diffCounts(args.old_string, args.new_string)
     ));
     entry.change.added += counts.added;
     entry.change.removed += counts.removed;

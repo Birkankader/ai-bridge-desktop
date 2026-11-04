@@ -129,7 +129,10 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
       </div>;
     })}
     {applied && <>
-      <p>{t('native.applyTask.intro', { count: applied.length })}</p>
+      {Array.isArray(proposal.tasks) && <p className="break-words">{t('native.applyTask.mergeTasks', {
+        tasks: (proposal.tasks as Array<{ taskId?: unknown; title?: unknown }>).map(task => String(task.title || task.taskId || '')).join(', '),
+      })}</p>}
+      <p>{t(typeof proposal.mergeId === 'string' ? 'native.applyTask.mergeIntro' : 'native.applyTask.intro', { count: applied.length })}</p>
       {applied.map((file, index) => {
         const path = String(file.path ?? '');
         const shown = typeof file.beforeText === 'string' || typeof file.afterText === 'string';

@@ -50,6 +50,7 @@ pub mod images;
 pub mod mcp;
 pub mod native;
 pub mod paths;
+pub mod powershell;
 pub mod preview;
 pub mod projects;
 pub mod protocol;

@@ -3,7 +3,7 @@ import { useApi } from '@/contexts/ApiContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { getBridgeClient } from '@/api/bridge/BridgeClient';
 import type { CliControlRequestEvent } from '@/types';
-import { MessageType, isEngineEventEnvelope } from '@/shared';
+import { MessageType, isEngineEventEnvelope, toolArguments, type NativeTaskPlan } from '@/shared';
 import { i18n } from '@/i18n';
 import { useSessionParent } from './useSessionParent';
 
@@ -28,6 +28,8 @@ export interface PermissionAnswerOptions {
   secret?: string;
   /** What the user chose on an `ask_user` card, by question text. */
   answers?: Record<string, string>;
+  /** The plan as the user left it on a `propose_task_plan` card. */
+  plan?: NativeTaskPlan;
   /** Called with the core's acknowledgement once the answer is taken, such as the message an `offer_new_chat` card moves. */
   onAccepted?: (response: Record<string, unknown>) => void;
 }
@@ -84,7 +86,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
             const { event, runId } = frame;
             if (event.type === 'permission_requested' && acceptsTool(event.name)) {
               outstanding.set(event.requestId, { sessionId, runId, controlRequestId: event.requestId,
-                toolUseId: event.toolCallId, toolName: event.name, input: event.arguments, nativePreview: event.preview });
+                toolUseId: event.toolCallId, toolName: event.name, input: toolArguments(event.arguments), nativePreview: event.preview });
             } else if (event.type === 'permission_resolved') outstanding.delete(event.requestId);
             else if (event.type === 'turn_ended') {
               for (const [id, request] of outstanding) { if (request.runId === runId) outstanding.delete(id); }
@@ -112,7 +114,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
         if (processed.current.has(keyOf(sessionId, event.requestId))) return;
         setRequests(previous => previous.some(request => request.sessionId === sessionId && request.controlRequestId === event.requestId)
           ? previous : [...previous, { sessionId, runId, controlRequestId: event.requestId,
-            toolUseId: event.toolCallId, toolName: event.name, input: event.arguments, nativePreview: event.preview }]);
+            toolUseId: event.toolCallId, toolName: event.name, input: toolArguments(event.arguments), nativePreview: event.preview }]);
       } else if (event.type === 'permission_resolved') {
         processed.current.add(keyOf(sessionId, event.requestId));
         setRequests(previous => previous.filter(request => request.sessionId !== sessionId || request.controlRequestId !== event.requestId));
@@ -157,6 +159,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
           requestId: id, toolCallId: req.toolUseId, approved: decision !== 'deny',
           ...(options?.network ? { network: true } : {}),
           ...(decision === 'session' ? { session: true } : {}),
+          ...(decision === 'deny' && reason ? { reason } : {}),
         })
         : req.runId
         ? await getBridgeClient().request<{ status?: string; error?: string } & Record<string, unknown>>(MessageType.TOOL_RESPONSE, {
@@ -166,6 +169,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
           ...(decision !== 'deny' && options?.rulePrefix ? { rulePrefix: options.rulePrefix, ruleScope: options.ruleScope ?? 'chat' } : {}),
           ...(decision !== 'deny' && options?.secret ? { secretValue: options.secret } : {}),
           ...(decision !== 'deny' && options?.answers ? { answers: options.answers } : {}),
+          ...(decision !== 'deny' && options?.plan ? { plan: options.plan } : {}),
           ...(reason ? { reason } : {}),
         })
         : decision === 'deny'

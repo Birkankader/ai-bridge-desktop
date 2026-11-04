@@ -354,6 +354,11 @@ fn user_content(event: &Value, images: Option<&Path>) -> Value {
         blocks.push(json!({"type":"text","text":text}));
     }
     for attachment in attachments {
+        if attachment["type"] == "team" {
+            blocks
+                .push(json!({"type":"text","text":crate::native::teams::message_text(attachment)}));
+            continue;
+        }
         if attachment["type"] == "file" {
             let name = attachment["fileName"].as_str().unwrap_or("file");
             let source = attachment["sourcePath"].as_str().unwrap_or(name);

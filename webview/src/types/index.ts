@@ -74,12 +74,14 @@ export interface NativeGoal {
   reason?: string | null;
 }
 
-export type NativeImageRecord = NonNullable<Extract<EngineEvent, { type: 'turn_started' }>['attachments']>[number];
+export type NativeImageRecord = Exclude<NonNullable<Extract<EngineEvent, { type: 'turn_started' }>['attachments']>[number], { type: 'team' }>;
 
 export class LoadedMessageDto {
   /** UI projection marker: native data is never represented as original Claude JSONL. */
   runtimeId?: 'native';
   nativeEvents?: EngineEventEnvelope[];
+  /** A running chat joined its streaming records or left out provider originals; the journal keeps each one. */
+  nativeEventsShortened?: boolean;
   /** One native tool call and its result, kept as a card rather than plain JSON text. */
   nativeTool?: NativeToolProjection;
   /** A system notice, separate from native user/assistant turns and checkpoint targets. */

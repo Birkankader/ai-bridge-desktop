@@ -32,7 +32,7 @@ The wait lives in the running app. After a restart the line still says waiting a
 
 A usage quota that has run out looks like a rate limit from here, so the goal keeps waiting for it rather than pausing.
 
-A check whose answer cannot be read is asked once more, and if it still cannot be read it counts as not met: it is never taken for success, and it does not stop the work.
+A check whose answer cannot be read is asked once more, and if it still cannot be read it counts as not met: it is never taken for success, and it does not stop the work. A check reply that arrives broken, empty or cut off is asked again the same way; if every try comes back like that, the goal waits as in an outage, with **Goal waiting for the provider**, and checks again later instead of pausing.
 
 A goal that ran out of turns in an earlier release still shows that way, and **Resume** carries on with it.
 

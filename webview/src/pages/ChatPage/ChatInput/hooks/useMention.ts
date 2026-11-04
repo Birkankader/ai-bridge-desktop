@@ -15,6 +15,7 @@ import { buildProjects } from '@/workspaces/projectTags';
 import type { WorkspaceProject } from '@/workspaces/types';
 import { findMentionAtCaret, formatMention, mentionNeedsQuotes } from '@/utils/mentionToken';
 import { replaceRangeWithText } from '../RichInput/replaceRangeWithText';
+import { reportFileSuggestion } from '../fileSuggestionTrust';
 
 export enum MentionItemType {
   File = 'file',
@@ -75,6 +76,8 @@ export class MentionResult {
 interface ListProjectFilesPayload {
   requestId: string;
   files: Array<{ relativePath: string; type: string; matchIndices?: number[] }>;
+  /** The project's own `fileSuggestion` command, which did not run because it is not trusted. */
+  untrustedFileSuggestion?: { command: string; sha256: string };
 }
 
 interface MentionState {
@@ -318,6 +321,7 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
             limit: 20,
           })
           .then((payload: ListProjectFilesPayload) => {
+            reportFileSuggestion(workingDirectory, payload?.untrustedFileSuggestion);
             if (seq !== chatSeqRef.current) return;
             chatResultsRef.current = toResults(payload?.files);
             publish(true);
@@ -338,7 +342,10 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
               workingDir: project.path,
               limit: MENTION_LIMIT_PER_PROJECT,
             })
-            .then(payload => toResults(payload?.files, project))
+            .then(payload => {
+              reportFileSuggestion(project.path, payload?.untrustedFileSuggestion);
+              return toResults(payload?.files, project);
+            })
             .catch(() => [] as MentionResult[]),
         ),
       ).then(lists => {
@@ -385,6 +392,9 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
               query,
               workingDir: candidate.path,
               limit: MENTION_LIMIT_UNLINKED,
+              // Not this chat's project: the core searches its built-in index only and never runs
+              // the user's `fileSuggestion` command there.
+              unlinked: true,
             })
             .then(payload => toResults(payload?.files, project, true))
             .catch(() => [] as MentionResult[]);

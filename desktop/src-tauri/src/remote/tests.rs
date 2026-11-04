@@ -17,6 +17,8 @@ const QUICK: Timings = Timings {
     reap_every: Duration::from_millis(20),
     ping_every: Duration::from_secs(25),
     silence_limit: Duration::from_secs(70),
+    body_wait: Duration::from_secs(10),
+    connections: 128,
 };
 
 /// A host with no desktop: it writes down what it was asked, and listens for real.
@@ -403,6 +405,61 @@ async fn off_means_the_port_is_closed() {
     assert!(TcpStream::connect(address).await.is_err());
 }
 
+/// B12: a pairing request that never sent its body held its connection for as long as it liked, and
+/// there was no bound on how many connections were served at once.
+#[tokio::test]
+async fn a_body_that_never_comes_and_too_many_connections_are_let_go() {
+    let rig = rig_with(Timings {
+        linger: Duration::from_secs(600),
+        body_wait: Duration::from_millis(200),
+        connections: 4,
+        ..QUICK
+    });
+    let address = rig.turn_on().await;
+    let (host, origin) = (host_of(address), origin_of(address));
+    let mut answer = vec![0; 1024];
+
+    // Four connections that send nothing hold every place; the fifth is closed at once.
+    let mut idle = vec![];
+    for _ in 0..4 {
+        idle.push(TcpStream::connect(address).await.unwrap());
+    }
+    let mut extra = TcpStream::connect(address).await.unwrap();
+    let closed = tokio::time::timeout(Duration::from_secs(5), extra.read(&mut answer))
+        .await
+        .expect("the fifth connection is closed, not kept waiting");
+    assert!(matches!(closed, Ok(0) | Err(_)));
+
+    // When they go, their places are free again.
+    drop(idle);
+    for attempt in 0.. {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request =
+            format!("GET /remote/check HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+        let mut answer = Vec::new();
+        let served = stream.write_all(request.as_bytes()).await.is_ok()
+            && stream.read_to_end(&mut answer).await.is_ok()
+            && answer.starts_with(b"HTTP/1.1 401");
+        if served {
+            break;
+        }
+        assert!(attempt < 200, "a place never came free");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    let head = format!(
+        "POST /remote/pair HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\n\
+         Content-Type: application/json\r\nContent-Length: 100\r\n\r\n"
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    let read = tokio::time::timeout(Duration::from_secs(5), stream.read(&mut answer))
+        .await
+        .expect("the server answers before the body comes")
+        .unwrap();
+    assert!(String::from_utf8_lossy(&answer[..read]).starts_with("HTTP/1.1 408"));
+}
+
 #[tokio::test]
 async fn turning_it_off_closes_the_sockets_too() {
     let rig = rig();
@@ -599,6 +656,33 @@ async fn the_name_the_user_gave_is_accepted_as_the_host() {
     let address = rig.services.remote.listening().unwrap_or(address);
     let (status, _, _) = http(address, "GET /", &[("Host", "pc.tailnet.ts.net")], "").await;
     assert_eq!(status, 200);
+}
+
+/// D11: a device page that loaded again kept the shells its earlier page opened, unseen, until the
+/// device reached the limit of shells per window.
+#[tokio::test]
+async fn a_page_that_loads_again_ends_the_shells_of_the_one_before() {
+    let rig = rig();
+    let address = rig.turn_on().await;
+    let token = rig.token();
+    let connection = format!("{CONNECTION_PREFIX}client-shells");
+    let client = open(address, "client-shells", &token).await;
+    let folder = rig._home.path().to_string_lossy().into_owned();
+    let shell = rig
+        .services
+        .terminals
+        .open(&connection, &folder, None, 80, 24)
+        .unwrap();
+    let id = shell["id"].as_str().unwrap().to_owned();
+    let alive = || rig.services.terminals.write(&connection, &id, "").is_ok();
+
+    // A socket that drops leaves the connection, and its shells, as they were.
+    drop(client);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(alive());
+
+    let _client = open(address, "client-shells", &token).await;
+    wait_until("the earlier page's shell ends", || !alive()).await;
 }
 
 #[tokio::test]

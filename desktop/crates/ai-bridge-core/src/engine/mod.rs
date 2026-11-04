@@ -86,6 +86,21 @@ impl Engine {
             .active(id)
             .then(|| self.native.answer_question(id, run, request, call, answers))
     }
+    /// The plan the user approved on a built-in chat's `propose_task_plan` card, as the card left it.
+    /// `None` for a chat with no native turn or a request that is not a plan.
+    pub(crate) fn answer_task_plan(
+        &self,
+        id: &str,
+        run: &str,
+        request: &str,
+        call: &str,
+        plan: &serde_json::Value,
+    ) -> Option<Result<(), String>> {
+        if !self.native.active(id) {
+            return None;
+        }
+        self.native.answer_task_plan(id, run, request, call, plan)
+    }
     /// The choice on a built-in chat's `offer_new_chat` card: with `move_it`, what the window sends
     /// as the new chat's first message. `None` for a chat with no native turn or a request that is
     /// not an offer.

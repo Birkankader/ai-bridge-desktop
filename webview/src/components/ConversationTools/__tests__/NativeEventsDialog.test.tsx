@@ -26,6 +26,7 @@ describe('the raw events dialog', () => {
     expect(screen.getByText(/"status": "completed"/)).toBeInTheDocument();
     expect(screen.getByText(/"text": "hi"/)).toBeInTheDocument();
     expect(screen.queryByText(/not loaded/)).toBeNull();
+    expect(screen.queryByText(/Reopen the chat/)).toBeNull();
   });
 
   it('says when the chat holds only its newest records', () => {
@@ -33,6 +34,13 @@ describe('the raw events dialog', () => {
     state.hasMoreOlder = true;
     render(<NativeEventsDialog onClose={vi.fn()} />);
     expect(screen.getByText(/not loaded/)).toBeVisible();
+  });
+
+  it('says when a running chat joined its streaming records, and how to see each one', () => {
+    state.messages = [{ type: 'system', uuid: 'native-journal:s', runtimeId: 'native', nativeEventsShortened: true,
+      nativeEvents: [frame(3, { type: 'text_delta', messageId: 'm1', text: 'hello' })] } as LoadedMessageDto];
+    render(<NativeEventsDialog onClose={vi.fn()} />);
+    expect(screen.getByText(/Reopen the chat to see every record/)).toBeVisible();
   });
 
   it('says so when the conversation has recorded nothing yet', () => {

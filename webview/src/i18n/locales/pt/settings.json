@@ -202,6 +202,8 @@
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "Prompt do sistema",
     "systemPromptDescription": "As instruções do agente integrado, usadas a partir da próxima solicitação. As aprovações e o sandbox continuam valendo.",
+    "childConcurrency": "Subagentes ao mesmo tempo",
+    "childConcurrencyDescription": "Quantos subagentes de um chat trabalham ao mesmo tempo; os demais esperam. Padrão: {{value}}.",
     "systemPromptRestore": "Restaurar padrão",
     "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
@@ -385,7 +387,14 @@
     },
     "fileSuggestion": {
       "description": "Um comando que lista os arquivos que o Claude Code oferece após @; vazio usa a lista integrada dele.",
-      "placeholder": "ex.: git ls-files --recurse-submodules"
+      "placeholder": "ex.: git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "O comando próprio deste projeto, confiável: ele monta aqui a lista do @.",
+        "untrusted": "O comando próprio deste projeto. Ele não é executado até você confiar nele.",
+        "trust": "Confiar",
+        "stopTrusting": "Deixar de confiar",
+        "failed": "Não foi possível ler ou alterar o comando do projeto."
+      }
     },
     "computerUse": {
       "label": "Uso do computador (experimental)",
@@ -762,6 +771,7 @@
       "open-settings": "Abrir configurações",
       "find-in-chat": "Localizar no chat",
       "toggle-terminal": "Painel do terminal",
+      "toggle-task-board": "Quadro de tarefas",
       "mention-file": "Mencionar um arquivo",
       "command-panel": "Comandos da caixa de entrada",
       "switch-model": "Trocar de modelo",
@@ -824,5 +834,23 @@
     "completion": "Saída",
     "cacheShare": "Parte do cache",
     "notReported": "Não informado"
+  },
+  "teams": {
+    "title": "Modelos de equipe",
+    "description": "Agentes, tarefas ao mesmo tempo e um esqueleto de plano para escolher no menu de anexos de uma mensagem. Um modelo não concede nada.",
+    "empty": "Ainda não há modelos de equipe.",
+    "name": "Nome",
+    "descriptionLabel": "Descrição",
+    "delete": "Excluir",
+    "agents": "Agentes",
+    "noAgents": "Nenhum agente está ativado. O agente geral faz o trabalho.",
+    "agentOff": "desativado",
+    "parallel": "Tarefas ao mesmo tempo",
+    "parallelDefault": "Subagentes ao mesmo tempo",
+    "skeleton": "Etapas no esqueleto do plano: {{count}}",
+    "noSkeleton": "Sem esqueleto de plano. Salve um a partir de um cartão de plano.",
+    "removeSkeleton": "Remover o esqueleto do plano",
+    "newName": "Nova equipe",
+    "add": "Adicionar um modelo de equipe"
   }
 }

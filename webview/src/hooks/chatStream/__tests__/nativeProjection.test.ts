@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectNativeEvent } from '../nativeProjection';
+import { projectNativeEvent, projectNativeEvents, projectNativeHistory } from '../nativeProjection';
 import { describeNativeToolStep } from '@/pages/ChatPage/message-renderers/stepSummary';
 import { i18n } from '@/i18n';
 import { isAutoContinuePrompt, OUTPUT_CONTINUE_PROMPT, type EngineEvent, type EngineEventEnvelope } from '@/shared';
@@ -12,6 +12,24 @@ const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
 });
 
 describe('native resilience projection', () => {
+  // E2: a journal written before the core refused them can hold arguments that are not an object.
+  it('reads arguments that are null, a list or text as no arguments instead of failing', () => {
+    const odd = (value: unknown) => value as Record<string, unknown>;
+    let messages = projectNativeEvent([], frame(1, {
+      type: 'tool_call', toolCallId: 'a', name: 'run_command', arguments: odd(null),
+    }));
+    messages = projectNativeEvent(messages, frame(2, {
+      type: 'permission_requested', requestId: 'r', toolCallId: 'b', name: 'read_file',
+      arguments: odd(['x']), preview: null,
+    }));
+    messages = projectNativeEvent(messages, frame(3, {
+      type: 'tool_intent', toolCallId: 'c', name: 'edit_file', arguments: odd('text'), preview: null,
+    }));
+    const tools = messages.flatMap(message => message.nativeTool ? [message.nativeTool] : []);
+    expect(tools.map(tool => tool.arguments)).toEqual([{}, {}, {}]);
+    for (const tool of tools) expect(() => describeNativeToolStep({ tool })).not.toThrow();
+  });
+
   it('shows retry, truncation and budget notices without adding them to provider history', () => {
     let messages = projectNativeEvent([], frame(1, {
       type: 'provider_retry', requestId: 'request', purpose: 'chat', attempt: 1,
@@ -162,6 +180,17 @@ describe('native resilience projection', () => {
     expect(row?.context).toEqual([{ type: 'file', path: '/work/notes.txt', content: 'notes.txt' }]);
   });
 
+  it('names the team a message carried beside it, and never draws it as an image', () => {
+    const messages = projectNativeEvent([], frame(1, {
+      type: 'turn_started', messageId: 'team-turn', content: 'Build it',
+      attachments: [{ type: 'team', id: 't1', name: 'GIS review', agents: ['postgis'], unavailable: [], maxParallel: 2 }],
+    }));
+    const row = messages.find(message => message.uuid === 'team-turn');
+    expect(row?.message?.content).toBe(`Build it\n\n[${i18n.t('native.team.chip', { ns: 'chat', name: 'GIS review' })}]`);
+    expect(row?.nativeImages).toBeUndefined();
+    expect(row?.context).toBeUndefined();
+  });
+
   it('shows one quiet row for a recorded revert', () => {
     const messages = projectNativeEvent([], frame(1, {
       type: 'native_apply', applyId: 'revert-1', kind: 'file_revert',
@@ -222,6 +251,18 @@ describe('native resilience projection', () => {
       && message.message.content.includes('could not be read'))).toBe(true);
   });
 
+  // A1: the core repaired a journal an older release broke and says so once, naming the kept file.
+  it('says that the history was repaired, how many records were left out and where the old file is', () => {
+    const messages = projectNativeEvent([], frame(7, {
+      type: 'journal_repaired', leftOut: 2, keptAs: 'journal.before-repair-0123456789abcdef.jsonl',
+    }));
+    const note = messages.find(message => message.uuid === 'native-journal-repaired:7');
+    expect(note?.type).toBe(LoadedMessageType.System);
+    const text = String(note?.message?.content);
+    expect(text).toContain(': 2.');
+    expect(text).toContain('journal.before-repair-0123456789abcdef.jsonl');
+  });
+
   const command = (toolCallId: string, content: Record<string, unknown>, extra: Partial<Extract<EngineEvent, { type: 'tool_result' }>> = {}) => {
     let messages = projectNativeEvent([], frame(1, {
       type: 'tool_call', toolCallId, name: 'run_command', arguments: { command: 'cargo test' },
@@ -276,5 +317,74 @@ describe('native resilience projection', () => {
     expect(tool?.liveOutput).toMatch(/^one\n.*5000.*\ntwo\n$/);
     const journal = messages.find(message => message.uuid === 'native-journal:session')?.nativeEvents ?? [];
     expect(journal.map(event => event.event.type)).toEqual(['tool_call', 'tool_output_delta', 'tool_output_delta']);
+  });
+
+  // E1: every piece of a reply arrives as a provider frame and as text; a chat that streams for days
+  // kept both, each with the provider's original, in the window's memory.
+  it('keeps the streaming records of a running chat short and draws the same rows as every record would', () => {
+    const provider = { protocol: 'openai_chat_completions' as const, raw: { choices: [] } };
+    const records: EngineEventEnvelope[] = [
+      frame(1, { type: 'turn_started', messageId: 'u', content: 'Go' }),
+      { ...frame(2, { type: 'provider_frame' }), provider },
+      frame(3, { type: 'reasoning_delta', messageId: 'a', text: 'Think' }),
+      { ...frame(4, { type: 'provider_frame' }), provider },
+      frame(5, { type: 'reasoning_delta', messageId: 'a', text: 'ing' }),
+      { ...frame(6, { type: 'provider_frame' }), provider },
+      frame(7, { type: 'text_delta', messageId: 'a', text: 'Hel' }),
+      { ...frame(8, { type: 'provider_frame' }), provider },
+      frame(9, { type: 'text_delta', messageId: 'a', text: 'lo' }),
+      frame(10, { type: 'tool_call', toolCallId: 'c', name: 'run_command', arguments: { command: 'make' } }),
+      frame(11, { type: 'tool_output_delta', toolCallId: 'c', stream: 'stdout', text: 'one\n' }),
+      frame(12, { type: 'tool_output_delta', toolCallId: 'c', stream: 'stdout', text: 'two\n' }),
+      frame(13, { type: 'tool_output_delta', toolCallId: 'c', stream: 'stderr', text: 'warn\n' }),
+    ];
+    let live: LoadedMessageDto[] = [];
+    for (const record of records) live = projectNativeEvent(live, record);
+    const journal = live.find(message => message.uuid === 'native-journal:session');
+    expect(journal?.nativeEventsShortened).toBe(true);
+    expect(journal?.nativeEvents?.map(record => record.seq)).toEqual([1, 5, 8, 9, 10, 12, 13]);
+    expect(journal?.nativeEvents?.some(record => 'provider' in record)).toBe(false);
+    expect(journal?.nativeEvents?.find(record => record.seq === 12)?.event).toMatchObject({ text: 'one\ntwo\n' });
+    const history = projectNativeHistory(records);
+    const rows = (list: LoadedMessageDto[]) => list.filter(row => !row.uuid?.startsWith('native-journal:'));
+    expect(rows(live)).toEqual(rows(history));
+    expect(live.find(row => row.uuid === 'a')?.message?.content).toBe('Hello');
+    // Reopened, the chat has every record as the journal holds it.
+    expect(history.flatMap(row => row.nativeEvents ?? [])).toEqual(records);
+    expect(history.some(row => row.nativeEventsShortened)).toBe(false);
+  });
+
+  it('projects a frame of records as one pass and the same as one at a time', () => {
+    const records = [
+      frame(1, { type: 'turn_started', messageId: 'u', content: 'Go' }),
+      frame(2, { type: 'text_delta', messageId: 'a', text: 'Hi ' }),
+      frame(3, { type: 'tool_call', toolCallId: 'c', name: 'read_file', arguments: { path: 'a' } }),
+      frame(4, { type: 'text_delta', messageId: 'b', text: 'there' }),
+      frame(4, { type: 'text_delta', messageId: 'b', text: 'there' }),
+    ];
+    let single: LoadedMessageDto[] = [];
+    for (const record of records) single = projectNativeEvent(single, record);
+    expect(projectNativeEvents([], records)).toEqual(single);
+    expect(single.find(row => row.uuid === 'b')?.message?.content).toBe('there');
+  });
+
+  it('gives the same rows when React runs an updater twice with the same list', () => {
+    const started = projectNativeEvent([], frame(1, { type: 'text_delta', messageId: 'a', text: 'half' }));
+    const once = projectNativeEvent(started, frame(2, {
+      type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: 'a', kind: 'network',
+      attempt: 1, delaySeconds: 1, retryAt: 0, message: 'Provider stream was interrupted.',
+    }));
+    const twice = projectNativeEvent(started, frame(2, {
+      type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: 'a', kind: 'network',
+      attempt: 1, delaySeconds: 1, retryAt: 0, message: 'Provider stream was interrupted.',
+    }));
+    expect(twice).toEqual(once);
+    // The list after a row was taken out still finds every row where it is.
+    for (const list of [once, twice]) {
+      const next = projectNativeEvent(list, frame(3, { type: 'text_delta', messageId: 'a', text: 'whole' }));
+      expect(next.filter(row => row.uuid === 'a')).toHaveLength(1);
+      expect(next.find(row => row.uuid === 'a')?.message?.content).toBe('whole');
+      expect(next.find(row => row.uuid === 'native-journal:session')?.nativeEvents?.map(record => record.seq)).toEqual([1, 2, 3]);
+    }
   });
 });

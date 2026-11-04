@@ -616,21 +616,9 @@ fn sh_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-/// A PowerShell single-quoted string body.
-///
-/// PowerShell ends a single-quoted string at any of its four typographic quotes as well as at the
-/// plain one (`\u{2018}`, `\u{2019}`, `\u{201a}`, `\u{201b}`), and a doubled quote of either kind is
-/// one quote inside the string. A folder is free to be named `a\u{2019}; calc; \u{2019}`, so every
-/// one of them is doubled.
+/// A PowerShell single-quoted string body ([`crate::powershell::single_quoted`]).
 fn ps_quote(text: &str) -> String {
-    let mut quoted = String::with_capacity(text.len());
-    for ch in text.chars() {
-        quoted.push(ch);
-        if matches!(ch, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
-            quoted.push(ch);
-        }
-    }
-    quoted
+    crate::powershell::single_quoted(text)
 }
 
 /// The `-Command` text of a PowerShell terminal: go to the project and run `run`.

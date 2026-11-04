@@ -207,8 +207,9 @@ impl NativeRuntime {
                     ));
                 };
                 let arguments = &args["arguments"];
+                let hook_name = clients.snapshot.hook_name(&model);
                 let verdict = self
-                    .hook_pre_tool(hook_context, &model, arguments, &id)
+                    .hook_pre_tool(hook_context, &hook_name, arguments, &id)
                     .await;
                 context.force_card = matches!(verdict, hooks::apply::PreVerdict::Ask);
                 if let Some(reason) = hooks::apply::refusal(verdict, true) {
@@ -216,7 +217,7 @@ impl NativeRuntime {
                 }
                 self.mcp_call(clients, run, journal, context, &model, arguments)
                     .await?;
-                self.hook_after_mcp(hook_context, &model, arguments, &id)
+                self.hook_after_mcp(hook_context, &hook_name, arguments, &id)
                     .await;
                 Ok(())
             }
@@ -372,8 +373,9 @@ impl NativeRuntime {
                 "No MCP tool is named {tool} this turn. Use search_tools to find its exact name."
             ));
         };
+        let hook_name = clients.snapshot.hook_name(&model);
         let verdict = self
-            .hook_pre_tool(hook_context, &model, &request.arguments, &id)
+            .hook_pre_tool(hook_context, &hook_name, &request.arguments, &id)
             .await;
         if run.cancel.load(Ordering::SeqCst) {
             return Step::Ended("MCP script cancelled".to_owned());
@@ -402,7 +404,7 @@ impl NativeRuntime {
         }
         self.hook_post_tool(
             hook_context,
-            &model,
+            &hook_name,
             &request.arguments,
             &id,
             &event["content"],

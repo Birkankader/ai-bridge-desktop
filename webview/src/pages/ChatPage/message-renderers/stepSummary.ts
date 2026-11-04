@@ -602,6 +602,24 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
       return base({ icon: 'checklist', sentence: 'todo', target: '' });
     case 'write_plan':
       return base({ icon: 'checklist', sentence: 'writePlan', target: '' });
+    case 'report_progress':
+      return base({ icon: 'checklist', sentence: 'reportProgress', target: truncate(str(args.doing), 120) });
+    case 'merge_task_results': {
+      const ids = Array.isArray(args.task_ids) ? args.task_ids : [];
+      return base({
+        icon: 'checklist',
+        sentence: status === 'error' || status === 'declined' ? 'mergeTasksFailed' : 'mergeTasks',
+        target: String(ids.length),
+      });
+    }
+    case 'propose_task_plan': {
+      const steps = Array.isArray(args.steps) ? args.steps : [];
+      return base({
+        icon: 'checklist',
+        sentence: status === 'error' || status === 'declined' ? 'proposeTaskPlanFailed' : 'proposeTaskPlan',
+        target: String(steps.length),
+      });
+    }
     case 'read_plan':
       return base({ icon: 'checklist', sentence: 'readPlan', target: '' });
     case 'apply_patch': {

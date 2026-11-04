@@ -54,6 +54,19 @@ describe('an approval in a child chat', () => {
     expect(result.current.pending).toBeNull();
   });
 
+  // E4: the reason typed on a child's card never reached the child's model.
+  it('carries the reason typed when it is declined', async () => {
+    parent.value = {
+      rootSessionId: 'root', rootRunId: 'root-run', taskId: 'task', childSessionId: 'child', childRunId: 'child-run', title: 'Develop', status: 'waiting_permission',
+    };
+    const { result } = renderHook(() => usePendingToolRequests(acceptAll));
+    requestPermission();
+    await act(async () => { await result.current.deny('r1', 'Use the staging folder'); });
+    expect(client.request).toHaveBeenCalledWith(MessageType.ANSWER_NATIVE_TASK_PERMISSION, expect.objectContaining({
+      requestId: 'r1', approved: false, reason: 'Use the staging folder',
+    }));
+  });
+
   it('stays an ordinary answer in any other chat', async () => {
     parent.value = null;
     const { result } = renderHook(() => usePendingToolRequests(acceptAll));

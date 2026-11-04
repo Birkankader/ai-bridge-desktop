@@ -15,6 +15,7 @@ import { useCallback, useEffect } from 'react';
 import type { EngineEventEnvelope } from '@/shared';
 import type { Attachment, Context, LoadedMessageDto } from '@/types';
 import * as actions from './actions';
+import { dropNativeFrame } from './nativeFrames';
 import * as resets from './resets';
 import * as runtime from './runtime';
 import { useChatStreamRuntime } from './runtime';
@@ -29,6 +30,8 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
 
   // Stabilize callbacks via refs (avoids useEffect dependency churn)
   rt.latest.onStreamStartRef.current = onStreamStart;
+  if (options.sessionId) rt.latest.leftSessionIdRef.current = null;
+  else if (rt.latest.sessionIdRef.current) rt.latest.leftSessionIdRef.current = rt.latest.sessionIdRef.current;
   rt.latest.sessionIdRef.current = options.sessionId;
   rt.latest.onStreamEndRef.current = onStreamEnd;
   rt.latest.onErrorRef.current = onError;
@@ -46,6 +49,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
       if (rt.refs.rafIdRef.current) {
         cancelAnimationFrame(rt.refs.rafIdRef.current);
       }
+      dropNativeFrame(rt);
     };
   }, [rt]);
 

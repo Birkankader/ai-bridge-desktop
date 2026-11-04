@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useChatStream, type LoadedMessage } from '../useChatStream';
 import type { LoadedMessageDto } from '../../types';
-import { ContextType, getTextContent, isAuthErrorMessage, isLimitErrorMessage } from '../../types';
+import { ContextType, FileAttachment, getTextContent, isAuthErrorMessage, isLimitErrorMessage, TeamAttachment } from '../../types';
 import { LoadedMessageType, MessageRole } from '../../dto/common';
 import { ErrorCode, MessageType } from '@/shared';
 import { ApiRecoveryStoppedError } from '../apiRecoveryStoppedError';
@@ -360,6 +360,25 @@ describe('useChatStream', () => {
       });
 
       expect(result.current.messages[0].context).toEqual(context);
+    });
+
+    it('shows a file as a chip and a team as none, sent here or echoed from another view', () => {
+      const { bridge, emit } = createMockBridge();
+      const { result } = renderHook(() => useChatStream({ bridge }));
+      const file = new FileAttachment({ fileName: 'a.ts', absolutePath: '/project/a.ts' });
+      const team = new TeamAttachment({ templateId: 'map-team', name: 'Map team' });
+
+      act(() => { result.current.addUserMessage('Index it', undefined, [file, team]); });
+      act(() => {
+        emit(MessageType.USER_MESSAGE_BROADCAST, { userMessageId: 'peer', content: 'Review it', deliveryState: 'sent',
+          attachments: [{ type: 'team', id: 'map-team', name: 'Map team' }] });
+      });
+
+      // The core's record of the turn names the team in the message itself.
+      expect(result.current.messages[0].context).toEqual([{ type: ContextType.File, path: '/project/a.ts', content: 'a.ts' }]);
+      const echoed = result.current.messages.find(row => row.uuid === 'peer');
+      expect(echoed && getTextContent(echoed)).toBe('Review it');
+      expect(echoed?.context).toEqual([]);
     });
   });
 

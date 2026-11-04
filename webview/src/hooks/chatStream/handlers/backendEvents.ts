@@ -113,7 +113,8 @@ export function handleUserMessageBroadcast(rt: ChatStreamRuntime, message: IPCMe
         source: { type: 'base64', media_type: image.mimeType, data: image.base64 } as ImageSourceDto,
       })),
     ] : content },
-    context: attachments?.filter(attachment => attachment.type !== 'image').map(attachment => ({
+    // A team is not a file: the core's record of the turn names it in the message.
+    context: attachments?.filter(attachment => attachment.type !== 'image' && attachment.type !== 'team').map(attachment => ({
       type: ContextType.File, path: attachment.absolutePath, content: attachment.fileName || attachment.folderName || '',
     })),
     ...(queued ? { deliveryState: 'queued' as const } : {}),

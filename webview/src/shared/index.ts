@@ -25,5 +25,6 @@ export * from './retention';
 export * from './native-compaction';
 export * from './native-mcp';
 export * from './native-delegation';
+export * from './native-teams';
 export * from './native-user-content';
 export * from './child-sessions';

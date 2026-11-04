@@ -120,7 +120,7 @@
     "cpu": "CPU",
     "memory": "Arbeitsspeicher",
     "limit": "Parallele Aufgaben",
-    "limitHint": "Gilt für alle Sitzungen in diesem Backend. Laufende Durchgänge werden auch nach einer Senkung des Limits zu Ende geführt.",
+    "limitHint": "Gilt für die Durchgänge aller Sitzungen in diesem Backend; Unteragenten des integrierten Agenten folgen ihrer eigenen Einstellung unter Agenten & Modelle. Laufende Durchgänge werden auch nach einer Senkung des Limits zu Ende geführt.",
     "active": "Aktiv",
     "queued": "In Warteschlange",
     "starting": "Wird gestartet",

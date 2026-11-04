@@ -15,6 +15,7 @@ import { LoadedMessageType, MessageRole } from '@/dto/common';
 import type { LoadedMessageDto } from '@/types';
 import { flushPendingDeltas } from './deltas';
 import { generateMessageId } from './messageList';
+import { dropNativeFrame } from './nativeFrames';
 import { appendMessage, showApiRetry, updateMessage, type ChatStreamRuntime } from './runtime';
 
 /**
@@ -188,4 +189,5 @@ export function resetStreamState(rt: ChatStreamRuntime): void {
     cancelAnimationFrame(rafIdRef.current);
     rafIdRef.current = null;
   }
+  dropNativeFrame(rt);
 }

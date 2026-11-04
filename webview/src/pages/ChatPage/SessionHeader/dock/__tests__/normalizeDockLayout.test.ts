@@ -35,7 +35,19 @@ describe('normalizeDockLayout', () => {
     expect(result.order[0]).toBe(DockItemId.MCP_SERVERS);
     const expectedRest = ALL_IDS.filter((id) => id !== DockItemId.MCP_SERVERS);
     expect(result.order.slice(1)).toEqual(expectedRest);
-    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
+    // The task board is the one new item that starts in the dock (SHOWN_WHEN_NEW).
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS, DockItemId.TASK_BOARD]);
+  });
+
+  // A used install saved its layout before the task board existed, often as the old default
+  // (an empty order and four visible items). The board still shows up in the dock there, and
+  // stays where the user puts it once the layout names it.
+  it('shows the task board in a layout saved before it, and keeps it hidden once the user hid it', () => {
+    const old = normalizeDockLayout({ order: [], visible: [DockItemId.TERMINAL, DockItemId.FILES, DockItemId.GIT, DockItemId.PREVIEW] });
+    expect(old.visible).toEqual([DockItemId.TERMINAL, DockItemId.FILES, DockItemId.GIT, DockItemId.PREVIEW, DockItemId.TASK_BOARD]);
+    const hidden = normalizeDockLayout({ order: old.order, visible: old.visible.filter((id) => id !== DockItemId.TASK_BOARD) });
+    expect(hidden.visible).not.toContain(DockItemId.TASK_BOARD);
+    expect(normalizeDockLayout({ order: [], visible: [] }).visible).toEqual([]);
   });
 
   it('order always covers every known id exactly once', () => {
@@ -51,7 +63,7 @@ describe('normalizeDockLayout', () => {
       visible: ['ghostItem' as DockItemId, DockItemId.MCP_SERVERS],
     });
     expect(result.order).not.toContain('ghostItem');
-    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS, DockItemId.TASK_BOARD]);
   });
 
   // Items this fork removed from the dock: the usage battery, the remote tunnel,
@@ -66,7 +78,7 @@ describe('normalizeDockLayout', () => {
     expect(result.order.slice(0, 2)).toEqual([DockItemId.SCHEDULED_MESSAGES, DockItemId.MCP_SERVERS]);
     expect(result.order).toHaveLength(ALL_IDS.length);
     expect(result.order).not.toContain('settings');
-    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS, DockItemId.TASK_BOARD]);
   });
 
   it('keeps the first occurrence when an id is duplicated in order', () => {
@@ -87,7 +99,7 @@ describe('normalizeDockLayout', () => {
   // in — it is only dropped when the id itself is unrecognized (covered above).
   it('does not drop a visible id merely because the saved order omitted it', () => {
     const result = normalizeDockLayout({ order: [DockItemId.RUNTIME_RESOURCES], visible: [DockItemId.MCP_SERVERS] });
-    expect(result.visible).toEqual([DockItemId.MCP_SERVERS]);
+    expect(result.visible).toEqual([DockItemId.MCP_SERVERS, DockItemId.TASK_BOARD]);
   });
 
   it('is idempotent — normalizing its own output changes nothing', () => {

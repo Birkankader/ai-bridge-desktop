@@ -20,7 +20,9 @@
 //!   [`SESSION_CLEANUP_GRACE`] (a window that reloads, or a user flipping between sessions, comes
 //!   back to a running CLI), then the record is dropped and the CLI terminated. A subscriber that
 //!   returns within the grace period cancels the cleanup. A window that disconnects unsubscribes
-//!   through [`Connections::on_disconnect`].
+//!   through [`Connections::on_disconnect`]. Work that [runs unwatched](LiveProcess::runs_unwatched)
+//!   (the built-in agent's turn and its children) is never stopped for want of a watcher: the
+//!   countdown starts again while it runs, and the record goes once it has ended.
 //!
 //! What stays in Node-only land: idle shutdown, keep-alive, the send-pressure bookkeeping and the
 //! editor-context buffers belong to the WebSocket server and the IDE and have no counterpart in a
@@ -84,6 +86,14 @@ pub trait LiveProcess: Send + Sync {
     /// prevent that input from starting another turn. Returns `false` only when nothing could be
     /// written (no writable stdin); the caller then kills the tree itself.
     fn interrupt(&self) -> bool;
+
+    /// Whether this work goes on while nobody watches its session. A window is only a watcher: the
+    /// built-in agent's turn (with its children) and its compaction say yes until they end, so a
+    /// window that moves to another chat leaves them running. A CLI says no and is killed after
+    /// [`SESSION_CLEANUP_GRACE`], as before.
+    fn runs_unwatched(&self) -> bool {
+        false
+    }
 }
 
 /// The CLI slot of a session record.
@@ -94,6 +104,7 @@ pub type ProcessSlot = Arc<dyn LiveProcess>;
 pub type CancelRecovery = Arc<dyn Fn() + Send + Sync>;
 
 type CleanupHook = Arc<dyn Fn(&str) + Send + Sync>;
+type KeepHook = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
 /// The permission requests the CLI is waiting on, in the order they arrived (a JavaScript `Map`
 /// keeps insertion order; setting a key again keeps its place).
@@ -162,6 +173,10 @@ pub struct SessionRecord {
     pub input_mode: Option<String>,
     pub process: Option<ProcessSlot>,
     cancel_recovery: Option<CancelRecovery>,
+    /// Set once work that [runs unwatched](LiveProcess::runs_unwatched) was in the slot. Such a
+    /// session is also kept between its turns while a keep check says so (a message still waits
+    /// in its queue), so the next turn is not cancelled for want of a watcher either.
+    held_unwatched_work: bool,
 }
 
 impl SessionRecord {
@@ -181,6 +196,7 @@ impl SessionRecord {
             input_mode: None,
             process: None,
             cancel_recovery: None,
+            held_unwatched_work: false,
         }
     }
 }
@@ -296,6 +312,7 @@ pub struct LiveSessions {
     /// Sessions spawned at least once (decides whether a restart uses `--resume`).
     spawned: Mutex<HashSet<String>>,
     cleanup_hooks: Mutex<Vec<CleanupHook>>,
+    keep_hooks: Mutex<Vec<KeepHook>>,
     next_timer: AtomicU64,
 }
 
@@ -314,6 +331,7 @@ impl LiveSessions {
             state: Mutex::new(State::default()),
             spawned: Mutex::new(HashSet::new()),
             cleanup_hooks: Mutex::new(Vec::new()),
+            keep_hooks: Mutex::new(Vec::new()),
             next_timer: AtomicU64::new(0),
         });
         let weak = Arc::downgrade(&sessions);
@@ -448,28 +466,67 @@ impl LiveSessions {
         }
     }
 
-    async fn cleanup_after_grace(&self, session_id: &str, generation: u64) {
+    async fn cleanup_after_grace(self: &Arc<Self>, session_id: &str, generation: u64) {
+        // Asked outside the registry lock: the process and the keep checks take locks of their own.
+        let Some((process, held_unwatched_work)) = self.unwatched(session_id, generation) else {
+            return;
+        };
+        let goes_on = process.is_some_and(|process| process.runs_unwatched())
+            || (held_unwatched_work && self.kept(session_id));
         let record = {
             let mut state = self.state();
-            match state.timers.get(session_id) {
-                Some(timer) if timer.generation == generation => {
-                    state.timers.remove(session_id);
-                }
-                _ => return, // cancelled or replaced while this one was waking
+            if self
+                .unwatched_locked(&state, session_id, generation)
+                .is_none()
+            {
+                return;
             }
-            match state
+            // This countdown's own timer: removed, not aborted, since it is the task running this.
+            state.timers.remove(session_id);
+            if goes_on {
+                // Not a cleanup: look again after another grace period, and clean the session up
+                // once its work has ended with nobody back.
+                tracing::info!(session_id, "session has no subscribers, its work goes on");
+                self.schedule_cleanup(&mut state, session_id);
+                return;
+            }
+            let index = state
                 .sessions
                 .iter()
                 .position(|s| s.session_id == session_id)
-            {
-                Some(index) if state.sessions[index].subscribers.is_empty() => {
-                    state.sessions.remove(index)
-                }
-                _ => return,
-            }
+                .expect("checked under this lock");
+            state.sessions.remove(index)
         };
         self.dispose(record).await;
         tracing::info!(session_id, "session cleaned up");
+    }
+
+    /// The process and the unwatched-work mark of a session whose countdown `generation` is the
+    /// current one and that still has no subscribers.
+    fn unwatched(&self, session_id: &str, generation: u64) -> Option<(Option<ProcessSlot>, bool)> {
+        self.unwatched_locked(&self.state(), session_id, generation)
+    }
+
+    fn unwatched_locked(
+        &self,
+        state: &State,
+        session_id: &str,
+        generation: u64,
+    ) -> Option<(Option<ProcessSlot>, bool)> {
+        // Cancelled or replaced while this one was waking.
+        state
+            .timers
+            .get(session_id)
+            .filter(|timer| timer.generation == generation)?;
+        let session = state
+            .find(session_id)
+            .filter(|s| s.subscribers.is_empty())?;
+        Some((session.process.clone(), session.held_unwatched_work))
+    }
+
+    fn kept(&self, session_id: &str) -> bool {
+        let hooks: Vec<KeepHook> = lock(&self.keep_hooks).clone();
+        hooks.iter().any(|keep| keep(session_id))
     }
 
     /// What `cleanupSession` does to a record that has already left the registry: tell the
@@ -494,6 +551,13 @@ impl LiveSessions {
     /// (`runtimeTasks().limiter.cancelSession`). The record is already gone from the registry.
     pub fn on_cleanup(&self, hook: impl Fn(&str) + Send + Sync + 'static) {
         lock(&self.cleanup_hooks).push(Arc::new(hook));
+    }
+
+    /// Keep a session nobody watches while `hook(session_id)` says so, once work that
+    /// [runs unwatched](LiveProcess::runs_unwatched) has been in its slot. A CLI session is never
+    /// asked. The task limiter answers whether a message still waits in the session's queue.
+    pub fn keep_while(&self, hook: impl Fn(&str) -> bool + Send + Sync + 'static) {
+        lock(&self.keep_hooks).push(Arc::new(hook));
     }
 
     // --- session-scoped sends -----------------------------------------------------------------
@@ -616,6 +680,9 @@ impl LiveSessions {
         let session = state.get_or_create(session_id, None);
         if process.is_none() {
             session.input_mode = None;
+        }
+        if process.as_ref().is_some_and(|p| p.runs_unwatched()) {
+            session.held_unwatched_work = true;
         }
         session.process = process;
     }
@@ -761,6 +828,7 @@ mod tests {
         writable: AtomicBool,
         terminations: AtomicUsize,
         workflows: Mutex<HashSet<String>>,
+        unwatched: AtomicBool,
     }
 
     impl FakeProcess {
@@ -770,7 +838,15 @@ mod tests {
                 writable: AtomicBool::new(true),
                 terminations: AtomicUsize::new(0),
                 workflows: Mutex::new(HashSet::new()),
+                unwatched: AtomicBool::new(false),
             })
+        }
+
+        /// A built-in agent's turn: it goes on without a watcher until `unwatched` is cleared.
+        fn agent_turn() -> Arc<Self> {
+            let process = Self::new(1);
+            process.unwatched.store(true, Ordering::SeqCst);
+            process
         }
 
         fn terminated(&self) -> usize {
@@ -798,6 +874,10 @@ mod tests {
 
         fn interrupt(&self) -> bool {
             self.is_writable()
+        }
+
+        fn runs_unwatched(&self) -> bool {
+            self.unwatched.load(Ordering::SeqCst)
         }
     }
 
@@ -1170,6 +1250,7 @@ mod tests {
                 writable: AtomicBool::new(false),
                 terminations: AtomicUsize::new(0),
                 workflows: Mutex::new(HashSet::new()),
+                unwatched: AtomicBool::new(false),
             })),
         );
         rig.sessions.subscribe(&rig.window("w"), "b", Some("/work"));
@@ -1528,6 +1609,90 @@ mod tests {
         assert!(rig.sessions.get_session("old").is_none());
         assert_eq!(process.terminated(), 1);
         assert!(rig.sessions.get_session("new").is_some());
+    }
+
+    // H2: a window is only a watcher. Moving it to another chat used to stop the built-in agent's
+    // turn and every child under it 30 seconds later.
+    #[tokio::test(start_paused = true)]
+    async fn work_that_runs_unwatched_goes_on_and_the_session_goes_once_it_has_ended() {
+        let rig = Rig::new();
+        let w = rig.window("w");
+        let turn = FakeProcess::agent_turn();
+        rig.sessions.subscribe(&w, "agent", None);
+        rig.sessions.set_process("agent", Some(turn.clone()));
+        let cleaned = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&cleaned);
+        rig.sessions.on_cleanup(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+        });
+        rig.sessions.subscribe(&w, "other", None);
+        for _ in 0..10 {
+            pass(SESSION_CLEANUP_GRACE).await;
+        }
+        assert!(rig.sessions.get_session("agent").is_some());
+        assert_eq!(turn.terminated(), 0);
+        assert_eq!(
+            cleaned.load(Ordering::SeqCst),
+            0,
+            "its queue was not cancelled either"
+        );
+
+        // The turn ends: its runtime empties the slot, and the next countdown cleans up.
+        turn.unwatched.store(false, Ordering::SeqCst);
+        rig.sessions.set_process("agent", None);
+        pass(SESSION_CLEANUP_GRACE + Duration::from_secs(1)).await;
+        assert!(rig.sessions.get_session("agent").is_none());
+        assert_eq!(cleaned.load(Ordering::SeqCst), 1);
+        assert_eq!(turn.terminated(), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_watcher_back_while_unwatched_work_runs_stops_the_countdown() {
+        let rig = Rig::new();
+        let w = rig.window("w");
+        rig.sessions.subscribe(&w, "agent", None);
+        rig.sessions
+            .set_process("agent", Some(FakeProcess::agent_turn()));
+        rig.sessions.unsubscribe(&w);
+        pass(SESSION_CLEANUP_GRACE * 3).await;
+        rig.sessions.subscribe(&w, "agent", None);
+        rig.sessions.set_process("agent", None);
+        pass(SESSION_CLEANUP_GRACE * 3).await;
+        assert!(rig.sessions.get_session("agent").is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn between_two_unwatched_turns_a_waiting_message_keeps_the_session() {
+        let rig = Rig::new();
+        let w = rig.window("w");
+        let waiting = Arc::new(AtomicBool::new(true));
+        let queue = Arc::clone(&waiting);
+        rig.sessions
+            .keep_while(move |id| id == "agent" && queue.load(Ordering::SeqCst));
+        rig.sessions.subscribe(&w, "agent", None);
+        rig.sessions
+            .set_process("agent", Some(FakeProcess::agent_turn()));
+        rig.sessions.set_process("agent", None);
+        rig.sessions.unsubscribe(&w);
+        pass(SESSION_CLEANUP_GRACE * 4).await;
+        assert!(rig.sessions.get_session("agent").is_some());
+        waiting.store(false, Ordering::SeqCst);
+        pass(SESSION_CLEANUP_GRACE + Duration::from_secs(1)).await;
+        assert!(rig.sessions.get_session("agent").is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_cli_session_is_cleaned_up_whatever_the_keep_checks_say() {
+        let rig = Rig::new();
+        let w = rig.window("w");
+        let process = FakeProcess::new(1);
+        rig.sessions.keep_while(|_| true);
+        rig.sessions.subscribe(&w, "cli", None);
+        rig.sessions.set_process("cli", Some(process.clone()));
+        rig.sessions.unsubscribe(&w);
+        pass(SESSION_CLEANUP_GRACE + Duration::from_secs(1)).await;
+        assert!(rig.sessions.get_session("cli").is_none());
+        assert_eq!(process.terminated(), 1);
     }
 
     #[tokio::test(start_paused = true)]

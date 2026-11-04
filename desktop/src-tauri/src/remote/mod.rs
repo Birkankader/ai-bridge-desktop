@@ -42,7 +42,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, watch, Semaphore};
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
@@ -88,6 +88,11 @@ pub struct Timings {
     pub ping_every: Duration,
     /// Nothing heard for this long, a pong included, and the socket is taken for dead.
     pub silence_limit: Duration,
+    /// How long a pairing request may take to send its body, so one that never does lets go.
+    pub body_wait: Duration,
+    /// Connections served at once. One past it is closed when it arrives; a page holds one socket and
+    /// a few requests at a time.
+    pub connections: usize,
 }
 
 impl Default for Timings {
@@ -97,6 +102,8 @@ impl Default for Timings {
             reap_every: Duration::from_secs(30),
             ping_every: Duration::from_secs(25),
             silence_limit: Duration::from_secs(70),
+            body_wait: Duration::from_secs(10),
+            connections: 128,
         }
     }
 }
@@ -417,13 +424,23 @@ fn reap(router: &Arc<Router>, hub: &RemoteHub, linger: Duration) {
 
 async fn accept_connections(listener: TcpListener, shared: Arc<Shared>) {
     let mut stop = shared.stop.clone();
+    // On a network address anyone who can reach the port can open connections; they are bounded, so
+    // they cannot use up the app's file handles and memory.
+    let slots = Arc::new(Semaphore::new(shared.timings.connections));
     loop {
         tokio::select! {
             _ = stop.changed() => return,
             accepted = listener.accept() => match accepted {
-                Ok((stream, _)) => {
-                    tokio::spawn(serve_connection(stream, Arc::clone(&shared)));
-                }
+                Ok((stream, peer)) => match Arc::clone(&slots).try_acquire_owned() {
+                    Ok(slot) => {
+                        let shared = Arc::clone(&shared);
+                        tokio::spawn(async move {
+                            serve_connection(stream, shared).await;
+                            drop(slot);
+                        });
+                    }
+                    Err(_) => tracing::debug!(%peer, "too many connections; closed one"),
+                },
                 Err(error) => {
                     // Out of file handles, say. Waiting beats spinning, and it costs nothing else.
                     tracing::warn!(%error, "could not accept a connection");
@@ -615,10 +632,11 @@ async fn pair(request: Request<Incoming>, shared: &Shared) -> Answer {
     if !is_json {
         return refused(StatusCode::UNSUPPORTED_MEDIA_TYPE, "json");
     }
-    let Ok(body) = Limited::new(request.into_body(), PAIR_BODY_LIMIT)
-        .collect()
-        .await
-    else {
+    let body = Limited::new(request.into_body(), PAIR_BODY_LIMIT).collect();
+    let Ok(body) = tokio::time::timeout(shared.timings.body_wait, body).await else {
+        return refused(StatusCode::REQUEST_TIMEOUT, "slow");
+    };
+    let Ok(body) = body else {
         return refused(StatusCode::PAYLOAD_TOO_LARGE, "size");
     };
     let Ok(body) = serde_json::from_slice::<Value>(&body.to_bytes()) else {
@@ -758,6 +776,10 @@ async fn run_socket(
         SplitStream<WebSocketStream<Upgraded>>,
     ) = socket.split();
     let services = shared.router.services();
+    // A socket opens only when the page loads: one that drops makes the page load again. The shells an
+    // earlier page of this connection opened have no view any more, so they end here, as a window's
+    // do at `WINDOW_READY`, which a device does not send.
+    services.terminals.close_connection(&connection);
     let (outgoing, messages) = mpsc::unbounded_channel();
     let queued = Arc::new(AtomicUsize::new(0));
     let (kill, mut killed) = watch::channel(None);

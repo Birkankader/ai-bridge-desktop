@@ -204,6 +204,8 @@
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "Системный промпт",
     "systemPromptDescription": "Инструкции встроенного агента, применяются со следующего запроса. Подтверждения и песочница продолжают действовать.",
+    "childConcurrency": "Дочерних агентов одновременно",
+    "childConcurrencyDescription": "Сколько дочерних агентов одного чата работают одновременно; остальные ждут. По умолчанию {{value}}.",
     "systemPromptRestore": "Вернуть по умолчанию",
     "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
@@ -387,7 +389,14 @@
     },
     "fileSuggestion": {
       "description": "Команда, которая перечисляет файлы, предлагаемые Claude Code после @; пусто — встроенный список.",
-      "placeholder": "напр.: git ls-files --recurse-submodules"
+      "placeholder": "напр.: git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "Собственная команда этого проекта, доверенная: она строит здесь список @.",
+        "untrusted": "Собственная команда этого проекта. Она не запускается, пока вы ей не доверяете.",
+        "trust": "Доверять",
+        "stopTrusting": "Перестать доверять",
+        "failed": "Не удалось прочитать или изменить команду проекта."
+      }
     },
     "computerUse": {
       "label": "Управление компьютером (экспериментально)",
@@ -764,6 +773,7 @@
       "open-settings": "Открыть настройки",
       "find-in-chat": "Найти в чате",
       "toggle-terminal": "Панель терминала",
+      "toggle-task-board": "Доска задач",
       "mention-file": "Упомянуть файл",
       "command-panel": "Команды поля ввода",
       "switch-model": "Сменить модель",
@@ -826,5 +836,23 @@
     "completion": "Вывод",
     "cacheShare": "Доля кэша",
     "notReported": "Нет данных"
+  },
+  "teams": {
+    "title": "Шаблоны команд",
+    "description": "Агенты, число задач одновременно и каркас плана для выбора в меню вложений сообщения. Шаблон ничего не разрешает.",
+    "empty": "Шаблонов команд пока нет.",
+    "name": "Название",
+    "descriptionLabel": "Описание",
+    "delete": "Удалить",
+    "agents": "Агенты",
+    "noAgents": "Ни один агент не включён. Работу выполняет общий агент.",
+    "agentOff": "выкл.",
+    "parallel": "Задач одновременно",
+    "parallelDefault": "Дочерних агентов одновременно",
+    "skeleton": "Шагов в каркасе плана: {{count}}",
+    "noSkeleton": "Каркаса плана нет. Сохраните его из карточки плана.",
+    "removeSkeleton": "Убрать каркас плана",
+    "newName": "Новая команда",
+    "add": "Добавить шаблон команды"
   }
 }

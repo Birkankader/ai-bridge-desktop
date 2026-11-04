@@ -21,6 +21,14 @@ pub(super) struct Repo {
     pub head: String,
 }
 
+/// Said instead of Git's exit code when no folder from the source up holds `.git`.
+pub(super) const NOT_A_REPOSITORY: &str = "The project is not a Git repository. A task that edits files works in a Git worktree of the project: make the project a Git repository with a first commit, or give the task read_only.";
+
+/// Git looks for `.git` (a folder, or a file in a linked worktree) in the folder and in each one above it.
+fn inside_a_repository(cwd: &Path) -> bool {
+    cwd.ancestors().any(|dir| dir.join(".git").exists())
+}
+
 fn exact_utf8(bytes: Vec<u8>, context: &str) -> Result<String, String> {
     let s = String::from_utf8(bytes).map_err(|_| format!("{context} contains a non-UTF-8 path"))?;
     Ok(s.trim_end_matches(['\r', '\n']).to_string())
@@ -69,6 +77,9 @@ impl Repo {
         let cwd =
             fs::canonicalize(cwd).map_err(|e| format!("Source folder is inaccessible: {e}"))?;
         reject_link(&cwd)?;
+        if !inside_a_repository(&cwd) {
+            return Err(NOT_A_REPOSITORY.into());
+        }
         if git_text(git, &cwd, &["rev-parse", "--is-bare-repository"], limits).await? != "false" {
             return Err("Bare repositories cannot host native delegated worktrees".into());
         }
@@ -102,7 +113,10 @@ impl Repo {
             &["rev-parse", "--verify", "HEAD^{commit}"],
             limits,
         )
-        .await?;
+        .await
+        .map_err(|error| {
+            format!("The Git repository has no commit to start a worktree from ({error}); commit once first.")
+        })?;
         if head.len() != 40 && head.len() != 64 || !head.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("Git HEAD is not a valid local commit".into());
         }
@@ -535,14 +549,14 @@ fn utf16_valid(bytes: &[u8], little: bool) -> bool {
 }
 fn save_blob(blob_dir: &Path, hash: &str, bytes: &[u8]) -> Result<(), String> {
     let target = blob_dir.join(format!("{hash}.bin"));
-    if target.exists() {
-        let prior = read_limited(&target, MAX_FILE_BYTES as usize)?;
-        if sha(&prior) == hash && prior == bytes {
-            return Ok(());
-        }
-        return Err("Saved blob hash collision or corruption".into());
+    // The name says what it holds, so other bytes are a write a crash cut short: written again whole.
+    if target.exists()
+        && read_limited(&target, MAX_FILE_BYTES as usize)
+            .is_ok_and(|prior| sha(&prior) == hash && prior == bytes)
+    {
+        return Ok(());
     }
-    write_new(&target, bytes)
+    super::write_atomic(&target, bytes)
 }
 impl Snapshot {
     pub fn capture(

@@ -210,6 +210,59 @@ pub async fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()
     Ok(())
 }
 
+/// [`atomic_write_file`] for code that does not run on the async runtime: a sibling temp file, flushed
+/// to the disk before the rename, renamed with the same retries and removed when anything fails, so a
+/// crash or a full disk leaves the old bytes or the new ones and never part of them. `private` makes the
+/// file readable by the user alone on Unix.
+pub fn atomic_write_bytes(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut name = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_default();
+    name.push(format!(
+        ".tmp-{}-{}",
+        std::process::id(),
+        TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    let tmp = path.with_file_name(name);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    let result = (|| {
+        let mut file = options.open(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        let mut attempt = 0;
+        loop {
+            match std::fs::rename(&tmp, path) {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    if attempt >= RENAME_RETRY_DELAYS_MS.len() || !is_retryable_rename_error(&e) {
+                        return Err(e);
+                    }
+                    std::thread::sleep(Duration::from_millis(RENAME_RETRY_DELAYS_MS[attempt]));
+                    attempt += 1;
+                }
+            }
+        }
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
 type FileLock = Arc<tokio::sync::Mutex<()>>;
 
 /// Serializes updates per file path. Two read-modify-write cycles of our own overlapping would read

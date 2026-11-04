@@ -736,6 +736,9 @@ async fn capture(dir: &Path, root: &Path, deadline: Instant) -> Result<RootSnaps
         return Err(Stop::TimedOut);
     }
 
+    crate::native::remove_leftovers(&objects.folder, crate::native::LEFTOVER_AGE, |name| {
+        name.starts_with("index-")
+    });
     let index = objects
         .folder
         .join(format!("index-{}", uuid::Uuid::new_v4().simple()));

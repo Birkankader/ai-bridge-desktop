@@ -56,6 +56,19 @@ describe('what was declined with nobody there', () => {
     expect(document.querySelector('[data-unattended-declines]')).toBeNull();
   });
 
+  // E3: the seq of a dismissal was compared with the seqs of whatever chat the window showed next.
+  it('keeps a dismissal to its own chat', () => {
+    const own = [decline(9, 'own.txt')];
+    const other = [{ ...decline(4, 'other.txt'), sessionId: 'other-chat' }];
+    const { rerender } = render(<UnattendedDeclines messages={[{ nativeEvents: own }]} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(document.querySelector('[data-unattended-declines]')).toBeNull();
+    rerender(<UnattendedDeclines messages={[{ nativeEvents: other }]} />);
+    expect(screen.getByText(/other\.txt/)).toBeTruthy();
+    rerender(<UnattendedDeclines messages={[{ nativeEvents: own }]} />);
+    expect(document.querySelector('[data-unattended-declines]')).toBeNull();
+  });
+
   it('draws nothing when nothing was declined', () => {
     render(<UnattendedDeclines messages={[{ nativeEvents: [frame(1, { type: 'turn_started', messageId: 'm', content: 'x' })] }]} />);
     expect(document.querySelector('[data-unattended-declines]')).toBeNull();

@@ -202,6 +202,8 @@
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "Prompt système",
     "systemPromptDescription": "Les instructions de l'agent intégré, utilisées dès sa prochaine requête. Les approbations et le bac à sable restent appliqués.",
+    "childConcurrency": "Sous-agents simultanés",
+    "childConcurrencyDescription": "Combien de sous-agents d’une conversation travaillent en même temps ; les autres attendent. Par défaut {{value}}.",
     "systemPromptRestore": "Rétablir la valeur par défaut",
     "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
@@ -385,7 +387,14 @@
     },
     "fileSuggestion": {
       "description": "Une commande qui liste les fichiers proposés après @ par Claude Code ; vide, elle utilise sa liste intégrée.",
-      "placeholder": "ex. : git ls-files --recurse-submodules"
+      "placeholder": "ex. : git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "La commande propre à ce projet, approuvée : elle construit ici la liste de @.",
+        "untrusted": "La commande propre à ce projet. Elle ne s'exécute pas tant que vous ne lui faites pas confiance.",
+        "trust": "Faire confiance",
+        "stopTrusting": "Ne plus faire confiance",
+        "failed": "La commande du projet n'a pas pu être lue ou modifiée."
+      }
     },
     "computerUse": {
       "label": "Utilisation de l'ordinateur (expérimental)",
@@ -762,6 +771,7 @@
       "open-settings": "Ouvrir les paramètres",
       "find-in-chat": "Rechercher dans la discussion",
       "toggle-terminal": "Panneau du terminal",
+      "toggle-task-board": "Tableau des tâches",
       "mention-file": "Mentionner un fichier",
       "command-panel": "Commandes de la zone de saisie",
       "switch-model": "Changer de modèle",
@@ -824,5 +834,23 @@
     "completion": "Sortie",
     "cacheShare": "Part du cache",
     "notReported": "Non signalé"
+  },
+  "teams": {
+    "title": "Modèles d'équipe",
+    "description": "Agents, tâches simultanées et squelette de plan à choisir dans le menu des pièces jointes d'un message. Un modèle n'accorde rien.",
+    "empty": "Aucun modèle d'équipe pour l'instant.",
+    "name": "Nom",
+    "descriptionLabel": "Description",
+    "delete": "Supprimer",
+    "agents": "Agents",
+    "noAgents": "Aucun agent n'est activé. L'agent général fait le travail.",
+    "agentOff": "désactivé",
+    "parallel": "Tâches simultanées",
+    "parallelDefault": "Sous-agents simultanés",
+    "skeleton": "Étapes du squelette de plan : {{count}}",
+    "noSkeleton": "Pas de squelette de plan. Enregistrez-en un depuis une carte de plan.",
+    "removeSkeleton": "Retirer le squelette de plan",
+    "newName": "Nouvelle équipe",
+    "add": "Ajouter un modèle d'équipe"
   }
 }

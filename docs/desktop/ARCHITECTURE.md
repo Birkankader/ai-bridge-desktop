@@ -138,7 +138,13 @@ dropped with the plugin; their settings rows go away.
    `terminalApp`, `openFilesWith`, `openFilesWithCustom`, and any later key of that kind) are honoured from the global
    `~/.ai-bridge/settings.js` only; the same keys in `<project>/.ai-bridge/settings.json` are ignored and the Settings
    UI offers them in global scope only. In the plugin a cloned repository's settings file could make an "Open file"
-   or "Open terminal" click start any executable. Decided 2026-10-27 (found while porting R2a).
+   or "Open terminal" click start any executable. Decided 2026-10-27 (found while porting R2a). Claude's own
+   `fileSuggestion` command (the `@` index) is the same kind: it is read from the global Claude folder only, the one
+   no project `env.CLAUDE_CONFIG_DIR` can move, never from `<project>/.claude/settings*.json`, and never run for a
+   project the chat has not linked (2026-11-03). The one way a project's own command runs is the user's explicit
+   trust of that exact text for that folder (`files/suggestion_trust.rs`, `~/.ai-bridge/file-suggestion-trust.json`,
+   bound to the folder and the SHA-256 of the command; asked on a line above the input and in Settings, 2026-11-04);
+   an edited command is untrusted again.
 7. **A click or a project folder never runs a program that was not chosen.** Two more places where the plugin handed
    control to the system. (a) `OPEN_FILE` with no editor chosen goes to the OS opener **only for an extension on an
    allowlist of documents** (text, source that no system runs, pictures, audio and video, PDF and Office files); every

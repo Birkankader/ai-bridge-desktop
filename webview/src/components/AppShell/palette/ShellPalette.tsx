@@ -7,6 +7,8 @@ import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
 import { requestChatExport } from '@/pages/ChatPage/exportChat';
 import { togglePanel } from '@/pages/ChatPage/panels/panelState';
+import { toggleBoard } from '@/pages/ChatPage/taskBoard/boardState';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { Route, pathToRoute } from '@/router';
 import { shortcutLabel, type ShortcutId } from '@/shortcuts/registry';
 import { PanelSectionId } from '@/types/commandPalette';
@@ -31,6 +33,8 @@ function usePaletteItems(): PaletteItem[] {
   const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge']);
   const { keyboardRegistry, sections } = useCommandPaletteRegistry();
   const { sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode } = useSessionContext();
+  // Only a chat on the built-in agent has a task board.
+  const hasBoard = useNativeTasks()?.isNative ?? false;
   const route = pathToRoute(useLocation().pathname);
   const onChat = route === Route.NEW_SESSION || route === Route.SESSION;
 
@@ -64,6 +68,9 @@ function usePaletteItems(): PaletteItem[] {
         { id: 'panel-git', group: panels, label: t('chat:git.title'), run: () => togglePanel('git') },
         { id: 'panel-preview', group: panels, label: t('chat:preview.title'), run: () => togglePanel('preview') },
       );
+      if (hasBoard) {
+        list.push({ id: 'panel-task-board', group: panels, label: t('chat:taskBoard.title'), shortcut: 'toggle-task-board', run: () => toggleBoard(currentSessionId) });
+      }
       if (currentSessionId) {
         list.push({ id: 'export-chat', group: actions, label: t('chat:exportChat.action'), run: requestChatExport });
       }
@@ -96,7 +103,7 @@ function usePaletteItems(): PaletteItem[] {
       });
     });
     return list;
-  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat]);
+  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat, hasBoard]);
 }
 
 function PaletteBody({ onClose }: { onClose: () => void }) {

@@ -322,6 +322,9 @@ fn import_bytes(store: &Store, cwd: &str, bytes: &[u8]) -> Result<String, String
     let directory = store.directory(cwd, &id)?;
     let parent = directory.parent().ok_or("Invalid chat folder.")?;
     std::fs::create_dir_all(parent).map_err(|_| "The chat could not be saved.")?;
+    super::remove_leftovers(parent, super::LEFTOVER_AGE, |name| {
+        name.starts_with('.') && name.ends_with(".import")
+    });
     let staging = Staging(parent.join(format!(".{id}.import")));
     std::fs::create_dir(&staging.0).map_err(|_| "The chat could not be saved.")?;
     for (key, bytes) in &attachments {

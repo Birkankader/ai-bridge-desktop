@@ -120,7 +120,7 @@
     "cpu": "CPU",
     "memory": "Mémoire",
     "limit": "Tâches simultanées",
-    "limitHint": "S’applique à toutes les sessions de ce backend. Si vous baissez la limite, les exécutions en cours se terminent normalement.",
+    "limitHint": "S’applique aux tours de toutes les sessions de ce backend ; les sous-agents de l’agent intégré suivent leur propre réglage dans Agents et modèles. Si vous baissez la limite, les exécutions en cours se terminent normalement.",
     "active": "Actives",
     "queued": "En file d’attente",
     "starting": "Démarrage",

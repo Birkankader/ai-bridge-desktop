@@ -400,6 +400,33 @@ async fn the_app_stopping_ends_what_the_chats_kept() {
     wait_live(&rig, 0).await;
 }
 
+/// D5: a plugin turned off removes its servers through the configuration store, past the service
+/// that ends their processes, which lived on for up to the idle time.
+#[tokio::test]
+async fn a_server_removed_outside_the_service_ends_its_kept_process() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-removed");
+    let installed = tempfile::tempdir().unwrap();
+    let server = stdio_server(&rig, "Removed", installed.path());
+    let gateway = Gateway::new(vec![Reply::final_text("One"), Reply::final_text("Two")]).await;
+    configure(&rig, &gateway, "native-mcp-removed", &cwd);
+    plain_turn(&rig, "native-mcp-removed", &cwd, "removed-one").await;
+    assert_eq!(rig.services.cli.live().len(), 1);
+    rig.services
+        .native
+        .mcp
+        .config
+        .mutate(
+            "delete",
+            &json!({"serverId":server["id"],"revision":server["revision"]}),
+        )
+        .unwrap();
+    // The next turn of another chat notices it, as a plugin change at turn start does.
+    configure(&rig, &gateway, "native-mcp-other", &cwd);
+    plain_turn(&rig, "native-mcp-other", &cwd, "removed-two").await;
+    wait_live(&rig, 0).await;
+}
+
 #[tokio::test]
 async fn deleting_a_chat_ends_its_server() {
     let rig = TestRig::new();

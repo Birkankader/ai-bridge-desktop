@@ -58,6 +58,45 @@ pub(crate) fn validate_input(input: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a path names Git metadata: a `.git` part, in any case. Asked of a path that has been
+/// resolved, so a Windows short name (`GIT~1`) of an existing `.git` is caught as its long name.
+pub(crate) fn is_git_metadata(path: &Path) -> bool {
+    path.components().any(|part| {
+        part.as_os_str()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(".git")
+    })
+}
+
+/// Refuses a write into the app's own data folder reached through a workspace that holds it, such
+/// as a home folder opened as a project: the folder holds the user's grants (hooks, MCP servers,
+/// plugins, rules), and a grant the agent could write would be no grant. A root the app made inside
+/// it, a child task's worktree, is that child's own and stays writable. Asked of a resolved path.
+pub(crate) fn reject_app_data(
+    data_dir: Option<&Path>,
+    roots: &[PathBuf],
+    path: &Path,
+) -> Result<(), String> {
+    let Some(data_dir) = data_dir else {
+        return Ok(());
+    };
+    // A folder that does not exist yet holds nothing to protect, and nothing under it resolves.
+    let Ok(data_dir) = canonical(data_dir) else {
+        return Ok(());
+    };
+    if !path.starts_with(&data_dir)
+        || roots
+            .iter()
+            .any(|root| root.starts_with(&data_dir) && path.starts_with(root))
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "The path is inside AI Bridge's data folder ({}), which holds the user's own grants for hooks, MCP servers and plugins. File tools never write there; the user changes these in Settings.",
+        data_dir.display()
+    ))
+}
+
 pub(crate) fn reject_git_metadata(input: &str) -> Result<(), String> {
     if input
         .replace('\\', "/")

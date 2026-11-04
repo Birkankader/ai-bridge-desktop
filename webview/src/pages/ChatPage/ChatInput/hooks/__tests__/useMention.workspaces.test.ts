@@ -189,6 +189,10 @@ describe('@ offers files of projects the chat does not have', () => {
     const unlinked = listCalls().filter((call) => call?.workingDir !== MAIN);
     expect(unlinked.map((call) => call?.workingDir).sort()).toEqual([POSTKIT, SITE].sort());
     expect(unlinked.every((call) => (call as { limit: number }).limit === MENTION_LIMIT_UNLINKED)).toBe(true);
+    // B1: the core runs no `fileSuggestion` command in a project the chat has not linked.
+    expect(unlinked.every((call) => (call as { unlinked?: boolean }).unlinked === true)).toBe(true);
+    const own = listCalls().filter((call) => call?.workingDir === MAIN);
+    expect(own.every((call) => (call as { unlinked?: boolean }).unlinked === undefined)).toBe(true);
   });
 
   it('never searches the chat\'s own project as an unlinked one', async () => {

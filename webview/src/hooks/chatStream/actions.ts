@@ -2,7 +2,7 @@ import { ContentBlockType } from '@/dto/message/ContentBlockDto';
 import type { AnyContentBlockDto, ImageBlockDto, ImageSourceDto, TextBlockDto } from '@/dto/message/ContentBlockDto';
 import { LoadedMessageType, MessageRole, toInstance } from '@/dto/common';
 import {
-  ContextType, getTextContent, isImageAttachment, LoadedMessageDto,
+  ContextType, getTextContent, isImageAttachment, isTeamAttachment, LoadedMessageDto,
   type Attachment, type Context, type FileAttachment, type FolderAttachment,
 } from '@/types';
 import { MessageType, type EngineEventEnvelope } from '@/shared';
@@ -30,9 +30,10 @@ export function addUserMessage(
   rt.set.setError(null);
   rt.set.setAuthDiagnosis(null);
 
-  // Convert file/folder attachments into context
+  // Convert file/folder attachments into context. A team is not a file: the core's
+  // record of the turn names it in the message.
   const fileContexts: Context[] = (attachments ?? [])
-    .filter(att => !isImageAttachment(att))
+    .filter(att => !isImageAttachment(att) && !isTeamAttachment(att))
     .map(att => ({
       type: ContextType.File,
       path: (att as FileAttachment | FolderAttachment).absolutePath,

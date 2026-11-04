@@ -16,7 +16,8 @@
   },
   "errorBoundary": {
     "somethingWentWrong": "Une erreur s'est produite.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "messageFailed": "Ce message n’a pas pu être affiché. Le reste de la conversation n’est pas touché."
   },
   "effortSlider": {
     "tooltip": "Cliquez ou faites glisser pour définir le niveau d'effort",

@@ -3,8 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { MessageType, NATIVE_CAPABILITIES, engineCapabilitiesFor, isAcpHarness, type EngineEvent, type EngineEventEnvelope } from '@/shared';
 import { useChatStream } from '@/hooks/useChatStream';
 import { projectNativeHistory } from '../chatStream/nativeProjection';
-import { createMockBridge } from './chatStreamHarness';
+import { createMockBridge, installRafStub } from './chatStreamHarness';
 import { resolveChatHarness } from '../useChatHarness';
+import type { LoadedMessageDto } from '@/types';
+
+const raf = installRafStub();
+const withoutJournal = (rows: LoadedMessageDto[]) => rows.filter(row => !row.uuid?.startsWith('native-journal:'));
 
 function envelope(seq: number, event: EngineEvent): EngineEventEnvelope {
   return { schemaVersion: 1, runtimeId: 'native', sessionId: 'native-session', runId: 'run-1', seq,
@@ -12,7 +16,7 @@ function envelope(seq: number, event: EngineEvent): EngineEventEnvelope {
 }
 
 describe('native chat over IPC', () => {
-  it('streams, displays tools, ends and reloads while retaining original unknown provider data', () => {
+  it('streams, displays tools, ends and reloads, the reload with the original unknown provider data', () => {
     const { bridge, emit } = createMockBridge();
     const ended = vi.fn();
     const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session', onStreamEnd: ended }));
@@ -38,8 +42,16 @@ describe('native chat over IPC', () => {
     expect(result.current.messages.find(message => message.uuid === 'native-tool:tool-1')?.nativeTool).toMatchObject({
       name: 'read_file', status: 'done', result: { text: 'export {}' },
     });
-    expect(result.current.messages.flatMap(message => message.nativeEvents ?? [])).toEqual(events);
-    expect(projectNativeHistory(events)).toEqual(result.current.messages);
+    // The running chat joined the two pieces of the reply and keeps the frame without the provider's
+    // original; the journal it reloads from has every record as it was.
+    const journal = result.current.messages.find(message => message.uuid === 'native-journal:native-session');
+    expect(journal?.nativeEventsShortened).toBe(true);
+    expect(journal?.nativeEvents?.map(frame => frame.seq)).toEqual([1, 3, 4, 5, 6, 7, 8, 9]);
+    expect(journal?.nativeEvents?.[1].event).toEqual({ type: 'text_delta', messageId: 'native-assistant', text: 'I will read it.' });
+    expect(journal?.nativeEvents?.[5]).not.toHaveProperty('provider');
+    const reloaded = projectNativeHistory(events);
+    expect(reloaded.flatMap(message => message.nativeEvents ?? [])).toEqual(events);
+    expect(withoutJournal(reloaded)).toEqual(withoutJournal(result.current.messages));
     expect(bridge.send).not.toHaveBeenCalled();
   });
 
@@ -71,7 +83,7 @@ describe('native chat over IPC', () => {
       envelope(15, { type: 'text_delta', messageId: 'a2', text: 'Stream' }),
     ];
     act(() => { result.current.loadMessages(projectNativeHistory([...earlier, ...newest])); });
-    act(() => { live.forEach(frame => emit(MessageType.ENGINE_EVENT, { ...frame })); });
+    act(() => { live.forEach(frame => emit(MessageType.ENGINE_EVENT, { ...frame })); raf.flushRAF(); });
     const sent = result.current.addUserMessage('Queued');
     // The tool of this turn shows its plain name until the snapshot's page arrives.
     expect(result.current.messages.find(message => message.uuid === 'native-tool:tool-2')?.nativeTool?.name).toBe('mcp_a');
@@ -96,14 +108,46 @@ describe('native chat over IPC', () => {
     expect(rows.find(row => row.uuid === 'native-tool:tool-2')?.nativeTool).toMatchObject({ name: 'Server · a', status: 'running' });
     // A row no record made stays at the end, and the turn goes on from the merged rows.
     expect(rows[rows.length - 1].uuid).toBe(sent);
-    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(16, { type: 'text_delta', messageId: 'a2', text: 'ing' }) }));
+    act(() => { emit(MessageType.ENGINE_EVENT, { ...envelope(16, { type: 'text_delta', messageId: 'a2', text: 'ing' }) }); raf.flushRAF(); });
     expect(result.current.messages.find(message => message.uuid === 'a2')?.message?.content).toBe('Streaming');
-    expect(result.current.messages.flatMap(row => row.nativeEvents ?? []).map(frame => frame.seq)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    // The second piece of the reply joins the first, under the newer seq.
+    expect(result.current.messages.flatMap(row => row.nativeEvents ?? []).map(frame => frame.seq))
+      .toEqual([...Array.from({ length: 14 }, (_, i) => i + 1), 16]);
 
     // A page that arrives twice changes nothing.
     const before = result.current.messages;
     act(() => { result.current.prependNativeEvents('native-session', older); });
     expect(result.current.messages).toEqual(before);
+  });
+
+  it('takes the pieces of a reply once per frame, and any other record takes along what waits', () => {
+    raf.reset();
+    const { bridge, emit } = createMockBridge();
+    const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session' }));
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: 'u', content: 'Go' }) }));
+    const started = result.current.messages;
+    act(() => {
+      emit(MessageType.ENGINE_EVENT, { ...envelope(2, { type: 'text_delta', messageId: 'a', text: 'One ' }) });
+      emit(MessageType.ENGINE_EVENT, { ...envelope(3, { type: 'text_delta', messageId: 'a', text: 'two ' }) });
+    });
+    expect(result.current.messages).toBe(started);
+    expect(raf.pendingFrames()).toBe(1);
+    act(() => raf.flushRAF());
+    expect(result.current.messages.find(message => message.uuid === 'a')?.message?.content).toBe('One two ');
+    act(() => {
+      emit(MessageType.ENGINE_EVENT, { ...envelope(4, { type: 'text_delta', messageId: 'a', text: 'three' }) });
+      emit(MessageType.ENGINE_EVENT, { ...envelope(5, { type: 'tool_call', toolCallId: 'c', name: 'read_file', arguments: {} }) });
+    });
+    expect(raf.pendingFrames()).toBe(0);
+    const uuids = result.current.messages.map(message => message.uuid);
+    expect(result.current.messages.find(message => message.uuid === 'a')?.message?.content).toBe('One two three');
+    expect(uuids.indexOf('a')).toBeLessThan(uuids.indexOf('native-tool:c'));
+    expect(result.current.messages.flatMap(row => row.nativeEvents ?? []).map(frame => frame.seq)).toEqual([1, 4, 5]);
+
+    // A chat that is cleared or switched forgets what still waited for its frame.
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(6, { type: 'text_delta', messageId: 'a', text: ' four' }) }));
+    act(() => { result.current.resetStreamState(); raf.flushRAF(); });
+    expect(result.current.messages.find(message => message.uuid === 'a')?.message?.content).toBe('One two three');
   });
 
   it('ignores another session and duplicate text frames; cancellation settles streaming', () => {
@@ -184,6 +228,21 @@ describe('native chat over IPC', () => {
     expect(result.current.messages.find(message => message.uuid === 'a')?.message?.content).toBe('First session');
     expect(result.current.messages.find(message => message.uuid === 'c')?.message?.content).toBe('Continued after reload');
   });
+  // E5: "New chat" on an offer opened an empty chat while the old one still ran; its last records came along.
+  it('keeps the records of the chat it left out of a new empty chat', () => {
+    const { bridge, emit } = createMockBridge();
+    const { result, rerender } = renderHook(({ sessionId }) => useChatStream({ bridge, sessionId }), {
+      initialProps: { sessionId: 'native-session' as string | null },
+    });
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: 'u', content: 'Old work' }) }));
+    act(() => { result.current.clearMessages(); });
+    rerender({ sessionId: null });
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(2, { type: 'assistant_message', messageId: 'late', text: 'Old reply' }) }));
+    expect(result.current.messages).toEqual([]);
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: 'n', content: 'New work' }), sessionId: 'new-session' }));
+    expect(result.current.messages.find(message => message.uuid === 'n')?.message?.content).toBe('New work');
+  });
+
   it('moves a queued native prompt into the transcript when its turn starts', () => {
     const { bridge, emit } = createMockBridge();
     const { result } = renderHook(() => useChatStream({ bridge }));
@@ -193,7 +252,7 @@ describe('native chat over IPC', () => {
     act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: userId!, content: 'Queued prompt' }) }));
     expect(result.current.messages.find(message => message.uuid === userId)?.deliveryState).toBeUndefined();
   });
-  it('keeps summary frames and usage in the raw journal and projects one separate notice across replay', () => {
+  it('keeps summary frames and usage in the journal and projects one separate notice across replay', () => {
     const { bridge, emit } = createMockBridge();
     const ended = vi.fn();
     const { result } = renderHook(() => useChatStream({ bridge, sessionId: 'native-session', onStreamEnd: ended }));
@@ -218,8 +277,11 @@ describe('native chat over IPC', () => {
     expect(rows.find(row => row.uuid === 'a')?.message?.content).toBe('Original answer');
     expect(rows.find(row => row.uuid === 'native-compaction:compact')).toMatchObject({ type: 'system', nativeCompaction: events[7].event });
     expect(rows.find(row => row.uuid === 'native-compaction:compact')?.message).toBeUndefined();
-    expect(rows.flatMap(row => row.nativeEvents ?? [])).toEqual(events);
-    expect(projectNativeHistory([...events, events[7]])).toEqual(rows);
+    // The running chat keeps the frame without the provider's original; the replay has every record whole.
+    expect(rows.flatMap(row => row.nativeEvents ?? [])).toEqual(events.map(frame => frame.seq === 6 ? { ...frame, provider: undefined } : frame));
+    const replay = projectNativeHistory([...events, events[7]]);
+    expect(replay.flatMap(row => row.nativeEvents ?? [])).toEqual(events);
+    expect(withoutJournal(replay)).toEqual(withoutJournal(rows));
     expect(ended).toHaveBeenCalledTimes(1);
     expect(result.current.isStreaming).toBe(false);
   });

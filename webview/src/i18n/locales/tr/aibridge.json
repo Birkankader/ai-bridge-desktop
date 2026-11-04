@@ -120,7 +120,7 @@
     "cpu": "CPU",
     "memory": "Bellek",
     "limit": "Eşzamanlı görev",
-    "limitHint": "Bu arka uçtaki tüm oturumlara uygulanır. Sınırı düşürmek çalışan görevleri durdurmaz.",
+    "limitHint": "Bu arka uçtaki tüm oturumların turlarına uygulanır; yerleşik ajanın alt ajanları Ajanlar ve modeller’deki kendi ayarına uyar. Sınırı düşürmek çalışan görevleri durdurmaz.",
     "active": "Etkin",
     "queued": "Sırada",
     "starting": "Başlatılıyor",

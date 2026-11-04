@@ -5,8 +5,9 @@
 //!
 //! `journal.lock` next to the journal is held open with an operating system lock for as long as a
 //! writer exists. The system lets go of it when the process dies, so a crash never leaves a chat locked
-//! and the file's presence means nothing. Inside one process the handles share the one lock, which is
-//! what an operation that opens a chat's journal during a run expects; that case keeps its own rules.
+//! and the file's presence means nothing. Inside one process `Store::shared` gives every writer of a
+//! chat the same journal handle; the holds share the one lock, so a `Store::hold` that a headless run
+//! keeps across its opens counts with the handle.
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};

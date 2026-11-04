@@ -233,6 +233,11 @@ fn read_records(file: &File, start: u64, end: u64, id: &str) -> Result<Vec<Value
     Ok(records)
 }
 
+/// Drop the map of a journal whose lines moved; the next read builds it again.
+pub(super) fn forget(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join(PAGES_FILE));
+}
+
 /// The journal open for reading with its map brought up to date.
 fn open_pages(dir: &Path) -> Result<(Pages, File), String> {
     let file = File::open(dir.join("journal.jsonl")).map_err(|_| READ_FAILED)?;

@@ -16,7 +16,7 @@ Find real bugs. For each one, say which file and line and why it is wrong.
 ```
 
 - **`description`** (required): what the agent is for. The model reads this to choose it.
-- **`tools`** (optional): the only tools the task may use, by name. Leave it out and the task keeps every tool a child chat has.
+- **`tools`** (optional): the only tools the task may use, by name. Leave it out and the task keeps every tool a child chat has. An MCP tool is named as in Claude Code: `mcp__<server>__<tool>` (the server's name in Settings and the tool's own name), or `mcp__<server>` for every tool of that server.
 - **`read_only`** (optional, `true` or `false`): the task runs in plan mode.
 - **The rest of the file** is the agent's instructions.
 

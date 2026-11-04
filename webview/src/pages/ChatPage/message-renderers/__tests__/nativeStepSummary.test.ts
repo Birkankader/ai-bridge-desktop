@@ -138,6 +138,12 @@ describe('native steps speak human', () => {
     expect(step.target).toBe('Fix the login page');
     expect(describeNativeToolStep({ tool: native('offer_new_chat') }).target).toBe('offer_new_chat');
   });
+
+  it('counts the tasks a merge brought together, and says when it failed', () => {
+    const merged = describeNativeToolStep({ tool: native('merge_task_results', { task_ids: ['a', 'b', 'c'] }) });
+    expect(merged).toMatchObject({ sentence: 'mergeTasks', target: '3' });
+    expect(describeNativeToolStep({ tool: native('merge_task_results', { task_ids: ['a'] }, { status: 'error' }) }).sentence).toBe('mergeTasksFailed');
+  });
 });
 
 describe('projectRelativePath', () => {

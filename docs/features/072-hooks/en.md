@@ -30,13 +30,22 @@ listed under **Not supported here** in Settings.
 ## The trust rule
 
 A hook runs only while **the exact bytes of the file** are the ones you enabled. The enablement is
-`~/.ai-bridge/native-hooks-grant.json`, holding the SHA-256 of those bytes.
+`~/.ai-bridge/native-hooks-grant.json`, holding the SHA-256 of those bytes and a signature of it with
+a key of this install (in Windows Credential Manager as `ai-bridge/grant-key`, elsewhere in
+`~/.ai-bridge/grant-key`).
+
+- A grant this install did not sign enables nothing: one written by hand, brought from another
+  computer or left by a release before 2026-11-04. After that update your hooks are off once, Settings
+  shows them as not enabled yet, the chat says why, and **Enable these hooks** signs them again.
 
 - A new file you paste in is **not enabled yet**: Settings says so, shows every command, and offers
   **Enable these hooks**. The first hook you add from Settings is different: the file did not exist
   before, so it holds only what you typed, and adding it enables it in the same click.
 - A file that changed outside Settings does **not** run. Settings says the file changed, shows every
   command, and offers **Enable these hooks**; nothing else switches it back on.
+- **Enable these hooks** grants exactly the bytes the page showed you. If the file changes again
+  between showing it and your click, the click is refused with *The hooks file changed since this
+  page showed it* and the page shows the new contents, so you never enable commands you did not see.
 - Settings' own **Add** and **Delete** write the file and move the grant with it — but only if the
   grant matched the file before the edit. A file that was changed outside Settings stays disabled
   until you review it, even if you click Add afterwards.
@@ -242,8 +251,12 @@ The matcher selects tools by their native name: `list_files`, `read_file`, `sear
 `edit_file`, `write_file`, `run_command`, `start_process`, `read_process_output`, `stop_process`,
 `list_processes`, `git_status`, `git_diff`, `git_log`, `git_add`, `git_commit`, `git_create_branch`,
 `git_switch`, `web_fetch`, `web_search`, `update_plan`, `read_skill`, `delegate_task`,
-`follow_up_task`, `wait_for_tasks`, `cancel_task`, `list_mcp_resources`, `read_mcp_resource`, and each MCP tool under
-the name it has in the request. There are no aliases: `Bash` and `Edit` never match.
+`follow_up_task`, `wait_for_tasks`, `cancel_task`, `list_mcp_resources`, `read_mcp_resource`, and each MCP tool as
+`mcp__<server>__<tool>`, as in Claude Code: the server's name in Settings and the tool's own name, so
+`mcp__memory__.*` matches every tool of the server named `memory`. The hook's `tool_name` is the same name; the
+hashed name the model calls the tool by is never matched. A tool called through Code Mode (`mcp_run` or a script of
+`mcp_script`) is matched under the same name; `mcp_search` and `mcp_script` themselves are matched under their own. There
+are no aliases: `Bash` and `Edit` never match.
 
 - Absent, empty or `*` matches every tool.
 - A pattern of letters, digits, `_` and `|` only is an exact list: `run_command|edit_file`.

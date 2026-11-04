@@ -1,6 +1,6 @@
 import { LoadedMessageType } from '@/dto/common';
 import { ContentBlockType } from '@/dto/message/ContentBlockDto';
-import { parseUserDeclined } from '@/shared';
+import { parseUserDeclined, toolArguments } from '@/shared';
 import { isContentBlockArray, type LoadedMessageDto } from '@/types';
 import { nativeEditWritten, nativePatchEditId, nativePatchFiles, nativePatchFileWritten } from '@/pages/ChatPage/changes/sessionChanges';
 import {
@@ -108,7 +108,7 @@ export function collectEditRecords(
           records.set(event.toolCallId, {
             toolUseId: event.toolCallId,
             tool: event.name,
-            input: event.arguments,
+            input: toolArguments(event.arguments),
             status: 'pending',
           });
         }
@@ -118,7 +118,7 @@ export function collectEditRecords(
         records.set(event.toolCallId, {
           toolUseId: event.toolCallId,
           tool: event.name,
-          input: event.arguments,
+          input: toolArguments(event.arguments),
           status: 'pending',
           written,
         });

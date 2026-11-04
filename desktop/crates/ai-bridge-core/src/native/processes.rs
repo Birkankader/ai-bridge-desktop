@@ -190,7 +190,13 @@ fn read_chunk(log: &Path, cursor: u64, total: u64) -> Result<(String, u64), Stri
         data.truncate(whole);
     }
     cursor += data.len() as u64;
-    Ok((clean_output(&String::from_utf8_lossy(&data)), cursor))
+    Ok((clean_output(&decode_output(&data)), cursor))
+}
+
+/// A command's bytes as text: UTF-8, else (on Windows) the machine's OEM and ANSI pages, in which
+/// console programs print their own messages. The saved file keeps the original bytes.
+pub(crate) fn decode_output(bytes: &[u8]) -> String {
+    crate::cli::console_encoding::decode_console_output(bytes)
 }
 
 /// The background processes that ended since what the model last answered was sent. An ended process

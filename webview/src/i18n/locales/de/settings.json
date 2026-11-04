@@ -202,6 +202,8 @@
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "System-Prompt",
     "systemPromptDescription": "Die Anweisungen des integrierten Agenten, gültig ab seiner nächsten Anfrage. Freigaben und die Sandbox gelten weiterhin.",
+    "childConcurrency": "Unteragenten gleichzeitig",
+    "childConcurrencyDescription": "Wie viele Unteragenten eines Chats gleichzeitig arbeiten; die übrigen warten. Standard {{value}}.",
     "systemPromptRestore": "Standard wiederherstellen",
     "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
@@ -385,7 +387,14 @@
     },
     "fileSuggestion": {
       "description": "Ein Befehl, der die Dateien für das @-Menü auflistet; leer nutzt Claude Codes eigene Liste.",
-      "placeholder": "z. B. git ls-files --recurse-submodules"
+      "placeholder": "z. B. git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "Der eigene Befehl dieses Projekts, vertraut: Er erstellt hier die @-Liste.",
+        "untrusted": "Der eigene Befehl dieses Projekts. Er läuft erst, wenn Sie ihm vertrauen.",
+        "trust": "Vertrauen",
+        "stopTrusting": "Nicht mehr vertrauen",
+        "failed": "Der Befehl des Projekts konnte nicht gelesen oder geändert werden."
+      }
     },
     "computerUse": {
       "label": "Computernutzung (experimentell)",
@@ -762,6 +771,7 @@
       "open-settings": "Einstellungen öffnen",
       "find-in-chat": "Im Chat suchen",
       "toggle-terminal": "Terminalbereich",
+      "toggle-task-board": "Aufgabenübersicht",
       "mention-file": "Datei erwähnen",
       "command-panel": "Befehle im Eingabefeld",
       "switch-model": "Modell wechseln",
@@ -824,5 +834,23 @@
     "completion": "Ausgabe",
     "cacheShare": "Cache-Anteil",
     "notReported": "Nicht gemeldet"
+  },
+  "teams": {
+    "title": "Teamvorlagen",
+    "description": "Agenten, gleichzeitige Aufgaben und ein Plangerüst zur Auswahl im Anhangmenü einer Nachricht. Eine Vorlage gewährt nichts.",
+    "empty": "Noch keine Teamvorlagen.",
+    "name": "Name",
+    "descriptionLabel": "Beschreibung",
+    "delete": "Löschen",
+    "agents": "Agenten",
+    "noAgents": "Keine Agenten sind aktiviert. Der allgemeine Agent erledigt die Arbeit.",
+    "agentOff": "aus",
+    "parallel": "Aufgaben gleichzeitig",
+    "parallelDefault": "Unteragenten gleichzeitig",
+    "skeleton": "Schritte im Plangerüst: {{count}}",
+    "noSkeleton": "Kein Plangerüst. Speichere eines über eine Plankarte.",
+    "removeSkeleton": "Plangerüst entfernen",
+    "newName": "Neues Team",
+    "add": "Teamvorlage hinzufügen"
   }
 }

@@ -206,6 +206,8 @@
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "موجّه النظام",
     "systemPromptDescription": "تعليمات الوكيل المدمج، وتُستخدم بدءًا من طلبه التالي. تظل الموافقات وبيئة العزل سارية.",
+    "childConcurrency": "الوكلاء الفرعيون في وقت واحد",
+    "childConcurrencyDescription": "عدد الوكلاء الفرعيين لمحادثة واحدة الذين يعملون في الوقت نفسه؛ ينتظر الباقون. الافتراضي {{value}}.",
     "systemPromptRestore": "استعادة الافتراضي",
     "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
@@ -389,7 +391,14 @@
     },
     "fileSuggestion": {
       "description": "أمر يسرد الملفات التي يعرضها Claude Code بعد @؛ اتركه فارغًا لاستخدام قائمته المدمجة.",
-      "placeholder": "مثال: git ls-files --recurse-submodules"
+      "placeholder": "مثال: git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "الأمر الخاص بهذا المشروع، موثوق: يبني قائمة @ هنا.",
+        "untrusted": "الأمر الخاص بهذا المشروع. لا يعمل حتى تثق به.",
+        "trust": "ثق",
+        "stopTrusting": "إيقاف الثقة",
+        "failed": "تعذّرت قراءة أمر المشروع أو تغييره."
+      }
     },
     "computerUse": {
       "label": "استخدام الحاسوب (تجريبي)",
@@ -766,6 +775,7 @@
       "open-settings": "فتح الإعدادات",
       "find-in-chat": "البحث في المحادثة",
       "toggle-terminal": "لوحة الطرفية",
+      "toggle-task-board": "لوحة المهام",
       "mention-file": "الإشارة إلى ملف",
       "command-panel": "أوامر مربع الكتابة",
       "switch-model": "تبديل النموذج",
@@ -828,5 +838,23 @@
     "completion": "الإخراج",
     "cacheShare": "حصة التخزين",
     "notReported": "غير مُبلَّغ"
+  },
+  "teams": {
+    "title": "قوالب الفرق",
+    "description": "وكلاء وعدد المهام في وقت واحد وهيكل خطة للاختيار من قائمة المرفقات في رسالة. القالب لا يمنح أي صلاحية.",
+    "empty": "لا توجد قوالب فرق بعد.",
+    "name": "الاسم",
+    "descriptionLabel": "الوصف",
+    "delete": "حذف",
+    "agents": "الوكلاء",
+    "noAgents": "لا يوجد وكيل مفعّل. يقوم الوكيل العام بالعمل.",
+    "agentOff": "متوقف",
+    "parallel": "المهام في وقت واحد",
+    "parallelDefault": "الوكلاء الفرعيون في وقت واحد",
+    "skeleton": "خطوات هيكل الخطة: {{count}}",
+    "noSkeleton": "لا يوجد هيكل خطة. احفظ واحدًا من بطاقة خطة.",
+    "removeSkeleton": "إزالة هيكل الخطة",
+    "newName": "فريق جديد",
+    "add": "إضافة قالب فريق"
   }
 }

@@ -25,7 +25,9 @@ describe('NewChatOfferCard', () => {
     expect(screen.getByText('Fix the login page')).toBeInTheDocument();
     expect(container.querySelector('blockquote')).toHaveTextContent('The login page loops. Fix it.');
     expect(screen.getByText('Attachments: 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /New chat/ }));
+    // Each answer shows its number key, as on every approval card.
+    expect(screen.getByRole('button', { name: '2 Continue here' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1 New chat' }));
     expect(onMove).toHaveBeenCalledTimes(1);
     expect(onStay).not.toHaveBeenCalled();
   });

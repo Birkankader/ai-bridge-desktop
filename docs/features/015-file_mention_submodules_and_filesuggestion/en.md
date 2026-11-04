@@ -23,8 +23,26 @@ Two improvements to the `@` file-mention picker in the chat input:
 - **A custom command** can be set at **Settings → Chat → `fileSuggestion`**.
   Type a shell command (for example `git ls-files --recurse-submodules`) and it
   builds the `@` index; leave it empty to use the built-in index. This is the
-  same value as the `fileSuggestion` setting in `settings.json`, so you can edit
-  it here or in the file — either scope (User/Project) works.
+  same value as the `fileSuggestion` setting in your global Claude
+  `settings.json`, so you can edit it here or in the file. It is global only: a
+  project's `.claude/settings.json` or `settings.local.json`, and a project
+  `CLAUDE_CONFIG_DIR` that would move the global folder, cannot set it, and the
+  project tab shows a note instead of the field (since 2026-11-03: a cloned
+  repository could make the app run its command at every key typed after `@`).
+- **A project's own command runs only once you trust it** (since 2026-11-04).
+  When the `@` list meets a `fileSuggestion` command in a project's
+  `.claude/settings.json` or `settings.local.json`, a line above the input
+  names the project and the command and offers **Trust this command**; the
+  project tab of this row shows the same command with **Trust** or **Stop
+  trusting**. The command would run as you, outside the sandbox, so it never
+  runs before that. Trust is kept in `~/.ai-bridge/file-suggestion-trust.json`
+  for that folder and the SHA-256 of that exact command text: an edited
+  command is untrusted again and asks again. Trusted, it builds the `@` list in
+  that project ahead of your global command; untrusted, your global command or
+  the built-in index does. A trust file that cannot be read trusts nothing and
+  is never overwritten.
+- **A project the chat has not linked** is searched with the built-in index
+  only, never with your command.
 
 ## How it works
 

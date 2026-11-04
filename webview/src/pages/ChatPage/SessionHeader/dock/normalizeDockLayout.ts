@@ -3,6 +3,12 @@ import { DockItemId, type DockLayout } from '@/types/settings';
 /** Declaration order of {@link DockItemId} — the fallback order for unplaced items. */
 const ALL_IDS = Object.values(DockItemId);
 const KNOWN_IDS = new Set<string>(ALL_IDS);
+/**
+ * Items that start in the dock, not the ⋮ menu, when a saved layout predates them: the task board
+ * is how a running delegation is followed, so a used install shows it too. It draws nothing outside
+ * a built-in chat.
+ */
+const SHOWN_WHEN_NEW: ReadonlySet<DockItemId> = new Set([DockItemId.TASK_BOARD]);
 
 /**
  * Turn a persisted (or absent, or hand-edited) dock layout into one the UI can
@@ -11,7 +17,7 @@ const KNOWN_IDS = new Set<string>(ALL_IDS);
  *
  * Repairs, each guarding a real failure:
  * - **Items missing from `order` are appended**, in declaration order, and start
- *   NOT visible. A newly shipped item is absent from every layout saved before
+ *   NOT visible (except {@link SHOWN_WHEN_NEW}). A newly shipped item is absent from every layout saved before
  *   it existed; without this it would be unreachable from the ⋮ menu.
  * - **Unknown ids are dropped** from both lists. They come from a newer/older
  *   build or a hand-edited settings file and have no component to render.
@@ -27,12 +33,19 @@ const KNOWN_IDS = new Set<string>(ALL_IDS);
 export function normalizeDockLayout(layout: DockLayout | null | undefined): DockLayout {
   const order = takeKnownIds(layout?.order).ids;
   const placed = new Set(order);
+  const saved = takeKnownIds(layout?.visible).ids;
+  // A saved layout names something; the brand-new one (both lists empty) shows only ⋮.
+  const configured = order.length > 0 || saved.length > 0;
+  const appearing: DockItemId[] = [];
   for (const id of ALL_IDS) {
-    if (!placed.has(id)) order.push(id);
+    if (placed.has(id)) continue;
+    order.push(id);
+    if (configured && SHOWN_WHEN_NEW.has(id)) appearing.push(id);
   }
 
   const orderSet = new Set(order);
-  const visible = takeKnownIds(layout?.visible).ids.filter((id) => orderSet.has(id));
+  const visible = saved.filter((id) => orderSet.has(id));
+  for (const id of appearing) if (!visible.includes(id)) visible.push(id);
 
   return { order, visible };
 }

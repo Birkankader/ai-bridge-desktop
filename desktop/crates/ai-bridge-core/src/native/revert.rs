@@ -152,6 +152,15 @@ pub(crate) fn hunks(before: &str, after: &str) -> Vec<Hunk> {
     out
 }
 
+/// How many lines [after] adds to and removes from [before], counted the way the hunks see them.
+pub(crate) fn line_counts(before: &str, after: &str) -> (usize, usize) {
+    hunks(before, after)
+        .iter()
+        .fold((0, 0), |(added, removed), hunk| {
+            (added + hunk.after.len(), removed + hunk.before.len())
+        })
+}
+
 /// Rebuild the target text by restoring the selected hunks into the recorded result.
 pub(crate) fn apply_hunks(after: &str, hunks: &[Hunk], selected: &[usize]) -> String {
     let rows = lines(after);
@@ -329,7 +338,7 @@ pub(crate) async fn apply(
     }
     let _gate = runtime.checkpoints.reserve_apply(session, roots)?;
     let dir = runtime.store.directory(cwd, session)?;
-    let journal = Mutex::new(runtime.store.open(cwd, session)?);
+    let journal = runtime.store.shared(cwd, session)?;
     let event = json!({
         "type":"native_apply",
         "applyId":id,
@@ -369,6 +378,16 @@ pub(crate) async fn apply(
     let _guard = path_lock.lock().await;
     if paths::revalidate(roots, &preview.path, true)? != preview.path {
         return Err("The file path changed during review".into());
+    }
+    // Compared again under the file's lock: a write that came after the first comparison and before
+    // the lock is not overwritten.
+    let now = match std::fs::read(&preview.path) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.to_string()),
+    };
+    if now != current {
+        return Err("The file changed since the preview; nothing was reverted".into());
     }
     let stamp = current
         .as_ref()

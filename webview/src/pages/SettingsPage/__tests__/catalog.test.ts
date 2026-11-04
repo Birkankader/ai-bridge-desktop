@@ -92,7 +92,7 @@ describe('settings catalog', () => {
       'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
       'native-side-model', 'native-summary-model',
       'native-context-window', 'native-image-input', 'native-reasoning-effort',
-      'native-command-env', 'native-system-prompt',
+      'native-command-env', 'native-system-prompt', 'native-child-concurrency',
       'native-headers', 'native-extra-body', 'native-prompt-cache-key',
       'native-formatter', 'web-search', 'native-usage', 'native-monitor',
     ]);
@@ -129,7 +129,7 @@ describe('settings catalog', () => {
 
   it('groups behaviour and permissions without repeating a row', () => {
     expect(ids(entriesOf('behaviour'))).toEqual([
-      'default-mode', 'command-sandbox', 'permission-rules', 'commands', 'skills', 'agents', 'shortcuts', 'hooks', 'plugins',
+      'default-mode', 'command-sandbox', 'permission-rules', 'commands', 'skills', 'agents', 'teams', 'shortcuts', 'hooks', 'plugins',
       'response-language', 'send-key', 'file-checkpointing', 'respect-gitignore',
       'file-suggestion', 'chat-pagination', 'generate-chat-titles',
       'computer-use', 'computer-use-full-control', 'web-tools',

@@ -16,7 +16,8 @@
   },
   "errorBoundary": {
     "somethingWentWrong": "Es ist ein Fehler aufgetreten.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "messageFailed": "Diese Nachricht konnte nicht angezeigt werden. Der Rest des Chats ist nicht betroffen."
   },
   "effortSlider": {
     "tooltip": "Klicken oder ziehen, um die Aufwandsstufe festzulegen",

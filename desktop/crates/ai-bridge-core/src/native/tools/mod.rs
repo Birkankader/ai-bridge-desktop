@@ -42,6 +42,10 @@ pub struct ToolContext {
     /// The user's skills folder, from the app's own data directory. The `read_skill` tool takes a
     /// name and never a path, so the model cannot point it anywhere else.
     pub skills_dir: PathBuf,
+    /// The app's own data directory (`~/.ai-bridge`), which no file tool writes into: it holds the
+    /// user's grants for hooks, MCP servers and plugins. Host-selected, never from tool arguments;
+    /// `None` only in a unit test with no data directory.
+    pub data_dir: Option<PathBuf>,
     /// Directories touched this turn; nested project rules load from them.
     pub touched_dirs: Arc<Mutex<HashSet<PathBuf>>>,
     pub checkpoint: Option<crate::native::checkpoints::MutationContext>,
@@ -169,6 +173,21 @@ impl PreparedAction {
             &self.action,
             Action::Fetch(_) | Action::Search(_) | Action::SecretRead(_)
         )
+    }
+
+    /// What this action touches when a child takes it, which decides how the child's roots are
+    /// held (`workspace::child_scope`). A read or a web request touches no more than an edit.
+    pub(super) fn child_effect(&self) -> crate::native::workspace::ChildEffect {
+        use crate::native::workspace::ChildEffect;
+        match &self.action {
+            Action::File(_)
+            | Action::Patch(_)
+            | Action::SecretRead(_)
+            | Action::Fetch(_)
+            | Action::Search(_) => ChildEffect::Edit,
+            Action::Command(_) | Action::Process(_) => ChildEffect::Command,
+            Action::Git(_) | Action::TaskApply(_) => ChildEffect::Git,
+        }
     }
 }
 

@@ -1,7 +1,9 @@
+import type { NativeTeamRecord } from './native-teams';
+
 /** AI Bridge owns this protocol. Provider frames remain separate, unmodified data. */
 export type EngineEvent =
   | { type: 'session_started' }
-  | { type: 'turn_started'; messageId: string; content: string; /** Who started the turn when it was not the user at a window: `goal`, `headless`. */ origin?: string; attachments?: Array<{ type?: 'image' | 'file'; fileName: string; mimeType?: string; path: string; sha256: string; bytes: number; sourcePath?: string; encoding?: string }> }
+  | { type: 'turn_started'; messageId: string; content: string; /** Who started the turn when it was not the user at a window: `goal`, `headless`. */ origin?: string; attachments?: Array<{ type?: 'image' | 'file'; fileName: string; mimeType?: string; path: string; sha256: string; bytes: number; sourcePath?: string; encoding?: string } | NativeTeamRecord> }
   | { type: 'text_delta'; messageId: string; text: string }
   /** The model's thinking while it streams. The same text is on the `assistant_message` it belongs to. */
   | { type: 'reasoning_delta'; messageId: string; text: string }
@@ -34,7 +36,8 @@ export type EngineEvent =
   | { type: 'provider_sign_in_needed'; profileId: string; purpose: string; message: string }
   | { type: 'provider_sign_in_finished'; profileId: string }
   /** The app's own request to go on after a reply was cut off by the output limit or stopped by the provider's content filter. */
-  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter'; attempt: number; maxAttempts?: number }
+  /** The app asked the model to go on: after a cut-off or filtered reply, or for the missing sections of a child's report. */
+  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter' | 'report'; attempt: number; maxAttempts?: number }
   /** The prompt this chat set when its context last started over. It stays in front of the history until the next summary. */
   | { type: 'prompt_prefix'; messages: unknown[] }
   /** No summary could make the context fit, so this turn sends long tool results cut. The journal keeps them whole. */
@@ -71,6 +74,11 @@ export type EngineEvent =
       timedOut: boolean; context?: boolean; warning?: string | null; toolCallId?: string | null
       systemMessage?: string | null; stderrSummary?: string | null; stdoutSummary?: string | null }
   | { type: 'hook_notice'; message: string }
+  /**
+   * An older release had written records under a `seq` already used, so the chat could not open: they
+   * were left out, and the file as it was is kept in the chat's folder as `keptAs`.
+   */
+  | { type: 'journal_repaired'; leftOut: number; keptAs: string }
   /** A card was declined at once because nobody could answer it (a goal with no window, a headless run). */
   | { type: 'unattended_decline'; toolCallId: string; name: string; target: string }
   /** The first built-in turn in this folder: its rule files, which are part of the prompt. */
@@ -98,6 +106,17 @@ export interface EngineEventEnvelope {
   timestamp: string;
   event: EngineEvent;
   provider?: { protocol: NativeProviderProtocol; requestId?: string; eventName?: string; raw: unknown };
+}
+
+/**
+ * A tool call's arguments as the cards read them. The core now answers a call whose arguments are not
+ * an object as the model's mistake, but a journal from before can hold `null`, a list or text there;
+ * those read as no arguments rather than failing the whole chat each time it opens.
+ */
+export function toolArguments(value: unknown): Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
 }
 
 export function isEngineEventEnvelope(value: unknown): value is EngineEventEnvelope {

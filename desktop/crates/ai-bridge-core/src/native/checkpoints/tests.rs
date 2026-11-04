@@ -88,6 +88,7 @@ impl Fixture {
             command_env: Vec::new(),
             toolchain_home: None,
             skills_dir: self.dir().join("skills"),
+            data_dir: None,
             touched_dirs: Default::default(),
             checkpoint: Some(MutationContext {
                 dir: self.dir(),
@@ -188,6 +189,81 @@ async fn native_checkpoint_sync_failures_leave_workspace_unchanged_and_post_inst
         );
     }
 }
+/// A11: a blob a crash left half written under its own name failed every later change of the same
+/// content with "Existing checkpoint blob is corrupt". It is written again whole, and the edit goes on.
+#[tokio::test]
+async fn a_half_written_blob_is_written_again_and_the_edit_goes_on() {
+    let f = Fixture::new();
+    std::fs::write(f.project.path().join("file"), "dirty").unwrap();
+    let blobs = f.dir().join("checkpoints/blobs");
+    std::fs::create_dir_all(&blobs).unwrap();
+    let whole = blobs.join(format!(
+        "{}.bin",
+        crate::native::tools::files::hash(b"native")
+    ));
+    std::fs::write(&whole, b"nat").unwrap();
+    f.write("run", "file", "native").await;
+    assert_eq!(std::fs::read(&whole).unwrap(), b"native");
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join("file")).unwrap(),
+        "native"
+    );
+    // Nothing but whole blobs is left in the folder.
+    assert!(std::fs::read_dir(&blobs)
+        .unwrap()
+        .flatten()
+        .all(|entry| entry.file_name().to_string_lossy().ends_with(".bin")));
+}
+/// A4: a folder taken off the chat leaves its edits and restores in the ledger. Every turn start still
+/// works without it, and when the folder is back its records count again.
+#[tokio::test]
+async fn records_of_a_folder_the_chat_no_longer_has_are_left_alone_until_it_is_back() {
+    let mut f = Fixture::new();
+    let other = tempfile::tempdir().unwrap();
+    let only = f.roots.clone();
+    f.roots = paths::canonical_roots(&[f.project.path().into(), other.path().into()]).unwrap();
+    let file = f.roots[1].join("file");
+    std::fs::write(&file, "base").unwrap();
+    f.write("run", file.to_str().unwrap(), "one").await;
+    let restore = f.preview("run");
+    assert_eq!(restore["canRestore"], true, "{restore}");
+    f.restore(&restore).await;
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "base");
+
+    // The second folder is gone from the chat, and later disappears from the disk for a while.
+    let reconcile = |roots: &[PathBuf]| {
+        f.native()
+            .checkpoints
+            .reconcile(f.native(), &f.cwd, "session", roots)
+    };
+    reconcile(&only).unwrap();
+    f.native()
+        .checkpoints
+        .get(f.native(), &f.cwd, "session", &only)
+        .unwrap();
+    // Listed in another order, the same folders are the same chat.
+    let reversed = f.roots.iter().rev().cloned().collect::<Vec<_>>();
+    reconcile(&reversed).unwrap();
+    reconcile(&f.roots).unwrap();
+    f.preview("run");
+    let rows = f
+        .native()
+        .checkpoints
+        .get(f.native(), &f.cwd, "session", &f.roots)
+        .unwrap();
+    assert_eq!(rows["checkpoints"][0]["fileCount"], 1, "{rows}");
+    assert!(
+        rows["restore"].is_object(),
+        "the restore counts again: {rows}"
+    );
+    let without = f
+        .native()
+        .checkpoints
+        .get(f.native(), &f.cwd, "session", &only)
+        .unwrap();
+    assert!(without["restore"].is_null(), "{without}");
+}
+
 #[tokio::test]
 async fn a_recorded_edit_is_revertible_and_refused_after_a_later_change() {
     let f = Fixture::new();
@@ -239,6 +315,36 @@ async fn a_recorded_edit_is_revertible_and_refused_after_a_later_change() {
     assert!(records.iter().any(|record| {
         record["event"]["type"] == "native_apply" && record["event"]["kind"] == "file_revert"
     }));
+}
+
+/// D3: the file was compared before its lock was taken and not again, so a write in between was
+/// overwritten by the revert.
+#[tokio::test]
+async fn a_write_while_the_revert_waits_for_the_file_is_not_overwritten() {
+    let f = Fixture::new();
+    std::fs::write(f.project.path().join("file"), "base").unwrap();
+    f.write("run", "file", "one").await;
+    let preview = f
+        .native()
+        .preview_revert(&f.cwd, "session", &f.roots, "file")
+        .unwrap();
+    let id = preview["previewId"].as_str().unwrap().to_owned();
+    let path = crate::native::tools::paths::resolve(&f.roots, "file", true).unwrap();
+    let file_lock = crate::native::tools::files::lock(&path);
+    let held = file_lock.lock().await;
+    let native = f.rig.services.native.clone();
+    let (cwd, roots) = (f.cwd.clone(), f.roots.clone());
+    let reverting = tokio::spawn(async move {
+        native
+            .apply_revert(&cwd, "session", &roots, &id, Vec::new())
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    std::fs::write(&path, "written meanwhile").unwrap();
+    drop(held);
+    let error = reverting.await.unwrap().unwrap_err();
+    assert!(error.contains("changed since the preview"), "{error}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "written meanwhile");
 }
 
 #[tokio::test]
@@ -343,6 +449,35 @@ fn interrupted_restore(f: &Fixture) -> String {
     r.save(&f.dir()).unwrap();
     files::install(&stage, &path, false).unwrap();
     id
+}
+
+/// A6: a file among the chat folders, such as the `desktop.ini` Windows writes, stops no turn. A chat
+/// that does hold the folder up is named in the error, so the user knows which one to open.
+#[tokio::test]
+async fn a_stray_file_stops_no_turn_and_a_chat_that_holds_the_folder_is_named() {
+    let f = Fixture::new();
+    let project_dir = f.dir().parent().unwrap().to_path_buf();
+    std::fs::write(project_dir.join("desktop.ini"), "[.ShellClassInfo]").unwrap();
+    std::fs::write(
+        project_dir.parent().unwrap().join("desktop.ini"),
+        "[.ShellClassInfo]",
+    )
+    .unwrap();
+    f.native().checkpoints.check_admission(&f.roots).unwrap();
+
+    std::fs::write(f.project.path().join("file"), "base").unwrap();
+    f.write("run", "file", "one").await;
+    interrupted_restore(&f);
+    std::fs::write(f.dir().join("title.txt"), "Fix the login form").unwrap();
+    let error = f
+        .native()
+        .checkpoints
+        .check_admission(&f.roots)
+        .unwrap_err();
+    assert!(
+        error.contains("\u{201c}Fix the login form\u{201d}"),
+        "{error}"
+    );
 }
 
 #[tokio::test]
@@ -1063,4 +1198,75 @@ async fn a_file_name_cannot_add_to_the_formatter_command() {
     );
     assert!(!f.project.path().join("hacked").exists());
     assert!(!f.project.path().join("hacked.txt").exists());
+}
+
+/// A9: the ledger is bounded. The oldest settled changes go with the blobs only they named; a
+/// restore to before them and the whole-edit revert of a file they touched are refused rather than
+/// done in part; newer checkpoints restore as before; and a turn start rewrites nothing unchanged.
+#[tokio::test]
+async fn the_ledger_keeps_the_newest_changes_and_refuses_what_pruning_made_incomplete() {
+    let f = Fixture::new();
+    f.write("run", "edited.txt", "v1").await;
+    f.write("later-1", "edited.txt", "v2").await;
+    f.write("later-2", "other.txt", "x").await;
+    let dir = f.dir();
+    let manifests = || {
+        std::fs::read_dir(dir.join("checkpoints/mutations"))
+            .unwrap()
+            .flatten()
+            .map(|entry| (entry.path(), entry.metadata().unwrap().modified().unwrap()))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let settled = manifests();
+    f.native()
+        .checkpoints
+        .reconcile(f.native(), &f.cwd, "session", &f.roots)
+        .unwrap();
+    assert_eq!(
+        manifests(),
+        settled,
+        "a turn start rewrote unchanged records"
+    );
+
+    prune(&dir, 2).unwrap();
+    assert_eq!(
+        read_manifests::<Mutation>(&dir, "mutations").unwrap().len(),
+        2
+    );
+    let old = f.preview("run");
+    assert_eq!(old["canRestore"], false, "{old}");
+    assert!(old["conflicts"].to_string().contains("pruned"), "{old}");
+    let file = f.roots[0].join("edited.txt");
+    let error = f
+        .native()
+        .checkpoints
+        .recorded_chain(f.native(), &f.cwd, "session", &f.roots, &file)
+        .err()
+        .unwrap();
+    assert!(error.contains("pruned"), "{error}");
+    let newer = f.preview("later-1");
+    assert_eq!(newer["canRestore"], true, "{newer}");
+    assert_eq!(f.restore(&newer).await["status"], "completed");
+    assert_eq!(
+        std::fs::read_to_string(f.project.path().join("edited.txt")).unwrap(),
+        "v1"
+    );
+    assert!(!f.project.path().join("other.txt").exists());
+
+    // A blob only a pruned record named goes with it.
+    let g = Fixture::new();
+    g.write("run", "solo.txt", "only here").await;
+    g.write("later-1", "kept.txt", "kept").await;
+    let blobs = |dir: &Path| {
+        std::fs::read_dir(dir.join("checkpoints/blobs"))
+            .unwrap()
+            .count()
+    };
+    let before = blobs(&g.dir());
+    prune(&g.dir(), 1).unwrap();
+    assert_eq!(blobs(&g.dir()), before - 1);
+    assert_eq!(
+        g.restore(&g.preview("later-1")).await["status"],
+        "completed"
+    );
 }

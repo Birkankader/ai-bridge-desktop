@@ -21,6 +21,7 @@ import { NativeSideModelRow } from './Model/NativeSideModelRow';
 import { NativeSummaryModelRow } from './Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from './Model/NativePromptCacheKeyRow';
 import { NativeSystemPromptRow } from './Model/NativeSystemPromptRow';
+import { NativeChildConcurrencyRow } from './Model/NativeChildConcurrencyRow';
 import { FormatterPanel } from './Model/FormatterPanel';
 import { WebSearchPanel } from './Model/WebSearchPanel';
 import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
@@ -48,6 +49,7 @@ import { PermissionRulesPanel } from './Permissions/PermissionRulesPanel';
 import { CommandsPanel } from './Behaviour/CommandsPanel';
 import { SkillsPanel } from './Behaviour/SkillsPanel';
 import { AgentsPanel } from './Behaviour/AgentsPanel';
+import { TeamTemplatesPanel } from './Behaviour/TeamTemplatesPanel';
 import { HooksPanel } from './Behaviour/HooksPanel';
 import { PluginsPanel } from './Behaviour/PluginsPanel';
 import { ShortcutsPanel } from './Behaviour/ShortcutsPanel';
@@ -207,6 +209,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-system-prompt', category: 'model', agent: 'native', kind: 'row', component: NativeSystemPromptRow,
     group: 'native.executionTitle', label: 'native.systemPrompt', description: 'native.systemPromptDescription',
     keywords: 'system prompt sistem promptu istem talimat instructions identity kimlik ~/.ai-bridge/native-system-prompt.md' },
+  { id: 'native-child-concurrency', category: 'model', agent: 'native', kind: 'row', component: NativeChildConcurrencyRow,
+    group: 'native.executionTitle', label: 'native.childConcurrency', description: 'native.childConcurrencyDescription',
+    keywords: 'alt ajan child agent subagent paralel parallel eşzamanlı concurrent concurrency aynı anda kuyruk queue delegate_task görev panosu task board 429 nativeChildConcurrency' },
   { id: 'native-headers', category: 'model', agent: 'native', kind: 'row', component: NativeHeadersRow,
     group: 'native.advancedTitle', label: 'native.headers', description: 'native.headersDescription',
     keywords: 'native headers başlık başlıklar http request istek gateway ağ geçidi gelişmiş advanced json' },
@@ -284,6 +289,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'agents', category: 'behaviour', kind: 'panel', component: AgentsPanel,
     label: 'agents.title', description: 'agents.description',
     keywords: 'ajan ajanlar alt görev subagent subagents agent agents delegate_task ~/.ai-bridge/agents native-agents' },
+  { id: 'teams', category: 'behaviour', kind: 'panel', component: TeamTemplatesPanel,
+    label: 'teams.title', description: 'teams.description',
+    keywords: 'ekip ekipler takım şablon şablonlar ekip şablonu team teams template templates plan iskelet skeleton propose_task_plan native-team-templates' },
   { id: 'shortcuts', category: 'behaviour', kind: 'panel', component: ShortcutsPanel,
     label: 'shortcuts.title', description: 'shortcuts.description',
     keywords: 'klavye kısayol kısayollar tuş tuşlar keyboard shortcut shortcuts keybinding keybindings hotkey rebind shortcuts' },

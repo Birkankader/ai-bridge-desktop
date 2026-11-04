@@ -233,6 +233,7 @@ pub(super) fn prepare(
 ) -> Result<PreparedFile, String> {
     context.check_cancelled()?;
     let path = paths::resolve(roots, string(args, "path")?, name == "write_file")?;
+    paths::reject_app_data(context.data_dir.as_deref(), roots, &path)?;
     paths::record_touched(context, roots, &path);
     if context.isolated_worktree {
         paths::reject_git_metadata(&path.to_string_lossy())?;

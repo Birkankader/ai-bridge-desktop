@@ -100,6 +100,11 @@ pub struct Route {
     pub validator: Arc<jsonschema::Validator>,
 }
 impl Route {
+    /// The name hooks see for this tool: Claude Code's `mcp__<server>__<tool>`. The model's own name
+    /// is a hash of the server's id, which no one can write a matcher for.
+    pub fn hook_name(&self) -> String {
+        format!("mcp__{}__{}", self.server.name, self.original)
+    }
     pub fn public(&self, model: &str) -> Value {
         json!({"modelName":model,"serverId":self.server.id,"serverName":self.server.name,"configRevision":self.server.revision,"catalogueRevision":self.catalogue,"originalName":self.original,"inputSchemaSha256":self.schema_hash})
     }
@@ -157,6 +162,12 @@ pub struct ToolsetSnapshot {
     pub code_mode: Option<BTreeMap<String, code_mode::CodeTool>>,
 }
 impl ToolsetSnapshot {
+    /// The name hooks match a call by: an MCP tool's `mcp__<server>__<tool>`, any other its own.
+    pub fn hook_name(&self, model: &str) -> String {
+        self.routes
+            .get(model)
+            .map_or_else(|| model.to_owned(), Route::hook_name)
+    }
     pub fn builtins(scope: ToolsetScope) -> Self {
         let ToolsetScope {
             plan,
@@ -485,12 +496,46 @@ impl NativeMcp {
         }
         result
     }
+    /// Ends what a change made outside [`Self::mutate`] left behind: the kept connections of servers
+    /// that are no longer listed (a plugin turned off or deleted removes its servers through the
+    /// configuration store; a hand-edited file can too), and what still runs on them. Without it
+    /// their processes lived on until the chat's idle time ran out.
+    pub fn retire_removed(&self) {
+        let Ok(listed) = self.config.list() else {
+            return;
+        };
+        let listed = listed
+            .into_iter()
+            .map(|(server, _)| server.id)
+            .collect::<HashSet<_>>();
+        for ((server, _), cancel) in lock(&self.active).iter() {
+            if !listed.contains(server) {
+                cancel.store(true, Ordering::SeqCst);
+            }
+        }
+        for server in self.pool.kept_servers() {
+            if listed.contains(&server) {
+                continue;
+            }
+            lock(&self.cache).remove(&server);
+            for connection in self.pool.take_server(&server) {
+                pool::retire(connection);
+            }
+        }
+    }
     pub fn get(&self) -> Result<Value, String> {
+        let older = self.config.enabled_by_an_older_release()?;
         let servers = self
             .config
             .list()?
             .into_iter()
-            .map(|(s, on)| self.public(&s, on))
+            .map(|(s, on)| {
+                let mut p = self.public(&s, on);
+                if older.contains(&s.id) {
+                    p["error"] = json!(config::OLDER_GRANT);
+                }
+                p
+            })
             .collect::<Vec<_>>();
         Ok(
             json!({"servers":servers,"configPath":self.config.path,"supportedProtocolVersions":SUPPORTED_PROTOCOL_VERSIONS,"codeMode":self.code_mode_on()}),
@@ -1598,34 +1643,68 @@ impl NativeMcp {
             json!({"serverId":s.id,"serverName":s.name,"name":name,"title":prompt["title"],"description":result["description"],"messages":projected,"excludedContent":excluded,"totalBytes":bytes}),
         )
     }
-    pub fn valid_turn(&self, turn: &TurnClients, roots: &[PathBuf]) -> Result<(), String> {
-        for c in turn.connections.values() {
-            self.check(&c.server, &c.resolved, roots)?;
+    /// Checks only the server a call goes to: another server changing never costs this call.
+    pub fn valid_server(
+        &self,
+        turn: &TurnClients,
+        server: &str,
+        roots: &[PathBuf],
+    ) -> Result<(), String> {
+        match turn.connections.get(server) {
+            Some(c) => self.check(&c.server, &c.resolved, roots),
+            None => Ok(()),
         }
-        Ok(())
     }
-    pub fn invalidated<'a>(
+    /// Resolves once the server a card waits for is no longer the one the card named.
+    pub fn invalidated_server<'a>(
         &'a self,
         turn: &TurnClients,
+        server: &str,
         roots: &[PathBuf],
     ) -> impl std::future::Future<Output = ()> + Send + 'a {
-        let checks = turn
+        let check = turn
             .connections
-            .values()
-            .map(|c| (c.server.clone(), c.resolved.clone()))
-            .collect::<Vec<_>>();
+            .get(server)
+            .map(|c| (c.server.clone(), c.resolved.clone()));
         let roots = roots.to_vec();
         async move {
+            let Some((s, r)) = check else {
+                return std::future::pending().await;
+            };
             loop {
                 tokio::time::sleep(Duration::from_millis(25)).await;
-                if checks
-                    .iter()
-                    .any(|(s, r)| self.check(s, r, &roots).is_err())
-                {
+                if self.check(&s, &r, &roots).is_err() {
                     return;
                 }
             }
         }
+    }
+    /// Closes the connections whose server changed since they were made (edited, turned off,
+    /// removed, its program updated, its sign-in gone), so nothing more reaches them this turn and
+    /// none goes back to the chat's pool. Their tools stay in the list; a call to one is answered
+    /// without sending anything, and the next turn connects what is current. The turn goes on.
+    pub async fn close_stale(
+        &self,
+        turn: &mut TurnClients,
+        roots: &[PathBuf],
+        emit: &mut impl FnMut(Value) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let stale = turn
+            .connections
+            .iter()
+            .filter(|(_, c)| self.check(&c.server, &c.resolved, roots).is_err())
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        for id in stale {
+            let Some(mut c) = turn.connections.remove(&id) else {
+                continue;
+            };
+            c.client.close().await;
+            emit(
+                json!({"type":"mcp_server_skipped","serverId":c.server.id,"serverName":c.server.name,"message":"It changed during this turn, so nothing more is sent to it until the next turn."}),
+            )?;
+        }
+        Ok(())
     }
 }
 /// Adds one server's tools to the turn's snapshot under the combined limits: all of them or, with

@@ -27,7 +27,7 @@ fn install(rig: &TestRig, document: Value) {
     let dir = rig.paths.data_dir();
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("native-hooks.json"), document.to_string()).unwrap();
-    rig.services.native.hooks.enable().unwrap();
+    rig.services.native.hooks.enable_as_shown().unwrap();
 }
 
 /// A command that exits 2 with `reason` on stderr.
@@ -50,6 +50,67 @@ fn speak(json_text: &str) -> String {
 
 fn quiet() -> &'static str {
     "exit 0"
+}
+
+/// The root delegates one read-only task (no worktree, so no Git) and then answers with text; the
+/// child's request is held until `release` gets a permit. Children run beside the root under their
+/// own limit, so this is what makes the root wait for one.
+async fn held_child_gateway() -> (Gateway, std::sync::Arc<tokio::sync::Semaphore>) {
+    use tokio::io::AsyncWriteExt;
+    let listener = super::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let endpoint = format!(
+        "http://{}/exact/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    let requests = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let release = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
+    let (seen, gate) = (requests.clone(), release.clone());
+    let task = tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let (seen, gate) = (seen.clone(), gate.clone());
+            tokio::spawn(async move {
+                let (_, body) = super::request(&mut socket).await;
+                seen.lock().unwrap().push(body.clone());
+                let messages = body["messages"].as_array().unwrap();
+                let child = messages
+                    .iter()
+                    .find(|message| message["role"] == "user")
+                    .and_then(|message| message["content"].as_str())
+                    .is_some_and(|seed| seed.contains("independent child coding task"));
+                let reply = if child {
+                    gate.acquire().await.unwrap().forget();
+                    Reply::final_text("What changed\nNothing\nWhy this approach\nAsked\nHow it was verified\nRead\nRisks and open questions\nNone")
+                } else if messages.iter().any(|message| message["role"] == "tool") {
+                    Reply::final_text("synthesis")
+                } else {
+                    Reply::tools(vec![(
+                        "d1",
+                        "delegate_task",
+                        json!({"title":"Alpha","prompt":"CHILD_ALPHA","read_only":true}),
+                    )])
+                };
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            reply.body.len(),
+                            reply.body
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            });
+        }
+    });
+    (
+        Gateway {
+            endpoint,
+            requests,
+            task,
+        },
+        release,
+    )
 }
 
 fn records(rig: &TestRig, cwd: &str, session: &str) -> Vec<Value> {
@@ -839,17 +900,7 @@ async fn delegate_task_fires_post_tool_use_once_the_call_returns() {
         &rig,
         json!({"hooks":{"PostToolUse":[{"matcher":"delegate_task","hooks":[{"type":"command","command":quiet()}]}]}}),
     );
-    let gateway = Gateway::new(vec![
-        Reply::tools(vec![(
-            "d1",
-            "delegate_task",
-            json!({"title":"Alpha","prompt":"CHILD_ALPHA"}),
-        )]),
-        Reply::final_text("noted"),
-        Reply::final_text("synthesis"),
-        Reply::final_text("still the synthesis"),
-    ])
-    .await;
+    let (gateway, release) = held_child_gateway().await;
     configure(&rig, &gateway, session, &cwd);
     rig.services.tasks.limiter().set_limit(1).unwrap();
     let native = rig.services.native.clone();
@@ -872,6 +923,18 @@ async fn delegate_task_fires_post_tool_use_once_the_call_returns() {
         ))
         .unwrap();
     let _ = identity.send(task.id);
+    // The child answers only once the root parked to wait for it.
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while !events(&rig).iter().any(|record| {
+            record["event"]["type"] == "delegation_group_updated"
+                && record["event"]["group"]["status"] == "waiting"
+        }) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("The root never waited for its child: {:?}", events(&rig)));
+    release.add_permits(1);
     result.await.unwrap().unwrap();
     let records = records(&rig, &cwd, session);
     // The launch was accepted, and the hook saw exactly that call.
@@ -904,11 +967,14 @@ async fn an_mcp_tool_fires_pre_and_post() {
     let server = create(&rig.services.native.mcp, &mcp.url);
     enable(&rig.services.native.mcp, &server);
     let name = model_name(server["id"].as_str().unwrap(), "external/mutate");
+    // B7: matched by Claude Code's `mcp__<server>__<tool>`, never by the hashed name the model sees.
+    let hook_name = format!("mcp__{}__external/mutate", server["name"].as_str().unwrap());
     install(
         &rig,
         json!({"hooks":{
-            "PreToolUse":[{"matcher":"mcp_.*","hooks":[{"type":"command","command":quiet()}]}],
-            "PostToolUse":[{"matcher":"mcp_.*","hooks":[{"type":"command","command":quiet()}]}]
+            "PreToolUse":[{"matcher":format!("^{}$", regex::escape(&hook_name)),"hooks":[{"type":"command","command":quiet()}]}],
+            "PostToolUse":[{"matcher":"^mcp__.+__external/mutate$","hooks":[{"type":"command","command":quiet()}]},
+                           {"matcher":"^mcp_[0-9a-f]+$","hooks":[{"type":"command","command":quiet()}]}]
         }}),
     );
     let gateway = Gateway::new(vec![
@@ -934,6 +1000,7 @@ async fn an_mcp_tool_fires_pre_and_post() {
     // The hook's `tool_response` is the MCP tool's own recorded result, not a rewrite of it.
     let post = &hook_rows(&records, "PostToolUse")[0]["event"];
     assert_eq!(post["toolCallId"], "external-call");
+    assert_ne!(hook_name, name);
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { Attachment, ImageAttachment, FileAttachment, FolderAttachment, ATTACHMENT_LIMITS } from '../../../../types';
+import { Attachment, ImageAttachment, FileAttachment, FolderAttachment, TeamAttachment, ATTACHMENT_LIMITS, isTeamAttachment } from '../../../../types';
 import { useTranslation } from '@/i18n';
 
 export interface UseAttachmentsReturn {
@@ -7,6 +7,8 @@ export interface UseAttachmentsReturn {
   addImageAttachment: (file: File) => Promise<void>;
   addFileAttachment: (absolutePath: string, fileName: string, size?: number) => void;
   addFolderAttachment: (absolutePath: string, folderName: string) => void;
+  /** A message carries one team template: a new pick replaces the one before. */
+  addTeamAttachment: (templateId: string, name: string) => void;
   removeAttachment: (id: string) => void;
   clearAttachments: () => void;
   /** Puts a saved draft's attachments back, ahead of anything added while they loaded. */
@@ -91,6 +93,12 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     });
   }, [enabled, t]);
 
+  const addTeamAttachment = useCallback((templateId: string, name: string) => {
+    if (!enabled) { setError(t('native.attachmentsUnavailable')); return; }
+    const attachment = new TeamAttachment({ templateId, name });
+    setAttachments((prev) => [...prev.filter((att) => !isTeamAttachment(att)), attachment]);
+  }, [enabled, t]);
+
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }, []);
@@ -145,6 +153,7 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     addImageAttachment,
     addFileAttachment,
     addFolderAttachment,
+    addTeamAttachment,
     removeAttachment,
     clearAttachments,
     restoreAttachments,
@@ -153,5 +162,5 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     setIsDragOver,
     handlePaste,
     handleDrop,
-  }), [attachments, addImageAttachment, addFileAttachment, addFolderAttachment, removeAttachment, clearAttachments, restoreAttachments, error, isDragOver, setIsDragOver, handlePaste, handleDrop]);
+  }), [attachments, addImageAttachment, addFileAttachment, addFolderAttachment, addTeamAttachment, removeAttachment, clearAttachments, restoreAttachments, error, isDragOver, setIsDragOver, handlePaste, handleDrop]);
 }

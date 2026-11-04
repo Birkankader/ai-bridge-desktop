@@ -479,6 +479,13 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         {
             "Context warning must be between 1000 and 1000000 tokens".to_owned()
         }
+        crate::native::delegation::concurrency::SETTING
+            if !value
+                .as_u64()
+                .is_some_and(crate::native::delegation::concurrency::valid) =>
+        {
+            "Child agents at once must be a whole number from 1 to 8".to_owned()
+        }
         "showDiffInIde" | "ultracode" | "respectGitignoreForContext" if !is_bool_or_null(value) => {
             format!("{key} must be a boolean or null")
         }
@@ -1189,6 +1196,11 @@ mod tests {
         assert!(!accepts("contextWarningTokens", json!(999)));
         assert!(!accepts("contextWarningTokens", json!(1_000_001)));
         assert!(!accepts("contextWarningTokens", json!(2000.5)));
+        assert!(accepts("nativeChildConcurrency", json!(1)));
+        assert!(accepts("nativeChildConcurrency", json!(8)));
+        for value in [json!(0), json!(9), json!(2.5), json!("3"), json!(null)] {
+            assert!(!accepts("nativeChildConcurrency", value.clone()), "{value}");
+        }
     }
 
     #[test]

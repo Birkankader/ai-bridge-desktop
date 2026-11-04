@@ -6,11 +6,11 @@ Settings › Behaviour & permissions › Plugins installs one from a local folde
 
 ## On, off, and what turning it on means
 
-A plugin is off until you enable it. The page shows what it holds, and enabling records the SHA-256 of those exact contents in `~/.ai-bridge/native-plugins.json`.
+A plugin is off until you enable it. The page shows what it holds, and enabling records the SHA-256 of those exact contents in `~/.ai-bridge/native-plugins.json`, signed with a key of this install (in Windows Credential Manager as `ai-bridge/grant-key`, elsewhere in `~/.ai-bridge/grant-key`). A choice this install did not sign, written by hand or left by a release before 2026-11-04, turns nothing on: the plugin is off until you enable it again, and the chat says so once.
 
 - **A changed folder is off again**, wherever the change came from, until you enable it again. A chat says so once. Changing the files back does not turn it on.
 - **Its hooks need one more click.** Enabling a plugin offers its commands, skills and agents. "Allow these hooks" is a separate grant for the same digest, because hooks run as you, outside the sandbox.
-- **Its MCP servers start disabled**, listed in MCP servers as `<plugin>: <name>`, and go through the same launch grant and approvals as a server you added yourself. Turning the plugin off or a change to its folder removes them.
+- **Its MCP servers start disabled**, listed in MCP servers as `<plugin>: <name>`, and go through the same launch grant and approvals as a server you added yourself. Turning the plugin off or a change to its folder removes them and ends any of their processes a chat still kept.
 - **A broken plugin is left out**, with the reason on the page. It never breaks a chat or another plugin. A choices file that cannot be read means every plugin is off, with a notice, and the file is not rewritten.
 - **Your own item wins a name.** A command, skill or agent of yours with the same name is the one offered.
 

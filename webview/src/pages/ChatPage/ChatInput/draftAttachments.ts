@@ -4,6 +4,7 @@ import {
   FileAttachment,
   FolderAttachment,
   ImageAttachment,
+  TeamAttachment,
 } from '@/types/attachment';
 
 /**
@@ -17,7 +18,8 @@ import {
 type Stored =
   | { type: AttachmentType.Image; fileName: string; mimeType: string; base64: string; size: number }
   | { type: AttachmentType.File; fileName: string; absolutePath: string; size?: number }
-  | { type: AttachmentType.Folder; folderName: string; absolutePath: string };
+  | { type: AttachmentType.Folder; folderName: string; absolutePath: string }
+  | { type: AttachmentType.Team; templateId: string; name: string };
 
 const DATABASE = 'aibridge-drafts';
 const STORE = 'attachments';
@@ -35,6 +37,10 @@ function toStored(attachment: Attachment): Stored | null {
     const { folderName, absolutePath } = attachment;
     return { type: AttachmentType.Folder, folderName, absolutePath };
   }
+  if (attachment instanceof TeamAttachment) {
+    const { templateId, name } = attachment;
+    return { type: AttachmentType.Team, templateId, name };
+  }
   return null;
 }
 
@@ -46,6 +52,8 @@ function fromStored(stored: Stored): Attachment | null {
       return new FileAttachment(stored);
     case AttachmentType.Folder:
       return new FolderAttachment(stored);
+    case AttachmentType.Team:
+      return new TeamAttachment(stored);
     default:
       return null;
   }

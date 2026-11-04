@@ -120,7 +120,7 @@
     "cpu": "CPU",
     "memory": "Memory",
     "limit": "Concurrent tasks",
-    "limitHint": "Applies to all sessions in this backend. Running turns finish when you lower the limit.",
+    "limitHint": "Applies to the turns of all sessions in this backend; child agents of the built-in agent follow their own setting in Agents & models. Running turns finish when you lower the limit.",
     "active": "Active",
     "queued": "Queued",
     "starting": "Starting",

@@ -23,12 +23,13 @@ export function pressedControl(event: Event): boolean {
 }
 
 /**
- * Whether the press landed in a bottom panel (the terminal or the file panel).
- * They own their own focus: the composer must not take it when the user clicks a
- * terminal to type into it, or a tree row to move through it.
+ * Whether the press landed in a bottom panel (the terminal or the file panel) or
+ * the task board. They own their own focus: the composer must not take it when
+ * the user clicks a terminal to type into it, a tree row to move through it, or a
+ * task card to read it.
  */
 export function pressedBottomPanel(event: Event): boolean {
-  return pathOf(event).some(node => node.hasAttribute('data-bottom-panel'));
+  return pathOf(event).some(node => node.hasAttribute('data-bottom-panel') || node.hasAttribute('data-task-board'));
 }
 
 /**

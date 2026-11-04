@@ -476,6 +476,7 @@ fn native_mcp_projection_preserves_structured_errors_and_truncates_saved_utf8() 
         command_env: Vec::new(),
         toolchain_home: None,
         skills_dir: directory.path().join("skills"),
+        data_dir: None,
         touched_dirs: Default::default(),
         checkpoint: None,
         processes: None,
@@ -1423,4 +1424,51 @@ async fn a_server_that_keeps_dying_stops_costing_a_discovery_for_each_call() {
         .is_err());
     assert_eq!(method_calls(&mock, "initialize"), initialized);
     turn.close().await;
+}
+
+// B4: a launch grant is this install's signature of the server's authority, so a grant made up outside
+// Settings starts nothing, and no stored server can take the id of the app's own computer use server.
+#[tokio::test]
+async fn native_mcp_grants_hold_only_with_this_installs_signature() {
+    let rig = crate::testing::TestRig::new();
+    let service = &rig.services.native.mcp;
+    let mock = Mock::new("normal").await;
+    let s = create(service, &mock.url);
+    enable(service, &s);
+    assert_eq!(service.get().unwrap()["servers"][0]["enabled"], true);
+    let grants = rig.services.paths.data_dir().join("native-mcp-grants.json");
+    let signed = std::fs::read(&grants).unwrap();
+    let mut forged = serde_json::Map::new();
+    forged.insert(s["id"].as_str().unwrap().into(), json!("0".repeat(64)));
+    std::fs::write(&grants, Value::Object(forged).to_string()).unwrap();
+    assert_eq!(service.get().unwrap()["servers"][0]["enabled"], false);
+    assert!(service.get().unwrap()["servers"][0]["error"].is_null());
+    // What an older release wrote, the plain digest: off, and Settings says why.
+    let (server, _) = service.config.list().unwrap().remove(0);
+    let mut older = serde_json::Map::new();
+    older.insert(
+        server.id.clone(),
+        json!(config::ConfigStore::authority(&server).unwrap()),
+    );
+    std::fs::write(&grants, Value::Object(older).to_string()).unwrap();
+    let shown = service.get().unwrap()["servers"][0].clone();
+    assert_eq!(shown["enabled"], false);
+    assert!(
+        shown["error"].as_str().unwrap().contains("older version"),
+        "{shown}"
+    );
+    std::fs::write(&grants, &signed).unwrap();
+    assert_eq!(service.get().unwrap()["servers"][0]["enabled"], true);
+    assert!(service.get().unwrap()["servers"][0]["error"].is_null());
+    let mut file: Value =
+        serde_json::from_slice(&std::fs::read(&service.config.path).unwrap()).unwrap();
+    file["servers"][0]["id"] = json!(computer_use::SERVER_ID);
+    let taken = file.to_string();
+    std::fs::write(&service.config.path, &taken).unwrap();
+    assert!(service.get().is_err());
+    assert_eq!(
+        std::fs::read_to_string(&service.config.path).unwrap(),
+        taken
+    );
+    assert!(lock(&mock.requests).is_empty());
 }

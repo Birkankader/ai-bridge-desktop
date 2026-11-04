@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeTasksProvider } from '@/contexts/NativeTasksContext';
-import { NativeChildRequests, NativeDelegationCard, NativeTasksPanel } from '../NativeTasks';
+import { NativeChildRequests, NativeDelegationCard } from '../NativeTasks';
+import { TaskBoard } from '../../taskBoard/TaskBoard';
+import { isClosedInChat, resetBoardStateForTests, useBoardOpen } from '../../taskBoard/boardState';
 import { nativeDetail, nativeEnvelope, nativeGroup, nativeTask } from '@/__tests__/nativeDelegationFixtures';
 import { MessageType, type NativeTaskGroup, type NativeTask } from '@/shared';
 import type { LoadedMessageDto } from '@/types';
@@ -24,12 +26,16 @@ vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: {
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamMessages: () => mocks.messages }));
 vi.mock('@/contexts/WorkflowStateContext', () => ({ useWorkflowState: () => ({ openPanel: mocks.open }), useWorkflowStateOrNull: () => ({ openPanel: mocks.open }) }));
 
+function BoardProbe() { return <output data-testid="board-open">{String(useBoardOpen())}</output>; }
 function Harness({ panel = true, onClose = () => {} }: { panel?: boolean; onClose?: () => void }) {
-  return <NativeTasksProvider><NativeChildRequests /><NativeDelegationCard />{panel && <NativeTasksPanel onClose={onClose} />}</NativeTasksProvider>;
+  return <NativeTasksProvider><NativeChildRequests /><NativeDelegationCard />{panel && <TaskBoard onClose={onClose} />}<BoardProbe /></NativeTasksProvider>;
 }
+/** The board keeps budgets and a task's exact limits behind Details; the reader opens them. */
+const openDetails = () => { document.querySelectorAll('details').forEach(details => { details.open = true; }); };
 let group: NativeTaskGroup;
 beforeEach(() => {
   vi.clearAllMocks(); mocks.listeners.clear(); mocks.messages = []; group = nativeGroup();
+  window.localStorage.clear(); resetBoardStateForTests();
   mocks.send.mockImplementation((type: string) => {
     if (type === MessageType.GET_NATIVE_TASKS) return Promise.resolve({ group });
     if (type === MessageType.GET_NATIVE_TASK) return Promise.resolve(nativeDetail(group.tasks[0]));
@@ -116,16 +122,23 @@ describe('native Background tasks surfaces', () => {
     expect(screen.getByText('Review child requests (1)')).toBeVisible();
     expect(screen.getAllByRole('button', { name: /Allow once/ })).toHaveLength(1);
   });
-  it('keeps the pending action above the composer when closing the panel, with no cancel or deny', async () => {
+  it('keeps the pending action above the composer when closing the board, with no cancel or deny', async () => {
     const close = vi.fn(); const view = render(<Harness onClose={close} />); await flush();
+    // Escape belongs to whatever has focus: outside the board it does not close it.
+    screen.getByRole('button', { name: 'Review child requests (1)' }).focus();
+    fireEvent.keyDown(window, { key: 'Escape' }); expect(close).not.toHaveBeenCalled();
+    screen.getByRole('heading', { name: 'Task board' }).focus();
     fireEvent.keyDown(window, { key: 'Escape' }); expect(close).toHaveBeenCalledOnce();
     expect(mocks.send.mock.calls.some(([type]) => type === MessageType.CANCEL_NATIVE_TASK || type === MessageType.ANSWER_NATIVE_TASK_PERMISSION)).toBe(false);
     view.rerender(<Harness panel={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Review child requests (1)' })); expect(mocks.open).toHaveBeenCalledOnce();
+    expect(screen.getByTestId('board-open')).toHaveTextContent('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Review child requests (1)' }));
+    expect(screen.getByTestId('board-open')).toHaveTextContent('true');
+    expect(isClosedInChat('root')).toBe(false);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
   it('distinguishes waiting parent, exact bounds and incomplete provider usage without an invented token total', async () => {
-    render(<Harness />); await flush();
+    render(<Harness />); await flush(); openDetails();
     expect(screen.getAllByText('Parent is waiting for children; it holds no execution slot.').length).toBeGreaterThan(0);
     expect(screen.getByText('Requests 2/8 · tools 1/32')).toBeVisible();
     expect(screen.getByText('Context sent: 2000 bytes total · up to 2097152 bytes per request')).toBeVisible();
@@ -138,7 +151,7 @@ describe('native Background tasks surfaces', () => {
       childUsage: { requests: 1, knownPromptTokens: 10, knownCompletionTokens: 7, unknownPromptRequests: 0, unknownCompletionRequests: 0 },
       totalUsage: { requests: 2, knownPromptTokens: Number.MAX_SAFE_INTEGER, knownCompletionTokens: 12, unknownPromptRequests: 1, unknownCompletionRequests: 0 },
     });
-    render(<Harness />); await flush();
+    render(<Harness />); await flush(); openDetails();
     const total = screen.getByText(/Combined usage: 2 requests/);
     expect(total).toHaveTextContent('known input 9007199254740991 / output 12 tokens');
     expect(total).toHaveTextContent('Incomplete: input unknown for 1 requests; output unknown for 0 requests');
@@ -147,7 +160,7 @@ describe('native Background tasks surfaces', () => {
   });
   it('labels combined usage unavailable for an older snapshot and keeps both original subtotals visible', async () => {
     group = nativeGroup({ totalUsage: undefined });
-    render(<Harness />); await flush();
+    render(<Harness />); await flush(); openDetails();
     expect(screen.getByText('Combined usage is unavailable for this historical snapshot. Inspect the parent and children subtotals.')).toBeVisible();
     expect(screen.getByText(/Parent usage: 2 requests/)).toBeVisible();
     expect(screen.getByText(/Children usage: 2 requests/)).toBeVisible();
@@ -186,7 +199,7 @@ describe('native Background tasks surfaces', () => {
   it('cancels one child and preserves explicit uncertain outcome inspection', async () => {
     group.tasks.push(nativeTask({ taskId: 'uncertain', title: 'Command result', status: 'uncertain', pendingPermission: undefined }));
     render(<Harness />); await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel this child' })); await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop Inspect parser' })); await flush(); openDetails();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.CANCEL_NATIVE_TASK, { workingDir: '/workspace', rootSessionId: 'root', rootRunId: 'root-run', taskId: 'child-task-1' });
     expect(screen.getByText(/Unknown effects; inspection required/)).toBeVisible();
     expect(screen.getByText(/Effects may be incomplete or unknown/)).toBeVisible();

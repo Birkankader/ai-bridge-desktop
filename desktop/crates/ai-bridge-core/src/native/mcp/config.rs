@@ -14,6 +14,10 @@ use std::{
 };
 
 pub const MAX_SERVERS: usize = 32;
+/// What a launch grant's signature covers, so it can never pass for another kind of grant.
+const GRANT_PURPOSE: &str = "native-mcp";
+/// What Settings says of a server whose grant is an older release's: the plain digest it wrote.
+pub const OLDER_GRANT: &str = "This server was enabled by an older version of AI Bridge, and this version cannot confirm that, so it does not start until you enable it again.";
 fn directory_identity(path: &Path) -> Result<String, String> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -369,6 +373,13 @@ impl ConfigStore {
             return Err("Unsupported native MCP configuration version or server limit".into());
         }
         for s in &d.servers {
+            // The app's own computer use server is never stored: one in the file under its id would
+            // be taken for it, start with no grant and get the whole environment.
+            if s.id == super::computer_use::SERVER_ID {
+                return Err(
+                    "A stored MCP server uses the id of the app's own computer use server; the file was preserved and no stored server starts".into(),
+                );
+            }
             if uuid::Uuid::parse_str(&s.id).is_err()
                 || uuid::Uuid::parse_str(&s.revision).is_err()
                 || s.name.trim().is_empty()
@@ -400,14 +411,48 @@ impl ConfigStore {
             _ => Err("Native MCP grant store is unreadable; preserved".into()),
         }
     }
-    fn authority(s: &Server) -> Result<String, String> {
+    pub(super) fn authority(s: &Server) -> Result<String, String> {
         Ok(hash(
             &json!({"id":s.id,"revision":s.revision,"name":s.name,"config":s.config,"identity":s.config.identity()?}),
         ))
     }
-    fn enabled(s: &Server, g: &Value) -> bool {
+    fn data_dir(&self) -> &Path {
+        self.grants.parent().unwrap_or(Path::new("."))
+    }
+    /// A grant is this install's signature of the server's id and authority (`native/grant_key.rs`),
+    /// so a grant file written by anything but Settings, an older release's included, starts nothing.
+    fn seal(&self, s: &Server) -> Result<String, String> {
+        super::super::grant_key::sign(
+            self.data_dir(),
+            GRANT_PURPOSE,
+            &format!("{}\n{}", s.id, Self::authority(s)?),
+        )
+    }
+    fn enabled(&self, s: &Server, g: &Value) -> bool {
         s.enabled_revision.as_deref() == Some(&s.revision)
-            && Self::authority(s).is_ok_and(|h| g[&s.id] == h)
+            && Self::authority(s).is_ok_and(|h| {
+                super::super::grant_key::verify(
+                    self.data_dir(),
+                    GRANT_PURPOSE,
+                    &format!("{}\n{h}", s.id),
+                    g[&s.id].as_str(),
+                )
+            })
+    }
+    /// The servers an older release enabled: their grant is the unsigned digest it wrote, so they
+    /// are off until the user enables them again, and Settings says why rather than only "disabled".
+    pub fn enabled_by_an_older_release(&self) -> Result<std::collections::HashSet<String>, String> {
+        let _g = lock(&self.gate);
+        let d = self.read()?;
+        let g = self.grants()?;
+        Ok(d.servers
+            .iter()
+            .filter(|s| {
+                s.enabled_revision.as_deref() == Some(&s.revision)
+                    && Self::authority(s).is_ok_and(|h| g[&s.id].as_str() == Some(h.as_str()))
+            })
+            .map(|s| s.id.clone())
+            .collect())
     }
     pub fn list(&self) -> Result<Vec<(Server, bool)>, String> {
         let _g = lock(&self.gate);
@@ -416,7 +461,7 @@ impl ConfigStore {
         Ok(d.servers
             .into_iter()
             .map(|s| {
-                let on = Self::enabled(&s, &g);
+                let on = self.enabled(&s, &g);
                 (s, on)
             })
             .collect())
@@ -437,7 +482,7 @@ impl ConfigStore {
             .find(|v| v.id == s.id)
             .ok_or("MCP server was deleted")?;
         if serde_json::to_value(current).ok() != serde_json::to_value(s).ok()
-            || !Self::enabled(current, &g)
+            || !self.enabled(current, &g)
             || &current.config.resolve(roots)? != resolved
         {
             return Err(
@@ -515,7 +560,7 @@ impl ConfigStore {
                 if on {
                     let s = &d.servers[i];
                     s.config.resolve(&[])?;
-                    grants[id] = json!(Self::authority(s)?);
+                    grants[id] = json!(self.seal(s)?);
                     d.servers[i].enabled_revision = Some(s.revision.clone());
                 } else {
                     d.servers[i].enabled_revision = None;

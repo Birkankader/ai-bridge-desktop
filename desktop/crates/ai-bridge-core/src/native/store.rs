@@ -3,15 +3,25 @@ use super::compaction::context::Digested;
 use crate::{time, Paths};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 mod pages;
 mod writer;
 pub use pages::JournalPage;
 pub use writer::WriterHold;
+
+/// Each chat's live handle in this process, by its folder. See [`Store::shared`].
+type Slot = Arc<Mutex<Weak<Mutex<Journal>>>>;
+static LIVE: LazyLock<Mutex<HashMap<PathBuf, Slot>>> = LazyLock::new(Mutex::default);
+const ALREADY_OPEN: &str = "This chat's journal is already open in this process.";
+/// A compaction starts from the record before it. When anything was written since its plan was made,
+/// the start would claim a head that is not the one before it, and the journal would not open again.
+const MOVED_ON: &str =
+    "The conversation moved on while compaction was prepared; nothing was changed.";
 
 const INDEX_TAIL: usize = 256;
 fn tail_hash(bytes: &[u8]) -> String {
@@ -46,11 +56,20 @@ fn parse_lines(bytes: &[u8]) -> (Vec<Value>, usize) {
 /// so a line that cannot be read is left out, the same way a half-written last line is, as long as the
 /// rest still makes a valid conversation. The file itself keeps every byte.
 fn parse_records(bytes: &[u8], id: &str) -> Result<Vec<Value>, String> {
+    parse_journal(bytes, id).map(|parsed| parsed.records)
+}
+/// A journal's records, and the lines left out because they reused a `seq`.
+struct Parsed {
+    records: Vec<Value>,
+    /// Byte spans of the lines [`reused_seq`] left out; empty for a journal that was valid as it is.
+    reused: Vec<std::ops::Range<usize>>,
+}
+fn parse_journal(bytes: &[u8], id: &str) -> Result<Parsed, String> {
     let (records, skipped) = parse_lines(bytes);
     if skipped > 0 && records.is_empty() {
         return Err(UNREADABLE.into());
     }
-    match super::compaction::context::validate(&records, Some(id)) {
+    let error = match super::compaction::context::validate(&records, Some(id)) {
         Ok(_) => {
             if skipped > 0 {
                 tracing::warn!(
@@ -59,11 +78,96 @@ fn parse_records(bytes: &[u8], id: &str) -> Result<Vec<Value>, String> {
                     "native journal lines could not be read"
                 );
             }
-            Ok(records)
+            return Ok(Parsed {
+                records,
+                reused: Vec::new(),
+            });
         }
-        Err(_) if skipped > 0 => Err(UNREADABLE.into()),
-        Err(error) => Err(error),
+        Err(error) => error,
+    };
+    if let Some((records, reused)) = reused_seq(bytes) {
+        if super::compaction::context::validate(&records, Some(id)).is_ok() {
+            tracing::warn!(
+                session = id,
+                left_out = reused.len(),
+                "native journal records reused a seq; they are left out"
+            );
+            return Ok(Parsed { records, reused });
+        }
     }
+    Err(if skipped > 0 {
+        UNREADABLE.into()
+    } else {
+        error
+    })
+}
+/// What releases up to 0.21.0 could leave in a journal. A background process that outlived its turn,
+/// a child's notice or a restore wrote through a second handle, which counted `seq` on its own and
+/// wrote numbers the journal already had, and the chat then never opened again. Such a record comes
+/// after one with the same or a higher `seq`. Leaving those out gives back the one chain the chat was
+/// written as: each handle kept its own records in memory, so a compaction's digest never covered a
+/// record of the other. `None` when no record reused a `seq`.
+fn reused_seq(bytes: &[u8]) -> Option<(Vec<Value>, Vec<std::ops::Range<usize>>)> {
+    let mut records = Vec::new();
+    let mut reused = Vec::new();
+    let (mut head, mut start) = (0u64, 0usize);
+    for line in bytes[..complete_lines(bytes)].split_inclusive(|b| *b == b'\n') {
+        let span = start..start + line.len();
+        start = span.end;
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        // A line that cannot be read stays out the way `parse_lines` leaves it out, and stays in the file.
+        let Ok(record) = serde_json::from_slice::<Value>(line) else {
+            continue;
+        };
+        match record["seq"].as_u64() {
+            Some(seq) if seq <= head => reused.push(span),
+            Some(seq) => {
+                head = seq;
+                records.push(record);
+            }
+            None => records.push(record),
+        }
+    }
+    (!reused.is_empty()).then_some((records, reused))
+}
+/// The repair of a journal [`reused_seq`] read: the file as it was is kept next to it once, under a name
+/// that says which bytes it holds, and the journal is written again without the lines left out. Returns
+/// the new bytes and the copy's name. The caller holds the [`WriterHold`].
+fn leave_out_reused(
+    dir: &Path,
+    journal: &Path,
+    bytes: &[u8],
+    reused: &[std::ops::Range<usize>],
+) -> std::io::Result<(Vec<u8>, String)> {
+    let digest = format!("{:x}", Sha256::digest(bytes));
+    let kept_as = format!("journal.before-repair-{}.jsonl", &digest[..16]);
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dir.join(&kept_as))
+    {
+        Ok(mut copy) => {
+            copy.write_all(bytes)?;
+            copy.sync_all()?;
+        }
+        // The same name holds the same bytes: an earlier repair kept them and then could not finish.
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(error),
+    }
+    let mut repaired = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    for span in reused {
+        repaired.extend_from_slice(&bytes[at..span.start]);
+        at = span.end;
+    }
+    // A half-written last line goes with the rest; the caller sets it aside as for any journal.
+    repaired.extend_from_slice(&bytes[at..]);
+    crate::settings::atomic_json::atomic_write_bytes(journal, &repaired, false)?;
+    // Its byte spans named lines that moved.
+    pages::forget(dir);
+    Ok((repaired, kept_as))
 }
 /// Streaming records: a provider's frames and the text they carried, which the next durable event makes
 /// durable with them. A crash loses at most the reply it was reading, and that reply is asked for again.
@@ -80,6 +184,11 @@ fn streamed(event: &Value) -> bool {
                 | "provider_anomaly"
         )
     )
+}
+/// `metadata.json` whole or not at all: a crash or a full disk while it was written in place left a file
+/// that refused every later send and delete of the chat.
+fn write_metadata(path: &Path, meta: &Value) -> std::io::Result<()> {
+    crate::settings::atomic_json::atomic_write_bytes(path, meta.to_string().as_bytes(), false)
 }
 /// What a running chat keeps in memory of a streaming record. Nothing reads those back, so a run of
 /// them shrinks to the newest one, which still says how far the journal has come, and no frame is kept.
@@ -438,7 +547,53 @@ impl Store {
         let bytes = std::fs::read(path).map_err(|_| "Native conversation could not be read.")?;
         parse_records(&bytes, id)
     }
+    /// The one handle this process writes the chat through. A run, a background process that outlives
+    /// it, a child's notice and a restore all get the same handle while any of them holds it, so every
+    /// record takes the next `seq` of the one journal. Two handles would each count on their own: a
+    /// second one writes a `seq` the first already used, and the chat never opens again.
+    pub fn shared(&self, cwd: &str, id: &str) -> Result<Arc<Mutex<Journal>>, String> {
+        let dir = self.directory(cwd, id)?;
+        let slot = {
+            let mut live = LIVE.lock().unwrap_or_else(|p| p.into_inner());
+            live.retain(|_, slot| {
+                Arc::strong_count(slot) > 1
+                    || slot
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .strong_count()
+                        > 0
+            });
+            Arc::clone(live.entry(dir).or_default())
+        };
+        // Per chat, so opening one long journal holds up no other chat.
+        let mut slot = slot.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(journal) = slot.upgrade() {
+            return Ok(journal);
+        }
+        let journal = Arc::new(Mutex::new(self.open_new(cwd, id)?));
+        *slot = Arc::downgrade(&journal);
+        Ok(journal)
+    }
+    /// A handle of its own, for a caller that knows nothing else in this process writes the chat.
+    /// Refused while [`Store::shared`] has one: that is the second writer that breaks a journal.
     pub fn open(&self, cwd: &str, id: &str) -> Result<Journal, String> {
+        let dir = self.directory(cwd, id)?;
+        let slot = LIVE
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(&dir)
+            .cloned();
+        if slot.is_some_and(|slot| {
+            slot.lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .strong_count()
+                > 0
+        }) {
+            return Err(ALREADY_OPEN.into());
+        }
+        self.open_new(cwd, id)
+    }
+    fn open_new(&self, cwd: &str, id: &str) -> Result<Journal, String> {
         let dir = self.directory(cwd, id)?;
         std::fs::create_dir_all(&dir).map_err(|_| "Could not create native conversation.")?;
         // Before the first read: repairing a torn last line is a write too.
@@ -470,7 +625,28 @@ impl Store {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(_) => return Err("Native conversation could not be read.".into()),
         };
-        let mut records = parse_records(&bytes, id)?;
+        let Parsed {
+            mut records,
+            reused,
+        } = parse_journal(&bytes, id)?;
+        // Records an older release wrote with a `seq` already used: the chain without them is the
+        // conversation, so the file becomes that chain and keeps the old bytes beside it. A repair the
+        // disk refuses changes nothing: the next open reads the same chain from the same file.
+        let mut repaired = None;
+        let bytes = if reused.is_empty() {
+            bytes
+        } else {
+            match leave_out_reused(&dir, &journal_path, &bytes, &reused) {
+                Ok((written, kept_as)) => {
+                    repaired = Some((reused.len(), kept_as));
+                    written
+                }
+                Err(error) => {
+                    tracing::warn!(session = id, %error, "native journal could not be repaired");
+                    bytes
+                }
+            }
+        };
         // A half-written last line is set aside so the next record starts on a line of its own.
         let complete = complete_lines(&bytes);
         if complete < bytes.len() {
@@ -512,12 +688,10 @@ impl Store {
         let seq = records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
         let meta = dir.join("metadata.json");
         if !meta.exists() {
-            std::fs::write(meta,json!({"schemaVersion":1,"sessionId":id,"cwd":identity(cwd)?.1,"createdAt":time::iso_now()}).to_string()).map_err(|_| "Could not save native metadata.")?;
+            write_metadata(&meta, &json!({"schemaVersion":1,"sessionId":id,"cwd":identity(cwd)?.1,"createdAt":time::iso_now()}))
+                .map_err(|_| "Could not save native metadata.")?;
         }
-        let metadata: Value = std::fs::read(dir.join("metadata.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or(Value::Null);
+        let metadata = self.metadata(cwd, id).ok().flatten().unwrap_or(Value::Null);
         let index = Index::from_bytes(id, &records, bytes, metadata["createdAt"].clone());
         let records = records.into_iter().fold(Vec::new(), |mut kept, record| {
             keep_in_memory(&mut kept, record);
@@ -544,6 +718,14 @@ impl Store {
             kept: self.kept.clone(),
             _writer: writer,
         };
+        if let Some((left_out, kept_as)) = repaired {
+            // Said in the chat, so the user knows why a record may be missing and where the old file is.
+            let run = format!("repair-{}", uuid::Uuid::new_v4());
+            let event = json!({"type":"journal_repaired","leftOut":left_out,"keptAs":kept_as});
+            if let Err(error) = journal.append(&run, event, None) {
+                tracing::warn!(session = id, %error, "the journal repair could not be noted");
+            }
+        }
         if journal.holding() {
             journal.flush();
         }
@@ -658,27 +840,96 @@ impl Store {
         }
         Ok(rows)
     }
-    pub fn delegation(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
+    /// The chat's `metadata.json`, or `None` before it has one. A file a crash or a full disk left
+    /// unreadable is put together again from the journals ([`Store::rebuild_metadata`]) instead of
+    /// refusing every send, rename and delete of the chat, and the unreadable file is kept beside it.
+    fn metadata(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
         let path = self.directory(cwd, id)?.join("metadata.json");
-        if !path.exists() {
-            return Ok(None);
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err("Native metadata cannot be read".into()),
+        };
+        if let Some(meta) = serde_json::from_slice::<Value>(&bytes)
+            .ok()
+            .filter(Value::is_object)
+        {
+            return Ok(Some(meta));
         }
-        let meta: Value = serde_json::from_slice(
-            &std::fs::read(path).map_err(|_| "Native metadata cannot be read")?,
-        )
-        .map_err(|_| "Native metadata is invalid")?;
-        Ok(meta.get("delegation").cloned())
+        let rebuilt = self.rebuild_metadata(cwd, id)?;
+        let kept = path.with_file_name(format!("metadata.unreadable-{}.json", time::now_millis()));
+        let _ = std::fs::rename(&path, kept);
+        write_metadata(&path, &rebuilt).map_err(|_| "Native metadata cannot be saved")?;
+        tracing::warn!(
+            session = id,
+            "native metadata could not be read; rebuilt from the journals"
+        );
+        Ok(Some(rebuilt))
+    }
+    /// What `metadata.json` held, from the records that said it: when the chat started from its first
+    /// record, and whose task it is from the accepted tasks of the chats of this project, the first one
+    /// as `delegation` and the later ones as `followUps`. Only the chat's own model choice is lost; it
+    /// uses the active profile again.
+    fn rebuild_metadata(&self, cwd: &str, id: &str) -> Result<Value, String> {
+        use std::io::BufRead;
+        let dir = self.directory(cwd, id)?;
+        let created = std::fs::File::open(dir.join("journal.jsonl"))
+            .ok()
+            .and_then(|file| {
+                let mut line = String::new();
+                std::io::BufReader::new(file).read_line(&mut line).ok()?;
+                serde_json::from_str::<Value>(&line).ok()
+            })
+            .map(|record| record["timestamp"].clone())
+            .filter(Value::is_string)
+            .unwrap_or_else(|| json!(time::iso_now()));
+        let mut meta =
+            json!({"schemaVersion":1,"sessionId":id,"cwd":identity(cwd)?.1,"createdAt":created});
+        let mut owned = Vec::new();
+        for entry in std::fs::read_dir(self.project_directory(cwd)?)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let Some(parent) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if parent == id || !valid_id(&parent) || !entry.path().join("journal.jsonl").is_file() {
+                continue;
+            }
+            let Ok(records) = self.read_delegation(cwd, &parent) else {
+                continue;
+            };
+            owned.extend(
+                records
+                    .into_iter()
+                    .filter(|r| {
+                        r["event"]["type"] == "delegation_task_accepted"
+                            && r["event"]["task"]["childSessionId"] == id
+                    })
+                    .map(|r| r["event"]["delegation"].clone()),
+            );
+        }
+        let mut owned = owned.into_iter();
+        if let Some(first) = owned.next() {
+            meta["delegation"] = first;
+            let later = owned.collect::<Vec<_>>();
+            if !later.is_empty() {
+                meta["followUps"] = json!(later);
+            }
+        }
+        Ok(meta)
+    }
+    pub fn delegation(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
+        Ok(self
+            .metadata(cwd, id)?
+            .and_then(|meta| meta.get("delegation").cloned()))
     }
     fn follow_ups(&self, cwd: &str, id: &str) -> Result<Vec<Value>, String> {
-        let path = self.directory(cwd, id)?.join("metadata.json");
-        if !path.exists() {
-            return Ok(Vec::new());
-        }
-        let meta: Value = serde_json::from_slice(
-            &std::fs::read(path).map_err(|_| "Native metadata cannot be read")?,
-        )
-        .map_err(|_| "Native metadata is invalid")?;
-        Ok(meta["followUps"].as_array().cloned().unwrap_or_default())
+        Ok(self
+            .metadata(cwd, id)?
+            .and_then(|meta| meta["followUps"].as_array().cloned())
+            .unwrap_or_default())
     }
     /// The ownership record of one task of a child. `delegation` is the first task's and never
     /// changes; each follow-up adds its own under `followUps`.
@@ -706,12 +957,10 @@ impl Store {
         Ok(!self.follow_ups(cwd, id)?.is_empty())
     }
     pub fn add_follow_up(&self, cwd: &str, id: &str, delegation: &Value) -> Result<(), String> {
-        let dir = self.directory(cwd, id)?;
-        let path = dir.join("metadata.json");
-        let mut meta: Value = serde_json::from_slice(
-            &std::fs::read(&path).map_err(|_| "Native metadata cannot be read")?,
-        )
-        .map_err(|_| "Native metadata invalid")?;
+        let path = self.directory(cwd, id)?.join("metadata.json");
+        let mut meta = self
+            .metadata(cwd, id)?
+            .ok_or("Native metadata cannot be read")?;
         if meta.get("delegation").is_none() {
             return Err("Only an owned task can be followed up".into());
         }
@@ -719,51 +968,32 @@ impl Store {
             Some(entries) => entries.push(delegation.clone()),
             None => meta["followUps"] = json!([delegation]),
         }
-        let temp = dir.join(".metadata.json.tmp");
-        std::fs::write(&temp, meta.to_string())
-            .and_then(|()| std::fs::rename(&temp, &path))
-            .map_err(|_| "Native task metadata cannot be saved".to_owned())
+        write_metadata(&path, &meta).map_err(|_| "Native task metadata cannot be saved".to_owned())
     }
     /// The model this chat chose (`{profileId, model}`), else `None` for the active profile.
     pub fn model_choice(&self, cwd: &str, id: &str) -> Result<Option<Value>, String> {
-        let path = self.directory(cwd, id)?.join("metadata.json");
-        if !path.exists() {
-            return Ok(None);
-        }
-        let meta: Value = serde_json::from_slice(
-            &std::fs::read(path).map_err(|_| "Native metadata cannot be read")?,
-        )
-        .map_err(|_| "Native metadata is invalid")?;
-        Ok(meta.get("model").filter(|model| model.is_object()).cloned())
+        Ok(self
+            .metadata(cwd, id)?
+            .and_then(|meta| meta.get("model").filter(|model| model.is_object()).cloned()))
     }
     /// Store this chat's own model choice. A chat that has not started yet gets its metadata; no
     /// journal is created, so nothing appears in the session list before its first message. A file
-    /// that cannot be read is never replaced.
+    /// that cannot be parsed is first put together again from the journals.
     pub fn set_model_choice(&self, cwd: &str, id: &str, choice: &Value) -> Result<(), String> {
-        let dir = self.directory(cwd, id)?;
-        std::fs::create_dir_all(&dir).map_err(|_| "Native metadata cannot be saved")?;
-        let path = dir.join("metadata.json");
-        let mut meta: Value = if path.exists() {
-            serde_json::from_slice(
-                &std::fs::read(&path).map_err(|_| "Native metadata cannot be read")?,
-            )
-            .map_err(|_| "Native metadata is invalid")?
-        } else {
-            json!({"schemaVersion":1,"sessionId":id,"cwd":identity(cwd).map(|(_, path)| path).unwrap_or_default(),"createdAt":time::iso_now()})
+        let path = self.directory(cwd, id)?.join("metadata.json");
+        let mut meta = match self.metadata(cwd, id)? {
+            Some(meta) => meta,
+            None => {
+                json!({"schemaVersion":1,"sessionId":id,"cwd":identity(cwd).map(|(_, path)| path).unwrap_or_default(),"createdAt":time::iso_now()})
+            }
         };
-        if !meta.is_object() {
-            return Err("Native metadata is invalid".into());
-        }
         match choice {
             Value::Null => {
                 meta.as_object_mut().unwrap().remove("model");
             }
             choice => meta["model"] = choice.clone(),
         }
-        let temp = dir.join(".metadata.json.tmp");
-        std::fs::write(&temp, meta.to_string())
-            .and_then(|()| std::fs::rename(&temp, &path))
-            .map_err(|_| "Native model choice cannot be saved".to_owned())
+        write_metadata(&path, &meta).map_err(|_| "Native model choice cannot be saved".to_owned())
     }
     pub fn ensure_root(&self, cwd: &str, id: &str) -> Result<(), String> {
         if self.delegation(cwd, id)?.is_some() {
@@ -776,22 +1006,14 @@ impl Store {
     }
     pub fn set_delegation(&self, cwd: &str, id: &str, delegation: &Value) -> Result<(), String> {
         let path = self.directory(cwd, id)?.join("metadata.json");
-        let mut meta: Value = serde_json::from_slice(
-            &std::fs::read(&path).map_err(|_| "Native metadata cannot be read")?,
-        )
-        .map_err(|_| "Native metadata invalid")?;
+        let mut meta = self
+            .metadata(cwd, id)?
+            .ok_or("Native metadata cannot be read")?;
         if meta.get("delegation").is_some() {
             return Err("Native task ownership is immutable".into());
         }
         meta["delegation"] = delegation.clone();
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .truncate(true)
-            .open(path)
-            .map_err(|_| "Native task metadata cannot be saved")?;
-        file.write_all(meta.to_string().as_bytes())
-            .and_then(|_| file.sync_all())
-            .map_err(|_| "Native task metadata cannot be saved".into())
+        write_metadata(&path, &meta).map_err(|_| "Native task metadata cannot be saved".into())
     }
     pub fn rename(&self, cwd: &str, id: &str, title: &str) -> Result<(), String> {
         self.ensure_root(cwd, id)?;
@@ -1119,6 +1341,11 @@ impl Journal {
         {
             return Err("Injected native event persistence failure".into());
         }
+        if event["type"] == "compaction_started"
+            && event["sourceHeadSeq"].as_u64() != Some(self.seq)
+        {
+            return Err(MOVED_ON.into());
+        }
         let (mut event, mut provider) = (event, provider);
         if !self.forbidden.is_empty() {
             super::secrets::scrub_value(&mut event, &self.forbidden);
@@ -1213,6 +1440,164 @@ pub fn messages_for_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn shared_turn(journal: &Mutex<Journal>, run: &str) {
+        let mut journal = journal.lock().unwrap();
+        journal
+            .append(
+                run,
+                json!({"type":"turn_started","messageId":run,"content":run}),
+                None,
+            )
+            .unwrap();
+        journal
+            .append(run, json!({"type":"turn_ended","status":"completed"}), None)
+            .unwrap();
+    }
+    /// A1: a background process keeps the handle of the turn that started it and writes its end long
+    /// after later turns wrote theirs. Every writer gets the one handle, so no `seq` is used twice and
+    /// the chat opens again.
+    #[test]
+    fn a_writer_that_outlives_its_turn_shares_the_one_handle_and_the_chat_opens_again() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let first = store.shared(cwd, "chat").unwrap();
+        shared_turn(&first, "one");
+        // What the background process of the first turn holds on to.
+        let process = Arc::clone(&first);
+        drop(first);
+        let second = store.shared(cwd, "chat").unwrap();
+        assert!(Arc::ptr_eq(&second, &process));
+        shared_turn(&second, "two");
+        // A second handle of its own is the writer that broke the journal: refused.
+        assert_eq!(store.open(cwd, "chat").err().as_deref(), Some(ALREADY_OPEN));
+        process
+            .lock()
+            .unwrap()
+            .append(
+                "one",
+                json!({"type":"process_ended","processId":"p","command":"watch","exitCode":0,"stopped":true,"bytes":0}),
+                None,
+            )
+            .unwrap();
+        drop((second, process));
+        let records = store.read(cwd, "chat").unwrap();
+        let seqs = records
+            .iter()
+            .map(|r| r["seq"].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(seqs, (1..=5).collect::<Vec<_>>());
+        let reopened = store.shared(cwd, "chat").unwrap();
+        shared_turn(&reopened, "three");
+        drop(reopened);
+        assert_eq!(store.read(cwd, "chat").unwrap().len(), 7);
+    }
+    /// A1, the journals an older release broke: the record that reused a `seq` is left out, the file
+    /// becomes the chain without it and keeps its old bytes beside it, and the chat goes on.
+    #[test]
+    fn a_journal_an_older_release_wrote_a_seq_twice_into_opens_again_and_keeps_its_old_bytes() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let journal = store.shared(cwd, "broken").unwrap();
+        shared_turn(&journal, "one");
+        shared_turn(&journal, "two");
+        let dir = journal.lock().unwrap().dir.clone();
+        drop(journal);
+        let file = dir.join("journal.jsonl");
+        let record = |run: &str, seq: u64, event: Value| json!({"schemaVersion":1,"runtimeId":"native","sessionId":"broken","runId":run,"seq":seq,"timestamp":time::iso_now(),"event":event});
+        // The first turn's own handle wrote its background process's end with the `seq` after its own
+        // last record, which the second turn had used; the next turn went on from the file's head.
+        let stray = record(
+            "one",
+            3,
+            json!({"type":"process_ended","processId":"p","command":"watch","exitCode":0,"stopped":true,"bytes":0}),
+        );
+        let started = record(
+            "three",
+            5,
+            json!({"type":"turn_started","messageId":"three","content":"three"}),
+        );
+        let ended = record(
+            "three",
+            6,
+            json!({"type":"turn_ended","status":"completed"}),
+        );
+        let mut broken = std::fs::read(&file).unwrap();
+        broken.extend_from_slice(format!("{stray}\n{started}\n{ended}\n").as_bytes());
+        std::fs::write(&file, &broken).unwrap();
+        let seqs = |records: &[Value]| {
+            records
+                .iter()
+                .map(|r| r["seq"].as_u64().unwrap())
+                .collect::<Vec<_>>()
+        };
+        // Reading shows the chain and leaves the file alone.
+        assert_eq!(
+            seqs(&store.read(cwd, "broken").unwrap()),
+            (1..=6).collect::<Vec<_>>()
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), broken);
+        assert!(store.list(cwd).unwrap()[0]["historyError"].is_null());
+        // Opening it to write repairs it once and says so in the chat.
+        let journal = store.shared(cwd, "broken").unwrap();
+        shared_turn(&journal, "four");
+        drop(journal);
+        let digest = format!("{:x}", Sha256::digest(&broken));
+        let kept = format!("journal.before-repair-{}.jsonl", &digest[..16]);
+        assert_eq!(std::fs::read(dir.join(&kept)).unwrap(), broken);
+        assert!(!std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("process_ended"));
+        let records = store.read(cwd, "broken").unwrap();
+        assert_eq!(seqs(&records), (1..=9).collect::<Vec<_>>());
+        assert_eq!(
+            records[6]["event"],
+            json!({"type":"journal_repaired","leftOut":1,"keptAs":kept})
+        );
+        // The file is a valid journal again on its own, with nothing left out.
+        let (all, skipped) = parse_lines(&std::fs::read(&file).unwrap());
+        assert_eq!((all.len(), skipped), (9, 0));
+        assert!(super::super::compaction::context::validate(&all, Some("broken")).is_ok());
+        // A journal whose chain is still invalid without those records stays refused and untouched.
+        let other = store.shared(cwd, "other").unwrap();
+        shared_turn(&other, "one");
+        drop(other);
+        let other_file = store.directory(cwd, "other").unwrap().join("journal.jsonl");
+        let mut bad = std::fs::read(&other_file).unwrap();
+        let stray = json!({"schemaVersion":1,"runtimeId":"native","sessionId":"other","runId":"one","seq":1,"timestamp":time::iso_now(),"event":{"type":"hook_notice","message":"m"}});
+        let foreign = json!({"schemaVersion":1,"runtimeId":"native","sessionId":"someone-else","runId":"x","seq":3,"timestamp":time::iso_now(),"event":{"type":"hook_notice","message":"m"}});
+        bad.extend_from_slice(format!("{stray}\n{foreign}\n").as_bytes());
+        std::fs::write(&other_file, &bad).unwrap();
+        assert!(store.shared(cwd, "other").is_err());
+        assert_eq!(std::fs::read(&other_file).unwrap(), bad);
+    }
+    /// A compaction whose plan was made before another record arrived would claim the wrong head and
+    /// make the journal invalid. It is refused and nothing is written.
+    #[test]
+    fn a_compaction_start_that_is_not_right_after_its_head_is_refused() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let journal = store.shared(cwd, "chat").unwrap();
+        shared_turn(&journal, "one");
+        let start = |head: u64| json!({"type":"compaction_started","compactionId":"c","sourceHeadSeq":head,"coveredThroughSeq":head,"beforeContextJsonBytes":1});
+        assert_eq!(
+            journal
+                .lock()
+                .unwrap()
+                .append("c", start(1), None)
+                .err()
+                .as_deref(),
+            Some(MOVED_ON)
+        );
+        journal.lock().unwrap().append("c", start(2), None).unwrap();
+        drop(journal);
+        assert_eq!(store.read(cwd, "chat").unwrap().len(), 3);
+    }
     #[test]
     fn native_session_delete_rejects_a_retargeted_project_ancestor() {
         let home = tempfile::tempdir().unwrap();
@@ -1863,5 +2248,61 @@ mod tests {
         assert_eq!(store.list(cwd).unwrap()[0]["title"], "Renamed on disk");
         store.rename(cwd, "indexed", "Renamed in app").unwrap();
         assert_eq!(store.list(cwd).unwrap()[0]["title"], "Renamed in app");
+    }
+    /// A10: a `metadata.json` a crash left half written refused every send and delete of the chat. It
+    /// is put together again from the journals, ownership included, and the unreadable file is kept.
+    #[test]
+    fn unreadable_metadata_is_rebuilt_from_the_journals() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let root = store.shared(cwd, "root").unwrap();
+        shared_turn(&root, "one");
+        let first = json!({"schemaVersion":1,"taskId":"task-1","rootSessionId":"root","rootRunId":"one","depth":1});
+        let later = json!({"schemaVersion":1,"taskId":"task-2","rootSessionId":"root","rootRunId":"one","depth":1});
+        for owned in [&first, &later] {
+            root.lock()
+                .unwrap()
+                .append(
+                    "one",
+                    json!({"type":"delegation_task_accepted","task":{"taskId":owned["taskId"],"childSessionId":"child"},"delegation":owned}),
+                    None,
+                )
+                .unwrap();
+        }
+        drop(root);
+        for id in ["child", "plain"] {
+            let journal = store.shared(cwd, id).unwrap();
+            shared_turn(&journal, "first");
+            drop(journal);
+            std::fs::write(
+                store.directory(cwd, id).unwrap().join("metadata.json"),
+                b"{\"schemaVer",
+            )
+            .unwrap();
+        }
+        assert_eq!(store.delegation(cwd, "child").unwrap(), Some(first));
+        assert_eq!(store.latest_delegation(cwd, "child").unwrap(), Some(later));
+        assert!(store.ensure_root(cwd, "child").is_err());
+        assert!(store.ensure_root(cwd, "plain").is_ok());
+        let choice = json!({"profileId":"p","model":"m"});
+        store.set_model_choice(cwd, "plain", &choice).unwrap();
+        assert_eq!(store.model_choice(cwd, "plain").unwrap(), Some(choice));
+        let kept = std::fs::read_dir(store.directory(cwd, "child").unwrap())
+            .unwrap()
+            .flatten()
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("metadata.unreadable-")
+            })
+            .count();
+        assert_eq!(kept, 1);
+        // The chat opens again and takes its next turn.
+        let child = store.shared(cwd, "child").unwrap();
+        shared_turn(&child, "second");
+        drop(child);
+        assert_eq!(store.read(cwd, "child").unwrap().len(), 4);
     }
 }

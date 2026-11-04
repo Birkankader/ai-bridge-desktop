@@ -202,6 +202,8 @@
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "پرامپت سیستم",
     "systemPromptDescription": "دستورالعمل‌های عامل داخلی که از درخواست بعدی آن استفاده می‌شوند. تأییدها و سندباکس همچنان اعمال می‌شوند.",
+    "childConcurrency": "عامل‌های فرعی هم‌زمان",
+    "childConcurrencyDescription": "چند عامل فرعی یک گفتگو هم‌زمان کار می‌کنند؛ بقیه منتظر می‌مانند. پیش‌فرض {{value}}.",
     "systemPromptRestore": "بازگشت به پیش‌فرض",
     "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
@@ -385,7 +387,14 @@
     },
     "fileSuggestion": {
       "description": "فرمانی که فایل‌هایی را که Claude Code پس از @ پیشنهاد می‌دهد فهرست می‌کند؛ خالی یعنی فهرست داخلی خودش.",
-      "placeholder": "مثال: git ls-files --recurse-submodules"
+      "placeholder": "مثال: git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "فرمان خود این پروژه، مورد اعتماد: فهرست @ را اینجا می‌سازد.",
+        "untrusted": "فرمان خود این پروژه. تا وقتی به آن اعتماد نکنید اجرا نمی‌شود.",
+        "trust": "اعتماد",
+        "stopTrusting": "توقف اعتماد",
+        "failed": "فرمان پروژه خوانده یا تغییر داده نشد."
+      }
     },
     "computerUse": {
       "label": "استفاده از رایانه (آزمایشی)",
@@ -762,6 +771,7 @@
       "open-settings": "باز کردن تنظیمات",
       "find-in-chat": "یافتن در گفتگو",
       "toggle-terminal": "پنل ترمینال",
+      "toggle-task-board": "تابلوی کارها",
       "mention-file": "اشاره به فایل",
       "command-panel": "فرمان‌های کادر نوشتن",
       "switch-model": "تغییر مدل",
@@ -824,5 +834,23 @@
     "completion": "خروجی",
     "cacheShare": "سهم حافظه نهان",
     "notReported": "گزارش نشده"
+  },
+  "teams": {
+    "title": "قالب‌های تیم",
+    "description": "عامل‌ها، تعداد کارهای هم‌زمان و اسکلت برنامه برای انتخاب از منوی پیوست یک پیام. قالب هیچ مجوزی نمی‌دهد.",
+    "empty": "هنوز قالب تیمی وجود ندارد.",
+    "name": "نام",
+    "descriptionLabel": "توضیح",
+    "delete": "حذف",
+    "agents": "عامل‌ها",
+    "noAgents": "هیچ عاملی فعال نیست. عامل عمومی کار را انجام می‌دهد.",
+    "agentOff": "خاموش",
+    "parallel": "کارهای هم‌زمان",
+    "parallelDefault": "عامل‌های فرعی هم‌زمان",
+    "skeleton": "گام‌های اسکلت برنامه: {{count}}",
+    "noSkeleton": "اسکلت برنامه‌ای وجود ندارد. یکی را از کارت برنامه ذخیره کنید.",
+    "removeSkeleton": "حذف اسکلت برنامه",
+    "newName": "تیم جدید",
+    "add": "افزودن قالب تیم"
   }
 }

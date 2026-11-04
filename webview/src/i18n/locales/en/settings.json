@@ -202,6 +202,8 @@
     "commandEnvError": "Use comma-separated names with letters, digits and underscores; at most 32.",
     "systemPrompt": "System prompt",
     "systemPromptDescription": "The built-in agent's instructions, used from its next request. Approvals and the sandbox still apply.",
+    "childConcurrency": "Child agents at once",
+    "childConcurrencyDescription": "How many child agents of one chat work at the same time; the rest wait. Default {{value}}.",
     "systemPromptRestore": "Restore default",
     "cliOnlySetting": "This applies to Claude Code and the ACP agents. The built-in AI Bridge agent uses native MCP configuration instead.",
     "computerUseGlobalOnly": "The built-in AI Bridge agent reads this from the global settings only, so a repository cannot turn it on. Change it on the global tab.",
@@ -385,7 +387,14 @@
     },
     "fileSuggestion": {
       "description": "A command that lists the files Claude Code offers after @; empty uses its built-in list.",
-      "placeholder": "e.g. git ls-files --recurse-submodules"
+      "placeholder": "e.g. git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "This project's own command, trusted: it builds the @ list here.",
+        "untrusted": "This project's own command. It does not run until you trust it.",
+        "trust": "Trust",
+        "stopTrusting": "Stop trusting",
+        "failed": "The project's command could not be read or changed."
+      }
     },
     "computerUse": {
       "label": "Computer use (experimental)",
@@ -762,6 +771,7 @@
       "open-settings": "Open settings",
       "find-in-chat": "Find in the chat",
       "toggle-terminal": "Terminal panel",
+      "toggle-task-board": "Task board",
       "mention-file": "Mention a file",
       "command-panel": "Composer commands",
       "switch-model": "Switch model",
@@ -824,5 +834,23 @@
     "completion": "Output",
     "cacheShare": "Cache share",
     "notReported": "Not reported"
+  },
+  "teams": {
+    "title": "Team templates",
+    "description": "Agents, tasks at once and a plan skeleton to pick from a message's attach menu. A template grants nothing.",
+    "empty": "No team templates yet.",
+    "name": "Name",
+    "descriptionLabel": "Description",
+    "delete": "Delete",
+    "agents": "Agents",
+    "noAgents": "No agents are enabled. The general agent does the work.",
+    "agentOff": "off",
+    "parallel": "Tasks at once",
+    "parallelDefault": "Child agents at once",
+    "skeleton": "Steps in the plan skeleton: {{count}}",
+    "noSkeleton": "No plan skeleton. Save one from a plan card.",
+    "removeSkeleton": "Remove the plan skeleton",
+    "newName": "New team",
+    "add": "Add a team template"
   }
 }

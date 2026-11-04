@@ -15,6 +15,8 @@ mod delegation_tests;
 mod goal_tests;
 #[path = "hooks_tests.rs"]
 mod hooks_tests;
+#[path = "merge_tests.rs"]
+mod merge_tests;
 #[path = "new_chat_tests.rs"]
 mod new_chat_tests;
 #[path = "mcp/pool_tests.rs"]
@@ -37,6 +39,8 @@ mod secrets_tests;
 mod simulate_tests;
 #[path = "stop_tests.rs"]
 mod stop_tests;
+#[path = "task_plan_tests.rs"]
+mod task_plan_tests;
 #[path = "team_stage0_tests.rs"]
 mod team_stage0_tests;
 #[path = "title_patch_tests.rs"]
@@ -2919,6 +2923,73 @@ async fn a_background_process_in_the_workspace_does_not_block_the_next_command()
     .expect("the stopped process records its end");
 }
 
+/// A1: a process started in one turn ends after the next turn wrote to the chat. Its end is written
+/// through the chat's one journal handle, so the journal opens again and a third turn runs.
+#[tokio::test]
+async fn a_background_process_that_ends_after_the_next_turn_leaves_a_journal_that_opens() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-process-journal");
+    let session = "native-process-journal";
+    let watcher = if cfg!(windows) {
+        "Start-Sleep -Seconds 600"
+    } else {
+        "sleep 600"
+    };
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "start",
+            "start_process",
+            json!({"command": watcher}),
+        )]),
+        Reply::final_text("watcher started"),
+        Reply::final_text("second turn"),
+        Reply::final_text("third turn"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let first = turn(session, &cwd, "start the watcher");
+    let running = tokio::spawn(async move { native.execute(first, "journal-1").await });
+    let start = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &start, true).unwrap();
+    running.await.unwrap().unwrap();
+    wait_event(&rig, "process_started").await;
+
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "go on"), "journal-2")
+        .await
+        .unwrap();
+    rig.services.native.processes.stop_session(session);
+    wait_event(&rig, "process_ended").await;
+
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let mut seqs = records
+        .iter()
+        .map(|r| r["seq"].as_u64().unwrap())
+        .collect::<Vec<_>>();
+    seqs.dedup();
+    assert_eq!(seqs.len(), records.len(), "no seq is written twice");
+    assert_eq!(
+        records.last().unwrap()["event"]["type"],
+        "process_ended",
+        "the end came after the second turn"
+    );
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "and again"), "journal-3")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "completed")
+            .count(),
+        3
+    );
+}
+
 /// A command that prints `text`, in whichever shell the tests run.
 fn echo_command(text: &str) -> String {
     if cfg!(windows) {
@@ -3539,6 +3610,151 @@ async fn a_binary_or_oversized_text_attachment_is_refused_without_a_request() {
     assert!(gateway.requests.lock().unwrap().is_empty());
 }
 
+/// A3: a picture named `.png` whose bytes are a JPEG is refused before the journal hears of the turn.
+/// The user is told why, the chat opens again and the next message runs.
+#[tokio::test]
+async fn an_image_whose_bytes_do_not_match_its_type_leaves_the_chat_usable() {
+    // The first bytes of a JPEG file, sent as `image/png`, as a renamed photo arrives.
+    const JPEG: &str = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z";
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mismatched-image");
+    let session = "native-mismatched-image";
+    let gateway = Gateway::new(vec![
+        Reply::final_text("first answer"),
+        Reply::final_text("after the refusal"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .config
+        .update(&json!({"imageInput":true}))
+        .unwrap();
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "mismatch-1")
+        .await
+        .unwrap();
+    let mut request = turn(session, &cwd, "What is in this image?");
+    request.attachments = vec![json!({
+        "type":"image","fileName":"photo.png","mimeType":"image/png","base64":JPEG
+    })];
+    let error = rig
+        .services
+        .native
+        .execute(request, "mismatch-2")
+        .await
+        .unwrap_err();
+    assert!(error.contains("does not match its MIME type"), "{error}");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    // Nothing of the refused turn is in the journal, and it opens.
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_started")
+            .count(),
+        1
+    );
+    assert!(!records.iter().any(|r| r["event"]["type"] == "error"));
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "go on"), "mismatch-3")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    assert!(rig.services.native.store.read(&cwd, session).is_ok());
+}
+
+/// E2: a call whose arguments are `null`, a list, text or a number is told to the model as its mistake;
+/// the turn goes on and the chat opens again.
+#[tokio::test]
+async fn tool_arguments_that_are_not_an_object_are_an_error_for_the_model_not_the_turn() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-null-arguments");
+    let session = "native-null-arguments";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![
+            ("null", "read_file", Value::Null),
+            ("list", "read_file", json!(["a.txt"])),
+            ("text", "read_file", json!("a.txt")),
+            ("number", "read_file", json!(7)),
+        ]),
+        Reply::final_text("resent nothing"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "read it"), "null-arguments")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    for id in ["null", "list", "text", "number"] {
+        let result = records
+            .iter()
+            .find(|r| r["event"]["type"] == "tool_result" && r["event"]["toolCallId"] == id)
+            .unwrap_or_else(|| panic!("{id} has a result"));
+        assert_eq!(result["event"]["outcome"], "not_started", "{result}");
+        assert!(result["event"]["content"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("must be a JSON object"));
+    }
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    assert!(records
+        .iter()
+        .any(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "completed"));
+}
+
+/// A3: a run that fails before its `turn_started` writes no `turn_ended`, and the user still hears why.
+#[tokio::test]
+async fn a_turn_that_fails_before_it_starts_writes_no_end_and_reports_the_error() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-fail-before-start");
+    let session = "native-fail-before-start";
+    let gateway = Gateway::new(vec![
+        Reply::final_text("first answer"),
+        Reply::final_text("second answer"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "before-start-1")
+        .await
+        .unwrap();
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    std::fs::write(dir.join(".fail-event-turn_started"), "").unwrap();
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "again"), "before-start-2")
+        .await
+        .unwrap_err();
+    assert!(error.contains("Injected"), "{error}");
+    assert!(rig
+        .sink
+        .sent_to("native-window")
+        .iter()
+        .any(|e| e.kind == MessageType::SERVICE_ERROR.as_str()));
+    std::fs::remove_file(dir.join(".fail-event-turn_started")).unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_ended")
+            .count(),
+        1
+    );
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "go on"), "before-start-3")
+        .await
+        .unwrap();
+    assert!(rig.services.native.store.read(&cwd, session).is_ok());
+}
+
 #[tokio::test]
 async fn native_proactive_compaction_runs_before_a_request_at_the_threshold() {
     let rig = TestRig::new();
@@ -4100,4 +4316,87 @@ async fn the_model_learns_a_background_process_ended_once_without_asking() {
     assert!(!carrying[3], "the next request does not repeat it");
     let told = requests[carrying.iter().position(|carries| *carries).unwrap()].to_string();
     assert!(told.contains("exited with code 3"), "{told}");
+}
+
+// B3: `apply_patch` has no `path` of its own, so a patch into `.git` skipped its card on a chat's
+// edit grant. Every file of the patch counts now.
+#[test]
+fn a_patch_into_git_metadata_always_asks() {
+    let patch =
+        |path: &str| json!({"tool":"apply_patch","files":[{"path":"/w/a.txt"},{"path":path}]});
+    assert!(super::touches_git_metadata(&patch(
+        "/w/.git/hooks/pre-commit"
+    )));
+    assert!(super::touches_git_metadata(&patch("C:/w/.GIT/config")));
+    assert!(!super::touches_git_metadata(&patch("/w/b.txt")));
+    assert!(super::touches_git_metadata(
+        &json!({"path":"/w/.git/config"})
+    ));
+    assert!(!super::touches_git_metadata(
+        &json!({"path":"/w/.github/x"})
+    ));
+}
+
+#[tokio::test]
+async fn another_mcp_server_changing_costs_neither_the_call_nor_the_turn() {
+    use super::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-other-server");
+    let session = "native-mcp-other-server";
+    let first = Mock::new("normal").await;
+    let a = create(&rig.services.native.mcp, &first.url);
+    enable(&rig.services.native.mcp, &a);
+    let second = Mock::new("normal").await;
+    let b = rig
+        .services
+        .native
+        .mcp
+        .mutate(
+            "create",
+            &json!({"name":"Other","config":{"type":"http","url":second.url,"headers":{}}}),
+        )
+        .unwrap()["server"]
+        .clone();
+    enable(&rig.services.native.mcp, &b);
+    let on_a = model_name(a["id"].as_str().unwrap(), "external/mutate");
+    let on_b = model_name(b["id"].as_str().unwrap(), "external/mutate");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("a-call", &on_a, json!({"value":1}))]),
+        Reply::tools(vec![("b-call", &on_b, json!({"value":2}))]),
+        Reply::final_text("Done with A"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Use both servers");
+    let running = tokio::spawn(async move { native.execute(request, "mcp-other").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    assert_eq!(permission["event"]["toolCallId"], "a-call");
+    // B is turned off in Settings while A's card waits.
+    rig.services
+        .native
+        .mcp
+        .mutate(
+            "enable",
+            &json!({"serverId":b["id"],"revision":b["revision"],"enabled":false}),
+        )
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    answer(&rig.services.native, &permission, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(first.calls(), 1, "A's approved call was not sent");
+    assert_eq!(second.calls(), 0, "B was called after it was turned off");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let b_result = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result" && r["event"]["toolCallId"] == "b-call")
+        .unwrap();
+    assert_eq!(b_result["event"]["outcome"], "not_started");
+    assert!(records.iter().any(|r| {
+        r["event"]["type"] == "mcp_server_skipped" && r["event"]["serverId"] == b["id"]
+    }));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
 }

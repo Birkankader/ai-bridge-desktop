@@ -198,6 +198,7 @@
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
     "signInNeeded": "Es wird darauf gewartet, dass du dich in den Einstellungen erneut bei diesem Anbieter anmeldest. Nach der Anmeldung geht der Durchgang hier weiter.",
     "contextTrimmed": "Das Kontextfenster ist voll und konnte nicht zusammengefasst werden, daher sendet dieser Durchlauf lange Werkzeugergebnisse gekürzt. Der Chat behält sie vollständig.",
+    "journalRepaired": "Der Verlauf dieses Chats wurde repariert: Eine ältere Version von AI Bridge hatte Einträge unter bereits vergebenen Nummern gespeichert, sodass sich der Chat nicht öffnen ließ. Ausgelassene Einträge: {{count}}. Der Verlauf in seinem vorherigen Zustand liegt im Ordner des Chats als {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -274,6 +275,7 @@
     "recordsEmpty": "Diese Unterhaltung hat noch keine aufgezeichneten nativen Ereignisse.",
     "recordsHint": "Vollständige Originalereignisse von Anbieter und integriertem Agenten, in Reihenfolge. Hier wird nichts bearbeitet oder zusammengefasst.",
     "recordsNotLoaded": "Ältere Einträge dieser langen Unterhaltung sind noch nicht geladen. Scrolle in der Unterhaltung nach oben, um sie zu laden.",
+    "recordsShortened": "Solange dieser Chat läuft, werden die Teile einer Antwort zusammengefügt und die Frames des Anbieters ohne ihre Originaldaten angezeigt. Öffne den Chat erneut, um jeden Eintrag so zu sehen, wie er gespeichert wurde.",
     "attachmentsUnavailable": "Anhänge sind mit AI Bridge noch nicht verfügbar; bitten Sie es, eine Projektdatei zu lesen.",
     "reverted": "{{path}} zurückgesetzt",
     "imagesUnavailable": "Die Bildeingabe ist für diesen Anbieter ausgeschaltet. Aktivieren Sie „The model accepts images“ in den Einstellungen.",
@@ -318,7 +320,51 @@
       "title": "Änderungen von „{{task}}“ ins Projekt übernehmen?",
       "intro": "Zu ändernde Dateien: {{count}}. Sie entstanden im eigenen Ordner des untergeordneten Chats und werden wie gezeigt hierher kopiert.",
       "noText": "Nicht als Text angezeigt.",
-      "textOmitted": "Ein Teil des Textes ist zu lang für diese Ansicht. Er gehört dennoch zu dem, was Sie genehmigen."
+      "textOmitted": "Ein Teil des Textes ist zu lang für diese Ansicht. Er gehört dennoch zu dem, was Sie genehmigen.",
+      "mergeTitle": "Das zusammengeführte Ergebnis ins Projekt übernehmen?",
+      "mergeTasks": "Zusammengeführt aus: {{tasks}}",
+      "mergeIntro": "Zu ändernde Dateien: {{count}}. Sie sind der Merge-Worktree in seinem jetzigen Stand, mit allen Konflikten, die der Hauptagent dort gelöst hat, und werden wie gezeigt hierher kopiert."
+    },
+    "taskPlan": {
+      "title": "Diesen Aufgabenplan ausführen?",
+      "note": "Jeder Schritt startet als Aufgabe, sobald die Schritte fertig sind, auf die er wartet, und nichts gelangt ins Projekt, bevor du ein Ergebnis freigibst. Ändere vor der Freigabe, was du möchtest.",
+      "goal": "Ziel",
+      "parallel": "Aufgaben gleichzeitig",
+      "parallelHint": "bis zu {{limit}}",
+      "steps": "Schritte",
+      "stepTitle": "Titel von Schritt {{id}}",
+      "agent": "Agent",
+      "generalAgent": "Allgemeiner Agent",
+      "readOnly": "Liest nur",
+      "instructions": "Anweisungen",
+      "scope": "Dateien, an die er sich hält, ein Glob pro Zeile",
+      "scopeAll": "Das ganze Projekt",
+      "waitsFor": "Wartet auf",
+      "startsFrom": "Beginnt mit",
+      "source": "Projekt",
+      "stepResult": "Ergebnis von {{id}}",
+      "moveUp": "Schritt {{id}} nach oben",
+      "moveDown": "Schritt {{id}} nach unten",
+      "lock": "Schritt {{id}} sperren, damit ein späterer Plan ihn behält",
+      "unlock": "Schritt {{id}} entsperren",
+      "remove": "Schritt {{id}} löschen",
+      "add": "Schritt hinzufügen",
+      "saveTemplate": "Als Teamvorlage speichern",
+      "templateName": "Name der Vorlage",
+      "templateSave": "Speichern",
+      "templateCancel": "Abbrechen",
+      "templateSaved": "Als Teamvorlage {{name}} gespeichert.",
+      "overlap": "Die Schritte {{first}} und {{second}} können dieselben Dateien gleichzeitig ändern; ihre Ergebnisse werden danach zusammengeführt.",
+      "invalid": "Dieser Plan kann so nicht laufen: {{error}}",
+      "approve": "Freigeben und ausführen",
+      "reject": "Ablehnen",
+      "rejectPlaceholder": "Sag dem Agenten, was er ändern soll"
+    },
+    "team": {
+      "heading": "Team",
+      "empty": "Noch keine Teamvorlagen. Speichere eine über eine Plankarte oder in den Einstellungen.",
+      "chip": "Team: {{name}}",
+      "remove": "Team {{name}} entfernen"
     }
   },
   "starters": {
@@ -432,6 +478,11 @@
     "agentNotice": {
       "message": "Dieser Chat läuft mit {{agent}} und bleibt dabei. Neue Chats nutzen {{next}}.",
       "newChat": "Neuer Chat mit {{next}}"
+    },
+    "fileSuggestionTrust": {
+      "message": "Das Projekt {{project}} nennt einen eigenen Befehl für die @-Dateiliste. Er liefe bei jeder Eingabe nach @ als Sie und außerhalb der Sandbox; bis Sie ihm vertrauen, kommt die Liste aus Ihrer eigenen Einstellung oder dem eingebauten Index.",
+      "trust": "Diesem Befehl vertrauen",
+      "failed": "Dem Befehl konnte nicht vertraut werden."
     },
     "modelTag": {
       "chooseModel": "Modell wählen",
@@ -1151,5 +1202,58 @@
   },
   "quoteSelection": {
     "action": "Zitieren"
+  },
+  "taskBoard": {
+    "title": "Aufgabenübersicht",
+    "close": "Aufgabenübersicht schließen",
+    "resize": "Größe der Aufgabenübersicht ändern",
+    "summary": "Fortschritt der delegierten Aufgaben",
+    "empty": "In diesem Chat gibt es noch keine delegierten Aufgaben. Wenn der Agent Arbeit an andere Agenten abgibt, bekommt jede Aufgabe hier eine Karte.",
+    "childNote": "Dieser Chat ist eine Aufgabe des Hauptagenten. Die Aufgabenübersicht ist im Chat des Hauptagenten.",
+    "backToLead": "Zurück zum Hauptagenten",
+    "goal": "Ziel",
+    "progress": "{{done}} von {{total}} erledigt",
+    "notCompleted": "Nicht abgeschlossen: {{value}}",
+    "concurrency": "Laufend: {{running}} · wartend: {{queued}}",
+    "requests": "Anfragen: {{value}}",
+    "tokens": "Tokens: {{value}}",
+    "elapsed": "Zeit: {{time}}",
+    "worktree": "Worktree: {{size}}",
+    "stopAll": "Alle stoppen",
+    "budgets": "Budgets und Verbrauch",
+    "about": "So laufen delegierte Aufgaben",
+    "generalAgent": "Allgemeiner Agent",
+    "status": {
+      "queued": "In der Warteschlange",
+      "running": "Läuft",
+      "waiting": "Wartet auf Sie",
+      "done": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "stopped": "Gestoppt"
+    },
+    "doing": "Gerade: {{text}}",
+    "why": "Warum: {{text}}",
+    "open": "Öffnen",
+    "openTask": "Chat von {{title}} öffnen",
+    "stop": "Stoppen",
+    "stopTask": "{{title}} stoppen",
+    "report": "Bericht",
+    "details": "Details",
+    "changes": "Geänderte Dateien: {{value}}",
+    "lines": "{{added}} Zeilen hinzugefügt, {{removed}} Zeilen entfernt",
+    "noLines": "keine Zeilenzahl",
+    "moreFiles": "und {{value}} weitere in den Details der Aufgabe",
+    "merge": {
+      "title": "Zusammengeführte Ergebnisse",
+      "open": "Bereit zur Übernahme",
+      "conflicted": "Konflikte zu lösen",
+      "applied": "Übernommen",
+      "openNote": "Der Merge-Worktree ist einer der Ordner des Hauptagenten. Das Projekt ändert sich nur über die Freigabekarte.",
+      "appliedNote": "Das zusammengeführte Ergebnis ist im Projekt.",
+      "conflicts": "Für den Hauptagenten im Merge-Worktree zu lösen:",
+      "markers": "beide haben dieselben Zeilen geändert; die Datei enthält Konfliktmarker",
+      "skipped": "Nicht zusammengeführt:",
+      "worktree": "Merge-Worktree"
+    }
   }
 }

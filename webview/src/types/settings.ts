@@ -42,6 +42,8 @@ export enum SettingKey {
   // Windows: false runs the built-in agent's commands outside the AppContainer, with the user's
   // own access. Global only.
   COMMAND_SANDBOX = 'commandSandbox',
+  // How many child agents of one built-in chat's run work at once (1 to 8). Global only.
+  NATIVE_CHILD_CONCURRENCY = 'nativeChildConcurrency',
   // The built-in agent names a new chat with one short provider request. Global only.
   GENERATE_CHAT_TITLES = 'generateChatTitles',
   // Experimental web page and shader tools MCP server.
@@ -165,6 +167,8 @@ export enum DockItemId {
   EXPORT_NATIVE_CHAT = 'exportNativeChat',
   /** Make a new built-in chat out of an exported file. */
   IMPORT_NATIVE_CHAT = 'importNativeChat',
+  /** The task board on the inline end of a built-in chat: one card per delegated task. */
+  TASK_BOARD = 'taskBoard',
   // A layout saved with a removed id ('tokenBattery', 'tunnel',
   // 'accountSwitcher', 'newTab', 'settings') simply drops it — normalizeDockLayout
   // discards ids it does not recognize. New tab left the dock because its button
@@ -246,6 +250,7 @@ export interface SettingsState {
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
   [SettingKey.COMMAND_SANDBOX]: boolean;
+  [SettingKey.NATIVE_CHILD_CONCURRENCY]: number;
   [SettingKey.GENERATE_CHAT_TITLES]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
@@ -294,6 +299,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.COMPUTER_USE]: true,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: true,
   [SettingKey.COMMAND_SANDBOX]: false,
+  [SettingKey.NATIVE_CHILD_CONCURRENCY]: 3,
   [SettingKey.GENERATE_CHAT_TITLES]: true,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
@@ -324,7 +330,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.UI_LANGUAGE]: null,
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,
-  [SettingKey.DOCK_LAYOUT]: { order: [], visible: [DockItemId.TERMINAL, DockItemId.FILES, DockItemId.GIT, DockItemId.PREVIEW] },
+  [SettingKey.DOCK_LAYOUT]: { order: [], visible: [DockItemId.TASK_BOARD, DockItemId.TERMINAL, DockItemId.FILES, DockItemId.GIT, DockItemId.PREVIEW] },
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: true,
   [SettingKey.TASK_TEMPLATES]: [],
   [SettingKey.CONTEXT_WARNING_TOKENS]: 32000,

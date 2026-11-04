@@ -147,6 +147,7 @@ async fn auto_answer(
                         true,
                         false,
                         false,
+                        None,
                     );
                 }
                 continue;

@@ -207,6 +207,11 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
                   value={port}
                   onChange={(event) => setPort(event.target.value)}
                   onBlur={() => {
+                    // An emptied field keeps the port: a paired device reaches this computer at it.
+                    if (port.trim() === '') {
+                      setPort(String(view.port));
+                      return;
+                    }
                     const next = Number(port);
                     if (next !== view.port) void update({ port: next });
                   }}

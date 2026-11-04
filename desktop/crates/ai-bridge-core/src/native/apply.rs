@@ -11,6 +11,9 @@
 //!
 //! A task that stopped early can also hand its saved changes to the task that continues it. Those
 //! go into the new child's own worktree, never into the parent workspace, so nothing is asked.
+//!
+//! A merge of several tasks (`merge_task_results`) comes in the same way: its worktree is captured
+//! again and planned, shown and written like one task's result.
 use super::{
     checkpoints::{self, MutationContext},
     tools::{files, paths, ToolContext},
@@ -21,7 +24,7 @@ use serde_json::{json, Value};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{atomic::AtomicBool, Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -54,7 +57,7 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn read_current(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(super) fn read_current(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() => {
             paths::reject_link(path)?;
@@ -70,7 +73,7 @@ fn read_current(path: &Path) -> Result<Option<Vec<u8>>, String> {
 /// A path a task recorded, under `root`. A task can make folders with a command, so the folders may
 /// not exist here yet; what does exist is checked like any other path, and what does not cannot be a
 /// link.
-fn resolve_recorded(root: &Path, relative: &str) -> Result<PathBuf, String> {
+pub(super) fn resolve_recorded(root: &Path, relative: &str) -> Result<PathBuf, String> {
     let roots = [root.to_path_buf()];
     let parts = Path::new(relative).components().collect::<Vec<_>>();
     let mut prefix = PathBuf::new();
@@ -104,7 +107,7 @@ fn revalidate_recorded(roots: &[PathBuf], path: &Path) -> Result<PathBuf, String
 }
 
 /// Make the folders a new file needs. Nothing is made for a file being removed.
-fn make_parents(path: &Path) -> Result<(), String> {
+pub(super) fn make_parents(path: &Path) -> Result<(), String> {
     match path.parent() {
         Some(parent) => std::fs::create_dir_all(parent).map_err(|e| e.to_string()),
         None => Ok(()),
@@ -126,6 +129,7 @@ type Plan = (Vec<Planned>, Vec<Value>, Vec<Value>);
 fn plan(
     intent: &WorktreeIntent,
     roots: &[PathBuf],
+    data_dir: &Path,
     changes: Vec<SavedChange>,
 ) -> Result<Plan, String> {
     let source = std::path::PathBuf::from(&intent.source_cwd);
@@ -151,6 +155,10 @@ fn plan(
         };
         if revalidate_recorded(roots, &path).is_err() {
             conflicts.push(json!({"path":change.path,"reason":"The path leaves the workspace"}));
+            continue;
+        }
+        if let Err(error) = paths::reject_app_data(Some(data_dir), roots, &path) {
+            conflicts.push(json!({"path":change.path,"reason":error}));
             continue;
         }
         let mut before_text = String::new();
@@ -212,6 +220,31 @@ fn plan(
     Ok((plan, shown, conflicts))
 }
 
+/// The files an `apply_task_result` card shows: without their texts when together they pass
+/// `MAX_CARD_TEXT`. Also whether the texts were left out and whether a file has other links.
+fn card_files(mut shown: Vec<Value>, files: &[Planned]) -> (Vec<Value>, bool, bool) {
+    let text = shown
+        .iter()
+        .map(|file| {
+            file["beforeText"].as_str().map_or(0, str::len)
+                + file["afterText"].as_str().map_or(0, str::len)
+        })
+        .sum::<usize>();
+    let omitted = text > MAX_CARD_TEXT;
+    if omitted {
+        for file in &mut shown {
+            if let Some(file) = file.as_object_mut() {
+                file.remove("beforeText");
+                file.remove("afterText");
+            }
+        }
+    }
+    let hardlinked = files
+        .iter()
+        .any(|file| super::has_multiple_links(&file.path.to_string_lossy()));
+    (shown, omitted, hardlinked)
+}
+
 /// Build the exact apply preview the panel's confirmation refers to.
 pub(crate) fn preview(
     runtime: &NativeRuntime,
@@ -227,7 +260,7 @@ pub(crate) fn preview(
             json!({"applyId":null,"files":[],"conflicts":[],"canApply":false,"message":"This task recorded no file changes."}),
         );
     }
-    let (plan, shown, conflicts) = plan(intent, roots, changes)?;
+    let (plan, shown, conflicts) = plan(intent, roots, &runtime.data_dir, changes)?;
     let id = uuid::Uuid::new_v4().to_string();
     let can_apply = conflicts.is_empty() && !plan.is_empty();
     let has_plan = !plan.is_empty();
@@ -286,7 +319,7 @@ pub(crate) async fn apply(
     }
     let _gate = runtime.checkpoints.reserve_apply(session, roots)?;
     let dir = runtime.store.directory(cwd, session)?;
-    let journal = Mutex::new(runtime.store.open(cwd, session)?);
+    let journal = runtime.store.shared(cwd, session)?;
     let files_list = preview
         .files
         .iter()
@@ -458,6 +491,8 @@ pub struct PreparedApply {
     task_id: String,
     files: Vec<Planned>,
     summary: Value,
+    /// For a merge: where its record is and the record, marked applied once every file is in.
+    merge: Option<(PathBuf, Value)>,
 }
 
 impl PreparedApply {
@@ -483,13 +518,23 @@ pub(crate) async fn execute(
             "The apply stopped after {} file(s): {error} Files already written can be restored from the file checkpoints; inspect the workspace before continuing.",
             applied.len()
         )),
-        None => Ok(json!({"status":"applied","taskId":prepared.task_id,"files":applied})),
+        None => match prepared.merge {
+            // The files are in, so the merge is done even when its record cannot say so: the
+            // result names that, and the next merge replaces the record.
+            Some((path, mut record)) => {
+                record["state"] = json!("applied");
+                record["appliedAt"] = json!(crate::time::iso_now());
+                let saved = super::merge::save(&path, &record);
+                Ok(json!({"status":"applied","mergeId":prepared.task_id,"files":applied,"recordError":saved.err()}))
+            }
+            None => Ok(json!({"status":"applied","taskId":prepared.task_id,"files":applied})),
+        },
     }
 }
 
 impl NativeRuntime {
     /// A finished task of any run of this chat, with its verified saved changes.
-    fn saved_task(
+    pub(super) fn saved_task(
         &self,
         cwd: &str,
         session: &str,
@@ -601,7 +646,7 @@ impl NativeRuntime {
         let child = task["childSessionId"]
             .as_str()
             .ok_or("Native child identity invalid")?;
-        let (files, mut shown, conflicts) = plan(&intent, roots, changes)?;
+        let (files, shown, conflicts) = plan(&intent, roots, &self.data_dir, changes)?;
         if !conflicts.is_empty() {
             return Err(format!(
                 "The task's changes were not applied because of these conflicts: {}. Resolve them, or have another task redo the work on the current files.",
@@ -611,24 +656,7 @@ impl NativeRuntime {
         if files.is_empty() {
             return Ok(None);
         }
-        let text = shown
-            .iter()
-            .map(|file| {
-                file["beforeText"].as_str().map_or(0, str::len)
-                    + file["afterText"].as_str().map_or(0, str::len)
-            })
-            .sum::<usize>();
-        let omitted = text > MAX_CARD_TEXT;
-        if omitted {
-            for file in &mut shown {
-                let file = file.as_object_mut().unwrap();
-                file.remove("beforeText");
-                file.remove("afterText");
-            }
-        }
-        let hardlinked = files
-            .iter()
-            .any(|file| super::has_multiple_links(&file.path.to_string_lossy()));
+        let (shown, omitted, hardlinked) = card_files(shown, &files);
         Ok(Some(PreparedApply {
             task_id: task_id.into(),
             summary: json!({
@@ -642,6 +670,58 @@ impl NativeRuntime {
                 "hardlinked":hardlinked,
             }),
             files,
+            merge: None,
+        }))
+    }
+
+    /// `apply_task_result` with `merge_id`: the merge worktree as it is now, planned and shown
+    /// like one task's result. A merge that holds nothing for the project is done here, since
+    /// bringing it in writes nothing: `None`.
+    pub(crate) async fn prepare_merge_apply(
+        &self,
+        cwd: &str,
+        session: &str,
+        merge_id: &str,
+        roots: &[PathBuf],
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Option<PreparedApply>, String> {
+        self.checkpoints.check_admission(roots)?;
+        let (path, mut record, intent, changes) =
+            self.captured_merge(cwd, session, merge_id, cancel).await?;
+        let (files, shown, conflicts) = plan(&intent, roots, &self.data_dir, changes)?;
+        if !conflicts.is_empty() {
+            return Err(format!(
+                "The merge was not applied because of these conflicts: {}. A project file that changed since the merge began conflicts: bring that change into the merge worktree too, or merge the tasks again.",
+                Value::Array(conflicts)
+            ));
+        }
+        if files.is_empty() {
+            record["state"] = json!("applied");
+            record["appliedAt"] = json!(crate::time::iso_now());
+            super::merge::save(&path, &record)?;
+            return Ok(None);
+        }
+        let (shown, omitted, hardlinked) = card_files(shown, &files);
+        let tasks = record["tasks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|task| json!({"taskId":task["taskId"],"title":task["title"]}))
+            .collect::<Vec<_>>();
+        Ok(Some(PreparedApply {
+            task_id: merge_id.into(),
+            summary: json!({
+                "tool":"apply_task_result",
+                "mergeId":merge_id,
+                "tasks":tasks,
+                "worktree":record["tree"],
+                "sourceCwd":intent.source_cwd,
+                "files":shown,
+                "textOmitted":omitted,
+                "hardlinked":hardlinked,
+            }),
+            files,
+            merge: Some((path, record)),
         }))
     }
 

@@ -16,7 +16,8 @@
   },
   "errorBoundary": {
     "somethingWentWrong": "مشکلی پیش آمد.",
-    "retry": "تلاش مجدد"
+    "retry": "تلاش مجدد",
+    "messageFailed": "این پیام نمایش داده نشد. بقیهٔ گفتگو تحت تأثیر قرار نگرفت."
   },
   "effortSlider": {
     "tooltip": "برای تنظیم سطح تلاش کلیک یا درگ کنید",

@@ -40,6 +40,7 @@ let mockSettingsValue: { settings: Record<string, unknown>; updateSettingWithSco
 // Mock SessionContext
 vi.mock('../../../contexts/SessionContext', () => ({
   useSessionContext: () => mockSessionCtxValue,
+  useSessionContextOrNull: () => mockSessionCtxValue,
 }));
 
 // Mock SettingsContext (other header widgets read it)
@@ -374,14 +375,15 @@ describe('SessionHeader', () => {
     render(<SessionHeader />, { wrapper: QueryWrapper });
     expect(screen.getAllByRole('button', { name: 'Open New Tab' })).toHaveLength(1);
   });
-  it('lists the ten header items with a handle and an eye each, and no settings, account or tunnel', async () => {
+  it('lists the eleven header items with a handle and an eye each, and no settings, account or tunnel', async () => {
     const user = userEvent.setup();
     render(<SessionHeader />, { wrapper: QueryWrapper });
     await user.click(screen.getByTitle('More'));
     const menu = screen.getByRole('dialog', { name: 'More' });
-    expect(menu.querySelectorAll('[data-dock-item]')).toHaveLength(10);
-    expect(within(menu).getAllByTitle('Drag to rearrange')).toHaveLength(10);
-    expect(within(menu).getAllByRole('button', { name: 'Add to dock' })).toHaveLength(10);
+    expect(menu.querySelectorAll('[data-dock-item]')).toHaveLength(11);
+    expect(within(menu).getAllByTitle('Drag to rearrange')).toHaveLength(11);
+    expect(within(menu).getAllByRole('button', { name: 'Add to dock' })).toHaveLength(11);
+    expect(within(menu).getByText('Task board')).toBeInTheDocument();
     // The two items this phase added are in the list, by name.
     expect(within(menu).getByText('Terminal')).toBeInTheDocument();
     expect(within(menu).getByText('Files')).toBeInTheDocument();
@@ -411,10 +413,10 @@ describe('SessionHeader', () => {
     expect(items[0]).toHaveFocus();
     await user.keyboard('{ArrowDown}');
     expect(items[1]).toHaveFocus();
-    // Ten rows now: the new panels are the last ones, and End reaches the last one.
-    expect(items).toHaveLength(10);
+    // Eleven rows now: the task board is the last one, and End reaches it.
+    expect(items).toHaveLength(11);
     await user.keyboard('{End}');
-    expect(items[9]).toHaveFocus();
+    expect(items[10]).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByTitle('More')).toHaveFocus();

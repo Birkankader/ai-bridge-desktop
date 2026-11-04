@@ -577,6 +577,58 @@ async fn a_number_in_an_ordinary_error_is_not_learned_as_the_window() {
     assert!(!event_types(&records).contains(&"compaction_started"));
 }
 
+/// C5: Z.ai's content filter refuses every request that carries the text it judged, so the turn ends
+/// at once with what that means and what to do, and the request is not sent again without a feature.
+#[tokio::test]
+async fn a_content_filter_refusal_ends_the_turn_at_once_and_says_what_to_do() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-content-filter");
+    let session = "native-content-filter";
+    let gateway = Gateway::new(vec![Reply::error(
+        400,
+        r#"{"error":{"code":"1301","message":"Unsafe or sensitive content was detected in the input or generation."}}"#,
+    )])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "filtered")
+        .await
+        .unwrap_err();
+    assert!(
+        error.starts_with("Provider returned HTTP 400. The provider's content filter (Z.ai 1301)"),
+        "{error}"
+    );
+    assert!(error.ends_with("in the input or generation."), "{error}");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+}
+
+/// C5: a Z.ai parameter error inside a 200 stream would come back the same however long the turn
+/// waited; it was taken for an outage and asked again without end.
+#[tokio::test]
+async fn a_zai_parameter_error_inside_a_stream_ends_the_turn() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-stream-1214");
+    let session = "native-stream-1214";
+    let gateway = Gateway::new(vec![Reply::frames(vec![
+        json!({"error":{"code":"1214","message":"Parameter tools is invalid."}}),
+    ])])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "stream-1214")
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error,
+        "Provider refused the request: Parameter tools is invalid."
+    );
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn the_models_thinking_is_kept_shown_and_sent_back() {
     let rig = TestRig::new();
@@ -766,4 +818,108 @@ async fn a_long_reply_a_stream_broke_off_in_stays_and_the_model_goes_on_from_it(
         record["event"]["type"] == "provider_anomaly"
             && record["event"]["kind"] == "stream_cut_reply_kept"
     }));
+}
+
+/// C3: the stream broke off inside its last frame, which then read as a malformed one, and the long
+/// reply before it was thrown away and asked for again.
+#[tokio::test]
+async fn a_long_reply_cut_inside_its_last_frame_stays_too() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-cut-frame");
+    let session = "native-cut-frame";
+    let long = "word ".repeat(1500);
+    let frame = json!({"choices":[{"index":0,"delta":{"content":long}}]});
+    let cut = Reply {
+        body: format!(
+            "data: {frame}
+
+data: {{\"choices\":[{{\"index\":0,\"delta\":{{\"cont"
+        ),
+        hold: false,
+        status: 200,
+        content_type: "text/event-stream",
+    };
+    let gateway = Gateway::new(vec![cut, Reply::final_text("The rest.")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "write a lot"), "cut-frame")
+        .await
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert!(requests[1].to_string().contains(long.trim()));
+    drop(requests);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let kinds = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "provider_anomaly")
+        .map(|record| record["event"]["kind"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(kinds, ["cut_last_frame", "stream_cut_reply_kept"]);
+    // The cut piece is kept as it came.
+    assert!(records.iter().any(|record| {
+        record["event"]["kind"] == "cut_last_frame"
+            && record["provider"]["raw"]
+                .as_str()
+                .is_some_and(|raw| raw.ends_with("\"cont"))
+    }));
+}
+
+#[tokio::test]
+async fn a_finished_reply_ends_on_time_however_long_the_gateway_keeps_the_stream_alive() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-after-completion");
+    let session = "native-after-completion";
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let endpoint = format!(
+        "http://{}/exact/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = requests.clone();
+    let task = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let (_, body) = request(&mut socket).await;
+        seen.lock().unwrap().push(body);
+        let frame =
+            json!({"choices":[{"index":0,"delta":{"content":"done"},"finish_reason":"stop"}]});
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 10000000\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        socket
+            .write_all(format!("data: {frame}\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+        // A comment every fifth of a second, for far longer than a reply may wait for its usage.
+        for _ in 0..300 {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            if socket.write_all(b": keep-alive\r\n\r\n").await.is_err() {
+                break;
+            }
+        }
+    });
+    let gateway = Gateway {
+        endpoint,
+        requests,
+        task,
+    };
+    configure(&rig, &gateway, session, &cwd);
+    tokio::time::timeout(
+        Duration::from_secs(20),
+        rig.services
+            .native
+            .execute(turn(session, &cwd, "hello"), "after-completion"),
+    )
+    .await
+    .expect("the keep-alives moved the deadline, so the finished reply never ended")
+    .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let answer = records
+        .iter()
+        .find(|record| record["event"]["type"] == "assistant_message")
+        .unwrap();
+    assert_eq!(answer["event"]["text"], "done");
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
 }

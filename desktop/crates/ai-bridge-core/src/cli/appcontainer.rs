@@ -1330,7 +1330,12 @@ impl Sandbox {
     ) -> io::Result<SandboxedChild> {
         let mut command_line = command_line(program, args, verbatim_last_arg);
         checked_command_line(&command_line).map_err(io::Error::other)?;
-        let environment = environment_block(env);
+        // As `spawn::start` does for every other process: `cmd.exe` must not find a program by
+        // searching the project it runs in, where `git` could be the repository's own `git.cmd`.
+        // Added here and not to the approved environment, whose digest a saved rule is bound to.
+        let guarded = super::win_exec::cwd_search_guard(&program.to_string_lossy(), env)
+            .map(|(name, value)| env.clone().with(name, value));
+        let environment = environment_block(guarded.as_ref().unwrap_or(env));
         let program_w = wide(program);
         let is_cmd = Path::new(program)
             .file_name()

@@ -78,7 +78,7 @@ struct Operation {
     directory: PathBuf,
     roots: Vec<PathBuf>,
     state: Mutex<Value>,
-    journal: Mutex<store::Journal>,
+    journal: Arc<Mutex<store::Journal>>,
     cancel: Arc<AtomicBool>,
     done: AtomicBool,
     settling: AtomicBool,
@@ -107,6 +107,9 @@ impl LiveProcess for Operation {
         while !self.done.load(Ordering::SeqCst) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+    }
+    fn runs_unwatched(&self) -> bool {
+        !self.done.load(Ordering::SeqCst)
     }
 }
 /// A queued Work can be dropped while the limiter mutex is held. Defer all terminal work,
@@ -365,7 +368,7 @@ impl Compactions {
         }
         let plan = preview.plan;
         let state = json!({"compactionId":id,"status":"queued","sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before});
-        let journal = Mutex::new(runtime.store.open(cwd, session)?);
+        let journal = runtime.store.shared(cwd, session)?;
         runtime.emit(&journal,id,json!({"type":"compaction_started","compactionId":id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before,"toolsetId":plan.toolset_id,"trigger":"manual"}),None)?;
         let op = Arc::new(Operation {
             id: id.into(),

@@ -125,6 +125,24 @@ fn branch_keeps_the_exact_prefix_and_leaves_the_source_untouched() {
     assert_eq!(f.store.list(&f.cwd).unwrap().len(), 2);
 }
 
+/// D8: one line the store could not read and left out of the conversation refused every branch of it
+/// as "changed while it was being branched".
+#[test]
+fn a_line_that_cannot_be_read_does_not_refuse_the_branch() {
+    let f = fixture();
+    two_turns(&f, "source");
+    let path = f.dir("source").join("journal.jsonl");
+    let raw = String::from_utf8(std::fs::read(&path).unwrap()).unwrap();
+    let mut lines = raw.lines().map(str::to_owned).collect::<Vec<_>>();
+    lines.insert(2, "{\"schemaVersion\":1,\"bro".into());
+    std::fs::write(&path, format!("{}\n", lines.join("\n"))).unwrap();
+    assert_eq!(f.read("source").len(), 4);
+    let branch = create(&f.store, &f.cwd, "source", "send-2").unwrap();
+    let records = f.read(&branch);
+    assert_eq!(records.len(), 3);
+    assert_eq!(records[2]["event"]["type"], "turn_ended");
+}
+
 #[test]
 fn first_send_unknown_session_and_unknown_message_create_no_branch() {
     let f = fixture();

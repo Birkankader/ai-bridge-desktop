@@ -43,6 +43,15 @@ pub const DEFAULT_LIMIT: u32 = 2;
 pub const MIN_LIMIT: u32 = 1;
 pub const MAX_LIMIT: u32 = 16;
 
+/// The children of one native root run: a key the run's entries share, and how many of them run
+/// at once. Children follow this limit and not the global one, which is for the turns of chats;
+/// the rest wait in the queue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NativeGroup {
+    pub key: String,
+    pub limit: u32,
+}
+
 pub type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 
 /// Why a turn failed to start. The text is what the task records as its `error`; the value itself
@@ -268,7 +277,7 @@ struct Entry {
     /// Messages written to this turn's CLI that it has not acknowledged yet, oldest first.
     pending_steers: Vec<String>,
     result_pending: bool,
-    native_group: Option<String>,
+    native_group: Option<NativeGroup>,
     resume: Option<tokio::sync::oneshot::Sender<bool>>,
 }
 
@@ -336,13 +345,25 @@ impl State {
         }
     }
 
+    /// Slots of the global limit in use: running turns that are not a native child.
     fn occupied(&self) -> usize {
         self.entries
             .iter()
-            .filter(|e| {
-                self.is_active(&e.task.session_id, &e.task.id) && e.task.slot_held != Some(false)
-            })
+            .filter(|e| e.native_group.is_none() && self.holds_slot(e))
             .count()
+    }
+
+    /// Children of `key` that are running.
+    fn group_running(&self, key: &str) -> usize {
+        self.entries
+            .iter()
+            .filter(|e| e.native_group.as_ref().is_some_and(|g| g.key == key) && self.holds_slot(e))
+            .count()
+    }
+
+    fn holds_slot(&self, entry: &Entry) -> bool {
+        self.is_active(&entry.task.session_id, &entry.task.id)
+            && entry.task.slot_held != Some(false)
     }
 
     fn snapshot(&self) -> RuntimeTaskSnapshot {
@@ -460,10 +481,15 @@ impl Inner {
             return;
         }
         for index in 0..state.entries.len() {
-            if state.occupied() >= state.limit as usize {
-                break;
-            }
             let candidate = &state.entries[index];
+            // A child waits for its group, any other turn for the global limit.
+            let full = match &candidate.native_group {
+                Some(group) => state.group_running(&group.key) >= group.limit as usize,
+                None => state.occupied() >= state.limit as usize,
+            };
+            if full {
+                continue;
+            }
             if candidate.task.state == RuntimeTaskState::Resuming {
                 let entry = &mut state.entries[index];
                 entry.task.slot_held = Some(true);
@@ -474,21 +500,6 @@ impl Inner {
                 let task = entry.task.clone();
                 self.emit(state, Some(&task));
                 continue;
-            }
-            if let Some(group) = &candidate.native_group {
-                if state
-                    .entries
-                    .iter()
-                    .filter(|e| {
-                        e.native_group.as_ref() == Some(group)
-                            && state.is_active(&e.task.session_id, &e.task.id)
-                            && e.task.slot_held != Some(false)
-                    })
-                    .count()
-                    >= 2
-                {
-                    continue;
-                }
             }
             let entry = &mut state.entries[index];
             if entry.task.state != RuntimeTaskState::Queued
@@ -690,7 +701,7 @@ impl TaskLimiter {
         turn: TurnRequest,
         user: Option<UserTurn>,
         native: Option<super::types::NativeTaskRelationship>,
-        native_group: Option<String>,
+        native_group: Option<NativeGroup>,
     ) -> Result<RuntimeTask, TaskError> {
         let mut state = self.inner.lock();
         if state.closed {
@@ -753,7 +764,7 @@ impl TaskLimiter {
         &self,
         turn: TurnRequest,
         native: super::types::NativeTaskRelationship,
-        group: Option<String>,
+        group: Option<NativeGroup>,
     ) -> Result<RuntimeTask, TaskError> {
         self.admit_native(turn, native, group)
     }
@@ -761,7 +772,7 @@ impl TaskLimiter {
         &self,
         turn: TurnRequest,
         native: super::types::NativeTaskRelationship,
-        group: Option<String>,
+        group: Option<NativeGroup>,
     ) -> Result<RuntimeTask, TaskError> {
         self.admit(turn, None, Some(native), group)
     }
@@ -770,7 +781,7 @@ impl TaskLimiter {
         session: &str,
         expected: &str,
         native: super::types::NativeTaskRelationship,
-        group: Option<String>,
+        group: Option<NativeGroup>,
     ) -> Result<(), TaskError> {
         let mut state = self.inner.lock();
         let entry = state
@@ -789,6 +800,26 @@ impl TaskLimiter {
         let task = entry.task.clone();
         self.inner.emit(&state, Some(&task));
         Ok(())
+    }
+    /// How many cards a native turn waits on. The rail reads it to show a chat that waits for the
+    /// user, also when no window is on that chat. A stale task or one that is not native is left.
+    pub fn set_native_pending(&self, session: &str, expected: &str, count: u32) {
+        let mut state = self.inner.lock();
+        let Some(entry) = state
+            .get_mut(expected)
+            .filter(|e| e.task.session_id == session)
+        else {
+            return;
+        };
+        let Some(native) = entry.task.native.as_mut() else {
+            return;
+        };
+        if native.pending_permission_count == Some(count) {
+            return;
+        }
+        native.pending_permission_count = Some(count);
+        let task = entry.task.clone();
+        self.inner.emit(&state, Some(&task));
     }
     /// Release capacity while retaining the exact session owner and original future.
     pub fn park_native(&self, session: &str, expected: &str) -> Result<(), TaskError> {
@@ -2679,6 +2710,39 @@ mod tests {
             pending_permission_count: Some(0),
         }
     }
+    fn group(limit: u32) -> Option<NativeGroup> {
+        Some(NativeGroup {
+            key: "group".into(),
+            limit,
+        })
+    }
+    // H2: the rail shows "Waiting for you" from this count, also on a chat no window is on.
+    #[tokio::test]
+    async fn a_native_turns_card_count_is_set_on_its_own_entry_only() {
+        let limiter = limiter(2);
+        let work = Arc::new(AtomicUsize::new(0));
+        let root = limiter
+            .enqueue_native(
+                turn("root", counting(&work)),
+                native_identity("root", None),
+                None,
+            )
+            .unwrap();
+        let cli = limiter.enqueue(turn("cli", counting(&work))).unwrap();
+        let count = |id: &str| {
+            limiter
+                .get(id)
+                .and_then(|t| t.native.and_then(|n| n.pending_permission_count))
+        };
+        limiter.set_native_pending("root", &root.id, 1);
+        assert_eq!(count(&root.id), Some(1));
+        limiter.set_native_pending("other", &root.id, 0);
+        assert_eq!(count(&root.id), Some(1), "another session's id is stale");
+        limiter.set_native_pending("cli", &cli.id, 1);
+        assert_eq!(count(&cli.id), None, "a CLI turn has no native identity");
+        limiter.set_native_pending("root", &root.id, 0);
+        assert_eq!(count(&root.id), Some(0));
+    }
     #[tokio::test]
     async fn native_park_retains_session_owner_resume_never_replays_work() {
         let limiter = limiter(1);
@@ -2696,11 +2760,17 @@ mod tests {
             .enqueue_native(
                 turn("child", counting(&work)),
                 native_identity("root", Some("child")),
-                Some("group".into()),
+                group(2),
             )
             .unwrap();
         limiter.park_native("root", &root.id).unwrap();
+        // The slot the root gave up goes to another chat's turn; the child has its own limit.
+        let other = limiter.enqueue(turn("other", counting(&work))).unwrap();
         flush().await;
+        assert_eq!(
+            limiter.get(&other.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
         assert_eq!(
             limiter.get(&root.id).unwrap().state,
             RuntimeTaskState::Waiting
@@ -2726,16 +2796,23 @@ mod tests {
         );
         assert!(limiter.resume_native("root", &root.id).await.is_err());
         limiter.release("child", Outcome::Completed, Some(&child.id));
+        flush().await;
+        assert_eq!(
+            limiter.get(&root.id).unwrap().state,
+            RuntimeTaskState::Resuming,
+            "a child ending frees no slot of the global limit"
+        );
+        limiter.release("other", Outcome::Completed, Some(&other.id));
         resume.await.unwrap().unwrap();
         flush().await;
-        assert_eq!(work.load(Ordering::SeqCst), 2);
+        assert_eq!(work.load(Ordering::SeqCst), 3);
         assert_eq!(
             limiter.get(&next.id).unwrap().state,
             RuntimeTaskState::Queued
         );
         limiter.release("root", Outcome::Completed, Some(&root.id));
         flush().await;
-        assert_eq!(work.load(Ordering::SeqCst), 3);
+        assert_eq!(work.load(Ordering::SeqCst), 4);
     }
     #[tokio::test]
     async fn native_cancel_resume_wakes_without_capacity_and_preserves_next_turn() {
@@ -2779,7 +2856,7 @@ mod tests {
                     .enqueue_native(
                         turn(&format!("child-{i}"), counting(&work)),
                         native_identity("root", Some("child")),
-                        Some("group".into()),
+                        group(2),
                     )
                     .unwrap(),
             );
@@ -2802,5 +2879,60 @@ mod tests {
             limiter.get(&tasks[3].id).unwrap().state,
             RuntimeTaskState::Queued
         );
+    }
+    // 3b: the children of a run follow the run's own limit, not the global one, and the rest wait.
+    #[tokio::test]
+    async fn native_children_follow_their_groups_limit_and_not_the_global_one() {
+        let limiter = limiter(1);
+        let work = Arc::new(AtomicUsize::new(0));
+        let busy = limiter.enqueue(turn("busy", counting(&work))).unwrap();
+        let enqueue = |session: String, key: &str, limit: u32| {
+            limiter
+                .enqueue_native(
+                    turn(&session, counting(&work)),
+                    native_identity("root", Some(&session)),
+                    Some(NativeGroup {
+                        key: key.into(),
+                        limit,
+                    }),
+                )
+                .unwrap()
+        };
+        let wide: Vec<_> = (0..5)
+            .map(|i| enqueue(format!("wide-{i}"), "wide", 3))
+            .collect();
+        let narrow: Vec<_> = (0..2)
+            .map(|i| enqueue(format!("narrow-{i}"), "narrow", 1))
+            .collect();
+        let waiting = limiter.enqueue(turn("waiting", counting(&work))).unwrap();
+        flush().await;
+        let state = |id: &str| limiter.get(id).unwrap().state;
+        assert_eq!(state(&busy.id), RuntimeTaskState::Running);
+        // Started: a native turn stays Starting until its runtime names it; a finished one is gone.
+        let running = |tasks: &[RuntimeTask]| {
+            tasks
+                .iter()
+                .filter(|t| {
+                    limiter
+                        .get(&t.id)
+                        .is_some_and(|t| t.state != RuntimeTaskState::Queued)
+                })
+                .count()
+        };
+        assert_eq!(
+            running(&wide),
+            3,
+            "three of five, with a global limit of one"
+        );
+        assert_eq!(running(&narrow), 1);
+        assert_eq!(state(&waiting.id), RuntimeTaskState::Queued);
+        limiter.release("wide-0", Outcome::Completed, Some(&wide[0].id));
+        flush().await;
+        assert_eq!(running(&wide), 3, "the next one starts in the freed place");
+        assert_eq!(state(&waiting.id), RuntimeTaskState::Queued);
+        limiter.release("busy", Outcome::Completed, Some(&busy.id));
+        flush().await;
+        assert_eq!(state(&waiting.id), RuntimeTaskState::Running);
+        assert_eq!(work.load(Ordering::SeqCst), 1 + 4 + 1 + 1);
     }
 }

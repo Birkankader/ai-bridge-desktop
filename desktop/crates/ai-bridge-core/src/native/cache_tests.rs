@@ -467,6 +467,27 @@ async fn the_openai_wire_marks_only_on_a_profiles_word_and_a_refusal_drops_the_m
     assert_eq!(seen[3].body["messages"], seen[0].body["messages"]);
 }
 
+/// C2: every feature dropped on the way to an answer was remembered as refused, though only the
+/// last one turned the refusal into an answer.
+#[tokio::test]
+async fn only_the_feature_whose_removal_got_the_answer_is_remembered() {
+    let (endpoint, seen) = recording_gateway(vec![400, 400, 200, 200]).await;
+    let profile = keyed_profile(
+        &endpoint,
+        json!({"cacheMarkers":true,"promptCacheKey":true}),
+    );
+    ask(&profile, "chat").await.unwrap();
+    ask(&profile, "chat").await.unwrap();
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 4);
+    assert!(seen[1].body.get("prompt_cache_key").is_some());
+    assert!(!seen[1].body.to_string().contains("cache_control"));
+    assert!(seen[2].body.get("prompt_cache_key").is_none());
+    // The markers went out again; the key, whose removal got the answer, did not.
+    assert!(seen[3].body.to_string().contains("cache_control"));
+    assert!(seen[3].body.get("prompt_cache_key").is_none());
+}
+
 #[tokio::test]
 async fn a_gateway_that_answers_422_to_the_markers_gets_the_request_without_them() {
     let (endpoint, seen) = recording_gateway(vec![422, 200]).await;

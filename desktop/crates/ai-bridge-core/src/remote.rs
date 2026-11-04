@@ -17,7 +17,6 @@ use crate::services::Services;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::io::Write as _;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -310,30 +309,10 @@ fn offered_addresses() -> Vec<Value> {
         .collect()
 }
 
-/// A new file beside the old one, then a rename, readable by the user alone on Unix.
+/// A new file beside the old one, then a rename, readable by the user alone on Unix. The rename is
+/// tried again while Windows has the old file open (an antivirus or the indexer reading it).
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    let temporary = path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4().simple()));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let written = (|| {
-        let mut file = options.open(&temporary)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&temporary, path)
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    written
+    crate::settings::atomic_json::atomic_write_bytes(path, bytes, true)
 }
 
 impl RemoteAccess {
@@ -567,7 +546,8 @@ impl RemoteAccess {
                     retry_after_ms,
                 });
             }
-            state.pairing = None;
+            // Used only once it is saved: a disk that refuses the device leaves the code to try again.
+            let used = state.pairing.take();
             let token = to_hex(&random_bytes());
             state.devices.push(Device {
                 id: uuid::Uuid::new_v4().simple().to_string(),
@@ -578,6 +558,7 @@ impl RemoteAccess {
             });
             if let Err(error) = self.save(&state) {
                 state.devices.pop();
+                state.pairing = used;
                 return Err(PairingRefusal::Unsaved(error.to_string()));
             }
             token
@@ -621,15 +602,19 @@ impl RemoteAccess {
     }
 
     /// Forget a device. Its key stops working at once, and its open sockets are told to look again.
+    /// The file is written first: a device the disk still lists stays listed and keeps its key, so
+    /// the list never says it is gone while its socket works on and a restart brings it back.
     pub fn delete_device(&self, id: &str) -> Result<bool, String> {
         let removed = {
             let mut state = self.state();
-            let before = state.devices.len();
+            let before = state.devices.clone();
             state.devices.retain(|device| device.id != id);
-            let removed = state.devices.len() != before;
+            let removed = state.devices.len() != before.len();
             if removed {
-                self.save(&state)
-                    .map_err(|error| format!("Could not save remote-access.json: {error}"))?;
+                if let Err(error) = self.save(&state) {
+                    state.devices = before;
+                    return Err(format!("Could not save remote-access.json: {error}"));
+                }
             }
             removed
         };
@@ -928,6 +913,37 @@ mod tests {
         watch.mark_unchanged();
         assert!(!remote.delete_device(&id).unwrap());
         assert!(!watch.has_changed().unwrap());
+    }
+
+    /// B11: a removal the disk refused took the device off the list while its socket worked on, and
+    /// a restart brought its key back. A pairing the disk refused used up the code.
+    #[tokio::test]
+    async fn a_change_the_disk_refuses_leaves_the_devices_as_they_were() {
+        let rig = TestRig::new();
+        let token = paired(&rig);
+        let remote = &rig.services.remote;
+        let id = remote.authenticate(&token).unwrap();
+        let file = rig.services.paths.data_dir().join(FILE_NAME);
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        let watch = remote.watch_revoked();
+        assert!(remote.delete_device(&id).is_err());
+        assert!(remote.device_exists(&id));
+        assert_eq!(remote.authenticate(&token), Some(id.clone()));
+        assert!(!watch.has_changed().unwrap());
+        let (code, _) = remote.create_pairing_code().unwrap();
+        assert!(matches!(
+            remote.redeem(&code, "tablet"),
+            Err(PairingRefusal::Unsaved(_))
+        ));
+        std::fs::remove_dir(&file).unwrap();
+        // The disk works again: the same code pairs, and the removal goes through.
+        assert!(remote.redeem(&code, "tablet").is_ok());
+        assert!(remote.delete_device(&id).unwrap());
+        assert!(watch.has_changed().unwrap());
+        assert!(!std::fs::read_to_string(&file)
+            .unwrap()
+            .contains(&hash_token(&token)));
     }
 
     #[tokio::test]

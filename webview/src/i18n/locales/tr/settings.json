@@ -202,6 +202,8 @@
     "commandEnvError": "Harf, rakam ve alt çizgi içeren, virgülle ayrılmış adlar kullanın; en fazla 32.",
     "systemPrompt": "Sistem promptu",
     "systemPromptDescription": "Yerleşik ajanın talimatları, bir sonraki isteğinden itibaren kullanılır. Onaylar ve korumalı alan geçerliliğini korur.",
+    "childConcurrency": "Aynı anda çalışan alt ajan",
+    "childConcurrencyDescription": "Bir sohbetin kaç alt ajanı aynı anda çalışır; kalanlar bekler. Varsayılan {{value}}.",
     "systemPromptRestore": "Varsayılana dön",
     "cliOnlySetting": "Bu ayar Claude Code ve ACP ajanları için geçerlidir. Yerleşik AI Bridge ajanı bunun yerine native MCP yapılandırmasını kullanır.",
     "computerUseGlobalOnly": "Yerleşik AI Bridge ajanı bu ayarı yalnızca genel ayarlardan okur; böylece bir depo bunu açamaz. Genel sekmeden değiştirin.",
@@ -385,7 +387,14 @@
     },
     "fileSuggestion": {
       "description": "@ sonrasında Claude Code'un sunduğu dosyaları listeleyen komut; boş bırakılırsa kendi listesini kullanır.",
-      "placeholder": "örn. git ls-files --recurse-submodules"
+      "placeholder": "örn. git ls-files --recurse-submodules",
+      "project": {
+        "trusted": "Bu projenin kendi komutu, güvenildi: buradaki @ listesini o kurar.",
+        "untrusted": "Bu projenin kendi komutu. Siz güvenene kadar çalışmaz.",
+        "trust": "Güven",
+        "stopTrusting": "Güvenmeyi bırak",
+        "failed": "Projenin komutu okunamadı ya da değiştirilemedi."
+      }
     },
     "computerUse": {
       "label": "Bilgisayar kullanımı (deneysel)",
@@ -762,6 +771,7 @@
       "open-settings": "Ayarları aç",
       "find-in-chat": "Sohbette bul",
       "toggle-terminal": "Terminal paneli",
+      "toggle-task-board": "Görev panosu",
       "mention-file": "Dosya bahset",
       "command-panel": "Giriş kutusu komutları",
       "switch-model": "Model değiştir",
@@ -824,5 +834,23 @@
     "completion": "Çıktı",
     "cacheShare": "Önbellek payı",
     "notReported": "Bildirilmedi"
+  },
+  "teams": {
+    "title": "Ekip şablonları",
+    "description": "Bir mesajın ataç menüsünden seçilen ajanlar, aynı anda görev sayısı ve plan iskeleti. Şablon yetki vermez.",
+    "empty": "Henüz ekip şablonu yok.",
+    "name": "Ad",
+    "descriptionLabel": "Açıklama",
+    "delete": "Sil",
+    "agents": "Ajanlar",
+    "noAgents": "Açık ajan yok. İşi genel ajan yapar.",
+    "agentOff": "kapalı",
+    "parallel": "Aynı anda görev",
+    "parallelDefault": "Aynı anda çalışan alt ajan",
+    "skeleton": "Plan iskeletindeki adımlar: {{count}}",
+    "noSkeleton": "Plan iskeleti yok. Bir plan kartından kaydedin.",
+    "removeSkeleton": "Plan iskeletini kaldır",
+    "newName": "Yeni ekip",
+    "add": "Ekip şablonu ekle"
   }
 }

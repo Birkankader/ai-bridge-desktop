@@ -322,27 +322,33 @@ fn store_blob(dir: &Path, bytes: &[u8]) -> Result<String, String> {
     let parent = dir.join("checkpoints/blobs");
     std::fs::create_dir_all(&parent).map_err(|e| e.to_string())?;
     let path = parent.join(format!("{hash}.bin"));
-    match private_options().open(&path) {
-        Ok(mut file) => {
-            file.write_all(bytes).map_err(|e| e.to_string())?;
-            fault(dir, "blob-sync")?;
-            file.sync_all().map_err(|e| e.to_string())?;
-            sync_parent(&path)?;
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            paths::reject_link(&path)?;
-            if std::fs::read(&path).map_err(|e| e.to_string())? != bytes {
-                return Err("Existing checkpoint blob is corrupt".into());
-            }
+    if path.exists() {
+        paths::reject_link(&path)?;
+        if std::fs::read(&path).map_err(|e| e.to_string())? == bytes {
             std::fs::OpenOptions::new()
                 .write(true)
                 .open(&path)
                 .and_then(|f| f.sync_all())
                 .map_err(|e| e.to_string())?;
+            return Ok(hash);
         }
-        Err(e) => return Err(e.to_string()),
+        // The name says what it holds, so other bytes are a write a crash or a full disk cut short.
+        // Refusing it failed every later change of the same content; it is written again whole.
+        tracing::warn!(blob = %hash, "a checkpoint blob did not hold its content; written again");
     }
-    Ok(hash)
+    // Under another name until it is complete, so the blob's own name never holds part of it.
+    let temp = parent.join(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    let written = (|| {
+        let mut file = private_options().open(&temp).map_err(|e| e.to_string())?;
+        file.write_all(bytes).map_err(|e| e.to_string())?;
+        fault(dir, "blob-sync")?;
+        file.sync_all().map_err(|e| e.to_string())?;
+        drop(file);
+        std::fs::rename(&temp, &path).map_err(|e| e.to_string())?;
+        sync_parent(&path)
+    })();
+    let _ = std::fs::remove_file(&temp);
+    written.map(|()| hash)
 }
 pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let parent = path.parent().ok_or("Missing manifest parent")?;
@@ -414,6 +420,9 @@ pub(crate) struct Mutation {
     pub before: FileState,
     pub after: FileState,
     pub state: String,
+    /// Set when reading the ledger settled this record, so only a record that changed is written.
+    #[serde(skip)]
+    pub changed: bool,
 }
 impl Mutation {
     pub fn path(&self) -> Result<PathBuf, String> {
@@ -455,6 +464,7 @@ pub(crate) fn prepare_mutation(
             Some(staged.stamp.clone()),
         )?,
         state: "prepared".into(),
+        changed: false,
     };
     write_json(
         &context
@@ -492,6 +502,7 @@ pub(crate) fn prepare_absent_mutation(
         before: FileState::from_bytes(&context.dir, path, before, stamp.cloned())?,
         after: FileState::from_bytes(&context.dir, path, None, None)?,
         state: "prepared".into(),
+        changed: false,
     };
     write_json(
         &context
