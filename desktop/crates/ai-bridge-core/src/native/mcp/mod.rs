@@ -207,6 +207,7 @@ impl ToolsetSnapshot {
                         "read_file"
                             | "search_files"
                             | "list_files"
+                            | "list_symbols"
                             | "web_fetch"
                             | "web_search"
                             | "ask_user"

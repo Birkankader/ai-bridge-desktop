@@ -480,6 +480,21 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
         result,
       });
     }
+    case 'list_symbols': {
+      // One file's outline: "Listed src/Map3D.java", the name it was narrowed to and its count.
+      let result = outcome();
+      if (status === 'success') {
+        const count = numberOf(field(tool.result, 'symbolCount')) ?? 0;
+        result = { kind: 'text', key: 'results', values: { count } };
+      }
+      return base({
+        icon: 'search',
+        sentence: sentence('list'),
+        target: shownPath || basenameOf(path),
+        detail: str(args.name),
+        result,
+      });
+    }
     case 'edit_file':
     case 'write_file': {
       const before = typeof preview.before === 'string' ? preview.before : '';

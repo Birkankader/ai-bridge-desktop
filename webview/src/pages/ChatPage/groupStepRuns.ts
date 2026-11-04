@@ -34,7 +34,7 @@ export interface StepRunSummary {
 
 const READ_TOOLS = new Set(['Read', 'NotebookRead', 'read_file']);
 const SEARCH_TOOLS = new Set([
-  'Grep', 'Glob', 'WebSearch', 'WebFetch', 'ToolSearch', 'search_files', 'list_files', 'git_status', 'git_diff', 'git_log',
+  'Grep', 'Glob', 'WebSearch', 'WebFetch', 'ToolSearch', 'search_files', 'list_files', 'list_symbols', 'git_status', 'git_diff', 'git_log',
   'web_search', 'web_fetch',
 ]);
 const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'edit_file', 'write_file']);

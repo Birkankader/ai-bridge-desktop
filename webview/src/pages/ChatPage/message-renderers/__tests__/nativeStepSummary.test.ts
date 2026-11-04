@@ -27,6 +27,18 @@ describe('native steps speak human', () => {
     const list = describeNativeToolStep({ tool: native('list_files', { path: PROJECT }), workingDirectory: PROJECT });
     expect(list).toMatchObject({ sentence: 'list', target: '.' });
 
+    // An outline names its file, the name it was narrowed to and how many definitions it listed.
+    const outline = describeNativeToolStep({
+      tool: native('list_symbols', { path: `${PROJECT}/src/Map.java`, name: 'render' }, { result: { content: '', symbolCount: 3 } }),
+      workingDirectory: PROJECT,
+    });
+    expect(outline).toMatchObject({
+      sentence: 'list',
+      target: 'src/Map.java',
+      detail: 'render',
+      result: { kind: 'text', key: 'results', values: { count: 3 } },
+    });
+
     const command = describeNativeToolStep({ tool: native('run_command', { command: 'node test.js' }), workingDirectory: PROJECT });
     expect(command).toMatchObject({ sentence: 'bash', target: 'node test.js' });
 
@@ -107,6 +119,7 @@ describe('native steps speak human', () => {
     expect(verb('start_process', { command: 'npm run dev' }, 'declined')).toBe('startProcessFailed');
     expect(verb('search_files', { query: 'x' }, 'error')).toBe('grepBase');
     expect(verb('list_files', { path: '.' }, 'declined')).toBe('listBase');
+    expect(verb('list_symbols', { path: 'a.rs' }, 'running')).toBe('listActive');
     expect(verb('Service · update_record', {} as Record<string, unknown>, 'running')).toBe('mcpActive');
     expect(verb('some_new_tool', {} as Record<string, unknown>, 'error')).toBe('genericBase');
   });

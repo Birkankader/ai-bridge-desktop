@@ -1214,6 +1214,9 @@ pub(super) fn read_tool(
     if name == "search_files" {
         return super::search_files::run(context, roots, &path, args);
     }
+    if name == "list_symbols" {
+        return super::symbols::list(context, roots, &path, args);
+    }
     let depth = match args.get("depth") {
         None => 64,
         Some(value) => value

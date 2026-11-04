@@ -290,16 +290,14 @@ fn starts_binary(path: &Path) -> bool {
     !utf16(&head) && head.contains(&0)
 }
 
-/// The text of a file, and whether bytes that are not UTF-8 were replaced to get it. `Err` is the
-/// outcome of a file that is not text.
-fn text_of(mut bytes: Vec<u8>) -> Result<(String, bool), Outcome> {
+/// The text of a file, and whether bytes that are not UTF-8 were replaced to get it. `None` is a
+/// file that is not text. The symbol tools read files the same way.
+pub(super) fn decode_text(mut bytes: Vec<u8>) -> Option<(String, bool)> {
     if utf16(&bytes) {
-        return files::decode(&bytes)
-            .map(|(text, _)| (text, false))
-            .map_err(|_| Outcome::Binary);
+        return files::decode(&bytes).ok().map(|(text, _)| (text, false));
     }
     if bytes.contains(&0) {
-        return Err(Outcome::Binary);
+        return None;
     }
     if bytes.starts_with(&[0xef, 0xbb, 0xbf]) {
         bytes.drain(..3);
@@ -308,10 +306,11 @@ fn text_of(mut bytes: Vec<u8>) -> Result<(String, bool), Outcome> {
         Ok(text) => (text, false),
         Err(error) => (String::from_utf8_lossy(error.as_bytes()).into_owned(), true),
     };
-    if files::binary(&text) {
-        return Err(Outcome::Binary);
-    }
-    Ok((text, lossy))
+    (!files::binary(&text)).then_some((text, lossy))
+}
+
+fn text_of(bytes: Vec<u8>) -> Result<(String, bool), Outcome> {
+    decode_text(bytes).ok_or(Outcome::Binary)
 }
 
 fn search_file(
@@ -442,7 +441,7 @@ fn find(text: &str, query: &Query, keep: Keep) -> Hits {
 }
 
 /// The files under `base` in path order, and whether the walk stopped at its entry limit.
-fn walk(
+pub(super) fn walk(
     context: &ToolContext,
     roots: &[PathBuf],
     base: &Path,
@@ -517,19 +516,28 @@ fn walk(
     Ok((found, limited.load(Ordering::SeqCst)))
 }
 
-/// One batch searched on `threads` threads; the outcomes come back in the batch's order.
-fn search_batch<F>(batch: &[PathBuf], threads: usize, job: F) -> Vec<Outcome>
+/// The threads a walk and its file work use.
+pub(super) fn threads() -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, |threads| threads.get())
+        .clamp(1, MAX_THREADS)
+}
+
+/// `job` run over `batch` on `threads` threads; the results come back in the batch's order, `None`
+/// where a job panicked. The symbol tools parse files the same way.
+pub(super) fn in_order<T, F>(batch: &[PathBuf], threads: usize, job: F) -> Vec<Option<T>>
 where
-    F: Fn(&Path) -> Outcome + Sync,
+    T: Send,
+    F: Fn(&Path) -> T + Sync,
 {
     if threads <= 1 || batch.len() <= 1 {
-        return batch.iter().map(|path| job(path)).collect();
+        return batch.iter().map(|path| Some(job(path))).collect();
     }
     let next = AtomicUsize::new(0);
     let slots = batch
         .iter()
         .map(|_| Mutex::new(None))
-        .collect::<Vec<Mutex<Option<Outcome>>>>();
+        .collect::<Vec<Mutex<Option<T>>>>();
     std::thread::scope(|scope| {
         for _ in 0..threads.min(batch.len()) {
             scope.spawn(|| loop {
@@ -537,18 +545,25 @@ where
                 let Some(path) = batch.get(index) else {
                     break;
                 };
-                let outcome = job(path);
-                *slots[index].lock().unwrap_or_else(PoisonError::into_inner) = Some(outcome);
+                let result = job(path);
+                *slots[index].lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
             });
         }
     });
     slots
         .into_iter()
-        .map(|slot| {
-            slot.into_inner()
-                .unwrap_or_else(PoisonError::into_inner)
-                .unwrap_or(Outcome::Unreadable)
-        })
+        .map(|slot| slot.into_inner().unwrap_or_else(PoisonError::into_inner))
+        .collect()
+}
+
+/// One batch searched on `threads` threads; the outcomes come back in the batch's order.
+fn search_batch<F>(batch: &[PathBuf], threads: usize, job: F) -> Vec<Outcome>
+where
+    F: Fn(&Path) -> Outcome + Sync,
+{
+    in_order(batch, threads, job)
+        .into_iter()
+        .map(|outcome| outcome.unwrap_or(Outcome::Unreadable))
         .collect()
 }
 
@@ -659,9 +674,7 @@ pub(super) fn run(
     let query = query(args, &mut notes)?;
     let options = options(args, &mut notes)?;
     let glob = files::glob_matcher(args.get("glob"))?;
-    let threads = std::thread::available_parallelism()
-        .map_or(1, |threads| threads.get())
-        .clamp(1, MAX_THREADS);
+    let threads = threads();
     let (entries, entry_limit) = if path.is_file() {
         (vec![path.to_path_buf()], false)
     } else {

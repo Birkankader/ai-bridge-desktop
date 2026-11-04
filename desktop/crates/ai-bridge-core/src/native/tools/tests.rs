@@ -784,6 +784,109 @@ async fn search_keeps_line_anchors_and_shortens_too_much_context_instead_of_fail
 }
 
 #[tokio::test]
+async fn list_symbols_outlines_one_file_and_narrows_it_by_name() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::create_dir(root.path().join("src")).unwrap();
+    std::fs::write(
+        root.path().join("src").join("Map.java"),
+        "public class Map {\n    public Map() { }\n    public void render(int x) {\n        draw();\n    }\n    void draw() { }\n}\n",
+    )
+    .unwrap();
+    let outline = read(&ctx, "list_symbols", json!({"path":"src/Map.java"})).await;
+    let content = outline["content"].as_str().unwrap();
+    assert!(
+        content.ends_with(
+            "Map.java: Java, 7 lines, 4 definitions\n1-7 class Map: public class Map\n  2-2 constructor Map: public Map() { }\n  3-5 method render: public void render(int x)\n  6-6 method draw: void draw() { }\n"
+        ),
+        "{content}"
+    );
+    assert_eq!(outline["symbolCount"], 4);
+    assert!(outline.get("notice").is_none(), "{outline}");
+    // The header line already says what these fields say.
+    let text = tool_text(&outline);
+    assert!(
+        !text.contains("symbolCount") && !text.contains("totalLines"),
+        "{text}"
+    );
+
+    // A name keeps its matches and the definitions around them.
+    let narrowed = read(
+        &ctx,
+        "list_symbols",
+        json!({"path":"src/Map.java","name":"REND"}),
+    )
+    .await;
+    assert!(
+        narrowed["content"].as_str().unwrap().ends_with(
+            "4 definitions\n1-7 class Map: public class Map\n  3-5 method render: public void render(int x)\n"
+        ),
+        "{narrowed}"
+    );
+    let missing = read(
+        &ctx,
+        "list_symbols",
+        json!({"path":"src/Map.java","name":"paint"}),
+    )
+    .await;
+    assert!(
+        missing["notice"]
+            .as_str()
+            .unwrap()
+            .contains("No definition's name contains `paint`"),
+        "{missing}"
+    );
+
+    let refused = |args: Value| {
+        let ctx = ctx.clone();
+        async move {
+            match ToolExecutor::new()
+                .prepare(&ctx, "list_symbols", &args)
+                .await
+            {
+                Err(error) => error,
+                Ok(_) => panic!("{args} was not refused"),
+            }
+        }
+    };
+    assert!(refused(json!({"path":"src"}))
+        .await
+        .contains("one source file"));
+    std::fs::write(root.path().join("notes.txt"), "text").unwrap();
+    let other = refused(json!({"path":"notes.txt"})).await;
+    for name in grammars::GRAMMARS.iter().map(|grammar| grammar.name) {
+        assert!(other.contains(name), "{name}: {other}");
+    }
+    // The outline shows declaring lines, so a secret file is read only through read_file's card.
+    std::fs::write(root.path().join(".env"), "KEY=1").unwrap();
+    assert!(refused(json!({"path":".env"})).await.contains("secret"));
+    // An empty optional argument is dropped before the call; one of spaces names nothing.
+    assert!(refused(json!({"path":"src/Map.java","name":"  "}))
+        .await
+        .contains("name must not be empty"));
+    let unnamed = read(
+        &ctx,
+        "list_symbols",
+        json!({"path":"src/Map.java","name":""}),
+    )
+    .await;
+    assert_eq!(unnamed["symbolCount"], 4);
+    // The description names every language the tool reads.
+    let definitions = ToolExecutor::definitions();
+    let description = definitions
+        .iter()
+        .find(|definition| definition["function"]["name"] == "list_symbols")
+        .unwrap()["function"]["description"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for name in grammars::GRAMMARS.iter().map(|grammar| grammar.name) {
+        assert!(description.contains(name), "{name}: {description}");
+    }
+}
+
+#[tokio::test]
 async fn search_pages_by_offset_and_lists_files_or_counts_in_path_order() {
     let root = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();

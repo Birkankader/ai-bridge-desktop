@@ -38,6 +38,20 @@ regex = "1"
 # `.gitignore`-aware walking and glob filters for the native file tools (src/native/tools/files).
 ignore = "0.4"
 globset = "0.4"
+# The symbol tools of the built-in agent (src/native/tools/symbols, outline, grammars): tree-sitter
+# and the grammars of the languages they read, each with its parser in C built by `cc` with the
+# MSVC toolchain alone. 0.26 is the newest tree-sitter that builds on Rust 1.88. The parse tables
+# add about 14 MiB to a binary and under 1 MiB to the installer.
+tree-sitter = "0.26"
+tree-sitter-c = "0.24"
+tree-sitter-c-sharp = "0.23"
+tree-sitter-cpp = "0.23"
+tree-sitter-go = "0.25"
+tree-sitter-java = "0.23"
+tree-sitter-javascript = "0.25"
+tree-sitter-python = "0.25"
+tree-sitter-rust = "0.24"
+tree-sitter-typescript = "0.23"
 serde.workspace = true
 serde_json.workspace = true
 # The rows of a dsh profile patch (`cordis.patch.yml`), copied into the acp profile (src/harness/dsh_patch;
