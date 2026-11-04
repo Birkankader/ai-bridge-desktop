@@ -6,6 +6,7 @@ pub(crate) mod files;
 pub(crate) mod git;
 pub(crate) mod patch;
 pub(crate) mod paths;
+mod search_files;
 #[cfg(test)]
 mod tests;
 mod web_fetch;
@@ -220,7 +221,7 @@ impl ToolExecutor {
         [
             ("list_files", "List a workspace directory. Honours .gitignore, .ignore and global excludes. Symlinks and reparse points are not traversed. glob filters with ** patterns; depth limits recursion (1–64).", json!({"path":{"type":"string"},"recursive":{"type":"boolean"},"glob":{"type":"string"},"depth":{"type":"integer","minimum":1,"maximum":64}}), vec![]),
             ("read_file", "Read a workspace text file of any size as numbered lines, `12: text`; the number and `: ` are not part of the file. offset is the line to start at (1 is the first) and limit the number of lines (default 2000); a page also stops at 32 KiB, and when it stops the result says the offset to read on from. A saved tool output (an outputPath) is paged by bytes instead: pass its nextOffset as offset. A file whose name marks it as secret (.env, key files, credentials) asks for approval first.", json!({"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1}}), vec!["path"]),
-            ("search_files", "Search workspace text files; results are grouped by file with line numbers. Honours .gitignore, .ignore and global excludes. query is literal unless regex is true; glob filters files and context_lines adds surrounding lines (0–5). Files over 2 MiB and secret files are not searched, and the result says when any were skipped.", json!({"path":{"type":"string"},"query":{"type":"string"},"glob":{"type":"string"},"regex":{"type":"boolean"},"case_insensitive":{"type":"boolean"},"context_lines":{"type":"integer","minimum":0,"maximum":5}}), vec!["query"]),
+            ("search_files", "Search workspace text files with a regular expression (Rust regex syntax, as in ripgrep): `a|b` finds either. When regex is not set, a line holding the query as exact text matches too, so `arr[0]` or `$x` still find themselves; set regex to false for exact text only, or true for the expression alone. Honours .gitignore, .ignore and global excludes. glob filters files (`*.java`). output_mode is content (matching lines grouped by file with line numbers, the default), files_with_matches (only the paths) or count (matching lines per file). context_lines adds surrounding lines to content (0–10). limit is how many matches, or files, one page shows (1–500, default 500) and offset skips that many; a full page names the offset of the next one. Binary files, files over 2 MiB and secret files are not searched, and the result says when any were skipped.", json!({"path":{"type":"string"},"query":{"type":"string"},"glob":{"type":"string"},"regex":{"type":"boolean"},"case_insensitive":{"type":"boolean"},"output_mode":{"type":"string","enum":["content","files_with_matches","count"]},"context_lines":{"type":"integer","minimum":0,"maximum":10},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}}), vec!["query"]),
             ("edit_file", "Propose one exact text replacement after reading the file: old_string must match once, or set replace_all to replace every match. Do not copy read_file's line numbers into it. Requires approval and an unchanged base file. If the match fails, the error says why; prepare a new edit from it.", json!({"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}}), vec!["path","old_string","new_string"]),
             ("write_file", "Propose replacing or creating one text file. Existing encoding and newline style are preserved. Parent must exist.", json!({"path":{"type":"string"},"content":{"type":"string"}}), vec!["path","content"]),
             ("apply_patch", "Propose edits across several files on one approval. Each entry is path with old_string and new_string (exact text that must match once, read first), or path with content to write the whole file. Entries for one path apply in order. Every entry is checked first: one that does not match writes nothing and the error names it. Parents must exist.", json!({"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"content":{"type":"string"}},"required":["path"],"additionalProperties":false}}}), vec!["edits"]),
@@ -267,7 +268,10 @@ impl ToolExecutor {
                 "glob",
                 "regex",
                 "case_insensitive",
+                "output_mode",
                 "context_lines",
+                "limit",
+                "offset",
             ],
             "edit_file" => &["path", "old_string", "new_string", "replace_all"],
             "write_file" => &["path", "content"],
@@ -669,8 +673,9 @@ fn command_text(rest: &mut serde_json::Map<String, Value>, parts: &mut Vec<Strin
 
 fn content_text(text: &str, rest: &mut serde_json::Map<String, Value>, parts: &mut Vec<String>) {
     rest.remove("content");
-    let paged = rest.contains_key("nextOffset");
     let search = rest.contains_key("matchCount");
+    // A search's next page is named in its notice, and a long page still names its saved file.
+    let paged = rest.contains_key("nextOffset") && !search;
     let no_matches = search && rest["matchCount"] == 0;
     let truncated = rest.remove("truncated") == Some(Value::Bool(true));
     let total = rest.remove("totalBytes");
@@ -698,6 +703,9 @@ fn content_text(text: &str, rest: &mut serde_json::Map<String, Value>, parts: &m
             "skippedTooLarge",
             "skippedSecret",
             "notSearchedFiles",
+            "fileCount",
+            "outputMode",
+            "nextOffset",
         ] {
             rest.remove(key);
         }

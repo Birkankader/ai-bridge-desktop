@@ -3,23 +3,18 @@ use crate::search::fs::{stamp_file, FileStamp};
 use globset::GlobMatcher;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-const MAX_FILE: usize = 2 * 1024 * 1024;
+pub(super) const MAX_FILE: usize = 2 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10000;
-const MAX_SEARCH_BYTES: usize = 8 * 1024 * 1024;
-const MAX_SCANNED_BYTES: usize = 128 * 1024 * 1024;
-const MAX_MATCHES: u64 = 500;
-const MAX_CONTEXT_LINES: usize = 5;
 /// The lines one read returns when `limit` does not say.
 const READ_LINES: usize = 2000;
 /// A line longer than this is cut in a read, so one minified line cannot fill the page.
 const MAX_LINE_BYTES: usize = 8 * 1024;
-const MAX_NAMED_SKIPS: usize = 5;
 const MAX_NAMED_LINES: usize = 10;
 
 #[derive(Clone, Copy)]
@@ -123,7 +118,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Result<(String, Encoding), String> {
 
 const BINARY: &str = "Binary content is not supported by text tools";
 
-fn binary(text: &str) -> bool {
+pub(super) fn binary(text: &str) -> bool {
     text.chars()
         .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r' | '\u{c}'))
 }
@@ -719,7 +714,7 @@ pub(crate) fn install(stage: &Staged, path: &Path, create: bool) -> Result<(), S
     }
 }
 
-fn glob_matcher(value: Option<&Value>) -> Result<Option<GlobMatcher>, String> {
+pub(super) fn glob_matcher(value: Option<&Value>) -> Result<Option<GlobMatcher>, String> {
     let Some(value) = value else {
         return Ok(None);
     };
@@ -1216,6 +1211,9 @@ pub(super) fn read_tool(
             read_lines(context, &path, args)
         };
     }
+    if name == "search_files" {
+        return super::search_files::run(context, roots, &path, args);
+    }
     let depth = match args.get("depth") {
         None => 64,
         Some(value) => value
@@ -1224,8 +1222,7 @@ pub(super) fn read_tool(
             .ok_or("depth must be between 1 and 64")? as usize,
     };
     let explicit_depth = args.get("depth").is_some();
-    let recursive = name == "search_files"
-        || explicit_depth
+    let recursive = explicit_depth
         || match args.get("recursive") {
             None => false,
             Some(v) => v.as_bool().ok_or("recursive must be boolean")?,
@@ -1248,196 +1245,17 @@ pub(super) fn read_tool(
             &mut visited,
         )?
     };
-    if name == "list_files" {
-        let text = entries
-            .iter()
-            .map(|p| format!("{}{}", p.display(), if p.is_dir() { "/" } else { "" }))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let mut result = result_text(context, &text)?;
-        result["entryLimitReached"] = json!(limit);
-        if limit {
-            result["notice"] = json!(format!(
-                "The listing stopped at {MAX_ENTRIES} entries; narrow it with path, glob or depth."
-            ));
-        }
-        return Ok(result);
-    }
-    let query = string(args, "query")?;
-    if query.is_empty() || query.len() > 4096 {
-        return Err("query must contain 1–4096 bytes".into());
-    }
-    let regex_mode = args
-        .get("regex")
-        .map(|value| value.as_bool().ok_or("regex must be boolean"))
-        .transpose()?
-        .unwrap_or(false);
-    let case_insensitive = args
-        .get("case_insensitive")
-        .map(|value| value.as_bool().ok_or("case_insensitive must be boolean"))
-        .transpose()?
-        .unwrap_or(false);
-    let context_lines = args
-        .get("context_lines")
-        .map(|value| {
-            value
-                .as_u64()
-                .filter(|lines| *lines <= MAX_CONTEXT_LINES as u64)
-                .map(|lines| lines as usize)
-                .ok_or("context_lines must be between 0 and 5")
-        })
-        .transpose()?
-        .unwrap_or(0);
-    let pattern = if regex_mode {
-        query.to_owned()
-    } else {
-        regex::escape(query)
-    };
-    let expression = regex::RegexBuilder::new(&pattern)
-        .case_insensitive(case_insensitive)
-        .build()
-        .map_err(|_| "query is not a valid regular expression".to_string())?;
-    let entry_limit = limit;
-    let mut limit = limit;
-    let mut output = String::new();
-    let mut scanned = 0;
-    let mut matches = 0u64;
-    let mut too_large = Vec::new();
-    let mut unreadable = 0usize;
-    let mut secret = 0usize;
-    let mut not_searched = 0usize;
-    for (position, path) in entries.iter().enumerate() {
-        context.check_cancelled()?;
-        if !path.is_file() {
-            continue;
-        }
-        // Search returns a file's lines with no approval, so it does not open a secret file.
-        if paths::is_secret_file(path) {
-            secret += 1;
-            continue;
-        }
-        if paths::revalidate(roots, path, false).is_err() {
-            unreadable += 1;
-            continue;
-        }
-        if std::fs::metadata(path).is_ok_and(|meta| meta.len() > MAX_FILE as u64) {
-            too_large.push(path);
-            continue;
-        }
-        let content = match read_bytes(path).and_then(|b| decode(&b).map(|t| t.0)) {
-            Ok(text) => text,
-            Err(_) => {
-                unreadable += 1;
-                continue;
-            }
-        };
-        scanned += content.len();
-        if scanned > MAX_SCANNED_BYTES {
-            limit = true;
-            not_searched = entries[position..]
-                .iter()
-                .filter(|path| path.is_file())
-                .count();
-            break;
-        }
-        let lines = content.lines().collect::<Vec<_>>();
-        let matched = lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| expression.is_match(line))
-            .map(|(index, _)| index)
-            .collect::<Vec<_>>();
-        let remaining = MAX_MATCHES.saturating_sub(matches) as usize;
-        let selected = &matched[..remaining.min(matched.len())];
-        if selected.len() < matched.len() {
-            limit = true;
-        }
-        matches += selected.len() as u64;
-        let match_set = selected.iter().copied().collect::<HashSet<_>>();
-        let mut last = 0usize;
-        for (group, &index) in selected.iter().enumerate() {
-            if group == 0 {
-                if !output.is_empty() {
-                    output.push('\n');
-                }
-                output.push_str(&format!("{}\n", path.display()));
-            }
-            let first = index.saturating_sub(context_lines).max(last);
-            let end = (index + context_lines + 1).min(lines.len());
-            if first > last && group > 0 {
-                output.push_str("--\n");
-            }
-            for (shown, line) in lines.iter().enumerate().take(end).skip(first) {
-                let preview = bounded(line, 8192);
-                let separator = if match_set.contains(&shown) { ':' } else { '-' };
-                output.push_str(&format!("{}{separator}{preview}\n", shown + 1));
-            }
-            last = end;
-            if output.len() >= MAX_SEARCH_BYTES {
-                limit = true;
-                break;
-            }
-        }
-        if limit || output.len() >= MAX_SEARCH_BYTES {
-            break;
-        }
-    }
-    let mut notes = Vec::new();
-    if entry_limit {
-        notes.push(format!(
-            "The file walk stopped at {MAX_ENTRIES} entries, so later files were not searched."
+    let text = entries
+        .iter()
+        .map(|p| format!("{}{}", p.display(), if p.is_dir() { "/" } else { "" }))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut result = result_text(context, &text)?;
+    result["entryLimitReached"] = json!(limit);
+    if limit {
+        result["notice"] = json!(format!(
+            "The listing stopped at {MAX_ENTRIES} entries; narrow it with path, glob or depth."
         ));
-    }
-    if not_searched > 0 {
-        notes.push(format!(
-            "The search stopped after scanning {} MiB, so {not_searched} files were not searched.",
-            MAX_SCANNED_BYTES / (1024 * 1024)
-        ));
-    } else if limit && !entry_limit {
-        notes.push(format!(
-            "The search stopped at its limit of {MAX_MATCHES} matches or {} MiB of results, so later matches are not shown.",
-            MAX_SEARCH_BYTES / (1024 * 1024)
-        ));
-    }
-    if !too_large.is_empty() {
-        let names = too_large
-            .iter()
-            .take(MAX_NAMED_SKIPS)
-            .map(|path| path.display().to_string())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let more = too_large.len().saturating_sub(MAX_NAMED_SKIPS);
-        let others = if more > 0 {
-            format!(" and {more} more")
-        } else {
-            String::new()
-        };
-        notes.push(format!(
-            "{} files over {} MiB were skipped ({names}{others}); read those with read_file.",
-            too_large.len(),
-            MAX_FILE / (1024 * 1024)
-        ));
-    }
-    if secret > 0 {
-        notes.push(format!(
-            "{secret} files whose names mark them as secret were skipped; read_file can read one after an approval."
-        ));
-    }
-    if unreadable > 0 {
-        notes.push(format!(
-            "{unreadable} binary or unreadable files were skipped."
-        ));
-    }
-    let mut result = result_text(context, &output)?;
-    result["searchLimitReached"] = json!(limit);
-    result["skippedFiles"] = json!(too_large.len() + secret + unreadable);
-    result["skippedTooLarge"] = json!(too_large.len());
-    result["skippedSecret"] = json!(secret);
-    result["notSearchedFiles"] = json!(not_searched);
-    result["matchCount"] = json!(matches);
-    result["regex"] = json!(regex_mode);
-    if !notes.is_empty() {
-        result["notice"] = json!(notes.join(" "));
     }
     Ok(result)
 }

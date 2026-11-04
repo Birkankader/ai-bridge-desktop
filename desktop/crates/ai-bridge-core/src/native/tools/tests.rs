@@ -692,6 +692,227 @@ async fn search_says_how_many_files_the_scan_limit_left_unsearched() {
 }
 
 #[tokio::test]
+async fn search_reads_alternations_without_the_regex_flag_and_says_why_exact_text_missed() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(
+        root.path().join("gl.java"),
+        "glEnable(GL_LIGHT0);\nint arr[0];\nprice $x\nnone\n",
+    )
+    .unwrap();
+    // Models write `a|b` whether or not they set the flag; with no flag it finds either.
+    let either = read(&ctx, "search_files", json!({"query":"GL_LIGHT0|arr"})).await;
+    assert_eq!(either["matchCount"], 2, "{either}");
+    assert_eq!(either["regex"], true);
+    // With no flag a line holding the exact text matches too, so brackets and `$` find themselves.
+    let brackets = read(&ctx, "search_files", json!({"query":"arr[0]"})).await;
+    assert!(
+        brackets["content"]
+            .as_str()
+            .unwrap()
+            .contains("\n2:int arr[0];\n"),
+        "{brackets}"
+    );
+    let dollar = read(&ctx, "search_files", json!({"query":"$x"})).await;
+    assert_eq!(dollar["matchCount"], 1, "{dollar}");
+    // What the expression parser refuses is searched as exact text, and the result says so.
+    let open = read(&ctx, "search_files", json!({"query":"glEnable("})).await;
+    assert_eq!(open["matchCount"], 1, "{open}");
+    assert_eq!(open["regex"], false);
+    assert!(
+        open["notice"]
+            .as_str()
+            .unwrap()
+            .contains("not a valid regular expression"),
+        "{open}"
+    );
+    // regex false is exact text alone, and an empty result names the flag.
+    let exact = read(
+        &ctx,
+        "search_files",
+        json!({"query":"GL_LIGHT0|arr","regex":false}),
+    )
+    .await;
+    assert_eq!(exact["matchCount"], 0);
+    assert!(
+        exact["notice"]
+            .as_str()
+            .unwrap()
+            .contains("only in a regular expression"),
+        "{exact}"
+    );
+    // regex true is the expression alone: `arr[0]` is `arr` followed by the character 0.
+    let expression = read(&ctx, "search_files", json!({"query":"arr[0]","regex":true})).await;
+    assert_eq!(expression["matchCount"], 0, "{expression}");
+}
+
+#[tokio::test]
+async fn search_keeps_line_anchors_and_shortens_too_much_context_instead_of_failing() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(root.path().join("crlf.txt"), "alpha\r\nneedle\r\nomega\r\n").unwrap();
+    for query in ["^needle$", "\\Aneedle\\z", "(?-m)^needle$", "(?-R)^needle$"] {
+        let anchored = read(&ctx, "search_files", json!({"query":query,"regex":true})).await;
+        assert_eq!(anchored["matchCount"], 1, "{query}: {anchored}");
+    }
+    // A `\r` inside a line is part of that line, where `.` matches it.
+    std::fs::write(root.path().join("lone.txt"), "head a\rb tail\n").unwrap();
+    let inside = read(&ctx, "search_files", json!({"query":"a.b","regex":true})).await;
+    assert_eq!(inside["matchCount"], 1, "{inside}");
+    let wide = read(
+        &ctx,
+        "search_files",
+        json!({"query":"needle","context_lines":20}),
+    )
+    .await;
+    assert!(
+        wide["content"]
+            .as_str()
+            .unwrap()
+            .ends_with("\n1-alpha\n2:needle\n3-omega\n"),
+        "{wide}"
+    );
+    assert!(
+        wide["notice"]
+            .as_str()
+            .unwrap()
+            .contains("context_lines is at most 10"),
+        "{wide}"
+    );
+}
+
+#[tokio::test]
+async fn search_pages_by_offset_and_lists_files_or_counts_in_path_order() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    // More files than one batch, so the order across batches is checked too.
+    for index in 0..300 {
+        std::fs::write(
+            root.path().join(format!("f{index:03}.txt")),
+            "hit\nmiss\nhit\n",
+        )
+        .unwrap();
+    }
+    let name = |value: &Value| value["content"].as_str().unwrap().replace('\\', "/");
+    let first = read(&ctx, "search_files", json!({"query":"hit","limit":250})).await;
+    assert_eq!(first["matchCount"], 250);
+    assert_eq!(first["fileCount"], 125);
+    assert_eq!(first["nextOffset"], 250);
+    assert_eq!(first["searchLimitReached"], true);
+    let content = name(&first);
+    assert!(
+        content.contains("/f000.txt\n1:hit\n--\n3:hit\n"),
+        "{content}"
+    );
+    assert!(
+        content.ends_with("/f124.txt\n1:hit\n--\n3:hit\n"),
+        "{content}"
+    );
+    let text = tool_text(&first);
+    assert!(text.contains("offset 250"), "{text}");
+    assert!(
+        !text.contains("fileCount") && !text.contains("outputMode"),
+        "{text}"
+    );
+    let second = read(
+        &ctx,
+        "search_files",
+        json!({"query":"hit","limit":250,"offset":250}),
+    )
+    .await;
+    assert!(name(&second).contains("/f125.txt\n1:hit\n"), "{second}");
+    assert!(!name(&second).contains("/f124.txt"), "{second}");
+    // An offset can split a file.
+    let split = read(
+        &ctx,
+        "search_files",
+        json!({"query":"hit","limit":1,"offset":1}),
+    )
+    .await;
+    assert!(name(&split).ends_with("/f000.txt\n3:hit\n"), "{split}");
+    assert_eq!(split["nextOffset"], 2);
+    let past = read(&ctx, "search_files", json!({"query":"hit","offset":600})).await;
+    assert_eq!(past["matchCount"], 0);
+    assert!(past.get("nextOffset").is_none(), "{past}");
+    assert!(
+        past["notice"]
+            .as_str()
+            .unwrap()
+            .contains("no results after the first 600"),
+        "{past}"
+    );
+    let files = read(
+        &ctx,
+        "search_files",
+        json!({"query":"hit","output_mode":"files_with_matches","limit":2,"offset":1}),
+    )
+    .await;
+    let listed = name(&files);
+    assert_eq!(listed.lines().count(), 2, "{listed}");
+    assert!(
+        listed.lines().next().unwrap().ends_with("/f001.txt"),
+        "{listed}"
+    );
+    assert!(
+        listed.lines().nth(1).unwrap().ends_with("/f002.txt"),
+        "{listed}"
+    );
+    assert_eq!(files["nextOffset"], 3);
+    assert_eq!(files["outputMode"], "files_with_matches");
+    let counts = read(
+        &ctx,
+        "search_files",
+        json!({"query":"hit","output_mode":"count","glob":"f00[01].txt"}),
+    )
+    .await;
+    let counted = name(&counts);
+    assert!(counted.contains("/f000.txt:2\n"), "{counted}");
+    assert!(counted.ends_with("/f001.txt:2\n"), "{counted}");
+    assert_eq!(counts["matchCount"], 4);
+    assert_eq!(counts["fileCount"], 2);
+    assert!(counts.get("nextOffset").is_none(), "{counts}");
+    // A long page saved to a file still tells the model where it is.
+    let saved = json!({"content":"a","truncated":true,"outputPath":"/o/s","totalBytes":40000,"matchCount":3,"nextOffset":3,"notice":"This page is full."});
+    let text = tool_text(&saved);
+    assert!(text.contains("saved at /o/s"), "{text}");
+    assert!(text.contains("[This page is full.]"), "{text}");
+}
+
+#[tokio::test]
+async fn search_never_opens_binary_formats_and_searches_text_that_is_not_utf8() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    // A text body under a name only binary formats use is not opened.
+    std::fs::write(root.path().join("tool.dll"), "needle\n").unwrap();
+    // Over 2 MiB with a NUL at the start is binary, not a text file too large to search.
+    let mut image = b"MZ\0\0needle\n".to_vec();
+    image.resize(3 * 1024 * 1024, b'x');
+    std::fs::write(root.path().join("image.raw"), image).unwrap();
+    // Turkish in Windows-1254 is not UTF-8, and is still text.
+    std::fs::write(
+        root.path().join("legacy.java"),
+        b"// \xfe\xfc\xf0\nint needle = 1;\n",
+    )
+    .unwrap();
+    let result = read(&ctx, "search_files", json!({"query":"needle"})).await;
+    let content = result["content"].as_str().unwrap().replace('\\', "/");
+    assert!(
+        content.ends_with("/legacy.java\n2:int needle = 1;\n"),
+        "{content}"
+    );
+    assert_eq!(result["matchCount"], 1);
+    assert_eq!(result["skippedFiles"], 2);
+    assert_eq!(result["skippedTooLarge"], 0);
+    let notice = result["notice"].as_str().unwrap();
+    assert!(notice.contains("2 binary or unreadable"), "{notice}");
+    assert!(notice.contains("not UTF-8"), "{notice}");
+}
+
+#[tokio::test]
 async fn arguments_in_the_wrong_spelling_are_repaired_before_validation() {
     let root = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();

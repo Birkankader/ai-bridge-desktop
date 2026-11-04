@@ -17,7 +17,7 @@ A command the built-in agent runs now shows its output while it runs, and its ca
 - A failed edit says why: the old text is empty, it matched several times (with the line numbers), or it was not found (with the closest lines, or a note that the new text is already there). None of these asks you for approval first.
 - `replace_all` changes every match after one approval.
 - A missing path is answered with names close to it, inside your folders only.
-- `search_files` groups its results by file and says what it skipped.
+- `search_files` groups its results by file and says what it skipped. It finds `a|b` without being told the query is an expression, can list only the matching files or a count per file, pages long results with an offset, and skips binary files such as `.dll` or `.jar` without opening them.
 - A small mistake in a call, such as a number sent as text, is corrected before the call runs. A correction never adds authority.
 
 ## Secret files ask first
