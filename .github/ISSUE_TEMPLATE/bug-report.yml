@@ -23,7 +23,7 @@ body:
     attributes:
       label: App Version
       description: "Settings > About > Version Information, or the Installed version under Updates."
-      placeholder: "0.23.0"
+      placeholder: "0.24.0"
     validations:
       required: true
 
