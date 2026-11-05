@@ -1,6 +1,9 @@
 //! The task-queue and resource-panel handlers: `GET_RUNTIME_RESOURCES`, `GET_RUNTIME_TASKS`,
 //! `SET_TASK_CONCURRENCY`, `STEER_QUEUED_TASK`, `REORDER_QUEUED_TASKS`, `MERGE_QUEUED_TASKS`,
-//! `CANCEL_QUEUED_TASK` and `STOP_RUNTIME_TASK`.
+//! `CANCEL_QUEUED_TASK` and `STOP_RUNTIME_TASK`, and the three that edit and end around the queue:
+//! `UPDATE_QUEUED_TASK` (the text of a waiting message), `INTERRUPT_WITH_QUEUED_TASK` (a waiting
+//! message goes first and only the running turn of its chat is interrupted) and
+//! `DELETE_NATIVE_HELD_MESSAGE` (a message held from before a restart is removed unsent).
 //!
 //! Ports `backend/src/core/handlers/runtimeResources.ts` (one handler for all eight in Node, one
 //! function each here) and `runtimeResources.test.ts`.
@@ -9,11 +12,12 @@
 //! and then answers a request with `ACK { requestId, ...snapshot }` (`limit`, `tasks`) or - the
 //! only failure shape these handlers have - `ERROR { requestId, error }` with the refusal's text.
 //! `GET_RUNTIME_RESOURCES` answers with the measurements in place of the snapshot, and
-//! `GET_RUNTIME_TASKS` adds `queuedMessages` for the session it was asked about.
+//! `GET_RUNTIME_TASKS` adds `queuedMessages` for the session it was asked about, and `heldMessages`
+//! when a built-in chat holds messages from before a restart.
 
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
-use crate::tasks::{limit_from_json, RuntimeTaskState, TaskError};
+use crate::tasks::{limit_from_json, RuntimeTask, RuntimeTaskState, TaskError};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -59,6 +63,11 @@ pub(super) async fn get_runtime_tasks(ctx: Ctx, request: Envelope) -> HandlerRes
             "queuedMessages".into(),
             serde_json::to_value(limiter.queued_messages(session_id)).unwrap_or(Value::Null),
         );
+        ctx.services.native_queue.ready().await;
+        let held = ctx.services.native_queue.held_messages(session_id);
+        if !held.is_empty() {
+            answer.insert("heldMessages".into(), Value::Array(held));
+        }
     }
     ctx.ack(&request, answer);
     Ok(())
@@ -131,6 +140,86 @@ pub(super) async fn steer_queued_task(ctx: Ctx, request: Envelope) -> HandlerRes
     finish(&ctx, &request, outcome)
 }
 
+/// `UPDATE_QUEUED_TASK { taskId, content }`: replace the text of a waiting message. Its attachments
+/// stay; a message that started meanwhile is refused.
+pub(super) async fn update_queued_task(ctx: Ctx, request: Envelope) -> HandlerResult {
+    ctx.services.tasks.ready().await;
+    let outcome = match (task_id(&request), request.payload_str("content")) {
+        (Ok(task_id), Some(content)) => ctx
+            .services
+            .tasks
+            .limiter()
+            .update_queued(task_id, content.to_owned()),
+        (Err(error), _) => Err(error),
+        (_, None) => Err(TaskError("content is required".into())),
+    };
+    finish(&ctx, &request, outcome)
+}
+
+/// `INTERRUPT_WITH_QUEUED_TASK { taskId }`: the waiting message goes to the front of its chat and
+/// only the turn that runs there is interrupted, as Stop does to that turn. The chat's other waiting
+/// messages keep waiting behind it, and a built-in chat's background processes keep running (Stop of
+/// the chat ends both). A summary that is being made is not interrupted: the message just waits at
+/// the front.
+pub(super) async fn interrupt_with_queued_task(ctx: Ctx, request: Envelope) -> HandlerResult {
+    ctx.services.tasks.ready().await;
+    let outcome = match task_id(&request) {
+        Ok(task_id) => interrupt_with_queued(&ctx, task_id),
+        Err(error) => Err(error),
+    };
+    finish(&ctx, &request, outcome)
+}
+
+fn interrupt_with_queued(ctx: &Ctx, task_id: &str) -> Result<(), TaskError> {
+    let limiter = ctx.services.tasks.limiter();
+    let Some(running) = limiter.move_queued_to_front(task_id)? else {
+        return Ok(());
+    };
+    if running.state == RuntimeTaskState::Stopping {
+        return Ok(());
+    }
+    match &running.native {
+        // The turn of a built-in chat: the run is interrupted, its background processes are not.
+        Some(native) if native.native_task_id.is_none() => {
+            limiter.mark_stopping(&running.id);
+            ctx.services.native.interrupt_turn(&native.root_session_id);
+        }
+        // A delegated child is not the chat's turn.
+        Some(_) => {}
+        // Internal work with nothing to interrupt (a summary being made).
+        None if running.user_message_id.is_none()
+            && ctx
+                .services
+                .sessions
+                .get_process(&running.session_id)
+                .is_none() => {}
+        None => interrupt_started(ctx, &running),
+    }
+    Ok(())
+}
+
+/// `DELETE_NATIVE_HELD_MESSAGE { sessionId, userMessageId }`: remove a message held from before a
+/// restart without sending it.
+pub(super) async fn delete_native_held_message(ctx: Ctx, request: Envelope) -> HandlerResult {
+    ctx.services.native_queue.ready().await;
+    match (
+        request.payload_str("sessionId"),
+        request.payload_str("userMessageId"),
+    ) {
+        (Some(session_id), Some(message_id)) => {
+            ctx.services
+                .native_queue
+                .release_held(session_id, message_id);
+            ctx.ack(&request, Map::new());
+        }
+        _ => ctx.error(
+            &request,
+            TaskError("sessionId and userMessageId are required".into()),
+        ),
+    }
+    Ok(())
+}
+
 /// `CANCEL_QUEUED_TASK { taskId }`: drop a message that has not started.
 pub(super) async fn cancel_queued_task(ctx: Ctx, request: Envelope) -> HandlerResult {
     ctx.services.tasks.ready().await;
@@ -183,28 +272,34 @@ async fn cancel_or_stop(ctx: &Ctx, request: &Envelope, task_id: &str) -> Result<
             return Err(TaskError("This message is already being delivered.".into()));
         }
     } else if request.kind == MessageType::STOP_RUNTIME_TASK.as_str() {
-        limiter.mark_stopping(task_id);
-        let sessions = &ctx.services.sessions;
-        if let Some(record) = sessions.get_session(&task.session_id) {
-            if let Some(cancel_recovery) = record.cancel_recovery() {
-                cancel_recovery();
-            }
-        }
-        if let Some(process) = sessions.get_process(&task.session_id) {
-            // An interrupt that could not be written leaves a CLI that will never end its turn.
-            // The kill runs on its own: `Claude.killTree(proc)` did not wait for the tree to be
-            // gone either, and the Stop button must not sit for the seconds a stubborn process
-            // takes to die. The task is already `stopping`, and the CLI's exit ends its turn.
-            if !process.interrupt() {
-                tokio::spawn(async move { process.terminate().await });
-            }
-        }
+        interrupt_started(ctx, &task);
     } else {
         return Err(TaskError(
             "The task has already started. Use Stop to interrupt it.".into(),
         ));
     }
     Ok(())
+}
+
+/// Stop of a turn that started: it is marked stopping, an API recovery waiting to retry it is
+/// cancelled, and its CLI is asked to end the turn.
+fn interrupt_started(ctx: &Ctx, task: &RuntimeTask) {
+    ctx.services.tasks.limiter().mark_stopping(&task.id);
+    let sessions = &ctx.services.sessions;
+    if let Some(record) = sessions.get_session(&task.session_id) {
+        if let Some(cancel_recovery) = record.cancel_recovery() {
+            cancel_recovery();
+        }
+    }
+    if let Some(process) = sessions.get_process(&task.session_id) {
+        // An interrupt that could not be written leaves a CLI that will never end its turn.
+        // The kill runs on its own: `Claude.killTree(proc)` did not wait for the tree to be
+        // gone either, and the Stop button must not sit for the seconds a stubborn process
+        // takes to die. The task is already `stopping`, and the CLI's exit ends its turn.
+        if !process.interrupt() {
+            tokio::spawn(async move { process.terminate().await });
+        }
+    }
 }
 
 #[cfg(test)]
@@ -799,6 +894,169 @@ mod tests {
         assert!(body["sampledAt"].as_i64().unwrap() > 0);
     }
 
+    // --- editing a waiting message and interrupting for one ---------------------------------------
+
+    #[tokio::test]
+    async fn update_replaces_the_text_of_a_waiting_message_and_says_why_it_cannot() {
+        let rig = TestRig::new();
+        rig.services.tasks.limiter().set_limit(1).unwrap();
+        let work = Arc::new(AtomicUsize::new(0));
+        let running = user_turn(&rig, "s", "first", counting(&work));
+        let waiting = user_turn(&rig, "s", "second", counting(&work));
+        let ack = answer(
+            &rig,
+            "UPDATE_QUEUED_TASK",
+            json!({ "taskId": waiting.id, "content": "second, edited" }),
+        )
+        .await;
+        assert_eq!(ack.kind, "ACK");
+        assert_eq!(payload(&ack)["tasks"].as_array().unwrap().len(), 2);
+        let queued = rig.services.tasks.limiter().queued_messages("s");
+        assert_eq!(queued[0].prompt.content, "second, edited");
+
+        let error = |ack: &Envelope| payload(ack)["error"].as_str().unwrap().to_owned();
+        let missing = answer(&rig, "UPDATE_QUEUED_TASK", json!({ "content": "x" })).await;
+        assert_eq!(
+            (missing.kind.as_str(), error(&missing).as_str()),
+            ("ERROR", "taskId is required")
+        );
+        let no_text = answer(&rig, "UPDATE_QUEUED_TASK", json!({ "taskId": waiting.id })).await;
+        assert_eq!(error(&no_text), "content is required");
+        let empty = answer(
+            &rig,
+            "UPDATE_QUEUED_TASK",
+            json!({ "taskId": waiting.id, "content": "  " }),
+        )
+        .await;
+        assert_eq!(error(&empty), "A message needs text or an attachment.");
+        let started = answer(
+            &rig,
+            "UPDATE_QUEUED_TASK",
+            json!({ "taskId": running.id, "content": "x" }),
+        )
+        .await;
+        assert_eq!(error(&started), "The message has already left the queue.");
+        assert_eq!(
+            rig.services.tasks.limiter().queued_messages("s")[0]
+                .prompt
+                .content,
+            "second, edited"
+        );
+    }
+
+    #[tokio::test]
+    async fn interrupt_with_a_queued_message_moves_it_first_and_interrupts_only_the_running_turn() {
+        let rig = TestRig::new();
+        rig.services.tasks.limiter().set_limit(1).unwrap();
+        let cli = with_cli(&rig, "s");
+        let work = Arc::new(AtomicUsize::new(0));
+        let limiter = rig.services.tasks.limiter().clone();
+        let first = user_turn(&rig, "s", "first", counting(&work));
+        let second = user_turn(&rig, "s", "second", counting(&work));
+        let third = user_turn(&rig, "s", "third", counting(&work));
+        flush().await;
+
+        let ack = answer(
+            &rig,
+            "INTERRUPT_WITH_QUEUED_TASK",
+            json!({ "taskId": third.id }),
+        )
+        .await;
+        assert_eq!(ack.kind, "ACK");
+        assert_eq!(cli.interrupts.load(Ordering::SeqCst), 1);
+        assert_eq!(cli.terminations.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            limiter.get(&first.id).unwrap().state,
+            RuntimeTaskState::Stopping
+        );
+        // The other waiting message keeps waiting, behind the one that interrupted.
+        let waiting: Vec<String> = limiter
+            .queued_messages("s")
+            .into_iter()
+            .map(|m| m.prompt.content)
+            .collect();
+        assert_eq!(waiting, ["third", "second"]);
+        limiter.release("s", Outcome::Completed, None);
+        flush().await;
+        assert_eq!(
+            limiter.get(&third.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
+        assert_eq!(
+            limiter.get(&second.id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
+
+        // A message that is gone is an error, and nothing else is interrupted.
+        let gone = answer(
+            &rig,
+            "INTERRUPT_WITH_QUEUED_TASK",
+            json!({ "taskId": "nope" }),
+        )
+        .await;
+        assert_eq!(
+            payload(&gone)["error"],
+            "The message has already left the queue."
+        );
+        let missing = answer(&rig, "INTERRUPT_WITH_QUEUED_TASK", json!({})).await;
+        assert_eq!(payload(&missing)["error"], "taskId is required");
+        assert_eq!(cli.interrupts.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn interrupt_with_a_queued_message_leaves_internal_work_with_nothing_to_stop_running() {
+        // A summary being made is internal work with no CLI behind it: the message just waits first.
+        let rig = TestRig::new();
+        let work = Arc::new(AtomicUsize::new(0));
+        let limiter = rig.services.tasks.limiter().clone();
+        let summary = limiter
+            .enqueue(TurnRequest::new("s", "/project", counting(&work), |_| {}))
+            .unwrap();
+        let first = user_turn(&rig, "s", "first", counting(&work));
+        let second = user_turn(&rig, "s", "second", counting(&work));
+        flush().await;
+        let ack = answer(
+            &rig,
+            "INTERRUPT_WITH_QUEUED_TASK",
+            json!({ "taskId": second.id }),
+        )
+        .await;
+        assert_eq!(ack.kind, "ACK");
+        assert_eq!(
+            limiter.get(&summary.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
+        let waiting: Vec<String> = limiter
+            .queued_messages("s")
+            .into_iter()
+            .map(|m| m.prompt.content)
+            .collect();
+        assert_eq!(waiting, ["second", "first"]);
+        assert_eq!(
+            limiter.get(&first.id).unwrap().state,
+            RuntimeTaskState::Queued
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_a_held_message_needs_both_ids_and_forgets_an_unknown_one() {
+        let rig = TestRig::new();
+        let missing = answer(
+            &rig,
+            "DELETE_NATIVE_HELD_MESSAGE",
+            json!({ "sessionId": "s" }),
+        )
+        .await;
+        assert_eq!(missing.kind, "ERROR");
+        let unknown = answer(
+            &rig,
+            "DELETE_NATIVE_HELD_MESSAGE",
+            json!({ "sessionId": "s", "userMessageId": "m" }),
+        )
+        .await;
+        assert_eq!(unknown.kind, "ACK");
+    }
+
     #[tokio::test]
     async fn every_task_type_is_registered() {
         let rig = TestRig::new();
@@ -812,6 +1070,9 @@ mod tests {
             crate::MessageType::MERGE_QUEUED_TASKS,
             crate::MessageType::CANCEL_QUEUED_TASK,
             crate::MessageType::STOP_RUNTIME_TASK,
+            crate::MessageType::UPDATE_QUEUED_TASK,
+            crate::MessageType::INTERRUPT_WITH_QUEUED_TASK,
+            crate::MessageType::DELETE_NATIVE_HELD_MESSAGE,
         ] {
             assert!(router.is_registered(kind), "{kind}");
         }

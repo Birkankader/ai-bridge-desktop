@@ -47,6 +47,7 @@ import type { WorkspaceProject } from '@/workspaces/types';
 import { MentionDropdown } from './MentionDropdown';
 import { isMobile } from '@/config/environment';
 import { shouldSubmitOnEnter } from './shouldSubmitOnEnter';
+import { deliveryFor, isAltEnterSend, type SendDelivery } from './sendDelivery';
 import { escapeIsOwnedElsewhere } from './escapeOwner';
 import { useEscapeLayer } from '@/components/escapeLayer';
 import { isComposerLocked } from './composerLock';
@@ -660,13 +661,13 @@ export const ChatInput = memo(function ChatInput() {
       markStartup('send-ready');
     }
   }, [disabled, isCollapsed, isEffortSaving, isSubmitting, bridge.isConnected]);
-  const submitDraft = useCallback(async () => {
+  const submitDraft = useCallback(async (delivery?: SendDelivery) => {
     if (submittingRef.current || disabled || isEffortSaving) return;
     if (!value.trim() && attachments.length === 0) return;
     submittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const accepted = await onSubmit(undefined, mode, attachments.length ? attachments : undefined);
+      const accepted = await onSubmit(undefined, mode, attachments.length ? attachments : undefined, delivery);
       if (accepted === false) return;
       pushToHistory(value);
       // Remove only what this send accepted; preserve attachments added meanwhile.
@@ -714,7 +715,19 @@ export const ChatInput = memo(function ChatInput() {
       // Combine our composition truth with the native flag: either being set
       // means "in composition", since JCEF's native flag alone is unreliable.
       const isIMEComposing = ime.isComposing() || e.nativeEvent.isComposing;
-      const willSubmit = shouldSubmitOnEnter(
+      // Alt+Enter sends in either send-key mode: it is how a reply that is running is stopped
+      // for this message. The plain send key does what the "while a reply is running" setting says.
+      const altSend = isAltEnterSend({
+        key: e.key,
+        keyCode: e.nativeEvent.keyCode,
+        altKey: e.altKey,
+        shiftKey: e.shiftKey,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        isComposing: isIMEComposing,
+        isMobile: isMobile(),
+      });
+      const willSubmit = altSend || shouldSubmitOnEnter(
         {
           key: e.key,
           keyCode: e.nativeEvent.keyCode,
@@ -729,7 +742,7 @@ export const ChatInput = memo(function ChatInput() {
       if (willSubmit) {
         e.preventDefault();
         if (!disabled && !isEffortSaving && (value.trim() || attachments.length > 0)) {
-          void submitDraft();
+          void submitDraft(deliveryFor({ altKey: e.altKey, active: isActive }, appSettings.enterWhileRunning));
         }
         return;
       }
@@ -779,7 +792,7 @@ export const ChatInput = memo(function ChatInput() {
         if (target) setCaretOffset(target, historyValue.length);
       });
     }
-  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, appSettings.useCtrlEnterToSend, ime, handleRichChange, textareaRef]);
+  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, appSettings.useCtrlEnterToSend, appSettings.enterWhileRunning, isActive, ime, handleRichChange, textareaRef]);
 
   // Wrap the attachment paste handler so images keep their dedicated path while
   // text goes through the browser's own editing pipeline.

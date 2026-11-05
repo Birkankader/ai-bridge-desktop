@@ -271,4 +271,92 @@ describe('chat admission queue integration', () => {
     expect(draftRef.current).toBe('new draft');
   });
 
+  describe('delivery of a message that has to wait', () => {
+    const followUps = () => mocks.send.mock.calls
+      .filter(([type]) => type === MessageType.STEER_QUEUED_TASK || type === MessageType.INTERRUPT_WITH_QUEUED_TASK);
+
+    it.each([
+      ['steer', MessageType.STEER_QUEUED_TASK],
+      ['interrupt', MessageType.INTERRUPT_WITH_QUEUED_TASK],
+    ] as const)('a queued send asked to %s follows its ACK with the task it was given', async (delivery, type) => {
+      const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+      await act(async () => { await result.current.sendMessage('now please', InputModeValues.ASK_BEFORE_EDIT, undefined, undefined, { delivery }); });
+      expect(followUps()).toEqual([[type, { taskId: 'task-1' }]]);
+    });
+
+    it('sends nothing more for a message that did not have to wait, or that asked for no delivery', async () => {
+      const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+      mocks.send.mockImplementation(async (type: string) => type === MessageType.SEND_MESSAGE ? { queued: false, taskId: 'task-9' } : {});
+      await act(async () => { await result.current.sendMessage('free slot', InputModeValues.ASK_BEFORE_EDIT, undefined, undefined, { delivery: 'interrupt' }); });
+      expect(followUps()).toEqual([]);
+      mocks.send.mockImplementation(async (type: string) => type === MessageType.SEND_MESSAGE ? { queued: true, taskId: 'task-10' } : {});
+      await act(async () => { await result.current.sendMessage('queue it', InputModeValues.ASK_BEFORE_EDIT); });
+      expect(followUps()).toEqual([]);
+    });
+
+    it('leaves the message queued and the send accepted when the follow-up is refused', async () => {
+      const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      mocks.send.mockImplementation(async (type: string) => {
+        if (type === MessageType.SEND_MESSAGE) return { queued: true, taskId: 'task-1' };
+        if (type === MessageType.INTERRUPT_WITH_QUEUED_TASK) throw new Error('The message has already left the queue.');
+        return {};
+      });
+      let accepted = false;
+      await act(async () => { accepted = await result.current.sendMessage('x', InputModeValues.ASK_BEFORE_EDIT, undefined, undefined, { delivery: 'interrupt' }); });
+      expect(accepted).toBe(true);
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('handleSubmit passes the delivery on, except for a slash command', async () => {
+      const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+      draftRef.current = 'hurry';
+      await act(async () => { await result.current.handleSubmit(undefined, InputModeValues.ASK_BEFORE_EDIT, undefined, 'interrupt'); });
+      expect(followUps()).toEqual([[MessageType.INTERRUPT_WITH_QUEUED_TASK, { taskId: 'task-1' }]]);
+      mocks.send.mockClear();
+      draftRef.current = '/compact';
+      await act(async () => { await result.current.handleSubmit(undefined, InputModeValues.ASK_BEFORE_EDIT, undefined, 'interrupt'); });
+      expect(followUps()).toEqual([]);
+    });
+  });
+
+  describe('messages held from before a restart', () => {
+    const held = {
+      sessionId: 'held-chat', userMessageId: 'h1', content: 'held text', goal: 'tests pass',
+      attachments: [{ type: 'file' as const, fileName: 'a.txt', absolutePath: '/project/a.txt' }],
+      queuedAt: '2026-11-06T10:00:00.000Z', heldAt: '2026-11-06T11:00:00.000Z',
+    };
+
+    it('sends one with its goal and attachments, naming the held message, and edited text replaces the text', async () => {
+      mocks.session.currentSessionId = 'held-chat';
+      const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+      await act(async () => { await result.current.sendHeldMessage(held, 'held text, reworded'); });
+      const sent = mocks.send.mock.calls.find(([type]) => type === MessageType.SEND_MESSAGE)?.[1];
+      expect(sent).toMatchObject({ sessionId: 'held-chat', content: 'held text, reworded', goal: 'tests pass', heldMessageId: 'h1' });
+      expect(sent.attachments).toHaveLength(1);
+      expect(sent.attachments[0]).toMatchObject({ type: 'file', fileName: 'a.txt' });
+    });
+
+    it('a refused send reports false', async () => {
+      mocks.session.currentSessionId = 'held-chat';
+      const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+      mocks.send.mockImplementation(async (type: string) => type === MessageType.SEND_MESSAGE ? { status: 'error', error: 'No' } : {});
+      let accepted = true;
+      await act(async () => { accepted = await result.current.sendHeldMessage(held); });
+      expect(accepted).toBe(false);
+    });
+
+    it('restoreToComposer fills an empty composer and never overwrites a draft', () => {
+      const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+      draftRef.current = '';
+      expect(result.current.restoreToComposer('my edit')).toBe(true);
+      expect(setInput).toHaveBeenLastCalledWith('my edit');
+      draftRef.current = 'a draft';
+      setInput.mockClear();
+      expect(result.current.restoreToComposer('another')).toBe(false);
+      expect(setInput).not.toHaveBeenCalled();
+    });
+  });
+
 });

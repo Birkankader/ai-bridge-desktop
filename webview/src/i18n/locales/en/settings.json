@@ -402,6 +402,15 @@
       "label": "Use {{modifier}}+Enter to send",
       "description": "When on, Ctrl/Cmd+Enter sends a prompt and Enter starts a new line."
     },
+    "enterWhileRunning": {
+      "label": "While a reply is running, the send key",
+      "description": "Alt+Enter always stops the reply and sends.",
+      "options": {
+        "queue": "Adds the message to the queue",
+        "steer": "Sends it now, after the current step",
+        "interrupt": "Stops the reply and sends it"
+      }
+    },
     "respectGitignore": {
       "label": "Respect .gitignore in the @ file list",
       "description": "When on, files matching .gitignore patterns are left out of the @ file suggestions."
@@ -851,6 +860,7 @@
     },
     "fixed": {
       "cycle-mode": "Next mode",
+      "interrupt-send": "Stop the reply and send (while a reply is running)",
       "find-next": "Find next or previous in the chat",
       "zoom": "Zoom in, zoom out, reset zoom",
       "review-accept": "Accept in a review",

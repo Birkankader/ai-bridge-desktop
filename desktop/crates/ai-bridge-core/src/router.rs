@@ -42,6 +42,9 @@ const CONTROL_MESSAGES: &[MessageType] = &[
     MessageType::CANCEL_NATIVE_MCP_DISCOVERY,
     MessageType::TOOL_RESPONSE,
     MessageType::STOP_SESSION,
+    // Stops the running turn of a chat to start a waiting message: it must not wait behind full
+    // handler slots while the turn it is meant to end runs on.
+    MessageType::INTERRUPT_WITH_QUEUED_TASK,
     MessageType::SUBMIT_MCP_OAUTH_CALLBACK_URL,
     MessageType::CANCEL_MCP_SERVER_AUTHENTICATION,
 ];
@@ -986,6 +989,7 @@ mod tests {
             MessageType::CANCEL_NATIVE_MCP_DISCOVERY,
             MessageType::TOOL_RESPONSE,
             MessageType::STOP_SESSION,
+            MessageType::INTERRUPT_WITH_QUEUED_TASK,
             MessageType::SUBMIT_MCP_OAUTH_CALLBACK_URL,
             MessageType::CANCEL_MCP_SERVER_AUTHENTICATION,
         ];

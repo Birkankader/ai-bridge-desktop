@@ -132,7 +132,7 @@ describe('settings catalog', () => {
 
   it('splits what was Behaviour & permissions into pages of one subject each', () => {
     expect(ids(entriesOf('chat'))).toEqual([
-      'response-language', 'send-key', 'file-checkpointing', 'respect-gitignore',
+      'response-language', 'send-key', 'enter-while-running', 'file-checkpointing', 'respect-gitignore',
       'file-suggestion', 'chat-pagination', 'generate-chat-titles',
       'notification-sound',
     ]);

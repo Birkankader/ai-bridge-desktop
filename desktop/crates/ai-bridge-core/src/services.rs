@@ -61,6 +61,9 @@ pub struct Services {
     /// The session driver: one `claude` per session, stream-json in and out (`claude-process.ts`).
     pub chat: Arc<ChatDriver>,
     pub native: Arc<crate::native::NativeRuntime>,
+    /// The messages waiting in the built-in chats' queues, kept in each chat's `queue.json` and held
+    /// after a restart (`native/queue_file.rs`).
+    pub native_queue: Arc<crate::native::queue_file::QueueKeeper>,
     pub engine: Arc<crate::engine::Engine>,
     /// The "send later" reservations and their timers (`scheduled-messages.ts`).
     pub scheduled: Arc<Scheduler>,
@@ -171,9 +174,22 @@ impl Services {
         let connections = Arc::new(Connections::new());
         let cli = Arc::new(CliRuntime::new(paths.clone(), Arc::clone(&settings)));
         let sessions = LiveSessions::new(Arc::clone(&sink), Arc::clone(&connections));
-        let tasks = RuntimeTasks::new(
-            runtime_tasks::settings_file(&paths.data_dir()),
-            RuntimeTasks::broadcasting(Arc::clone(&sink)),
+        // The queue's change hook runs under the limiter's lock, so the keeper of the built-in
+        // chats' queue files is only given a signal there; it asks the limiter itself, later.
+        let queue_signal = Arc::new(crate::native::queue_file::QueueSignal::default());
+        let broadcasting = RuntimeTasks::broadcasting(Arc::clone(&sink));
+        let tasks = RuntimeTasks::new(runtime_tasks::settings_file(&paths.data_dir()), {
+            let queue_signal = Arc::clone(&queue_signal);
+            Arc::new(move |snapshot: &crate::tasks::RuntimeTaskSnapshot| {
+                broadcasting(snapshot);
+                queue_signal.changed();
+            })
+        });
+        let native_queue = crate::native::queue_file::QueueKeeper::new(
+            &paths,
+            tasks.limiter().clone(),
+            Arc::clone(&sessions),
+            queue_signal,
         );
         {
             // `cleanupSession`: a session nobody watches any more loses its waiting turns and its
@@ -320,6 +336,7 @@ impl Services {
             resources,
             chat,
             native,
+            native_queue,
             engine,
             scheduled,
             apps: crate::apps::AppServices::native(),
@@ -398,6 +415,9 @@ impl Services {
             // goal has nothing that picks it up again. A moment later, so a window can be there.
             let services = Arc::clone(self);
             tokio::spawn(async move {
+                // The messages that waited when the app last ran become held, before any chat can
+                // write its queue file.
+                services.native_queue.ready().await;
                 services.scheduled.restore_all_schedules().await;
                 tokio::time::sleep(GOAL_RESUME_DELAY).await;
                 services.resume_goals().await;
@@ -441,6 +461,9 @@ impl Services {
 
     /// Stop background work (watchers). Call on exit.
     pub fn shutdown(&self) {
+        // First: what still waits is written down before anything below ends a turn or cancels the
+        // queue, and nothing is written after.
+        self.native_queue.flush_and_close();
         self.engine.shutdown();
         // The user's own shells end with the app, like every `claude`.
         self.terminals.shutdown();
@@ -472,6 +495,9 @@ impl Services {
     /// for the rest of the run.) A reservation stays in its file and is armed again at the next
     /// start of its session's CLI.
     pub async fn restart_core(&self) {
+        // The cancellations below must not erase what waits in a built-in chat's queue: it becomes
+        // held, to be sent only when the user chooses.
+        self.native_queue.hold_all();
         self.engine.shutdown();
         #[cfg(test)]
         {

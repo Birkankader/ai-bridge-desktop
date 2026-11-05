@@ -39,6 +39,14 @@ export enum MessageType {
   CANCEL_QUEUED_TASK = 'CANCEL_QUEUED_TASK',
   STOP_RUNTIME_TASK = 'STOP_RUNTIME_TASK',
   TASK_QUEUE_CHANGED = 'TASK_QUEUE_CHANGED',
+  /** Inbound webview→core: replace the text of one waiting message (`taskId`, `content`); its attachments stay. */
+  UPDATE_QUEUED_TASK = 'UPDATE_QUEUED_TASK',
+  /** Inbound webview→core: move one waiting message (`taskId`) to the front of its chat and interrupt only the turn that is running there, as Stop does to that turn. */
+  INTERRUPT_WITH_QUEUED_TASK = 'INTERRUPT_WITH_QUEUED_TASK',
+  /** Inbound webview→core: remove one message held from before a restart (`sessionId`, `userMessageId`) without sending it. */
+  DELETE_NATIVE_HELD_MESSAGE = 'DELETE_NATIVE_HELD_MESSAGE',
+  /** Outbound core→webview: the messages a built-in chat holds from before a restart changed (`sessionId`, `heldMessages`). */
+  NATIVE_HELD_MESSAGES = 'NATIVE_HELD_MESSAGES',
   /** Stop and tear down the CLI process backing a session. */
   STOP_SESSION = 'STOP_SESSION',
   /**

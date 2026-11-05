@@ -27,6 +27,18 @@ export interface QueuedMessage extends QueuedPrompt {
   userMessageId: string;
 }
 
+/**
+ * A message that waited in a built-in chat's queue when AI Bridge last closed, listed by
+ * `GET_RUNTIME_TASKS` (`heldMessages`) and pushed as `NATIVE_HELD_MESSAGES`. Nothing sends it by
+ * itself: the user sends, edits or removes it.
+ */
+export interface HeldMessage extends QueuedMessage {
+  /** The condition of a `/goal` send. */
+  goal?: string;
+  queuedAt: string;
+  heldAt: string;
+}
+
 export interface RuntimeTask {
   id: string;
   sessionId: string;

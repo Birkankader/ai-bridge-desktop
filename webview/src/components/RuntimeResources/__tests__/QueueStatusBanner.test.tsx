@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MessageType } from '@/shared';
 import { QueueStatusBanner } from '../QueueStatusBanner';
@@ -169,4 +169,169 @@ it('shows the load error above the queue when tasks are listed too', () => {
   render(<QueueStatusBanner />);
   expect(screen.getByRole('alert')).toHaveTextContent('Queued tasks could not be loaded.');
   expect(screen.getByText('My latest instruction')).toBeVisible();
+});
+
+// --- editing a waiting message ----------------------------------------------------------------
+
+const openActions = (n = 1) => fireEvent.click(screen.getByRole('button', { name: `Message actions ${n}` }));
+
+it('edits the text of a waiting message and saves it by task ID', async () => {
+  render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const box = screen.getByRole('textbox', { name: 'Message text' });
+  expect(box).toHaveValue('My latest instruction');
+  fireEvent.change(box, { target: { value: 'A better instruction' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.UPDATE_QUEUED_TASK,
+    { taskId: 'pending-task', content: 'A better instruction' }));
+  await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
+});
+it('keeps Save and Cancel next to the edit box when the details are closed meanwhile', async () => {
+  render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Message actions 1' }));
+  expect(screen.getByRole('textbox', { name: 'Message text' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+});
+it('saves an edit with Enter, adds a line with Shift+Enter and cancels with Escape', async () => {
+  render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const box = screen.getByRole('textbox', { name: 'Message text' });
+  fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+  expect(mocks.send).not.toHaveBeenCalled();
+  fireEvent.keyDown(box, { key: 'Escape' });
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(mocks.send).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message text' }), { key: 'Enter' });
+  await waitFor(() => expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.UPDATE_QUEUED_TASK,
+    { taskId: 'pending-task', content: 'My latest instruction' }));
+});
+it('keeps what was typed when the message started before the edit was saved', async () => {
+  mocks.send.mockRejectedValue(new Error('The message has already left the queue.'));
+  mocks.state.restoreToComposer = vi.fn(() => true);
+  render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message text' }), { target: { value: 'Too late' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The message started before your edit was saved. Your text is in the composer.');
+  expect(mocks.state.restoreToComposer).toHaveBeenCalledExactlyOnceWith('Too late');
+});
+it('copies the text instead when the composer already has a draft', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  mocks.send.mockRejectedValue(new Error('The message has already left the queue.'));
+  mocks.state.restoreToComposer = vi.fn(() => false);
+  render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message text' }), { target: { value: 'Too late' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The message started before your edit was saved. Your text was copied.');
+  expect(writeText).toHaveBeenCalledExactlyOnceWith('Too late');
+});
+it('shows another refusal as it is and keeps the edit open', async () => {
+  mocks.send.mockRejectedValue(new Error('A message needs text or an attachment.'));
+  render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message text' }), { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('A message needs text or an attachment.');
+  expect(screen.getByRole('textbox', { name: 'Message text' })).toBeInTheDocument();
+});
+it('offers no edit for a message that is being delivered', () => {
+  mocks.state.pendingTask!.steering = true;
+  render(<QueueStatusBanner />);
+  openActions();
+  expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+});
+
+// --- stop and send ----------------------------------------------------------------------------
+
+it('stops the reply and sends this message from the details of a row', async () => {
+  render(<QueueStatusBanner />);
+  openActions();
+  const stopAndSend = screen.getByRole('button', { name: 'Stop and send' });
+  expect(stopAndSend).toHaveAttribute('title', expect.stringContaining('Other queued messages keep waiting'));
+  fireEvent.click(stopAndSend);
+  await waitFor(() => expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.INTERRUPT_WITH_QUEUED_TASK, { taskId: 'pending-task' }));
+});
+it('offers Stop and send only while a reply of this chat runs and never for a slash command', () => {
+  mocks.state.runtimeTask = { id: 'active-task', state: 'running', sessionId: 'other' };
+  const view = render(<QueueStatusBanner />);
+  openActions();
+  expect(screen.queryByRole('button', { name: 'Stop and send' })).not.toBeInTheDocument();
+  mocks.state.runtimeTask = { id: 'active-task', state: 'running', sessionId: 's' };
+  mocks.state.queuedMessages = [{ sessionId: 's', userMessageId: 'latest', content: '/compact' }];
+  view.rerender(<QueueStatusBanner />);
+  expect(screen.queryByRole('button', { name: 'Stop and send' })).not.toBeInTheDocument();
+  mocks.state.queuedMessages = [];
+  view.rerender(<QueueStatusBanner />);
+  expect(screen.getByRole('button', { name: 'Stop and send' })).toBeInTheDocument();
+});
+
+// --- messages held from before a restart ------------------------------------------------------
+
+const held = (id: string, content: string, extra: Record<string, unknown> = {}) => ({
+  sessionId: 's', userMessageId: id, content, queuedAt: '2026-11-06T10:00:00.000Z', heldAt: '2026-11-06T11:00:00.000Z', ...extra,
+});
+function holdTwo() {
+  mocks.state.heldMessages = [held('h1', 'First held'), held('h2', 'Second held', { goal: 'tests pass' })];
+  mocks.state.sendHeldMessage = vi.fn().mockResolvedValue(true);
+}
+it('lists held messages under their own heading, with the bar shown for them alone', () => {
+  holdTwo();
+  mocks.state.pendingTasks = [];
+  mocks.state.pendingTask = null;
+  mocks.state.runtimeTask = null;
+  render(<QueueStatusBanner />);
+  const section = document.querySelector('[data-held-messages]') as HTMLElement;
+  expect(within(section).getByText('From before the restart')).toBeInTheDocument();
+  expect(within(section).getByText(/Nothing is sent until you choose/)).toBeInTheDocument();
+  expect(within(section).getAllByRole('listitem').map(item => item.textContent)).toEqual([expect.stringContaining('First held'), expect.stringContaining('Second held')]);
+});
+it('sends one held message, then the edited text of another, and never by itself', async () => {
+  holdTwo();
+  render(<QueueStatusBanner />);
+  expect(mocks.state.sendHeldMessage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Send 1' }));
+  await waitFor(() => expect(mocks.state.sendHeldMessage).toHaveBeenCalledExactlyOnceWith((mocks.state.heldMessages as unknown[])[0], undefined));
+  fireEvent.click(screen.getByRole('button', { name: 'Edit 2' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Message text' }), { target: { value: 'Second, reworded' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Second, reworded')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Send 2' }));
+  await waitFor(() => expect(mocks.state.sendHeldMessage).toHaveBeenLastCalledWith((mocks.state.heldMessages as unknown[])[1], 'Second, reworded'));
+  expect(mocks.send).not.toHaveBeenCalled();
+});
+it('removes a held message without sending it', async () => {
+  holdTwo();
+  render(<QueueStatusBanner />);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove 2' }));
+  await waitFor(() => expect(mocks.send).toHaveBeenCalledExactlyOnceWith(MessageType.DELETE_NATIVE_HELD_MESSAGE, { sessionId: 's', userMessageId: 'h2' }));
+  expect(mocks.state.sendHeldMessage).not.toHaveBeenCalled();
+});
+it('sends all held messages in order, one after the other, and stops at a refusal', async () => {
+  holdTwo();
+  const order: string[] = [];
+  let release!: () => void;
+  mocks.state.sendHeldMessage = vi.fn((message: { userMessageId: string }) => {
+    order.push(message.userMessageId);
+    return message.userMessageId === 'h1' ? new Promise<boolean>(done => { release = () => done(true); }) : Promise.resolve(false);
+  });
+  render(<QueueStatusBanner />);
+  fireEvent.click(screen.getByRole('button', { name: 'Send all' }));
+  // The second waits for the first to be admitted.
+  expect(order).toEqual(['h1']);
+  expect(screen.getByRole('button', { name: 'Send all' })).toBeDisabled();
+  release();
+  await waitFor(() => expect(order).toEqual(['h1', 'h2']));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Send all' })).toBeEnabled());
 });

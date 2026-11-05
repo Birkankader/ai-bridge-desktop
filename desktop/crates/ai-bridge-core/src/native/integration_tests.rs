@@ -27,6 +27,8 @@ mod provider_oauth_tests;
 mod provider_profiles_tests;
 #[path = "question_tests.rs"]
 mod question_tests;
+#[path = "queue_send_tests.rs"]
+mod queue_send_tests;
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
 #[path = "replay_tests.rs"]
@@ -162,7 +164,13 @@ impl Gateway {
                     tokio::task::yield_now().await;
                 }
                 if reply.hold {
-                    tokio::time::sleep(Duration::from_secs(30)).await;
+                    // Held until the client gives up (or 30 seconds), so the next request is
+                    // answered at once after an interrupt.
+                    let mut buffer = [0; 64];
+                    let _ = tokio::time::timeout(Duration::from_secs(30), async {
+                        while matches!(socket.read(&mut buffer).await, Ok(n) if n > 0) {}
+                    })
+                    .await;
                 }
             }
         });

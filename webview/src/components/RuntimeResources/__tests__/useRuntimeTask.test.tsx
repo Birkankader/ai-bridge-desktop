@@ -142,4 +142,40 @@ describe('runtime task state', () => {
       expect(result.current.loadError).toBeNull();
     });
   });
+  describe('messages held from before a restart', () => {
+    const held = (id: string, sessionId = 'chat') => ({ sessionId, userMessageId: id, content: id, queuedAt: 'q', heldAt: 'h' });
+    let listeners: Map<string, (message: IPCMessage) => void>;
+    const emit = async (type: string, payload: Record<string, unknown>) => {
+      await act(async () => { listeners.get(type)?.({ type, payload, timestamp: 0 }); });
+    };
+    beforeEach(() => {
+      listeners = new Map();
+      mocks.subscribe.mockImplementation((type: string, listener: (message: IPCMessage) => void) => { listeners.set(type, listener); return () => {}; });
+    });
+
+    it('reads them with the tasks and follows the pushes for its own chat only', async () => {
+      mocks.send.mockResolvedValue({ limit: 2, tasks: [], heldMessages: [held('a'), held('b')] });
+      const { result } = renderHook(() => useRuntimeTask('chat'));
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.heldMessages.map(item => item.userMessageId)).toEqual(['a', 'b']);
+      await emit(MessageType.NATIVE_HELD_MESSAGES, { sessionId: 'another', heldMessages: [] });
+      expect(result.current.heldMessages).toHaveLength(2);
+      await emit(MessageType.NATIVE_HELD_MESSAGES, { sessionId: 'chat', heldMessages: [held('b')] });
+      expect(result.current.heldMessages.map(item => item.userMessageId)).toEqual(['b']);
+      await emit(MessageType.NATIVE_HELD_MESSAGES, { sessionId: 'chat', heldMessages: [] });
+      expect(result.current.heldMessages).toEqual([]);
+    });
+
+    it('has none when the core lists none, and none of another chat after a switch', async () => {
+      mocks.send.mockResolvedValueOnce({ limit: 2, tasks: [], heldMessages: [held('a')] });
+      const { result, rerender } = renderHook(({ id }) => useRuntimeTask(id), { initialProps: { id: 'chat' } });
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.heldMessages).toHaveLength(1);
+      mocks.send.mockResolvedValue({ limit: 2, tasks: [] });
+      rerender({ id: 'other' });
+      await act(async () => { await Promise.resolve(); });
+      expect(result.current.heldMessages).toEqual([]);
+    });
+  });
+
 });

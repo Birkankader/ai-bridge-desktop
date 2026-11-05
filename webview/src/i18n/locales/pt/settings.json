@@ -402,6 +402,15 @@
       "label": "Usar {{modifier}}+Enter para enviar",
       "description": "Quando ativado, use Ctrl/Cmd+Enter para enviar mensagens em vez de apenas Enter. Isso permite que Enter crie novas linhas."
     },
+    "enterWhileRunning": {
+      "label": "Enquanto uma resposta está em andamento, a tecla de envio",
+      "description": "Alt+Enter sempre para a resposta e envia.",
+      "options": {
+        "queue": "Adiciona a mensagem à fila",
+        "steer": "Envia agora, depois da etapa atual",
+        "interrupt": "Para a resposta e envia"
+      }
+    },
     "respectGitignore": {
       "label": "Respeitar o .gitignore na lista de arquivos do @",
       "description": "Quando ativado, os arquivos que correspondem aos padrões do .gitignore não aparecem nas sugestões de arquivos do @."
@@ -851,6 +860,7 @@
     },
     "fixed": {
       "cycle-mode": "Próximo modo",
+      "interrupt-send": "Parar a resposta e enviar (enquanto uma resposta está em andamento)",
       "find-next": "Próximo ou anterior no chat",
       "zoom": "Ampliar, reduzir, redefinir",
       "review-accept": "Aceitar em uma revisão",

@@ -903,6 +903,93 @@ impl TaskLimiter {
             .collect()
     }
 
+    /// The prompts of one session's messages that still wait, with their message ids, in queue
+    /// order: what a built-in chat keeps on disk so a restart does not lose them. A message that is
+    /// starting is already being journaled and is left out, and so is one written into the running
+    /// turn; internal work has no prompt.
+    pub fn waiting_messages(&self, session_id: &str) -> Vec<(String, QueuedPrompt)> {
+        let state = self.inner.lock();
+        state
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.task.session_id == session_id
+                    && entry.task.state == RuntimeTaskState::Queued
+                    && !written_into_turn(entry)
+            })
+            .filter_map(|entry| {
+                Some((
+                    entry.task.user_message_id.clone()?,
+                    lock(&entry.message.as_ref()?.prompt).clone(),
+                ))
+            })
+            .collect()
+    }
+
+    /// Replaces the text of one waiting message; its attachments, model and mode stay. Refused when
+    /// the message started, is being delivered or is internal work, when the new text is empty and
+    /// there is nothing attached, and when the edit would turn a message into a slash command or
+    /// the other way round (a slash command runs differently and is never steered). Tells the
+    /// views through [`PendingMessage::updated`], then announces the task.
+    pub fn update_queued(&self, task_id: &str, content: String) -> Result<(), TaskError> {
+        let state = self.inner.lock();
+        let entry = state
+            .get(task_id)
+            .filter(|entry| {
+                entry.task.state == RuntimeTaskState::Queued
+                    && !entry.task.steering
+                    && entry.task.user_message_id.is_some()
+                    && entry.message.is_some()
+            })
+            .ok_or_else(|| TaskError("The message has already left the queue.".into()))?;
+        let message = entry.message.as_ref().expect("filtered above");
+        {
+            let mut prompt = lock(&message.prompt);
+            let attached = prompt
+                .attachments
+                .as_ref()
+                .is_some_and(|all| !all.is_empty());
+            if js_trim_start(&content).is_empty() && !attached {
+                return Err(TaskError("A message needs text or an attachment.".into()));
+            }
+            let was_command = js_trim_start(&prompt.content).starts_with('/');
+            if was_command != js_trim_start(&content).starts_with('/') {
+                return Err(TaskError(
+                    "A slash command cannot be turned into a message here; remove it and send again."
+                        .into(),
+                ));
+            }
+            prompt.content = content;
+        }
+        (message.updated)();
+        let task = entry.task.clone();
+        self.inner.emit(&state, Some(&task));
+        Ok(())
+    }
+
+    /// Puts one waiting message ahead of its session's other waiting messages, so it starts next.
+    /// Returns the session's running task, if there is one: the caller decides how to end it. A
+    /// message already written into the running turn is refused.
+    pub fn move_queued_to_front(&self, task_id: &str) -> Result<Option<RuntimeTask>, TaskError> {
+        let mut state = self.inner.lock();
+        let entry = state
+            .get(task_id)
+            .filter(|entry| {
+                entry.task.state == RuntimeTaskState::Queued && entry.task.user_message_id.is_some()
+            })
+            .ok_or_else(|| TaskError("The message has already left the queue.".into()))?;
+        if written_into_turn(entry) {
+            return Err(TaskError("This message is already being delivered.".into()));
+        }
+        let session_id = entry.task.session_id.clone();
+        state.move_to_front_of_session(task_id, &session_id);
+        if let Some(entry) = state.get(task_id) {
+            let task = entry.task.clone();
+            self.inner.emit(&state, Some(&task));
+        }
+        Ok(state.owner(&session_id).map(|owner| owner.task.clone()))
+    }
+
     /// Reuse only this session's user slots, preserving other sessions and internal work: the
     /// slots keep their places in the queue and the messages move between them.
     pub fn reorder_queued(&self, session_id: &str, task_ids: &[String]) -> Result<(), TaskError> {
@@ -2934,5 +3021,157 @@ mod tests {
         flush().await;
         assert_eq!(state(&waiting.id), RuntimeTaskState::Running);
         assert_eq!(work.load(Ordering::SeqCst), 1 + 4 + 1 + 1);
+    }
+
+    // --- editing, waiting_messages and moving to the front ----------------------------------
+
+    #[tokio::test]
+    async fn update_queued_edits_the_text_and_keeps_the_attachments() {
+        let q = Queue::new();
+        let file = json!({ "type": "file", "fileName": "B.ts" });
+        let b = q.add(
+            "B",
+            "s",
+            QueuedPrompt {
+                attachments: Some(vec![file.clone()]),
+                model: Some("m".into()),
+                ..Default::default()
+            },
+        );
+        q.limiter
+            .update_queued(&b.task.id, "B edited".into())
+            .unwrap();
+        let prompt = lock(&b.prompt).clone();
+        assert_eq!(prompt.content, "B edited");
+        assert_eq!(prompt.attachments, Some(vec![file]));
+        assert_eq!(prompt.model.as_deref(), Some("m"));
+        assert_eq!(b.updated.load(Ordering::SeqCst), 1);
+        // The edit is what starts.
+        flush().await;
+        q.limiter.release("s", Outcome::Completed, None);
+        flush().await;
+        assert_eq!(started(&q.log), ["active", "B edited"]);
+    }
+
+    #[tokio::test]
+    async fn update_queued_refuses_what_cannot_be_edited() {
+        let q = Queue::new();
+        let b = q.add("B", "s", QueuedPrompt::default());
+        let plain = q.add("C", "s", QueuedPrompt::default());
+        let command = q.add("/compact", "s", QueuedPrompt::default());
+        let with_file = q.add(
+            "D",
+            "s",
+            QueuedPrompt {
+                attachments: Some(vec![json!({ "type": "file" })]),
+                ..Default::default()
+            },
+        );
+        let err = |result: Result<(), TaskError>| result.unwrap_err().0;
+        // The running message is not editable, nor is an unknown task.
+        assert_eq!(
+            err(q.limiter.update_queued(&q.active.id, "x".into())),
+            "The message has already left the queue."
+        );
+        assert_eq!(
+            err(q.limiter.update_queued("nope", "x".into())),
+            "The message has already left the queue."
+        );
+        assert_eq!(
+            err(q.limiter.update_queued(
+                &b.task.id,
+                "  
+"
+                .into()
+            )),
+            "A message needs text or an attachment."
+        );
+        assert!(err(q.limiter.update_queued(&plain.task.id, "/help".into()))
+            .starts_with("A slash command cannot be turned"));
+        assert!(
+            err(q.limiter.update_queued(&command.task.id, "words".into()))
+                .starts_with("A slash command cannot be turned")
+        );
+        // A message with an attachment may lose all its text.
+        q.limiter
+            .update_queued(&with_file.task.id, String::new())
+            .unwrap();
+        assert_eq!(lock(&b.prompt).content, "B");
+        assert_eq!(b.updated.load(Ordering::SeqCst), 0);
+        // A message being delivered is refused.
+        flush().await;
+        q.limiter.set_process("s", Some(7));
+        q.limiter.steer_queued(&b.task.id).await.unwrap();
+        assert_eq!(
+            err(q.limiter.update_queued(&b.task.id, "again".into())),
+            "The message has already left the queue."
+        );
+    }
+
+    #[tokio::test]
+    async fn waiting_messages_lists_only_user_messages_that_still_wait_in_queue_order() {
+        let q = Queue::new();
+        let b = q.add("B", "s", QueuedPrompt::default());
+        let _internal = q
+            .limiter
+            .enqueue(turn("s", logging(&q.log, "internal")))
+            .unwrap();
+        let c = q.add("C", "s", QueuedPrompt::default());
+        let _other = q.add("O", "other", QueuedPrompt::default());
+        let waiting = |limiter: &TaskLimiter| -> Vec<String> {
+            limiter
+                .waiting_messages("s")
+                .into_iter()
+                .map(|(id, prompt)| format!("{id}={}", prompt.content))
+                .collect()
+        };
+        // The active message is starting and the internal task has no prompt.
+        assert_eq!(waiting(&q.limiter), ["B=B", "C=C"]);
+        q.limiter.update_queued(&c.task.id, "C2".into()).unwrap();
+        assert_eq!(waiting(&q.limiter), ["B=B", "C=C2"]);
+        q.limiter.move_queued_to_front(&c.task.id).unwrap();
+        assert_eq!(waiting(&q.limiter), ["C=C2", "B=B"]);
+        assert!(q.limiter.waiting_messages("nobody").is_empty());
+        let _ = b;
+    }
+
+    #[tokio::test]
+    async fn move_queued_to_front_moves_within_the_session_and_returns_the_running_task() {
+        let q = Queue::new();
+        let other = q.add("O", "other", QueuedPrompt::default());
+        let b = q.add("B", "s", QueuedPrompt::default());
+        let c = q.add("C", "s", QueuedPrompt::default());
+        flush().await;
+        let running = q.limiter.move_queued_to_front(&c.task.id).unwrap();
+        assert_eq!(running.map(|task| task.id), Some(q.active.id.clone()));
+        // Other sessions keep their places.
+        let order = ids(&q.limiter);
+        let at = |id: &str| order.iter().position(|x| x == id).unwrap();
+        assert!(at(&q.active.id) < at(&other.task.id));
+        assert!(at(&other.task.id) < at(&c.task.id));
+        assert!(at(&c.task.id) < at(&b.task.id));
+        q.limiter.release("s", Outcome::Completed, None);
+        flush().await;
+        // The limit is one: the other session's message was ahead of this session's.
+        q.limiter.release("other", Outcome::Completed, None);
+        flush().await;
+        assert_eq!(started(&q.log), ["active", "O", "C"]);
+        assert_eq!(
+            q.limiter.move_queued_to_front("nope").unwrap_err().0,
+            "The message has already left the queue."
+        );
+    }
+
+    #[tokio::test]
+    async fn move_queued_to_front_refuses_a_message_written_into_the_turn() {
+        let q = Queue::new();
+        let b = q.add("B", "s", QueuedPrompt::default());
+        flush().await;
+        q.limiter.set_process("s", Some(7));
+        q.limiter.steer_queued(&b.task.id).await.unwrap();
+        assert_eq!(
+            q.limiter.move_queued_to_front(&b.task.id).unwrap_err().0,
+            "This message is already being delivered."
+        );
     }
 }

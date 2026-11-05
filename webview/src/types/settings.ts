@@ -119,6 +119,11 @@ export enum SettingKey {
   // When true, Ctrl/Cmd+Enter sends and plain Enter inserts a newline.
   USE_CTRL_ENTER_TO_SEND = 'useCtrlEnterToSend',
 
+  // What the send key does while a reply is running: 'queue' adds the message to the queue,
+  // 'steer' sends it now (the built-in agent ends its reply at the next step) and 'interrupt'
+  // stops the reply and sends it. Alt+Enter always stops and sends.
+  ENTER_WHILE_RUNNING = 'enterWhileRunning',
+
   // Whether the review opens by itself when the permission prompt goes up, or
   // waits for the user to click the file name in that prompt. Only about the
   // UNPROMPTED open: the click always works, and the change is always stored for
@@ -174,6 +179,9 @@ export interface OpenFileWithCustom {
 /**
  * Settings state interface
  */
+/** What the send key does while a reply is running (`enterWhileRunning`). */
+export type EnterWhileRunning = 'queue' | 'steer' | 'interrupt';
+
 export type ReasoningEffort = 'auto' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export interface SettingsState {
@@ -215,6 +223,7 @@ export interface SettingsState {
   [SettingKey.UI_DIRECTION]: UiDirection;
   [SettingKey.UI_LANGUAGE]: string | null;
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: boolean;
+  [SettingKey.ENTER_WHILE_RUNNING]: EnterWhileRunning;
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: boolean;
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: boolean;
   [SettingKey.TASK_TEMPLATES]: TaskTemplate[];
@@ -263,6 +272,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.UI_DIRECTION]: UiDirection.LTR,
   [SettingKey.UI_LANGUAGE]: null,
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
+  [SettingKey.ENTER_WHILE_RUNNING]: 'queue',
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,
   [SettingKey.SYNC_MODEL_TO_DEFAULT]: true,
   [SettingKey.TASK_TEMPLATES]: [],

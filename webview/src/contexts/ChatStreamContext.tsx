@@ -15,7 +15,8 @@ import type { EngineEventEnvelope, NativeChatModel } from '@/shared';
 import { i18n } from '@/i18n';
 import { useControlRequestCommand } from '../hooks/useControlRequestCommand';
 import { useRuntimeTask } from '@/components/RuntimeResources/useRuntimeTask';
-import type { QueuedMessage, RuntimeTask } from '@/shared/runtime-resources';
+import type { HeldMessage, QueuedMessage, RuntimeTask } from '@/shared/runtime-resources';
+import type { SendDelivery } from '@/pages/ChatPage/ChatInput/sendDelivery';
 import { readKeptPendingSession } from './workspaceParam';
 import { draftKeyOf, readDraft } from '@/utils/chatDraft';
 import { SCHEDULED_DELIVERY_USER_EVENT, type ScheduledDeliveryUserDetail } from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
@@ -48,6 +49,14 @@ export interface SendMessageOptions {
   goal?: string;
   /** The built-in model this new chat starts with, in place of the composer's choice. */
   nativeModel?: { profileId: string; model: string };
+  /**
+   * What to do with this message when it has to wait behind a running reply: `steer` sends it now
+   * (the queue bar's Send now), `interrupt` stops the reply and sends it. A refusal leaves the
+   * message in the queue, which is where it was anyway.
+   */
+  delivery?: SendDelivery;
+  /** The message held from before a restart that this send brings back (built-in agent). */
+  heldMessageId?: string;
 }
 
 /**
@@ -105,6 +114,8 @@ interface ChatStreamContextType {
   pendingTask: RuntimeTask | null;
   pendingTasks: RuntimeTask[];
   queuedMessages: QueuedMessage[];
+  /** Messages of a built-in chat that waited when AI Bridge last closed; nothing sends them by itself. */
+  heldMessages: HeldMessage[];
   /** GET_RUNTIME_TASKS failed; the queue shown may be stale. */
   runtimeTaskError: string | null;
   /** Request the queued tasks again (clears {@link runtimeTaskError} while it runs). */
@@ -117,11 +128,22 @@ interface ChatStreamContextType {
   /** Resolves true only after the backend admits the prompt to its task queue. */
   sendMessage: (content: string, inputMode: InputMode, context?: Context[], attachments?: Attachment[], options?: SendMessageOptions) => Promise<boolean>;
   /**
+   * Send a message held from before a restart (built-in agent), with its attachments and goal, in
+   * the permission mode the composer has now. `text` replaces its text (Edit, then Send). Resolves
+   * true once the core admitted it, which is when it leaves the held list.
+   */
+  sendHeldMessage: (held: HeldMessage, text?: string) => Promise<boolean>;
+  /**
+   * Put text the user wrote into the composer, but only when the composer is empty: nothing typed
+   * since is ever overwritten. Resolves false when it was not put there.
+   */
+  restoreToComposer: (text: string) => boolean;
+  /**
    * Open a new chat in this window's folder and send the moved message there as its first
    * message, through the same send as anything typed.
    */
   moveToNewChat: (message: MovedMessage) => void;
-  handleSubmit: (e: React.FormEvent | undefined, inputMode: InputMode, attachments?: Attachment[]) => Promise<boolean>;
+  handleSubmit: (e: React.FormEvent | undefined, inputMode: InputMode, attachments?: Attachment[], delivery?: SendDelivery) => Promise<boolean>;
   /**
    * Run a slash command the CLI only accepts as a control_request (#270). Resolves true when the
    * command was admitted (the request was sent, or its text fallback was accepted), false when it
@@ -243,7 +265,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const bridge = useBridgeContext();
   const session = useSessionContext();
   const {
-    task: runtimeTask, pendingTask, pendingTasks, queuedMessages, changedTask: runtimeTaskChange,
+    task: runtimeTask, pendingTask, pendingTasks, queuedMessages, heldMessages, changedTask: runtimeTaskChange,
     loadError: runtimeTaskError, reloadRuntimeTasks,
   } = useRuntimeTask(session.currentSessionId);
   const runtimeTaskRef = useRef(runtimeTask);
@@ -525,6 +547,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         workspaceId: currentSession.workspaceId ?? undefined,
         goal: options?.goal,
         withdrawMessageId: options?.withdrawMessageId,
+        heldMessageId: options?.heldMessageId,
       };
 
       // The backend acknowledges admission immediately and broadcasts whether
@@ -548,6 +571,14 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         if (response.nativeModel) setNativeModel(response.nativeModel);
         setNativeModelChoice(null);
         if (admission.stopped) requestStop(sessionId);
+        // It waits behind a running reply and was asked to go now: the queue bar's Send now, or
+        // Stop and send. A refusal leaves it queued, which is where a plain send would have put it.
+        if (options?.delivery && response.queued === true) {
+          const type = options.delivery === 'interrupt' ? MessageType.INTERRUPT_WITH_QUEUED_TASK : MessageType.STEER_QUEUED_TASK;
+          bridge.send(type, { taskId: response.taskId }).catch((reason) => {
+            console.warn(`[ChatStreamContext] ${type} left the message queued:`, reason);
+          });
+        }
         return true;
       } catch (error) {
         console.error('[ChatStreamContext] Failed to send message to bridge:', error);
@@ -613,7 +644,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   // Reads input via inputRef so this callback stays stable across keystrokes
   // — otherwise every key press would invalidate contextValue.
   const handleSubmit = useCallback(
-    async (e: React.FormEvent | undefined, inputMode: InputMode, attachments?: Attachment[]): Promise<boolean> => {
+    async (e: React.FormEvent | undefined, inputMode: InputMode, attachments?: Attachment[], delivery?: SendDelivery): Promise<boolean> => {
       if (e) e.preventDefault();
       const submittedInput = inputRef.current;
       const trimmedInput = submittedInput.trim();
@@ -629,7 +660,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       // both the request and its text fallback, and what was typed stays.
       const admission = matchControlRequestCommand(trimmedInput)
         ? runControlRequestCommand(trimmedInput, inputMode)
-        : sendMessage(trimmedInput, inputMode, undefined, attachments);
+        // A slash command runs differently and is never steered or put first: it waits its turn.
+        : sendMessage(trimmedInput, inputMode, undefined, attachments, delivery && !trimmedInput.startsWith('/') ? { delivery } : undefined);
       const sessionId = sessionRef.current.currentSessionId ?? pendingNewSessionRef.current?.id;
       const accepted = await admission;
       // Keep rejected drafts intact; a late ACK must not erase newer typing or
@@ -656,6 +688,26 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     // Send interrupt signal to backend (stdin control_request)
     requestStop(sessionId);
   }, [requestStop]);
+
+  // A held message goes out like anything typed: same send, same checks, the mode of now.
+  const sendHeldMessage = useCallback(
+    (held: HeldMessage, text?: string): Promise<boolean> => {
+      const attachments = (held.attachments ?? [])
+        .map(attachmentFromPayload)
+        .filter((attachment): attachment is Attachment => attachment !== null);
+      return sendMessage(text ?? held.content, sessionRef.current.inputMode, undefined, attachments, {
+        goal: held.goal,
+        heldMessageId: held.userMessageId,
+      });
+    },
+    [sendMessage]
+  );
+
+  const restoreToComposer = useCallback((text: string): boolean => {
+    if (inputRef.current.trim()) return false;
+    setInput(text);
+    return true;
+  }, [inputRef, setInput]);
 
   // Start this chat's CLI while the user types, so the send skips its startup.
   // Best effort: the backend ignores it when a CLI is alive or a send is under
@@ -737,6 +789,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     pendingTask,
     pendingTasks,
     queuedMessages,
+    heldMessages,
     runtimeTaskError,
     reloadRuntimeTasks,
     streamingMessageId: chatStream.streamingMessageId,
@@ -745,6 +798,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
     // Actions
     sendMessage,
+    sendHeldMessage,
+    restoreToComposer,
     moveToNewChat,
     handleSubmit,
     runControlRequestCommand,
@@ -792,6 +847,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     pendingTask,
     pendingTasks,
     queuedMessages,
+    heldMessages,
     runtimeTaskError,
     reloadRuntimeTasks,
     chatStream.streamingMessageId,
@@ -809,6 +865,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     chatStreamAppendMessage,
     chatStreamUpdateMessage,
     sendMessage,
+    sendHeldMessage,
+    restoreToComposer,
     moveToNewChat,
     handleSubmit,
     runControlRequestCommand,

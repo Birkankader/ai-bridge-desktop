@@ -45,7 +45,7 @@ export const SHORTCUTS: ReadonlyArray<{ id: ShortcutId; combo: string }> = [
   { id: 'clear-conversation', combo: 'Mod+Shift+C' },
 ];
 
-export type FixedShortcutId = 'cycle-mode' | 'find-next' | 'zoom' | 'review-accept' | 'review-reject' | 'review-next' | 'review-previous';
+export type FixedShortcutId = 'cycle-mode' | 'interrupt-send' | 'find-next' | 'zoom' | 'review-accept' | 'review-reject' | 'review-next' | 'review-previous';
 
 /**
  * Keys with a fixed meaning. Settings lists them so the list is the whole truth, and they cannot be
@@ -53,6 +53,7 @@ export type FixedShortcutId = 'cycle-mode' | 'find-next' | 'zoom' | 'review-acce
  */
 export const FIXED_SHORTCUTS: ReadonlyArray<{ id: FixedShortcutId; combos: readonly string[] }> = [
   { id: 'cycle-mode', combos: ['Shift+Tab'] },
+  { id: 'interrupt-send', combos: ['Alt+Enter'] },
   { id: 'find-next', combos: ['F3', 'Shift+F3'] },
   { id: 'zoom', combos: ['Mod+=', 'Mod+-', 'Mod+0'] },
   { id: 'review-accept', combos: ['Mod+Enter'] },

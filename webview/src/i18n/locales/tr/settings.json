@@ -402,6 +402,15 @@
       "label": "Göndermek için {{modifier}}+Enter kullan",
       "description": "Açıldığında istemleri yalnızca Enter yerine Ctrl/Cmd+Enter ile gönderirsiniz. Enter tuşu yeni satır ekler."
     },
+    "enterWhileRunning": {
+      "label": "Yanıt sürerken gönderme tuşu",
+      "description": "Alt+Enter her zaman yanıtı durdurur ve gönderir.",
+      "options": {
+        "queue": "Mesajı kuyruğa ekler",
+        "steer": "Hemen gönderir, geçerli adımdan sonra",
+        "interrupt": "Yanıtı durdurur ve gönderir"
+      }
+    },
     "respectGitignore": {
       "label": "@ dosya listesinde .gitignore kurallarını uygula",
       "description": "Açıldığında .gitignore kalıplarıyla eşleşen dosyalar @ dosya önerilerinde gösterilmez."
@@ -851,6 +860,7 @@
     },
     "fixed": {
       "cycle-mode": "Sonraki mod",
+      "interrupt-send": "Yanıtı durdur ve gönder (yanıt sürerken)",
       "find-next": "Sohbette sonrakini veya öncekini bul",
       "zoom": "Yakınlaştır, uzaklaştır, sıfırla",
       "review-accept": "İncelemede kabul et",

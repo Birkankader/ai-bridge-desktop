@@ -33,6 +33,7 @@ pub mod prompt;
 pub mod provider;
 pub mod provider_oauth;
 mod question;
+pub mod queue_file;
 mod revert;
 pub(crate) mod sandbox;
 pub(crate) mod search;
@@ -1237,6 +1238,14 @@ impl NativeRuntime {
         if let Some(run) = lock(&self.runs).get(id) {
             run.steered.store(true, Ordering::SeqCst);
         }
+    }
+    /// Interrupt only the running turn of this chat, as Stop does to that turn, leaving its background
+    /// processes and a summary that is being made alone. Returns whether a turn was running.
+    pub fn interrupt_turn(&self, id: &str) -> bool {
+        lock(&self.runs).get(id).is_some_and(|run| {
+            run.interrupt();
+            true
+        })
     }
     pub fn stop(&self, id: &str) -> bool {
         // A chat stop ends the background processes it started, whether or not a

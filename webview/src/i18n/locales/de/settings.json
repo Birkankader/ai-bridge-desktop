@@ -402,6 +402,15 @@
       "label": "Mit {{modifier}}+Enter senden",
       "description": "Wenn aktiviert, wird Strg/Cmd+Enter statt nur Enter verwendet, um Prompts zu senden. So kann mit Enter ein Zeilenumbruch eingefügt werden."
     },
+    "enterWhileRunning": {
+      "label": "Sendetaste, während eine Antwort läuft",
+      "description": "Alt+Enter stoppt die Antwort immer und sendet.",
+      "options": {
+        "queue": "Stellt die Nachricht in die Warteschlange",
+        "steer": "Sendet sie sofort, nach dem aktuellen Schritt",
+        "interrupt": "Stoppt die Antwort und sendet sie"
+      }
+    },
     "respectGitignore": {
       "label": ".gitignore in der @-Dateiliste beachten",
       "description": "Wenn aktiviert, werden Dateien, die zu den Mustern in .gitignore passen, in den @-Dateivorschlägen weggelassen."
@@ -851,6 +860,7 @@
     },
     "fixed": {
       "cycle-mode": "Nächster Modus",
+      "interrupt-send": "Antwort stoppen und senden (während eine Antwort läuft)",
       "find-next": "Im Chat nächsten oder vorherigen Treffer",
       "zoom": "Vergrößern, verkleinern, zurücksetzen",
       "review-accept": "In einer Prüfung annehmen",

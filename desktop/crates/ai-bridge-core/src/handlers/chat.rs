@@ -505,6 +505,8 @@ async fn admit_native(
         .payload_str("goal")
         .map(crate::native::goal::validate_objective)
         .transpose()?;
+    // The files of the last run are read before this chat's queue is written to.
+    services.native_queue.ready().await;
     let profile = services.native.profile_for(cwd, id)?;
     // The chat's exact model may take images or not; like the other refusals, this is answered on
     // the send itself. `start_turn` keeps the same guard for every other entry point.
@@ -559,6 +561,7 @@ async fn admit_native(
             )
         }
     };
+    let tracked_goal = goal.clone();
     let (tx, rx) = oneshot::channel::<String>();
     let work = {
         let services = Arc::clone(services);
@@ -678,6 +681,15 @@ async fn admit_native(
             },
         )
     };
+    // An edit or a merge of this message shows in every view of the chat, like a CLI chat's.
+    let updated = {
+        let (sessions, echo, id) = (Arc::clone(&services.sessions), echo.clone(), id.to_owned());
+        move || {
+            let mut payload = echo("queued");
+            payload.insert("queueUpdated".into(), Value::Bool(true));
+            sessions.broadcast_to_session(&id, MessageType::USER_MESSAGE_BROADCAST, payload, None);
+        }
+    };
     let _native_admission = lock(&services.native.admission);
     let task = services
         .native
@@ -694,13 +706,24 @@ async fn admit_native(
                         steering: Some(steering),
                         message: Some(PendingMessage {
                             prompt: shared,
-                            updated: Arc::new(|| {}),
+                            updated: Arc::new(updated),
                         }),
                     },
                 )
                 .map_err(|e| e.0)
         })?;
     let _ = tx.send(task.id.clone());
+    // The queue file follows this chat's waiting list from here on. This comes after the enqueue,
+    // not before it: a writer pass that ran in between would find nothing waiting and let go of
+    // the chat, and this message would then not be written until the next send.
+    services
+        .native_queue
+        .track(cwd, id, message_id, tracked_goal.as_deref());
+    // A message held from before a restart that this send brings back leaves the held list only
+    // now that the queue took it; a refused send keeps it held.
+    if let Some(held) = request.payload_non_empty_str("heldMessageId") {
+        services.native_queue.release_held(id, held);
+    }
     if task.state == RuntimeTaskState::Queued {
         services.sessions.broadcast_to_session(
             id,

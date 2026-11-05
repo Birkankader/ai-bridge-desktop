@@ -446,6 +446,15 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::MERGE_QUEUED_TASKS, tasks::merge_queued_tasks)
         .register(MessageType::CANCEL_QUEUED_TASK, tasks::cancel_queued_task)
         .register(MessageType::STOP_RUNTIME_TASK, tasks::stop_runtime_task)
+        .register(MessageType::UPDATE_QUEUED_TASK, tasks::update_queued_task)
+        .register(
+            MessageType::INTERRUPT_WITH_QUEUED_TASK,
+            tasks::interrupt_with_queued_task,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_HELD_MESSAGE,
+            tasks::delete_native_held_message,
+        )
         // scheduled messages ("send later")
         .register(MessageType::SCHEDULE_MESSAGE, scheduled::schedule_message)
         .register(

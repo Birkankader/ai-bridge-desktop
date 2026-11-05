@@ -1,8 +1,9 @@
-import { useId, useRef, useState } from 'react';
-import { ArrowUpIcon, ArrowsPointingInIcon, Bars2Icon, CheckIcon, ChevronDownIcon, ChevronUpIcon, EllipsisHorizontalIcon, QueueListIcon, XMarkIcon } from '@heroicons/react/20/solid';
+import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowUpIcon, ArrowsPointingInIcon, Bars2Icon, CheckIcon, ChevronDownIcon, ChevronUpIcon, EllipsisHorizontalIcon, PencilIcon, QueueListIcon, StopIcon, XMarkIcon } from '@heroicons/react/20/solid';
 import { useChatStreamContext, useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useBridgeContext } from '@/contexts/BridgeContext';
-import { MessageType, type RuntimeTask } from '@/shared';
+import { MessageType, type HeldMessage, type RuntimeTask } from '@/shared';
+import { useEscapeLayer } from '@/components/escapeLayer';
 import { cn } from '@/utils/cn';
 import { useRuntimeLabels } from './labels';
 import { getTextContent } from '@/types';
@@ -15,15 +16,44 @@ const iconButton = cn('message-queue__icon inline-flex h-[24px] w-[24px] shrink-
 const textButton = cn('inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] px-[8px] text-[0.923rem] text-text-secondary',
   'hover:bg-surface-hover hover:text-text-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent', focusRing);
 
+const NEWLINE = /\n/;
+
+/** What the core says when the message started before an edit reached it. */
+const LEFT_THE_QUEUE = 'The message has already left the queue.';
+
+/** Enter saves, Shift+Enter adds a line and Escape cancels, like the composer's own keys. */
+function editKeys(save: () => void, cancel: () => void) {
+  return (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    } else if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      save();
+    }
+  };
+}
+
+function EditBox({ label, text, onChange, onSave, onCancel }: { label: string; text: string; onChange: (text: string) => void; onSave: () => void; onCancel: () => void }) {
+  return <textarea autoFocus aria-label={label} dir="auto" rows={Math.min(6, Math.max(2, text.split(NEWLINE).length))} value={text}
+    onChange={event => onChange(event.target.value)} onKeyDown={editKeys(onSave, onCancel)}
+    className={cn('message-queue__edit min-w-0 flex-1 resize-none rounded-[6px] border border-border-default bg-surface-base px-[6px] py-[4px] text-start text-[0.9615rem] text-text-primary', focusRing)} />;
+}
+
 /**
  * The messages waiting while a turn runs, in a slim bar right above the composer (the house style
  * of the changes bar): a header with the count that folds the list away, and one quiet row per
  * message. A row's actions show on hover and keyboard focus: **Send now**, the details (the whole
- * text, Move up and Move down) and remove. Rows are dragged by the grip and picked by their number
- * to merge them.
+ * text, Edit, Stop and send, Move up and Move down) and remove. Rows are dragged by the grip and
+ * picked by their number to merge them.
+ *
+ * A built-in chat that had messages waiting when AI Bridge closed lists them below, as **held**
+ * messages: nothing sends them by itself, and each can be sent, edited and then sent, or removed.
  */
 export function QueueStatusBanner() {
-  const { runtimeTask, pendingTasks, queuedMessages, apiRecoveryStatus, runtimeTaskError, reloadRuntimeTasks } = useChatStreamContext();
+  const { runtimeTask, pendingTasks, queuedMessages, heldMessages: heldFromChat, sendHeldMessage, restoreToComposer, apiRecoveryStatus, runtimeTaskError, reloadRuntimeTasks } = useChatStreamContext();
+  const heldMessages: HeldMessage[] = heldFromChat ?? [];
   const messages = useChatStreamMessages();
   const { send, isConnected } = useBridgeContext();
   const labels = useRuntimeLabels();
@@ -36,6 +66,14 @@ export function QueueStatusBanner() {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const drag = useRef<{ id: string; startY: number; target: string | null } | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
+  // The text of a waiting message being edited, and of a held one (kept here until it is sent).
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [heldEdit, setHeldEdit] = useState<{ id: string; text: string } | null>(null);
+  const [heldTexts, setHeldTexts] = useState<Record<string, string>>({});
+  const [heldBusy, setHeldBusy] = useState(false);
+  const heldBusyRef = useRef(false);
+  // Escape cancels an edit; the composer's Escape (stop the reply) stands aside meanwhile.
+  useEscapeLayer(editing !== null || heldEdit !== null);
   const tasks = (pendingTasks.length ? pendingTasks : runtimeTask && ['queued', 'starting'].includes(runtimeTask.state) ? [runtimeTask] : []).filter(task => !task.native?.nativeTaskId);
   const editable = tasks.filter(task => task.state === 'queued' && !task.steering && task.userMessageId);
   const selected = editable.filter(task => selectedIds.includes(task.id));
@@ -67,7 +105,55 @@ export function QueueStatusBanner() {
     ids.splice(to, 0, ids.splice(from, 1)[0]);
     void perform(MessageType.REORDER_QUEUED_TASKS, { sessionId: editable[0].sessionId, taskIds: ids });
   };
-  if (!tasks.length && !failure && !runtimeTaskError) return null;
+  // The text as it was sent, which is what an edit starts from.
+  const rawText = (task: RuntimeTask) => {
+    const queued = queuedMessages.find(message => message.userMessageId === task.userMessageId && message.sessionId === task.sessionId);
+    const row = messages.find(message => message.uuid === task.userMessageId);
+    return queued?.content ?? (row ? getTextContent(row) : '');
+  };
+  const saveEdit = async (task: RuntimeTask) => {
+    if (!editing || editing.id !== task.id || busyRef.current || isConnected === false) return;
+    const { text } = editing;
+    busyRef.current = true;
+    setBusy(true);
+    setFailure(null);
+    try {
+      await send(MessageType.UPDATE_QUEUED_TASK, { taskId: task.id, content: text });
+      setEditing(null);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : String(reason);
+      if (message === LEFT_THE_QUEUE) {
+        // It started before the edit arrived: what was typed is not lost. It goes to the composer
+        // when that is empty, and to the clipboard when it is not.
+        const placed = restoreToComposer?.(text) ?? false;
+        const copied = placed ? false : await navigator.clipboard?.writeText(text).then(() => true, () => false) ?? false;
+        setFailure(placed ? labels.editStarted : copied ? labels.editStartedCopied : message);
+        setEditing(null);
+      } else {
+        setFailure(message);
+      }
+    } finally { busyRef.current = false; setBusy(false); }
+  };
+  const sendHeld = async (batch: HeldMessage[]) => {
+    if (heldBusyRef.current || !sendHeldMessage) return;
+    heldBusyRef.current = true;
+    setHeldBusy(true);
+    try {
+      // One after the other, in order: a refused one stops the rest, and nothing is sent twice.
+      for (const held of batch) {
+        if (!await sendHeldMessage(held, heldTexts[held.userMessageId])) break;
+      }
+    } finally { heldBusyRef.current = false; setHeldBusy(false); }
+  };
+  const saveHeldEdit = () => {
+    if (heldEdit && heldEdit.text.trim()) {
+      const { id, text } = heldEdit;
+      setHeldTexts(previous => ({ ...previous, [id]: text }));
+    }
+    setHeldEdit(null);
+  };
+  const heldPreview = (held: HeldMessage) => parseUserContent(heldTexts[held.userMessageId] ?? held.content).text || labels.queuedAttachment;
+  if (!tasks.length && !heldMessages.length && !failure && !runtimeTaskError) return null;
   const toggleLabel = collapsed ? labels.expand : labels.collapse;
 
   return <section className="message-queue mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-[1rem]"
@@ -102,6 +188,11 @@ export function QueueStatusBanner() {
           const canSteer = task.state === 'queued' && !task.steering && runtimeTask?.state === 'running'
             && runtimeTask.sessionId === task.sessionId && !recovering && !text.trimStart().startsWith('/');
           const open = openRow === task.id;
+          const canEdit = !locked && movableIndex >= 0;
+          const isEditing = editing?.id === task.id;
+          // Stops the reply that runs in this chat and starts this message: only while one runs.
+          const canInterrupt = canEdit && runtimeTask?.state === 'running' && runtimeTask.sessionId === task.sessionId
+            && !text.trimStart().startsWith('/');
           const picked = selectedIds.includes(task.id);
           const activity = task.steering ? labels.delivering : task.state === 'starting' ? labels.starting : null;
           const remove = task.state === 'queued' ? labels.remove : labels.stop;
@@ -144,8 +235,11 @@ export function QueueStatusBanner() {
                 </button>
                 : <span aria-hidden="true" className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center text-[0.8077rem] tabular-nums text-text-tertiary">{index + 1}</span>)}
               {/* An open row shows the whole message where its first line was. */}
-              <span dir="auto" title={open ? undefined : text} className={cn('min-w-0 flex-1 text-start text-[0.9615rem] text-text-primary',
-                open ? 'message-queue__text whitespace-pre-wrap py-[2px] [overflow-wrap:anywhere]' : 'truncate')}>{text}</span>
+              {isEditing
+                ? <EditBox label={labels.editLabel} text={editing.text} onChange={value => setEditing({ id: task.id, text: value })}
+                  onSave={() => void saveEdit(task)} onCancel={() => setEditing(null)} />
+                : <span dir="auto" title={open ? undefined : text} className={cn('min-w-0 flex-1 text-start text-[0.9615rem] text-text-primary',
+                  open ? 'message-queue__text whitespace-pre-wrap py-[2px] [overflow-wrap:anywhere]' : 'truncate')}>{text}</span>}
               {activity && <span role="status" aria-label={activity} title={activity}
                 className="inline-flex shrink-0 items-center gap-[6px] text-[0.923rem] text-text-secondary">
                 <span aria-hidden="true" className="h-[6px] w-[6px] rounded-full bg-text-link motion-safe:animate-pulse" />
@@ -166,16 +260,67 @@ export function QueueStatusBanner() {
                 </button>
               </div>
             </div>
-            {open && selectable && movableIndex >= 0 && <div className="flex items-center gap-[2px] pb-[4px] ps-[36px]">
-                <button type="button" className={textButton} disabled={!movable || movableIndex <= 0}
-                  onClick={() => move(task.id, editable[movableIndex - 1].id)}><ChevronUpIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.moveUp}</button>
-                <button type="button" className={textButton} disabled={!movable || movableIndex === editable.length - 1}
-                  onClick={() => move(task.id, editable[movableIndex + 1].id)}><ChevronDownIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.moveDown}</button>
+            {isEditing && <div className="flex items-center gap-[2px] pb-[4px] ps-[36px]">
+                <button type="button" className={cn(textButton, 'text-text-link')} disabled={disabled} onClick={() => void saveEdit(task)}>
+                  <CheckIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.save}</button>
+                <button type="button" className={textButton} onClick={() => setEditing(null)}>{labels.cancelEdit}</button>
+            </div>}
+            {open && !isEditing && movableIndex >= 0 && <div className="flex flex-wrap items-center gap-[2px] pb-[4px] ps-[36px]">
+                <button type="button" className={textButton} disabled={!canEdit}
+                  onClick={() => setEditing({ id: task.id, text: rawText(task) })}><PencilIcon className="h-[13px] w-[13px]" aria-hidden="true" />{labels.edit}</button>
+                {canInterrupt && <button type="button" className={textButton} disabled={locked} title={labels.interruptHint}
+                  onClick={() => void perform(MessageType.INTERRUPT_WITH_QUEUED_TASK, { taskId: task.id })}><StopIcon className="h-[13px] w-[13px]" aria-hidden="true" />{labels.interrupt}</button>}
+                {selectable && <>
+                  <button type="button" className={textButton} disabled={!movable || movableIndex <= 0}
+                    onClick={() => move(task.id, editable[movableIndex - 1].id)}><ChevronUpIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.moveUp}</button>
+                  <button type="button" className={textButton} disabled={!movable || movableIndex === editable.length - 1}
+                    onClick={() => move(task.id, editable[movableIndex + 1].id)}><ChevronDownIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.moveDown}</button>
+                </>}
             </div>}
           </li>;
         })}
       </ol>}
     </>}
+    {!!heldMessages.length && <div data-held-messages className={cn('border-t border-border-subtle', !tasks.length && 'border-t-0')}>
+      <div className="flex h-[34px] items-center gap-[8px] px-[12px]">
+        <span className="shrink-0 text-text-primary" title={labels.heldHint}>{labels.held}</span>
+        <span className="shrink-0 rounded-full bg-surface-hover px-[7px] text-[0.846rem] leading-[18px] tabular-nums text-text-secondary">{heldMessages.length}</span>
+        <button type="button" className={cn(textButton, 'ms-auto')} disabled={heldBusy || isConnected === false || !sendHeldMessage}
+          onClick={() => void sendHeld(heldMessages)}>{labels.sendAllHeld}</button>
+      </div>
+      <p className="m-0 px-[12px] pb-[4px] text-[0.846rem] text-text-tertiary">{labels.heldHint}</p>
+      <ol className="message-queue__list m-0 list-none border-t border-border-subtle p-[4px]">
+        {heldMessages.map((held, index) => {
+          const editingHeld = heldEdit?.id === held.userMessageId;
+          return <li key={held.userMessageId} data-held-message={held.userMessageId} className="rounded-[7px] hover:bg-surface-hover focus-within:bg-surface-hover">
+            <div className={cn('flex min-h-[32px] gap-[6px] ps-[8px] pe-[4px]', editingHeld ? 'items-start py-[4px]' : 'items-center')}>
+              {editingHeld
+                ? <EditBox label={labels.editLabel} text={heldEdit.text} onChange={value => setHeldEdit({ id: held.userMessageId, text: value })}
+                  onSave={saveHeldEdit} onCancel={() => setHeldEdit(null)} />
+                : <span dir="auto" title={heldPreview(held)} className="min-w-0 flex-1 truncate text-start text-[0.9615rem] text-text-primary">{heldPreview(held)}</span>}
+              <div className="flex shrink-0 items-center gap-[2px]">
+                {editingHeld
+                  ? <>
+                    <button type="button" className={cn(textButton, 'text-text-link')} onClick={saveHeldEdit}>{labels.save}</button>
+                    <button type="button" className={textButton} onClick={() => setHeldEdit(null)}>{labels.cancelEdit}</button>
+                  </>
+                  : <>
+                    <button type="button" className={cn(textButton, 'font-semibold text-text-link')} aria-label={`${labels.sendHeld} ${index + 1}`}
+                      disabled={heldBusy || isConnected === false || !sendHeldMessage} onClick={() => void sendHeld([held])}>
+                      <ArrowUpIcon className="h-[13px] w-[13px]" aria-hidden="true" />{labels.sendHeld}</button>
+                    <button type="button" className={iconButton} title={labels.edit} aria-label={`${labels.edit} ${index + 1}`} disabled={heldBusy}
+                      onClick={() => setHeldEdit({ id: held.userMessageId, text: heldTexts[held.userMessageId] ?? held.content })}>
+                      <PencilIcon className="h-[14px] w-[14px]" /></button>
+                    <button type="button" className={iconButton} title={labels.removeHeld} aria-label={`${labels.removeHeld} ${index + 1}`} disabled={disabled || heldBusy}
+                      onClick={() => void perform(MessageType.DELETE_NATIVE_HELD_MESSAGE, { sessionId: held.sessionId, userMessageId: held.userMessageId })}>
+                      <XMarkIcon className="h-[15px] w-[15px]" /></button>
+                  </>}
+              </div>
+            </div>
+          </li>;
+        })}
+      </ol>
+    </div>}
     {runtimeTaskError && <div className="flex items-center gap-[8px] border-t border-border-subtle px-[12px] py-[6px] text-[0.923rem] text-state-error-fg first:border-t-0">
       <p role="alert" className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{labels.loadFailed}</p>
       <button type="button" className={textButton} onClick={reloadRuntimeTasks}>{labels.retry}</button>

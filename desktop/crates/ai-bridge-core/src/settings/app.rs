@@ -416,6 +416,12 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         "diffSurface" if !one_of(value, &["ide", "built-in"]) => {
             format!("diffSurface must be one of {}", list(&["ide", "built-in"]))
         }
+        "enterWhileRunning" if !one_of(value, &["queue", "steer", "interrupt"]) => {
+            format!(
+                "enterWhileRunning must be one of {}",
+                list(&["queue", "steer", "interrupt"])
+            )
+        }
         "browserDiffPresentation" if !one_of(value, &["new-tab", "overlay"]) => {
             format!(
                 "browserDiffPresentation must be one of {}",
@@ -1106,6 +1112,12 @@ mod tests {
         assert!(!accepts("diffSurface", json!("both")));
         assert!(accepts("browserDiffPresentation", json!("overlay")));
         assert!(!accepts("browserDiffPresentation", json!("tab")));
+        for value in ["queue", "steer", "interrupt"] {
+            assert!(accepts("enterWhileRunning", json!(value)));
+        }
+        assert!(!accepts("enterWhileRunning", json!("stop")));
+        assert!(!accepts("enterWhileRunning", json!(true)));
+        assert!(!accepts("enterWhileRunning", json!(null)));
         assert!(accepts("uiDensity", json!("comfortable")));
         assert!(!accepts("uiDensity", json!("tiny")));
         assert!(accepts("reasoningEffort", json!("xhigh")));

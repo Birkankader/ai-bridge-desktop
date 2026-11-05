@@ -81,6 +81,8 @@ describe('rebinding', () => {
   it('refuses a key with a fixed meaning, the editing keys, and a key that would fire while typing', () => {
     expect(validateRebind('new-chat', 'Mod+Enter', {})).toEqual({ ok: false, reason: 'fixed', other: 'review-accept' });
     expect(validateRebind('new-chat', 'Mod+0', {})).toEqual({ ok: false, reason: 'fixed', other: 'zoom' });
+    // Alt+Enter stops the running reply and sends: the composer owns it, so no action can take it.
+    expect(validateRebind('new-chat', 'Alt+Enter', {})).toEqual({ ok: false, reason: 'fixed', other: 'interrupt-send' });
     expect(validateRebind('new-chat', 'Mod+C', {})).toEqual({ ok: false, reason: 'reserved' });
     expect(validateRebind('new-chat', 'K', {})).toEqual({ ok: false, reason: 'needs-modifier' });
     expect(validateRebind('new-chat', 'Shift+K', {})).toEqual({ ok: false, reason: 'needs-modifier' });

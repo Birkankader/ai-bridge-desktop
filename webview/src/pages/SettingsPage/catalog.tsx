@@ -35,6 +35,7 @@ import { ChatCompletionsImageModelsRow } from './Model/ChatCompletionsImageModel
 import { ClaudeStatusPanel, DeepSeekStatusPanel, OpenCodeStatusPanel } from './Harnesses';
 import { ResponseLanguageRow } from './Chat/ResponseLanguageRow';
 import { SendKeyRow } from './Chat/SendKeyRow';
+import { EnterWhileRunningRow } from './Chat/EnterWhileRunningRow';
 import { FileCheckpointingRow } from './Chat/FileCheckpointingRow';
 import { RespectGitignoreRow } from './Chat/RespectGitignoreRow';
 import { FileSuggestionRow } from './Chat/FileSuggestionRow';
@@ -276,6 +277,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'send-key', category: 'chat', kind: 'row', component: SendKeyRow, scoped: true,
     group: 'groups.chat', label: 'general.useCtrlEnterToSend.label', description: 'general.useCtrlEnterToSend.description',
     keywords: 'enter gönder send ctrl cmd klavye keyboard kısayol shortcut useCtrlEnterToSend' },
+  { id: 'enter-while-running', category: 'chat', kind: 'row', component: EnterWhileRunningRow, scoped: true,
+    group: 'groups.chat', label: 'general.enterWhileRunning.label', description: 'general.enterWhileRunning.description',
+    keywords: 'enter kuyruk queue sıra steer şimdi gönder send now interrupt kes durdur stop alt+enter çalışırken while running yanıt reply enterWhileRunning' },
   { id: 'file-checkpointing', category: 'chat', kind: 'row', component: FileCheckpointingRow, scoped: true,
     group: 'groups.chat', label: 'general.fileCheckpointing.label', description: 'general.fileCheckpointing.description',
     keywords: 'checkpoint rewind geri al kontrol noktası fileCheckpointingEnabled' },
