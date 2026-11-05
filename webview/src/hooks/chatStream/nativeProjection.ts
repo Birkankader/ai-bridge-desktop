@@ -432,6 +432,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       clearWaitNotice();
       break;
     case 'auto_continue':
+    case 'steer_message':
       upsert(event.messageId, LoadedMessageType.User, event.content);
       break;
     case 'response_truncated':

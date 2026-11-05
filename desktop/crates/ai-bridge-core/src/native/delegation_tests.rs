@@ -2879,3 +2879,298 @@ async fn a_report_is_sent_back_at_most_twice_and_then_taken_as_it_is() {
         .collect();
     assert_eq!(attempts, [&json!(1), &json!(2)]);
 }
+
+// C40: messages the user writes to a running child.
+fn steer_pushes(rig: &TestRig) -> Vec<Value> {
+    rig.sink
+        .sent_to("native-window")
+        .into_iter()
+        .filter(|sent| sent.kind == MessageType::NATIVE_TASK_STEERS.as_str())
+        .filter_map(|sent| sent.payload)
+        .collect()
+}
+/// The first task of the root's group once its child has sent a request to the gateway.
+async fn child_in_flight(rig: &TestRig, cwd: &str, gateway: &Gateway) -> Value {
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, async {
+        loop {
+            if gateway.requests.lock().unwrap().iter().any(child_seed) {
+                let group =
+                    rig.services.native.native_tasks(cwd, "root", None).unwrap()["group"].clone();
+                if let Some(task) = group["tasks"].get(0) {
+                    return task.clone();
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap()
+}
+fn steer(rig: &TestRig, cwd: &str, task: &Value, text: &str) -> Result<Value, String> {
+    rig.services.native.steer_native_task(
+        cwd,
+        "root",
+        task["rootRunId"].as_str().unwrap(),
+        task["taskId"].as_str().unwrap(),
+        task["childSessionId"].as_str().unwrap(),
+        text,
+    )
+}
+/// The request carries the user's message right after a message of `before`; only notes of the
+/// app (system messages) may come after it.
+fn steer_follows(request: &Value, text: &str, before: &str) -> bool {
+    let messages = request["messages"].as_array().unwrap();
+    let Some(at) = messages
+        .iter()
+        .rposition(|m| m["role"] == "user" && m["content"] == text)
+    else {
+        return false;
+    };
+    at > 0
+        && messages[at - 1]["role"] == before
+        && messages[at + 1..].iter().all(|m| m["role"] == "system")
+}
+fn reader_replies(rest: Vec<Reply>) -> Vec<Reply> {
+    let mut replies = vec![
+        Reply::tools(vec![(
+            "launch",
+            "delegate_task",
+            json!({"title":"Reader","prompt":"Look","read_only":true}),
+        )]),
+        Reply::final_text("Intermediate"),
+    ];
+    replies.extend(rest);
+    replies
+}
+#[tokio::test]
+async fn a_message_to_a_running_child_reaches_its_next_request() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-steer-approval");
+    let gateway = ConcurrentGateway::new(false).await;
+    configure(&rig, &gateway.gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start(&rig, "root", &cwd).await;
+    let task = pending_child(&rig).await;
+    // The child waits on an approval card; the message waits for the step to finish.
+    let sent = steer(&rig, &cwd, &task, "use the other file").unwrap();
+    assert_eq!(sent["waiting"].as_array().unwrap().len(), 1);
+    assert_eq!(sent["message"]["content"], "use the other file");
+    approve_child(&rig, &cwd, &task);
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    let requests = gateway.gateway.requests.lock().unwrap().clone();
+    let carrying = requests
+        .iter()
+        .filter(|r| child_seed(r))
+        .filter(|r| steer_follows(r, "use the other file", "tool"))
+        .count();
+    assert_eq!(carrying, 1, "{requests:?}");
+    let native = &rig.services.native;
+    let child = task["childSessionId"].as_str().unwrap();
+    let records = native.store.read(&cwd, child).unwrap();
+    let steers: Vec<&Value> = records
+        .iter()
+        .filter(|r| r["event"]["type"] == "steer_message")
+        .collect();
+    assert_eq!(steers.len(), 1);
+    assert_eq!(steers[0]["event"]["content"], "use the other file");
+    assert_eq!(
+        steers[0]["event"]["messageId"],
+        sent["message"]["messageId"]
+    );
+    crate::native::delegation::validate(&native.store.read(&cwd, "root").unwrap()).unwrap();
+    let group = native.native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    let alpha = group["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["taskId"] == task["taskId"])
+        .unwrap();
+    assert_eq!(alpha["userMessages"], 1, "{alpha}");
+    assert_eq!(alpha["status"], "completed");
+    // The task is over: the list is closed.
+    assert!(steer(&rig, &cwd, &task, "too late").is_err());
+}
+#[tokio::test]
+async fn a_message_waiting_when_the_child_answers_gets_one_more_step() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-steer-answer");
+    let gateway = Gateway::new_with_delay(
+        reader_replies(vec![
+            Reply::final_text("Done."),
+            Reply::final_text("Done after your message."),
+            Reply::final_text("Synthesis"),
+        ]),
+        Some((2, Duration::from_millis(1500))),
+    )
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start_outside_git(&rig, "root", &cwd).await;
+    let task = child_in_flight(&rig, &cwd, &gateway).await;
+    steer(&rig, &cwd, &task, "change course").unwrap();
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    let requests = gateway.requests.lock().unwrap().clone();
+    let child: Vec<&Value> = requests.iter().filter(|r| child_seed(r)).collect();
+    assert_eq!(child.len(), 2, "{requests:?}");
+    assert!(
+        steer_follows(child[1], "change course", "assistant"),
+        "{child:?}"
+    );
+    let group = rig
+        .services
+        .native
+        .native_tasks(&cwd, "root", None)
+        .unwrap()["group"]
+        .clone();
+    assert_eq!(
+        group["tasks"][0]["result"]["text"],
+        "Done after your message."
+    );
+    assert_eq!(group["tasks"][0]["userMessages"], 1);
+}
+#[tokio::test]
+async fn a_message_the_child_never_read_comes_back() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-steer-returned");
+    let gateway = Gateway::new_with_delay(
+        reader_replies(vec![
+            Reply::final_text("Done."),
+            Reply::final_text("Synthesis"),
+        ]),
+        Some((2, Duration::from_millis(1500))),
+    )
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start_outside_git(&rig, "root", &cwd).await;
+    let task = child_in_flight(&rig, &cwd, &gateway).await;
+    // This window shows the child chat, which is where the pushes go.
+    focus(&rig, task["childSessionId"].as_str().unwrap(), &cwd);
+    steer(&rig, &cwd, &task, "never read").unwrap();
+    rig.services
+        .native
+        .cancel_native_task(
+            &cwd,
+            "root",
+            task["rootRunId"].as_str().unwrap(),
+            task["taskId"].as_str().unwrap(),
+        )
+        .unwrap();
+    let returned = tokio::time::timeout(WORKTREE_READY_TIMEOUT, async {
+        loop {
+            if let Some(push) = steer_pushes(&rig)
+                .into_iter()
+                .find(|push| !push["returned"].as_array().unwrap().is_empty())
+            {
+                return push;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(returned["sessionId"], task["childSessionId"]);
+    assert_eq!(returned["taskId"], task["taskId"]);
+    assert_eq!(returned["returned"][0]["content"], "never read");
+    assert_eq!(returned["waiting"], json!([]));
+    assert_eq!(
+        steer(&rig, &cwd, &task, "later").unwrap_err(),
+        "This task is no longer running."
+    );
+    let _ = tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished).await;
+    let records = rig
+        .services
+        .native
+        .store
+        .read(&cwd, task["childSessionId"].as_str().unwrap())
+        .unwrap();
+    assert!(!records
+        .iter()
+        .any(|r| r["event"]["type"] == "steer_message"));
+}
+/// A child with one request: the message waits while it is in flight and the child cannot send another.
+async fn a_message_with_no_request_left_comes_back(name: &str, child_reply: Reply, status: &str) {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir(name);
+    let gateway = Gateway::new_with_delay(
+        vec![
+            Reply::tools(vec![(
+                "launch",
+                "delegate_task",
+                json!({"title":"Reader","prompt":"Look","read_only":true,"max_requests":1}),
+            )]),
+            Reply::final_text("Intermediate"),
+            child_reply,
+            Reply::final_text("Synthesis"),
+        ],
+        Some((2, Duration::from_millis(1500))),
+    )
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start_outside_git(&rig, "root", &cwd).await;
+    let task = child_in_flight(&rig, &cwd, &gateway).await;
+    focus(&rig, task["childSessionId"].as_str().unwrap(), &cwd);
+    steer(&rig, &cwd, &task, "too late for this budget").unwrap();
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    // The model never read it, so nothing says it did: no record, no count, and the text is back.
+    let child_session = task["childSessionId"].as_str().unwrap();
+    let records = rig.services.native.store.read(&cwd, child_session).unwrap();
+    assert!(!records
+        .iter()
+        .any(|r| r["event"]["type"] == "steer_message"));
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert!(!requests
+        .iter()
+        .any(|r| r.to_string().contains("too late for this budget")));
+    let group = rig
+        .services
+        .native
+        .native_tasks(&cwd, "root", None)
+        .unwrap()["group"]
+        .clone();
+    assert_eq!(group["tasks"][0]["status"], status, "{group}");
+    assert!(group["tasks"][0].get("userMessages").is_none());
+    let returned = steer_pushes(&rig)
+        .into_iter()
+        .find(|push| !push["returned"].as_array().unwrap().is_empty())
+        .expect("the message was returned");
+    assert_eq!(
+        returned["returned"][0]["content"],
+        "too late for this budget"
+    );
+    assert_eq!(returned["waiting"], json!([]));
+}
+#[tokio::test]
+async fn a_message_waiting_when_the_last_request_is_answered_comes_back() {
+    a_message_with_no_request_left_comes_back(
+        "delegation-steer-answer-no-budget",
+        Reply::final_text("Done."),
+        "completed",
+    )
+    .await;
+}
+#[tokio::test]
+async fn a_message_waiting_after_the_last_request_used_in_a_tool_batch_comes_back() {
+    a_message_with_no_request_left_comes_back(
+        "delegation-steer-tools-no-budget",
+        Reply::tools(vec![("last-read", "list_files", json!({}))]),
+        "budget_exhausted",
+    )
+    .await;
+}

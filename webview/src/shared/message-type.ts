@@ -730,6 +730,23 @@ export enum MessageType {
   DELETE_NATIVE_RETENTION = 'DELETE_NATIVE_RETENTION',
   /** Inbound webview→host: cancel one exact native child and begin its owned cleanup. */
   CANCEL_NATIVE_TASK = 'CANCEL_NATIVE_TASK',
+  /**
+   * Inbound webview→core: give a running built-in child one message from the user, read at its next
+   * step. `{ workingDir, rootSessionId, rootRunId, taskId, childSessionId, content }`; ACK
+   * `{ message, waiting }`.
+   */
+  STEER_NATIVE_TASK = 'STEER_NATIVE_TASK',
+  /**
+   * Inbound webview→core: take back a message a running child has not read yet.
+   * `{ workingDir, rootSessionId, rootRunId, taskId, childSessionId, messageId }`; ACK
+   * `{ message, waiting }`.
+   */
+  CANCEL_NATIVE_TASK_STEER = 'CANCEL_NATIVE_TASK_STEER',
+  /**
+   * Outbound core→webview: the messages waiting for a running child, and any it ended without reading
+   * (`returned`). `{ sessionId, taskId, waiting, returned }`, sent to the child chat.
+   */
+  NATIVE_TASK_STEERS = 'NATIVE_TASK_STEERS',
   /** Inbound webview→host: answer one exact live child permission through its subscribed root. */
   ANSWER_NATIVE_TASK_PERMISSION = 'ANSWER_NATIVE_TASK_PERMISSION',
   /**

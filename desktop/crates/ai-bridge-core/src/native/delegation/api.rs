@@ -1004,6 +1004,56 @@ impl NativeRuntime {
         let detail = self.native_task(cwd, root, run, task, None)?;
         Ok(json!({"task":detail["task"]}))
     }
+    /// `STEER_NATIVE_TASK`: one message from the user to a running child, read at its next step.
+    pub fn steer_native_task(
+        &self,
+        cwd: &str,
+        root: &str,
+        run: &str,
+        task: &str,
+        child_session: &str,
+        content: &str,
+    ) -> Result<Value, String> {
+        let (group, child) = self.steerable(cwd, root, run, task, child_session)?;
+        let message = child.push_steer(content)?;
+        group.push_steers(&child, &[]);
+        Ok(json!({"message":message,"waiting":child.waiting_steers()}))
+    }
+    /// `CANCEL_NATIVE_TASK_STEER`: take back a message the child has not read yet.
+    pub fn cancel_native_task_steer(
+        &self,
+        cwd: &str,
+        root: &str,
+        run: &str,
+        task: &str,
+        child_session: &str,
+        message_id: &str,
+    ) -> Result<Value, String> {
+        let (group, child) = self.steerable(cwd, root, run, task, child_session)?;
+        let message = child.withdraw_steer(message_id)?;
+        group.push_steers(&child, &[]);
+        Ok(json!({"message":message,"waiting":child.waiting_steers()}))
+    }
+    /// The live group and the child a message may go to: the exact child of this root run, still running.
+    fn steerable(
+        &self,
+        cwd: &str,
+        root: &str,
+        run: &str,
+        task: &str,
+        child_session: &str,
+    ) -> Result<(Arc<Group>, Arc<Child>), String> {
+        let group = self
+            .live_group(cwd, root, run)?
+            .ok_or("This task is no longer running.")?;
+        let child = group
+            .child(task)
+            .map_err(|_| "This task is no longer running.")?;
+        if child.session_id != child_session || child.done.load(Ordering::SeqCst) {
+            return Err("This task is no longer running.".into());
+        }
+        Ok((group, child))
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn answer_native_task(
         &self,

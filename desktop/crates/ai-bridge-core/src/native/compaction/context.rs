@@ -647,6 +647,13 @@ fn view(
                     out.push(json!({"role":"user","content":e["content"]}));
                 }
             }
+            // A message the user wrote to this running child, recorded at a step boundary where no
+            // tool group is open.
+            Some("steer_message") => {
+                if pending.is_none() && !run_blocked(r) {
+                    out.push(json!({"role":"user","content":e["content"]}));
+                }
+            }
             Some("permission_resolved") if e["cancelled"] == true => {
                 pending.take();
                 results.clear();
@@ -1195,4 +1202,64 @@ fn kept_bytes(records: &[Value], cut: u64) -> usize {
         })
         .map(|r| r["event"].to_string().len())
         .sum()
+}
+
+#[cfg(test)]
+mod steer_tests {
+    use super::*;
+
+    fn record(seq: u64, event: Value) -> Value {
+        json!({"schemaVersion":1,"runtimeId":"native","sessionId":"child","runId":"run","seq":seq,
+            "timestamp":"2026-11-05T00:00:00.000Z","event":event})
+    }
+    fn calls() -> Value {
+        json!({"type":"provider_message","message":{"role":"assistant","content":null,"tool_calls":[
+            {"id":"c1","type":"function","function":{"name":"read_file","arguments":"{}"}}]}})
+    }
+    fn result() -> Value {
+        json!({"type":"tool_result","toolCallId":"c1","name":"read_file","content":{"text":"ok"}})
+    }
+    fn steer() -> Value {
+        json!({"type":"steer_message","messageId":"s1","content":"use the other file"})
+    }
+
+    #[test]
+    fn a_message_to_a_child_after_a_closed_tool_group_is_a_user_message_after_the_results() {
+        let records = vec![
+            record(
+                1,
+                json!({"type":"turn_started","messageId":"m","content":"task"}),
+            ),
+            record(2, calls()),
+            record(3, result()),
+            record(4, steer()),
+        ];
+        let view = messages(&records).unwrap();
+        let roles = view
+            .iter()
+            .map(|m| m["role"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            roles[roles.len() - 4..],
+            ["user", "assistant", "tool", "user"]
+        );
+        assert_eq!(view.last().unwrap()["content"], "use the other file");
+    }
+
+    #[test]
+    fn a_message_inside_an_open_tool_group_is_not_projected() {
+        let records = vec![
+            record(
+                1,
+                json!({"type":"turn_started","messageId":"m","content":"task"}),
+            ),
+            record(2, calls()),
+            record(3, steer()),
+        ];
+        let view = messages(&records).unwrap();
+        assert!(
+            !view.iter().any(|m| m["content"] == "use the other file"),
+            "{view:?}"
+        );
+    }
 }

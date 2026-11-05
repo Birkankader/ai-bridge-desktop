@@ -1249,7 +1249,14 @@
   "childChat": {
     "notice": "Bu sohbeti başka bir sohbet başlattı ve o yönetiyor. İzleyebilir, sorduklarını yanıtlayabilirsiniz.",
     "stop": "Bu görevi durdur",
-    "backToParent": "Üst sohbete dön"
+    "backToParent": "Üst sohbete dön",
+    "steerPlaceholder": "Bu göreve yaz…",
+    "steerSend": "Gönder",
+    "steerHint": "Mesajınızı mevcut adımından sonra okur.",
+    "steerWaiting": "Görevin sonraki adımı bekleniyor",
+    "steerWithdraw": "Geri çek",
+    "steerReturned": "Görev mesajınızı okumadan bitti.",
+    "followUpHint": "Bu göreve daha fazla bir şey söylemek için üst sohbetten onu sürdürmesini isteyin."
   },
   "goal": {
     "status": {

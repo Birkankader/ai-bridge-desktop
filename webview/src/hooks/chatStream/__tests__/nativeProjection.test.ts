@@ -138,6 +138,16 @@ describe('native resilience projection', () => {
     expect(isAutoContinuePrompt(row?.message?.content as string)).toBe(true);
   });
 
+  it('shows a message the user wrote to a running child as one user row, also when the record is read again', () => {
+    const event: EngineEvent = { type: 'steer_message', messageId: 'steer-1', content: 'use the other file' };
+    let messages = projectNativeEvent([], frame(1, event));
+    messages = projectNativeEvent(messages, frame(1, event));
+    const rows = messages.filter(message => message.uuid === 'steer-1');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].type).toBe(LoadedMessageType.User);
+    expect(rows[0].message?.content).toBe('use the other file');
+  });
+
   it('keeps an image send as its record for the bubble to draw, not as a name in the text', () => {
     const image = { type: 'image' as const, fileName: 'dot.png', mimeType: 'image/png', path: 'images/hash.png', sha256: 'h', bytes: 3 };
     const file = { type: 'file' as const, fileName: 'notes.txt', path: 'files/hash.txt', sha256: 'h', bytes: 3, sourcePath: '/work/notes.txt' };

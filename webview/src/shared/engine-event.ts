@@ -38,6 +38,8 @@ export type EngineEvent =
   /** The app's own request to go on after a reply was cut off by the output limit or stopped by the provider's content filter. */
   /** The app asked the model to go on: after a cut-off or filtered reply, or for the missing sections of a child's report. */
   | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter' | 'report'; attempt: number; maxAttempts?: number }
+  // A message the user wrote to a running child, read at its next step.
+  | { type: 'steer_message'; messageId: string; content: string }
   /** The prompt this chat set when its context last started over. It stays in front of the history until the next summary. */
   | { type: 'prompt_prefix'; messages: unknown[] }
   /** No summary could make the context fit, so this turn sends long tool results cut. The journal keeps them whole. */

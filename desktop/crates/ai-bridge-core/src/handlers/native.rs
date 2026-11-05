@@ -1695,6 +1695,52 @@ pub(super) async fn cancel_native_task(ctx: Ctx, request: Envelope) -> HandlerRe
     answer(&ctx, &request, result);
     Ok(())
 }
+/// The exact child a message to a running task is about, which the window shows itself: the root's
+/// task panel or the child chat.
+fn steer_scope<'a>(
+    ctx: &Ctx,
+    request: &'a Envelope,
+) -> Result<(&'a str, &'a str, &'a str, &'a str, &'a str), String> {
+    let (cwd, root, run, task) = task_scope(request)?;
+    let child = request
+        .payload_non_empty_str("childSessionId")
+        .ok_or("childSessionId required")?;
+    let subscribed = ctx.services.sessions.subscribed_session(&ctx.connection);
+    if subscribed.as_deref() != Some(root) && subscribed.as_deref() != Some(child) {
+        return Err("Subscribe to the exact native root or child before writing to a child".into());
+    }
+    Ok((cwd, root, run, task, child))
+}
+/// `STEER_NATIVE_TASK`: one message to a running child, read at its next step.
+pub(super) async fn steer_native_task(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let (cwd, root, run, task, child) = steer_scope(&ctx, &request)?;
+        let content = request
+            .payload
+            .as_ref()
+            .and_then(|p| p["content"].as_str())
+            .ok_or("content required")?;
+        ctx.services
+            .native
+            .steer_native_task(cwd, root, run, task, child, content)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// `CANCEL_NATIVE_TASK_STEER`: take back a message the child has not read yet.
+pub(super) async fn cancel_native_task_steer(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let (cwd, root, run, task, child) = steer_scope(&ctx, &request)?;
+        let message = request
+            .payload_non_empty_str("messageId")
+            .ok_or("messageId required")?;
+        ctx.services
+            .native
+            .cancel_native_task_steer(cwd, root, run, task, child, message)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
 pub(super) async fn answer_native_task_permission(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
         let (cwd, root, run, task) = task_scope(&request)?;
@@ -2512,5 +2558,60 @@ mod tests {
         assert_eq!(cleared["status"], "ok");
         let missing = request(&rig, MessageType::CLEAR_NATIVE_CHAT_GRANTS, json!({})).await;
         assert!(refusal(&missing).contains("sessionId"));
+    }
+
+    #[tokio::test]
+    async fn a_message_to_a_task_names_the_exact_child_and_comes_from_a_window_that_shows_it() {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("steer-handler");
+        let scope = |extra: Value| {
+            let mut payload =
+                json!({"workingDir":cwd,"rootSessionId":"root","rootRunId":"run","taskId":"task"});
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            payload
+        };
+        for kind in [
+            MessageType::STEER_NATIVE_TASK,
+            MessageType::CANCEL_NATIVE_TASK_STEER,
+        ] {
+            let missing = request(&rig, kind, scope(json!({"content":"hi","messageId":"m"}))).await;
+            assert!(refusal(&missing).contains("childSessionId"), "{kind}");
+            let unsubscribed = request(
+                &rig,
+                kind,
+                scope(json!({"childSessionId":"child","content":"hi","messageId":"m"})),
+            )
+            .await;
+            assert!(
+                refusal(&unsubscribed).contains("Subscribe to the exact"),
+                "{kind}"
+            );
+        }
+        rig.services.sessions.subscribe("main", "child", Some(&cwd));
+        let empty = request(
+            &rig,
+            MessageType::STEER_NATIVE_TASK,
+            scope(json!({"childSessionId":"child"})),
+        )
+        .await;
+        assert!(refusal(&empty).contains("content"));
+        let nameless = request(
+            &rig,
+            MessageType::CANCEL_NATIVE_TASK_STEER,
+            scope(json!({"childSessionId":"child"})),
+        )
+        .await;
+        assert!(refusal(&nameless).contains("messageId"));
+        // No task of that name is running, so there is nothing to write to.
+        let gone = request(
+            &rig,
+            MessageType::STEER_NATIVE_TASK,
+            scope(json!({"childSessionId":"child","content":"hi"})),
+        )
+        .await;
+        assert_eq!(refusal(&gone), "This task is no longer running.");
     }
 }

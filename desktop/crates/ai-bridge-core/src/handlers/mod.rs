@@ -76,6 +76,11 @@ pub fn register_all(router: &mut Router) {
             native::delete_retention,
         )
         .register(MessageType::CANCEL_NATIVE_TASK, native::cancel_native_task)
+        .register(MessageType::STEER_NATIVE_TASK, native::steer_native_task)
+        .register(
+            MessageType::CANCEL_NATIVE_TASK_STEER,
+            native::cancel_native_task_steer,
+        )
         .register(
             MessageType::ANSWER_NATIVE_TASK_PERMISSION,
             native::answer_native_task_permission,

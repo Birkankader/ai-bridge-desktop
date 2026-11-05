@@ -1253,7 +1253,14 @@
   "childChat": {
     "notice": "Cette discussion a été lancée par une autre, qui la dirige. Vous pouvez la suivre et répondre à ses questions.",
     "stop": "Arrêter cette tâche",
-    "backToParent": "Retour à la discussion parente"
+    "backToParent": "Retour à la discussion parente",
+    "steerPlaceholder": "Écrire à cette tâche…",
+    "steerSend": "Envoyer",
+    "steerHint": "Elle lit votre message après son étape en cours.",
+    "steerWaiting": "En attente de la prochaine étape de la tâche",
+    "steerWithdraw": "Retirer",
+    "steerReturned": "La tâche s'est terminée avant de lire votre message.",
+    "followUpHint": "Pour en dire plus à cette tâche, demandez à la discussion parente de la poursuivre."
   },
   "goal": {
     "status": {

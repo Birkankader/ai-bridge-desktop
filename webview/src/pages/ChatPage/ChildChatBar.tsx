@@ -3,6 +3,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
 import { MessageType, type SessionParent } from '@/shared';
+import { ChildChatSteerBox } from './ChildChatSteerBox';
 
 interface Props {
   parent: SessionParent;
@@ -12,8 +13,8 @@ interface Props {
 
 /**
  * What stands where the composer would be in a child chat: the parent chat directs its children, so
- * this one is read-only, with the way back and a way to stop it. An approval it asks for is answered
- * on the card above, like in any chat.
+ * this one has the way back and a way to stop it, and a plain message box while the task runs. An
+ * approval it asks for is answered on the card above, like in any chat.
  */
 export function ChildChatBar({ parent, active }: Props) {
   const { t } = useTranslation('chat');
@@ -36,6 +37,9 @@ export function ChildChatBar({ parent, active }: Props) {
           {t('childChat.backToParent')}
         </button>
         {error && <p role="alert" className="m-0 w-full text-[0.923rem] text-state-error-fg">{error}</p>}
+        {/* A running built-in child reads what is written here at its next step. */}
+        {!parent.readOnly && <ChildChatSteerBox key={parent.childSessionId} parent={parent} workingDir={workingDirectory} active={active} />}
+        {!active && <p className="m-0 w-full text-[0.923rem] text-text-tertiary">{t('childChat.followUpHint')}</p>}
       </div>
     </div>
   );

@@ -2520,6 +2520,15 @@ impl NativeRuntime {
             if run.gives_way() {
                 return Ok(());
             }
+            // Messages the user wrote to this running child enter its conversation here, where no tool
+            // group is open, so the next request carries them after the last tool result. With no
+            // request left they stay waiting: the request would fail on its budget, the model would
+            // never read them, and they go back to the user when the task ends.
+            if let Some((group, child)) = &run.child {
+                if group.requests_left(child) {
+                    group.record_steers(child, &|event| emit(event, None))?;
+                }
+            }
             // A server that changed since the last step is closed and the turn goes on without it.
             self.mcp
                 .close_stale(&mut clients, &turn.roots, &mut |event| emit(event, None))
@@ -2945,6 +2954,18 @@ impl NativeRuntime {
                         let results=group.join(&undelivered,true).await?;
                         group.safe()?;
                         group.deliver(results,"automatic")?;
+                        continue;
+                    }
+                }
+                // The child answered while the user's message waited: it gets one more step with it, so
+                // the message is not lost because the model happened to stop. With no request left the
+                // text goes back to the user when the task ends. The messages are recorded here, so a
+                // withdrawal in between cannot leave a request that ends on the model's own answer.
+                if let Some((group, child)) = &run.child {
+                    if child.has_waiting_steers()
+                        && group.requests_left(child)
+                        && group.record_steers(child, &|event| emit(event, None))? > 0
+                    {
                         continue;
                     }
                 }

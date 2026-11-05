@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MessageType, type SessionParent } from '@/shared';
 import { i18n } from '@/i18n';
 import { projectNativeEvent } from '@/hooks/chatStream/nativeProjection';
@@ -10,6 +10,15 @@ import { UserMessageRenderer } from '../message-renderers/UserMessageRenderer';
 
 const send = vi.hoisted(() => vi.fn());
 const navigateToSession = vi.hoisted(() => vi.fn());
+const pushes = vi.hoisted(() => ({ handlers: new Set<(message: { payload: unknown }) => void>() }));
+vi.mock('@/contexts/BridgeContext', () => ({
+  useBridgeContext: () => ({
+    subscribe: (_type: string, handler: (message: { payload: unknown }) => void) => {
+      pushes.handlers.add(handler);
+      return () => { pushes.handlers.delete(handler); };
+    },
+  }),
+}));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ send, isConnected: true }) }));
 vi.mock('@/contexts/SessionContext', () => ({
   useSessionContext: () => ({ currentSessionId: 'chat', workingDirectory: '/project', navigateToSession }),
@@ -26,6 +35,7 @@ const goalSet: EngineEvent = { type: 'goal_set', goalId: 'g1', objective: 'All t
 beforeEach(() => {
   send.mockReset();
   send.mockResolvedValue({ status: 'ok' });
+  pushes.handlers.clear();
   navigateToSession.mockReset();
 });
 
@@ -106,6 +116,79 @@ describe('ChildChatBar', () => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('childChat.stop', { ns: 'chat' }) }));
     expect(send).toHaveBeenCalledWith(MessageType.CANCEL_NATIVE_TASK, {
       workingDir: '/project', rootSessionId: 'root', rootRunId: 'run', taskId: 'task',
+    });
+  });
+
+  describe('the message box of a running task', () => {
+    const placeholder = () => i18n.t('childChat.steerPlaceholder', { ns: 'chat' });
+    const scope = { workingDir: '/project', rootSessionId: 'root', rootRunId: 'run', taskId: 'task', childSessionId: 'chat' };
+    const push = (payload: Record<string, unknown>) => act(() => { pushes.handlers.forEach(handler => handler({ payload })); });
+    const waiting = { messageId: 'm1', content: 'use the other file', createdAt: '2026-11-05T00:00:00.000Z' };
+
+    it('sends what is written with Enter and keeps a new line for Shift+Enter', async () => {
+      send.mockResolvedValue({ message: waiting, waiting: [waiting] });
+      render(<ChildChatBar parent={parent} active />);
+      const box = screen.getByRole('textbox', { name: placeholder() }) as HTMLTextAreaElement;
+      fireEvent.change(box, { target: { value: 'use the other file' } });
+      fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+      expect(send).not.toHaveBeenCalled();
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expect(send).toHaveBeenCalledWith(MessageType.STEER_NATIVE_TASK, { ...scope, content: 'use the other file' });
+      await waitFor(() => expect(box.value).toBe(''));
+      expect(screen.getByText('use the other file')).toBeTruthy();
+      expect(screen.getByText(i18n.t('childChat.steerWaiting', { ns: 'chat' }), { selector: 'span' })).toBeTruthy();
+    });
+
+    it('does not send an empty message and does not send while an IME composes', () => {
+      render(<ChildChatBar parent={parent} active />);
+      const box = screen.getByRole('textbox', { name: placeholder() });
+      const sendButton = screen.getByRole('button', { name: i18n.t('childChat.steerSend', { ns: 'chat' }) }) as HTMLButtonElement;
+      expect(sendButton.disabled).toBe(true);
+      fireEvent.change(box, { target: { value: 'hello' } });
+      fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 });
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('keeps the text and shows the refusal when the core refuses', async () => {
+      send.mockRejectedValue(new Error('This task is no longer running.'));
+      render(<ChildChatBar parent={parent} active />);
+      const box = screen.getByRole('textbox', { name: placeholder() }) as HTMLTextAreaElement;
+      fireEvent.change(box, { target: { value: 'too late' } });
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('childChat.steerSend', { ns: 'chat' }) }));
+      expect((await screen.findByRole('alert')).textContent).toBe('This task is no longer running.');
+      expect(box.value).toBe('too late');
+    });
+
+    it('has no box when the task is not running and points to the parent chat', () => {
+      render(<ChildChatBar parent={parent} active={false} />);
+      expect(screen.queryByRole('textbox')).toBeNull();
+      expect(screen.getByText(i18n.t('childChat.followUpHint', { ns: 'chat' }))).toBeTruthy();
+    });
+
+    it('shows the waiting messages of its own chat only, and withdraws one back into the box', async () => {
+      render(<ChildChatBar parent={parent} active />);
+      push({ sessionId: 'other', taskId: 'task', waiting: [{ ...waiting, content: 'not mine' }], returned: [] });
+      expect(screen.queryByText('not mine')).toBeNull();
+      push({ sessionId: 'chat', taskId: 'task', waiting: [waiting], returned: [] });
+      expect(screen.getByText('use the other file')).toBeTruthy();
+      send.mockResolvedValue({ message: waiting, waiting: [] });
+      fireEvent.click(screen.getByRole('button', { name: i18n.t('childChat.steerWithdraw', { ns: 'chat' }) }));
+      expect(send).toHaveBeenCalledWith(MessageType.CANCEL_NATIVE_TASK_STEER, { ...scope, messageId: 'm1' });
+      await waitFor(() => expect((screen.getByRole('textbox', { name: placeholder() }) as HTMLTextAreaElement).value).toBe('use the other file'));
+      expect(screen.queryByRole('button', { name: i18n.t('childChat.steerWithdraw', { ns: 'chat' }) })).toBeNull();
+    });
+
+    it('puts a message the task never read back into the box, after what is already there', () => {
+      const { rerender } = render(<ChildChatBar parent={parent} active />);
+      const box = () => screen.getByRole('textbox', { name: placeholder() }) as HTMLTextAreaElement;
+      fireEvent.change(box(), { target: { value: 'draft' } });
+      push({ sessionId: 'chat', taskId: 'task', waiting: [], returned: [waiting] });
+      expect(box().value).toBe('draft\n\nuse the other file');
+      expect(screen.getByRole('status').textContent).toBe(i18n.t('childChat.steerReturned', { ns: 'chat' }));
+      // The task is over, but the text it never read is still there to copy.
+      rerender(<ChildChatBar parent={parent} active={false} />);
+      expect(box().value).toBe('draft\n\nuse the other file');
+      expect((screen.getByRole('button', { name: i18n.t('childChat.steerSend', { ns: 'chat' }) }) as HTMLButtonElement).disabled).toBe(true);
     });
   });
 });

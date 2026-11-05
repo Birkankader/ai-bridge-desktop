@@ -1086,6 +1086,8 @@ mod tests {
             MessageType::TOOL_RESPONSE,
             MessageType::STOP_SESSION,
             MessageType::CANCEL_NATIVE_TASK,
+            MessageType::STEER_NATIVE_TASK,
+            MessageType::CANCEL_NATIVE_TASK_STEER,
             MessageType::GET_VERSION,
         ] {
             assert!(refusal(kind.as_str()).is_none(), "{kind}");

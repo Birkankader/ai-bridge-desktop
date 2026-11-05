@@ -1253,7 +1253,14 @@
   "childChat": {
     "notice": "Dieser Chat wurde von einem anderen Chat gestartet, der ihn steuert. Sie können zusehen und seine Fragen beantworten.",
     "stop": "Diese Aufgabe stoppen",
-    "backToParent": "Zurück zum übergeordneten Chat"
+    "backToParent": "Zurück zum übergeordneten Chat",
+    "steerPlaceholder": "Nachricht an diese Aufgabe…",
+    "steerSend": "Senden",
+    "steerHint": "Sie liest Ihre Nachricht nach ihrem aktuellen Schritt.",
+    "steerWaiting": "Wartet auf den nächsten Schritt der Aufgabe",
+    "steerWithdraw": "Zurückziehen",
+    "steerReturned": "Die Aufgabe endete, bevor sie Ihre Nachricht gelesen hat.",
+    "followUpHint": "Um dieser Aufgabe mehr zu sagen, bitten Sie den übergeordneten Chat, sie fortzusetzen."
   },
   "goal": {
     "status": {

@@ -101,6 +101,9 @@ pub struct NativeTask {
     /// The child's last note of what it does and why (`report_progress`); absent until it wrote one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<Value>,
+    /// How many messages the user wrote to this task while it ran (`steer_message`); absent when none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_messages: Option<u32>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

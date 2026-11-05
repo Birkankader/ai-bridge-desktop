@@ -2,6 +2,7 @@
 mod api;
 pub mod concurrency;
 pub mod report;
+mod steer;
 pub mod types;
 mod validation;
 use super::{config, lock, store, NativeRuntime, Run, Turn};
@@ -375,6 +376,8 @@ pub struct Child {
     pub continuation: Mutex<Option<super::apply::Continuation>>,
     /// The files those changes touched, which the result must list even when Git ignores them.
     pub carried_paths: Mutex<Vec<PathBuf>>,
+    /// Messages the user wrote to this task, waiting for its next step (`steer.rs`).
+    pub steers: Mutex<steer::Steers>,
 }
 impl Child {
     /// Whether `root` is still the worktree prepared for this child. A child without one only reads
@@ -747,6 +750,7 @@ impl Group {
             operation: Mutex::new(None),
             continuation: Mutex::new(continuation),
             carried_paths: Mutex::new(Vec::new()),
+            steers: Mutex::new(steer::Steers::default()),
         });
         let mut task = json!({"taskId":id,"rootSessionId":self.root_session,"rootRunId":self.root_run,"childSessionId":session,"childRunId":run,"parentSessionId":self.root_session,"launchToolCallId":call,"depth":1,"title":launch.title,"status":"queued","createdAt":crate::time::iso_now(),"deadlineAt":launch.timeout_seconds.map(deadline),"continuedFrom":launch.continue_from,"limits":{"maxRequests":launch.max_requests,"maxToolCalls":launch.max_tool_calls,"maxContextJsonBytes":CHILD_CONTEXT},"consumed":{"requests":0,"toolCalls":0,"contextJsonBytes":0},"usage":empty_usage(),"readOnly":read_only});
         if let Some(worktree) = &worktree {
@@ -912,6 +916,8 @@ impl Group {
             let turn=Turn{session_id:child.session_id.clone(),working_dir:self.cwd.clone(),content,attachments:vec![],message_id:uuid::Uuid::new_v4().to_string(),mode:Some(if child.read_only {"plan"}else{"ask_before_edit"}.into()),roots:vec![prepared.tree],operation:None,goal:None,origin:None};
             runtime.execute_owned(turn,&limiter,Some((self.clone(),child.clone()))).await
         }.await;
+        // A message the task never read goes back to the user before anything else about the end.
+        self.return_steers(&child);
         if let Some(worktree)=child.worktree.as_ref().filter(|_|child.prepared.load(Ordering::SeqCst)) {
             if let Ok(runtime)=self.runtime() {
                 #[cfg(test)]
@@ -959,6 +965,7 @@ impl Group {
         }).catch_unwind().await;
         let result = attempted.unwrap_or_else(|_| {
             self.latch_unsafe();
+            self.return_steers(&child);
             Err(
                 "Native child execution panicked; inspect retained worktree and saved evidence"
                     .into(),
@@ -1387,6 +1394,9 @@ impl Group {
         self.emit_locked(&mut state, json!({"type":"delegation_finished","group":{}}))
     }
     fn finish_child(&self, child: &Child, result: Result<(), String>) {
+        // Every end of a task comes here, a queued one that is cancelled included: what the user wrote
+        // and the task never read goes back to the windows on its chat, and the list takes no more.
+        self.return_steers(child);
         let unrecorded = {
             let journal = lock(&child.journal);
             journal

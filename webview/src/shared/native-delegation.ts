@@ -165,6 +165,8 @@ export interface NativeTask {
   workspace?: NativeTaskWorkspace;
   /** The child's latest note of what it is doing and why (`report_progress`), shown as written. */
   progress?: { doing: string; why?: string; at: string };
+  /** How many messages the user wrote to this task while it ran (`steer_message`); absent when none. */
+  userMessages?: number;
   error?: string;
   pendingPermission?: {
     requestId: string;

@@ -1253,7 +1253,14 @@
   "childChat": {
     "notice": "Este chat foi iniciado por outro chat, que o dirige. Você pode acompanhá-lo e responder ao que ele perguntar.",
     "stop": "Parar esta tarefa",
-    "backToParent": "Voltar ao chat principal"
+    "backToParent": "Voltar ao chat principal",
+    "steerPlaceholder": "Escreva para esta tarefa…",
+    "steerSend": "Enviar",
+    "steerHint": "Ela lê sua mensagem depois da etapa atual.",
+    "steerWaiting": "Aguardando a próxima etapa da tarefa",
+    "steerWithdraw": "Retirar",
+    "steerReturned": "A tarefa terminou antes de ler sua mensagem.",
+    "followUpHint": "Para dizer mais a esta tarefa, peça ao chat principal que a continue."
   },
   "goal": {
     "status": {
