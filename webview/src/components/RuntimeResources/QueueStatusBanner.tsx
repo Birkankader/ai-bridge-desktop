@@ -72,9 +72,13 @@ export function QueueStatusBanner() {
   const [heldTexts, setHeldTexts] = useState<Record<string, string>>({});
   const [heldBusy, setHeldBusy] = useState(false);
   const heldBusyRef = useRef(false);
-  // Escape cancels an edit; the composer's Escape (stop the reply) stands aside meanwhile.
-  useEscapeLayer(editing !== null || heldEdit !== null);
   const tasks = (pendingTasks.length ? pendingTasks : runtimeTask && ['queued', 'starting'].includes(runtimeTask.state) ? [runtimeTask] : []).filter(task => !task.native?.nativeTaskId);
+  // Escape cancels an edit; the composer's Escape (stop the reply) stands aside meanwhile. Only an
+  // editor that is on screen counts: a message that started or was sent elsewhere takes its row, and
+  // with it the claim on Escape, away.
+  const editorOpen = (editing !== null && tasks.some(task => task.id === editing.id))
+    || (heldEdit !== null && heldMessages.some(held => held.userMessageId === heldEdit.id));
+  useEscapeLayer(editorOpen);
   const editable = tasks.filter(task => task.state === 'queued' && !task.steering && task.userMessageId);
   const selected = editable.filter(task => selectedIds.includes(task.id));
   // Picking rows only means something when there are two to merge.
@@ -111,6 +115,12 @@ export function QueueStatusBanner() {
     const row = messages.find(message => message.uuid === task.userMessageId);
     return queued?.content ?? (row ? getTextContent(row) : '');
   };
+  // The editor unmounts when it closes, which would drop focus to the page: it goes back to the row.
+  const focusRow = (selector: string) => queueMicrotask(() => {
+    const target = document.querySelector<HTMLElement>(selector);
+    target?.focus();
+  });
+  const closeEdit = (id: string) => { setEditing(null); focusRow(`[data-queue-task="${id}"] button[aria-expanded]`); };
   const saveEdit = async (task: RuntimeTask) => {
     if (!editing || editing.id !== task.id || busyRef.current || isConnected === false) return;
     const { text } = editing;
@@ -119,7 +129,7 @@ export function QueueStatusBanner() {
     setFailure(null);
     try {
       await send(MessageType.UPDATE_QUEUED_TASK, { taskId: task.id, content: text });
-      setEditing(null);
+      closeEdit(task.id);
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : String(reason);
       if (message === LEFT_THE_QUEUE) {
@@ -128,7 +138,7 @@ export function QueueStatusBanner() {
         const placed = restoreToComposer?.(text) ?? false;
         const copied = placed ? false : await navigator.clipboard?.writeText(text).then(() => true, () => false) ?? false;
         setFailure(placed ? labels.editStarted : copied ? labels.editStartedCopied : message);
-        setEditing(null);
+        closeEdit(task.id);
       } else {
         setFailure(message);
       }
@@ -145,12 +155,16 @@ export function QueueStatusBanner() {
       }
     } finally { heldBusyRef.current = false; setHeldBusy(false); }
   };
+  const closeHeldEdit = () => {
+    if (heldEdit) focusRow(`[data-held-message="${heldEdit.id}"] button[aria-label^="${labels.edit}"]`);
+    setHeldEdit(null);
+  };
   const saveHeldEdit = () => {
     if (heldEdit && heldEdit.text.trim()) {
       const { id, text } = heldEdit;
       setHeldTexts(previous => ({ ...previous, [id]: text }));
     }
-    setHeldEdit(null);
+    closeHeldEdit();
   };
   const heldPreview = (held: HeldMessage) => parseUserContent(heldTexts[held.userMessageId] ?? held.content).text || labels.queuedAttachment;
   if (!tasks.length && !heldMessages.length && !failure && !runtimeTaskError) return null;
@@ -237,7 +251,7 @@ export function QueueStatusBanner() {
               {/* An open row shows the whole message where its first line was. */}
               {isEditing
                 ? <EditBox label={labels.editLabel} text={editing.text} onChange={value => setEditing({ id: task.id, text: value })}
-                  onSave={() => void saveEdit(task)} onCancel={() => setEditing(null)} />
+                  onSave={() => void saveEdit(task)} onCancel={() => closeEdit(task.id)} />
                 : <span dir="auto" title={open ? undefined : text} className={cn('min-w-0 flex-1 text-start text-[0.9615rem] text-text-primary',
                   open ? 'message-queue__text whitespace-pre-wrap py-[2px] [overflow-wrap:anywhere]' : 'truncate')}>{text}</span>}
               {activity && <span role="status" aria-label={activity} title={activity}
@@ -245,7 +259,7 @@ export function QueueStatusBanner() {
                 <span aria-hidden="true" className="h-[6px] w-[6px] rounded-full bg-text-link motion-safe:animate-pulse" />
                 <span aria-hidden="true">{activity}</span>
               </span>}
-              <div className="message-queue__actions flex shrink-0 items-center gap-[2px]">
+              {!isEditing && <div className="message-queue__actions flex shrink-0 items-center gap-[2px]">
                 {canSteer && <button type="button" disabled={locked} title={labels.steerHint}
                   onClick={() => void perform(MessageType.STEER_QUEUED_TASK, { taskId: task.id })}
                   className={cn('me-[2px] inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] bg-accent-primary-subtle px-[8px] text-[0.923rem] font-semibold text-text-link',
@@ -258,12 +272,12 @@ export function QueueStatusBanner() {
                   onClick={() => void perform(task.state === 'queued' ? MessageType.CANCEL_QUEUED_TASK : MessageType.STOP_RUNTIME_TASK, { taskId: task.id })}>
                   <XMarkIcon className="h-[15px] w-[15px]" />
                 </button>
-              </div>
+              </div>}
             </div>
             {isEditing && <div className="flex items-center gap-[2px] pb-[4px] ps-[36px]">
                 <button type="button" className={cn(textButton, 'text-text-link')} disabled={disabled} onClick={() => void saveEdit(task)}>
                   <CheckIcon className="h-[14px] w-[14px]" aria-hidden="true" />{labels.save}</button>
-                <button type="button" className={textButton} onClick={() => setEditing(null)}>{labels.cancelEdit}</button>
+                <button type="button" className={textButton} onClick={() => closeEdit(task.id)}>{labels.cancelEdit}</button>
             </div>}
             {open && !isEditing && movableIndex >= 0 && <div className="flex flex-wrap items-center gap-[2px] pb-[4px] ps-[36px]">
                 <button type="button" className={textButton} disabled={!canEdit}
@@ -283,8 +297,9 @@ export function QueueStatusBanner() {
     </>}
     {!!heldMessages.length && <div data-held-messages className={cn('border-t border-border-subtle', !tasks.length && 'border-t-0')}>
       <div className="flex h-[34px] items-center gap-[8px] px-[12px]">
-        <span className="shrink-0 text-text-primary" title={labels.heldHint}>{labels.held}</span>
+        <span className="min-w-0 truncate text-text-primary" title={labels.heldHint}>{labels.held}</span>
         <span className="shrink-0 rounded-full bg-surface-hover px-[7px] text-[0.846rem] leading-[18px] tabular-nums text-text-secondary">{heldMessages.length}</span>
+        <span className="sr-only" role="status">{labels.held}: {heldMessages.length}</span>
         <button type="button" className={cn(textButton, 'ms-auto')} disabled={heldBusy || isConnected === false || !sendHeldMessage}
           onClick={() => void sendHeld(heldMessages)}>{labels.sendAllHeld}</button>
       </div>
@@ -296,13 +311,13 @@ export function QueueStatusBanner() {
             <div className={cn('flex min-h-[32px] gap-[6px] ps-[8px] pe-[4px]', editingHeld ? 'items-start py-[4px]' : 'items-center')}>
               {editingHeld
                 ? <EditBox label={labels.editLabel} text={heldEdit.text} onChange={value => setHeldEdit({ id: held.userMessageId, text: value })}
-                  onSave={saveHeldEdit} onCancel={() => setHeldEdit(null)} />
+                  onSave={saveHeldEdit} onCancel={closeHeldEdit} />
                 : <span dir="auto" title={heldPreview(held)} className="min-w-0 flex-1 truncate text-start text-[0.9615rem] text-text-primary">{heldPreview(held)}</span>}
               <div className="flex shrink-0 items-center gap-[2px]">
                 {editingHeld
                   ? <>
                     <button type="button" className={cn(textButton, 'text-text-link')} onClick={saveHeldEdit}>{labels.save}</button>
-                    <button type="button" className={textButton} onClick={() => setHeldEdit(null)}>{labels.cancelEdit}</button>
+                    <button type="button" className={textButton} onClick={closeHeldEdit}>{labels.cancelEdit}</button>
                   </>
                   : <>
                     <button type="button" className={cn(textButton, 'font-semibold text-text-link')} aria-label={`${labels.sendHeld} ${index + 1}`}

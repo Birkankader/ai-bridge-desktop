@@ -147,11 +147,30 @@ async fn the_waiting_list_is_written_as_the_queue_changes_and_removed_when_it_is
     rig.services.native_queue.flush();
     assert_eq!(read(&path)["waiting"][0]["prompt"]["content"], "B edited");
 
-    // A message that started leaves the file.
+    // A message that is starting stays in the file: its journal record does not exist yet.
     rig.services
         .tasks
         .limiter()
         .release(SESSION, crate::tasks::Outcome::Completed, None);
+    rig.services.native_queue.flush();
+    assert_eq!(ids(&read(&path)["waiting"]), ["b", "c"]);
+    // It leaves once its turn is named, which comes after the journal has it.
+    rig.services
+        .tasks
+        .limiter()
+        .set_native(
+            SESSION,
+            &task.id,
+            crate::tasks::types::NativeTaskRelationship {
+                runtime_id: "native".into(),
+                root_session_id: SESSION.into(),
+                root_run_id: "run".into(),
+                native_task_id: None,
+                pending_permission_count: Some(0),
+            },
+            None,
+        )
+        .unwrap();
     rig.services.native_queue.flush();
     assert_eq!(ids(&read(&path)["waiting"]), ["c"]);
 
@@ -394,4 +413,21 @@ async fn a_deleted_chat_is_forgotten() {
     assert_eq!(next.native_queue.held_messages(SESSION).len(), 2);
     next.native_queue.forget(SESSION);
     assert!(next.native_queue.held_messages(SESSION).is_empty());
+}
+
+#[tokio::test]
+async fn a_forgotten_chat_is_not_written_back_after_its_folder_is_gone() {
+    let rig = TestRig::new();
+    let cwd = chat(&rig, "p");
+    queue_three(&rig, &cwd).await;
+    rig.services.native_queue.flush();
+    let next = next_run(&rig);
+    next.native_queue.ready().await;
+    assert_eq!(next.native_queue.held_messages(SESSION).len(), 2);
+    let path = queue_path(&rig, &cwd, SESSION);
+    // A delete forgets the chat before it removes the folder, and no later pass recreates it.
+    next.native_queue.forget(SESSION);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    next.native_queue.flush();
+    assert!(!path.parent().unwrap().exists());
 }

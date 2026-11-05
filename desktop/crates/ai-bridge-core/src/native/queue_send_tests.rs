@@ -174,7 +174,9 @@ async fn an_edited_waiting_message_starts_with_the_edited_text_and_every_view_is
     rig.services.native_queue.flush();
     let document: Value =
         serde_json::from_slice(&std::fs::read(queue_file(&rig, &cwd, session)).unwrap()).unwrap();
-    assert_eq!(document["waiting"][0]["prompt"]["content"], "edited second");
+    // The first message is still starting (held before its run is registered), so it is listed
+    // ahead of the edited one: a quit in that window must not lose it.
+    assert_eq!(document["waiting"][1]["prompt"]["content"], "edited second");
 
     let _ = release.send(());
     wait_event(&rig, "turn_ended").await;
@@ -245,8 +247,9 @@ async fn waiting_messages_come_back_held_after_a_restart_and_are_sent_only_when_
     rig.services.shutdown();
     let file = queue_file(&rig, &cwd, session);
     let document: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    assert_eq!(ids(&document["waiting"]), ["u2", "u3"]);
-    assert_eq!(document["waiting"][0]["goal"], "the second works");
+    // `u1` is still starting, with no `turn_started` record yet: it stays on disk too.
+    assert_eq!(ids(&document["waiting"]), ["u1", "u2", "u3"]);
+    assert_eq!(document["waiting"][1]["goal"], "the second works");
 
     // The next run.
     let next = Services::with_user_env(
@@ -275,9 +278,9 @@ async fn waiting_messages_come_back_held_after_a_restart_and_are_sent_only_when_
     )
     .await;
     assert_eq!(listed["queuedMessages"], json!([]));
-    assert_eq!(ids(&listed["heldMessages"]), ["u2", "u3"]);
-    assert_eq!(listed["heldMessages"][0]["content"], "second text");
-    assert_eq!(listed["heldMessages"][0]["goal"], "the second works");
+    assert_eq!(ids(&listed["heldMessages"]), ["u1", "u2", "u3"]);
+    assert_eq!(listed["heldMessages"][1]["content"], "second text");
+    assert_eq!(listed["heldMessages"][1]["goal"], "the second works");
     // Nothing started by itself.
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(rig
@@ -340,18 +343,20 @@ async fn waiting_messages_come_back_held_after_a_restart_and_are_sent_only_when_
         json!({ "sessionId": session }),
     )
     .await;
-    assert_eq!(ids(&listed["heldMessages"]), ["u3"]);
+    assert_eq!(ids(&listed["heldMessages"]), ["u1", "u3"]);
 
-    // The other is removed without being sent.
-    let removed = ask(
-        &next_router,
-        &rig,
-        window,
-        "DELETE_NATIVE_HELD_MESSAGE",
-        json!({ "sessionId": session, "userMessageId": "u3" }),
-    )
-    .await;
-    assert!(removed.get("error").is_none(), "{removed}");
+    // The others are removed without being sent.
+    for id in ["u1", "u3"] {
+        let removed = ask(
+            &next_router,
+            &rig,
+            window,
+            "DELETE_NATIVE_HELD_MESSAGE",
+            json!({ "sessionId": session, "userMessageId": id }),
+        )
+        .await;
+        assert!(removed.get("error").is_none(), "{removed}");
+    }
     let listed = ask(
         &next_router,
         &rig,

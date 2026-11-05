@@ -96,7 +96,8 @@ export function ChildChatSteerBox({ parent, workingDir, active }: Props) {
       <div className="flex items-end gap-2">
         <textarea
           aria-label={placeholder}
-          aria-describedby="child-chat-steer-hint"
+          aria-describedby={active ? 'child-chat-steer-hint' : undefined}
+          readOnly={!active}
           dir="auto"
           rows={Math.min(6, Math.max(2, text.split('\n').length))}
           value={text}
@@ -109,14 +110,15 @@ export function ChildChatSteerBox({ parent, workingDir, active }: Props) {
           {t('childChat.steerSend')}
         </button>
       </div>
-      <p id="child-chat-steer-hint" className="m-0 text-[0.846rem] text-text-tertiary">{t('childChat.steerHint')}</p>
+      {/* Once the task is over nothing will read a message, so the promise goes with it. */}
+      {active && <p id="child-chat-steer-hint" className="m-0 text-[0.846rem] text-text-tertiary">{t('childChat.steerHint')}</p>}
+      {waiting.length > 0 && <p className="m-0 text-[0.846rem] text-text-tertiary">{t('childChat.steerWaiting')}</p>}
       {waiting.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('childChat.steerWaiting')}>
           {waiting.map(item => (
             <li key={item.messageId} className="flex items-start gap-2">
               <span className="min-w-0 flex-1 text-[0.923rem] text-text-secondary">
-                <span className="block text-[0.846rem] text-text-tertiary">{t('childChat.steerWaiting')}</span>
-                <span dir="auto" className="line-clamp-2 whitespace-pre-wrap break-words">{item.content}</span>
+                <span dir="auto" title={item.content} className="line-clamp-2 whitespace-pre-wrap break-words">{item.content}</span>
               </span>
               <button type="button" className={buttonClass} onClick={() => withdraw(item)}>{t('childChat.steerWithdraw')}</button>
             </li>

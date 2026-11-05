@@ -627,6 +627,16 @@ describe('archived chats', () => {
     expect(hoisted.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 's1', archived: true });
   });
 
+  it('are archived from the row menu without dropping the keyboard to the page', async () => {
+    provide([]);
+    hoisted.sessions = [chat('s1', 'Update the site card'), chat('s2', 'Old idea'), chat('s3', 'Another idea')];
+    renderRail();
+    fireEvent.click(within(openMenu('Old idea')).getByRole('menuitem', { name: 'Archive' }));
+    pushMarks({ archivedSessions: { s2: archivedAt } });
+    await waitFor(() => expect(rowIds()).toEqual(['s1', 's3']));
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-rail-session')).toBe('s3'));
+  });
+
   it('are listed per environment in a dialog, which unarchives and opens', async () => {
     provide([]);
     hoisted.index.mockImplementation((_dir: string, _nested: boolean, _range: unknown, _workspace: unknown, archived?: string) => Promise.resolve(
@@ -647,6 +657,8 @@ describe('archived chats', () => {
     fireEvent.click(within(dialog.querySelector('[data-archived-session="x2"]') as HTMLElement).getByRole('button', { name: 'Unarchive' }));
     expect(hoisted.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 'x2', archived: false });
     expect(dialog.querySelector('[data-archived-session="x2"]')).toBeNull();
+    // The button that was pressed left with its row: focus went to the row that stays.
+    await waitFor(() => expect(dialog.querySelector('[data-archived-session="x1"]')?.contains(document.activeElement)).toBe(true));
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
     expect(screen.queryByRole('dialog', { name: 'Archived chats in site' })).not.toBeInTheDocument();
@@ -715,6 +727,11 @@ describe('sorting and filtering the rail', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'Last activity' })).toBeChecked();
     expect(screen.getByRole('menuitemcheckbox', { name: 'All agents' })).toBeChecked();
     expect(document.querySelector('[data-rail-view-dot]')).toBeNull();
+    // The button says it is open, and the group captions are text, not disabled items.
+    expect(screen.getByRole('button', { name: 'Sort and filter chats' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menu', { name: 'Sort and filter chats' })).toHaveTextContent('Sort by');
+    expect(screen.queryByRole('menuitem', { name: 'Sort by' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Show' })).toBeNull();
   });
 
   it('orders by title, shows a dot, remembers the choice, and asks for the whole list', async () => {

@@ -181,8 +181,12 @@ fn interrupt_with_queued(ctx: &Ctx, task_id: &str) -> Result<(), TaskError> {
     match &running.native {
         // The turn of a built-in chat: the run is interrupted, its background processes are not.
         Some(native) if native.native_task_id.is_none() => {
-            limiter.mark_stopping(&running.id);
-            ctx.services.native.interrupt_turn(&native.root_session_id);
+            // Marked only when a run was there to interrupt: between the turn becoming
+            // `Running` and its run being registered there is none, and a task left `Stopping`
+            // with its reply going on would stop nothing.
+            if ctx.services.native.interrupt_turn(&native.root_session_id) {
+                limiter.mark_stopping(&running.id);
+            }
         }
         // A delegated child is not the chat's turn.
         Some(_) => {}
@@ -1001,6 +1005,44 @@ mod tests {
         let missing = answer(&rig, "INTERRUPT_WITH_QUEUED_TASK", json!({})).await;
         assert_eq!(payload(&missing)["error"], "taskId is required");
         assert_eq!(cli.interrupts.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn interrupt_with_a_queued_message_does_not_mark_a_native_turn_that_has_no_run_yet() {
+        // The turn is `Running` but its run is not registered: there is nothing to interrupt, so
+        // the task must not be left `Stopping` with its reply going on.
+        let rig = TestRig::new();
+        rig.services.tasks.limiter().set_limit(1).unwrap();
+        let work = Arc::new(AtomicUsize::new(0));
+        let limiter = rig.services.tasks.limiter().clone();
+        let first = user_turn(&rig, "s", "first", counting(&work));
+        let second = user_turn(&rig, "s", "second", counting(&work));
+        flush().await;
+        limiter
+            .set_native(
+                "s",
+                &first.id,
+                crate::tasks::types::NativeTaskRelationship {
+                    runtime_id: "native".into(),
+                    root_session_id: "s".into(),
+                    root_run_id: "run".into(),
+                    native_task_id: None,
+                    pending_permission_count: Some(0),
+                },
+                None,
+            )
+            .unwrap();
+        let ack = answer(
+            &rig,
+            "INTERRUPT_WITH_QUEUED_TASK",
+            json!({ "taskId": second.id }),
+        )
+        .await;
+        assert_eq!(ack.kind, "ACK");
+        assert_eq!(
+            limiter.get(&first.id).unwrap().state,
+            RuntimeTaskState::Running
+        );
     }
 
     #[tokio::test]

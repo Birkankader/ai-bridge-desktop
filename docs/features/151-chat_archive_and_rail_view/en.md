@@ -30,7 +30,7 @@ Child chats have no archive of their own: they follow their parent's row.
 
 Each environment's ⋮ menu has **Archived chats…**. It opens a dialog with that environment's
 archived chats, the most recently archived first. Each row shows the title, the agent when it is
-not the default one, and **Archived** with the date. Three buttons act on a row:
+not the default one, and **Archived** with how long ago. Three buttons act on a row:
 
 - **Open** moves the window to the chat.
 - **Unarchive** puts it back on the rail.

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MessageType } from '@/shared';
+import { isEscapeLayerOpen } from '@/components/escapeLayer';
 import { QueueStatusBanner } from '../QueueStatusBanner';
 /** A queued task as these tests build and mutate it. */
 interface MockTask { id: string; state: string; sessionId: string; userMessageId?: string; steering?: boolean }
@@ -187,11 +188,11 @@ it('edits the text of a waiting message and saves it by task ID', async () => {
     { taskId: 'pending-task', content: 'A better instruction' }));
   await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
 });
-it('keeps Save and Cancel next to the edit box when the details are closed meanwhile', async () => {
+it('keeps Save and Cancel next to the edit box, with its row actions out of the way', async () => {
   render(<QueueStatusBanner />);
   openActions();
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Message actions 1' }));
+  expect(screen.queryByRole('button', { name: 'Message actions 1' })).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'Message text' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -334,4 +335,50 @@ it('sends all held messages in order, one after the other, and stops at a refusa
   release();
   await waitFor(() => expect(order).toEqual(['h1', 'h2']));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Send all' })).toBeEnabled());
+});
+
+// --- the editor and the Escape key ---------------------------------------------------------------
+
+it('lets Escape go back to the composer when the message being edited has started', () => {
+  const view = render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(isEscapeLayerOpen()).toBe(true);
+  // The message started: its row is gone, and so is the claim on Escape.
+  mocks.state.pendingTask = null;
+  mocks.state.pendingTasks = [];
+  mocks.state.runtimeTask = { id: 'pending-task', state: 'running', sessionId: 's' };
+  view.rerender(<QueueStatusBanner />);
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  expect(isEscapeLayerOpen()).toBe(false);
+});
+it('lets Escape go back when the held message being edited was sent elsewhere', () => {
+  holdTwo();
+  const view = render(<QueueStatusBanner />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit 1' }));
+  expect(isEscapeLayerOpen()).toBe(true);
+  mocks.state.heldMessages = [held('h2', 'Second held')];
+  view.rerender(<QueueStatusBanner />);
+  expect(isEscapeLayerOpen()).toBe(false);
+});
+it('offers no Send now or Remove over a row whose text is being edited', () => {
+  render(<QueueStatusBanner />);
+  expect(screen.getByRole('button', { name: 'Send now' })).toBeInTheDocument();
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.queryByRole('button', { name: 'Send now' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove from queue 1' })).not.toBeInTheDocument();
+});
+it('puts focus back on the row when an edit is cancelled', async () => {
+  render(<QueueStatusBanner />);
+  openActions();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Message actions 1' })).toHaveFocus());
+});
+it('announces the held messages that came back', () => {
+  holdTwo();
+  render(<QueueStatusBanner />);
+  const section = document.querySelector('[data-held-messages]') as HTMLElement;
+  expect(within(section).getByRole('status')).toHaveTextContent('From before the restart: 2');
 });

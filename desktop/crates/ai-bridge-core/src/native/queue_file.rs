@@ -447,6 +447,9 @@ impl QueueKeeper {
 
     /// The chat was deleted; its folder goes with it.
     pub fn forget(&self, session: &str) {
+        // Behind `writing`, so no pass for this chat is in flight and none can bring the folder
+        // back; call it before the folder is removed.
+        let _writing = lock(&self.writing);
         lock(&self.chats).remove(session);
     }
 

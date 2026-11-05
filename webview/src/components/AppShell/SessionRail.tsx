@@ -134,7 +134,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
   // The rail's order and agent filter: a per-viewer convenience, like the width.
   const [view, setView] = useState<RailView>(readRailView);
-  const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null);
+  const [viewMenu, setViewMenu] = useState<{ x: number; y: number; rtl: boolean } | null>(null);
   const viewRef = useRef<HTMLButtonElement>(null);
   const [archiveFor, setArchiveFor] = useState<Environment | null>(null);
   const changeView = (change: Partial<RailView>) => {
@@ -483,7 +483,10 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   };
   const openViewMenu = () => {
     const box = viewRef.current?.getBoundingClientRect();
-    setViewMenu({ x: box?.right ?? 0, y: box?.bottom ?? 0 });
+    // The button is at the inline end of its row: the menu hangs back over the row, whichever way
+    // the page reads.
+    const rtl = !!viewRef.current && getComputedStyle(viewRef.current).direction === 'rtl';
+    setViewMenu({ x: (rtl ? box?.left : box?.right) ?? 0, y: box?.bottom ?? 0, rtl });
   };
   const sortItem = (sort: RailSort, label: string): RailMenuEntry => ({
     id: `sort-${sort}`, label, checked: view.sort === sort, onSelect: () => changeView({ sort }),
@@ -492,12 +495,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     id: `agent-${agent}`, label, checked: view.agent === agent, onSelect: () => changeView({ agent }),
   });
   const viewMenuItems: RailMenuEntry[] = [
-    { id: 'sort-caption', label: t('rail.sortCaption'), disabled: true, onSelect: () => {} },
+    { id: 'sort-caption', caption: t('rail.sortCaption') },
     sortItem('activity', t('rail.sortActivity')),
     sortItem('created', t('rail.sortCreated')),
     sortItem('title', t('rail.sortTitle')),
     { id: 'view-separator', separator: true },
-    { id: 'show-caption', label: t('rail.showCaption'), disabled: true, onSelect: () => {} },
+    { id: 'show-caption', caption: t('rail.showCaption') },
     agentItem('all', t('rail.viewAllAgents')),
     agentItem('native', t('rail.viewNative')),
     agentItem('other', t('rail.viewOther')),
@@ -630,7 +633,9 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           )}
         </button>
 
-        <label className="group/search flex h-[32px] items-center gap-2.5 rounded-[8px] px-2.5 text-text-secondary hover:bg-surface-hover focus-within:bg-surface-raised focus-within:shadow-token-sm">
+        <div className="group/search flex h-[32px] items-center gap-2.5 rounded-[8px] px-2.5 text-text-secondary hover:bg-surface-hover focus-within:bg-surface-raised focus-within:shadow-token-sm">
+          {/* A label holds one control; the view button sits beside it, not inside. */}
+          <label className="flex h-full min-w-0 flex-1 items-center gap-2.5">
           <span aria-hidden="true" className="grid w-[24px] shrink-0 place-items-center">
             <MagnifyingGlassIcon width={16} height={16} />
           </span>
@@ -649,11 +654,13 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           <kbd aria-hidden="true" className="shrink-0 font-mono text-[0.8462rem] text-text-tertiary opacity-0 group-hover/search:opacity-100 group-focus-within/search:opacity-100">
             {searchHint}
           </kbd>
+          </label>
           <button
             ref={viewRef}
             type="button"
             onClick={(event) => { event.preventDefault(); openViewMenu(); }}
             aria-haspopup="menu"
+            aria-expanded={viewMenu !== null}
             aria-label={t('rail.viewMenu')}
             title={t('rail.viewMenu')}
             data-rail-view-button
@@ -664,7 +671,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
               <span data-rail-view-dot aria-hidden="true" className="absolute end-[3px] top-[3px] h-[6px] w-[6px] rounded-full bg-accent-primary" />
             )}
           </button>
-        </label>
+        </div>
       </div>
 
       <div
@@ -812,7 +819,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           label={t('rail.viewMenu')}
           items={viewMenuItems}
           trigger={viewRef}
-          align="end"
+          align={viewMenu.rtl ? 'start' : 'end'}
           onClose={() => setViewMenu(null)}
         />
       )}

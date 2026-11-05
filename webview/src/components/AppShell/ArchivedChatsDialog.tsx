@@ -7,7 +7,8 @@ import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useApi } from '@/contexts/ApiContext';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import type { SessionMetaDto } from '@/dto';
-import { i18n, useTranslation } from '@/i18n';
+import { useTranslation } from '@/i18n';
+import { getRelativeTime } from '@/components/SessionList/utils';
 import { sessionToPath, withRootDir, withWorkingDir, withWorkspace } from '@/router/routes';
 import { MessageType } from '@/shared';
 import type { Environment } from './environments';
@@ -108,6 +109,7 @@ export function ArchivedChatsDialog({
     if (!confirmed) return;
     try {
       await api.sessions.destroy(session.id, session.sessionDir ?? mainProject);
+      focusAfterLeaving(session);
       setSessions(previous => previous.filter(row => row.id !== session.id));
       // The window must not stay on a chat that no longer exists.
       if (openSessionId !== null && session.id === openSessionId) onOpenChatDeleted?.();
@@ -118,7 +120,18 @@ export function ArchivedChatsDialog({
 
   const archivedOn = (session: SessionMetaDto) => {
     const at = Date.parse(marks.archived.get(session.id) ?? '');
-    return Number.isFinite(at) ? new Date(at).toLocaleDateString(i18n.language) : null;
+    return Number.isFinite(at) ? getRelativeTime(new Date(at)) : null;
+  };
+  // A row that leaves takes the focused button with it: focus goes to the next row, or to Close.
+  const focusAfterLeaving = (session: SessionMetaDto) => {
+    const at = rows.findIndex(row => row.id === session.id);
+    const neighbour = rows[at + 1] ?? rows[at - 1];
+    window.setTimeout(() => {
+      const target = neighbour
+        ? document.querySelector<HTMLElement>(`[data-archived-session="${neighbour.id}"] button`)
+        : null;
+      (target ?? closeRef.current)?.focus();
+    }, 0);
   };
   const button = 'h-[28px] rounded-[6px] px-2 text-[0.9231rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
@@ -155,13 +168,13 @@ export function ArchivedChatsDialog({
                 return (
                   <li key={session.id} data-archived-session={session.id} className="flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 hover:bg-surface-hover">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[1.0769rem] text-text-primary">{session.title}</div>
+                      <div title={session.title} className="truncate text-[1.0769rem] text-text-primary">{session.title}</div>
                       <div className="truncate text-[0.923rem] text-text-tertiary">
                         {[agent, when ? t('rail.archivedAt', { when }) : null].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                     <button type="button" className={button} onClick={() => open(session)}>{t('rail.open')}</button>
-                    <button type="button" className={button} onClick={() => marks.setArchived(session.id, false)}>{t('rail.unarchiveChat')}</button>
+                    <button type="button" className={button} onClick={() => { focusAfterLeaving(session); marks.setArchived(session.id, false); }}>{t('rail.unarchiveChat')}</button>
                     <button type="button" className={`${button} !text-state-error-fg`} onClick={() => { void remove(session); }}>
                       {tc('sessionList.deleteSession')}
                     </button>

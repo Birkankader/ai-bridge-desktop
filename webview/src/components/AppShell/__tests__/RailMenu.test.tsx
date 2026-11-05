@@ -38,6 +38,13 @@ describe('RailMenu - items', () => {
     expect(screen.getByRole('menuitem', { name: 'Gamma' })).toBeEnabled();
   });
 
+  it('draws a caption as plain text that is no item, so the arrows skip it', () => {
+    const { menu } = renderMenu({ items: [{ id: 'cap', caption: 'Sort by' }, { id: 'x', label: 'One', onSelect: () => select('x') }] });
+    expect(menu).toHaveTextContent('Sort by');
+    expect(screen.queryByRole('menuitem', { name: 'Sort by' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'One' })).toHaveFocus();
+  });
+
   it('runs the chosen item after closing, and a disabled one does nothing', () => {
     const { onClose } = renderMenu();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Alpha' }));

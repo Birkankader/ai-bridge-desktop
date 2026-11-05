@@ -129,6 +129,22 @@ export function RailChatList(props: Props) {
     index < limit || marks?.pinned.has(session.id) || keeps(session.id)
   ));
   const canShowMore = ordered.length > shown.length || hasMore;
+  // An archived row leaves the list, and the button that was focused leaves with it: focus goes to
+  // the neighbour that stays, so the keyboard does not start again from the page.
+  const archive = (session: SessionMetaDto) => {
+    if (!marks) return;
+    const archiving = !marks.archived.has(session.id);
+    if (archiving && !keeps(session.id)) {
+      const at = shown.findIndex(row => row.id === session.id);
+      const neighbour = shown[at + 1] ?? shown[at - 1];
+      if (neighbour) {
+        window.setTimeout(() => {
+          document.querySelector<HTMLElement>(`[data-rail-session="${neighbour.id}"]`)?.focus();
+        }, 0);
+      }
+    }
+    marks.setArchived(session.id, archiving);
+  };
   const showMore = () => {
     onLimitChange(limit + CHATS_MORE);
     if (hasMore && sessions.length < limit + CHATS_MORE) onLoadMore();
@@ -154,7 +170,7 @@ export function RailChatList(props: Props) {
             unread: marks.isUnread(session.id, session.updatedAt),
             onTogglePin: () => marks.setPinned(session.id, !marks.pinned.has(session.id)),
             archived: marks.archived.has(session.id),
-            onToggleArchive: () => marks.setArchived(session.id, !marks.archived.has(session.id)),
+            onToggleArchive: () => archive(session),
           } : {}),
         };
         return children

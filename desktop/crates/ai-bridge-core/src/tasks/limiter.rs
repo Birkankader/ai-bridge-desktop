@@ -905,8 +905,9 @@ impl TaskLimiter {
 
     /// The prompts of one session's messages that still wait, with their message ids, in queue
     /// order: what a built-in chat keeps on disk so a restart does not lose them. A message that is
-    /// starting is already being journaled and is left out, and so is one written into the running
-    /// turn; internal work has no prompt.
+    /// starting is kept too: admission still has to journal it, and a stop in that window must not
+    /// lose it. It leaves the list when the turn is named (`set_native`), which is reported like any
+    /// change. A message written into the running turn is left out, and internal work has no prompt.
     pub fn waiting_messages(&self, session_id: &str) -> Vec<(String, QueuedPrompt)> {
         let state = self.inner.lock();
         state
@@ -914,7 +915,10 @@ impl TaskLimiter {
             .iter()
             .filter(|entry| {
                 entry.task.session_id == session_id
-                    && entry.task.state == RuntimeTaskState::Queued
+                    && matches!(
+                        entry.task.state,
+                        RuntimeTaskState::Queued | RuntimeTaskState::Starting
+                    )
                     && !written_into_turn(entry)
             })
             .filter_map(|entry| {
@@ -3125,12 +3129,13 @@ mod tests {
                 .map(|(id, prompt)| format!("{id}={}", prompt.content))
                 .collect()
         };
-        // The active message is starting and the internal task has no prompt.
-        assert_eq!(waiting(&q.limiter), ["B=B", "C=C"]);
+        // The internal task has no prompt. A message that is starting is listed until its turn is
+        // named, so a stop in that window loses nothing.
+        assert_eq!(waiting(&q.limiter), ["active=active", "B=B", "C=C"]);
         q.limiter.update_queued(&c.task.id, "C2".into()).unwrap();
-        assert_eq!(waiting(&q.limiter), ["B=B", "C=C2"]);
+        assert_eq!(waiting(&q.limiter), ["active=active", "B=B", "C=C2"]);
         q.limiter.move_queued_to_front(&c.task.id).unwrap();
-        assert_eq!(waiting(&q.limiter), ["C=C2", "B=B"]);
+        assert_eq!(waiting(&q.limiter), ["active=active", "C=C2", "B=B"]);
         assert!(q.limiter.waiting_messages("nobody").is_empty());
         let _ = b;
     }

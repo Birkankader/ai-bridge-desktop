@@ -685,6 +685,8 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
                 return Ok(());
             }
         };
+        // Before the folder goes, so a writer pass cannot recreate it with the held messages.
+        ctx.services.native_queue.forget(session_id);
         match ctx
             .services
             .native
@@ -692,7 +694,6 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
         {
             Ok(()) => {
                 ctx.services.native.clear_grants(session_id);
-                ctx.services.native_queue.forget(session_id);
                 ctx.services.native.mcp.close_chat(session_id);
             }
             Err(error) => {

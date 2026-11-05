@@ -38,7 +38,7 @@ export function ChildChatBar({ parent, active }: Props) {
         </button>
         {error && <p role="alert" className="m-0 w-full text-[0.923rem] text-state-error-fg">{error}</p>}
         {/* A running built-in child reads what is written here at its next step. */}
-        {!parent.readOnly && <ChildChatSteerBox key={parent.childSessionId} parent={parent} workingDir={workingDirectory} active={active} />}
+        <ChildChatSteerBox key={parent.childSessionId} parent={parent} workingDir={workingDirectory} active={active} />
         {!active && <p className="m-0 w-full text-[0.923rem] text-text-tertiary">{t('childChat.followUpHint')}</p>}
       </div>
     </div>

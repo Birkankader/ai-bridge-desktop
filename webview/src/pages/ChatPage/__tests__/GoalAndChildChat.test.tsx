@@ -136,7 +136,7 @@ describe('ChildChatBar', () => {
       expect(send).toHaveBeenCalledWith(MessageType.STEER_NATIVE_TASK, { ...scope, content: 'use the other file' });
       await waitFor(() => expect(box.value).toBe(''));
       expect(screen.getByText('use the other file')).toBeTruthy();
-      expect(screen.getByText(i18n.t('childChat.steerWaiting', { ns: 'chat' }), { selector: 'span' })).toBeTruthy();
+      expect(screen.getByText(i18n.t('childChat.steerWaiting', { ns: 'chat' }), { selector: 'p' })).toBeTruthy();
     });
 
     it('does not send an empty message and does not send while an IME composes', () => {
@@ -189,6 +189,21 @@ describe('ChildChatBar', () => {
       rerender(<ChildChatBar parent={parent} active={false} />);
       expect(box().value).toBe('draft\n\nuse the other file');
       expect((screen.getByRole('button', { name: i18n.t('childChat.steerSend', { ns: 'chat' }) }) as HTMLButtonElement).disabled).toBe(true);
+      // Nothing will read it now: no promise that it will, and the box can only be copied from.
+      expect(screen.queryByText(i18n.t('childChat.steerHint', { ns: 'chat' }))).toBeNull();
+      expect(box().readOnly).toBe(true);
+    });
+
+    it('is there for a read-only child too', () => {
+      render(<ChildChatBar parent={{ ...parent, readOnly: true }} active />);
+      expect(screen.getByRole('textbox', { name: placeholder() })).toBeTruthy();
+    });
+
+    it('says once that messages wait, and shows the whole text of each as a tooltip', () => {
+      render(<ChildChatBar parent={parent} active />);
+      push({ sessionId: 'chat', taskId: 'task', waiting: [waiting, { ...waiting, messageId: 'm2', content: 'and the tests' }] });
+      expect(screen.getAllByText(i18n.t('childChat.steerWaiting', { ns: 'chat' }))).toHaveLength(1);
+      expect(screen.getByText('use the other file').getAttribute('title')).toBe('use the other file');
     });
   });
 });

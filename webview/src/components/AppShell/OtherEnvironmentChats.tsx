@@ -85,8 +85,10 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
         sessions={rows}
         limit={limit}
         onLimitChange={setLimit}
-        hasMore={hasMore && !query.trim() && !needsAll}
-        onLoadMore={() => { void loadMore(); }}
+        hasMore={hasMore && !query.trim()}
+        // An order other than the last activity needs everything: Show more asks for it again,
+        // which is the way back when the first request failed.
+        onLoadMore={() => { void (needsAll ? loadAll() : loadMore()); }}
         currentSessionId={null}
         tabStopId={rovingId}
         statusOf={statusOf}
