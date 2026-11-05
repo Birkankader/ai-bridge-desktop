@@ -8,7 +8,7 @@ import { NARROW_QUERY, TOGGLE_RAIL_EVENT, persistRailCollapsed, readRailCollapse
 
 // The rail has its own suite; here it is a stub that shows what the shell hands it.
 vi.mock('../SessionRail', () => ({
-  SessionRail: () => {
+  SessionRail: ({ onWidthChange }: { onWidthChange?: (width: number) => void }) => {
     const shell = useAppShell();
     const { waiting } = useSessionActivity();
     return (
@@ -16,6 +16,7 @@ vi.mock('../SessionRail', () => ({
         <span data-testid="rail-state">{`visible=${shell.railVisible} narrow=${shell.narrow} waiting=${waiting}`}</span>
         <RailToggleButton />
         <button type="button" onClick={shell.hideRail}>hide</button>
+        <button type="button" onClick={() => onWidthChange?.(360)}>widen</button>
       </nav>
     );
   },
@@ -110,6 +111,16 @@ describe('AppShell', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('navigation', { name: 'rail' })).toBe(rail);
+  });
+
+  it('publishes the rail\'s live width as --shell-rail-offset, and none while the rail is away', () => {
+    const { container } = renderShell();
+    const shell = container.querySelector<HTMLElement>('[data-app-shell]')!;
+    expect(shell.style.getPropertyValue('--shell-rail-offset')).toBe('288px');
+    fireEvent.click(screen.getByRole('button', { name: 'widen' }));
+    expect(shell.style.getPropertyValue('--shell-rail-offset')).toBe('360px');
+    fireEvent.click(screen.getByRole('button', { name: 'hide' }));
+    expect(shell.style.getPropertyValue('--shell-rail-offset')).toBe('0px');
   });
 
   it('collapses with the toggle and remembers it', () => {

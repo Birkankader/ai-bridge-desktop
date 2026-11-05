@@ -76,7 +76,7 @@ function RailSessionGroup({ row, children, currentSessionId, tabStopId, statusOf
       <RailSessionRow {...row} childToggle={childToggle} />
       {open && rows.length > 0 && (
         <li>
-          <ul data-rail-children className="ms-4 flex flex-col gap-px border-s border-border-default ps-1">
+          <ul data-rail-children className="ms-5 flex flex-col gap-0.5 border-s border-border-subtle ps-1.5">
             {rows.map((child) => (
               <RailChildRow
                 key={child.id}
@@ -108,7 +108,7 @@ export function RailChatList(props: Props) {
   const { t } = useTranslation('shell');
 
   if (sessions.length === 0) {
-    return empty ? <p className="px-2 py-1 text-[0.923rem] text-text-tertiary">{empty}</p> : null;
+    return empty ? <p className="px-2.5 py-1.5 text-[1rem] text-text-tertiary">{empty}</p> : null;
   }
 
   const ordered = marks ? pinnedFirst(sessions, marks.pinned) : sessions;
@@ -123,7 +123,7 @@ export function RailChatList(props: Props) {
   };
 
   return (
-    <ul className="flex flex-col gap-px">
+    <ul className="flex flex-col gap-0.5">
       {shown.map((session) => {
         const row: ComponentProps<typeof RailSessionRow> = {
           session,
@@ -162,7 +162,7 @@ export function RailChatList(props: Props) {
           <button
             type="button"
             onClick={showMore}
-            className="w-full rounded-md px-2 py-1 text-start text-[0.923rem] text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+            className="flex h-[30px] w-full items-center rounded-[8px] px-2.5 text-start text-[1rem] text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
             {t('rail.showMore')}
           </button>

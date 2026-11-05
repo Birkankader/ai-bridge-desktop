@@ -17,6 +17,8 @@ Keep Odak's session rail, restrained accent, semantic light/dark themes, streami
 | UI/prose/metadata | 14px / 16px with 1.65 line-height / 12–13px nominal |
 | Controls | At least 28px icon hit targets; ordinary buttons 32–36px |
 
+Superseded on 5 November 2026 by feature 140: rail 288px (240–400px), column 880px.
+
 Use installed Instrument Sans/system UI for normal replies and UI, DM Mono/system mono for technical text. Preserve user font-size/density choices; inspect root font application before changing rem proportions. Never force zoom or migrate settings. Semantic palette tokens, readable secondary labels, visible keyboard focus, logical RTL spacing. Check 800/1100/1440px and 125% equivalent zoom.
 
 ## Conversation and real progress

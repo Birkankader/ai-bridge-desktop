@@ -495,7 +495,7 @@ function ChatPageContent() {
           piece took the wrapper outside as its containing block, sat at its place far down the
           conversation and gave the shell an overflow that scrollIntoView then scrolled. */}
       <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="workbench-transcript relative flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base" style={{ paddingTop: headerHeight }}>
-        {/* The conversation column: centred, 736px of content at most (768px with the gutters). */}
+        {/* The conversation column: centred, 880px at most with the gutters (848px of content). */}
         <div className="mx-auto flex w-full max-w-column flex-1 flex-col">
           {/* The open question is drawn as the card below, so its tool call is
               withheld from the stream (see PromptOwnedToolContext). */}

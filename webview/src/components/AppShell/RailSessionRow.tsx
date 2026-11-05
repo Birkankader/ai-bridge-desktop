@@ -130,13 +130,14 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
       : originLabel ?? agentLabel ?? null;
   const updated = session.updatedAt ? getRelativeTime(session.updatedAt) : null;
 
-  const surface = current ? 'bg-surface-raised' : 'hover:bg-surface-hover';
+  const surface = current ? 'bg-surface-pressed' : 'hover:bg-surface-hover';
+  const buttonHover = current ? 'hover:bg-surface-hover' : 'hover:bg-surface-pressed';
   const showUnread = unread && !current && !status;
 
   return (
     <li className="group relative" onContextMenu={handleContextMenu}>
       {isEditing ? (
-        <div className={`flex h-7 items-center rounded-md px-2 ${surface}`}>
+        <div className={`flex h-[32px] items-center rounded-[8px] px-2.5 ${surface}`}>
           <input
             ref={inputRef}
             type="text"
@@ -145,7 +146,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commit}
-            className="min-w-0 flex-1 border-b border-border-strong bg-transparent text-[1rem] text-text-primary outline-none"
+            className="min-w-0 flex-1 border-b border-border-strong bg-transparent text-[1.0769rem] text-text-primary outline-none"
           />
         </div>
       ) : (
@@ -159,17 +160,17 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             data-rail-session={session.id}
             tabIndex={tabStop ? 0 : -1}
             onFocus={onFocusRow}
-            className={`flex h-7 w-full items-center gap-2 rounded-md px-2 text-start text-[1rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover:pe-7 group-focus-within:pe-7 ${childToggle ? 'ps-6' : ''} ${surface} ${current ? 'font-medium' : ''}`}
+            className={`flex h-[32px] w-full items-center gap-2 rounded-[8px] pe-2 text-start text-[1.0769rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover:pe-9 group-focus-within:pe-9 ${childToggle ? 'ps-8' : 'ps-2.5'} ${surface} ${current ? 'font-medium' : ''}`}
           >
-            {status && <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${RAIL_STATUS_DOT[status]}`} />}
+            {status && <span aria-hidden="true" className={`h-[8px] w-[8px] shrink-0 rounded-full ${RAIL_STATUS_DOT[status]}`} />}
             {showUnread && (
-              <span data-rail-unread className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-primary">
+              <span data-rail-unread className="h-[8px] w-[8px] shrink-0 rounded-full bg-accent-primary">
                 <span className="sr-only">{t('rail.unread')}</span>
               </span>
             )}
             <span className="min-w-0 flex-1 truncate">{session.title}</span>
             {pinned && (
-              <svg data-rail-pinned role="img" aria-label={t('rail.pinned')} width="11" height="11" viewBox="0 0 16 16" fill="currentColor" className="shrink-0 text-text-tertiary group-hover:hidden group-focus-within:hidden">
+              <svg data-rail-pinned role="img" aria-label={t('rail.pinned')} width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="shrink-0 text-text-tertiary group-hover:hidden group-focus-within:hidden">
                 <path d="M9.8 1.2a.75.75 0 0 0-1.2.2L6.9 4.8 3.6 5.9a.75.75 0 0 0-.3 1.24L5.9 9.7l-3.6 3.6a.5.5 0 0 0 .7.7l3.6-3.6 2.56 2.6a.75.75 0 0 0 1.24-.3l1.1-3.3 3.4-1.7a.75.75 0 0 0 .2-1.2z" />
               </svg>
             )}
@@ -188,7 +189,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
               title={childToggle.label}
               tabIndex={tabStop ? 0 : -1}
               data-rail-child-toggle
-              className="absolute start-0.5 top-0.5 grid h-6 w-5 place-items-center rounded-md text-text-tertiary hover:bg-surface-pressed hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+              className={`absolute start-1 top-[3px] grid h-[26px] w-6 place-items-center rounded-[6px] text-text-tertiary ${buttonHover} hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus`}
             >
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className={`rtl:-scale-x-100 transition-transform ${childToggle.open ? 'rotate-90' : ''}`}>
                 <path d="M3.5 1.5 7 5 3.5 8.5" />
@@ -202,9 +203,9 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             aria-haspopup="menu"
             tabIndex={tabStop ? 0 : -1}
             aria-label={t('rail.moreActions', { title: session.title })}
-            className="absolute end-0.5 top-0.5 grid h-6 w-6 place-items-center rounded-md text-text-secondary opacity-0 hover:bg-surface-pressed hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            className={`rail-touch-action absolute end-1 top-[3px] grid h-[26px] w-[26px] place-items-center rounded-[6px] text-text-secondary opacity-0 ${buttonHover} hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus`}
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <circle cx="3.5" cy="8" r="1.2" />
               <circle cx="8" cy="8" r="1.2" />
               <circle cx="12.5" cy="8" r="1.2" />

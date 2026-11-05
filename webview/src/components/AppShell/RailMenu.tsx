@@ -159,10 +159,10 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', ali
           visibility: position ? 'visible' : 'hidden',
           minWidth: minWidth === undefined ? undefined : minWidth / pageZoom(),
         }}
-        className="min-w-[11rem] p-1 bg-surface-overlay border border-border-default rounded-lg shadow-token-lg text-[1rem]"
+        className="min-w-[12rem] p-1.5 bg-surface-overlay border border-border-default rounded-[12px] shadow-token-lg text-[1.0769rem]"
       >
         {items.map(item => 'separator' in item ? (
-          <div key={item.id} role="separator" className="my-1 border-t border-border-default" />
+          <div key={item.id} role="separator" className="my-1.5 border-t border-border-subtle" />
         ) : (
           <button
             key={item.id}
@@ -172,7 +172,7 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', ali
             disabled={item.disabled}
             title={item.title}
             onClick={() => { onClose(); item.onSelect(); }}
-            className={`flex w-full items-center gap-2.5 text-start px-2.5 py-1.5 rounded-md hover:bg-surface-hover focus-visible:bg-surface-hover focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${item.danger ? 'text-state-error-fg' : 'text-text-primary'}`}
+            className={`flex w-full items-center gap-2.5 text-start px-2.5 py-2 rounded-[8px] hover:bg-surface-hover focus-visible:bg-surface-hover focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${item.danger ? 'text-state-error-fg' : 'text-text-primary'}`}
           >
             {item.icon && <span aria-hidden="true" className={`grid shrink-0 ${item.checked ? 'text-text-link' : 'text-text-secondary'}`}>{item.icon}</span>}
             <span className="min-w-0 flex-1">{item.label}</span>

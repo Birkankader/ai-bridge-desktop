@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { ChevronRightIcon, EllipsisHorizontalIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ChevronRightIcon, EllipsisHorizontalIcon, FolderIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { WorkspaceGlyph } from '@/components/Workspaces/WorkspaceGlyph';
 import { useTranslation } from '@/i18n';
 import { workingDirName } from '@/shared';
@@ -105,11 +105,11 @@ export function RailEnvironment({
   const folders = [environment.mainProject, ...environment.linkedProjects];
   const several = folders.length > 1;
   const newChatLabel = t('rail.newChatIn', { name: environment.name });
-  const actionClass = 'grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-secondary opacity-0 hover:bg-surface-pressed hover:text-text-primary focus-visible:opacity-100 group-hover/env:opacity-100 group-focus-within/env:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+  const actionClass = 'rail-touch-action grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-secondary opacity-0 hover:bg-surface-pressed hover:text-text-primary focus-visible:opacity-100 group-hover/env:opacity-100 group-focus-within/env:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
   return (
     <section aria-label={environment.name} data-rail-environment-key={environment.key}>
-      <div className="group/env flex h-7 items-center gap-0.5 rounded-md hover:bg-surface-hover" onContextMenu={handleContextMenu}>
+      <div className="group/env flex h-[32px] items-center gap-0.5 rounded-[8px] hover:bg-surface-hover" onContextMenu={handleContextMenu}>
         {isEditing ? (
           <input
             ref={inputRef}
@@ -120,7 +120,7 @@ export function RailEnvironment({
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commit}
-            className="mx-2 min-w-0 flex-1 border-b border-border-strong bg-transparent text-[0.923rem] font-medium text-text-primary outline-none"
+            className="mx-2.5 min-w-0 flex-1 border-b border-border-strong bg-transparent text-[1.0769rem] font-medium text-text-primary outline-none"
           />
         ) : (
           <button
@@ -133,16 +133,18 @@ export function RailEnvironment({
             onClick={onToggle}
             onFocus={onFocusRow}
             onKeyDown={onToggleKeyDown}
-            className={`flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md ps-2 text-start text-[0.923rem] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${current ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary'}`}
+            className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] ps-2.5 text-start text-[1.0769rem] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${current ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary'}`}
           >
-            {several && <WorkspaceGlyph size={13} projectCount={folders.length} />}
+            {several
+              ? <WorkspaceGlyph size={16} projectCount={folders.length} />
+              : <FolderIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-text-tertiary" />}
             <span className="truncate">{environment.name}</span>
-            <ChevronRightIcon width={11} height={11} strokeWidth={2.2} aria-hidden="true" className={`shrink-0 text-text-tertiary transition-transform rtl:-scale-x-100 ${expanded ? 'rotate-90' : ''}`} />
+            <ChevronRightIcon width={12} height={12} strokeWidth={2.2} aria-hidden="true" className={`shrink-0 text-text-tertiary transition-transform rtl:-scale-x-100 ${expanded ? 'rotate-90' : ''}`} />
             {activity && (
               <span
                 role="img"
                 aria-label={t(activity === 'waiting' ? 'rail.waiting' : 'rail.running')}
-                className={`h-1.5 w-1.5 shrink-0 rounded-full ${ACTIVITY_CLASS[activity]}`}
+                className={`h-[8px] w-[8px] shrink-0 rounded-full ${ACTIVITY_CLASS[activity]}`}
               />
             )}
           </button>
@@ -150,18 +152,18 @@ export function RailEnvironment({
         {!isEditing && (
           <>
             <button type="button" onClick={onNewChat} tabIndex={tabStop ? 0 : -1} aria-label={newChatLabel} title={newChatLabel} className={actionClass}>
-              <PlusIcon width={14} height={14} aria-hidden="true" />
+              <PlusIcon width={16} height={16} aria-hidden="true" />
             </button>
-            <button ref={moreRef} type="button" onClick={openMenuFromButton} aria-haspopup="menu" tabIndex={tabStop ? 0 : -1} aria-label={t('rail.moreActions', { title: environment.name })} className={`${actionClass} me-0.5`}>
-              <EllipsisHorizontalIcon width={15} height={15} aria-hidden="true" />
+            <button ref={moreRef} type="button" onClick={openMenuFromButton} aria-haspopup="menu" tabIndex={tabStop ? 0 : -1} aria-label={t('rail.moreActions', { title: environment.name })} className={`${actionClass} me-1`}>
+              <EllipsisHorizontalIcon width={16} height={16} aria-hidden="true" />
             </button>
           </>
         )}
       </div>
       {expanded && (
-        <div className="mt-px flex flex-col gap-px pb-1.5">
+        <div className="mt-0.5 flex flex-col gap-0.5 pb-2">
           {several && (
-            <p className="truncate px-2 pb-0.5 text-[0.846rem] text-text-tertiary" title={folders.join('\n')}>
+            <p className="truncate px-2.5 pb-1 text-[0.923rem] text-text-tertiary" title={folders.join('\n')}>
               {folders.map(workingDirName).join(' · ')}
             </p>
           )}
@@ -169,7 +171,7 @@ export function RailEnvironment({
         </div>
       )}
       {!expanded && pinned && (
-        <div className="mt-px flex flex-col gap-px pb-1.5">{pinned}</div>
+        <div className="mt-0.5 flex flex-col gap-0.5 pb-2">{pinned}</div>
       )}
       {menu && (
         <RailMenu

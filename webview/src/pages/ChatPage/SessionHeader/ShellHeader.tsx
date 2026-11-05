@@ -16,8 +16,9 @@ import { useReviewSheetRequest } from '@/components/ReviewSheet/reviewSheetStore
 
 /**
  * The top of the conversation column inside the app shell (board 2A's title
- * row, minus the window buttons the operating system draws): the session's
- * title, a quiet chip naming the project, and at the end only two controls: the
+ * row, minus the window buttons the operating system draws), in the page's own
+ * colour with no rule under it (Claude Desktop-like layout, 5 Nov 2026): the
+ * session's title at the start, a quiet chip naming the project, and at the end only two controls: the
  * task board of a built-in chat and the ⋮ menu, which holds the panels and the
  * chat's tools. The model is a chip in the composer's bottom row now, where
  * board 2A puts it.
@@ -51,12 +52,12 @@ export function ShellHeader() {
   }, [projects, projectMeta, workingDirectory]);
 
   return (
-    <div data-window-drag className="workbench-session-header flex h-full items-center gap-2 bg-surface-sunken ps-2 pe-0">
+    <div data-window-drag className="workbench-shell-header flex h-full items-center gap-2 bg-surface-base ps-3 pe-0">
       <div className="flex shrink-0 items-center empty:hidden">
         {(!railVisible || narrow) && <RailToggleButton />}
       </div>
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5">
-        <h1 className="m-0 min-w-0 truncate text-[1rem] font-semibold leading-tight" title={title}>{title}</h1>
+      <div className="flex min-w-0 flex-1 items-center justify-start gap-2.5">
+        <h1 className="m-0 min-w-0 truncate text-[1.0769rem] font-medium leading-tight" title={title}>{title}</h1>
         {listedWorkspace && (
           <span
             data-workspace-chip

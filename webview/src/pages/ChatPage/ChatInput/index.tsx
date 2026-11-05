@@ -854,7 +854,7 @@ export const ChatInput = memo(function ChatInput() {
             ? 'border-border-focus bg-accent-primary/5'
             : isFocused
               ? (dangerMode ? `${modeConfig.borderColorFocused} outline outline-4 ${modeConfig.outline}` : 'border-border-focus outline outline-4 outline-accent-primary/15')
-              : (dangerMode ? modeConfig.borderColor : 'border-border-strong')}
+              : (dangerMode ? modeConfig.borderColor : 'border-border-default')}
         `}
       >
         {/* Mention dropdown. Shares this slot with the slash command panel;

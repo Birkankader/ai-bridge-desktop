@@ -147,7 +147,7 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
               {/* Folds the reply below this send; see `SendFoldToggle`. */}
               <SendFoldToggle />
               <MessageBox>
-                <div className="text-text-primary text-[1.0769rem] leading-[1.55] whitespace-pre-wrap break-words">
+                <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
                   <span className="text-text-primary/50">{'/'}</span>{parsedContent.commandName}
                   {parsedContent.text && (
                     <span className="text-text-primary/50">{' '}{parsedContent.text}</span>
@@ -241,7 +241,7 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
             {/* A send of images alone has no text for a box to hold; the images take its place. */}
             {imagesOnly ? nativeImageList : (
             <MessageBox>
-              <div className="text-text-primary text-[1.0769rem] leading-[1.55] whitespace-pre-wrap break-words">
+              <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
                 {tokenizeMessagePaths(parsedContent.text).map((seg, idx) =>
                   seg.isPath ? (
                     <MessagePathChip key={idx} token={seg.text} />

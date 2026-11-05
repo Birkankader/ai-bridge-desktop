@@ -26,7 +26,7 @@ export function ActionButtons(props: Props) {
         <button
           type="button"
           onClick={onStop}
-          className="workbench-send flex h-8 w-8 items-center justify-center rounded-[9px] bg-text-primary text-surface-base transition-opacity hover:opacity-85"
+          className="workbench-send flex h-8 w-8 items-center justify-center rounded-[10px] bg-text-primary text-surface-base transition-opacity hover:opacity-85"
           title={t('chatInput.actionButtons.stopGenerating')}
           aria-label={t('chatInput.actionButtons.stopGenerating')}
         >
@@ -41,7 +41,7 @@ export function ActionButtons(props: Props) {
           onClick={onSubmit}
           disabled={disabled || !hasValue}
           className={`
-            workbench-send flex h-8 w-8 items-center justify-center rounded-[9px] transition-colors
+            workbench-send flex h-8 w-8 items-center justify-center rounded-[10px] transition-colors
             bg-accent-primary text-accent-primary-fg hover:bg-accent-primary-hover
             ${disabled || !hasValue
               ? 'opacity-40 cursor-not-allowed'

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { render, screen, fireEvent, within, act, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { SessionMetaDto } from '@/dto';
@@ -604,30 +604,42 @@ describe('SessionRail — the chats are one Tab stop', () => {
 });
 
 describe('SessionRail — width', () => {
-  it('starts at 264px and moves with the keyboard between 240 and 360px', () => {
+  it('starts at 288px and moves with the keyboard between 240 and 400px', () => {
     localStorage.removeItem('aibridge:shell:rail-width');
     renderRail();
     const rail = screen.getByRole('navigation', { name: 'Chats' });
-    expect(rail).toHaveStyle({ width: '264px' });
+    expect(rail).toHaveStyle({ width: '288px' });
     const handle = screen.getByRole('separator', { name: 'Resize the chat list' });
-    expect(handle).toHaveAttribute('aria-valuenow', '264');
+    expect(handle).toHaveAttribute('aria-valuenow', '288');
 
     fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(rail).toHaveStyle({ width: '272px' });
-    expect(handle).toHaveAttribute('aria-valuenow', '272');
+    expect(rail).toHaveStyle({ width: '296px' });
+    expect(handle).toHaveAttribute('aria-valuenow', '296');
     fireEvent.keyDown(handle, { key: 'End' });
-    expect(rail).toHaveStyle({ width: '360px' });
+    expect(rail).toHaveStyle({ width: '400px' });
     fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(rail).toHaveStyle({ width: '360px' });
+    expect(rail).toHaveStyle({ width: '400px' });
     fireEvent.keyDown(handle, { key: 'Home' });
     expect(rail).toHaveStyle({ width: '240px' });
     fireEvent.keyDown(handle, { key: 'ArrowLeft' });
     expect(rail).toHaveStyle({ width: '240px' });
 
     fireEvent.doubleClick(handle);
-    expect(rail).toHaveStyle({ width: '264px' });
-    expect(localStorage.getItem('aibridge:shell:rail-width')).toBe('264');
+    expect(rail).toHaveStyle({ width: '288px' });
+    expect(localStorage.getItem('aibridge:shell:rail-width')).toBe('288');
     localStorage.removeItem('aibridge:shell:rail-width');
+  });
+
+  it('marks the current chat row with the pressed surface and caps the drawer to the screen', () => {
+    renderRail();
+    expect(row('Tauri shell').className).toContain('bg-surface-pressed');
+    expect(row('Image proxy').className).not.toContain('bg-surface-pressed');
+    expect(row('Tauri shell')).toHaveAttribute('aria-current', 'page');
+    expect(row('Image proxy')).not.toHaveAttribute('aria-current');
+    cleanup();
+
+    renderRail({ narrow: true });
+    expect(screen.getByRole('dialog', { name: 'Chats' }).className).toContain('max-w-[calc(100vw-48px)]');
   });
 
   it('has no resize edge in the narrow drawer, where the rail fills the window', () => {

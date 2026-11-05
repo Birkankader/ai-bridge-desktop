@@ -258,9 +258,9 @@ rewrite it.
    only: the window is undecorated and `ShellHeader` is the title bar, because two title rows did not feel like a
    desktop app. Edge resizing, the window shadow, snap layouts and the taskbar and Alt+Tab title are kept; Linux and
    macOS keep the OS frame.
-4. **One shell.** An app shell wraps the chat routes: the 248px collapsible rail (new chat, the current project's
-   sessions from `GET_SESSIONS`, the project switcher from `GET_PROJECTS`, settings at the bottom) and the 736px
-   column. The project selector becomes the shell's empty state. Workspaces in the rail and picker are R5.
+4. **One shell.** An app shell wraps the chat routes: the collapsible rail (288px at first, resizable; new chat, the current project's
+   sessions from `GET_SESSIONS`, the project switcher from `GET_PROJECTS`, settings at the bottom) and the 880px
+   column (the gutters included). The project selector becomes the shell's empty state. Workspaces in the rail and picker are R5.
 5. **Switching sessions stays in the window.** A rail click does what the session dropdown does today (load that
    session in this window); "open in a new window" stays available.
 6. **The permission request is an inline card** at the end of the stream (board 2A), using the same approval logic

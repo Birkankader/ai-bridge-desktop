@@ -107,12 +107,12 @@ export default {
           'label-fg': 'var(--tool-label-fg)',
         },
       },
-      // The readable workbench column (readability brief, 30 Oct 2026): 1120px
+      // The conversation column (Claude Desktop-like layout, 5 Nov 2026): 880px
       // including the 16px gutters, centred. The transcript, the composer and the
-      // banners share it so they line up; prose inside it stays under 880px. In px,
-      // like the rail's 264px: in rem it would move with the user's font size.
+      // banners share it so they line up. In px, like the rail's width: in rem it
+      // would move with the user's font size.
       maxWidth: {
-        column: '1120px',
+        column: '880px',
       },
       boxShadow: {
         'token-sm': 'var(--shadow-sm)',

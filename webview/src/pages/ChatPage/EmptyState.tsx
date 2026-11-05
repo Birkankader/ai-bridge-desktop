@@ -45,7 +45,7 @@ export const EmptyState = () => {
     return (
       <div className="workbench-empty h-full flex flex-col items-center justify-center">
         <div className="workbench-welcome-brand">
-          <WorkbenchMark className="h-12 w-12" />
+          <WorkbenchMark className="h-9 w-9" />
           <h1>{APP_NAME}</h1>
         </div>
         <NativeSetupWizard onClose={closeWizard} />
@@ -55,7 +55,7 @@ export const EmptyState = () => {
   return (
     <div className="workbench-empty h-full flex flex-col items-center justify-center">
       <div className="workbench-welcome-brand">
-        <WorkbenchMark className="h-12 w-12" />
+        <WorkbenchMark className="h-9 w-9" />
         <h1>{APP_NAME}</h1>
       </div>
       <p className="workbench-welcome-hint">

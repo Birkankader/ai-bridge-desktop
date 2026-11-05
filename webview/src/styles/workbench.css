@@ -21,7 +21,7 @@
 .workbench-user-message { padding-top: 20px; padding-bottom: 20px; }
 /* The user's own messages sit on the end side and hug their text; the agent's run from the start. */
 .workbench-user-row { justify-content: flex-end; }
-.workbench-user-row > div { min-width: 0; max-width: 85%; }
+.workbench-user-row > div { min-width: 0; max-width: 80%; }
 .workbench-message-author {
   display: flex; align-items: center; gap: 8px; padding: 0 16px;
   margin-bottom: 8px; color: var(--text-secondary); font-size: 0.8462rem; font-weight: 600;
@@ -37,8 +37,8 @@
      #E7ECF1 at this alpha over the page; the dark pair lands on the dark surface's
      hover step. A colour chosen in Appearance replaces them and washes the same way. */
   border: 0;
-  border-radius: 12px;
-  padding: 11px 16px;
+  border-radius: 18px;
+  padding: 10px 16px;
   background: rgb(var(--user-message-rgb, 128 155 182) / .12);
 }
 .dark .workbench-user-send [data-message-box] {
@@ -53,9 +53,9 @@
 /* Message navigator: one dot per send, pinned to the transcript's start edge. */
 .workbench-transcript.has-message-navigator { padding-inline-start: 14px; }
 .workbench-setting-match { outline: 2px solid var(--border-focus); outline-offset: -2px; border-radius: 6px; }
-.workbench-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 480px; margin-top: 20px; }
-.workbench-starters button { padding: 9px 12px; border: 1px solid var(--border-default); border-radius: 6px; font-size: 1rem; background: var(--surface-raised); color: var(--text-primary); }
-.workbench-starters button:hover { background: var(--surface-hover); }
+.workbench-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 560px; margin-top: 24px; }
+.workbench-starters button { height: 34px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 1rem; background: var(--surface-base); color: var(--text-secondary); }
+.workbench-starters button:hover { background: var(--surface-hover); color: var(--text-primary); }
 .workbench-start-context { max-width: 500px; margin: 16px 16px 0; font-size: 0.9231rem; color: var(--text-tertiary); text-align: center; overflow-wrap: anywhere; }
 .comfortable-density .workbench-composer button,
 .comfortable-density .workbench-settings button,
@@ -109,24 +109,24 @@
 .workbench-assistant-message [data-streamdown='code-block-copy-button'] { opacity: 1; }
 
 .workbench-composer-wrap {
-  background: var(--surface-base); padding-top: 6px; padding-bottom: 14px;
-  --composer-input-min-height: 46px;
+  background: var(--surface-base); padding-top: 6px; padding-bottom: 16px;
+  --composer-input-min-height: 52px;
   --composer-input-max-height: min(180px, calc(24vh / var(--ui-zoom, 1)));
 }
-/* The dock's card (board 2A): white, a firmer edge, 14px corners. The edge colour comes from the
-   border utilities on the element, since the loose permission modes keep a red one. */
-.workbench-composer { background: var(--surface-raised); border-radius: 14px; padding: 6px 8px 6px 4px; box-shadow: var(--shadow-sm); }
+/* The dock's card (board 2A, softened by the Claude Desktop-like layout): white, a soft edge, 20px corners.
+   The edge colour comes from the border utilities on the element, since the loose permission modes keep a red one. */
+.workbench-composer { background: var(--surface-raised); border-radius: 20px; padding: 8px 10px 8px 6px; box-shadow: var(--shadow-md); }
 .workbench-composer:not([data-danger]):focus-within { border-color: var(--border-focus); outline: 1px solid var(--border-focus); outline-offset: 1px; }
 .workbench-composer-toolbar { min-height: 34px; padding: 2px 0 0 6px; gap: 4px; }
 .workbench-composer-control {
   display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 28px; height: 28px; border-radius: 4px; color: var(--text-secondary);
+  width: 28px; height: 28px; border-radius: 8px; color: var(--text-secondary);
 }
 .workbench-composer-control:hover { background: var(--surface-hover); color: var(--text-primary); }
 .workbench-composer-control:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .workbench-composer-command {
   display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
-  height: 26px; padding: 0 7px; border-radius: 4px; color: var(--text-secondary); font-size: 0.8461rem; font-weight: 500;
+  height: 26px; padding: 0 7px; border-radius: 8px; color: var(--text-secondary); font-size: 0.8461rem; font-weight: 500;
 }
 .workbench-composer-command:hover, .workbench-composer-command[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
 .workbench-composer-command:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
@@ -149,12 +149,12 @@
 }
 .workbench-composer-collapsed > button:first-child { min-height: 32px; }
 .workbench-composer-collapsed > button:first-child:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
-.workbench-composer .workbench-send { width: 32px; height: 32px; border-radius: 9px; }
+.workbench-composer .workbench-send { width: 32px; height: 32px; border-radius: 10px; }
 .workbench-empty { padding: 36px 20px 20px; }
-.workbench-welcome-brand { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.workbench-welcome-brand .workbench-mark { width: 56px; height: 56px; }
-.workbench-welcome-brand h1 { color: var(--text-primary); font-family: var(--ide-font-prose); font-size: 1.6923rem; font-weight: 600; letter-spacing: -.01em; }
-.workbench-welcome-hint { max-width: 340px; margin-top: 14px; text-align: center; line-height: 1.6; color: var(--text-secondary); font-size: 1.0769rem; }
+.workbench-welcome-brand { display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.workbench-welcome-brand .workbench-mark { width: 36px; height: 36px; }
+.workbench-welcome-brand h1 { color: var(--text-primary); font-family: var(--ide-font-prose); font-size: 2rem; font-weight: 600; letter-spacing: -.015em; }
+.workbench-welcome-hint { max-width: 420px; margin-top: 12px; text-align: center; line-height: 1.6; color: var(--text-secondary); font-size: 1.0769rem; }
 
 /* ---- Settings, in the Odak style (docs/desktop/design). The seven pages and the
    same rows; what changed is how they are drawn: the chrome grey around a white card
@@ -249,12 +249,16 @@
   .workbench-diff-actions button { padding-inline: 8px; font-size: 0.9231rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .workbench-settings *, .workbench-composer *, .workbench-session-header * { scroll-behavior: auto; transition-duration: 0s; }
+  .workbench-settings *, .workbench-composer *, .workbench-session-header *, .workbench-shell-header * { scroll-behavior: auto; transition-duration: 0s; }
+}
+/* No hover on a touch screen (a paired phone's drawer): the row actions that appear on hover stay visible. */
+@media (hover: none) {
+  .rail-touch-action { opacity: 1; min-width: 36px; min-height: 36px; }
 }
 
 .workbench-assistant-message .workbench-prose { padding-inline: 0; }
 .workbench-assistant-message .workbench-prose > div > [data-message-bullet] { display: none; }
-/* The workbench column is 1120px; prose stays at a reading measure of 880px. */
+/* The column is 880px; prose fills it. */
 .workbench-assistant-message .streaming-message--prose { max-width: 880px; }
 
 html.modern-technical [data-streamdown='code-block-body'] > code > span > span {
@@ -276,7 +280,7 @@ html.modern-technical [data-streamdown='code-block-body'] > code > span > span {
 .workbench-mcp.workbench-mcp-embedded { max-width: none; }
 
 /* The rail's brand row: the product mark at the size the old mint tile had. */
-.workbench-rail-brand .workbench-mark { width: 18px; height: 18px; }
+.workbench-rail-brand .workbench-mark { width: 20px; height: 20px; }
 
 /* The session rail's scrolling list takes the app's one thin scrollbar
    (index.css); the `.shell-rail-list` class stays for the list itself. */

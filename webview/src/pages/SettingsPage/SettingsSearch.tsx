@@ -58,7 +58,7 @@ export function SettingsSearchInput() {
   // The same field as the chat rail's search, one row above the page list: a
   // magnifier, the query, and Escape emptying it. Escape never leaves Settings.
   return (
-    <label className="flex h-[34px] shrink-0 items-center gap-2 rounded-lg border border-border-default bg-surface-raised px-2.5 text-text-secondary focus-within:border-border-focus">
+    <label className="flex h-[32px] shrink-0 items-center gap-2.5 rounded-[8px] border border-border-default bg-surface-raised px-2.5 text-text-secondary focus-within:border-border-focus">
       <MagnifyingGlassIcon className="h-4 w-4 shrink-0" aria-hidden />
       <input
         id={SETTINGS_SEARCH_INPUT_ID}
@@ -66,7 +66,7 @@ export function SettingsSearchInput() {
         value={query}
         aria-label={t('search.label')}
         placeholder={t('search.placeholder')}
-        className="min-w-0 flex-1 bg-transparent text-sm text-text-primary outline-none placeholder:text-text-secondary"
+        className="min-w-0 flex-1 bg-transparent text-[1.0769rem] text-text-primary outline-none placeholder:text-text-secondary"
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && query) {

@@ -1,11 +1,11 @@
 import { shortcutLabel, shortcutMatches } from '@/shortcuts/registry';
 
-/** Width of the session rail at first open (readability brief, 30 Oct 2026). */
-export const RAIL_WIDTH_PX = 264;
+/** Width of the session rail at first open (Claude Desktop-like layout, 5 Nov 2026). */
+export const RAIL_WIDTH_PX = 288;
 
 /** The rail can be resized between these widths; below the minimum it would be unreadable, above it the chat loses the room. */
 export const RAIL_MIN_PX = 240;
-export const RAIL_MAX_PX = 360;
+export const RAIL_MAX_PX = 400;
 
 /**
  * At this width and below the rail stops taking room from the conversation and
@@ -117,7 +117,7 @@ export function clampRailWidth(width: number): number {
   return Math.min(RAIL_MAX_PX, Math.max(RAIL_MIN_PX, Math.round(width)));
 }
 
-/** The width the user last dragged, or the initial 264px when none was stored. */
+/** The width the user last dragged, or the initial 288px when none was stored. */
 export function readRailWidth(): number {
   try {
     const stored = Number(localStorage.getItem(WIDTH_STORAGE_KEY));

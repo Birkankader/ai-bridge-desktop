@@ -18,8 +18,8 @@ import { isStepTool } from './stepSummary';
 import { NativeToolCard } from './NativeToolCard';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 
-/** Claude's prose: the reading face, at the brief's 16px. */
-const PROSE_CLASS = 'streaming-message--prose text-text-primary text-[1.0769rem]';
+/** Claude's prose: the reading face, at the brief's 15px. */
+const PROSE_CLASS = 'streaming-message--prose text-text-primary text-[1.1538rem]';
 
 interface AssistantMessageRendererProps {
   message: LoadedMessageDto;

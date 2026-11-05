@@ -19,10 +19,10 @@ import { ShellPalette } from './palette/ShellPalette';
 import { UpdateBanner } from '../AppUpdate/UpdateBanner';
 import {
   NARROW_QUERY,
-  RAIL_WIDTH_PX,
   TOGGLE_RAIL_EVENT,
   persistRailCollapsed,
   readRailCollapsed,
+  readRailWidth,
 } from './railState';
 
 function matchesNarrow(): boolean {
@@ -52,7 +52,7 @@ function useNarrow(): boolean {
  * It is a layout route, so moving between sessions changes only what is in the
  * main area; the rail, its scroll position and its project list stay put.
  *
- * The rail takes its 248px from the conversation. Collapsing it is remembered
+ * The rail takes its width (288px at first, resizable) from the conversation. Collapsing it is remembered
  * (per webview, in localStorage). On a narrow window (900px and below) it
  * stops taking room and becomes a drawer over the conversation instead, opened
  * and closed with the same button and shortcut but not remembered.
@@ -62,6 +62,8 @@ export function AppShell() {
   const location = useLocation();
   const railId = useId();
   const [collapsed, setCollapsed] = useState(readRailCollapsed);
+  // The docked rail's live width, reported by the rail (it is resizable).
+  const [railWidth, setRailWidth] = useState(readRailWidth);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [waiting, setWaiting] = useState(false);
 
@@ -152,7 +154,7 @@ export function AppShell() {
           data-app-shell
           // The fixed-position pieces of the chat that anchor to the window's
           // start edge (the model picker) read this to stay clear of the rail.
-          style={{ '--shell-rail-offset': railVisible && !narrow ? `${RAIL_WIDTH_PX}px` : '0px' } as CSSProperties}
+          style={{ '--shell-rail-offset': railVisible && !narrow ? `${railWidth}px` : '0px' } as CSSProperties}
           // Clipped, not hidden: an `overflow: hidden` box can still be scrolled by script,
           // and a scrollIntoView or focus() deep inside once lifted the whole shell this way
           // (the composer at the top of the window, the rail cut off). `clip` never scrolls.
@@ -166,7 +168,7 @@ export function AppShell() {
               className="fixed inset-0 z-[34] bg-overlay-scrim"
             />
           )}
-          <SessionRail />
+          <SessionRail onWidthChange={setRailWidth} />
           <div ref={mainRef} className="relative flex min-w-0 flex-1 flex-col">
             {/* Kept while the drawer is open too: it is what the drawer hands focus back to. */}
             {/* The title bar of every screen without a header of its own (the project

@@ -69,7 +69,7 @@ const ENVIRONMENTS_SHOWN = 12;
  * a chat moves the window there, and what the chat it left is doing goes on and stays
  * visible here.
  */
-export function SessionRail() {
+export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number) => void } = {}) {
   const { t } = useTranslation('shell');
   const { t: ts } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
@@ -109,9 +109,11 @@ export function SessionRail() {
   const { pathname } = useLocation();
   const here = pathToRoute(pathname);
   const settingsMode = isSettingsRoute(here);
-  // The rail is resizable between 240 and 360px; the width is this webview's
+  // The rail is resizable between 240 and 400px; the width is this webview's
   // layout preference, like the collapsed flag, and survives the next window.
   const [width, setWidth] = useState(readRailWidth);
+  // The shell publishes the live width (--shell-rail-offset) for the pieces that stay clear of the rail.
+  useEffect(() => onWidthChange?.(width), [width, onWidthChange]);
   const drag = useRef<{ pointerId: number; startX: number; startWidth: number; rtl: boolean } | null>(null);
   // The row that is the list's one Tab stop (roving tabindex): a chat's id or an
   // environment's key. Null until the keyboard has moved.
@@ -523,7 +525,8 @@ export function SessionRail() {
     />
   );
 
-  const rowClass = 'flex h-7 w-full items-center gap-2 rounded-md px-2 text-start text-[1rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus';
+  // The primary action's row: 36px, written out whole so two heights never share one element.
+  const newChatClass = 'flex h-[36px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-[1.0769rem] font-medium text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus';
 
   return (
     <nav
@@ -539,14 +542,14 @@ export function SessionRail() {
       className={[
         // z-[35]: above the chat header (z-30) so a menu of the rail is not cut
         // off by it, below the chat's own panels and dialogs (z-40+).
-        'z-[35] shrink-0 flex-col focus:outline-none gap-2.5 border-e border-border-default bg-surface-sunken px-2 pb-2 pt-0 text-[1rem] text-text-primary',
+        'z-[35] shrink-0 flex-col focus:outline-none gap-1.5 border-e border-border-subtle bg-surface-sunken px-3 pb-3 pt-0 text-[1.0769rem] text-text-primary',
         railVisible ? 'flex' : 'hidden',
-        narrow ? 'fixed inset-y-0 start-0 shadow-token-lg' : 'relative',
+        narrow ? 'fixed inset-y-0 start-0 max-w-[calc(100vw-48px)] shadow-token-lg' : 'relative',
       ].join(' ')}
     >
       <div data-window-drag className="flex h-[44px] shrink-0 items-center gap-2 ps-0.5">
         <RailToggleButton />
-        <span className="workbench-rail-brand flex min-w-0 items-center gap-2 text-[1rem] font-semibold">
+        <span className="workbench-rail-brand flex min-w-0 items-center gap-2 text-[1.0769rem] font-semibold">
           <WorkbenchMark />
           <span className="truncate">{APP_NAME}</span>
         </span>
@@ -559,15 +562,17 @@ export function SessionRail() {
           a display class on the wrapper only — never `hidden` beside `flex`/`contents`. */}
       <div data-testid="rail-chat" className={settingsMode ? 'hidden' : 'contents'}>
 
-      <div className="flex shrink-0 flex-col gap-px">
+      <div className="flex shrink-0 flex-col gap-0.5">
         <button
           type="button"
           onClick={handleNewChat}
           disabled={!workingDirectory}
           aria-current={onNewChatRoute ? 'page' : undefined}
-          className={`group/new ${rowClass} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${onNewChatRoute ? 'bg-surface-raised text-text-primary' : ''}`}
+          className={`group/new ${newChatClass} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${onNewChatRoute ? 'bg-surface-pressed hover:bg-surface-pressed' : ''}`}
         >
-          <PlusIcon width={15} height={15} aria-hidden="true" className="shrink-0" />
+          <span aria-hidden="true" className="grid h-[24px] w-[24px] shrink-0 place-items-center rounded-full bg-accent-primary-subtle text-accent-primary-hover">
+            <PlusIcon width={14} height={14} strokeWidth={2} />
+          </span>
           <span className="min-w-0 flex-1 truncate">{t('rail.newChat')}</span>
           {newChatHint && (
             <kbd aria-hidden="true" className="shrink-0 font-mono text-[0.8462rem] text-text-tertiary opacity-0 group-hover/new:opacity-100">
@@ -576,8 +581,10 @@ export function SessionRail() {
           )}
         </button>
 
-        <label className="group/search flex h-7 items-center gap-2 rounded-md px-2 text-text-secondary hover:bg-surface-hover focus-within:bg-surface-raised">
-          <MagnifyingGlassIcon width={15} height={15} aria-hidden="true" className="shrink-0" />
+        <label className="group/search flex h-[32px] items-center gap-2.5 rounded-[8px] px-2.5 text-text-secondary hover:bg-surface-hover focus-within:bg-surface-raised focus-within:shadow-token-sm">
+          <span aria-hidden="true" className="grid w-[24px] shrink-0 place-items-center">
+            <MagnifyingGlassIcon width={16} height={16} />
+          </span>
           <input
             ref={searchRef}
             type="text"
@@ -588,7 +595,7 @@ export function SessionRail() {
             placeholder={tc('sessionList.searchPlaceholder')}
             aria-label={tc('sessionList.searchPlaceholder')}
             aria-keyshortcuts={shortcutAria('search-chats')}
-            className="min-w-0 flex-1 bg-transparent text-[1rem] text-text-primary outline-none placeholder:text-text-secondary"
+            className="min-w-0 flex-1 bg-transparent text-[1.0769rem] text-text-primary outline-none placeholder:text-text-secondary"
           />
           <kbd aria-hidden="true" className="shrink-0 font-mono text-[0.8462rem] text-text-tertiary opacity-0 group-hover/search:opacity-100 group-focus-within/search:opacity-100">
             {searchHint}
@@ -599,10 +606,10 @@ export function SessionRail() {
       <div
         ref={listRef}
         onKeyDown={handleListKeyDown}
-        className="shell-rail-list -mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1"
+        className="shell-rail-list -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1"
       >
-        <div className="flex h-7 shrink-0 items-center justify-between ps-2 pe-0.5">
-          <h2 className="text-[0.846rem] font-medium text-text-tertiary">{t('rail.environments')}</h2>
+        <div className="mt-2 flex h-[32px] shrink-0 items-center justify-between ps-2.5 pe-1">
+          <h2 className="text-[0.923rem] font-medium text-text-tertiary">{t('rail.environments')}</h2>
           <button
             ref={addRef}
             type="button"
@@ -610,14 +617,14 @@ export function SessionRail() {
             aria-haspopup="menu"
             aria-label={t('rail.addEnvironment')}
             title={t('rail.addEnvironment')}
-            className="grid h-6 w-6 place-items-center rounded-md text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            className="grid h-[26px] w-[26px] place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
           >
-            <PlusIcon width={14} height={14} aria-hidden="true" />
+            <PlusIcon width={16} height={16} aria-hidden="true" />
           </button>
         </div>
 
         {environments.length === 0 && !projectsLoading && (
-          <div className="flex flex-col items-start gap-1 px-2 py-1 text-[0.923rem] text-text-tertiary">
+          <div className="flex flex-col items-start gap-1 px-2.5 py-1.5 text-[1rem] text-text-tertiary">
             <p>{t('rail.noEnvironments')}</p>
             <button
               type="button"
@@ -648,19 +655,19 @@ export function SessionRail() {
               <>
                 {currentChatList(currentRows, searching ? currentRows.length : currentLimit, hasMoreSessions)}
                 {searching && !settingsMode && (contentMatches.length > 0 || (contentSearching && hasCurrentRows)) && (
-                  <section aria-label={t('rail.inChats')} data-rail-content-search className="pt-1.5">
-                    <h3 className="px-2 pb-0.5 text-[0.846rem] font-medium text-text-tertiary">{t('rail.inChats')}</h3>
+                  <section aria-label={t('rail.inChats')} data-rail-content-search className="pt-2">
+                    <h3 className="px-2.5 pb-1 text-[0.923rem] font-medium text-text-tertiary">{t('rail.inChats')}</h3>
                     {contentSearching && hasCurrentRows && (
-                      <p role="status" className="px-2 pb-1 text-[0.923rem] text-text-tertiary">{t('rail.searching')}</p>
+                      <p role="status" className="px-2.5 pb-1 text-[1rem] text-text-tertiary">{t('rail.searching')}</p>
                     )}
-                    <ul className="flex flex-col gap-px">
+                    <ul className="flex flex-col gap-0.5">
                       {contentMatches.map((result) => (
                         <li key={`${result.sessionId}:${result.sourceMessageUuid}`}>
                           <button
                             type="button"
                             onClick={() => handleSelect(result.sessionId)}
                             title={`${result.title} — ${result.snippet}`}
-                            className="flex w-full flex-col rounded-md px-2 py-1 text-start text-[1rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                            className="flex w-full flex-col gap-0.5 rounded-[8px] px-2.5 py-1.5 text-start text-[1.0769rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
                           >
                             <span className="w-full truncate">{result.title}</span>
                             <span className="w-full truncate text-[0.923rem] text-text-secondary">{result.snippet}</span>
@@ -691,7 +698,7 @@ export function SessionRail() {
           <button
             type="button"
             onClick={() => setShowAllEnvironments(true)}
-            className="mt-0.5 shrink-0 rounded-md px-2 py-1 text-start text-[0.923rem] text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+            className="mt-0.5 flex h-[30px] shrink-0 items-center rounded-[8px] px-2.5 text-start text-[1rem] text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
           >
             {t('rail.showAll', { count: matching.length })}
           </button>
