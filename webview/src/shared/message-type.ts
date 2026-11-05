@@ -724,6 +724,23 @@ export enum MessageType {
   CANCEL_NATIVE_TASK = 'CANCEL_NATIVE_TASK',
   /** Inbound webview→host: answer one exact live child permission through its subscribed root. */
   ANSWER_NATIVE_TASK_PERMISSION = 'ANSWER_NATIVE_TASK_PERMISSION',
+  /**
+   * Inbound webview→core: the turns of one built-in chat for the turn inspector, newest first.
+   * `{ workingDir, sessionId, nativeTask? }`; ACK `{ turns: [{ seq, runId, timestamp, preview }], turnsOmitted }`.
+   * Read-only.
+   */
+  GET_NATIVE_TURNS = 'GET_NATIVE_TURNS',
+  /**
+   * Inbound webview→core: one turn's model requests, tool calls and other steps in order, with totals, derived
+   * from its journal records. `{ workingDir, sessionId, turnSeq, nativeTask? }`;
+   * ACK `{ turn, steps, stepsOmitted, truncated, bytesRead }`. Read-only.
+   */
+  GET_NATIVE_TURN_TRACE = 'GET_NATIVE_TURN_TRACE',
+  /**
+   * Inbound webview→core: the original journal records of one step of a turn, whole and unedited.
+   * `{ workingDir, sessionId, turnSeq, seqs, nativeTask? }` (1–64 seqs); ACK `{ records }`. Read-only.
+   */
+  GET_NATIVE_TURN_RECORDS = 'GET_NATIVE_TURN_RECORDS',
   /** Inbound webview→core: read native context accounting and latest compaction status without a provider request. */
   GET_NATIVE_COMPACTION = 'GET_NATIVE_COMPACTION',
   /** Inbound webview→core: locally preview older turns eligible for native context compaction. */

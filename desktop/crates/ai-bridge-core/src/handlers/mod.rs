@@ -115,6 +115,12 @@ pub fn register_all(router: &mut Router) {
             native::discover_mcp,
         )
         .register(MessageType::CANCEL_NATIVE_MCP_DISCOVERY, native::cancel_mcp)
+        .register(MessageType::GET_NATIVE_TURNS, native::get_turns)
+        .register(MessageType::GET_NATIVE_TURN_TRACE, native::get_turn_trace)
+        .register(
+            MessageType::GET_NATIVE_TURN_RECORDS,
+            native::get_turn_records,
+        )
         .register(MessageType::GET_NATIVE_COMPACTION, native::get_compaction)
         .register(
             MessageType::PREVIEW_NATIVE_COMPACTION,

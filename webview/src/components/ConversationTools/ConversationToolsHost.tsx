@@ -6,13 +6,14 @@ import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 const Panel = lazy(() => import('./ConversationToolsPanel').then((module) => ({ default: module.ConversationToolsPanel })));
 const Checkpoints = lazy(() => import('./NativeCheckpointsDialog').then(module => ({ default: module.NativeCheckpointsDialog })));
 const Compaction = lazy(() => import('./NativeCompactionDialog').then(module => ({ default: module.NativeCompactionDialog })));
+const Turns = lazy(() => import('./NativeTurnInspectorDialog').then(module => ({ default: module.NativeTurnInspectorDialog })));
 const Events = lazy(() => import('./NativeEventsDialog').then(module => ({ default: module.NativeEventsDialog })));
 
 /**
  * The dialogs about the chat on screen: searching conversations and bookmarks, and on the built-in
  * agent its file checkpoints, compacting the context and the original event records.
  */
-export type ConversationTool = 'search' | 'checkpoints' | 'compaction' | 'records';
+export type ConversationTool = 'search' | 'checkpoints' | 'compaction' | 'turns' | 'records';
 
 const OPEN_EVENT = 'open-conversation-tool';
 
@@ -22,7 +23,7 @@ export function requestConversationTool(tool: ConversationTool): void {
 }
 
 /**
- * What this chat offers. Search is everyone's; the other three belong to the built-in agent, and
+ * What this chat offers. Search is everyone's; the others belong to the built-in agent, and
  * checkpoints and compaction only while its engine advertises them.
  */
 export function useConversationTools(): { native: boolean; rewind: boolean; compaction: boolean } {
@@ -53,6 +54,7 @@ export function ConversationToolsHost() {
   const allowed = open === 'search'
     || (open === 'checkpoints' && rewind)
     || (open === 'compaction' && compaction)
+    || (open === 'turns' && native)
     || (open === 'records' && native);
   // Forgotten rather than kept, so it cannot pop up later when the capability comes back.
   useEffect(() => {
@@ -64,6 +66,7 @@ export function ConversationToolsHost() {
       {open === 'search' && <Panel onClose={close} />}
       {open === 'checkpoints' && <Checkpoints onClose={close} />}
       {open === 'compaction' && <Compaction onClose={close} />}
+      {open === 'turns' && <Turns onClose={close} />}
       {open === 'records' && <Events onClose={close} />}
     </Suspense>
   );

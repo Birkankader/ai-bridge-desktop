@@ -1168,6 +1168,99 @@ pub(super) async fn test(ctx: Ctx, request: Envelope) -> HandlerResult {
     Ok(())
 }
 
+/// The chat a turn inspector request is about. The journal is read and nothing else, so a child needs
+/// only to name the exact task that owns it (`nativeTask`), not a worktree that is still there.
+fn turn_request(ctx: &Ctx, request: &Envelope) -> Result<(String, String), String> {
+    let id = request
+        .payload_non_empty_str("sessionId")
+        .ok_or("sessionId is required")?;
+    let cwd = request
+        .payload_non_empty_str("workingDir")
+        .ok_or("workingDir is required")?;
+    let store = &ctx.services.native.store;
+    if !store.exists(cwd, id) {
+        return Err("Native conversation not found".into());
+    }
+    if store.delegation(cwd, id)?.is_some() {
+        let reference = request
+            .payload
+            .as_ref()
+            .and_then(|p| p.get("nativeTask"))
+            .ok_or("Child turn requests require exact native task ownership")?;
+        let root = reference["rootSessionId"]
+            .as_str()
+            .ok_or("rootSessionId required")?;
+        let run = reference["rootRunId"]
+            .as_str()
+            .ok_or("rootRunId required")?;
+        let task = reference["taskId"].as_str().ok_or("taskId required")?;
+        let owner = store
+            .task_delegation(cwd, id, task)?
+            .ok_or("Native child ownership metadata is missing")?;
+        if owner["rootSessionId"] != root || owner["rootRunId"] != run || owner["taskId"] != task {
+            return Err("Child turn parent mismatch".into());
+        }
+    }
+    Ok((cwd.into(), id.into()))
+}
+fn turn_seq(request: &Envelope) -> Result<u64, String> {
+    request
+        .payload
+        .as_ref()
+        .and_then(|p| p.get("turnSeq"))
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "turnSeq is required".to_owned())
+}
+/// The turns of a chat for the turn inspector's picker. Read-only.
+pub(super) async fn get_turns(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (cwd, id) = turn_request(&ctx, &request)?;
+        let native = ctx.services.native.clone();
+        tokio::task::spawn_blocking(move || native.turn_list(&cwd, &id))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// One turn as steps and totals, derived from its journal records. Read-only.
+pub(super) async fn get_turn_trace(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (cwd, id) = turn_request(&ctx, &request)?;
+        let seq = turn_seq(&request)?;
+        let native = ctx.services.native.clone();
+        tokio::task::spawn_blocking(move || native.turn_trace(&cwd, &id, seq))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The journal records of one step of a turn, whole and unedited. Read-only.
+pub(super) async fn get_turn_records(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (cwd, id) = turn_request(&ctx, &request)?;
+        let seq = turn_seq(&request)?;
+        let seqs: Vec<u64> = request
+            .payload
+            .as_ref()
+            .and_then(|p| p.get("seqs"))
+            .and_then(Value::as_array)
+            .ok_or("seqs is required")?
+            .iter()
+            .map(|value| value.as_u64().ok_or("seqs must be record numbers"))
+            .collect::<Result<_, _>>()?;
+        let native = ctx.services.native.clone();
+        tokio::task::spawn_blocking(move || native.turn_records(&cwd, &id, seq, &seqs))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
 pub(super) async fn get_compaction(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let (cwd, id, roots) = checkpoint_request(&ctx, &request, false).await?;
@@ -1728,6 +1821,159 @@ mod tests {
             assert!(answer["error"].is_string(), "{answer}");
             assert!(answer.get("base64").is_none());
         }
+    }
+
+    async fn ask(rig: &TestRig, kind: MessageType, payload: Value) -> Value {
+        let answers = request(rig, kind, payload).await;
+        answers
+            .iter()
+            .find(|e| e.kind == "ACK" || e.kind == "ERROR")
+            .unwrap()
+            .payload
+            .clone()
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_turn_inspector_reads_one_turn_and_refuses_what_is_not_asked_exactly() {
+        let rig = TestRig::new();
+        let cwd = source(&rig);
+        let here = json!({"workingDir":cwd,"sessionId":"source"});
+        let with = |extra: Value| {
+            let mut payload = here.clone();
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            payload
+        };
+
+        let turns = ask(&rig, MessageType::GET_NATIVE_TURNS, here.clone()).await;
+        assert_eq!(turns["turns"][0]["preview"], "second", "{turns}");
+        assert_eq!(turns["turns"][1]["seq"], 1);
+        assert_eq!(turns["turnsOmitted"], 0);
+
+        let trace = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURN_TRACE,
+            with(json!({"turnSeq":1})),
+        )
+        .await;
+        assert_eq!(trace["turn"]["status"], "completed", "{trace}");
+        assert_eq!(trace["turn"]["runId"], "run-1");
+        let open = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURN_TRACE,
+            with(json!({"turnSeq":3})),
+        )
+        .await;
+        assert_eq!(open["turn"]["status"], "interrupted", "{open}");
+
+        let records = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURN_RECORDS,
+            with(json!({"turnSeq":1,"seqs":[1,2]})),
+        )
+        .await;
+        assert_eq!(
+            records["records"][0]["event"]["content"], "first",
+            "{records}"
+        );
+        assert_eq!(records["records"].as_array().unwrap().len(), 2);
+
+        let missing = |answer: &Value, text: &str| {
+            assert!(
+                answer["error"].as_str().is_some_and(|e| e.contains(text)),
+                "{answer}"
+            );
+        };
+        let no_session = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURNS,
+            json!({"workingDir":cwd}),
+        )
+        .await;
+        missing(&no_session, "sessionId is required");
+        let no_turn = ask(&rig, MessageType::GET_NATIVE_TURN_TRACE, here.clone()).await;
+        missing(&no_turn, "turnSeq is required");
+        let unknown = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURN_TRACE,
+            with(json!({"turnSeq":2})),
+        )
+        .await;
+        missing(&unknown, "This turn was not found.");
+        let too_many: Vec<u64> = (1..=65).collect();
+        let many = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURN_RECORDS,
+            with(json!({"turnSeq":1,"seqs":too_many})),
+        )
+        .await;
+        missing(&many, "1 to 64");
+        let none = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURN_RECORDS,
+            with(json!({"turnSeq":1,"seqs":[]})),
+        )
+        .await;
+        missing(&none, "1 to 64");
+        let absent = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURNS,
+            json!({"workingDir":cwd,"sessionId":"nobody"}),
+        )
+        .await;
+        missing(&absent, "not found");
+    }
+
+    #[tokio::test]
+    async fn a_child_chat_is_inspected_only_with_the_exact_task_that_owns_it() {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("native-child");
+        two_turns(&rig, &cwd, "child");
+        rig.services
+            .native
+            .store
+            .set_delegation(
+                &cwd,
+                "child",
+                &json!({"rootSessionId":"root","rootRunId":"run-r","taskId":"task-1","depth":1}),
+            )
+            .unwrap();
+        let ask_with = |native_task: Option<Value>| {
+            let mut payload = json!({"workingDir":cwd,"sessionId":"child"});
+            if let Some(native_task) = native_task {
+                payload["nativeTask"] = native_task;
+            }
+            payload
+        };
+        let bare = ask(&rig, MessageType::GET_NATIVE_TURNS, ask_with(None)).await;
+        assert!(
+            bare["error"].as_str().unwrap().contains("ownership"),
+            "{bare}"
+        );
+        let wrong = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURNS,
+            ask_with(Some(
+                json!({"rootSessionId":"other","rootRunId":"run-r","taskId":"task-1"}),
+            )),
+        )
+        .await;
+        assert!(
+            wrong["error"].as_str().unwrap().contains("mismatch"),
+            "{wrong}"
+        );
+        let right = ask(
+            &rig,
+            MessageType::GET_NATIVE_TURNS,
+            ask_with(Some(
+                json!({"rootSessionId":"root","rootRunId":"run-r","taskId":"task-1"}),
+            )),
+        )
+        .await;
+        assert_eq!(right["turns"].as_array().unwrap().len(), 2, "{right}");
     }
 
     #[tokio::test]

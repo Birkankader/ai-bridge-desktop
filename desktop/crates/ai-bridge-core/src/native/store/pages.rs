@@ -339,6 +339,96 @@ impl Store {
         let spans: Vec<Span> = pages.turns.iter().map(|turn| turn.0).collect();
         read_spans(&file, &spans, id)
     }
+    /// The byte range of the turn that starts at record `turn_seq`, up to the next turn, as whole lines,
+    /// with the journal open for reading; `None` when the map knows no turn that starts there. A journal
+    /// that fits in one page has no map: it comes back whole, and the caller finds the turn by its
+    /// `seq` and keeps to its `runId`. The turn inspector reads it line by line.
+    pub fn turn_range(
+        &self,
+        cwd: &str,
+        id: &str,
+        turn_seq: u64,
+    ) -> Result<Option<(File, u64, u64)>, String> {
+        let dir = self.directory(cwd, id)?;
+        if self.fits_one_page(&dir)? {
+            let file = File::open(dir.join("journal.jsonl")).map_err(|_| READ_FAILED)?;
+            let len = file.metadata().map_err(|_| READ_FAILED)?.len();
+            return Ok(Some((file, 0, len)));
+        }
+        let (pages, file) = open_pages(&dir)?;
+        let at = pages.turns.partition_point(|turn| turn.1 < turn_seq);
+        let Some(start) = pages.turns.get(at).filter(|turn| turn.1 == turn_seq) else {
+            return Ok(None);
+        };
+        let end = pages
+            .turns
+            .get(at + 1)
+            .map_or(pages.journal_bytes, |turn| turn.0 .0);
+        Ok(Some((file, start.0 .0, end)))
+    }
+    /// The records of the turn that starts at `turn_seq` whose `seq` is in `seqs`, whole and unedited,
+    /// in journal order. The turn is read line by line and only a wanted line is kept, so a turn of
+    /// hundreds of MB costs a read, not the memory; the read stops after the highest `seq` asked for.
+    pub fn read_turn_records(
+        &self,
+        cwd: &str,
+        id: &str,
+        turn_seq: u64,
+        seqs: &[u64],
+    ) -> Result<Vec<Value>, String> {
+        let Some((file, start, end)) = self.turn_range(cwd, id, turn_seq)? else {
+            return Err("This turn was not found.".into());
+        };
+        let Some(last) = seqs.iter().max().map(|last| (*last).max(turn_seq)) else {
+            return Ok(Vec::new());
+        };
+        let mut source = &file;
+        source
+            .seek(SeekFrom::Start(start))
+            .map_err(|_| READ_FAILED)?;
+        let mut reader = BufReader::with_capacity(1 << 20, source.take(end.saturating_sub(start)));
+        let mut records = Vec::new();
+        let mut line = Vec::new();
+        let mut found = false;
+        loop {
+            line.clear();
+            let read = reader
+                .read_until(b'\n', &mut line)
+                .map_err(|_| READ_FAILED)?;
+            if read == 0 || line.last() != Some(&b'\n') {
+                break;
+            }
+            let Ok(head) = serde_json::from_slice::<SeqOnly>(&line) else {
+                continue;
+            };
+            found |= head.seq == turn_seq && head.event.kind == "turn_started";
+            if head.seq > last {
+                break;
+            }
+            // A journal without a map is read whole: what lies before the turn is not its.
+            if head.seq >= turn_seq && seqs.contains(&head.seq) {
+                if let Ok(record) = serde_json::from_slice::<Value>(&line) {
+                    records.push(record);
+                }
+            }
+        }
+        if !found {
+            return Err("This turn was not found.".into());
+        }
+        Ok(records)
+    }
+}
+
+/// Just the place of a line in the journal.
+#[derive(serde::Deserialize)]
+struct SeqOnly {
+    seq: u64,
+    event: SeqEvent,
+}
+#[derive(serde::Deserialize)]
+struct SeqEvent {
+    #[serde(rename = "type")]
+    kind: String,
 }
 
 #[cfg(test)]
@@ -786,5 +876,92 @@ mod tests {
             }
         }
         assert_eq!(seen, 50);
+    }
+
+    /// The seqs of the records a turn holds, from a complete read.
+    fn seqs_of(records: &[Value], run: &str) -> Vec<u64> {
+        records
+            .iter()
+            .filter(|r| r["runId"] == run)
+            .map(|r| r["seq"].as_u64().unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_turn_range_is_exactly_one_turn_on_a_mapped_journal() {
+        let rig = Rig::new();
+        rig.chat("long", 200, 16 * 1024);
+        let all = rig.store.read(rig.cwd(), "long").unwrap();
+        let wanted = seqs_of(&all, "run-57");
+        assert_eq!(wanted.len(), 3);
+        let (file, start, end) = rig
+            .store
+            .turn_range(rig.cwd(), "long", wanted[0])
+            .unwrap()
+            .unwrap();
+        assert!(start > 0 && end > start);
+        let records = read_records(&file, start, end, "long").unwrap();
+        assert_eq!(records.len(), 3);
+        assert!(records.iter().all(|r| r["runId"] == "run-57"));
+        // The last turn runs to the end of the journal, and a seq that starts no turn has no range.
+        let last = seqs_of(&all, "run-199");
+        let (file, start, end) = rig
+            .store
+            .turn_range(rig.cwd(), "long", last[0])
+            .unwrap()
+            .unwrap();
+        assert_eq!(end, file.metadata().unwrap().len());
+        assert!(start < end);
+        assert!(rig
+            .store
+            .turn_range(rig.cwd(), "long", wanted[1])
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn turn_records_equal_a_complete_read_on_both_kinds_of_journal() {
+        let rig = Rig::new();
+        for (id, turns, bytes) in [("long", 200, 16 * 1024), ("short", 4, 16)] {
+            rig.chat(id, turns, bytes);
+            let all = rig.store.read(rig.cwd(), id).unwrap();
+            let wanted = seqs_of(&all, "run-3");
+            let got = rig
+                .store
+                .read_turn_records(rig.cwd(), id, wanted[0], &[wanted[2], wanted[1]])
+                .unwrap();
+            let expected: Vec<Value> = all
+                .iter()
+                .filter(|r| r["seq"] == wanted[1] || r["seq"] == wanted[2])
+                .cloned()
+                .collect();
+            assert_eq!(got, expected, "{id}");
+            // A record of another turn is not this turn's, and an unknown turn is an error.
+            let other = seqs_of(&all, "run-0")[1];
+            assert!(rig
+                .store
+                .read_turn_records(rig.cwd(), id, wanted[0], &[other])
+                .unwrap()
+                .is_empty());
+            assert_eq!(
+                rig.store
+                    .read_turn_records(rig.cwd(), id, wanted[1], &[wanted[2]])
+                    .unwrap_err(),
+                "This turn was not found."
+            );
+        }
+    }
+
+    #[test]
+    fn a_small_journal_has_a_whole_range_and_no_map() {
+        let rig = Rig::new();
+        let dir = rig.chat("short", 3, 16);
+        let (file, start, end) = rig
+            .store
+            .turn_range(rig.cwd(), "short", 1)
+            .unwrap()
+            .unwrap();
+        assert_eq!((start, end), (0, file.metadata().unwrap().len()));
+        assert!(!dir.join(PAGES_FILE).exists());
     }
 }

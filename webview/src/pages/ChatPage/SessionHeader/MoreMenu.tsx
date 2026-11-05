@@ -4,6 +4,7 @@ import {
   ArrowDownTrayIcon,
   ArrowsPointingInIcon,
   ArrowUpOnSquareStackIcon,
+  ChartBarIcon,
   ClockIcon,
   CodeBracketIcon,
   CommandLineIcon,
@@ -98,6 +99,13 @@ export function useMoreMenuItems(): RailMenuEntry[] {
         icon: <ArrowsPointingInIcon className={ICON} />,
         disabled: !tools.compaction,
         onSelect: () => requestConversationTool('compaction'),
+      },
+      {
+        // One turn as an ordered list of requests, tool calls and tokens (doc 144).
+        id: 'turns',
+        label: t('turnInspector.title'),
+        icon: <ChartBarIcon className={ICON} />,
+        onSelect: () => requestConversationTool('turns'),
       },
       {
         // The original records: complete, out of the reading flow (readability brief).

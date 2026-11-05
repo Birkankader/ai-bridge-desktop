@@ -47,6 +47,7 @@ mod title;
 pub mod tools;
 pub(crate) mod transfer;
 mod turn_recovery;
+mod turn_trace;
 pub(crate) mod usage_report;
 mod user_files;
 pub mod web_search;
@@ -1550,6 +1551,9 @@ impl NativeRuntime {
             runs.remove(session);
         }
     }
+    /// Every journal record of a turn is written through here. The turn inspector (`turn_trace.rs`) reads
+    /// the field names and types of `provider_*`, `usage`, `tool_*`, `permission_*`, `turn_ended` and the
+    /// other step records: rename or retype one, and change that file and its test with it.
     fn emit(
         &self,
         journal: &Mutex<store::Journal>,

@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({ rewind: true, compaction: true as boolean | un
 vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfigOrNull: () => ({ controlResponse: { response: { response: { capabilities: { rewind: state.rewind, compaction: state.compaction, fork: false } } } } }) }));
 vi.mock('../NativeCheckpointsDialog', () => ({ NativeCheckpointsDialog: () => <div role="dialog">Native checkpoints</div> }));
 vi.mock('../NativeCompactionDialog', () => ({ NativeCompactionDialog: () => <div role="dialog">Native compaction</div> }));
+vi.mock('../NativeTurnInspectorDialog', () => ({ NativeTurnInspectorDialog: () => <div role="dialog">Native turn inspector</div> }));
 vi.mock('../ConversationToolsPanel', () => ({ ConversationToolsPanel: () => <div role="dialog">Conversation search</div> }));
 beforeEach(() => { state.rewind = true; state.compaction = true; });
 afterEach(cleanup);
@@ -24,6 +25,7 @@ async function openMenu(harness: HarnessId) {
 
 const checkpoints = () => i18n.t('checkpoints.title', { ns: 'chat' });
 const compaction = () => i18n.t('compaction.title', { ns: 'chat' });
+const turns = () => i18n.t('turnInspector.title', { ns: 'chat' });
 
 describe('native conversation tools entry', () => {
   it('opens checkpoints with native rewind enabled and fork disabled', async () => {
@@ -50,8 +52,14 @@ describe('native conversation tools entry', () => {
     await openMenu('native');
     expect(screen.getByRole('menuitem', { name: compaction() })).toBeDisabled();
   });
+  it('opens the turn inspector on a native chat only', async () => {
+    const user = await openMenu('native');
+    await user.click(screen.getByRole('menuitem', { name: turns() }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Native turn inspector');
+  });
   it('keeps Claude conversation tools and compact routing untouched', async () => {
     const user = await openMenu('claude');
+    expect(screen.queryByRole('menuitem', { name: turns() })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: compaction() })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: checkpoints() })).not.toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /Search conversations and bookmarks/ }));

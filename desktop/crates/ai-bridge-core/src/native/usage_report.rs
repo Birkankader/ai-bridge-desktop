@@ -73,6 +73,16 @@ pub(super) struct Request {
 }
 
 impl Request {
+    /// What the request reported so far (the last value of each field), for the turn inspector.
+    pub(super) fn prompt_tokens(&self) -> Option<u64> {
+        self.prompt
+    }
+    pub(super) fn cached_tokens(&self) -> Option<u64> {
+        self.cached
+    }
+    pub(super) fn completion_tokens(&self) -> Option<u64> {
+        self.completion
+    }
     pub(super) fn observe(&mut self, usage: &Value, at_ms: Option<i64>) {
         let token = |value: Option<u64>| value.filter(|n| *n <= super::delegation::MAX_SAFE_USAGE);
         if let Some(n) = token(usage["prompt_tokens"].as_u64()) {

@@ -23,6 +23,7 @@ export * from './native-checkpoint';
 export * from './git';
 export * from './retention';
 export * from './native-compaction';
+export * from './native-turn-trace';
 export * from './native-mcp';
 export * from './native-delegation';
 export * from './native-teams';
