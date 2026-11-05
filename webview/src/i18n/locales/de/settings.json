@@ -526,6 +526,31 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "toolApprovals": {
+    "title": "Tool-Freigaben",
+    "description": "Wie oft der eingebaute Agent fragt, bevor ein Tool läuft. Befehlsregeln und der Vollzugriffsmodus gelten weiterhin.",
+    "groups": {
+      "edits": "Dateiänderungen",
+      "commands": "Befehle und Hintergrundprozesse",
+      "git": "Git-Änderungen",
+      "webFetch": "Webseiten lesen",
+      "webSearch": "Websuche",
+      "mcp": "MCP-Tools und -Ressourcen"
+    },
+    "modes": {
+      "ask": "Jedes Mal fragen",
+      "default": "Fragen und „Für diesen Chat“ anbieten",
+      "chat": "Einmal pro Chat fragen",
+      "always": "Einmal fragen, dann immer"
+    },
+    "saved": {
+      "title": "In jedem Chat erlaubt",
+      "empty": "Noch nichts. Eine Freigabekarte für ein MCP-Tool oder Webzugriff bietet es an.",
+      "delete": "Löschen",
+      "group": "Art",
+      "created": "Hinzugefügt"
+    }
+  },
   "permissionRules": {
     "title": "Befehlsregeln",
     "description": "Per Präfix erlaubte Befehle, jeweils gebunden an Shell, Projekt und Umgebung, in denen sie entstanden. Jeder andere Befehl fragt erneut.",

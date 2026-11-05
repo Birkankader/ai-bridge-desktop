@@ -91,6 +91,97 @@ describe('hidden characters on the approval card', () => {
   });
 });
 
+describe('tool approval modes on a native card', () => {
+  const mcp = (extra: Record<string, unknown> = {}): PendingPermission => ({ ...mockPermission, runId: 'native-run', toolName: 'mcp_hash',
+    input: {}, nativePreview: { tool: 'mcp', serverId: 's', serverName: 'Service', originalToolName: 'update_record', modelToolName: 'mcp_hash',
+      transport: 'http', endpointOrCommand: 'https://example.test/mcp', configRevision: 'r', arguments: {}, catalogueRevision: 'c', ...extra } });
+  const callbacks = () => ({ approve: vi.fn(), session: vi.fn(), everyChat: vi.fn(), deny: vi.fn() });
+  const draw = (permission: PendingPermission, c: ReturnType<typeof callbacks>, inChildChat = false) => render(
+    <PermissionBanner permission={permission} inChildChat={inChildChat} onApprove={c.approve} onApproveForSession={c.session}
+      onApproveEveryChat={c.everyChat} onDeny={c.deny} />);
+
+  it('offers "in every chat" after "for this chat" when the default card can keep the tool', () => {
+    const c = callbacks();
+    draw(mcp({ mayAllowEveryChat: true }), c);
+    const names = screen.getAllByRole('button').map(b => b.textContent ?? '');
+    const once = names.findIndex(n => /Allow once/.test(n));
+    const chat = names.findIndex(n => /Allow this tool for this chat/.test(n));
+    const every = names.findIndex(n => /Allow this tool in every chat/.test(n));
+    const deny = names.findIndex(n => /Deny/.test(n));
+    expect(once).toBeGreaterThanOrEqual(0);
+    expect(once < chat && chat < every && every < deny).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Allow this tool in every chat/ }));
+    expect(c.everyChat).toHaveBeenCalledOnce();
+    expect(c.approve).not.toHaveBeenCalled();
+    expect(c.session).not.toHaveBeenCalled();
+  });
+
+  it('offers nothing to keep when the card does not say it can', () => {
+    draw(mcp(), callbacks());
+    expect(screen.queryByRole('button', { name: /in every chat/ })).toBeNull();
+    expect(screen.queryByText(/Your settings ask/)).toBeNull();
+  });
+
+  it('names the host, the resource or the search provider on the every-chat answer', () => {
+    const web = (extra: Record<string, unknown>): PendingPermission => ({ ...mockPermission, runId: 'native-run', toolName: 'web_fetch',
+      input: {}, nativePreview: { tool: 'web_fetch', url: 'https://example.com/a', host: 'example.com', ...extra } });
+    const { unmount } = draw(web({ mayAllowEveryChat: true }), callbacks());
+    expect(screen.getByRole('button', { name: /Allow example\.com in every chat/ })).toBeInTheDocument();
+    unmount();
+    const search: PendingPermission = { ...mockPermission, runId: 'native-run', toolName: 'web_search', input: {},
+      nativePreview: { tool: 'web_search', query: 'q', provider: 'Exa', providerId: 'exa', hasKey: false, mayAllowEveryChat: true } };
+    draw(search, callbacks());
+    expect(screen.getByRole('button', { name: /Allow web search with Exa in every chat/ })).toBeInTheDocument();
+  });
+
+  it('ask every time: no chat option, and a hint says why', () => {
+    const c = callbacks();
+    draw(mcp({ approvalMode: 'ask' }), c);
+    expect(screen.getByText('Your settings ask for this every time.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /for this chat/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /in every chat/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
+    expect(c.approve).toHaveBeenCalledOnce();
+  });
+
+  it('once per chat: the one allow button remembers the chat, with no separate "once"', () => {
+    const c = callbacks();
+    draw(mcp({ approvalMode: 'chat' }), c);
+    expect(screen.getByText('Your settings ask for this once per chat.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Allow once/ })).toBeNull();
+    // The number keys follow the buttons: 1 allows, 2 denies.
+    expect(screen.getByRole('button', { name: /^1.*Allow this tool for this chat/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^2.*Deny/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Allow this tool for this chat/ }));
+    expect(c.session).toHaveBeenCalledOnce();
+    expect(c.approve).not.toHaveBeenCalled();
+  });
+
+  it('once, then always: the allow button keeps it from now on', () => {
+    const c = callbacks();
+    draw(mcp({ approvalMode: 'always', mayAllowEveryChat: true }), c);
+    expect(screen.getByText('Your settings ask for this once, then never again.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Allow once/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Allow from now on/ }));
+    expect(c.everyChat).toHaveBeenCalledOnce();
+    expect(c.approve).not.toHaveBeenCalled();
+  });
+
+  it('a card that cannot keep anything reads once-then-always as once per chat', () => {
+    // A delegated child never saves, so its card carries no mayAllowEveryChat.
+    const c = callbacks();
+    draw(mcp({ approvalMode: 'always' }), c, true);
+    expect(screen.queryByRole('button', { name: /Allow from now on/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Allow for this task/ }));
+    expect(c.session).toHaveBeenCalledOnce();
+  });
+
+  it('never offers "in every chat" in a child chat, whatever the card says', () => {
+    draw(mcp({ mayAllowEveryChat: true }), callbacks(), true);
+    expect(screen.queryByRole('button', { name: /in every chat/ })).toBeNull();
+  });
+});
+
 describe('native approval review', () => {
   it('shows exact MCP identity, schema and effects with once, session and deny choices', () => {
     const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();

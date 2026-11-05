@@ -138,7 +138,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
 
   const answer = useCallback(async (
     id: string,
-    decision: 'approve' | 'session' | 'deny',
+    decision: 'approve' | 'session' | 'always' | 'deny',
     reason?: string,
     options?: PermissionAnswerOptions,
   ): Promise<boolean> => {
@@ -164,7 +164,9 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
         : req.runId
         ? await getBridgeClient().request<{ status?: string; error?: string } & Record<string, unknown>>(MessageType.TOOL_RESPONSE, {
           sessionId: req.sessionId, runId: req.runId, controlRequestId: id, toolUseId: req.toolUseId,
-          approved: decision !== 'deny', ...(decision === 'session' ? { scope: 'session' } : {}),
+          approved: decision !== 'deny',
+          // "Allow in every chat" keeps the exact identity the card showed; the core refuses it otherwise.
+          ...(decision === 'session' ? { scope: 'session' } : decision === 'always' ? { scope: 'always' } : {}),
           ...(options?.network ? { network: true } : {}),
           ...(decision !== 'deny' && options?.rulePrefix ? { rulePrefix: options.rulePrefix, ruleScope: options.ruleScope ?? 'chat' } : {}),
           ...(decision !== 'deny' && options?.secret ? { secretValue: options.secret } : {}),
@@ -203,6 +205,7 @@ export function usePendingToolRequests(acceptsTool: (name: string) => boolean) {
     pending: requests.find(r => r.sessionId === currentSessionId) ?? null,
     approve: useCallback((id: string, options?: PermissionAnswerOptions) => answer(id, 'approve', undefined, options), [answer]),
     approveForSession: useCallback((id: string, options?: PermissionAnswerOptions) => answer(id, 'session', undefined, options), [answer]),
+    approveForEveryChat: useCallback((id: string, options?: PermissionAnswerOptions) => answer(id, 'always', undefined, options), [answer]),
     approveWithRule: useCallback((id: string, prefix: string, scope: 'chat' | 'all') => answer(id, 'approve', undefined, { rulePrefix: prefix, ruleScope: scope }), [answer]),
     answerQuestion: useCallback((id: string, answers: Record<string, string>) => answer(id, 'approve', undefined, { answers }), [answer]),
     deny: useCallback((id: string, reason?: string) => answer(id, 'deny', reason), [answer]),

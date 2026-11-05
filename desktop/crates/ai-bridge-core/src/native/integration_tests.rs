@@ -2670,6 +2670,7 @@ fn answer_rule(
     runtime.answer_with_fields(
         record["sessionId"].as_str().unwrap(),
         PermissionAnswer {
+            always: false,
             run: record["runId"].as_str().unwrap(),
             request: record["event"]["requestId"].as_str().unwrap(),
             call: record["event"]["toolCallId"].as_str().unwrap(),
@@ -3195,6 +3196,7 @@ async fn a_declined_rule_answer_never_creates_a_rule() {
         .answer_with_fields(
             permission["sessionId"].as_str().unwrap(),
             PermissionAnswer {
+                always: false,
                 run: permission["runId"].as_str().unwrap(),
                 request: permission["event"]["requestId"].as_str().unwrap(),
                 call: permission["event"]["toolCallId"].as_str().unwrap(),
@@ -4401,4 +4403,515 @@ async fn another_mcp_server_changing_costs_neither_the_call_nor_the_turn() {
         r["event"]["type"] == "mcp_server_skipped" && r["event"]["serverId"] == b["id"]
     }));
     assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+// ---- Tool approval modes (Settings › Permissions › Tool approvals) ----
+
+/// The window follows one chat at a time, so a test that runs several chats points it at each.
+fn focus(rig: &TestRig, session: &str, cwd: &str) {
+    rig.services
+        .sessions
+        .subscribe("native-window", session, Some(cwd));
+}
+
+/// The open card of one tool call, whichever chat it is in.
+async fn wait_card(rig: &TestRig, call: &str) -> Value {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        loop {
+            if let Some(event) = events(rig).into_iter().find(|event| {
+                event["event"]["type"] == "permission_requested"
+                    && event["event"]["toolCallId"] == call
+            }) {
+                return event;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("No card for {call}: {:?}", events(rig)))
+}
+
+fn requested(rig: &TestRig) -> usize {
+    events(rig)
+        .iter()
+        .filter(|event| event["event"]["type"] == "permission_requested")
+        .count()
+}
+
+fn granted_scope(rig: &TestRig, call: &str) -> Option<String> {
+    events(rig)
+        .iter()
+        .find(|event| {
+            event["event"]["type"] == "permission_granted" && event["event"]["toolCallId"] == call
+        })
+        .and_then(|event| event["event"]["scope"].as_str().map(str::to_owned))
+}
+
+/// "Allow in every chat" / "Allow from now on": the answer that asks to keep the approval.
+fn answer_always(runtime: &NativeRuntime, record: &Value, approved: bool) -> Result<(), String> {
+    runtime.answer_with_fields(
+        record["sessionId"].as_str().unwrap(),
+        PermissionAnswer {
+            always: true,
+            run: record["runId"].as_str().unwrap(),
+            request: record["event"]["requestId"].as_str().unwrap(),
+            call: record["event"]["toolCallId"].as_str().unwrap(),
+            approved,
+            session: false,
+            network: false,
+            rule: None,
+            reason: None,
+            secret: None,
+        },
+    )
+}
+
+fn rules_json(rig: &TestRig) -> Value {
+    serde_json::from_str(
+        &std::fs::read_to_string(rig.paths.data_dir().join("native-permission-rules.json"))
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+fn write_reply(call: &str, path: &str) -> Reply {
+    Reply::tools(vec![(
+        call,
+        "write_file",
+        json!({"path":path,"content":"x"}),
+    )])
+}
+
+#[tokio::test]
+async fn ask_mode_ignores_an_earlier_chat_grant_and_the_card_offers_no_chat_option() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-ask");
+    let session = "approval-ask";
+    let gateway = Gateway::new(vec![
+        write_reply("one", "a.txt"),
+        Reply::final_text("first"),
+        write_reply("two", "b.txt"),
+        Reply::final_text("second"),
+        write_reply("three", "c.txt"),
+        Reply::final_text("third"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    focus(&rig, session, &cwd);
+    let first = turn(session, &cwd, "write a");
+    let running = tokio::spawn(async move { native.execute(first, "ask-1").await });
+    let card = wait_card(&rig, "one").await;
+    // The default card is exactly what it was: no mode, nothing to keep for every chat.
+    assert!(card["event"]["preview"].get("approvalMode").is_none());
+    assert!(card["event"]["preview"].get("mayAllowEveryChat").is_none());
+    answer_session(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+
+    rig.services
+        .native
+        .set_tool_approval_mode("edits", "ask")
+        .await
+        .unwrap();
+    let native = rig.services.native.clone();
+    focus(&rig, session, &cwd);
+    let second = turn(session, &cwd, "write b");
+    let running = tokio::spawn(async move { native.execute(second, "ask-2").await });
+    let card = wait_card(&rig, "two").await;
+    assert_eq!(card["event"]["preview"]["approvalMode"], json!("ask"));
+    assert!(card["event"]["preview"].get("mayAllowEveryChat").is_none());
+    answer(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(requested(&rig), 2, "the earlier chat grant was ignored");
+    // The grant was not deleted: with the default back it applies again.
+    rig.services
+        .native
+        .set_tool_approval_mode("edits", "default")
+        .await
+        .unwrap();
+    focus(&rig, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "write c"), "ask-3")
+        .await
+        .unwrap();
+    assert_eq!(requested(&rig), 2);
+    assert_eq!(granted_scope(&rig, "three").as_deref(), Some("session"));
+}
+
+#[tokio::test]
+async fn chat_mode_remembers_on_a_plain_approval_for_that_chat_only() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-chat");
+    rig.services
+        .native
+        .set_tool_approval_mode("edits", "chat")
+        .await
+        .unwrap();
+    let gateway = Gateway::new(vec![
+        write_reply("one", "a.txt"),
+        Reply::final_text("first"),
+        write_reply("two", "b.txt"),
+        Reply::final_text("second"),
+        write_reply("three", "c.txt"),
+        Reply::final_text("third"),
+    ])
+    .await;
+    configure(&rig, &gateway, "chat-one", &cwd);
+    configure(&rig, &gateway, "chat-two", &cwd);
+    let native = rig.services.native.clone();
+    focus(&rig, "chat-one", &cwd);
+    let first = turn("chat-one", &cwd, "write a");
+    let running = tokio::spawn(async move { native.execute(first, "chat-1").await });
+    let card = wait_card(&rig, "one").await;
+    assert_eq!(card["event"]["preview"]["approvalMode"], json!("chat"));
+    // A plain approval (no session flag) is enough in this mode.
+    answer(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(
+        rig.services.native.chat_grants("chat-one")["edits"],
+        json!(true)
+    );
+
+    focus(&rig, "chat-one", &cwd);
+
+    rig.services
+        .native
+        .execute(turn("chat-one", &cwd, "write b"), "chat-2")
+        .await
+        .unwrap();
+    assert_eq!(requested(&rig), 1);
+    assert_eq!(granted_scope(&rig, "two").as_deref(), Some("session"));
+
+    // Another chat asks again.
+    let native = rig.services.native.clone();
+    focus(&rig, "chat-two", &cwd);
+    let third = turn("chat-two", &cwd, "write c");
+    let running = tokio::spawn(async move { native.execute(third, "chat-3").await });
+    let card = wait_card(&rig, "three").await;
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(requested(&rig), 2);
+}
+
+#[tokio::test]
+async fn an_mcp_tool_kept_for_every_chat_goes_without_a_card_until_its_identity_changes() {
+    use super::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-saved");
+    let mcp = Mock::new("normal").await;
+    let server = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &server);
+    let name = model_name(server["id"].as_str().unwrap(), "external/mutate");
+    let call = |id: &str| Reply::tools(vec![(id, &name, json!({"value":3}))]);
+    let gateway = Gateway::new(vec![
+        call("a1"),
+        Reply::final_text("a"),
+        call("b1"),
+        Reply::final_text("b"),
+        call("c1"),
+        Reply::final_text("c"),
+        call("d1"),
+        Reply::final_text("d"),
+    ])
+    .await;
+    for session in ["chat-a", "chat-b", "chat-c", "chat-d"] {
+        configure(&rig, &gateway, session, &cwd);
+    }
+
+    // Chat A: the default card offers it, and the answer keeps this exact tool.
+    let native = rig.services.native.clone();
+    focus(&rig, "chat-a", &cwd);
+    let first = turn("chat-a", &cwd, "go");
+    let running = tokio::spawn(async move { native.execute(first, "saved-a").await });
+    let card = wait_card(&rig, "a1").await;
+    assert_eq!(card["event"]["preview"]["mayAllowEveryChat"], json!(true));
+    assert!(card["event"]["preview"].get("approvalMode").is_none());
+    answer_always(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(mcp.calls(), 1);
+    let stored = rules_json(&rig);
+    assert_eq!(stored["grants"].as_array().unwrap().len(), 1);
+    assert_eq!(stored["grants"][0]["group"], json!("mcp"));
+    assert_eq!(
+        stored["grants"][0]["label"],
+        json!("Fixture · external/mutate")
+    );
+    // The saved identity is the exact key the chat grant uses.
+    let key = stored["grants"][0]["key"].as_str().unwrap();
+    assert!(key.starts_with(&format!("{}:", server["id"].as_str().unwrap())));
+    assert!(key.ends_with(":external/mutate"));
+
+    // Chat B: no card, and the journal says why.
+    focus(&rig, "chat-b", &cwd);
+    rig.services
+        .native
+        .execute(turn("chat-b", &cwd, "go"), "saved-b")
+        .await
+        .unwrap();
+    assert_eq!(mcp.calls(), 2);
+    assert_eq!(requested(&rig), 1);
+    assert_eq!(granted_scope(&rig, "b1").as_deref(), Some("saved"));
+
+    // Ask every time overrides it for as long as it is set, and the card offers nothing to keep.
+    rig.services
+        .native
+        .set_tool_approval_mode("mcp", "ask")
+        .await
+        .unwrap();
+    let native = rig.services.native.clone();
+    focus(&rig, "chat-c", &cwd);
+    let third = turn("chat-c", &cwd, "go");
+    let running = tokio::spawn(async move { native.execute(third, "saved-c").await });
+    let card = wait_card(&rig, "c1").await;
+    assert_eq!(card["event"]["preview"]["approvalMode"], json!("ask"));
+    assert!(card["event"]["preview"].get("mayAllowEveryChat").is_none());
+    assert!(answer_always(&rig.services.native, &card, true).is_err());
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(mcp.calls(), 2);
+    rig.services
+        .native
+        .set_tool_approval_mode("mcp", "default")
+        .await
+        .unwrap();
+
+    // A changed server configuration is another identity: it asks again.
+    let updated = rig.services.native.mcp.mutate(
+        "update",
+        &json!({"serverId":server["id"],"revision":server["revision"],"name":"Fixture renamed","config":server["config"]}),
+    )
+    .unwrap()["server"]
+        .clone();
+    enable(&rig.services.native.mcp, &updated);
+    let native = rig.services.native.clone();
+    focus(&rig, "chat-d", &cwd);
+    let fourth = turn("chat-d", &cwd, "go");
+    let running = tokio::spawn(async move { native.execute(fourth, "saved-d").await });
+    let card = wait_card(&rig, "d1").await;
+    assert_eq!(card["event"]["preview"]["mayAllowEveryChat"], json!(true));
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(mcp.calls(), 2);
+    // The old grant is still listed for the user to delete; it can only never match again.
+    assert_eq!(rules_json(&rig)["grants"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn always_mode_keeps_a_plain_approval_for_every_chat() {
+    use super::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-always-mode");
+    let mcp = Mock::new("normal").await;
+    let server = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &server);
+    let name = model_name(server["id"].as_str().unwrap(), "external/mutate");
+    let call = |id: &str| Reply::tools(vec![(id, &name, json!({"value":3}))]);
+    let gateway = Gateway::new(vec![
+        call("a1"),
+        Reply::final_text("a"),
+        call("b1"),
+        Reply::final_text("b"),
+    ])
+    .await;
+    configure(&rig, &gateway, "mode-a", &cwd);
+    configure(&rig, &gateway, "mode-b", &cwd);
+    rig.services
+        .native
+        .set_tool_approval_mode("mcp", "always")
+        .await
+        .unwrap();
+    let native = rig.services.native.clone();
+    focus(&rig, "mode-a", &cwd);
+    let first = turn("mode-a", &cwd, "go");
+    let running = tokio::spawn(async move { native.execute(first, "mode-1").await });
+    let card = wait_card(&rig, "a1").await;
+    assert_eq!(card["event"]["preview"]["approvalMode"], json!("always"));
+    assert_eq!(card["event"]["preview"]["mayAllowEveryChat"], json!(true));
+    answer(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(rules_json(&rig)["grants"].as_array().unwrap().len(), 1);
+    focus(&rig, "mode-b", &cwd);
+    rig.services
+        .native
+        .execute(turn("mode-b", &cwd, "go"), "mode-2")
+        .await
+        .unwrap();
+    assert_eq!(requested(&rig), 1);
+    assert_eq!(granted_scope(&rig, "b1").as_deref(), Some("saved"));
+    assert_eq!(mcp.calls(), 2);
+}
+
+#[tokio::test]
+async fn keeping_an_approval_for_every_chat_is_refused_for_a_command_and_when_declined() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-always-refused");
+    let session = "approval-always-refused";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "one",
+            "run_command",
+            json!({"command":echo_command("kept")}),
+        )]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    focus(&rig, session, &cwd);
+    let request = turn(session, &cwd, "go");
+    let running = tokio::spawn(async move { native.execute(request, "refused-1").await });
+    let card = wait_card(&rig, "one").await;
+    assert!(card["event"]["preview"].get("mayAllowEveryChat").is_none());
+    // The card showed nothing to keep, so no answer can keep it; the card stays answerable.
+    assert!(answer_always(&rig.services.native, &card, true).is_err());
+    assert!(answer_always(&rig.services.native, &card, false).is_err());
+    // A mode a group does not offer is refused by the core too.
+    assert!(rig
+        .services
+        .native
+        .set_tool_approval_mode("commands", "always")
+        .await
+        .is_err());
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(!rig
+        .paths
+        .data_dir()
+        .join("native-permission-rules.json")
+        .exists());
+}
+
+#[tokio::test]
+async fn a_chats_remembered_approvals_can_be_listed_and_forgotten() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-forget");
+    let session = "approval-forget";
+    let gateway = Gateway::new(vec![
+        write_reply("one", "a.txt"),
+        Reply::final_text("first"),
+        write_reply("two", "b.txt"),
+        Reply::final_text("second"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    focus(&rig, session, &cwd);
+    let first = turn(session, &cwd, "write a");
+    let running = tokio::spawn(async move { native.execute(first, "forget-1").await });
+    let card = wait_card(&rig, "one").await;
+    answer_session(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(
+        rig.services.native.chat_grants(session)["edits"],
+        json!(true)
+    );
+    rig.services.native.clear_grants(session);
+    let view = rig.services.native.chat_grants(session);
+    assert_eq!(view["edits"], json!(false));
+    assert_eq!(view["commands"], json!(0));
+    // Forgetting changes nothing about the history; the next call simply asks again.
+    let native = rig.services.native.clone();
+    focus(&rig, session, &cwd);
+    let second = turn(session, &cwd, "write b");
+    let running = tokio::spawn(async move { native.execute(second, "forget-2").await });
+    let card = wait_card(&rig, "two").await;
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(requested(&rig), 2);
+}
+
+#[tokio::test]
+async fn a_broken_approvals_file_asks_the_default_card_with_one_notice() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-broken");
+    let session = "approval-broken";
+    let gateway = Gateway::new(vec![
+        write_reply("one", "a.txt"),
+        write_reply("two", "b.txt"),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let dir = rig.paths.data_dir();
+    std::fs::create_dir_all(&dir).unwrap();
+    let broken = r#"{"version":1,"rules":[],"tools":{"edits":"nope"}}"#;
+    std::fs::write(dir.join("native-permission-rules.json"), broken).unwrap();
+    let native = rig.services.native.clone();
+    focus(&rig, session, &cwd);
+    let request = turn(session, &cwd, "go");
+    let running = tokio::spawn(async move { native.execute(request, "broken-1").await });
+    let card = wait_card(&rig, "one").await;
+    assert!(card["event"]["preview"].get("approvalMode").is_none());
+    answer(&rig.services.native, &card, false).unwrap();
+    let card = wait_card(&rig, "two").await;
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(
+        events(&rig)
+            .iter()
+            .filter(|event| event["event"]["type"] == "permission_rule_notice")
+            .count(),
+        1
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("native-permission-rules.json")).unwrap(),
+        broken
+    );
+}
+
+#[tokio::test]
+async fn a_saved_web_host_goes_without_a_card_in_another_chat_and_only_for_that_host() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("approval-saved-web");
+    let host = "saved-grant.invalid";
+    rig.services
+        .native
+        .rules
+        .save_grant(super::tool_approvals::ToolGroup::WebFetch, host, host)
+        .await
+        .unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "w1",
+            "web_fetch",
+            json!({"url":format!("https://{host}/page")}),
+        )]),
+        Reply::final_text("first"),
+        Reply::tools(vec![(
+            "w2",
+            "web_fetch",
+            json!({"url":"https://other-saved-grant.invalid/page"}),
+        )]),
+        Reply::final_text("second"),
+    ])
+    .await;
+    configure(&rig, &gateway, "web-a", &cwd);
+    configure(&rig, &gateway, "web-b", &cwd);
+    focus(&rig, "web-a", &cwd);
+    rig.services
+        .native
+        .execute(turn("web-a", &cwd, "fetch"), "web-1")
+        .await
+        .unwrap();
+    assert_eq!(requested(&rig), 0);
+    assert_eq!(granted_scope(&rig, "w1").as_deref(), Some("saved"));
+
+    // Another host is another identity: it asks, and the card offers to keep it.
+    let native = rig.services.native.clone();
+    focus(&rig, "web-b", &cwd);
+    let second = turn("web-b", &cwd, "fetch other");
+    let running = tokio::spawn(async move { native.execute(second, "web-2").await });
+    let card = wait_card(&rig, "w2").await;
+    assert_eq!(card["event"]["preview"]["mayAllowEveryChat"], json!(true));
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(requested(&rig), 1);
+    assert_eq!(rules_json(&rig)["grants"].as_array().unwrap().len(), 1);
 }

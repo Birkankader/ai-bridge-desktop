@@ -210,6 +210,76 @@ async fn a_screenshot_needs_approval_stays_out_of_the_journal_and_reaches_the_ne
 }
 
 #[tokio::test]
+async fn the_computer_is_never_kept_for_every_chat_in_any_mode() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use-saved");
+    let helper = tempfile::tempdir().unwrap();
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(fixture(helper.path()));
+    let name = model_name(SERVER_ID, "screenshot");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("shot-a", &name, json!({}))]),
+        Reply::final_text("one"),
+        Reply::tools(vec![("shot-b", &name, json!({}))]),
+        Reply::final_text("two"),
+    ])
+    .await;
+    configure(&rig, &gateway, "computer-a", &cwd);
+    configure(&rig, &gateway, "computer-b", &cwd);
+    turn_on(&rig, true);
+    rig.services
+        .native
+        .config
+        .update(&json!({"imageInput":true}))
+        .unwrap();
+    // The group's mode is the one that saves on approval.
+    rig.services
+        .native
+        .set_tool_approval_mode("mcp", "always")
+        .await
+        .unwrap();
+    let native = rig.services.native.clone();
+    focus(&rig, "computer-a", &cwd);
+    let first = turn("computer-a", &cwd, "look");
+    let running = tokio::spawn(async move { native.execute(first, "computer-saved-a").await });
+    let card = wait_card(&rig, "shot-a").await;
+    let preview = &card["event"]["preview"];
+    assert!(preview.get("mayAllowEveryChat").is_none());
+    assert!(answer_always(&rig.services.native, &card, true).is_err());
+    // A plain approval in that mode saves nothing either.
+    answer(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(rules_json(&rig).get("grants").is_none());
+
+    // Even a grant for exactly this tool, written by hand, is not used.
+    let key = format!(
+        "{}:{}:{}:screenshot",
+        preview["serverId"].as_str().unwrap(),
+        preview["configRevision"].as_str().unwrap(),
+        preview["catalogueRevision"].as_str().unwrap()
+    );
+    rig.services
+        .native
+        .rules
+        .save_grant(
+            super::super::tool_approvals::ToolGroup::Mcp,
+            &key,
+            "Computer use",
+        )
+        .await
+        .unwrap();
+    let native = rig.services.native.clone();
+    focus(&rig, "computer-b", &cwd);
+    let second = turn("computer-b", &cwd, "look again");
+    let running = tokio::spawn(async move { native.execute(second, "computer-saved-b").await });
+    let card = wait_card(&rig, "shot-b").await;
+    assert!(card["event"]["preview"].get("mayAllowEveryChat").is_none());
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(granted_scope(&rig, "shot-b"), None);
+}
+
+#[tokio::test]
 async fn a_handed_over_computer_runs_every_call_without_a_card_and_keeps_the_record() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-computer-use-handed-over");

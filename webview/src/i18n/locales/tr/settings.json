@@ -526,6 +526,31 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "toolApprovals": {
+    "title": "Araç onayları",
+    "description": "Yerleşik ajanın bir araç çalışmadan önce ne sıklıkla sorduğu. Komut kuralları ve tam erişim modu yine geçerlidir.",
+    "groups": {
+      "edits": "Dosya düzenlemeleri",
+      "commands": "Komutlar ve arka plan işlemleri",
+      "git": "Git değişiklikleri",
+      "webFetch": "Web sayfalarını okuma",
+      "webSearch": "Web araması",
+      "mcp": "MCP araçları ve kaynakları"
+    },
+    "modes": {
+      "ask": "Her seferinde sor",
+      "default": "Sor ve “bu sohbet için” seçeneğini sun",
+      "chat": "Sohbet başına bir kez sor",
+      "always": "Bir kez sor, sonra hep izin ver"
+    },
+    "saved": {
+      "title": "Her sohbette izinli",
+      "empty": "Henüz yok. Bir MCP aracı veya web erişimi için onay kartı bunu sunar.",
+      "delete": "Sil",
+      "group": "Tür",
+      "created": "Eklendi"
+    }
+  },
   "permissionRules": {
     "title": "Komut kuralları",
     "description": "Önekle izin verdiğiniz komutlar; her biri oluşturulduğu kabuğa, projeye ve ortama bağlıdır. Başka her komut yeniden sorar.",

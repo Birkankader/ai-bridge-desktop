@@ -278,6 +278,7 @@ impl Handler {
             sender: tx,
             command: None,
             secret: false,
+            saved: None,
         });
         let clear = ClearPending {
             run: &self.run,

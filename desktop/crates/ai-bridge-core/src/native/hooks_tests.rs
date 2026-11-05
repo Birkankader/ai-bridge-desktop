@@ -1004,6 +1004,66 @@ async fn an_mcp_tool_fires_pre_and_post() {
 }
 
 #[tokio::test]
+async fn an_ask_forces_the_card_even_when_a_grant_is_kept_for_every_chat() {
+    use crate::native::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("hook-ask-saved");
+    let mcp = Mock::new("normal").await;
+    let server = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &server);
+    let name = model_name(server["id"].as_str().unwrap(), "external/mutate");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("m1", &name, json!({"value":3}))]),
+        Reply::final_text("one"),
+        Reply::tools(vec![("m2", &name, json!({"value":3}))]),
+        Reply::final_text("two"),
+    ])
+    .await;
+    configure(&rig, &gateway, "ask-saved-a", &cwd);
+    configure(&rig, &gateway, "ask-saved-b", &cwd);
+    // Chat A keeps the exact tool for every chat.
+    super::focus(&rig, "ask-saved-a", &cwd);
+    let native = rig.services.native.clone();
+    let task_cwd = cwd.clone();
+    let first = tokio::spawn(async move {
+        native
+            .execute(turn("ask-saved-a", &task_cwd, "go"), "saved-hook-1")
+            .await
+    });
+    let card = wait_tool_card(&rig, "m1").await;
+    super::answer_always(&rig.services.native, &card, true).unwrap();
+    first.await.unwrap().unwrap();
+    assert_eq!(
+        super::rules_json(&rig)["grants"].as_array().unwrap().len(),
+        1
+    );
+
+    install(
+        &rig,
+        json!({"hooks":{"PreToolUse":[{"matcher":"^mcp__.+__external/mutate$","hooks":[{"type":"command","command":speak(
+            r#"{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}"#
+        )}]}]}}),
+    );
+    // Chat B would go without a card on the saved grant; the hook's `ask` brings it back.
+    super::focus(&rig, "ask-saved-b", &cwd);
+    let native = rig.services.native.clone();
+    let task_cwd = cwd.clone();
+    let second = tokio::spawn(async move {
+        native
+            .execute(turn("ask-saved-b", &task_cwd, "go"), "saved-hook-2")
+            .await
+    });
+    let card = wait_tool_card(&rig, "m2").await;
+    answer(&rig.services.native, &card, true).unwrap();
+    second.await.unwrap().unwrap();
+    assert_eq!(mcp.calls(), 2);
+    assert_eq!(super::granted_scope(&rig, "m2"), None);
+}
+
+#[tokio::test]
 async fn enabling_hooks_mid_session_still_fires_session_start_for_that_chat() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("hook-enable-later");

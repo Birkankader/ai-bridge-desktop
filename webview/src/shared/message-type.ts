@@ -801,6 +801,16 @@ export enum MessageType {
   DELETE_NATIVE_PERMISSION_RULE = 'DELETE_NATIVE_PERMISSION_RULE',
   /** Inbound webview→core: add one global deny rule by its `prefix`; never reads a project. Deleting one is DELETE_NATIVE_PERMISSION_RULE. */
   CREATE_NATIVE_PERMISSION_DENY_RULE = 'CREATE_NATIVE_PERMISSION_DENY_RULE',
+  /** Inbound webview→core: read the global tool approval modes and the grants saved for every chat; never reads a project. */
+  GET_NATIVE_TOOL_APPROVALS = 'GET_NATIVE_TOOL_APPROVALS',
+  /** Inbound webview→core: set one tool group's approval mode (`group`, `mode`: ask, chat, always or default). */
+  UPDATE_NATIVE_TOOL_APPROVAL_MODE = 'UPDATE_NATIVE_TOOL_APPROVAL_MODE',
+  /** Inbound webview→core: delete one grant saved for every chat by its exact `id`. */
+  DELETE_NATIVE_TOOL_GRANT = 'DELETE_NATIVE_TOOL_GRANT',
+  /** Inbound webview→core: what this built-in chat remembers as allowed (`sessionId`); in memory only. */
+  GET_NATIVE_CHAT_GRANTS = 'GET_NATIVE_CHAT_GRANTS',
+  /** Inbound webview→core: forget everything this built-in chat remembered as allowed (`sessionId`); the next call asks again. */
+  CLEAR_NATIVE_CHAT_GRANTS = 'CLEAR_NATIVE_CHAT_GRANTS',
   /** Inbound webview→core: update one global native provider profile (`profileId`, else the active one); omitted apiKey keeps it, null clears it. */
   UPDATE_NATIVE_PROVIDER = 'UPDATE_NATIVE_PROVIDER',
   /** Inbound webview→core: test one saved global native provider profile without journaling anything. */

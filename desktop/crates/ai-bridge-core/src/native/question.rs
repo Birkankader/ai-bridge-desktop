@@ -218,6 +218,7 @@ impl NativeRuntime {
             sender,
             command: None,
             secret: false,
+            saved: None,
         });
         let shown = emit(
             json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":NAME,"arguments":args,"preview":{"tool":NAME,"questions":questions}}),

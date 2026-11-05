@@ -139,7 +139,7 @@ describe('settings catalog', () => {
     expect(ids(entriesOf('permissions'))).toEqual([
       'default-mode', 'command-sandbox',
       'computer-use', 'computer-use-full-control', 'web-tools',
-      'permission-rules',
+      'tool-approvals', 'permission-rules',
     ]);
     expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams']);
     expect(ids(entriesOf('plugins'))).toEqual(['plugins', 'hooks']);

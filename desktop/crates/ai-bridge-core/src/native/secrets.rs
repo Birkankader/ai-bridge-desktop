@@ -335,6 +335,7 @@ impl NativeRuntime {
             sender,
             command: None,
             secret: true,
+            saved: None,
         });
         emit(
             json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":NAME,"arguments":args,"preview":{"tool":NAME,"name":variable,"reason":reason}}),

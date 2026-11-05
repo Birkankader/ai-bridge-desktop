@@ -46,6 +46,7 @@ import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
 import { PermissionRulesPanel } from './Permissions/PermissionRulesPanel';
+import { ToolApprovalsPanel } from './Permissions/ToolApprovalsPanel';
 import { CommandsPanel } from './Behaviour/CommandsPanel';
 import { SkillsPanel } from './Behaviour/SkillsPanel';
 import { AgentsPanel } from './Behaviour/AgentsPanel';
@@ -310,6 +311,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'web-tools', category: 'permissions', kind: 'row', component: WebToolsRow, scoped: true,
     group: 'groups.agentTools', label: 'general.webTools.label', description: 'general.webTools.description',
     keywords: 'web search fetch arama internet' },
+  { id: 'tool-approvals', category: 'permissions', kind: 'panel', component: ToolApprovalsPanel,
+    label: 'toolApprovals.title', description: 'toolApprovals.description',
+    keywords: 'araç onay onaylar tool approval approvals ask every time her seferinde sor once per chat sohbette bir kez always her zaman bir kez sor sonra hep izin grant grants saved kayıtlı mcp web fetch search düzenleme edits komut commands git native-permission-rules' },
   { id: 'permission-rules', category: 'permissions', kind: 'panel', component: PermissionRulesPanel,
     label: 'permissionRules.title', description: 'permissionRules.description',
     keywords: 'komut kuralı komut kuralları command rule rules prefix önek her zaman izin ver always allow approvals onaylar deny block never engelle yasak yasakla reddet native-permission-rules' },

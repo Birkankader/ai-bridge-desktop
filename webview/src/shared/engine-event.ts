@@ -11,7 +11,7 @@ export type EngineEvent =
   | { type: 'tool_call'; toolCallId: string; name: string; arguments: Record<string, unknown> }
   | { type: 'permission_requested'; requestId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; preview: unknown }
   | { type: 'permission_resolved'; requestId: string; toolCallId: string; approved: boolean; network?: boolean }
-  | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' | 'rule' | 'setting' | 'mode' | 'commandLine'; rule?: string; network?: boolean }
+  | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' | 'rule' | 'setting' | 'mode' | 'commandLine' | 'saved'; rule?: string; network?: boolean }
   | { type: 'permission_rule_notice'; message: string }
   | { type: 'tool_started'; toolCallId: string; name: string }
   /** A running command's output as it comes, a few frames a second. `skippedBytes` were left out before `text`; the saved file has them. */

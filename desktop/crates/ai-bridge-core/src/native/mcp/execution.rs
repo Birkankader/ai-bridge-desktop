@@ -27,6 +27,57 @@ const CALL_TOTAL_LIMIT: Duration = Duration::from_secs(4 * 60 * 60);
 /// The answer to a call whose own server changed during the turn: the turn goes on without it.
 const STALE_SERVER: &str = "This MCP server changed during the turn (edited, turned off, removed or its program updated); nothing was sent. It is available again from the next turn.";
 
+/// The notice of a permission file that could not be read, shown once per run.
+fn notice_once(
+    run: &Run,
+    policy: &crate::native::tool_approvals::Policy,
+    emit: &impl Fn(Value) -> Result<(), String>,
+) -> Result<(), String> {
+    if let Some(notice) = &policy.notice {
+        if !run.rule_notice.swap(true, Ordering::SeqCst) {
+            emit(json!({"type":"permission_rule_notice","message":notice}))?;
+        }
+    }
+    Ok(())
+}
+
+/// The preview the card is emitted with: the action's own preview plus what the card reads of the
+/// user's tool approval settings. The preview the journal keeps as the action's identity is not
+/// changed.
+fn card_preview(
+    preview: &Value,
+    policy: &crate::native::tool_approvals::Policy,
+    may_allow_every_chat: bool,
+) -> Value {
+    let mut card = preview.clone();
+    if let Some(mode) = policy.card_mode() {
+        card["approvalMode"] = json!(mode);
+    }
+    if may_allow_every_chat {
+        card["mayAllowEveryChat"] = json!(true);
+    }
+    card
+}
+
+/// Keep the approved identity for every chat. A save that fails is a notice, never a failed call.
+async fn save_every_chat(
+    runtime: &NativeRuntime,
+    saved: Option<&crate::native::tool_approvals::SavedGrant>,
+    emit: &impl Fn(Value) -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(saved) = saved else {
+        return Ok(());
+    };
+    if let Err(error) = runtime
+        .rules
+        .save_grant(saved.group, &saved.key, &saved.label)
+        .await
+    {
+        emit(json!({"type":"permission_rule_notice","message":error}))?;
+    }
+    Ok(())
+}
+
 /// `None` when `call` ran out of time. Each counted progress notification buys one more quiet window.
 async fn within_call_limit<F: Future>(
     progress: &AtomicU64,
@@ -278,14 +329,28 @@ impl NativeRuntime {
             "{}:{}:{}:{}",
             route.server.id, route.server.revision, route.catalogue, route.original
         );
-        let handed_over =
-            super::computer_use::owned(&route.server) && self.mcp.computer_use_handed_over();
-        let session_granted = self.granted(
-            &context.session_id,
-            &super::super::GrantKind::Mcp(&grant_key),
-            &context.roots,
+        let computer_use = super::computer_use::owned(&route.server);
+        let handed_over = computer_use && self.mcp.computer_use_handed_over();
+        // The app's own computer-use server (screenshots, clicks, typing) is the highest-impact
+        // tool there is: its approval is never kept for every chat, in any mode. It keeps the
+        // card, the chat grant and the hand-over setting, which are separate explicit choices.
+        let saved_key = (!computer_use).then_some(grant_key.as_str());
+        let tool_policy = crate::native::tool_approvals::policy(
+            &self.rules,
+            crate::native::tool_approvals::ToolGroup::Mcp,
+            saved_key,
+            run.child.is_some(),
         );
-        let mut automatic = !context.force_card && (handed_over || run.bypass() || session_granted);
+        notice_once(run, &tool_policy, &emit)?;
+        let session_granted = !tool_policy.asks_every_time()
+            && self.granted(
+                &context.session_id,
+                &super::super::GrantKind::Mcp(&grant_key),
+                &context.roots,
+            );
+        let saved_granted = tool_policy.saved;
+        let mut automatic = !context.force_card
+            && (handed_over || run.bypass() || session_granted || saved_granted);
         // A console run's `--allowed-tools` names a tool as the model calls it, as hooks see it
         // (`mcp__<server>__<tool>`) or a whole server (`mcp__<server>`).
         let mut allowed_by_command_line = None;
@@ -301,11 +366,15 @@ impl NativeRuntime {
         }
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
+        let mut keep_every_chat = false;
+        let mut offered_grant = None;
         if automatic {
             let scope = if handed_over {
                 "setting"
             } else if session_granted {
                 "session"
+            } else if saved_granted {
+                "saved"
             } else if allowed_by_command_line.is_some() {
                 "commandLine"
             } else {
@@ -318,12 +387,18 @@ impl NativeRuntime {
             emit(granted)?;
         } else {
             let (tx, rx) = tokio::sync::oneshot::channel();
+            offered_grant = tool_policy.offer(
+                Some(crate::native::tool_approvals::ToolGroup::Mcp),
+                saved_key,
+                crate::native::tool_approvals::label_for("mcp", &preview),
+            );
             *lock(&run.pending) = Some(Pending {
                 request: request.clone(),
                 call: id.clone(),
                 sender: tx,
                 command: None,
                 secret: false,
+                saved: offered_grant.clone(),
             });
             // The only reason an MCP call asks in full-access mode, so the card can say it.
             if run.bypass() {
@@ -333,8 +408,9 @@ impl NativeRuntime {
                     false
                 ));
             }
+            let card = card_preview(&preview, &tool_policy, offered_grant.is_some());
             emit(
-                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
+                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":card}),
             )?;
             let decision = tokio::select! {
                 _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
@@ -343,9 +419,14 @@ impl NativeRuntime {
             };
             lock(&run.pending).take();
             let approved = decision.as_ref().is_ok_and(|decision| decision.approved);
-            remember_session = decision
-                .as_ref()
-                .is_ok_and(|decision| decision.session && decision.approved);
+            remember_session = decision.as_ref().is_ok_and(|decision| {
+                ((decision.session && !tool_policy.asks_every_time())
+                    || tool_policy.remembers_for_chat())
+                    && decision.approved
+            });
+            keep_every_chat = decision.as_ref().is_ok_and(|decision| {
+                decision.approved && (decision.always || tool_policy.saves_on_approval())
+            });
             emit(
                 json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
             )?;
@@ -359,6 +440,9 @@ impl NativeRuntime {
                     Ok(())
                 };
             }
+        }
+        if keep_every_chat {
+            save_every_chat(self, offered_grant.as_ref(), &emit).await?;
         }
         if remember_session {
             self.remember(
@@ -626,27 +710,50 @@ impl NativeRuntime {
             "resource:{}:{}:{}:{}",
             route.server.id, route.server.revision, route.catalogue, route.uri
         );
-        let session_granted = self.granted(
-            &context.session_id,
-            &super::super::GrantKind::Mcp(&grant_key),
-            &context.roots,
+        let tool_policy = crate::native::tool_approvals::policy(
+            &self.rules,
+            crate::native::tool_approvals::ToolGroup::Mcp,
+            Some(&grant_key),
+            run.child.is_some(),
         );
-        let automatic = !context.force_card && (run.bypass() || session_granted);
+        notice_once(run, &tool_policy, &emit)?;
+        let session_granted = !tool_policy.asks_every_time()
+            && self.granted(
+                &context.session_id,
+                &super::super::GrantKind::Mcp(&grant_key),
+                &context.roots,
+            );
+        let saved_granted = tool_policy.saved;
+        let automatic = !context.force_card && (run.bypass() || session_granted || saved_granted);
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
+        let mut keep_every_chat = false;
+        let mut offered_grant = None;
         if automatic {
-            let scope = if session_granted { "session" } else { "mode" };
+            let scope = if session_granted {
+                "session"
+            } else if saved_granted {
+                "saved"
+            } else {
+                "mode"
+            };
             emit(
                 json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":"read_mcp_resource","preview":preview,"scope":scope}),
             )?;
         } else {
             let (tx, rx) = tokio::sync::oneshot::channel();
+            offered_grant = tool_policy.offer(
+                Some(crate::native::tool_approvals::ToolGroup::Mcp),
+                Some(&grant_key),
+                crate::native::tool_approvals::label_for("mcp_resource", &preview),
+            );
             *lock(&run.pending) = Some(Pending {
                 request: request.clone(),
                 call: id.clone(),
                 sender: tx,
                 command: None,
                 secret: false,
+                saved: offered_grant.clone(),
             });
             if run.bypass() {
                 preview["askReason"] = json!(crate::native::policy::bypass_card_reason(
@@ -655,8 +762,9 @@ impl NativeRuntime {
                     false
                 ));
             }
+            let card = card_preview(&preview, &tool_policy, offered_grant.is_some());
             emit(
-                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":preview}),
+                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":card}),
             )?;
             let decision = tokio::select! {
                 _=provider::cancelled(&run.cancel)=>Err("Native MCP permission cancelled"),
@@ -665,9 +773,14 @@ impl NativeRuntime {
             };
             lock(&run.pending).take();
             let approved = decision.as_ref().is_ok_and(|decision| decision.approved);
-            remember_session = decision
-                .as_ref()
-                .is_ok_and(|decision| decision.session && decision.approved);
+            remember_session = decision.as_ref().is_ok_and(|decision| {
+                ((decision.session && !tool_policy.asks_every_time())
+                    || tool_policy.remembers_for_chat())
+                    && decision.approved
+            });
+            keep_every_chat = decision.as_ref().is_ok_and(|decision| {
+                decision.approved && (decision.always || tool_policy.saves_on_approval())
+            });
             emit(
                 json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved}),
             )?;
@@ -682,6 +795,9 @@ impl NativeRuntime {
                     Ok(())
                 };
             }
+        }
+        if keep_every_chat {
+            save_every_chat(self, offered_grant.as_ref(), &emit).await?;
         }
         if remember_session {
             self.remember(

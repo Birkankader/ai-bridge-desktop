@@ -44,6 +44,7 @@ pub mod system_prompt;
 mod task_plan;
 pub mod teams;
 mod title;
+mod tool_approvals;
 pub mod tools;
 pub(crate) mod transfer;
 mod turn_recovery;
@@ -231,6 +232,10 @@ struct Pending {
     command: Option<CommandApproval>,
     /// A `request_secret` card: the only request an answer may carry a value for.
     secret: bool,
+    /// What this card may keep "in every chat": the exact identity it shows, for an MCP tool or
+    /// resource, a web host or a web-search setup. `None` for every other card and for a
+    /// delegated child, so an answer can never save anything the user was not shown.
+    saved: Option<tool_approvals::SavedGrant>,
 }
 #[derive(Clone)]
 struct CommandApproval {
@@ -251,6 +256,9 @@ pub(crate) struct Decision {
     /// pending command. The turn persists it; nothing else ever creates one.
     pub rule: Option<policy::CommandRule>,
     pub rule_all_chats: bool,
+    /// Keep this exact approval for every chat. Checked against the card's own `saved` identity
+    /// by `answer_inner`.
+    pub always: bool,
     /// The card's answers to an `ask_user` question, checked by `answer_question`.
     pub answers: Option<Value>,
     /// What the user typed on a `request_secret` card.
@@ -277,6 +285,8 @@ pub(crate) struct PermissionAnswer<'a> {
     pub call: &'a str,
     pub approved: bool,
     pub session: bool,
+    /// Keep this approval for every chat ("Allow in every chat"); refused unless the card offered it.
+    pub always: bool,
     /// Allow network for this exact command (Windows only; a rule never carries it).
     pub network: bool,
     /// `(prefix, all_chats)` for a command prefix rule the user typed.
@@ -307,6 +317,22 @@ pub(crate) enum GrantKind<'a> {
     WebSearch(&'a str),
 }
 impl SessionGrants {
+    fn view(&self) -> Value {
+        let mut hosts: Vec<&String> = self.web.iter().collect();
+        hosts.sort();
+        let mut prefixes: Vec<&str> = self.rules.iter().map(|rule| rule.prefix.as_str()).collect();
+        prefixes.sort_unstable();
+        prefixes.dedup();
+        json!({
+            "edits": self.edits,
+            "commands": self.commands.len(),
+            "git": self.git.len(),
+            "webHosts": hosts,
+            "webSearches": self.searches.len(),
+            "mcp": self.mcp.len(),
+            "rules": prefixes,
+        })
+    }
     fn allows(&self, kind: &GrantKind<'_>, roots: &[PathBuf]) -> bool {
         if self.roots != roots {
             return false;
@@ -1137,6 +1163,33 @@ impl NativeRuntime {
     pub(crate) async fn delete_permission_rule(&self, id: &str) -> Result<(), String> {
         self.rules.delete(id).await
     }
+    /// The tool approval modes (a group not listed is the default card) and the grants saved for
+    /// every chat, as Settings shows them. A file that cannot be read is empty plus a `notice`.
+    pub(crate) fn tool_approvals(&self) -> Value {
+        match (self.rules.tool_modes(), self.rules.list_grants()) {
+            (Ok(modes), Ok(grants)) => json!({"modes": modes, "grants": grants}),
+            (Err(notice), _) | (_, Err(notice)) => {
+                json!({"modes": {}, "grants": [], "notice": notice})
+            }
+        }
+    }
+    /// Set one group's mode on the user's explicit action; `default` removes it.
+    pub(crate) async fn set_tool_approval_mode(
+        &self,
+        group: &str,
+        mode: &str,
+    ) -> Result<(), String> {
+        let group = tool_approvals::ToolGroup::parse(group).ok_or("Unknown tool group.")?;
+        let mode = match mode {
+            "default" => None,
+            other => Some(tool_approvals::ApprovalMode::parse(other).ok_or("Unknown mode.")?),
+        };
+        self.rules.set_tool_mode(group, mode).await
+    }
+    /// Delete exactly one grant saved for every chat. A file that cannot be read is refused.
+    pub(crate) async fn delete_tool_grant(&self, id: &str) -> Result<(), String> {
+        self.rules.delete_grant(id).await
+    }
     /// Delete one retained package after the explicit user action; an active child is refused.
     pub fn delete_retained(&self, id: &str) -> Result<(), String> {
         if let Some(child) = self.worktrees.owner_child_session(id) {
@@ -1345,6 +1398,7 @@ impl NativeRuntime {
         self.answer_inner(
             id,
             PermissionAnswer {
+                always: false,
                 run,
                 request,
                 call,
@@ -1379,6 +1433,7 @@ impl NativeRuntime {
             call,
             approved,
             session,
+            always,
             network,
             rule,
             reason,
@@ -1425,9 +1480,21 @@ impl NativeRuntime {
                 .map(|reason| reason.chars().take(MAX_DECLINE_REASON).collect()),
             rule: None,
             rule_all_chats: false,
+            always: false,
             answers: None,
             secret: None,
         };
+        // Keeping an approval for every chat is only for the identity the card showed, and only
+        // for an approval.
+        if always {
+            if !decision.approved {
+                return Err("A declined request cannot be kept for every chat.".into());
+            }
+            if current.saved.is_none() {
+                return Err("This approval cannot be kept for every chat.".into());
+            }
+            decision.always = true;
+        }
         // A value goes only to a card that asked for one, and a card that asked for one is approved
         // only with a value. A refusal leaves the card open for the user to correct.
         if current.secret {
@@ -1515,8 +1582,18 @@ impl NativeRuntime {
             .or_default()
             .allow(kind, roots);
     }
-    pub fn forget_grants(&self, session: &str) {
+    /// Forget everything this chat remembered as allowed, grants and chat-scoped command rules:
+    /// the next call asks again. Nothing about the chat's history changes.
+    pub fn clear_grants(&self, session: &str) {
         lock(&self.grants).remove(session);
+    }
+    /// What this chat remembers as allowed, in memory only (the readable parts: command keys are
+    /// digests, so they are only counted).
+    pub fn chat_grants(&self, session: &str) -> Value {
+        lock(&self.grants)
+            .get(session)
+            .map(SessionGrants::view)
+            .unwrap_or_else(|| SessionGrants::default().view())
     }
     fn publish_budget(&self, session: &str, budget: &crate::chat::context_budget::ContextBudget) {
         self.sessions.broadcast_to_session(
@@ -3597,16 +3674,41 @@ impl NativeRuntime {
                         // rule never covers `start_process` and its card never creates one. A command
                         // that receives a secret is always the user's own decision.
                         let rule_tool = name == "run_command" && secret_references.is_empty();
-                        let session_granted = grant.as_ref().is_some_and(|kind| {
-                            self.granted(&turn.session_id, kind, &turn.roots)
-                        });
+                        // The user's approval mode for this kind of tool (Settings › Permissions ›
+                        // Tool approvals), read once. A broken file is the default card and one
+                        // notice; `ask` ignores a chat grant made earlier.
+                        let tool_group = tool_approvals::group_of(name);
+                        let saved_key = web_key.as_deref().or(search_key.as_deref());
+                        let tool_policy = tool_group
+                            .map(|group| {
+                                tool_approvals::policy(
+                                    &self.rules,
+                                    group,
+                                    saved_key,
+                                    run.child.is_some(),
+                                )
+                            })
+                            .unwrap_or_default();
+                        if let Some(notice) = &tool_policy.notice {
+                            if !run.rule_notice.swap(true, Ordering::SeqCst) {
+                                emit(
+                                    json!({"type":"permission_rule_notice","message":notice}),
+                                    None,
+                                )?;
+                            }
+                        }
+                        let session_granted = !tool_policy.asks_every_time()
+                            && grant.as_ref().is_some_and(|kind| {
+                                self.granted(&turn.session_id, kind, &turn.roots)
+                            });
+                        let saved_granted = tool_policy.saved;
                         let mut allowed_by_rule: Option<String> = None;
                         // Hooks can only tighten: a hook's `ask` forces the card below even when a
                         // session grant or a prefix rule would have skipped it.
                         let bypass = run.bypass();
                         let mut automatic = !context.force_card
                             && policy::may_skip_approval(
-                                session_granted || bypass,
+                                session_granted || saved_granted || bypass,
                                 git_metadata,
                                 hardlinked,
                             );
@@ -3684,11 +3786,16 @@ impl NativeRuntime {
                         }
                         let request = uuid::Uuid::new_v4().to_string();
                         let mut remember_session = false;
+                        let mut keep_every_chat = false;
+                        let mut offered_grant: Option<tool_approvals::SavedGrant> = None;
                         let mut chosen_rule = None;
                         let mut network = false;
                         let mut decline_reason = None;
                         let approved = if automatic {
                             let mut granted = json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":"session"});
+                            if saved_granted && !session_granted {
+                                granted["scope"] = json!("saved");
+                            }
                             if let Some(rule) = &allowed_by_rule {
                                 granted["scope"] = json!("rule");
                                 granted["rule"] = json!(rule);
@@ -3698,7 +3805,7 @@ impl NativeRuntime {
                                 granted["rule"] = json!(entry);
                             }
                             if bypass {
-                                if !session_granted {
+                                if !session_granted && !saved_granted {
                                     granted["scope"] = json!("mode");
                                 }
                                 // The card's network checkbox is the only other way to allow it,
@@ -3726,12 +3833,20 @@ impl NativeRuntime {
                                     .unwrap_or_default()
                                     .to_owned(),
                             });
+                            // Only an exact MCP, web or search identity can be kept for every chat;
+                            // the card offers it exactly when the answer may use it.
+                            offered_grant = tool_policy.offer(
+                                tool_group,
+                                saved_key,
+                                tool_approvals::label_for(name, &preview),
+                            );
                             *lock(&run.pending) = Some(Pending {
                                 request: request.clone(),
                                 call: id.into(),
                                 sender: tx,
                                 command,
                                 secret: false,
+                                saved: offered_grant.clone(),
                             });
                             if bypass {
                                 preview["askReason"] = json!(policy::bypass_card_reason(
@@ -3740,16 +3855,30 @@ impl NativeRuntime {
                                     hardlinked,
                                 ));
                             }
+                            // What the card reads of the user's settings travels on the emitted card
+                            // only, not in the preview the journal keeps as the action's identity.
+                            let mut card = preview.clone();
+                            if let Some(mode) = tool_policy.card_mode() {
+                                card["approvalMode"] = json!(mode);
+                            }
+                            if offered_grant.is_some() {
+                                card["mayAllowEveryChat"] = json!(true);
+                            }
                             emit(
-                                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
+                                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":card}),
                                 None,
                             )?;
                             let decision = tokio::select! {_ = provider::cancelled(&run.cancel)=>None,decision=rx=>decision.ok()};
                             lock(&run.pending).take();
                             let approved = decision.as_ref().is_some_and(|answer| answer.approved);
-                            remember_session = decision
-                                .as_ref()
-                                .is_some_and(|answer| answer.session && answer.approved);
+                            remember_session = decision.as_ref().is_some_and(|answer| {
+                                ((answer.session && !tool_policy.asks_every_time())
+                                    || tool_policy.remembers_for_chat())
+                                    && answer.approved
+                            });
+                            keep_every_chat = decision.as_ref().is_some_and(|answer| {
+                                answer.approved && (answer.always || tool_policy.saves_on_approval())
+                            });
                             network = approved
                                 && cfg!(windows)
                                 && is_command
@@ -3783,6 +3912,20 @@ impl NativeRuntime {
                                     }
                                 } else {
                                     self.remember_rule(&turn.session_id, rule, &turn.roots);
+                                }
+                            }
+                            if keep_every_chat {
+                                if let Some(saved) = &offered_grant {
+                                    if let Err(error) = self
+                                        .rules
+                                        .save_grant(saved.group, &saved.key, &saved.label)
+                                        .await
+                                    {
+                                        emit(
+                                            json!({"type":"permission_rule_notice","message":error}),
+                                            None,
+                                        )?;
+                                    }
                                 }
                             }
                             if remember_session {

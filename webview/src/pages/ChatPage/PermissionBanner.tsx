@@ -32,13 +32,19 @@ interface Props {
   inChildChat?: boolean;
   onApprove: (options?: PermissionAnswerOptions) => void | Promise<boolean>;
   onApproveForSession: (options?: PermissionAnswerOptions) => void | Promise<boolean>;
+  /** "Allow in every chat" / "Allow from now on": keeps the exact identity this card shows. */
+  onApproveEveryChat?: (options?: PermissionAnswerOptions) => void | Promise<boolean>;
   /** The explicit "always allow starting with …" answer, with the exact prefix and scope. */
   onApproveWithRule?: (prefix: string, scope: 'chat' | 'all') => void | Promise<boolean>;
   onDeny: (reason?: string) => Promise<boolean> | void;
 }
 
 /** What each numbered answer does. Kept beside the label so neither can drift. */
-type Answer = 'approve' | 'session' | 'rule' | 'deny';
+type Answer = 'approve' | 'session' | 'always' | 'rule' | 'deny';
+
+/** How the user's tool approval settings change this card (`approvalMode` of its preview). */
+type ApprovalMode = 'ask' | 'chat' | 'always';
+const APPROVAL_MODES: readonly string[] = ['ask', 'chat', 'always'];
 
 /**
  * Stands in for the file name while the title's shape is worked out. Not a
@@ -249,7 +255,7 @@ function PlaceRow({ place, toolName, command }: { place: ToolPlace; toolName: st
 }
 
 export function PermissionBanner(props: Props) {
-  const { permission, inChildChat = false, onApprove, onApproveForSession, onApproveWithRule, onDeny } = props;
+  const { permission, inChildChat = false, onApprove, onApproveForSession, onApproveEveryChat, onApproveWithRule, onDeny } = props;
   const { stop } = useChatStreamContext();
   const openDiffReview = useOpenDiffReview();
   const { t } = useTranslation('chat');
@@ -387,15 +393,37 @@ export function PermissionBanner(props: Props) {
     && windowsSandbox(nativeProposal?.sandbox)?.kind === 'required';
   // Rules never carry network: while network is granted, the rule answer is not offered.
   const ruleEligible = !!proposedRule && !network;
-  const answers: Answer[] = useMemo(() => (permission.runId
-    ? ['approve', ...(ruleEligible ? (['rule'] as const) : []), ...(sessionGrantEligible ? (['session'] as const) : []), 'deny']
-    : ['approve', 'session', 'deny']), [permission.runId, ruleEligible, sessionGrantEligible]);
+  // What the user's settings say about this kind of tool. A mode the card cannot honour (an `always`
+  // card that offers nothing to keep) reads as "once per chat", as the core does for a child.
+  const proposedMode = permission.runId && typeof nativeProposal?.approvalMode === 'string' && APPROVAL_MODES.includes(nativeProposal.approvalMode)
+    ? nativeProposal.approvalMode as ApprovalMode : undefined;
+  const mayAllowEveryChat = !!permission.runId && !inChildChat && nativeProposal?.mayAllowEveryChat === true && !!onApproveEveryChat;
+  const approvalMode: ApprovalMode | undefined = proposedMode === 'always' && !mayAllowEveryChat ? 'chat' : proposedMode;
+  const everyChatLabel = permission.toolName === 'read_mcp_resource' ? t('native.allowEveryChatResource')
+    : permission.toolName === 'web_fetch' ? t('native.allowEveryChatDomain', { host: String(nativeProposal?.host ?? '') })
+    : permission.toolName === 'web_search' ? t('native.allowEveryChatWebSearch', { provider: String(nativeProposal?.provider ?? '') })
+    : t('native.allowEveryChatMcp');
+  const modeHint = approvalMode === 'ask' ? t('native.modeHintAsk')
+    : approvalMode === 'chat' ? t('native.modeHintChat')
+    : approvalMode === 'always' ? t('native.modeHintAlways')
+    : undefined;
+  const answers: Answer[] = useMemo(() => {
+    if (!permission.runId) return ['approve', 'session', 'deny'];
+    const rule: Answer[] = ruleEligible ? ['rule'] : [];
+    // Once per chat: the one allow button remembers the grant, so there is no separate "once".
+    if (approvalMode === 'chat' && sessionGrantEligible) return ['session', ...rule, 'deny'];
+    if (approvalMode === 'always') return ['always', ...rule, 'deny'];
+    // Ask every time: never offers "for this chat".
+    if (approvalMode === 'ask') return ['approve', ...rule, 'deny'];
+    return ['approve', ...rule, ...(sessionGrantEligible ? (['session'] as const) : []), ...(mayAllowEveryChat ? (['always'] as const) : []), 'deny'];
+  }, [permission.runId, ruleEligible, sessionGrantEligible, approvalMode, mayAllowEveryChat]);
   const options: OptionItem[] = answers.map((answer, index) => ({
     key: String(index + 1),
     label: answer === 'approve'
       ? (permission.runId ? t('native.allowOnce') : t('permissionBanner.yes'))
       : answer === 'rule' ? t('native.allowPrefixOption', { prefix: proposedRule })
       : answer === 'session' ? (permission.runId ? sessionGrantLabel : getSessionLabel(t, permission.toolName))
+      : answer === 'always' ? (approvalMode === 'always' ? t('native.allowFromNowOn') : everyChatLabel)
       : t(permission.runId ? 'native.deny' : 'permissionBanner.no'),
   }));
 
@@ -407,13 +435,14 @@ export function PermissionBanner(props: Props) {
     const answer = answers[index];
     if (answer === 'approve') void onApprove(approveOptions());
     else if (answer === 'session') void onApproveForSession(approveOptions());
+    else if (answer === 'always') void onApproveEveryChat?.(approveOptions());
     else if (answer === 'rule') {
       setRuleError('');
       setRulePrefix(proposedRule);
       setRuleScope('chat');
       setRuleOpen(true);
     } else onDeny();
-  }, [answers, onApprove, onApproveForSession, onDeny, approveOptions, proposedRule]);
+  }, [answers, onApprove, onApproveForSession, onApproveEveryChat, onDeny, approveOptions, proposedRule]);
 
   const submitRule = useCallback(async () => {
     if (!isPlainRulePrefix(rulePrefix)) {
@@ -460,7 +489,7 @@ export function PermissionBanner(props: Props) {
       subtitle={subtitle}
       subtitleIsPath={!described && !!where}
       subtitleTitle={where ? parts.fullPath : undefined}
-      notice={notice}
+      notice={[modeHint, notice].filter(Boolean).join(' ') || undefined}
       preview={permission.runId ? (
         <NativePermissionPreview
           preview={permission.nativePreview}

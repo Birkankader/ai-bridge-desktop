@@ -1034,6 +1034,7 @@ impl NativeRuntime {
         self.answer_inner(
             child,
             PermissionAnswer {
+                always: false,
                 run: child_run,
                 request,
                 call,

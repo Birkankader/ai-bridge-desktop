@@ -45,6 +45,66 @@ pub(super) async fn delete_permission_rule(ctx: Ctx, request: Envelope) -> Handl
     answer(&ctx, &request, result);
     Ok(())
 }
+/// The global tool approval modes and the grants saved for every chat. A broken file is the default
+/// card for every group, no saved grant and a notice, never a widened policy.
+pub(super) async fn get_tool_approvals(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.tool_approvals()));
+    Ok(())
+}
+/// Set one tool group's approval mode (`ask`, `chat`, `always` or `default`). The user's explicit
+/// action in Settings only.
+pub(super) async fn update_tool_approval_mode(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let group = request
+            .payload_non_empty_str("group")
+            .ok_or("group is required")?;
+        let mode = request
+            .payload_non_empty_str("mode")
+            .ok_or("mode is required")?;
+        ctx.services
+            .native
+            .set_tool_approval_mode(group, mode)
+            .await?;
+        Ok(json!({"status":"ok"}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Delete exactly one grant saved for every chat. The user's explicit action only.
+pub(super) async fn delete_tool_grant(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let id = request
+            .payload_non_empty_str("id")
+            .ok_or("id is required")?;
+        ctx.services.native.delete_tool_grant(id).await?;
+        Ok(json!({"status":"ok"}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// What one built-in chat remembers as allowed. In memory only.
+pub(super) async fn get_chat_grants(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = request
+        .payload_non_empty_str("sessionId")
+        .ok_or_else(|| "sessionId is required".to_owned())
+        .map(|session| ctx.services.native.chat_grants(session));
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Forget everything one built-in chat remembered as allowed; the next call asks again.
+pub(super) async fn clear_chat_grants(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = request
+        .payload_non_empty_str("sessionId")
+        .ok_or_else(|| "sessionId is required".to_owned())
+        .map(|session| {
+            ctx.services.native.clear_grants(session);
+            json!({"status":"ok"})
+        });
+    answer(&ctx, &request, result);
+    Ok(())
+}
 /// The plugins in the app's data directory, with their state and what each holds. Never a project.
 pub(super) async fn get_plugins(ctx: Ctx, request: Envelope) -> HandlerResult {
     let native = &ctx.services.native;
@@ -2306,5 +2366,151 @@ mod tests {
             .unwrap()
             .contains("store"));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    }
+
+    fn ack(answers: &[Envelope]) -> Value {
+        answers
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap_or_else(|| panic!("no ACK in {answers:?}"))
+            .payload
+            .clone()
+            .unwrap()
+    }
+
+    fn refusal(answers: &[Envelope]) -> String {
+        answers
+            .iter()
+            .find(|e| e.kind == "ERROR")
+            .unwrap_or_else(|| panic!("no ERROR in {answers:?}"))
+            .payload
+            .as_ref()
+            .unwrap()["error"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[tokio::test]
+    async fn tool_approval_modes_are_read_set_and_refused_by_the_message_handlers() {
+        let rig = TestRig::new();
+        let empty = ack(&request(&rig, MessageType::GET_NATIVE_TOOL_APPROVALS, json!({})).await);
+        assert_eq!(empty["modes"], json!({}));
+        assert_eq!(empty["grants"], json!([]));
+        assert!(empty.get("notice").is_none());
+
+        let set = |group: &'static str, mode: &'static str| {
+            request(
+                &rig,
+                MessageType::UPDATE_NATIVE_TOOL_APPROVAL_MODE,
+                json!({"group":group,"mode":mode}),
+            )
+        };
+        assert_eq!(ack(&set("mcp", "always").await)["status"], "ok");
+        assert_eq!(ack(&set("git", "ask").await)["status"], "ok");
+        let read = ack(&request(&rig, MessageType::GET_NATIVE_TOOL_APPROVALS, json!({})).await);
+        assert_eq!(read["modes"], json!({"mcp":"always","git":"ask"}));
+        // default removes the key.
+        assert_eq!(ack(&set("git", "default").await)["status"], "ok");
+        let read = ack(&request(&rig, MessageType::GET_NATIVE_TOOL_APPROVALS, json!({})).await);
+        assert_eq!(read["modes"], json!({"mcp":"always"}));
+
+        // An unknown group or mode, and a mode the group does not offer, are errors.
+        assert!(refusal(&set("nope", "ask").await).contains("group"));
+        assert!(refusal(&set("mcp", "nope").await).contains("mode"));
+        assert!(refusal(&set("commands", "always").await).contains("every chat"));
+        let missing = request(
+            &rig,
+            MessageType::UPDATE_NATIVE_TOOL_APPROVAL_MODE,
+            json!({"group":"mcp"}),
+        )
+        .await;
+        assert!(refusal(&missing).contains("mode is required"));
+    }
+
+    #[tokio::test]
+    async fn a_saved_tool_grant_is_listed_and_deleted_by_its_exact_id() {
+        let rig = TestRig::new();
+        let grant = |key: &str| json!({"id":uuid::Uuid::new_v4().to_string(),"group":"webFetch","key":key,"label":key,"createdAt":"2026-11-06T10:00:00Z"});
+        let path = rig.paths.data_dir().join("native-permission-rules.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            json!({"version":1,"rules":[],"grants":[grant("a.com"),grant("b.com")]}).to_string(),
+        )
+        .unwrap();
+        let read = ack(&request(&rig, MessageType::GET_NATIVE_TOOL_APPROVALS, json!({})).await);
+        let grants = read["grants"].as_array().unwrap().clone();
+        assert_eq!(grants.len(), 2);
+        assert_eq!(grants[0]["group"], "webFetch");
+        assert_eq!(grants[0]["label"], "a.com");
+        let gone = ack(&request(
+            &rig,
+            MessageType::DELETE_NATIVE_TOOL_GRANT,
+            json!({"id":grants[0]["id"]}),
+        )
+        .await);
+        assert_eq!(gone["status"], "ok");
+        let read = ack(&request(&rig, MessageType::GET_NATIVE_TOOL_APPROVALS, json!({})).await);
+        assert_eq!(read["grants"].as_array().unwrap().len(), 1);
+        assert_eq!(read["grants"][0]["key"], "b.com");
+        let missing = request(&rig, MessageType::DELETE_NATIVE_TOOL_GRANT, json!({})).await;
+        assert!(refusal(&missing).contains("id is required"));
+    }
+
+    #[tokio::test]
+    async fn a_broken_approvals_file_reads_as_empty_with_a_notice_and_is_not_rewritten() {
+        let rig = TestRig::new();
+        let path = rig.paths.data_dir().join("native-permission-rules.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let broken = r#"{"version":1,"rules":[],"tools":{"commands":"always"}}"#;
+        std::fs::write(&path, broken).unwrap();
+        let read = ack(&request(&rig, MessageType::GET_NATIVE_TOOL_APPROVALS, json!({})).await);
+        assert_eq!(read["modes"], json!({}));
+        assert_eq!(read["grants"], json!([]));
+        assert!(read["notice"].as_str().unwrap().contains("unusable"));
+        let set = request(
+            &rig,
+            MessageType::UPDATE_NATIVE_TOOL_APPROVAL_MODE,
+            json!({"group":"mcp","mode":"ask"}),
+        )
+        .await;
+        assert!(
+            refusal(&set).contains("refusing to overwrite") || refusal(&set).contains("unusable")
+        );
+        let delete = request(
+            &rig,
+            MessageType::DELETE_NATIVE_TOOL_GRANT,
+            json!({"id":"anything"}),
+        )
+        .await;
+        assert!(!refusal(&delete).is_empty());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), broken);
+    }
+
+    #[tokio::test]
+    async fn a_chats_remembered_approvals_are_read_and_forgotten_by_session() {
+        let rig = TestRig::new();
+        let empty = ack(&request(
+            &rig,
+            MessageType::GET_NATIVE_CHAT_GRANTS,
+            json!({"sessionId":"chat-1"}),
+        )
+        .await);
+        assert_eq!(empty["edits"], json!(false));
+        assert_eq!(empty["commands"], json!(0));
+        assert_eq!(empty["webHosts"], json!([]));
+        assert_eq!(empty["rules"], json!([]));
+        let missing = request(&rig, MessageType::GET_NATIVE_CHAT_GRANTS, json!({})).await;
+        assert!(refusal(&missing).contains("sessionId"));
+        let cleared = ack(&request(
+            &rig,
+            MessageType::CLEAR_NATIVE_CHAT_GRANTS,
+            json!({"sessionId":"chat-1"}),
+        )
+        .await);
+        assert_eq!(cleared["status"], "ok");
+        let missing = request(&rig, MessageType::CLEAR_NATIVE_CHAT_GRANTS, json!({})).await;
+        assert!(refusal(&missing).contains("sessionId"));
     }
 }

@@ -526,6 +526,31 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "toolApprovals": {
+    "title": "Approbations des outils",
+    "description": "Fréquence à laquelle l’agent intégré demande avant d’exécuter un outil. Les règles de commandes et le mode accès complet s’appliquent toujours.",
+    "groups": {
+      "edits": "Modifications de fichiers",
+      "commands": "Commandes et processus en arrière-plan",
+      "git": "Modifications Git",
+      "webFetch": "Lecture de pages web",
+      "webSearch": "Recherche web",
+      "mcp": "Outils et ressources MCP"
+    },
+    "modes": {
+      "ask": "Demander à chaque fois",
+      "default": "Demander et proposer « pour cette conversation »",
+      "chat": "Demander une fois par conversation",
+      "always": "Demander une fois, puis toujours"
+    },
+    "saved": {
+      "title": "Autorisé dans toutes les conversations",
+      "empty": "Rien pour l’instant. La carte d’approbation d’un outil MCP ou d’un accès web le propose.",
+      "delete": "Supprimer",
+      "group": "Type",
+      "created": "Ajouté"
+    }
+  },
   "permissionRules": {
     "title": "Règles de commandes",
     "description": "Commandes autorisées par préfixe, chacune liée au shell, au projet et à l’environnement où elle a été créée. Toute autre commande redemande.",

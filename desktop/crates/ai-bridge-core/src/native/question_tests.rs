@@ -124,6 +124,7 @@ async fn declining_tells_the_model_what_the_user_said() {
         .answer_with_fields(
             session,
             PermissionAnswer {
+                always: false,
                 run: card["runId"].as_str().unwrap(),
                 request: card["event"]["requestId"].as_str().unwrap(),
                 call: card["event"]["toolCallId"].as_str().unwrap(),

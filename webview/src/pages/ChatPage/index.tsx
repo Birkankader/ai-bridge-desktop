@@ -111,7 +111,7 @@ function ChatPageContent() {
   const { pending: pendingCliAnswer, dismiss, restore } = usePendingAskUserQuestion(messages, isStreaming);
   const { pending: pendingNativeQuestion, answer: answerNativeQuestion, decline: declineNativeQuestion } = usePendingNativeQuestion();
   const pendingUserAnswer = pendingCliAnswer ?? pendingNativeQuestion;
-  const { pending: pendingPermission, approve: approvePermission, approveForSession, approveWithRule, deny: denyPermission } = usePendingPermissions();
+  const { pending: pendingPermission, approve: approvePermission, approveForSession, approveForEveryChat, approveWithRule, deny: denyPermission } = usePendingPermissions();
   const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
   const { selection: soundSelection } = useNotificationSound();
   const { settings } = useSettings();
@@ -568,6 +568,7 @@ function ChatPageContent() {
                     inChildChat={!!childChat}
                     onApprove={(options) => approvePermission(pendingPermission.controlRequestId, options)}
                     onApproveForSession={(options) => approveForSession(pendingPermission.controlRequestId, options)}
+                    onApproveEveryChat={(options) => approveForEveryChat(pendingPermission.controlRequestId, options)}
                     onApproveWithRule={(prefix, scope) => approveWithRule(pendingPermission.controlRequestId, prefix, scope)}
                     onDeny={(reason) => denyPermission(pendingPermission.controlRequestId, reason)}
                 />

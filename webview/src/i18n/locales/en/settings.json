@@ -526,6 +526,31 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "toolApprovals": {
+    "title": "Tool approvals",
+    "description": "How often the built-in agent asks before a tool runs. Command rules and full-access mode still apply.",
+    "groups": {
+      "edits": "File edits",
+      "commands": "Commands and background processes",
+      "git": "Git changes",
+      "webFetch": "Reading web pages",
+      "webSearch": "Web search",
+      "mcp": "MCP tools and resources"
+    },
+    "modes": {
+      "ask": "Ask every time",
+      "default": "Ask, and offer “for this chat”",
+      "chat": "Ask once per chat",
+      "always": "Ask once, then always"
+    },
+    "saved": {
+      "title": "Allowed in every chat",
+      "empty": "Nothing yet. An approval card for an MCP tool or web access offers it.",
+      "delete": "Delete",
+      "group": "Kind",
+      "created": "Added"
+    }
+  },
   "permissionRules": {
     "title": "Command rules",
     "description": "Commands you allowed by prefix, each bound to the shell, project and environment it was made in. Any other command asks again.",

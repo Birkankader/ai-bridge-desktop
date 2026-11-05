@@ -670,7 +670,7 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
             .finish_native_delete(working_dir, session_id)
         {
             Ok(()) => {
-                ctx.services.native.forget_grants(session_id);
+                ctx.services.native.clear_grants(session_id);
                 ctx.services.native.mcp.close_chat(session_id);
             }
             Err(error) => {

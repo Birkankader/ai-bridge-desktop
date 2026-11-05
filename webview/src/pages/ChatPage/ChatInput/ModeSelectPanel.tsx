@@ -5,6 +5,7 @@ import { EffortSlider, EffortIcon } from '@/components/EffortSlider';
 import { useEffort } from '@/hooks/useEffort';
 import { useTranslation } from '@/i18n';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
+import { ChatGrantsRow } from './ChatGrantsRow';
 
 interface Props {
   modes: InputMode[];
@@ -24,7 +25,8 @@ export function ModeSelectPanel(props: Props) {
   const { t } = useTranslation('chat');
   // Who runs this chat: the permission modes are the agent's behaviour, so the
   // descriptions name it instead of assuming "Claude" (readability brief).
-  const agent = agentName(useChatHarness());
+  const harness = useChatHarness();
+  const agent = agentName(harness);
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg">
@@ -61,6 +63,9 @@ export function ModeSelectPanel(props: Props) {
           </button>
         );
       })}
+
+      {/* What a built-in chat remembers as allowed, with a way to make it ask again. */}
+      {harness === 'native' && <ChatGrantsRow />}
 
       {/* Effort slider below the divider (when the model supports effort). Same component as the slash command panel. */}
       {supportsEffort && (

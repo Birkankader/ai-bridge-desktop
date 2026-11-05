@@ -379,6 +379,15 @@ describe('native permission IPC', () => {
       toolUseId: 'native-tool', approved: true, scope: 'session',
     });
   });
+  it('sends the always scope only when the user keeps the approval for every chat', async () => {
+    const { result } = renderHook(() => usePendingPermissions());
+    act(() => mockEmit(MessageType.ENGINE_EVENT, request()));
+    await act(async () => { expect(await result.current.approveForEveryChat('native-request')).toBe(true); });
+    expect(mockBridge.request).toHaveBeenCalledWith(MessageType.TOOL_RESPONSE, {
+      sessionId: 'session-1', runId: 'native-run', controlRequestId: 'native-request',
+      toolUseId: 'native-tool', approved: true, scope: 'always',
+    });
+  });
   it('hands the acknowledgement of a taken answer to its caller, and nothing for a refused one', async () => {
     const offer = () => frame({ type: 'permission_requested', requestId: 'offer-request', toolCallId: 'offer-tool',
       name: 'offer_new_chat', arguments: { title: 'Fix the login page' }, preview: { tool: 'offer_new_chat', title: 'Fix the login page' } });

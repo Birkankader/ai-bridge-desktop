@@ -93,6 +93,23 @@ pub fn register_all(router: &mut Router) {
             MessageType::CREATE_NATIVE_PERMISSION_DENY_RULE,
             native::create_permission_deny_rule,
         )
+        .register(
+            MessageType::GET_NATIVE_TOOL_APPROVALS,
+            native::get_tool_approvals,
+        )
+        .register(
+            MessageType::UPDATE_NATIVE_TOOL_APPROVAL_MODE,
+            native::update_tool_approval_mode,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_TOOL_GRANT,
+            native::delete_tool_grant,
+        )
+        .register(MessageType::GET_NATIVE_CHAT_GRANTS, native::get_chat_grants)
+        .register(
+            MessageType::CLEAR_NATIVE_CHAT_GRANTS,
+            native::clear_chat_grants,
+        )
         .register(MessageType::GET_NATIVE_MCP_PROMPTS, native::get_prompts)
         .register(MessageType::GET_NATIVE_MCP_PROMPT, native::get_prompt)
         .register(

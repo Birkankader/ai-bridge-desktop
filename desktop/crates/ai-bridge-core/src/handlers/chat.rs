@@ -1133,6 +1133,8 @@ pub(super) async fn tool_response(ctx: Ctx, request: Envelope) -> HandlerResult 
         call: &tool_use_id,
         approved: payload.get("approved") == Some(&Value::Bool(true)),
         session: payload.get("scope").and_then(Value::as_str) == Some("session"),
+        // "Allow in every chat" / "Allow from now on": kept only for the identity the card showed.
+        always: payload.get("scope").and_then(Value::as_str) == Some("always"),
         network: payload.get("network") == Some(&Value::Bool(true)),
         rule: payload
             .get("rulePrefix")

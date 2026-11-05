@@ -809,6 +809,72 @@ async fn native_delegation_mcp_child_uses_exact_root_visible_approval_and_preser
     assert!(child.iter().any(|r| r["event"]["type"] == "mcp_response"));
 }
 #[tokio::test]
+async fn a_delegated_child_still_asks_and_neither_uses_nor_offers_a_grant_kept_for_every_chat() {
+    use super::super::mcp::{
+        model_name,
+        tests::{create, enable, Mock},
+    };
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-saved-grant");
+    let mcp = Mock::new("normal").await;
+    let server = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &server);
+    let name = model_name(server["id"].as_str().unwrap(), "external/mutate");
+    let gateway = Gateway::new(vec![
+        // A chat of its own keeps this exact tool for every chat.
+        Reply::tools(vec![("saved-mcp", &name, json!({"value":3}))]),
+        Reply::final_text("Kept"),
+        // Then a root delegates a child that calls the same tool.
+        Reply::tools(vec![(
+            "launch-mcp",
+            "delegate_task",
+            json!({"title":"MCP child","prompt":"Use the MCP tool"}),
+        )]),
+        Reply::final_text("Intermediate"),
+        Reply::tools(vec![("child-mcp", &name, json!({"value":3}))]),
+        Reply::final_text("MCP_CHILD_RESULT"),
+        Reply::final_text("MCP_PARENT_SYNTHESIS"),
+    ])
+    .await;
+    configure(&rig, &gateway, "saver", &cwd);
+    configure(&rig, &gateway, "root", &cwd);
+    let native = rig.services.native.clone();
+    focus(&rig, "saver", &cwd);
+    let first = turn("saver", &cwd, "keep it");
+    let running = tokio::spawn(async move { native.execute(first, "saver-run").await });
+    let card = wait_card(&rig, "saved-mcp").await;
+    answer_always(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert_eq!(rules_json(&rig)["grants"].as_array().unwrap().len(), 1);
+    assert_eq!(mcp.calls(), 1);
+    // The group's mode that saves on approval does not change what a child may do.
+    rig.services
+        .native
+        .set_tool_approval_mode("mcp", "always")
+        .await
+        .unwrap();
+
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    focus(&rig, "root", &cwd);
+    let finished = start(&rig, "root", &cwd).await;
+    let task = pending_child(&rig).await;
+    let card = &task["pendingPermission"]["preview"];
+    // The saved grant did not cover the child, and the card offers nothing to keep.
+    assert_eq!(mcp.calls(), 1);
+    assert!(card.get("mayAllowEveryChat").is_none());
+    assert_eq!(card["approvalMode"], json!("chat"));
+    approve_child(&rig, &cwd, &task);
+    tokio::time::timeout(Duration::from_secs(60), finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(mcp.calls(), 2);
+    assert_eq!(granted_scope(&rig, "child-mcp"), None);
+    // Approving it saved nothing.
+    assert_eq!(rules_json(&rig)["grants"].as_array().unwrap().len(), 1);
+}
+#[tokio::test]
 async fn native_delegation_panic_joins_queued_child_before_next_message() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("delegation-panic");

@@ -526,6 +526,31 @@
       "hexLabel": "{{label}} (hex)"
     }
   },
+  "toolApprovals": {
+    "title": "Aprovações de ferramentas",
+    "description": "Com que frequência o agente integrado pergunta antes de executar uma ferramenta. As regras de comandos e o modo de acesso total continuam valendo.",
+    "groups": {
+      "edits": "Edições de arquivos",
+      "commands": "Comandos e processos em segundo plano",
+      "git": "Alterações do Git",
+      "webFetch": "Leitura de páginas da web",
+      "webSearch": "Pesquisa na web",
+      "mcp": "Ferramentas e recursos MCP"
+    },
+    "modes": {
+      "ask": "Perguntar sempre",
+      "default": "Perguntar e oferecer “para este chat”",
+      "chat": "Perguntar uma vez por chat",
+      "always": "Perguntar uma vez e depois sempre"
+    },
+    "saved": {
+      "title": "Permitido em todos os chats",
+      "empty": "Nada ainda. O cartão de aprovação de uma ferramenta MCP ou de acesso à web oferece isso.",
+      "delete": "Excluir",
+      "group": "Tipo",
+      "created": "Adicionado"
+    }
+  },
   "permissionRules": {
     "title": "Regras de comandos",
     "description": "Comandos que permitiu por prefixo, cada um ligado ao shell, projeto e ambiente onde foi criado. Qualquer outro comando pergunta de novo.",
